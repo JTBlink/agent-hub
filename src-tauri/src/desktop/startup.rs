@@ -69,7 +69,7 @@ fn initialize_logging(
                 tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
                 tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Folder {
                     path: core::central_repo::log_dir(),
-                    file_name: Some("agent-hub".into()),
+                    file_name: Some(core::central_repo::APP_LOG_FILE_STEM.into()),
                 }),
             ])
             .level(log::LevelFilter::Info)

@@ -3,6 +3,7 @@ import { act } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { Git } from "./Git";
 import {
   getProjectGitStatus,
@@ -15,6 +16,9 @@ const workspace = vi.hoisted(() => ({ path: "<workspace>/demo" }));
 const project = makeProject();
 const translate = (key: string) => key;
 vi.mock("../i18n", () => ({ default: { t: (key: string) => key } }));
+vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
+  writeText: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: translate }) }));
 vi.mock("../context/AppContext", () => ({ useApp: () => ({ projects: [] }) }));
 vi.mock("../hooks/useActiveWorkspace", () => ({
@@ -102,16 +106,24 @@ it("blocks duplicate syncs and never pushes after a pull failure", async () => {
   expect(syncButton()!.disabled).toBe(true);
   await act(async () => syncButton()!.click());
   expect(runProjectGitAction).toHaveBeenCalledTimes(1);
-  await act(async () => fail(new Error("Fast-forward required")));
+  const message =
+    "Fast-forward required\nhint: Reconcile the diverging branches.";
+  await act(async () => fail(new Error(message)));
   expect(runProjectGitAction).toHaveBeenCalledTimes(1);
   expect(host.querySelector('[role="alert"]')?.textContent).toContain(
     "Fast-forward required",
   );
   expect(
     host
-      .querySelector<HTMLAnchorElement>('[role="alert"] a')
+      .querySelector<HTMLAnchorElement>('a[href="/settings#logs"]')
       ?.getAttribute("href"),
   ).toBe("/settings#logs");
+  const copy = host.querySelector<HTMLButtonElement>(
+    'button[aria-label="git.copyError"]',
+  );
+  expect(copy).not.toBeNull();
+  await act(async () => copy!.click());
+  expect(writeText).toHaveBeenCalledExactlyOnceWith(message);
   expect(syncButton()!.disabled).toBe(false);
 });
 it.each(["up_to_date", "no_upstream", "dirty"])(

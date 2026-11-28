@@ -120,6 +120,9 @@ pub(crate) fn set_test_home_dir_override(path: Option<PathBuf>) {
         .unwrap() = path;
 }
 
+/// File stem shared by the desktop logger and the log viewer.
+pub(crate) const APP_LOG_FILE_STEM: &str = "agent-hub";
+
 /// Logs stay with the application identity even when the skill library moves.
 pub fn log_dir() -> PathBuf {
     product_home_base_dir().join("logs")

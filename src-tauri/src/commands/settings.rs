@@ -298,81 +298,76 @@ pub struct LogExcerpt {
 }
 
 #[tauri::command]
-pub async fn get_recent_log_excerpt(app: tauri::AppHandle) -> Result<LogExcerpt, AppError> {
+pub async fn get_recent_log_excerpt() -> Result<LogExcerpt, AppError> {
     let log_dir = central_repo::log_dir();
-    let app_name = &app.package_info().name;
-    let log_path = log_dir.join(format!("{app_name}.log"));
+    tauri::async_runtime::spawn_blocking(move || read_recent_log_excerpt(&log_dir)).await?
+}
 
-    tauri::async_runtime::spawn_blocking(move || {
-        let raw = std::fs::read_to_string(&log_path).unwrap_or_default();
-        let display_path = log_sanitize::sanitize(&log_path.to_string_lossy());
+fn read_recent_log_excerpt(log_dir: &std::path::Path) -> Result<LogExcerpt, AppError> {
+    let log_path = log_dir.join(format!("{}.log", central_repo::APP_LOG_FILE_STEM));
+    let display_path = log_sanitize::sanitize(&log_path.to_string_lossy());
+    let raw = match std::fs::read(&log_path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(error) => return Err(AppError::io(error)),
+    };
+    let raw = String::from_utf8_lossy(&raw);
 
-        if raw.is_empty() {
-            return Ok(LogExcerpt {
-                log_path: display_path,
-                excerpt: "(log file is empty or not yet created)".into(),
-                line_count: 0,
-                has_warnings: false,
-            });
-        }
+    let lines: Vec<&str> = raw.lines().collect();
+    let scan_window = 200usize.min(lines.len());
+    let start = lines.len().saturating_sub(scan_window);
+    let window = &lines[start..];
 
-        let lines: Vec<&str> = raw.lines().collect();
-        let scan_window = 200usize.min(lines.len());
-        let start = lines.len().saturating_sub(scan_window);
-        let window = &lines[start..];
-
-        let alerts: Vec<usize> = window
-            .iter()
-            .enumerate()
-            .filter_map(|(i, line)| {
-                if line.contains(" ERROR ") || line.contains(" WARN ") {
-                    Some(i)
-                } else {
-                    None
-                }
-            })
-            .collect();
-
-        let excerpt_raw = if alerts.is_empty() {
-            let tail_n = 80usize.min(window.len());
-            window[window.len() - tail_n..].join("\n")
-        } else {
-            let context = 10usize;
-            let mut keep = vec![false; window.len()];
-            for &idx in &alerts {
-                let lo = idx.saturating_sub(context);
-                let hi = (idx + context + 1).min(window.len());
-                keep[lo..hi].fill(true);
+    let alerts: Vec<usize> = window
+        .iter()
+        .enumerate()
+        .filter_map(|(i, line)| {
+            if line.contains(" ERROR ") || line.contains(" WARN ") {
+                Some(i)
+            } else {
+                None
             }
-            let mut out = String::new();
-            let mut last_kept: Option<usize> = None;
-            for (i, line) in window.iter().enumerate() {
-                if keep[i] {
-                    if let Some(prev) = last_kept {
-                        if i > prev + 1 {
-                            out.push_str("... (gap)\n");
-                        }
-                    }
-                    out.push_str(line);
-                    out.push('\n');
-                    last_kept = Some(i);
-                }
-            }
-            out.trim_end().to_string()
-        };
-
-        let collapsed = collapse_consecutive_repeats(&excerpt_raw);
-        let excerpt = log_sanitize::sanitize(&collapsed);
-        let line_count = excerpt.lines().count();
-
-        Ok(LogExcerpt {
-            log_path: display_path,
-            excerpt,
-            line_count,
-            has_warnings: !alerts.is_empty(),
         })
+        .collect();
+
+    let excerpt_raw = if alerts.is_empty() {
+        let tail_n = 80usize.min(window.len());
+        window[window.len() - tail_n..].join("\n")
+    } else {
+        let context = 10usize;
+        let mut keep = vec![false; window.len()];
+        for &idx in &alerts {
+            let lo = idx.saturating_sub(context);
+            let hi = (idx + context + 1).min(window.len());
+            keep[lo..hi].fill(true);
+        }
+        let mut out = String::new();
+        let mut last_kept: Option<usize> = None;
+        for (i, line) in window.iter().enumerate() {
+            if keep[i] {
+                if let Some(prev) = last_kept {
+                    if i > prev + 1 {
+                        out.push_str("... (gap)\n");
+                    }
+                }
+                out.push_str(line);
+                out.push('\n');
+                last_kept = Some(i);
+            }
+        }
+        out.trim_end().to_string()
+    };
+
+    let collapsed = collapse_consecutive_repeats(&excerpt_raw);
+    let excerpt = log_sanitize::sanitize(&collapsed);
+    let line_count = excerpt.lines().count();
+
+    Ok(LogExcerpt {
+        log_path: display_path,
+        excerpt,
+        line_count,
+        has_warnings: !alerts.is_empty(),
     })
-    .await?
 }
 
 /// Strip the leading timestamp so two log lines that differ only in time

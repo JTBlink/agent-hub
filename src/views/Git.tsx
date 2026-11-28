@@ -1,6 +1,6 @@
 import { isPreviewableImage } from "../features/image-preview";
 import { toast } from "sonner";
-import { Link, useLocation } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { useActiveWorkspace } from "../hooks/useActiveWorkspace";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useRef, useState, useContext } from "react";
@@ -37,6 +37,7 @@ import { GitStatusBar } from "../components/git/GitStatusBar";
 import { GitSourceControlToolbar } from "../components/git/GitSourceControlToolbar";
 import { GitBranchMenu } from "../components/git/GitBranchMenu";
 import { GitFileEditor } from "../components/git/GitFileEditor";
+import { GitErrorBanner } from "../components/git/GitErrorBanner";
 import "../components/git/git.css";
 
 export function Git() {
@@ -98,6 +99,7 @@ export function Git() {
   } = useProjectGitStatus(activeId, root, revision);
   const noRepository = snapshot === null;
   const status = snapshot ?? undefined;
+  const gitError = actionError || error;
   const editorVisible =
     !noRepository &&
     (!activeId ||
@@ -105,8 +107,7 @@ export function Git() {
       !!editors.historyPath ||
       editors.files.length > 0 ||
       !!selection ||
-      !!error ||
-      !!actionError);
+      !!gitError);
   useEffect(() => {
     setGitEditorVisible?.(editorVisible);
     return () => setGitEditorVisible?.(false);
@@ -535,30 +536,15 @@ export function Git() {
           </>
         ) : (
           <>
-            {!noRepository && (error || actionError) && (
-              <p
-                role="alert"
-                className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border-subtle bg-danger-bg px-3 py-2 text-xs text-danger"
-              >
-                <Link
-                  to="/settings#logs"
-                  className="min-w-0 flex-1 cursor-pointer text-left whitespace-pre-wrap break-words underline decoration-dotted underline-offset-2"
-                  title={t("git.openLogsHint")}
-                >
-                  {actionError || error}
-                </Link>
-                <button
-                  type="button"
-                  disabled={loading || busy}
-                  className="app-button-ghost ml-auto px-2"
-                  onClick={() => {
-                    setActionError(undefined);
-                    requestRefresh();
-                  }}
-                >
-                  {t("common.retry")}
-                </button>
-              </p>
+            {!noRepository && gitError && (
+              <GitErrorBanner
+                message={gitError}
+                retryDisabled={loading || busy}
+                onRetry={() => {
+                  setActionError(undefined);
+                  requestRefresh();
+                }}
+              />
             )}
             <div className="git-workbench min-h-0 flex-1 overflow-hidden">
               {!sidebarVisibility?.sidebarContainer && sidebar}

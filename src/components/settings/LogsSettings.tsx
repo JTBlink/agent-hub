@@ -2,6 +2,8 @@ import { Loader2, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getRecentLogExcerpt, type LogExcerpt } from "../../lib/tauri";
+import { getErrorMessage } from "../../lib/error";
+import { CopyTextButton } from "../CopyTextButton";
 import { actionButtonClass } from "./settingsStyles";
 
 export function LogsSettings() {
@@ -17,11 +19,11 @@ export function LogsSettings() {
       setResult(await getRecentLogExcerpt());
     } catch (cause) {
       setResult(undefined);
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(getErrorMessage(cause, t("common.error")));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void refresh();
@@ -37,6 +39,15 @@ export function LogsSettings() {
               {t("settings.logsDescription")}
             </p>
           </div>
+          {result?.excerpt && (
+            <CopyTextButton
+              className={actionButtonClass}
+              text={result.excerpt}
+              label={t("settings.copyLogs")}
+              copiedMessage={t("settings.logsCopied")}
+              disabled={loading}
+            />
+          )}
           <button
             type="button"
             onClick={() => void refresh()}
@@ -70,7 +81,7 @@ export function LogsSettings() {
             {t("common.loading")}
           </p>
         ) : (
-          <pre className="max-h-[65vh] min-h-48 overflow-auto rounded-lg border border-border-subtle bg-background p-3 font-mono text-xs leading-5 whitespace-pre-wrap break-words text-secondary">
+          <pre className="max-h-[65vh] min-h-48 select-text overflow-auto rounded-lg border border-border-subtle bg-background p-3 font-mono text-xs leading-5 whitespace-pre-wrap break-words text-secondary">
             {result?.excerpt || t("settings.noLogs")}
           </pre>
         )}

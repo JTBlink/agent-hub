@@ -69,7 +69,7 @@ export function Settings() {
               <AppDataDirectorySetting />
             </>
           ),
-          logs: <LogsSettings />,
+          logs: hash === "#logs" ? <LogsSettings /> : null,
         }}
       </SettingsTabs>
     </div>
