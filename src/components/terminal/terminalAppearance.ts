@@ -1,5 +1,6 @@
 import type { ITerminalOptions, ITheme } from "@xterm/xterm";
 import { terminalFont } from "../../fonts";
+import type { TerminalDisplay } from "../../lib/terminalApi";
 import "./terminal.css";
 
 /** Preserve program-supplied ANSI colors instead of adjusting cell contrast. */
@@ -106,5 +107,26 @@ export function terminalTheme(styles: CSSStyleDeclaration): ITheme {
     brightMagenta: c["--terminal-bright-magenta"],
     brightCyan: c["--terminal-bright-cyan"],
     brightWhite: c["--terminal-bright-white"],
+  };
+}
+
+/** Herdr Core accepts hexadecimal default colors for startup color queries. */
+export function terminalDisplay(theme: ITheme): TerminalDisplay {
+  const hex = (color?: string) => {
+    const rgb = color?.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/);
+    return rgb
+      ? "#" +
+          rgb
+            .slice(1)
+            .map((channel) => Number(channel).toString(16).padStart(2, "0"))
+            .join("")
+      : color && /^#[\da-f]{6}$/i.test(color)
+        ? color
+        : undefined;
+  };
+  return {
+    fg: hex(theme.foreground),
+    bg: hex(theme.background),
+    cursor: hex(theme.cursor),
   };
 }

@@ -1,7 +1,9 @@
 //! A desktop-owned Core terminal. An ordinary Herdr attachment remains borrowed.
 use super::{configure_agent, Core};
 use crate::core::herdr::control::hc_shared_terminal::{self, SharedTerminal};
-use crate::core::terminal::{CoreTerminalIdentity, PreparedTerminal, TerminalSpec};
+use crate::core::terminal::{
+    CoreTerminalIdentity, PreparedTerminal, TerminalDisplay, TerminalSpec,
+};
 use anyhow::{Context, Result};
 use serde_json::{json, Map, Value};
 
@@ -11,6 +13,7 @@ pub(crate) fn prepare(
     core: Core,
     mut spec: TerminalSpec,
     agent: Option<&str>,
+    display: Option<&TerminalDisplay>,
 ) -> Result<PreparedTerminal> {
     let cwd = spec
         .cwd
@@ -35,7 +38,7 @@ pub(crate) fn prepare(
     let token = uuid::Uuid::new_v4().to_string();
     let address = core.run_terminal(json!({
         "cwd": cwd, "argv": argv, "env": env,
-        "size": spec.size,
+        "size": spec.size, "display": display,
         "labels": {(OWNER): token, "agenthub.checkout": cwd, "herdr.seen": "0"},
         "no_parent": true, "no_notify": true, "rm": true,
     }))?;

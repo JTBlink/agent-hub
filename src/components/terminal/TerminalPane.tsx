@@ -21,7 +21,11 @@ import type { HerdrTarget } from "@app/herdr";
 import { getErrorMessage } from "../../lib/error";
 import { herdrAgentLabel, type HerdrAgent } from "@app/herdr";
 import { createTerminalInputQueue } from "../../lib/terminalInput";
-import { terminalAppearance, terminalTheme } from "./terminalAppearance";
+import {
+  terminalAppearance,
+  terminalDisplay,
+  terminalTheme,
+} from "./terminalAppearance";
 import { loadTerminalFonts } from "../../fonts";
 import { remeasureTerminalFont } from "./terminalFonts";
 import "@xterm/xterm/css/xterm.css";
@@ -330,7 +334,8 @@ export function TerminalPane({
               development?.launch,
               nativeTask?.prompt,
               nativeAgent,
-              ...(launchSchemeId ? [launchSchemeId] : []),
+              launchSchemeId,
+              terminalDisplay(terminal.options.theme ?? {}),
             );
         return session
           .then((session) => {

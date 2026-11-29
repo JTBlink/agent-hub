@@ -2,7 +2,10 @@ use crate::core::{
     agent_runtime::TerminalAgent,
     error::AppError,
     skill_store::SkillStore,
-    terminal::{self, TerminalEvent, TerminalManager, TerminalSession, TerminalSize, TerminalSpec},
+    terminal::{
+        self, TerminalDisplay, TerminalEvent, TerminalManager, TerminalSession, TerminalSize,
+        TerminalSpec,
+    },
 };
 use std::sync::Arc;
 use tauri::{ipc::Channel, Manager, State, Webview};
@@ -40,16 +43,16 @@ pub enum TerminalLaunch {
 #[tauri::command]
 pub async fn terminal_create(
     window: Webview,
-    manager: State<'_, Arc<TerminalManager>>,
     project_id: String,
     worktree_path: Option<String>,
     launch: Option<TerminalLaunch>,
     size: TerminalSize,
+    display: Option<TerminalDisplay>,
     events: Channel<TerminalEvent>,
 ) -> Result<TerminalSession, AppError> {
     let owner = owner(&window)?;
     let store = window.state::<Arc<SkillStore>>().inner().clone();
-    let manager = manager.inner().clone();
+    let manager = window.state::<Arc<TerminalManager>>().inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let output = events.clone();
         let native_agent = matches!(&launch, Some(TerminalLaunch::NativeAgent { .. }));
@@ -113,7 +116,7 @@ pub async fn terminal_create(
                         size,
                     };
                     if interactive {
-                        terminal::interactive::prepare(spec, kind)
+                        terminal::interactive::prepare(spec, kind, display.as_ref())
                     } else {
                         Ok(spec.into())
                     }

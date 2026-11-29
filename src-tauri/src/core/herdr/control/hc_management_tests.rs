@@ -241,6 +241,7 @@ fn creates_renames_moves_and_closes_spaces_in_an_isolated_core() {
                         size: TerminalSize { cols: 82, rows: 25 },
                     },
                     None,
+                    None,
                 )
             },
             |_| true,
@@ -310,6 +311,7 @@ fn creates_shared_tabs_on_a_fresh_core_without_a_desktop_app() {
                             integration: None,
                             size: TerminalSize { cols: 80, rows: 24 },
                         },
+                        None,
                         None,
                     )
                 },

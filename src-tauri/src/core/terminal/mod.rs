@@ -24,6 +24,13 @@ pub struct TerminalSize {
     pub rows: u16,
     pub cols: u16,
 }
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct TerminalDisplay {
+    pub fg: Option<String>,
+    pub bg: Option<String>,
+    pub cursor: Option<String>,
+}
 impl TerminalSize {
     pub fn validate(self) -> Result<()> {
         self.pty().map(|_| ())

@@ -8,6 +8,11 @@ export interface TerminalSize {
   rows: number;
   cols: number;
 }
+export interface TerminalDisplay {
+  fg?: string;
+  bg?: string;
+  cursor?: string;
+}
 export interface TerminalSession {
   id: string;
   project_id: string;
@@ -34,6 +39,7 @@ export async function createTerminal(
   nativePrompt?: string,
   nativeAgent = false,
   schemeId?: string,
+  display?: TerminalDisplay,
 ) {
   // A tab can be closed and replaced before its PTY close IPC has completed.
   await Promise.all(closingTerminals);
@@ -52,6 +58,7 @@ export async function createTerminal(
     worktreePath,
     size,
     events,
+    ...(display ? { display } : {}),
     ...(agent && (nativeAgent || nativePrompt !== undefined)
       ? {
           launch: {
