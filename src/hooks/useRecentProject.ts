@@ -6,16 +6,15 @@ import { useApp } from "../context/AppContext";
 import { removeProject, touchProjectVisited, type Project } from "../lib/tauri";
 import {
   getProjectWorktrees,
-  projectCheckoutRoute,
+  manualWorkspaceSelectionState,
   worktreeUrl,
 } from "../lib/worktreeApi";
-import { lastWorkspace } from "../lib/lastWorkspace";
 import { cacheProjectWorktrees } from "./useProjectWorktrees";
 
 /** Validate a recent entry before opening it; unavailable records are removed only after confirmation. */
 export function useRecentProject() {
   const { t } = useTranslation();
-  const { projects, refreshProjects } = useApp();
+  const { refreshProjects } = useApp();
   const location = useLocation();
   const navigate = useNavigate();
   const [missing, setMissing] = useState<{
@@ -70,22 +69,13 @@ export function useRecentProject() {
       if (token !== revision.current) return;
       if (!worktrees.length) throw new Error("unavailable");
       cacheProjectWorktrees(missingProject.id, worktrees);
-      if (worktrees.some((tree) => tree.available)) {
+      const stillMissing = worktrees.every((tree) => !tree.available);
+      if (stillMissing) await removeProject(missingProject.id);
+      if (token === revision.current) {
         setMissing(null);
-        enter(missingProject);
-        return;
+        navigate("/", { replace: true, state: manualWorkspaceSelectionState });
       }
-      await removeProject(missingProject.id);
-      await refreshProjects();
-      if (token !== revision.current) return;
-      setMissing(null);
-      const current =
-        projectCheckoutRoute(location.pathname, location.search)?.projectId ??
-        (["/terminal", "/git"].includes(location.pathname)
-          ? lastWorkspace(projects)?.project.id
-          : undefined);
-      if (!current || current === missingProject.id)
-        navigate("/", { replace: true });
+      if (stillMissing) await refreshProjects();
     } catch {
       if (token === revision.current)
         setRemovalError(t("worktree.missingDirectory.removeFailed"));

@@ -16,15 +16,16 @@ import { useTranslation } from "react-i18next";
 import { WindowTitleBar } from "./WindowTitleBar";
 import { ProjectWorkspace } from "./worktree/ProjectWorkspace";
 import {
+  awaitsWorkspaceSelection,
   projectCheckoutRoute,
   projectWorkspaceRoute,
+  worktreeUrl,
 } from "../lib/worktreeApi";
 import { cn } from "../utils";
 import { WorkspaceFilesProvider } from "./worktree/WorkspaceFilesContext";
 import { WorkbenchStatusBar } from "./statusbar/WorkbenchStatusBar";
 import { readTerminalLayout } from "../lib/terminalLayout";
 import { listenWorkspaceEvent } from "../lib/workspaceWindow";
-import { worktreeUrl } from "../lib/worktreeApi";
 import type { SidebarPanelRequest } from "../lib/sidebarSections";
 
 import {
@@ -42,12 +43,15 @@ export function Layout() {
   const [started, setStarted] = useState(false);
   const [startup, setStartup] = useState<TerminalStartupState | null>(null);
   const [initialTerminals] = useState(readTerminalLayout);
-  const { pathname, search } = useLocation();
+  const location = useLocation();
+  const { pathname, search } = location;
+  const awaitingSelection = awaitsWorkspaceSelection(location);
   const welcomeReady =
     pathname === "/" &&
-    !initialTerminals.tabs.some((tab) =>
-      projects?.some((project) => project.id === tab.projectId),
-    );
+    (awaitingSelection ||
+      !initialTerminals.tabs.some((tab) =>
+        projects?.some((project) => project.id === tab.projectId),
+      ));
   // Initial hydration is one-shot; normal refreshes keep the current page mounted.
   if (!started && !loading && (startup?.ready || welcomeReady))
     setStarted(true);
@@ -64,9 +68,16 @@ export function Layout() {
     if (choseStartPage.current || !started) return;
     choseStartPage.current = true;
     const start = layout.startPath ?? workbenchPath(layout.startPage);
-    if (welcomeReady && start && start !== "/")
+    if (welcomeReady && !awaitingSelection && start && start !== "/")
       void navigate(start, { replace: true });
-  }, [started, welcomeReady, layout.startPage, layout.startPath, navigate]);
+  }, [
+    started,
+    welcomeReady,
+    awaitingSelection,
+    layout.startPage,
+    layout.startPath,
+    navigate,
+  ]);
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset.productAccent = appearance.accent;

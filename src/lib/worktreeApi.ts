@@ -133,6 +133,23 @@ export function worktreeUrl(projectId: string, path?: string) {
   return `/project/${encodeURIComponent(projectId)}${path ? `?${new URLSearchParams({ worktree: path })}` : ""}`;
 }
 
+export const manualWorkspaceSelectionState = { manualWorkspaceSelection: true };
+
+/** Keep the dashboard idle until the user opens a workspace. */
+export function awaitsWorkspaceSelection(location: {
+  pathname: string;
+  state: unknown;
+}) {
+  const { pathname, state } = location;
+  return (
+    pathname === "/" &&
+    typeof state === "object" &&
+    state !== null &&
+    "manualWorkspaceSelection" in state &&
+    state.manualWorkspaceSelection === true
+  );
+}
+
 export const createProjectWorktree = (
   projectId: string,
   sourcePath: string,

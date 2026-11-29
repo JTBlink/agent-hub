@@ -5,6 +5,7 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useRecentProject } from "./useRecentProject";
 import { makeProject } from "../../tests/fixtures/workspace";
+import { awaitsWorkspaceSelection, worktreeUrl } from "../lib/worktreeApi";
 vi.mock("./useProjectWorktrees", () => ({ cacheProjectWorktrees: vi.fn() }));
 
 const mocks = vi.hoisted(() => ({
@@ -15,8 +16,12 @@ const mocks = vi.hoisted(() => ({
   error: vi.fn(),
 }));
 const project = makeProject();
+const other = { ...project, id: "other", path: "<workspace>/other" };
 vi.mock("../context/AppContext", () => ({
-  useApp: () => ({ projects: [project], refreshProjects: mocks.refresh }),
+  useApp: () => ({
+    projects: [project, other],
+    refreshProjects: mocks.refresh,
+  }),
 }));
 vi.mock("../lib/tauri", () => ({
   removeProject: mocks.remove,
@@ -39,7 +44,12 @@ function Harness() {
     controls = recent;
   });
   const location = useLocation();
-  return <output>{location.pathname}</output>;
+  return (
+    <output data-manual-selection={awaitsWorkspaceSelection(location)}>
+      {location.pathname}
+      {location.search}
+    </output>
+  );
 }
 beforeEach(() => {
   vi.clearAllMocks();
@@ -81,9 +91,10 @@ it("asks before removing an unavailable recent project, cancels safely and retur
   expect(mocks.remove).toHaveBeenCalledExactlyOnceWith(project.id);
   expect(mocks.refresh).toHaveBeenCalledOnce();
   expect(host.textContent).toBe("/");
+  expect(host.querySelector("output")?.dataset.manualSelection).toBe("true");
 });
 
-it("opens a recovered project instead of removing it and preserves the confirmation when removal fails", async () => {
+it("keeps a recovered project available for manual opening and preserves the confirmation when removal fails", async () => {
   await render();
   await act(async () => controls.openRecent(project));
   mocks.remove.mockRejectedValueOnce(new Error("database unavailable"));
@@ -94,7 +105,19 @@ it("opens a recovered project instead of removing it and preserves the confirmat
   await act(async () => controls.removeMissingProject());
   expect(controls.missingProject).toBeNull();
   expect(mocks.remove).toHaveBeenCalledTimes(1);
+  expect(host.textContent).toBe("/");
+  expect(mocks.visit).not.toHaveBeenCalled();
+  await act(async () => controls.openRecent(project));
+  expect(host.textContent).toBe(worktreeUrl(project.id, project.path));
   expect(mocks.visit).toHaveBeenCalledWith(project.id);
+});
+
+it("returns to the workbench after removing a recent entry from another workspace", async () => {
+  await render(worktreeUrl(other.id, other.path));
+  await act(async () => controls.openRecent(project));
+  await act(async () => controls.removeMissingProject());
+  expect(host.textContent).toBe("/");
+  expect(mocks.visit).not.toHaveBeenCalled();
 });
 
 it("does not offer removal when a failed query cannot establish that the directory is missing", async () => {

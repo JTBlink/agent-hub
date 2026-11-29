@@ -22,7 +22,7 @@ import {
   type TerminalTab,
 } from "../../lib/terminalLayout";
 import { removeTerminalPane } from "../../lib/terminalPaneLayout";
-import { worktreeUrl } from "../../lib/worktreeApi";
+import { awaitsWorkspaceSelection, worktreeUrl } from "../../lib/worktreeApi";
 
 export interface TerminalStartupState {
   ready: boolean;
@@ -44,6 +44,7 @@ export function useTerminalLayout(
   const { t } = useTranslation();
   const errorText = t("terminal.error");
   const location = useLocation();
+  const awaitingSelection = awaitsWorkspaceSelection(location);
   const navigate = useNavigate();
   const [saved] = useState(readTerminalLayout);
   const [tabs, setTabs] = useState<TerminalTab[]>([]);
@@ -113,7 +114,7 @@ export function useTerminalLayout(
   }
   const bootstrap = useRef<Promise<TerminalLayout> | null>(null);
   useEffect(() => {
-    if (!projectsReady || ready) return;
+    if (!projectsReady || ready || awaitingSelection) return;
     let cancelled = false;
     if (!bootstrap.current) {
       bootstrap.current = (async () => {
@@ -223,6 +224,7 @@ export function useTerminalLayout(
     ready,
     saved,
     navigate,
+    awaitingSelection,
     location.pathname,
     attempt,
     errorText,

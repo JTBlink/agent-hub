@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { Link, MemoryRouter, useLocation } from "react-router-dom";
+import { Link, MemoryRouter, useLocation, type To } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { createInstance } from "i18next";
@@ -14,7 +14,10 @@ import {
   terminalScopeKey,
 } from "../../lib/terminalLayout";
 import type { Project } from "../../lib/tauri";
-import { worktreeUrl } from "../../lib/worktreeApi";
+import {
+  manualWorkspaceSelectionState,
+  worktreeUrl,
+} from "../../lib/worktreeApi";
 import { TerminalWorkspace } from "./TerminalWorkspace";
 
 const productBuild = vi.hoisted(() => ({ herdr: true }));
@@ -181,7 +184,7 @@ it.each([
   },
 );
 async function render(
-  path = "/",
+  path: To | { pathname: string; state: unknown } = "/",
   projects: Project[] = [project],
   ready = true,
 ) {
@@ -232,6 +235,24 @@ function savedTabs() {
   });
   return [main, other];
 }
+
+it("waits for a manual workspace selection on the workbench after removal", async () => {
+  const [main, other] = savedTabs();
+  await render({ pathname: "/", state: manualWorkspaceSelectionState });
+  expect(host.querySelector("output")?.textContent).toBe("/");
+  expect(creations()).toHaveLength(0);
+  expect(invoke).not.toHaveBeenCalledWith("terminal_list");
+  expect(readTerminalLayout().tabs.map((tab) => tab.id)).toEqual([
+    main.id,
+    other.id,
+  ]);
+  await click("Open topic");
+  expect(host.querySelector("output")?.textContent).toBe(
+    worktreeUrl(project.id, topic),
+  );
+  expect(creations()).toHaveLength(1);
+  expect(readTerminalLayout().tabs[0]?.id).toBe(other.id);
+});
 
 it("restores saved Herdr panes as shells without automatically attaching or changing focus", async () => {
   const tab = createTerminalTab(project.id, undefined, project.path);
