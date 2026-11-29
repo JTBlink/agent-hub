@@ -31,20 +31,20 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-function render(projectId = "demo") {
+function render(projectId = "demo", canSync = false, onRemote = vi.fn()) {
   return act(async () =>
     root.render(
       <GitSourceControlToolbar
         target={{ projectId, worktreePath: `<workspace>/${projectId}` }}
         disabled={false}
-        canSync={false}
+        canSync={canSync}
         canCommit={false}
         loading={false}
         tree
         history={false}
         graph={false}
         onGraph={vi.fn()}
-        onRemote={vi.fn()}
+        onRemote={onRemote}
         branchControl={null}
         onRefresh={vi.fn()}
         onTree={vi.fn()}
@@ -65,6 +65,21 @@ function button(label: string) {
   return element;
 }
 const open = () => act(async () => button("git.actions.more").click());
+
+it("offers one-time pull strategies when the branch has an upstream", async () => {
+  vi.mocked(getProjectGitRemotes).mockResolvedValue([]);
+  const onRemote = vi.fn();
+  await render("demo", false, onRemote);
+  await open();
+  expect(button("git.actions.pullMerge").disabled).toBe(true);
+  expect(button("git.actions.pullRebase").disabled).toBe(true);
+  await render("demo", true, onRemote);
+  await act(async () => button("git.actions.pullMerge").click());
+  expect(onRemote).toHaveBeenLastCalledWith("pull_merge");
+  await open();
+  await act(async () => button("git.actions.pullRebase").click());
+  expect(onRemote).toHaveBeenLastCalledWith("pull_rebase");
+});
 
 it("copies the current checkout's address on selection and reports clipboard failures", async () => {
   const url = "git@example.invalid:team/demo.git";

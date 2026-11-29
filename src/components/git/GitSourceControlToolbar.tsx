@@ -1,8 +1,16 @@
 import { Fragment, type ReactNode } from "react";
-import { Download, GitGraph, Plus, Minus } from "lucide-react";
+import {
+  Download,
+  GitGraph,
+  GitMerge,
+  GitPullRequest,
+  Plus,
+  Minus,
+} from "lucide-react";
 import "@vscode/codicons/dist/codicon.css";
 import { useTranslation } from "react-i18next";
 import { CardActionMenu } from "../CardActionMenu";
+import type { GitRemoteAction } from "../../lib/gitApi";
 import { cn } from "../../utils";
 import { useGitRemoteCopyActions } from "./useGitRemoteCopyActions";
 
@@ -35,7 +43,7 @@ export function GitSourceControlToolbar({
   history: boolean;
   graph: boolean;
   onGraph: () => void;
-  onRemote: (action: "fetch" | "pull" | "push") => void;
+  onRemote: (action: GitRemoteAction) => void;
   branchControl: ReactNode;
   onRefresh: () => void;
   onTree: () => void;
@@ -143,6 +151,20 @@ export function GitSourceControlToolbar({
               icon: <Download size={14} />,
               disabled,
               onSelect: () => onRemote("fetch"),
+            },
+            {
+              key: "pull_merge",
+              label: t("git.actions.pullMerge"),
+              icon: <GitMerge size={14} />,
+              disabled: disabled || !canSync,
+              onSelect: () => onRemote("pull_merge"),
+            },
+            {
+              key: "pull_rebase",
+              label: t("git.actions.pullRebase"),
+              icon: <GitPullRequest size={14} />,
+              disabled: disabled || !canSync,
+              onSelect: () => onRemote("pull_rebase"),
             },
             {
               key: "stage",

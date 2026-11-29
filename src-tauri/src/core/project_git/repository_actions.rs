@@ -1,4 +1,4 @@
-//! Explicit repository operations; no force push, reset, or implicit merge.
+//! Explicit repository operations using Git's configured upstream.
 use super::actions::{ensure_ready, repository, run_git, validate_branch_name};
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
@@ -10,6 +10,8 @@ pub enum GitRepositoryAction {
     Initialize,
     Fetch,
     Pull,
+    PullMerge,
+    PullRebase,
     Push,
     SwitchBranch,
     CreateBranch,
@@ -54,7 +56,10 @@ pub fn repository_action(
                 run_git(root, &["switch", "--no-guess", branch])
             }
         }
-        GitRepositoryAction::Pull | GitRepositoryAction::Push => {
+        GitRepositoryAction::Pull
+        | GitRepositoryAction::PullMerge
+        | GitRepositoryAction::PullRebase
+        | GitRepositoryAction::Push => {
             let head = repo
                 .head()
                 .context("Create a commit before synchronizing")?;
@@ -74,13 +79,29 @@ pub fn repository_action(
             if remote.starts_with('-') || !merge.starts_with("refs/heads/") {
                 bail!("Configure a valid upstream branch before synchronizing");
             }
-            if matches!(action, GitRepositoryAction::Pull) {
-                run_git(
+            match action {
+                GitRepositoryAction::Pull => {
+                    run_git(root, &["pull", "--no-edit", "--", remote, merge])
+                }
+                GitRepositoryAction::PullMerge => run_git(
                     root,
-                    &["pull", "--ff-only", "--no-rebase", "--", remote, merge],
-                )
-            } else {
-                run_git(root, &["push", "--", remote, &format!("HEAD:{merge}")])
+                    &[
+                        "pull",
+                        "--ff",
+                        "--no-rebase",
+                        "--no-edit",
+                        "--",
+                        remote,
+                        merge,
+                    ],
+                ),
+                GitRepositoryAction::PullRebase => {
+                    run_git(root, &["pull", "--rebase", "--", remote, merge])
+                }
+                GitRepositoryAction::Push => {
+                    run_git(root, &["push", "--", remote, &format!("HEAD:{merge}")])
+                }
+                _ => unreachable!(),
             }
         }
         GitRepositoryAction::Fetch | GitRepositoryAction::Initialize => unreachable!(),

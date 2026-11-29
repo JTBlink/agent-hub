@@ -27,8 +27,10 @@ export const getProjectGitRemotes = (
 ) =>
   invoke<GitRemote[]>("get_project_git_remotes", { projectId, worktreePath });
 
+export type GitRemoteAction =
+  "fetch" | "pull" | "pull_merge" | "pull_rebase" | "push";
 export type GitRepositoryAction =
-  "initialize" | "fetch" | "pull" | "push" | "switch_branch" | "create_branch";
+  GitRemoteAction | "initialize" | "switch_branch" | "create_branch";
 export async function runProjectGitAction(
   projectId: string,
   worktreePath: string | undefined,

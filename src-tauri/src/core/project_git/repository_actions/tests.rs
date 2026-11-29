@@ -110,7 +110,7 @@ fn switches_and_creates_local_branches_without_overwriting_edits() {
 }
 
 #[test]
-fn fetches_pulls_and_pushes_upstream_without_force_or_merging_divergence() {
+fn fetches_pulls_and_pushes_upstream_using_the_configured_pull_strategy() {
     let temp = tempfile::tempdir().unwrap();
     let remote_path = temp.path().join("remote.git");
     let remote = git2::Repository::init_bare(&remote_path).unwrap();
@@ -147,16 +147,52 @@ fn fetches_pulls_and_pushes_upstream_without_force_or_merging_divergence() {
         peer.head().unwrap().target()
     );
     commit_file(&source_path, "source divergence");
-    commit_file(&peer_path, "peer divergence");
+    std::fs::write(peer_path.join("local.txt"), "peer divergence").unwrap();
+    super::super::set_staged(&peer_path, &["local.txt".into()], true).unwrap();
+    super::super::commit(&peer_path, "Add local file").unwrap();
     repository_action(&source_path, GitRepositoryAction::Push, None).unwrap();
     let before = peer.head().unwrap().target();
+    let incoming = source.head().unwrap().target().unwrap();
+    let mut config = peer.config().unwrap();
+    config.set_str("pull.ff", "only").unwrap();
     assert!(repository_action(&peer_path, GitRepositoryAction::Pull, None).is_err());
     assert!(repository_action(&peer_path, GitRepositoryAction::Push, None).is_err());
     assert_eq!(peer.head().unwrap().target(), before);
     assert_eq!(
-        std::fs::read_to_string(peer_path.join("demo.txt")).unwrap(),
+        std::fs::read_to_string(peer_path.join("local.txt")).unwrap(),
         "peer divergence"
     );
+    config.set_str("pull.ff", "true").unwrap();
+    config.set_bool("pull.rebase", false).unwrap();
+    repository_action(&peer_path, GitRepositoryAction::Pull, None).unwrap();
+    let merged = peer.head().unwrap().peel_to_commit().unwrap();
+    assert_eq!(merged.parent_id(0).unwrap(), before.unwrap());
+    assert_eq!(merged.parent_id(1).unwrap(), incoming);
+
+    config.set_str("pull.ff", "only").unwrap();
+    for (branch, action) in [
+        ("merge-example", GitRepositoryAction::PullMerge),
+        ("rebase-example", GitRepositoryAction::PullRebase),
+    ] {
+        let outgoing = peer.find_commit(before.unwrap()).unwrap();
+        peer.branch(branch, &outgoing, false)
+            .unwrap()
+            .set_upstream(Some("origin/main"))
+            .unwrap();
+        repository_action(&peer_path, GitRepositoryAction::SwitchBranch, Some(branch)).unwrap();
+        repository_action(&peer_path, action, None).unwrap();
+        let result = peer.head().unwrap().peel_to_commit().unwrap();
+        if matches!(action, GitRepositoryAction::PullMerge) {
+            assert_eq!(result.parent_id(0).unwrap(), outgoing.id());
+            assert_eq!(result.parent_id(1).unwrap(), incoming);
+        } else {
+            assert_eq!(result.parent_count(), 1);
+            assert_eq!(result.parent_id(0).unwrap(), incoming);
+            assert_ne!(result.id(), outgoing.id());
+        }
+        assert!(peer_path.join("local.txt").exists());
+    }
+    assert_eq!(config.get_string("pull.ff").unwrap(), "only");
     peer.set_head_detached(before.unwrap()).unwrap();
     assert!(repository_action(&peer_path, GitRepositoryAction::Push, None).is_err());
 }
