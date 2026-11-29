@@ -9,6 +9,13 @@ interface Endpoint {
 
 export interface LocalPort extends Endpoint {
   process: string;
+  application?: string | null;
+  application_path?: string | null;
+  executable?: string | null;
+  directory?: string | null;
+  uptime_seconds?: number | null;
+  cpu_percent?: number | null;
+  memory_bytes?: number | null;
   started: number | null;
   connections: number | null;
   can_stop: boolean;

@@ -3,6 +3,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashSet},
+    path::Path,
     process::Command,
 };
 use sysinfo::{Pid, ProcessRefreshKind, Signal, System, UpdateKind};
@@ -27,6 +28,13 @@ pub struct Port {
     #[serde(flatten)]
     pub endpoint: Endpoint,
     pub process: String,
+    pub application: Option<String>,
+    pub application_path: Option<String>,
+    pub executable: Option<String>,
+    pub directory: Option<String>,
+    pub uptime_seconds: Option<u64>,
+    pub cpu_percent: Option<f32>,
+    pub memory_bytes: Option<u64>,
     pub started: Option<u64>,
     pub connections: Option<usize>,
     pub can_stop: bool,
@@ -195,6 +203,33 @@ fn processes() -> System {
     system
 }
 
+fn application_path(executable: &Path) -> &Path {
+    executable
+        .ancestors()
+        .filter(|path| path.extension().is_some_and(|extension| extension == "app"))
+        .last()
+        .unwrap_or(executable)
+}
+
+fn display_path(path: &Path, user_home: Option<&Path>) -> String {
+    if let Some(relative) = user_home.and_then(|home| path.strip_prefix(home).ok()) {
+        return Path::new("~").join(relative).to_string_lossy().into_owned();
+    }
+    path.to_string_lossy().into_owned()
+}
+
+fn process_metrics(system: &mut System, pids: &[Pid]) {
+    let metrics = ProcessRefreshKind::new()
+        .with_cpu()
+        .with_memory()
+        .with_cwd(UpdateKind::OnlyIfNotSet)
+        .with_exe(UpdateKind::OnlyIfNotSet);
+    system.refresh_pids_specifics(pids, metrics);
+    // CPU usage compares two samples, including on the first page load.
+    std::thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);
+    system.refresh_pids_specifics(pids, ProcessRefreshKind::new().with_cpu());
+}
+
 fn protected_pids(system: &System) -> HashSet<Pid> {
     let mut protected = HashSet::new();
     let mut next = Some(Pid::from_u32(std::process::id()));
@@ -217,19 +252,49 @@ fn can_stop(system: &System, protected: &HashSet<Pid>, pid: Pid) -> bool {
 
 pub fn list() -> Result<Vec<Port>> {
     let sockets = sockets()?;
-    let system = processes();
+    let mut system = processes();
     let protected = protected_pids(&system);
+    let pids: Vec<_> = sockets
+        .listeners
+        .keys()
+        .map(|endpoint| Pid::from_u32(endpoint.pid))
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    if !pids.is_empty() {
+        process_metrics(&mut system, &pids);
+    }
+    let user_home = dirs::home_dir();
+    let display = |path: &Path| display_path(path, user_home.as_deref());
     let mut rows: Vec<_> = sockets
         .listeners
         .iter()
         .map(|(endpoint, fallback)| {
             let pid = Pid::from_u32(endpoint.pid);
-            let process = system.process(pid);
+            let process = system.process(pid).filter(|p| p.start_time() != 0);
+            let executable = process
+                .and_then(|p| p.exe())
+                .filter(|p| !p.as_os_str().is_empty());
+            let application = executable.map(application_path);
             Port {
                 endpoint: endpoint.clone(),
                 process: process
                     .map(|p| p.name().to_owned())
                     .unwrap_or_else(|| fallback.clone()),
+                application: application
+                    .and_then(Path::file_stem)
+                    .map(|name| name.to_string_lossy().into_owned()),
+                application_path: application.map(display),
+                executable: executable.map(display),
+                directory: process
+                    .and_then(|p| p.cwd())
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .map(display),
+                uptime_seconds: process.map(|p| p.run_time()),
+                cpu_percent: process
+                    .map(|p| p.cpu_usage())
+                    .filter(|usage| usage.is_finite()),
+                memory_bytes: process.map(|p| p.memory()).filter(|bytes| *bytes > 0),
                 started: process.map(|p| p.start_time()),
                 connections: sockets.connections(endpoint),
                 can_stop: can_stop(&system, &protected, pid),

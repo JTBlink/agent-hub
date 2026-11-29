@@ -35,6 +35,23 @@ fn reads_windows_socket_rows_and_deduplicates_endpoints() {
 }
 
 #[test]
+fn names_the_outer_application_bundle_and_abbreviates_the_home_directory() {
+    let executable = Path::new(
+        "/home/example/Applications/Editor.app/Contents/Frameworks/Helper.app/Contents/MacOS/Helper",
+    );
+    let bundle = application_path(executable);
+    assert_eq!(bundle.file_stem().unwrap(), "Editor");
+    assert_eq!(
+        display_path(bundle, Some(Path::new("/home/example"))),
+        Path::new("~")
+            .join("Applications/Editor.app")
+            .to_string_lossy()
+    );
+    let plain = Path::new("/opt/bin/tool");
+    assert_eq!(application_path(plain), plain);
+}
+
+#[test]
 fn lists_real_local_endpoints_and_refuses_to_stop_the_app_process() {
     let tcp = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let udp = UdpSocket::bind(("127.0.0.1", 0)).unwrap();
@@ -52,6 +69,9 @@ fn lists_real_local_endpoints_and_refuses_to_stop_the_app_process() {
     };
     let tcp_row = row(Protocol::Tcp, tcp.local_addr().unwrap().port());
     assert_eq!(tcp_row.connections, Some(1));
+    assert!(tcp_row.cpu_percent.is_some_and(|usage| usage >= 0.0));
+    assert!(tcp_row.memory_bytes.is_some_and(|bytes| bytes > 0));
+    assert!(tcp_row.uptime_seconds.is_some());
     assert!(!tcp_row.can_stop);
     assert!(!row(Protocol::Udp, udp.local_addr().unwrap().port()).can_stop);
     let error = stop(StopTarget {

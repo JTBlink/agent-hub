@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { getErrorMessage } from "../../lib/error";
 import { cn } from "../../utils";
+import { PortList } from "./PortList";
+import type { PortSort } from "./portGroups";
 import {
   addressScope,
   endpointLabel,
@@ -17,6 +19,7 @@ export default function PortManagementPage() {
   const { t } = useTranslation();
   const [ports, setPorts] = useState<LocalPort[]>([]);
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<PortSort>("endpoint");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>();
   const [target, setTarget] = useState<LocalPort>();
@@ -51,9 +54,12 @@ export default function PortManagementPage() {
       endpointLabel(row),
       row.protocol,
       row.process,
+      row.application,
+      row.directory,
+      row.executable,
       String(row.pid),
       t(`ports.${addressScope(row.address)}`),
-    ].some((value) => value.toLowerCase().includes(search)),
+    ].some((value) => value?.toLowerCase().includes(search)),
   );
   const targetPorts = target
     ? ports.filter(
@@ -111,103 +117,18 @@ export default function PortManagementPage() {
           {getErrorMessage(error, t("common.error"))}
         </p>
       )}
-      <div className="app-panel min-h-0 overflow-auto" aria-busy={loading}>
-        <table className="w-full text-left text-sm">
-          <caption className="sr-only">{t("ports.title")}</caption>
-          <thead className="sticky top-0 bg-surface text-xs text-muted">
-            <tr>
-              {[
-                "endpoint",
-                "protocol",
-                "process",
-                "connections",
-                "actions",
-              ].map((column) => (
-                <th
-                  className="px-3 py-2.5 font-medium"
-                  scope="col"
-                  key={column}
-                >
-                  {t(`ports.${column}`)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr
-                className="border-t border-border-subtle hover:bg-surface-hover"
-                key={`${row.pid}:${row.protocol}:${endpointLabel(row)}`}
-              >
-                <td className="px-3 py-2">
-                  <span className="block break-all font-mono text-primary">
-                    {endpointLabel(row)}
-                  </span>
-                  <span
-                    className={cn(
-                      "text-xs",
-                      addressScope(row.address) === "allInterfaces"
-                        ? "text-warning"
-                        : "text-muted",
-                    )}
-                  >
-                    {t(`ports.${addressScope(row.address)}`)}
-                  </span>
-                </td>
-                <td className="px-3 py-2 text-xs uppercase text-muted">
-                  {row.protocol}
-                </td>
-                <td className="px-3 py-2">
-                  <span className="break-all text-primary">
-                    {processName(row)}
-                  </span>
-                  <span className="ml-2 font-mono text-xs text-muted">
-                    {row.pid}
-                  </span>
-                </td>
-                <td className="px-3 py-2 font-mono tabular-nums">
-                  {row.connections ?? "—"}
-                </td>
-                <td className="px-3 py-2">
-                  <button
-                    className="app-button-ghost whitespace-nowrap text-danger"
-                    type="button"
-                    disabled={!row.can_stop || loading || !!error}
-                    title={t(row.can_stop ? "ports.stop" : "ports.protected")}
-                    aria-label={t("ports.stopEndpoint", {
-                      endpoint: endpointLabel(row),
-                    })}
-                    onClick={() => {
-                      setStopError("");
-                      setTarget(row);
-                    }}
-                  >
-                    {t("ports.stop")}
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {!rows.length && (
-              <tr>
-                <td
-                  colSpan={5}
-                  className="px-3 py-9 text-center text-sm text-muted"
-                >
-                  {t(
-                    loading
-                      ? "common.loading"
-                      : error
-                        ? "ports.unavailable"
-                        : search
-                          ? "ports.noMatches"
-                          : "ports.empty",
-                  )}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      <PortList
+        ports={rows}
+        sort={sort}
+        setSort={setSort}
+        loading={loading}
+        error={!!error}
+        searching={!!search}
+        onStop={(row) => {
+          setStopError("");
+          setTarget(row);
+        }}
+      />
       {target && (
         <ConfirmDialog
           open
