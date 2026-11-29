@@ -2,6 +2,10 @@
 
 [agent-hub-core 发布页](https://crates.io/crates/agent-hub-core)
 
+## 在 Cargo 项目中复用桌面运行时
+
+`agent-hub-runtime` 提供共享 Tauri builder、产品身份和配套 CLI 入口。定制项目通过 Cargo features 选择集成，同一版本的 `agent-hub-workbench` 为 GitLab 与 Herdr 产品提供预编译静态资源。宿主在 Cargo 的 `build.rs` 中调用工作台的 `prepare` 写入产品配置、布局和图标，然后用 Tauri 的标准 context 生成流程嵌入资源。桌面和 CLI 都使用返回的配置摘要。构建只需 Cargo 注册表中的 crate 和平台的 Tauri 工具链。
+
 ## 构建定制桌面产品
 
 在自己的产品仓库维护 `product.json` 和 `custom/`，从 crates.io 安装固定版本的构建入口后运行以下命令。

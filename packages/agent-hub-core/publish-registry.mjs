@@ -1,5 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  readFileSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -22,6 +28,12 @@ for (const [name, witness] of [
   ["agent-hub-fonts", "payload.tar.gz"],
   ["agent-hub-desktop", "payload.tar.gz"],
   ["agent-hub-core", "registry-sdk.json"],
+  ...(existsSync(join(root, "agent-hub-runtime"))
+    ? [["agent-hub-runtime", "SDK_REVISION"]]
+    : []),
+  ...(existsSync(join(root, "agent-hub-workbench"))
+    ? [["agent-hub-workbench", "workbench.tar.gz"]]
+    : []),
 ]) {
   const response = await get(`https://index.crates.io/ag/en/${name}`);
   if (!response.ok && response.status !== 404)
@@ -67,5 +79,7 @@ for (const [name, witness] of [
   }
   const args = ["publish", "--locked", "-p", name];
   if (name === "agent-hub-core") args.push("--all-features");
+  // Candidate CI checks the runtime with the native toolchain and product features.
+  if (name === "agent-hub-runtime") args.push("--no-verify");
   execFileSync("cargo", args, { cwd: root, stdio: "inherit" });
 }

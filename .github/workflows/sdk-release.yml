@@ -83,10 +83,12 @@ jobs:
       - name: Prepare registry workspace
         run: |
           version="$(cat packages/agent-hub-core/VERSION)"
+          cargo fetch --locked --manifest-path src-tauri/Cargo.toml
           cargo fetch --locked --manifest-path packages/agent-hub-core/Cargo.toml
           node packages/agent-hub-core/package-registry.mjs \
             "sdk-assets/agent-hub-core-$version.tar.gz" "$RUNNER_TEMP/sdk-registry"
-      - name: Publish fonts, Desktop and Core in dependency order
+          test -f "$RUNNER_TEMP/sdk-registry/agent-hub-workbench/Cargo.toml"
+      - name: Publish SDK crates in dependency order
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: |

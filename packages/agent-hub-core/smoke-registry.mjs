@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -48,7 +49,26 @@ try {
     ],
     cargoEnv,
   );
-  for (const crate of ["agent-hub-desktop", "agent-hub-fonts"]) {
+  const assetCrates = ["agent-hub-desktop", "agent-hub-fonts"];
+  if (existsSync(join(registry, "agent-hub-workbench/Cargo.toml"))) {
+    assetCrates.push("agent-hub-workbench");
+    if (flags.includes("--native"))
+      run(
+        "cargo",
+        [
+          "check",
+          "--locked",
+          "--manifest-path",
+          manifest,
+          "-p",
+          "agent-hub-runtime",
+          "--features",
+          "companion-cli,gitlab,herdr",
+        ],
+        cargoEnv,
+      );
+  }
+  for (const crate of assetCrates) {
     run(
       "cargo",
       ["package", "--locked", "--manifest-path", manifest, "-p", crate],

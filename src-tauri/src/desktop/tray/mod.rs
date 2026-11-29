@@ -41,6 +41,23 @@ const CUSTOM_TRAY_ICON_BYTES: &[u8] =
 const TRAY_TEMPLATE_ICON_BYTES: &[u8] =
     include_bytes!(concat!(env!("AGENT_HUB_ICON_DIR"), "/tray-template.png"));
 
+/// Optional product artwork registered by a Tauri host.
+pub struct ProductTrayIcons {
+    pub color: &'static [u8],
+    pub monochrome: &'static [u8],
+}
+
+fn decode_icon(bytes: &[u8]) -> Option<tauri::image::Image<'static>> {
+    let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png).ok()?;
+    let rgba = img.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    Some(tauri::image::Image::new_owned(
+        rgba.into_raw(),
+        width,
+        height,
+    ))
+}
+
 fn parse_bool_setting(value: Option<String>, default: bool) -> bool {
     match value.as_deref().map(str::trim).map(str::to_ascii_lowercase) {
         Some(v) if matches!(v.as_str(), "true" | "1" | "yes" | "on") => true,
@@ -58,32 +75,6 @@ fn request_quit(app: &tauri::AppHandle) {
     if let Err(error) = super::workspaces::request_quit(app) {
         log::error!("Cannot request application exit: {error}");
     }
-}
-
-fn load_custom_tray_icon() -> Option<tauri::image::Image<'static>> {
-    let img = image::load_from_memory_with_format(CUSTOM_TRAY_ICON_BYTES, image::ImageFormat::Png)
-        .ok()?;
-    let rgba = img.to_rgba8();
-    let (width, height) = rgba.dimensions();
-    Some(tauri::image::Image::new_owned(
-        rgba.into_raw(),
-        width,
-        height,
-    ))
-}
-
-#[cfg(target_os = "macos")]
-fn load_tray_template_icon() -> Option<tauri::image::Image<'static>> {
-    let img =
-        image::load_from_memory_with_format(TRAY_TEMPLATE_ICON_BYTES, image::ImageFormat::Png)
-            .ok()?;
-    let rgba = img.to_rgba8();
-    let (width, height) = rgba.dimensions();
-    Some(tauri::image::Image::new_owned(
-        rgba.into_raw(),
-        width,
-        height,
-    ))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -697,10 +688,19 @@ pub(super) fn ensure_tray_icon(app: &tauri::AppHandle) -> tauri::Result<()> {
             }
         });
 
+    let artwork = app.try_state::<ProductTrayIcons>();
+    let color = artwork
+        .as_ref()
+        .map_or(CUSTOM_TRAY_ICON_BYTES, |icons| icons.color);
     #[cfg(target_os = "macos")]
-    let tray_icon = load_tray_template_icon().or_else(load_custom_tray_icon);
+    let tray_icon = decode_icon(
+        artwork
+            .as_ref()
+            .map_or(TRAY_TEMPLATE_ICON_BYTES, |icons| icons.monochrome),
+    )
+    .or_else(|| decode_icon(color));
     #[cfg(not(target_os = "macos"))]
-    let tray_icon = load_custom_tray_icon();
+    let tray_icon = decode_icon(color);
 
     if let Some(icon) = tray_icon.or_else(|| app.default_window_icon().cloned()) {
         builder = builder.icon(icon);

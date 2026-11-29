@@ -1,3 +1,4 @@
+import { productConfig } from "@app/product";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import i18n, { i18nReady } from "./i18n";
@@ -18,6 +19,17 @@ try {
     host.textContent = i18n.t("product.buildMismatch");
   }
   throw error;
+}
+if (productConfig.productName) {
+  document.title = productConfig.productName;
+  for (const language of i18n.languages) {
+    i18n.addResource(
+      language,
+      "translation",
+      "app.name",
+      productConfig.productName,
+    );
+  }
 }
 if (desktop) logStartupEvent("i18n_ready", performance.now()).catch(() => {});
 

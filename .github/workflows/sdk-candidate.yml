@@ -30,7 +30,10 @@ jobs:
           output="$RUNNER_TEMP/sdk-candidate"
           mkdir -p "$output"
           archive="$output/agent-hub-core-$version.tar.gz"
-          node packages/agent-hub-core/package.mjs "$archive"
+          npm ci --no-audit --no-fund
+          workbench="$RUNNER_TEMP/workbench.tar.gz"
+          node packages/agent-hub-core/build-workbench.mjs "$workbench"
+          AGENT_HUB_WORKBENCH_ARCHIVE="$workbench" node packages/agent-hub-core/package.mjs "$archive"
           node packages/agent-hub-core/smoke.mjs "$archive" --native
           node packages/agent-hub-core/smoke-registry.mjs "$archive" --native
       - name: Upload verified SDK candidate

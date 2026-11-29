@@ -470,6 +470,7 @@ export function prepareProduct(product) {
   const config = {
     id: product.id,
     dataId: product.dataId,
+    productName: product.productName ?? "AgentHub",
     features: product.features,
     sidebar: product.sidebar,
     layout: product.layout,
@@ -481,7 +482,13 @@ export function prepareProduct(product) {
   };
   writeGenerated(
     resolve(product.generatedDir, "product.ts"),
-    `export const productConfig = ${JSON.stringify(config, null, 2)} as const;\n`,
+    process.env.AGENT_HUB_PREBUILT_WORKBENCH === "1"
+      ? `const defaults = ${JSON.stringify(config, null, 2)} as const;
+const response = await fetch("/product-config.json");
+if (!response.ok) throw new Error("Missing workbench product configuration");
+export const productConfig: typeof defaults = await response.json();
+`
+      : `export const productConfig = ${JSON.stringify(config, null, 2)} as const;\n`,
   );
   writeGenerated(
     resolve(product.generatedDir, "build-info.json"),

@@ -3,14 +3,14 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
-pub fn prepare() {
-    const SNAPSHOT: &str = "default-content.json";
-    const LOCK: &str = "../products/default-content.json";
-    println!("cargo:rerun-if-changed={SNAPSHOT}");
-    println!("cargo:rerun-if-changed={LOCK}");
+pub fn prepare(source: &Path) {
+    let snapshot = source.join("default-content.json");
+    let lock = source.join("../products/default-content.json");
+    println!("cargo:rerun-if-changed={}", snapshot.display());
+    println!("cargo:rerun-if-changed={}", lock.display());
 
     let lock: serde_json::Value =
-        serde_json::from_slice(&fs::read(LOCK).expect("read default content lock"))
+        serde_json::from_slice(&fs::read(lock).expect("read default content lock"))
             .expect("parse default content lock");
     let (owner, repository) = lock["repository"]
         .as_str()
@@ -26,7 +26,7 @@ pub fn prepare() {
         "invalid default content repository"
     );
     println!("cargo:rustc-env=AGENT_HUB_CONTENT_REPOSITORY={owner}/{repository}");
-    let snapshot = fs::read(SNAPSHOT).expect("read default content snapshot");
+    let snapshot = fs::read(snapshot).expect("read default content snapshot");
     let digest = format!("{:x}", Sha256::digest(&snapshot));
     assert_eq!(
         lock["sha256"].as_str(),

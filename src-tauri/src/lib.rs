@@ -23,7 +23,7 @@ pub(crate) use default_content;
 
 pub use desktop::builder;
 pub use desktop::lifecycle::{quit_app, restart_app, QUITTING};
-pub use desktop::tray::set_tray_icon_enabled;
+pub use desktop::tray::{set_tray_icon_enabled, ProductTrayIcons};
 pub use smoke::run_package_smoke;
 
 pub(crate) use desktop::tray::{refresh_tray_menu, schedule_tray_refresh};

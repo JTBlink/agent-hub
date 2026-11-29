@@ -96,6 +96,11 @@ try {
   ].join("\n");
   copyFileSync(join(root, "README.md"), join(root, "AGENTHUB.md"));
   copyFileSync(readme, join(root, "README.md"));
+  if (process.env.AGENT_HUB_WORKBENCH_ARCHIVE)
+    copyFileSync(
+      process.env.AGENT_HUB_WORKBENCH_ARCHIVE,
+      join(root, "SDK_WORKBENCH.tar.gz"),
+    );
   copyFileSync(sdkChangelog, join(root, "SDK-CHANGELOG.md"));
   writeFileSync(join(root, "SDK_VERSION"), sdkVersion + "\n");
   writeFileSync(join(root, "SDK_REVISION"), revision + "\n");

@@ -1,8 +1,15 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { packageRuntime } from "./package-runtime.mjs";
 
 const [input, output, mode] = process.argv.slice(2);
 if (!input || !output || (mode && mode !== "--preview"))
@@ -90,6 +97,7 @@ const production = entries.filter((entry) => {
   if (entry.endsWith("/")) return false;
   const path = entry.slice("agent-hub-core/".length);
   if (
+    path === "SDK_WORKBENCH.tar.gz" ||
     skip.some((prefix) => path.startsWith(prefix)) ||
     /\.test\.(mjs|tsx?)$/.test(path)
   )
@@ -130,6 +138,41 @@ const desktop = payload(
 );
 const fonts = payload("agent-hub-fonts", fontEntries);
 const names = ["agent-hub-desktop", "agent-hub-fonts"];
+const sdkSource = join(tree, "agent-hub-core");
+packageRuntime(
+  sdkSource,
+  join(root, "agent-hub-runtime"),
+  version,
+  meta.revision,
+  Boolean(mode),
+);
+const workbenchFiles = join(sdkSource, "SDK_WORKBENCH.tar.gz");
+const workbenchMembers = [];
+if (existsSync(workbenchFiles)) {
+  const workbench = join(root, "agent-hub-workbench");
+  mkdirSync(join(workbench, "src"), { recursive: true });
+  cpSync(workbenchFiles, join(workbench, "workbench.tar.gz"));
+  cpSync(join(home, "workbench.rs"), join(workbench, "src/lib.rs"));
+  cpSync(join(home, "LICENSE"), join(workbench, "LICENSE"));
+  writeFileSync(
+    join(workbench, "Cargo.toml"),
+    `[package]
+name = "agent-hub-workbench"
+version = "${version}"
+edition = "2021"
+license = "MIT AND OFL-1.1"
+repository = "https://github.com/JTBlink/agent-hub"
+description = "Precompiled AgentHub workbench assets for GitLab and Herdr products"
+${mode ? "publish = false\n" : ""}
+[dependencies]
+flate2 = "1"
+serde_json = "1"
+sha2 = "0.10"
+tar = "0.4"
+`,
+  );
+  workbenchMembers.push("agent-hub-workbench");
+}
 let cargo = readFileSync(join(core, "Cargo.toml"), "utf8")
   .replace(
     'include = ["build.rs",',
@@ -167,9 +210,9 @@ writeFileSync(
 );
 writeFileSync(
   join(root, "Cargo.toml"),
-  `[workspace]\nresolver = "2"\nmembers = ${JSON.stringify(["agent-hub-core", ...names])}\n`,
+  `[workspace]\nresolver = "2"\nmembers = ${JSON.stringify(["agent-hub-core", ...names, "agent-hub-runtime", ...workbenchMembers])}\ndefault-members = ["agent-hub-core"]\n`,
 );
-cpSync(join(core, "Cargo.lock"), join(root, "Cargo.lock"));
+cpSync(join(sdkSource, "src-tauri/Cargo.lock"), join(root, "Cargo.lock"));
 // Add the generated workspace members while retaining the SDK's locked dependencies.
 execFileSync("cargo", ["update", "--offline", "--workspace"], {
   cwd: root,

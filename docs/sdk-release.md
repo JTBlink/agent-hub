@@ -4,9 +4,9 @@ SDK 的维护目录是 `packages/agent-hub-core/`。在 crates.io 安装 `agent-
 
 ## 配置 crates.io 发布令牌
 
-三个 SDK 包共用一枚 crates.io API Token。候选构建、下载公开包和安装 SDK 均无需发布令牌。
+SDK 包共用一枚 crates.io API Token。候选构建、下载公开包和安装 SDK 均无需发布令牌。
 
-1. 在 [crates.io API Tokens](https://crates.io/settings/tokens) 创建令牌。将包名范围设为 `agent-hub-fonts`、`agent-hub-desktop` 和 `agent-hub-core`。首次发布新包需要 `publish-new`，更新已有包需要 `publish-update`。
+1. 在 [crates.io API Tokens](https://crates.io/settings/tokens) 创建令牌。将包名范围设为 `agent-hub-fonts`、`agent-hub-desktop`、`agent-hub-core`、`agent-hub-runtime` 和 `agent-hub-workbench`。首次发布新包需要 `publish-new`，更新已有包需要 `publish-update`。
 2. 在 GitHub 仓库的 **Settings → Environments → sdk-release** 中，确认部署仅允许 `sdk-v*` 标签。在 **Environment secrets** 中添加 `CARGO_REGISTRY_TOKEN`，值为上一步生成的令牌。
 3. 也可以在仓库目录使用 GitHub CLI 写入同一 Secret，按提示输入令牌。
 
@@ -31,7 +31,7 @@ cargo update --manifest-path src-tauri/Cargo.toml -p agent-hub-core
 
 ## 2. 验收候选和 Git 标签
 
-用 `sdk-candidate.yml` 验证干净提交。候选须覆盖归档 SHA-256、两个不同能力和侧栏配置的下游构建、Rust 宿主和 CLI 编译。记录运行 ID 和实际 `headSha`。
+用 `sdk-candidate.yml` 验证干净提交。候选须覆盖归档 SHA-256、两个不同能力和侧栏配置的下游构建、Rust 宿主和 CLI 编译，以及独立运行时和预编译工作台 crate 的大小和构建。记录运行 ID 和实际 `headSha`。
 
 ```bash
 gh workflow run sdk-candidate.yml --ref main
@@ -51,7 +51,7 @@ gh run watch <sdk-release-run-id> --exit-status
 每次推送 SDK 标签并通过候选校验后，发布任务在 GitHub Actions 的 `sdk-release` 环境中自动执行以下步骤。发布令牌仅在上传到 crates.io 的步骤注入。
 
 1. 从验收归档生成注册表工作区。
-2. 依次发布字体、Desktop 和 Core。续发时会比对已经上传的包，只有内容一致才接着发布。
+2. 依次发布字体、Desktop、Core、Rust 运行时和预编译工作台。续发时会比对已经上传的包，只有内容一致才接着发布。
 3. 从 crates.io 安装指定版本的 SDK，禁用 Git 后解包并核对版本及源码提交。
 
 保留 crates.io 链接、标签解引用提交和候选记录。发布失败时，在相同标签和候选下重跑 SDK Release。桌面应用发布仍走独立流程。
