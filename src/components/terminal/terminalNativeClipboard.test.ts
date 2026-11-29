@@ -10,6 +10,7 @@ let node: HTMLDivElement;
 let input: HTMLTextAreaElement;
 let unbind: () => void;
 const error = vi.fn();
+const preview = vi.fn();
 beforeEach(() => {
   vi.clearAllMocks();
   node = document.createElement("div");
@@ -20,7 +21,8 @@ beforeEach(() => {
   unbind = bindTerminalPaste(
     node,
     terminal,
-    (isCurrent) => pasteTerminalClipboard(terminal, isCurrent),
+    (isCurrent, mode) =>
+      pasteTerminalClipboard(terminal, isCurrent, preview, mode),
     error,
   ).dispose;
 });
@@ -53,13 +55,18 @@ it.each([{ metaKey: true }, { ctrlKey: true, shiftKey: true }])(
 );
 
 it("consumes file-only paste events and preserves the image shortcut and literal Ctrl+V", async () => {
-  vi.mocked(readTerminalClipboard).mockResolvedValue({ kind: "image" });
+  vi.mocked(readTerminalClipboard).mockResolvedValue({
+    kind: "image",
+    preview: "png",
+  });
   const paste = new Event("paste", { bubbles: true, cancelable: true });
   input.dispatchEvent(paste);
   await flush();
   expect(paste.defaultPrevented).toBe(true);
   expect(terminal.input).toHaveBeenCalledExactlyOnceWith("\x16", true);
   expect(terminal.paste).not.toHaveBeenCalled();
+  expect(preview).toHaveBeenCalledExactlyOnceWith("png");
+  preview.mockClear();
   const key = new KeyboardEvent("keydown", {
     key: "v",
     ctrlKey: true,
@@ -68,7 +75,10 @@ it("consumes file-only paste events and preserves the image shortcut and literal
   });
   input.dispatchEvent(key);
   expect(key.defaultPrevented).toBe(false);
-  expect(readTerminalClipboard).toHaveBeenCalledOnce();
+  await flush();
+  expect(readTerminalClipboard).toHaveBeenCalledTimes(2);
+  expect(terminal.input).toHaveBeenCalledOnce();
+  expect(preview).toHaveBeenCalledExactlyOnceWith("png");
 });
 
 it("discards a clipboard response when focus moves or its terminal is disposed", async () => {

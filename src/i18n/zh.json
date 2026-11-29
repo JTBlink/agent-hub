@@ -2428,6 +2428,7 @@
     "commandTask": "命令任务"
   },
   "terminal": {
+    "pastedImagePreview": "已粘贴图片预览",
     "openHerdr": "打开 Herdr",
     "markdownName": "文件名（创建到当前工作树根目录）",
     "noNewMatches": "没有匹配的操作",

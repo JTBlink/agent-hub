@@ -2431,6 +2431,7 @@
     "commandTask": "Command task"
   },
   "terminal": {
+    "pastedImagePreview": "Pasted image preview",
     "openHerdr": "Open Herdr",
     "markdownName": "Filename (in the current worktree root)",
     "noNewMatches": "No matching actions",
