@@ -27,6 +27,25 @@ metadata:
 
 按任务读取相关资料。仅文档改动可用链接与文档检查验收。
 
+## 维护 AgentHub Skills 与自动化任务
+
+AgentHub 对外分发的 Skills、自动化任务和插件清单统一在 `https://github.com/JTBlink/agent-hub-skills.git` 维护。技能及配套文件放在 `skills/`，自动化任务及共享适配器放在 `automations/`。修改前读取该仓库的 `AGENTS.md`。应用内置内容需要更新时，按[内置内容更新流程](../../../docs/product-development.md#更新内置-skills-与自动化任务)同步快照。
+
+在 AgentHub 仓库中，用 Git 本地配置 `agenthub.skillsPath` 记录对应检出目录。首次配置或移动检出目录后，把示例路径替换为实际路径：
+
+```bash
+git config --local agenthub.skillsPath "<skills-checkout>"
+```
+
+维护前读取该配置并核对 Git remote：
+
+```bash
+skills_checkout=$(git config --local --get agenthub.skillsPath) &&
+  git -C "$skills_checkout" remote get-url origin
+```
+
+确认 `origin` 指向 `JTBlink/agent-hub-skills` 后，在该目录修改。缺少本地配置时，可先检查同级 `agent-hub-skills` 检出并核对 `origin`。本机路径仅保存在 Git 本地配置中。
+
 ## 执行与交付
 
 1. 确认需求、验收条件和影响边界。先找现有组件、纯函数、bindings、适配器和安全校验，再设计变更。
