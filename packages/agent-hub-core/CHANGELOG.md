@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- SDK 发布验收成功后，可自动同步本机配置的定制产品 `SDK_VERSION`。
+
 ## [0.6.0]
 
 - 发布可独立依赖的 Rust 桌面运行时和预编译 GitLab、Herdr 工作台。定制产品通过 Cargo 编译自己的桌面和 CLI。

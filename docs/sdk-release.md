@@ -41,7 +41,8 @@ sdk_tag="sdk-v${sdk_version}"
 sdk_commit="$(git rev-parse HEAD)"
 git tag -a "$sdk_tag" "$sdk_commit" -m "发布 AgentHub Core SDK $sdk_version"
 git push origin "refs/tags/${sdk_tag}:refs/tags/${sdk_tag}"
-gh run watch <sdk-release-run-id> --exit-status
+gh run watch <sdk-release-run-id> --exit-status &&
+  node packages/agent-hub-core/sync-product-sdk.mjs "$sdk_version"
 ```
 
 标签必须指向候选验收的同一提交。**SDK Release** 重新校验同提交候选的归档与附件，再进入 crates.io 发布任务。已占用的标签保留对应关系。候选过期时，在同一提交上重新构建候选。
@@ -55,5 +56,9 @@ gh run watch <sdk-release-run-id> --exit-status
 3. 从 crates.io 安装指定版本的 SDK，禁用 Git 后解包并核对版本及源码提交。
 
 保留 crates.io 链接、标签解引用提交和候选记录。发布失败时，在相同标签和候选下重跑 SDK Release。桌面应用发布仍走独立流程。
+
+发布运行成功后，本地命令读取 AgentHub 仓库的 `agenthub.productConfig`，定位唯一配置的产品清单。校验该 SDK 已在 crates.io 发布后，更新清单同目录的 `SDK_VERSION`。已锁定相同或更高版本时保留当前值。未配置定制产品时跳过同步。本机清单路径保存在 Git 本地配置中，产品本身的版本继续由产品清单管理。
+
+已经完成发布验收的版本可用 `node packages/agent-hub-core/sync-product-sdk.mjs <sdk-version>` 补同步。同步后的定制产品按该项目的规范验证构建。
 
 旧 SDK 的 GitHub Release 附件只能在替代版本通过 registry 下载验收后清理。Git 标签及其指向的源码提交仍作为安装来源保留。
