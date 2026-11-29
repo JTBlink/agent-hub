@@ -469,7 +469,6 @@ export function TerminalWorkspace({
                 !active.development &&
                 count < TERMINAL_PANE_LIMIT
               }
-              onHerdr={() => void herdrSessions.openDefault(herdr.launch)}
               onSplit={split}
             />
           </div>

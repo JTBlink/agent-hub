@@ -9,7 +9,6 @@ vi.mock("react-i18next", () => ({
 }));
 let host: HTMLDivElement;
 let root: Root;
-const launch = vi.fn();
 const upgrade = vi.fn();
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -38,25 +37,19 @@ async function render(
         onProjectSkills={onProjectSkills}
         canSplit
 
-        onHerdr={launch}
         onHerdrUpgrade={upgrade}
         onSplit={() => {}}
       />,
     ),
   );
 }
-const trigger = () =>
-  host.querySelector<HTMLButtonElement>('[aria-label="Herdr"]')!;
 const items = () => [
   ...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
 ];
 
-it("launches Herdr directly without opening a menu", async () => {
+it("omits the separate Herdr launch shortcut", async () => {
   await render();
-  await act(async () => trigger().click());
-  expect(launch).toHaveBeenCalledOnce();
-  expect(document.querySelector('[role="menu"]')).toBeNull();
-  expect(trigger().hasAttribute("aria-haspopup")).toBe(false);
+  expect(host.querySelector('[aria-label="Herdr"]')).toBeNull();
 });
 
 it("offers an available update as a separate button", async () => {
@@ -66,27 +59,6 @@ it("offers an available update as a separate button", async () => {
   )!;
   await act(async () => update.click());
   expect(upgrade).toHaveBeenCalledOnce();
-  expect(launch).not.toHaveBeenCalled();
-});
-
-it("shows an update indicator beside Herdr only when a newer version is available", async () => {
-  await render();
-  expect(
-    trigger().querySelector('[role="img"]')?.getAttribute("aria-label"),
-  ).toBe("terminal.herdrUpdateAvailable");
-  expect(trigger().title).toContain("terminal.herdrUpdateAvailable");
-  await render(false, true, undefined, "");
-  expect(trigger().querySelector('[role="img"]')).toBeNull();
-  expect(trigger().title).toBe("terminal.herdrLaunch");
-});
-
-it("prevents repeated launch while preparing and launch without a terminal", async () => {
-  await render(true);
-  await act(async () => trigger().click());
-  expect(launch).not.toHaveBeenCalled();
-  expect(trigger().getAttribute("aria-busy")).toBe("true");
-  await render(false, false);
-  expect(trigger().disabled).toBe(true);
 });
 
 it("opens project skills from the right menu without requiring a terminal", async () => {

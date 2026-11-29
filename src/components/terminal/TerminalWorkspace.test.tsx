@@ -451,15 +451,7 @@ it("omits the redundant terminal maximize control", async () => {
   host.remove();
 });
 
-it("keeps split panes and input intact while Herdr installs and updates", async () => {
-  let finishInstall: (value: unknown) => void = () => {};
-  let finishUpdate: (value: unknown) => void = () => {};
-  let installing = new Promise((resolve) => {
-    finishInstall = resolve;
-  });
-  const updating = new Promise((resolve) => {
-    finishUpdate = resolve;
-  });
+it("routes sidebar and pane actions to their own split panes", async () => {
   let created = 0;
   let herdrActive = false;
   const events = new Map<string, (event: TerminalEvent) => void>();
@@ -481,13 +473,6 @@ it("keeps split panes and input intact while Herdr installs and updates", async 
     }
     if (command === "terminal_launch_state")
       return { ready: true, revision: 0, herdr_active: herdrActive };
-    if (command === "herdr_inventory")
-      return { installed: false, sessions: [] };
-    if (command === "herdr_detect") return null;
-    if (command === "herdr_install") return installing;
-    if (command === "herdr_check_update")
-      return { has_update: true, latest_version: "1.2.4", managed: true };
-    if (command === "herdr_update") return updating;
     return undefined;
   });
   const project: Project = {
@@ -569,51 +554,6 @@ it("keeps split panes and input intact while Herdr installs and updates", async 
   );
   const second = panes[1];
   expect(second).toBeDefined();
-  await selectHerdrAction(host, "terminal.herdrLaunch");
-  await act(async () => {
-    second.value = "draft";
-    second.focus();
-    second.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  await act(async () =>
-    finishInstall({ path: "<managed>/herdr", version: "1.2.3", managed: true }),
-  );
-  expect(host.textContent).toContain("terminal.herdrReady");
-  expect(
-    vi
-      .mocked(invoke)
-      .mock.calls.some(([command]) => command === "terminal_launch_herdr"),
-  ).toBe(false);
-  expect(second.value).toBe("draft");
-  expect(document.activeElement).toBe(second);
-  installing = new Promise((resolve) => {
-    finishInstall = resolve;
-  });
-  await selectHerdrAction(host, "terminal.herdrLaunch");
-  const projectControl = host.querySelector<HTMLButtonElement>(
-    'button[aria-label="terminal.chooseProject"]',
-  );
-  await act(async () => projectControl?.focus());
-  await act(async () =>
-    finishInstall({ path: "<managed>/herdr", version: "1.2.3", managed: true }),
-  );
-  expect(
-    vi
-      .mocked(invoke)
-      .mock.calls.some(([command]) => command === "terminal_launch_herdr"),
-  ).toBe(false);
-  expect(document.activeElement).toBe(projectControl);
-  await selectHerdrAction(host, "terminal.herdrUpdateAvailable");
-  await act(async () =>
-    finishUpdate({
-      path: "<managed>/new/herdr",
-      version: "1.2.4",
-      managed: true,
-    }),
-  );
-  expect(second.isConnected).toBe(true);
-  expect(second.value).toBe("draft");
-  expect(document.activeElement).toBe(projectControl);
   const sidebarButton = () =>
     host.querySelector('[aria-label="terminal.herdrSidebar"]');
   expect(sidebarButton()).toBeNull();
@@ -890,87 +830,11 @@ it("switches between peer file and terminal tabs without replacing running panes
 
 async function selectHerdrAction(host: HTMLElement, label: string) {
   const action = host.querySelector<HTMLButtonElement>(
-    label === "terminal.herdrLaunch"
-      ? 'button[aria-label="Herdr"]'
-      : `button[aria-label="${label}"]`,
+    `button[aria-label="${label}"]`,
   )!;
   expect(action).not.toBeNull();
   await act(async () => action.click());
 }
-
-it("attaches the selected checkout through default without adding a tab", async () => {
-  const opened = {
-    project_id: "demo",
-    path: "<workspace>",
-    target: {
-      session: "default",
-      workspace_id: "w1",
-      pane_id: "w1:p1",
-      terminal_id: "native-1",
-      revision: 1,
-      agent_session: null,
-    },
-  };
-  vi.mocked(invoke).mockImplementation(async (command) => {
-    if (command === "terminal_list") return [];
-    if (command === "herdr_inventory") return { installed: true, sessions: [] };
-    if (command === "herdr_prepare_session") return "default";
-    if (command === "herdr_ensure") return opened;
-    if (command === "herdr_terminal_create")
-      return { id: "attached-pty", cwd: "<workspace>" };
-    if (command === "terminal_project_directory") return "<workspace>";
-    if (command === "terminal_create")
-      return { id: "launch-pty", cwd: "<workspace>" };
-    if (command === "terminal_launch_state")
-      return { ready: true, revision: 9, herdr_active: false };
-    if (command === "herdr_detect")
-      return { path: "<tools>/herdr", version: "1.0.0", managed: false };
-    if (command === "herdr_check_update")
-      return { has_update: false, latest_version: "1.0.0", managed: false };
-    if (command === "terminal_launch_herdr") return true;
-  });
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  try {
-    await act(async () =>
-      root.render(
-        <MemoryRouter
-          initialEntries={[
-            { pathname: "/terminal", state: { projectId: "demo" } },
-          ]}
-        >
-          <TerminalWorkspace
-            projects={[{ ...makeProject(), path: "<workspace>" }]}
-          />
-        </MemoryRouter>,
-      ),
-    );
-    await selectHerdrAction(host, "terminal.herdrLaunch");
-    expect(invoke).toHaveBeenCalledWith("herdr_ensure", {
-      session: "default",
-      projectId: "demo",
-      worktreePath: "<workspace>",
-    });
-    expect(invoke).toHaveBeenCalledWith(
-      "herdr_terminal_create",
-      expect.objectContaining({
-        request: expect.objectContaining({
-          project_id: "demo",
-          target: opened.target,
-        }),
-      }),
-    );
-    expect(host.querySelectorAll('[role="tab"]')).toHaveLength(1);
-    expect(invoke).not.toHaveBeenCalledWith(
-      "terminal_launch_herdr",
-      expect.anything(),
-    );
-  } finally {
-    await act(async () => root.unmount());
-    host.remove();
-  }
-});
 
 it.each([
   ["Codex", "codex"],

@@ -5,7 +5,6 @@ import { afterEach, expect, it, vi } from "vitest";
 import * as api from "../api";
 import type { PaneControl } from "../../../components/terminal/TerminalPane";
 import { useHerdrShortcut } from "./useHerdrShortcut";
-import { TerminalPanelTools } from "../../../components/terminal/TerminalPanelTools";
 
 vi.mock("../api", () => ({
   terminalLaunchState: vi.fn(),
@@ -149,13 +148,10 @@ it("launches when WebView delays terminal focus until after the toolbar click", 
       focusReady = shortcut.busy;
     }, [shortcut.busy]);
     return (
-      <TerminalPanelTools
-        hasTerminal
-        herdrBusy={shortcut.busy}
-        canSplit={false}
-
-        onHerdr={() => void shortcut.launch()}
-        onSplit={() => {}}
+      <button
+        type="button"
+        aria-label="Herdr"
+        onClick={() => void shortcut.launch()}
       />
     );
   }

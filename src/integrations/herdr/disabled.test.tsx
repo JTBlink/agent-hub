@@ -115,7 +115,6 @@ it("keeps normal terminal controls while omitting Herdr launch and upgrade actio
         hasTerminal
         herdrBusy={false}
         updateVersion="1.0.0"
-        onHerdr={vi.fn()}
         onHerdrUpgrade={vi.fn()}
         canSplit
         onSplit={vi.fn()}
