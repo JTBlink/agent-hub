@@ -216,6 +216,9 @@ export function main(
     );
     if (status !== 0) return status;
     if (command === "dev") {
+      // Dev can stay open for hours. Reclaim artifacts superseded by the
+      // verified sidecar before starting the desktop build.
+      cleanup({ before, targetDir: product.targetDir });
       // Plain Cargo builds can replace target/debug/agent-hub-cli during a
       // watch session. Keep restarts bound to the verified product sidecar.
       product.environment.AGENT_HUB_DEV_CLI = resolve(
@@ -242,7 +245,7 @@ export function main(
     productRunner,
   );
   if (status === 0 && buildsRust)
-    cleanup({ before, targetDir: product.targetDir });
+    cleanup({ before, targetDir: product.targetDir, productId: product.id });
   return status;
 }
 

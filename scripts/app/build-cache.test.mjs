@@ -268,6 +268,74 @@ describe("build cache retention", () => {
       expect(existsSync(path)).toBe(true);
   });
 
+  it("reclaims superseded product configurations after their desktop profile is rebuilt", () => {
+    const root = join(fixture(), "target-products");
+    const previous = join(root, "personal-111111111111");
+    const current = join(root, "personal-222222222222");
+    const otherProduct = join(root, "agent-flow-333333333333");
+    const unknown = join(root, "personal-444444444444");
+    for (const target of [previous, current, otherProduct]) {
+      file(join(target, "CACHEDIR.TAG"));
+    }
+    const cli = file(join(current, "debug/agent-hub-cli"));
+    const oldInstaller = file(
+      join(previous, "debug/bundle/dmg/AgentHub_0.1.8_aarch64.dmg"),
+    );
+    const oldSignature = file(`${oldInstaller}.sig`);
+    const oldCache = file(join(previous, "debug/deps/library.rlib"));
+    const installer = file(
+      join(current, "debug/bundle/dmg/AgentHub_0.1.9_aarch64.dmg"),
+    );
+    const release = file(join(previous, "release/agent-hub"));
+    const cross = file(join(previous, "aarch64-apple-darwin/debug/agent-hub"));
+    const foreignCache = file(join(otherProduct, "debug/agent-hub"));
+    const unknownCache = file(join(unknown, "debug/agent-hub"));
+    const options = { targetDir: current, productId: "personal" };
+
+    pruneBuildCache(options);
+    expect(existsSync(oldCache)).toBe(true);
+    const desktop = file(join(current, "debug/agent-hub"));
+    const before = Date.now() + 1000;
+    expect(pruneBuildCache({ ...options, before, dryRun: true })).toContain(
+      join(previous, "debug"),
+    );
+    expect(existsSync(oldCache)).toBe(true);
+    pruneBuildCache({ ...options, before });
+    for (const path of [oldCache, oldInstaller, oldSignature])
+      expect(existsSync(path)).toBe(false);
+    for (const path of [
+      cli,
+      desktop,
+      installer,
+      release,
+      cross,
+      foreignCache,
+      unknownCache,
+    ])
+      expect(existsSync(path)).toBe(true);
+  });
+
+  it("preserves a unique or higher-version installer across product configurations", () => {
+    const root = join(fixture(), "target-products");
+    const previous = join(root, "personal-111111111111");
+    const current = join(root, "personal-222222222222");
+    file(join(previous, "CACHEDIR.TAG"));
+    file(join(current, "release/agent-hub"));
+    const higher = file(
+      join(previous, "release/bundle/dmg/AgentHub_0.1.10_aarch64.dmg"),
+    );
+    const unique = file(
+      join(previous, "release/bundle/dmg/AgentHub_0.1.8_x64.dmg"),
+    );
+    const rebuilt = file(
+      join(current, "release/bundle/dmg/AgentHub_0.1.9_aarch64.dmg"),
+    );
+    pruneBuildCache({ targetDir: current, productId: "personal" });
+    expect(existsSync(higher)).toBe(true);
+    expect(existsSync(unique)).toBe(true);
+    expect(existsSync(rebuilt)).toBe(false);
+  });
+
   it("leaves objects alone if the current archive is missing and aborts on a corrupt archive", () => {
     const root = fixture(),
       deps = join(root, "debug/deps");

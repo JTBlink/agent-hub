@@ -114,7 +114,9 @@ npm run release:verify -- <temporary-download>
 
 - 确认四种安装格式、SHA256SUMS、CHANGELOG、PLATFORM_SUPPORT、RELEASE_NOTES 完整；Release 正文与下载的版本说明对应发布源码。
 - 在各平台干净用户环境验证首次启动、技能库、工作空间、设置、主题、品牌图标与卸载；确认 CLI 版本和架构、本地数据路径。涉及备份改动且有测试远端时验证备份、恢复与冲突。未完成的原生验收如实列出。
-- 回写 tracker：版本、tag、解引用 SHA、候选与正式 run、Release 链接、附件校验、签名及官网结果。验收完成后退出发布目录，确认工作区干净且无人使用，再从主仓库执行 `git worktree remove "$release_checkout"`，清理自己的下载目录；失败续发时保留固定 worktree 并记录状态，下次在同一路径复用。
+- 回写 tracker：版本、tag、解引用 SHA、候选与正式 run、Release 链接、附件校验、签名及官网结果。
+- 验收通过后，删除本次临时下载和解包目录。退出发布目录，确认工作区干净且无人使用，再从主仓库执行 `git worktree remove "$release_checkout"`。失败续发时记录状态，下次复用固定 worktree。
+- 发布收尾时在主仓库运行 `npm run app:prune`，有独立产品目录时按对应产品执行。清理本次发布工作目录内的历史候选包和重复副本，核对每个产品、架构及格式的安装包在本地最多保留最新一份及配套签名。GitHub Release 保存正式附件，本地不另外备份。编译仍在运行时，待空闲后补跑并核对结果。保留口径见[构建产物保留规范](../standards/development.md#构建产物保留规范)。
 
 正式安装包工作流成功、Release 存在且附件校验通过，才可报告发布完成；只有 tag 或候选 artifacts 不算完成。
 

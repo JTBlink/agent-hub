@@ -46,6 +46,8 @@
 - `cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check`：检查 Rust 格式。
 - `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`：执行严格的 Rust 静态检查。
 
+每次编译后、提交前和发布验收后都要清理过时的本地产物。每个目标最多保留一份最新可用产物，发布附件以 GitHub Release 为准，本地不另做备份。使用项目清理入口 `npm run app:prune`，详见[构建产物保留规范](docs/standards/development.md#构建产物保留规范)。
+
 ## 版本管理
 
 版本号的唯一来源是根目录 `VERSION` 文件。以下命令会将版本同步到 `package.json`、`package-lock.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 和 `src-tauri/Cargo.lock`：

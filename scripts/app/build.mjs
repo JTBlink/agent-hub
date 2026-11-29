@@ -217,11 +217,13 @@ export function runCommand(
     case "prune": {
       const selected = productArguments(args);
       if (selected.args.some((arg) => arg !== "--dry-run")) return 1;
+      const product =
+        selected.selection === "standard"
+          ? undefined
+          : loadProduct(selected.selection);
       return cleanup({
         dryRun: selected.args.includes("--dry-run"),
-        ...(selected.selection === "standard"
-          ? {}
-          : { targetDir: loadProduct(selected.selection).targetDir }),
+        ...(product && { targetDir: product.targetDir, productId: product.id }),
       });
     }
     case "release":

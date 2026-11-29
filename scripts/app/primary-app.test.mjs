@@ -44,7 +44,7 @@ describe("primary application packaging", () => {
     expect(events).toEqual([]);
   });
   it.each([0, 17])(
-    "cleans after a successful dev session exits (status=%s)",
+    "cleans after preparing the sidecar and after a successful dev session (status=%s)",
     (status) => {
       const events = [];
       const runner = (_command, args) => {
@@ -58,12 +58,18 @@ describe("primary application packaging", () => {
         main(
           ["dev"],
           runner,
-          () => 0,
-          () => events.push("cleanup"),
+          () => {
+            events.push("sidecar");
+            return 0;
+          },
+          ({ productId }) =>
+            events.push(productId ? "final-cleanup" : "startup-cleanup"),
         ),
       ).toBe(status);
       expect(events).toEqual(
-        status === 0 ? ["dev-exit", "cleanup"] : ["dev-exit"],
+        status === 0
+          ? ["sidecar", "startup-cleanup", "dev-exit", "final-cleanup"]
+          : ["sidecar", "startup-cleanup", "dev-exit"],
       );
     },
   );

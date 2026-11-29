@@ -10,7 +10,7 @@ import {
   readSync,
   rmSync,
 } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { rcompare } from "semver";
 import { cargoBuildActive } from "./build-cache-activity.mjs";
@@ -263,11 +263,14 @@ function pruneIncremental(profile, records, remove) {
 const versionPattern = /\d+\.\d+\.\d+/;
 const bundlePattern = /\.(?:dmg|exe|msi|AppImage|deb|rpm|app\.tar\.gz)$/;
 
-function pruneBundles(directory, remove) {
-  const groups = new Map();
+function collectBundles(directory, groups) {
   for (const entry of entries(directory)) {
     const path = join(directory, entry.name);
-    if (entry.isDirectory()) pruneBundles(path, remove);
+    if (entry.isDirectory() && entry.name.endsWith(".app")) {
+      const group = groups.get(entry.name) ?? [];
+      group.push({ path, version: "0.0.0", time: lstatSync(path).mtimeMs });
+      groups.set(entry.name, group);
+    } else if (entry.isDirectory()) collectBundles(path, groups);
     else if (entry.isFile() && bundlePattern.test(entry.name)) {
       if (!versionPattern.test(entry.name)) continue;
       const key = entry.name.replace(versionPattern, "{version}");
@@ -280,6 +283,11 @@ function pruneBundles(directory, remove) {
       groups.set(key, group);
     }
   }
+}
+
+function pruneBundles(directories, remove) {
+  const groups = new Map();
+  for (const directory of directories) collectBundles(directory, groups);
   for (const group of groups.values()) {
     group.sort(
       (a, b) =>
@@ -294,9 +302,53 @@ function pruneBundles(directory, remove) {
   }
 }
 
+function productVariants(targetDir, productId) {
+  if (!productId || !dirname(targetDir).endsWith("-products")) return [];
+  const isVariant = (name) =>
+    name.startsWith(`${productId}-`) &&
+    /^[a-f0-9]{12}$/.test(name.slice(productId.length + 1));
+  if (!isVariant(basename(targetDir))) return [];
+  return entries(dirname(targetDir))
+    .filter((entry) => entry.isDirectory() && isVariant(entry.name))
+    .map((entry) => join(dirname(targetDir), entry.name))
+    .filter(
+      (path) =>
+        path !== targetDir &&
+        entries(path).some(
+          (entry) => entry.name === "CACHEDIR.TAG" && entry.isFile(),
+        ),
+    );
+}
+
+function matchingProfile(target, architecture, name) {
+  if (
+    architecture &&
+    !entries(target).some(
+      (entry) => entry.name === architecture && entry.isDirectory(),
+    )
+  )
+    return undefined;
+  const root = architecture ? join(target, architecture) : target;
+  if (
+    !entries(root).some((entry) => entry.name === name && entry.isDirectory())
+  )
+    return undefined;
+  return join(root, name);
+}
+
+function bundleHasRetainedFiles(directory, removed) {
+  if (removed.has(directory)) return false;
+  return entries(directory).some((entry) => {
+    const path = join(directory, entry.name);
+    if (removed.has(path)) return false;
+    return !entry.isDirectory() || bundleHasRetainedFiles(path, removed);
+  });
+}
+
 /** Keep the latest artifacts per target/profile/mode, retiring historical feature variants. */
 export function pruneBuildCache({
   targetDir = cargoTargetDir(),
+  productId,
   dryRun = false,
   before = Date.now(),
   isBuildActive = cargoBuildActive,
@@ -309,20 +361,35 @@ export function pruneBuildCache({
     if (updatedSince(path, before)) return;
     removed.add(path);
   };
-  const roots = [targetDir];
+  const variants = productVariants(targetDir, productId);
+  const architectures = [undefined];
   for (const entry of entries(targetDir))
     if (
       entry.isDirectory() &&
       entry.name !== "debug" &&
       entry.name !== "release"
     )
-      roots.push(join(targetDir, entry.name));
-  for (const root of roots) {
+      architectures.push(entry.name);
+  for (const architecture of architectures) {
     for (const name of ["debug", "release"]) {
-      const profile = join(root, name);
-      if (entries(profile).length === 0) continue;
+      const profile = matchingProfile(targetDir, architecture, name);
+      if (!profile) continue;
       pruneProfile(profile, remove);
-      pruneBundles(join(profile, "bundle"), remove);
+      const hasDesktop = entries(profile).some(
+        (entry) => entry.isFile() && /^agent-hub(?:\.exe)?$/.test(entry.name),
+      );
+      const oldProfiles = hasDesktop
+        ? variants
+            .map((target) => matchingProfile(target, architecture, name))
+            .filter(Boolean)
+        : [];
+      pruneBundles(
+        [profile, ...oldProfiles].map((path) => join(path, "bundle")),
+        remove,
+      );
+      for (const old of oldProfiles) {
+        if (!bundleHasRetainedFiles(join(old, "bundle"), removed)) remove(old);
+      }
     }
   }
   // Plan first: an unreadable archive/fingerprint must not cause a partial
