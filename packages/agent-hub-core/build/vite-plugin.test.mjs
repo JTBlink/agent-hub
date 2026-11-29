@@ -201,3 +201,54 @@ it("does not overwrite compiled product metadata when a standalone dev server st
   );
   expect(developmentFile).not.toBe(join(compiled.generatedDir, "product.ts"));
 });
+
+it("changes the product module URL when a desktop rebuild changes its version", async () => {
+  const { root } = fixture();
+  vi.stubEnv("AGENT_HUB_PRODUCT_HASH", "development");
+  vi.stubEnv(
+    "AGENT_HUB_PRODUCT_TS",
+    join(root, "node_modules/.cache/product.ts"),
+  );
+  writeFileSync(
+    join(root, "main.js"),
+    'export { productConfig } from "@app/product";\n',
+  );
+
+  async function readProductModule(version) {
+    vi.stubEnv("AGENT_HUB_PRODUCT_VERSION", version);
+    const server = await createServer({
+      ...productViteConfig(root),
+      root,
+      configFile: false,
+      logLevel: "silent",
+      server: { host: "127.0.0.1", port: 0 },
+    });
+    try {
+      await server.listen();
+      const entry = await server.transformRequest("/main.js");
+      const url = entry.code.match(/from "([^"]*\/product\.ts[^"]*)"/)?.[1];
+      expect(url).toBeDefined();
+      const identityUrl = new URL(
+        url,
+        `http://127.0.0.1:${server.httpServer.address().port}`,
+      );
+      const response = await fetch(identityUrl);
+      expect(response.ok).toBe(true);
+      identityUrl.searchParams.delete("v");
+      return {
+        url: identityUrl.pathname + identityUrl.search,
+        code: await response.text(),
+        cacheControl: response.headers.get("cache-control"),
+      };
+    } finally {
+      await server.close();
+    }
+  }
+
+  const before = await readProductModule("0.1.15");
+  const after = await readProductModule("0.1.17");
+  expect(after.url).not.toBe(before.url);
+  expect(before.code).toContain('"version": "0.1.15"');
+  expect(after.code).toContain('"version": "0.1.17"');
+  expect(after.cacheControl).toBe("no-cache");
+});

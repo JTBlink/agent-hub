@@ -1,4 +1,5 @@
 import { copyFileSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { relative, resolve } from "node:path";
 import {
   loadProduct,
@@ -30,7 +31,17 @@ export function productViteConfig(root) {
     product.generatedDir = resolve(process.env.AGENT_HUB_PRODUCT_TS, "..");
   else if (!selected) product.generatedDir += "-development";
   product.hash = process.env.AGENT_HUB_PRODUCT_HASH || "development";
+  if (selected && process.env.AGENT_HUB_PRODUCT_VERSION)
+    product.version = process.env.AGENT_HUB_PRODUCT_VERSION;
   prepareProduct(product);
+  const productModule =
+    process.env.AGENT_HUB_PRODUCT_TS ||
+    resolve(product.generatedDir, "product.ts");
+  // Vite serves this generated node_modules asset with immutable caching.
+  // A version bump can preserve the product configuration and the dependency hash.
+  const productRevision = createHash("sha256")
+    .update(readFileSync(productModule))
+    .digest("hex");
   const herdr = product.features.includes("herdr");
   const integrationAliases = featureAliases(root, product.features);
   const previewPaths = new Set(
@@ -43,9 +54,7 @@ export function productViteConfig(root) {
         "@app/features": resolve(product.generatedDir, "features.ts"),
         ...integrationAliases,
         "@app/platforms": resolve(product.generatedDir, "platforms.ts"),
-        "@app/product":
-          process.env.AGENT_HUB_PRODUCT_TS ||
-          resolve(product.generatedDir, "product.ts"),
+        "@app/product": `${productModule}?product-build=${productRevision}`,
       },
     },
     // These generated application entries live under node_modules for build isolation.
