@@ -65,6 +65,9 @@ function LibraryScope() {
       </button>
       <button onClick={() => void app.refreshSkillGroups()}>Refresh</button>
       <button onClick={() => void app.refreshAppData()}>Refresh app</button>
+      <button onClick={() => void app.unregisterProject("demo")}>
+        Remove demo
+      </button>
       <button onClick={() => void app.refreshManagedSkills()}>
         Refresh skills
       </button>
@@ -224,6 +227,34 @@ it("synchronizes visits from other windows without rescanning existing project s
   expect(container.querySelector("[data-visits]")?.textContent).toContain(
     '"new"',
   );
+});
+
+it("removes a project immediately and ignores a scan that began before removal", async () => {
+  const beforeRemoval = [makeProject(), { ...makeProject(), id: "remaining" }];
+  const getProjects = vi
+    .spyOn(api, "getProjects")
+    .mockResolvedValue(beforeRemoval);
+  const removeProject = vi
+    .spyOn(api, "removeProject")
+    .mockResolvedValue(undefined);
+  await render();
+  let finishScan!: (projects: api.Project[]) => void;
+  getProjects.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finishScan = resolve;
+      }),
+  );
+  await click("Refresh app");
+  await click("Remove demo");
+  const displayed = () =>
+    JSON.parse(container.querySelector("[data-visits]")!.textContent!).map(
+      ([id]: [string]) => id,
+    );
+  expect(removeProject).toHaveBeenCalledExactlyOnceWith("demo");
+  expect(displayed()).toEqual(["remaining"]);
+  await act(async () => finishScan(beforeRemoval));
+  expect(displayed()).toEqual(["remaining"]);
 });
 
 it("opens a fifty-first workspace and handles repeated history events without full skill scans", async () => {

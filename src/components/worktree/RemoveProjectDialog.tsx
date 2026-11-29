@@ -1,7 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { useMatch, useNavigate } from "react-router-dom";
 import { useApp } from "../../context/AppContext";
-import { removeProject, type Project } from "../../lib/tauri";
+import type { Project } from "../../lib/tauri";
+import { manualWorkspaceSelectionState } from "../../lib/worktreeApi";
 import { toast } from "sonner";
 import { ConfirmDialog } from "../ConfirmDialog";
 
@@ -14,7 +15,7 @@ export function RemoveProjectDialog({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const { refreshProjects } = useApp();
+  const { unregisterProject } = useApp();
   const route = useMatch("/project/:id/*");
   const navigate = useNavigate();
   return (
@@ -25,9 +26,12 @@ export function RemoveProjectDialog({
       onConfirm={async () => {
         if (!project) return;
         try {
-          await removeProject(project.id);
-          await refreshProjects();
-          if (route?.params.id === project.id) navigate("/");
+          await unregisterProject(project.id);
+          if (route?.params.id === project.id)
+            navigate("/", {
+              replace: true,
+              state: manualWorkspaceSelectionState,
+            });
           toast.success(t("project.removed"));
         } catch (error) {
           toast.error(String(error));

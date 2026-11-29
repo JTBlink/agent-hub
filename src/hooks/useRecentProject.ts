@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useApp } from "../context/AppContext";
-import { removeProject, touchProjectVisited, type Project } from "../lib/tauri";
+import { touchProjectVisited, type Project } from "../lib/tauri";
 import {
   getProjectWorktrees,
   manualWorkspaceSelectionState,
@@ -14,7 +14,7 @@ import { cacheProjectWorktrees } from "./useProjectWorktrees";
 /** Validate a recent entry before opening it; unavailable records are removed only after confirmation. */
 export function useRecentProject() {
   const { t } = useTranslation();
-  const { refreshProjects } = useApp();
+  const { unregisterProject } = useApp();
   const location = useLocation();
   const navigate = useNavigate();
   const [missing, setMissing] = useState<{
@@ -70,12 +70,11 @@ export function useRecentProject() {
       if (!worktrees.length) throw new Error("unavailable");
       cacheProjectWorktrees(missingProject.id, worktrees);
       const stillMissing = worktrees.every((tree) => !tree.available);
-      if (stillMissing) await removeProject(missingProject.id);
+      if (stillMissing) await unregisterProject(missingProject.id);
       if (token === revision.current) {
         setMissing(null);
         navigate("/", { replace: true, state: manualWorkspaceSelectionState });
       }
-      if (stillMissing) await refreshProjects();
     } catch {
       if (token === revision.current)
         setRemovalError(t("worktree.missingDirectory.removeFailed"));

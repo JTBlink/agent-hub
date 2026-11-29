@@ -74,7 +74,6 @@ const mocks = vi.hoisted(() => ({
   read: vi.fn(),
   open: vi.fn().mockResolvedValue(undefined),
   remove: vi.fn().mockResolvedValue(undefined),
-  refresh: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("../../features/preview/api", () => ({
   previewApi: {
@@ -107,12 +106,8 @@ vi.mock("../../i18n", () => ({ default: { t: (key: string) => key } }));
 vi.mock("../../context/AppContext", () => ({
   useApp: () => ({
     projects: [project, plainDirectoryProject],
-    refreshProjects: mocks.refresh,
+    unregisterProject: mocks.remove,
   }),
-}));
-vi.mock("../../lib/tauri", async (original) => ({
-  ...(await original<typeof import("../../lib/tauri")>()),
-  removeProject: mocks.remove,
 }));
 vi.mock("../../lib/worktreeApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../lib/worktreeApi")>()),
@@ -641,7 +636,6 @@ it("removes an invalid project only after confirmation and returns to the welcom
   )!;
   await act(async () => confirm.click());
   expect(mocks.remove).toHaveBeenCalledExactlyOnceWith(project.id);
-  expect(mocks.refresh).toHaveBeenCalledOnce();
   expect(host.querySelector("[data-route]")?.textContent).toBe("/");
 });
 

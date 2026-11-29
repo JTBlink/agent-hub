@@ -80,11 +80,13 @@ vi.mock("../lib/tauri", () => ({
   setSettings: vi.fn().mockResolvedValue(undefined),
 }));
 const drag = vi.hoisted(() => vi.fn());
+const projectRefresh = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock("../hooks/useDragWindow", () => ({ useDragWindow: () => drag }));
 vi.mock("../context/AppContext", () => ({
   useApp: () => ({
     projects: titleProjects,
-    refreshProjects: vi.fn().mockResolvedValue(undefined),
+    refreshProjects: projectRefresh,
+    unregisterProject: (id: string) => removeProject(id),
     managedSkills: [],
     skillGroups: [],
     viewedSkillGroup: null,
@@ -364,7 +366,8 @@ it("shows at most 50 workspaces in recent-open order instead of project registra
   ]);
 });
 
-it("confirms removal from a project row without switching to that project", async () => {
+it("closes the removal dialog without waiting for a full project refresh", async () => {
+  projectRefresh.mockReturnValueOnce(new Promise(() => {}));
   await render("/project/demo");
   const selector = container.querySelector<HTMLButtonElement>(
     'header [role="combobox"][aria-label="切换项目"]',
@@ -389,6 +392,7 @@ it("confirms removal from a project row without switching to that project", asyn
   expect(removeProject).toHaveBeenCalledExactlyOnceWith("other");
   expect(container.querySelector("output")?.textContent).toBe("/project/demo");
   expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  expect(projectRefresh).not.toHaveBeenCalled();
 });
 
 it("keeps the removal dialog open when unregistering fails and allows retry", async () => {

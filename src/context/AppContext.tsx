@@ -51,6 +51,7 @@ interface AppState {
   refreshManagedSkills: () => Promise<void>;
   refreshSkillGroupMembership: (groupId: string) => Promise<void>;
   refreshProjects: (opened?: Project) => Promise<Project[]>;
+  unregisterProject: (id: string) => Promise<void>;
   /** An empty ID selects the full library; group IDs select a group. */
   setViewedSkillGroupId: (id: string) => void;
   setViewingUngrouped: (v: boolean) => void;
@@ -88,6 +89,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [tools, setTools] = useState<ToolInfo[]>([]);
   const [managedSkills, setManagedSkills] = useState<ManagedSkill[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
+  const removedProjectIds = useRef(new Set<string>());
   const [viewingUngrouped, setViewingUngroupedState] = useState(false);
   const [loading, setLoading] = useState(true);
   const [appError, setAppError] = useState<string | null>(null);
@@ -155,9 +157,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [setTranslatedError]);
 
+  const unregisterProject = useCallback(async (id: string) => {
+    await api.removeProject(id);
+    removedProjectIds.current.add(id);
+    setProjects((current) => current.filter((project) => project.id !== id));
+  }, []);
+
   const refreshProjects = useCallback(
     async (opened?: Project, metadataOnly = false): Promise<Project[]> => {
       if (opened) {
+        if (removedProjectIds.current.has(opened.id)) return [];
         setProjects((current) =>
           current.some((project) => project.id === opened.id)
             ? current.map((project) =>
@@ -173,8 +182,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const p = metadataOnly
           ? await api.getProjectMetadata()
           : await api.getProjects();
-        setProjects(p);
-        return p;
+        const registered = p.filter(
+          (project) => !removedProjectIds.current.has(project.id),
+        );
+        setProjects(registered);
+        return registered;
       } catch (e) {
         console.error("Failed to load projects:", e);
         return [];
@@ -194,21 +206,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const visits = new Map(payload);
         if (
           payload.some(
-            ([id]) => !projectsRef.current.some((project) => project.id === id),
+            ([id]) =>
+              !removedProjectIds.current.has(id) &&
+              !projectsRef.current.some((project) => project.id === id),
           )
         ) {
           void api
             .getProjectMetadata()
             .then((metadata) => {
               setProjects((current) =>
-                metadata.map((project) => {
-                  const existing = current.find(
-                    (item) => item.id === project.id,
-                  );
-                  return existing
-                    ? { ...existing, visited_at: project.visited_at }
-                    : project;
-                }),
+                metadata
+                  .filter(
+                    (project) => !removedProjectIds.current.has(project.id),
+                  )
+                  .map((project) => {
+                    const existing = current.find(
+                      (item) => item.id === project.id,
+                    );
+                    return existing
+                      ? { ...existing, visited_at: project.visited_at }
+                      : project;
+                  }),
               );
             })
             .catch(console.error);
@@ -601,6 +619,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         refreshManagedSkills,
         refreshSkillGroupMembership,
         refreshProjects,
+        unregisterProject,
         setViewedSkillGroupId,
         viewingUngrouped,
         setViewingUngrouped,

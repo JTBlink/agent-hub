@@ -11,7 +11,6 @@ vi.mock("./useProjectWorktrees", () => ({ cacheProjectWorktrees: vi.fn() }));
 const mocks = vi.hoisted(() => ({
   worktrees: vi.fn(),
   remove: vi.fn(),
-  refresh: vi.fn(),
   visit: vi.fn(),
   error: vi.fn(),
 }));
@@ -20,11 +19,10 @@ const other = { ...project, id: "other", path: "<workspace>/other" };
 vi.mock("../context/AppContext", () => ({
   useApp: () => ({
     projects: [project, other],
-    refreshProjects: mocks.refresh,
+    unregisterProject: mocks.remove,
   }),
 }));
 vi.mock("../lib/tauri", () => ({
-  removeProject: mocks.remove,
   touchProjectVisited: mocks.visit,
 }));
 vi.mock("../lib/worktreeApi", async (original) => ({
@@ -55,7 +53,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.worktrees.mockResolvedValue([{ path: project.path, available: false }]);
   mocks.remove.mockResolvedValue(undefined);
-  mocks.refresh.mockResolvedValue(undefined);
   mocks.visit.mockResolvedValue(undefined);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   host = document.createElement("div");
@@ -89,7 +86,6 @@ it("asks before removing an unavailable recent project, cancels safely and retur
   await act(async () => controls.openRecent(project));
   await act(async () => controls.removeMissingProject());
   expect(mocks.remove).toHaveBeenCalledExactlyOnceWith(project.id);
-  expect(mocks.refresh).toHaveBeenCalledOnce();
   expect(host.textContent).toBe("/");
   expect(host.querySelector("output")?.dataset.manualSelection).toBe("true");
 });
