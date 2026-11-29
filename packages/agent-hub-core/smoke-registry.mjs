@@ -142,6 +142,23 @@ try {
     pathToFileURL(join(installed, "packages/agent-hub-core/build/config.mjs"))
   );
   const build = loadProduct(manifestPath);
+  execFileSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "--eval",
+      `import { createServer } from "vite";
+       const server = await createServer({
+         server: { middlewareMode: true, watch: null },
+       });
+       await server.close();`,
+    ],
+    {
+      cwd: installed,
+      stdio: "inherit",
+      env: { ...withoutGit, ...build.environment },
+    },
+  );
   const report = JSON.parse(
     readFileSync(join(build.frontendDist, "product-build.json"), "utf8"),
   );

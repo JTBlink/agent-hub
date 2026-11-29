@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
-import { readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import react from "@vitejs/plugin-react";
 import { productViteConfig } from "./packages/agent-hub-core/build/vite-plugin.mjs";
 import { helpContentPlugin } from "./scripts/docs/vite-plugin.mjs";
@@ -65,7 +65,10 @@ export default defineConfig({
     helpContentPlugin(import.meta.dirname),
     {
       name: "prototype-checkout-identity",
+      apply: "serve",
       configureServer(server) {
+        // Prototype routes are available only in the AgentHub source checkout.
+        if (existsSync(new URL("./SDK_VERSION", import.meta.url))) return;
         const checkout = createHash("sha256")
           .update(realpathSync(server.config.root))
           .digest("hex");
