@@ -35,9 +35,11 @@ document.documentElement.classList.toggle(
   params.get("theme") !== "light",
 );
 const project = { ...makeProject(), path: "/projects/demo" };
+const shared = params.has("shared-tabs");
+const mainSpace = shared ? "hc:space/demo" : "w1";
 const mainWorkspace = {
-  workspace_id: "w1",
-  active_tab_id: "w1:t1",
+  workspace_id: mainSpace,
+  active_tab_id: `${mainSpace}:t1`,
   label: "demo-app",
   directory: project.path,
   branch: "main",
@@ -71,18 +73,38 @@ const workspaces = [
   })),
 ];
 const panes = workspaces.map((w, i) => ({
-  pane_id: `${w.workspace_id}:p1`,
+  pane_id: shared && i === 0 ? "hc:t1" : `${w.workspace_id}:p1`,
   workspace_id: w.workspace_id,
   tab_id: w.active_tab_id,
-  terminal_id: `native-${i}`,
+  terminal_id: shared && i === 0 ? "hc:shared-identity" : `native-${i}`,
   cwd: project.path,
   focused: true,
   revision: 1,
   agent_status: ["idle", "working", "blocked", "done"][i % 4],
-  agent: "codex",
+  agent: "codex" as string | null,
   name: `codex-${i + 1}`,
   agent_session: { id: `agent-${i}` },
 }));
+if (shared) {
+  panes.push({
+    ...panes[0],
+    tab_id: `${mainSpace}:t2`,
+    pane_id: "hc:t2",
+    agent: null,
+  });
+  panes.push(
+    ...[
+      ["t1", "hc:t3", "test-fix"],
+      ["t3", "hc:t4", "test-audit"],
+      ["t4", "hc:t5", "test-release"],
+    ].map(([tab, pane, name]) => ({
+      ...panes[0],
+      tab_id: `${mainSpace}:${tab}`,
+      pane_id: pane,
+      name,
+    })),
+  );
+}
 const menuCalls: { command: string; args: Record<string, unknown> }[] = [];
 const openCalls: { command: string; args: Record<string, unknown> }[] = [];
 let callbackId = 0;
@@ -196,13 +218,22 @@ Object.assign(window, {
         return {
           version: "0.9.3",
           workspaces,
-          tabs: workspaces.map((w) => ({
-            tab_id: w.active_tab_id,
-            workspace_id: w.workspace_id,
-            label: "development",
+          tabs: [
+            ...new Map(panes.map((pane) => [pane.tab_id, pane])).values(),
+          ].map((pane) => ({
+            tab_id: pane.tab_id,
+            workspace_id: pane.workspace_id,
+            label:
+              pane.tab_id === `${mainSpace}:t2`
+                ? "Review"
+                : pane.tab_id === `${mainSpace}:t3`
+                  ? "Audit"
+                  : pane.tab_id === `${mainSpace}:t4`
+                    ? "Release"
+                    : "development",
           })),
           panes,
-          agents: panes,
+          agents: panes.filter((pane) => pane.agent),
           layouts: panes.map((p) => ({ tab_id: p.tab_id, zoomed: false })),
         };
       if (command === "herdr_open" || command === "herdr_ensure") {

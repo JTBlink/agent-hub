@@ -60,6 +60,39 @@ fn preserves_official_spaces_and_tab_order_when_they_share_a_checkout() {
 }
 
 #[test]
+fn uses_live_pane_titles_and_foreground_programs_for_unnamed_desktop_tabs() {
+    let folder = tempfile::tempdir().unwrap();
+    let cwd = folder.path();
+    let layout = serde_json::from_value(json!({"spaces": [{
+        "id": "demo", "folder": cwd, "tabs": [
+            {"id":"agents","root":{"type":"row","children":[
+                {"content":{"terminal":"t1"}}, {"content":{"terminal":"t2"}}
+            ]}},
+            {"id":"shell","root":{"content":{"terminal":"t3"}}}
+        ]
+    }]}))
+    .unwrap();
+    let snapshot = project_snapshot(
+        json!({"terminals": [
+            {"address":"t1","identity":"one","cwd":cwd,"state":"live",
+             "title":"⠴ Review the build", "status":{"app":"codex","state":"working"}},
+            {"address":"t2","identity":"two","cwd":cwd,"state":"live",
+             "title":"Check tests", "status":{"app":"codex","state":"done"}},
+            {"address":"t3","identity":"three","cwd":cwd,"state":"live",
+             "title":"", "foreground":{"name":"node"}}
+        ]}),
+        layout,
+    )
+    .unwrap();
+    assert_eq!(snapshot.tabs[0].label, "Review the build");
+    assert_eq!(snapshot.tabs[1].label, "Node");
+    assert_eq!(snapshot.panes[2].program.as_deref(), Some("node"));
+    assert_eq!(snapshot.panes.len(), 3);
+    assert_eq!(snapshot.agents.len(), 2);
+    assert_eq!(snapshot.agents[1].title.as_deref(), Some("Check tests"));
+}
+
+#[test]
 fn matches_herdr_app_names_for_unnamed_home_spaces() {
     let folder = tempfile::tempdir().unwrap();
     assert_eq!(

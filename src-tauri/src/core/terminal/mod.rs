@@ -82,6 +82,8 @@ pub struct CoreTerminalIdentity {
     pub session: String,
     pub pane_id: String,
     pub terminal_id: String,
+    #[serde(skip)]
+    pub(crate) preserve_on_detach: Arc<std::sync::atomic::AtomicBool>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -225,13 +227,23 @@ impl TerminalManager {
             .collect())
     }
     pub fn close(&self, owner: &str, id: &str) -> Result<()> {
+        self.remove(owner, id, false)
+    }
+    pub fn detach(&self, owner: &str, id: &str) -> Result<()> {
+        self.remove(owner, id, true)
+    }
+    fn remove(&self, owner: &str, id: &str, preserve_core: bool) -> Result<()> {
         let session = self.session(owner, id)?;
         self.sessions
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .items
             .remove(id);
-        session.close();
+        if preserve_core {
+            session.detach();
+        } else {
+            session.close();
+        }
         Ok(())
     }
     /// Reopen a trusted workspace identity before accepting new terminal requests.
@@ -260,7 +272,7 @@ impl TerminalManager {
         };
         move || {
             for session in items {
-                session.close();
+                session.detach();
             }
         }
     }
@@ -275,7 +287,7 @@ impl TerminalManager {
             std::mem::take(&mut sessions.items)
         };
         for session in items.into_values() {
-            session.close();
+            session.detach();
         }
     }
 }

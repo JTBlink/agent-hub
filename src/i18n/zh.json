@@ -194,6 +194,8 @@
     "newWorktree": "新建 worktree…",
     "openExistingWorktree": "打开已有 worktree",
     "standaloneCoreWorkspaces": "独立 Core 工作空间",
+    "tabs": "标签页",
+    "tabNumber": "标签页 {{number}}",
     "workspaces": "工作空间",
     "unopenedWorktrees": "未在 Herdr 打开的工作树（{{count}}）",
     "directoryUnknown": "工作空间目录缺失或存在歧义",

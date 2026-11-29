@@ -41,6 +41,7 @@ export interface PaneControl {
   paste?: () => void;
   herdrTarget?: HerdrTarget;
   coreTerminal?: api.TerminalSession["core_terminal"];
+  closeOwnedCore?: () => Promise<void>;
 }
 interface Props {
   projectId: string;
@@ -201,6 +202,7 @@ export function TerminalPane({
     const renderer = createTerminalRenderer(terminal);
     let fontsReady = false;
     let sessionId: string | null = null;
+    let preserveCore = false;
     let pendingAck = 0;
     let appliedSize: api.TerminalSize | null = null;
     const output = createTerminalOutput(
@@ -359,6 +361,7 @@ export function TerminalPane({
               return;
             }
             sessionId = session.id;
+            preserveCore = !!session.core_terminal;
             appliedSize = size;
             development?.started();
             nativeTask?.started();
@@ -376,6 +379,12 @@ export function TerminalPane({
               paste,
               herdrTarget: attachmentKey ? attachment.current : undefined,
               coreTerminal: session.core_terminal,
+              closeOwnedCore: preserveCore
+                ? () => {
+                    sessionId = null;
+                    return api.closeTerminal(session.id);
+                  }
+                : undefined,
             };
             callback.current(liveControl.current);
             if (pendingAck)
@@ -414,7 +423,8 @@ export function TerminalPane({
       renderer.dispose();
       unbindWebLinks();
       terminal.dispose();
-      if (sessionId) void api.closeTerminal(sessionId).catch(() => {});
+      if (sessionId)
+        void api.closeTerminal(sessionId, preserveCore).catch(() => {});
     };
   }, [
     projectId,

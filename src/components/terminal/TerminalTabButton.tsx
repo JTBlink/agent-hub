@@ -1,6 +1,5 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { TerminalSquare } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { getAppScale } from "../../lib/textScale";
 
@@ -9,11 +8,15 @@ export function TerminalTabButton({
   selected,
   onSelect,
   onRename,
+  icon,
+  status,
 }: {
   name: string;
   selected: boolean;
   onSelect: () => void;
   onRename?: (name: string) => void;
+  icon: ReactNode;
+  status?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
@@ -115,8 +118,9 @@ export function TerminalTabButton({
             }
           }}
         >
-          <TerminalSquare size={13} className="shrink-0" />
+          {icon}
           <span className="truncate">{name}</span>
+          {status}
         </button>
       )}
       {menu &&

@@ -56,12 +56,12 @@ export function useHerdrSnapshot(active: boolean) {
     let stopped = false,
       pending = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const poll = async () => {
+    const poll = async (initial = false) => {
       if (
         pending ||
         stopped ||
-        document.visibilityState === "hidden" ||
-        !document.hasFocus()
+        (!initial &&
+          (document.visibilityState === "hidden" || !document.hasFocus()))
       )
         return;
       pending = true;
@@ -87,7 +87,7 @@ export function useHerdrSnapshot(active: boolean) {
       if (timer) clearTimeout(timer);
       void poll();
     };
-    void poll();
+    void poll(true);
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("focus", wake);
     window.addEventListener("project-git-changed", wake);

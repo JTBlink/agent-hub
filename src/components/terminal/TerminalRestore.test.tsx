@@ -297,6 +297,115 @@ it("restores saved Herdr panes as shells without automatically attaching or chan
   );
 });
 
+it("keeps the restored layout in sync as Core closes a split pane and a tab", async () => {
+  savedTabs();
+  const original = vi.mocked(invoke).getMockImplementation()!;
+  const workspace_id = "hc:space/demo";
+  const tabIds = ["review", "review", "shell"];
+  const panes = tabIds.map((tab_id, index) => ({
+    workspace_id,
+    tab_id,
+    pane_id: `hc:t${index + 1}`,
+    terminal_id: "hc:shared-identity",
+    cwd: project.path,
+    agent: ["codex", "claude", null][index],
+    agent_status: ["working", "blocked", "unknown"][index],
+    program: ["codex", "claude", "node"][index],
+    revision: 1,
+    agent_session: null,
+  }));
+  let snapshot = {
+    version: "herdr-core",
+    panes,
+    tabs: [
+      { tab_id: "review", workspace_id, label: "Review" },
+      { tab_id: "shell", workspace_id, label: "Node" },
+    ],
+  };
+  let offline = false;
+  vi.mocked(invoke).mockImplementation(async (command, args) =>
+    command === "terminal_list"
+      ? [
+          {
+            id: "old-viewer",
+            core_terminal: {
+              session: "default",
+              pane_id: "hc:t1",
+              terminal_id: "hc:shared-identity",
+            },
+          },
+        ]
+      : command === "herdr_snapshot"
+        ? offline
+          ? Promise.reject(new Error("Core temporarily unavailable"))
+          : snapshot
+        : original(command, args),
+  );
+  await render(worktreeUrl(project.id, project.path));
+  expect(creations().map(([command]) => command)).toEqual(
+    Array(3).fill("herdr_terminal_create"),
+  );
+  expect(invoke).toHaveBeenCalledWith("terminal_close", {
+    id: "old-viewer",
+    preserveCore: true,
+  });
+  expect(readTerminalLayout().tabs.map((tab) => tab.panes.length)).toEqual([
+    2, 1,
+  ]);
+  expect(
+    [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].map(
+      (tab) => tab.title,
+    ),
+  ).toEqual(["Review", "Node"]);
+  const review = host.querySelector('[role="tab"][title="Review"]')!;
+  expect(review.querySelector('[title="Codex"] img')).not.toBeNull();
+  expect(review.querySelector('[title="等待输入"]')).not.toBeNull();
+  const secondPane = host.querySelectorAll<HTMLTextAreaElement>(
+    '[role="tabpanel"]:not([hidden]) textarea',
+  )[1];
+  await act(async () => secondPane.focus());
+  expect(review.querySelector('[title="Claude Code"] img')).not.toBeNull();
+  expect(review.querySelector('[title="等待输入"]')).not.toBeNull();
+  expect(
+    host.querySelector('[role="tab"][title="Node"] [title="node"]'),
+  ).not.toBeNull();
+  const refresh = () =>
+    act(async () => window.dispatchEvent(new Event("focus")));
+  const visibleTabNames = () =>
+    [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].map(
+      (tab) => tab.title,
+    );
+  offline = true;
+  await refresh();
+  expect(readTerminalLayout().tabs.map((tab) => tab.panes.length)).toEqual([
+    2, 1,
+  ]);
+  offline = false;
+  snapshot = { ...snapshot, panes: panes.slice(1) };
+  await refresh();
+  expect(readTerminalLayout().tabs.map((tab) => tab.panes.length)).toEqual([
+    1, 1,
+  ]);
+  expect(visibleTabNames()).toEqual(["Review", "Node"]);
+  snapshot = {
+    ...snapshot,
+    panes: panes.slice(2),
+    tabs: snapshot.tabs.slice(1),
+  };
+  await refresh();
+  expect(visibleTabNames()).toEqual(["Node"]);
+  expect(
+    host
+      .querySelector('[role="tab"][aria-selected="true"]')
+      ?.getAttribute("title"),
+  ).toBe("Node");
+  snapshot = { ...snapshot, panes: [], tabs: [] };
+  await refresh();
+  expect(visibleTabNames()).toEqual([]);
+  expect(readTerminalLayout().tabs).toEqual([]);
+  expect(creations()).toHaveLength(3);
+});
+
 it("restores only the selected checkout and closes every old pane when switching worktrees", async () => {
   const [main, other] = savedTabs();
   await render(worktreeUrl(project.id, project.path));
@@ -329,7 +438,7 @@ it("restores only the selected checkout and closes every old pane when switching
   ).toBe(false);
 });
 
-it("keeps different Herdr session clients open across checkouts and reuses them on return", async () => {
+it("shows only the selected checkout's tabs and reuses legacy Herdr clients on return", async () => {
   const attachments = [
     { session: "default", path: project.path },
     { session: "review", path: topic },
@@ -365,13 +474,11 @@ it("keeps different Herdr session clients open across checkouts and reuses them 
   );
   await click("default");
   await click("review");
-  expect(
-    host.querySelector('[role="tab"][title="herdr-default"]'),
-  ).not.toBeNull();
+  expect(host.querySelector('[role="tab"][title="herdr-default"]')).toBeNull();
   expect(
     host.querySelector('[role="tab"][title="herdr-review"]'),
   ).not.toBeNull();
-  await click("herdr-default");
+  await click("default");
   expect(
     host
       .querySelector('[role="tab"][title="herdr-default"]')
@@ -387,6 +494,45 @@ it("keeps different Herdr session clients open across checkouts and reuses them 
         id: `new-${index + 1}`,
       });
   }
+});
+
+it("updates the Core tabs on direct project switches and detaches the previous viewers", async () => {
+  const other = {
+    ...makeProject(),
+    id: "other-core-project",
+    path: "<workspace>/other",
+  };
+  const rows = [project, other].map((item, index) => ({
+    tab_id: `tab-${index}`,
+    workspace_id: `hc:space/${index}`,
+    pane_id: `hc:t${index + 1}`,
+    terminal_id: "hc:shared-identity",
+    cwd: item.path,
+    label: `Project tab ${index + 1}`,
+    revision: 0,
+    agent_session: null,
+  }));
+  const original = vi.mocked(invoke).getMockImplementation()!;
+  vi.mocked(invoke).mockImplementation(async (command, args) =>
+    command === "herdr_snapshot"
+      ? { version: "herdr-core", panes: rows, tabs: rows }
+      : original(command, args),
+  );
+  await render(worktreeUrl(project.id, project.path), [project, other]);
+  const titles = () =>
+    [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].map(
+      (button) => button.title,
+    );
+  expect(titles()).toEqual(["Project tab 1"]);
+  await click(`Open ${other.id}`);
+  expect(titles()).toEqual(["Project tab 2"]);
+  expect(invoke).toHaveBeenCalledWith("terminal_close", { id: "new-1" });
+  await click(`Open ${project.id}`);
+  expect(titles()).toEqual(["Project tab 1"]);
+  expect(creations().map(([command]) => command)).toEqual(
+    Array(3).fill("herdr_terminal_create"),
+  );
+  expect(invoke).not.toHaveBeenCalledWith("herdr_action", expect.anything());
 });
 
 it("waits for projects and all leftover PTYs at capacity to close before recreating saved panes", async () => {

@@ -167,6 +167,11 @@ it.each([
       revision: 1,
       agent_session: null,
     };
+    const newTarget = {
+      ...target,
+      pane_id: "hc:terminal2",
+      terminal_id: "native-2",
+    };
     vi.mocked(invoke).mockImplementation(async (command) =>
       command === "terminal_list"
         ? []
@@ -179,7 +184,20 @@ it.each([
                 project_id: project.id,
                 exited: false,
               }
-            : undefined,
+            : command === "herdr_action"
+              ? { target: newTarget }
+              : command === "herdr_snapshot"
+                ? {
+                    panes: [{ ...newTarget, tab_id: "new-tab" }],
+                    tabs: [
+                      {
+                        tab_id: "new-tab",
+                        workspace_id: "w1",
+                        label: "Review",
+                      },
+                    ],
+                  }
+                : undefined,
     );
     const host = document.createElement("div");
     document.body.append(host);
@@ -197,6 +215,7 @@ it.each([
                     project_id: project.id,
                     path: project.path,
                     target,
+                    ...(core ? { title: "Build" } : {}),
                   },
                 },
               },
@@ -232,6 +251,14 @@ it.each([
         id: "herdr-pty",
         data: "clipboard text",
       });
+      if (core) {
+        await selectHerdrAction(host, "herdr.newTab");
+        expect(
+          [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].map(
+            (tab) => tab.title,
+          ),
+        ).toEqual(["Build", "Review"]);
+      }
       await openNew(host);
       expect(
         host.querySelector('[aria-label="terminal.herdrSidebar"]'),

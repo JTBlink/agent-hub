@@ -1514,3 +1514,109 @@ it("switches between identically named HC and TUI sessions without reusing the p
     vi.unstubAllGlobals();
   }
 });
+
+it("opens a shared space with all live tabs on the current checkout and lists tabs on other checkouts", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  const { makeProject } = await import("../../../../tests/fixtures/workspace");
+  const project = { ...makeProject(), path: "/projects/demo" };
+  app.projects.push(project);
+  const space = "hc:space/demo";
+  const tabs = ["Build", "Review", "Other checkout", "Finished"].map(
+    (label, i) => ({ workspace_id: space, tab_id: `tab-${i}`, label }),
+  );
+  const panes = tabs.slice(0, 3).map((tab, i) => ({
+    workspace_id: space,
+    tab_id: tab.tab_id,
+    pane_id: `hc:t${i + 1}`,
+    terminal_id: `hc:terminal-${i}`,
+    cwd: i === 2 ? "/projects/other" : project.path,
+    focused: true,
+    revision: 1,
+    name: null,
+    agent: null,
+    agent_status: "unknown",
+    agent_session: null,
+  }));
+  vi.mocked(api.getHerdrInventory).mockResolvedValue({
+    installed: true,
+    core: true,
+    sessions: [
+      { name: "default", default: true, running: true, backend: "core" },
+    ],
+  });
+  vi.mocked(api.getHerdrSnapshot).mockResolvedValue({
+    version: "herdr-core",
+    workspaces: [
+      {
+        workspace_id: space,
+        label: "Demo",
+        directory: project.path,
+        active_tab_id: tabs[0].tab_id,
+        branch: null,
+      },
+    ],
+    tabs,
+    panes,
+    agents: [],
+  });
+  vi.mocked(api.openHerdrWorkspace).mockImplementation(
+    async (session, _, paneId) => {
+      const pane = panes.find((pane) => pane.pane_id === paneId) ?? panes[0];
+      return {
+        project_id: project.id,
+        path: pane.cwd,
+        target: api.herdrTarget(session, pane),
+      };
+    },
+  );
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const attachment = () =>
+    api.herdrNavigation({
+      herdrAttachment: JSON.parse(
+        host.querySelector("output")!.dataset.attachment!,
+      ),
+    });
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <SidebarHerdr active />
+          <Location />
+        </MemoryRouter>,
+      ),
+    );
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(
+          '[data-herdr-workspace="hc:space/demo"]',
+        )!
+        .click(),
+    );
+    expect(attachment()?.workspaceTabs?.map((tab) => tab.title)).toEqual([
+      "Build",
+      "Review",
+    ]);
+    expect(attachment()?.title).toBe("Build");
+    const buttons = [
+      ...host.querySelectorAll<HTMLButtonElement>(
+        '[aria-label="herdr.tabs"] button',
+      ),
+    ];
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      "Build",
+      "Review",
+      "Other checkout",
+    ]);
+    await act(async () => buttons[1].click());
+    expect(attachment()?.target.pane_id).toBe("hc:t2");
+    expect(attachment()?.title).toBe("Review");
+    expect(buttons[1].getAttribute("aria-pressed")).toBe("true");
+  } finally {
+    await act(async () => root.unmount());
+    app.projects.length = 0;
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});

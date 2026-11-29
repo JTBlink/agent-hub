@@ -21,6 +21,7 @@ export function TerminalTabPanes({
   close,
   paneProps,
   onHerdrActivity,
+  onCoreReady,
 }: {
   tab: TerminalTab;
   bounds?: Record<string, CSSProperties>;
@@ -31,6 +32,7 @@ export function TerminalTabPanes({
   setTabs: Dispatch<SetStateAction<TerminalTab[]>>;
   close: (tab: TerminalTab, pane?: string) => void;
   onHerdrActivity: (pane: string, active: boolean) => void;
+  onCoreReady?: (pane: string, identity?: PaneControl["coreTerminal"]) => void;
   paneProps: (
     tab: TerminalTab,
     pane: string,
@@ -114,6 +116,7 @@ export function TerminalTabPanes({
               }
               onHerdrActivity={(active) => onHerdrActivity(pane, active)}
               onReady={(control) => {
+                onCoreReady?.(pane, control?.coreTerminal);
                 if (control) {
                   controls.current.set(pane, control);
                   if (visible && tab.activePane === pane)

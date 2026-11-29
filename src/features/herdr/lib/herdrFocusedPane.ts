@@ -1,7 +1,14 @@
 import type { HerdrSnapshot, HerdrTarget } from "./herdrControlApi";
+import { isHerdrCoreTarget } from "../../../integrations/herdr/contracts";
 
 /** Global focus can be absent for an attached client. Resolve only unambiguous live targets. */
 export function herdrFocusedPane(snapshot: HerdrSnapshot, target: HerdrTarget) {
+  if (isHerdrCoreTarget(target))
+    return snapshot.panes.find(
+      (pane) =>
+        pane.pane_id === target.pane_id &&
+        pane.terminal_id === target.terminal_id,
+    );
   const activeTabs = new Map(
     snapshot.workspaces.map((space) => [
       space.workspace_id,

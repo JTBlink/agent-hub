@@ -91,3 +91,23 @@ it("follows focus across spaces and back without reusing the original attachment
   data.panes = [{ ...pane, focused: true }, other];
   expect(herdrFocusedPane(data, target)).toBeUndefined();
 });
+
+it("targets the attached Core terminal even when a different tab is active in the snapshot", () => {
+  const attached = {
+    ...pane,
+    pane_id: "hc:t2",
+    terminal_id: "hc:second",
+    tab_id: "second-tab",
+  };
+  const selected = {
+    ...target,
+    pane_id: attached.pane_id,
+    terminal_id: attached.terminal_id,
+  };
+  expect(
+    herdrFocusedPane(snapshot({ ...pane, focused: true }, attached), selected),
+  ).toBe(attached);
+  expect(
+    herdrFocusedPane(snapshot({ ...pane, focused: true }), selected),
+  ).toBeUndefined();
+});

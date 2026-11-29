@@ -194,6 +194,8 @@
     "newWorktree": "New worktree…",
     "openExistingWorktree": "Open existing worktree",
     "standaloneCoreWorkspaces": "Standalone Core workspaces",
+    "tabs": "Tabs",
+    "tabNumber": "Tab {{number}}",
     "workspaces": "Workspaces",
     "unopenedWorktrees": "Worktrees not open in Herdr ({{count}})",
     "directoryUnknown": "Workspace directory is missing or ambiguous",

@@ -32,6 +32,68 @@ const d = "document.querySelector('#preview').contentDocument";
 const click = async (code) =>
   evaluate(`(()=>{const d=${d};${code};return true})()`);
 try {
+  for (const theme of ["dark", "light"]) {
+    const src = `/tests/browser/herdr-sidebar.html?shared-tabs&language=en&theme=${theme}&text-size=xlarge`;
+    const space = '[data-herdr-workspace="hc:space/demo"]';
+    const shared = 'aside [role="group"][aria-label="Tabs"] button';
+    const terminalTabs = 'main [role="tab"]';
+    await until(
+      `(()=>{const f=document.querySelector('#preview');if(!f)return false;f.style.width='960px';if(f.getAttribute('src')!==${JSON.stringify(src)}){f.src=${JSON.stringify(src)};return false}return !!f.contentDocument?.querySelector(${JSON.stringify(space)})})()`,
+    );
+    await click(`d.querySelector(${JSON.stringify(space)}).click()`);
+    await until(
+      `[...${d}.querySelectorAll(${JSON.stringify(terminalTabs)})].some(b=>b.title==='Review')`,
+    );
+    assert.deepEqual(
+      await evaluate(
+        `[...${d}.querySelectorAll(${JSON.stringify(shared)})].map(b=>b.title)`,
+      ),
+      ["development", "Review", "Audit", "Release"],
+    );
+    await click(
+      `const first=d.querySelector(${JSON.stringify(shared)});first.focus();first.dispatchEvent(new d.defaultView.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))`,
+    );
+    assert.equal(await evaluate(`${d}.activeElement.title`), "Review");
+    await click("d.activeElement.click()");
+    await until(
+      `${d}.querySelector('main [role="tab"][aria-selected="true"]')?.title==='Review'`,
+    );
+    assert.equal(
+      await evaluate(
+        `[...${d}.querySelectorAll(${JSON.stringify(terminalTabs)})].filter(b=>b.title==='Review').length`,
+      ),
+      1,
+    );
+    assert.deepEqual(
+      await evaluate(
+        `[...${d}.querySelectorAll(${JSON.stringify(terminalTabs)})].map(b=>b.title)`,
+      ),
+      ["development", "Review", "Audit", "Release"],
+    );
+    assert.equal(
+      await evaluate(`${d}.querySelectorAll('[data-terminal-pane]').length`),
+      5,
+    );
+    assert.equal(
+      await evaluate(
+        `${d}.querySelectorAll('aside button[data-herdr-item][title*="test-"], aside button[data-herdr-item][title$=" · codex-1"], aside button[data-herdr-item][title="codex-1"]').length`,
+      ),
+      4,
+    );
+    await click(
+      "d.querySelector('aside button[data-herdr-item][title*=test-fix]').click()",
+    );
+    await until(
+      `${d}.querySelector('main [role="tab"][aria-selected="true"]')?.title==='development'`,
+    );
+    assert.equal(
+      await evaluate(`${d}.querySelectorAll('[data-terminal-pane]').length`),
+      5,
+    );
+    console.log(
+      `PASS ${theme}: shared tabs, titles, keyboard navigation and viewer reuse`,
+    );
+  }
   for (const [width, theme, language, size] of [
     [1440, "dark", "zh", "default"],
     [960, "light", "en", "xlarge"],

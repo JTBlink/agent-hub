@@ -33,6 +33,7 @@ export interface HerdrPane {
   revision: number;
   agent_status: string;
   agent: string | null;
+  program?: string | null;
   name: string | null;
   title?: string | null;
   display_status?: string | null;
@@ -43,7 +44,12 @@ export interface HerdrPane {
 export interface HerdrSnapshot {
   version: string;
   workspaces: HerdrWorkspace[];
-  tabs: { tab_id: string; workspace_id: string; label: string }[];
+  tabs: {
+    tab_id: string;
+    workspace_id: string;
+    label: string;
+    pane_layout?: unknown;
+  }[];
   panes: HerdrPane[];
   agents: HerdrPane[];
   layouts?: { tab_id: string; zoomed: boolean }[];
@@ -60,16 +66,32 @@ export function isHerdrCoreTarget(target?: HerdrTarget): boolean {
   return target?.pane_id.startsWith("hc:") ?? false;
 }
 
+type PaneIdentity = Pick<HerdrTarget, "pane_id" | "terminal_id">;
+
+/** Core may use the same incarnation identity for multiple pane addresses. */
+export function sameHerdrPane(
+  left: PaneIdentity,
+  right: PaneIdentity,
+): boolean {
+  return (
+    left.pane_id === right.pane_id && left.terminal_id === right.terminal_id
+  );
+}
+
 export interface HerdrOpenedWorkspace {
   project_id: string;
   path: string;
   target: HerdrTarget;
+  tab_id?: string;
+  title?: string;
+  pane_layout?: unknown;
 }
 export type HerdrAction =
   | "read"
   | "prompt"
   | "interrupt"
   | "new_tab"
+  | "rename_tab"
   | "split_right"
   | "split_down"
   | "zoom"
@@ -91,19 +113,16 @@ export interface HerdrNewAgent {
 
 export interface HerdrNavigationRequest extends HerdrOpenedWorkspace {
   warning?: string;
-  title?: string;
+  workspaceTabs?: HerdrOpenedWorkspace[];
 }
 
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 /** Navigation requests are transient; neither commands nor task prompts are restored. */
-export function parseHerdrNavigation(
-  state: unknown,
-): HerdrNavigationRequest | null {
-  if (!record(state) || !record(state.herdrAttachment)) return null;
-  const value = state.herdrAttachment;
+function parseAttachment(value: unknown): HerdrOpenedWorkspace | null {
   if (
+    !record(value) ||
     typeof value.project_id !== "string" ||
     typeof value.path !== "string" ||
     !record(value.target)
@@ -119,8 +138,9 @@ export function parseHerdrNavigation(
   )
     return null;
   return {
+    ...(typeof value.tab_id === "string" ? { tab_id: value.tab_id } : {}),
+    ...(record(value.pane_layout) ? { pane_layout: value.pane_layout } : {}),
     ...(typeof value.title === "string" ? { title: value.title } : {}),
-    ...(typeof value.warning === "string" ? { warning: value.warning } : {}),
     project_id: value.project_id,
     path: value.path,
     target: {
@@ -131,5 +151,25 @@ export function parseHerdrNavigation(
       revision: p.revision,
       agent_session: p.agent_session,
     },
+  };
+}
+
+export function parseHerdrNavigation(
+  state: unknown,
+): HerdrNavigationRequest | null {
+  if (!record(state) || !record(state.herdrAttachment)) return null;
+  const value = state.herdrAttachment;
+  const opened = parseAttachment(value);
+  if (!opened) return null;
+  return {
+    ...opened,
+    ...(typeof value.warning === "string" ? { warning: value.warning } : {}),
+    ...(Array.isArray(value.workspaceTabs)
+      ? {
+          workspaceTabs: value.workspaceTabs
+            .map(parseAttachment)
+            .filter((tab): tab is HerdrOpenedWorkspace => !!tab),
+        }
+      : {}),
   };
 }

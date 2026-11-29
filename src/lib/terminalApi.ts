@@ -96,8 +96,11 @@ export const resizeTerminal = (id: string, size: TerminalSize) =>
   invoke<void>("terminal_resize", { id, size });
 export const ackTerminal = (id: string, seq: number) =>
   invoke<void>("terminal_ack", { id, seq });
-export function closeTerminal(id: string) {
-  const closing = invoke<void>("terminal_close", { id });
+export function closeTerminal(id: string, preserveCore = false) {
+  const closing = invoke<void>(
+    "terminal_close",
+    preserveCore ? { id, preserveCore } : { id },
+  );
   closingTerminals.add(closing);
   void closing.then(
     () => closingTerminals.delete(closing),

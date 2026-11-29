@@ -1,6 +1,10 @@
 import { expect, it } from "vitest";
-import { attachHerdrClient } from "./herdrClientTabs";
-import { createTerminalTab } from "../../../lib/terminalLayout";
+import { attachHerdrClient, attachHerdrWorkspaceTabs } from "./herdrClientTabs";
+import { terminalTabName } from "../../../lib/terminalTabName";
+import {
+  createTerminalTab,
+  TERMINAL_PANE_LIMIT,
+} from "../../../lib/terminalLayout";
 
 const opened = {
   project_id: "demo",
@@ -88,4 +92,102 @@ it("keeps different Core terminals attached even when they belong to the same se
   expect(both.tabs).toHaveLength(2);
   expect(reselected.tabs).toHaveLength(2);
   expect(reselected.tabId).toBe(initial.tabId);
+});
+
+it("opens named Core tabs in document order and keeps the requested tab selected", () => {
+  const first = {
+    ...opened,
+    title: "Build",
+    target: { ...opened.target, pane_id: "hc:t1", terminal_id: "hc:one" },
+  };
+  const second = {
+    ...opened,
+    title: "Review",
+    target: { ...opened.target, pane_id: "hc:t2", terminal_id: "hc:two" },
+  };
+  const result = attachHerdrWorkspaceTabs(
+    [],
+    second,
+    [first, second],
+    () => undefined,
+  );
+  expect(result.tabs.map(terminalTabName)).toEqual(["Build", "Review"]);
+  expect(result.tabId).toBe(result.tabs[1].id);
+
+  const renamed = { ...first, title: "Build and test" };
+  const reopened = attachHerdrWorkspaceTabs(
+    result.tabs,
+    renamed,
+    [renamed, second],
+    () => undefined,
+  );
+  expect(reopened.tabs.map((tab) => tab.id)).toEqual(
+    result.tabs.map((tab) => tab.id),
+  );
+  expect(reopened.tabs.map(terminalTabName)).toEqual([
+    "Build and test",
+    "Review",
+  ]);
+  expect(reopened.tabId).toBe(result.tabs[0].id);
+});
+
+it("reserves the last pane for the selected Core tab", () => {
+  const first = {
+    ...opened,
+    target: { ...opened.target, pane_id: "hc:t1", terminal_id: "hc:one" },
+  };
+  const second = {
+    ...opened,
+    target: { ...opened.target, pane_id: "hc:t2", terminal_id: "hc:two" },
+  };
+  const existing = Array.from({ length: TERMINAL_PANE_LIMIT - 1 }, () =>
+    createTerminalTab(opened.project_id),
+  );
+  const result = attachHerdrWorkspaceTabs(
+    existing,
+    second,
+    [first, second],
+    () => undefined,
+  );
+  expect(result.tabs.slice(0, -1)).toEqual(existing);
+  const selected = result.tabs.at(-1)!;
+  expect(selected.paneAttachments?.[selected.activePane]?.target).toEqual(
+    second.target,
+  );
+  expect(result.tabId).toBe(selected.id);
+});
+
+it("opens two panes of a Core tab in a single top tab and reselects either pane", () => {
+  const first = {
+    ...opened,
+    tab_id: "shared-build",
+    title: "Build",
+    target: { ...opened.target, pane_id: "hc:t1", terminal_id: "hc:one" },
+  };
+  const second = {
+    ...first,
+    target: { ...first.target, pane_id: "hc:t2" },
+  };
+  const result = attachHerdrWorkspaceTabs(
+    [],
+    second,
+    [first, second],
+    () => undefined,
+  );
+  expect(result.tabs.map(terminalTabName)).toEqual(["Build"]);
+  const [tab] = result.tabs;
+  expect(tab.panes.map((pane) => tab.paneAttachments?.[pane]?.target)).toEqual([
+    first.target,
+    second.target,
+  ]);
+  expect(tab.activePane).toBe(tab.panes[1]);
+  const reopened = attachHerdrWorkspaceTabs(
+    result.tabs,
+    first,
+    [first, second],
+    () => undefined,
+  );
+  expect(reopened.tabId).toBe(tab.id);
+  expect(reopened.tabs[0].activePane).toBe(tab.panes[0]);
+  expect(reopened.tabs[0].panes).toEqual(tab.panes);
 });

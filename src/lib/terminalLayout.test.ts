@@ -143,15 +143,13 @@ it.each(["nested", "wide"])(
             direction: "horizontal",
             children: paneIds.map((pane) => ({ pane })),
           }
-        : paneIds
-            .slice(1)
-            .reduce<NonNullable<typeof tab.layout>>(
-              (layout, pane) => ({
-                direction: "vertical",
-                children: [layout, { pane }],
-              }),
-              { pane: paneIds[0] },
-            );
+        : paneIds.slice(1).reduce<NonNullable<typeof tab.layout>>(
+            (layout, pane) => ({
+              direction: "vertical",
+              children: [layout, { pane }],
+            }),
+            { pane: paneIds[0] },
+          );
     writeTerminalLayout({ tabs: [tab], activeIds: {}, lastActiveId: tab.id });
     expect(readTerminalLayout().tabs[0]?.layout).toEqual(tab.layout);
   },

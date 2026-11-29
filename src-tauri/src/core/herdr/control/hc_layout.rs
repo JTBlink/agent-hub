@@ -59,6 +59,28 @@ pub(super) fn terminal_addresses(node: &Value, addresses: &mut Vec<String>) {
     }
 }
 
+pub(super) fn terminal_layout(node: &Value, depth: usize) -> Option<Value> {
+    if depth >= crate::core::terminal::TERMINAL_PANE_LIMIT {
+        return None;
+    }
+    if let Some(address) = node["content"]["terminal"].as_str() {
+        return Some(json!({"pane": format!("hc:{address}")}));
+    }
+    let mut children: Vec<_> = node["children"]
+        .as_array()?
+        .iter()
+        .filter_map(|child| terminal_layout(child, depth + 1))
+        .collect();
+    match children.len() {
+        0 => None,
+        1 => children.pop(),
+        _ => Some(json!({
+            "direction": if node["type"] == "column" { "vertical" } else { "horizontal" },
+            "children": children,
+        })),
+    }
+}
+
 impl DesktopLayout {
     pub(super) fn contains_terminal(&self, workspace: &str, address: &str) -> bool {
         let Some(id) = workspace.strip_prefix(SPACE_PREFIX) else {

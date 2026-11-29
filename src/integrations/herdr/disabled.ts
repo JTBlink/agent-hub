@@ -8,6 +8,10 @@ import type { HerdrOpenedWorkspace, HerdrTarget } from "./contracts";
 export * from "./contracts";
 export * from "../../lib/terminalAgents";
 export const herdrEnabled = false;
+export function HerdrStatus(_props: { state: string; compact?: boolean }) {
+  void _props;
+  return null;
+}
 export const DEFAULT_HERDR_SESSION = "default";
 export const herdrDeliveryAdapter: AgentDeliveryAdapter | undefined = undefined;
 export const embeddedWorkspaceAgent = (
@@ -97,6 +101,12 @@ export function useHerdrSessions(..._args: unknown[]): {
 export function useHerdrAttachment(..._args: unknown[]) {
   void _args;
 }
+export const restoreCoreWorkspaceTabs = async (
+  ..._args: unknown[]
+): Promise<{ tabs: TerminalTab[]; tabId?: string } | undefined> => {
+  void _args;
+  return undefined;
+};
 export function useHerdrWorkspaceSelection() {
   return () => false;
 }

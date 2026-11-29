@@ -17,6 +17,12 @@ import {
 export { TERMINAL_PANE_LIMIT } from "./terminalPaneLayout";
 export const TERMINAL_LAYOUT_KEY = "agent-hub:terminal-layout";
 
+export interface CorePaneAppearance {
+  agent?: string;
+  program?: string;
+  status?: string;
+}
+
 export interface TerminalTab {
   id: string;
   projectId: string;
@@ -26,8 +32,18 @@ export interface TerminalTab {
   activePane: string;
   direction: "horizontal" | "vertical";
   title?: string;
+  /** Shared HC tab for a terminal owned by the desktop rather than attached as a viewer. */
+  herdrTab?: {
+    session: string;
+    workspace_id: string;
+    tab_id: string;
+    target: HerdrTarget;
+  };
+  herdrTitle?: string;
   herdrSession?: string;
   paneAttachments?: Record<string, HerdrOpenedWorkspace>;
+  /** Live Core metadata used by terminal tabs. */
+  corePaneAppearance?: Record<string, CorePaneAppearance>;
   context?: TerminalTaskContext;
   // Launch intent belongs only to this run, and is omitted from saved layouts.
   agent?: HerdrAgent;

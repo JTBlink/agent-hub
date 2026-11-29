@@ -23,6 +23,8 @@ import {
 } from "../../lib/terminalLayout";
 import { removeTerminalPane } from "../../lib/terminalPaneLayout";
 import { awaitsWorkspaceSelection, worktreeUrl } from "../../lib/worktreeApi";
+import { herdrEnabled, restoreCoreWorkspaceTabs } from "@app/herdr";
+import { isHerdrCoreTarget } from "../../integrations/herdr/contracts";
 
 export interface TerminalStartupState {
   ready: boolean;
@@ -38,9 +40,10 @@ export function useTerminalLayout(
     projectId?: string;
     path?: string;
     initialize: boolean;
+    restoreShared?: boolean;
   },
 ) {
-  const { projectId, path, initialize } = scope;
+  const { projectId, path, initialize, restoreShared = true } = scope;
   const { t } = useTranslation();
   const errorText = t("terminal.error");
   const location = useLocation();
@@ -59,14 +62,21 @@ export function useTerminalLayout(
   const [initializedScopes, setInitializedScopes] = useState<string[]>([]);
   const scopeKey = terminalScopeKey(projectId, path);
   const [owner, setOwner] = useState(scopeKey);
-  // Local shells belong to a checkout, while Herdr clients follow their session.
+  const inCheckout = (tab: TerminalTab) =>
+    tab.projectId === projectId && tab.worktreePath === path;
+  // Release old Core viewers on checkout changes. Legacy TUI clients can be reused.
   const scopeChanged = ready && !!projectId && !!path && scopeKey !== owner;
   if (scopeChanged) {
     setOwner(scopeKey);
     setTabs(
       tabs.flatMap((tab) => {
-        const clients = tab.panes.filter((pane) =>
-          terminalHerdrSession(tab, pane),
+        if (inCheckout(tab)) return [tab];
+        const clients = tab.panes.filter(
+          (pane) =>
+            terminalHerdrSession(tab, pane) &&
+            !isHerdrCoreTarget(
+              tab.paneAttachments?.[pane]?.target ?? tab.herdrTarget,
+            ),
         );
         if (!clients.length) return [];
         return [
@@ -82,36 +92,68 @@ export function useTerminalLayout(
     setInitializedScopes([]);
     rememberActive("");
   }
-  const inCheckout = (tab: TerminalTab) =>
-    tab.projectId === projectId && tab.worktreePath === path;
-  const scopedTabs = projectId
-    ? tabs.filter(
-        (tab) =>
-          inCheckout(tab) ||
-          tab.panes.some((pane) => terminalHerdrSession(tab, pane)),
-      )
-    : tabs;
-  const visibleTabs = tabs.filter(
+  const scopedTabs = projectId ? tabs.filter(inCheckout) : tabs;
+  const hasVisibleTabs = tabs.some(
     (tab) => inCheckout(tab) && isTerminalTabVisible(tab),
   );
+  const freePanes =
+    TERMINAL_PANE_LIMIT - tabs.reduce((sum, tab) => sum + tab.panes.length, 0);
   if (
     ready &&
     !scopeChanged &&
     initialize &&
-    projectId &&
-    path &&
-    !initializedScopes.includes(scopeKey) &&
-    (visibleTabs.length > 0 ||
-      tabs.reduce((sum, tab) => sum + tab.panes.length, 0) <
-        TERMINAL_PANE_LIMIT)
-  ) {
+    hasVisibleTabs &&
+    !initializedScopes.includes(scopeKey)
+  )
     setInitializedScopes([...initializedScopes, scopeKey]);
-    if (!visibleTabs.length) {
-      const tab = createTerminalTab(projectId, undefined, path);
-      setTabs([...tabs, tab]);
-      setActiveIds({ ...activeIds, [scopeKey]: tab.id });
-    }
-  }
+  useEffect(() => {
+    if (
+      !ready ||
+      scopeChanged ||
+      !initialize ||
+      !projectId ||
+      !path ||
+      hasVisibleTabs ||
+      initializedScopes.includes(scopeKey)
+    )
+      return;
+    if (freePanes < 1) return;
+    let cancelled = false;
+    const start = async () => {
+      const existing =
+        restoreShared && herdrEnabled
+          ? await restoreCoreWorkspaceTabs(
+              projectId,
+              path,
+              undefined,
+              freePanes,
+            )
+          : undefined;
+      if (cancelled) return;
+      const opened = existing?.tabId
+        ? existing.tabs
+        : [createTerminalTab(projectId, undefined, path)];
+      const selected = existing?.tabId ?? opened[0].id;
+      setInitializedScopes((previous) => [...previous, scopeKey]);
+      setTabs((previous) => [...previous, ...opened]);
+      setActiveIds((previous) => ({ ...previous, [scopeKey]: selected }));
+    };
+    void start();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    ready,
+    scopeChanged,
+    initialize,
+    projectId,
+    path,
+    initializedScopes,
+    scopeKey,
+    hasVisibleTabs,
+    freePanes,
+    restoreShared,
+  ]);
   const bootstrap = useRef<Promise<TerminalLayout> | null>(null);
   useEffect(() => {
     if (!projectsReady || ready || awaitingSelection) return;
@@ -120,7 +162,9 @@ export function useTerminalLayout(
       bootstrap.current = (async () => {
         const sessions = await api.listTerminals();
         const closed = await Promise.allSettled(
-          sessions.map((session) => api.closeTerminal(session.id)),
+          sessions.map((session) =>
+            api.closeTerminal(session.id, !!session.core_terminal),
+          ),
         );
         const failure = closed.find((result) => result.status === "rejected");
         if (failure?.status === "rejected") {
@@ -140,8 +184,7 @@ export function useTerminalLayout(
             if (!project) return null;
             try {
               await api.resolveTerminalProject(tab.projectId, tab.worktreePath);
-              // Reconnecting a saved Herdr client focuses its shared workspace.
-              // Startup restores shells; attaching requires a fresh user action.
+              // Keep local layout as the fallback until the live Core scope is checked.
               const restored = {
                 ...tab,
                 worktreePath: tab.worktreePath ?? project.path,
@@ -158,18 +201,29 @@ export function useTerminalLayout(
       })();
     }
     void bootstrap.current
-      .then((layout) => {
+      .then(async (layout) => {
         if (cancelled) return;
         const previous =
           layout.tabs.find((tab) => tab.id === layout.lastActiveId) ??
           layout.tabs.at(-1);
-        // On restart, open shells only for the entry project.
+        // Restore only the entry checkout and prefer its existing Core terminals.
         const entryProject = projectId ?? previous?.projectId;
         const entryPath = path ?? previous?.worktreePath;
-        const restoredTabs = layout.tabs.filter(
+        let restoredTabs = layout.tabs.filter(
           (tab) =>
             tab.projectId === entryProject && tab.worktreePath === entryPath,
         );
+        const savedTab = saved.tabs.find((tab) => tab.id === previous?.id);
+        const core =
+          entryProject && entryPath && restoreShared && herdrEnabled
+            ? await restoreCoreWorkspaceTabs(
+                entryProject,
+                entryPath,
+                savedTab?.paneAttachments?.[savedTab.activePane],
+              )
+            : undefined;
+        if (cancelled) return;
+        if (core?.tabId) restoredTabs = core.tabs;
         setOwner(terminalScopeKey(entryProject, entryPath));
         const restoredIds = new Set(restoredTabs.map((tab) => tab.id));
         setTabs(restoredTabs);
@@ -183,8 +237,13 @@ export function useTerminalLayout(
         setError("");
         setReady(true);
         const active =
-          restoredTabs.find((tab) => tab.id === layout.lastActiveId) ??
-          restoredTabs.at(-1);
+          restoredTabs.find(
+            (tab) => tab.id === (core?.tabId ?? layout.lastActiveId),
+          ) ?? restoredTabs.at(-1);
+        if (core?.tabId && active)
+          setActiveIds({
+            [terminalScopeKey(entryProject, entryPath)]: active.id,
+          });
         rememberActive(active?.id ?? "");
         if (location.pathname === "/" && active) {
           const destination = worktreeUrl(
@@ -228,6 +287,7 @@ export function useTerminalLayout(
     location.pathname,
     attempt,
     errorText,
+    restoreShared,
   ]);
 
   useLayoutEffect(() => {

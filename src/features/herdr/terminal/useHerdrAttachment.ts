@@ -13,10 +13,9 @@ import {
 } from "../lib/herdrControlApi";
 import {
   terminalScopeKey,
-  TERMINAL_PANE_LIMIT,
   type TerminalTab as Tab,
 } from "../../../lib/terminalLayout";
-import { attachHerdrClient, findHerdrClient } from "./herdrClientTabs";
+import { attachHerdrWorkspaceTabs, findHerdrClient } from "./herdrClientTabs";
 import { terminalLaunchState } from "../api";
 import type { PaneControl } from "../../../components/terminal/TerminalPane";
 
@@ -76,7 +75,7 @@ interface Options {
   onError: (error: string) => void;
   onSelectTerminal?: () => void;
 }
-/** Consume each explicit attachment once and reuse the session's single client. */
+/** Consume each explicit attachment once and reuse its existing terminal clients. */
 export function useHerdrAttachment({
   ready,
   visible,
@@ -113,24 +112,29 @@ export function useHerdrAttachment({
     }
     let cancelled = false;
     const attach = async () => {
-      const owner = tabs.current
-        .filter(
-          (tab) =>
-            tab.projectId === request.project_id &&
-            tab.worktreePath === request.path,
-        )
-        .map((tab) => ({
-          tab,
-          pane: tab.panes.find((id) => {
-            const identity = controls?.current.get(id)?.coreTerminal;
-            return (
-              identity?.session === request.target.session &&
-              identity.pane_id === request.target.pane_id &&
-              identity.terminal_id === request.target.terminal_id
-            );
-          }),
-        }))
-        .find(({ pane }) => pane !== undefined);
+      const findOwner = (values: Tab[], opened: HerdrOpenedWorkspace) =>
+        values
+          .filter(
+            (tab) =>
+              tab.projectId === opened.project_id &&
+              tab.worktreePath === opened.path,
+          )
+          .map((tab) => ({
+            tab,
+            pane: tab.panes.find((id) => {
+              const identity = controls?.current.get(id)?.coreTerminal;
+              return (
+                identity?.session === opened.target.session &&
+                identity.pane_id === opened.target.pane_id &&
+                identity.terminal_id === opened.target.terminal_id
+              );
+            }),
+          }))
+          .find(
+            (client): client is { tab: Tab; pane: string } =>
+              client.pane !== undefined,
+          );
+      const owner = findOwner(tabs.current, request);
       const existing = findHerdrClient(
         tabs.current,
         request.target.session,
@@ -154,37 +158,27 @@ export function useHerdrAttachment({
             );
       if (cancelled) return;
       consumedHerdr.current = location.key;
-      if (
-        !owner &&
-        !existing &&
-        !preferred &&
-        tabs.current.reduce((n, tab) => n + tab.panes.length, 0) >=
-          TERMINAL_PANE_LIMIT
-      ) {
+      const { workspaceTabs, warning, ...opened } = request;
+      const reserved = new Map<string, { tab: Tab; pane: string }>();
+      const apply = (values: Tab[]) =>
+        attachHerdrWorkspaceTabs(
+          values,
+          opened,
+          workspaceTabs,
+          findOwner,
+          preferred,
+          reserved,
+        );
+      const { tabId } = apply(tabs.current);
+      if (!tabId) {
         onError(t("worktree.terminalLimit"));
         return;
       }
-      let tabId: string;
-      if (owner?.pane) {
-        const { pane } = owner;
-        tabId = owner.tab.id;
-        setTabs((previous) =>
-          previous.map((tab) =>
-            tab.id === owner.tab.id ? { ...tab, activePane: pane } : tab,
-          ),
-        );
-      } else {
-        const client = attachHerdrClient(tabs.current, request, preferred);
-        setTabs(
-          (previous) =>
-            attachHerdrClient(previous, request, client.client).tabs,
-        );
-        tabId = client.tabId;
-      }
+      setTabs((previous) => apply(previous).tabs);
       setActiveIds((previous) => ({ ...previous, [scopeKey]: tabId }));
       rememberActive(tabId);
       initializedRef.current = true;
-      onError(request.warning ?? "");
+      onError(warning ?? "");
       onSelectTerminal?.();
       navigate(`${location.pathname}${location.search}`, {
         replace: true,

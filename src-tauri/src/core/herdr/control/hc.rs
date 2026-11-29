@@ -1,5 +1,8 @@
 //! Project projection for local Herdr Core terminals.
-use super::hc_layout::{terminal_addresses, valid_id, DesktopLayout, DOCUMENT_NAME, SPACE_PREFIX};
+use super::hc_layout::{
+    terminal_addresses, terminal_layout, valid_id, DesktopLayout, DOCUMENT_NAME, SPACE_PREFIX,
+};
+use super::hc_shared_terminal::{publish_at, Placement};
 use super::{
     bindings, snapshot, Action, ActionResult, Layout, NewAgent, OpenedWorkspace, Pane, SessionInfo,
     Snapshot, StartedAgent, Tab, Target, Workspace,
@@ -93,6 +96,10 @@ fn pane(row: &Value, directory: &Path) -> Option<Pane> {
         revision,
         agent_status: status.to_owned(),
         agent: kind.map(str::to_owned),
+        program: row["foreground"]["name"]
+            .as_str()
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned),
         name: [row["name"].as_str(), row["title"].as_str()]
             .into_iter()
             .flatten()
@@ -194,6 +201,52 @@ fn desktop_space_name(name: &str, folder: &Path, home: Option<&Path>) -> String 
         .into_owned()
 }
 
+fn desktop_tab_title(name: &str, lead: Option<&Value>) -> String {
+    let agent = lead.and_then(|row| row["status"]["app"].as_str());
+    let executable = lead.and_then(|row| row["foreground"]["name"].as_str());
+    let key = agent.or(executable).unwrap_or_default();
+    let program = match key {
+        "" => "Terminal".to_owned(),
+        "claude" | "claude-code" => "Claude Code".to_owned(),
+        "opencode" => "OpenCode".to_owned(),
+        "node" => "Node".to_owned(),
+        _ => {
+            let mut chars = key.chars();
+            chars
+                .next()
+                .into_iter()
+                .flat_map(char::to_uppercase)
+                .chain(chars)
+                .collect()
+        }
+    };
+    let base = if name.is_empty() {
+        program.as_str()
+    } else {
+        name
+    };
+    if let Some(row) = lead.filter(|_| agent.is_some() && (name.is_empty() || name == program)) {
+        let title = row["title"].as_str().unwrap_or_default().trim();
+        let title = title.trim_start_matches(|c: char| {
+            c.is_whitespace() || matches!(c, '✦' | '✧' | '✳' | '✶' | '✻' | '✽' | '·' | '\u{2800}'..='\u{28ff}' | '\u{25d0}'..='\u{25d3}')
+        });
+        if !title.is_empty()
+            && !title.starts_with(['~', '/'])
+            && !title
+                .as_bytes()
+                .get(1..3)
+                .is_some_and(|prefix| prefix == b":\\")
+            && !title.contains('@')
+            && !title.eq_ignore_ascii_case(key)
+            && title != program
+            && row["address"].as_str() != Some(title)
+        {
+            return title.to_owned();
+        }
+    }
+    base.to_owned()
+}
+
 fn project_snapshot(result: Value, layout: DesktopLayout) -> Result<Snapshot> {
     let rows = result["terminals"]
         .as_array()
@@ -225,13 +278,14 @@ fn project_snapshot(result: Value, layout: DesktopLayout) -> Result<Snapshot> {
         let mut first_tab = None;
         let mut first_checkout = None;
         let mut tab_ids = HashSet::new();
-        for (position, doc_tab) in space.tabs.into_iter().enumerate() {
+        for doc_tab in space.tabs {
             if !valid_id(&doc_tab.id) || !tab_ids.insert(doc_tab.id.clone()) {
                 continue;
             }
             let tab_id = format!("hc:tab/{}/{}", space.id, doc_tab.id);
             let mut addresses = Vec::new();
             terminal_addresses(&doc_tab.root, &mut addresses);
+            let mut lead = None;
             for address in addresses {
                 let Some(row) = live.get(address.as_str()) else {
                     continue;
@@ -250,16 +304,19 @@ fn project_snapshot(result: Value, layout: DesktopLayout) -> Result<Snapshot> {
                 first_tab.get_or_insert_with(|| tab_id.clone());
                 pane.workspace_id.clone_from(&id);
                 pane.tab_id.clone_from(&tab_id);
+                if lead.is_none()
+                    || (pane.agent.is_some()
+                        && lead.is_some_and(|row: &Value| row["status"]["app"].is_null()))
+                {
+                    lead = Some(*row);
+                }
                 panes.push(pane);
             }
             tabs.push(Tab {
                 tab_id,
                 workspace_id: id.clone(),
-                label: if doc_tab.name.is_empty() {
-                    (position + 1).to_string()
-                } else {
-                    doc_tab.name
-                },
+                label: desktop_tab_title(&doc_tab.name, lead),
+                pane_layout: terminal_layout(&doc_tab.root, 0),
             });
         }
         if let Some(checkout) = first_checkout.or(folder) {
@@ -298,6 +355,7 @@ fn project_snapshot(result: Value, layout: DesktopLayout) -> Result<Snapshot> {
             tab_id: pane.tab_id.clone(),
             workspace_id: pane.workspace_id.clone(),
             label: pane.name.clone().unwrap_or_else(|| "Terminal".to_owned()),
+            pane_layout: None,
         });
         panes.push(pane);
     }
@@ -447,6 +505,17 @@ impl Core {
         name: Option<&str>,
         env: Value,
     ) -> Result<Target> {
+        self.launch_at(directory, argv, name, env, Placement::Checkout)
+    }
+
+    fn launch_at(
+        &self,
+        directory: &Path,
+        argv: &[String],
+        name: Option<&str>,
+        env: Value,
+        placement: Placement<'_>,
+    ) -> Result<Target> {
         let address = self.run(
             directory,
             argv,
@@ -458,11 +527,10 @@ impl Core {
         let mut pane = pane(&row, directory).context(
             "Cannot identify the created Herdr Core terminal; inspect it before retrying",
         )?;
-        let (placement, _) =
-            super::hc_shared_terminal::publish(self, directory, &address, name, |candidate| {
-                candidate["identity"] == row["identity"]
-            })
-            .context("The Core terminal was started; check its placement before retrying")?;
+        let (placement, _) = publish_at(self, directory, &address, name, placement, |candidate| {
+            candidate["identity"] == row["identity"]
+        })
+        .context("The Core terminal was started; check its placement before retrying")?;
         pane.workspace_id = placement.workspace_id();
         Ok(Target::from_pane(&self.session_key(), &pane))
     }
@@ -564,8 +632,35 @@ impl Core {
             Action::Close => {
                 self.stop_terminal(&address)?;
             }
+            Action::RenameTab => {
+                super::hc_shared_terminal::rename_tab(
+                    self,
+                    &target.workspace_id,
+                    &address,
+                    text.context("A tab name is required")?,
+                )?;
+            }
             Action::NewTab | Action::SplitRight | Action::SplitDown => {
-                next = Some(self.shell(&directory)?)
+                let workspace = target.workspace_id.as_str();
+                let placement = if !workspace.starts_with(SPACE_PREFIX) {
+                    Placement::Checkout
+                } else if matches!(action, Action::NewTab) {
+                    Placement::After {
+                        workspace,
+                        terminal: &address,
+                    }
+                } else {
+                    Placement::Split {
+                        workspace,
+                        terminal: &address,
+                        axis: if matches!(action, Action::SplitRight) {
+                            "row"
+                        } else {
+                            "column"
+                        },
+                    }
+                };
+                next = Some(self.launch_at(&directory, &[], None, json!({}), placement)?)
             }
             Action::Zoom => bail!("Zoom is controlled by the terminal layout"),
         }

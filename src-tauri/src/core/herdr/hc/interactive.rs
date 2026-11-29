@@ -6,6 +6,10 @@ use crate::core::terminal::{
 };
 use anyhow::{Context, Result};
 use serde_json::{json, Map, Value};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
 
 pub(crate) const OWNER: &str = "agenthub.desktop-terminal";
 
@@ -42,11 +46,13 @@ pub(crate) fn prepare(
         "labels": {(OWNER): token, "agenthub.checkout": cwd, "herdr.seen": "0"},
         "no_parent": true, "no_notify": true, "rm": true,
     }))?;
+    let preserve_on_detach = Arc::new(AtomicBool::new(false));
     let mut owned = OwnedTerminal {
         core,
         address,
         token,
         placement: None,
+        preserve_on_detach: preserve_on_detach.clone(),
     };
     let (placement, terminal_id) =
         hc_shared_terminal::publish(&owned.core, &spec.cwd, &owned.address, None, |row| {
@@ -63,6 +69,7 @@ pub(crate) fn prepare(
             session,
             pane_id,
             terminal_id,
+            preserve_on_detach,
         }),
     })
 }
@@ -72,10 +79,14 @@ struct OwnedTerminal {
     address: String,
     token: String,
     placement: Option<SharedTerminal>,
+    preserve_on_detach: Arc<AtomicBool>,
 }
 
 impl Drop for OwnedTerminal {
     fn drop(&mut self) {
+        if self.preserve_on_detach.load(Ordering::Acquire) {
+            return;
+        }
         // An address alone is insufficient after a Core restart or replacement.
         let closed = match self.core.live_terminal(&self.address) {
             Ok(Some(row)) if row["labels"][OWNER].as_str() == Some(self.token.as_str()) => {

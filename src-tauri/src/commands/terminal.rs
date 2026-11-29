@@ -196,11 +196,19 @@ pub async fn terminal_close(
     window: Webview,
     manager: State<'_, Arc<TerminalManager>>,
     id: String,
+    preserve_core: Option<bool>,
 ) -> Result<(), AppError> {
     let owner = owner(&window)?;
     let manager = manager.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || manager.close(&owner, &id).map_err(AppError::io))
-        .await?
+    tauri::async_runtime::spawn_blocking(move || {
+        if preserve_core.unwrap_or(false) {
+            manager.detach(&owner, &id)
+        } else {
+            manager.close(&owner, &id)
+        }
+        .map_err(AppError::io)
+    })
+    .await?
 }
 #[tauri::command]
 pub fn terminal_list<R: tauri::Runtime>(

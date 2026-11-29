@@ -3,19 +3,20 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useApp } from "../../../context/AppContext";
-import { useActiveWorkspace } from "../../../hooks/useActiveWorkspace";
 import { useHerdrSnapshot } from "../hooks/useHerdrSnapshot";
+import { useHerdrSidebarProject } from "../hooks/useHerdrSidebarProject";
 import { useHerdrFollowProject } from "../hooks/useHerdrFollowProject";
 import { useHerdrProjectWorkspace } from "../hooks/useHerdrProjectWorkspace";
 import { HerdrSettingsPanel } from "./HerdrSettingsPanel";
 import { useHerdrWorkspaceOrder } from "../hooks/useHerdrWorkspaceOrder";
+import { herdrWorkspaceAttachment } from "../lib/herdrWorkspaceTabs";
+import { HerdrSharedTabs } from "./HerdrSharedTabs";
 import {
   herdrDirectoryKey as normalized,
   herdrWorkspaceVisibility,
   isHerdrAppSpace,
   orderHerdrWorkspaces,
 } from "../lib/herdrWorkspaces";
-import { useProjectWorktrees } from "../../../hooks/useProjectWorktrees";
 import { WorkspaceUnavailable } from "../../../components/worktree/WorkspaceUnavailable";
 import * as api from "../api";
 import { DEFAULT_HERDR_SESSION } from "../lib/herdrControlApi";
@@ -55,20 +56,8 @@ export function SidebarHerdr({
   const location = useLocation();
   const navigate = useNavigate();
   const { projects, refreshProjects } = useApp();
-  const workspace = useActiveWorkspace(projects);
-  const projectFiles = useProjectWorktrees(
-    active ? workspace.project?.id : undefined,
-  );
-  const selectedPath = workspace.path ?? workspace.project?.path;
-  const unavailable =
-    !!workspace.project &&
-    (!!projectFiles.error ||
-      (projectFiles.worktrees.length > 0 &&
-        !projectFiles.worktrees.some(
-          (tree) =>
-            normalized(tree.path) === normalized(selectedPath) &&
-            tree.available,
-        )));
+  const { workspace, projectFiles, selectedPath, unavailable } =
+    useHerdrSidebarProject(projects, active);
   const source = useHerdrSnapshot(active);
   const { session, snapshot, inventory, coreSession } = source;
   const workspaceOrder = useHerdrWorkspaceOrder(
@@ -165,7 +154,7 @@ export function SidebarHerdr({
   };
   const move = async (
     value: api.HerdrOpenedWorkspace,
-    navigation?: { replace: boolean },
+    navigation?: { replace?: boolean },
   ) => {
     const scope = latest.current;
     if (!mounted.current) return;
@@ -185,14 +174,25 @@ export function SidebarHerdr({
       return;
     if (!known && !project) throw new Error("Herdr project is unavailable");
     if (project) void refreshProjects(project);
+    let attachment = herdrWorkspaceAttachment(snapshot, value);
+    if (!attachment.tab_id && isHerdrAppSpace(value.target.workspace_id)) {
+      const fresh = await api
+        .getHerdrSnapshot(value.target.session)
+        .catch(() => null);
+      if (!mounted.current || scope !== latest.current) return;
+      attachment = herdrWorkspaceAttachment(fresh, value);
+    }
     setOpened(value);
     lastPanes.current.set(
       `${session}:${value.target.workspace_id}`,
       value.target.pane_id,
     );
     navigate(worktreeUrl(value.project_id, value.path), {
-      ...navigation,
-      state: { preserveSidebar: true, herdrAttachment: value },
+      replace: navigation?.replace,
+      state: {
+        preserveSidebar: true,
+        herdrAttachment: attachment,
+      },
     });
     if (project) void refreshProjects();
   };
@@ -341,6 +341,8 @@ export function SidebarHerdr({
       )
         await move(value);
     });
+  const openSpace = (id: string) =>
+    void open(id, lastPanes.current.get(`${session}:${id}`));
   const focus = async (target: api.HerdrTarget) => {
     const scope = latest.current;
     const value = await api.openHerdrWorkspace(
@@ -534,9 +536,14 @@ export function SidebarHerdr({
                             })
                         : undefined
                     }
-                    onOpen={(id) =>
-                      void open(id, lastPanes.current.get(`${session}:${id}`))
-                    }
+                    onOpen={openSpace}
+                  />
+                  <HerdrSharedTabs
+                    snapshot={snapshot}
+                    workspaceId={current?.target.workspace_id}
+                    selectedTabId={pane?.tab_id}
+                    disabled={busy}
+                    onOpen={(id, paneId) => void open(id, paneId)}
                   />
                   {!spaces.length && (
                     <p className="px-3 py-2 text-xs text-muted">

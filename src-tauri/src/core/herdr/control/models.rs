@@ -41,6 +41,8 @@ pub struct Tab {
     pub tab_id: String,
     pub workspace_id: String,
     pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pane_layout: Option<Value>,
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Pane {
@@ -58,6 +60,8 @@ pub struct Pane {
     pub agent_status: String,
     #[serde(default)]
     pub agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
     #[serde(default)]
     pub name: Option<String>,
     #[serde(default)]
@@ -121,6 +125,7 @@ pub enum Action {
     Prompt,
     Interrupt,
     NewTab,
+    RenameTab,
     SplitRight,
     SplitDown,
     Zoom,

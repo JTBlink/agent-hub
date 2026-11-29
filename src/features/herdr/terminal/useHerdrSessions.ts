@@ -17,7 +17,9 @@ import {
   type TerminalTab,
 } from "../../../lib/terminalLayout";
 import type { PaneControl } from "../../../components/terminal/TerminalPane";
-import { attachHerdrClient, findHerdrClient } from "./herdrClientTabs";
+import { attachHerdrWorkspaceTabs, findHerdrClient } from "./herdrClientTabs";
+import { herdrWorkspaceAttachment } from "../lib/herdrWorkspaceTabs";
+import { isHerdrCoreTarget } from "../../../integrations/herdr/contracts";
 
 /** Toolbar entry shares the same session client registry as menu and sidebar attachments. */
 export function useHerdrSessions(
@@ -112,23 +114,33 @@ export function useHerdrSessions(
       }
       await api.prepareHerdrSession();
       if (!valid()) return;
-      const opened = await api.ensureHerdrWorkspace(
+      const ensured = await api.ensureHerdrWorkspace(
         session,
         activeTab.projectId,
         activeTab.worktreePath,
       );
+      const snapshot = isHerdrCoreTarget(ensured.target)
+        ? await api.getHerdrSnapshot(session).catch(() => null)
+        : null;
       if (!valid()) return;
-      if (
-        pane.coreTerminal?.session === opened.target.session &&
-        pane.coreTerminal.pane_id === opened.target.pane_id &&
-        pane.coreTerminal.terminal_id === opened.target.terminal_id
-      ) {
-        selectTab(activeTab.id);
-        return;
-      }
+      const { workspaceTabs, ...opened } = herdrWorkspaceAttachment(
+        snapshot,
+        ensured,
+      );
+      const owner = (values: TerminalTab[], item: api.HerdrOpenedWorkspace) => {
+        const tab = values.find((value) => value.id === activeTab.id);
+        const target = item.target;
+        return tab?.panes.includes(activeTab.activePane) &&
+          pane.coreTerminal?.session === target.session &&
+          pane.coreTerminal.pane_id === target.pane_id &&
+          pane.coreTerminal.terminal_id === target.terminal_id
+          ? { tab, pane: activeTab.activePane }
+          : undefined;
+      };
       if (
         !preferred &&
-        !findHerdrClient(tabs.current, session) &&
+        !owner(tabs.current, opened) &&
+        !findHerdrClient(tabs.current, session, opened.target) &&
         tabs.current.reduce((count, tab) => count + tab.panes.length, 0) >=
           TERMINAL_PANE_LIMIT
       )
@@ -142,11 +154,20 @@ export function useHerdrSessions(
         )
           throw new Error(t("terminal.herdrBusy"));
       }
-      const client = attachHerdrClient(tabs.current, opened, preferred);
-      setTabs(
-        (previous) => attachHerdrClient(previous, opened, preferred).tabs,
-      );
-      selectTab(client.tabId);
+      const reserved = new Map();
+      const apply = (values: TerminalTab[]) =>
+        attachHerdrWorkspaceTabs(
+          values,
+          opened,
+          workspaceTabs,
+          owner,
+          preferred,
+          reserved,
+        );
+      const { tabId } = apply(tabs.current);
+      if (!tabId) throw new Error(t("worktree.terminalLimit"));
+      setTabs((previous) => apply(previous).tabs);
+      selectTab(tabId);
       if (
         pane.herdrTarget?.session === session &&
         pane.herdrTarget.workspace_id === opened.target.workspace_id

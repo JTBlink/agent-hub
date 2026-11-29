@@ -24,16 +24,20 @@ const displayState = (agent: api.HerdrPane) =>
   api.herdrState(agent.display_status ?? agent.agent_status);
 
 function agentDetail(agent: api.HerdrPane, tab?: string) {
-  if (tab && !/^\d+$/.test(tab)) return tab;
   const title = (agent.title || agent.name || "")
     .replace(
       /^(?:\[ [!.] \]\s*|[✦✧⏳✋\u2800-\u28ff]\uFE0F?\s*[-·•]?\s*)+/u,
       "",
     )
     .trim();
-  if (!title || /^(?:[~/]|[A-Za-z]:[\\/])/.test(title) || title.includes("@"))
-    return "";
-  return title.toLowerCase() === agent.agent?.toLowerCase() ? "" : title;
+  if (
+    title &&
+    !/^(?:[~/]|[A-Za-z]:[\\/])/.test(title) &&
+    !title.includes("@") &&
+    title.toLowerCase() !== agent.agent?.toLowerCase()
+  )
+    return title;
+  return tab && !/^\d+$/.test(tab) ? tab : "";
 }
 
 export function HerdrAgentList({

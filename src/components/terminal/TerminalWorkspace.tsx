@@ -41,6 +41,8 @@ import {
   type TerminalStartupState,
 } from "./useTerminalLayout";
 import { TerminalSessions } from "./TerminalSessions";
+import { hasSharedHerdrTab } from "../../lib/terminalTabName";
+import { useCoreTerminalSync } from "./useCoreTerminalSync";
 import { TerminalTabs } from "./TerminalTabs";
 import { useActiveWorkspace } from "../../hooks/useActiveWorkspace";
 import { TerminalStatus } from "./TerminalStatus";
@@ -113,6 +115,10 @@ export function TerminalWorkspace({
   const visible = shown && workspaceVisible;
   const panelVisible = workspaceVisible && (shown || !!content);
   const [projectId, setProjectId] = useState("");
+  const restoreShared =
+    !terminalScriptRequest(location.state) &&
+    !terminalTaskRequest(location.state) &&
+    !herdrNavigation(location.state);
   const {
     tabs,
     scopedTabs,
@@ -128,11 +134,8 @@ export function TerminalWorkspace({
   } = useTerminalLayout(projects, projectsReady, {
     projectId: scopedProject,
     path: scopedPath,
-    initialize:
-      visible &&
-      !terminalScriptRequest(location.state) &&
-      !terminalTaskRequest(location.state) &&
-      !herdrNavigation(location.state),
+    initialize: visible && restoreShared,
+    restoreShared,
   });
   useEffect(() => {
     onStartupStateChange?.({ ready: startupReady, error: restoreError, retry });
@@ -144,6 +147,7 @@ export function TerminalWorkspace({
     setActiveIds((previous) => ({ ...previous, [scopeKey]: id }));
   };
   const controls = useRef(new Map<string, PaneControl>());
+  const onCoreReady = useCoreTerminalSync(visible, scopedTabs, setTabs);
   const activeTarget = useRef<PaneControl | null>(null);
   const tabsRef = useRef(tabs);
   useLayoutEffect(() => {
@@ -263,7 +267,7 @@ export function TerminalWorkspace({
     setActiveId,
   );
   const activeHerdrTarget = herdrEnabled
-    ? (herdrSessions.target ?? active?.herdrTarget)
+    ? (herdrSessions.target ?? active?.herdrTarget ?? active?.herdrTab?.target)
     : undefined;
   const coreActive = isHerdrCoreTarget(activeHerdrTarget);
   const [inlineHerdrPanes, setInlineHerdrPanes] = useState<string[]>([]);
@@ -312,6 +316,12 @@ export function TerminalWorkspace({
     );
   };
   const close = (tab: Tab, pane?: string) => {
+    for (const id of pane ? [pane] : tab.panes) {
+      void controls.current
+        .get(id)
+        ?.closeOwnedCore?.()
+        .catch(() => {});
+    }
     const remaining = pane ? tab.panes.filter((id) => id !== pane) : [];
     if (remaining.length) {
       setTabs((previous) =>
@@ -369,7 +379,10 @@ export function TerminalWorkspace({
       {toolbar ?? (
         <div className="flex h-9 shrink-0 flex-nowrap items-center overflow-x-auto gap-1 border-b border-border bg-bg-secondary px-2">
           <TerminalTabs
-            onRename={renameTab}
+            onRename={(tab, name) => {
+              if (hasSharedHerdrTab(tab)) void coreActions.rename(tab, name);
+              else renameTab(tab, name);
+            }}
             tabs={visibleTabs}
             projects={projects}
             activeId={shown ? displayedId : ""}
@@ -501,6 +514,7 @@ export function TerminalWorkspace({
               setTabs={setTabs}
               close={close}
               paneProps={herdrSessions.paneProps}
+              onCoreReady={onCoreReady}
               onHerdrActivity={(pane, running) =>
                 setInlineHerdrPanes((previous) =>
                   running === previous.includes(pane)
@@ -558,10 +572,13 @@ export function TerminalWorkspace({
               onStop={
                 coreActive
                   ? (control) =>
-                      coreActions.stop(control.herdrTarget, () => {
-                        if (activeTarget.current === control)
-                          close(active, active.activePane);
-                      })
+                      coreActions.stop(
+                        control.herdrTarget ?? activeHerdrTarget,
+                        () => {
+                          if (activeTarget.current === control)
+                            close(active, active.activePane);
+                        },
+                      )
                   : undefined
               }
               zoomed={zoomedPane === active.activePane}

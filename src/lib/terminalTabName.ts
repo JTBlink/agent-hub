@@ -1,13 +1,55 @@
-import { isHerdrCoreTarget } from "../integrations/herdr/contracts";
+import {
+  isHerdrCoreTarget,
+  type HerdrSnapshot,
+  type HerdrTarget,
+} from "../integrations/herdr/contracts";
 import { terminalHerdrSession, type TerminalTab } from "./terminalLayout";
 
-/** Custom names take priority over the active pane's Herdr session. */
+export type CoreTerminalLocator = Pick<HerdrTarget, "pane_id" | "terminal_id"> &
+  Partial<Pick<HerdrTarget, "workspace_id">>;
+
+export function herdrPaneForTarget(
+  snapshot: HerdrSnapshot,
+  target: CoreTerminalLocator,
+) {
+  return snapshot.panes.find(
+    (pane) =>
+      (!target.workspace_id || pane.workspace_id === target.workspace_id) &&
+      pane.pane_id === target.pane_id &&
+      pane.terminal_id === target.terminal_id,
+  );
+}
+
+export function herdrTabForTarget(
+  snapshot: HerdrSnapshot,
+  target: CoreTerminalLocator,
+) {
+  const pane = herdrPaneForTarget(snapshot, target);
+  if (!pane) return;
+  return snapshot.tabs.find(
+    (tab) =>
+      tab.workspace_id === pane.workspace_id && tab.tab_id === pane.tab_id,
+  );
+}
+
+export function hasSharedHerdrTab(tab: TerminalTab): boolean {
+  return (
+    !!tab.herdrTab ||
+    tab.panes.some((pane) => !!tab.paneAttachments?.[pane]?.tab_id)
+  );
+}
+
+/** Shared tabs use the HC label; ordinary terminals retain their local name. */
 export function terminalTabName(tab: TerminalTab): string | undefined {
   const session = terminalHerdrSession(tab, tab.activePane);
-  const target =
-    tab.paneAttachments?.[tab.activePane]?.target ?? tab.herdrTarget;
+  const attachment = tab.paneAttachments?.[tab.activePane];
+  const target = attachment?.target ?? tab.herdrTarget;
   return (
+    (attachment?.tab_id ? attachment.title : undefined) ||
+    (tab.herdrTab ? tab.herdrTitle : undefined) ||
     tab.title ||
+    attachment?.title ||
+    tab.herdrTitle ||
     (isHerdrCoreTarget(target)
       ? `hc-${target!.pane_id.slice(3)}`
       : session

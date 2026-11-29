@@ -12,6 +12,19 @@ pub(crate) struct SharedTerminal {
     tab: String,
 }
 
+pub(super) enum Placement<'a> {
+    Checkout,
+    After {
+        workspace: &'a str,
+        terminal: &'a str,
+    },
+    Split {
+        workspace: &'a str,
+        terminal: &'a str,
+        axis: &'a str,
+    },
+}
+
 impl SharedTerminal {
     pub(crate) fn workspace_id(&self) -> String {
         format!("{SPACE_PREFIX}{}", self.space)
@@ -22,6 +35,29 @@ fn addresses(tab: &Value) -> Vec<String> {
     let mut addresses = Vec::new();
     terminal_addresses(&tab["root"], &mut addresses);
     addresses
+}
+
+pub(super) fn rename_tab(core: &Core, workspace: &str, anchor: &str, title: &str) -> Result<()> {
+    let title = title.trim();
+    ensure!(
+        title.chars().count() <= 160 && !title.chars().any(char::is_control),
+        "Use a tab name of up to 160 characters without control characters"
+    );
+    Document::update(core, |document| {
+        let index = document.index(workspace)?;
+        let tab = document.spaces_mut()?[index]["tabs"]
+            .as_array_mut()
+            .and_then(|tabs| {
+                tabs.iter_mut()
+                    .find(|tab| addresses(tab).iter().any(|address| address == anchor))
+            })
+            .context("The Herdr tab moved or closed")?;
+        let changed = tab["name"].as_str() != Some(title);
+        if changed {
+            tab["name"] = json!(title);
+        }
+        Ok(((), changed))
+    })
 }
 
 fn matching_space(spaces: &[Value], live: &HashMap<&str, &Value>, folder: &Path) -> Option<usize> {
@@ -97,12 +133,115 @@ fn place(
     Ok((SharedTerminal { space, tab }, true))
 }
 
+fn place_beside(
+    document: &mut Document,
+    workspace: &str,
+    anchor: &str,
+    address: &str,
+    token: &str,
+    axis: Option<&str>,
+) -> Result<(SharedTerminal, bool)> {
+    let index = document.index(workspace)?;
+    let space = &mut document.spaces_mut()?[index];
+    let space_id = space["id"]
+        .as_str()
+        .context("Missing workspace ID")?
+        .to_owned();
+    let tabs = space["tabs"]
+        .as_array_mut()
+        .context("Unsupported Herdr App tabs")?;
+    let index = tabs
+        .iter()
+        .position(|tab| addresses(tab).iter().any(|node| node == anchor))
+        .context("The source Herdr tab moved or closed")?;
+    let pane = format!("p{token}");
+    let tab = if let Some(axis) = axis {
+        let tab = &mut tabs[index];
+        let id = tab["id"]
+            .as_str()
+            .filter(|id| valid_id(id))
+            .context("Invalid Herdr tab ID")?
+            .to_owned();
+        let leaf = json!({"id":pane,"type":"block","content":{"terminal":address}});
+        ensure!(
+            split_node(&mut tab["root"], anchor, axis, token, &leaf, true),
+            "The source Herdr pane moved or closed"
+        );
+        id
+    } else {
+        let tab = format!("tb{token}");
+        tabs.insert(index + 1, terminal_tab(&tab, &pane, "", address));
+        tab
+    };
+    Ok((
+        SharedTerminal {
+            space: space_id,
+            tab,
+        },
+        true,
+    ))
+}
+
+fn split_node(
+    node: &mut Value,
+    anchor: &str,
+    axis: &str,
+    token: &str,
+    leaf: &Value,
+    root: bool,
+) -> bool {
+    let same_axis = node["type"] == axis;
+    if let Some(children) = node["children"].as_array_mut() {
+        if same_axis {
+            if let Some(index) = children
+                .iter()
+                .position(|child| child["content"]["terminal"] == anchor)
+            {
+                children.insert(index + 1, leaf.clone());
+                return true;
+            }
+        }
+        return children
+            .iter_mut()
+            .any(|child| split_node(child, anchor, axis, token, leaf, false));
+    }
+    if node["content"]["terminal"] != anchor {
+        return false;
+    }
+    let mut previous = std::mem::take(node);
+    let size = previous
+        .as_object_mut()
+        .and_then(|object| object.remove("size"));
+    let id = previous["id"].clone();
+    *node = json!({"id":format!("l{token}"),"type":axis,"children":[previous,leaf]});
+    if let Some(size) = size {
+        node["size"] = size;
+    }
+    // The tab root must keep the tab ID even if the previous root itself was a terminal.
+    if root && id.is_string() {
+        node["id"] = id;
+        node["children"][0]["id"] = json!(format!("l{token}"));
+    }
+    true
+}
+
 /// Publish a running terminal once. Conflicts retry only the document write.
 pub(crate) fn publish(
     core: &Core,
     folder: &Path,
     address: &str,
     name: Option<&str>,
+    verify: impl Fn(&Value) -> bool,
+) -> Result<(SharedTerminal, String)> {
+    publish_at(core, folder, address, name, Placement::Checkout, verify)
+}
+
+pub(super) fn publish_at(
+    core: &Core,
+    folder: &Path,
+    address: &str,
+    name: Option<&str>,
+    placement: Placement<'_>,
     verify: impl Fn(&Value) -> bool,
 ) -> Result<(SharedTerminal, String)> {
     ensure!(
@@ -131,14 +270,25 @@ pub(crate) fn publish(
         let identity = live.get(address).filter(|row| verify(row)).and_then(|row| row["identity"].as_str())
             .filter(|identity| !identity.is_empty())
             .context("The Core terminal exited or its identity changed before it could be added to the workspace")?;
-        let (placement, changed) = place(
-            document,
-            &live,
-            &checkout,
-            address,
-            &token,
-            name.unwrap_or_default(),
-        )?;
+        let (placement, changed) = match placement {
+            Placement::Checkout => place(
+                document,
+                &live,
+                &checkout,
+                address,
+                &token,
+                name.unwrap_or_default(),
+            ),
+            Placement::After {
+                workspace,
+                terminal,
+            } => place_beside(document, workspace, terminal, address, &token, None),
+            Placement::Split {
+                workspace,
+                terminal,
+                axis,
+            } => place_beside(document, workspace, terminal, address, &token, Some(axis)),
+        }?;
         Ok(((placement, format!("hc:{identity}")), changed))
     })?;
     // The document makes the terminal visible even if the optional labels fail.

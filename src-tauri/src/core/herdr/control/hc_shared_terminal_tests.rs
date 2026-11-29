@@ -48,3 +48,34 @@ fn creates_a_shared_space_and_only_recognizes_unmodified_single_terminal_tabs_fo
         .push(json!({"id":"another","type":"block","content":{"terminal":"t2"}}));
     assert!(!only_terminal(&tab, "t1"));
 }
+
+#[test]
+fn places_new_tabs_and_splits_in_the_source_space_even_when_checkouts_are_shared() {
+    let mut document = Document::for_test(json!({"spaces":[
+        {"id":"first","tabs":[terminal_tab("first-tab", "one", "", "t1")]},
+        {"id":"source","tabs":[terminal_tab("source-tab", "two", "Review", "t2"),
+                                terminal_tab("last-tab", "last", "", "t3")]}
+    ]}));
+    place_beside(&mut document, "hc:space/source", "t2", "t4", "next", None).unwrap();
+    let (split, _) = place_beside(
+        &mut document,
+        "hc:space/source",
+        "t2",
+        "t5",
+        "split",
+        Some("column"),
+    )
+    .unwrap();
+    assert_eq!(split.tab, "source-tab");
+    assert_eq!(document.spaces()[0]["tabs"].as_array().unwrap().len(), 1);
+    let tabs = document.spaces()[1]["tabs"].as_array().unwrap();
+    assert_eq!(
+        tabs.iter()
+            .map(|tab| tab["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["source-tab", "tbnext", "last-tab"]
+    );
+    assert_eq!(tabs[0]["root"]["children"][0]["type"], "column");
+    assert_eq!(tabs[0]["root"]["children"][0]["children"][0]["id"], "two");
+    assert_eq!(addresses(&tabs[0]), ["t2", "t5"]);
+}

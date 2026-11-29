@@ -383,6 +383,13 @@ impl Session {
             .context("Terminal is closed")?
             .resize(size)
     }
+    pub fn detach(&self) {
+        if let Some(core) = &self.snapshot.core_terminal {
+            core.preserve_on_detach.store(true, Ordering::Release);
+        }
+        self.close();
+    }
+
     pub fn close(&self) {
         if self.closing.swap(true, Ordering::AcqRel) {
             return;
