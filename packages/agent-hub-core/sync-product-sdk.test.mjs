@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -88,4 +89,73 @@ it("refuses multiple products and preserves a concurrent version edit", () => {
     "one absolute",
   );
   expect(readFileSync(lock, "utf8")).toBe("0.5.4\n");
+});
+
+const cargoManifest = (version) => `[package]
+name = "sample"
+version = "2.0.0"
+[dependencies]
+agent-hub-runtime = { version = "=${version}", features = ["herdr"] }
+[build-dependencies]
+agent-hub-workbench = "=${version}"
+`;
+const cargoLock = (
+  version,
+  source = "registry+https://github.com/rust-lang/crates.io-index",
+) =>
+  ["agent-hub-runtime", "agent-hub-workbench"]
+    .map(
+      (name) =>
+        `[[package]]\nname = "${name}"\nversion = "${version}"\nsource = "${source}"\n`,
+    )
+    .join("\n");
+
+it("upgrades both exact Cargo pins and installs the resolved registry lock", () => {
+  git("config", "--local", "agenthub.productConfig", manifest);
+  const product = join(manifest, "..");
+  const cargo = join(product, "Cargo.toml");
+  const cargoLockFile = join(product, "Cargo.lock");
+  writeFileSync(cargo, cargoManifest("0.6.0"));
+  writeFileSync(cargoLockFile, cargoLock("0.6.0"));
+  expect(
+    syncProductSdk({
+      root,
+      version: "0.6.1",
+      verify,
+      updateCargo: (_product, temporary) => {
+        expect(readFileSync(join(temporary, "Cargo.toml"), "utf8")).toBe(
+          cargoManifest("0.6.1"),
+        );
+        expect(readFileSync(cargo, "utf8")).toBe(cargoManifest("0.6.0"));
+        return cargoLock("0.6.1");
+      },
+    }),
+  ).toEqual({ status: "updated", previous: "0.6.0", version: "0.6.1" });
+  expect(verify).toHaveBeenCalledWith("0.6.1", realpathSync(product), [
+    "agent-hub-runtime",
+    "agent-hub-workbench",
+  ]);
+  expect(readFileSync(cargo, "utf8")).toBe(cargoManifest("0.6.1"));
+  expect(readFileSync(cargoLockFile, "utf8")).toBe(cargoLock("0.6.1"));
+  expect(readFileSync(lock, "utf8")).toBe("0.5.2\n");
+});
+
+it("preserves both product files if Cargo resolves a non-registry SDK source", () => {
+  git("config", "--local", "agenthub.productConfig", manifest);
+  const product = join(manifest, "..");
+  const cargo = join(product, "Cargo.toml");
+  const cargoLockFile = join(product, "Cargo.lock");
+  writeFileSync(cargo, cargoManifest("0.6.0"));
+  writeFileSync(cargoLockFile, cargoLock("0.6.0"));
+  expect(() =>
+    syncProductSdk({
+      root,
+      version: "0.6.1",
+      verify,
+      updateCargo: () =>
+        cargoLock("0.6.1", "git+https://example.invalid/source"),
+    }),
+  ).toThrow("Could not update");
+  expect(readFileSync(cargo, "utf8")).toBe(cargoManifest("0.6.0"));
+  expect(readFileSync(cargoLockFile, "utf8")).toBe(cargoLock("0.6.0"));
 });

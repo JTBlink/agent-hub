@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- SDK 发布验收成功后，可自动同步本机配置的定制产品 `SDK_VERSION`。
+- SDK 发布验收成功后，可同步本机配置的定制产品 Cargo SDK 依赖和锁文件，或归档 SDK 的 `SDK_VERSION`。
 
 ## [0.6.0]
 

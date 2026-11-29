@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   lstatSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -15,6 +16,7 @@ import { repositoryRoot } from "../../scripts/shared/paths.mjs";
 
 const configKey = "agenthub.productConfig";
 const sdkVersionFile = new URL("./VERSION", import.meta.url);
+const productCrates = ["agent-hub-runtime", "agent-hub-workbench"];
 const stable = (version) =>
   semver.valid(version) === version && /^\d+\.\d+\.\d+$/.test(version);
 
@@ -35,71 +37,192 @@ function configuredManifest(root) {
   return values[0];
 }
 
-function verifyPublished(version, root) {
-  try {
-    const info = execFileSync(
-      "cargo",
-      ["info", "--registry", "crates-io", `agent-hub-core@${version}`],
-      { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-    );
-    if (info.match(/^version:\s+(\S+)/m)?.[1] !== version) throw new Error();
-  } catch {
-    throw new Error(`SDK ${version} could not be verified on crates.io`);
+function verifyPublished(version, root, crates = ["agent-hub-core"]) {
+  for (const crate of crates) {
+    try {
+      const info = execFileSync(
+        "cargo",
+        [
+          "info",
+          "--color",
+          "never",
+          "--registry",
+          "crates-io",
+          `${crate}@${version}`,
+        ],
+        { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (info.match(/^version:\s+(\S+)/m)?.[1] !== version) throw new Error();
+    } catch {
+      throw new Error(`${crate} ${version} could not be verified on crates.io`);
+    }
   }
+}
+
+function snapshot(file) {
+  const entry = lstatSync(file, { throwIfNoEntry: false });
+  if (!entry?.isFile()) throw new Error("Expected a regular file");
+  return {
+    file,
+    contents: readFileSync(file, "utf8"),
+    mode: entry.mode & 0o777,
+  };
+}
+
+function updateFiles(directory, files) {
+  let installed = 0;
+  const temporary = mkdtempSync(join(directory, ".sdk-version-"));
+  try {
+    for (const [i, file] of files.entries()) {
+      if (snapshot(file.file).contents !== file.contents)
+        throw new Error("changed");
+      writeFileSync(join(temporary, `next-${i}`), file.next, {
+        mode: file.mode,
+      });
+      writeFileSync(join(temporary, `prior-${i}`), file.contents, {
+        mode: file.mode,
+      });
+    }
+    for (const [i, file] of files.entries()) {
+      renameSync(join(temporary, `next-${i}`), file.file);
+      installed++;
+    }
+  } catch (error) {
+    for (let i = installed - 1; i >= 0; i--) {
+      if (snapshot(files[i].file).contents === files[i].next)
+        renameSync(join(temporary, `prior-${i}`), files[i].file);
+    }
+    throw error;
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
+}
+
+function dependencyPin(crate) {
+  return new RegExp(
+    `^([ \\t]*${crate}[ \\t]*=[ \\t]*(?:\\{[^\\r\\n]*?\\bversion[ \\t]*=[ \\t]*)?")=([^"\\r\\n]+)"`,
+    "gm",
+  );
+}
+
+function lockMatches(lock, crate, version) {
+  return lock
+    .split(/^\[\[package\]\]/m)
+    .some(
+      (entry) =>
+        entry.match(/^name = "([^"]+)"/m)?.[1] === crate &&
+        entry.match(/^version = "([^"]+)"/m)?.[1] === version &&
+        /^source = "registry\+https:\/\/github\.com\/rust-lang\/crates\.io-index"/m.test(
+          entry,
+        ),
+    );
+}
+
+function resolveCargoLock(product, temporary) {
+  execFileSync(
+    "cargo",
+    [
+      "update",
+      "--manifest-path",
+      join(temporary, "Cargo.toml"),
+      ...productCrates.flatMap((name) => ["-p", name]),
+    ],
+    { cwd: product, stdio: ["ignore", "pipe", "pipe"] },
+  );
+  return readFileSync(join(temporary, "Cargo.lock"), "utf8");
+}
+
+function syncCargoProduct({ product, cargo, version, verify, updateCargo }) {
+  const pins = productCrates.map((crate) => [
+    ...cargo.contents.matchAll(dependencyPin(crate)),
+  ]);
+  if (
+    pins.some((matches) => matches.length !== 1 || !stable(matches[0][2])) ||
+    pins[0][0][2] !== pins[1][0][2]
+  )
+    throw new Error(
+      "Use matching exact versions for both product SDK dependencies",
+    );
+
+  const current = pins[0][0][2];
+  if (!semver.gt(version, current))
+    return { status: "current", version: current };
+  verify(version, product, productCrates);
+
+  let temporary;
+  try {
+    const lock = snapshot(join(product, "Cargo.lock"));
+    let manifest = cargo.contents;
+    for (const crate of productCrates)
+      manifest = manifest.replace(
+        dependencyPin(crate),
+        (_match, prefix) => `${prefix}=${version}"`,
+      );
+    temporary = mkdtempSync(join(dirname(product), ".sdk-cargo-"));
+    writeFileSync(join(temporary, "Cargo.toml"), manifest);
+    writeFileSync(join(temporary, "Cargo.lock"), lock.contents);
+    // An implicit target lets Cargo resolve a standalone manifest without compiling the product.
+    mkdirSync(join(temporary, "src"));
+    writeFileSync(join(temporary, "src/lib.rs"), "");
+    const nextLock = updateCargo(product, temporary);
+    if (!productCrates.every((crate) => lockMatches(nextLock, crate, version)))
+      throw new Error("Mismatch in the resolved lockfile");
+    updateFiles(product, [
+      { ...cargo, next: manifest },
+      { ...lock, next: nextLock },
+    ]);
+  } catch {
+    throw new Error("Could not update the product SDK Cargo manifests");
+  } finally {
+    if (temporary) rmSync(temporary, { recursive: true, force: true });
+  }
+  return { status: "updated", previous: current, version };
 }
 
 export function syncProductSdk({
   root = repositoryRoot,
   version = readFileSync(sdkVersionFile, "utf8").trim(),
   verify = verifyPublished,
+  updateCargo = resolveCargoLock,
 } = {}) {
   if (!stable(version)) throw new Error("Pass a stable SDK version");
   const manifest = configuredManifest(root);
   if (manifest === null) return { status: "unconfigured" };
 
-  let lockfile;
-  let contents;
-  let mode;
+  let product;
+  let cargo;
+  let lock;
   try {
-    const manifestPath = realpathSync(manifest);
-    if (!lstatSync(manifestPath).isFile()) throw new Error();
-    const product = JSON.parse(readFileSync(manifestPath, "utf8"));
-    if (!product || typeof product.id !== "string" || !product.id)
+    const productConfig = realpathSync(manifest);
+    const config = JSON.parse(snapshot(productConfig).contents);
+    if (!config || typeof config.id !== "string" || !config.id)
       throw new Error();
-    lockfile = join(dirname(manifestPath), "SDK_VERSION");
-    const entry = lstatSync(lockfile);
-    if (!entry.isFile()) throw new Error();
-    contents = readFileSync(lockfile, "utf8");
-    mode = entry.mode & 0o777;
+    product = dirname(productConfig);
+    const cargoFile = join(product, "Cargo.toml");
+    if (lstatSync(cargoFile, { throwIfNoEntry: false }))
+      cargo = snapshot(cargoFile);
+    if (
+      !cargo ||
+      !productCrates.some((crate) => cargo.contents.includes(crate))
+    )
+      lock = snapshot(join(product, "SDK_VERSION"));
   } catch {
     throw new Error(
-      "Could not read the configured product manifest and SDK_VERSION",
+      "Could not read the configured product and its SDK version files",
     );
   }
+  if (!lock)
+    return syncCargoProduct({ product, cargo, version, verify, updateCargo });
 
-  const current = contents.trim();
+  const current = lock.contents.trim();
   if (!stable(current)) throw new Error("Invalid product SDK_VERSION");
   if (!semver.gt(version, current))
     return { status: "current", version: current };
 
   verify(version, root);
   try {
-    if (
-      !lstatSync(lockfile).isFile() ||
-      readFileSync(lockfile, "utf8") !== contents
-    )
-      throw new Error("changed");
-    const temporaryDirectory = mkdtempSync(
-      join(dirname(lockfile), ".sdk-version-"),
-    );
-    try {
-      const next = join(temporaryDirectory, "SDK_VERSION");
-      const newline = contents.endsWith("\r\n") ? "\r\n" : "\n";
-      writeFileSync(next, version + newline, { mode, flag: "wx" });
-      renameSync(next, lockfile);
-    } finally {
-      rmSync(temporaryDirectory, { recursive: true, force: true });
-    }
+    const newline = lock.contents.endsWith("\r\n") ? "\r\n" : "\n";
+    updateFiles(product, [{ ...lock, next: version + newline }]);
   } catch {
     throw new Error("The product SDK_VERSION changed or could not be updated");
   }
