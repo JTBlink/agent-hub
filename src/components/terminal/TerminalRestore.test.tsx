@@ -425,6 +425,41 @@ it("keeps the restored layout in sync as Core closes a split pane and a tab", as
   expect(visibleTabNames()).toEqual([]);
   expect(readTerminalLayout().tabs).toEqual([]);
   expect(creations()).toHaveLength(3);
+
+  const reopened = { ...panes[0], pane_id: "hc:t4", tab_id: "new-review" };
+  snapshot = {
+    ...snapshot,
+    panes: [reopened],
+    tabs: [
+      {
+        ...snapshot.tabs[0],
+        workspace_id,
+        tab_id: "new-review",
+        label: "New review",
+      },
+    ],
+  };
+  await refresh();
+  expect(visibleTabNames()).toEqual(["New review"]);
+  expect(creations()).toHaveLength(4);
+
+  let canClose = false;
+  const current = vi.mocked(invoke).getMockImplementation()!;
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command !== "herdr_action") return current(command, args);
+    if (!canClose) throw new Error("Core temporarily unavailable");
+    snapshot = { ...snapshot, panes: [], tabs: [] };
+  });
+  await click("关闭终端标签 1");
+  expect(invoke).toHaveBeenCalledWith("herdr_action", {
+    action: "close",
+    target: expect.objectContaining({ pane_id: reopened.pane_id }),
+    text: undefined,
+  });
+  expect(visibleTabNames()).toEqual(["New review"]);
+  canClose = true;
+  await click("关闭终端标签 1");
+  expect(visibleTabNames()).toEqual([]);
 });
 
 it("restores only the selected checkout and closes every old pane when switching worktrees", async () => {

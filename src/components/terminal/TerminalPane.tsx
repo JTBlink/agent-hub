@@ -3,7 +3,6 @@ import type { DevelopmentTerminal } from "../../lib/developmentPreview";
 import { bindTerminalWebLinks } from "./terminalWebLinks";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
-import { X } from "lucide-react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { FitAddon } from "@xterm/addon-fit";
 import { createTerminalOutput, decodeTerminalOutput } from "./terminalOutput";
@@ -14,6 +13,7 @@ import {
 } from "./terminalClipboard";
 import { TerminalContextMenu } from "./TerminalContextMenu";
 import type { CardAction } from "../CardActionMenu";
+import { createTerminalGraphics } from "./terminalGraphics";
 import { pasteTerminalClipboard } from "./terminalNativeClipboard";
 import { toast } from "sonner";
 import { bindTerminalTextInput } from "./terminalKeyboard";
@@ -128,14 +128,6 @@ export function TerminalPane({
   const [error, setError] = useState("");
   const [started, setStarted] = useState(false);
   const [exitCode, setExitCode] = useState<number | null>(null);
-  const previewScope = JSON.stringify([projectId, worktreePath, attachmentKey]);
-  const [pastedImage, setPastedImage] = useState<{
-    scope: string;
-    png: string;
-  } | null>(null);
-  const pastedImagePreview =
-    pastedImage?.scope === previewScope ? pastedImage.png : undefined;
-
   useEffect(() => {
     if (!element.current) return;
     const lifecycle = generation;
@@ -195,13 +187,7 @@ export function TerminalPane({
     const clipboard = bindTerminalPaste(
       node,
       terminal,
-      (isCurrent, mode) =>
-        pasteTerminalClipboard(
-          terminal,
-          isCurrent,
-          (png) => setPastedImage({ scope: previewScope, png }),
-          mode,
-        ),
+      (isCurrent) => pasteTerminalClipboard(terminal, isCurrent),
       (reason) =>
         toast.error(
           getErrorMessage(
@@ -225,7 +211,7 @@ export function TerminalPane({
     let pendingAck = 0;
     let appliedSize: api.TerminalSize | null = null;
     const output = createTerminalOutput(
-      (bytes, parsed) => terminal.write(bytes, parsed),
+      (bytes, parsed) => graphics.write(bytes, parsed),
       (seq) => {
         if (sessionId) void api.ackTerminal(sessionId, seq).catch(fail);
         else pendingAck = seq;
@@ -243,6 +229,9 @@ export function TerminalPane({
     };
     const inputQueue = createTerminalInputQueue(fail, () =>
       fail(new Error(translate.current("terminal.inputFull"))),
+    );
+    const graphics = createTerminalGraphics(terminal, (reply) =>
+      inputQueue.enqueue(reply),
     );
     const measure = () => {
       cancelAnimationFrame(frame);
@@ -393,7 +382,10 @@ export function TerminalPane({
               inputRevision: () => revision,
               ownsFocus: (target) =>
                 target instanceof Node && node.contains(target),
-              clear: () => terminal.clear(),
+              clear: () => {
+                graphics.clear();
+                terminal.clear();
+              },
               read: readScreen,
               paste,
               herdrTarget: attachmentKey ? attachment.current : undefined,
@@ -438,6 +430,7 @@ export function TerminalPane({
       clipboard.dispose();
       inputQueue.dispose();
       output.dispose();
+      graphics.dispose();
       showNow.current = () => {};
       renderer.dispose();
       unbindWebLinks();
@@ -453,7 +446,6 @@ export function TerminalPane({
     nativeAgent,
     launchSchemeId,
     attachmentKey,
-    previewScope,
     scriptPath,
     development,
     nativeTask,
@@ -493,26 +485,6 @@ export function TerminalPane({
         onCopy={() => copyNow.current()}
         onPaste={() => pasteNow.current()}
       />
-      {pastedImagePreview && (
-        <div className="flex shrink-0 items-start gap-2 border-t border-border-subtle px-2 py-1">
-          <img
-            src={`data:image/png;base64,${pastedImagePreview}`}
-            alt={t("terminal.pastedImagePreview")}
-            className="max-h-20 min-w-0 max-w-full rounded object-contain"
-          />
-          <button
-            type="button"
-            className="app-button-ghost shrink-0 p-1"
-            aria-label={t("common.close")}
-            onClick={() => {
-              setPastedImage(null);
-              focusNow.current();
-            }}
-          >
-            <X size={14} aria-hidden />
-          </button>
-        </div>
-      )}
       {exitCode !== null && (
         <div role="status" className="px-2 text-xs text-muted">
           {t("terminal.exited", { code: exitCode })}

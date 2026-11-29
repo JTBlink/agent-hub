@@ -176,10 +176,8 @@ it.each([
 ])(
   "routes clipboard $types through terminal paste exactly once",
   async ({ types, text, image }) => {
-    const preview =
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aG9cAAAAASUVORK5CYII=";
     vi.mocked(readTerminalClipboard).mockResolvedValueOnce(
-      image ? { kind: "image", preview } : { kind: "text", text },
+      image ? { kind: "image" } : { kind: "text", text },
     );
     await act(async () =>
       root.render(<TerminalPane projectId="demo" active onReady={() => {}} />),
@@ -196,19 +194,7 @@ it.each([
     if (image) {
       expect(renderer.input).toHaveBeenCalledExactlyOnceWith("\x16", true);
       expect(renderer.paste).not.toHaveBeenCalled();
-      expect(
-        host
-          .querySelector('img[alt="terminal.pastedImagePreview"]')
-          ?.getAttribute("src"),
-      ).toBe(`data:image/png;base64,${preview}`);
-      await act(async () =>
-        host
-          .querySelector<HTMLButtonElement>('button[aria-label="common.close"]')
-          ?.click(),
-      );
-      expect(
-        host.querySelector('img[alt="terminal.pastedImagePreview"]'),
-      ).toBeNull();
+      expect(host.querySelector("img")).toBeNull();
     } else {
       expect(renderer.paste).toHaveBeenCalledExactlyOnceWith(text);
       expect(renderer.input).not.toHaveBeenCalled();

@@ -9,7 +9,7 @@ import {
 } from "../../../integrations/herdr/contracts";
 import { herdrDirectoryKey, isHerdrAppSpace } from "./herdrWorkspaces";
 
-export function liveHerdrTabs(
+function liveHerdrTabs(
   snapshot: HerdrSnapshot | null,
   workspaceId: string | undefined,
 ) {

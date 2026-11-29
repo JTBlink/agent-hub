@@ -24,3 +24,16 @@
 .terminal-emulator .xterm-viewport {
   background-color: var(--terminal-background) !important;
 }
+
+.terminal-emulator .terminal-graphics {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.terminal-emulator .terminal-graphics img {
+  position: absolute;
+  max-width: none;
+}

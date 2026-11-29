@@ -6,7 +6,10 @@ export * from "../../lib/terminalAgents";
 export * from "./terminal/api";
 export { useHerdrShortcut } from "./terminal/useHerdrShortcut";
 export { useHerdrAttachment } from "./terminal/useHerdrAttachment";
-export { restoreCoreWorkspaceTabs } from "./terminal/restoreCoreWorkspaceTabs";
+export {
+  coreWorkspaceTabs,
+  restoreCoreWorkspaceTabs,
+} from "./terminal/restoreCoreWorkspaceTabs";
 export { useHerdrWorkspaceSelection } from "./hooks/useHerdrWorkspaceSelection";
 export { HerdrTerminalTools } from "./terminal/HerdrTerminalTools";
 export { SidebarHerdr } from "./components/LazySidebarHerdr";

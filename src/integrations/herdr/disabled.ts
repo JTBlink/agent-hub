@@ -77,6 +77,12 @@ export const restoreCoreWorkspaceTabs = async (
   void _args;
   return undefined;
 };
+export const coreWorkspaceTabs = (
+  ..._args: unknown[]
+): { tabs: TerminalTab[]; tabId?: string } | undefined => {
+  void _args;
+  return undefined;
+};
 export function useHerdrWorkspaceSelection() {
   return () => false;
 }

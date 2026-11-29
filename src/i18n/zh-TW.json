@@ -194,7 +194,6 @@
     "newWorktree": "新增 worktree…",
     "openExistingWorktree": "開啟現有 worktree",
     "standaloneCoreWorkspaces": "獨立 Core 工作空間",
-    "tabs": "分頁",
     "tabNumber": "分頁 {{number}}",
     "workspaces": "工作空間",
     "unopenedWorktrees": "尚未在 Herdr 開啟的工作樹（{{count}}）",
@@ -2388,7 +2387,6 @@
     "commandTask": "命令任務"
   },
   "terminal": {
-    "pastedImagePreview": "已貼上圖片預覽",
     "openHerdr": "開啟 Herdr",
     "markdownName": "檔案名稱（建立於目前工作樹根目錄）",
     "noNewMatches": "沒有符合的操作",

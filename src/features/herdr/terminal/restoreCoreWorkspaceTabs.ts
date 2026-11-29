@@ -2,6 +2,7 @@ import {
   DEFAULT_HERDR_SESSION,
   getHerdrSnapshot,
   herdrTarget,
+  type HerdrSnapshot,
 } from "../lib/herdrControlApi";
 import { herdrWorkspaceAttachment } from "../lib/herdrWorkspaceTabs";
 import { herdrDirectoryKey, isHerdrAppSpace } from "../lib/herdrWorkspaces";
@@ -23,6 +24,24 @@ export async function restoreCoreWorkspaceTabs(
     ? saved!.target.session
     : DEFAULT_HERDR_SESSION;
   const snapshot = await getHerdrSnapshot(session).catch(() => undefined);
+  return coreWorkspaceTabs(
+    snapshot,
+    session,
+    projectId,
+    path,
+    saved,
+    paneLimit,
+  );
+}
+
+export function coreWorkspaceTabs(
+  snapshot: HerdrSnapshot | undefined,
+  session: string,
+  projectId: string,
+  path: string,
+  saved?: HerdrOpenedWorkspace,
+  paneLimit?: number,
+) {
   const key = herdrDirectoryKey(path);
   const eligible = snapshot?.panes?.filter(
     (pane) =>

@@ -5,6 +5,8 @@ import { Terminal } from "@xterm/xterm";
 import "../../src/i18n";
 import "../../src/index.css";
 import { remeasureTerminalFont } from "../../src/components/terminal/terminalFonts";
+import type { Channel } from "@tauri-apps/api/core";
+import type { TerminalEvent } from "../../src/lib/terminalApi";
 
 // Real emulators/renderers and product panes; IPC never starts a real process.
 // Keep the render loop running when automation opens this fixture in a background tab.
@@ -16,14 +18,25 @@ let closed = 0;
 let writeDelay = 0;
 let written = "";
 let writeCalls = 0;
+const outputChannels: Channel<TerminalEvent>[] = [];
+const graphicsReplies: string[] = [];
+let parsedOutput = 0;
 Object.assign(window, {
   __TAURI_INTERNALS__: {
     transformCallback: () => 1,
     invoke: async (command: string, args: Record<string, unknown>) => {
-      if (command === "terminal_create")
+      if (command === "terminal_create") {
+        outputChannels.push(args.events as Channel<TerminalEvent>);
         return { id: `preview-${++created}`, cwd: "<workspace>" };
+      }
       if (command === "terminal_close") closed++;
+      if (command === "terminal_ack" && args.id === "preview-1")
+        parsedOutput = Number(args.seq);
       if (command === "terminal_write" && typeof args.data === "string") {
+        if (args.data.startsWith("\x1b_G")) {
+          graphicsReplies.push(args.data);
+          return;
+        }
         writeCalls++;
         await new Promise((resolve) => setTimeout(resolve, writeDelay));
         await write(terminals[0], args.data);
@@ -78,6 +91,66 @@ async function snapshot(terminal: Terminal): Promise<string> {
 }
 const write = (terminal: Terminal, data: string) =>
   new Promise<void>((resolve) => terminal.write(data, resolve));
+
+async function rendersComposerImages(terminal: Terminal) {
+  const channel = outputChannels[0];
+  let seq = 0;
+  const feed = async (...chunks: string[]) => {
+    for (const chunk of chunks) {
+      channel.onmessage({ kind: "output", seq: ++seq, data: btoa(chunk) });
+    }
+    for (let attempt = 0; parsedOutput < seq && attempt < 8; attempt++)
+      await pause();
+    if (parsedOutput < seq)
+      throw new Error(
+        `Terminal parsed ${parsedOutput} of ${seq} graphics chunks`,
+      );
+  };
+  const png =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
+  const image = () =>
+    terminal.element!.querySelector<HTMLImageElement>(".xterm-screen img");
+  await feed(
+    "\x1b",
+    "_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[4;3H",
+    `\x1b_Ga=T,t=d,f=100,c=6,r=3,q=2,i=7,m=1,C=1;${png.slice(0, 40)}\x1b\\`,
+    `\x1b_Gm=0,q=2;${png.slice(40)}\x1b\\\x1b[8;3H[Image #1]`,
+  );
+  const rendered = image();
+  if (!rendered)
+    throw new Error(
+      `No inline image. Replies: ${JSON.stringify(graphicsReplies)}. Grid: ${terminal.buffer.active.getLine(7)?.translateToString(true)}`,
+    );
+  for (let attempt = 0; !rendered.complete && attempt < 8; attempt++)
+    await pause();
+  const screen = terminal
+    .element!.querySelector(".xterm-screen")!
+    .getBoundingClientRect();
+  const tile = rendered.getBoundingClientRect();
+  const cw = screen.width / terminal.cols;
+  const ch = screen.height / terminal.rows;
+  const inline =
+    Math.abs(tile.left - screen.left - 2 * cw) < 1 &&
+    Math.abs(tile.top - screen.top - 3 * ch) < 1 &&
+    Math.abs(tile.width - 6 * cw) < 1 &&
+    Math.abs(tile.height - 3 * ch) < 1;
+  await feed(
+    "\x1b_Ga=d,d=i,i=7,q=2;\x1b\\\x1b[5;4H\x1b_Ga=p,i=7,c=6,r=3,C=1,q=2;\x1b\\",
+  );
+  const moved = image();
+  const relocated =
+    moved !== rendered &&
+    moved &&
+    Math.abs(moved.getBoundingClientRect().left - screen.left - 3 * cw) < 1;
+  await feed("\x1b_Ga=d,d=I,i=7,q=2;\x1b\\");
+  while (!graphicsReplies.length) await pause();
+  return {
+    inline: inline && rendered.naturalWidth === 1,
+    relocated: !!relocated,
+    deleted: !image(),
+    probe: graphicsReplies.includes("\x1b_Gi=31;OK\x1b\\"),
+  };
+}
 
 // Compare real pixels to an independent font face: matching a CSS weight alone
 // would also pass if a missing Medium file silently fell back to Regular.
@@ -537,6 +610,7 @@ Object.assign(window, {
     picker.unmount();
     pickerHost.remove();
     const result = {
+      composerImages: await rendersComposerImages(first),
       mediumTextReady,
       sessionMenuFits,
       noOuterInsets,

@@ -10,7 +10,6 @@ import { useHerdrProjectWorkspace } from "../hooks/useHerdrProjectWorkspace";
 import { HerdrSettingsPanel } from "./HerdrSettingsPanel";
 import { useHerdrWorkspaceOrder } from "../hooks/useHerdrWorkspaceOrder";
 import { herdrWorkspaceAttachment } from "../lib/herdrWorkspaceTabs";
-import { HerdrSharedTabs } from "./HerdrSharedTabs";
 import {
   herdrDirectoryKey as normalized,
   herdrWorkspaceVisibility,
@@ -537,13 +536,6 @@ export function SidebarHerdr({
                         : undefined
                     }
                     onOpen={openSpace}
-                  />
-                  <HerdrSharedTabs
-                    snapshot={snapshot}
-                    workspaceId={current?.target.workspace_id}
-                    selectedTabId={pane?.tab_id}
-                    disabled={busy}
-                    onOpen={(id, paneId) => void open(id, paneId)}
                   />
                   {!spaces.length && (
                     <p className="px-3 py-2 text-xs text-muted">

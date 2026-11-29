@@ -240,6 +240,14 @@ fn core_transport_opens_and_reads_its_own_terminal() {
             core.call("terminal.get", json!({"terminal": address}))?["state"] == "live",
             "Closing an AgentHub viewer ended its Core terminal"
         );
+        assert!(core
+            .desktop_layout()?
+            .contains_terminal(&target.workspace_id, address));
+        core.action(&target, Action::Close, None)?;
+        assert!(core.live_terminal(address)?.is_none());
+        assert!(!core
+            .desktop_layout()?
+            .contains_terminal(&target.workspace_id, address));
         Ok(())
     })();
     let address = target.pane_id.strip_prefix(PREFIX).unwrap();

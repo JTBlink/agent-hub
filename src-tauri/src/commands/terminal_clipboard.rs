@@ -1,61 +1,13 @@
 use crate::core::{clipboard, clipboard::ClipboardContent, error::AppError};
 use anyhow::Context;
-use base64::{engine::general_purpose::STANDARD, Engine};
-use image::{codecs::png::PngEncoder, ExtendedColorType, ImageBuffer, ImageEncoder, Rgba};
 use tauri::{Manager, Webview};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
 #[derive(serde::Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TerminalClipboard {
-    Text {
-        text: String,
-    },
-    Image {
-        #[serde(skip_serializing_if = "Option::is_none")]
-        preview: Option<String>,
-    },
-}
-
-fn image_preview(image: &tauri::image::Image<'_>) -> Option<String> {
-    let (width, height) = (image.width(), image.height());
-    if width == 0 || height == 0 {
-        return None;
-    }
-    let rgba = ImageBuffer::<Rgba<u8>, _>::from_raw(width, height, image.rgba())?;
-    let factor = (480.0 / f64::from(width))
-        .min(320.0 / f64::from(height))
-        .min(1.0);
-    let thumbnail = (factor < 1.0).then(|| {
-        image::imageops::thumbnail(
-            &rgba,
-            (f64::from(width) * factor).round().max(1.0) as u32,
-            (f64::from(height) * factor).round().max(1.0) as u32,
-        )
-    });
-    let (bytes, width, height) = thumbnail
-        .as_ref()
-        .map_or((image.rgba(), width, height), |image| {
-            (image.as_raw().as_slice(), image.width(), image.height())
-        });
-    let mut png = Vec::new();
-    PngEncoder::new(&mut png)
-        .write_image(bytes, width, height, ExtendedColorType::Rgba8)
-        .ok()?;
-    Some(STANDARD.encode(png))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn clipboard_image_preview_is_bounded_and_preserves_aspect_ratio() {
-        let image = tauri::image::Image::new_owned(vec![255; 960 * 480 * 4], 960, 480);
-        let preview = STANDARD.decode(image_preview(&image).unwrap()).unwrap();
-        let decoded = image::load_from_memory(&preview).unwrap();
-        assert_eq!((decoded.width(), decoded.height()), (480, 240));
-    }
+    Text { text: String },
+    Image,
 }
 
 /// Read file references before text/image alternatives supplied by file managers.
@@ -77,13 +29,9 @@ pub async fn terminal_read_clipboard(window: Webview) -> Result<TerminalClipboar
     // Clipboard reads must not block GTK's main thread.
     tauri::async_runtime::spawn_blocking(move || {
         let clipboard = app.clipboard();
-        let mut image = None;
         let content = clipboard::read_content(
             paths,
-            || {
-                image = clipboard.read_image().ok();
-                image.is_some()
-            },
+            || clipboard.read_image().is_ok(),
             || clipboard.read_text().map_err(Into::into),
         )
         .map_err(AppError::io)?;
@@ -94,9 +42,7 @@ pub async fn terminal_read_clipboard(window: Webview) -> Result<TerminalClipboar
                     .map_err(AppError::io)?;
                 Ok(TerminalClipboard::Text { text })
             }
-            ClipboardContent::Image => Ok(TerminalClipboard::Image {
-                preview: image.as_ref().and_then(image_preview),
-            }),
+            ClipboardContent::Image => Ok(TerminalClipboard::Image),
             ClipboardContent::Text(text) => Ok(TerminalClipboard::Text { text }),
         }
     })

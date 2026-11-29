@@ -35,7 +35,6 @@ try {
   for (const theme of ["dark", "light"]) {
     const src = `/tests/browser/herdr-sidebar.html?shared-tabs&language=en&theme=${theme}&text-size=xlarge`;
     const space = '[data-herdr-workspace="hc:space/demo"]';
-    const shared = 'aside [role="group"][aria-label="Tabs"] button';
     const terminalTabs = 'main [role="tab"]';
     await until(
       `(()=>{const f=document.querySelector('#preview');if(!f)return false;f.style.width='960px';if(f.getAttribute('src')!==${JSON.stringify(src)}){f.src=${JSON.stringify(src)};return false}return !!f.contentDocument?.querySelector(${JSON.stringify(space)})})()`,
@@ -44,17 +43,15 @@ try {
     await until(
       `[...${d}.querySelectorAll(${JSON.stringify(terminalTabs)})].some(b=>b.title==='Review')`,
     );
-    assert.deepEqual(
+    assert.equal(
       await evaluate(
-        `[...${d}.querySelectorAll(${JSON.stringify(shared)})].map(b=>b.title)`,
+        `${d}.querySelector('aside [role="group"][aria-label="Tabs"]') === null`,
       ),
-      ["development", "Review", "Audit", "Release"],
+      true,
     );
     await click(
-      `const first=d.querySelector(${JSON.stringify(shared)});first.focus();first.dispatchEvent(new d.defaultView.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))`,
+      `d.querySelector(${JSON.stringify(terminalTabs + '[title="Review"]')}).click()`,
     );
-    assert.equal(await evaluate(`${d}.activeElement.title`), "Review");
-    await click("d.activeElement.click()");
     await until(
       `${d}.querySelector('main [role="tab"][aria-selected="true"]')?.title==='Review'`,
     );
@@ -91,7 +88,7 @@ try {
       5,
     );
     console.log(
-      `PASS ${theme}: shared tabs, titles, keyboard navigation and viewer reuse`,
+      `PASS ${theme}: shared tabs in the terminal, titles and viewer reuse`,
     );
   }
   for (const [width, theme, language, size] of [
@@ -347,11 +344,12 @@ try {
   console.log(
     "PASS pointer drag: root workspace order persisted after reload and linked worktree followed its parent",
   );
+  await click("d.defaultView.focus()");
   await until(
     `(()=>{const d=${d},handle=d.querySelector('[data-herdr-workspace-drag="w3"]');return !!handle&&handle.getAttribute('aria-disabled')!=='true'})()`,
   );
   await click(
-    `d.defaultView.focus();d.querySelector('[data-herdr-workspace-drag="w3"]').focus({preventScroll:true})`,
+    `d.querySelector('[data-herdr-workspace-drag="w3"]').focus({preventScroll:true})`,
   );
   await until(
     `${d}.activeElement?.getAttribute('data-herdr-workspace-drag')==='w3'`,

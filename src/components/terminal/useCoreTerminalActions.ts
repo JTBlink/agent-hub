@@ -2,6 +2,7 @@ import {
   useLayoutEffect,
   useRef,
   type Dispatch,
+  type RefObject,
   type SetStateAction,
 } from "react";
 import { getHerdrSnapshot, runHerdrAction } from "@app/herdr";
@@ -10,10 +11,17 @@ import {
   TERMINAL_PANE_LIMIT,
   type TerminalTab,
 } from "../../lib/terminalLayout";
-import { splitTerminalPane } from "../../lib/terminalPaneLayout";
+import {
+  removeTerminalPane,
+  splitTerminalPane,
+} from "../../lib/terminalPaneLayout";
 import { herdrTabForTarget } from "../../lib/terminalTabName";
-import { isHerdrCoreTarget } from "../../integrations/herdr/contracts";
+import {
+  isHerdrCoreTarget,
+  sameHerdrPane,
+} from "../../integrations/herdr/contracts";
 import { getErrorMessage } from "../../lib/error";
+import type { PaneControl } from "./TerminalPane";
 
 export function openCorePane(
   tab: TerminalTab,
@@ -36,7 +44,8 @@ export function useCoreTerminalActions(
   setTabs: Dispatch<SetStateAction<TerminalTab[]>>,
   select: (id: string) => void,
   onError: (message: string) => void,
-  activeTabId?: string,
+  activeTabId: string | undefined,
+  controls: RefObject<Map<string, PaneControl>>,
 ) {
   const pending = useRef(false);
   const selected = useRef(activeTabId);
@@ -115,18 +124,50 @@ export function useCoreTerminalActions(
       pending.current = false;
     }
   };
-  const stop = async (
-    target: TerminalTab["herdrTarget"],
-    onStopped: () => void,
-  ) => {
-    if (!target || !isHerdrCoreTarget(target)) return false;
+  const closingTabs = useRef(new Set<string>());
+  const close = async (tab: TerminalTab, pane?: string) => {
+    if (closingTabs.current.has(tab.id)) return false;
+    closingTabs.current.add(tab.id);
+    onError("");
     try {
-      await runHerdrAction(target, "close");
-      onStopped();
-      return true;
-    } catch (error) {
-      onError(getErrorMessage(error, String(error)));
-      return false;
+      const closed = await Promise.allSettled(
+        (pane ? [pane] : tab.panes).map(async (id) => {
+          const control = controls.current.get(id);
+          const shared = tab.herdrTab?.target;
+          const target =
+            tab.paneAttachments?.[id]?.target ??
+            control?.herdrTarget ??
+            (shared &&
+            control?.coreTerminal?.session === shared.session &&
+            sameHerdrPane(control.coreTerminal, shared)
+              ? shared
+              : undefined) ??
+            (tab.panes.length === 1 ? tab.herdrTarget : undefined);
+          if (target && isHerdrCoreTarget(target)) {
+            await runHerdrAction(target, "close");
+          } else {
+            await control?.closeOwnedCore?.();
+          }
+          return id;
+        }),
+      );
+      const error = closed.find((result) => result.status === "rejected");
+      if (error?.status === "rejected")
+        onError(getErrorMessage(error.reason, String(error.reason)));
+      const removed = closed.flatMap((result) =>
+        result.status === "fulfilled" ? [result.value] : [],
+      );
+      if (!removed.length) return false;
+      setTabs((current) =>
+        current.flatMap((item) => {
+          if (item.id !== tab.id) return [item];
+          const remaining = removed.reduce(removeTerminalPane, item);
+          return remaining.panes.length ? [remaining] : [];
+        }),
+      );
+      return !error;
+    } finally {
+      closingTabs.current.delete(tab.id);
     }
   };
   const rename = async (tab: TerminalTab, title: string) => {
@@ -168,5 +209,5 @@ export function useCoreTerminalActions(
       pending.current = false;
     }
   };
-  return { run, stop, rename };
+  return { run, close, rename };
 }

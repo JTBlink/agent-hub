@@ -7,17 +7,28 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
-import { getHerdrSnapshot } from "@app/herdr";
+import {
+  coreWorkspaceTabs,
+  DEFAULT_HERDR_SESSION,
+  getHerdrSnapshot,
+} from "@app/herdr";
 import {
   isHerdrCoreTarget,
   sameHerdrPane,
 } from "../../integrations/herdr/contracts";
-import type { TerminalTab } from "../../lib/terminalLayout";
+import {
+  TERMINAL_PANE_LIMIT,
+  type TerminalTab,
+} from "../../lib/terminalLayout";
 import { removeTerminalPane } from "../../lib/terminalPaneLayout";
 import { herdrPaneForTarget } from "../../lib/terminalTabName";
 import type { PaneControl } from "./TerminalPane";
 
 type OwnedPanes = Record<string, NonNullable<PaneControl["coreTerminal"]>>;
+
+function paneIdentity(target: { pane_id: string; terminal_id: string }) {
+  return JSON.stringify([target.pane_id, target.terminal_id]);
+}
 
 function corePaneTarget(tab: TerminalTab, pane: string, owned: OwnedPanes) {
   const attachment = tab.paneAttachments?.[pane]?.target;
@@ -31,12 +42,15 @@ function corePaneTarget(tab: TerminalTab, pane: string, owned: OwnedPanes) {
     : owner;
 }
 
-/** Reconcile the titles and lifetimes of attached Core panes with their live snapshots. */
+/** Keep the current checkout's shared tabs in sync with Herdr Core snapshots. */
 export function useCoreTerminalSync(
   visible: boolean,
   tabs: TerminalTab[],
   setTabs: Dispatch<SetStateAction<TerminalTab[]>>,
+  scope?: { projectId: string; path: string },
 ) {
+  const projectId = scope?.projectId;
+  const path = scope?.path;
   const [owned, setOwned] = useState<OwnedPanes>({});
   const latestTabs = useRef(tabs);
   useLayoutEffect(() => {
@@ -62,14 +76,15 @@ export function useCoreTerminalSync(
   );
   const sessions = JSON.stringify(
     [
-      ...new Set(
-        tabs.flatMap((tab) =>
+      ...new Set([
+        ...(projectId ? [DEFAULT_HERDR_SESSION] : []),
+        ...tabs.flatMap((tab) =>
           tab.panes.flatMap((pane) => {
             const session = corePaneTarget(tab, pane, owned)?.session;
             return session ? [session] : [];
           }),
         ),
-      ),
+      ]),
     ].sort(),
   );
   useEffect(() => {
@@ -100,6 +115,11 @@ export function useCoreTerminalSync(
       pending = false;
       if (disposed || !updates.some(([, snapshot]) => snapshot?.tabs)) return;
       const snapshots = new Map(updates);
+      const ownedIdentities = new Set(
+        Object.values(owned).map((target) =>
+          JSON.stringify([target.session, paneIdentity(target)]),
+        ),
+      );
       setTabs((previous) => {
         let changed = false;
         const next = previous.flatMap((tab) => {
@@ -126,7 +146,15 @@ export function useCoreTerminalSync(
                   value.tab_id === livePane.tab_id &&
                   value.workspace_id === livePane.workspace_id,
               );
-            if (!livePane || !live) {
+            // Core can publish a locally started terminal before its PTY
+            // creation returns. Keep the original viewer when it reports in.
+            const duplicate =
+              item &&
+              !owned[pane] &&
+              ownedIdentities.has(
+                JSON.stringify([target.session, paneIdentity(target)]),
+              );
+            if (!livePane || !live || duplicate) {
               if (snapshot.version !== "herdr-core") continue;
               result = removeTerminalPane(result, pane);
               if (item) {
@@ -187,7 +215,9 @@ export function useCoreTerminalSync(
             } else if (
               !item &&
               result.activePane === pane &&
-              (tab.herdrTitle !== title || tab.herdrTab?.tab_id !== live.tab_id)
+              (tab.herdrTitle !== title ||
+                tab.herdrTab?.tab_id !== live.tab_id ||
+                !sameHerdrPane(target, tab.herdrTab.target))
             ) {
               result = {
                 ...result,
@@ -211,6 +241,58 @@ export function useCoreTerminalSync(
           changed ||= result !== tab;
           return result.panes.length ? [result] : [];
         });
+        if (projectId && path) {
+          for (const [session, snapshot] of updates) {
+            if (snapshot?.version !== "herdr-core") continue;
+            const known = new Set(
+              [
+                ...observed.values(),
+                ...next.flatMap((tab) =>
+                  tab.panes.map((pane) => corePaneTarget(tab, pane, owned)),
+                ),
+              ].flatMap((target) =>
+                target?.session === session ? [paneIdentity(target)] : [],
+              ),
+            );
+            const tabKey = (tab: { workspace_id: string; tab_id: string }) =>
+              JSON.stringify([tab.workspace_id, tab.tab_id]);
+            const openTabs = new Set(
+              snapshot.panes
+                .filter((pane) => known.has(paneIdentity(pane)))
+                .map(tabKey),
+            );
+            const panes = snapshot.panes.filter(
+              (pane) => !openTabs.has(tabKey(pane)),
+            );
+            if (!panes.length) continue;
+            let count = next.reduce((sum, tab) => sum + tab.panes.length, 0);
+            for (const workspace of new Set(
+              panes.map((pane) => pane.workspace_id),
+            )) {
+              if (count >= TERMINAL_PANE_LIMIT) break;
+              const projected = coreWorkspaceTabs(
+                {
+                  ...snapshot,
+                  panes: panes.filter(
+                    (pane) => pane.workspace_id === workspace,
+                  ),
+                },
+                session,
+                projectId,
+                path,
+                undefined,
+                TERMINAL_PANE_LIMIT - count,
+              );
+              if (!projected?.tabs.length) continue;
+              next.push(...projected.tabs);
+              count += projected.tabs.reduce(
+                (sum, tab) => sum + tab.panes.length,
+                0,
+              );
+              changed = true;
+            }
+          }
+        }
         return changed ? next : previous;
       });
     };
@@ -225,6 +307,6 @@ export function useCoreTerminalSync(
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [visible, sessions, owned, setTabs]);
+  }, [visible, sessions, owned, setTabs, projectId, path]);
   return onCoreReady;
 }

@@ -1515,7 +1515,7 @@ it("switches between identically named HC and TUI sessions without reusing the p
   }
 });
 
-it("opens a shared space with all live tabs on the current checkout and lists tabs on other checkouts", async () => {
+it("opens the current checkout's live tabs in the terminal without duplicating them in the sidebar", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
   const { makeProject } = await import("../../../../tests/fixtures/workspace");
@@ -1599,20 +1599,8 @@ it("opens a shared space with all live tabs on the current checkout and lists ta
       "Review",
     ]);
     expect(attachment()?.title).toBe("Build");
-    const buttons = [
-      ...host.querySelectorAll<HTMLButtonElement>(
-        '[aria-label="herdr.tabs"] button',
-      ),
-    ];
-    expect(buttons.map((button) => button.textContent)).toEqual([
-      "Build",
-      "Review",
-      "Other checkout",
-    ]);
-    await act(async () => buttons[1].click());
-    expect(attachment()?.target.pane_id).toBe("hc:t2");
-    expect(attachment()?.title).toBe("Review");
-    expect(buttons[1].getAttribute("aria-pressed")).toBe("true");
+    expect(host.querySelector('[aria-label="herdr.tabs"]')).toBeNull();
+    expect(host.textContent).not.toContain("Other checkout");
   } finally {
     await act(async () => root.unmount());
     app.projects.length = 0;

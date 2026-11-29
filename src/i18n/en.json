@@ -194,7 +194,6 @@
     "newWorktree": "New worktree…",
     "openExistingWorktree": "Open existing worktree",
     "standaloneCoreWorkspaces": "Standalone Core workspaces",
-    "tabs": "Tabs",
     "tabNumber": "Tab {{number}}",
     "workspaces": "Workspaces",
     "unopenedWorktrees": "Worktrees not open in Herdr ({{count}})",
@@ -2431,7 +2430,6 @@
     "commandTask": "Command task"
   },
   "terminal": {
-    "pastedImagePreview": "Pasted image preview",
     "openHerdr": "Open Herdr",
     "markdownName": "Filename (in the current worktree root)",
     "noNewMatches": "No matching actions",

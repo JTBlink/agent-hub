@@ -34,11 +34,13 @@ pub(crate) fn prepare(
         })
         .collect::<Result<Vec<_>>>()?;
     configure_agent(agent, &mut argv, 1);
-    let env: Map<String, Value> = spec
+    let mut env: Map<String, Value> = spec
         .command
         .iter_extra_env_as_str()
         .map(|(key, value)| (key.to_owned(), Value::String(value.to_owned())))
         .collect();
+    // Match the shared desktop viewer's graphics negotiation for new HC terminals.
+    env.entry("TERM_PROGRAM").or_insert_with(|| json!("herdr"));
     let token = uuid::Uuid::new_v4().to_string();
     let address = core.run_terminal(json!({
         "cwd": cwd, "argv": argv, "env": env,
@@ -96,9 +98,11 @@ impl Drop for OwnedTerminal {
             _ => false,
         };
         if let Some(placement) = self.placement.as_ref().filter(|_| closed) {
-            if let Err(error) =
-                hc_shared_terminal::remove_closed_tab(&self.core, placement, &self.address)
-            {
+            if let Err(error) = hc_shared_terminal::remove_stopped_terminal(
+                &self.core,
+                &placement.workspace_id(),
+                &self.address,
+            ) {
                 log::warn!("Could not remove the closed Herdr terminal tab: {error}");
             }
         }

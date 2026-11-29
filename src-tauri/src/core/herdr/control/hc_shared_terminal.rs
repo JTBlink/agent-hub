@@ -305,47 +305,44 @@ pub(super) fn publish_at(
     Ok((placement, identity))
 }
 
-pub(crate) fn remove_closed_tab(
-    core: &Core,
-    placement: &SharedTerminal,
-    address: &str,
-) -> Result<()> {
+pub(crate) fn remove_stopped_terminal(core: &Core, workspace: &str, address: &str) -> Result<()> {
     Document::update(core, |document| {
-        let Some(space) = document
-            .spaces_mut()?
-            .iter_mut()
-            .find(|space| space["id"] == placement.space)
-        else {
+        let Ok(index) = document.index(workspace) else {
             return Ok(((), false));
         };
-        let tabs = space["tabs"]
+        let tabs = document.spaces_mut()?[index]["tabs"]
             .as_array_mut()
             .context("Unsupported Herdr App tabs")?;
-        let old_count = tabs.len();
-        tabs.retain(|tab| {
-            // Only remove the original single-terminal tab. Keep tabs edited by
-            // another client, including tabs with additional panes or floaters.
-            tab["id"] != placement.tab || !only_terminal(tab, address)
+        let mut changed = false;
+        tabs.retain_mut(|tab| {
+            let Some(root) = tab.get_mut("root") else {
+                return true;
+            };
+            let (removed, empty) = remove_terminal(root, address);
+            changed |= removed;
+            !empty
         });
-        Ok(((), tabs.len() != old_count))
+        Ok(((), changed))
     })
 }
 
-fn only_terminal(tab: &Value, address: &str) -> bool {
-    let root = &tab["root"];
-    let Some(children) = root["children"]
-        .as_array()
-        .filter(|children| children.len() == 1)
-    else {
-        return false;
+/// Return whether a terminal was removed and whether its layout node can disappear.
+fn remove_terminal(node: &mut Value, address: &str) -> (bool, bool) {
+    let floating = &node["floating"];
+    let has_floating = !(floating.is_null() || floating.as_array().is_some_and(Vec::is_empty));
+    if node["content"]["terminal"] == address && !has_floating {
+        return (true, true);
+    }
+    let Some(children) = node.get_mut("children").and_then(Value::as_array_mut) else {
+        return (false, false);
     };
-    let pane = &children[0];
-    root["type"] == "row"
-        && pane["type"] == "block"
-        && pane["content"]["terminal"] == address
-        && [root, pane].iter().all(|node| {
-            node["floating"].is_null() || node["floating"].as_array().is_some_and(Vec::is_empty)
-        })
+    let mut changed = false;
+    children.retain_mut(|child| {
+        let (removed, empty) = remove_terminal(child, address);
+        changed |= removed;
+        !empty
+    });
+    (changed, changed && children.is_empty() && !has_floating)
 }
 
 #[cfg(test)]

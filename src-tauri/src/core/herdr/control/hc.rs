@@ -521,7 +521,13 @@ impl Core {
             argv,
             name,
             json!({(CHECKOUT): directory, "herdr.seen": "0"}),
-            env,
+            match env {
+                Value::Object(mut env) => {
+                    env.entry("TERM_PROGRAM").or_insert_with(|| json!("herdr"));
+                    Value::Object(env)
+                }
+                _ => json!({"TERM_PROGRAM": "herdr"}),
+            },
         )?;
         let row = self.call("terminal.get", json!({"terminal": address}))?;
         let mut pane = pane(&row, directory).context(
@@ -631,6 +637,13 @@ impl Core {
             }
             Action::Close => {
                 self.stop_terminal(&address)?;
+                if target.workspace_id.starts_with(SPACE_PREFIX) {
+                    super::hc_shared_terminal::remove_stopped_terminal(
+                        self,
+                        &target.workspace_id,
+                        &address,
+                    )?;
+                }
             }
             Action::RenameTab => {
                 super::hc_shared_terminal::rename_tab(

@@ -35,6 +35,11 @@ try {
     if (!result) await new Promise((resolve) => setTimeout(resolve, 100));
   }
   assert.equal(result.error, undefined, result.error);
+  assert.deepEqual(
+    result.composerImages,
+    { inline: true, relocated: true, deleted: true, probe: true },
+    "Codex thumbnails must render inside the terminal at their cell positions, move and delete",
+  );
   assert.equal(
     result.mediumTextReady,
     true,

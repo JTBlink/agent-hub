@@ -4,26 +4,22 @@ import type { Terminal } from "@xterm/xterm";
 export function bindTerminalPaste(
   node: HTMLElement,
   terminal: Pick<Terminal, "paste" | "input">,
-  nativePaste?: (
-    isCurrent: () => boolean,
-    mode: "paste" | "preview",
-  ) => Promise<void>,
+  nativePaste?: (isCurrent: () => boolean) => Promise<void>,
   onError?: (error: unknown) => void,
 ) {
   let disposed = false;
   let queue = Promise.resolve();
   const request = (
     isTargetCurrent = () => node.contains(document.activeElement),
-    mode: "paste" | "preview" = "paste",
   ) => {
     if (!nativePaste) return;
     const current = () => !disposed && isTargetCurrent();
     queue = queue
       .then(() => {
-        if (current()) return nativePaste(current, mode);
+        if (current()) return nativePaste(current);
       })
       .catch((error) => {
-        if (mode === "paste" && current()) onError?.(error);
+        if (current()) onError?.(error);
       });
   };
   const keydown = (event: KeyboardEvent) => {
@@ -36,8 +32,7 @@ export function bindTerminalPaste(
     )
       return;
     if (event.ctrlKey && !event.metaKey && !event.shiftKey) {
-      // xterm still delivers the original Ctrl+V to the foreground program.
-      if (!event.repeat) request(undefined, "preview");
+      // xterm delivers the original Ctrl+V directly to the foreground program.
       return;
     }
     event.preventDefault();

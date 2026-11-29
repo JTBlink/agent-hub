@@ -25,7 +25,7 @@ fn reuses_the_live_checkout_and_keeps_explicit_spaces_and_extra_fields() {
 }
 
 #[test]
-fn creates_a_shared_space_and_only_recognizes_unmodified_single_terminal_tabs_for_cleanup() {
+fn closing_a_shared_terminal_keeps_its_neighbor_and_removes_the_empty_tab() {
     let directory = tempfile::tempdir().unwrap();
     let folder = directory.path().canonicalize().unwrap();
     let mut document = Document::for_test(json!({"spaces":[]}));
@@ -41,12 +41,14 @@ fn creates_a_shared_space_and_only_recognizes_unmodified_single_terminal_tabs_fo
     assert!(changed);
     assert_eq!(placement.workspace_id(), "hc:space/spsecond");
     let mut tab = document.spaces()[0]["tabs"][0].clone();
-    assert!(only_terminal(&tab, "t1"));
     tab["root"]["children"]
         .as_array_mut()
         .unwrap()
         .push(json!({"id":"another","type":"block","content":{"terminal":"t2"}}));
-    assert!(!only_terminal(&tab, "t1"));
+    assert_eq!(remove_terminal(&mut tab["root"], "t1"), (true, false));
+    assert_eq!(addresses(&tab), ["t2"]);
+    assert_eq!(remove_terminal(&mut tab["root"], "t1"), (false, false));
+    assert_eq!(remove_terminal(&mut tab["root"], "t2"), (true, true));
 }
 
 #[test]

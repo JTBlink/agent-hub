@@ -4,7 +4,6 @@ import { TerminalTabPanes } from "./TerminalTabPanes";
 import { usePreviewAgentTerminal } from "./usePreviewAgentTerminal";
 import {
   splitTerminalPane,
-  removeTerminalPane,
   terminalPaneBounds,
 } from "../../lib/terminalPaneLayout";
 import { createPortal } from "react-dom";
@@ -158,7 +157,14 @@ export function TerminalWorkspace({
     setActiveIds((previous) => ({ ...previous, [scopeKey]: id }));
   };
   const controls = useRef(new Map<string, PaneControl>());
-  const onCoreReady = useCoreTerminalSync(visible, scopedTabs, setTabs);
+  const onCoreReady = useCoreTerminalSync(
+    visible,
+    scopedTabs,
+    setTabs,
+    ready && herdrEnabled && scopedProject && scopedPath
+      ? { projectId: scopedProject, path: scopedPath }
+      : undefined,
+  );
   const activeTarget = useRef<PaneControl | null>(null);
   const tabsRef = useRef(tabs);
   useLayoutEffect(() => {
@@ -277,6 +283,7 @@ export function TerminalWorkspace({
     setActiveId,
     setBridgeError,
     active?.id,
+    controls,
   );
   const add = (agent?: HerdrAgent, schemeId?: string, schemeName?: string) => {
     if (!ready || !(scopedProject || selected) || count >= TERMINAL_PANE_LIMIT)
@@ -324,28 +331,7 @@ export function TerminalWorkspace({
   };
   const toggleZoom = (pane: string) =>
     setZoomedPane((value) => (value === pane ? "" : pane));
-  const close = (tab: Tab, pane?: string) => {
-    for (const id of pane ? [pane] : tab.panes) {
-      void controls.current
-        .get(id)
-        ?.closeOwnedCore?.()
-        .catch(() => {});
-    }
-    const remaining = pane ? tab.panes.filter((id) => id !== pane) : [];
-    if (remaining.length) {
-      setTabs((previous) =>
-        previous.map((item) =>
-          item.id === tab.id ? removeTerminalPane(item, pane!) : item,
-        ),
-      );
-    } else {
-      setTabs((current) => current.filter((item) => item.id !== tab.id));
-      if (displayedId === tab.id)
-        setActiveId(
-          scopedTabs.filter((item) => item.id !== tab.id).at(-1)?.id || "",
-        );
-    }
-  };
+  const { close } = coreActions;
   const selectSession = (tab: Tab) => {
     onSelectTerminal?.();
     revealService(tab);
@@ -590,13 +576,9 @@ export function TerminalWorkspace({
               onStop={
                 coreActive
                   ? (control) =>
-                      coreActions.stop(
-                        control.herdrTarget ?? activeHerdrTarget,
-                        () => {
-                          if (activeTarget.current === control)
-                            close(active, active.activePane);
-                        },
-                      )
+                      activeTarget.current === control
+                        ? close(active, active.activePane)
+                        : Promise.resolve(false)
                   : undefined
               }
               zoomed={zoomedPane === active.activePane}
