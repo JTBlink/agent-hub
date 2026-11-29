@@ -44,7 +44,11 @@ pub(super) struct Session {
 
 impl Session {
     pub fn spawn(owner: &str, prepared: super::PreparedTerminal, sink: Sink) -> Result<Arc<Self>> {
-        let super::PreparedTerminal { mut spec, resource } = prepared;
+        let super::PreparedTerminal {
+            mut spec,
+            resource,
+            core_terminal,
+        } = prepared;
         let size = spec.size.pty()?;
         if !spec.cwd.is_dir() {
             bail!("Project directory is unavailable");
@@ -79,6 +83,7 @@ impl Session {
                 project_id: spec.project_id,
                 cwd: spec.cwd.to_string_lossy().into(),
                 exited: false,
+                core_terminal,
             },
             master: Mutex::new(Some(pair.master)),
             killer: Mutex::new(child.clone_killer()),
@@ -414,11 +419,8 @@ impl Session {
     }
 
     fn release_resource(&self) {
-        let resource = self
-            .resource
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take();
-        drop(resource);
+        let mut resource = self.resource.lock().unwrap_or_else(|e| e.into_inner());
+        // Explicit close waits for cleanup even if the viewer just exited.
+        drop(resource.take());
     }
 }

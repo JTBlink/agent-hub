@@ -13,6 +13,17 @@ const LIMIT: usize = 4 * 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(10);
 static CONNECTION: OnceLock<Mutex<Option<Connection>>> = OnceLock::new();
 
+pub(super) fn forget(executable: &Path, session: &str) {
+    if let Some(connection) = CONNECTION.get() {
+        let mut slot = connection.lock().unwrap_or_else(|error| error.into_inner());
+        if slot.as_ref().is_some_and(|current| {
+            current.executable == executable && current.session.as_deref() == Some(session)
+        }) {
+            *slot = None;
+        }
+    }
+}
+
 enum Reply {
     Hello(Value),
     Frame(Value),
@@ -21,22 +32,27 @@ enum Reply {
 
 struct Connection {
     executable: PathBuf,
+    session: Option<String>,
     child: Child,
     input: mpsc::SyncSender<Vec<u8>>,
     replies: mpsc::Receiver<Reply>,
     request_id: u64,
 }
 
-pub(super) fn call(executable: &Path, method: &str, params: Value) -> Result<Value> {
+pub(super) fn call(
+    executable: &Path,
+    session: Option<&str>,
+    method: &str,
+    params: Value,
+) -> Result<Value> {
     let mut slot = CONNECTION
         .get_or_init(|| Mutex::new(None))
         .lock()
         .unwrap_or_else(|error| error.into_inner());
-    if slot
-        .as_ref()
-        .map_or(true, |connection| connection.executable != executable)
-    {
-        *slot = Some(Connection::open(executable)?);
+    if slot.as_ref().map_or(true, |connection| {
+        connection.executable != executable || connection.session.as_deref() != session
+    }) {
+        *slot = Some(Connection::open(executable, session)?);
     }
     let connection = slot.as_mut().context("Herdr Core connection unavailable")?;
     let reply = match connection.request(method, params) {
@@ -52,8 +68,8 @@ pub(super) fn call(executable: &Path, method: &str, params: Value) -> Result<Val
 }
 
 impl Connection {
-    fn open(executable: &Path) -> Result<Self> {
-        let mut launcher = super::control_command(executable);
+    fn open(executable: &Path, session: Option<&str>) -> Result<Self> {
+        let mut launcher = super::control_command(executable, session);
         launcher
             .arg("connect")
             .stdin(Stdio::piped())
@@ -104,6 +120,7 @@ impl Connection {
         let (input, outgoing) = mpsc::sync_channel::<Vec<u8>>(1);
         let connection = Self {
             executable: executable.to_owned(),
+            session: session.map(str::to_owned),
             child,
             input,
             replies,

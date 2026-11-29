@@ -1,0 +1,50 @@
+use super::*;
+
+#[test]
+fn reuses_the_live_checkout_and_keeps_explicit_spaces_and_extra_fields() {
+    let directory = tempfile::tempdir().unwrap();
+    let folder = directory.path().canonicalize().unwrap();
+    let stale = folder.join("stale");
+    std::fs::create_dir(&stale).unwrap();
+    let first = json!({"cwd": stale, "foreground": {"cwd": folder}});
+    let second = json!({"cwd": folder, "foreground": {"cwd": stale}});
+    let mut document = Document::for_test(json!({"spaces": [
+        {"id":"unrelated","name":"Other","folder":folder,"tabs":[terminal_tab("a", "pa", "", "t2")]},
+        {"id":"existing","name":"Review","folder":stale,"extra":1,"tabs":[terminal_tab("b", "pb", "", "t1")]}
+    ]}));
+    let placements = [("t1", &first), ("t2", &second)].into();
+    let (placed, changed) = place(&mut document, &placements, &folder, "t3", "new", "").unwrap();
+    assert!(changed);
+    assert_eq!(placed.workspace_id(), "hc:space/existing");
+    let (_, changed) = place(&mut document, &placements, &folder, "t3", "again", "").unwrap();
+    assert!(!changed);
+    assert_eq!(document.spaces().len(), 2);
+    assert_eq!(document.spaces()[1]["name"], "Review");
+    assert_eq!(document.spaces()[1]["extra"], 1);
+    assert_eq!(document.spaces()[1]["tabs"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn creates_a_shared_space_and_only_recognizes_unmodified_single_terminal_tabs_for_cleanup() {
+    let directory = tempfile::tempdir().unwrap();
+    let folder = directory.path().canonicalize().unwrap();
+    let mut document = Document::for_test(json!({"spaces":[]}));
+    let (placement, changed) = place(
+        &mut document,
+        &HashMap::new(),
+        &folder,
+        "t1",
+        "second",
+        "Agent",
+    )
+    .unwrap();
+    assert!(changed);
+    assert_eq!(placement.workspace_id(), "hc:space/spsecond");
+    let mut tab = document.spaces()[0]["tabs"][0].clone();
+    assert!(only_terminal(&tab, "t1"));
+    tab["root"]["children"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"another","type":"block","content":{"terminal":"t2"}}));
+    assert!(!only_terminal(&tab, "t1"));
+}

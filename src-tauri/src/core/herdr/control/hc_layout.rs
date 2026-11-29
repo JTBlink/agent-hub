@@ -1,9 +1,18 @@
 //! Read-only projection of the official desktop app's versioned Core document.
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 pub(super) const DOCUMENT_NAME: &str = "herdr-app";
 pub(super) const SPACE_PREFIX: &str = "hc:space/";
+
+pub(super) fn terminal_tab(tab: &str, pane: &str, name: &str, terminal: &str) -> Value {
+    json!({
+        "id": tab, "name": name,
+        "root": {"id": tab, "type": "row", "children": [
+            {"id": pane, "type": "block", "content": {"terminal": terminal}}
+        ]}
+    })
+}
 
 #[derive(Default, Deserialize)]
 pub(super) struct DesktopLayout {

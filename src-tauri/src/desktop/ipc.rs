@@ -27,6 +27,8 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         #[cfg(feature = "herdr")]
         commands::herdr::control::herdr_delete_session,
         #[cfg(feature = "herdr")]
+        commands::herdr::control::herdr_rename_session,
+        #[cfg(feature = "herdr")]
         commands::herdr::control::herdr_restart_session,
         #[cfg(feature = "herdr")]
         commands::herdr::control::herdr_prepare_session,

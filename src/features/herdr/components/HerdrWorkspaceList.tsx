@@ -20,6 +20,7 @@ import {
   ChevronDown,
   ChevronRight,
   GitBranch,
+  Plus,
   GripVertical,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -41,14 +42,30 @@ import {
 
 export function HerdrWorkspaceHeading({
   spaces,
+  onCreate,
+  disableCreate,
 }: {
   spaces: HerdrWorkspace[];
+  onCreate?: () => void;
+  disableCreate?: boolean;
 }) {
   const { t } = useTranslation();
   return (
     <div className="flex h-8 shrink-0 items-center gap-2 px-3 text-xs">
       <strong className="grow font-medium">{t("herdr.workspaces")}</strong>
       <span className="text-muted">{countHerdrWorkspaces(spaces)}</span>
+      {onCreate && (
+        <button
+          type="button"
+          className="app-button-ghost shrink-0 rounded p-1 focus-visible:ring-2 focus-visible:ring-accent"
+          aria-label={t("herdr.newSpace")}
+          title={t("herdr.newSpace")}
+          disabled={disableCreate}
+          onClick={onCreate}
+        >
+          <Plus size={14} />
+        </button>
+      )}
     </div>
   );
 }

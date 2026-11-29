@@ -54,6 +54,7 @@ pub struct TerminalSpec {
 pub struct PreparedTerminal {
     pub spec: TerminalSpec,
     pub resource: Option<Box<dyn Send>>,
+    pub core_terminal: Option<CoreTerminalIdentity>,
 }
 
 impl From<TerminalSpec> for PreparedTerminal {
@@ -61,8 +62,16 @@ impl From<TerminalSpec> for PreparedTerminal {
         Self {
             spec,
             resource: None,
+            core_terminal: None,
         }
     }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct CoreTerminalIdentity {
+    pub session: String,
+    pub pane_id: String,
+    pub terminal_id: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -71,6 +80,8 @@ pub struct TerminalSession {
     pub project_id: String,
     pub cwd: String,
     pub exited: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub core_terminal: Option<CoreTerminalIdentity>,
 }
 
 #[derive(Clone, Debug, Serialize)]

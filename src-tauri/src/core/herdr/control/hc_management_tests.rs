@@ -253,6 +253,15 @@ fn creates_renames_moves_and_closes_spaces_in_an_isolated_core() {
         .into_iter()
         .find(|pane| pane.desktop_owned)
         .unwrap();
+    assert_eq!(owned.workspace_id, two.target.workspace_id);
+    let tab_id = owned
+        .tab_id
+        .strip_prefix("hc:tab/")
+        .unwrap()
+        .split_once('/')
+        .unwrap()
+        .1;
+    assert_eq!(Document::get(&core).unwrap().spaces().len(), 2);
     manager.close("fixture", &displayed.id).unwrap();
     let address = owned.pane_id.strip_prefix("hc:").unwrap();
     assert!(core
@@ -263,4 +272,90 @@ fn creates_renames_moves_and_closes_spaces_in_an_isolated_core() {
             .unwrap()["state"],
         "live"
     );
+    let snapshot = core
+        .snapshot(super::super::super::session::SESSION)
+        .unwrap();
+    assert!(!snapshot.tabs.iter().any(|tab| tab.tab_id.ends_with(tab_id)));
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "requires a fresh Core session through an isolated HC_INSTALL_DIR wrapper"]
+fn creates_shared_tabs_on_a_fresh_core_without_a_desktop_app() {
+    let expected = std::env::var_os("AGENT_HUB_HC_ISOLATED_EXE")
+        .expect("provide the isolated Core wrapper path");
+    let core = Core::discover().expect("isolated Core");
+    assert_eq!(
+        std::fs::canonicalize(core.installation().unwrap().path).unwrap(),
+        std::fs::canonicalize(expected).unwrap()
+    );
+    assert!(Document::get(&core).unwrap().spaces().is_empty());
+
+    use crate::core::terminal::{TerminalManager, TerminalSize, TerminalSpec};
+    let manager = TerminalManager::default();
+    let directory = tempfile::tempdir().unwrap();
+    let cwd = directory.path().canonicalize().unwrap();
+    let start = || {
+        let mut command = portable_pty::CommandBuilder::new("/bin/sh");
+        command.args(["-c", "sleep 30"]);
+        manager
+            .create_prepared(
+                "fresh",
+                || {
+                    crate::core::terminal::interactive::prepare(
+                        TerminalSpec {
+                            project_id: "fresh".into(),
+                            cwd: cwd.clone(),
+                            command,
+                            integration: None,
+                            size: TerminalSize { cols: 80, rows: 24 },
+                        },
+                        None,
+                    )
+                },
+                |_| true,
+            )
+            .unwrap()
+    };
+    let first = start();
+    let second = start();
+    let document = Document::get(&core).unwrap();
+    let [space] = document.spaces() else {
+        panic!("expected a single shared space");
+    };
+    assert_eq!(space["tabs"].as_array().unwrap().len(), 2);
+    let snapshot = core
+        .snapshot(super::super::super::session::SESSION)
+        .unwrap();
+    assert_eq!(snapshot.workspaces.len(), 1);
+    assert_eq!(snapshot.panes.len(), 2);
+    for pane in snapshot.panes {
+        let address = pane.pane_id.strip_prefix("hc:").unwrap();
+        let terminal = core
+            .call("terminal.get", json!({"terminal":address}))
+            .unwrap();
+        assert_eq!(terminal["labels"]["herdr.space"], space["id"]);
+        assert_eq!(terminal["labels"]["herdr.seen"], "0");
+    }
+    manager.close("fresh", &first.id).unwrap();
+    assert_eq!(
+        Document::get(&core).unwrap().spaces()[0]["tabs"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let workspace = format!("{SPACE_PREFIX}{}", space["id"].as_str().unwrap());
+    let store = SkillStore::new(&cwd.join("state.db")).unwrap();
+    manage(
+        &core,
+        &store,
+        SpaceAction::Close {
+            workspace_id: workspace,
+            confirmed: true,
+        },
+    )
+    .unwrap();
+    assert!(Document::get(&core).unwrap().spaces().is_empty());
+    manager.close("fresh", &second.id).unwrap();
 }

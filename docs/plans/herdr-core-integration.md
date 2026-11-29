@@ -25,6 +25,14 @@
 
 macOS 已在隔离目录用官方包验证安装与校验失败回退，并在 AgentHub 开发版验证分屏与脱离。Linux ARM64 已在本机 Docker 验证真实 Core 协议。Windows 已核验发行包、ConPTY 文件和 CLI 版本，官方 Core 拒绝在已有桌面会话的提权 SSH 环境启动，终端需在 Windows 桌面验收。Personal 构建关闭 Herdr 功能，安装入口和 IPC 不参与该产品构建。
 
+## 共用空间
+
+普通终端和 Agent 在 HC 的 `herdr-app` 文档中登记为标签页，优先复用同一 checkout 的共享空间。两端通过 `doc.get` 和带版本校验的 `doc.set` 读取和更新同一份数据。HC 可以独立服务 AgentHub。首次启动 Herdr App 时，只要连接到对应的 HC，就能读取已保存的空间。
+
+侧栏按来源列出 HC 和旧版 TUI 的本机会话。每个 HC session 使用自己的文档和终端编号，TUI session 通过其独立适配器读取。切换视图时使用对应会话，不跨会话移动终端。普通终端继续使用默认 HC 会话。手动同步时，选中 HC session 作为导入目标；从 TUI 发起时导入默认 HC。
+
+命名 HC session 的显示名由 AgentHub 保存，原连接标识继续用于挂接。删除时要求会话无运行中的终端，确认停止对应 HC 实例后，将其状态目录移入同级 `.archived` 目录。默认会话受保护。
+
 ## 同步旧版 Herdr TUI
 
 Core 与旧 TUI 均已安装时，可从 Herdr 侧栏的「更多」菜单选择「同步 Herdr TUI 工作空间」。同步读取运行中的 TUI 会话，按 Git checkout 的规范路径合并空间，保留标签和来源会话信息。独立 Core 终端可加入相同 checkout。重复同步使用来源标识去重。

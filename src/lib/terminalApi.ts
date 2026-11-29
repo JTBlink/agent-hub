@@ -13,6 +13,7 @@ export interface TerminalSession {
   project_id: string;
   cwd: string;
   exited: boolean;
+  core_terminal?: { session: string; pane_id: string; terminal_id: string };
 }
 export type TerminalEvent =
   | { kind: "output"; seq: number; data: string }

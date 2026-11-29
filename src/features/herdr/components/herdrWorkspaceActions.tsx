@@ -3,7 +3,7 @@ import type { TFunction } from "i18next";
 import type { CardMenuAction } from "../../../components/CardActionMenu";
 import type { HerdrWorkspace } from "../api";
 
-export type HerdrSidebarControls = {
+type HerdrSidebarControls = {
   filterId: string;
   setFilter: (id: string) => void;
   pendingOnly: boolean;

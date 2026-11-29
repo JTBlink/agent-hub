@@ -4,8 +4,9 @@ pub(crate) mod install;
 pub(crate) mod interactive;
 pub(crate) mod managed;
 mod rpc;
+pub(crate) mod sessions;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{bail, ensure, Context, Result};
 use portable_pty::CommandBuilder;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -25,6 +26,7 @@ pub(crate) struct Core {
     executable: PathBuf,
     version: semver::Version,
     managed: bool,
+    session: Option<String>,
 }
 
 impl Core {
@@ -33,7 +35,47 @@ impl Core {
     }
 
     pub(crate) fn call(&self, method: &str, params: Value) -> Result<Value> {
-        rpc::call(&self.executable, method, params)
+        let _guard = self.session.as_ref().map(|_| {
+            sessions::ACCESS
+                .read()
+                .unwrap_or_else(|error| error.into_inner())
+        });
+        if let Some(session) = &self.session {
+            ensure!(
+                sessions::exists(session),
+                "Herdr Core session no longer exists"
+            );
+        }
+        rpc::call(&self.executable, self.session.as_deref(), method, params)
+    }
+
+    fn terminal_stopped(&self, address: &str) -> bool {
+        self.call("terminal.list", json!({})).is_ok_and(|snapshot| {
+            snapshot["terminals"].as_array().is_some_and(|rows| {
+                !rows
+                    .iter()
+                    .any(|row| row["address"] == address && row["state"] == "live")
+            })
+        })
+    }
+
+    pub(crate) fn live_terminal(&self, address: &str) -> Result<Option<Value>> {
+        match self.call("terminal.get", json!({"terminal": address})) {
+            Ok(row) if row["state"] == "live" => Ok(Some(row)),
+            Ok(row) if row["state"] == "finished" => Ok(None),
+            Ok(_) => bail!("Herdr Core did not return a terminal state"),
+            Err(_) if self.terminal_stopped(address) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub(crate) fn stop_terminal(&self, address: &str) -> Result<()> {
+        match self.call("terminal.kill", json!({"terminal": address})) {
+            Ok(_) => Ok(()),
+            // Core occasionally removes an ephemeral terminal before replying.
+            Err(_) if self.terminal_stopped(address) => Ok(()),
+            Err(error) => Err(error),
+        }
     }
 
     pub(crate) fn installation(&self) -> Result<super::tools::HerdrInstallation> {
@@ -63,7 +105,7 @@ impl Core {
     }
 
     pub(crate) fn status(&self) -> Result<Value> {
-        let mut command = control_command(&self.executable);
+        let mut command = control_command(&self.executable, self.session.as_deref());
         command.args(["server", "status", "--json"]);
         let (output, _) =
             crate::core::cli_process::capture_prepared(command, "Herdr Core", 5, None)
@@ -114,6 +156,9 @@ impl Core {
         clear_context(|key| {
             command.env_remove(key);
         });
+        if let Some(session) = &self.session {
+            command.env("HC_SESSION", session);
+        }
         Ok(command)
     }
 }
@@ -125,7 +170,7 @@ fn configure_agent(kind: Option<&str>, args: &mut Vec<String>, initial_argument:
 }
 
 pub(super) fn probe_version(executable: &Path) -> Result<semver::Version> {
-    let mut command = control_command(executable);
+    let mut command = control_command(executable, None);
     command.arg("--version");
     let (stdout, _) = crate::core::cli_process::capture_prepared(command, "Herdr Core", 2, None)
         .map_err(anyhow::Error::msg)?;
@@ -136,7 +181,7 @@ pub(super) fn probe_version(executable: &Path) -> Result<semver::Version> {
     Ok(semver::Version::parse(version)?)
 }
 
-fn control_command(executable: &Path) -> Command {
+fn control_command(executable: &Path, session: Option<&str>) -> Command {
     let mut command = Command::new(executable);
     #[cfg(windows)]
     {
@@ -146,6 +191,9 @@ fn control_command(executable: &Path) -> Command {
     clear_context(|key| {
         command.env_remove(key);
     });
+    if let Some(session) = session {
+        command.env("HC_SESSION", session);
+    }
     command
 }
 

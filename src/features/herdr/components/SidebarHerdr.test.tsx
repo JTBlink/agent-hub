@@ -87,6 +87,7 @@ vi.mock("../api", async (original) => ({
   installHerdr: vi.fn(),
   prepareHerdrSession: vi.fn(),
   deleteHerdrSession: vi.fn(),
+  renameHerdrSession: vi.fn(),
 }));
 beforeEach(() => {
   vi.clearAllMocks();
@@ -154,7 +155,9 @@ it("refreshes native worktrees only on manual refresh without opening or focusin
     await act(async () => render());
     await act(async () =>
       host
-        .querySelector<HTMLButtonElement>('[aria-label="common.refresh"]')!
+        .querySelector<HTMLButtonElement>(
+          '[aria-label="herdr.refreshWorkspaces"]',
+        )!
         .click(),
     );
     expect(api.getHerdrSnapshot).toHaveBeenCalled();
@@ -282,7 +285,7 @@ it("opens full-sidebar settings, saves opt-in, coalesces project changes and sto
     expect(document.activeElement?.getAttribute("aria-label")).toBe(
       "herdr.moreActions",
     );
-    await click('[aria-label="common.refresh"]');
+    await click('[aria-label="herdr.refreshWorkspaces"]');
     await act(async () => vi.advanceTimersByTimeAsync(250));
     expect(api.ensureHerdrWorkspace).toHaveBeenCalledOnce();
     await openSettings();
@@ -588,21 +591,29 @@ it("filters workspaces by selection and restores all entries", async () => {
         </MemoryRouter>,
       ),
     );
-    const picker = host.querySelector<HTMLButtonElement>(
-      '[role="combobox"][aria-label="herdr.filterWorkspace"]',
-    )!;
-    await act(async () => picker.click());
-    const option = [
-      ...document.querySelectorAll<HTMLButtonElement>('[role="option"]'),
-    ].find((o) => o.textContent?.includes("second"))!;
-    await act(async () => option.click());
+    const chooseWorkspace = async (name: string) => {
+      await openHerdrMore(host);
+      await act(async () =>
+        document
+          .querySelector<HTMLButtonElement>(
+            '[role="menuitem"][title="herdr.filterWorkspace"]',
+          )!
+          .click(),
+      );
+      await act(async () =>
+        [
+          ...document.querySelectorAll<HTMLButtonElement>(
+            '[role="menuitemradio"]',
+          ),
+        ]
+          .find((item) => item.textContent === name)!
+          .click(),
+      );
+    };
+    await chooseWorkspace("second");
     expect(host.querySelector('[data-herdr-workspace="first"]')).toBeNull();
     expect(host.querySelector('[data-herdr-workspace="second"]')).toBeTruthy();
-    await act(async () => picker.click());
-    const all = [
-      ...document.querySelectorAll<HTMLButtonElement>('[role="option"]'),
-    ].find((o) => o.textContent === "herdr.allWorkspaces")!;
-    await act(async () => all.click());
+    await chooseWorkspace("herdr.allWorkspaces");
     expect(host.querySelectorAll("[data-herdr-workspace]")).toHaveLength(2);
   } finally {
     await act(async () => root.unmount());
@@ -1148,7 +1159,7 @@ it("reorders shared spaces through Core and rejects drops onto standalone worksp
     ).not.toBeNull();
     expect(
       host.querySelector('[role="combobox"][aria-label="herdr.session"]'),
-    ).toBeNull();
+    ).not.toBeNull();
     const toggleStandalone = async () => {
       await openHerdrMore(host);
       await act(async () =>
@@ -1372,6 +1383,134 @@ it("shows a failed legacy layout sync and allows retry", async () => {
   } finally {
     await act(async () => root.unmount());
     host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("switches between identically named HC and TUI sessions without reusing the previous snapshot", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  const inventory = {
+    installed: true,
+    core: true,
+    core_installed: true,
+    legacy_tui: true,
+    sessions: [
+      {
+        name: "default",
+        backend: "core" as const,
+        running: true,
+        default: true,
+      },
+      {
+        name: "hc:review",
+        label: "review",
+        backend: "core" as const,
+        running: true,
+        default: false,
+      },
+      {
+        name: "tui:review",
+        label: "review",
+        backend: "tui" as const,
+        running: true,
+        default: false,
+      },
+    ],
+  };
+  vi.mocked(api.getHerdrInventory).mockResolvedValue(inventory);
+  vi.mocked(api.getHerdrSnapshot).mockImplementation(async (session) => ({
+    version: session,
+    workspaces: [
+      {
+        workspace_id: `space-${session}`,
+        label: `workspace-${session}`,
+        directory: "/projects/demo",
+        active_tab_id: "",
+        branch: null,
+      },
+    ],
+    agents: [],
+    tabs: [],
+    panes: [],
+  }));
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const select = async (label: string) => {
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(
+          '[role="combobox"][aria-label="herdr.session"]',
+        )!
+        .click(),
+    );
+    const option = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="option"]'),
+    ].find((button) => button.textContent === label)!;
+    await act(async () => option.click());
+  };
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <SidebarHerdr active />
+        </MemoryRouter>,
+      ),
+    );
+    const sessionControl = host.querySelector(
+      '[role="combobox"][aria-label="herdr.session"]',
+    );
+    expect(host.textContent).toContain("workspace-default");
+    await select("HC · review");
+    expect(api.getHerdrSnapshot).toHaveBeenLastCalledWith("hc:review");
+    expect(host.textContent).toContain("workspace-hc:review");
+    expect(host.textContent).not.toContain("workspace-default");
+    expect(
+      host.querySelector<HTMLButtonElement>(
+        '[aria-label="herdr.deleteSession"]',
+      )?.disabled,
+    ).toBe(false);
+    await openHerdrMore(host);
+    await act(async () =>
+      document
+        .querySelector<HTMLButtonElement>(
+          '[role="menuitem"][title="herdr.renameSession"]',
+        )!
+        .click(),
+    );
+    const dialog = host.querySelector('[role="alertdialog"]')!;
+    await act(async () =>
+      setSpaceName(dialog.querySelector("input")!, "Review work"),
+    );
+    vi.mocked(api.renameHerdrSession).mockResolvedValueOnce(undefined);
+    vi.mocked(api.getHerdrInventory).mockResolvedValue({
+      ...inventory,
+      sessions: inventory.sessions.map((item) =>
+        item.name === "hc:review" ? { ...item, label: "Review work" } : item,
+      ),
+    });
+    await act(async () =>
+      [...dialog.querySelectorAll<HTMLButtonElement>("button")]
+        .find((item) => item.textContent === "common.save")!
+        .click(),
+    );
+    expect(api.renameHerdrSession).toHaveBeenCalledWith(
+      "hc:review",
+      "Review work",
+    );
+    expect(sessionControl?.textContent).toBe("HC · Review work");
+    await select("TUI · review");
+    expect(api.getHerdrSnapshot).toHaveBeenLastCalledWith("tui:review");
+    expect(host.textContent).toContain("workspace-tui:review");
+    expect(host.textContent).not.toContain("workspace-hc:review");
+    expect(
+      host.querySelector('[role="combobox"][aria-label="herdr.session"]'),
+    ).toBe(sessionControl);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   }
 });

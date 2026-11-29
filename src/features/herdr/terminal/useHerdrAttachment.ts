@@ -43,6 +43,7 @@ async function reusableShell(
     tab.herdrTarget ||
     tab.herdrSession ||
     tab.paneAttachments?.[tab.activePane] ||
+    control.coreTerminal ||
     control.inputRevision() !== 0
   )
     return;
@@ -112,6 +113,24 @@ export function useHerdrAttachment({
     }
     let cancelled = false;
     const attach = async () => {
+      const owner = tabs.current
+        .filter(
+          (tab) =>
+            tab.projectId === request.project_id &&
+            tab.worktreePath === request.path,
+        )
+        .map((tab) => ({
+          tab,
+          pane: tab.panes.find((id) => {
+            const identity = controls?.current.get(id)?.coreTerminal;
+            return (
+              identity?.session === request.target.session &&
+              identity.pane_id === request.target.pane_id &&
+              identity.terminal_id === request.target.terminal_id
+            );
+          }),
+        }))
+        .find(({ pane }) => pane !== undefined);
       const existing = findHerdrClient(
         tabs.current,
         request.target.session,
@@ -121,20 +140,22 @@ export function useHerdrAttachment({
       const control = shell
         ? controls?.current.get(shell.activePane)
         : undefined;
-      const preferred = existing
-        ? undefined
-        : await reusableShell(
-            shell,
-            control,
-            request,
-            () =>
-              !cancelled &&
-              !!shell &&
-              controls?.current.get(shell.activePane) === control,
-          );
+      const preferred =
+        owner || existing
+          ? undefined
+          : await reusableShell(
+              shell,
+              control,
+              request,
+              () =>
+                !cancelled &&
+                !!shell &&
+                controls?.current.get(shell.activePane) === control,
+            );
       if (cancelled) return;
       consumedHerdr.current = location.key;
       if (
+        !owner &&
         !existing &&
         !preferred &&
         tabs.current.reduce((n, tab) => n + tab.panes.length, 0) >=
@@ -143,12 +164,25 @@ export function useHerdrAttachment({
         onError(t("worktree.terminalLimit"));
         return;
       }
-      const client = attachHerdrClient(tabs.current, request, preferred);
-      setTabs(
-        (previous) => attachHerdrClient(previous, request, client.client).tabs,
-      );
-      setActiveIds((previous) => ({ ...previous, [scopeKey]: client.tabId }));
-      rememberActive(client.tabId);
+      let tabId: string;
+      if (owner?.pane) {
+        const { pane } = owner;
+        tabId = owner.tab.id;
+        setTabs((previous) =>
+          previous.map((tab) =>
+            tab.id === owner.tab.id ? { ...tab, activePane: pane } : tab,
+          ),
+        );
+      } else {
+        const client = attachHerdrClient(tabs.current, request, preferred);
+        setTabs(
+          (previous) =>
+            attachHerdrClient(previous, request, client.client).tabs,
+        );
+        tabId = client.tabId;
+      }
+      setActiveIds((previous) => ({ ...previous, [scopeKey]: tabId }));
+      rememberActive(tabId);
       initializedRef.current = true;
       onError(request.warning ?? "");
       onSelectTerminal?.();

@@ -1,21 +1,26 @@
-import { Plus, RefreshCw, TerminalSquare } from "lucide-react";
+import { Pencil, RefreshCw, TerminalSquare } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { useHerdrSnapshot } from "../hooks/useHerdrSnapshot";
-import { DEFAULT_HERDR_SESSION } from "../lib/herdrControlApi";
-import { cn } from "../../../utils";
-import { HerdrMaintenance } from "./HerdrMaintenance";
-import { HerdrSessionPicker } from "./HerdrSessionPicker";
 import type { CardMenuAction } from "../../../components/CardActionMenu";
+import { cn } from "../../../utils";
+import type { useHerdrSnapshot } from "../hooks/useHerdrSnapshot";
+import {
+  DEFAULT_HERDR_SESSION,
+  type HerdrSessionInfo,
+} from "../lib/herdrControlApi";
+import { HerdrDeleteSession } from "./HerdrDeleteSession";
+import { HerdrMaintenance } from "./HerdrMaintenance";
+import { HerdrRenameSession } from "./HerdrRenameSession";
+import { HerdrSessionPicker } from "./HerdrSessionPicker";
 
 const button =
-  "app-button-ghost rounded p-1 focus-visible:ring-2 focus-visible:ring-accent";
+  "app-button-ghost shrink-0 rounded p-1 focus-visible:ring-2 focus-visible:ring-accent";
 
 export function HerdrSidebarToolbar({
   source,
   busy,
   canOpen,
   onOpen,
-  onCreate,
   onRefresh,
   onSettings,
   onSyncLegacy,
@@ -23,82 +28,58 @@ export function HerdrSidebarToolbar({
 }: {
   source: Pick<
     ReturnType<typeof useHerdrSnapshot>,
-    "session" | "inventory" | "loading" | "setSession" | "refresh"
+    | "session"
+    | "inventory"
+    | "loading"
+    | "setSession"
+    | "refresh"
+    | "coreSession"
   >;
   busy: boolean;
   canOpen: boolean;
   onOpen: () => void;
-  onCreate: () => void;
   onRefresh: () => void;
   onSettings: () => void;
   onSyncLegacy?: () => void;
   workspaceActions?: CardMenuAction[];
 }) {
   const { t } = useTranslation();
-  const { session, inventory, loading, setSession, refresh } = source;
-  const canOpenSession =
-    session === DEFAULT_HERDR_SESSION ||
-    inventory?.sessions.some((item) => item.name === session && item.running);
-  const openDisabled =
-    busy || !canOpen || !canOpenSession || !inventory?.installed;
-  if (inventory?.core && inventory.installed)
-    return (
-      <div className="flex min-h-9 shrink-0 items-center gap-1 px-3">
-        <h2 className="min-w-0 flex-1 truncate text-xs font-medium text-muted">
-          {t("herdr.workspaces")}
-        </h2>
-        <button
-          type="button"
-          className={button}
-          aria-label={t("herdr.newSpace")}
-          title={t("herdr.newSpace")}
-          disabled={busy || !canOpen}
-          onClick={onCreate}
-        >
-          <Plus size={15} />
-        </button>
-        <HerdrMaintenance
-          session={session}
-          core
-          disabled={busy}
-          onRefresh={refresh}
-          onSettings={onSettings}
-          onSyncLegacy={onSyncLegacy}
-          workspaceActions={[
-            {
-              key: "open",
-              label: t("herdr.openCurrent"),
-              icon: <TerminalSquare size={14} />,
-              disabled: openDisabled,
-              onSelect: onOpen,
-            },
-            {
-              key: "refresh",
-              label: t("common.refresh"),
-              icon: <RefreshCw size={14} />,
-              disabled: loading,
-              onSelect: onRefresh,
-            },
-            ...(workspaceActions ?? []),
-          ]}
-        />
-      </div>
-    );
+  const { session, inventory, loading, setSession, refresh, coreSession } =
+    source;
+  const selected = inventory?.sessions.find((item) => item.name === session);
+  const [renaming, setRenaming] = useState<HerdrSessionInfo>();
+  const canOpenSession = session === DEFAULT_HERDR_SESSION || selected?.running;
+  const refreshLabel = t("herdr.refreshWorkspaces");
   return (
-    <div className="flex min-h-9 shrink-0 items-center gap-1 px-2 py-1">
+    <div className="flex min-h-9 min-w-0 shrink-0 items-center gap-1 px-2 py-1">
+      <span
+        className="min-w-0 truncate whitespace-nowrap text-xs font-semibold text-secondary"
+        title={t("herdr.session")}
+      >
+        {t("herdr.session")}
+      </span>
       <HerdrSessionPicker
         session={session}
         inventory={inventory}
         disabled={busy}
         onChange={setSession}
-        onRefresh={refresh}
       />
+      {inventory?.installed && (
+        <HerdrDeleteSession
+          session={selected}
+          disabled={busy}
+          onDeleted={() => {
+            setSession(DEFAULT_HERDR_SESSION);
+            refresh();
+          }}
+        />
+      )}
       <button
         type="button"
-        className={cn(button, "ml-auto shrink-0")}
+        className={cn(button, "ml-auto")}
         aria-label={t("herdr.openCurrent")}
         title={t("herdr.openCurrent")}
-        disabled={openDisabled}
+        disabled={busy || !canOpen || !canOpenSession || !inventory?.installed}
         onClick={onOpen}
       >
         <TerminalSquare size={15} />
@@ -106,7 +87,8 @@ export function HerdrSidebarToolbar({
       <button
         type="button"
         className={button}
-        aria-label={t("common.refresh")}
+        aria-label={refreshLabel}
+        title={refreshLabel}
         disabled={busy || loading}
         onClick={onRefresh}
       >
@@ -116,10 +98,31 @@ export function HerdrSidebarToolbar({
         <HerdrMaintenance
           session={session}
           disabled={busy}
-          core={inventory.core}
+          core={coreSession}
           onRefresh={refresh}
           onSettings={onSettings}
           onSyncLegacy={onSyncLegacy}
+          workspaceActions={[
+            ...(workspaceActions ?? []),
+            ...(selected?.backend === "core" && !selected.default
+              ? [
+                  {
+                    key: "renameSession",
+                    label: t("herdr.renameSession"),
+                    icon: <Pencil size={14} />,
+                    separatorBefore: true,
+                    onSelect: () => setRenaming(selected),
+                  },
+                ]
+              : []),
+          ]}
+        />
+      )}
+      {renaming && (
+        <HerdrRenameSession
+          session={renaming}
+          onClose={() => setRenaming(undefined)}
+          onSaved={refresh}
         />
       )}
     </div>

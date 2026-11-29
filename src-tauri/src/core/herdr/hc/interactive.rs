@@ -1,6 +1,7 @@
 //! A desktop-owned Core terminal. An ordinary Herdr attachment remains borrowed.
 use super::{configure_agent, Core};
-use crate::core::terminal::{PreparedTerminal, TerminalSpec};
+use crate::core::herdr::control::hc_shared_terminal::{self, SharedTerminal};
+use crate::core::terminal::{CoreTerminalIdentity, PreparedTerminal, TerminalSpec};
 use anyhow::{Context, Result};
 use serde_json::{json, Map, Value};
 
@@ -35,18 +36,31 @@ pub(crate) fn prepare(
     let address = core.run_terminal(json!({
         "cwd": cwd, "argv": argv, "env": env,
         "size": spec.size,
-        "labels": {(OWNER): token, "agenthub.checkout": cwd},
+        "labels": {(OWNER): token, "agenthub.checkout": cwd, "herdr.seen": "0"},
         "no_parent": true, "no_notify": true, "rm": true,
     }))?;
-    let owned = OwnedTerminal {
+    let mut owned = OwnedTerminal {
         core,
         address,
         token,
+        placement: None,
     };
+    let (placement, terminal_id) =
+        hc_shared_terminal::publish(&owned.core, &spec.cwd, &owned.address, None, |row| {
+            row["labels"][OWNER].as_str() == Some(&owned.token)
+        })?;
+    let pane_id = format!("hc:{}", owned.address);
+    let session = owned.core.session_key();
+    owned.placement = Some(placement);
     spec.command = owned.core.attach(&owned.address)?;
     Ok(PreparedTerminal {
         spec,
         resource: Some(Box::new(owned)),
+        core_terminal: Some(CoreTerminalIdentity {
+            session,
+            pane_id,
+            terminal_id,
+        }),
     })
 }
 
@@ -54,21 +68,25 @@ struct OwnedTerminal {
     core: Core,
     address: String,
     token: String,
+    placement: Option<SharedTerminal>,
 }
 
 impl Drop for OwnedTerminal {
     fn drop(&mut self) {
         // An address alone is insufficient after a Core restart or replacement.
-        if self
-            .core
-            .call("terminal.get", json!({"terminal": self.address}))
-            .is_ok_and(|row| {
-                row["state"] == "live" && row["labels"][OWNER].as_str() == Some(self.token.as_str())
-            })
-        {
-            let _ = self
-                .core
-                .call("terminal.kill", json!({"terminal": self.address}));
+        let closed = match self.core.live_terminal(&self.address) {
+            Ok(Some(row)) if row["labels"][OWNER].as_str() == Some(self.token.as_str()) => {
+                self.core.stop_terminal(&self.address).is_ok()
+            }
+            Ok(None) => true,
+            _ => false,
+        };
+        if let Some(placement) = self.placement.as_ref().filter(|_| closed) {
+            if let Err(error) =
+                hc_shared_terminal::remove_closed_tab(&self.core, placement, &self.address)
+            {
+                log::warn!("Could not remove the closed Herdr terminal tab: {error}");
+            }
         }
     }
 }

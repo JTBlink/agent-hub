@@ -7,6 +7,10 @@ pub struct SessionInfo {
     pub running: bool,
     #[serde(default)]
     pub default: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backend: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     #[serde(default, skip_serializing)]
     pub socket_path: Option<String>,
 }

@@ -5,4 +5,5 @@ pub mod control;
 pub(crate) mod hc;
 
 pub(crate) mod session;
+pub(crate) mod session_sources;
 pub mod tools;

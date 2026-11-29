@@ -90,3 +90,82 @@ it.each([false, true])(
     }
   },
 );
+
+it("selects the existing owner pane when its shared Core terminal is opened from the sidebar", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const path = "/projects/demo";
+  const tab = createTerminalTab("demo", undefined, path);
+  const target = {
+    session: "default",
+    workspace_id: "hc:space/project",
+    pane_id: "hc:t1",
+    terminal_id: "hc:one",
+    revision: 0,
+    agent_session: null,
+  };
+  const remember = vi.fn();
+  function Harness() {
+    const [tabs, setTabs] = useState([tab]);
+    const tabRef = useRef(tabs);
+    const controls = useRef(
+      new Map([
+        [
+          tab.activePane,
+          {
+            sessionId: "local-session",
+            cwd: path,
+            focus: vi.fn(),
+            inputRevision: () => 0,
+            ownsFocus: () => false,
+            coreTerminal: {
+              session: target.session,
+              pane_id: target.pane_id,
+              terminal_id: target.terminal_id,
+            },
+          },
+        ],
+      ]),
+    );
+    const initializedRef = useRef(false);
+    useLayoutEffect(() => {
+      tabRef.current = tabs;
+    }, [tabs]);
+    useHerdrAttachment({
+      ready: true,
+      visible: true,
+      projectId: "demo",
+      path,
+      tabs: tabRef,
+      controls,
+      setTabs,
+      setActiveIds: () => {},
+      rememberActive: remember,
+      initializedRef,
+      onError: () => {},
+    });
+    return <output>{JSON.stringify(tabs)}</output>;
+  }
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter
+          initialEntries={[
+            {
+              pathname: "/project/demo",
+              state: { herdrAttachment: { project_id: "demo", path, target } },
+            },
+          ]}
+        >
+          <Harness />
+        </MemoryRouter>,
+      ),
+    );
+    expect(JSON.parse(host.textContent ?? "")).toEqual([tab]);
+    expect(remember).toHaveBeenCalledExactlyOnceWith(tab.id);
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});

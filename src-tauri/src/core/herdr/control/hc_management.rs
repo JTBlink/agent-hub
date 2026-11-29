@@ -13,7 +13,7 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use super::hc::{desktop_directory, standalone_workspace_id};
-use super::hc_layout::{terminal_addresses, valid_id, DOCUMENT_NAME, SPACE_PREFIX};
+use super::hc_layout::{terminal_addresses, terminal_tab, valid_id, DOCUMENT_NAME, SPACE_PREFIX};
 
 pub(super) static EDIT: Mutex<()> = Mutex::new(());
 
@@ -110,7 +110,7 @@ impl Document {
         Ok(true)
     }
 
-    pub(super) fn save(self, core: &Core) -> Result<()> {
+    pub(super) fn save(&self, core: &Core) -> Result<()> {
         core.call(
             "doc.set",
             json!({
@@ -119,6 +119,33 @@ impl Document {
         )
         .context("Could not confirm the Herdr App layout update; refresh before retrying")?;
         Ok(())
+    }
+
+    /// Repeat only a document edit, never the terminal launch that preceded it.
+    pub(super) fn update<T>(
+        core: &Core,
+        mut edit: impl FnMut(&mut Self) -> Result<(T, bool)>,
+    ) -> Result<T> {
+        let _guard = EDIT.lock().unwrap_or_else(|error| error.into_inner());
+        let mut document = Self::get(core)?;
+        for attempt in 0..3 {
+            let (value, changed) = edit(&mut document)?;
+            if !changed {
+                return Ok(value);
+            }
+            match document.save(core) {
+                Ok(()) => return Ok(value),
+                Err(error) if attempt < 2 => {
+                    let latest = Self::get(core)?;
+                    if latest.version == document.version {
+                        return Err(error);
+                    }
+                    document = latest;
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        unreachable!("every document edit either succeeds or reports its last failure")
     }
 }
 
@@ -217,10 +244,9 @@ fn close_standalone(core: &Core, document: &Document, workspace: &str) -> Result
     let mut failures = Vec::new();
     for (address, identity) in candidates {
         let result = (|| -> Result<()> {
-            let row = core.call("terminal.get", json!({"terminal": address}))?;
-            if row["state"] != "live" {
+            let Some(row) = core.live_terminal(address)? else {
                 return Ok(());
-            }
+            };
             ensure!(
                 row["identity"] == identity
                     && standalone_workspace_id(&row).as_deref() == Some(workspace)
@@ -230,8 +256,7 @@ fn close_standalone(core: &Core, document: &Document, workspace: &str) -> Result
                         .any(|space| space_terminals(space).contains(address)),
                 "Terminal changed or joined a Herdr App space"
             );
-            core.call("terminal.kill", json!({"terminal": address}))?;
-            Ok(())
+            core.stop_terminal(address)
         })();
         if result.is_err() {
             failures.push(address);
@@ -305,20 +330,13 @@ fn create_space(
     };
     document.spaces_mut()?.push(json!({
         "id": space_id, "name": label, "folder": folder,
-        "tabs": [{
-            "id": tab_id, "name": "",
-            "root": {
-                "id": tab_id, "type": "row",
-                "children": [{
-                    "id": pane_id, "type": "block", "content": {"terminal": terminal}
-                }]
-            }
-        }]
+        "tabs": [terminal_tab(&tab_id, &pane_id, "", &terminal)]
     }));
     document.save(core).map_err(|error| {
         anyhow::anyhow!("{error:#}. The shell is available in Standalone Core workspaces")
     })?;
-    let snapshot = core.snapshot(super::super::session::SESSION)?;
+    let session = core.session_key();
+    let snapshot = core.snapshot(&session)?;
     let selected = snapshot
         .panes
         .iter()
@@ -330,7 +348,7 @@ fn create_space(
     Ok(OpenedWorkspace {
         project_id,
         path: folder.to_string_lossy().into_owned(),
-        target: Target::from_pane(super::super::session::SESSION, selected),
+        target: Target::from_pane(&session, selected),
     })
 }
 
@@ -357,12 +375,11 @@ fn close(core: &Core, mut document: Document, workspace: &str) -> Result<()> {
     let mut failures = Vec::new();
     for (address, identity) in candidates {
         let stopped = (|| -> Result<()> {
-            let row = core.call("terminal.get", json!({"terminal": address}))?;
+            let Some(row) = core.live_terminal(address)? else {
+                return Ok(());
+            };
             ensure!(row["identity"] == identity, "Terminal identity changed");
-            if row["state"] == "live" {
-                core.call("terminal.kill", json!({"terminal": address}))?;
-            }
-            Ok(())
+            core.stop_terminal(address)
         })();
         if stopped.is_err() {
             failures.push(address);

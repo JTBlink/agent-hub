@@ -1,22 +1,26 @@
 use crate::core::{
     error::AppError,
-    herdr::{control::*, hc::Core, tools::HerdrTools},
+    herdr::{
+        control::*,
+        hc::Core,
+        session_sources::{self, SessionRoute},
+        tools::HerdrTools,
+    },
     skill_store::SkillStore,
     terminal::{TerminalEvent, TerminalManager, TerminalSession, TerminalSize, TerminalSpec},
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use tauri::{ipc::Channel, State, Webview};
+use tauri::{ipc::Channel, Manager, State, Webview};
 
-fn controller() -> Result<HerdrControl, AppError> {
-    Core::discover()
-        .map(HerdrControl::for_core)
-        .ok_or_else(|| AppError::not_found("Herdr Core (hc) is not installed"))
+fn tools_for(window: &Webview) -> Arc<HerdrTools> {
+    window.state::<Arc<HerdrTools>>().inner().clone()
 }
 #[derive(Serialize)]
 pub struct Inventory {
     installed: bool,
     core: bool,
+    core_installed: bool,
     legacy_tui: bool,
     sessions: Vec<SessionInfo>,
 }
@@ -32,26 +36,37 @@ pub async fn herdr_sidebar_keys(window: Webview) -> Result<String, AppError> {
 pub async fn herdr_inventory(
     window: Webview,
     tools: State<'_, Arc<HerdrTools>>,
+    store: State<'_, Arc<SkillStore>>,
 ) -> Result<Inventory, AppError> {
     crate::commands::terminal::owner(&window)?;
     let tools = tools.inner().clone();
+    let store = store.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let legacy_tui = tools.detect().ok().flatten().is_some();
-        let Some(core) = Core::discover() else {
-            return Ok(Inventory {
-                installed: false,
-                core: true,
-                legacy_tui,
-                sessions: vec![],
-            });
-        };
+        let core = Core::discover();
+        let legacy = tools.detect().ok().flatten();
+        let core_installed = core.is_some();
+        let legacy_tui = legacy.is_some();
+        let mut sessions = core.map(session_sources::core_sessions).unwrap_or_default();
+        for session in sessions.iter_mut().filter(|session| !session.default) {
+            if let Ok(Some(label)) =
+                store.get_setting(&session_sources::label_setting(&session.name))
+            {
+                if !label.is_empty() {
+                    session.label = Some(label);
+                }
+            }
+        }
+        if let Some(tui) = legacy {
+            sessions.extend(session_sources::tui_sessions(&HerdrControl::new(
+                tui.path.into(),
+            )));
+        }
         Ok(Inventory {
-            installed: true,
+            installed: core_installed || legacy_tui,
             core: true,
+            core_installed,
             legacy_tui,
-            sessions: HerdrControl::for_core(core)
-                .sessions()
-                .map_err(AppError::io)?,
+            sessions,
         })
     })
     .await?
@@ -60,25 +75,75 @@ pub async fn herdr_inventory(
 pub async fn herdr_prepare_session(window: Webview) -> Result<String, AppError> {
     crate::commands::terminal::owner(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
-        controller()?.prepare_session().map_err(AppError::io)
+        HerdrControl::for_core(session_sources::core("default")?)
+            .prepare_session()
+            .map_err(AppError::io)
     })
     .await?
 }
 #[tauri::command]
 pub async fn herdr_restart_session(window: Webview, session: String) -> Result<(), AppError> {
     crate::commands::terminal::owner(&window)?;
+    let tools = tools_for(&window);
     tauri::async_runtime::spawn_blocking(move || {
-        controller()?
-            .restart_session(&session)
+        let route = SessionRoute::open(&tools, &session)?;
+        route
+            .control
+            .restart_session(route.native_session())
             .map_err(AppError::io)
     })
     .await?
 }
 #[tauri::command]
-pub async fn herdr_delete_session(window: Webview, session: String) -> Result<(), AppError> {
+pub async fn herdr_delete_session(
+    window: Webview,
+    session: String,
+    store: State<'_, Arc<SkillStore>>,
+) -> Result<(), AppError> {
     crate::commands::terminal::owner(&window)?;
+    let tools = tools_for(&window);
+    let store = store.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        controller()?.delete_session(&session).map_err(AppError::io)
+        if session.starts_with(crate::core::herdr::hc::sessions::PREFIX) {
+            session_sources::core(&session)?
+                .archive_named_session()
+                .map_err(AppError::io)?;
+            if let Err(error) = store.set_setting(&session_sources::label_setting(&session), "") {
+                log::warn!("Could not clear the archived HC session display name: {error}");
+            }
+            return Ok(());
+        }
+        let route = SessionRoute::open(&tools, &session)?;
+        route
+            .control
+            .delete_session(route.native_session())
+            .map_err(AppError::io)
+    })
+    .await?
+}
+#[tauri::command]
+pub async fn herdr_rename_session(
+    window: Webview,
+    session: String,
+    name: String,
+    store: State<'_, Arc<SkillStore>>,
+) -> Result<(), AppError> {
+    crate::commands::terminal::owner(&window)?;
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let name = name.trim();
+        if !session.starts_with(crate::core::herdr::hc::sessions::PREFIX)
+            || name.chars().count() > 80
+            || name.chars().any(char::is_control)
+        {
+            return Err(AppError::invalid_input(
+                "Enter up to 80 characters for a named HC session",
+            ));
+        }
+        session_sources::core(&session)?;
+        store
+            .set_setting(&session_sources::label_setting(&session), name)
+            .map_err(AppError::db)
     })
     .await?
 }
@@ -89,12 +154,15 @@ pub async fn herdr_snapshot(
     refresh_worktrees: Option<bool>,
 ) -> Result<Snapshot, AppError> {
     crate::commands::terminal::owner(&window)?;
+    let tools = tools_for(&window);
     tauri::async_runtime::spawn_blocking(move || {
-        let control = controller()?;
+        let route = SessionRoute::open(&tools, &session)?;
+        let control = &route.control;
+        let session = route.native_session();
         if refresh_worktrees.unwrap_or(false) {
-            control.refresh_worktrees(&session).map_err(AppError::io)?;
+            control.refresh_worktrees(session).map_err(AppError::io)?;
         }
-        control.snapshot(&session).map_err(AppError::io)
+        control.snapshot(session).map_err(AppError::io)
     })
     .await?
 }
@@ -108,9 +176,18 @@ pub async fn herdr_open(
 ) -> Result<OpenedWorkspace, AppError> {
     crate::commands::terminal::owner(&window)?;
     let store = store.inner().clone();
+    let tools = tools_for(&window);
     tauri::async_runtime::spawn_blocking(move || {
-        controller()?
-            .open(&store, &session, &workspace_id, pane_id.as_deref())
+        let route = SessionRoute::open(&tools, &session)?;
+        route
+            .control
+            .open(
+                &store,
+                route.native_session(),
+                &workspace_id,
+                pane_id.as_deref(),
+            )
+            .map(|opened| route.opened(opened))
             .map_err(AppError::io)
     })
     .await?
@@ -126,12 +203,15 @@ pub async fn herdr_ensure(
 ) -> Result<OpenedWorkspace, AppError> {
     crate::commands::terminal::owner(&window)?;
     let store = store.inner().clone();
+    let tools = tools_for(&window);
     tauri::async_runtime::spawn_blocking(move || {
-        let control = controller()?;
+        let route = SessionRoute::open(&tools, &session)?;
+        let control = &route.control;
+        let session = route.native_session();
         if let Some(parent) = parent_workspace_id {
             control.open_worktree(
                 &store,
-                &session,
+                session,
                 &project_id,
                 &parent,
                 worktree_path
@@ -139,8 +219,9 @@ pub async fn herdr_ensure(
                     .ok_or_else(|| AppError::io("Worktree path is required"))?,
             )
         } else {
-            control.ensure(&store, &session, &project_id, worktree_path.as_deref())
+            control.ensure(&store, session, &project_id, worktree_path.as_deref())
         }
+        .map(|opened| route.opened(opened))
         .map_err(AppError::io)
     })
     .await?
@@ -149,12 +230,12 @@ pub async fn herdr_ensure(
 pub(crate) async fn herdr_sync_legacy_workspaces(
     window: Webview,
     tools: State<'_, Arc<HerdrTools>>,
+    session: Option<String>,
 ) -> Result<hc_migration::SyncResult, AppError> {
     crate::commands::terminal::owner(&window)?;
     let tools = tools.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let core = Core::discover()
-            .ok_or_else(|| AppError::not_found("Herdr Core (hc) is not installed"))?;
+        let core = session_sources::core(session.as_deref().unwrap_or("default"))?;
         let legacy = tools
             .detect()
             .map_err(AppError::io)?
@@ -170,12 +251,12 @@ pub(crate) async fn herdr_manage_space(
     window: Webview,
     store: State<'_, Arc<SkillStore>>,
     input: hc_management::SpaceAction,
+    session: Option<String>,
 ) -> Result<Option<OpenedWorkspace>, AppError> {
     crate::commands::terminal::owner(&window)?;
     let store = store.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let core = Core::discover()
-            .ok_or_else(|| AppError::not_found("Herdr Core (hc) is not installed"))?;
+        let core = session_sources::core(session.as_deref().unwrap_or("default"))?;
         hc_management::manage(&core, &store, input).map_err(AppError::io)
     })
     .await?
@@ -189,9 +270,17 @@ pub async fn herdr_action(
     text: Option<String>,
 ) -> Result<ActionResult, AppError> {
     crate::commands::terminal::owner(&window)?;
+    let tools = tools_for(&window);
     tauri::async_runtime::spawn_blocking(move || {
-        controller()?
+        let route = SessionRoute::open(&tools, &target.session)?;
+        let target = route.native_target(target);
+        route
+            .control
             .action(&target, action, text.as_deref())
+            .map(|mut result| {
+                result.target = result.target.map(|target| route.target(target));
+                result
+            })
             .map_err(AppError::io)
     })
     .await?
@@ -204,11 +293,21 @@ pub async fn herdr_start_agent(
     created: Channel<Target>,
 ) -> Result<StartedAgent, AppError> {
     crate::commands::terminal::owner(&window)?;
+    let tools = tools_for(&window);
     tauri::async_runtime::spawn_blocking(move || {
-        controller()?
+        let route = SessionRoute::open(&tools, &target.session)?;
+        let target = route.native_target(target);
+        route
+            .control
             .start_agent_with_created(&target, input, |pane| {
-                created.send(pane.clone()).map_err(anyhow::Error::from)?;
+                created
+                    .send(route.target(pane.clone()))
+                    .map_err(anyhow::Error::from)?;
                 Ok(())
+            })
+            .map(|mut result| {
+                result.target = route.target(result.target);
+                result
             })
             .map_err(AppError::io)
     })
@@ -225,6 +324,7 @@ pub async fn herdr_terminal_create(
     let owner = crate::commands::terminal::owner(&window)?;
     let store = store.inner().clone();
     let manager = manager.inner().clone();
+    let tools = tools_for(&window);
     tauri::async_runtime::spawn_blocking(move || {
         let TerminalAttachmentRequest {
             project_id,
@@ -232,11 +332,13 @@ pub async fn herdr_terminal_create(
             target,
             size,
         } = request;
-        let control = controller()?;
+        let route = SessionRoute::open(&tools, &target.session)?;
+        let target = route.native_target(target);
         let cwd =
             crate::core::project_worktrees::directory(&store, &project_id, Some(&worktree_path))
                 .map_err(AppError::io)?;
-        let command = control
+        let command = route
+            .control
             .attachment(&store, &project_id, &worktree_path, &target)
             .map_err(AppError::io)?;
         manager
@@ -280,12 +382,15 @@ pub async fn herdr_delete_worktree(
 ) -> Result<(), AppError> {
     crate::commands::terminal::owner(&window)?;
     let store = store.inner().clone();
+    let tools = tools_for(&window);
     tauri::async_runtime::spawn_blocking(move || {
         if let Some(workspace_id) = input.workspace_id {
-            controller()?
+            let route = SessionRoute::open(&tools, &input.session)?;
+            route
+                .control
                 .remove_worktree(
                     &store,
-                    &input.session,
+                    route.native_session(),
                     &workspace_id,
                     &input.project_id,
                     &input.path,

@@ -45,7 +45,7 @@ pub(crate) fn sync_legacy(legacy: &HerdrControl, core: &Core) -> Result<SyncResu
 
     let _guard = EDIT.lock().unwrap_or_else(|error| error.into_inner());
     let mut document = Document::get(core)?;
-    let live = core.snapshot(super::super::session::SESSION)?;
+    let live = core.snapshot(&core.session_key())?;
     let terminals = core.call("terminal.list", json!({}))?;
     let result = merge(&mut document, &live, &terminals, &sources)?;
     if result.tabs > 0 {

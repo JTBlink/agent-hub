@@ -10,6 +10,7 @@ import { useHerdrProjectWorkspace } from "../hooks/useHerdrProjectWorkspace";
 import { HerdrSettingsPanel } from "./HerdrSettingsPanel";
 import { useHerdrWorkspaceOrder } from "../hooks/useHerdrWorkspaceOrder";
 import {
+  herdrDirectoryKey as normalized,
   herdrWorkspaceVisibility,
   isHerdrAppSpace,
   orderHerdrWorkspaces,
@@ -28,7 +29,6 @@ import { worktreeUrl } from "../../../lib/worktreeApi";
 import { cn } from "../../../utils";
 import { navigateHerdrList } from "./herdrListNavigation";
 import { HerdrSidebarToolbar } from "./HerdrSidebarToolbar";
-import { HerdrLegacySidebarControls } from "./HerdrSidebarControls";
 import { herdrWorkspaceActions } from "./herdrWorkspaceActions";
 import { HerdrInstallPanel } from "./HerdrInstallPanel";
 import {
@@ -43,9 +43,6 @@ import {
 import { HerdrAgentList } from "./HerdrAgentList";
 import { HerdrAgentDialog, type HerdrDialogRequest } from "./HerdrAgentDialog";
 import type { SidebarPanelRequest } from "../../../lib/sidebarSections";
-
-const normalized = (path?: string | null) =>
-  path?.replace(/\\/g, "/").replace(/\/+$/, "");
 
 export function SidebarHerdr({
   active,
@@ -73,9 +70,7 @@ export function SidebarHerdr({
             tree.available,
         )));
   const source = useHerdrSnapshot(active);
-  const { session, snapshot, inventory } = source;
-  const canSyncLegacy =
-    inventory?.core && inventory.installed && inventory.legacy_tui;
+  const { session, snapshot, inventory, coreSession } = source;
   const workspaceOrder = useHerdrWorkspaceOrder(
     session,
     snapshot?.workspaces ?? [],
@@ -140,7 +135,7 @@ export function SidebarHerdr({
   const pane = snapshot?.panes.find(
     (p) => p.pane_id === current?.target.pane_id,
   );
-  const compact = inventory?.core && inventory.installed;
+  const compact = coreSession && inventory?.installed;
   const hideStandalone = compact && !showStandalone;
   const { rows: workspaceRows, standaloneCount } = herdrWorkspaceVisibility(
     orderedWorkspaces,
@@ -247,7 +242,11 @@ export function SidebarHerdr({
     void transact(
       async () => {
         setSyncNotice({ message: "", error: false });
-        const report = await api.syncLegacyHerdrWorkspaces();
+        const report = await api.syncLegacyHerdrWorkspaces(
+          ...(coreSession && session !== DEFAULT_HERDR_SESSION
+            ? [session]
+            : []),
+        );
         setSyncNotice({
           message: t("herdr.syncLegacySummary", report),
           error: false,
@@ -266,11 +265,17 @@ export function SidebarHerdr({
   ) =>
     transact(async () => {
       const scope = latest.current;
-      const created = await api.manageHerdrSpace(action);
+      const created = await api.manageHerdrSpace(
+        action,
+        ...(session === DEFAULT_HERDR_SESSION ? [] : [session]),
+      );
       if (action.action === "close") {
         lastPanes.current.delete(`${session}:${action.workspace_id}`);
         setOpened((value) =>
-          value?.target.workspace_id === action.workspace_id ? null : value,
+          value?.target.session === session &&
+          value.target.workspace_id === action.workspace_id
+            ? null
+            : value,
         );
       }
       if (created && scope === latest.current) await move(created);
@@ -278,7 +283,7 @@ export function SidebarHerdr({
   const reorder = (from: string, to: string) => {
     const shared = isHerdrAppSpace(from);
     if (shared !== isHerdrAppSpace(to)) return;
-    if (shared && inventory?.core)
+    if (shared && coreSession)
       void manageSpace({
         action: "move",
         workspace_id: from,
@@ -384,10 +389,9 @@ export function SidebarHerdr({
           busy={busy}
           canOpen={!!workspace.project && !unavailable && !projectFiles.loading}
           onOpen={openCurrent}
-          onCreate={createSpace}
           onRefresh={refreshWorktrees}
           onSettings={() => setSettingsOpen(true)}
-          onSyncLegacy={canSyncLegacy ? syncLegacy : undefined}
+          onSyncLegacy={source.canSyncLegacy ? syncLegacy : undefined}
           workspaceActions={herdrWorkspaceActions({
             t,
             workspaceRows,
@@ -395,14 +399,14 @@ export function SidebarHerdr({
             setFilter,
             pendingOnly,
             togglePending,
-            standaloneCount,
+            standaloneCount: compact ? standaloneCount : 0,
             showStandalone,
             toggleStandalone: () => setShowStandalone((value) => !value),
             newAgent:
               pane && !unavailable ? () => request("new", pane) : undefined,
           })}
         />
-        {canSyncLegacy && syncNotice.message && (
+        {source.canSyncLegacy && syncNotice.message && (
           <p
             role={syncNotice.error ? "alert" : "status"}
             className={cn(
@@ -413,7 +417,7 @@ export function SidebarHerdr({
             {syncNotice.message}
           </p>
         )}
-        {inventory?.installed === false && (
+        {inventory && source.coreMissing && (
           <HerdrInstallPanel
             core={inventory.core}
             disabled={busy}
@@ -457,23 +461,17 @@ export function SidebarHerdr({
             {t("herdr.noRunningSessions")}
           </p>
         )}
+        {inventory?.installed && (
+          <HerdrWorkspaceHeading
+            spaces={spaces}
+            onCreate={compact ? createSpace : undefined}
+            disableCreate={
+              busy || !workspace.project || unavailable || projectFiles.loading
+            }
+          />
+        )}
         {snapshot && (
           <>
-            {!compact && (
-              <HerdrLegacySidebarControls
-                rows={workspaceRows}
-                filterId={filterId}
-                setFilter={setFilter}
-                pendingOnly={pendingOnly}
-                togglePending={togglePending}
-                agents={snapshot.agents}
-                newAgent={
-                  pane && !busy && !unavailable
-                    ? () => request("new", pane)
-                    : undefined
-                }
-              />
-            )}
             <div className="flex min-h-0 flex-1 flex-col">
               <section
                 className="flex min-h-0 flex-col"
@@ -483,7 +481,6 @@ export function SidebarHerdr({
                 }}
                 aria-label={t("herdr.workspaces")}
               >
-                {!compact && <HerdrWorkspaceHeading spaces={spaces} />}
                 <div
                   className="min-h-0 flex-1 overflow-y-auto px-1 pb-1"
                   onKeyDown={navigateHerdrList}
@@ -528,7 +525,7 @@ export function SidebarHerdr({
                     }
                     onReorder={reorder}
                     onManageSpace={
-                      inventory?.core
+                      coreSession
                         ? (action, space) =>
                             setSpaceDialog({
                               action,
@@ -574,7 +571,7 @@ export function SidebarHerdr({
         {spaceDialog && (
           <HerdrSpaceDialog
             request={spaceDialog}
-            disabled={busy || !inventory?.core || !inventory.installed}
+            disabled={busy || !coreSession || !inventory?.installed}
             onClose={() => setSpaceDialog(null)}
             submit={manageSpace}
           />

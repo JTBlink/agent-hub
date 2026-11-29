@@ -68,10 +68,13 @@ export function useHerdrSessions(
     setBusy(true);
     setNotice("");
     try {
-      const preferred = terminalHerdrSession(activeTab, activeTab.activePane)
-        ? undefined
-        : { tab: activeTab, pane: activeTab.activePane };
+      const preferred =
+        pane.coreTerminal ||
+        terminalHerdrSession(activeTab, activeTab.activePane)
+          ? undefined
+          : { tab: activeTab, pane: activeTab.activePane };
       if (
+        !pane.coreTerminal &&
         !preferred &&
         !findHerdrClient(tabs.current, session) &&
         tabs.current.reduce((count, tab) => count + tab.panes.length, 0) >=
@@ -79,14 +82,16 @@ export function useHerdrSessions(
       )
         throw new Error(t("worktree.terminalLimit"));
       const initial =
-        pane.herdrTarget || findHerdrClient(tabs.current, session)
+        pane.coreTerminal ||
+        pane.herdrTarget ||
+        findHerdrClient(tabs.current, session)
           ? null
           : await api.terminalLaunchState(pane.sessionId);
       if (initial && !initial.ready && !initial.herdr_active)
         throw new Error(t("terminal.herdrBusy"));
       const inventory = await api.getHerdrInventory();
       if (!valid()) return;
-      if (!inventory.installed) {
+      if (!(inventory.core_installed ?? inventory.installed)) {
         if (inventory.core) throw new Error(t("herdr.coreMissing"));
         const existing = findHerdrClient(tabs.current, session);
         if (existing) {
@@ -113,6 +118,21 @@ export function useHerdrSessions(
         activeTab.worktreePath,
       );
       if (!valid()) return;
+      if (
+        pane.coreTerminal?.session === opened.target.session &&
+        pane.coreTerminal.pane_id === opened.target.pane_id &&
+        pane.coreTerminal.terminal_id === opened.target.terminal_id
+      ) {
+        selectTab(activeTab.id);
+        return;
+      }
+      if (
+        !preferred &&
+        !findHerdrClient(tabs.current, session) &&
+        tabs.current.reduce((count, tab) => count + tab.panes.length, 0) >=
+          TERMINAL_PANE_LIMIT
+      )
+        throw new Error(t("worktree.terminalLimit"));
       if (initial) {
         const state = await api.terminalLaunchState(pane.sessionId);
         if (!valid()) return;

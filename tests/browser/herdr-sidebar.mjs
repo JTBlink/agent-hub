@@ -193,7 +193,11 @@ try {
           ? "新建 Agent"
           : "新增 Agent";
     await click(
-      `[...d.querySelectorAll('aside button')].find(b=>b.textContent===${JSON.stringify(newLabel)}).click()`,
+      `d.querySelector('aside button[aria-label="${language === "en" ? "More Herdr actions" : "Herdr 更多操作"}"]').click()`,
+    );
+    await until(`!!${d}.querySelector('[role="menu"]')`);
+    await click(
+      `[...d.querySelectorAll('[role="menuitem"]')].find(b=>b.textContent===${JSON.stringify(newLabel)}).click()`,
     );
     await until(
       `(()=>{const d=${d},p=d.querySelector('[role="alertdialog"]');return !!p && p.contains(d.activeElement)})()`,
@@ -317,6 +321,39 @@ try {
   );
   console.log(
     "PASS keyboard drag: arrow keys reorder without list navigation stealing focus",
+  );
+  const sessionsPage =
+    "/tests/browser/herdr-sidebar.html?theme=dark&language=en&text-size=xlarge&mixed-sessions=1";
+  await click(
+    `const frame=document.querySelector('#preview'); frame.style.width='480px'; frame.src=${JSON.stringify(sessionsPage)}`,
+  );
+  const sessionPicker = 'aside [role="combobox"][aria-label="Herdr session"]';
+  await until(
+    `(()=>{ const doc=${d}; return !!doc && doc.querySelector(${JSON.stringify(sessionPicker)})?.title==='HC · default' })()`,
+  );
+  await click(`d.querySelector('aside').style.width='240px'`);
+  const measureSessionLabel = () =>
+    evaluate(`(()=>{
+    const d=${d}, picker=d.querySelector(${JSON.stringify(sessionPicker)}), label=picker.querySelector('span');
+    return {text:label.textContent, fits:label.scrollWidth<=label.clientWidth+1, refresh:picker.closest('aside').querySelector('[title="Refresh workspaces"]')?.getBoundingClientRect().width>0};
+  })()`);
+  assert.deepEqual(await measureSessionLabel(), {
+    text: "HC · default",
+    fits: true,
+    refresh: true,
+  });
+  await click(`d.querySelector(${JSON.stringify(sessionPicker)}).click()`);
+  await until(`!!${d}.querySelector('[role="listbox"]')`);
+  await click(
+    `[...d.querySelectorAll('[role="option"]')].find(o=>o.textContent==='TUI · default').click()`,
+  );
+  assert.deepEqual(await measureSessionLabel(), {
+    text: "TUI · default",
+    fits: true,
+    refresh: true,
+  });
+  console.log(
+    "PASS narrow HC and TUI headers display the full session label and localized refresh action",
   );
 } finally {
   await request(`/close?target=${targetId}`);

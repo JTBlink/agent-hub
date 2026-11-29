@@ -1,6 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 
-/** All AgentHub Herdr entry points share the native default session. */
+/** Ordinary terminals and automatic project following use the default HC session. */
 export const DEFAULT_HERDR_SESSION = "default";
 
 import type {
@@ -29,18 +29,19 @@ export const getHerdrInventory = () =>
   invoke<{
     installed: boolean;
     core?: boolean;
+    core_installed?: boolean;
     legacy_tui?: boolean;
     sessions: HerdrSessionInfo[];
   }>("herdr_inventory");
 
-export const syncLegacyHerdrWorkspaces = () =>
+export const syncLegacyHerdrWorkspaces = (session?: string) =>
   invoke<{
     sessions: number;
     imported: number;
     merged: number;
     tabs: number;
     skipped: number;
-  }>("herdr_sync_legacy_workspaces");
+  }>("herdr_sync_legacy_workspaces", { session });
 
 export const getHerdrSnapshot = (session: string) =>
   invoke<HerdrSnapshot>("herdr_snapshot", { session });
@@ -72,8 +73,8 @@ export type HerdrSpaceAction =
   | { action: "move"; workspace_id: string; over_workspace_id: string }
   | { action: "close"; workspace_id: string; confirmed: true };
 
-export const manageHerdrSpace = (input: HerdrSpaceAction) =>
-  invoke<HerdrOpenedWorkspace | null>("herdr_manage_space", { input });
+export const manageHerdrSpace = (input: HerdrSpaceAction, session?: string) =>
+  invoke<HerdrOpenedWorkspace | null>("herdr_manage_space", { input, session });
 
 export const runHerdrAction = (
   target: HerdrTarget,

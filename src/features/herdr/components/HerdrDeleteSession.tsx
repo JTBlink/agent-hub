@@ -15,13 +15,13 @@ export function HerdrDeleteSession({
   onDeleted: () => void;
 }) {
   const { t } = useTranslation();
-  const [target, setTarget] = useState<string | null>(null);
+  const [target, setTarget] = useState<HerdrSessionInfo | null>(null);
   const [error, setError] = useState("");
   const protectedSession = session?.default || session?.name === "default";
   return (
     <>
       <button
-        className="app-button-ghost rounded p-1 text-danger focus-visible:ring-2 focus-visible:ring-accent"
+        className="app-button-ghost shrink-0 rounded p-1 text-danger focus-visible:ring-2 focus-visible:ring-accent"
         aria-label={t("herdr.deleteSession")}
         title={t(
           protectedSession ? "herdr.keepDefault" : "herdr.deleteSession",
@@ -29,7 +29,7 @@ export function HerdrDeleteSession({
         disabled={disabled || !session || protectedSession}
         onClick={() => {
           setError("");
-          setTarget(session!.name);
+          if (session) setTarget(session);
         }}
       >
         <Trash2 size={14} />
@@ -37,13 +37,20 @@ export function HerdrDeleteSession({
       <ConfirmDialog
         open={target !== null}
         title={t("herdr.deleteSession")}
-        message={t("herdr.deleteSessionHelp", { name: target })}
+        message={t(
+          target?.backend === "core"
+            ? "herdr.deleteCoreSessionHelp"
+            : "herdr.deleteSessionHelp",
+          {
+            name: target?.label ?? target?.name,
+          },
+        )}
         onClose={() => setTarget(null)}
         onConfirm={async () => {
           if (!target) return false;
           setError("");
           try {
-            await deleteHerdrSession(target);
+            await deleteHerdrSession(target.name);
             onDeleted();
           } catch (error) {
             setError(getErrorMessage(error, t("common.error")));

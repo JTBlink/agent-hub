@@ -159,10 +159,39 @@ Object.assign(window, {
       )
         return [];
       if (command === "herdr_inventory")
-        return {
-          installed: true,
-          sessions: [{ name: "default", running: true, default: true }],
-        };
+        return params.has("mixed-sessions")
+          ? {
+              installed: true,
+              core: true,
+              core_installed: true,
+              legacy_tui: true,
+              sessions: [
+                {
+                  name: "default",
+                  backend: "core",
+                  running: true,
+                  default: true,
+                },
+                {
+                  name: "hc:review",
+                  backend: "core",
+                  label: "review",
+                  running: true,
+                  default: false,
+                },
+                {
+                  name: "tui:default",
+                  backend: "tui",
+                  label: "default",
+                  running: true,
+                  default: true,
+                },
+              ],
+            }
+          : {
+              installed: true,
+              sessions: [{ name: "default", running: true, default: true }],
+            };
       if (command === "herdr_snapshot")
         return {
           version: "0.9.3",

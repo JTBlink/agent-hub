@@ -35,6 +35,7 @@ export interface PaneControl {
   clear?: () => void;
   read?: () => string;
   herdrTarget?: HerdrTarget;
+  coreTerminal?: api.TerminalSession["core_terminal"];
 }
 interface Props {
   projectId: string;
@@ -353,6 +354,7 @@ export function TerminalPane({
               clear: () => terminal.clear(),
               read: readScreen,
               herdrTarget: attachmentKey ? attachment.current : undefined,
+              coreTerminal: session.core_terminal,
             };
             callback.current(liveControl.current);
             if (pendingAck)

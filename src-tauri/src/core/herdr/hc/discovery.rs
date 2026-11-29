@@ -119,6 +119,7 @@ fn select(
                 executable: path,
                 version,
                 managed,
+                session: None,
             })
         })
 }

@@ -3,6 +3,8 @@ export interface HerdrSessionInfo {
   name: string;
   running: boolean;
   default: boolean;
+  backend?: "core" | "tui";
+  label?: string;
 }
 export interface HerdrWorkspace {
   workspace_id: string;

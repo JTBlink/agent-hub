@@ -17,14 +17,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const SESSION: &str = super::super::session::SESSION;
 const PREFIX: &str = "hc:";
 const CHECKOUT: &str = "agenthub.checkout";
-
-fn require_session(session: &str) -> Result<()> {
-    ensure!(session == SESSION, "Select the local Herdr Core session");
-    Ok(())
-}
 
 pub(super) fn checkout(path: &str) -> Option<PathBuf> {
     let path = Path::new(path).canonicalize().ok()?;
@@ -330,23 +324,33 @@ fn project_snapshot(result: Value, layout: DesktopLayout) -> Result<Snapshot> {
 }
 
 impl Core {
+    fn require_session(&self, session: &str) -> Result<()> {
+        ensure!(
+            session == self.session_key(),
+            "Select the matching Herdr Core session"
+        );
+        Ok(())
+    }
+
     pub(super) fn session_info(&self) -> Result<Vec<SessionInfo>> {
         let status = self.status()?;
         Ok(vec![SessionInfo {
-            name: SESSION.to_owned(),
+            name: self.session_key(),
             running: status["pid"].as_u64().is_some(),
-            default: true,
+            default: self.session_key() == super::super::hc::sessions::DEFAULT,
+            backend: Some("core".into()),
+            label: None,
             socket_path: None,
         }])
     }
 
     pub(super) fn prepare_ui(&self) -> Result<String> {
         self.call("server.status", json!({}))?;
-        Ok(SESSION.to_owned())
+        Ok(self.session_key())
     }
 
     pub(super) fn snapshot(&self, session: &str) -> Result<Snapshot> {
-        require_session(session)?;
+        self.require_session(session)?;
         let terminals = self.call("terminal.list", json!({}))?;
         project_snapshot(terminals, self.desktop_layout()?)
     }
@@ -367,7 +371,7 @@ impl Core {
         workspace: &str,
         requested: Option<&str>,
     ) -> Result<OpenedWorkspace> {
-        require_session(session)?;
+        self.require_session(session)?;
         super::hc_migration::restore_tabs(self, workspace)?;
         let snapshot = self.snapshot(session)?;
         let selected = snapshot
@@ -386,7 +390,7 @@ impl Core {
         Ok(OpenedWorkspace {
             project_id: bindings::resolve_project(store, directory)?,
             path: directory.to_string_lossy().into_owned(),
-            target: Target::from_pane(SESSION, selected),
+            target: Target::from_pane(session, selected),
         })
     }
 
@@ -443,16 +447,28 @@ impl Core {
         name: Option<&str>,
         env: Value,
     ) -> Result<Target> {
-        let address = self.run(directory, argv, name, json!({(CHECKOUT): directory}), env)?;
+        let address = self.run(
+            directory,
+            argv,
+            name,
+            json!({(CHECKOUT): directory, "herdr.seen": "0"}),
+            env,
+        )?;
         let row = self.call("terminal.get", json!({"terminal": address}))?;
-        let pane = pane(&row, directory).context(
+        let mut pane = pane(&row, directory).context(
             "Cannot identify the created Herdr Core terminal; inspect it before retrying",
         )?;
-        Ok(Target::from_pane(SESSION, &pane))
+        let (placement, _) =
+            super::hc_shared_terminal::publish(self, directory, &address, name, |candidate| {
+                candidate["identity"] == row["identity"]
+            })
+            .context("The Core terminal was started; check its placement before retrying")?;
+        pane.workspace_id = placement.workspace_id();
+        Ok(Target::from_pane(&self.session_key(), &pane))
     }
 
     fn verify(&self, target: &Target) -> Result<(String, PathBuf, Pane)> {
-        require_session(&target.session)?;
+        self.require_session(&target.session)?;
         let address = target
             .pane_id
             .strip_prefix(PREFIX)
@@ -546,7 +562,7 @@ impl Core {
                 )?;
             }
             Action::Close => {
-                self.call("terminal.kill", json!({"terminal": address}))?;
+                self.stop_terminal(&address)?;
             }
             Action::NewTab | Action::SplitRight | Action::SplitDown => {
                 next = Some(self.shell(&directory)?)

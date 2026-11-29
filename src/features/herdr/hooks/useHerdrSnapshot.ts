@@ -13,7 +13,10 @@ export function useHerdrSnapshot(active: boolean) {
   const [selectedSession, setSelectedSession] = useState(DEFAULT_HERDR_SESSION);
   const session = inventory?.sessions.some((s) => s.name === selectedSession)
     ? selectedSession
-    : DEFAULT_HERDR_SESSION;
+    : (inventory?.sessions[0]?.name ?? DEFAULT_HERDR_SESSION);
+  const backend = inventory?.sessions.find((s) => s.name === session)?.backend;
+  const coreSession = backend ? backend === "core" : !!inventory?.core;
+  const coreInstalled = inventory?.core_installed ?? inventory?.installed;
   const running = inventory?.sessions.some(
     (s) => s.name === session && s.running,
   );
@@ -99,6 +102,11 @@ export function useHerdrSnapshot(active: boolean) {
   return {
     inventory,
     session,
+    coreSession,
+    coreMissing: coreInstalled === false,
+    canSyncLegacy:
+      (inventory?.core_installed ?? (inventory?.core && inventory.installed)) &&
+      !!inventory?.legacy_tui,
     setSession,
     snapshot: running && data?.session === session ? data.value : null,
     error,
