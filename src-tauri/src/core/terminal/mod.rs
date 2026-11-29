@@ -95,6 +95,7 @@ pub struct TerminalSession {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TerminalEvent {
     Output { seq: u64, data: String },
+    HerdrActivity { active: bool },
     Exit { code: u32 },
     Error { message: String },
 }

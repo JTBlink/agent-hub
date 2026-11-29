@@ -38,6 +38,7 @@ export interface PaneControl {
   ownsFocus: (target: EventTarget | null) => boolean;
   clear?: () => void;
   read?: () => string;
+  paste?: () => void;
   herdrTarget?: HerdrTarget;
   coreTerminal?: api.TerminalSession["core_terminal"];
 }
@@ -61,6 +62,7 @@ interface Props {
   active: boolean;
   visible?: boolean;
   onReady: (control: PaneControl | null) => void;
+  onHerdrActivity?: (active: boolean) => void;
 }
 
 /** Owns one emulator and one PTY. Visibility changes never recreate either. */
@@ -80,14 +82,17 @@ export function TerminalPane({
   active,
   visible = true,
   onReady,
+  onHerdrActivity,
 }: Props) {
   const { t } = useTranslation();
   const element = useRef<HTMLDivElement>(null);
   const emulator = useRef<Terminal | null>(null);
   const copyNow = useRef<() => void>(() => {});
+  const pasteNow = useRef<() => void>(() => {});
   const fitNow = useRef<() => void>(() => {});
   const focusNow = useRef<() => void>(() => {});
   const callback = useRef(onReady);
+  const activityCallback = useRef(onHerdrActivity);
   const exitCallback = useRef(onExit);
   const screenCallback = useRef(onScreen);
   const activeRef = useRef(active);
@@ -111,9 +116,10 @@ export function TerminalPane({
     activeRef.current = active;
     visibleRef.current = visible;
     callback.current = onReady;
+    activityCallback.current = onHerdrActivity;
     exitCallback.current = onExit;
     screenCallback.current = onScreen;
-  }, [active, visible, onReady, onExit, onScreen]);
+  }, [active, visible, onReady, onHerdrActivity, onExit, onScreen]);
   const [error, setError] = useState("");
   const [started, setStarted] = useState(false);
   const [exitCode, setExitCode] = useState<number | null>(null);
@@ -174,7 +180,7 @@ export function TerminalPane({
       terminal,
       copySelection,
     );
-    const unbindPaste = bindTerminalPaste(
+    const clipboard = bindTerminalPaste(
       node,
       terminal,
       (isCurrent) => pasteTerminalClipboard(terminal, isCurrent),
@@ -186,6 +192,12 @@ export function TerminalPane({
           ),
         ),
     );
+    const paste = () => {
+      if (!visibleRef.current || disposed) return;
+      terminal.focus();
+      clipboard.request();
+    };
+    pasteNow.current = paste;
     const renderer = createTerminalRenderer(terminal);
     let fontsReady = false;
     let sessionId: string | null = null;
@@ -311,8 +323,11 @@ export function TerminalPane({
           if (disposed) return;
           if (event.kind === "output") {
             output.enqueue(decodeTerminalOutput(event.data), event.seq);
+          } else if (event.kind === "herdr_activity") {
+            activityCallback.current?.(event.active);
           } else if (event.kind === "exit") {
             output.whenDrained(() => {
+              activityCallback.current?.(false);
               setExitCode(event.code);
               exitCallback.current?.(event.code);
               development?.failed(
@@ -358,6 +373,7 @@ export function TerminalPane({
                 target instanceof Node && node.contains(target),
               clear: () => terminal.clear(),
               read: readScreen,
+              paste,
               herdrTarget: attachmentKey ? attachment.current : undefined,
               coreTerminal: session.core_terminal,
             };
@@ -380,8 +396,10 @@ export function TerminalPane({
       });
       emulator.current = null;
       copyNow.current = () => {};
+      pasteNow.current = () => {};
       unbindSelectionCopy();
       liveControl.current = null;
+      activityCallback.current?.(false);
       callback.current(null);
       cancelAnimationFrame(frame);
       observer.disconnect();
@@ -389,7 +407,7 @@ export function TerminalPane({
       document.fonts?.removeEventListener("loadingdone", redrawFonts);
       input.dispose();
       keyboard.dispose();
-      unbindPaste();
+      clipboard.dispose();
       inputQueue.dispose();
       output.dispose();
       showNow.current = () => {};
@@ -442,6 +460,7 @@ export function TerminalPane({
         terminal={emulator}
         herdr={!!herdrTarget}
         onCopy={() => copyNow.current()}
+        onPaste={() => pasteNow.current()}
       />
       {exitCode !== null && (
         <div role="status" className="px-2 text-xs text-muted">

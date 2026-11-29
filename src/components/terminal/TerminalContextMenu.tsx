@@ -1,10 +1,7 @@
 import { useRef, useState, type RefObject } from "react";
 import type { Terminal } from "@xterm/xterm";
-import { pasteTerminalClipboard } from "./terminalNativeClipboard";
 import { useTranslation } from "react-i18next";
-import { toast } from "sonner";
 import { CardActionMenu } from "../CardActionMenu";
-import { getErrorMessage } from "../../lib/error";
 
 /** Mouse-aware TUIs own their context menu; shell actions reuse the app menu. */
 export function TerminalContextMenu({
@@ -12,11 +9,13 @@ export function TerminalContextMenu({
   terminal,
   herdr,
   onCopy,
+  onPaste,
 }: {
   target: RefObject<HTMLDivElement | null>;
   terminal: RefObject<Terminal | null>;
   herdr: boolean;
   onCopy: () => void;
+  onPaste: () => void;
 }) {
   const { t } = useTranslation();
   const [selected, setSelected] = useState(false);
@@ -46,20 +45,7 @@ export function TerminalContextMenu({
         {
           key: "paste",
           label: t("terminal.paste"),
-          onSelect: () => {
-            const requested = terminal.current;
-            if (!requested) return;
-            void pasteTerminalClipboard(
-              requested,
-              () =>
-                terminal.current === requested &&
-                !!target.current?.contains(document.activeElement),
-            ).catch((error) =>
-              toast.error(
-                getErrorMessage(error, t("terminal.clipboardFailed")),
-              ),
-            );
-          },
+          onSelect: onPaste,
         },
         {
           key: "select-all",

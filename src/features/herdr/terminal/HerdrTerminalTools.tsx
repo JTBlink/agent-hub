@@ -142,9 +142,22 @@ export function HerdrTerminalTools({
         }}
       />
       <TerminalActionBar
+        actions={[
+          "new_tab",
+          "split_right",
+          "split_down",
+          "copy",
+          "paste",
+          "zoom",
+          "close",
+          "sidebar",
+        ]}
         busy={busy}
         zoomed={zoomed}
-        onAction={(action) => void run(action)}
+        onAction={(action) => {
+          if (action === "paste") current()?.paste?.();
+          else void run(action);
+        }}
       >
         <span
           className="ml-auto min-w-0 max-w-32 truncate pl-2 text-xs text-muted"

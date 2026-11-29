@@ -23,7 +23,7 @@ beforeEach(async () => {
   const { Terminal } = await import("@xterm/xterm");
   terminal = new Terminal();
   terminal.open(node);
-  unbind = bindTerminalPaste(node, terminal);
+  unbind = bindTerminalPaste(node, terminal).dispose;
 });
 afterEach(() => {
   unbind?.();

@@ -53,6 +53,7 @@ fn delivers_a_burst_of_keystrokes_to_the_real_pty_without_loss() {
                 break;
             }
             TerminalEvent::Error { message } => panic!("{message}"),
+            TerminalEvent::HerdrActivity { .. } => panic!("Unexpected Herdr activity"),
         }
     }
     manager.close("main", &session.id).unwrap();

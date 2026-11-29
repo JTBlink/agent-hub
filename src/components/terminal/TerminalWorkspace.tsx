@@ -266,6 +266,7 @@ export function TerminalWorkspace({
     ? (herdrSessions.target ?? active?.herdrTarget)
     : undefined;
   const coreActive = isHerdrCoreTarget(activeHerdrTarget);
+  const [inlineHerdrPanes, setInlineHerdrPanes] = useState<string[]>([]);
   const coreActions = useCoreTerminalActions(
     setTabs,
     setActiveId,
@@ -500,6 +501,15 @@ export function TerminalWorkspace({
               setTabs={setTabs}
               close={close}
               paneProps={herdrSessions.paneProps}
+              onHerdrActivity={(pane, running) =>
+                setInlineHerdrPanes((previous) =>
+                  running === previous.includes(pane)
+                    ? previous
+                    : running
+                      ? [...previous, pane]
+                      : previous.filter((id) => id !== pane),
+                )
+              }
             />
           </div>
         ))}
@@ -521,6 +531,14 @@ export function TerminalWorkspace({
           active &&
           (!activeHerdrTarget || coreActive) && (
             <LocalTerminalTools
+              key={active.activePane}
+              kind={
+                coreActive
+                  ? "core"
+                  : inlineHerdrPanes.includes(active.activePane)
+                    ? "inline-herdr"
+                    : "local"
+              }
               current={() => activeTarget.current}
               onNew={() => (coreActive ? void coreActions.run(active) : add())}
               onSplit={split}

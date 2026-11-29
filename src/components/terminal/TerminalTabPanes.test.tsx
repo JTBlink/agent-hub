@@ -39,6 +39,7 @@ it("suspends covered panes on zoom and restores them without removing panes", as
     act(async () =>
       root.render(
         <TerminalTabPanes
+          onHerdrActivity={() => {}}
           tab={tab}
           zoomedPane={zoomedPane}
           visible

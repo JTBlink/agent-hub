@@ -133,6 +133,7 @@ impl Session {
         let output_session = session.clone();
         thread::spawn(move || {
             let mut buffer = [0u8; OUTPUT_CHUNK];
+            let mut herdr_active = false;
             loop {
                 if !output_session.wait_for_capacity() {
                     #[cfg(windows)]
@@ -142,11 +143,18 @@ impl Session {
                 match reader.read(&mut buffer) {
                     Ok(0) => break,
                     Ok(count) => {
-                        output_session
-                            .shell
-                            .lock()
-                            .unwrap_or_else(|e| e.into_inner())
-                            .observe(&buffer[..count]);
+                        let active = {
+                            let mut shell = output_session
+                                .shell
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner());
+                            shell.observe(&buffer[..count]);
+                            shell.state.herdr_active
+                        };
+                        if active != herdr_active {
+                            herdr_active = active;
+                            sink(TerminalEvent::HerdrActivity { active });
+                        }
                         let seq = output_session.record_frame(count);
                         if !sink(TerminalEvent::Output {
                             seq,

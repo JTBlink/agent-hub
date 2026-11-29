@@ -22,6 +22,7 @@ export interface TerminalSession {
 }
 export type TerminalEvent =
   | { kind: "output"; seq: number; data: string }
+  | { kind: "herdr_activity"; active: boolean }
   | { kind: "exit"; code: number }
   | { kind: "error"; message: string };
 

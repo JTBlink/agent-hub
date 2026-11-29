@@ -20,6 +20,7 @@ export function TerminalTabPanes({
   setTabs,
   close,
   paneProps,
+  onHerdrActivity,
 }: {
   tab: TerminalTab;
   bounds?: Record<string, CSSProperties>;
@@ -29,6 +30,7 @@ export function TerminalTabPanes({
   activeTarget: RefObject<PaneControl | null>;
   setTabs: Dispatch<SetStateAction<TerminalTab[]>>;
   close: (tab: TerminalTab, pane?: string) => void;
+  onHerdrActivity: (pane: string, active: boolean) => void;
   paneProps: (
     tab: TerminalTab,
     pane: string,
@@ -110,6 +112,7 @@ export function TerminalTabPanes({
                 tab.activePane === pane &&
                 (!tab.panes.includes(zoomedPane) || zoomedPane === pane)
               }
+              onHerdrActivity={(active) => onHerdrActivity(pane, active)}
               onReady={(control) => {
                 if (control) {
                   controls.current.set(pane, control);

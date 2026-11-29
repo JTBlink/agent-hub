@@ -41,6 +41,9 @@ export class TerminalEmulator {
   focus() {
     this.textarea?.focus();
   }
+  paste(text: string) {
+    this.data?.(text);
+  }
   blur() {
     this.textarea?.blur();
   }

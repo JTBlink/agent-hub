@@ -29,7 +29,7 @@ case "$3 $4" in
   'workspace list') echo '{"result":{"workspaces":[]}}' ;;
   'workspace create') echo '{"result":{"workspace":{"workspace_id":"w-project"}}}' ;;
   'workspace focus') echo '{"result":{}}' ;;
-  *) exit 0 ;;
+  *) printf 'Herdr fixture ready\n'; while [ ! -e "$0.stop" ]; do sleep 0.05; done ;;
 esac
 "##,
     )
@@ -65,6 +65,24 @@ esac
     assert!(manager
         .launch_herdr("main", &session.id, &executable, initial.revision)
         .unwrap());
+    for active in [true, false] {
+        loop {
+            let event = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            match event {
+                TerminalEvent::Output { seq, .. } => {
+                    manager.ack("main", &session.id, seq).unwrap();
+                }
+                TerminalEvent::HerdrActivity { active: observed } => {
+                    assert_eq!(observed, active);
+                    break;
+                }
+                other => panic!("Unexpected terminal event: {other:?}"),
+            }
+        }
+        if active {
+            std::fs::File::create(directory.path().join("fake herdr.stop")).unwrap();
+        }
+    }
     loop {
         let event = rx.recv_timeout(Duration::from_secs(5)).unwrap();
         if let TerminalEvent::Output { seq, .. } = event {

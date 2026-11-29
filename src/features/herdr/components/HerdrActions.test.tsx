@@ -169,7 +169,7 @@ it("submits an edited task once and only interrupts after confirmation", async (
   await act(async () => button("herdr.interrupt").click());
   expect(api.runHerdrAction).toHaveBeenLastCalledWith(target, "interrupt");
 });
-it("offers bottom actions without clear and copies visible output", async () => {
+it("copies visible Herdr output and pastes through the attached terminal", async () => {
   const control = {
     sessionId: "client-1",
     cwd: "/projects/demo",
@@ -178,6 +178,7 @@ it("offers bottom actions without clear and copies visible output", async () => 
     projectId: "demo",
     focus: vi.fn(),
     clear: vi.fn(),
+    paste: vi.fn(),
   };
   await act(async () =>
     root.render(
@@ -198,6 +199,7 @@ it("offers bottom actions without clear and copies visible output", async () => 
     "terminal.splitHorizontal",
     "terminal.splitVertical",
     "herdr.copyOutput",
+    "terminal.paste",
     "herdr.toggleZoom",
     "terminal.closePane",
     "terminal.herdrSidebar",
@@ -205,6 +207,8 @@ it("offers bottom actions without clear and copies visible output", async () => 
   await act(async () => button("herdr.copyOutput").click());
   expect(api.runHerdrAction).toHaveBeenCalledWith(target, "read");
   expect(writeText).toHaveBeenCalledWith("visible output");
+  await act(async () => button("terminal.paste").click());
+  expect(control.paste).toHaveBeenCalledOnce();
   expect(host.querySelector('[aria-label="herdr.clear"]')).toBeNull();
   expect(control.clear).not.toHaveBeenCalled();
   expect(api.writeTerminal).not.toHaveBeenCalled();

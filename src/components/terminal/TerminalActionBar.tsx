@@ -1,4 +1,3 @@
-import { herdrEnabled } from "@app/herdr";
 import { useState, type ReactNode } from "react";
 import "@vscode/codicons/dist/codicon.css";
 import { useTranslation } from "react-i18next";
@@ -11,6 +10,7 @@ export type TerminalAction =
   | "split_right"
   | "split_down"
   | "copy"
+  | "paste"
   | "zoom"
   | "sidebar"
   | "close";
@@ -18,12 +18,16 @@ export function TerminalActionBar({
   busy,
   zoomed,
   onAction,
+  actions,
+  label,
   disabled = [],
   children,
 }: {
   busy: boolean;
   zoomed?: boolean;
   onAction: (action: TerminalAction) => void;
+  actions: readonly TerminalAction[];
+  label?: string;
   disabled?: TerminalAction[];
   children?: ReactNode;
 }) {
@@ -41,6 +45,7 @@ export function TerminalActionBar({
       icon: "split-vertical",
     },
     { action: "copy", label: "herdr.copyOutput", icon: "copy" },
+    { action: "paste", label: "terminal.paste", icon: "clippy" },
     {
       action: "zoom",
       label:
@@ -60,11 +65,11 @@ export function TerminalActionBar({
   ] as const;
   return (
     <nav
-      aria-label={t("herdr.terminalTools")}
+      aria-label={label ?? t("herdr.terminalTools")}
       className="flex shrink-0 items-center gap-1 overflow-x-auto bg-bg-secondary px-1"
     >
       {items
-        .filter(({ action }) => herdrEnabled || action !== "sidebar")
+        .filter(({ action }) => actions.includes(action))
         .map(({ action, label, icon }) => (
           <button
             type="button"
@@ -84,9 +89,10 @@ export function TerminalActionBar({
   );
 }
 
-/** Local Shell controls also cover terminals opened through the Herdr shortcut. */
+/** Controls for the desktop layout, Core attachments and in-shell Herdr. */
 export function LocalTerminalTools({
   current,
+  kind,
   onNew,
   onSplit,
   onSidebar,
@@ -102,6 +108,7 @@ export function LocalTerminalTools({
   current: () => PaneControl | null;
   onNew: () => void;
   onSplit: (direction: "horizontal" | "vertical") => void;
+  kind: "core" | "inline-herdr" | "local";
   onSidebar: () => Promise<void>;
   onError: (message: string) => void;
   onClose: () => void;
@@ -123,6 +130,7 @@ export function LocalTerminalTools({
       else if (action === "split_right" || action === "split_down")
         onSplit(action === "split_right" ? "horizontal" : "vertical");
       else if (action === "copy") await writeText(control.read?.() ?? "");
+      else if (action === "paste") control.paste?.();
       else if (action === "zoom") onZoom();
       else if (action === "close") onClose();
       else {
@@ -140,9 +148,27 @@ export function LocalTerminalTools({
   if (!canSplit) disabled.push("split_right", "split_down");
   if (!canAdd) disabled.push("new_tab");
   if (!canZoom) disabled.push("zoom");
+  if (kind === "local" && !canZoom) return null;
+  const actions: readonly TerminalAction[] =
+    kind === "core"
+      ? [
+          "new_tab",
+          "split_right",
+          "split_down",
+          "copy",
+          "paste",
+          "zoom",
+          "close",
+          "sidebar",
+        ]
+      : kind === "inline-herdr"
+        ? ["copy", "paste", ...(canZoom ? (["zoom"] as const) : []), "sidebar"]
+        : ["zoom"];
   return (
     <>
       <TerminalActionBar
+        actions={actions}
+        label={kind === "local" ? t("terminal.title") : undefined}
         busy={busy}
         zoomed={zoomed}
         disabled={disabled}

@@ -103,6 +103,7 @@ fn project_terminal_accepts_input_resizes_and_reports_real_exit() {
                 break;
             }
             TerminalEvent::Error { message } => panic!("{message}"),
+            TerminalEvent::HerdrActivity { .. } => panic!("Unexpected Herdr activity"),
         }
     }
     let text = String::from_utf8(output).unwrap();
@@ -206,6 +207,7 @@ fn closing_a_flooding_terminal_is_bounded_and_does_not_close_its_neighbor() {
                 break;
             }
             TerminalEvent::Error { message } => panic!("{message}"),
+            TerminalEvent::HerdrActivity { .. } => panic!("Unexpected Herdr activity"),
         }
     }
     assert!(String::from_utf8(output)

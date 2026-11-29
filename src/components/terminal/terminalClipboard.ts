@@ -60,11 +60,12 @@ export function bindTerminalPaste(
   };
   node.addEventListener("paste", paste, true);
   node.addEventListener("keydown", keydown, true);
-  return () => {
+  const dispose = () => {
     disposed = true;
     node.removeEventListener("paste", paste, true);
     node.removeEventListener("keydown", keydown, true);
   };
+  return { request, dispose };
 }
 
 /** Copy completed selections once, without copying every intermediate drag range. */

@@ -14,6 +14,7 @@ import {
 import { TerminalWorkspace } from "./TerminalWorkspace";
 import { TerminalSessions } from "./TerminalSessions";
 import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
+import type { TerminalEvent } from "../../lib/terminalApi";
 
 const launchSchemes = vi.hoisted(() => ({
   value: {} as Record<string, AgentLaunchSchemes>,
@@ -147,80 +148,103 @@ it("routes the new-menu Agent through the normal terminal endpoint", async () =>
   }
 });
 
-it("attaches the explicitly opened Herdr checkout without creating an extra Shell", async () => {
-  const project = {
-    ...makeProject(),
-    id: "herdr-project",
-    path: "/projects/demo",
-  };
-  const target = {
-    session: "default",
-    workspace_id: "w1",
-    pane_id: "w1:p1",
-    terminal_id: "native-1",
-    revision: 1,
-    agent_session: null,
-  };
-  vi.mocked(invoke).mockImplementation(async (command) =>
-    command === "terminal_list"
-      ? []
-      : command === "herdr_terminal_create"
-        ? {
-            id: "herdr-pty",
-            cwd: project.path,
-            project_id: project.id,
-            exited: false,
-          }
-        : undefined,
-  );
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  try {
-    await act(async () =>
-      root.render(
-        <MemoryRouter
-          initialEntries={[
-            {
-              pathname: `/project/${project.id}`,
-              search: "?worktree=%2Fprojects%2Fdemo",
-              state: {
-                herdrAttachment: {
-                  project_id: project.id,
-                  path: project.path,
-                  target,
+it.each([
+  { paneId: "w1:p1", core: false },
+  { paneId: "hc:terminal1", core: true },
+])(
+  "uses the selected Herdr pane's tools and hides them on a Shell (Core: $core)",
+  async ({ paneId, core }) => {
+    const project = {
+      ...makeProject(),
+      id: "herdr-project",
+      path: "/projects/demo",
+    };
+    const target = {
+      session: "default",
+      workspace_id: "w1",
+      pane_id: paneId,
+      terminal_id: "native-1",
+      revision: 1,
+      agent_session: null,
+    };
+    vi.mocked(invoke).mockImplementation(async (command) =>
+      command === "terminal_list"
+        ? []
+        : command === "terminal_read_clipboard"
+          ? { kind: "text", text: "clipboard text" }
+          : command === "herdr_terminal_create"
+            ? {
+                id: "herdr-pty",
+                cwd: project.path,
+                project_id: project.id,
+                exited: false,
+              }
+            : undefined,
+    );
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () =>
+        root.render(
+          <MemoryRouter
+            initialEntries={[
+              {
+                pathname: `/project/${project.id}`,
+                search: "?worktree=%2Fprojects%2Fdemo",
+                state: {
+                  herdrAttachment: {
+                    project_id: project.id,
+                    path: project.path,
+                    target,
+                  },
                 },
               },
-            },
-          ]}
-        >
-          <TerminalWorkspace projects={[project]} />
-        </MemoryRouter>,
-      ),
-    );
-    expect(invoke).toHaveBeenCalledWith(
-      "herdr_terminal_create",
-      expect.objectContaining({
-        request: expect.objectContaining({
-          project_id: project.id,
-          worktree_path: project.path,
-          target,
+            ]}
+          >
+            <TerminalWorkspace projects={[project]} />
+          </MemoryRouter>,
+        ),
+      );
+      expect(invoke).toHaveBeenCalledWith(
+        "herdr_terminal_create",
+        expect.objectContaining({
+          request: expect.objectContaining({
+            project_id: project.id,
+            worktree_path: project.path,
+            target,
+          }),
         }),
-      }),
-    );
-    expect(
-      vi
-        .mocked(invoke)
-        .mock.calls.filter(([command]) => command === "terminal_create"),
-    ).toHaveLength(0);
-    expect(
-      host.querySelector('[aria-label="herdr.terminalTools"]'),
-    ).not.toBeNull();
-  } finally {
-    await act(async () => root.unmount());
-    host.remove();
-  }
-});
+      );
+      expect(
+        vi
+          .mocked(invoke)
+          .mock.calls.filter(([command]) => command === "terminal_create"),
+      ).toHaveLength(0);
+      expect(
+        host.querySelector('[aria-label="herdr.terminalTools"]'),
+      ).not.toBeNull();
+      expect(
+        !!host.querySelector('[aria-label="herdr.stopCoreTerminal"]'),
+      ).toBe(core);
+      await selectHerdrAction(host, "terminal.paste");
+      expect(invoke).toHaveBeenCalledWith("terminal_write", {
+        id: "herdr-pty",
+        data: "clipboard text",
+      });
+      await openNew(host);
+      expect(
+        host.querySelector('[aria-label="terminal.herdrSidebar"]'),
+      ).toBeNull();
+      expect(
+        host.querySelector('[aria-label="herdr.terminalTools"]'),
+      ).toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
+  },
+);
 
 it("dismisses the session overview with Escape and outside clicks", async () => {
   const host = document.createElement("div");
@@ -400,16 +424,23 @@ it("keeps split panes and input intact while Herdr installs and updates", async 
   });
   let created = 0;
   let herdrActive = false;
-  vi.mocked(invoke).mockImplementation(async (command) => {
+  const events = new Map<string, (event: TerminalEvent) => void>();
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === "terminal_project_directory") return "<workspace>";
     if (command === "terminal_list") return [];
-    if (command === "terminal_create")
+    if (command === "terminal_create") {
+      const id = `pty-${++created}`;
+      const channel = args as {
+        events: { onmessage: (event: TerminalEvent) => void };
+      };
+      events.set(id, channel.events.onmessage);
       return {
-        id: `pty-${++created}`,
+        id,
         project_id: "demo",
         cwd: "<workspace>",
         exited: false,
       };
+    }
     if (command === "terminal_launch_state")
       return { ready: true, revision: 0, herdr_active: herdrActive };
     if (command === "herdr_inventory")
@@ -545,23 +576,26 @@ it("keeps split panes and input intact while Herdr installs and updates", async 
   expect(second.isConnected).toBe(true);
   expect(second.value).toBe("draft");
   expect(document.activeElement).toBe(projectControl);
-  const writesBeforeSidebar = vi
-    .mocked(invoke)
-    .mock.calls.filter(([command]) => command === "terminal_write").length;
-  await selectHerdrAction(host, "terminal.herdrSidebar");
-  expect(host.textContent).toContain("terminal.herdrNotRunning");
-  expect(
-    vi
-      .mocked(invoke)
-      .mock.calls.filter(([command]) => command === "terminal_write"),
-  ).toHaveLength(writesBeforeSidebar);
+  const sidebarButton = () =>
+    host.querySelector('[aria-label="terminal.herdrSidebar"]');
+  expect(sidebarButton()).toBeNull();
   herdrActive = true;
+  await act(async () =>
+    events.get("pty-3")?.({ kind: "herdr_activity", active: true }),
+  );
+  await act(async () => first?.focus());
+  expect(sidebarButton()).toBeNull();
+  await act(async () => second.focus());
   await selectHerdrAction(host, "terminal.herdrSidebar");
   expect(invoke).toHaveBeenCalledWith("terminal_write", {
     id: "pty-3",
     data: "\u0002b",
   });
   expect(document.activeElement).toBe(second);
+  await act(async () =>
+    events.get("pty-3")?.({ kind: "herdr_activity", active: false }),
+  );
+  expect(sidebarButton()).toBeNull();
   await click("terminal.closePane");
   expect(first?.isConnected).toBe(false);
   expect(second.isConnected).toBe(true);

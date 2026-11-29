@@ -22,7 +22,7 @@ beforeEach(() => {
     terminal,
     (isCurrent) => pasteTerminalClipboard(terminal, isCurrent),
     error,
-  );
+  ).dispose;
 });
 afterEach(() => {
   unbind();
