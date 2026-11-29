@@ -1,6 +1,6 @@
 # 测试、任务与交付规范
 
-任务约定见 [Issue tracker](issue-tracker.md) 与 [分诊状态](triage-labels.md)，提交见 [提交规范](commit-conventions.md)。
+任务约定见 [Issue tracker](../agents/issue-tracker.md) 与 [分诊状态](../agents/triage-labels.md)，提交见 [提交规范](commit-conventions.md)。
 
 ## 验证选择
 
@@ -34,7 +34,7 @@ git diff --check
 
 ## 任务、提交与发布
 
-- 按 [Issue tracker](issue-tracker.md) 更新规格、任务状态和依赖；完成时写入真实验证和重要文件链接，有索引时同步。
+- 按 [Issue tracker](../agents/issue-tracker.md) 更新规格、任务状态和依赖；完成时写入真实验证和重要文件链接，有索引时同步。
 - 当前会话已授权提交时执行领取与交付提交，否则保留本地记录；不能因此停止已经授权的实现。
 - Git 提交格式、正文、隐私与 Standards / Spec 两轴审查统一遵循 [提交规范](commit-conventions.md)，不重复维护另一份要求。
 - 每次收尾检查用户可见行为、发布流程或兼容性变化，必要时更新 `CHANGELOG.md`。

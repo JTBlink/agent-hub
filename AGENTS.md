@@ -2,6 +2,8 @@
 
 本指南（仓库贡献指南）适用于 AgentHub 的开发、文档和发布工作。
 
+开发、UI、测试与提交规则统一从[开发规范目录](docs/standards/README.md)查阅。
+
 ## 项目结构与模块组织
 
 本仓库是 AgentHub（AI Agent 工作空间管理器）的 Tauri 2 + React 工程。`src/` 存放 React/TypeScript 前端，`src-tauri/` 存放 Rust 桌面端和 Tauri 配置，`docs/` 存放产品与架构文档，GitHub Issues 是规格、任务、依赖、讨论和状态的唯一来源；GitHub 同时承载 Actions、安装包与 Release。
@@ -17,7 +19,8 @@
 - `src-tauri/src/cli/`：agent-hub-cli 入口。
 - `scripts/`：Node.js 构建、发布与版本管理脚本。
 - [agent-hub-skills](https://github.com/JTBlink/agent-hub-skills) 维护公开 Skills 和自动化任务。应用内置内容以 `products/default-content.json` 固定版本。
-- `.agents/skills/agent-hub-dev/`：随仓库共享的项目内部开发、UI、测试与提交规范。
+- `docs/standards/`：开发、UI、测试与提交规范。
+- `.agents/skills/agent-hub-dev/`：随仓库共享的项目开发 Skill。
 - `docs/release/`：本项目的 GitHub Actions、桌面版本发布与验收规范。
 - `docs/`：产品、架构与 ADR；后续规划统一放在 `docs/plans/agent-hub.md`。
 - `docs/agents/`：工程技能的 Issue tracker、分诊标签和领域文档入口；任务按版本关联 GitHub Milestones。
@@ -25,7 +28,7 @@
 
 新增代码遵循 [ADR-0006：文件体量、模块拆分与代码复用规范](docs/adr/0006-file-size-and-reuse-conventions.md)：页面文件超过 600 行、Rust 模块超过 800 行必须拆分；优先复用领域类型、路径解析、扫描器、bindings 和展示纯函数，禁止复制 Agent 路径、安全校验或诊断文案。
 
-具体的 SOLID 落地、模块边界、状态迁移、错误处理与验证要求见[开发规范](.agents/skills/agent-hub-dev/references/coding-standards.md)。GitHub 与 GitLab 按[独立集成边界](.agents/skills/agent-hub-dev/references/coding-standards.md#github--gitlab-独立集成)分别实现和验证。
+具体的 SOLID 落地、模块边界、状态迁移、错误处理与验证要求见[开发规范](docs/standards/coding-standards.md)。GitHub 与 GitLab 按[独立集成边界](docs/standards/coding-standards.md#github--gitlab-独立集成)分别实现和验证。
 
 ## 需求原型
 
@@ -54,7 +57,7 @@
 
 ## 编码风格与命名约定
 
-使用标准 `rustfmt` 格式（四空格缩进），并解决所有 Clippy 警告。模块、函数和变量使用 `snake_case`；类型和 trait 使用 `UpperCamelCase`；常量使用 `SCREAMING_SNAKE_CASE`。优先创建职责单一的小型模块，提供清晰的错误信息，并为公开 API 编写文档。不要提交 `target/`、`debug/`、变异测试产物或 IDE 元数据。
+见[代码规范](docs/standards/coding-standards.md#编码风格与命名约定)。
 
 ## 隐私与示例数据
 
@@ -66,13 +69,13 @@
 
 ## 测试规范
 
-测试采用“单元测试就近、跨模块流程集中”的规则：前端 `*.test.ts(x)` 与源码同目录，Rust 模块测试放相邻独立测试文件，Rust 公共接口与 CLI 集成测试放 `src-tauri/tests/`，浏览器验收放 `tests/browser/`，构建脚本测试与脚本同目录。详细的命名、辅助代码、fixture 与清理规则统一见[开发规范：测试与变更范围](.agents/skills/agent-hub-dev/references/coding-standards.md#测试与变更范围)。
+测试采用“单元测试就近、跨模块流程集中”的规则：前端 `*.test.ts(x)` 与源码同目录，Rust 模块测试放相邻独立测试文件，Rust 公共接口与 CLI 集成测试放 `src-tauri/tests/`，浏览器验收放 `tests/browser/`，构建脚本测试与脚本同目录。详细的命名、辅助代码、fixture 与清理规则统一见[开发规范：测试与变更范围](docs/standards/coding-standards.md#测试与变更范围)。
 
 测试代码保持精简，覆盖可观察行为和关键边界；清理失效或无额外覆盖价值的测试脚本，保留缺陷回归与独有覆盖。测试名称应描述具体行为，例如 `creates_workspace_with_default_settings`。每次修复缺陷都应添加回归测试。提交拉取请求前，请运行 `cargo test`、格式检查和 Clippy 检查。
 
 ## 提交与变更审查规范
 
-完整的 Git 提交标题、正文、提交前检查和双轴审查要求见 [Git 提交规范](.agents/skills/agent-hub-dev/references/commit-conventions.md)。需求状态、验证结果和版本里程碑必须及时回写对应 GitHub Issue。
+完整的 Git 提交标题、正文、提交前检查和双轴审查要求见 [Git 提交规范](docs/standards/commit-conventions.md)。需求状态、验证结果和版本里程碑必须及时回写对应 GitHub Issue。
 
 每次提交前都必须检查本次变更是否影响用户可见行为、发布流程或兼容性；如有影响，及时在根目录 `CHANGELOG.md` 的 `Unreleased` 或对应版本章节中补充记录。
 

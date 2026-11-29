@@ -2,6 +2,10 @@
 
 本规范适用于 AgentHub 的前端、Tauri commands、Rust 核心、CLI、测试与文档。领域术语以根目录 `CONTEXT.md` 为准，架构决策以当前有效的 ADR 为准。新代码遵守本规范；历史代码在触及相关功能时渐进治理，避免仅为改行数而整体重写。
 
+## 编码风格与命名约定
+
+使用标准 `rustfmt` 格式（四空格缩进），并解决所有 Clippy 警告。模块、函数和变量使用 `snake_case`；类型和 trait 使用 `UpperCamelCase`；常量使用 `SCREAMING_SNAKE_CASE`。优先创建职责单一的小型模块，提供清晰的错误信息，并为公开 API 编写文档。不要提交 `target/`、`debug/`、变异测试产物或 IDE 元数据。
+
 ## 设计原则（SOLID）
 
 - **单一职责（SRP）**：一个模块只围绕一个变化原因组织。React 页面负责组合和页面状态；可复用交互放入组件或 hook，展示转换放入 `src/lib/` 纯函数。Tauri command 负责参数、权限与错误边界，文件扫描、持久化、同步和 Git 操作放入 `src-tauri/src/core/` 的对应模块。
@@ -23,10 +27,10 @@
 | `src-tauri/src/cli/`         | CLI 入口，复用 core                           |
 
 - **KISS / YAGNI / DRY**：选择满足当前需求的最简单实现，不为假设中的功能预建框架；复用稳定的领域规则，不因代码形似就把不同业务强行合并。第三次出现相同语义的重复实现时必须抽取；安全校验与路径规则从第一次起即复用。
-- 遵循 [ADR-0006](../../../../docs/adr/0006-file-size-and-reuse-conventions.md) 的拆分触发线：页面建议不超过 400 行，超过 600 行必须拆分；Rust 模块建议不超过 500 行，超过 800 行必须拆分。触及历史超大文件时优先抽出本次变更的职责，不要求一次性重构整文件。
+- 遵循 [ADR-0006](../adr/0006-file-size-and-reuse-conventions.md) 的拆分触发线：页面建议不超过 400 行，超过 600 行必须拆分；Rust 模块建议不超过 500 行，超过 800 行必须拆分。触及历史超大文件时优先抽出本次变更的职责，不要求一次性重构整文件。
 - Agent 路径、项目作用域、文件安全校验和技能同步状态应有单一权威实现。先查现有领域类型、path guard、scanner、adapter、command 与 bindings，再新增逻辑；语义和生命周期不同才保留局部实现。
 - `src-tauri/src/main.rs` 保持启动入口职责。业务规则放在 `core/`，commands 做薄适配，避免桌面与 CLI 各自实现一份。
-- 公共函数与模块名称描述领域行为。Rust 遵循 `rustfmt`、`snake_case`/`UpperCamelCase`/`SCREAMING_SNAKE_CASE`；TypeScript 采用项目现有命名与格式，新增可复用逻辑应有清晰的输入、输出及错误语义。
+- 公共函数与模块名称描述领域行为。TypeScript 采用项目现有命名与格式，新增可复用逻辑应有清晰的输入、输出及错误语义。
 - 页面超过 800 行禁止继续新增功能；单个函数建议不超过 50 行，超过 80 行说明不能拆分的原因。禁止复制作用域标签与诊断文案；语义或生命周期不同而保留局部实现时说明边界。
 
 ### GitHub / GitLab 独立集成
@@ -85,7 +89,7 @@
 - 新增设置和持久化字段应说明默认值、升级行为、用户是否可查看或修改、删除时的清理方式；避免留下没有入口可管理的隐形偏好。
 - 文件系统与数据库的联合操作明确提交顺序和失败恢复；涉及共享技能库写入时复用 `repo_lock` 及现有事务边界，明确由哪一层持锁，避免重复加锁。阻塞 I/O 不占用 UI 或异步执行线程；耗时任务沿用取消和进度反馈机制。
 - 源与部署目标同路径时，取消部署不能删除技能源；保留自定义技能库与 CLI 显式目录兼容性。
-- 示例路径用 `~/projects/demo` 或 `<workspace>`，邮箱用 `user@example.invalid`。凭据和 Git helper 的规则见 [OAuth 与凭据维护](github-oauth-setup.md)；凭据、数据库、日志与恢复副本不得进入技能 Git 备份。
+- 示例路径用 `~/projects/demo` 或 `<workspace>`，邮箱用 `user@example.invalid`。凭据和 Git helper 的规则见 [OAuth 与凭据维护](../../.agents/skills/agent-hub-dev/references/github-oauth-setup.md)；凭据、数据库、日志与恢复副本不得进入技能 Git 备份。
 
 ## 测试与变更范围
 

@@ -8,7 +8,7 @@
 
 ## 品牌、主题与样式
 
-- 品牌标记沿用当前确认设计，默认深色，母版位于 `src-tauri/icons/variants/`。平台图标与菜单栏模板变更查 [图标规范](icon-assets.md)。
+- 品牌标记沿用当前确认设计，默认深色，母版位于 `src-tauri/icons/variants/`。平台图标与菜单栏模板变更查 [图标规范](../../.agents/skills/agent-hub-dev/references/icon-assets.md)。
 - 使用当前工作台布局，沿用 `src/components/Layout.tsx`、`Sidebar.tsx` 与同类页面的结构、密度和层级，不采用旧配置中心原型。
 - 使用语义 Tailwind 类与集中变量，不在页面硬编码另一套品牌配色。需要新语义 token 时先检查现有 token，再集中定义并适配明暗主题。
 
@@ -37,7 +37,7 @@
 
 ## 弹出菜单与主题一致性
 
-- 应用内筛选、表单与弹窗使用 [ThemedSelect](../../../../src/components/ThemedSelect.tsx) 等共享菜单，不能让可见的原生 `<select>` 弹出不随主题变化的系统菜单。隐藏的原生表单值桥接可以保留；文件选择、系统授权等原生系统对话框遵循平台样式。
+- 应用内筛选、表单与弹窗使用 [ThemedSelect](../../src/components/ThemedSelect.tsx) 等共享菜单，不能让可见的原生 `<select>` 弹出不随主题变化的系统菜单。隐藏的原生表单值桥接可以保留；文件选择、系统授权等原生系统对话框遵循平台样式。
 - 下拉面板、右键菜单及动作菜单均使用当前主题的 `bg-surface`、边框、文字与悬停 token；选中标记、禁用项与键盘活动项有明确区别。不得只修改触发按钮而遗漏弹出面板。
 - 溢出滚动容器中的菜单使用 portal，按 `getAppScale()` 把 `getBoundingClientRect()` 坐标换算为应用坐标；需要处理向上展开、窗口边缘、滚动与尺寸改变。不要把原始视口坐标直接用于缩放页面的 fixed 元素。
 - 单选菜单支持方向键、Home/End、Enter/Space、Escape、Tab、外部点击和焦点恢复。嵌套于弹窗时，第一次 Escape 先收起菜单，再按 Escape 才关闭弹窗。

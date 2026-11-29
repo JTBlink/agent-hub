@@ -15,10 +15,9 @@
 - [AI Native 场景流程编排](plans/agent-hub.md#ai-native-场景流程编排)（独立需求设计，尚未接入生产）
 - [目录与本地数据](architecture/directory-structure.md)
 - [项目开发 Skill](../.agents/skills/agent-hub-dev/SKILL.md)
-- [视觉规范](../.agents/skills/agent-hub-dev/references/ui-guidelines.md)与[图标](../.agents/skills/agent-hub-dev/references/icon-assets.md)
-- [开发指南](../.agents/skills/agent-hub-dev/references/development.md)与[开发规范](../.agents/skills/agent-hub-dev/references/coding-standards.md)
+- [开发规范目录](standards/README.md)（代码、UI、测试与交付）
+- [图标规范](../.agents/skills/agent-hub-dev/references/icon-assets.md)
 - [CI/CD 配置](release/ci-cd.md)、[平台支持](release/platform-support.md)及[版本发布流程](release/release-flow.md)
-- [提交规范](../.agents/skills/agent-hub-dev/references/commit-conventions.md)
 - [GitHub OAuth App 注册与品牌维护](../.agents/skills/agent-hub-dev/references/github-oauth-setup.md)
 - [ADR 索引](adr/README.md)
 - [需求 tracker](../.agents/skills/agent-hub-dev/references/issue-tracker.md)

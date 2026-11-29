@@ -85,7 +85,7 @@ dev 入口通过 `AGENT_HUB_DEV_CLI` 将桌面重启绑定到当前产品已准�
 
 `AGENT_HUB_BRIDGE_DIR` 可指定发布目录；`AGENT_HUB_CLI_BIN_DIR` 或 `CARGO_HOME/bin` 决定已有开发软链接的位置。桌面启动也会校验并更新其配套副本；开发中应使用匹配的新桌面构建，避免启动旧应用后重新发布旧版 CLI。
 
-开发交付要求见[开发规范](../.agents/skills/agent-hub-dev/references/development.md#cli-自动更新约定)。
+开发交付要求见[开发规范](standards/development.md#cli-自动更新约定)。
 
 ## 自动清理与缓存复用
 
@@ -96,7 +96,7 @@ dev 入口通过 `AGENT_HUB_DEV_CLI` 将桌面重启绑定到当前产品已准�
 - `app:test`、`app:lint` 全部成功后。
 - `./agent-hub.sh install --dev` 复用 CLI 构建入口的清理逻辑。
 
-保留规则以[构建产物保留规范](../.agents/skills/agent-hub-dev/references/development.md#构建产物保留规范)为准：每个产品目录、架构、debug/release 和编译／检查／测试模式只保留最新应用产物，历史 feature、rustflags 与 Cargo 配置不各留一份。应用及集成测试二进制和 fingerprint 同步淘汰；每个当前 crate 只保留最新完成的增量工作目录及 session。安装包按名称、架构和格式保留最高版本的一份，同版本按最近构建选择，同时清理旧包签名。
+保留规则以[构建产物保留规范](standards/development.md#构建产物保留规范)为准：每个产品目录、架构、debug/release 和编译／检查／测试模式只保留最新应用产物，历史 feature、rustflags 与 Cargo 配置不各留一份。应用及集成测试二进制和 fingerprint 同步淘汰；每个当前 crate 只保留最新完成的增量工作目录及 session。安装包按名称、架构和格式保留最高版本的一份，同版本按最近构建选择，同时清理旧包签名。
 
 共享第三方依赖、build-script 输出与工具链继续复用，不作为应用历史版本清空。CLI 安装显式复用项目构建目录，避免每次使用临时目录重编依赖。
 

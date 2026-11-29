@@ -1,8 +1,8 @@
 # 开发指南
 
-代码设计、SOLID 原则与模块边界见[开发规范](coding-standards.md)；文件拆分触发线见 [ADR-0006](../../../../docs/adr/0006-file-size-and-reuse-conventions.md)。
+代码设计、SOLID 原则与模块边界见[开发规范](coding-standards.md)；文件拆分触发线见 [ADR-0006](../adr/0006-file-size-and-reuse-conventions.md)。
 
-GitHub 登录配置与网页品牌维护见 [OAuth App 操作流程](github-oauth-setup.md)。
+GitHub 登录配置与网页品牌维护见 [OAuth App 操作流程](../../.agents/skills/agent-hub-dev/references/github-oauth-setup.md)。
 
 安装 Node.js 22、Rust stable、平台 Tauri 2 依赖，然后在仓库根目录运行：
 
@@ -13,7 +13,7 @@ npm run app:dev
 
 `npm run app:build` 构建当前平台安装包。macOS 本地调试包可用 `npm run tauri -- build --debug --bundles app`。所有打包入口自动编译 `agent-hub-cli`；不要绕过包装脚本直接构建发布包。
 
-命令、产物目录、安装步骤与自动清理范围见[编译、打包与安装](../../../../docs/build-and-install.md)。
+命令、产物目录、安装步骤与自动清理范围见[编译、打包与安装](../build-and-install.md)。
 
 ## CLI 自动更新约定
 
@@ -24,7 +24,7 @@ npm run app:dev
 - 相同 `VERSION` 的重编译也必须按内容更新。验收应检查实际使用的入口、新命令的 `--help` 和代表性只读操作；不能仅凭版本号相同判定已经更新。JSON 模式的 stdout 保持命令结果，构建发布提示写入 stderr。
 - 配置格式升级前，先确认旧进程已停止、当前运行实例能识别新格式，再执行本地迁移。涉及桌面行为的改动需重启到已验证的新构建，检查页面和配套 CLI 均生效，不把“源码已改／文件已迁移”当作运行效果。
 
-产物目录、可覆盖范围和操作命令见[编译、打包与安装](../../../../docs/build-and-install.md#cli-自动更新)。
+产物目录、可覆盖范围和操作命令见[编译、打包与安装](../build-and-install.md#cli-自动更新)。
 
 ## 构建产物保留规范
 

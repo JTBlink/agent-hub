@@ -278,6 +278,7 @@ agent-hub/
 │   ├── product/                    #   产品概览
 │   ├── architecture/               #   架构文档
 │   ├── release/                    #   GitHub Actions、平台与桌面应用发布规范
+│   ├── standards/                  #   开发、UI、测试与提交规范
 │   ├── adr/                        #   架构决策记录
 │   ├── plans/                      #   规划设计文档
 │   ├── prototypes/                 #   全部需求原型、目录索引与设计参考
@@ -294,8 +295,8 @@ agent-hub/
 │   ├── fonts/                      #   字体开发工具
 │   └── shared/                     #   跨模块共用仓库路径
 │
-├── .agents/skills/                 # 项目内部规范，随 Git 共享
-│   └── agent-hub-dev/                   #   开发、UI、测试与提交规范
+├── .agents/skills/                 # 随 Git 共享的项目技能
+│   └── agent-hub-dev/              #   开发入口和专项操作指南
 │
 ├── public/                         # 前端静态资源
 │   ├── agent-icons/                #   Agent 图标库（50+）
