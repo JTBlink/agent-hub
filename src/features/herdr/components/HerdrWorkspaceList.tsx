@@ -1,4 +1,4 @@
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { Fragment, useState, type ComponentProps, type ReactNode } from "react";
 import {
   closestCenter,
   DndContext,
@@ -25,10 +25,30 @@ import type { Project } from "../../../lib/tauri";
 import { useProjectWorktrees } from "../../../hooks/useProjectWorktrees";
 import { relativeDirectoryPath } from "../../../lib/directoryPath";
 import { worktreeDirectoryName } from "../../../lib/worktreeApi";
-import { groupHerdrWorkspaces } from "../lib/herdrWorkspaces";
+import {
+  countHerdrWorkspaces,
+  groupHerdrWorkspaces,
+  herdrDirectoryKey,
+  isHerdrAppSpace,
+} from "../lib/herdrWorkspaces";
+
+export function HerdrWorkspaceHeading({
+  spaces,
+}: {
+  spaces: HerdrWorkspace[];
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex h-8 shrink-0 items-center gap-2 px-3 text-xs">
+      <strong className="grow font-medium">{t("herdr.workspaces")}</strong>
+      <span className="text-muted">{countHerdrWorkspaces(spaces)}</span>
+    </div>
+  );
+}
 
 export function HerdrWorkspaceList({
   spaces,
+  allSpaces = spaces,
   agents,
   selected,
   disabled,
@@ -37,11 +57,12 @@ export function HerdrWorkspaceList({
   session = "default",
   onWorktreeDeleted,
   onOpenWorktree,
-  order,
   onReorder,
+  onManageSpace,
   reorderDisabled = false,
 }: {
   spaces: HerdrWorkspace[];
+  allSpaces?: HerdrWorkspace[];
   agents: HerdrPane[];
   selected?: string;
   disabled: boolean;
@@ -54,19 +75,23 @@ export function HerdrWorkspaceList({
     path: string,
     parentWorkspaceId: string,
   ) => void;
-  order?: string[];
   onReorder?: (activeId: string, overId: string) => void;
+  onManageSpace?: (action: "rename" | "close", space: HerdrWorkspace) => void;
   reorderDisabled?: boolean;
 }) {
+  const { t } = useTranslation();
   const { roots, children } = groupHerdrWorkspaces(spaces);
-  const orderedRoots = order
-    ? [
-        ...order.flatMap((id) =>
-          roots.filter((space) => space.workspace_id === id),
-        ),
-        ...roots.filter((space) => !order.includes(space.workspace_id)),
-      ]
-    : roots;
+  const openDirectories = new Set(
+    allSpaces.map((space) =>
+      herdrDirectoryKey(space.worktree?.checkout_path ?? space.directory),
+    ),
+  );
+  const firstStandalone = roots.findIndex(
+    (space) => !isHerdrAppSpace(space.workspace_id),
+  );
+  const sharedCount = roots.filter((space) =>
+    isHerdrAppSpace(space.workspace_id),
+  ).length;
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, {
@@ -74,37 +99,68 @@ export function HerdrWorkspaceList({
     }),
   );
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
-    if (over && active.id !== over.id)
+    if (
+      over &&
+      active.id !== over.id &&
+      isHerdrAppSpace(String(active.id)) === isHerdrAppSpace(String(over.id))
+    )
       onReorder?.(String(active.id), String(over.id));
   };
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={closestCenter}
+      collisionDetection={(args) =>
+        closestCenter({
+          ...args,
+          droppableContainers: args.droppableContainers.filter(
+            ({ id }) =>
+              isHerdrAppSpace(String(id)) ===
+              isHerdrAppSpace(String(args.active.id)),
+          ),
+        })
+      }
       onDragEnd={handleDragEnd}
     >
       <SortableContext
-        items={orderedRoots.map((space) => space.workspace_id)}
+        items={roots.map((space) => space.workspace_id)}
         strategy={verticalListSortingStrategy}
       >
-        {orderedRoots.map((space) => (
-          <SortableHerdrWorkspaceGroup
-            key={space.workspace_id}
-            space={space}
-            session={session}
-            onWorktreeDeleted={onWorktreeDeleted}
-            linked={children.get(space.workspace_id) ?? []}
-            agents={agents}
-            selected={selected}
-            disabled={disabled}
-            onOpen={onOpen}
-            project={projects.find(
-              (project) => project.path === space.directory,
+        {roots.map((space, index) => (
+          <Fragment key={space.workspace_id}>
+            {firstStandalone > 0 && index === firstStandalone && (
+              <h3 className="px-2 pt-2 pb-1 text-xs font-medium text-secondary">
+                {t("herdr.standaloneCoreWorkspaces")}
+              </h3>
             )}
-            onOpenWorktree={onOpenWorktree}
-            sortable={!!onReorder && orderedRoots.length > 1}
-            reorderDisabled={disabled || reorderDisabled}
-          />
+            <SortableHerdrWorkspaceGroup
+              space={space}
+              session={session}
+              onWorktreeDeleted={onWorktreeDeleted}
+              linked={children.get(space.workspace_id) ?? []}
+              openDirectories={openDirectories}
+              agents={agents}
+              selected={selected}
+              disabled={disabled}
+              onOpen={onOpen}
+              project={projects.find(
+                (project) =>
+                  herdrDirectoryKey(project.path) ===
+                  herdrDirectoryKey(space.directory),
+              )}
+              onOpenWorktree={onOpenWorktree}
+              onManageSpace={onManageSpace}
+              sortable={
+                !!onReorder &&
+                (isHerdrAppSpace(space.workspace_id)
+                  ? !!onManageSpace && sharedCount > 1
+                  : roots.length - sharedCount > 1)
+              }
+              reorderDisabled={
+                disabled ||
+                (reorderDisabled && !isHerdrAppSpace(space.workspace_id))
+              }
+            />
+          </Fragment>
         ))}
       </SortableContext>
     </DndContext>
@@ -168,18 +224,21 @@ function HerdrWorkspaceGroup({
   session,
   onWorktreeDeleted,
   linked: opened,
+  openDirectories,
   agents,
   selected,
   disabled,
   onOpen,
   project,
   onOpenWorktree,
+  onManageSpace,
   dragHandle,
 }: {
   space: HerdrWorkspace;
   session: string;
   onWorktreeDeleted?: (projectId: string, path: string) => void;
   linked: HerdrWorkspace[];
+  openDirectories: ReadonlySet<string | undefined>;
   agents: HerdrPane[];
   selected?: string;
   disabled: boolean;
@@ -190,6 +249,7 @@ function HerdrWorkspaceGroup({
     path: string,
     parentWorkspaceId: string,
   ) => void;
+  onManageSpace?: (action: "rename" | "close", space: HerdrWorkspace) => void;
   dragHandle?: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -200,9 +260,7 @@ function HerdrWorkspaceGroup({
   );
   const missing = worktrees.filter(
     (tree) =>
-      tree.available &&
-      tree.path !== space.directory &&
-      !opened.some((child) => child.directory === tree.path),
+      tree.available && !openDirectories.has(herdrDirectoryKey(tree.path)),
   );
   const linked = [
     ...opened,
@@ -243,6 +301,14 @@ function HerdrWorkspaceGroup({
         projectId={project?.id}
         relativePath={relativeDirectoryPath(projectRoot, space.directory)}
         onOpen={() => openWorktree(space)}
+        spaceActions={
+          onManageSpace && isHerdrAppSpace(space.workspace_id)
+            ? {
+                rename: () => onManageSpace("rename", space),
+                close: () => onManageSpace("close", space),
+              }
+            : undefined
+        }
         deletion={
           canDelete
             ? {

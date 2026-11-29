@@ -24,7 +24,32 @@ impl HerdrControl {
             bail!("Parent Herdr workspace does not belong to this project")
         }
         if let Some(core) = &self.core {
-            return core.ensure(store, session, project_id, Some(path));
+            if !parent_workspace_id.starts_with(hc_layout::SPACE_PREFIX) || directory == root {
+                return core.ensure(store, session, project_id, Some(path));
+            }
+            let matching = |pane: &&Pane| {
+                pane.cwd
+                    .as_deref()
+                    .is_some_and(|cwd| Path::new(cwd) == directory)
+            };
+            if let Some(pane) = snapshot
+                .panes
+                .iter()
+                .filter(matching)
+                .find(|pane| pane.workspace_id.starts_with(hc_layout::SPACE_PREFIX))
+            {
+                return Ok(OpenedWorkspace {
+                    project_id: project_id.to_owned(),
+                    path: directory.to_string_lossy().into_owned(),
+                    target: Target::from_pane(session, pane),
+                });
+            }
+            return hc_management::open_worktree_space(
+                core,
+                project_id,
+                &directory,
+                snapshot.panes.iter().find(matching),
+            );
         }
         if directory == root {
             return self.open_locked(store, session, parent_workspace_id, None);

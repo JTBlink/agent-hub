@@ -4,13 +4,16 @@ use super::*;
 fn projects_live_local_core_terminals_into_one_checkout_without_merging_addresses() {
     let folder = tempfile::tempdir().unwrap();
     let cwd = folder.path().canonicalize().unwrap();
-    let snapshot = project_snapshot(json!({"terminals": [
-        {"address":"t1","identity":"one","cwd":cwd,"state":"live"},
-        {"address":"t2","identity":"two","cwd":cwd,"state":"live",
-         "status":{"app":"codex","state":"working"},"turn":4},
-        {"address":"other/t2","identity":"remote","cwd":cwd,"state":"live"},
-        {"address":"t3","identity":"three","cwd":cwd,"state":"finished"}
-    ]}))
+    let snapshot = project_snapshot(
+        json!({"terminals": [
+            {"address":"t1","identity":"one","cwd":cwd,"state":"live"},
+            {"address":"t2","identity":"two","cwd":cwd,"state":"live",
+             "status":{"app":"codex","state":"working"},"turn":4},
+            {"address":"other/t2","identity":"remote","cwd":cwd,"state":"live"},
+            {"address":"t3","identity":"three","cwd":cwd,"state":"finished"}
+        ]}),
+        DesktopLayout::default(),
+    )
     .unwrap();
     assert_eq!(snapshot.workspaces.len(), 1);
     assert_eq!(snapshot.panes.len(), 2);
@@ -19,6 +22,93 @@ fn projects_live_local_core_terminals_into_one_checkout_without_merging_addresse
     assert_eq!(snapshot.agents[0].terminal_id, "hc:two");
     assert_eq!(snapshot.agents[0].agent_status, "working");
     assert_eq!(snapshot.agents[0].revision, 4);
+}
+
+#[test]
+fn preserves_official_spaces_and_tab_order_when_they_share_a_checkout() {
+    let folder = tempfile::tempdir().unwrap();
+    let cwd = folder.path().canonicalize().unwrap();
+    let layout = serde_json::from_value(json!({"spaces": [
+        {"id":"sp-first","name":"Review","folder":cwd,"tabs":[
+            {"id":"tb-a","name":"First","root":{"type":"row","children":[
+                {"type":"block","content":{"terminal":"t2"}},
+                {"type":"block","content":{"terminal":"t1"}}
+            ]}}
+        ]},
+        {"id":"sp-second","name":"Testing","folder":cwd,"tabs":[
+            {"id":"tb-b","name":"Second","root":{"type":"column","children":[
+                {"type":"block","content":{"terminal":"t3"}}
+            ]}}
+        ]}
+    ]}))
+    .unwrap();
+    let list = json!({"terminals": [
+        {"address":"t1","identity":"one","cwd":cwd,"state":"live"},
+        {"address":"t2","identity":"two","cwd":cwd,"state":"live"},
+        {"address":"t3","identity":"three","cwd":cwd,"state":"live"},
+        {"address":"t4","identity":"four","cwd":cwd,"state":"live"}
+    ]});
+    let snapshot = project_snapshot(list, layout).unwrap();
+    assert_eq!(snapshot.workspaces.len(), 3);
+    assert_eq!(snapshot.workspaces[0].label, "Review");
+    assert_eq!(snapshot.workspaces[1].label, "Testing");
+    assert_eq!(snapshot.tabs[0].label, "First");
+    assert_eq!(snapshot.panes[0].pane_id, "hc:t2");
+    assert_eq!(snapshot.panes[1].pane_id, "hc:t1");
+    assert_eq!(snapshot.panes[2].workspace_id, "hc:space/sp-second");
+    assert_eq!(snapshot.panes[3].pane_id, "hc:t4");
+}
+
+#[test]
+fn matches_herdr_app_names_for_unnamed_home_spaces() {
+    let folder = tempfile::tempdir().unwrap();
+    assert_eq!(
+        desktop_space_name("", folder.path(), Some(folder.path())),
+        "~"
+    );
+    assert_eq!(
+        desktop_space_name("Custom", folder.path(), Some(folder.path())),
+        "Custom"
+    );
+}
+
+#[test]
+fn uses_the_first_live_checkout_for_shared_space_git_metadata() {
+    let temp = tempfile::tempdir().unwrap();
+    let main = temp.path().join("main");
+    let repo = git2::Repository::init(&main).unwrap();
+    let builder = repo.treebuilder(None).unwrap();
+    let tree = repo.find_tree(builder.write().unwrap()).unwrap();
+    let author = git2::Signature::now("Test", "user@example.invalid").unwrap();
+    repo.commit(Some("HEAD"), &author, &author, "Initial", &tree, &[])
+        .unwrap();
+    let linked = temp.path().join("linked");
+    repo.worktree("feature", &linked, None).unwrap();
+
+    let document = serde_json::from_value(json!({"spaces": [{
+        "id": "sp-one", "folder": main, "tabs": [{
+            "id": "tb-one", "root": {"type": "block", "content": {"terminal": "t1"}}
+        }]
+    }]}))
+    .unwrap();
+    let snapshot = project_snapshot(
+        json!({"terminals": [{
+            "address":"t1","identity":"one","state":"live","cwd":linked,
+            "labels":{"agenthub.checkout":main}
+        }]}),
+        document,
+    )
+    .unwrap();
+    let workspace = &snapshot.workspaces[0];
+    let checkout = linked.canonicalize().unwrap();
+    assert_eq!(Path::new(workspace.directory.as_deref().unwrap()), checkout);
+    assert_eq!(workspace.branch.as_deref(), Some("feature"));
+    let tree = workspace.worktree.as_ref().unwrap();
+    assert_eq!(tree["is_linked_worktree"], true);
+    assert_eq!(
+        tree["repo_key"],
+        json!(main.join(".git").canonicalize().unwrap())
+    );
 }
 
 #[cfg(unix)]

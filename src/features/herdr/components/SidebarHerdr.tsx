@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Plus, RefreshCw, TerminalSquare } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useApp } from "../../../context/AppContext";
@@ -10,7 +10,7 @@ import { useHerdrFollowProject } from "../hooks/useHerdrFollowProject";
 import { useHerdrProjectWorkspace } from "../hooks/useHerdrProjectWorkspace";
 import { HerdrSettingsPanel } from "./HerdrSettingsPanel";
 import { useHerdrWorkspaceOrder } from "../hooks/useHerdrWorkspaceOrder";
-import { orderHerdrWorkspaces } from "../lib/herdrWorkspaces";
+import { isHerdrAppSpace, orderHerdrWorkspaces } from "../lib/herdrWorkspaces";
 import { useProjectWorktrees } from "../../../hooks/useProjectWorktrees";
 import { WorkspaceUnavailable } from "../../../components/worktree/WorkspaceUnavailable";
 import * as api from "../api";
@@ -20,20 +20,26 @@ import {
   readTerminalLayout,
 } from "../../../lib/terminalLayout";
 import { getProjectMetadata } from "../../../lib/tauri";
+import { getErrorMessage } from "../../../lib/error";
 import { worktreeUrl } from "../../../lib/worktreeApi";
 import { cn } from "../../../utils";
 import { ThemedSelect } from "../../../components/ThemedSelect";
 import { navigateHerdrList } from "./herdrListNavigation";
-import { HerdrSessionPicker } from "./HerdrSessionPicker";
-import { HerdrMaintenance } from "./HerdrMaintenance";
+import { HerdrSidebarToolbar } from "./HerdrSidebarToolbar";
 import { HerdrInstallPanel } from "./HerdrInstallPanel";
-import { HerdrWorkspaceList } from "./HerdrWorkspaceList";
+import {
+  HerdrSpaceDialog,
+  type HerdrSpaceDialogRequest,
+} from "./HerdrSpaceDialog";
+import { HerdrListResizeHandle } from "./HerdrListResizeHandle";
+import {
+  HerdrWorkspaceHeading,
+  HerdrWorkspaceList,
+} from "./HerdrWorkspaceList";
 import { HerdrAgentList } from "./HerdrAgentList";
 import { HerdrAgentDialog, type HerdrDialogRequest } from "./HerdrAgentDialog";
 import type { SidebarPanelRequest } from "../../../lib/sidebarSections";
 
-const button =
-  "app-button-ghost rounded p-1 focus-visible:ring-2 focus-visible:ring-accent";
 const normalized = (path?: string | null) =>
   path?.replace(/\\/g, "/").replace(/\/+$/, "");
 
@@ -100,6 +106,8 @@ export function SidebarHerdr({
     lastHerdrAttachment(readTerminalLayout()),
   );
   const [dialog, setDialog] = useState<HerdrDialogRequest | null>(null);
+  const [spaceDialog, setSpaceDialog] =
+    useState<HerdrSpaceDialogRequest | null>(null);
   const mounted = useRef(false);
   useLayoutEffect(() => {
     mounted.current = true;
@@ -193,25 +201,85 @@ export function SidebarHerdr({
     onError: (error: unknown) => void = () =>
       setNotice(t("herdr.workspaceUnavailable")),
   ) => {
-    if (inFlight.current) return;
+    if (inFlight.current) return false;
     const scope = latest.current;
     inFlight.current = true;
     setBusy(true);
     setNotice("");
     try {
       await job();
+      return true;
     } catch (error) {
       if (
         scope.session === latest.current.session &&
         scope.route === latest.current.route
       )
         onError(error);
+      return false;
     } finally {
       inFlight.current = false;
       setBusy(false);
       source.refresh();
     }
   };
+  const manageSpace = (
+    action: api.HerdrSpaceAction,
+    onError: (cause: unknown) => void = (cause) =>
+      toast.error(getErrorMessage(cause, t("common.error"))),
+  ) =>
+    transact(async () => {
+      const scope = latest.current;
+      const created = await api.manageHerdrSpace(action);
+      if (action.action === "close") {
+        lastPanes.current.delete(`${session}:${action.workspace_id}`);
+        setOpened((value) =>
+          value?.target.workspace_id === action.workspace_id ? null : value,
+        );
+      }
+      if (created && scope === latest.current) await move(created);
+    }, onError);
+  const reorder = (from: string, to: string) => {
+    const shared = isHerdrAppSpace(from);
+    if (shared !== isHerdrAppSpace(to)) return;
+    if (shared && inventory?.core)
+      void manageSpace({
+        action: "move",
+        workspace_id: from,
+        over_workspace_id: to,
+      });
+    if (!shared)
+      void workspaceOrder
+        .move(from, to)
+        .catch(() => toast.error(t("herdr.workspaceOrderSaveFailed")));
+  };
+  const openCurrent = () => {
+    const { project, path } = workspace;
+    if (!project) return;
+    void transact(async () => {
+      const scope = latest.current;
+      if (session === DEFAULT_HERDR_SESSION) await api.prepareHerdrSession();
+      if (scope !== latest.current) return;
+      const value = await api.ensureHerdrWorkspace(session, project.id, path);
+      if (scope === latest.current) await move(value);
+    });
+  };
+  const createSpace = () => {
+    if (workspace.project)
+      setSpaceDialog({
+        action: "create",
+        project: workspace.project,
+        path: selectedPath,
+      });
+  };
+  const refreshWorktrees = () =>
+    void transact(async () => {
+      if (
+        inventory?.sessions.some(
+          (item) => item.name === session && item.running,
+        )
+      )
+        await api.refreshHerdrWorktrees(session);
+    });
   const open = (id: string, paneId?: string) =>
     transact(async () => {
       const scope = latest.current;
@@ -274,83 +342,15 @@ export function SidebarHerdr({
         className={cn("flex h-full min-h-0 flex-col", settingsOpen && "hidden")}
         aria-label="Herdr"
       >
-        <div className="flex min-h-9 shrink-0 items-center gap-1 px-2 py-1">
-          <HerdrSessionPicker
-            session={session}
-            inventory={inventory}
-            disabled={busy}
-            onChange={source.setSession}
-            onRefresh={source.refresh}
-          />
-          <button
-            className={cn(button, "ml-auto shrink-0")}
-            aria-label={t("herdr.openCurrent")}
-            title={t("herdr.openCurrent")}
-            disabled={
-              !workspace.project ||
-              !inventory?.installed ||
-              (session !== DEFAULT_HERDR_SESSION &&
-                !inventory?.sessions.some(
-                  (item) => item.name === session && item.running,
-                )) ||
-              busy ||
-              unavailable ||
-              projectFiles.loading
-            }
-            onClick={() =>
-              void transact(async () => {
-                const scope = latest.current;
-                if (workspace.project) {
-                  if (session === DEFAULT_HERDR_SESSION)
-                    await api.prepareHerdrSession();
-                  if (
-                    scope.session !== latest.current.session ||
-                    scope.route !== latest.current.route
-                  )
-                    return;
-                  const value = await api.ensureHerdrWorkspace(
-                    session,
-                    workspace.project.id,
-                    workspace.path,
-                  );
-                  if (
-                    scope.session === latest.current.session &&
-                    scope.route === latest.current.route
-                  )
-                    await move(value);
-                }
-              })
-            }
-          >
-            <TerminalSquare size={15} />
-          </button>
-          <button
-            className={button}
-            aria-label={t("common.refresh")}
-            disabled={busy || source.loading}
-            onClick={() =>
-              void transact(async () => {
-                if (
-                  inventory?.sessions.some(
-                    (s) => s.name === session && s.running,
-                  )
-                )
-                  await api.refreshHerdrWorktrees(session);
-              })
-            }
-          >
-            <RefreshCw size={14} />
-          </button>
-          {inventory?.installed && (
-            <HerdrMaintenance
-              session={session}
-              disabled={busy}
-              core={inventory.core}
-              onRefresh={source.refresh}
-              onSettings={() => setSettingsOpen(true)}
-            />
-          )}
-        </div>
+        <HerdrSidebarToolbar
+          source={source}
+          busy={busy}
+          canOpen={!!workspace.project && !unavailable && !projectFiles.loading}
+          onOpen={openCurrent}
+          onCreate={createSpace}
+          onRefresh={refreshWorktrees}
+          onSettings={() => setSettingsOpen(true)}
+        />
         {inventory?.installed === false && (
           <HerdrInstallPanel
             core={inventory.core}
@@ -453,12 +453,7 @@ export function SidebarHerdr({
                 }}
                 aria-label={t("herdr.workspaces")}
               >
-                <div className="flex h-8 shrink-0 items-center gap-2 px-3 text-xs">
-                  <strong className="grow font-medium">
-                    {t("herdr.workspaces")}
-                  </strong>
-                  <span className="text-muted">{spaces.length}</span>
-                </div>
+                <HerdrWorkspaceHeading spaces={spaces} />
                 <div
                   className="min-h-0 flex-1 overflow-y-auto px-1 pb-1"
                   onKeyDown={navigateHerdrList}
@@ -495,20 +490,24 @@ export function SidebarHerdr({
                       })
                     }
                     spaces={spaces}
+                    allSpaces={snapshot.workspaces}
                     agents={snapshot.agents}
                     selected={current?.target.workspace_id}
                     disabled={busy}
-                    order={workspaceOrder.order}
                     reorderDisabled={
                       !workspaceOrder.ready || workspaceOrder.saving
                     }
-                    onReorder={(activeId, overId) => {
-                      void workspaceOrder
-                        .move(activeId, overId)
-                        .catch(() =>
-                          toast.error(t("herdr.workspaceOrderSaveFailed")),
-                        );
-                    }}
+                    onReorder={reorder}
+                    onManageSpace={
+                      inventory?.core
+                        ? (action, space) =>
+                            setSpaceDialog({
+                              action,
+                              workspaceId: space.workspace_id,
+                              label: space.label,
+                            })
+                        : undefined
+                    }
                     onOpen={(id) =>
                       void open(id, lastPanes.current.get(`${session}:${id}`))
                     }
@@ -521,46 +520,7 @@ export function SidebarHerdr({
                 </div>
               </section>
               {agentsOpen && (
-                <div
-                  role="separator"
-                  aria-label={t("herdr.resizeLists")}
-                  aria-orientation="horizontal"
-                  aria-valuenow={share}
-                  aria-valuemin={25}
-                  aria-valuemax={65}
-                  tabIndex={0}
-                  className="mx-3 h-2 shrink-0 cursor-row-resize touch-none border-t border-border-subtle hover:border-accent focus-visible:border-accent"
-                  onPointerDown={(e) =>
-                    e.currentTarget.setPointerCapture(e.pointerId)
-                  }
-                  onPointerMove={(e) => {
-                    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-                      const rect =
-                        e.currentTarget.parentElement?.getBoundingClientRect();
-                      if (rect)
-                        setShare(
-                          Math.max(
-                            25,
-                            Math.min(
-                              65,
-                              ((e.clientY - rect.top) / rect.height) * 100,
-                            ),
-                          ),
-                        );
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (["ArrowUp", "ArrowDown"].includes(e.key)) {
-                      e.preventDefault();
-                      setShare((v) =>
-                        Math.max(
-                          25,
-                          Math.min(65, v + (e.key === "ArrowUp" ? -5 : 5)),
-                        ),
-                      );
-                    }
-                  }}
-                />
+                <HerdrListResizeHandle value={share} onChange={setShare} />
               )}
               <HerdrAgentList
                 agents={agents}
@@ -584,6 +544,14 @@ export function SidebarHerdr({
               </span>
             </div>
           </>
+        )}
+        {spaceDialog && (
+          <HerdrSpaceDialog
+            request={spaceDialog}
+            disabled={busy || !inventory?.core || !inventory.installed}
+            onClose={() => setSpaceDialog(null)}
+            submit={manageSpace}
+          />
         )}
         {dialog && (
           <HerdrAgentDialog

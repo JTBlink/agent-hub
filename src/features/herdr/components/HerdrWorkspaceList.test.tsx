@@ -185,6 +185,14 @@ it("separates unopened worktrees from live Herdr spaces and opens them explicitl
       locked: false,
     },
     {
+      path: "/projects/independent",
+      branch: "independent",
+      head: null,
+      is_main: false,
+      available: true,
+      locked: false,
+    },
+    {
       path: "/projects/missing",
       branch: "missing",
       head: null,
@@ -203,6 +211,16 @@ it("separates unopened worktrees from live Herdr spaces and opens them explicitl
       root.render(
         <HerdrWorkspaceList
           spaces={spaces}
+          allSpaces={[
+            ...spaces,
+            {
+              workspace_id: "hc:independent",
+              label: "Independent",
+              directory: "/projects/independent/",
+              branch: "independent",
+              active_tab_id: "independent:tab",
+            },
+          ]}
           agents={[]}
           disabled={false}
           onOpen={onOpen}
@@ -238,6 +256,11 @@ it("separates unopened worktrees from live Herdr spaces and opens them explicitl
         )!
         .click(),
     );
+    expect(
+      host.querySelector(
+        '[data-herdr-workspace="worktree:/projects/independent"]',
+      ),
+    ).toBeNull();
     expect(
       host.querySelector(
         '[data-herdr-workspace="worktree:/projects/new"] [data-herdr-branch]',

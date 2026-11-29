@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getSettings, setSettings } from "../../../lib/tauri";
 import type { HerdrWorkspace } from "../lib/herdrControlApi";
 import {
+  isHerdrAppSpace,
   moveHerdrWorkspaceRoot,
   reconcileHerdrWorkspaceOrder,
 } from "../lib/herdrWorkspaces";
@@ -70,13 +71,14 @@ export function useHerdrWorkspaceOrder(
     async (activeId: string, overId: string) => {
       if (!ready || saving) return;
       const previous = ordersRef.current;
-      const nextOrder = moveHerdrWorkspaceRoot(
+      const moved = moveHerdrWorkspaceRoot(
         spaces,
         previous[session] ?? [],
         activeId,
         overId,
       );
-      if (nextOrder.every((id, index) => id === order[index])) return;
+      if (moved.every((id, index) => id === order[index])) return;
+      const nextOrder = moved.filter((id) => !isHerdrAppSpace(id));
       const optimistic = { ...previous, [session]: nextOrder };
       ordersRef.current = optimistic;
       setOrders(optimistic);

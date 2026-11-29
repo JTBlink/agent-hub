@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { DragEndEvent } from "@dnd-kit/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -9,6 +10,19 @@ import { getSettings, setSettings } from "../../../lib/settingsApi";
 import * as api from "../api";
 import { SidebarHerdr } from "./SidebarHerdr";
 
+const dnd = vi.hoisted(() => ({
+  end: undefined as ((event: DragEndEvent) => void) | undefined,
+}));
+vi.mock("@dnd-kit/core", async (original) => {
+  const real = await original<typeof import("@dnd-kit/core")>();
+  return {
+    ...real,
+    DndContext: (props: import("@dnd-kit/core").DndContextProps) => {
+      dnd.end = props.onDragEnd;
+      return <real.DndContext {...props} />;
+    },
+  };
+});
 const app = vi.hoisted(() => {
   const projects: Project[] = [];
   return {
@@ -65,6 +79,7 @@ vi.mock("../api", async (original) => ({
   refreshHerdrWorktrees: vi.fn(),
   openHerdrWorkspace: vi.fn(),
   ensureHerdrWorkspace: vi.fn(),
+  manageHerdrSpace: vi.fn(),
   installHerdr: vi.fn(),
   prepareHerdrSession: vi.fn(),
   deleteHerdrSession: vi.fn(),
@@ -79,6 +94,7 @@ beforeEach(() => {
   vi.mocked(getSettings).mockResolvedValue(null);
   vi.mocked(setSettings).mockResolvedValue(undefined);
   vi.mocked(api.prepareHerdrSession).mockResolvedValue("default");
+  vi.mocked(api.manageHerdrSpace).mockResolvedValue(null);
   vi.mocked(api.refreshHerdrWorktrees).mockResolvedValue({
     version: "test",
     workspaces: [],
@@ -869,6 +885,277 @@ it("keeps other workspaces usable while showing friendly recovery for a deleted 
     await act(async () => root.unmount());
     host.remove();
     app.projects.length = 0;
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
+const sharedSpaces: api.HerdrWorkspace[] = [
+  {
+    workspace_id: "hc:space/first",
+    label: "First space",
+    active_tab_id: "first-tab",
+    directory: "/projects/demo",
+    branch: "main",
+  },
+  {
+    workspace_id: "hc:space/second",
+    label: "Second space",
+    active_tab_id: "second-tab",
+    directory: "/projects/other",
+    branch: "main",
+  },
+  {
+    workspace_id: "hc:unplaced",
+    label: "Standalone",
+    active_tab_id: "third-tab",
+    directory: "/projects/third",
+    branch: "main",
+  },
+];
+
+function setSpaceName(input: HTMLInputElement, name: string) {
+  Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value",
+  )?.set?.call(input, name);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function dropWorkspace(from: string, to: string) {
+  dnd.end?.({
+    activatorEvent: new Event("pointerdown"),
+    active: {
+      id: from,
+      data: { current: undefined },
+      rect: { current: { initial: null, translated: null } },
+    },
+    collisions: [],
+    delta: { x: 0, y: 0 },
+    over: {
+      id: to,
+      rect: document.body.getBoundingClientRect(),
+      data: { current: undefined },
+      disabled: false,
+    },
+  });
+}
+
+it("creates a shared space for the current checkout even when Core is stopped", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const { makeProject } = await import("../../../../tests/fixtures/workspace");
+  const project = { ...makeProject(), path: "/projects/demo" };
+  app.projects.push(project);
+  vi.mocked(api.getHerdrInventory).mockResolvedValue({
+    core: true,
+    installed: true,
+    sessions: [{ name: "default", default: true, running: false }],
+  });
+  const created = {
+    project_id: project.id,
+    path: project.path,
+    target: {
+      session: "default",
+      workspace_id: "hc:space/first",
+      pane_id: "p1",
+      terminal_id: "tid",
+      revision: 1,
+      agent_session: null,
+    },
+  };
+  vi.mocked(api.manageHerdrSpace).mockResolvedValueOnce(created);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <SidebarHerdr active />
+          <Location />
+        </MemoryRouter>,
+      ),
+    );
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>('[aria-label="herdr.newSpace"]')!
+        .click(),
+    );
+    const modal = host.querySelector('[role="alertdialog"]')!;
+    const input = modal.querySelector<HTMLInputElement>("input")!;
+    expect(document.activeElement).toBe(input);
+    await act(async () => setSpaceName(input, "  Sprint work  "));
+    expect(api.manageHerdrSpace).not.toHaveBeenCalled();
+    const confirm = [...modal.querySelectorAll("button")].find(
+      (item) => item.textContent === "common.create",
+    )!;
+    await act(async () => confirm.click());
+    expect(api.manageHerdrSpace).toHaveBeenCalledExactlyOnceWith({
+      action: "create",
+      project_id: project.id,
+      path: project.path,
+      name: "Sprint work",
+    });
+    expect(host.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(
+      JSON.parse(host.querySelector("output")!.dataset.attachment!),
+    ).toEqual(created);
+    expect(api.getHerdrInventory).toHaveBeenCalledTimes(2);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    app.projects.length = 0;
+    vi.unstubAllGlobals();
+  }
+});
+
+it("renames and closes official spaces with a retryable error and explicit close confirmation", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  localStorage.clear();
+  vi.mocked(api.getHerdrInventory).mockResolvedValue({
+    core: true,
+    installed: true,
+    sessions: [{ name: "default", default: true, running: true }],
+  });
+  vi.mocked(api.getHerdrSnapshot).mockResolvedValue({
+    version: "core",
+    workspaces: sharedSpaces,
+    tabs: [],
+    panes: [],
+    agents: [],
+  });
+  vi.mocked(api.manageHerdrSpace).mockRejectedValueOnce({
+    kind: "io",
+    message: "Space changed. Refresh and try again.",
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const clickAction = async (label: string) => {
+    const actions = host.querySelector<HTMLButtonElement>(
+      '[data-herdr-workspace-group="hc:space/first"] [aria-label="herdr.spaceActions"]',
+    )!;
+    await act(async () => actions.click());
+    const item = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+    ].find((button) => button.textContent === label)!;
+    await act(async () => item.click());
+  };
+  const confirm = () =>
+    [
+      ...host.querySelectorAll<HTMLButtonElement>(
+        '[role="alertdialog"] button',
+      ),
+    ].at(-1)!;
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <SidebarHerdr active />
+        </MemoryRouter>,
+      ),
+    );
+    expect(
+      host.querySelector(
+        '[data-herdr-workspace-group="hc:unplaced"] [aria-label="herdr.spaceActions"]',
+      ),
+    ).toBeNull();
+    await clickAction("herdr.renameSpace");
+    const input = host.querySelector<HTMLInputElement>(
+      '[role="alertdialog"] input',
+    )!;
+    expect(input.value).toBe("First space");
+    await act(async () => setSpaceName(input, ""));
+    await act(async () => confirm().click());
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+      "Space changed. Refresh and try again.",
+    );
+    await act(async () => confirm().click());
+    expect(api.manageHerdrSpace).toHaveBeenLastCalledWith({
+      action: "rename",
+      workspace_id: "hc:space/first",
+      name: "",
+    });
+    expect(host.querySelector('[role="alertdialog"]')).toBeNull();
+
+    await clickAction("herdr.closeSpace");
+    expect(api.manageHerdrSpace).toHaveBeenCalledTimes(2);
+    const cancel = [
+      ...host.querySelectorAll<HTMLButtonElement>(
+        '[role="alertdialog"] button',
+      ),
+    ].find((button) => button.textContent === "common.cancel")!;
+    await act(async () => cancel.click());
+    expect(api.manageHerdrSpace).toHaveBeenCalledTimes(2);
+    await clickAction("herdr.closeSpace");
+    await act(async () => confirm().click());
+    expect(api.manageHerdrSpace).toHaveBeenLastCalledWith({
+      action: "close",
+      workspace_id: "hc:space/first",
+      confirmed: true,
+    });
+    expect(host.querySelector('[role="alertdialog"]')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("reorders shared spaces through Core and rejects drops onto standalone workspaces", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  localStorage.clear();
+  vi.mocked(api.getHerdrInventory).mockResolvedValue({
+    core: true,
+    installed: true,
+    sessions: [{ name: "default", default: true, running: true }],
+  });
+  let workspaces = sharedSpaces;
+  vi.mocked(api.getHerdrSnapshot).mockImplementation(async () => ({
+    version: "core",
+    workspaces,
+    tabs: [],
+    panes: [],
+    agents: [],
+  }));
+  vi.mocked(api.manageHerdrSpace).mockImplementationOnce(async () => {
+    workspaces = [sharedSpaces[1], sharedSpaces[0], sharedSpaces[2]];
+    return null;
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <SidebarHerdr active />
+        </MemoryRouter>,
+      ),
+    );
+    expect(
+      host.querySelector('[data-herdr-workspace-drag="hc:space/first"]'),
+    ).toBeTruthy();
+    await act(async () => dropWorkspace("hc:space/first", "hc:unplaced"));
+    expect(api.manageHerdrSpace).not.toHaveBeenCalled();
+    await act(async () => dropWorkspace("hc:space/first", "hc:space/second"));
+    expect(api.manageHerdrSpace).toHaveBeenCalledExactlyOnceWith({
+      action: "move",
+      workspace_id: "hc:space/first",
+      over_workspace_id: "hc:space/second",
+    });
+    expect(setSettings).not.toHaveBeenCalled();
+    expect(
+      [...host.querySelectorAll("[data-herdr-workspace]")].map((element) =>
+        element.getAttribute("data-herdr-workspace"),
+      ),
+    ).toEqual(["hc:space/second", "hc:space/first", "hc:unplaced"]);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   }

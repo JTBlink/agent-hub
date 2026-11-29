@@ -1,4 +1,5 @@
-//! Project projection for live Herdr Core terminals. The client owns layout and focus.
+//! Project projection for local Herdr Core terminals.
+use super::hc_layout::{terminal_addresses, valid_id, DesktopLayout, DOCUMENT_NAME, SPACE_PREFIX};
 use super::{
     bindings, snapshot, Action, ActionResult, Layout, NewAgent, OpenedWorkspace, Pane, SessionInfo,
     Snapshot, StartedAgent, Tab, Target, Workspace,
@@ -12,7 +13,7 @@ use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap, HashSet},
     path::{Path, PathBuf},
 };
 
@@ -105,13 +106,153 @@ fn directory(row: &Value) -> Option<PathBuf> {
         .or_else(|| row["cwd"].as_str().and_then(checkout))
 }
 
-fn project_snapshot(result: Value) -> Result<Snapshot> {
+pub(super) fn desktop_directory(row: &Value) -> Option<PathBuf> {
+    row["cwd"]
+        .as_str()
+        .and_then(checkout)
+        .or_else(|| directory(row))
+}
+
+fn workspace_row(
+    id: String,
+    directory: &Path,
+    label: Option<&str>,
+    active_tab_id: String,
+) -> Workspace {
+    let worktree = git2::Repository::discover(directory).ok().map(|repo| {
+        json!({
+            "checkout_path": directory,
+            "repo_key": common_directory(&repo),
+            "is_linked_worktree": repo.is_worktree(),
+        })
+    });
+    Workspace {
+        workspace_id: id,
+        label: label
+            .filter(|label| !label.is_empty())
+            .or_else(|| directory.file_name().and_then(|name| name.to_str()))
+            .unwrap_or("Workspace")
+            .to_owned(),
+        active_tab_id,
+        directory: Some(directory.to_string_lossy().into_owned()),
+        worktree,
+        branch: None,
+        head: None,
+        detached: false,
+        repository_icon: None,
+    }
+}
+
+fn local_folder(path: &str) -> Option<PathBuf> {
+    let path = Path::new(path);
+    path.is_absolute()
+        .then(|| path.canonicalize().ok())
+        .flatten()
+        .filter(|path| path.is_dir())
+}
+
+fn desktop_space_name(name: &str, folder: &Path, home: Option<&Path>) -> String {
+    if !name.is_empty() {
+        return name.to_owned();
+    }
+    if home.is_some_and(|home| {
+        if cfg!(windows) {
+            folder
+                .to_string_lossy()
+                .eq_ignore_ascii_case(&home.to_string_lossy())
+        } else {
+            folder == home
+        }
+    }) {
+        return "~".to_owned();
+    }
+    folder
+        .file_name()
+        .unwrap_or(folder.as_os_str())
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn project_snapshot(result: Value, layout: DesktopLayout) -> Result<Snapshot> {
     let rows = result["terminals"]
         .as_array()
         .context("Herdr Core did not return terminals")?;
-    let mut workspaces = BTreeMap::new();
+    let live: HashMap<_, _> = rows
+        .iter()
+        .filter(|row| row["state"] == "live")
+        .filter_map(|row| {
+            row["address"]
+                .as_str()
+                .filter(|id| local_address(id))
+                .map(|id| (id, row))
+        })
+        .collect();
+    let mut workspaces = Vec::new();
     let mut panes = Vec::new();
     let mut tabs = Vec::new();
+    let mut placed = HashSet::new();
+    let mut space_ids = HashSet::new();
+    let mut folders = HashMap::new();
+    let home = dirs::home_dir().and_then(|path| path.canonicalize().ok());
+
+    for space in layout.spaces {
+        if !valid_id(&space.id) || !space_ids.insert(space.id.clone()) {
+            continue;
+        }
+        let id = format!("{SPACE_PREFIX}{}", space.id);
+        let mut folder = local_folder(&space.folder);
+        let mut first_tab = None;
+        let mut first_checkout = None;
+        let mut tab_ids = HashSet::new();
+        for (position, doc_tab) in space.tabs.into_iter().enumerate() {
+            if !valid_id(&doc_tab.id) || !tab_ids.insert(doc_tab.id.clone()) {
+                continue;
+            }
+            let tab_id = format!("hc:tab/{}/{}", space.id, doc_tab.id);
+            let mut addresses = Vec::new();
+            terminal_addresses(&doc_tab.root, &mut addresses);
+            for address in addresses {
+                let Some(row) = live.get(address.as_str()) else {
+                    continue;
+                };
+                let Some(directory) = desktop_directory(row).or_else(|| folder.clone()) else {
+                    continue;
+                };
+                let Some(mut pane) = pane(row, &directory) else {
+                    continue;
+                };
+                if !placed.insert(pane.pane_id.clone()) {
+                    continue;
+                }
+                first_checkout.get_or_insert_with(|| directory.clone());
+                folder.get_or_insert(directory);
+                first_tab.get_or_insert_with(|| tab_id.clone());
+                pane.workspace_id.clone_from(&id);
+                pane.tab_id.clone_from(&tab_id);
+                panes.push(pane);
+            }
+            tabs.push(Tab {
+                tab_id,
+                workspace_id: id.clone(),
+                label: if doc_tab.name.is_empty() {
+                    (position + 1).to_string()
+                } else {
+                    doc_tab.name
+                },
+            });
+        }
+        if let Some(checkout) = first_checkout.or(folder) {
+            folders.insert(id.clone(), checkout.to_string_lossy().into_owned());
+            workspaces.push(workspace_row(
+                id,
+                &checkout,
+                Some(&desktop_space_name(&space.name, &checkout, home.as_deref())),
+                first_tab.unwrap_or_default(),
+            ));
+        }
+    }
+
+    let mut unplaced = BTreeMap::new();
     for row in rows.iter().filter(|row| row["state"] == "live") {
         let Some(directory) = directory(row) else {
             continue;
@@ -119,31 +260,18 @@ fn project_snapshot(result: Value) -> Result<Snapshot> {
         let Some(pane) = pane(row, &directory) else {
             continue;
         };
-        workspaces
+        if !placed.insert(pane.pane_id.clone()) {
+            continue;
+        }
+        unplaced
             .entry(pane.workspace_id.clone())
             .or_insert_with(|| {
-                let worktree = git2::Repository::discover(&directory).ok().map(|repo| {
-                    json!({
-                        "checkout_path": directory,
-                        "repo_key": common_directory(&repo),
-                        "is_linked_worktree": repo.is_worktree(),
-                    })
-                });
-                Workspace {
-                    workspace_id: pane.workspace_id.clone(),
-                    label: directory
-                        .file_name()
-                        .and_then(|name| name.to_str())
-                        .unwrap_or("Workspace")
-                        .to_owned(),
-                    active_tab_id: pane.tab_id.clone(),
-                    directory: pane.cwd.clone(),
-                    worktree,
-                    branch: None,
-                    head: None,
-                    detached: false,
-                    repository_icon: None,
-                }
+                workspace_row(
+                    pane.workspace_id.clone(),
+                    &directory,
+                    None,
+                    pane.tab_id.clone(),
+                )
             });
         tabs.push(Tab {
             tab_id: pane.tab_id.clone(),
@@ -152,9 +280,10 @@ fn project_snapshot(result: Value) -> Result<Snapshot> {
         });
         panes.push(pane);
     }
+    workspaces.extend(unplaced.into_values());
     let mut snapshot = Snapshot {
         version: "herdr-core".to_owned(),
-        workspaces: workspaces.into_values().collect(),
+        workspaces,
         tabs,
         layouts: Vec::<Layout>::new(),
         agents: panes
@@ -165,6 +294,11 @@ fn project_snapshot(result: Value) -> Result<Snapshot> {
         panes,
     };
     snapshot::enrich_workspaces(&mut snapshot);
+    for workspace in &mut snapshot.workspaces {
+        if let Some(folder) = folders.remove(&workspace.workspace_id) {
+            workspace.directory = Some(folder);
+        }
+    }
     Ok(snapshot)
 }
 
@@ -186,7 +320,17 @@ impl Core {
 
     pub(super) fn snapshot(&self, session: &str) -> Result<Snapshot> {
         require_session(session)?;
-        project_snapshot(self.call("terminal.list", json!({}))?)
+        let terminals = self.call("terminal.list", json!({}))?;
+        project_snapshot(terminals, self.desktop_layout()?)
+    }
+
+    fn desktop_layout(&self) -> Result<DesktopLayout> {
+        let document = self.call("doc.get", json!({"name": DOCUMENT_NAME}))?;
+        match document.get("value").filter(|value| !value.is_null()) {
+            Some(value) => serde_json::from_value(value.clone())
+                .context("Unsupported Herdr App workspace layout"),
+            None => Ok(DesktopLayout::default()),
+        }
     }
 
     pub(super) fn open(
@@ -226,8 +370,11 @@ impl Core {
     ) -> Result<OpenedWorkspace> {
         let snapshot = self.snapshot(session)?;
         let directory = project_worktrees::directory(store, project_id, path)?;
-        let id = workspace_id(&directory);
-        let target = match snapshot.panes.iter().find(|pane| pane.workspace_id == id) {
+        let target = match snapshot.panes.iter().find(|pane| {
+            pane.cwd
+                .as_deref()
+                .is_some_and(|path| Path::new(path) == directory)
+        }) {
             Some(pane) => Target::from_pane(session, pane),
             None => self.shell(&directory)?,
         };
@@ -265,14 +412,28 @@ impl Core {
             .filter(|address| local_address(address))
             .context("This terminal belongs to the previous Herdr backend")?;
         let row = self.call("terminal.get", json!({"terminal": address}))?;
-        let directory = directory(&row).context("Terminal directory is unavailable")?;
+        let directory = if target.workspace_id.starts_with(SPACE_PREFIX) {
+            desktop_directory(&row)
+        } else {
+            directory(&row)
+        }
+        .context("Terminal directory is unavailable")?;
         let pane = pane(&row, &directory).context("Herdr Core terminal identity unavailable")?;
         ensure!(
             row["state"] == "live"
                 && pane.terminal_id == target.terminal_id
-                && pane.workspace_id == target.workspace_id
                 && pane.pane_id == target.pane_id,
             "Herdr Core terminal changed; refresh before retrying"
+        );
+        let same_workspace = if target.workspace_id.starts_with(SPACE_PREFIX) {
+            self.desktop_layout()?
+                .contains_terminal(&target.workspace_id, address)
+        } else {
+            pane.workspace_id == target.workspace_id
+        };
+        ensure!(
+            same_workspace,
+            "Herdr Core terminal moved; refresh before retrying"
         );
         Ok((address.to_owned(), directory, pane))
     }

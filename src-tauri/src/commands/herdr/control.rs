@@ -138,6 +138,22 @@ pub async fn herdr_ensure(
     .await?
 }
 #[tauri::command]
+pub(crate) async fn herdr_manage_space(
+    window: Webview,
+    store: State<'_, Arc<SkillStore>>,
+    input: hc_management::SpaceAction,
+) -> Result<Option<OpenedWorkspace>, AppError> {
+    crate::commands::terminal::owner(&window)?;
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let core = Core::discover()
+            .ok_or_else(|| AppError::not_found("Herdr Core (hc) is not installed"))?;
+        hc_management::manage(&core, &store, input).map_err(AppError::io)
+    })
+    .await?
+}
+
+#[tauri::command]
 pub async fn herdr_action(
     window: Webview,
     target: Target,

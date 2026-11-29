@@ -16,7 +16,7 @@ export function HerdrInstallPanel({
   transact: (
     job: () => Promise<void>,
     onError: (error: unknown) => void,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
 }) {
   const { t } = useTranslation();
   const [installing, setInstalling] = useState(false);

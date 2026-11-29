@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Copy, FolderOpen, GitBranch, Trash2 } from "lucide-react";
+import { Copy, FolderOpen, GitBranch, Pencil, Trash2, X } from "lucide-react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { toast } from "sonner";
 import { revealWorktreeEntry } from "../../../lib/worktreeApi";
@@ -20,6 +20,7 @@ export function HerdrWorktreeMenu({
   workspace,
   projectId,
   relativePath,
+  spaceActions,
   unavailable = false,
 }: {
   children: ReactNode;
@@ -29,6 +30,7 @@ export function HerdrWorktreeMenu({
   workspace: Pick<HerdrWorkspace, "label" | "directory" | "branch">;
   projectId?: string;
   relativePath?: string | null;
+  spaceActions?: { rename: () => void; close: () => void };
   unavailable?: boolean;
   deletion?: {
     session: string;
@@ -58,19 +60,28 @@ export function HerdrWorktreeMenu({
     <>
       <div
         ref={row}
+        className={spaceActions ? "flex min-w-0 items-start" : undefined}
         role={unavailable ? "group" : undefined}
         aria-label={unavailable ? workspace.label : undefined}
         tabIndex={unavailable ? 0 : undefined}
       >
-        {children}
+        {spaceActions ? (
+          <div className="min-w-0 flex-1">{children}</div>
+        ) : (
+          children
+        )}
         <CardActionMenu
-          contextOnly
+          contextOnly={!spaceActions}
           contextTarget={row}
           disabled={disabled}
+          className={spaceActions ? "mt-0.5" : undefined}
           label={t(
-            target === "project"
-              ? "herdr.projectActions"
-              : "herdr.worktreeActions",
+            spaceActions
+              ? "herdr.spaceActions"
+              : target === "project"
+                ? "herdr.projectActions"
+                : "herdr.worktreeActions",
+            { name: workspace.label },
           )}
           actions={[
             {
@@ -130,6 +141,24 @@ export function HerdrWorktreeMenu({
                     onSelect: () => {
                       if (workspace.branch) copy(workspace.branch);
                     },
+                  },
+                ]
+              : []),
+            ...(spaceActions
+              ? [
+                  {
+                    key: "rename_space",
+                    label: t("herdr.renameSpace"),
+                    icon: <Pencil size={14} />,
+                    separatorBefore: true,
+                    onSelect: spaceActions.rename,
+                  },
+                  {
+                    key: "close_space",
+                    label: t("herdr.closeSpace"),
+                    icon: <X size={14} />,
+                    danger: true,
+                    onSelect: spaceActions.close,
                   },
                 ]
               : []),

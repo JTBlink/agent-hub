@@ -53,6 +53,15 @@ export const ensureHerdrWorkspace = (
     worktreePath,
     parentWorkspaceId,
   });
+export type HerdrSpaceAction =
+  | { action: "create"; project_id: string; path?: string; name: string }
+  | { action: "rename"; workspace_id: string; name: string }
+  | { action: "move"; workspace_id: string; over_workspace_id: string }
+  | { action: "close"; workspace_id: string; confirmed: true };
+
+export const manageHerdrSpace = (input: HerdrSpaceAction) =>
+  invoke<HerdrOpenedWorkspace | null>("herdr_manage_space", { input });
+
 export const runHerdrAction = (
   target: HerdrTarget,
   action: HerdrAction,

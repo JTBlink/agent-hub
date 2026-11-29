@@ -2,6 +2,8 @@
 mod bindings;
 mod focus;
 mod hc;
+mod hc_layout;
+pub(crate) mod hc_management;
 use super::hc::Core;
 mod models;
 mod operations;

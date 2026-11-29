@@ -41,6 +41,8 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         #[cfg(feature = "herdr")]
         commands::herdr::control::herdr_action,
         #[cfg(feature = "herdr")]
+        commands::herdr::control::herdr_manage_space,
+        #[cfg(feature = "herdr")]
         commands::herdr::control::herdr_start_agent,
         #[cfg(feature = "herdr")]
         commands::herdr::control::herdr_terminal_create,

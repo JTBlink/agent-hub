@@ -1,23 +1,48 @@
 import type { HerdrWorkspace } from "./herdrControlApi";
 
-/** Group only checkouts whose ownership is explicitly supplied by Herdr. */
+export function isHerdrAppSpace(id: string) {
+  return id.startsWith("hc:space/");
+}
+
+export function countHerdrWorkspaces(spaces: HerdrWorkspace[]) {
+  return (
+    spaces.filter((space) => isHerdrAppSpace(space.workspace_id)).length ||
+    spaces.length
+  );
+}
+
+/** Herdr groups linked spaces beneath the first main checkout of the same repository. */
 export function groupHerdrWorkspaces(spaces: HerdrWorkspace[]) {
+  const parents = new Map<string, string>();
+  const key = (space: HerdrWorkspace) =>
+    JSON.stringify([
+      isHerdrAppSpace(space.workspace_id),
+      space.worktree?.repo_key,
+    ]);
+  for (const space of spaces) {
+    if (
+      space.worktree?.repo_key &&
+      !space.worktree.is_linked_worktree &&
+      !parents.has(key(space))
+    )
+      parents.set(key(space), space.workspace_id);
+  }
   const children = new Map<string, HerdrWorkspace[]>();
   const roots = spaces.filter((space) => {
-    const parent =
-      space.worktree?.is_linked_worktree &&
-      spaces.find(
-        (candidate) =>
-          !candidate.worktree?.is_linked_worktree &&
-          candidate.worktree?.repo_key === space.worktree?.repo_key,
-      );
+    const parent = space.worktree?.is_linked_worktree
+      ? parents.get(key(space))
+      : undefined;
     if (!parent) return true;
-    const list = children.get(parent.workspace_id) ?? [];
+    const list = children.get(parent) ?? [];
     list.push(space);
-    children.set(parent.workspace_id, list);
+    children.set(parent, list);
     return false;
   });
   return { roots, children };
+}
+
+export function herdrDirectoryKey(path?: string | null): string | undefined {
+  return path?.replace(/\\/g, "/").replace(/\/+$/, "");
 }
 
 export function reconcileHerdrWorkspaceOrder(
@@ -27,12 +52,15 @@ export function reconcileHerdrWorkspaceOrder(
   const rootIds = groupHerdrWorkspaces(spaces).roots.map(
     (space) => space.workspace_id,
   );
-  const available = new Set(rootIds);
+  const appSpaces = rootIds.filter(isHerdrAppSpace);
+  const local = rootIds.filter((id) => !isHerdrAppSpace(id));
+  const available = new Set(local);
   return [
+    ...appSpaces,
     ...savedOrder.filter(
       (id, index) => available.has(id) && savedOrder.indexOf(id) === index,
     ),
-    ...rootIds.filter((id) => !savedOrder.includes(id)),
+    ...local.filter((id) => !savedOrder.includes(id)),
   ];
 }
 
@@ -58,7 +86,14 @@ export function moveHerdrWorkspaceRoot(
   const order = reconcileHerdrWorkspaceOrder(spaces, savedOrder);
   const from = order.indexOf(activeId);
   const to = order.indexOf(overId);
-  if (from < 0 || to < 0 || from === to) return order;
+  if (
+    from < 0 ||
+    to < 0 ||
+    from === to ||
+    isHerdrAppSpace(activeId) ||
+    isHerdrAppSpace(overId)
+  )
+    return order;
   const next = [...order];
   const [moved] = next.splice(from, 1);
   next.splice(to, 0, moved);
