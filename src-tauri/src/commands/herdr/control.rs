@@ -1,6 +1,6 @@
 use crate::core::{
     error::AppError,
-    herdr::{control::*, hc::Core},
+    herdr::{control::*, hc::Core, tools::HerdrTools},
     skill_store::SkillStore,
     terminal::{TerminalEvent, TerminalManager, TerminalSession, TerminalSize, TerminalSpec},
 };
@@ -17,6 +17,7 @@ fn controller() -> Result<HerdrControl, AppError> {
 pub struct Inventory {
     installed: bool,
     core: bool,
+    legacy_tui: bool,
     sessions: Vec<SessionInfo>,
 }
 #[tauri::command]
@@ -28,19 +29,26 @@ pub async fn herdr_sidebar_keys(window: Webview) -> Result<String, AppError> {
     .await?
 }
 #[tauri::command]
-pub async fn herdr_inventory(window: Webview) -> Result<Inventory, AppError> {
+pub async fn herdr_inventory(
+    window: Webview,
+    tools: State<'_, Arc<HerdrTools>>,
+) -> Result<Inventory, AppError> {
     crate::commands::terminal::owner(&window)?;
+    let tools = tools.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let legacy_tui = tools.detect().ok().flatten().is_some();
         let Some(core) = Core::discover() else {
             return Ok(Inventory {
                 installed: false,
                 core: true,
+                legacy_tui,
                 sessions: vec![],
             });
         };
         Ok(Inventory {
             installed: true,
             core: true,
+            legacy_tui,
             sessions: HerdrControl::for_core(core)
                 .sessions()
                 .map_err(AppError::io)?,
@@ -137,6 +145,26 @@ pub async fn herdr_ensure(
     })
     .await?
 }
+#[tauri::command]
+pub(crate) async fn herdr_sync_legacy_workspaces(
+    window: Webview,
+    tools: State<'_, Arc<HerdrTools>>,
+) -> Result<hc_migration::SyncResult, AppError> {
+    crate::commands::terminal::owner(&window)?;
+    let tools = tools.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let core = Core::discover()
+            .ok_or_else(|| AppError::not_found("Herdr Core (hc) is not installed"))?;
+        let legacy = tools
+            .detect()
+            .map_err(AppError::io)?
+            .ok_or_else(|| AppError::not_found("Herdr TUI is not installed"))?;
+        hc_migration::sync_legacy(&HerdrControl::new(legacy.path.into()), &core)
+            .map_err(AppError::io)
+    })
+    .await?
+}
+
 #[tauri::command]
 pub(crate) async fn herdr_manage_space(
     window: Webview,

@@ -24,3 +24,9 @@
 打开 Herdr 侧栏会查询 Core 状态。已安装但尚未运行时，官方状态命令可以启动守护进程。项目跟随开关控制是否自动打开当前项目的工作空间和终端。
 
 macOS 已在隔离目录用官方包验证安装与校验失败回退，并在 AgentHub 开发版验证分屏与脱离。Linux ARM64 已在本机 Docker 验证真实 Core 协议。Windows 已核验发行包、ConPTY 文件和 CLI 版本，官方 Core 拒绝在已有桌面会话的提权 SSH 环境启动，终端需在 Windows 桌面验收。Personal 构建关闭 Herdr 功能，安装入口和 IPC 不参与该产品构建。
+
+## 同步旧版 Herdr TUI
+
+侧栏在本文所述 Core 与旧 TUI 均已安装时提供同步按钮。同步读取运行中的 TUI 会话，按 Git checkout 的规范路径合并空间，保留标签和来源会话信息。独立 Core 终端可加入相同 checkout。重复同步使用来源标识去重。
+
+同步只保存布局。首次打开导入的空间时，尚无 Core 终端的标签会启动新的 Shell。旧 TUI 中运行的进程、Agent 和终端历史保留在原会话。

@@ -4,6 +4,7 @@ mod focus;
 mod hc;
 mod hc_layout;
 pub(crate) mod hc_management;
+pub(crate) mod hc_migration;
 use super::hc::Core;
 mod models;
 mod operations;

@@ -15,7 +15,7 @@ use std::sync::Mutex;
 use super::hc::desktop_directory;
 use super::hc_layout::{terminal_addresses, valid_id, DOCUMENT_NAME, SPACE_PREFIX};
 
-static EDIT: Mutex<()> = Mutex::new(());
+pub(super) static EDIT: Mutex<()> = Mutex::new(());
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
@@ -39,13 +39,18 @@ pub(crate) enum SpaceAction {
     },
 }
 
-struct Document {
+pub(super) struct Document {
     version: u64,
     value: Value,
 }
 
 impl Document {
-    fn get(core: &Core) -> Result<Self> {
+    #[cfg(test)]
+    pub(super) fn for_test(value: Value) -> Self {
+        Self { version: 0, value }
+    }
+
+    pub(super) fn get(core: &Core) -> Result<Self> {
         let raw = core.call("doc.get", json!({"name": DOCUMENT_NAME}))?;
         let mut value = raw["value"].clone();
         if value.is_null() {
@@ -63,20 +68,20 @@ impl Document {
         })
     }
 
-    fn spaces(&self) -> &[Value] {
+    pub(super) fn spaces(&self) -> &[Value] {
         self.value["spaces"]
             .as_array()
             .map(Vec::as_slice)
             .unwrap_or_default()
     }
 
-    fn spaces_mut(&mut self) -> Result<&mut Vec<Value>> {
+    pub(super) fn spaces_mut(&mut self) -> Result<&mut Vec<Value>> {
         self.value["spaces"]
             .as_array_mut()
             .context("Unsupported Herdr App workspace layout")
     }
 
-    fn index(&self, workspace: &str) -> Result<usize> {
+    pub(super) fn index(&self, workspace: &str) -> Result<usize> {
         let id = workspace
             .strip_prefix(SPACE_PREFIX)
             .filter(|id| valid_id(id))
@@ -105,7 +110,7 @@ impl Document {
         Ok(true)
     }
 
-    fn save(self, core: &Core) -> Result<()> {
+    pub(super) fn save(self, core: &Core) -> Result<()> {
         core.call(
             "doc.set",
             json!({

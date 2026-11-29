@@ -154,6 +154,12 @@ impl HerdrTools {
 fn binary_version(path: &Path) -> Result<String> {
     let text = crate::core::cli_process::read_command(&path.to_string_lossy(), &["--version"])
         .map_err(anyhow::Error::msg)?;
+    anyhow::ensure!(
+        text.split_whitespace()
+            .next()
+            .is_some_and(|name| name.eq_ignore_ascii_case("herdr")),
+        "The executable is not Herdr TUI"
+    );
     text.split_whitespace()
         .find_map(|word| semver::Version::parse(word.trim_start_matches('v')).ok())
         .map(|version| version.to_string())

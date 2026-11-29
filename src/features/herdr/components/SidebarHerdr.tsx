@@ -27,6 +27,7 @@ import { ThemedSelect } from "../../../components/ThemedSelect";
 import { navigateHerdrList } from "./herdrListNavigation";
 import { HerdrSidebarToolbar } from "./HerdrSidebarToolbar";
 import { HerdrInstallPanel } from "./HerdrInstallPanel";
+import { HerdrLegacySync } from "./HerdrLegacySync";
 import {
   HerdrSpaceDialog,
   type HerdrSpaceDialogRequest,
@@ -351,6 +352,9 @@ export function SidebarHerdr({
           onRefresh={refreshWorktrees}
           onSettings={() => setSettingsOpen(true)}
         />
+        {inventory?.core && inventory.installed && inventory.legacy_tui && (
+          <HerdrLegacySync disabled={busy} transact={transact} />
+        )}
         {inventory?.installed === false && (
           <HerdrInstallPanel
             core={inventory.core}

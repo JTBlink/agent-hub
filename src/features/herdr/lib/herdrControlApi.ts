@@ -26,9 +26,22 @@ export type {
 } from "../../../integrations/herdr/contracts";
 
 export const getHerdrInventory = () =>
-  invoke<{ installed: boolean; core?: boolean; sessions: HerdrSessionInfo[] }>(
-    "herdr_inventory",
-  );
+  invoke<{
+    installed: boolean;
+    core?: boolean;
+    legacy_tui?: boolean;
+    sessions: HerdrSessionInfo[];
+  }>("herdr_inventory");
+
+export const syncLegacyHerdrWorkspaces = () =>
+  invoke<{
+    sessions: number;
+    imported: number;
+    merged: number;
+    tabs: number;
+    skipped: number;
+  }>("herdr_sync_legacy_workspaces");
+
 export const getHerdrSnapshot = (session: string) =>
   invoke<HerdrSnapshot>("herdr_snapshot", { session });
 

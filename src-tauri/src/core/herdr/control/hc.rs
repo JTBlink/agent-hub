@@ -26,7 +26,7 @@ fn require_session(session: &str) -> Result<()> {
     Ok(())
 }
 
-fn checkout(path: &str) -> Option<PathBuf> {
+pub(super) fn checkout(path: &str) -> Option<PathBuf> {
     let path = Path::new(path).canonicalize().ok()?;
     if !path.is_dir() {
         return None;
@@ -340,6 +340,8 @@ impl Core {
         workspace: &str,
         requested: Option<&str>,
     ) -> Result<OpenedWorkspace> {
+        require_session(session)?;
+        super::hc_migration::restore_tabs(self, workspace)?;
         let snapshot = self.snapshot(session)?;
         let selected = snapshot
             .panes
@@ -368,8 +370,26 @@ impl Core {
         project_id: &str,
         path: Option<&str>,
     ) -> Result<OpenedWorkspace> {
-        let snapshot = self.snapshot(session)?;
+        let mut snapshot = self.snapshot(session)?;
         let directory = project_worktrees::directory(store, project_id, path)?;
+        let shared = snapshot.workspaces.iter().find(|workspace| {
+            workspace.workspace_id.starts_with(SPACE_PREFIX)
+                && workspace
+                    .directory
+                    .as_deref()
+                    .is_some_and(|path| Path::new(path) == directory)
+        });
+        if let Some(workspace) = shared {
+            let restored = super::hc_migration::restore_tabs(self, &workspace.workspace_id)?;
+            if restored
+                || !snapshot
+                    .panes
+                    .iter()
+                    .any(|pane| pane.workspace_id == workspace.workspace_id)
+            {
+                snapshot = self.snapshot(session)?;
+            }
+        }
         let target = match snapshot.panes.iter().find(|pane| {
             pane.cwd
                 .as_deref()

@@ -13,6 +13,9 @@ import { SidebarHerdr } from "./SidebarHerdr";
 const dnd = vi.hoisted(() => ({
   end: undefined as ((event: DragEndEvent) => void) | undefined,
 }));
+const translate = vi.hoisted(() =>
+  vi.fn<(key: string, options?: unknown) => string>((key) => key),
+);
 vi.mock("@dnd-kit/core", async (original) => {
   const real = await original<typeof import("@dnd-kit/core")>();
   return {
@@ -67,7 +70,7 @@ vi.mock("../../../hooks/useProjectWorktrees", () => ({
 }));
 vi.mock("react-i18next", async (original) => ({
   ...(await original<typeof import("react-i18next")>()),
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: translate }),
 }));
 vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: vi.fn().mockResolvedValue(undefined),
@@ -80,6 +83,7 @@ vi.mock("../api", async (original) => ({
   openHerdrWorkspace: vi.fn(),
   ensureHerdrWorkspace: vi.fn(),
   manageHerdrSpace: vi.fn(),
+  syncLegacyHerdrWorkspaces: vi.fn(),
   installHerdr: vi.fn(),
   prepareHerdrSession: vi.fn(),
   deleteHerdrSession: vi.fn(),
@@ -1157,6 +1161,142 @@ it("reorders shared spaces through Core and rejects drops onto standalone worksp
     await act(async () => root.unmount());
     host.remove();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each([
+  { core: true, installed: true, legacy_tui: false },
+  { core: true, installed: false, legacy_tui: true },
+  { core: false, installed: true, legacy_tui: true },
+])(
+  "hides layout sync without installed Core and the legacy TUI (%o)",
+  async (inventory) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.mocked(api.getHerdrInventory).mockResolvedValue({
+      ...inventory,
+      sessions: [],
+    });
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+      await act(async () =>
+        root.render(
+          <MemoryRouter>
+            <SidebarHerdr active />
+          </MemoryRouter>,
+        ),
+      );
+      expect(host.textContent).not.toContain("herdr.syncLegacyLayout");
+      expect(api.syncLegacyHerdrWorkspaces).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => root.unmount());
+      vi.unstubAllGlobals();
+    }
+  },
+);
+
+it("syncs only the legacy layout, reports all counts and refreshes the Core sidebar", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  vi.mocked(api.getHerdrInventory).mockResolvedValue({
+    core: true,
+    installed: true,
+    legacy_tui: true,
+    sessions: [{ name: "default", default: true, running: true }],
+  });
+  const report = { sessions: 2, imported: 3, merged: 4, tabs: 7, skipped: 1 };
+  let complete!: (result: typeof report) => void;
+  vi.mocked(api.syncLegacyHerdrWorkspaces).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        complete = resolve;
+      }),
+  );
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <SidebarHerdr active />
+        </MemoryRouter>,
+      ),
+    );
+    const sync = [...host.querySelectorAll("button")].find(
+      (button) => button.textContent === "herdr.syncLegacyLayout",
+    )!;
+    expect(api.syncLegacyHerdrWorkspaces).not.toHaveBeenCalled();
+    await act(async () => sync.click());
+    expect(sync.disabled).toBe(true);
+    await act(async () => sync.click());
+    expect(api.syncLegacyHerdrWorkspaces).toHaveBeenCalledExactlyOnceWith();
+    await act(async () => complete(report));
+    expect(sync.disabled).toBe(false);
+    expect(
+      [...host.querySelectorAll('[role="status"]')].map(
+        (item) => item.textContent,
+      ),
+    ).toContain("herdr.syncLegacySummary");
+    expect(translate).toHaveBeenCalledWith("herdr.syncLegacySummary", report);
+    expect(api.getHerdrSnapshot).toHaveBeenCalledTimes(2);
+    expect(api.prepareHerdrSession).not.toHaveBeenCalled();
+    expect(api.ensureHerdrWorkspace).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("shows a failed legacy layout sync and allows retry", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.mocked(api.getHerdrInventory).mockResolvedValue({
+    core: true,
+    installed: true,
+    legacy_tui: true,
+    sessions: [],
+  });
+  vi.mocked(api.syncLegacyHerdrWorkspaces)
+    .mockRejectedValueOnce({
+      kind: "io",
+      message: "The legacy layout changed; try again.",
+    })
+    .mockResolvedValueOnce({
+      sessions: 0,
+      imported: 0,
+      merged: 0,
+      tabs: 0,
+      skipped: 0,
+    });
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <SidebarHerdr active />
+        </MemoryRouter>,
+      ),
+    );
+    const sync = [...host.querySelectorAll("button")].find(
+      (button) => button.textContent === "herdr.syncLegacyLayout",
+    )!;
+    await act(async () => sync.click());
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+      "The legacy layout changed; try again.",
+    );
+    expect(sync.disabled).toBe(false);
+    await act(async () => sync.click());
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(
+      [...host.querySelectorAll('[role="status"]')].map(
+        (item) => item.textContent,
+      ),
+    ).toContain("herdr.syncLegacySummary");
+    expect(api.syncLegacyHerdrWorkspaces).toHaveBeenCalledTimes(2);
+  } finally {
+    await act(async () => root.unmount());
     vi.unstubAllGlobals();
   }
 });

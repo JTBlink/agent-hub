@@ -4,6 +4,7 @@
 
 ## [Unreleased]
 
+- Herdr 侧栏可同步运行中的旧版 TUI 会话的工作空间与标签。同一 checkout 自动合并，打开导入空间时启动新的 Core 终端。
 - Herdr 侧栏按真实 Git checkout 将已打开的 worktree 放在主 checkout 下，并从「未打开」列表移除重复项。
 - Herdr Core 侧栏沿用官方 Herdr App 的空间名称和顺序，保留同一目录中的独立空间，并支持新建、重命名、排序和确认关闭空间。
 - Herdr 工作台改用 Herdr Core（hc）。Core 终端支持独立标签、左右和上下分屏、放大还原及重新挂接。缺少 Core 时，侧栏可按平台校验并安装官方包。
