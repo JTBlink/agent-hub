@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Mutex;
 
-use super::hc::desktop_directory;
+use super::hc::{desktop_directory, standalone_workspace_id};
 use super::hc_layout::{terminal_addresses, valid_id, DOCUMENT_NAME, SPACE_PREFIX};
 
 pub(super) static EDIT: Mutex<()> = Mutex::new(());
@@ -180,14 +180,69 @@ pub(crate) fn manage(
             workspace_id,
             confirmed,
         } => {
-            ensure!(
-                confirmed,
-                "Closing a Herdr App workspace requires confirmation"
-            );
-            close(core, document, &workspace_id)?;
+            ensure!(confirmed, "Closing a Herdr workspace requires confirmation");
+            if workspace_id.starts_with(SPACE_PREFIX) {
+                close(core, document, &workspace_id)?;
+            } else {
+                close_standalone(core, &document, &workspace_id)?;
+            }
         }
     }
     Ok(None)
+}
+
+fn close_standalone(core: &Core, document: &Document, workspace: &str) -> Result<()> {
+    let placed: HashSet<_> = document.spaces().iter().flat_map(space_terminals).collect();
+    let snapshot = core.call("terminal.list", json!({}))?;
+    let rows = snapshot["terminals"]
+        .as_array()
+        .context("Herdr Core did not return terminals")?;
+    let candidates: Vec<_> = rows
+        .iter()
+        .filter_map(|row| {
+            let address = row["address"].as_str()?;
+            let identity = row["identity"].as_str()?;
+            (local_address(address)
+                && !identity.is_empty()
+                && !placed.contains(address)
+                && row["state"] == "live"
+                && standalone_workspace_id(row).as_deref() == Some(workspace))
+            .then_some((address, identity))
+        })
+        .collect();
+    ensure!(
+        !candidates.is_empty(),
+        "Standalone workspace changed; refresh the sidebar"
+    );
+    let mut failures = Vec::new();
+    for (address, identity) in candidates {
+        let result = (|| -> Result<()> {
+            let row = core.call("terminal.get", json!({"terminal": address}))?;
+            if row["state"] != "live" {
+                return Ok(());
+            }
+            ensure!(
+                row["identity"] == identity
+                    && standalone_workspace_id(&row).as_deref() == Some(workspace)
+                    && !Document::get(core)?
+                        .spaces()
+                        .iter()
+                        .any(|space| space_terminals(space).contains(address)),
+                "Terminal changed or joined a Herdr App space"
+            );
+            core.call("terminal.kill", json!({"terminal": address}))?;
+            Ok(())
+        })();
+        if result.is_err() {
+            failures.push(address);
+        }
+    }
+    ensure!(
+        failures.is_empty(),
+        "Could not close these Core terminals: {}",
+        failures.join(", ")
+    );
+    Ok(())
 }
 
 /// Open a worktree through the shared document. A standalone terminal can be

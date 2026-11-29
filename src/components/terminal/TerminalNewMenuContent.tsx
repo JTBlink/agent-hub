@@ -28,18 +28,14 @@ export function TerminalNewMenuContent({
   terminalDisabled,
   onNew,
   onNewMarkdown,
-  onHerdr,
   onHerdrSettings,
-  herdrBusy,
   close,
 }: {
   tools: readonly Pick<ToolInfo, "key" | "installed">[];
   terminalDisabled: boolean;
   onNew: (agent?: HerdrAgent, schemeId?: string, schemeName?: string) => void;
   onNewMarkdown?: () => void;
-  onHerdr?: (agent: HerdrAgent, schemeId?: string, schemeName?: string) => void;
   onHerdrSettings?: () => void;
-  herdrBusy?: boolean;
   close: () => void;
 }) {
   const { t } = useTranslation();
@@ -191,9 +187,7 @@ export function TerminalNewMenuContent({
           rows={rows}
           defaultAgent={defaultAgent?.id}
           disabled={terminalDisabled}
-          herdrBusy={herdrBusy}
           onNew={onNew}
-          onHerdr={onHerdr}
           close={close}
         />
         {!launch.snapshot && agents.length > 0 && (

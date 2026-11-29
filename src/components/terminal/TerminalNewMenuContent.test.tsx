@@ -40,7 +40,6 @@ it("searches actions, opens Markdown/mobile/settings and keeps browsing availabl
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
-  const herdr = vi.fn();
   const onNew = vi.fn(),
     markdown = vi.fn();
   const open = async () =>
@@ -69,7 +68,6 @@ it("searches actions, opens Markdown/mobile/settings and keeps browsing availabl
             tools={[{ key: "codex", installed: true }]}
             onNew={onNew}
             onNewMarkdown={markdown}
-            onHerdr={herdr}
           />
           <Location />
         </MemoryRouter>,
@@ -82,7 +80,7 @@ it("searches actions, opens Markdown/mobile/settings and keeps browsing availabl
     const herdrCodex = document.querySelector<HTMLButtonElement>(
       '[aria-label="terminal.openHerdr Codex"]',
     );
-    expect(herdrCodex?.disabled).toBe(true);
+    expect(herdrCodex).toBeNull();
     expect(item("Codex").textContent).toContain("Codex");
     await search("missing");
     expect(
@@ -131,13 +129,12 @@ it("searches actions, opens Markdown/mobile/settings and keeps browsing availabl
   }
 });
 
-it("launches a selected Agent in the current terminal or through Herdr", async () => {
+it("launches each Agent through its single terminal action", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
   const onNew = vi.fn();
-  const onHerdr = vi.fn();
   const close = vi.fn();
   try {
     await act(async () =>
@@ -150,7 +147,6 @@ it("launches a selected Agent in the current terminal or through Herdr", async (
             ]}
             terminalDisabled={false}
             onNew={onNew}
-            onHerdr={onHerdr}
             close={close}
           />
         </MemoryRouter>,
@@ -173,17 +169,19 @@ it("launches a selected Agent in the current terminal or through Herdr", async (
             ]}
             terminalDisabled={false}
             onNew={onNew}
-            onHerdr={onHerdr}
             close={close}
           />
         </MemoryRouter>,
       ),
     );
-    const herdr = host.querySelector<HTMLButtonElement>(
-      '[aria-label="terminal.openHerdr Claude Code"]',
+    const claude = host.querySelector<HTMLButtonElement>(
+      '[aria-label="terminal.new Claude Code"]',
     )!;
-    await act(async () => herdr.click());
-    expect(onHerdr).toHaveBeenCalledWith("claude", "default");
+    expect(
+      host.querySelector('[aria-label="terminal.openHerdr Claude Code"]'),
+    ).toBeNull();
+    await act(async () => claude.click());
+    expect(onNew).toHaveBeenLastCalledWith("claude", "default");
     expect(close).toHaveBeenCalledTimes(2);
   } finally {
     await act(async () => root.unmount());

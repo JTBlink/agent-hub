@@ -125,15 +125,3 @@ export function HerdrTerminalTools(_props: {
   void _props;
   return null;
 }
-
-export function useHerdrMenuLaunch(..._args: unknown[]) {
-  void _args;
-  return {
-    open: async (...args: unknown[]): Promise<boolean> => {
-      void args;
-      return false;
-    },
-    busy: false,
-    error: "",
-  };
-}

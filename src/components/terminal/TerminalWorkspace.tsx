@@ -26,7 +26,7 @@ import type { Project, ToolInfo } from "../../lib/tauri";
 import { TerminalProjectSelect } from "./TerminalProjectSelect";
 import { type PaneControl } from "./TerminalPane";
 import { TerminalPanelTools } from "./TerminalPanelTools";
-import { herdrEnabled, useHerdrMenuLaunch, useHerdrShortcut } from "@app/herdr";
+import { herdrEnabled, useHerdrShortcut } from "@app/herdr";
 import { useHerdrSessions } from "@app/herdr";
 import { cn } from "../../utils";
 import { projectWorkspaceRoute, worktreeUrl } from "../../lib/worktreeApi";
@@ -212,12 +212,6 @@ export function TerminalWorkspace({
     undefined,
   );
   const selected = projectId || recent?.id || "";
-  const herdrMenu = useHerdrMenuLaunch(
-    scopedProject || selected,
-    scopedPath ?? projects.find((project) => project.id === selected)?.path,
-    onSelectTerminal,
-    tools,
-  );
   useEffect(() => {
     if (
       !visible ||
@@ -292,7 +286,6 @@ export function TerminalWorkspace({
     tab.agent = agent;
     tab.launchSchemeId = schemeId;
     tab.launchSchemeName = schemeName;
-    tab.nativeAgent = !!agent;
     setTabs((previous) => [...previous, tab]);
     setActiveId(tab.id);
   };
@@ -351,7 +344,6 @@ export function TerminalWorkspace({
     <TerminalStatus
       message={
         bridgeError ||
-        herdrMenu.error ||
         herdrSessions.notice ||
         herdr.notice ||
         projects.find(
@@ -359,10 +351,8 @@ export function TerminalWorkspace({
         )?.name ||
         t("terminal.title")
       }
-      error={!!(bridgeError || herdrMenu.error || herdrSessions.notice)}
-      notice={
-        bridgeError || herdrMenu.error || herdrSessions.notice || herdr.notice
-      }
+      error={!!(bridgeError || herdrSessions.notice)}
+      notice={bridgeError || herdrSessions.notice || herdr.notice}
     />
   );
   return (
@@ -400,19 +390,12 @@ export function TerminalWorkspace({
               }
               onNew={add}
               onNewMarkdown={onNewMarkdown}
-              onHerdr={
-                herdrEnabled
-                  ? (agent, schemeId, schemeName) =>
-                      void herdrMenu.open(agent, schemeId, schemeName)
-                  : undefined
-              }
               onHerdrSettings={
                 herdrEnabled
                   ? () =>
                       sidebarVisibility?.openSidebarPanel?.("herdr", "settings")
                   : undefined
               }
-              herdrBusy={herdrMenu.busy}
             />
           </TerminalTabs>
           {!workspace && (

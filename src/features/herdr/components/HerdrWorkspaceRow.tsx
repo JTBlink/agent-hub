@@ -1,12 +1,18 @@
+import { GitBranch } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { HerdrPane, HerdrWorkspace } from "../lib/herdrControlApi";
+import type { HerdrWorkspace } from "../lib/herdrControlApi";
 import { worktreeDirectoryName } from "../../../lib/worktreeApi";
 import { cn } from "../../../utils";
-import { HerdrStatus } from "./HerdrStatus";
+
+const avatarColors = [
+  "bg-accent-bg text-accent-light",
+  "bg-[color-mix(in_srgb,var(--color-success)_15%,transparent)] text-success",
+  "bg-[color-mix(in_srgb,var(--color-warning)_15%,transparent)] text-warning",
+  "bg-danger-bg text-danger",
+];
 
 export function HerdrWorkspaceRow({
   workspace,
-  agents,
   selected,
   disabled,
   onOpen,
@@ -14,7 +20,6 @@ export function HerdrWorkspaceRow({
   connector,
 }: {
   workspace: HerdrWorkspace;
-  agents: HerdrPane[];
   selected: boolean;
   disabled: boolean;
   unavailable?: boolean;
@@ -31,76 +36,79 @@ export function HerdrWorkspaceRow({
       ? [workspace.head?.slice(0, 7), "(detached HEAD)"]
           .filter(Boolean)
           .join(" ")
-      : "—");
-  const state = ["blocked", "working", "done", "idle"].find((value) =>
-    agents.some((agent) => agent.agent_status === value),
+      : "");
+  const showBranch =
+    branchLabel &&
+    !["main", "master", displayName.toLowerCase()].includes(
+      branchLabel.toLowerCase(),
+    );
+  const colorIndex = Array.from(workspace.workspace_id).reduce(
+    (sum, char) => (sum + char.charCodeAt(0)) % avatarColors.length,
+    0,
   );
   return (
     <button
       data-herdr-item
       data-herdr-workspace={workspace.workspace_id}
       disabled={disabled || unavailable}
-      aria-label={`${displayName} ${branchLabel}`}
+      aria-label={[displayName, branchLabel].filter(Boolean).join(" ")}
       aria-pressed={selected}
-      title={[
-        workspace.directory ?? t("herdr.directoryUnknown"),
-        branchLabel === "—" ? null : branchLabel,
-      ]
+      title={[workspace.directory ?? t("herdr.directoryUnknown"), branchLabel]
         .filter(Boolean)
         .join("\n")}
       onClick={() => {
         if (!selected) onOpen();
       }}
       className={cn(
-        "flex w-full items-start gap-1.5 rounded px-1.5 py-0.5 text-left font-mono text-xs transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
+        "flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
         selected ? "bg-surface-active" : "hover:bg-surface-hover",
       )}
     >
-      {connector && (
-        <span
+      {connector ? (
+        <GitBranch
           aria-hidden="true"
           data-herdr-connector={connector}
-          className="relative -my-0.5 w-3 shrink-0 self-stretch text-border"
-        >
-          <span
-            className={cn(
-              "absolute left-1 top-0 w-px bg-current",
-              connector === "last" ? "h-3" : "bottom-0",
-            )}
-          />
-          <span className="absolute left-1 top-3 h-px w-2 bg-current" />
-        </span>
-      )}
-      {(!connector || state) && (
-        <span className="flex h-5 w-3 shrink-0 items-center justify-center">
-          {state ? (
-            <HerdrStatus compact state={state} />
-          ) : (
-            <span aria-hidden="true" className="text-muted">
-              ·
-            </span>
-          )}
-        </span>
-      )}
-      <span className="min-w-0 flex-1">
+          size={13}
+          className="mx-1 shrink-0 text-muted"
+        />
+      ) : (
         <span
-          data-herdr-directory
+          aria-hidden="true"
           className={cn(
-            "block truncate leading-5",
-            selected
-              ? "font-semibold text-primary"
-              : "font-medium text-secondary",
+            "flex h-5 w-5 shrink-0 items-center justify-center rounded text-[10px] font-semibold",
+            avatarColors[colorIndex],
           )}
         >
-          {displayName}
+          {Array.from(displayName)[0]?.toUpperCase()}
         </span>
-        <span
-          data-herdr-branch
-          className="block truncate font-normal leading-4 text-muted"
-        >
+      )}
+      <span
+        data-herdr-directory
+        className="min-w-0 flex-1 truncate font-medium text-primary"
+      >
+        {displayName}
+      </span>
+      {showBranch && (
+        <span data-herdr-branch className="max-w-[58%] truncate text-muted">
           {branchLabel}
         </span>
-      </span>
+      )}
+      {(workspace.ahead ?? 0) > 0 && (
+        <span
+          className="shrink-0 text-success tabular-nums"
+          aria-label={t("git.aheadCount", { count: workspace.ahead ?? 0 })}
+        >
+          ↑{workspace.ahead}
+        </span>
+      )}
+      {(workspace.behind ?? 0) > 0 && (
+        <span
+          className="shrink-0 text-danger tabular-nums"
+          aria-label={t("git.behindCount", { count: workspace.behind ?? 0 })}
+        >
+          ↓{workspace.behind}
+        </span>
+      )}
     </button>
   );
 }

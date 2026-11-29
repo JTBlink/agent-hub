@@ -93,7 +93,8 @@ fn uses_the_first_live_checkout_for_shared_space_git_metadata() {
     .unwrap();
     let snapshot = project_snapshot(
         json!({"terminals": [{
-            "address":"t1","identity":"one","state":"live","cwd":linked,
+            "address":"t1","identity":"one","state":"live","cwd":main,
+            "foreground":{"cwd":linked},
             "labels":{"agenthub.checkout":main}
         }]}),
         document,
@@ -102,12 +103,43 @@ fn uses_the_first_live_checkout_for_shared_space_git_metadata() {
     let workspace = &snapshot.workspaces[0];
     let checkout = linked.canonicalize().unwrap();
     assert_eq!(Path::new(workspace.directory.as_deref().unwrap()), checkout);
+    assert_eq!(workspace.label, "linked");
     assert_eq!(workspace.branch.as_deref(), Some("feature"));
     let tree = workspace.worktree.as_ref().unwrap();
     assert_eq!(tree["is_linked_worktree"], true);
     assert_eq!(
         tree["repo_key"],
         json!(main.join(".git").canonicalize().unwrap())
+    );
+}
+
+#[test]
+fn uses_the_foreground_project_name_for_spaces_started_in_the_same_folder() {
+    let temp = tempfile::tempdir().unwrap();
+    let first = temp.path().join("first-project");
+    let second = temp.path().join("second-project");
+    std::fs::create_dir(&first).unwrap();
+    std::fs::create_dir(&second).unwrap();
+    let layout = serde_json::from_value(json!({"spaces": [
+        {"id":"first","folder":temp.path(),"tabs":[
+            {"id":"tab","root":{"content":{"terminal":"t1"}}}
+        ]},
+        {"id":"second","folder":temp.path(),"tabs":[
+            {"id":"tab","root":{"content":{"terminal":"t2"}}}
+        ]}
+    ]}))
+    .unwrap();
+    let snapshot = project_snapshot(json!({"terminals":[
+        {"address":"t1","identity":"one","state":"live","cwd":temp.path(),"foreground":{"cwd":first}},
+        {"address":"t2","identity":"two","state":"live","cwd":temp.path(),"foreground":{"cwd":second}}
+    ]}), layout).unwrap();
+    assert_eq!(
+        snapshot
+            .workspaces
+            .iter()
+            .map(|space| space.label.as_str())
+            .collect::<Vec<_>>(),
+        ["first-project", "second-project"]
     );
 }
 

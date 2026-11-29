@@ -176,4 +176,91 @@ fn creates_renames_moves_and_closes_spaces_in_an_isolated_core() {
     assert!(placed.target.workspace_id.starts_with(SPACE_PREFIX));
     assert_eq!(placed.target.pane_id, pane_id);
     assert_eq!(placed.target.terminal_id, standalone.terminal_id);
+
+    let loose = core
+        .run(
+            &folder,
+            &[],
+            None,
+            json!({"agenthub.checkout": folder}),
+            json!({}),
+        )
+        .unwrap();
+    let snapshot = core
+        .snapshot(super::super::super::session::SESSION)
+        .unwrap();
+    let loose_id = &snapshot
+        .panes
+        .iter()
+        .find(|pane| pane.pane_id == format!("hc:{loose}"))
+        .unwrap()
+        .workspace_id;
+    assert!(manage(
+        &core,
+        &store,
+        SpaceAction::Close {
+            workspace_id: loose_id.clone(),
+            confirmed: false,
+        }
+    )
+    .is_err());
+    manage(
+        &core,
+        &store,
+        SpaceAction::Close {
+            workspace_id: loose_id.clone(),
+            confirmed: true,
+        },
+    )
+    .unwrap();
+    assert_ne!(
+        core.call("terminal.get", json!({"terminal": loose}))
+            .unwrap()["state"],
+        "live"
+    );
+    assert_eq!(
+        core.call("terminal.get", json!({"terminal": terminal}))
+            .unwrap()["state"],
+        "live"
+    );
+
+    use crate::core::terminal::{TerminalManager, TerminalSize, TerminalSpec};
+    let manager = TerminalManager::default();
+    let mut command = portable_pty::CommandBuilder::new("/bin/sh");
+    command.args(["-c", "sleep 30"]);
+    let displayed = manager
+        .create_prepared(
+            "fixture",
+            || {
+                crate::core::terminal::interactive::prepare(
+                    TerminalSpec {
+                        project_id: "demo".into(),
+                        cwd: folder,
+                        command,
+                        integration: None,
+                        size: TerminalSize { cols: 82, rows: 25 },
+                    },
+                    None,
+                )
+            },
+            |_| true,
+        )
+        .unwrap();
+    let owned = core
+        .snapshot(super::super::super::session::SESSION)
+        .unwrap()
+        .panes
+        .into_iter()
+        .find(|pane| pane.desktop_owned)
+        .unwrap();
+    manager.close("fixture", &displayed.id).unwrap();
+    let address = owned.pane_id.strip_prefix("hc:").unwrap();
+    assert!(core
+        .call("terminal.get", json!({"terminal": address}))
+        .map_or(true, |row| row["state"] != "live"));
+    assert_eq!(
+        core.call("terminal.get", json!({"terminal": terminal}))
+            .unwrap()["state"],
+        "live"
+    );
 }

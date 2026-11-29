@@ -10,17 +10,13 @@ export function TerminalNewMenu({
   tools,
   onNew,
   onNewMarkdown,
-  onHerdr,
   onHerdrSettings,
-  herdrBusy,
 }: {
   disabled: boolean;
   tools: readonly Pick<ToolInfo, "key" | "installed">[];
   onNew: (agent?: HerdrAgent, schemeId?: string, schemeName?: string) => void;
   onNewMarkdown?: () => void;
-  onHerdr?: (agent: HerdrAgent, schemeId?: string, schemeName?: string) => void;
   onHerdrSettings?: () => void;
-  herdrBusy?: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -37,9 +33,7 @@ export function TerminalNewMenu({
           terminalDisabled={disabled}
           onNew={onNew}
           onNewMarkdown={onNewMarkdown}
-          onHerdr={onHerdr}
           onHerdrSettings={onHerdrSettings}
-          herdrBusy={herdrBusy}
           close={close}
         />
       )}

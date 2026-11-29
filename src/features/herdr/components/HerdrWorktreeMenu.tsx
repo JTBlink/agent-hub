@@ -7,7 +7,10 @@ import type { HerdrWorkspace } from "../lib/herdrControlApi";
 import { useTranslation } from "react-i18next";
 import { deleteHerdrWorktree } from "../lib/herdrControlApi";
 import { getErrorMessage } from "../../../lib/error";
-import { CardActionMenu } from "../../../components/CardActionMenu";
+import {
+  CardActionMenu,
+  type CardMenuAction,
+} from "../../../components/CardActionMenu";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 
 /** Checkout context actions reuse row navigation and require confirmation for deletion. */
@@ -21,6 +24,7 @@ export function HerdrWorktreeMenu({
   projectId,
   relativePath,
   spaceActions,
+  worktreeActions = [],
   unavailable = false,
 }: {
   children: ReactNode;
@@ -30,7 +34,8 @@ export function HerdrWorktreeMenu({
   workspace: Pick<HerdrWorkspace, "label" | "directory" | "branch">;
   projectId?: string;
   relativePath?: string | null;
-  spaceActions?: { rename: () => void; close: () => void };
+  spaceActions?: { rename?: () => void; close: () => void };
+  worktreeActions?: CardMenuAction[];
   unavailable?: boolean;
   deletion?: {
     session: string;
@@ -60,21 +65,24 @@ export function HerdrWorktreeMenu({
     <>
       <div
         ref={row}
-        className={spaceActions ? "flex min-w-0 items-start" : undefined}
+        className={
+          spaceActions ? "group/space-row relative min-w-0" : undefined
+        }
         role={unavailable ? "group" : undefined}
         aria-label={unavailable ? workspace.label : undefined}
         tabIndex={unavailable ? 0 : undefined}
       >
-        {spaceActions ? (
-          <div className="min-w-0 flex-1">{children}</div>
-        ) : (
-          children
-        )}
+        {children}
         <CardActionMenu
           contextOnly={!spaceActions}
           contextTarget={row}
           disabled={disabled}
-          className={spaceActions ? "mt-0.5" : undefined}
+          className={spaceActions ? "absolute right-1 top-1.5" : undefined}
+          triggerClassName={
+            spaceActions
+              ? "pointer-events-none bg-surface opacity-0 group-hover/space-row:pointer-events-auto group-hover/space-row:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 aria-expanded:pointer-events-auto aria-expanded:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100"
+              : undefined
+          }
           label={t(
             spaceActions
               ? "herdr.spaceActions"
@@ -84,6 +92,17 @@ export function HerdrWorktreeMenu({
             { name: workspace.label },
           )}
           actions={[
+            ...(spaceActions?.rename
+              ? [
+                  {
+                    key: "rename_space",
+                    label: t("herdr.renameSpace"),
+                    icon: <Pencil size={14} />,
+                    onSelect: spaceActions.rename,
+                  },
+                ]
+              : []),
+            ...worktreeActions,
             {
               key: "open",
               label: t(
@@ -92,6 +111,7 @@ export function HerdrWorktreeMenu({
                   : "herdr.openWorktree",
               ),
               icon: <FolderOpen size={14} />,
+              separatorBefore: !!spaceActions,
               disabled: unavailable,
               onSelect: onOpen,
             },
@@ -147,17 +167,11 @@ export function HerdrWorktreeMenu({
             ...(spaceActions
               ? [
                   {
-                    key: "rename_space",
-                    label: t("herdr.renameSpace"),
-                    icon: <Pencil size={14} />,
-                    separatorBefore: true,
-                    onSelect: spaceActions.rename,
-                  },
-                  {
                     key: "close_space",
                     label: t("herdr.closeSpace"),
                     icon: <X size={14} />,
                     danger: true,
+                    separatorBefore: true,
                     onSelect: spaceActions.close,
                   },
                 ]

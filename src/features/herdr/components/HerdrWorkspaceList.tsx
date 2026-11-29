@@ -1,4 +1,5 @@
 import { Fragment, useState, type ComponentProps, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import {
   closestCenter,
   DndContext,
@@ -15,9 +16,14 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronDown, ChevronRight, GripVertical } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  GitBranch,
+  GripVertical,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { HerdrPane, HerdrWorkspace } from "../lib/herdrControlApi";
+import type { HerdrWorkspace } from "../lib/herdrControlApi";
 import { HerdrWorktreeMenu } from "./HerdrWorktreeMenu";
 import { HerdrWorkspaceRow } from "./HerdrWorkspaceRow";
 
@@ -25,6 +31,7 @@ import type { Project } from "../../../lib/tauri";
 import { useProjectWorktrees } from "../../../hooks/useProjectWorktrees";
 import { relativeDirectoryPath } from "../../../lib/directoryPath";
 import { worktreeDirectoryName } from "../../../lib/worktreeApi";
+import { CreateWorktreeDialog } from "../../../components/worktree/CreateWorktreeDialog";
 import {
   countHerdrWorkspaces,
   groupHerdrWorkspaces,
@@ -49,7 +56,6 @@ export function HerdrWorkspaceHeading({
 export function HerdrWorkspaceList({
   spaces,
   allSpaces = spaces,
-  agents,
   selected,
   disabled,
   onOpen,
@@ -63,7 +69,6 @@ export function HerdrWorkspaceList({
 }: {
   spaces: HerdrWorkspace[];
   allSpaces?: HerdrWorkspace[];
-  agents: HerdrPane[];
   selected?: string;
   disabled: boolean;
   onOpen: (id: string) => void;
@@ -138,7 +143,6 @@ export function HerdrWorkspaceList({
               onWorktreeDeleted={onWorktreeDeleted}
               linked={children.get(space.workspace_id) ?? []}
               openDirectories={openDirectories}
-              agents={agents}
               selected={selected}
               disabled={disabled}
               onOpen={onOpen}
@@ -196,7 +200,7 @@ function SortableHerdrWorkspaceGroup({
       {...listeners}
       data-herdr-workspace-drag={props.space.workspace_id}
       aria-disabled={reorderDisabled || undefined}
-      className="app-button-ghost flex h-5 w-4 shrink-0 cursor-grab items-center justify-center rounded text-muted transition-colors hover:text-secondary focus-visible:ring-2 focus-visible:ring-accent active:cursor-grabbing aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+      className="app-button-ghost flex h-8 w-3 shrink-0 cursor-grab items-center justify-center rounded text-muted opacity-0 transition-opacity group-hover/workspace:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:ring-2 focus-visible:ring-accent active:cursor-grabbing aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
       title={t("herdr.dragWorkspace", { name: props.space.label })}
       aria-label={t("herdr.dragWorkspace", { name: props.space.label })}
       onClick={(event) => event.stopPropagation()}
@@ -207,6 +211,7 @@ function SortableHerdrWorkspaceGroup({
   return (
     <div
       ref={setNodeRef}
+      className="group/workspace"
       data-herdr-workspace-group={props.space.workspace_id}
       style={{
         transform: CSS.Transform.toString(transform),
@@ -225,7 +230,6 @@ function HerdrWorkspaceGroup({
   onWorktreeDeleted,
   linked: opened,
   openDirectories,
-  agents,
   selected,
   disabled,
   onOpen,
@@ -239,7 +243,6 @@ function HerdrWorkspaceGroup({
   onWorktreeDeleted?: (projectId: string, path: string) => void;
   linked: HerdrWorkspace[];
   openDirectories: ReadonlySet<string | undefined>;
-  agents: HerdrPane[];
   selected?: string;
   disabled: boolean;
   onOpen: (id: string) => void;
@@ -255,6 +258,7 @@ function HerdrWorkspaceGroup({
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(true);
   const [showUnopened, setShowUnopened] = useState(false);
+  const [createFrom, setCreateFrom] = useState<string>();
   const { worktrees, refresh } = useProjectWorktrees(
     onOpenWorktree ? project?.id : undefined,
   );
@@ -288,8 +292,14 @@ function HerdrWorkspaceGroup({
     else onOpen(checkout.workspace_id);
   };
   const projectRoot = project?.path ?? space.directory;
-  const row = (space: HerdrWorkspace, connector?: "branch" | "last") => {
-    const tree = worktrees.find((tree) => tree.path === space.directory);
+  const row = (checkout: HerdrWorkspace, connector?: "branch" | "last") => {
+    const tree = worktrees.find((tree) => tree.path === checkout.directory);
+    const canCreate =
+      project &&
+      onOpenWorktree &&
+      checkout.directory &&
+      tree?.available !== false &&
+      (tree?.head || checkout.head);
     const canDelete =
       project && tree && !tree.is_main && tree.path !== project.path;
     return (
@@ -297,16 +307,49 @@ function HerdrWorkspaceGroup({
         target={connector ? "worktree" : "project"}
         disabled={disabled}
         unavailable={tree?.available === false}
-        workspace={space}
+        workspace={checkout}
         projectId={project?.id}
-        relativePath={relativeDirectoryPath(projectRoot, space.directory)}
-        onOpen={() => openWorktree(space)}
+        relativePath={relativeDirectoryPath(projectRoot, checkout.directory)}
+        onOpen={() => openWorktree(checkout)}
         spaceActions={
-          onManageSpace && isHerdrAppSpace(space.workspace_id)
+          onManageSpace && checkout.workspace_id.startsWith("hc:")
             ? {
-                rename: () => onManageSpace("rename", space),
-                close: () => onManageSpace("close", space),
+                rename: isHerdrAppSpace(checkout.workspace_id)
+                  ? () => onManageSpace("rename", checkout)
+                  : undefined,
+                close: () => onManageSpace("close", checkout),
               }
+            : undefined
+        }
+        worktreeActions={
+          isHerdrAppSpace(checkout.workspace_id)
+            ? [
+                ...(canCreate
+                  ? [
+                      {
+                        key: "new_worktree",
+                        label: t("herdr.newWorktree"),
+                        icon: <GitBranch size={14} />,
+                        onSelect: () =>
+                          setCreateFrom(checkout.directory ?? undefined),
+                      },
+                    ]
+                  : []),
+                ...(!connector && linked.length
+                  ? [
+                      {
+                        key: "open_existing_worktree",
+                        label: t("herdr.openExistingWorktree"),
+                        icon: <GitBranch size={14} />,
+                        submenu: linked.map((child) => ({
+                          key: child.workspace_id,
+                          label: child.label,
+                          onSelect: () => openWorkspace(child),
+                        })),
+                      },
+                    ]
+                  : []),
+              ]
             : undefined
         }
         deletion={
@@ -316,10 +359,10 @@ function HerdrWorkspaceGroup({
                 projectId: project.id,
                 path: tree.path,
                 workspaceId: missing.some(
-                  (tree) => `worktree:${tree.path}` === space.workspace_id,
+                  (tree) => `worktree:${tree.path}` === checkout.workspace_id,
                 )
                   ? undefined
-                  : space.workspace_id,
+                  : checkout.workspace_id,
                 disabled: tree.locked,
                 onDeleted: () => {
                   void refresh();
@@ -330,14 +373,11 @@ function HerdrWorkspaceGroup({
         }
       >
         <HerdrWorkspaceRow
-          workspace={space}
+          workspace={checkout}
           connector={connector}
-          agents={agents.filter(
-            (agent) => agent.workspace_id === space.workspace_id,
-          )}
-          selected={selected === space.workspace_id}
+          selected={selected === checkout.workspace_id}
           disabled={disabled}
-          onOpen={() => openWorkspace(space)}
+          onOpen={() => openWorkspace(checkout)}
           unavailable={tree?.available === false}
         />
       </HerdrWorktreeMenu>
@@ -345,6 +385,22 @@ function HerdrWorkspaceGroup({
   };
   return (
     <div key={space.workspace_id}>
+      {project &&
+        createFrom &&
+        onOpenWorktree &&
+        createPortal(
+          <CreateWorktreeDialog
+            projectId={project.id}
+            projectPath={project.path}
+            sourcePath={createFrom}
+            onClose={() => setCreateFrom(undefined)}
+            onCreated={(worktree) => {
+              setCreateFrom(undefined);
+              onOpenWorktree(project.id, worktree.path, space.workspace_id);
+            }}
+          />,
+          document.body,
+        )}
       <div className="relative">
         <div className="flex min-w-0 items-start">
           {dragHandle}
@@ -356,7 +412,7 @@ function HerdrWorkspaceGroup({
         </div>
         {linked.length > 0 && (
           <button
-            className="app-button-ghost absolute right-1 top-1.5 rounded p-1 focus-visible:ring-2 focus-visible:ring-accent"
+            className="app-button-ghost absolute right-1 top-1 rounded p-1 focus-visible:ring-2 focus-visible:ring-accent"
             aria-label={t("herdr.worktrees", { name: space.label })}
             aria-expanded={expanded}
             onClick={() => setExpanded((value) => !value)}
@@ -366,7 +422,7 @@ function HerdrWorkspaceGroup({
         )}
       </div>
       {expanded && linked.length > 0 && (
-        <div className="ml-5">
+        <div className="ml-6">
           {opened.map((child, index) => (
             <div key={child.workspace_id}>
               {row(child, index === opened.length - 1 ? "last" : "branch")}

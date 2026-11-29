@@ -27,6 +27,10 @@ pub struct Workspace {
     pub detached: bool,
     #[serde(default)]
     pub repository_icon: Option<String>,
+    #[serde(default)]
+    pub ahead: Option<usize>,
+    #[serde(default)]
+    pub behind: Option<usize>,
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Tab {
@@ -52,6 +56,14 @@ pub struct Pane {
     pub agent: Option<String>,
     #[serde(default)]
     pub name: Option<String>,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub display_status: Option<String>,
+    #[serde(default)]
+    pub desktop_owned: bool,
+    #[serde(default)]
+    pub status_ms: Option<u64>,
     #[serde(default)]
     pub agent_session: Option<Value>,
 }

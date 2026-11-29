@@ -1,4 +1,4 @@
-use super::{Sink, TerminalEvent, TerminalSession, TerminalSpec};
+use super::{Sink, TerminalEvent, TerminalSession};
 use anyhow::{bail, Context, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use portable_pty::{ChildKiller, MasterPty, PtySize};
@@ -36,13 +36,15 @@ pub(super) struct Session {
     exited: AtomicBool,
     native_agent: AtomicBool,
     core_viewer: bool,
+    resource: Mutex<Option<Box<dyn Send>>>,
     closing: AtomicBool,
     #[cfg(unix)]
     pid: Option<u32>,
 }
 
 impl Session {
-    pub fn spawn(owner: &str, mut spec: TerminalSpec, sink: Sink) -> Result<Arc<Self>> {
+    pub fn spawn(owner: &str, prepared: super::PreparedTerminal, sink: Sink) -> Result<Arc<Self>> {
+        let super::PreparedTerminal { mut spec, resource } = prepared;
         let size = spec.size.pty()?;
         if !spec.cwd.is_dir() {
             bail!("Project directory is unavailable");
@@ -88,6 +90,7 @@ impl Session {
             exited: AtomicBool::new(false),
             native_agent: AtomicBool::new(false),
             core_viewer,
+            resource: Mutex::new(resource),
             closing: AtomicBool::new(false),
         });
         let input_session = session.clone();
@@ -120,6 +123,7 @@ impl Session {
                 .unwrap_or_else(|e| e.into_inner())
                 .take();
             let _ = done_tx.send(result);
+            wait_session.release_resource();
         });
         let output_session = session.clone();
         thread::spawn(move || {
@@ -405,5 +409,16 @@ impl Session {
         // attached console clients. A detached daemon is outside that console.
         let _ = self.killer.lock().unwrap_or_else(|e| e.into_inner()).kill();
         master.take();
+        drop(master);
+        self.release_resource();
+    }
+
+    fn release_resource(&self) {
+        let resource = self
+            .resource
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
+        drop(resource);
     }
 }

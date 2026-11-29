@@ -1,6 +1,7 @@
 //! Herdr Core terminal control. Terminal rendering remains with the caller.
 mod discovery;
 pub(crate) mod install;
+pub(crate) mod interactive;
 pub(crate) mod managed;
 mod rpc;
 
@@ -50,11 +51,7 @@ impl Core {
     ) -> Result<Vec<String>> {
         let program = crate::core::tool_detection::resolve_program(&launch.program, cwd)
             .context("Configured Agent executable is unavailable")?;
-        if launch.kind.as_deref() == Some("codex")
-            && !launch.arguments.iter().any(|arg| arg == "--no-daemon")
-        {
-            launch.arguments.insert(0, "--no-daemon".into());
-        }
+        configure_agent(launch.kind.as_deref(), &mut launch.arguments, 0);
         let mut argv = vec![program
             .to_str()
             .context("Agent executable path must be Unicode")?
@@ -83,7 +80,7 @@ impl Core {
         env: Value,
     ) -> Result<String> {
         let cwd = cwd.to_str().context("Project directory must be Unicode")?;
-        let args = json!({
+        self.run_terminal(json!({
             "cwd": cwd,
             "argv": argv,
             "name": name,
@@ -91,7 +88,10 @@ impl Core {
             "env": env,
             "no_parent": true,
             "no_notify": true,
-        });
+        }))
+    }
+
+    fn run_terminal(&self, args: Value) -> Result<String> {
         let value = self.call("terminal.run", args)?;
         let address = value["address"]
             .as_str()
@@ -115,6 +115,12 @@ impl Core {
             command.env_remove(key);
         });
         Ok(command)
+    }
+}
+
+fn configure_agent(kind: Option<&str>, args: &mut Vec<String>, initial_argument: usize) {
+    if kind == Some("codex") && !args.iter().any(|arg| arg == "--no-daemon") {
+        args.insert(initial_argument, "--no-daemon".into());
     }
 }
 

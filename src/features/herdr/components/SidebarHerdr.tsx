@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useApp } from "../../../context/AppContext";
@@ -10,7 +9,11 @@ import { useHerdrFollowProject } from "../hooks/useHerdrFollowProject";
 import { useHerdrProjectWorkspace } from "../hooks/useHerdrProjectWorkspace";
 import { HerdrSettingsPanel } from "./HerdrSettingsPanel";
 import { useHerdrWorkspaceOrder } from "../hooks/useHerdrWorkspaceOrder";
-import { isHerdrAppSpace, orderHerdrWorkspaces } from "../lib/herdrWorkspaces";
+import {
+  herdrWorkspaceVisibility,
+  isHerdrAppSpace,
+  orderHerdrWorkspaces,
+} from "../lib/herdrWorkspaces";
 import { useProjectWorktrees } from "../../../hooks/useProjectWorktrees";
 import { WorkspaceUnavailable } from "../../../components/worktree/WorkspaceUnavailable";
 import * as api from "../api";
@@ -23,11 +26,11 @@ import { getProjectMetadata } from "../../../lib/tauri";
 import { getErrorMessage } from "../../../lib/error";
 import { worktreeUrl } from "../../../lib/worktreeApi";
 import { cn } from "../../../utils";
-import { ThemedSelect } from "../../../components/ThemedSelect";
 import { navigateHerdrList } from "./herdrListNavigation";
 import { HerdrSidebarToolbar } from "./HerdrSidebarToolbar";
+import { HerdrLegacySidebarControls } from "./HerdrSidebarControls";
+import { herdrWorkspaceActions } from "./herdrWorkspaceActions";
 import { HerdrInstallPanel } from "./HerdrInstallPanel";
-import { HerdrLegacySync } from "./HerdrLegacySync";
 import {
   HerdrSpaceDialog,
   type HerdrSpaceDialogRequest,
@@ -71,6 +74,8 @@ export function SidebarHerdr({
         )));
   const source = useHerdrSnapshot(active);
   const { session, snapshot, inventory } = source;
+  const canSyncLegacy =
+    inventory?.core && inventory.installed && inventory.legacy_tui;
   const workspaceOrder = useHerdrWorkspaceOrder(
     session,
     snapshot?.workspaces ?? [],
@@ -84,11 +89,13 @@ export function SidebarHerdr({
     id: "",
   });
   const [pendingOnly, setPendingOnly] = useState(false);
-  const [agentsOpen, setAgentsOpen] = useState(false);
-  const [grouped, setGrouped] = useState(false);
+  const [showStandalone, setShowStandalone] = useState(true);
+  const [agentsOpen, setAgentsOpen] = useState(true);
+  const [grouped, setGrouped] = useState(true);
   const [share, setShare] = useState(47);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [syncNotice, setSyncNotice] = useState({ message: "", error: false });
   const [settings, setSettings] = useState({
     requestId: panelRequest?.id,
     open: panelRequest?.view === "settings",
@@ -133,21 +140,34 @@ export function SidebarHerdr({
   const pane = snapshot?.panes.find(
     (p) => p.pane_id === current?.target.pane_id,
   );
-  const currentTarget = pane ? api.herdrTarget(session, pane) : undefined;
+  const compact = inventory?.core && inventory.installed;
+  const hideStandalone = compact && !showStandalone;
+  const { rows: workspaceRows, standaloneCount } = herdrWorkspaceVisibility(
+    orderedWorkspaces,
+    !!hideStandalone,
+  );
   const filterId =
     workspaceFilter.session === session &&
-    snapshot?.workspaces.some((w) => w.workspace_id === workspaceFilter.id)
+    workspaceRows.some((w) => w.workspace_id === workspaceFilter.id)
       ? workspaceFilter.id
       : "";
-  const spaces = orderedWorkspaces.filter(
+  const spaces = workspaceRows.filter(
     (w) => !filterId || w.workspace_id === filterId,
   );
   const agents =
     snapshot?.agents.filter(
       (a) =>
         (!pendingOnly || a.agent_status === "blocked") &&
+        (!hideStandalone ||
+          a.desktop_owned ||
+          isHerdrAppSpace(a.workspace_id)) &&
         (!filterId || a.workspace_id === filterId),
     ) ?? [];
+  const setFilter = (id: string) => setWorkspaceFilter({ session, id });
+  const togglePending = () => {
+    setPendingOnly((value) => !value);
+    setAgentsOpen(true);
+  };
   const move = async (
     value: api.HerdrOpenedWorkspace,
     navigation?: { replace: boolean },
@@ -223,6 +243,22 @@ export function SidebarHerdr({
       source.refresh();
     }
   };
+  const syncLegacy = () =>
+    void transact(
+      async () => {
+        setSyncNotice({ message: "", error: false });
+        const report = await api.syncLegacyHerdrWorkspaces();
+        setSyncNotice({
+          message: t("herdr.syncLegacySummary", report),
+          error: false,
+        });
+      },
+      (cause) =>
+        setSyncNotice({
+          message: getErrorMessage(cause, t("herdr.syncLegacyFailed")),
+          error: true,
+        }),
+    );
   const manageSpace = (
     action: api.HerdrSpaceAction,
     onError: (cause: unknown) => void = (cause) =>
@@ -351,9 +387,31 @@ export function SidebarHerdr({
           onCreate={createSpace}
           onRefresh={refreshWorktrees}
           onSettings={() => setSettingsOpen(true)}
+          onSyncLegacy={canSyncLegacy ? syncLegacy : undefined}
+          workspaceActions={herdrWorkspaceActions({
+            t,
+            workspaceRows,
+            filterId,
+            setFilter,
+            pendingOnly,
+            togglePending,
+            standaloneCount,
+            showStandalone,
+            toggleStandalone: () => setShowStandalone((value) => !value),
+            newAgent:
+              pane && !unavailable ? () => request("new", pane) : undefined,
+          })}
         />
-        {inventory?.core && inventory.installed && inventory.legacy_tui && (
-          <HerdrLegacySync disabled={busy} transact={transact} />
+        {canSyncLegacy && syncNotice.message && (
+          <p
+            role={syncNotice.error ? "alert" : "status"}
+            className={cn(
+              "shrink-0 px-3 pb-2 text-xs",
+              syncNotice.error ? "text-danger" : "text-muted",
+            )}
+          >
+            {syncNotice.message}
+          </p>
         )}
         {inventory?.installed === false && (
           <HerdrInstallPanel
@@ -401,53 +459,21 @@ export function SidebarHerdr({
         )}
         {snapshot && (
           <>
-            <div className="shrink-0 px-3 pb-2">
-              <ThemedSelect
-                className="w-full text-xs"
-                value={filterId}
-                onChange={(e) =>
-                  setWorkspaceFilter({ session, id: e.target.value })
+            {!compact && (
+              <HerdrLegacySidebarControls
+                rows={workspaceRows}
+                filterId={filterId}
+                setFilter={setFilter}
+                pendingOnly={pendingOnly}
+                togglePending={togglePending}
+                agents={snapshot.agents}
+                newAgent={
+                  pane && !busy && !unavailable
+                    ? () => request("new", pane)
+                    : undefined
                 }
-                aria-label={t("herdr.filterWorkspace")}
-              >
-                <option value="">{t("herdr.allWorkspaces")}</option>
-                {orderedWorkspaces.map((w) => (
-                  <option key={w.workspace_id} value={w.workspace_id}>
-                    {w.label}
-                    {w.branch ? ` · ${w.branch}` : ""}
-                  </option>
-                ))}
-              </ThemedSelect>
-            </div>
-            <div className="flex shrink-0 gap-1 px-3 pb-2">
-              <button
-                className="app-button-secondary flex min-w-0 flex-1 items-center justify-center gap-1 px-2 py-1 text-xs"
-                disabled={!currentTarget || busy || unavailable}
-                onClick={() => {
-                  if (pane) request("new", pane);
-                }}
-              >
-                <Plus size={13} />
-                {t("herdr.newAgent")}
-              </button>
-              <button
-                className={cn(
-                  "app-button-secondary px-2 py-1 text-xs",
-                  pendingOnly && "text-accent-light",
-                )}
-                aria-pressed={pendingOnly}
-                onClick={() => {
-                  setPendingOnly((v) => !v);
-                  setAgentsOpen(true);
-                }}
-              >
-                {t("herdr.pending")}{" "}
-                {
-                  snapshot.agents.filter((a) => a.agent_status === "blocked")
-                    .length
-                }
-              </button>
-            </div>
+              />
+            )}
             <div className="flex min-h-0 flex-1 flex-col">
               <section
                 className="flex min-h-0 flex-col"
@@ -457,7 +483,7 @@ export function SidebarHerdr({
                 }}
                 aria-label={t("herdr.workspaces")}
               >
-                <HerdrWorkspaceHeading spaces={spaces} />
+                {!compact && <HerdrWorkspaceHeading spaces={spaces} />}
                 <div
                   className="min-h-0 flex-1 overflow-y-auto px-1 pb-1"
                   onKeyDown={navigateHerdrList}
@@ -495,7 +521,6 @@ export function SidebarHerdr({
                     }
                     spaces={spaces}
                     allSpaces={snapshot.workspaces}
-                    agents={snapshot.agents}
                     selected={current?.target.workspace_id}
                     disabled={busy}
                     reorderDisabled={
@@ -518,7 +543,11 @@ export function SidebarHerdr({
                   />
                   {!spaces.length && (
                     <p className="px-3 py-2 text-xs text-muted">
-                      {t("herdr.noWorkspaces")}
+                      {t(
+                        compact
+                          ? "herdr.noCoreWorkspaces"
+                          : "herdr.noWorkspaces",
+                      )}
                     </p>
                   )}
                 </div>
@@ -529,6 +558,7 @@ export function SidebarHerdr({
               <HerdrAgentList
                 agents={agents}
                 workspaces={snapshot.workspaces}
+                tabs={snapshot.tabs}
                 selectedPaneId={current?.target.pane_id}
                 agentsOpen={agentsOpen}
                 grouped={grouped}
@@ -538,14 +568,6 @@ export function SidebarHerdr({
                 open={(id, paneId) => void open(id, paneId)}
                 request={request}
               />
-            </div>
-            <div className="flex shrink-0 items-center justify-between border-t border-border-subtle px-3 py-1 text-xs text-muted">
-              <span>
-                {snapshot.agents.length} {t("herdr.agents")}
-              </span>
-              <span>
-                {session} / {snapshot.version}
-              </span>
             </div>
           </>
         )}

@@ -2,6 +2,8 @@ import { Fragment } from "react";
 import {
   ChevronDown,
   ChevronRight,
+  Clock3,
+  Layers,
   Send,
   FileText,
   Square,
@@ -9,6 +11,8 @@ import {
 import { useTranslation } from "react-i18next";
 import * as api from "../api";
 import { cn } from "../../../utils";
+import { AgentIcon } from "../../../components/AgentIcon";
+import { useCurrentTime } from "../../../hooks/useCurrentTime";
 import { navigateHerdrList } from "./herdrListNavigation";
 import { HerdrStatus } from "./HerdrStatus";
 import type { HerdrDialogRequest } from "./HerdrAgentDialog";
@@ -16,9 +20,26 @@ import type { HerdrDialogRequest } from "./HerdrAgentDialog";
 const button =
   "app-button-ghost rounded p-1 focus-visible:ring-2 focus-visible:ring-accent";
 
+const displayState = (agent: api.HerdrPane) =>
+  api.herdrState(agent.display_status ?? agent.agent_status);
+
+function agentDetail(agent: api.HerdrPane, tab?: string) {
+  if (tab && !/^\d+$/.test(tab)) return tab;
+  const title = (agent.title || agent.name || "")
+    .replace(
+      /^(?:\[ [!.] \]\s*|[✦✧⏳✋\u2800-\u28ff]\uFE0F?\s*[-·•]?\s*)+/u,
+      "",
+    )
+    .trim();
+  if (!title || /^(?:[~/]|[A-Za-z]:[\\/])/.test(title) || title.includes("@"))
+    return "";
+  return title.toLowerCase() === agent.agent?.toLowerCase() ? "" : title;
+}
+
 export function HerdrAgentList({
   agents,
   workspaces,
+  tabs = [],
   selectedPaneId,
   agentsOpen,
   grouped,
@@ -30,6 +51,7 @@ export function HerdrAgentList({
 }: {
   agents: api.HerdrPane[];
   workspaces: api.HerdrWorkspace[];
+  tabs?: api.HerdrSnapshot["tabs"];
   selectedPaneId?: string;
   agentsOpen: boolean;
   grouped: boolean;
@@ -39,19 +61,40 @@ export function HerdrAgentList({
   open: (workspaceId: string, paneId: string) => void;
   request: (mode: HerdrDialogRequest["mode"], pane: api.HerdrPane) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const workspaceNames = new Map(
+    workspaces.map((w) => [w.workspace_id, w.label]),
+  );
+  const tabNames = new Map(tabs.map((tab) => [tab.tab_id, tab.label]));
+  const workspaceName = (agent: api.HerdrPane) =>
+    workspaceNames.get(agent.workspace_id) ?? agent.workspace_id;
   const group = (agent: api.HerdrPane) =>
-    grouped
-      ? t(`herdr.states.${api.herdrState(agent.agent_status)}`)
-      : (workspaces.find((w) => w.workspace_id === agent.workspace_id)?.label ??
-        agent.workspace_id);
+    grouped ? t(`herdr.states.${displayState(agent)}`) : workspaceName(agent);
   const order = ["blocked", "done", "working", "idle", "unknown"];
   const sorted = [...agents].sort((a, b) =>
     grouped
-      ? order.indexOf(api.herdrState(a.agent_status)) -
-        order.indexOf(api.herdrState(b.agent_status))
+      ? order.indexOf(displayState(a)) - order.indexOf(displayState(b)) ||
+        (b.status_ms ?? 0) - (a.status_ms ?? 0)
       : group(a).localeCompare(group(b)),
   );
+  const counts = new Map<string, number>();
+  for (const agent of sorted) {
+    const key = group(agent);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const now = useCurrentTime();
+  const age = (time?: number | null) => {
+    if (!time || time > now) return "";
+    const minutes = Math.floor((now - time) / 60_000);
+    const unit = minutes >= 1440 ? "day" : minutes >= 60 ? "hour" : "minute";
+    const divisor = unit === "day" ? 1440 : unit === "hour" ? 60 : 1;
+    const text = new Intl.NumberFormat(i18n?.language, {
+      style: "unit",
+      unit,
+      unitDisplay: "narrow",
+    }).format(Math.max(1, Math.floor(minutes / divisor)));
+    return minutes === 0 ? `<${text}` : text;
+  };
 
   return (
     <section
@@ -61,93 +104,110 @@ export function HerdrAgentList({
       )}
       aria-label={t("herdr.agents")}
     >
-      <div className="flex h-8 shrink-0 items-center gap-1 px-3 text-xs">
+      <div className="flex h-9 shrink-0 items-center gap-1 px-3 text-xs">
         <button
           className="flex min-w-0 flex-1 items-center gap-1"
           aria-expanded={agentsOpen}
           onClick={() => onToggle()}
         >
           {agentsOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-          <strong className="font-medium">{t("herdr.agents")}</strong>
-          <span className="text-muted">{agents.length}</span>
+          <span className="font-medium text-muted">{t("herdr.agents")}</span>
         </button>
         <button
           className="app-button-ghost px-1 text-muted"
+          aria-label={t(grouped ? "herdr.byWorkspace" : "herdr.byState")}
+          title={t(grouped ? "herdr.byWorkspace" : "herdr.byState")}
           onClick={() => onToggleGrouping()}
         >
-          {t(grouped ? "herdr.byState" : "herdr.byWorkspace")}
+          {grouped ? <Clock3 size={14} /> : <Layers size={14} />}
         </button>
       </div>
       <div
         hidden={!agentsOpen}
         className={cn(
-          "min-h-0 flex-1 overflow-y-auto",
+          "min-h-0 flex-1 overflow-y-auto px-2",
           !agentsOpen && "hidden",
         )}
         onKeyDown={navigateHerdrList}
       >
-        {sorted.map((a, index) => (
-          <Fragment key={a.pane_id}>
-            {(!index || group(sorted[index - 1]) !== group(a)) && (
-              <h3 className="px-3 pt-2 pb-1 text-xs font-medium text-muted">
-                {group(a)}
-              </h3>
-            )}
-            <div className="group relative">
-              <button
-                data-herdr-item
-                disabled={busy}
-                className={cn(
-                  "flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
-                  selectedPaneId === a.pane_id && "bg-accent-bg",
-                )}
-                aria-pressed={selectedPaneId === a.pane_id}
-                onClick={() => void open(a.workspace_id, a.pane_id)}
-              >
-                <HerdrStatus compact state={a.agent_status} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">
-                    {workspaces.find((w) => w.workspace_id === a.workspace_id)
-                      ?.label ?? a.workspace_id}
-                  </span>
-                  <span className="flex items-center gap-1 text-muted">
-                    <span className="min-w-0 flex-1 truncate">
-                      {a.name ?? a.agent ?? a.pane_id}
-                    </span>
-                    <HerdrStatus state={a.agent_status} />
-                  </span>
-                </span>
-              </button>
-              <div className="absolute right-2 top-1 flex items-center rounded bg-surface opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
-                {(["prompt", "output", "interrupt"] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    className={button}
-                    aria-label={`${t(`herdr.dialog.${mode}`)} ${a.name ?? a.agent ?? a.pane_id}`}
-                    title={t(`herdr.dialog.${mode}`)}
-                    disabled={
-                      busy ||
-                      (mode === "prompt" &&
-                        !["idle", "done", "working"].includes(
-                          a.agent_status,
-                        )) ||
-                      (mode === "interrupt" && a.agent_status !== "working")
-                    }
-                    onClick={() => request(mode, a)}
-                  >
-                    {mode === "prompt" ? (
-                      <Send size={12} />
-                    ) : mode === "output" ? (
-                      <FileText size={12} />
-                    ) : (
-                      <Square size={12} />
+        {sorted.map((a, index) => {
+          const space = workspaceName(a);
+          const tab = tabNames.get(a.tab_id);
+          const title = agentDetail(a, tab);
+          const label = grouped ? space : title || a.agent || space;
+          const detail = grouped && title && title !== label ? title : "";
+          return (
+            <Fragment key={a.pane_id}>
+              {(!index || group(sorted[index - 1]) !== group(a)) && (
+                <h3 className="flex gap-1.5 px-1 pt-2 pb-1 text-xs text-muted">
+                  <span
+                    className={cn(
+                      grouped &&
+                        displayState(a) === "working" &&
+                        "text-warning",
                     )}
-                  </button>
-                ))}
+                  >
+                    {group(a)}
+                  </span>
+                  <span>{counts.get(group(a))}</span>
+                </h3>
+              )}
+              <div className="group relative">
+                <button
+                  data-herdr-item
+                  disabled={busy}
+                  className={cn(
+                    "flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
+                    selectedPaneId === a.pane_id && "bg-surface-active",
+                  )}
+                  title={detail ? `${label} · ${detail}` : label}
+                  aria-pressed={selectedPaneId === a.pane_id}
+                  onClick={() => void open(a.workspace_id, a.pane_id)}
+                >
+                  <AgentIcon
+                    agentKey={a.agent ?? ""}
+                    className="h-4 w-4 rounded-sm"
+                  />
+                  <span className="min-w-0 flex-1 truncate">
+                    <span className="font-medium">{label}</span>
+                    {detail && <span className="text-muted"> · {detail}</span>}
+                  </span>
+                  <span className="flex shrink-0 items-center gap-2 text-muted tabular-nums group-hover:invisible group-focus-within:invisible [@media(hover:none)]:invisible">
+                    {age(a.status_ms)}
+                    <HerdrStatus compact state={displayState(a)} />
+                  </span>
+                </button>
+                <div className="absolute right-2 top-1 flex items-center rounded bg-surface opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+                  {(["prompt", "output", "interrupt"] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      className={button}
+                      aria-label={`${t(`herdr.dialog.${mode}`)} ${a.name ?? a.agent ?? a.pane_id}`}
+                      title={t(`herdr.dialog.${mode}`)}
+                      disabled={
+                        busy ||
+                        (mode === "prompt" &&
+                          !["idle", "done", "working"].includes(
+                            a.agent_status,
+                          )) ||
+                        (mode === "interrupt" && a.agent_status !== "working")
+                      }
+                      onClick={() => request(mode, a)}
+                    >
+                      {mode === "prompt" ? (
+                        <Send size={12} />
+                      ) : mode === "output" ? (
+                        <FileText size={12} />
+                      ) : (
+                        <Square size={12} />
+                      )}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-          </Fragment>
-        ))}
+            </Fragment>
+          );
+        })}
         {!agents.length && (
           <p className="p-3 text-xs text-muted">{t("herdr.noMatches")}</p>
         )}

@@ -1064,7 +1064,7 @@ it("renames and closes official spaces with a retryable error and explicit close
       host.querySelector(
         '[data-herdr-workspace-group="hc:unplaced"] [aria-label="herdr.spaceActions"]',
       ),
-    ).toBeNull();
+    ).not.toBeNull();
     await clickAction("herdr.renameSpace");
     const input = host.querySelector<HTMLInputElement>(
       '[role="alertdialog"] input',
@@ -1143,6 +1143,30 @@ it("reorders shared spaces through Core and rejects drops onto standalone worksp
     expect(
       host.querySelector('[data-herdr-workspace-drag="hc:space/first"]'),
     ).toBeTruthy();
+    expect(
+      host.querySelector('[data-herdr-workspace="hc:unplaced"]'),
+    ).not.toBeNull();
+    expect(
+      host.querySelector('[role="combobox"][aria-label="herdr.session"]'),
+    ).toBeNull();
+    const toggleStandalone = async () => {
+      await openHerdrMore(host);
+      await act(async () =>
+        document
+          .querySelector<HTMLButtonElement>(
+            '[role="menuitemradio"][title="herdr.showStandaloneCoreWorkspaces"]',
+          )!
+          .click(),
+      );
+    };
+    await toggleStandalone();
+    expect(
+      host.querySelector('[data-herdr-workspace="hc:unplaced"]'),
+    ).toBeNull();
+    await toggleStandalone();
+    expect(
+      host.querySelector('[data-herdr-workspace="hc:unplaced"]'),
+    ).not.toBeNull();
     await act(async () => dropWorkspace("hc:space/first", "hc:unplaced"));
     expect(api.manageHerdrSpace).not.toHaveBeenCalled();
     await act(async () => dropWorkspace("hc:space/first", "hc:space/second"));
@@ -1157,6 +1181,35 @@ it("reorders shared spaces through Core and rejects drops onto standalone worksp
         element.getAttribute("data-herdr-workspace"),
       ),
     ).toEqual(["hc:space/second", "hc:space/first", "hc:unplaced"]);
+    const standalone = host.querySelector<HTMLElement>(
+      '[data-herdr-workspace="hc:unplaced"]',
+    )!;
+    await act(async () =>
+      standalone.dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true }),
+      ),
+    );
+    await act(async () =>
+      document
+        .querySelector<HTMLButtonElement>(
+          '[role="menuitem"][title="herdr.closeSpace"]',
+        )!
+        .click(),
+    );
+    expect(host.querySelector('[role="alertdialog"]')?.textContent).toContain(
+      "herdr.closeStandaloneSpaceHelp",
+    );
+    const close = [
+      ...host.querySelectorAll<HTMLButtonElement>(
+        '[role="alertdialog"] button',
+      ),
+    ].find((button) => button.textContent === "herdr.closeSpace")!;
+    await act(async () => close.click());
+    expect(api.manageHerdrSpace).toHaveBeenLastCalledWith({
+      action: "close",
+      workspace_id: "hc:unplaced",
+      confirmed: true,
+    });
   } finally {
     await act(async () => root.unmount());
     host.remove();
@@ -1164,6 +1217,18 @@ it("reorders shared spaces through Core and rejects drops onto standalone worksp
     vi.unstubAllGlobals();
   }
 });
+
+const syncMenuItem = () =>
+  [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+    (button) => button.textContent === "herdr.syncLegacyLayout",
+  );
+
+const openHerdrMore = (host: HTMLElement) =>
+  act(async () =>
+    host
+      .querySelector<HTMLButtonElement>('[aria-label="herdr.moreActions"]')
+      ?.click(),
+  );
 
 it.each([
   { core: true, installed: true, legacy_tui: false },
@@ -1178,6 +1243,7 @@ it.each([
       sessions: [],
     });
     const host = document.createElement("div");
+    document.body.append(host);
     const root = createRoot(host);
     try {
       await act(async () =>
@@ -1187,10 +1253,12 @@ it.each([
           </MemoryRouter>,
         ),
       );
-      expect(host.textContent).not.toContain("herdr.syncLegacyLayout");
+      await openHerdrMore(host);
+      expect(syncMenuItem()).toBeUndefined();
       expect(api.syncLegacyHerdrWorkspaces).not.toHaveBeenCalled();
     } finally {
       await act(async () => root.unmount());
+      host.remove();
       vi.unstubAllGlobals();
     }
   },
@@ -1214,6 +1282,7 @@ it("syncs only the legacy layout, reports all counts and refreshes the Core side
       }),
   );
   const host = document.createElement("div");
+  document.body.append(host);
   const root = createRoot(host);
   try {
     await act(async () =>
@@ -1223,16 +1292,20 @@ it("syncs only the legacy layout, reports all counts and refreshes the Core side
         </MemoryRouter>,
       ),
     );
-    const sync = [...host.querySelectorAll("button")].find(
-      (button) => button.textContent === "herdr.syncLegacyLayout",
-    )!;
+    expect(host.textContent).not.toContain("herdr.syncLegacyLayout");
+    await openHerdrMore(host);
+    const sync = syncMenuItem()!;
     expect(api.syncLegacyHerdrWorkspaces).not.toHaveBeenCalled();
     await act(async () => sync.click());
-    expect(sync.disabled).toBe(true);
-    await act(async () => sync.click());
+    const more = host.querySelector<HTMLButtonElement>(
+      '[aria-label="herdr.moreActions"]',
+    )!;
+    expect(more.disabled).toBe(true);
+    await openHerdrMore(host);
+    expect(syncMenuItem()).toBeUndefined();
     expect(api.syncLegacyHerdrWorkspaces).toHaveBeenCalledExactlyOnceWith();
     await act(async () => complete(report));
-    expect(sync.disabled).toBe(false);
+    expect(more.disabled).toBe(false);
     expect(
       [...host.querySelectorAll('[role="status"]')].map(
         (item) => item.textContent,
@@ -1244,6 +1317,7 @@ it("syncs only the legacy layout, reports all counts and refreshes the Core side
     expect(api.ensureHerdrWorkspace).not.toHaveBeenCalled();
   } finally {
     await act(async () => root.unmount());
+    host.remove();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   }
@@ -1270,6 +1344,7 @@ it("shows a failed legacy layout sync and allows retry", async () => {
       skipped: 0,
     });
   const host = document.createElement("div");
+  document.body.append(host);
   const root = createRoot(host);
   try {
     await act(async () =>
@@ -1279,15 +1354,14 @@ it("shows a failed legacy layout sync and allows retry", async () => {
         </MemoryRouter>,
       ),
     );
-    const sync = [...host.querySelectorAll("button")].find(
-      (button) => button.textContent === "herdr.syncLegacyLayout",
-    )!;
+    await openHerdrMore(host);
+    const sync = syncMenuItem()!;
     await act(async () => sync.click());
     expect(host.querySelector('[role="alert"]')?.textContent).toBe(
       "The legacy layout changed; try again.",
     );
-    expect(sync.disabled).toBe(false);
-    await act(async () => sync.click());
+    await openHerdrMore(host);
+    await act(async () => syncMenuItem()!.click());
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(
       [...host.querySelectorAll('[role="status"]')].map(
@@ -1297,6 +1371,7 @@ it("shows a failed legacy layout sync and allows retry", async () => {
     expect(api.syncLegacyHerdrWorkspaces).toHaveBeenCalledTimes(2);
   } finally {
     await act(async () => root.unmount());
+    host.remove();
     vi.unstubAllGlobals();
   }
 });

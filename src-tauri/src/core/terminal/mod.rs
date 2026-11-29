@@ -1,6 +1,7 @@
 //! Interactive PTY resources shared by desktop adapters and core callers.
 mod agent_input;
 pub mod clipboard;
+pub(crate) mod interactive;
 pub(crate) mod launch_command;
 mod process;
 mod script;
@@ -49,6 +50,21 @@ pub struct TerminalSpec {
     pub size: TerminalSize,
 }
 
+/// A terminal and any resource created exclusively for its lifetime.
+pub struct PreparedTerminal {
+    pub spec: TerminalSpec,
+    pub resource: Option<Box<dyn Send>>,
+}
+
+impl From<TerminalSpec> for PreparedTerminal {
+    fn from(spec: TerminalSpec) -> Self {
+        Self {
+            spec,
+            resource: None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct TerminalSession {
     pub id: String,
@@ -94,6 +110,15 @@ impl TerminalManager {
         &self,
         owner: &str,
         prepare: impl FnOnce() -> Result<TerminalSpec>,
+        sink: impl Fn(TerminalEvent) -> bool + Send + Sync + 'static,
+    ) -> Result<TerminalSession> {
+        self.create_prepared(owner, || prepare().map(PreparedTerminal::from), sink)
+    }
+
+    pub fn create_prepared(
+        &self,
+        owner: &str,
+        prepare: impl FnOnce() -> Result<PreparedTerminal>,
         sink: impl Fn(TerminalEvent) -> bool + Send + Sync + 'static,
     ) -> Result<TerminalSession> {
         let generation = {

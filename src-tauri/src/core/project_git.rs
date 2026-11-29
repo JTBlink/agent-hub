@@ -90,6 +90,25 @@ pub fn inspect(root: &Path) -> Result<Option<GitStatus>> {
     }
 }
 
+pub(crate) fn branch_upstream<'repo>(
+    repo: &'repo git2::Repository,
+    name: &str,
+) -> Option<git2::Branch<'repo>> {
+    repo.find_branch(name, git2::BranchType::Local)
+        .ok()?
+        .upstream()
+        .ok()
+}
+
+pub(crate) fn upstream_divergence(
+    repo: &git2::Repository,
+    head: Option<git2::Oid>,
+    upstream: Option<&git2::Branch<'_>>,
+) -> Option<(usize, usize)> {
+    repo.graph_ahead_behind(head?, upstream?.get().target()?)
+        .ok()
+}
+
 fn repository_status(root: &Path, repo: &git2::Repository) -> Result<GitStatus> {
     let head = repo.head().ok();
     let oid = head.as_ref().and_then(|head| head.target());
@@ -99,12 +118,9 @@ fn repository_status(root: &Path, repo: &git2::Repository) -> Result<GitStatus> 
         .and_then(|head| head.shorthand())
         .map(str::to_owned);
     let upstream = branch
-        .as_ref()
-        .and_then(|name| repo.find_branch(name, git2::BranchType::Local).ok())
-        .and_then(|branch| branch.upstream().ok());
-    let divergence = oid
-        .zip(upstream.as_ref().and_then(|branch| branch.get().target()))
-        .and_then(|(head, remote)| repo.graph_ahead_behind(head, remote).ok());
+        .as_deref()
+        .and_then(|name| branch_upstream(repo, name));
+    let divergence = upstream_divergence(repo, oid, upstream.as_ref());
     let (files, truncated) = status_files::status_files(root)?;
     let mut commits = Vec::new();
     if let Some(oid) = oid {

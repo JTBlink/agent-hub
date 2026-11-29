@@ -79,6 +79,16 @@ fn pane(row: &Value, directory: &Path) -> Option<Pane> {
         Some(state @ ("working" | "idle" | "done" | "blocked")) => state,
         _ => "unknown",
     };
+    let revision = row["turn"].as_u64().unwrap_or_default();
+    let seen_turn = row["labels"]["herdr.seen"]
+        .as_str()
+        .and_then(|value| value.parse::<u64>().ok());
+    let display_status = match (status, seen_turn) {
+        ("idle" | "done", Some(seen)) => {
+            Some(if revision > seen { "done" } else { "idle" }.to_owned())
+        }
+        _ => None,
+    };
     Some(Pane {
         tab_id: pane_id.clone(),
         pane_id,
@@ -86,13 +96,23 @@ fn pane(row: &Value, directory: &Path) -> Option<Pane> {
         terminal_id: format!("{PREFIX}{identity}"),
         cwd: Some(directory.to_string_lossy().into_owned()),
         focused: true,
-        revision: row["turn"].as_u64().unwrap_or_default(),
+        revision,
         agent_status: status.to_owned(),
         agent: kind.map(str::to_owned),
-        name: row["name"]
-            .as_str()
-            .or_else(|| row["title"].as_str())
+        name: [row["name"].as_str(), row["title"].as_str()]
+            .into_iter()
+            .flatten()
+            .find(|name| !name.trim().is_empty())
             .map(str::to_owned),
+        title: row["title"]
+            .as_str()
+            .filter(|title| !title.is_empty())
+            .map(str::to_owned),
+        display_status,
+        desktop_owned: row["labels"][super::super::hc::interactive::OWNER]
+            .as_str()
+            .is_some(),
+        status_ms: row["status_ms"].as_u64(),
         agent_session: app.map(|app| json!({ "app": app, "identity": identity })),
     })
 }
@@ -106,10 +126,15 @@ fn directory(row: &Value) -> Option<PathBuf> {
         .or_else(|| row["cwd"].as_str().and_then(checkout))
 }
 
+pub(super) fn standalone_workspace_id(row: &Value) -> Option<String> {
+    directory(row).map(|path| workspace_id(&path))
+}
+
 pub(super) fn desktop_directory(row: &Value) -> Option<PathBuf> {
-    row["cwd"]
+    row["foreground"]["cwd"]
         .as_str()
         .and_then(checkout)
+        .or_else(|| row["cwd"].as_str().and_then(checkout))
         .or_else(|| directory(row))
 }
 
@@ -140,6 +165,8 @@ fn workspace_row(
         head: None,
         detached: false,
         repository_icon: None,
+        ahead: None,
+        behind: None,
     }
 }
 

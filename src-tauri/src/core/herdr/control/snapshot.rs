@@ -1,5 +1,10 @@
 use super::{directory_for, directory_for_pane, Snapshot};
-use std::{collections::HashSet, io::ErrorKind, path::Path};
+use crate::core::project_git::{branch_upstream, upstream_divergence};
+use std::{
+    collections::{HashMap, HashSet},
+    io::ErrorKind,
+    path::Path,
+};
 
 // Filter the display snapshot only; never close native sessions or terminals.
 // Unknown paths and access errors are not evidence that a checkout was removed.
@@ -56,6 +61,7 @@ fn missing_directory(path: &str) -> bool {
 // Match the pane that opening the workspace selects. Other tabs or an unused
 // split can have unrelated working directories without invalidating this row.
 pub(super) fn enrich_workspaces(snapshot: &mut Snapshot) {
+    let mut divergences = HashMap::new();
     for workspace in &mut snapshot.workspaces {
         let mut panes = snapshot.panes.iter().filter(|pane| {
             pane.workspace_id == workspace.workspace_id && pane.tab_id == workspace.active_tab_id
@@ -92,6 +98,17 @@ pub(super) fn enrich_workspaces(snapshot: &mut Snapshot) {
                     .ok()
                     .and_then(|head| head.shorthand().map(str::to_owned))
             });
+        let divergence = repository.as_ref().and_then(|repo| {
+            let branch = workspace.branch.as_deref()?;
+            let head = repo.head().ok()?.target()?;
+            let upstream = branch_upstream(repo, branch)?;
+            let upstream_id = upstream.get().target()?;
+            *divergences
+                .entry((repo.path().to_path_buf(), head, upstream_id))
+                .or_insert_with(|| upstream_divergence(repo, Some(head), Some(&upstream)))
+        });
+        workspace.ahead = divergence.map(|(ahead, _)| ahead);
+        workspace.behind = divergence.map(|(_, behind)| behind);
         workspace.repository_icon = repository.as_ref().map(|repo| {
             let remote = repo.find_remote("origin").ok();
             let url = remote

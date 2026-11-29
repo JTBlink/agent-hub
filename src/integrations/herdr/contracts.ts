@@ -12,6 +12,8 @@ export interface HerdrWorkspace {
   branch: string | null;
   head?: string | null;
   detached?: boolean;
+  ahead?: number | null;
+  behind?: number | null;
   repository_icon?: "github" | "gitlab" | "git" | null;
   worktree?: {
     repo_key: string;
@@ -30,6 +32,10 @@ export interface HerdrPane {
   agent_status: string;
   agent: string | null;
   name: string | null;
+  title?: string | null;
+  display_status?: string | null;
+  desktop_owned?: boolean;
+  status_ms?: number | null;
   agent_session: unknown;
 }
 export interface HerdrSnapshot {

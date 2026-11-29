@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { getErrorMessage } from "../../../lib/error";
 import type { HerdrSpaceAction } from "../lib/herdrControlApi";
+import { isHerdrAppSpace } from "../lib/herdrWorkspaces";
 
 export type HerdrSpaceDialogRequest =
   | { action: "create"; project: { id: string; name: string }; path?: string }
@@ -72,7 +73,12 @@ export function HerdrSpaceDialog({
       tone={isClose ? "danger" : "warning"}
       message={
         isClose
-          ? t("herdr.closeSpaceHelp", { name: request.label })
+          ? t(
+              isHerdrAppSpace(request.workspaceId)
+                ? "herdr.closeSpaceHelp"
+                : "herdr.closeStandaloneSpaceHelp",
+              { name: request.label },
+            )
           : isCreate
             ? t("herdr.newSpaceHelp", { project: request.project.name })
             : t("herdr.spaceNameHelp")

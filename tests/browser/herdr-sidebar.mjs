@@ -96,17 +96,17 @@ try {
       `PASS ${width}px ${theme} ${language} ${size}: full-sidebar settings, default off, saved toggle and back navigation`,
     );
     const branchRow = await evaluate(
-      `(()=>{const d=${d},row=d.querySelector('[data-herdr-workspace="w2"]'),directory=row.querySelector('[data-herdr-directory]'),branch=row.querySelector('[data-herdr-branch]'),connector=row.querySelector('[data-herdr-connector]'),rowRect=row.getBoundingClientRect(),directoryRect=directory.getBoundingClientRect(),branchRect=branch.getBoundingClientRect(),connectorRect=connector.getBoundingClientRect(),vertical=connector.firstElementChild.getBoundingClientRect(),horizontal=connector.lastElementChild.getBoundingClientRect();return {directory:directory.textContent,branch:branch.textContent,title:row.title,label:row.getAttribute('aria-label'),stacked:branchRect.top>=directoryRect.bottom-1,withinRow:directoryRect.right<=rowRect.right&&branchRect.right<=rowRect.right,connectorFillsRow:Math.abs(connectorRect.top-rowRect.top)<=1&&Math.abs(connectorRect.bottom-rowRect.bottom)<=1,connectorJoined:Math.abs(vertical.bottom-horizontal.top)<=1&&Math.abs(vertical.left-horizontal.left)<=1}})()`,
+      `(()=>{const d=${d},row=d.querySelector('[data-herdr-workspace="w2"]'),directory=row.querySelector('[data-herdr-directory]'),branch=row.querySelector('[data-herdr-branch]'),connector=row.querySelector('[data-herdr-connector]'),rowRect=row.getBoundingClientRect(),directoryRect=directory.getBoundingClientRect(),branchRect=branch.getBoundingClientRect(),connectorRect=connector.getBoundingClientRect();return {directory:directory.textContent,branch:branch.textContent,title:row.title,label:row.getAttribute('aria-label'),singleLine:Math.abs(branchRect.top-directoryRect.top)<=1,withinRow:directoryRect.right<=rowRect.right&&branchRect.right<=rowRect.right,indent:rowRect.left>d.querySelector('[data-herdr-workspace="w1"]').getBoundingClientRect().left, iconBeforeLabel:connectorRect.right<=directoryRect.left}})()`,
     );
     assert.deepEqual(branchRow, {
-      directory: "demo-work-issue",
+      directory: "work-issue",
       branch: "fix/issue-macos",
       title: "/projects/demo-work-issue\nfix/issue-macos",
-      label: "demo-work-issue fix/issue-macos",
-      stacked: true,
+      label: "work-issue fix/issue-macos",
+      singleLine: true,
       withinRow: true,
-      connectorFillsRow: true,
-      connectorJoined: true,
+      indent: true,
+      iconBeforeLabel: true,
     });
     // Open at the viewport edge: the real portal must fit at every text scale.
     await click(
@@ -145,7 +145,7 @@ try {
     );
     assert.equal(
       await evaluate(
-        `(()=>{const d=${d};return d.activeElement === d.querySelector('[role="menuitem"]:last-child')})()`,
+        `(()=>{const d=${d};return d.activeElement === [...d.querySelectorAll('[role="menuitem"]')].at(-1)})()`,
       ),
       true,
     );
@@ -221,9 +221,6 @@ try {
     assert.equal(
       await evaluate(`${d}.activeElement.getAttribute('data-herdr-workspace')`),
       "w2",
-    );
-    await click(
-      `[...d.querySelectorAll('aside button[aria-expanded]')].find(b=>b.textContent.includes('Agent')).click()`,
     );
     assert.equal(
       await evaluate(

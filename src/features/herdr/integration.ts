@@ -16,5 +16,3 @@ export {
   herdrDeliveryAdapter,
   embeddedWorkspaceAgent,
 } from "./deliveryAdapter";
-
-export { useHerdrMenuLaunch } from "./terminal/useHerdrMenuLaunch";

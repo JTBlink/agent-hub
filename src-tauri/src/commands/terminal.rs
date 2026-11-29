@@ -50,18 +50,11 @@ pub async fn terminal_create(
     let owner = owner(&window)?;
     let store = window.state::<Arc<SkillStore>>().inner().clone();
     let manager = manager.inner().clone();
-    #[cfg(feature = "herdr")]
-    let tools = window
-        .state::<Arc<crate::core::herdr::tools::HerdrTools>>()
-        .inner()
-        .clone();
     tauri::async_runtime::spawn_blocking(move || {
-        #[cfg(feature = "herdr")]
-        let mut startup = None;
         let output = events.clone();
         let native_agent = matches!(&launch, Some(TerminalLaunch::NativeAgent { .. }));
         let session = manager
-            .create_with(
+            .create_prepared(
                 &owner,
                 || {
                     size.validate()?;
@@ -70,26 +63,25 @@ pub async fn terminal_create(
                         &project_id,
                         worktree_path.as_deref(),
                     )?;
+                    let (interactive, kind) = match &launch {
+                        None => (true, None),
+                        Some(TerminalLaunch::Agent { agent, .. }) => (true, Some(agent.kind())),
+                        _ => (false, None),
+                    };
                     let (command, integration) = match launch {
                         Some(TerminalLaunch::NativeAgent {
                             agent,
                             prompt,
                             scheme_id,
-                        }) => {
-                            let prepared = crate::core::agent_launcher::prepare_native_task_scheme(
+                        }) => (
+                            crate::core::agent_launcher::prepare_native_task_scheme(
                                 &cwd,
                                 agent,
                                 Some(&prompt),
                                 scheme_id.as_deref(),
-                            )?;
-                            match prepared {
-                                crate::core::agent_launcher::Prepared::Terminal(command) => {
-                                    (command, None)
-                                }
-                                #[cfg(feature = "herdr")]
-                                crate::core::agent_launcher::Prepared::Herdr(_) => unreachable!(),
-                            }
-                        }
+                            )?,
+                            None,
+                        ),
                         Some(TerminalLaunch::Development { launch }) => {
                             let (directory, command) =
                                 crate::core::preview::development::command(&cwd, &launch)?;
@@ -99,44 +91,32 @@ pub async fn terminal_create(
                         Some(TerminalLaunch::Script { path }) => {
                             (terminal::prepare_script(&cwd, &path)?, None)
                         }
-                        Some(TerminalLaunch::Agent { agent, scheme_id }) => {
-                            #[cfg(feature = "herdr")]
-                            let prepared = crate::core::agent_launcher::prepare_scheme(
-                                &tools,
-                                &cwd,
-                                agent,
-                                scheme_id.as_deref(),
-                            )?;
-                            #[cfg(not(feature = "herdr"))]
-                            let prepared = crate::core::agent_launcher::prepare_native_task_scheme(
+                        Some(TerminalLaunch::Agent { agent, scheme_id }) => (
+                            crate::core::agent_launcher::prepare_native_task_scheme(
                                 &cwd,
                                 agent,
                                 None,
                                 scheme_id.as_deref(),
-                            )?;
-                            match prepared {
-                                #[cfg(feature = "herdr")]
-                                crate::core::agent_launcher::Prepared::Herdr(prepared) => {
-                                    startup = Some(prepared.startup);
-                                    (prepared.attachment.command(), None)
-                                }
-                                crate::core::agent_launcher::Prepared::Terminal(command) => {
-                                    (command, None)
-                                }
-                            }
-                        }
+                            )?,
+                            None,
+                        ),
                         None => {
                             let (command, integration) = terminal::prepare_shell(None, None)?;
                             (command, Some(integration))
                         }
                     };
-                    Ok(TerminalSpec {
+                    let spec = TerminalSpec {
                         project_id,
                         cwd,
                         command,
                         integration,
                         size,
-                    })
+                    };
+                    if interactive {
+                        terminal::interactive::prepare(spec, kind)
+                    } else {
+                        Ok(spec.into())
+                    }
                 },
                 move |event| output.send(event).is_ok(),
             )
@@ -145,16 +125,6 @@ pub async fn terminal_create(
             manager
                 .mark_native_agent(&owner, &session.id)
                 .map_err(AppError::io)?;
-        }
-        #[cfg(feature = "herdr")]
-        if let Some(startup) = startup {
-            std::thread::spawn(move || {
-                if let Err(error) = startup.start() {
-                    let _ = events.send(TerminalEvent::Error {
-                        message: error.to_string(),
-                    });
-                }
-            });
         }
         Ok(session)
     })

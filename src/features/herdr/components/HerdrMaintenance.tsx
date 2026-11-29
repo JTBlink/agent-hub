@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
-import { Download, Info, RotateCw, Settings } from "lucide-react";
+import { Download, Import, Info, RotateCw, Settings } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import * as api from "../api";
 import { getErrorMessage } from "../../../lib/error";
 import {
   CardActionMenu,
-  type CardAction,
+  type CardMenuAction,
 } from "../../../components/CardActionMenu";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 
@@ -16,12 +16,16 @@ export function HerdrMaintenance({
   core = false,
   onRefresh,
   onSettings,
+  onSyncLegacy,
+  workspaceActions = [],
 }: {
   session: string;
   disabled: boolean;
   core?: boolean;
   onRefresh: () => void;
   onSettings?: () => void;
+  onSyncLegacy?: () => void;
+  workspaceActions?: CardMenuAction[];
 }) {
   const { t } = useTranslation();
   const [target, setTarget] = useState<string | null>(null);
@@ -45,13 +49,15 @@ export function HerdrMaintenance({
       setBusy(false);
     }
   };
-  const actions: CardAction[] = [
+  const actions: CardMenuAction[] = [
+    ...workspaceActions,
     ...(onSettings
       ? [
           {
             key: "settings",
             label: t("herdr.settings"),
             icon: <Settings size={13} />,
+            separatorBefore: workspaceActions.length > 0,
             onSelect: onSettings,
           },
         ]
@@ -87,6 +93,17 @@ export function HerdrMaintenance({
           }
         }),
     },
+    ...(onSyncLegacy
+      ? [
+          {
+            key: "syncLegacy",
+            label: t("herdr.syncLegacyLayout"),
+            icon: <Import size={13} />,
+            disabled: busy || disabled,
+            onSelect: onSyncLegacy,
+          },
+        ]
+      : []),
     ...(!core
       ? [
           {

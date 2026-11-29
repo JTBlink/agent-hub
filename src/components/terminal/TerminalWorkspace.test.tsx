@@ -104,7 +104,7 @@ async function openNew(host: HTMLElement, label = "terminal.new") {
   await act(async () => item.click());
 }
 
-it("opens Herdr directly from the new menu and reports startup failures inline", async () => {
+it("routes the new-menu Agent through the normal terminal endpoint", async () => {
   const project = { ...makeProject(), path: "/projects/demo" };
   vi.mocked(invoke).mockImplementation(async (command) => {
     if (command === "terminal_list") return [];
@@ -131,24 +131,16 @@ it("opens Herdr directly from the new menu and reports startup failures inline",
         .mocked(invoke)
         .mock.calls.some(([command]) => command === "herdr_ensure"),
     ).toBe(false);
-    await openNew(host, "terminal.openHerdr Codex");
+    await openNew(host, "terminal.new Codex");
     expect(invoke).toHaveBeenCalledWith(
-      "herdr_ensure",
+      "terminal_create",
       expect.objectContaining({
         projectId: project.id,
         worktreePath: project.path,
+        launch: expect.objectContaining({ agent: "codex" }),
       }),
     );
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(host.querySelector('[role="alert"]')?.textContent).toBe(
-      "Herdr startup unavailable",
-    );
-    await openNew(host, "terminal.openHerdr Codex");
-    expect(
-      vi
-        .mocked(invoke)
-        .mock.calls.filter(([command]) => command === "herdr_ensure"),
-    ).toHaveLength(2);
+    expect(invoke).not.toHaveBeenCalledWith("herdr_ensure", expect.anything());
   } finally {
     await act(async () => root.unmount());
     host.remove();
@@ -979,9 +971,8 @@ it.each([
         projectId: project.id,
         worktreePath: topic,
         launch: {
-          kind: "native_agent",
+          kind: "agent",
           agent,
-          prompt: "",
           ...(schemeId ? { scheme_id: schemeId } : {}),
         },
       });

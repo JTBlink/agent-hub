@@ -9,7 +9,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-it("routes scheme names to terminals and Herdr icons to Herdr regardless of the opener", async () => {
+it("opens the scheme submenu and launches through its single entry", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
   document.body.append(host);
@@ -42,8 +42,7 @@ it("routes scheme names to terminals and Herdr icons to Herdr regardless of the 
             ]}
             disabled={false}
             close={close}
-            onNew={(agent, id) => launch(agent, id, "terminal")}
-            onHerdr={(agent, id) => launch(agent, id, "herdr")}
+            onNew={launch}
           />
         )}
       />
@@ -68,66 +67,25 @@ it("routes scheme names to terminals and Herdr icons to Herdr regardless of the 
   try {
     await act(async () => root.render(<Fixture />));
     await mouse(labelled("新建标签"));
-    await act(async () => {
-      labelled("terminal.openHerdr Codex").dispatchEvent(
-        new MouseEvent("mouseover", { bubbles: true }),
-      );
-    });
-    expect(
-      document.querySelector('[aria-label="terminal.launchSchemes"]'),
-    ).not.toBeNull();
-    const submenu = document.querySelector(
-      '[aria-label="terminal.launchSchemes"]',
-    )!;
-    expect(submenu.parentElement?.textContent).toBe(submenu.textContent);
-    await act(async () => {
-      labelled("terminal.new Codex").dispatchEvent(
-        new MouseEvent("mouseover", {
-          bubbles: true,
-          relatedTarget: labelled("terminal.openHerdr Codex"),
-        }),
-      );
-    });
-    expect(
-      document.querySelector('[aria-label="terminal.launchSchemes"]'),
-    ).not.toBeNull();
-    await act(async () => {
+    const codex = labelled("terminal.new Codex");
+    expect(labelled("terminal.openHerdr Codex")).toBeNull();
+    await mouse(codex);
+    expect(custom()).toBeTruthy();
+    expect(labelled("terminal.openHerdr Codex · 用户自建")).toBeNull();
+    await act(async () =>
       custom().dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-      );
-    });
-    expect(labelled("terminal.openHerdr Codex")).not.toBeNull();
-    expect(
-      document.querySelector('[aria-label="terminal.launchSchemes"]'),
-    ).toBeNull();
-    await mouse(labelled("terminal.openHerdr Codex"));
+      ),
+    );
+    expect(document.activeElement).toBe(codex);
+    expect(custom()).toBeUndefined();
+    await mouse(codex);
     await mouse(custom());
     expect(launch).toHaveBeenCalledExactlyOnceWith(
       "codex",
       "custom",
-      "terminal",
+      "用户自建",
     );
-    expect(
-      document.querySelector('[aria-label="terminal.launchSchemes"]'),
-    ).toBeNull();
-    await mouse(labelled("新建标签"));
-    await act(async () => {
-      labelled("terminal.new Codex").dispatchEvent(
-        new MouseEvent("mouseover", { bubbles: true }),
-      );
-    });
-    const schemeHerdr = labelled("terminal.openHerdr Codex · 用户自建");
-    expect(schemeHerdr).not.toBeNull();
-    await mouse(schemeHerdr);
-    expect(launch).toHaveBeenLastCalledWith("codex", "custom", "herdr");
-    await mouse(labelled("新建标签"));
-    await act(async () => {
-      labelled("terminal.new Codex").dispatchEvent(
-        new MouseEvent("mouseover", { bubbles: true }),
-      );
-    });
-    await mouse(custom());
-    expect(launch).toHaveBeenLastCalledWith("codex", "custom", "terminal");
   } finally {
     await act(async () => root.unmount());
     host.remove();

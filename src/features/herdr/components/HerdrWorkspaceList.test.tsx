@@ -59,12 +59,7 @@ it("opens child workspaces and collapses and expands their group", async () => {
   try {
     await act(async () =>
       root.render(
-        <HerdrWorkspaceList
-          spaces={spaces}
-          agents={[]}
-          disabled={false}
-          onOpen={onOpen}
-        />,
+        <HerdrWorkspaceList spaces={spaces} disabled={false} onOpen={onOpen} />,
       ),
     );
     const child = host.querySelector<HTMLButtonElement>(
@@ -73,9 +68,7 @@ it("opens child workspaces and collapses and expands their group", async () => {
     expect(child.querySelector("[data-herdr-directory]")?.textContent).toBe(
       "feature",
     );
-    expect(child.querySelector("[data-herdr-branch]")?.textContent).toBe(
-      "feature",
-    );
+    expect(child.querySelector("[data-herdr-branch]")).toBeNull();
     expect(child.getAttribute("aria-label")).toBe("feature feature");
     expect(child.title).toBe("/projects/feature\nfeature");
     await act(async () => child.click());
@@ -129,7 +122,6 @@ it("does not reopen an already selected workspace", async () => {
       root.render(
         <HerdrWorkspaceList
           spaces={spaces}
-          agents={[]}
           selected="main"
           disabled={false}
           onOpen={onOpen}
@@ -221,7 +213,6 @@ it("separates unopened worktrees from live Herdr spaces and opens them explicitl
               active_tab_id: "independent:tab",
             },
           ]}
-          agents={[]}
           disabled={false}
           onOpen={onOpen}
           projects={[
@@ -383,7 +374,6 @@ it("copies project-relative checkout paths without changing the selected workspa
       root.render(
         <HerdrWorkspaceList
           spaces={spaces}
-          agents={[]}
           selected="main"
           disabled={false}
           onOpen={onOpen}

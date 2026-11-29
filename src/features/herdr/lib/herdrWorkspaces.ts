@@ -4,6 +4,17 @@ export function isHerdrAppSpace(id: string) {
   return id.startsWith("hc:space/");
 }
 
+export function herdrWorkspaceVisibility(
+  spaces: HerdrWorkspace[],
+  hideStandalone: boolean,
+) {
+  const shared = spaces.filter((space) => isHerdrAppSpace(space.workspace_id));
+  return {
+    rows: hideStandalone ? shared : spaces,
+    standaloneCount: spaces.length - shared.length,
+  };
+}
+
 export function countHerdrWorkspaces(spaces: HerdrWorkspace[]) {
   return (
     spaces.filter((space) => isHerdrAppSpace(space.workspace_id)).length ||
