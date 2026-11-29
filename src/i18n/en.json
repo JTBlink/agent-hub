@@ -2909,7 +2909,7 @@
     "emptyDirectory": "Empty folder",
     "symlink": "Symbolic link. Open in an external editor.",
     "unavailable": "This worktree is unavailable. Refresh the list and select another worktree.",
-    "terminalLimit": "The limit of 8 terminal panes has been reached. Close a terminal in another worktree first.",
+    "terminalLimit": "The limit of 99 terminal panes has been reached. Close a terminal in another worktree first.",
     "unsaved": "Unsaved"
   },
   "git": {

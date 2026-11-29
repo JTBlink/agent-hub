@@ -19,6 +19,9 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+/// Maximum number of active or reserved terminal panes per workspace window.
+pub const TERMINAL_PANE_LIMIT: usize = 99;
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 pub struct TerminalSize {
     pub rows: u16,
@@ -147,9 +150,9 @@ impl TerminalManager {
             }
             if sessions.items.values().filter(|s| s.owner == owner).count()
                 + sessions.pending.get(owner).copied().unwrap_or(0)
-                >= 8
+                >= TERMINAL_PANE_LIMIT
             {
-                bail!("Close an existing terminal before opening another (limit: 8)");
+                bail!("Close an existing terminal before opening another (limit: {TERMINAL_PANE_LIMIT})");
             }
             *sessions.pending.entry(owner.into()).or_default() += 1;
             *sessions.generations.entry(owner.into()).or_default()

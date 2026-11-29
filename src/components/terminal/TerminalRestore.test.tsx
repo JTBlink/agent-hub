@@ -12,6 +12,7 @@ import {
   readTerminalLayout,
   writeTerminalLayout,
   terminalScopeKey,
+  TERMINAL_PANE_LIMIT,
 } from "../../lib/terminalLayout";
 import type { Project } from "../../lib/tauri";
 import {
@@ -388,8 +389,8 @@ it("keeps different Herdr session clients open across checkouts and reuses them 
   }
 });
 
-it("waits for projects and all eight leftover PTYs to close before recreating saved panes", async () => {
-  const tabs = Array.from({ length: 8 }, () =>
+it("waits for projects and all leftover PTYs at capacity to close before recreating saved panes", async () => {
+  const tabs = Array.from({ length: TERMINAL_PANE_LIMIT }, () =>
     createTerminalTab(project.id, undefined, topic),
   );
   writeTerminalLayout({ tabs, activeIds: {}, lastActiveId: tabs[0].id });
@@ -397,7 +398,7 @@ it("waits for projects and all eight leftover PTYs to close before recreating sa
   const base = vi.mocked(invoke).getMockImplementation()!;
   vi.mocked(invoke).mockImplementation(async (command, args, options) => {
     if (command === "terminal_list")
-      return Array.from({ length: 8 }, (_, i) => ({
+      return Array.from({ length: TERMINAL_PANE_LIMIT }, (_, i) => ({
         id: `old-${i}`,
         project_id: project.id,
         cwd: topic,
@@ -417,10 +418,10 @@ it("waits for projects and all eight leftover PTYs to close before recreating sa
   await render("/", [], false);
   expect(invoke).not.toHaveBeenCalled();
   await render();
-  expect(release).toHaveLength(8);
+  expect(release).toHaveLength(TERMINAL_PANE_LIMIT);
   expect(creations()).toHaveLength(0);
   await act(async () => release.forEach((resolve) => resolve()));
-  expect(creations()).toHaveLength(8);
+  expect(creations()).toHaveLength(TERMINAL_PANE_LIMIT);
   expect(host.querySelector('[role="alert"]')).toBeNull();
   expect(
     host.querySelector<HTMLButtonElement>('[aria-label="新建标签"]')?.disabled,
@@ -436,12 +437,12 @@ it("waits for projects and all eight leftover PTYs to close before recreating sa
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
     ),
   );
-  await click("全部终端 8/8");
+  await click(`全部终端 ${TERMINAL_PANE_LIMIT}/${TERMINAL_PANE_LIMIT}`);
   expect(
     document.querySelectorAll('[aria-label="所有项目的终端"] button[title]'),
-  ).toHaveLength(8);
+  ).toHaveLength(TERMINAL_PANE_LIMIT);
   await click(`关闭 ${project.name} · 终端 1 · ${topic}`);
-  expect(readTerminalLayout().tabs).toHaveLength(7);
+  expect(readTerminalLayout().tabs).toHaveLength(TERMINAL_PANE_LIMIT - 1);
   expect(
     host.querySelector<HTMLButtonElement>('[aria-label="新建标签"]')?.disabled,
   ).toBe(false);
@@ -450,8 +451,8 @@ it("waits for projects and all eight leftover PTYs to close before recreating sa
     ...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
   ].find((item) => item.textContent === "新建终端")!;
   await act(async () => item.click());
-  expect(creations()).toHaveLength(9);
-  expect(readTerminalLayout().tabs).toHaveLength(8);
+  expect(creations()).toHaveLength(TERMINAL_PANE_LIMIT + 1);
+  expect(readTerminalLayout().tabs).toHaveLength(TERMINAL_PANE_LIMIT);
 });
 
 it("keeps the saved layout when startup reconciliation fails and allows retry", async () => {
@@ -615,7 +616,7 @@ it("reuses the attached Herdr client when returning through the sidebar", async 
   }
 });
 
-it("releases a full project's eight panes before opening the next project", async () => {
+it("releases the previous project's panes before opening the next project", async () => {
   const other = {
     ...makeProject(),
     id: "other",
@@ -681,20 +682,20 @@ it("allows another top-menu split with two panes and hides the Herdr footer in a
   await act(async () => split.click());
   expect(host.querySelectorAll("textarea")).toHaveLength(3);
   expect(readTerminalLayout().tabs[0].panes).toHaveLength(3);
-  for (let index = 3; index < 8; index++) {
+  for (let index = 3; index < 10; index++) {
     await click(i18n.t("common.more"));
     const action = [
       ...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
     ].find((item) => item.textContent === i18n.t("terminal.splitHorizontal"))!;
     await act(async () => action.click());
   }
-  expect(readTerminalLayout().tabs[0].panes).toHaveLength(8);
+  expect(readTerminalLayout().tabs[0].panes).toHaveLength(10);
   await click(i18n.t("common.more"));
   expect(
     [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
       (item) => item.textContent === i18n.t("terminal.splitHorizontal"),
     )!.disabled,
-  ).toBe(true);
+  ).toBe(false);
   expect(
     host.querySelector(`nav[aria-label="${i18n.t("herdr.terminalTools")}"]`),
   ).toBeNull();

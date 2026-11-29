@@ -1,5 +1,9 @@
 import { workspaceStorageKey } from "./workspaceWindow";
-import { readPaneLayout, type TerminalPaneLayout } from "./terminalPaneLayout";
+import {
+  readPaneLayout,
+  TERMINAL_PANE_LIMIT,
+  type TerminalPaneLayout,
+} from "./terminalPaneLayout";
 import { parseHerdrNavigation as herdrNavigation } from "../integrations/herdr/contracts";
 import type { DevelopmentTerminal } from "./developmentPreview";
 import type { TerminalTaskContext } from "./taskContext";
@@ -10,7 +14,7 @@ import {
   type HerdrTarget,
 } from "@app/herdr";
 
-export const TERMINAL_PANE_LIMIT = 8;
+export { TERMINAL_PANE_LIMIT } from "./terminalPaneLayout";
 export const TERMINAL_LAYOUT_KEY = "agent-hub:terminal-layout";
 
 export interface TerminalTab {

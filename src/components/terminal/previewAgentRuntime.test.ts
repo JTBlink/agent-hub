@@ -15,7 +15,11 @@ import {
   submitTerminalAgentPrompt,
   type ToolInfo,
 } from "../../lib/tauri";
-import { createTerminalTab, type TerminalTab } from "../../lib/terminalLayout";
+import {
+  createTerminalTab,
+  TERMINAL_PANE_LIMIT,
+  type TerminalTab,
+} from "../../lib/terminalLayout";
 import type { PreviewAgentRequest } from "../../lib/previewAgentDelivery";
 import type { PaneControl } from "./TerminalPane";
 import { attachHerdrClient } from "../../features/herdr/terminal/herdrClientTabs";
@@ -289,7 +293,7 @@ it("rechecks context after workspace preparation and releases an unused reservat
   expect(startHerdrAgent).not.toHaveBeenCalled();
 });
 it("respects terminal capacity before workspace creation", async () => {
-  tabs = Array.from({ length: 8 }, () =>
+  tabs = Array.from({ length: TERMINAL_PANE_LIMIT }, () =>
     createTerminalTab("site", undefined, "/workspace/site"),
   );
   await expect(runtime.deliver(request(), "site")).rejects.toThrow(

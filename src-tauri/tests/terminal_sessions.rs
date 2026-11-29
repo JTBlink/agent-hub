@@ -1,21 +1,24 @@
 #![cfg(unix)]
 
-use app_lib::core::terminal::{TerminalEvent, TerminalManager, TerminalSize, TerminalSpec};
+use app_lib::core::terminal::{
+    TerminalEvent, TerminalManager, TerminalSize, TerminalSpec, TERMINAL_PANE_LIMIT,
+};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use portable_pty::CommandBuilder;
 use std::{sync::mpsc, time::Duration};
 
 #[test]
 fn reserves_capacity_before_program_preparation_and_releases_failed_requests() {
-    fn reserve(manager: &TerminalManager, depth: usize) {
+    fn reserve(manager: &TerminalManager, depth: usize, prepared: &mut usize) {
         let result = manager.create_with(
             "main",
             || {
+                *prepared += 1;
                 assert!(
-                    depth < 8,
+                    depth < TERMINAL_PANE_LIMIT,
                     "External startup must not run beyond terminal capacity"
                 );
-                if depth == 7 {
+                if depth + 1 == TERMINAL_PANE_LIMIT {
                     let mut prepared_other = false;
                     let _ = manager.create_with(
                         "workspace-other",
@@ -30,7 +33,7 @@ fn reserves_capacity_before_program_preparation_and_releases_failed_requests() {
                         "Each workspace has its own terminal capacity"
                     );
                 }
-                reserve(manager, depth + 1);
+                reserve(manager, depth + 1, prepared);
                 anyhow::bail!("preparation failed")
             },
             |_| true,
@@ -38,7 +41,9 @@ fn reserves_capacity_before_program_preparation_and_releases_failed_requests() {
         assert!(result.is_err());
     }
     let manager = TerminalManager::default();
-    reserve(&manager, 0);
+    let mut reserved = 0;
+    reserve(&manager, 0, &mut reserved);
+    assert_eq!(reserved, 99, "All 99 reservations must be usable");
     let mut prepared = false;
     let result = manager.create_with(
         "main",

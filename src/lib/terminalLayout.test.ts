@@ -102,7 +102,9 @@ it("bounds restored panes and discards duplicate identifiers and foreign selecti
   const tabs = [
     tab,
     tab,
-    ...Array.from({ length: 10 }, () => createTerminalTab("demo")),
+    ...Array.from({ length: TERMINAL_PANE_LIMIT }, () =>
+      createTerminalTab("demo"),
+    ),
   ];
   localStorage.setItem(
     TERMINAL_LAYOUT_KEY,
@@ -127,6 +129,33 @@ it("bounds restored panes and discards duplicate identifiers and foreign selecti
   expect(restored.tabs[0].activePane).toBe("pane");
   expect(restored.activeIds).toEqual({});
 });
+
+it.each(["nested", "wide"])(
+  "restores a %s split layout at the 99-pane limit",
+  (shape) => {
+    const paneIds = Array.from({ length: 99 }, (_, index) => `pane-${index}`);
+    const tab = createTerminalTab("demo");
+    tab.panes = paneIds;
+    tab.activePane = paneIds.at(-1)!;
+    tab.layout =
+      shape === "wide"
+        ? {
+            direction: "horizontal",
+            children: paneIds.map((pane) => ({ pane })),
+          }
+        : paneIds
+            .slice(1)
+            .reduce<NonNullable<typeof tab.layout>>(
+              (layout, pane) => ({
+                direction: "vertical",
+                children: [layout, { pane }],
+              }),
+              { pane: paneIds[0] },
+            );
+    writeTerminalLayout({ tabs: [tab], activeIds: {}, lastActiveId: tab.id });
+    expect(readTerminalLayout().tabs[0]?.layout).toEqual(tab.layout);
+  },
+);
 
 it("restores a native Herdr attachment locator without retaining Agent identity", () => {
   const tab = createTerminalTab("demo", undefined, "/projects/demo");

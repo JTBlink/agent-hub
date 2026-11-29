@@ -2906,7 +2906,7 @@
     "emptyDirectory": "空文件夹",
     "symlink": "符号链接，请在外部编辑器中打开",
     "unavailable": "该工作树不可用，请刷新列表后重新选择。",
-    "terminalLimit": "已达到 8 个终端窗格上限，请先关闭其他工作树中的终端。",
+    "terminalLimit": "已达到 99 个终端窗格上限，请先关闭其他工作树中的终端。",
     "unsaved": "未保存"
   },
   "git": {

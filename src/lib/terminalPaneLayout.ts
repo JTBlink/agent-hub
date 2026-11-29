@@ -1,3 +1,5 @@
+export const TERMINAL_PANE_LIMIT = 99;
+
 /** Nested splits are independent of PTY ownership and preserve stable pane IDs. */
 export type TerminalPaneLayout =
   | { pane: string }
@@ -19,7 +21,8 @@ export function readPaneLayout(
     input: unknown,
     depth: number,
   ): TerminalPaneLayout | undefined => {
-    if (!input || typeof input !== "object" || depth > 8) return;
+    if (!input || typeof input !== "object" || depth >= TERMINAL_PANE_LIMIT)
+      return;
     if ("pane" in input) {
       const pane = input.pane;
       if (typeof pane !== "string" || !panes.includes(pane) || found.has(pane))
@@ -33,7 +36,7 @@ export function readPaneLayout(
       (input.direction !== "horizontal" && input.direction !== "vertical") ||
       !Array.isArray(input.children) ||
       input.children.length < 2 ||
-      input.children.length > 8
+      input.children.length > panes.length
     )
       return;
     const children: TerminalPaneLayout[] = [];
