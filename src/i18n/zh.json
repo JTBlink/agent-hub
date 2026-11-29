@@ -113,6 +113,12 @@
     "completed": "文件操作已完成"
   },
   "herdr": {
+    "stopCoreTerminal": "结束 Core 终端",
+    "stopCoreHelp": "结束此 Core 终端及其中运行的程序？",
+    "coreMissing": "尚未安装 Herdr Core（hc）。",
+    "coreInstall": "安装 Herdr Core",
+    "coreInstalling": "正在安装 Herdr Core…",
+    "coreManualInstall": "手动安装说明",
     "noInstalledAgent": "请先安装可启动的 Agent，或在设置中选择其他 Agent。",
     "selectAgent": "选择 Agent",
     "defaultAgent": "默认 Agent",
@@ -137,6 +143,7 @@
     "checkUpdate": "检查更新",
     "updateVersion": "更新到 {{version}}",
     "upToDate": "已是最新安装版本。",
+    "coreUpdated": "Herdr Core 新版本已安装。",
     "updatedRestart": "新版已安装，重启所选会话后生效。",
     "restartSession": "重启会话",
     "restartHelp": "重启会话“{{name}}”？其中所有终端、Agent 和运行中的进程将被中断；不自动继续任务，项目文件保留。",

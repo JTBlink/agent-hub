@@ -1,0 +1,26 @@
+# AgentHub 接入 Herdr Core
+
+参考 [官方 Herdr App](https://github.com/herdrdev/herdr-app/tree/4c14b47be28c917022991184ea4cfdb70646aaa7) 的 Core 协议和布局分工。源码在本机 `~/work/github/herdr-app`。本机协议实测版本为 `hc 0.1.22`，协议代数为 1。
+
+## 接入边界
+
+| 能力       | 官方 Herdr App                                                            | AgentHub                                                                                                                                                                                                                                                                                                           |
+| ---------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 核心连接   | `hc connect` 上的分帧 JSON-RPC 和终端数据流                               | 复用一个分帧控制连接。终端视图通过 `hc attach` 挂接至现有 PTY 和 xterm。 [官方连接实现](https://github.com/herdrdev/herdr-app/blob/4c14b47be28c917022991184ea4cfdb70646aaa7/src/hc.rs#L356-L448)                                                                                                                   |
+| 终端与布局 | Core 管进程，App 管空间、标签、分屏和焦点                                 | AgentHub 管项目、工作树、标签、分屏和放大状态。每个窗格以终端身份绑定独立的 Core 终端。关闭视图断开连接，显式停止操作才结束进程。 [官方布局模型](https://github.com/herdrdev/herdr-app/blob/4c14b47be28c917022991184ea4cfdb70646aaa7/src/model.rs#L11-L45)                                                         |
+| 工作台状态 | 先接收带序号的快照，再消费事件。共享布局投影存在版本化 `herdr-app` 文档中 | 当前从控制连接读取终端快照。项目和布局仍使用 AgentHub 的存储。 [事件订阅](https://github.com/herdrdev/herdr-app/blob/4c14b47be28c917022991184ea4cfdb70646aaa7/src/hc.rs#L513-L525) · [版本化文档](https://github.com/herdrdev/herdr-app/blob/4c14b47be28c917022991184ea4cfdb70646aaa7/src/mirror_sync.rs#L75-L104) |
+| Agent 启动 | 启动明确的程序及参数，Codex 使用 `--no-daemon`                            | 复用共享启动方案和原生首条提示词参数。新受管执行先保存任务令牌，再用令牌找回不确定的启动回执。旧 TUI 未决检查点仍绑定旧执行，等待原任务完成。 [官方默认启动配置](https://github.com/herdrdev/herdr-app/blob/4c14b47be28c917022991184ea4cfdb70646aaa7/defaults/programs.json#L6)                                    |
+
+## 优化验证
+
+本机使用同一批终端比较十次 `terminal.list` 查询。逐次启动 `hc ls --json` 的中位数约 6.2 毫秒，常驻分帧控制连接约 0.33 毫秒。记录只覆盖查询成本。独立测试终端验证了握手、事件订阅初始快照、终端字节往返和断开连接后进程仍运行。
+
+若将字节流也迁入常驻连接，用 xterm 解析完成的 ACK 累加已消费字节并返还 `CREDIT`。接入前验证常用终端查询的自动回复不会被当作用户输入，核对重连后的历史回放、尺寸、焦点和背压。 [官方消费与流量额度](https://github.com/herdrdev/herdr-app/blob/4c14b47be28c917022991184ea4cfdb70646aaa7/src/terminal.rs#L570-L605) · [官方重连恢复](https://github.com/herdrdev/herdr-app/blob/4c14b47be28c917022991184ea4cfdb70646aaa7/src/window.rs#L911-L928)
+
+## 安装与平台验证
+
+侧栏的「安装 Herdr Core」根据官方清单选择系统和架构，校验 SHA-256 后解包，核对二进制版本，再发布 AgentHub 的安装记录。现有官方安装可直接使用。Windows 压缩包随附的 ConPTY 文件会一起保留。 [官方安装说明](https://github.com/herdrdev/herdr-core#install) · [官方版本清单](https://releases.herdr.dev/core/latest.json)
+
+打开 Herdr 侧栏会查询 Core 状态。已安装但尚未运行时，官方状态命令可以启动守护进程。项目跟随开关控制是否自动打开当前项目的工作空间和终端。
+
+macOS 已在隔离目录用官方包验证安装与校验失败回退，并在 AgentHub 开发版验证分屏与脱离。Linux ARM64 已在本机 Docker 验证真实 Core 协议。Windows 已核验发行包、ConPTY 文件和 CLI 版本，官方 Core 拒绝在已有桌面会话的提权 SSH 环境启动，终端需在 Windows 桌面验收。Personal 构建关闭 Herdr 功能，安装入口和 IPC 不参与该产品构建。

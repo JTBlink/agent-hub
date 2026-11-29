@@ -1,3 +1,5 @@
+import { isHerdrCoreTarget } from "../../integrations/herdr/contracts";
+import { useCoreTerminalActions } from "./useCoreTerminalActions";
 import { TerminalTabPanes } from "./TerminalTabPanes";
 import { usePreviewAgentTerminal } from "./usePreviewAgentTerminal";
 import {
@@ -269,6 +271,13 @@ export function TerminalWorkspace({
   const activeHerdrTarget = herdrEnabled
     ? (herdrSessions.target ?? active?.herdrTarget)
     : undefined;
+  const coreActive = isHerdrCoreTarget(activeHerdrTarget);
+  const coreActions = useCoreTerminalActions(
+    setTabs,
+    setActiveId,
+    setBridgeError,
+    active?.id,
+  );
   const add = (agent?: HerdrAgent, schemeId?: string, schemeName?: string) => {
     if (!ready || !(scopedProject || selected) || count >= TERMINAL_PANE_LIMIT)
       return;
@@ -296,8 +305,12 @@ export function TerminalWorkspace({
       count >= TERMINAL_PANE_LIMIT
     )
       return;
-    const pane = crypto.randomUUID();
     setZoomedPane("");
+    if (coreActive) {
+      void coreActions.run(active, direction);
+      return;
+    }
+    const pane = crypto.randomUUID();
     setTabs((previous) =>
       previous.map((tab) =>
         tab.id === displayedId ? splitTerminalPane(tab, pane, direction) : tab,
@@ -313,8 +326,7 @@ export function TerminalWorkspace({
         ),
       );
     } else {
-      const next = tabs.filter((item) => item.id !== tab.id);
-      setTabs(next);
+      setTabs((current) => current.filter((item) => item.id !== tab.id));
       if (displayedId === tab.id)
         setActiveId(
           scopedTabs.filter((item) => item.id !== tab.id).at(-1)?.id || "",
@@ -521,34 +533,52 @@ export function TerminalWorkspace({
             }
           />
         )}
-        {herdrEnabled && shown && active && !activeHerdrTarget && (
-          <LocalTerminalTools
-            current={() => activeTarget.current}
-            onNew={() => add()}
-            onSplit={split}
-            onClose={() =>
-              active.development
-                ? hideService(active)
-                : close(active, active.activePane)
-            }
-            onSidebar={herdr.toggleSidebar}
-            onError={setBridgeError}
-            zoomed={zoomedPane === active.activePane}
-            onZoom={() =>
-              setZoomedPane((value) =>
-                value === active.activePane ? "" : active.activePane,
-              )
-            }
-            canSplit={
-              !active.agent &&
-              !active.development &&
-              count < TERMINAL_PANE_LIMIT
-            }
-            canAdd={count < TERMINAL_PANE_LIMIT}
-            canZoom={active.panes.length > 1}
-          />
-        )}
-        {herdrEnabled && shown && activeHerdrTarget && (
+        {herdrEnabled &&
+          shown &&
+          active &&
+          (!activeHerdrTarget || coreActive) && (
+            <LocalTerminalTools
+              current={() => activeTarget.current}
+              onNew={() => (coreActive ? void coreActions.run(active) : add())}
+              onSplit={split}
+              onClose={() =>
+                active.development
+                  ? hideService(active)
+                  : close(active, active.activePane)
+              }
+              onSidebar={
+                coreActive
+                  ? async () => {
+                      sidebarVisibility?.openSidebarPanel?.("herdr");
+                    }
+                  : herdr.toggleSidebar
+              }
+              onError={setBridgeError}
+              onStop={
+                coreActive
+                  ? (control) =>
+                      coreActions.stop(control.herdrTarget, () => {
+                        if (activeTarget.current === control)
+                          close(active, active.activePane);
+                      })
+                  : undefined
+              }
+              zoomed={zoomedPane === active.activePane}
+              onZoom={() =>
+                setZoomedPane((value) =>
+                  value === active.activePane ? "" : active.activePane,
+                )
+              }
+              canSplit={
+                !active.agent &&
+                !active.development &&
+                count < TERMINAL_PANE_LIMIT
+              }
+              canAdd={count < TERMINAL_PANE_LIMIT}
+              canZoom={active.panes.length > 1}
+            />
+          )}
+        {herdrEnabled && shown && activeHerdrTarget && !coreActive && (
           <HerdrTerminalTools
             target={activeHerdrTarget}
             current={() => activeTarget.current}

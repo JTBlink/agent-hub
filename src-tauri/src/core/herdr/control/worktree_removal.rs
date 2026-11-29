@@ -21,6 +21,11 @@ impl HerdrControl {
             if directory_for(workspace, &snapshot.panes)? != target {
                 bail!("Workspace checkout changed; refresh before deleting");
             }
+            if self.core.is_some() {
+                bail!(
+                    "Close the Herdr Core terminals in this checkout before deleting the worktree"
+                );
+            }
             self.call(Some(session), &["workspace", "close", workspace_id], 10)?;
         }
         crate::core::project_worktrees::remove(store, project_id, path)

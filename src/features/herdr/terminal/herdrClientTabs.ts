@@ -1,4 +1,5 @@
-import type { HerdrOpenedWorkspace } from "../lib/herdrControlApi";
+import { isHerdrCoreTarget } from "../../../integrations/herdr/contracts";
+import type { HerdrOpenedWorkspace, HerdrTarget } from "../lib/herdrControlApi";
 import {
   createTerminalTab,
   terminalHerdrSession,
@@ -6,13 +7,31 @@ import {
 } from "../../../lib/terminalLayout";
 import { removeTerminalPane } from "../../../lib/terminalPaneLayout";
 
-/** A session is rendered by one client, regardless of project workspace or entry point. */
-export function findHerdrClient(tabs: TerminalTab[], session: string) {
+function matches(
+  tab: TerminalTab,
+  pane: string,
+  session: string,
+  target?: HerdrTarget,
+) {
+  const current = tab.paneAttachments?.[pane]?.target ?? tab.herdrTarget;
+  if (target && isHerdrCoreTarget(target))
+    return current?.terminal_id === target.terminal_id;
+  return (
+    !isHerdrCoreTarget(current) && terminalHerdrSession(tab, pane) === session
+  );
+}
+
+/** A Core viewer is keyed by terminal identity. Legacy TUI viewers are keyed by session. */
+export function findHerdrClient(
+  tabs: TerminalTab[],
+  session: string,
+  target?: HerdrTarget,
+) {
   for (const tab of tabs) {
     const pane = [
       tab.activePane,
       ...tab.panes.filter((id) => id !== tab.activePane),
-    ].find((id) => terminalHerdrSession(tab, id) === session);
+    ].find((id) => matches(tab, id, session, target));
     if (pane) return { tab, pane };
   }
 }
@@ -25,7 +44,7 @@ export function attachHerdrClient(
 ) {
   const session = opened.target.session;
   const existing =
-    findHerdrClient(tabs, session) ??
+    findHerdrClient(tabs, session, opened.target) ??
     (preferred &&
     !terminalHerdrSession(
       tabs.find((tab) => tab.id === preferred.tab.id) ?? preferred.tab,
@@ -43,7 +62,7 @@ export function attachHerdrClient(
     let value = tab;
     for (const pane of tab.panes) {
       if (
-        terminalHerdrSession(tab, pane) !== session ||
+        !matches(tab, pane, session, opened.target) ||
         (tab.id === client.tab.id && pane === client.pane)
       )
         continue;

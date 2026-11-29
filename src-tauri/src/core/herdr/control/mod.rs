@@ -1,6 +1,8 @@
 //! Explicit-session Herdr control; discovery never changes server lifecycle.
 mod bindings;
 mod focus;
+mod hc;
+use super::hc::Core;
 mod models;
 mod operations;
 mod shortcuts;
@@ -21,10 +23,20 @@ use std::{
 static MUTATION: Mutex<()> = Mutex::new(());
 pub struct HerdrControl {
     executable: PathBuf,
+    core: Option<Core>,
 }
 impl HerdrControl {
     pub fn new(executable: PathBuf) -> Self {
-        Self { executable }
+        Self {
+            executable,
+            core: None,
+        }
+    }
+    pub(crate) fn for_core(core: Core) -> Self {
+        Self {
+            executable: PathBuf::new(),
+            core: Some(core),
+        }
     }
     fn text(&self, session: Option<&str>, args: &[&str], timeout: u64) -> Result<String> {
         super::client::Client {
@@ -43,6 +55,9 @@ impl HerdrControl {
         .call(args, timeout)
     }
     pub fn sessions(&self) -> Result<Vec<SessionInfo>> {
+        if let Some(core) = &self.core {
+            return core.session_info();
+        }
         let data = self.call(None, &["session", "list", "--json"], 5)?;
         serde_json::from_value(
             data.get("sessions")
@@ -53,6 +68,9 @@ impl HerdrControl {
     }
     /// Prepare the native default session without creating an app-specific session.
     pub fn prepare_session(&self) -> Result<String> {
+        if let Some(core) = &self.core {
+            return core.prepare_ui();
+        }
         let cwd = std::env::current_dir()?;
         super::session::Client {
             executable: &self.executable,
@@ -63,6 +81,11 @@ impl HerdrControl {
     }
     /// Restart only the explicitly selected session using the detected binary.
     pub fn restart_session(&self, session: &str) -> Result<()> {
+        if self.core.is_some() {
+            bail!(
+                "Herdr Core is shared by all its terminals; use the Herdr Core app to restart it"
+            );
+        }
         let _guard = MUTATION.lock().unwrap_or_else(|e| e.into_inner());
         let info = self
             .sessions()?
@@ -106,6 +129,9 @@ impl HerdrControl {
     }
     /// Stop and remove an explicitly selected named session. The default is retained.
     pub fn delete_session(&self, session: &str) -> Result<()> {
+        if self.core.is_some() {
+            bail!("The Herdr Core session cannot be deleted");
+        }
         let _guard = MUTATION.lock().unwrap_or_else(|e| e.into_inner());
         let info = self
             .sessions()?
@@ -138,6 +164,9 @@ impl HerdrControl {
         Ok(())
     }
     pub fn snapshot(&self, session: &str) -> Result<Snapshot> {
+        if let Some(core) = &self.core {
+            return core.snapshot(session);
+        }
         self.running(session)?;
         let data = self.call(Some(session), &["api", "snapshot"], 8)?;
         let mut snapshot: Snapshot = serde_json::from_value(
@@ -157,6 +186,9 @@ impl HerdrControl {
         pane_id: Option<&str>,
     ) -> Result<OpenedWorkspace> {
         let _guard = MUTATION.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(core) = &self.core {
+            return core.open(store, session, workspace_id, pane_id);
+        }
         self.open_locked(store, session, workspace_id, pane_id)
     }
     fn open_locked(
@@ -225,6 +257,9 @@ impl HerdrControl {
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let _guard = MUTATION.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(core) = &self.core {
+            return core.ensure(store, session, project_id, path);
+        }
         let directory = crate::core::project_worktrees::directory(store, project_id, path)?;
         let snapshot = self.snapshot(session)?;
         if let Some(w) = snapshot.workspaces.iter().find(|w| {
@@ -286,6 +321,9 @@ impl HerdrControl {
         path: &str,
         target: &Target,
     ) -> Result<portable_pty::CommandBuilder> {
+        if let Some(core) = &self.core {
+            return core.attach_target(store, project_id, path, target);
+        }
         let _guard = MUTATION.lock().unwrap_or_else(|e| e.into_inner());
         let directory = crate::core::project_worktrees::directory(store, project_id, Some(path))?;
         let snapshot = self.snapshot(&target.session)?;

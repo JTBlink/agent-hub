@@ -189,40 +189,19 @@ impl InstallationProbe {
     }
 
     fn system() -> Self {
-        let mut bins: Vec<PathBuf> = std::env::var_os("PATH")
-            .map(|path| std::env::split_paths(&path).collect())
-            .unwrap_or_default();
-        #[cfg(unix)]
-        bins.extend(["/usr/local/bin", "/opt/homebrew/bin", "/usr/bin"].map(PathBuf::from));
-        #[cfg(any(target_os = "macos", windows))]
-        let mut apps = Vec::new();
+        let home = dirs::home_dir().unwrap_or_default();
+        let bins = command_directories(&home);
+        #[cfg(target_os = "macos")]
+        let apps = vec![PathBuf::from("/Applications"), home.join("Applications")];
+        #[cfg(windows)]
+        let apps = ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"]
+            .into_iter()
+            .filter_map(std::env::var_os)
+            .map(PathBuf::from)
+            .flat_map(|root| [root.clone(), root.join("Programs")])
+            .collect();
         #[cfg(not(any(target_os = "macos", windows)))]
         let apps = Vec::new();
-        #[cfg(target_os = "macos")]
-        apps.push(PathBuf::from("/Applications"));
-        #[cfg(windows)]
-        for key in ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"] {
-            if let Some(path) = std::env::var_os(key) {
-                let root = PathBuf::from(path);
-                apps.push(root.clone());
-                apps.push(root.join("Programs"));
-            }
-        }
-        let home = dirs::home_dir().unwrap_or_default();
-        bins.extend(
-            [
-                ".local/bin",
-                ".cargo/bin",
-                ".opencode/bin",
-                ".claude/local",
-                ".bun/bin",
-                ".npm-global/bin",
-                ".volta/bin",
-            ]
-            .map(|path| home.join(path)),
-        );
-        #[cfg(target_os = "macos")]
-        apps.push(home.join("Applications"));
         let mut probe = Self {
             bins,
             apps,
@@ -245,6 +224,27 @@ impl InstallationProbe {
         }
         probe
     }
+}
+
+pub(super) fn command_directories(home: &Path) -> Vec<PathBuf> {
+    let mut bins: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|path| std::env::split_paths(&path).collect())
+        .unwrap_or_default();
+    #[cfg(unix)]
+    bins.extend(["/usr/local/bin", "/opt/homebrew/bin", "/usr/bin"].map(PathBuf::from));
+    bins.extend(
+        [
+            ".local/bin",
+            ".cargo/bin",
+            ".opencode/bin",
+            ".claude/local",
+            ".bun/bin",
+            ".npm-global/bin",
+            ".volta/bin",
+        ]
+        .map(|path| home.join(path)),
+    );
+    bins
 }
 
 pub(super) fn find_command(name: &str) -> Option<PathBuf> {

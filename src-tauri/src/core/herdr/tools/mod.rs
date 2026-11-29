@@ -1,5 +1,5 @@
 //! Herdr tool preparation is separate from terminal and daemon lifecycles.
-mod release;
+pub(super) mod release;
 use anyhow::{bail, Context, Result};
 pub use release::ReleaseManifest;
 use serde::{Deserialize, Serialize};

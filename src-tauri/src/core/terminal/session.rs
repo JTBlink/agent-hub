@@ -35,6 +35,8 @@ pub(super) struct Session {
     wake: Condvar,
     exited: AtomicBool,
     native_agent: AtomicBool,
+    core_viewer: bool,
+    closing: AtomicBool,
     #[cfg(unix)]
     pid: Option<u32>,
 }
@@ -45,6 +47,18 @@ impl Session {
         if !spec.cwd.is_dir() {
             bail!("Project directory is unavailable");
         }
+        #[cfg(feature = "herdr")]
+        let core_viewer = {
+            let marker = crate::core::herdr::hc::VIEWER_ENV;
+            let attached = spec
+                .command
+                .iter_extra_env_as_str()
+                .any(|(key, value)| key == marker && value == "1");
+            spec.command.env_remove(marker);
+            attached
+        };
+        #[cfg(not(feature = "herdr"))]
+        let core_viewer = false;
         spec.command.cwd(&spec.cwd);
         let pair = portable_pty::native_pty_system().openpty(size)?;
         let mut reader = pair.master.try_clone_reader()?;
@@ -73,6 +87,8 @@ impl Session {
             wake: Condvar::new(),
             exited: AtomicBool::new(false),
             native_agent: AtomicBool::new(false),
+            core_viewer,
+            closing: AtomicBool::new(false),
         });
         let input_session = session.clone();
         let input_sink = sink.clone();
@@ -97,6 +113,7 @@ impl Session {
         thread::spawn(move || {
             let result = child.wait().map(|status| status.exit_code());
             wait_session.exited.store(true, Ordering::Release);
+            wait_session.wake.notify_all();
             wait_session
                 .input
                 .lock()
@@ -350,6 +367,26 @@ impl Session {
             .resize(size)
     }
     pub fn close(&self) {
+        if self.closing.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        if self.core_viewer && !self.exited.load(Ordering::Acquire) {
+            // The CLI's local detach chord closes the viewer without sending EOF to the Core terminal.
+            let submitted = self
+                .input
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_ref()
+                .is_some_and(|writer| writer.try_send(vec![0x1c]).is_ok());
+            if submitted {
+                let flow = self.flow.lock().unwrap_or_else(|e| e.into_inner());
+                let _ = self.wake.wait_timeout_while(
+                    flow,
+                    std::time::Duration::from_millis(350),
+                    |_| !self.exited.load(Ordering::Acquire),
+                );
+            }
+        }
         {
             let mut flow = self.flow.lock().unwrap_or_else(|e| e.into_inner());
             if flow.closed {

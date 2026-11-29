@@ -96,6 +96,9 @@ impl HerdrControl {
         text: Option<&str>,
     ) -> Result<ActionResult> {
         let _guard = MUTATION.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(core) = &self.core {
+            return core.action(target, action, text);
+        }
         self.action_locked(target, action, text, false, None)
     }
     fn action_locked(
@@ -302,6 +305,9 @@ impl HerdrControl {
         )?;
         if input.prompt.len() > 32 * 1024 {
             bail!("Initial task exceeds 32 KiB")
+        }
+        if let Some(core) = &self.core {
+            return core.start_agent(target, input, created);
         }
         let snapshot = self.snapshot(&target.session)?;
         self.verify(&snapshot, target, false)?;

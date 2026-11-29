@@ -205,6 +205,8 @@ def main(prompt_context=""):
     if bridge:
         environment = command(bridge, ["--json", "agents", "launch", "environment"])
         binary = environment.get("herdr_path")
+        hc_available = environment.get("hc_available", False)
+        core_supported = "hc_available" in environment
         scheme_id = config["launch"].get("scheme_id")
         resolved = command(bridge, ["--json", "agents", "launch", "resolve", kind] + (["--scheme", scheme_id] if scheme_id else []))
         config["launch"]["_expected_plan"] = resolved.get("fingerprint")
@@ -216,6 +218,9 @@ def main(prompt_context=""):
         extra = list(resolved["arguments"])
     else:
         raise HerdrError("未找到 AgentHub CLI；请更新应用后重试。")
+    core_arguments = [*extra, *task_arguments]
+    if kind == "codex" and "check_for_update_on_startup=false" not in core_arguments:
+        core_arguments.extend(["-c", "check_for_update_on_startup=false"])
     extra.extend(task_arguments)
     # Keep the unattended updater guard even when a task replaces all arguments.
     if kind == "codex" and "check_for_update_on_startup=false" not in extra:
@@ -237,7 +242,25 @@ def main(prompt_context=""):
     if cwd == HERE or cwd == HERE.parent:
         raise HerdrError("请先选择项目工作区，Agent 将在该项目目录运行。")
     previous_state = json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
-    if not binary or (previous_state.get("backend") == "terminal" and previous_state.get("phase") != "completed"):
+    previous_backend = previous_state.get("backend")
+    preserve_legacy = bool(previous_state and not previous_backend and (
+        previous_state.get("phase") != "completed" or REQUEST.get("reconcile_only") or continuation
+    ))
+    if previous_backend == "hc" or (hc_available and not preserve_legacy
+            and not (previous_backend == "terminal" and previous_state.get("phase") != "completed")):
+        core_runtime = os.environ.get("AGENT_HUB_HC_RUNTIME")
+        if not hc_available or not core_runtime:
+            raise HerdrError("原任务使用 Herdr Core，当前无法连接该后端，保留原任务回执。")
+        core = runpy.run_path(core_runtime, init_globals={
+            "HerdrError": HerdrError, "save_state": save_state, "STATE_DIR": STATE_DIR,
+        })
+        return core["run"](bridge, previous_state, config, kind, core_arguments, prompt, cwd, title,
+                           {**REQUEST, "continuation_prompt": continuation})
+
+    if preserve_legacy and not binary:
+        raise HerdrError("原任务使用旧 Herdr，未找到该后端，保留原任务回执。")
+    if (not binary or (core_supported and not preserve_legacy)
+            or (previous_backend == "terminal" and previous_state.get("phase") != "completed")):
         if REQUEST.get("continuation_prompt"):
             raise HerdrError("原会话续作需要可核实的 Herdr Agent，不创建替代终端。")
         return terminal_fallback(bridge, kind, extra, prompt, cwd, config["launch"].get("scheme_id"), config["launch"].get("_expected_plan"))

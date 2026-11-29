@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { Link, MemoryRouter, useLocation } from "react-router-dom";
@@ -54,6 +55,9 @@ vi.mock("react-i18next", async (original) => ({
   ...(await original<typeof import("react-i18next")>()),
   useTranslation: () => ({ t: (key: string) => key }),
 }));
+vi.mock("@tauri-apps/plugin-opener", () => ({
+  openUrl: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock("../api", async (original) => ({
   ...(await original<typeof import("../api")>()),
   getHerdrInventory: vi.fn(),
@@ -67,6 +71,7 @@ vi.mock("../api", async (original) => ({
 }));
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(openUrl).mockResolvedValue(undefined);
   app.refreshProjects.mockResolvedValue([]);
   vi.mocked(getProjectMetadata).mockResolvedValue([]);
   app.missing = false;
@@ -617,6 +622,123 @@ it("guides installation inside the Herdr panel when the tool is missing", async 
     expect(api.installHerdr).toHaveBeenCalled();
   } finally {
     await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+it("installs Core on click, detects it after installation and keeps project following off by default", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.useFakeTimers();
+  const { makeProject } = await import("../../../../tests/fixtures/workspace");
+  app.projects.push({ ...makeProject(), path: "/projects/demo" });
+  let installed = false;
+  let completeInstall!: () => void;
+  vi.mocked(api.getHerdrInventory).mockImplementation(async () => ({
+    installed,
+    core: true,
+    sessions: installed
+      ? [{ name: "default", default: true, running: false }]
+      : [],
+  }));
+  vi.mocked(api.installHerdr).mockImplementationOnce(async () => {
+    await new Promise<void>((resolve) => {
+      completeInstall = resolve;
+    });
+    installed = true;
+    return { path: "/tools/herdr-core", version: "0.1.22", managed: true };
+  });
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const button = (text: string) =>
+    [...host.querySelectorAll("button")].find(
+      (item) => item.textContent === text,
+    );
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <SidebarHerdr active />
+        </MemoryRouter>,
+      ),
+    );
+    expect(api.installHerdr).not.toHaveBeenCalled();
+    expect(
+      host.querySelector<HTMLButtonElement>('[aria-label="herdr.openCurrent"]')
+        ?.disabled,
+    ).toBe(true);
+
+    await act(async () => button("herdr.coreInstall")!.click());
+    const installing = button("herdr.coreInstalling")!;
+    expect(installing.disabled).toBe(true);
+    expect(installing.getAttribute("aria-busy")).toBe("true");
+    await act(async () => installing.click());
+    expect(api.installHerdr).toHaveBeenCalledTimes(1);
+
+    await act(async () => completeInstall());
+    expect(host.textContent).not.toContain("herdr.coreMissing");
+    expect(api.getHerdrInventory).toHaveBeenCalledTimes(2);
+    expect(openUrl).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTimeAsync(250));
+    expect(api.prepareHerdrSession).not.toHaveBeenCalled();
+    expect(api.ensureHerdrWorkspace).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    app.projects.length = 0;
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("explains Core installation failures and does not follow projects while Core is missing", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.useFakeTimers();
+  const { makeProject } = await import("../../../../tests/fixtures/workspace");
+  app.projects.push({ ...makeProject(), path: "/projects/demo" });
+  vi.mocked(getSettings).mockImplementation(async (key) =>
+    key === "herdr_follow_project" ? "true" : null,
+  );
+  vi.mocked(api.getHerdrInventory).mockResolvedValue({
+    installed: false,
+    core: true,
+    sessions: [],
+  });
+  vi.mocked(api.installHerdr).mockRejectedValueOnce({
+    kind: "io",
+    message: "Checksum mismatch",
+  });
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const button = (text: string) =>
+    [...host.querySelectorAll("button")].find(
+      (item) => item.textContent === text,
+    );
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <SidebarHerdr active />
+        </MemoryRouter>,
+      ),
+    );
+    await act(async () => vi.advanceTimersByTimeAsync(250));
+    expect(api.prepareHerdrSession).not.toHaveBeenCalled();
+    expect(api.ensureHerdrWorkspace).not.toHaveBeenCalled();
+    expect(api.installHerdr).not.toHaveBeenCalled();
+
+    await act(async () => button("herdr.coreInstall")!.click());
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+      "Checksum mismatch",
+    );
+    expect(button("herdr.coreInstall")?.disabled).toBe(false);
+    await act(async () => button("herdr.coreManualInstall")!.click());
+    expect(openUrl).toHaveBeenCalledExactlyOnceWith(
+      "https://github.com/herdrdev/herdr-core#install",
+    );
+    expect(api.installHerdr).toHaveBeenCalledTimes(1);
+  } finally {
+    await act(async () => root.unmount());
+    app.projects.length = 0;
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   }
 });

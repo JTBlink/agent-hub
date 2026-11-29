@@ -87,6 +87,7 @@ export function useHerdrSessions(
       const inventory = await api.getHerdrInventory();
       if (!valid()) return;
       if (!inventory.installed) {
+        if (inventory.core) throw new Error(t("herdr.coreMissing"));
         const existing = findHerdrClient(tabs.current, session);
         if (existing) {
           selectTab(existing.tab.id);

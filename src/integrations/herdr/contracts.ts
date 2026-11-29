@@ -48,6 +48,10 @@ export interface HerdrTarget {
   revision: number;
   agent_session: unknown;
 }
+export function isHerdrCoreTarget(target?: HerdrTarget): boolean {
+  return target?.pane_id.startsWith("hc:") ?? false;
+}
+
 export interface HerdrOpenedWorkspace {
   project_id: string;
   path: string;

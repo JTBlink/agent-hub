@@ -3,7 +3,7 @@ use crate::core::agent_launch_config::Launch;
 use anyhow::{bail, ensure, Result};
 use std::{path::Path, process::Command};
 
-pub(super) fn arguments(launch: &Launch, prompt: Option<&str>) -> Result<Vec<String>> {
+pub(crate) fn arguments(launch: &Launch, prompt: Option<&str>) -> Result<Vec<String>> {
     let mut args = launch.arguments.clone();
     let Some(prompt) = prompt.filter(|p| !p.is_empty()) else {
         return Ok(args);

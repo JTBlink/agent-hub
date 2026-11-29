@@ -405,25 +405,13 @@ pub async fn task_add_comment(
 pub async fn task_prepare_herdr_workspace(
     window: Webview,
     store: State<'_, Arc<SkillStore>>,
-    tools: State<'_, Arc<crate::core::herdr::tools::HerdrTools>>,
     project_id: String,
     path: String,
 ) -> Result<crate::core::herdr::control::OpenedWorkspace, AppError> {
     super::terminal::owner(&window)?;
     let store = store.inner().clone();
-    let tools = tools.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let installation = tools
-            .detect()
-            .map_err(AppError::io)?
-            .ok_or_else(|| AppError::not_found("Install Herdr before starting a task"))?;
-        task_browser::prepare_managed_workspace(
-            &store,
-            std::path::Path::new(&installation.path),
-            &project_id,
-            &path,
-        )
-        .map_err(AppError::io)
+        task_browser::prepare_managed_workspace(&store, &project_id, &path).map_err(AppError::io)
     })
     .await?
 }

@@ -41,6 +41,14 @@ pub struct ExecutionResult {
     pub checkpoint: Option<Value>,
 }
 
+#[cfg(feature = "herdr")]
+pub use super::herdr::hc::managed::{execute as execute_core_request, Request as CoreRequest};
+
+#[cfg(feature = "herdr")]
+pub fn core_available() -> bool {
+    super::herdr::hc::Core::discover().is_some()
+}
+
 pub fn python_module() -> Result<PathBuf> {
     super::python_support::publish("agent_execution", include_str!("runtime.py"))
 }
@@ -89,6 +97,17 @@ pub fn run(request: &ExecutionRequest, mut output: impl FnMut(&str)) -> Result<E
     );
     #[cfg(not(feature = "herdr"))]
     command.env_remove("AGENT_HUB_HERDR_RUNTIME");
+    #[cfg(feature = "herdr")]
+    command.env(
+        "AGENT_HUB_HC_RUNTIME",
+        super::python_support::publish(
+            "herdr_core_execution",
+            include_str!("../herdr/hc_execution.py"),
+        )?,
+    );
+    #[cfg(not(feature = "herdr"))]
+    command.env_remove("AGENT_HUB_HC_RUNTIME");
+
     let mut child = command
         .arg(python_module()?)
         .current_dir(&request.workdir)

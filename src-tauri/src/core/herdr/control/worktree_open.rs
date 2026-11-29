@@ -23,6 +23,9 @@ impl HerdrControl {
         if directory_for(parent, &snapshot.panes)? != root {
             bail!("Parent Herdr workspace does not belong to this project")
         }
+        if let Some(core) = &self.core {
+            return core.ensure(store, session, project_id, Some(path));
+        }
         if directory == root {
             return self.open_locked(store, session, parent_workspace_id, None);
         }

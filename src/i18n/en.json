@@ -113,6 +113,12 @@
     "completed": "File operation completed"
   },
   "herdr": {
+    "stopCoreTerminal": "Stop Core terminal",
+    "stopCoreHelp": "Stop this Core terminal and the program it is running?",
+    "coreMissing": "Herdr Core (hc) is not installed.",
+    "coreInstall": "Install Herdr Core",
+    "coreInstalling": "Installing Herdr Core…",
+    "coreManualInstall": "Manual installation",
     "noInstalledAgent": "Install a supported agent or choose another agent in settings.",
     "selectAgent": "Choose an agent",
     "defaultAgent": "Default agent",
@@ -137,6 +143,7 @@
     "checkUpdate": "Check updates",
     "updateVersion": "Update to {{version}}",
     "upToDate": "The installed version is up to date.",
+    "coreUpdated": "The new Herdr Core version is installed.",
     "updatedRestart": "Update installed. Restart the selected session to use it.",
     "restartSession": "Restart session",
     "restartHelp": "Restart session “{{name}}”? All its terminals, agents and running processes will be interrupted. Tasks will not resume automatically. Project files are kept.",

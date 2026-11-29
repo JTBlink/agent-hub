@@ -26,6 +26,7 @@ import { ThemedSelect } from "../../../components/ThemedSelect";
 import { navigateHerdrList } from "./herdrListNavigation";
 import { HerdrSessionPicker } from "./HerdrSessionPicker";
 import { HerdrMaintenance } from "./HerdrMaintenance";
+import { HerdrInstallPanel } from "./HerdrInstallPanel";
 import { HerdrWorkspaceList } from "./HerdrWorkspaceList";
 import { HerdrAgentList } from "./HerdrAgentList";
 import { HerdrAgentDialog, type HerdrDialogRequest } from "./HerdrAgentDialog";
@@ -62,7 +63,7 @@ export function SidebarHerdr({
             tree.available,
         )));
   const source = useHerdrSnapshot(active);
-  const { session, snapshot } = source;
+  const { session, snapshot, inventory } = source;
   const workspaceOrder = useHerdrWorkspaceOrder(
     session,
     snapshot?.workspaces ?? [],
@@ -98,7 +99,6 @@ export function SidebarHerdr({
   const [opened, setOpened] = useState<api.HerdrOpenedWorkspace | null>(() =>
     lastHerdrAttachment(readTerminalLayout()),
   );
-
   const [dialog, setDialog] = useState<HerdrDialogRequest | null>(null);
   const mounted = useRef(false);
   useLayoutEffect(() => {
@@ -139,7 +139,6 @@ export function SidebarHerdr({
         (!pendingOnly || a.agent_status === "blocked") &&
         (!filterId || a.workspace_id === filterId),
     ) ?? [];
-
   const move = async (
     value: api.HerdrOpenedWorkspace,
     navigation?: { replace: boolean },
@@ -180,7 +179,7 @@ export function SidebarHerdr({
       !unavailable &&
       !projectFiles.loading &&
       projectFiles.worktrees.length > 0 &&
-      !!source.inventory?.installed &&
+      !!inventory?.installed &&
       session === DEFAULT_HERDR_SESSION,
     session,
     projectId: workspace.project?.id,
@@ -189,7 +188,11 @@ export function SidebarHerdr({
     onError: () => setNotice(t("herdr.workspaceUnavailable")),
     refresh: source.refresh,
   });
-  const transact = async (job: () => Promise<void>) => {
+  const transact = async (
+    job: () => Promise<void>,
+    onError: (error: unknown) => void = () =>
+      setNotice(t("herdr.workspaceUnavailable")),
+  ) => {
     if (inFlight.current) return;
     const scope = latest.current;
     inFlight.current = true;
@@ -197,12 +200,12 @@ export function SidebarHerdr({
     setNotice("");
     try {
       await job();
-    } catch {
+    } catch (error) {
       if (
         scope.session === latest.current.session &&
         scope.route === latest.current.route
       )
-        setNotice(t("herdr.workspaceUnavailable"));
+        onError(error);
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -274,7 +277,7 @@ export function SidebarHerdr({
         <div className="flex min-h-9 shrink-0 items-center gap-1 px-2 py-1">
           <HerdrSessionPicker
             session={session}
-            inventory={source.inventory}
+            inventory={inventory}
             disabled={busy}
             onChange={source.setSession}
             onRefresh={source.refresh}
@@ -285,8 +288,9 @@ export function SidebarHerdr({
             title={t("herdr.openCurrent")}
             disabled={
               !workspace.project ||
+              !inventory?.installed ||
               (session !== DEFAULT_HERDR_SESSION &&
-                !source.inventory?.sessions.some(
+                !inventory?.sessions.some(
                   (item) => item.name === session && item.running,
                 )) ||
               busy ||
@@ -327,7 +331,7 @@ export function SidebarHerdr({
             onClick={() =>
               void transact(async () => {
                 if (
-                  source.inventory?.sessions.some(
+                  inventory?.sessions.some(
                     (s) => s.name === session && s.running,
                   )
                 )
@@ -337,37 +341,28 @@ export function SidebarHerdr({
           >
             <RefreshCw size={14} />
           </button>
-          {source.inventory?.installed && (
+          {inventory?.installed && (
             <HerdrMaintenance
               session={session}
               disabled={busy}
+              core={inventory.core}
               onRefresh={source.refresh}
               onSettings={() => setSettingsOpen(true)}
             />
           )}
         </div>
-        {source.inventory?.installed === false && (
-          <div className="p-3 text-xs text-muted">
-            <p>{t("herdr.missing")}</p>
-            <button
-              className="app-button-secondary mt-2"
-              disabled={busy}
-              onClick={() =>
-                void transact(async () => {
-                  await api.installHerdr();
-                })
-              }
-            >
-              {t("herdr.install")}
-            </button>
-          </div>
+        {inventory?.installed === false && (
+          <HerdrInstallPanel
+            core={inventory.core}
+            disabled={busy}
+            transact={transact}
+          />
         )}
-        {(!source.inventory || (!snapshot && source.loading)) &&
-          !source.error && (
-            <p role="status" className="p-3 text-xs text-muted">
-              {t("common.loading")}
-            </p>
-          )}
+        {(!inventory || (!snapshot && source.loading)) && !source.error && (
+          <p role="status" className="p-3 text-xs text-muted">
+            {t("common.loading")}
+          </p>
+        )}
         {unavailable ? (
           <WorkspaceUnavailable
             compact
@@ -395,12 +390,11 @@ export function SidebarHerdr({
             </div>
           )
         )}
-        {source.inventory?.installed &&
-          !source.inventory.sessions.some((s) => s.running) && (
-            <p className="p-3 text-xs text-muted">
-              {t("herdr.noRunningSessions")}
-            </p>
-          )}
+        {inventory?.installed && !inventory.sessions.some((s) => s.running) && (
+          <p className="p-3 text-xs text-muted">
+            {t("herdr.noRunningSessions")}
+          </p>
+        )}
         {snapshot && (
           <>
             <div className="shrink-0 px-3 pb-2">

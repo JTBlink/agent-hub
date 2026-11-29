@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const MAX_DOWNLOAD: u64 = 256 * 1024 * 1024;
+pub(crate) const MAX_DOWNLOAD: u64 = 256 * 1024 * 1024;
 #[derive(Clone, Debug, Deserialize)]
 pub struct ReleaseManifest {
     pub version: String,
@@ -73,27 +73,9 @@ pub(super) fn prepare(
 ) -> Result<PathBuf> {
     let (_, digest) = manifest.asset(target)?;
     let stage = tempfile::tempdir_in(root)?;
-    let mut archive = tempfile::tempfile()?;
-    let size = std::io::copy(&mut reader.take(MAX_DOWNLOAD + 1), &mut archive)?;
-    if size > MAX_DOWNLOAD {
-        bail!("Herdr download exceeds the size limit");
-    }
-    archive.rewind()?;
-    let mut hasher = Sha256::new();
-    let mut buffer = [0u8; 64 * 1024];
-    loop {
-        let count = archive.read(&mut buffer)?;
-        if count == 0 {
-            break;
-        }
-        hasher.update(&buffer[..count]);
-    }
-    if hex::encode(hasher.finalize()) != digest.to_ascii_lowercase() {
-        bail!("Herdr integrity verification failed; the previous installation is unchanged");
-    }
-    archive.rewind()?;
+    let mut archive = verified_archive(reader, digest)?;
     let relative = if target.starts_with("windows-") {
-        unpack_windows(archive, stage.path())?
+        unpack_windows(archive, stage.path(), "herdr.exe")?
     } else {
         let path = stage.path().join("herdr");
         let mut file = std::fs::File::create(&path)?;
@@ -124,7 +106,34 @@ pub(super) fn prepare(
     }
     Ok(destination.join(relative))
 }
-fn unpack_windows(file: std::fs::File, root: &Path) -> Result<PathBuf> {
+pub(crate) fn verified_archive(reader: impl Read, digest: &str) -> Result<std::fs::File> {
+    let mut archive = tempfile::tempfile()?;
+    let size = std::io::copy(&mut reader.take(MAX_DOWNLOAD + 1), &mut archive)?;
+    if size > MAX_DOWNLOAD {
+        bail!("Herdr download exceeds the size limit");
+    }
+    archive.rewind()?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let count = archive.read(&mut buffer)?;
+        if count == 0 {
+            break;
+        }
+        hasher.update(&buffer[..count]);
+    }
+    if hex::encode(hasher.finalize()) != digest.to_ascii_lowercase() {
+        bail!("Herdr integrity verification failed; the previous installation is unchanged");
+    }
+    archive.rewind()?;
+    Ok(archive)
+}
+
+pub(crate) fn unpack_windows(
+    file: std::fs::File,
+    root: &Path,
+    binary_name: &str,
+) -> Result<PathBuf> {
     let mut archive = zip::ZipArchive::new(file)?;
     if archive.len() > 512 {
         bail!("Herdr archive contains too many files");
@@ -157,12 +166,12 @@ fn unpack_windows(file: std::fs::File, root: &Path) -> Result<PathBuf> {
             .create_new(true)
             .open(path)?;
         std::io::copy(&mut entry, &mut output)?;
-        if relative.file_name().is_some_and(|name| name == "herdr.exe") {
+        if relative.file_name().is_some_and(|name| name == binary_name) {
             if executable.is_some() {
                 bail!("Herdr archive contains multiple executables");
             }
             executable = Some(relative);
         }
     }
-    executable.context("Herdr archive does not contain herdr.exe")
+    executable.with_context(|| format!("Herdr archive does not contain {binary_name}"))
 }

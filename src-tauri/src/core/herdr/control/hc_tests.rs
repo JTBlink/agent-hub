@@ -1,0 +1,94 @@
+use super::*;
+
+#[test]
+fn projects_live_local_core_terminals_into_one_checkout_without_merging_addresses() {
+    let folder = tempfile::tempdir().unwrap();
+    let cwd = folder.path().canonicalize().unwrap();
+    let snapshot = project_snapshot(json!({"terminals": [
+        {"address":"t1","identity":"one","cwd":cwd,"state":"live"},
+        {"address":"t2","identity":"two","cwd":cwd,"state":"live",
+         "status":{"app":"codex","state":"working"},"turn":4},
+        {"address":"other/t2","identity":"remote","cwd":cwd,"state":"live"},
+        {"address":"t3","identity":"three","cwd":cwd,"state":"finished"}
+    ]}))
+    .unwrap();
+    assert_eq!(snapshot.workspaces.len(), 1);
+    assert_eq!(snapshot.panes.len(), 2);
+    assert_eq!(snapshot.agents.len(), 1);
+    assert_eq!(snapshot.agents[0].pane_id, "hc:t2");
+    assert_eq!(snapshot.agents[0].terminal_id, "hc:two");
+    assert_eq!(snapshot.agents[0].agent_status, "working");
+    assert_eq!(snapshot.agents[0].revision, 4);
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "requires an installed, running Herdr Core; creates and closes an isolated test terminal"]
+fn core_transport_opens_and_reads_its_own_terminal() {
+    let core = Core::discover().expect("Herdr Core installed");
+    let folder = tempfile::tempdir().unwrap();
+    let cwd = folder.path().canonicalize().unwrap();
+    let argv = [
+        "/bin/sh".into(),
+        "-c".into(),
+        "printf 'agenthub-core-probe\\n'; sleep 20".into(),
+    ];
+    let target = core.launch(&cwd, &argv, None, json!({})).unwrap();
+    let result = (|| -> Result<()> {
+        let (_, directory, _) = core.verify(&target)?;
+        assert_eq!(directory, cwd);
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        loop {
+            let output = core
+                .action(&target, Action::Read, None)?
+                .output
+                .unwrap_or_default();
+            if output.contains("agenthub-core-probe") {
+                break;
+            }
+            ensure!(
+                std::time::Instant::now() < until,
+                "Core probe output unavailable"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        use crate::core::terminal::{TerminalEvent, TerminalManager, TerminalSize, TerminalSpec};
+        let manager = TerminalManager::default();
+        let (sent, received) = std::sync::mpsc::channel();
+        let address = target.pane_id.strip_prefix(PREFIX).unwrap();
+        let displayed = manager.create(
+            "probe",
+            TerminalSpec {
+                project_id: "fixture".into(),
+                cwd: cwd.clone(),
+                command: core.attach(address)?,
+                integration: None,
+                size: TerminalSize { rows: 24, cols: 80 },
+            },
+            move |event| sent.send(event).is_ok(),
+        )?;
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        let mut bytes = Vec::new();
+        use base64::Engine as _;
+        loop {
+            let wait = until.saturating_duration_since(std::time::Instant::now());
+            if let TerminalEvent::Output { seq, data } = received.recv_timeout(wait)? {
+                manager.ack("probe", &displayed.id, seq)?;
+                bytes.extend(base64::engine::general_purpose::STANDARD.decode(data)?);
+                if String::from_utf8_lossy(&bytes).contains("agenthub-core-probe") {
+                    break;
+                }
+            }
+        }
+        manager.close("probe", &displayed.id)?;
+        ensure!(
+            core.call("terminal.get", json!({"terminal": address}))?["state"] == "live",
+            "Closing an AgentHub viewer ended its Core terminal"
+        );
+        Ok(())
+    })();
+    let address = target.pane_id.strip_prefix(PREFIX).unwrap();
+    let _ = core.call("terminal.kill", json!({"terminal": address}));
+    let _ = core.call("terminal.rm", json!({"terminal": address}));
+    result.unwrap();
+}

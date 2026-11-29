@@ -36,6 +36,9 @@ enum LaunchCommand {
     DefaultAgent { agent: String },
     /// 查看共享启动环境与可用后端。
     Environment,
+    #[cfg(feature = "herdr")]
+    #[command(hide = true)]
+    CoreRequest,
     /// 解析一个 Agent 的有效启动指令（不启动进程）。
     Resolve {
         agent: String,
@@ -157,11 +160,38 @@ pub fn run(args: LaunchArgs, json: bool) -> anyhow::Result<()> {
         LaunchCommand::Environment => {
             #[cfg(feature = "herdr")]
             let herdr_path = app_lib::core::herdr::tools::HerdrTools::default()
-                .detect()?
+                .detect()
+                .ok()
+                .flatten()
                 .map(|installation| installation.path);
             #[cfg(not(feature = "herdr"))]
             let herdr_path: Option<String> = None;
-            super::print_json(&serde_json::json!({ "herdr_path": herdr_path }), json);
+            #[cfg(feature = "herdr")]
+            let hc_available = app_lib::core::agent_execution::core_available();
+            #[cfg(not(feature = "herdr"))]
+            let hc_available = false;
+            super::print_json(
+                &serde_json::json!({ "herdr_path": herdr_path, "hc_available": hc_available }),
+                json,
+            );
+        }
+        #[cfg(feature = "herdr")]
+        LaunchCommand::CoreRequest => {
+            use std::io::Read;
+            let mut bytes = Vec::new();
+            std::io::stdin()
+                .take(256 * 1024 + 1)
+                .read_to_end(&mut bytes)?;
+            anyhow::ensure!(
+                bytes.len() <= 256 * 1024,
+                "Herdr Core request exceeds 256 KiB"
+            );
+            let request = serde_json::from_slice(&bytes)?;
+            let response = match app_lib::core::agent_execution::execute_core_request(request) {
+                Ok(result) => serde_json::json!({"result": result}),
+                Err(error) => serde_json::json!({"error": {"message": error.to_string()}}),
+            };
+            super::print_json(&response, true);
         }
         LaunchCommand::Resolve { agent, scheme } => {
             let launch = config::resolve_scheme(&agent, scheme.as_deref())?;

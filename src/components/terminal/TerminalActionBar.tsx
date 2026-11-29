@@ -4,6 +4,7 @@ import "@vscode/codicons/dist/codicon.css";
 import { useTranslation } from "react-i18next";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { getErrorMessage } from "../../lib/error";
+import { ConfirmDialog } from "../ConfirmDialog";
 import type { PaneControl } from "./TerminalPane";
 export type TerminalAction =
   | "new_tab"
@@ -96,6 +97,7 @@ export function LocalTerminalTools({
   canSplit,
   canAdd,
   canZoom,
+  onStop,
 }: {
   current: () => PaneControl | null;
   onNew: () => void;
@@ -108,9 +110,11 @@ export function LocalTerminalTools({
   canSplit: boolean;
   canAdd: boolean;
   canZoom: boolean;
+  onStop?: (control: PaneControl) => Promise<boolean>;
 }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
+  const [stopping, setStopping] = useState<PaneControl | null>(null);
   const run = async (action: TerminalAction) => {
     const control = current();
     if (!control) return;
@@ -137,11 +141,39 @@ export function LocalTerminalTools({
   if (!canAdd) disabled.push("new_tab");
   if (!canZoom) disabled.push("zoom");
   return (
-    <TerminalActionBar
-      busy={busy}
-      zoomed={zoomed}
-      disabled={disabled}
-      onAction={(action) => void run(action)}
-    />
+    <>
+      <TerminalActionBar
+        busy={busy}
+        zoomed={zoomed}
+        disabled={disabled}
+        onAction={(action) => void run(action)}
+      >
+        {onStop && (
+          <button
+            type="button"
+            className="app-button-ghost flex h-7 w-7 shrink-0 items-center justify-center rounded"
+            aria-label={t("herdr.stopCoreTerminal")}
+            title={t("herdr.stopCoreTerminal")}
+            onClick={() => setStopping(current())}
+          >
+            <span className="codicon codicon-debug-stop" aria-hidden="true" />
+          </button>
+        )}
+      </TerminalActionBar>
+      {onStop && (
+        <ConfirmDialog
+          open={stopping !== null}
+          title={t("herdr.stopCoreTerminal")}
+          message={t("herdr.stopCoreHelp")}
+          confirmLabel={t("herdr.stopCoreTerminal")}
+          onClose={() => setStopping(null)}
+          onConfirm={async () => {
+            if (!stopping || current() !== stopping) return false;
+            if (!(await onStop(stopping))) return false;
+            setStopping(null);
+          }}
+        />
+      )}
+    </>
   );
 }

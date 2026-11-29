@@ -1,7 +1,8 @@
 //! Scene-independent Agent launch selection. No scheduling, task selection or prompts are stored here.
 #[cfg(feature = "herdr")]
 use crate::core::herdr::{
-    agents::{self, HerdrAgent, PreparedAgent},
+    agents::{HerdrAgent, PreparedAgent},
+    hc::Core,
     tools::HerdrTools,
 };
 use crate::core::{
@@ -24,14 +25,27 @@ pub fn prepare(tools: &HerdrTools, cwd: &Path, agent: HerdrAgent) -> Result<Prep
 
 #[cfg(feature = "herdr")]
 pub fn prepare_scheme(
-    tools: &HerdrTools,
+    _tools: &HerdrTools,
     cwd: &Path,
     agent: HerdrAgent,
     scheme_id: Option<&str>,
 ) -> Result<Prepared> {
-    if let Some(installation) = tools.detect()? {
-        return agents::prepare_scheme(Path::new(&installation.path), cwd, agent, scheme_id)
-            .map(Prepared::Herdr);
+    if let Some(core) = Core::discover() {
+        let launch = agent_launch_config::resolve_scheme(agent.kind(), scheme_id)?;
+        let argv = Core::agent_argv(cwd, launch, None)?;
+        let env = if matches!(agent, TerminalAgent::ClaudeTeams) {
+            serde_json::json!({"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"})
+        } else {
+            serde_json::json!({})
+        };
+        let address = core.run(
+            cwd,
+            &argv,
+            None,
+            serde_json::json!({"agenthub.checkout": cwd}),
+            env,
+        )?;
+        return Ok(Prepared::Terminal(core.attach(&address)?));
     }
     prepare_native_task_scheme(cwd, agent, None, scheme_id)
 }
@@ -80,4 +94,6 @@ pub fn terminal_command(launch: &Launch, cwd: &Path) -> Result<portable_pty::Com
 }
 
 pub mod external_terminal;
+#[cfg(feature = "herdr")]
+pub(crate) use native_prompt::arguments as initial_task_arguments;
 mod native_prompt;

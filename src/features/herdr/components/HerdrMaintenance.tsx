@@ -13,11 +13,13 @@ import { ConfirmDialog } from "../../../components/ConfirmDialog";
 export function HerdrMaintenance({
   session,
   disabled,
+  core = false,
   onRefresh,
   onSettings,
 }: {
   session: string;
   disabled: boolean;
+  core?: boolean;
   onRefresh: () => void;
   onSettings?: () => void;
 }) {
@@ -70,7 +72,7 @@ export function HerdrMaintenance({
           if (update?.has_update && update.managed) {
             await api.updateHerdr();
             setUpdate(null);
-            setNotice(t("herdr.updatedRestart"));
+            setNotice(t(core ? "herdr.coreUpdated" : "herdr.updatedRestart"));
             onRefresh();
           } else {
             const result = await api.checkHerdrUpdate();
@@ -85,16 +87,20 @@ export function HerdrMaintenance({
           }
         }),
     },
-    {
-      key: "restart",
-      label: t("herdr.restartSession"),
-      icon: <RotateCw size={13} />,
-      disabled: busy || disabled || !session,
-      onSelect: () => {
-        setNotice("");
-        setTarget(session);
-      },
-    },
+    ...(!core
+      ? [
+          {
+            key: "restart",
+            label: t("herdr.restartSession"),
+            icon: <RotateCw size={13} />,
+            disabled: busy || disabled || !session,
+            onSelect: () => {
+              setNotice("");
+              setTarget(session);
+            },
+          },
+        ]
+      : []),
   ];
   if (busy || notice)
     actions.push({

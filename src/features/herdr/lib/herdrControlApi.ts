@@ -26,7 +26,7 @@ export type {
 } from "../../../integrations/herdr/contracts";
 
 export const getHerdrInventory = () =>
-  invoke<{ installed: boolean; sessions: HerdrSessionInfo[] }>(
+  invoke<{ installed: boolean; core?: boolean; sessions: HerdrSessionInfo[] }>(
     "herdr_inventory",
   );
 export const getHerdrSnapshot = (session: string) =>

@@ -1,3 +1,4 @@
+import { isHerdrCoreTarget } from "../../integrations/herdr/contracts";
 import type { DevelopmentTerminal } from "../../lib/developmentPreview";
 import { bindTerminalWebLinks } from "./terminalWebLinks";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -91,7 +92,9 @@ export function TerminalPane({
   const generation = useRef(0);
   const attachment = useRef(herdrTarget);
   const liveControl = useRef<PaneControl | null>(null);
-  const attachmentKey = herdrTarget?.session ?? "";
+  const attachmentKey = isHerdrCoreTarget(herdrTarget)
+    ? (herdrTarget?.terminal_id ?? "")
+    : (herdrTarget?.session ?? "");
   useLayoutEffect(() => {
     attachment.current = herdrTarget;
     if (liveControl.current) liveControl.current.herdrTarget = herdrTarget;

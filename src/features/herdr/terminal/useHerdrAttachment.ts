@@ -112,7 +112,11 @@ export function useHerdrAttachment({
     }
     let cancelled = false;
     const attach = async () => {
-      const existing = findHerdrClient(tabs.current, request.target.session);
+      const existing = findHerdrClient(
+        tabs.current,
+        request.target.session,
+        request.target,
+      );
       const shell = tabs.current.find((tab) => tab.id === activeId);
       const control = shell
         ? controls?.current.get(shell.activePane)

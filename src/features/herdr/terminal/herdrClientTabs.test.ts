@@ -72,3 +72,20 @@ it("opens a new client when the preferred pane is attached to another session", 
   expect(result.tabs[0]).toBe(previous);
   expect(result.tabId).not.toBe(previous.id);
 });
+
+it("keeps different Core terminals attached even when they belong to the same session", () => {
+  const first = {
+    ...opened,
+    target: { ...opened.target, pane_id: "hc:t1", terminal_id: "hc:one" },
+  };
+  const second = {
+    ...opened,
+    target: { ...opened.target, pane_id: "hc:t2", terminal_id: "hc:two" },
+  };
+  const initial = attachHerdrClient([], first);
+  const both = attachHerdrClient(initial.tabs, second);
+  const reselected = attachHerdrClient(both.tabs, first);
+  expect(both.tabs).toHaveLength(2);
+  expect(reselected.tabs).toHaveLength(2);
+  expect(reselected.tabId).toBe(initial.tabId);
+});

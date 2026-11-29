@@ -6,6 +6,9 @@ impl HerdrControl {
     /// Ask the selected running session to rescan each open repository once.
     pub fn refresh_worktrees(&self, session: &str) -> Result<()> {
         let snapshot = self.snapshot(session)?;
+        if self.core.is_some() {
+            return Ok(());
+        }
         let mut repositories = HashSet::new();
         let mut errors = Vec::new();
         for workspace in &snapshot.workspaces {
