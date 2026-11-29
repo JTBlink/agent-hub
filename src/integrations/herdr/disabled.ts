@@ -83,6 +83,7 @@ export function useHerdrSessions(..._args: unknown[]): {
     projectId: string;
     worktreePath?: string;
     agent?: TerminalTab["agent"];
+    herdrTarget?: HerdrTarget;
   };
 } {
   void _args;
