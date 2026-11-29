@@ -80,6 +80,8 @@ pub mod tool_adapters;
 mod tool_detection;
 pub mod tool_service;
 
+#[cfg(feature = "ports")]
+pub mod ports;
 pub mod terminal;
 
 #[cfg(feature = "herdr")]

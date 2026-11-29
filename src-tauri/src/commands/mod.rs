@@ -32,6 +32,8 @@ pub mod tools;
 
 pub mod local_cleanup;
 
+#[cfg(feature = "ports")]
+pub mod ports;
 pub mod terminal;
 pub mod terminal_clipboard;
 

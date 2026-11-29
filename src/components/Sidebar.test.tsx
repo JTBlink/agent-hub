@@ -332,6 +332,7 @@ it("keeps primary navigation in the activity bar with labelled, active links", a
     "任务",
     "自动化",
     "预览与浏览",
+    "端口管理",
     "发现",
     "工作台",
     "云端同步",

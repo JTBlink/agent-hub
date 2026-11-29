@@ -1,4 +1,28 @@
 {
+  "ports": {
+    "loopback": "本機回送",
+    "allInterfaces": "所有網路介面",
+    "specificAddress": "指定位址",
+    "title": "連接埠管理",
+    "subtitle": "查看本機監聽的 TCP 和已繫結的 UDP 連接埠。",
+    "search": "搜尋連接埠、位址、程序或 PID",
+    "count": "顯示 {{shown}} 個，共 {{total}} 個端點",
+    "refresh": "重新整理",
+    "endpoint": "本機位址",
+    "protocol": "通訊協定",
+    "process": "程序 / PID",
+    "connections": "TCP 連線",
+    "actions": "操作",
+    "stop": "停止程序",
+    "stopEndpoint": "停止占用 {{endpoint}} 的程序",
+    "protected": "AgentHub 無法停止此程序",
+    "unknownProcess": "未知程序",
+    "confirm": "停止 {{process}}（PID {{pid}}）？這會中斷其連線，並可能遺失尚未儲存的工作。",
+    "stopRequested": "已要求停止程序，請查看重新整理後的連接埠清單。",
+    "noMatches": "沒有符合搜尋條件的端點。",
+    "empty": "找不到本機監聽或繫結的連接埠。",
+    "unavailable": "無法取得連接埠資訊。"
+  },
   "imagePreview": {
     "controls": "圖片預覽操作",
     "zoomOut": "縮小",

@@ -368,7 +368,7 @@ export function loadProduct(
       return {
         ...input,
         features,
-        sidebar: input.layout ? input.sidebar : sidebar,
+        sidebar,
       };
     })(),
     graph,

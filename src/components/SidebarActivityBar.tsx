@@ -22,6 +22,7 @@ type ActivityIcon =
   | "extensions"
   | "cloud"
   | "globe"
+  | "plug"
   | "settings-gear";
 
 function ActivityBarIcon({ name }: { name: ActivityIcon }) {

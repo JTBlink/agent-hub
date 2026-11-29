@@ -1,5 +1,16 @@
 {
   "features": {
+    "ports": {
+      "description": "端口管理",
+      "sidebar": ["ports"],
+      "aliases": {
+        "@app/ports": {
+          "enabled": "src/features/ports/integration.tsx",
+          "disabled": "src/integrations/ports/disabled.ts"
+        }
+      },
+      "excluded": ["src/features/ports/"]
+    },
     "herdr": {
       "description": "Herdr 内置集成",
       "sidebar": ["herdr"],
@@ -46,8 +57,8 @@
     }
   },
   "products": {
-    "standard": ["cloud-sync", "github", "gitlab", "herdr"],
-    "personal": [],
+    "standard": ["cloud-sync", "github", "gitlab", "herdr", "ports"],
+    "personal": ["ports"],
     "agent-flow": ["gitlab", "herdr"]
   }
 }

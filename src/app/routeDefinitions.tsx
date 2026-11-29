@@ -17,6 +17,7 @@ import { Help } from "../views/Help";
 import { Tasks } from "../views/Tasks";
 import { Git } from "../views/Git";
 import { Automation } from "../views/Automation";
+import { portsRoutes } from "@app/ports";
 import { workbenchModules } from "./product/workbench";
 
 /** Compose shared pages and optional host pages under the same application layout. */
@@ -63,6 +64,7 @@ export function createAppRoutes(
       children: [
         ...children,
         ...cloudSyncRoutes,
+        ...portsRoutes,
         ...featureModules.flatMap((feature) => feature.routes ?? []),
         ...extensionRoutes,
       ],

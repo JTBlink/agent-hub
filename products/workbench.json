@@ -36,6 +36,12 @@
       "icon": "globe",
       "group": "work"
     },
+    "ports": {
+      "path": "/ports",
+      "label": "ports.title",
+      "icon": "plug",
+      "group": "tools"
+    },
     "skills": {
       "panel": true,
       "label": "sidebar.skillPanel",

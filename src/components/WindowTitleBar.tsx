@@ -48,6 +48,7 @@ export function WindowTitleBar({
     "/tasks": t("tasks.title"),
     "/automation": t("automation.title"),
     "/git": "Git",
+    "/ports": t("ports.title"),
     "/my-skills": t("sidebar.mySkills"),
     "/discover": t("discovery.title"),
     "/install": t("discovery.title"),

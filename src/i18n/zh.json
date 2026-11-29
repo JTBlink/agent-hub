@@ -1,4 +1,28 @@
 {
+  "ports": {
+    "loopback": "本机回环",
+    "allInterfaces": "所有网卡",
+    "specificAddress": "指定地址",
+    "title": "端口管理",
+    "subtitle": "查看本机监听的 TCP 和已绑定的 UDP 端口。",
+    "search": "搜索端口、地址、进程或 PID",
+    "count": "显示 {{shown}} 个，共 {{total}} 个端点",
+    "refresh": "刷新",
+    "endpoint": "本地地址",
+    "protocol": "协议",
+    "process": "进程 / PID",
+    "connections": "TCP 连接",
+    "actions": "操作",
+    "stop": "停止进程",
+    "stopEndpoint": "停止占用 {{endpoint}} 的进程",
+    "protected": "AgentHub 无法停止此进程",
+    "unknownProcess": "未知进程",
+    "confirm": "停止 {{process}}（PID {{pid}}）？这会中断其连接，并可能丢失未保存的工作。",
+    "stopRequested": "已请求停止进程，请查看刷新后的端口列表。",
+    "noMatches": "没有匹配的端点。",
+    "empty": "未发现本机监听或绑定端口。",
+    "unavailable": "无法获取端口信息。"
+  },
   "imagePreview": {
     "controls": "图片预览操作",
     "zoomOut": "缩小",

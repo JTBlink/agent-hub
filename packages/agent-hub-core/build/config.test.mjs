@@ -230,9 +230,43 @@ it("loads product features from the central catalog and removes unavailable side
   expect(standard.features).toEqual(
     [...featureCatalog.products.standard].sort(),
   );
-  expect(personal.features).toEqual([]);
+  expect(personal.features).toEqual(["ports"]);
+  expect(standard.sidebar.primary).toContain("ports");
+  expect(personal.sidebar.primary).toContain("ports");
   expect(standard.sidebar.bottom).toContain("backup");
   expect(personal.sidebar.bottom).not.toContain("backup");
+});
+
+it("filters the Ports entry with the product feature and selects the matching route module", () => {
+  const directory = mkdtempSync(join(tmpdir(), "agent-hub-port-feature-"));
+  const manifest = join(directory, "product.json");
+  try {
+    for (const enabled of [true, false]) {
+      writeFileSync(
+        manifest,
+        JSON.stringify({
+          ...base,
+          features: enabled ? ["ports"] : [],
+          layout: { startPage: "dashboard" },
+          sidebar: {
+            ...base.sidebar,
+            primary: [...base.sidebar.primary, "ports"],
+          },
+        }),
+      );
+      const product = loadProduct(manifest);
+      expect(product.sidebar.primary.includes("ports")).toBe(enabled);
+      expect(
+        featureAliases("/workspace", product.features)["@app/ports"],
+      ).toContain(
+        enabled
+          ? "features/ports/integration.tsx"
+          : "integrations/ports/disabled.ts",
+      );
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 it("selects GitHub setup only when both GitHub and cloud sync are compiled", () => {

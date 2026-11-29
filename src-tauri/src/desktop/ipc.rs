@@ -4,6 +4,10 @@ use crate::commands;
 
 pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
     commands::ipc::main_only(tauri::generate_handler![
+        #[cfg(feature = "ports")]
+        commands::ports::list_local_ports,
+        #[cfg(feature = "ports")]
+        commands::ports::stop_local_port_process,
         commands::get_build_info,
         commands::workspaces::open_workspace_window,
         commands::workspaces::resolve_workspace_project,

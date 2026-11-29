@@ -1,4 +1,28 @@
 {
+  "ports": {
+    "loopback": "Loopback",
+    "allInterfaces": "All interfaces",
+    "specificAddress": "Specific address",
+    "title": "Port Management",
+    "subtitle": "Inspect local TCP listeners and bound UDP ports.",
+    "search": "Search port, address, process or PID",
+    "count": "{{shown}} of {{total}} endpoints",
+    "refresh": "Refresh",
+    "endpoint": "Local address",
+    "protocol": "Protocol",
+    "process": "Process / PID",
+    "connections": "TCP connections",
+    "actions": "Actions",
+    "stop": "Stop process",
+    "stopEndpoint": "Stop process listening on {{endpoint}}",
+    "protected": "AgentHub cannot stop this process",
+    "unknownProcess": "Unknown process",
+    "confirm": "Stop {{process}} (PID {{pid}})? This will interrupt its connections and may discard unsaved work.",
+    "stopRequested": "Stop requested. Check the refreshed port list.",
+    "noMatches": "No endpoints match your search.",
+    "empty": "No local listening or bound ports found.",
+    "unavailable": "Port information is unavailable."
+  },
   "imagePreview": {
     "controls": "Image controls",
     "zoomOut": "Zoom out",
