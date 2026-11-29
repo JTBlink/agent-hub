@@ -39,7 +39,7 @@ try {
   ]) {
     const src = `/tests/browser/herdr-sidebar.html?theme=${theme}&language=${language}&text-size=${size}`;
     await until(
-      `(()=>{const f=document.querySelector('#preview');if(!f)return false;f.style.width='${width}px';if(f.getAttribute('src')!==${JSON.stringify(src)}){f.src=${JSON.stringify(src)};return false}return f.contentDocument?.querySelectorAll('[data-herdr-workspace]').length===14})()`,
+      `(()=>{const f=document.querySelector('#preview');if(!f)return false;f.style.width='${width}px';if(f.getAttribute('src')!==${JSON.stringify(src)}){f.src=${JSON.stringify(src)};return false}const loaded=f.contentDocument;if(!loaded||loaded.location.pathname+loaded.location.search!==${JSON.stringify(src)})return false;return loaded.querySelectorAll('[data-herdr-workspace]').length===14})()`,
     );
     assert.equal(
       await evaluate(`${d}.defaultView.previewOpenCalls.length`),
