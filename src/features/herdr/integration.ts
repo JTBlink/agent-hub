@@ -5,7 +5,6 @@ export * from "./lib/herdrToolsApi";
 export * from "../../lib/terminalAgents";
 export * from "./terminal/api";
 export { useHerdrShortcut } from "./terminal/useHerdrShortcut";
-export { useHerdrSessions } from "./terminal/useHerdrSessions";
 export { useHerdrAttachment } from "./terminal/useHerdrAttachment";
 export { restoreCoreWorkspaceTabs } from "./terminal/restoreCoreWorkspaceTabs";
 export { useHerdrWorkspaceSelection } from "./hooks/useHerdrWorkspaceSelection";

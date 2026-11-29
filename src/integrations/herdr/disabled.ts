@@ -42,7 +42,6 @@ export const getHerdrSnapshot: (
 export const runHerdrAction: (
   ...args: unknown[]
 ) => Promise<import("./contracts").HerdrActionResult> = unavailable;
-export const launchTerminalHerdr = unavailable;
 export const installHerdr = unavailable;
 export const ensureHerdrWorkspace: (
   ...args: unknown[]
@@ -57,7 +56,6 @@ export function useHerdrShortcut(..._args: unknown[]): {
   busy: boolean;
   notice: string;
   update: { has_update: boolean; latest_version: string } | null;
-  launch: typeof unavailable;
   upgrade: typeof unavailable;
   toggleSidebar: typeof unavailable;
 } {
@@ -66,37 +64,8 @@ export function useHerdrShortcut(..._args: unknown[]): {
     busy: false,
     notice: "",
     update: null,
-    launch: unavailable,
     upgrade: unavailable,
     toggleSidebar: unavailable,
-  };
-}
-export function useHerdrSessions(..._args: unknown[]): {
-  busy: boolean;
-  notice: string;
-  target: HerdrTarget | undefined;
-  openDefault: typeof unavailable;
-  paneProps: (
-    tab: TerminalTab,
-    pane: string,
-  ) => {
-    projectId: string;
-    worktreePath?: string;
-    agent?: TerminalTab["agent"];
-    herdrTarget?: HerdrTarget;
-  };
-} {
-  void _args;
-  return {
-    busy: false,
-    notice: "",
-    target: undefined,
-    openDefault: unavailable,
-    paneProps: (tab: TerminalTab) => ({
-      projectId: tab.projectId,
-      worktreePath: tab.worktreePath,
-      agent: tab.agent,
-    }),
   };
 }
 export function useHerdrAttachment(..._args: unknown[]) {

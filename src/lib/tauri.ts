@@ -1198,10 +1198,6 @@ export const updateSkillGroup = (
 export const deleteSkillGroup = (id: string) =>
   invoke<void>("delete_skill_group", { id });
 
-/** @deprecated v1.16+: clicking a scene no longer applies. Use applySkillGroupToDefault. */
-export const switchSkillGroup = (id: string, force?: boolean) =>
-  invoke<void>("switch_skill_group", { id, force });
-
 export const applySkillGroupToDefault = (id: string, force?: boolean) =>
   invoke<void>("apply_skill_group_to_default", { id, force });
 

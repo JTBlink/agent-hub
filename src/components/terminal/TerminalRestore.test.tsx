@@ -286,7 +286,6 @@ it("restores saved Herdr panes as shells without automatically attaching or chan
           "herdr_prepare_session",
           "herdr_ensure",
           "herdr_open",
-          "terminal_launch_herdr",
         ].includes(command),
       ),
   ).toBe(false);

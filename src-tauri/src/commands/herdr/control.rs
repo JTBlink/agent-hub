@@ -403,16 +403,3 @@ pub async fn herdr_delete_worktree(
     })
     .await?
 }
-
-#[tauri::command]
-pub async fn terminal_launch_herdr(
-    window: Webview,
-    id: String,
-    revision: u64,
-) -> Result<bool, AppError> {
-    crate::commands::terminal::owner(&window)?;
-    let _ = (id, revision);
-    Err(AppError::io(
-        "Open Herdr Core using the terminal or project entry",
-    ))
-}

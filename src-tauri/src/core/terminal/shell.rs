@@ -1,5 +1,3 @@
-#[cfg(feature = "herdr")]
-use anyhow::bail;
 use anyhow::Result;
 use portable_pty::CommandBuilder;
 use serde::Serialize;
@@ -9,8 +7,6 @@ use std::path::{Path, PathBuf};
 pub struct ShellIntegration {
     _files: Option<tempfile::TempDir>,
     nonce: String,
-    #[cfg(feature = "herdr")]
-    kind: String,
 }
 #[derive(Clone, Default, Serialize)]
 pub struct LaunchState {
@@ -83,26 +79,6 @@ impl ShellState {
             self.tail.drain(..self.tail.len() - keep);
         }
     }
-    #[cfg(feature = "herdr")]
-    pub fn command(&self, executable: &Path, arguments: &[String]) -> Result<String> {
-        let integration = self.integration.as_ref().ok_or_else(|| {
-            anyhow::anyhow!("Shell readiness cannot be verified; open a supported empty Shell")
-        })?;
-        let path = executable
-            .to_str()
-            .ok_or_else(|| anyhow::anyhow!("Executable path is not valid Unicode"))?;
-        if path.contains(['\r', '\n', '\0']) {
-            bail!("Invalid executable path");
-        }
-        if arguments
-            .iter()
-            .any(|argument| argument.contains(['\r', '\n', '\0']))
-        {
-            bail!("Invalid launch argument");
-        }
-        let command = super::launch_command::render(&integration.kind, path, arguments)?;
-        Ok(format!("{command}\r"))
-    }
 }
 use super::launch_command::quote_posix as quote;
 fn source(path: &Path) -> String {
@@ -113,7 +89,7 @@ fn source(path: &Path) -> String {
 }
 
 /// Prepare prompt integration without modifying the user's startup files.
-/// Unknown Shells remain usable; automatic program injection stays disabled.
+/// Unknown shells remain usable without prompt markers.
 pub fn prepare_shell(
     program: Option<&Path>,
     startup_directory: Option<&Path>,
@@ -191,8 +167,6 @@ pub fn prepare_shell(
         ShellIntegration {
             _files: files,
             nonce,
-            #[cfg(feature = "herdr")]
-            kind,
         },
     ))
 }

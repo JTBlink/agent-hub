@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 import react from "@vitejs/plugin-react";
 import { build } from "vite";
-import { productViteConfig } from "../app/product/vite-plugin.mjs";
+import { productViteConfig } from "../../packages/agent-hub-core/build/vite-plugin.mjs";
 import { prototypePath, prototypes } from "./catalog.mjs";
 
 const root = resolve(import.meta.dirname, "../..");

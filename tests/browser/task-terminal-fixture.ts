@@ -513,14 +513,6 @@ export function taskTerminalFixture(
       handled: true,
       value: { ready: true, revision: 0, herdr_active: false },
     };
-  if (command === "terminal_launch_herdr") {
-    if ("id" in args && typeof args.id === "string")
-      emit(
-        args.id,
-        "\r\n\x1b[36mHerdr TUI · synthetic preview\x1b[0m\r\n  This preview does not start Herdr.\r\n",
-      );
-    return { handled: true, value: true };
-  }
   if (command === "herdr_detect")
     return {
       handled: true,

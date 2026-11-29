@@ -64,7 +64,7 @@
       "/docs/prototypes/tasks-terminal.html",
       "/docs/prototypes/tasks-herdr.html"
     ],
-    "implementation": "任务面板从本地项目 remote 识别 GitHub / GitLab 议题和 PR / MR，确认启动时可选择工作树、Agent 与 Skill。终端按项目和工作树管理标签与分屏，项目内共享 8 个窗格；切换工作区回收应用自有终端，Herdr 后台会话保留。"
+    "implementation": "任务面板从本地项目 remote 识别 GitHub / GitLab 议题和 PR / MR，确认启动时可选择工作树、Agent 与 Skill。终端按项目和工作树管理标签与分屏，每个工作区窗口共享 99 个窗格。切换工作区释放本地终端，Herdr Core 终端仍可重新挂接。"
   },
   {
     "id": "herdr-sidebar",
@@ -107,6 +107,6 @@
     "path": "/docs/prototypes/runners/",
     "source": "docs/prototypes/runners/",
     "standaloneEntry": true,
-    "implementation": "正式任务工作台通过已绑定仓库和 CLI 账号只读查询 GitHub 自托管 Runner 与 GitLab Runner，支持按项目和平台筛选并查看详情。本原型使用演示数据。"
+    "implementation": "正式任务工作台通过仓库绑定和 CLI 账号查询 GitHub 自托管 Runner 与 GitLab Runner，支持项目和平台筛选。GitLab 支持有权限时创建、编辑和删除项目 Runner。本原型使用演示数据。"
   }
 ]

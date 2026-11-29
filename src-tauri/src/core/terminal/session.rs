@@ -339,42 +339,6 @@ impl Session {
             .state
             .clone()
     }
-    #[cfg(feature = "herdr")]
-    pub fn launch_herdr(&self, executable: &std::path::Path, revision: u64) -> Result<bool> {
-        let mut shell = self.shell.lock().unwrap_or_else(|e| e.into_inner());
-        if shell.state.herdr_active {
-            return Ok(false);
-        }
-        if !shell.state.ready
-            || shell.state.revision != revision
-            || self.exited.load(Ordering::Acquire)
-        {
-            bail!("Shell is busy or its input has changed; open an empty terminal or retry at a fresh prompt");
-        }
-        #[cfg(unix)]
-        {
-            let master = self.master.lock().unwrap_or_else(|e| e.into_inner());
-            if master
-                .as_ref()
-                .and_then(|pty| pty.process_group_leader())
-                .map(|pid| pid as u32)
-                != self.pid
-            {
-                bail!("Another program owns the terminal foreground");
-            }
-        }
-        // Validate shell support before touching the persistent Herdr session.
-        shell.command(executable, &[])?;
-        let arguments = super::super::herdr::session::prepare_workspace(
-            executable,
-            std::path::Path::new(&self.snapshot.cwd),
-        )?;
-        let command = shell.command(executable, &arguments)?;
-        shell.input(command.as_bytes(), false);
-        self.enqueue(command.into_bytes())?;
-        shell.state.herdr_active = true;
-        Ok(true)
-    }
     pub fn resize(&self, size: PtySize) -> Result<()> {
         self.master
             .lock()

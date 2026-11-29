@@ -2,7 +2,7 @@
 
 版本：v0.3。状态：需求与交互原型，已转为开发规格与子任务。更新时间：2026-10-31。
 
-开发规格与后续子任务统一跟踪于 [GitHub Issue #230](https://github.com/JTBlink/agent-hub/issues/230)。
+开发规格与后续子任务统一跟踪于 [GitHub Issue #230](https://github.com/JTBlink/agent-hub/issues/230)。本文保留首期任务与终端规格。F09–F11 的顶部按钮和同窗格启动为历史方案，当前启动和挂接入口见 [Herdr 模块架构](../architecture/herdr.md)。
 
 ## 目标
 

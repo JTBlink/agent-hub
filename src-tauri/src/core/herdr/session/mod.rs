@@ -1,4 +1,4 @@
-//! Project workspace routing shared by Herdr shortcuts and Agent launchers.
+//! Default-session control shared by Herdr workspaces and Agent launchers.
 use anyhow::{bail, Context, Result};
 use serde_json::Value;
 use std::{
@@ -82,83 +82,3 @@ pub(crate) fn spawn_server(mut server: Command) -> Result<()> {
     });
     Ok(())
 }
-
-/// Select the current project's workspace before attaching an interactive client.
-pub(crate) fn prepare_workspace(executable: &Path, cwd: &Path) -> Result<Vec<String>> {
-    let _routing = WORKSPACE_ROUTING.lock().unwrap_or_else(|e| e.into_inner());
-    let cwd = cwd
-        .canonicalize()
-        .context("Project directory is unavailable")?;
-    let client = Client {
-        executable,
-        cwd: &cwd,
-    };
-    client.ensure_server()?;
-    let listed = client.call(&["workspace", "list"], 5)?;
-    let workspaces = listed["workspaces"]
-        .as_array()
-        .context("Herdr did not return workspaces")?;
-    let same_path = |value: &Value| {
-        value
-            .as_str()
-            .is_some_and(|path| Path::new(path).canonicalize().is_ok_and(|path| path == cwd))
-    };
-    let mut selected = workspaces
-        .iter()
-        .find(|workspace| same_path(&workspace["worktree"]["checkout_path"]))
-        .and_then(|workspace| workspace["workspace_id"].as_str())
-        .map(str::to_owned);
-    if selected.is_none()
-        && workspaces
-            .iter()
-            .any(|workspace| workspace["worktree"].is_null())
-    {
-        let panes = client.call(&["pane", "list"], 5)?;
-        selected = panes["panes"]
-            .as_array()
-            .context("Herdr did not return panes")?
-            .iter()
-            .find(|pane| {
-                same_path(&pane["cwd"])
-                    && workspaces.iter().any(|workspace| {
-                        workspace["worktree"].is_null()
-                            && workspace["workspace_id"] == pane["workspace_id"]
-                    })
-            })
-            .and_then(|pane| pane["workspace_id"].as_str())
-            .map(str::to_owned);
-    }
-    let workspace = match selected {
-        Some(workspace) => workspace,
-        None => {
-            let path = cwd
-                .to_str()
-                .context("Project directory is not valid Unicode")?;
-            let label = cwd
-                .file_name()
-                .and_then(|name| name.to_str())
-                .unwrap_or("Project");
-            let created = client.call(
-                &[
-                    "workspace",
-                    "create",
-                    "--cwd",
-                    path,
-                    "--label",
-                    label,
-                    "--no-focus",
-                ],
-                10,
-            )?;
-            created["workspace"]["workspace_id"]
-                .as_str()
-                .context("Herdr did not return the new workspace")?
-                .to_owned()
-        }
-    };
-    client.call(&["workspace", "focus", &workspace], 5)?;
-    Ok(vec!["--session".into(), SESSION.into()])
-}
-
-#[cfg(test)]
-mod tests;

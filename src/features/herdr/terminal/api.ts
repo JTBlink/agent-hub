@@ -23,6 +23,3 @@ export const createHerdrTerminal = (
     },
     events,
   });
-
-export const launchTerminalHerdr = (id: string, revision: number) =>
-  invoke<boolean>("terminal_launch_herdr", { id, revision });

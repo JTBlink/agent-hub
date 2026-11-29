@@ -57,8 +57,6 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         #[cfg(feature = "herdr")]
         commands::herdr::tools::herdr_update,
         commands::terminal::terminal_launch_state,
-        #[cfg(feature = "herdr")]
-        commands::herdr::control::terminal_launch_herdr,
         commands::task_browser::task_bindings,
         commands::task_browser::task_save_binding,
         commands::task_browser::task_remove_binding,

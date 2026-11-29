@@ -27,7 +27,6 @@ import { TerminalProjectSelect } from "./TerminalProjectSelect";
 import { type PaneControl } from "./TerminalPane";
 import { TerminalPanelTools } from "./TerminalPanelTools";
 import { herdrEnabled, useHerdrShortcut } from "@app/herdr";
-import { useHerdrSessions } from "@app/herdr";
 import { cn } from "../../utils";
 import { projectWorkspaceRoute, worktreeUrl } from "../../lib/worktreeApi";
 import {
@@ -75,6 +74,18 @@ interface Props {
   onStartupStateChange?: (state: TerminalStartupState) => void;
 }
 const toolbarAction = "app-button-ghost h-7 w-7 shrink-0 p-0";
+
+function terminalPaneProps(tab: Tab, pane: string) {
+  const attachment = herdrEnabled ? tab.paneAttachments?.[pane] : undefined;
+  return {
+    projectId: attachment?.project_id ?? tab.projectId,
+    worktreePath: attachment?.path ?? tab.worktreePath,
+    agent: attachment ? undefined : tab.agent,
+    herdrTarget: herdrEnabled
+      ? (attachment?.target ?? tab.herdrTarget)
+      : undefined,
+  };
+}
 
 export function TerminalWorkspace({
   projects,
@@ -253,21 +264,11 @@ export function TerminalWorkspace({
   useLayoutEffect(() => {
     if (visible && active) rememberActive(active.id);
   }, [visible, active, rememberActive]);
-  const herdr = useHerdrShortcut(
-    () => activeTarget.current,
-    `${visible}:${activeId}:${active?.activePane ?? ""}`,
-    visible,
-  );
-  const herdrSessions = useHerdrSessions(
-    visible,
-    active,
-    () => activeTarget.current,
-    setTabs,
-    tabsRef,
-    setActiveId,
-  );
+  const herdr = useHerdrShortcut(() => activeTarget.current, visible);
   const activeHerdrTarget = herdrEnabled
-    ? (herdrSessions.target ?? active?.herdrTarget ?? active?.herdrTab?.target)
+    ? (active?.paneAttachments?.[active.activePane]?.target ??
+      active?.herdrTarget ??
+      active?.herdrTab?.target)
     : undefined;
   const coreActive = isHerdrCoreTarget(activeHerdrTarget);
   const [inlineHerdrPanes, setInlineHerdrPanes] = useState<string[]>([]);
@@ -306,7 +307,7 @@ export function TerminalWorkspace({
     if (!tab || !pane || !canSplit(tab)) return;
     setZoomedPane("");
     const target =
-      herdrSessions.paneProps(tab, pane).herdrTarget ??
+      terminalPaneProps(tab, pane).herdrTarget ??
       (pane === tab.activePane ? tab.herdrTab?.target : undefined);
     if (isHerdrCoreTarget(target)) {
       void coreActions.run({ ...tab, activePane: pane }, direction);
@@ -363,15 +364,14 @@ export function TerminalWorkspace({
     <TerminalStatus
       message={
         bridgeError ||
-        herdrSessions.notice ||
         herdr.notice ||
         projects.find(
           (project) => project.id === (active?.projectId ?? scopedProject),
         )?.name ||
         t("terminal.title")
       }
-      error={!!(bridgeError || herdrSessions.notice)}
-      notice={bridgeError || herdrSessions.notice || herdr.notice}
+      error={!!bridgeError}
+      notice={bridgeError || herdr.notice}
     />
   );
   return (
@@ -454,7 +454,7 @@ export function TerminalWorkspace({
               onProjectSkills={onProjectSkills}
               key={`${visible}:${activeId}:${active?.panes.length ?? 0}`}
               hasTerminal={shown && !!active && !active.agent}
-              herdrBusy={herdr.busy || herdrSessions.busy}
+              herdrBusy={herdr.busy}
               updateVersion={
                 herdr.update?.has_update
                   ? herdr.update.latest_version
@@ -531,7 +531,7 @@ export function TerminalWorkspace({
               split={split}
               canSplit={canSplit(tab)}
               toggleZoom={toggleZoom}
-              paneProps={herdrSessions.paneProps}
+              paneProps={terminalPaneProps}
               onCoreReady={onCoreReady}
               onHerdrActivity={(pane, running) =>
                 setInlineHerdrPanes((previous) =>
