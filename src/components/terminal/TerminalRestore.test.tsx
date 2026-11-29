@@ -310,6 +310,7 @@ it("keeps the restored layout in sync as Core closes a split pane and a tab", as
     cwd: project.path,
     agent: ["codex", "claude", null][index],
     agent_status: ["working", "blocked", "unknown"][index],
+    display_status: null as string | null,
     program: ["codex", "claude", "node"][index],
     revision: 1,
     agent_session: null,
@@ -366,9 +367,10 @@ it("keeps the restored layout in sync as Core closes a split pane and a tab", as
   await act(async () => secondPane.focus());
   expect(review.querySelector('[title="Claude Code"] img')).not.toBeNull();
   expect(review.querySelector('[title="等待输入"]')).not.toBeNull();
-  expect(
-    host.querySelector('[role="tab"][title="Node"] [title="node"]'),
-  ).not.toBeNull();
+  const nodeIcon = host.querySelector<HTMLElement>(
+    '[role="tab"][title="Node"] [title="Node.js"]',
+  );
+  expect(nodeIcon?.style.mask).toContain("node.svg");
   const refresh = () =>
     act(async () => window.dispatchEvent(new Event("focus")));
   const visibleTabNames = () =>
@@ -381,6 +383,26 @@ it("keeps the restored layout in sync as Core closes a split pane and a tab", as
     2, 1,
   ]);
   offline = false;
+  snapshot = {
+    ...snapshot,
+    panes: [
+      panes[0],
+      { ...panes[1], agent_status: "idle", display_status: "done" },
+      panes[2],
+    ],
+  };
+  await refresh();
+  expect(review.querySelector('[aria-label="已完成"]')).not.toBeNull();
+  snapshot = {
+    ...snapshot,
+    panes: [
+      panes[0],
+      { ...panes[1], agent_status: "idle", display_status: "idle" },
+      panes[2],
+    ],
+  };
+  await refresh();
+  expect(review.querySelector('[aria-label="工作中"] svg')).not.toBeNull();
   snapshot = { ...snapshot, panes: panes.slice(1) };
   await refresh();
   expect(readTerminalLayout().tabs.map((tab) => tab.panes.length)).toEqual([

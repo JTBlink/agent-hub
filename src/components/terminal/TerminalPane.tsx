@@ -12,6 +12,7 @@ import {
   bindTerminalSelectionCopy,
 } from "./terminalClipboard";
 import { TerminalContextMenu } from "./TerminalContextMenu";
+import type { CardAction } from "../CardActionMenu";
 import { pasteTerminalClipboard } from "./terminalNativeClipboard";
 import { toast } from "sonner";
 import { bindTerminalTextInput } from "./terminalKeyboard";
@@ -64,6 +65,7 @@ interface Props {
   visible?: boolean;
   onReady: (control: PaneControl | null) => void;
   onHerdrActivity?: (active: boolean) => void;
+  paneActions?: CardAction[];
 }
 
 /** Owns one emulator and one PTY. Visibility changes never recreate either. */
@@ -84,6 +86,7 @@ export function TerminalPane({
   visible = true,
   onReady,
   onHerdrActivity,
+  paneActions,
 }: Props) {
   const { t } = useTranslation();
   const element = useRef<HTMLDivElement>(null);
@@ -196,7 +199,9 @@ export function TerminalPane({
     const paste = () => {
       if (!visibleRef.current || disposed) return;
       terminal.focus();
-      clipboard.request();
+      // Toolbar and menu clicks target the selected pane even if WebKit
+      // leaves DOM focus on the control that requested the paste.
+      clipboard.request(() => visibleRef.current && activeRef.current);
     };
     pasteNow.current = paste;
     const renderer = createTerminalRenderer(terminal);
@@ -468,7 +473,8 @@ export function TerminalPane({
       <TerminalContextMenu
         target={element}
         terminal={emulator}
-        herdr={!!herdrTarget}
+        attachedTui={!!herdrTarget && !isHerdrCoreTarget(herdrTarget)}
+        paneActions={paneActions}
         onCopy={() => copyNow.current()}
         onPaste={() => pasteNow.current()}
       />

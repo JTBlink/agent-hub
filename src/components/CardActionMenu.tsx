@@ -40,7 +40,7 @@ export type CardMenuAction = CardAction | CardSubmenuAction;
 interface Props {
   contextTarget?: RefObject<HTMLElement | null>;
   contextOnly?: boolean;
-  shouldOpenContextMenu?: () => boolean;
+  shouldOpenContextMenu?: (event: MouseEvent | KeyboardEvent) => boolean;
   actions: CardMenuAction[];
   label: string;
   className?: string;
@@ -159,11 +159,12 @@ export function CardActionMenu({
       contextPoint.current = { x, y };
       contextOrigin.current = target.matches("button, [tabindex]")
         ? target
-        : (target.querySelector<HTMLElement>("button, [tabindex]") ?? target);
+        : (target.querySelector<HTMLElement>("button, textarea, [tabindex]") ??
+          target);
       locate();
     };
     const onContext = (event: MouseEvent) => {
-      if (shouldOpenContextMenu && !shouldOpenContextMenu()) return;
+      if (shouldOpenContextMenu && !shouldOpenContextMenu(event)) return;
       event.preventDefault();
       event.stopPropagation();
       show(event.clientX, event.clientY);
@@ -174,7 +175,7 @@ export function CardActionMenu({
         !(event.shiftKey && event.key === "F10")
       )
         return;
-      if (shouldOpenContextMenu && !shouldOpenContextMenu()) return;
+      if (shouldOpenContextMenu && !shouldOpenContextMenu(event)) return;
       event.preventDefault();
       event.stopPropagation();
       const rect = target.getBoundingClientRect();
@@ -298,6 +299,11 @@ export function CardActionMenu({
           <>
             <div
               className="fixed inset-0 z-40"
+              onContextMenu={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                setOpenState(null);
+              }}
               onClick={(e) => {
                 e.stopPropagation();
                 setOpenState(null);

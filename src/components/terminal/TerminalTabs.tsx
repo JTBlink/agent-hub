@@ -1,14 +1,15 @@
 import type { ReactNode } from "react";
-import { Braces, TerminalSquare } from "lucide-react";
+import { LoaderCircle, TerminalSquare } from "lucide-react";
 import { TabCloseButton } from "../TabCloseButton";
 import { AgentIcon } from "../AgentIcon";
 import { useTranslation } from "react-i18next";
 import type { Project } from "../../lib/tauri";
 import type { TerminalTab } from "../../lib/terminalLayout";
 import { cn } from "../../utils";
-import { HerdrStatus, herdrAgentLabel, herdrAgents } from "@app/herdr";
+import { herdrAgentLabel, herdrAgents } from "@app/herdr";
 import { terminalTabName } from "../../lib/terminalTabName";
 import { TerminalTabButton } from "./TerminalTabButton";
+import { TerminalProgramIcon } from "./TerminalProgramIcon";
 
 // Match the shared status precedence used by the Herdr App tab strip.
 const agentStates = ["blocked", "done", "working", "idle"] as const;
@@ -18,7 +19,40 @@ function tabAgentStatus(tab: TerminalTab) {
     const status = tab.corePaneAppearance?.[pane]?.status;
     return status ? [status] : [];
   });
-  return agentStates.find((state) => statuses.includes(state)) ?? statuses[0];
+  return agentStates.find((state) => statuses.includes(state));
+}
+
+function TabAgentStatus({
+  state,
+}: {
+  state: ReturnType<typeof tabAgentStatus>;
+}) {
+  const { t } = useTranslation();
+  if (!state || state === "idle") return null;
+  const label = t(`herdr.states.${state}`);
+  return (
+    <span
+      className="inline-flex shrink-0 items-center"
+      role="img"
+      title={label}
+      aria-label={label}
+    >
+      {state === "working" ? (
+        <LoaderCircle
+          size={12}
+          className="text-accent-light motion-safe:animate-spin"
+          aria-hidden
+        />
+      ) : (
+        <span
+          className={cn(
+            "size-1.5 rounded-full",
+            state === "blocked" ? "bg-warning" : "bg-success",
+          )}
+        />
+      )}
+    </span>
+  );
 }
 
 function activePaneIcon(tab: TerminalTab) {
@@ -38,17 +72,10 @@ function activePaneIcon(tab: TerminalTab) {
       />
     );
   }
-  if (!active?.program) return terminal;
-  return (
-    <span className="shrink-0" title={active.program} aria-hidden>
-      {["node", "nodejs", "deno", "bun", "python", "python3"].includes(
-        active.program,
-      ) ? (
-        <Braces size={13} />
-      ) : (
-        terminal
-      )}
-    </span>
+  return active?.program ? (
+    <TerminalProgramIcon program={active.program} />
+  ) : (
+    terminal
   );
 }
 
@@ -59,6 +86,7 @@ export function TerminalTabs({
   scoped,
   onSelect,
   onClose,
+  onNew,
   onRename,
   children,
 }: {
@@ -69,6 +97,7 @@ export function TerminalTabs({
   scoped: boolean;
   onSelect: (tab: TerminalTab) => void;
   onClose: (tab: TerminalTab) => void;
+  onNew?: (tab: TerminalTab) => void;
   onRename?: (tab: TerminalTab, name: string) => void;
 }) {
   const { t } = useTranslation();
@@ -103,11 +132,11 @@ export function TerminalTabs({
               }
               selected={tab.id === activeId}
               icon={activePaneIcon(tab)}
-              status={
-                status ? <HerdrStatus state={status} compact /> : undefined
-              }
+              status={<TabAgentStatus state={status} />}
               onSelect={() => onSelect(tab)}
               onRename={onRename ? (name) => onRename(tab, name) : undefined}
+              onNew={onNew ? () => onNew(tab) : undefined}
+              onClose={() => onClose(tab)}
             />
             <TabCloseButton
               aria-label={

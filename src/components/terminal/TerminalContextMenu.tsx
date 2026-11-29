@@ -1,62 +1,119 @@
-import { useRef, useState, type RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
+import {
+  ClipboardPaste,
+  Copy,
+  MousePointer2,
+  SquareDashed,
+  Trash2,
+} from "lucide-react";
 import type { Terminal } from "@xterm/xterm";
 import { useTranslation } from "react-i18next";
-import { CardActionMenu } from "../CardActionMenu";
+import { CardActionMenu, type CardAction } from "../CardActionMenu";
 
-/** Mouse-aware TUIs own their context menu; shell actions reuse the app menu. */
+function usesHostMenu(
+  terminal: Terminal | null,
+  event: MouseEvent | KeyboardEvent,
+  attachedTui: boolean,
+  sendToProgram: boolean,
+) {
+  return (
+    !!terminal &&
+    (event.shiftKey ||
+      event instanceof KeyboardEvent ||
+      (!attachedTui &&
+        (!sendToProgram || terminal.modes.mouseTrackingMode === "none")))
+  );
+}
+
 export function TerminalContextMenu({
   target,
   terminal,
-  herdr,
+  attachedTui,
+  paneActions = [],
   onCopy,
   onPaste,
 }: {
   target: RefObject<HTMLDivElement | null>;
   terminal: RefObject<Terminal | null>;
-  herdr: boolean;
+  attachedTui: boolean;
+  paneActions?: CardAction[];
   onCopy: () => void;
   onPaste: () => void;
 }) {
   const { t } = useTranslation();
   const [selected, setSelected] = useState(false);
-  const wasOpen = useRef(false);
+  const [sendToProgram, setSendToProgram] = useState(false);
+  useEffect(() => {
+    const node = target.current;
+    if (!node) return;
+    const routeMouse = (event: MouseEvent) => {
+      // Prevent xterm from also reporting a click that opens the host menu.
+      if (
+        event.button === 2 &&
+        usesHostMenu(terminal.current, event, attachedTui, sendToProgram)
+      )
+        event.stopPropagation();
+    };
+    node.addEventListener("mousedown", routeMouse, true);
+    node.addEventListener("mouseup", routeMouse, true);
+    return () => {
+      node.removeEventListener("mousedown", routeMouse, true);
+      node.removeEventListener("mouseup", routeMouse, true);
+    };
+  }, [attachedTui, sendToProgram, target, terminal]);
   return (
     <CardActionMenu
       contextOnly
       contextTarget={target}
       label={t("terminal.contextMenu")}
-      shouldOpenContextMenu={() =>
-        !!terminal.current &&
-        !herdr &&
-        terminal.current.modes.mouseTrackingMode === "none"
+      shouldOpenContextMenu={(event) =>
+        usesHostMenu(terminal.current, event, attachedTui, sendToProgram)
       }
       onOpenChange={(open) => {
         if (open) setSelected(terminal.current?.hasSelection() ?? false);
-        else if (wasOpen.current) terminal.current?.focus();
-        wasOpen.current = open;
       }}
       actions={[
         {
           key: "copy",
           label: t("terminal.copySelection"),
+          icon: <Copy size={14} />,
           disabled: !selected,
           onSelect: onCopy,
         },
         {
           key: "paste",
           label: t("terminal.paste"),
+          icon: <ClipboardPaste size={14} />,
           onSelect: onPaste,
         },
         {
           key: "select-all",
           label: t("terminal.selectAll"),
+          icon: <SquareDashed size={14} />,
           onSelect: () => terminal.current?.selectAll(),
         },
         {
           key: "clear",
           label: t("herdr.clear"),
+          icon: <Trash2 size={14} />,
           onSelect: () => terminal.current?.clear(),
         },
+        ...(!attachedTui
+          ? [
+              {
+                key: "right-click",
+                label: t(
+                  sendToProgram
+                    ? "terminal.useAppRightClick"
+                    : "terminal.sendRightClick",
+                ),
+                icon: <MousePointer2 size={14} />,
+                separatorBefore: true,
+                onSelect: () => setSendToProgram(!sendToProgram),
+              },
+            ]
+          : []),
+        ...paneActions,
       ]}
     />
   );

@@ -16,6 +16,8 @@ it("renames from the context menu, cancels edits and restores the automatic Herd
   const root = createRoot(host);
   const initial = { ...createTerminalTab("demo"), herdrSession: "work" };
   const selected = vi.fn();
+  const newTab = vi.fn();
+  const closeTab = vi.fn();
   function Harness() {
     const [tab, setTab] = useState(initial);
     return (
@@ -24,7 +26,8 @@ it("renames from the context menu, cancels edits and restores the automatic Herd
         projects={[]}
         activeId={tab.id}
         scoped
-        onClose={() => {}}
+        onClose={closeTab}
+        onNew={newTab}
         onSelect={selected}
         onRename={(_, title) => setTab({ ...tab, title: title || undefined })}
       />
@@ -61,9 +64,15 @@ it("renames from the context menu, cancels edits and restores the automatic Herd
     });
     expect(document.querySelector('[role="menu"]')).toBeTruthy();
     expect(selected).not.toHaveBeenCalled();
-    await act(async () =>
-      document.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click(),
-    );
+    const choose = async (label: string) =>
+      act(async () =>
+        document
+          .querySelector<HTMLButtonElement>(
+            `[role="menuitem"][title="${label}"]`,
+          )!
+          .click(),
+      );
+    await choose("terminal.renameTab");
     expect(document.activeElement).toBe(edit());
     await change("  Review  ");
     await key(edit(), "Enter");
@@ -77,6 +86,13 @@ it("renames from the context menu, cancels edits and restores the automatic Herd
     await change(" ");
     await key(edit(), "Enter");
     expect(tabButton().textContent).toBe("herdr-work");
+    await key(tabButton(), "ContextMenu");
+    await choose("terminal.newMenu");
+    expect(newTab).toHaveBeenCalledOnce();
+    await key(tabButton(), "ContextMenu");
+    await choose("common.close");
+    expect(closeTab).toHaveBeenCalledWith(initial);
+    expect(selected).not.toHaveBeenCalled();
   } finally {
     await act(async () => root.unmount());
     host.remove();

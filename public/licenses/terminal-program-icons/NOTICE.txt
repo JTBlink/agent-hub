@@ -1,0 +1,6 @@
+Terminal program icons were taken from Herdr App's defaults/icons at commit 4c14b47.
+https://github.com/herdrdev/herdr-app/tree/4c14b47/defaults/icons
+
+Brand marks originate from Simple Icons (CC0 1.0). The marks are trademarks
+of their respective owners. Glyphs such as the shell and generic program
+icons originate from Lucide (ISC, with MIT-licensed Feather-derived icons).

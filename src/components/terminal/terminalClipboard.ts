@@ -9,15 +9,17 @@ export function bindTerminalPaste(
 ) {
   let disposed = false;
   let queue = Promise.resolve();
-  const request = () => {
+  const request = (
+    isTargetCurrent = () => node.contains(document.activeElement),
+  ) => {
     if (!nativePaste) return;
-    const current = () => !disposed && node.contains(document.activeElement);
+    const current = () => !disposed && isTargetCurrent();
     queue = queue
       .then(() => {
-        if (!disposed) return nativePaste(current);
+        if (current()) return nativePaste(current);
       })
       .catch((error) => {
-        if (!disposed) onError?.(error);
+        if (current()) onError?.(error);
       });
   };
   const keydown = (event: KeyboardEvent) => {

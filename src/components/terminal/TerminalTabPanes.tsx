@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { Maximize, Minimize, PanelBottom, PanelRight, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type {
   ComponentProps,
@@ -19,6 +19,9 @@ export function TerminalTabPanes({
   activeTarget,
   setTabs,
   close,
+  split,
+  canSplit,
+  toggleZoom,
   paneProps,
   onHerdrActivity,
   onCoreReady,
@@ -31,6 +34,13 @@ export function TerminalTabPanes({
   activeTarget: RefObject<PaneControl | null>;
   setTabs: Dispatch<SetStateAction<TerminalTab[]>>;
   close: (tab: TerminalTab, pane?: string) => void;
+  split: (
+    direction: TerminalTab["direction"],
+    tab: TerminalTab,
+    pane: string,
+  ) => void;
+  canSplit: boolean;
+  toggleZoom: (pane: string) => void;
   onHerdrActivity: (pane: string, active: boolean) => void;
   onCoreReady?: (pane: string, identity?: PaneControl["coreTerminal"]) => void;
   paneProps: (
@@ -115,6 +125,50 @@ export function TerminalTabPanes({
                 (!tab.panes.includes(zoomedPane) || zoomedPane === pane)
               }
               onHerdrActivity={(active) => onHerdrActivity(pane, active)}
+              paneActions={[
+                {
+                  key: "split-right",
+                  label: t("terminal.splitRight"),
+                  icon: <PanelRight size={14} />,
+                  separatorBefore: true,
+                  disabled: !canSplit,
+                  onSelect: () => split("horizontal", tab, pane),
+                },
+                {
+                  key: "split-down",
+                  label: t("terminal.splitDown"),
+                  icon: <PanelBottom size={14} />,
+                  disabled: !canSplit,
+                  onSelect: () => split("vertical", tab, pane),
+                },
+                {
+                  key: "zoom",
+                  label: t(
+                    zoomedPane === pane
+                      ? "terminal.restore"
+                      : "terminal.maximize",
+                  ),
+                  icon:
+                    zoomedPane === pane ? (
+                      <Minimize size={14} />
+                    ) : (
+                      <Maximize size={14} />
+                    ),
+                  disabled: tab.panes.length < 2,
+                  onSelect: () => toggleZoom(pane),
+                },
+                {
+                  key: "close",
+                  label: t(
+                    tab.development
+                      ? "fileTree.hideDevelopmentTerminal"
+                      : "terminal.closePane",
+                  ),
+                  icon: <X size={14} />,
+                  separatorBefore: true,
+                  onSelect: () => close(tab, pane),
+                },
+              ]}
               onReady={(control) => {
                 onCoreReady?.(pane, control?.coreTerminal);
                 if (control) {

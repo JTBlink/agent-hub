@@ -246,7 +246,18 @@ it.each([
       expect(
         !!host.querySelector('[aria-label="herdr.stopCoreTerminal"]'),
       ).toBe(core);
-      await selectHerdrAction(host, "terminal.paste");
+      const pasteButton = host.querySelector<HTMLButtonElement>(
+        '[aria-label="terminal.paste"]',
+      )!;
+      const input = host.querySelector("textarea")!;
+      // The app may have selected this pane while its WebView cannot focus
+      // the xterm textarea during the toolbar click.
+      const focusInput = vi.spyOn(input, "focus").mockImplementation(() => {});
+      await act(async () => {
+        pasteButton.focus();
+        pasteButton.click();
+      });
+      focusInput.mockRestore();
       expect(invoke).toHaveBeenCalledWith("terminal_write", {
         id: "herdr-pty",
         data: "clipboard text",
@@ -623,7 +634,20 @@ it("keeps split panes and input intact while Herdr installs and updates", async 
     events.get("pty-3")?.({ kind: "herdr_activity", active: false }),
   );
   expect(sidebarButton()).toBeNull();
-  await click("terminal.closePane");
+  await act(async () =>
+    first?.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        button: 2,
+        bubbles: true,
+        cancelable: true,
+      }),
+    ),
+  );
+  const closePane = document.querySelector<HTMLButtonElement>(
+    '[role="menuitem"][title="terminal.closePane"]',
+  );
+  expect(closePane).not.toBeNull();
+  await act(async () => closePane?.click());
   expect(first?.isConnected).toBe(false);
   expect(second.isConnected).toBe(true);
   await act(async () => root.unmount());

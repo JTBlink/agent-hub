@@ -294,27 +294,35 @@ export function TerminalWorkspace({
     setTabs((previous) => [...previous, tab]);
     setActiveId(tab.id);
   };
-  const split = (direction: Tab["direction"]) => {
-    if (
-      !ready ||
-      !active ||
-      active.agent ||
-      active.development ||
-      count >= TERMINAL_PANE_LIMIT
-    )
-      return;
+  const canAdd =
+    ready && !!(scopedProject || selected) && count < TERMINAL_PANE_LIMIT;
+  const canSplit = (tab: Tab) =>
+    ready && !tab.agent && !tab.development && count < TERMINAL_PANE_LIMIT;
+  const split = (
+    direction: Tab["direction"],
+    tab = active,
+    pane = tab?.activePane,
+  ) => {
+    if (!tab || !pane || !canSplit(tab)) return;
     setZoomedPane("");
-    if (coreActive) {
-      void coreActions.run(active, direction);
+    const target =
+      herdrSessions.paneProps(tab, pane).herdrTarget ??
+      (pane === tab.activePane ? tab.herdrTab?.target : undefined);
+    if (isHerdrCoreTarget(target)) {
+      void coreActions.run({ ...tab, activePane: pane }, direction);
       return;
     }
-    const pane = crypto.randomUUID();
+    const newPane = crypto.randomUUID();
     setTabs((previous) =>
-      previous.map((tab) =>
-        tab.id === displayedId ? splitTerminalPane(tab, pane, direction) : tab,
+      previous.map((item) =>
+        item.id === tab.id && item.panes.includes(pane)
+          ? splitTerminalPane({ ...item, activePane: pane }, newPane, direction)
+          : item,
       ),
     );
   };
+  const toggleZoom = (pane: string) =>
+    setZoomedPane((value) => (value === pane ? "" : pane));
   const close = (tab: Tab, pane?: string) => {
     for (const id of pane ? [pane] : tab.panes) {
       void controls.current
@@ -387,6 +395,16 @@ export function TerminalWorkspace({
             projects={projects}
             activeId={shown ? displayedId : ""}
             scoped={!!workspace}
+            onNew={
+              canAdd
+                ? (tab) => {
+                    if (hasSharedHerdrTab(tab)) {
+                      onSelectTerminal?.();
+                      void coreActions.run(tab);
+                    } else add();
+                  }
+                : undefined
+            }
             onClose={(tab) => (tab.development ? hideService(tab) : close(tab))}
             onSelect={(tab) => {
               onSelectTerminal?.();
@@ -397,11 +415,7 @@ export function TerminalWorkspace({
             {extraTabs}
             <TerminalNewMenu
               tools={tools}
-              disabled={
-                !ready ||
-                !(scopedProject || selected) ||
-                count >= TERMINAL_PANE_LIMIT
-              }
+              disabled={!canAdd}
               onNew={add}
               onNewMarkdown={onNewMarkdown}
               onHerdrSettings={
@@ -512,7 +526,12 @@ export function TerminalWorkspace({
               controls={controls}
               activeTarget={activeTarget}
               setTabs={setTabs}
-              close={close}
+              close={(item, pane) =>
+                item.development ? hideService(item) : close(item, pane)
+              }
+              split={split}
+              canSplit={canSplit(tab)}
+              toggleZoom={toggleZoom}
               paneProps={herdrSessions.paneProps}
               onCoreReady={onCoreReady}
               onHerdrActivity={(pane, running) =>
@@ -582,16 +601,8 @@ export function TerminalWorkspace({
                   : undefined
               }
               zoomed={zoomedPane === active.activePane}
-              onZoom={() =>
-                setZoomedPane((value) =>
-                  value === active.activePane ? "" : active.activePane,
-                )
-              }
-              canSplit={
-                !active.agent &&
-                !active.development &&
-                count < TERMINAL_PANE_LIMIT
-              }
+              onZoom={() => toggleZoom(active.activePane)}
+              canSplit={canSplit(active)}
               canAdd={count < TERMINAL_PANE_LIMIT}
               canZoom={active.panes.length > 1}
             />

@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { TerminalPane } from "./TerminalPane";
+import { TerminalPane, type PaneControl } from "./TerminalPane";
 import * as api from "../../lib/tauri";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { readTerminalClipboard } from "../../lib/terminalApi";
@@ -201,7 +201,7 @@ it.each([
   },
 );
 
-it("suppresses the native context menu only inside the terminal and preserves mouse events", async () => {
+it("handles right-click inside the terminal without opening the native menu", async () => {
   await act(async () =>
     root.render(<TerminalPane projectId="demo" active onReady={() => {}} />),
   );
@@ -225,7 +225,7 @@ it("suppresses the native context menu only inside the terminal and preserves mo
     input.dispatchEvent(down);
     input.dispatchEvent(menu);
   });
-  expect(mouseDown).toHaveBeenCalledOnce();
+  expect(mouseDown).not.toHaveBeenCalled();
   expect(contextMenu).toHaveBeenCalledOnce();
   expect(down.defaultPrevented).toBe(false);
   expect(menu.defaultPrevented).toBe(true);
@@ -283,7 +283,35 @@ it("copies selected text with a success toast, reports failures and exposes shel
   expect(toast.error).toHaveBeenCalledWith("clipboard unavailable");
 });
 
-it("leaves mouse-aware TUIs in control of right-click and restores the shell menu when mouse reporting ends", async () => {
+it("discards a toolbar paste if its pane is no longer selected when clipboard data arrives", async () => {
+  let control: PaneControl | null = null;
+  const onReady = (pane: PaneControl | null) => {
+    control = pane;
+  };
+  const renderPane = (active: boolean) =>
+    act(async () =>
+      root.render(
+        <TerminalPane projectId="demo" active={active} onReady={onReady} />,
+      ),
+    );
+  await renderPane(true);
+  await act(async () => finishFonts());
+  let resolve!: (
+    value: Awaited<ReturnType<typeof readTerminalClipboard>>,
+  ) => void;
+  vi.mocked(readTerminalClipboard).mockReturnValueOnce(
+    new Promise((done) => {
+      resolve = done;
+    }),
+  );
+  await act(async () => control?.paste?.());
+  expect(readTerminalClipboard).toHaveBeenCalledOnce();
+  await renderPane(false);
+  await act(async () => resolve({ kind: "text", text: "stale clipboard" }));
+  expect(renderer.paste).not.toHaveBeenCalled();
+});
+
+it("can send right-click to a mouse-aware TUI and use Shift to open the terminal menu", async () => {
   await act(async () =>
     root.render(<TerminalPane projectId="demo" active onReady={() => {}} />),
   );
@@ -291,22 +319,42 @@ it("leaves mouse-aware TUIs in control of right-click and restores the shell men
   renderer.modes.mouseTrackingMode = "any";
   const down = vi.fn();
   input.addEventListener("mousedown", down);
-  await act(async () => {
-    input.dispatchEvent(
-      new MouseEvent("mousedown", { button: 2, bubbles: true }),
-    );
-    input.dispatchEvent(
-      new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
-    );
-  });
+  const rightClick = async (shiftKey = false) =>
+    act(async () => {
+      input.dispatchEvent(
+        new MouseEvent("mousedown", { button: 2, bubbles: true, shiftKey }),
+      );
+      input.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          button: 2,
+          bubbles: true,
+          cancelable: true,
+          shiftKey,
+        }),
+      );
+    });
+  await rightClick();
+  expect(down).not.toHaveBeenCalled();
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>(
+        '[role="menuitem"][title="terminal.sendRightClick"]',
+      )!
+      .click(),
+  );
+  await rightClick();
   expect(down).toHaveBeenCalledOnce();
   expect(document.querySelector('[role="menu"]')).toBeNull();
-  renderer.modes.mouseTrackingMode = "none";
+  await rightClick(true);
+  expect(down).toHaveBeenCalledOnce();
+  expect(document.querySelector('[role="menu"]')).not.toBeNull();
   await act(async () =>
-    input.dispatchEvent(
-      new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
     ),
   );
+  renderer.modes.mouseTrackingMode = "none";
+  await rightClick();
   expect(document.querySelector('[role="menu"]')).not.toBeNull();
 });
 

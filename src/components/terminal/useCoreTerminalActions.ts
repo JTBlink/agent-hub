@@ -48,10 +48,13 @@ export function useCoreTerminalActions(
     direction?: TerminalTab["direction"],
   ) => {
     const source =
-      tab.paneAttachments?.[tab.activePane]?.target ?? tab.herdrTab?.target;
+      tab.paneAttachments?.[tab.activePane]?.target ??
+      tab.herdrTarget ??
+      tab.herdrTab?.target;
     const path = tab.worktreePath;
     if (!source || !path || !isHerdrCoreTarget(source) || pending.current)
       return;
+    const selectedAtStart = selected.current;
     pending.current = true;
     onError("");
     try {
@@ -105,7 +108,7 @@ export function useCoreTerminalActions(
           },
         ];
       });
-      if (!direction && selected.current === tab.id) select(next.id);
+      if (!direction && selected.current === selectedAtStart) select(next.id);
     } catch (error) {
       onError(getErrorMessage(error, String(error)));
     } finally {
