@@ -1,5 +1,5 @@
-use anyhow::{bail, Context, Result};
 use crate::core::preview::automation::{control_path, ControlEndpoint};
+use anyhow::{bail, Context, Result};
 use clap::{Args, Subcommand};
 use serde_json::{json, Value};
 use std::path::PathBuf;
