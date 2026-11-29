@@ -1,5 +1,5 @@
 //! CLI adaptation only; validation, storage, recovery and elevation stay in core.
-use app_lib::core::{
+use crate::core::{
     error::AppError,
     hosts::{self, profiles},
 };

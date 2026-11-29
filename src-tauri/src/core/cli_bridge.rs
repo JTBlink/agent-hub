@@ -38,11 +38,16 @@ use std::process::Command;
 
 use super::central_repo;
 
-const BRIDGE_BIN_NAME: &str = if cfg!(windows) {
-    concat!(env!("AGENT_HUB_PRODUCT_CLI_NAME"), ".exe")
-} else {
-    crate::product::CLI_NAME
-};
+fn bridge_bin_name() -> &'static str {
+    static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    NAME.get_or_init(|| {
+        format!(
+            "{}{}",
+            crate::product::cli_name(),
+            std::env::consts::EXE_SUFFIX
+        )
+    })
+}
 
 /// Where the bridge lives. Deliberately the home directory rather than
 /// `central_repo::base_dir()`: the library can be relocated to anywhere the
@@ -56,21 +61,21 @@ pub fn bridge_dir() -> PathBuf {
 
 /// Whether `name` is one of the files the bridge keeps in [`bridge_dir`].
 pub(crate) fn is_bridge_file(name: &str) -> bool {
-    name == BRIDGE_BIN_NAME
+    name == bridge_bin_name()
         || name == ".version"
         || name == ".build-info.json"
         || name == ".publish.lock"
-        || name == format!(".{BRIDGE_BIN_NAME}.staged")
+        || name == format!(".{}.staged", bridge_bin_name())
 }
 
 pub fn bridge_path() -> PathBuf {
-    bridge_dir().join(BRIDGE_BIN_NAME)
+    bridge_dir().join(bridge_bin_name())
 }
 
 /// Refuse a copy invalidated by an interrupted publication, even if the binary remains.
 pub(crate) fn validated_path() -> Result<PathBuf> {
     let path = bridge_path();
-    if read_stamp().as_deref() != Some(crate::product::VERSION)
+    if read_stamp().as_deref() != Some(crate::product::version())
         || !matching_build_stamp()
         || !super::tool_detection::executable(&path)
     {
@@ -110,10 +115,11 @@ fn bundled_cli_at(exe: &Path, development_cli: Option<&Path>) -> Result<PathBuf>
     let dir = exe
         .parent()
         .context("the running executable has no parent directory")?;
-    let candidate = dir.join(BRIDGE_BIN_NAME);
+    let candidate = dir.join(bridge_bin_name());
     if !candidate.is_file() {
         bail!(
-            "this build does not ship {BRIDGE_BIN_NAME} next to the app binary ({})",
+            "this build does not ship {} next to the app binary ({})",
+            bridge_bin_name(),
             dir.display()
         );
     }
@@ -342,7 +348,7 @@ fn publish_from(source: &Path, app_version: &str) -> Result<PathBuf> {
     std::fs::create_dir_all(&dir).with_context(|| format!("could not create {}", dir.display()))?;
 
     // Copy beside the target so the rename stays on one filesystem.
-    let staged = dir.join(format!(".{BRIDGE_BIN_NAME}.staged"));
+    let staged = dir.join(format!(".{}.staged", bridge_bin_name()));
     let _ = std::fs::remove_file(&staged);
     std::fs::copy(source, &staged).with_context(|| {
         format!(

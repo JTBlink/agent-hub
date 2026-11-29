@@ -76,7 +76,7 @@ fn prepare_bundle(
     }
     std::fs::copy(executable, &staged)?;
     std::fs::rename(staged, &bundled)?;
-    let cli_name = app_lib::product::CLI_NAME;
+    let cli_name = app_lib::product::cli_name();
     let cli = directory.join(cli_name);
     let staged_cli = directory.join(format!(".{cli_name}.staged"));
     if staged_cli.exists() {

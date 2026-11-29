@@ -18,31 +18,27 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
-use anyhow::{anyhow, bail, Context};
-use app_lib::commands::{
+use crate::commands::{
     local_cleanup, skill_groups as skill_group_cmd, skills as cmd, tools as tool_cmd,
 };
 #[cfg(feature = "cloud-sync")]
-use app_lib::core::git_backup;
-use app_lib::core::{
+use crate::core::git_backup;
+use crate::core::{
     app_state, audit_log::AuditDraft, central_repo, error::AppError, git_fetcher, installer,
     repo_lock::RepoLock, scanner, scenario_service, skill_metadata, skill_store::SkillStore,
     skillssh_api, sync_engine, sync_metadata, tool_adapters, tool_service,
 };
+use anyhow::{anyhow, bail, Context};
 use clap::{Arg, ArgAction, Args, Command, CommandFactory, Parser, Subcommand};
 use serde::Serialize;
 
 #[derive(Parser, Debug)]
 #[command(
-    name = app_lib::product::CLI_NAME,
-    bin_name = app_lib::product::CLI_NAME,
     about = "管理 AgentHub 技能、技能组、Agent、文件预览、Hosts 和 Git 备份",
-    version = app_lib::product::VERSION,
     disable_help_subcommand = true,
     subcommand_help_heading = "命令",
     next_help_heading = "选项",
-    help_template = "{about-with-newline}\n用法: {usage}\n\n{all-args}{after-help}",
-    after_help = concat!("示例:\n  ", env!("AGENT_HUB_PRODUCT_CLI_NAME"), " ./guide.md\n  ", env!("AGENT_HUB_PRODUCT_CLI_NAME"), " open ./guide.md\n  ", env!("AGENT_HUB_PRODUCT_CLI_NAME"), " skills list\n  ", env!("AGENT_HUB_PRODUCT_CLI_NAME"), " skill-groups list\n  ", env!("AGENT_HUB_PRODUCT_CLI_NAME"), " skill-groups deploy \"日常开发\" --agent codex\n  ", env!("AGENT_HUB_PRODUCT_CLI_NAME"), " --json skills list")
+    help_template = "{about-with-newline}\n用法: {usage}\n\n{all-args}{after-help}"
 )]
 struct Cli {
     /// 输出机器可读的 JSON。
@@ -329,7 +325,7 @@ enum SkillsCommand {
     },
     /// 原地重命名技能、中央目录和部署入口，保留 ID、标签和技能组。
     #[command(
-        long_about = concat!("原地重命名已有技能，保留原 ID、标签、技能组和来源关系。\n移动中央目录、更新 SKILL.md 名称并刷新已有部署；不会创建来源副本。\n用法示例：", env!("AGENT_HUB_PRODUCT_CLI_NAME"), " skills rename old-skill new-skill")
+        long_about = "原地重命名已有技能，保留原 ID、标签、技能组和来源关系。\n移动中央目录、更新 SKILL.md 名称并刷新已有部署；不会创建来源副本。"
     )]
     Rename {
         /// 技能 ID、名称、目录名或中央路径。
@@ -822,18 +818,34 @@ fn parse_cli() -> Result<Cli, clap::Error> {
 }
 
 fn cli_command() -> Command {
-    localize_command(Cli::command())
-        .disable_version_flag(true)
-        .arg(
-            Arg::new("version")
-                .short('V')
-                .long("version")
-                .action(ArgAction::Version)
-                .help("显示版本"),
-        )
+    let name = crate::product::cli_name();
+    let command = Cli::command()
+        .name(name)
+        .bin_name(name)
+        .version(crate::product::version())
+        .after_help(format!(
+            "示例:\n  {name} ./guide.md\n  {name} open ./guide.md\n  {name} skills list\n  {name} skill-groups list\n  {name} skill-groups deploy \"日常开发\" --agent codex\n  {name} --json skills list"
+        ))
+        .mut_subcommand("skills", |skills| {
+            skills.mut_subcommand("rename", |rename| {
+                let description = rename.get_long_about().expect("rename description");
+                let with_example = format!(
+                    "{description}\n用法示例：{name} skills rename old-skill new-skill"
+                );
+                rename.long_about(with_example)
+            })
+        });
+    localize_command(command).disable_version_flag(true).arg(
+        Arg::new("version")
+            .short('V')
+            .long("version")
+            .action(ArgAction::Version)
+            .help("显示版本"),
+    )
 }
 
-fn main() {
+/// Run the companion CLI with the current process arguments and product identity.
+pub fn main() {
     let json = std::env::args_os()
         .skip(1)
         .take_while(|a| a != "--")
@@ -861,7 +873,7 @@ fn main() {
     };
 
     if let Commands::Help { command } = &cli.command {
-        let args = std::iter::once(app_lib::product::CLI_NAME)
+        let args = std::iter::once(crate::product::cli_name())
             .chain(command.iter().map(String::as_str))
             .chain(std::iter::once("-h"));
         if let Err(error) = cli_command().try_get_matches_from(args) {
@@ -888,11 +900,11 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         return open_cli::run(args, cli.json);
     }
     if matches!(cli.command, Commands::BuildInfo) {
-        print_json(&app_lib::product::current(), cli.json);
+        print_json(&crate::product::current(), cli.json);
         return Ok(());
     }
     if matches!(cli.command, Commands::PublishCliBridge) {
-        let path = app_lib::core::cli_bridge::publish_current(app_lib::product::VERSION)?;
+        let path = crate::core::cli_bridge::publish_current(crate::product::version())?;
         print_json(&serde_json::json!({"ok":true,"path":path}), cli.json);
         return Ok(());
     }
@@ -1486,7 +1498,7 @@ fn skill_status(store: &SkillStore, reference: &str) -> anyhow::Result<SkillStat
 fn resolve_skill_references(
     store: &SkillStore,
     references: &[String],
-) -> anyhow::Result<Vec<app_lib::core::skill_store::SkillRecord>> {
+) -> anyhow::Result<Vec<crate::core::skill_store::SkillRecord>> {
     if references.is_empty() {
         bail!("no skill ref provided");
     }
@@ -1495,7 +1507,7 @@ fn resolve_skill_references(
         let skill = resolve_skill(store, reference)?;
         if !skills
             .iter()
-            .any(|existing: &app_lib::core::skill_store::SkillRecord| existing.id == skill.id)
+            .any(|existing: &crate::core::skill_store::SkillRecord| existing.id == skill.id)
         {
             skills.push(skill);
         }
@@ -1612,7 +1624,7 @@ fn verify_deployment_state(
     skill_ids: &[String],
     agent_keys: &[String],
     deployed: bool,
-    previous_targets: &[app_lib::core::skill_store::SkillTargetRecord],
+    previous_targets: &[crate::core::skill_store::SkillTargetRecord],
 ) -> anyhow::Result<DeploymentVerification> {
     let current_targets = store.get_all_targets()?;
     let mut failures = Vec::new();
@@ -1739,7 +1751,7 @@ fn export_skill(
 fn resolve_skill(
     store: &SkillStore,
     reference: &str,
-) -> anyhow::Result<app_lib::core::skill_store::SkillRecord> {
+) -> anyhow::Result<crate::core::skill_store::SkillRecord> {
     let matches: Vec<_> = store
         .get_all_skills()?
         .into_iter()
@@ -2175,7 +2187,7 @@ fn select_skill_ids(
     store: &SkillStore,
     reference: Option<&str>,
     all: bool,
-) -> anyhow::Result<Vec<app_lib::core::skill_store::SkillRecord>> {
+) -> anyhow::Result<Vec<crate::core::skill_store::SkillRecord>> {
     if let Some(r) = reference {
         if all {
             bail!("pass either a ref or --all, not both");
@@ -3007,7 +3019,7 @@ fn run_skill_groups(args: SkillGroupArgs, store: &SkillStore, json: bool) -> any
 
 fn skill_group_info_for(
     store: &SkillStore,
-    skill_group: app_lib::core::skill_store::ScenarioRecord,
+    skill_group: crate::core::skill_store::ScenarioRecord,
 ) -> anyhow::Result<SkillGroupInfo> {
     let active = store.get_active_scenario_id()?;
     Ok(SkillGroupInfo {
@@ -3066,7 +3078,7 @@ fn select_agent_keys_for_removal(
     store: &SkillStore,
     requested: &[String],
     skill_ids: &[String],
-    existing_targets: &[app_lib::core::skill_store::SkillTargetRecord],
+    existing_targets: &[crate::core::skill_store::SkillTargetRecord],
 ) -> anyhow::Result<Vec<String>> {
     let deployed_keys: std::collections::HashSet<String> = existing_targets
         .iter()
@@ -3325,7 +3337,7 @@ fn count_synced_targets_for_skill_group(
 fn replacement_skill_group_after_deactivate(
     store: &SkillStore,
     deactivated_id: &str,
-) -> anyhow::Result<Option<app_lib::core::skill_store::ScenarioRecord>> {
+) -> anyhow::Result<Option<crate::core::skill_store::ScenarioRecord>> {
     let scenarios = store.get_all_scenarios()?;
     Ok(scenarios
         .into_iter()
@@ -3335,7 +3347,7 @@ fn replacement_skill_group_after_deactivate(
 fn resolve_scenario(
     store: &SkillStore,
     reference: &str,
-) -> anyhow::Result<app_lib::core::skill_store::ScenarioRecord> {
+) -> anyhow::Result<crate::core::skill_store::ScenarioRecord> {
     let scenarios = store.get_all_scenarios()?;
     if reference == "current" {
         let active = store
@@ -3366,7 +3378,7 @@ fn run_git(
     has_skills_root: bool,
     json: bool,
 ) -> anyhow::Result<()> {
-    use app_lib::core::backup_workspace;
+    use crate::core::backup_workspace;
     let root = backup_workspace::repo_dir();
     match args.command {
         GitCommand::Status => print_json(&backup_workspace::status(store)?, json),

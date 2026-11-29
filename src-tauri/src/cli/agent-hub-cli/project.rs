@@ -1,6 +1,6 @@
 //! Project commands use the same core as the desktop, and never require a
 //! personal database for status, repair, team deployment or shared toggles.
-use app_lib::core::{project_library, skill_store::SkillStore, tool_adapters};
+use crate::core::{project_library, skill_store::SkillStore, tool_adapters};
 use clap::{Args, Subcommand};
 use std::path::PathBuf;
 
@@ -78,9 +78,9 @@ pub(super) fn run(
             let store =
                 store.ok_or_else(|| anyhow::anyhow!("Personal library required for add"))?;
             let skill = super::resolve_skill(store, reference)?;
-            let preference = app_lib::core::deployment_preferences::Preference::load(
+            let preference = crate::core::deployment_preferences::Preference::load(
                 store,
-                app_lib::core::deployment_preferences::Scope::Project,
+                crate::core::deployment_preferences::Scope::Project,
             )?;
             project_library::install_with_mode(
                 root,
@@ -88,7 +88,7 @@ pub(super) fn run(
                 &targets(agents)?,
                 matches!(
                     preference.for_install(copy.then_some(true)),
-                    app_lib::core::sync_engine::SyncMode::Copy
+                    crate::core::sync_engine::SyncMode::Copy
                 ),
             )?
         }

@@ -1,4 +1,4 @@
-use app_lib::core::automation::libraries;
+use crate::core::automation::libraries;
 use clap::Subcommand;
 use std::path::PathBuf;
 

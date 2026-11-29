@@ -4,6 +4,10 @@ mod desktop;
 mod smoke;
 mod window_layout;
 
+#[cfg(feature = "companion-cli")]
+#[path = "cli/agent-hub-cli.rs"]
+pub mod cli;
+
 pub mod product;
 
 pub mod commands;
@@ -23,6 +27,14 @@ pub use desktop::tray::set_tray_icon_enabled;
 pub use smoke::run_package_smoke;
 
 pub(crate) use desktop::tray::{refresh_tray_menu, schedule_tray_refresh};
+
+/// Initialize the product identity before constructing a custom desktop host.
+pub fn builder_for_product(
+    identity: product::Identity,
+) -> anyhow::Result<tauri::Builder<tauri::Wry>> {
+    product::initialize(identity)?;
+    builder()
+}
 
 /// Run a desktop host using its configuration and bundled frontend assets.
 ///

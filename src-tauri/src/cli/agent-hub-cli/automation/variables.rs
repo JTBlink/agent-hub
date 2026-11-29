@@ -1,4 +1,4 @@
-use app_lib::core::automation;
+use crate::core::automation;
 use clap::Subcommand;
 
 #[derive(Subcommand, Debug)]

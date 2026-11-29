@@ -22,7 +22,7 @@ fn publishes_the_built_cli_to_an_explicit_bridge_and_verifies_it_before_stamping
         binary.file_name().unwrap(),
         format!(
             "{}{}",
-            app_lib::product::CLI_NAME,
+            app_lib::product::cli_name(),
             std::env::consts::EXE_SUFFIX
         )
         .as_str()
@@ -31,7 +31,7 @@ fn publishes_the_built_cli_to_an_explicit_bridge_and_verifies_it_before_stamping
         std::fs::read_to_string(temporary.path().join(".version"))
             .unwrap()
             .trim(),
-        app_lib::product::VERSION
+        app_lib::product::version()
     );
     let version = Command::new(binary).arg("--version").output().unwrap();
     assert!(version.status.success());
@@ -39,8 +39,8 @@ fn publishes_the_built_cli_to_an_explicit_bridge_and_verifies_it_before_stamping
         String::from_utf8(version.stdout).unwrap().trim(),
         format!(
             "{} {}",
-            app_lib::product::CLI_NAME,
-            app_lib::product::VERSION
+            app_lib::product::cli_name(),
+            app_lib::product::version()
         )
     );
 }

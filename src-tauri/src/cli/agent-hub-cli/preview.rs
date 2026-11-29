@@ -1,5 +1,5 @@
 use anyhow::{bail, Context, Result};
-use app_lib::core::preview::automation::{control_path, ControlEndpoint};
+use crate::core::preview::automation::{control_path, ControlEndpoint};
 use clap::{Args, Subcommand};
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -89,7 +89,7 @@ pub(super) fn request(body: Value) -> Result<Value> {
         bail!("Invalid preview control configuration");
     }
     let endpoint: ControlEndpoint = serde_json::from_slice(&bytes)?;
-    app_lib::core::preview::automation::call(&endpoint, body)
+    crate::core::preview::automation::call(&endpoint, body)
         .map_err(|error| anyhow::anyhow!(error.to_string()))
 }
 fn action(id: &str, value: Value) -> Result<Value> {

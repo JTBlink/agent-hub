@@ -1,4 +1,4 @@
-use app_lib::core::agent_launch_config as config;
+use crate::core::agent_launch_config as config;
 use clap::{Args, Subcommand};
 #[path = "launch/schemes.rs"]
 mod schemes;
@@ -117,7 +117,7 @@ pub fn run(args: LaunchArgs, json: bool) -> anyhow::Result<()> {
                 bytes.len() <= 128 * 1024,
                 "Agent execution request exceeds 128 KiB"
             );
-            let mut request: app_lib::core::agent_execution::ExecutionRequest =
+            let mut request: crate::core::agent_execution::ExecutionRequest =
                 serde_json::from_slice(&bytes)?;
             if matches!(command, LaunchCommand::Reconcile) {
                 request.reconcile_only = true;
@@ -132,7 +132,7 @@ pub fn run(args: LaunchArgs, json: bool) -> anyhow::Result<()> {
                     "Existing-session continuation requires continuation_prompt"
                 );
             }
-            let result = app_lib::core::agent_execution::run(&request, |line| {
+            let result = crate::core::agent_execution::run(&request, |line| {
                 if json {
                     eprintln!("{line}");
                 } else {
@@ -147,19 +147,19 @@ pub fn run(args: LaunchArgs, json: bool) -> anyhow::Result<()> {
             }
         }
         LaunchCommand::Status { state_directory } => super::print_json(
-            &app_lib::core::agent_execution::status_at(&state_directory)?,
+            &crate::core::agent_execution::status_at(&state_directory)?,
             json,
         ),
         LaunchCommand::Runtime { module } => {
             let path = match module {
-                RuntimeModule::StateStore => app_lib::core::state_store::python_module()?,
+                RuntimeModule::StateStore => crate::core::state_store::python_module()?,
             };
             super::print_json(&serde_json::json!({"path": path}), json);
         }
         LaunchCommand::Show => super::print_json(&config::load()?, json),
         LaunchCommand::Environment => {
             #[cfg(feature = "herdr")]
-            let herdr_path = app_lib::core::herdr::tools::HerdrTools::default()
+            let herdr_path = crate::core::herdr::tools::HerdrTools::default()
                 .detect()
                 .ok()
                 .flatten()
@@ -167,7 +167,7 @@ pub fn run(args: LaunchArgs, json: bool) -> anyhow::Result<()> {
             #[cfg(not(feature = "herdr"))]
             let herdr_path: Option<String> = None;
             #[cfg(feature = "herdr")]
-            let hc_available = app_lib::core::agent_execution::core_available();
+            let hc_available = crate::core::agent_execution::core_available();
             #[cfg(not(feature = "herdr"))]
             let hc_available = false;
             super::print_json(
@@ -187,7 +187,7 @@ pub fn run(args: LaunchArgs, json: bool) -> anyhow::Result<()> {
                 "Herdr Core request exceeds 256 KiB"
             );
             let request = serde_json::from_slice(&bytes)?;
-            let response = match app_lib::core::agent_execution::execute_core_request(request) {
+            let response = match crate::core::agent_execution::execute_core_request(request) {
                 Ok(result) => serde_json::json!({"result": result}),
                 Err(error) => serde_json::json!({"error": {"message": error.to_string()}}),
             };
@@ -234,11 +234,11 @@ pub fn run(args: LaunchArgs, json: bool) -> anyhow::Result<()> {
                         .all(|arg| arg.len() <= 8192 && !arg.chars().any(char::is_control)),
                 "Invalid Agent arguments"
             );
-            let binary = app_lib::core::herdr::tools::HerdrTools::default()
+            let binary = crate::core::herdr::tools::HerdrTools::default()
                 .detect()?
                 .ok_or_else(|| anyhow::anyhow!("Herdr CLI is not installed"))?
                 .path;
-            let result = app_lib::core::herdr::agents::start_configured(
+            let result = crate::core::herdr::agents::start_configured(
                 std::path::Path::new(&binary),
                 &session,
                 &launch,
@@ -256,7 +256,7 @@ pub fn run(args: LaunchArgs, json: bool) -> anyhow::Result<()> {
             arguments_json,
             receipt_file,
         } => {
-            use app_lib::core::agent_launcher::external_terminal;
+            use crate::core::agent_launcher::external_terminal;
             use std::io::Write;
             let mut launch = config::resolve_scheme(&agent, scheme.as_deref())?;
             config::verify_plan(&launch, expected_plan.as_deref())?;
@@ -277,13 +277,13 @@ pub fn run(args: LaunchArgs, json: bool) -> anyhow::Result<()> {
             super::print_json(&receipt, json);
         }
         LaunchCommand::TerminalRun { id } => {
-            let code = app_lib::core::agent_launcher::external_terminal::run(&id)?;
+            let code = crate::core::agent_launcher::external_terminal::run(&id)?;
             if code != 0 {
                 std::process::exit(code);
             }
         }
         LaunchCommand::TerminalStatus { id } => super::print_json(
-            &app_lib::core::agent_launcher::external_terminal::status(&id)?,
+            &crate::core::agent_launcher::external_terminal::status(&id)?,
             json,
         ),
         LaunchCommand::Save { file, revision } => {

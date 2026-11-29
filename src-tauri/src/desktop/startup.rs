@@ -145,7 +145,7 @@ fn start_background_repairs(store: &Arc<core::skill_store::SkillStore>) {
     // ~15 MB copy plus one `--version` run, so never on the UI thread.
     tauri::async_runtime::spawn_blocking(|| {
         let step = Instant::now();
-        core::cli_bridge::ensure_bridge(crate::product::VERSION);
+        core::cli_bridge::ensure_bridge(crate::product::version());
         log::info!(
             "startup: cli bridge step done in {} ms",
             step.elapsed().as_millis()

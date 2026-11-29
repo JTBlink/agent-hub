@@ -50,7 +50,7 @@ fn project_status_runs_without_opening_a_personal_library() {
 fn a_deployment_refusal_keeps_its_paths_in_the_json_envelope() {
     let err = map_app_err(AppError::target_conflict(
         "拒绝部署：1/2 个目标路径……",
-        vec![app_lib::core::error::TargetConflictDetail {
+        vec![crate::core::error::TargetConflictDetail {
             path: "~/.claude/skills/db".to_string(),
             reason: "is not a managed deployment".to_string(),
             is_skill: false,
@@ -77,8 +77,8 @@ fn an_ordinary_failure_keeps_the_command_failed_envelope() {
 }
 
 use super::*;
-use app_lib::core::skill_store::{ScenarioRecord, SkillRecord};
-use app_lib::core::tool_adapters::{CustomToolDef, ToolCategory};
+use crate::core::skill_store::{ScenarioRecord, SkillRecord};
+use crate::core::tool_adapters::{CustomToolDef, ToolCategory};
 use std::fs;
 use tempfile::tempdir;
 

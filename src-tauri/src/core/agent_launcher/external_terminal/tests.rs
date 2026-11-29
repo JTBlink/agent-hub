@@ -16,7 +16,7 @@ fn native_fallback_records_before_open_and_claims_the_command_only_once() {
         fs::set_permissions(&bridge, fs::Permissions::from_mode(0o700)).unwrap();
         fs::write(
             bridge.parent().unwrap().join(".version"),
-            crate::product::VERSION,
+            crate::product::version(),
         )
         .unwrap();
         fs::write(

@@ -40,7 +40,7 @@ pub(super) fn parse(arguments: Vec<OsString>) -> Result<super::Cli, clap::Error>
 pub fn run(args: &OpenArgs, json_output: bool) -> Result<()> {
     let input = args.path.to_str().context("文件路径必须是有效的 UTF-8")?;
     let directory = std::env::current_dir().context("无法确定当前目录")?;
-    let path = app_lib::core::preview::documents::resolve_explicit_path(input, Some(&directory))?;
+    let path = crate::core::preview::documents::resolve_explicit_path(input, Some(&directory))?;
     let path = path.canonicalize().context("文件不存在或无法访问")?;
     if !path.is_file() {
         bail!("请指定文件路径，不能打开目录");

@@ -2,7 +2,7 @@
 mod libraries;
 #[path = "automation/variables.rs"]
 mod variables;
-use app_lib::core::automation::{self, AutomationDraft};
+use crate::core::automation::{self, AutomationDraft};
 use clap::{Args, Subcommand, ValueEnum};
 use std::path::PathBuf;
 
