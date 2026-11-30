@@ -79,9 +79,7 @@ vi.mock("../lib/tauri", () => ({
   getSettings: vi.fn().mockResolvedValue(null),
   setSettings: vi.fn().mockResolvedValue(undefined),
 }));
-const drag = vi.hoisted(() => vi.fn());
 const projectRefresh = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
-vi.mock("../hooks/useDragWindow", () => ({ useDragWindow: () => drag }));
 vi.mock("../context/AppContext", () => ({
   useApp: () => ({
     projects: titleProjects,
@@ -241,20 +239,13 @@ it("keeps the keyboard shortcut and command selection working", async () => {
   expect(container.querySelector('[role="dialog"]')).toBeNull();
 });
 
-it("drags from the title bar background while its controls remain clickable", async () => {
+it("uses the native drag and double-click region only on the title bar background", async () => {
   await render();
   const header = container.querySelector("header")!;
-  const mouseDown = () =>
-    new MouseEvent("mousedown", { bubbles: true, buttons: 1, detail: 1 });
-  await act(async () => header.dispatchEvent(mouseDown()));
-  expect(drag).toHaveBeenCalledOnce();
-  drag.mockClear();
+  expect(header.hasAttribute("data-tauri-drag-region")).toBe(true);
   const help = container.querySelector<HTMLAnchorElement>('a[href="/help"]')!;
-  await act(async () => {
-    search().dispatchEvent(mouseDown());
-    help.dispatchEvent(mouseDown());
-  });
-  expect(drag).not.toHaveBeenCalled();
+  expect(search().hasAttribute("data-tauri-drag-region")).toBe(false);
+  expect(help.hasAttribute("data-tauri-drag-region")).toBe(false);
   await act(async () => help.click());
   expect(container.querySelector("output")?.textContent).toBe("/help");
 });
@@ -446,13 +437,9 @@ it("places the worktree selector between the project and VS Code and opens the r
   expect(button).not.toBeNull();
   expect(button.parentElement?.contains(selector)).toBe(true);
   expect(button.querySelector(".codicon-vscode")).not.toBeNull();
-  const event = new MouseEvent("mousedown", { bubbles: true });
-  await act(async () => {
-    button.dispatchEvent(event);
-    worktree.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-    button.click();
-  });
-  expect(drag).not.toHaveBeenCalled();
+  expect(button.hasAttribute("data-tauri-drag-region")).toBe(false);
+  expect(worktree.hasAttribute("data-tauri-drag-region")).toBe(false);
+  await act(async () => button.click());
   expect(openDirectoryInVscode).toHaveBeenLastCalledWith("/workspace/topic");
 });
 

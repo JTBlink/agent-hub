@@ -8,7 +8,6 @@ import { ThemedSelect } from "./ThemedSelect";
 import { useWorkspaceSelection } from "../hooks/useWorkspaceSelection";
 import { recentProjects } from "../lib/recentProjects";
 import { compactHomePath } from "../utils";
-import { useDragWindow } from "../hooks/useDragWindow";
 import type { Project } from "../lib/tauri";
 import { RemoveProjectDialog } from "./worktree/RemoveProjectDialog";
 import { WorktreeCheckoutSwitcher } from "./worktree/WorktreeCheckoutSwitcher";
@@ -37,7 +36,6 @@ export function WindowTitleBar({
   const projectRoute = useMatch("/project/:id/*");
   const { projects } = useApp();
   const [removeTarget, setRemoveTarget] = useState<Project | null>(null);
-  const onDrag = useDragWindow();
   const selection = useWorkspaceSelection(projects);
   const project = projects.find((item) => item.id === projectRoute?.params.id);
   const selectedProject = selection.project;
@@ -68,10 +66,7 @@ export function WindowTitleBar({
 
   const items = {
     workspace: (
-      <div
-        className="flex min-w-0 max-w-[55%] items-center gap-1 text-sm text-muted"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
+      <div className="flex min-w-0 max-w-[55%] items-center gap-1 text-sm text-muted">
         <ThemedSelect
           fitContent
           aria-label={t("sidebar.switchProject")}
@@ -125,7 +120,6 @@ export function WindowTitleBar({
     commands: (
       <button
         type="button"
-        onMouseDown={(event) => event.stopPropagation()}
         onClick={onOpenCommands}
         aria-label={t("titleBar.searchCommands")}
         title={`${t("commandPalette.placeholder")} (${shortcut})`}
@@ -144,7 +138,6 @@ export function WindowTitleBar({
     help: (
       <Link
         to="/help"
-        onMouseDown={(event) => event.stopPropagation()}
         title={t("help.pageTitle")}
         aria-label={t("help.pageTitle")}
         className="app-button-ghost shrink-0 rounded p-1"
@@ -155,7 +148,6 @@ export function WindowTitleBar({
     settings: (
       <Link
         to="/settings"
-        onMouseDown={(event) => event.stopPropagation()}
         title={t("sidebar.settings")}
         aria-label={t("sidebar.settings")}
         className="app-button-ghost shrink-0 rounded p-1"
@@ -166,7 +158,6 @@ export function WindowTitleBar({
     refresh: (
       <button
         type="button"
-        onMouseDown={(event) => event.stopPropagation()}
         onClick={onRefresh}
         title={t("common.refresh")}
         aria-label={t("common.refresh")}
@@ -194,12 +185,10 @@ export function WindowTitleBar({
     ) : builtin && "icon" in builtin ? (
       <span aria-hidden="true" className={`codicon codicon-${builtin.icon}`} />
     ) : null;
-    const stopDrag = (event: React.MouseEvent) => event.stopPropagation();
     if (builtin && "path" in builtin)
       return (
         <Link
           to={builtin.path}
-          onMouseDown={stopDrag}
           aria-label={title}
           title={title}
           className={itemClass}
@@ -210,7 +199,6 @@ export function WindowTitleBar({
     return (
       <button
         type="button"
-        onMouseDown={stopDrag}
         aria-label={title}
         title={title}
         className={itemClass}
@@ -223,7 +211,7 @@ export function WindowTitleBar({
   return (
     <>
       <header
-        onMouseDown={onDrag}
+        data-tauri-drag-region
         className="relative z-50 flex h-[var(--app-titlebar-height)] shrink-0 items-center justify-between gap-3 bg-bg-secondary pr-2 select-none"
         style={{ paddingLeft: "calc(80px / var(--app-scale))" }}
       >

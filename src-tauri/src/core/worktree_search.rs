@@ -1,17 +1,15 @@
-//! Bounded text search and optimistic replacements inside one authorized checkout.
+//! Cancellable text search and optimistic replacements inside one authorized checkout.
 use anyhow::{bail, Context, Result};
 use regex::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     path::Path,
-    time::{Duration, Instant},
+    sync::atomic::{AtomicBool, Ordering},
 };
 
 use super::{path_guard, project_file_edit, project_worktrees};
 const MAX_MATCHES: usize = 1000;
-const MAX_BYTES: usize = 32 * 1024 * 1024;
-const MAX_ENTRIES: usize = 20_000;
 
 #[derive(Clone, Deserialize)]
 pub struct SearchOptions {
@@ -202,27 +200,25 @@ fn excluded(
     false
 }
 
-pub fn search(root: &Path, options: &SearchOptions) -> Result<SearchResult> {
+pub fn search(
+    root: &Path,
+    options: &SearchOptions,
+    cancelled: &AtomicBool,
+) -> Result<SearchResult> {
     let regex = matcher(options)?;
     let include = path_filter(&options.include)?;
     let exclude = path_filter(&options.exclude)?;
     let repo =
         git2::Repository::open_ext(root, git2::RepositoryOpenFlags::NO_SEARCH, &[] as &[&Path])
             .ok();
-    let started = Instant::now();
     let mut result = SearchResult::default();
-    let mut bytes = 0;
     let mut walker = walkdir::WalkDir::new(root)
         .min_depth(1)
         .follow_links(false)
         .into_iter();
-    let mut visited = 0;
     while let Some(entry) = walker.next() {
-        visited += 1;
-        if visited > MAX_ENTRIES || bytes >= MAX_BYTES || started.elapsed() > Duration::from_secs(3)
-        {
-            result.truncated = true;
-            break;
+        if cancelled.load(Ordering::Relaxed) {
+            bail!("Search superseded by a new request");
         }
         let entry = match entry {
             Ok(entry) => entry,
@@ -262,7 +258,6 @@ pub fn search(root: &Path, options: &SearchOptions) -> Result<SearchResult> {
             result.skipped += 1;
             continue;
         }
-        bytes += metadata.len() as usize;
         let content = match project_worktrees::read_file(root, &path) {
             Ok(content) => content,
             Err(_) => {

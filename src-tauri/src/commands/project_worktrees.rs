@@ -3,8 +3,32 @@ use crate::core::{
     project_worktrees::{self, ProjectWorktree, WorktreeFileEntry},
     skill_store::SkillStore,
 };
-use std::sync::Arc;
-use tauri::State;
+use std::{
+    collections::HashMap,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, OnceLock, Weak,
+    },
+};
+use tauri::{State, Webview};
+
+fn begin_search(webview: &Webview) -> Arc<AtomicBool> {
+    // A query can only supersede a scan from the same workspace window.
+    static SEARCHES: OnceLock<Mutex<HashMap<String, Weak<AtomicBool>>>> = OnceLock::new();
+    let mut searches = SEARCHES
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    searches.retain(|_, previous| previous.strong_count() != 0);
+    let cancelled = Arc::new(AtomicBool::new(false));
+    if let Some(previous) = searches
+        .insert(webview.label().to_owned(), Arc::downgrade(&cancelled))
+        .and_then(|previous| previous.upgrade())
+    {
+        previous.store(true, Ordering::Relaxed);
+    }
+    cancelled
+}
 
 #[tauri::command]
 pub async fn paste_worktree_files(
@@ -141,16 +165,18 @@ pub async fn write_worktree_file(
 
 #[tauri::command]
 pub async fn search_worktree(
+    webview: Webview,
     store: State<'_, Arc<SkillStore>>,
     project_id: String,
     worktree_path: String,
     options: crate::core::worktree_search::SearchOptions,
 ) -> Result<crate::core::worktree_search::SearchResult, AppError> {
     let store = store.inner().clone();
+    let cancelled = begin_search(&webview);
     tauri::async_runtime::spawn_blocking(move || {
         let directory = project_worktrees::directory(&store, &project_id, Some(&worktree_path))
             .map_err(AppError::io)?;
-        crate::core::worktree_search::search(&directory, &options).map_err(AppError::io)
+        crate::core::worktree_search::search(&directory, &options, &cancelled).map_err(AppError::io)
     })
     .await?
 }

@@ -3176,7 +3176,7 @@
     "incompleteNoResults": "搜索尚未完成，已扫描的文件中暂未找到匹配。",
     "noResults": "当前 Worktree 中没有匹配结果。",
     "summary": "{{files}} 个文件中有 {{count}} 处匹配",
-    "truncated": "搜索已达到结果、扫描量或时间限制，请缩小范围后重试。当前结果不能批量替换。",
+    "truncated": "搜索已达到结果上限。请缩小范围以查看完整结果并使用全部替换。",
     "skipped": "已跳过 {{count}} 个二进制、超大或不可读取的文件。",
     "confirmReplace": "将替换 {{files}} 个文件中的 {{count}} 处匹配。文件会直接保存，此操作无法通过编辑器撤销。",
     "replaced": "已在 {{files}} 个文件中替换 {{count}} 处匹配。",

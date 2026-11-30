@@ -1,4 +1,7 @@
 use super::*;
+fn search(root: &Path, query: &SearchOptions) -> Result<SearchResult> {
+    super::search(root, query, &AtomicBool::new(false))
+}
 fn options(query: &str) -> SearchOptions {
     SearchOptions {
         query: query.into(),
@@ -57,6 +60,28 @@ fn bounds_results_and_handles_zero_width_patterns() {
     assert_eq!(found.len(), 2);
     assert!(truncated);
     assert_eq!(found[1].line, 2);
+}
+
+#[test]
+fn searches_the_entire_checkout_after_scanning_more_than_32_mib() {
+    let temp = tempfile::tempdir().unwrap();
+    let padding = "ordinary source line\n".repeat(49_000);
+    for index in 0..35 {
+        std::fs::write(temp.path().join(format!("{index:02}.txt")), &padding).unwrap();
+    }
+    std::fs::write(temp.path().join("target.txt"), "test-search-sentinel").unwrap();
+    let result = search(temp.path(), &options("test-search-sentinel")).unwrap();
+    assert!(!result.truncated);
+    assert_eq!(result.count, 1);
+    assert_eq!(result.files[0].path, "target.txt");
+}
+
+#[test]
+fn cancels_superseded_searches_instead_of_returning_partial_results() {
+    let temp = tempfile::tempdir().unwrap();
+    std::fs::write(temp.path().join("demo.txt"), "needle").unwrap();
+    let cancelled = AtomicBool::new(true);
+    assert!(super::search(temp.path(), &options("needle"), &cancelled).is_err());
 }
 #[test]
 fn replacements_preserve_line_endings_and_refuse_stale_content() {

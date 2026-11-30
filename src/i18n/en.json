@@ -3180,7 +3180,7 @@
     "incompleteNoResults": "The search is incomplete. No matches found in the files scanned so far.",
     "noResults": "No matches in the current worktree.",
     "summary": "{{count}} matches in {{files}} files",
-    "truncated": "The search reached its result, scan or time limit. Narrow the scope and try again. Replace all is disabled for partial results.",
+    "truncated": "The search reached the result limit. Narrow the scope to see all matches and enable Replace All.",
     "skipped": "Skipped {{count}} binary, oversized or unreadable files.",
     "confirmReplace": "Replace {{count}} matches in {{files}} files? Files will be saved directly. This cannot be undone in the editor.",
     "replaced": "Replaced {{count}} matches in {{files}} files.",
