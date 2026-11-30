@@ -75,7 +75,9 @@ fn places_a_live_standalone_terminal_in_the_imported_space_by_checkout() {
     )
     .unwrap();
     assert_eq!(imported.imported, 1);
-    assert_eq!(addresses(&document.spaces()[0]["tabs"][0]), ["t7"]);
+    assert_eq!(imported.attached_tabs, 1);
+    assert!(addresses(&document.spaces()[0]["tabs"][0]).is_empty());
+    assert_eq!(addresses(&document.spaces()[0]["tabs"][1]), ["t7"]);
 }
 
 #[cfg(unix)]
@@ -125,5 +127,214 @@ fn imports_layout_without_shells_and_restores_tabs_on_first_open() {
             .map(|tab| tab.label.as_str())
             .collect::<Vec<_>>(),
         vec!["Build", "review · Review"]
+    );
+}
+
+#[test]
+fn upgrades_a_previous_import_in_place_with_every_live_terminal() {
+    let folder = tempfile::tempdir().unwrap();
+    let directory = folder.path().canonicalize().unwrap();
+    let mut document = Document::for_test(json!({"spaces": [{
+        "id":"sp-existing", "folder":directory, "tabs":[{
+            "id":"tb-imported", "name":"Saved",
+            "root":{"type":"block","content":{"terminal":"t9"}},
+            (IMPORT):{"key":import_key("default", "w1", "tab", &directory),
+                "session":"default", "workspace":"w1", "cwd":directory}
+        }]
+    }]}));
+    let mut legacy = source(&directory, "w1", "Work");
+    legacy.panes = snapshot(json!({"version":"legacy","panes":[
+        {"workspace_id":"w1","tab_id":"tab","pane_id":"w1:p1","terminal_id":"term-a","cwd":directory},
+        {"workspace_id":"w1","tab_id":"tab","pane_id":"w1:p2","terminal_id":"term-b","cwd":directory}
+    ]})).panes;
+    let live = snapshot(json!({"version":"core"}));
+    let sources = [("default".into(), legacy)];
+    let rows = json!({"terminals":[]});
+    merge(&mut document, &live, &rows, &sources).unwrap();
+    let tabs = document.spaces()[0]["tabs"].as_array().unwrap();
+    assert_eq!(tabs.len(), 1);
+    assert_eq!(tabs[0]["id"], "tb-imported");
+    assert_eq!(tabs[0][IMPORT]["panes"][0]["id"], "w1:p1");
+    assert_eq!(tabs[0][IMPORT]["panes"][1]["id"], "w1:p2");
+    assert_eq!(addresses(&tabs[0]), ["t9"]);
+}
+
+#[test]
+fn merges_duplicate_imported_space_into_the_saved_folder_without_losing_tabs() {
+    let temporary = tempfile::tempdir().unwrap();
+    let folder = temporary.path().canonicalize().unwrap();
+    let other = folder.join("other");
+    std::fs::create_dir(&other).unwrap();
+    let mut document = Document::for_test(json!({"spaces": [
+        {"id":"primary","folder":folder,"tabs":[{"id":"native","root":{"content":{"terminal":"t1"}}}]},
+        {"id":"duplicate","folder":folder,"tabs":[{"id":"previous","root":{"content":{"terminal":"t2"}},(IMPORT):{"key":"old"}}]}
+    ]}));
+    let live = snapshot(json!({"version":"core","workspaces":[{
+        "workspace_id":"hc:space/primary","label":"Primary","directory":other,"active_tab_id":"native"
+    }]}));
+    merge(
+        &mut document,
+        &live,
+        &json!({"terminals":[]}),
+        &[("default".into(), source(&folder, "w1", "New"))],
+    )
+    .unwrap();
+    assert_eq!(document.spaces().len(), 1);
+    assert_eq!(document.spaces()[0]["id"], "primary");
+    assert_eq!(document.spaces()[0]["tabs"][1]["id"], "previous");
+    assert_eq!(addresses(&document.spaces()[0]["tabs"][1]), ["t2"]);
+}
+
+#[test]
+fn finds_a_workspace_checkout_when_the_first_pane_has_no_directory() {
+    let temporary = tempfile::tempdir().unwrap();
+    let folder = temporary.path().canonicalize().unwrap();
+    let raw = snapshot(json!({
+        "version":"legacy",
+        "workspaces":[{"workspace_id":"w1","active_tab_id":"first","label":"Fixture"}],
+        "tabs":[
+            {"workspace_id":"w1","tab_id":"first","label":"Shell"},
+            {"workspace_id":"w1","tab_id":"second","label":"Agent"}
+        ],
+        "panes":[
+            {"workspace_id":"w1","tab_id":"first","pane_id":"p1","terminal_id":"term1"},
+            {"workspace_id":"w1","tab_id":"second","pane_id":"p2","terminal_id":"term2","foreground_cwd":folder}
+        ]
+    }));
+    let mut document = Document::for_test(json!({"spaces":[]}));
+    let result = merge(
+        &mut document,
+        &snapshot(json!({"version":"core"})),
+        &json!({"terminals":[]}),
+        &[("default".into(), raw)],
+    )
+    .unwrap();
+    assert_eq!(result.tabs, 2);
+    assert_eq!(document.spaces()[0]["folder"], json!(folder));
+    assert_eq!(
+        document.spaces()[0]["tabs"][0][IMPORT]["panes"][0]["id"],
+        "p1"
+    );
+    assert_eq!(
+        document.spaces()[0]["tabs"][1][IMPORT]["panes"][0]["id"],
+        "p2"
+    );
+}
+
+const SESSION_ID: &str = "11111111-1111-4111-8111-111111111111";
+
+#[test]
+fn decodes_saved_pane_identity_and_uses_the_exact_native_resume_argument() {
+    let saved = saved::decode(&json!({"version":3,"workspaces":[{
+        "id":"w1","identity_cwd":"/workspace/demo","active_tab":0,
+        "public_tab_numbers":[4],"public_pane_numbers":{"101":5,"102":6},
+        "tabs":[{
+            "custom_name":"Review","focused":102,"root_pane":101,
+            "layout":{"Split":{"direction":"Vertical","first":{"Pane":101},"second":{"Pane":102}}},
+            "panes":{
+                "101":{"cwd":"/workspace/demo","agent_session":null},
+                "102":{"cwd":"/workspace/demo","agent_session":{"source":"herdr:codex","agent":"codex","kind":"id","value":SESSION_ID}}
+            }
+        }]
+    }]})).unwrap();
+    assert_eq!(saved.workspaces[0].active_tab_id, "w1:t4");
+    assert_eq!(saved.panes[1].pane_id, "w1:p6");
+    assert_eq!(
+        saved.tabs[0].pane_layout.as_ref().unwrap()["children"][1]["pane"],
+        "w1:p6"
+    );
+    assert_eq!(
+        resume::arguments(&resume::spec(&saved.panes[1])),
+        Some(("codex", vec!["--no-daemon", "resume", SESSION_ID]))
+    );
+    assert!(resume::arguments(&json!({"agent":"codex","kind":"id","value":"--last"})).is_none());
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "requires isolated Herdr TUI and Core sessions and a fixture Codex executable"]
+fn resumes_the_original_agent_after_tui_stops_and_keeps_the_layout() {
+    let expected = std::env::var_os("AGENT_HUB_HC_ISOLATED_EXE").expect("isolated Core wrapper");
+    let fixture = std::env::var("AGENT_HUB_TEST_HERDR_SESSION").expect("isolated TUI session");
+    let legacy = HerdrControl::new(
+        crate::core::tool_detection::find_command("herdr").expect("Herdr TUI executable"),
+    );
+    let core = Core::discover().expect("isolated Herdr Core");
+    assert_eq!(
+        std::fs::canonicalize(core.installation().unwrap().path).unwrap(),
+        std::fs::canonicalize(expected).unwrap()
+    );
+    assert!(Document::get(&core).unwrap().spaces().is_empty());
+    let before = legacy.tui_snapshot(&fixture).unwrap();
+    assert!(before
+        .panes
+        .iter()
+        .any(|pane| resume::spec(pane)["value"] == SESSION_ID));
+    let synced = sync_legacy(&legacy, &core).unwrap();
+    assert_eq!(synced.sessions, 1);
+    assert_eq!(synced.tabs, before.tabs.len());
+    assert_eq!(sync_legacy(&legacy, &core).unwrap().tabs, 0);
+
+    let layout = core.snapshot(&core.session_key()).unwrap();
+    assert!(layout.panes.is_empty());
+    assert_eq!(layout.workspaces.len(), 1);
+    let space_id = &layout.workspaces[0].workspace_id;
+    assert!(restore_tabs(&core, space_id)
+        .unwrap_err()
+        .to_string()
+        .contains("Exit the original Agent"));
+    assert!(core.snapshot(&core.session_key()).unwrap().panes.is_empty());
+
+    legacy
+        .call(None, &["session", "stop", &fixture, "--json"], 6)
+        .unwrap();
+    let stopped = legacy
+        .sessions()
+        .unwrap()
+        .into_iter()
+        .find(|session| session.name == fixture)
+        .unwrap();
+    assert!(!stopped.running);
+    let saved = saved::snapshot(&stopped).unwrap();
+    assert_eq!(saved.tabs.len(), before.tabs.len());
+    assert!(saved
+        .panes
+        .iter()
+        .any(|pane| resume::spec(pane)["value"] == SESSION_ID));
+    assert_eq!(sync_legacy(&legacy, &core).unwrap().sessions, 1);
+    assert!(restore_tabs(&core, space_id).unwrap());
+    assert!(!restore_tabs(&core, space_id).unwrap());
+
+    let projected = core.snapshot(&core.session_key()).unwrap();
+    assert_eq!(projected.tabs.len(), before.tabs.len());
+    assert_eq!(projected.panes.len(), before.panes.len());
+    assert!(projected.tabs.iter().any(|tab| {
+        tab.pane_layout
+            .as_ref()
+            .is_some_and(|layout| layout["direction"] == "vertical")
+    }));
+    let receipt = std::env::var_os("AGENT_HUB_TEST_RESUME_RECEIPT").expect("fixture receipt");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(4);
+    loop {
+        if let Ok(received) = std::fs::read_to_string(&receipt) {
+            if received.ends_with(SESSION_ID) {
+                assert_eq!(received, format!("--no-daemon resume {SESSION_ID}"));
+                break;
+            }
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "Codex did not receive the original session ID"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert!(
+        !legacy
+            .sessions()
+            .unwrap()
+            .into_iter()
+            .find(|session| session.name == fixture)
+            .unwrap()
+            .running
     );
 }

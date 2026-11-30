@@ -552,6 +552,69 @@ it("shows only the selected checkout's tabs and reuses legacy Herdr clients on r
   }
 });
 
+it("keeps one session-named TUI terminal while focusing different checkouts", async () => {
+  const other = {
+    ...makeProject(),
+    id: "tui-project",
+    path: "<workspace>/tui-project",
+  };
+  const checkouts = [
+    { label: "Main TUI", projectId: project.id, path: project.path },
+    { label: "Topic TUI", projectId: project.id, path: topic },
+    { label: "Other TUI", projectId: other.id, path: other.path },
+  ];
+  await act(async () =>
+    root.render(
+      <MemoryRouter initialEntries={[worktreeUrl(project.id, project.path)]}>
+        {checkouts.map(({ label, projectId, path }, index) => (
+          <Link
+            key={label}
+            to={worktreeUrl(projectId, path)}
+            state={{
+              herdrAttachment: {
+                project_id: projectId,
+                path,
+                target: {
+                  session: "tui:default",
+                  workspace_id: `w${index + 1}`,
+                  pane_id: `w${index + 1}:p1`,
+                  terminal_id: `native-${index + 1}`,
+                  revision: 1,
+                  agent_session: null,
+                },
+              },
+            }}
+          >
+            {label}
+          </Link>
+        ))}
+        <TerminalWorkspace projects={[project, other]} />
+      </MemoryRouter>,
+    ),
+  );
+  const activeInput = () =>
+    host.querySelector('[role="tabpanel"]:not([hidden]) textarea');
+  const tabNames = () =>
+    [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].map(
+      (tab) => tab.title,
+    );
+  await click("Main TUI");
+  const input = activeInput();
+  expect(input).not.toBeNull();
+  expect(tabNames()).toEqual(["herdr-tui:default"]);
+  for (const label of ["Topic TUI", "Other TUI", "Main TUI"]) {
+    await click(label);
+    expect(activeInput()).toBe(input);
+    expect(tabNames()).toEqual(["herdr-tui:default"]);
+  }
+  const clients = creations().filter(
+    ([name]) => name === "herdr_terminal_create",
+  );
+  expect(clients).toHaveLength(1);
+  const terminalId = `new-${creations().indexOf(clients[0]) + 1}`;
+  expect(invoke).not.toHaveBeenCalledWith("terminal_close", { id: terminalId });
+});
+
 it("updates the Core tabs on direct project switches and detaches the previous viewers", async () => {
   const other = {
     ...makeProject(),

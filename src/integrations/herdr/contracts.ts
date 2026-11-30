@@ -66,6 +66,10 @@ export function isHerdrCoreTarget(target?: HerdrTarget): boolean {
   return target?.pane_id.startsWith("hc:") ?? false;
 }
 
+export function isHerdrTuiTarget(target?: HerdrTarget): boolean {
+  return !!target?.session.startsWith("tui:") && !isHerdrCoreTarget(target);
+}
+
 type PaneIdentity = Pick<HerdrTarget, "pane_id" | "terminal_id">;
 
 /** Core may use the same incarnation identity for multiple pane addresses. */

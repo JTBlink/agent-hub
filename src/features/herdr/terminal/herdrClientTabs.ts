@@ -1,5 +1,6 @@
 import {
   isHerdrCoreTarget,
+  isHerdrTuiTarget,
   sameHerdrPane,
 } from "../../../integrations/herdr/contracts";
 import type { HerdrOpenedWorkspace, HerdrTarget } from "../lib/herdrControlApi";
@@ -288,6 +289,9 @@ export function attachHerdrClient(
         value = splitTerminalPane(value, client.pane, value.direction);
       value = {
         ...value,
+        ...(isHerdrTuiTarget(opened.target)
+          ? { projectId: opened.project_id, worktreePath: opened.path }
+          : {}),
         activePane: client.pane,
         paneAttachments: { ...value.paneAttachments, [client.pane]: opened },
       };

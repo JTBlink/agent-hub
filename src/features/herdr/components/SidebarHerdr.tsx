@@ -78,7 +78,7 @@ export function SidebarHerdr({
   const [share, setShare] = useState(47);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
-  const [syncNotice, setSyncNotice] = useState({ message: "", error: false });
+  const [syncError, setSyncError] = useState("");
   const [settings, setSettings] = useState({
     requestId: panelRequest?.id,
     open: panelRequest?.view === "settings",
@@ -240,22 +240,18 @@ export function SidebarHerdr({
   const syncLegacy = () =>
     void transact(
       async () => {
-        setSyncNotice({ message: "", error: false });
+        setSyncError("");
+        const scope = latest.current;
         const report = await api.syncLegacyHerdrWorkspaces(
           ...(coreSession && session !== DEFAULT_HERDR_SESSION
             ? [session]
             : []),
         );
-        setSyncNotice({
-          message: t("herdr.syncLegacySummary", report),
-          error: false,
-        });
+        if (!coreSession && report.sessions > 0 && scope === latest.current)
+          source.setSession(DEFAULT_HERDR_SESSION);
       },
       (cause) =>
-        setSyncNotice({
-          message: getErrorMessage(cause, t("herdr.syncLegacyFailed")),
-          error: true,
-        }),
+        setSyncError(getErrorMessage(cause, t("herdr.syncLegacyFailed"))),
     );
   const manageSpace = (
     action: api.HerdrSpaceAction,
@@ -322,24 +318,28 @@ export function SidebarHerdr({
         await api.refreshHerdrWorktrees(session);
     });
   const open = (id: string, paneId?: string) =>
-    transact(async () => {
-      const scope = latest.current;
-      const value = await api.openHerdrWorkspace(
-        session,
-        id,
-        paneId &&
-          snapshot?.panes.some(
-            (p) => p.pane_id === paneId && p.workspace_id === id,
-          )
-          ? paneId
-          : undefined,
-      );
-      if (
-        scope.session === latest.current.session &&
-        scope.route === latest.current.route
-      )
-        await move(value);
-    });
+    transact(
+      async () => {
+        const scope = latest.current;
+        const value = await api.openHerdrWorkspace(
+          session,
+          id,
+          paneId &&
+            snapshot?.panes.some(
+              (p) => p.pane_id === paneId && p.workspace_id === id,
+            )
+            ? paneId
+            : undefined,
+        );
+        if (
+          scope.session === latest.current.session &&
+          scope.route === latest.current.route
+        )
+          await move(value);
+      },
+      (cause) =>
+        setNotice(getErrorMessage(cause, t("herdr.workspaceUnavailable"))),
+    );
   const openSpace = (id: string) =>
     void open(id, lastPanes.current.get(`${session}:${id}`));
   const focus = async (target: api.HerdrTarget) => {
@@ -407,15 +407,9 @@ export function SidebarHerdr({
               pane && !unavailable ? () => request("new", pane) : undefined,
           })}
         />
-        {source.canSyncLegacy && syncNotice.message && (
-          <p
-            role={syncNotice.error ? "alert" : "status"}
-            className={cn(
-              "shrink-0 px-3 pb-2 text-xs",
-              syncNotice.error ? "text-danger" : "text-muted",
-            )}
-          >
-            {syncNotice.message}
+        {source.canSyncLegacy && syncError && (
+          <p role="alert" className="shrink-0 px-3 pb-2 text-xs text-danger">
+            {syncError}
           </p>
         )}
         {inventory && source.coreMissing && (

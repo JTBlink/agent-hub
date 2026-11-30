@@ -1275,7 +1275,7 @@ it.each([
   },
 );
 
-it("syncs only the legacy layout, reports all counts and refreshes the Core sidebar", async () => {
+it("syncs the legacy spaces and tabs and refreshes without a success notice", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
   vi.mocked(api.getHerdrInventory).mockResolvedValue({
@@ -1284,7 +1284,15 @@ it("syncs only the legacy layout, reports all counts and refreshes the Core side
     legacy_tui: true,
     sessions: [{ name: "default", default: true, running: true }],
   });
-  const report = { sessions: 2, imported: 3, merged: 4, tabs: 7, skipped: 1 };
+  const report = {
+    sessions: 2,
+    imported: 3,
+    merged: 4,
+    tabs: 7,
+    skipped: 1,
+    unavailable_sessions: 1,
+    attached_tabs: 2,
+  };
   let complete!: (result: typeof report) => void;
   vi.mocked(api.syncLegacyHerdrWorkspaces).mockImplementationOnce(
     () =>
@@ -1317,12 +1325,7 @@ it("syncs only the legacy layout, reports all counts and refreshes the Core side
     expect(api.syncLegacyHerdrWorkspaces).toHaveBeenCalledExactlyOnceWith();
     await act(async () => complete(report));
     expect(more.disabled).toBe(false);
-    expect(
-      [...host.querySelectorAll('[role="status"]')].map(
-        (item) => item.textContent,
-      ),
-    ).toContain("herdr.syncLegacySummary");
-    expect(translate).toHaveBeenCalledWith("herdr.syncLegacySummary", report);
+    expect(host.querySelector('p[role="status"]')).toBeNull();
     expect(api.getHerdrSnapshot).toHaveBeenCalledTimes(2);
     expect(api.prepareHerdrSession).not.toHaveBeenCalled();
     expect(api.ensureHerdrWorkspace).not.toHaveBeenCalled();
@@ -1353,6 +1356,8 @@ it("shows a failed legacy layout sync and allows retry", async () => {
       merged: 0,
       tabs: 0,
       skipped: 0,
+      unavailable_sessions: 0,
+      attached_tabs: 0,
     });
   const host = document.createElement("div");
   document.body.append(host);
@@ -1374,11 +1379,7 @@ it("shows a failed legacy layout sync and allows retry", async () => {
     await openHerdrMore(host);
     await act(async () => syncMenuItem()!.click());
     expect(host.querySelector('[role="alert"]')).toBeNull();
-    expect(
-      [...host.querySelectorAll('[role="status"]')].map(
-        (item) => item.textContent,
-      ),
-    ).toContain("herdr.syncLegacySummary");
+    expect(host.querySelector('p[role="status"]')).toBeNull();
     expect(api.syncLegacyHerdrWorkspaces).toHaveBeenCalledTimes(2);
   } finally {
     await act(async () => root.unmount());

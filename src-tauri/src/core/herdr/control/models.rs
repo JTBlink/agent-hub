@@ -52,6 +52,8 @@ pub struct Pane {
     pub terminal_id: String,
     #[serde(default)]
     pub cwd: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub foreground_cwd: Option<String>,
     #[serde(default)]
     pub focused: bool,
     #[serde(default)]
@@ -156,6 +158,10 @@ pub struct NewAgent {
 pub struct Layout {
     pub tab_id: String,
     pub zoomed: bool,
+    #[serde(default, skip_serializing)]
+    pub panes: Vec<Value>,
+    #[serde(default, skip_serializing)]
+    pub splits: Vec<Value>,
 }
 #[derive(Serialize)]
 pub struct StartedAgent {

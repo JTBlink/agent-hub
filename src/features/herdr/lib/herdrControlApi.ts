@@ -41,6 +41,8 @@ export const syncLegacyHerdrWorkspaces = (session?: string) =>
     merged: number;
     tabs: number;
     skipped: number;
+    unavailable_sessions: number;
+    attached_tabs: number;
   }>("herdr_sync_legacy_workspaces", { session });
 
 export const getHerdrSnapshot = (session: string) =>

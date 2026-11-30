@@ -59,7 +59,7 @@ fn plain_directory(directory: &Path, available: bool) -> ProjectWorktree {
     }
 }
 
-fn list_directory(directory: &Path) -> Result<Vec<ProjectWorktree>> {
+pub(super) fn list_directory(directory: &Path) -> Result<Vec<ProjectWorktree>> {
     // A registered subdirectory/linked skills directory does not grant access
     // to its enclosing repository's other checkouts.
     match git2::Repository::open_ext(

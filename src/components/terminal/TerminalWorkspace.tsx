@@ -1,4 +1,7 @@
-import { isHerdrCoreTarget } from "../../integrations/herdr/contracts";
+import {
+  isHerdrCoreTarget,
+  isHerdrTuiTarget,
+} from "../../integrations/herdr/contracts";
 import { useCoreTerminalActions } from "./useCoreTerminalActions";
 import { TerminalTabPanes } from "./TerminalTabPanes";
 import { usePreviewAgentTerminal } from "./usePreviewAgentTerminal";
@@ -256,8 +259,18 @@ export function TerminalWorkspace({
       replace: true,
     });
   }, [visible, ready, legacy, tabs.length, location.state, projects, navigate]);
+  const selectedTui = scopedTabs.find(
+    (tab) =>
+      tab.id === activeId &&
+      isHerdrTuiTarget(terminalPaneProps(tab, tab.activePane).herdrTarget),
+  );
   const { visibleTabs, active, hideService, revealService } =
-    useDevelopmentTabs(scopedTabs, activeId, setTabs, setActiveId);
+    useDevelopmentTabs(
+      selectedTui ? [selectedTui] : scopedTabs,
+      activeId,
+      setTabs,
+      setActiveId,
+    );
   const displayedId = active?.id ?? "";
   const bounds = new Map(tabs.map((tab) => [tab.id, terminalPaneBounds(tab)]));
   const count = tabs.reduce((sum, tab) => sum + tab.panes.length, 0);
@@ -305,7 +318,11 @@ export function TerminalWorkspace({
   const canAdd =
     ready && !!(scopedProject || selected) && count < TERMINAL_PANE_LIMIT;
   const canSplit = (tab: Tab) =>
-    ready && !tab.agent && !tab.development && count < TERMINAL_PANE_LIMIT;
+    ready &&
+    !tab.agent &&
+    !tab.development &&
+    !isHerdrTuiTarget(terminalPaneProps(tab, tab.activePane).herdrTarget) &&
+    count < TERMINAL_PANE_LIMIT;
   const split = (
     direction: Tab["direction"],
     tab = active,
@@ -447,14 +464,7 @@ export function TerminalWorkspace({
                   : undefined
               }
               onHerdrUpgrade={() => void herdr.upgrade()}
-              canSplit={
-                shown &&
-                ready &&
-                !!active &&
-                !active.agent &&
-                !active.development &&
-                count < TERMINAL_PANE_LIMIT
-              }
+              canSplit={shown && !!active && canSplit(active)}
               onSplit={split}
             />
           </div>

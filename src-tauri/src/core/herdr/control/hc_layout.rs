@@ -38,6 +38,8 @@ pub(super) struct Tab {
     pub name: String,
     #[serde(default)]
     pub root: Value,
+    #[serde(default, rename = "agenthub.tui")]
+    pub tui: Value,
 }
 
 pub(super) fn valid_id(id: &str) -> bool {

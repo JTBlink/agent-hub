@@ -1,4 +1,7 @@
-import { isHerdrCoreTarget } from "../../integrations/herdr/contracts";
+import {
+  isHerdrCoreTarget,
+  isHerdrTuiTarget,
+} from "../../integrations/herdr/contracts";
 import type { DevelopmentTerminal } from "../../lib/developmentPreview";
 import { bindTerminalWebLinks } from "./terminalWebLinks";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -105,15 +108,20 @@ export function TerminalPane({
   const showNow = useRef<() => void>(() => {});
   const translate = useRef(t);
   const generation = useRef(0);
-  const attachment = useRef(herdrTarget);
+  const launch = useRef({ projectId, worktreePath, herdrTarget });
   const liveControl = useRef<PaneControl | null>(null);
   const attachmentKey = isHerdrCoreTarget(herdrTarget)
     ? (herdrTarget?.terminal_id ?? "")
     : (herdrTarget?.session ?? "");
+  // The native TUI owns its workspace selection. Keep its client PTY alive
+  // when the app routes to another checkout in the same TUI session.
+  const tui = isHerdrTuiTarget(herdrTarget);
+  const restartProject = tui ? undefined : projectId;
+  const restartPath = tui ? undefined : worktreePath;
   useLayoutEffect(() => {
-    attachment.current = herdrTarget;
+    launch.current = { projectId, worktreePath, herdrTarget };
     if (liveControl.current) liveControl.current.herdrTarget = herdrTarget;
-  }, [herdrTarget]);
+  }, [projectId, worktreePath, herdrTarget]);
   useLayoutEffect(() => {
     translate.current = t;
   }, [t]);
@@ -346,15 +354,16 @@ export function TerminalPane({
             });
           } else fail(new Error(event.message));
         };
+        const request = launch.current;
         const session = createSession
           ? createSession(size, onEvent)
           : api.createTerminal(
-              projectId,
+              request.projectId,
               size,
               onEvent,
-              worktreePath,
+              request.worktreePath,
               agent,
-              attachmentKey ? attachment.current : undefined,
+              attachmentKey ? request.herdrTarget : undefined,
               scriptPath,
               development?.launch,
               nativeTask?.prompt,
@@ -388,7 +397,9 @@ export function TerminalPane({
               },
               read: readScreen,
               paste,
-              herdrTarget: attachmentKey ? attachment.current : undefined,
+              herdrTarget: attachmentKey
+                ? launch.current.herdrTarget
+                : undefined,
               coreTerminal: session.core_terminal,
               closeOwnedCore: preserveCore
                 ? () => {
@@ -439,9 +450,9 @@ export function TerminalPane({
         void api.closeTerminal(sessionId, preserveCore).catch(() => {});
     };
   }, [
-    projectId,
+    restartProject,
     createSession,
-    worktreePath,
+    restartPath,
     agent,
     nativeAgent,
     launchSchemeId,

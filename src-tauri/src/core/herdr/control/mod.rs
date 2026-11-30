@@ -172,15 +172,19 @@ impl HerdrControl {
             return core.snapshot(session);
         }
         self.running(session)?;
-        let data = self.call(Some(session), &["api", "snapshot"], 8)?;
-        let mut snapshot: Snapshot = serde_json::from_value(
-            data.get("snapshot")
-                .cloned()
-                .context("Herdr snapshot is unavailable; check client/server compatibility")?,
-        )?;
+        let mut snapshot = self.tui_snapshot(session)?;
         snapshot::remove_missing_workspaces(&mut snapshot);
         snapshot::enrich_workspaces(&mut snapshot);
         Ok(snapshot)
+    }
+    fn tui_snapshot(&self, session: &str) -> Result<Snapshot> {
+        let data = self.call(Some(session), &["api", "snapshot"], 8)?;
+        serde_json::from_value(
+            data.get("snapshot")
+                .cloned()
+                .context("Herdr snapshot is unavailable; check client/server compatibility")?,
+        )
+        .context("Could not decode the Herdr TUI snapshot")
     }
     pub fn open(
         &self,

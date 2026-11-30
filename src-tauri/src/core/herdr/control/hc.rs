@@ -92,6 +92,7 @@ fn pane(row: &Value, directory: &Path) -> Option<Pane> {
         workspace_id: workspace_id(directory),
         terminal_id: format!("{PREFIX}{identity}"),
         cwd: Some(directory.to_string_lossy().into_owned()),
+        foreground_cwd: None,
         focused: true,
         revision,
         agent_status: status.to_owned(),
@@ -132,6 +133,9 @@ pub(super) fn standalone_workspace_id(row: &Value) -> Option<String> {
 }
 
 pub(super) fn desktop_directory(row: &Value) -> Option<PathBuf> {
+    if row["labels"][super::hc_migration::TERMINAL_LABEL].is_string() {
+        return directory(row);
+    }
     row["foreground"]["cwd"]
         .as_str()
         .and_then(checkout)
@@ -276,6 +280,8 @@ fn project_snapshot(result: Value, layout: DesktopLayout) -> Result<Snapshot> {
         let id = format!("{SPACE_PREFIX}{}", space.id);
         let mut folder = local_folder(&space.folder);
         let mut first_tab = None;
+        let mut imported_active_tab = None;
+        let imported_space = space.tabs.iter().any(|tab| tab.tui.is_object());
         let mut first_checkout = None;
         let mut tab_ids = HashSet::new();
         for doc_tab in space.tabs {
@@ -302,6 +308,9 @@ fn project_snapshot(result: Value, layout: DesktopLayout) -> Result<Snapshot> {
                 first_checkout.get_or_insert_with(|| directory.clone());
                 folder.get_or_insert(directory);
                 first_tab.get_or_insert_with(|| tab_id.clone());
+                if doc_tab.tui["active"] == true && imported_active_tab.is_none() {
+                    imported_active_tab = Some(tab_id.clone());
+                }
                 pane.workspace_id.clone_from(&id);
                 pane.tab_id.clone_from(&tab_id);
                 if lead.is_none()
@@ -319,13 +328,20 @@ fn project_snapshot(result: Value, layout: DesktopLayout) -> Result<Snapshot> {
                 pane_layout: terminal_layout(&doc_tab.root, 0),
             });
         }
-        if let Some(checkout) = first_checkout.or(folder) {
+        let checkout = if imported_space {
+            folder
+                .and_then(|folder| checkout(folder.to_str()?))
+                .or(first_checkout)
+        } else {
+            first_checkout.or(folder)
+        };
+        if let Some(checkout) = checkout {
             folders.insert(id.clone(), checkout.to_string_lossy().into_owned());
             workspaces.push(workspace_row(
                 id,
                 &checkout,
                 Some(&desktop_space_name(&space.name, &checkout, home.as_deref())),
-                first_tab.unwrap_or_default(),
+                imported_active_tab.or(first_tab).unwrap_or_default(),
             ));
         }
     }
@@ -432,12 +448,18 @@ impl Core {
         self.require_session(session)?;
         super::hc_migration::restore_tabs(self, workspace)?;
         let snapshot = self.snapshot(session)?;
+        let active_tab = snapshot
+            .workspaces
+            .iter()
+            .find(|candidate| candidate.workspace_id == workspace)
+            .map(|candidate| candidate.active_tab_id.as_str());
         let selected = snapshot
             .panes
             .iter()
-            .find(|pane| {
+            .filter(|pane| {
                 pane.workspace_id == workspace && requested.map_or(true, |id| id == pane.pane_id)
             })
+            .min_by_key(|pane| Some(pane.tab_id.as_str()) != active_tab)
             .context("Herdr Core terminal no longer exists; refresh the sidebar")?;
         let directory = Path::new(
             selected
@@ -469,13 +491,7 @@ impl Core {
                     .is_some_and(|path| Path::new(path) == directory)
         });
         if let Some(workspace) = shared {
-            let restored = super::hc_migration::restore_tabs(self, &workspace.workspace_id)?;
-            if restored
-                || !snapshot
-                    .panes
-                    .iter()
-                    .any(|pane| pane.workspace_id == workspace.workspace_id)
-            {
+            if super::hc_migration::restore_tabs(self, &workspace.workspace_id)? {
                 snapshot = self.snapshot(session)?;
             }
         }
