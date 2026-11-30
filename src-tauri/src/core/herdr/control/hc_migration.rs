@@ -7,7 +7,7 @@ use super::{
     hc::{checkout, desktop_directory},
     hc_layout::{terminal_addresses, terminal_tab, valid_id, SPACE_PREFIX},
     hc_management::{Document, EDIT},
-    HerdrControl, Snapshot,
+    HerdrControl, OpenedWorkspace, Snapshot,
 };
 use crate::core::herdr::{
     hc::{local_address, Core},
@@ -336,10 +336,41 @@ fn addresses(tab: &Value) -> Vec<String> {
     frames
 }
 
-/// Start a native continuation only after the TUI has released the conversation.
-pub(super) fn restore_tabs(core: &Core, workspace: &str) -> Result<bool> {
+pub(super) enum RestoreTabs {
+    Unchanged,
+    Restored,
+    Live {
+        control: HerdrControl,
+        session: String,
+        snapshot: Box<Snapshot>,
+        pane: usize,
+    },
+}
+
+impl RestoreTabs {
+    pub(super) fn open_live(
+        self,
+        store: &crate::core::skill_store::SkillStore,
+    ) -> Result<Option<OpenedWorkspace>> {
+        let Self::Live {
+            control,
+            session,
+            snapshot,
+            pane,
+        } = self
+        else {
+            return Ok(None);
+        };
+        let mut opened = control.open_pane(store, &session, &snapshot, &snapshot.panes[pane])?;
+        opened.target.session = super::super::session_sources::tui_key(&session);
+        Ok(Some(opened))
+    }
+}
+
+/// Route to a live conversation, or restore its saved layout in Core.
+pub(super) fn restore_tabs(core: &Core, workspace: &str) -> Result<RestoreTabs> {
     if !workspace.starts_with(SPACE_PREFIX) {
-        return Ok(false);
+        return Ok(RestoreTabs::Unchanged);
     }
     let _guard = EDIT.lock().unwrap_or_else(|error| error.into_inner());
     let mut document = Document::get(core)?;
@@ -358,7 +389,7 @@ pub(super) fn restore_tabs(core: &Core, workspace: &str) -> Result<bool> {
         .map(|(index, tab)| (index, tab.clone()))
         .collect();
     if pending.is_empty() {
-        return Ok(false);
+        return Ok(RestoreTabs::Unchanged);
     }
     let space_id = space["id"]
         .as_str()
@@ -392,19 +423,13 @@ pub(super) fn restore_tabs(core: &Core, workspace: &str) -> Result<bool> {
         })
         .collect();
 
-    let has_agent = pending.iter().any(|(_, tab)| {
-        tab[IMPORT]["panes"]
-            .as_array()
-            .is_some_and(|panes| panes.iter().any(|pane| !pane["agent"].is_null()))
-    });
-    let active_tui = if has_agent {
-        running_tui_agents()?
-    } else {
-        Vec::new()
-    };
+    let tabs = pending.iter().map(|(_, tab)| &tab[IMPORT]);
+    if let Some(target) = live_conversation(tabs, &running)? {
+        return Ok(target);
+    }
     let plans = pending
         .iter()
-        .map(|(index, tab)| Ok((index, tab, terminal_plans(tab, &active_tui, &running)?)))
+        .map(|(index, tab)| Ok((index, tab, terminal_plans(tab, &running)?)))
         .collect::<Result<Vec<_>>>()?;
     let tabs = tabs_mut(&mut document.spaces_mut()?[index])?;
     for (&index, tab, plans) in plans {
@@ -456,7 +481,7 @@ pub(super) fn restore_tabs(core: &Core, workspace: &str) -> Result<bool> {
         tabs[index][IMPORT]["activated"] = json!(true);
     }
     document.save(core)?;
-    Ok(true)
+    Ok(RestoreTabs::Restored)
 }
 
 struct TerminalPlan<'a> {
@@ -466,34 +491,88 @@ struct TerminalPlan<'a> {
     argv: Vec<String>,
 }
 
-fn running_tui_agents() -> Result<Vec<Value>> {
+fn live_conversation<'a>(
+    tabs: impl Iterator<Item = &'a Value>,
+    running: &HashMap<String, String>,
+) -> Result<Option<RestoreTabs>> {
+    let mut wanted: Vec<_> = tabs
+        .flat_map(|tab| {
+            tab["panes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(move |pane| {
+                    let (program, _) = resume::arguments(&pane["agent"])?;
+                    let key = digest(&[program, pane["agent"]["value"].as_str()?]);
+                    (!running.contains_key(&key)).then_some((tab, pane))
+                })
+        })
+        .collect();
+    if wanted.is_empty() {
+        return Ok(None);
+    }
+    wanted.sort_by_key(|(tab, _)| tab["active"] != true);
     let Some(installation) = HerdrTools::default().detect()? else {
-        return Ok(Vec::new());
+        return Ok(None);
     };
     let legacy = HerdrControl::new(installation.path.into());
-    let mut agents = Vec::new();
-    for session in legacy
+    let mut snapshots = legacy
         .sessions()?
         .into_iter()
         .filter(|session| session.running)
-    {
-        let snapshot = legacy.tui_snapshot(&session.name).context(
-            "Cannot verify the running Herdr TUI session; exit its Agent before resuming",
-        )?;
-        agents.extend(
-            snapshot
-                .panes
-                .iter()
-                .map(resume::spec)
-                .filter(|agent| !agent.is_null()),
-        );
+        .map(|session| {
+            let snapshot = legacy
+                .tui_snapshot(&session.name)
+                .context("Cannot verify the running Herdr TUI session")?;
+            Ok((session.name, snapshot))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let Some((session, pane)) = select_live_conversation(&wanted, &snapshots)? else {
+        return Ok(None);
+    };
+    let (session, snapshot) = snapshots.swap_remove(session);
+    Ok(Some(RestoreTabs::Live {
+        control: legacy,
+        session,
+        snapshot: Box::new(snapshot),
+        pane,
+    }))
+}
+
+fn select_live_conversation(
+    wanted: &[(&Value, &Value)],
+    snapshots: &[(String, Snapshot)],
+) -> Result<Option<(usize, usize)>> {
+    for (tab, pane) in wanted {
+        let mut found = None;
+        let mut ambiguous = false;
+        for (session_index, (session, snapshot)) in snapshots.iter().enumerate() {
+            for (pane_index, candidate) in snapshot.panes.iter().enumerate().filter(|(_, live)| {
+                source::valid_terminal(&live.pane_id) && resume::spec(live) == pane["agent"]
+            }) {
+                let target = (session_index, pane_index);
+                if tab["session"] == session.as_str()
+                    && tab["workspace"] == candidate.workspace_id.as_str()
+                    && tab["tab"] == candidate.tab_id.as_str()
+                    && pane["id"] == candidate.pane_id.as_str()
+                {
+                    return Ok(Some(target));
+                }
+                ambiguous |= found.replace(target).is_some();
+            }
+        }
+        if ambiguous {
+            bail!("The original Agent is open in more than one Herdr TUI pane");
+        }
+        if found.is_some() {
+            return Ok(found);
+        }
     }
-    Ok(agents)
+    Ok(None)
 }
 
 fn terminal_plans<'a>(
     tab: &'a Value,
-    active_tui: &[Value],
     running: &HashMap<String, String>,
 ) -> Result<Vec<TerminalPlan<'a>>> {
     let metadata = &tab[IMPORT];
@@ -516,26 +595,35 @@ fn terminal_plans<'a>(
             argv: Vec::new(),
         }]);
     };
-    panes.iter().map(|pane| {
-        let id = pane["id"].as_str().filter(|id| source::valid_terminal(id))
-            .context("Invalid imported TUI pane")?;
-        let cwd = pane["cwd"].as_str().and_then(valid_folder)
-            .context("The original TUI pane directory is unavailable")?;
-        let agent = &pane["agent"];
-        let token = resume::arguments(agent).map_or_else(
-            || digest(&[key, id]),
-            |(program, _)| digest(&[program, agent["value"].as_str().unwrap_or_default()]),
-        );
-        let argv = if running.contains_key(&token) {
-            Vec::new()
-        } else {
-            if !agent.is_null() && active_tui.contains(agent) {
-                bail!("Exit the original Agent in Herdr TUI, then reopen this space to resume the conversation");
-            }
-            resume::command(agent, &cwd)?
-        };
-        Ok(TerminalPlan { id, key: token, cwd, argv })
-    }).collect()
+    panes
+        .iter()
+        .map(|pane| {
+            let id = pane["id"]
+                .as_str()
+                .filter(|id| source::valid_terminal(id))
+                .context("Invalid imported TUI pane")?;
+            let cwd = pane["cwd"]
+                .as_str()
+                .and_then(valid_folder)
+                .context("The original TUI pane directory is unavailable")?;
+            let agent = &pane["agent"];
+            let token = resume::arguments(agent).map_or_else(
+                || digest(&[key, id]),
+                |(program, _)| digest(&[program, agent["value"].as_str().unwrap_or_default()]),
+            );
+            let argv = if running.contains_key(&token) {
+                Vec::new()
+            } else {
+                resume::command(agent, &cwd)?
+            };
+            Ok(TerminalPlan {
+                id,
+                key: token,
+                cwd,
+                argv,
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]

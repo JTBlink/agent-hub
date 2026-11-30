@@ -8,6 +8,10 @@ use crate::core::error::AppError;
 
 const TUI_PREFIX: &str = "tui:";
 
+pub(super) fn tui_key(name: &str) -> String {
+    format!("{TUI_PREFIX}{name}")
+}
+
 pub(crate) fn label_setting(key: &str) -> String {
     format!("herdr_session_label:{key}")
 }
@@ -52,7 +56,9 @@ impl SessionRoute {
     }
 
     pub(crate) fn opened(&self, mut opened: OpenedWorkspace) -> OpenedWorkspace {
-        opened.target = self.target(opened.target);
+        if !opened.target.session.starts_with(TUI_PREFIX) {
+            opened.target = self.target(opened.target);
+        }
         opened
     }
 }
@@ -105,7 +111,7 @@ pub(crate) fn tui_sessions(tui: &HerdrControl) -> Vec<SessionInfo> {
         .into_iter()
         .map(|mut session| {
             session.label = Some(session.name.clone());
-            session.name = format!("{TUI_PREFIX}{}", session.name);
+            session.name = tui_key(&session.name);
             session.backend = Some("tui".into());
             session
         })

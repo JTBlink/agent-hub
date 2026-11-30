@@ -446,7 +446,13 @@ impl Core {
         requested: Option<&str>,
     ) -> Result<OpenedWorkspace> {
         self.require_session(session)?;
-        super::hc_migration::restore_tabs(self, workspace)?;
+        if requested.is_none() {
+            if let Some(live) =
+                super::hc_migration::restore_tabs(self, workspace)?.open_live(store)?
+            {
+                return Ok(live);
+            }
+        }
         let snapshot = self.snapshot(session)?;
         let active_tab = snapshot
             .workspaces
@@ -483,6 +489,22 @@ impl Core {
     ) -> Result<OpenedWorkspace> {
         let mut snapshot = self.snapshot(session)?;
         let directory = project_worktrees::directory(store, project_id, path)?;
+        let belongs_to_checkout = |pane: &&Pane| {
+            pane.cwd
+                .as_deref()
+                .is_some_and(|path| Path::new(path) == directory)
+        };
+        if let Some(pane) = snapshot
+            .panes
+            .iter()
+            .find(|pane| pane.workspace_id.starts_with(SPACE_PREFIX) && belongs_to_checkout(pane))
+        {
+            return Ok(OpenedWorkspace {
+                project_id: project_id.to_owned(),
+                path: directory.to_string_lossy().into_owned(),
+                target: Target::from_pane(session, pane),
+            });
+        }
         let shared = snapshot.workspaces.iter().find(|workspace| {
             workspace.workspace_id.starts_with(SPACE_PREFIX)
                 && workspace
@@ -491,15 +513,14 @@ impl Core {
                     .is_some_and(|path| Path::new(path) == directory)
         });
         if let Some(workspace) = shared {
-            if super::hc_migration::restore_tabs(self, &workspace.workspace_id)? {
+            if matches!(
+                super::hc_migration::restore_tabs(self, &workspace.workspace_id)?,
+                super::hc_migration::RestoreTabs::Restored
+            ) {
                 snapshot = self.snapshot(session)?;
             }
         }
-        let target = match snapshot.panes.iter().find(|pane| {
-            pane.cwd
-                .as_deref()
-                .is_some_and(|path| Path::new(path) == directory)
-        }) {
+        let target = match snapshot.panes.iter().find(belongs_to_checkout) {
             Some(pane) => Target::from_pane(session, pane),
             None => self.shell(&directory)?,
         };

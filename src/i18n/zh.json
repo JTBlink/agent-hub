@@ -214,7 +214,7 @@
     "closeSpace": "关闭空间",
     "closeSpaceHelp": "关闭“{{name}}”并结束该空间独占的终端？共享终端会继续运行。",
     "syncLegacyLayout": "同步 Herdr TUI 工作空间",
-    "syncLegacyHelp": "导入 TUI 的 Space、Tab 和 Agent 会话。退出 TUI 中的 Agent 后，在 HC 打开对应 Space 即可继续对话。",
+    "syncLegacyHelp": "导入 TUI 的 Space、Tab 和 Agent 会话。打开导入的 Space 会自动定位运行中的 Agent，或在 HC 接续已保存的对话。",
     "syncLegacyFailed": "同步旧版 Herdr 布局失败，请重试。",
     "closeStandaloneSpaceHelp": "关闭「{{name}}」并结束其中的独立 Core 终端？已加入 Herdr App 空间的终端会保留。",
     "showPendingOnly": "仅显示待处理 Agent",

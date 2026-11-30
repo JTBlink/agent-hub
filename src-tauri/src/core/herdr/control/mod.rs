@@ -231,9 +231,23 @@ impl HerdrControl {
                 }
             })
             .context("Herdr pane no longer exists; refresh the sidebar")?;
+        self.open_pane(store, session, &snapshot, pane)
+    }
+    fn open_pane(
+        &self,
+        store: &crate::core::skill_store::SkillStore,
+        session: &str,
+        snapshot: &Snapshot,
+        pane: &Pane,
+    ) -> Result<OpenedWorkspace> {
+        let workspace = snapshot
+            .workspaces
+            .iter()
+            .find(|workspace| workspace.workspace_id == pane.workspace_id)
+            .context("Herdr workspace no longer exists; refresh the sidebar")?;
         let directory = directory_for_pane(workspace, &snapshot.panes, pane)?;
         let project_id = bindings::resolve_project(store, &directory)?;
-        self.focus(session, &snapshot, pane)?;
+        self.focus(session, snapshot, pane)?;
         Ok(OpenedWorkspace {
             project_id,
             path: directory.to_string_lossy().into_owned(),

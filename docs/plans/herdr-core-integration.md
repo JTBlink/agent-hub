@@ -39,4 +39,4 @@ macOS 已在隔离目录用官方包验证安装与校验失败回退，并在 A
 
 Core 与旧 TUI 均已安装时，可从 Herdr 侧栏的「更多」菜单选择「同步 Herdr TUI 工作空间」。同步读取运行中的本机 TUI 布局和已停止会话的本地布局，按规范 checkout 路径复用 Space，保留 Tab、分屏和每个 Pane 的 Agent 会话 ID。相同 checkout 的独立 Core 终端归入共享 Space，旧导入记录可通过再次同步升级。
 
-原 Agent 在 TUI 退出后，打开对应 Space 会用 Agent 的原生恢复命令和精确会话 ID 继续对话。普通 Shell Pane 会在原目录打开新 Shell。同步成功后侧栏直接刷新。缺少会话 ID 或 Agent 未安装时，打开空间会显示错误。
+打开对应 Space 时，仍在 TUI 运行的 Agent 会直接定位到原窗格，可继续当前任务。原会话退出后，再次打开 Space 会在 Core 用 Agent 的原生恢复命令和精确会话 ID 继续对话。普通 Shell Pane 会在原目录打开新 Shell。同步成功后侧栏直接刷新。缺少会话 ID 或 Agent 未安装时，打开空间会显示错误。

@@ -113,8 +113,14 @@ fn imports_layout_without_shells_and_restores_tabs_on_first_open() {
         .unwrap();
     assert_eq!(snapshot.workspaces.len(), 1);
     assert!(snapshot.panes.is_empty());
-    assert!(restore_tabs(&core, &snapshot.workspaces[0].workspace_id).unwrap());
-    assert!(!restore_tabs(&core, &snapshot.workspaces[0].workspace_id).unwrap());
+    assert!(matches!(
+        restore_tabs(&core, &snapshot.workspaces[0].workspace_id).unwrap(),
+        RestoreTabs::Restored
+    ));
+    assert!(matches!(
+        restore_tabs(&core, &snapshot.workspaces[0].workspace_id).unwrap(),
+        RestoreTabs::Unchanged
+    ));
     let reopened = core
         .snapshot(super::super::super::session::SESSION)
         .unwrap();
@@ -224,6 +230,39 @@ fn finds_a_workspace_checkout_when_the_first_pane_has_no_directory() {
 const SESSION_ID: &str = "11111111-1111-4111-8111-111111111111";
 
 #[test]
+fn routes_to_the_exact_live_conversation_even_when_another_pane_uses_its_session_id() {
+    let agent = json!({"agent":"codex","kind":"id","value":SESSION_ID});
+    let tab = json!({"session":"review","workspace":"w2","tab":"w2:t1"});
+    let pane = json!({"id":"w2:p2","agent":agent});
+    let snapshots = [
+        (
+            "default".into(),
+            snapshot(json!({"version":"tui","panes":[{
+                "workspace_id":"w2","tab_id":"w2:t1","pane_id":"w2:p2","terminal_id":"one",
+                "agent_session":agent,
+            }]})),
+        ),
+        (
+            "review".into(),
+            snapshot(json!({"version":"tui","panes":[
+                {"workspace_id":"w2","tab_id":"w2:t1","pane_id":"w2:p1","terminal_id":"two",
+                    "agent_session":{"agent":"codex","kind":"id","value":"22222222-2222-4222-8222-222222222222"}},
+                {"workspace_id":"w2","tab_id":"w2:t1","pane_id":"w2:p2","terminal_id":"three",
+                    "agent_session":agent}
+            ]})),
+        ),
+    ];
+    assert_eq!(
+        select_live_conversation(&[(&tab, &pane)], &snapshots).unwrap(),
+        Some((1, 1))
+    );
+    assert_eq!(
+        select_live_conversation(&[(&tab, &pane)], &[]).unwrap(),
+        None
+    );
+}
+
+#[test]
 fn decodes_saved_pane_identity_and_uses_the_exact_native_resume_argument() {
     let saved = saved::decode(&json!({"version":3,"workspaces":[{
         "id":"w1","identity_cwd":"/workspace/demo","active_tab":0,
@@ -253,7 +292,7 @@ fn decodes_saved_pane_identity_and_uses_the_exact_native_resume_argument() {
 #[cfg(unix)]
 #[test]
 #[ignore = "requires isolated Herdr TUI and Core sessions and a fixture Codex executable"]
-fn resumes_the_original_agent_after_tui_stops_and_keeps_the_layout() {
+fn opens_the_live_tui_agent_then_resumes_it_in_core_after_tui_stops() {
     let expected = std::env::var_os("AGENT_HUB_HC_ISOLATED_EXE").expect("isolated Core wrapper");
     let fixture = std::env::var("AGENT_HUB_TEST_HERDR_SESSION").expect("isolated TUI session");
     let legacy = HerdrControl::new(
@@ -279,10 +318,27 @@ fn resumes_the_original_agent_after_tui_stops_and_keeps_the_layout() {
     assert!(layout.panes.is_empty());
     assert_eq!(layout.workspaces.len(), 1);
     let space_id = &layout.workspaces[0].workspace_id;
-    assert!(restore_tabs(&core, space_id)
-        .unwrap_err()
-        .to_string()
-        .contains("Exit the original Agent"));
+    let data = tempfile::tempdir().unwrap();
+    let store = crate::core::skill_store::SkillStore::new(&data.path().join("state.db")).unwrap();
+    let route = crate::core::herdr::session_sources::SessionRoute::open(
+        &HerdrTools::default(),
+        &core.session_key(),
+    )
+    .unwrap();
+    let opened = route.opened(
+        route
+            .control
+            .open(&store, route.native_session(), space_id, None)
+            .unwrap(),
+    );
+    assert_eq!(opened.target.session, format!("tui:{fixture}"));
+    let original = before
+        .panes
+        .iter()
+        .find(|pane| resume::spec(pane)["value"] == SESSION_ID)
+        .unwrap();
+    assert_eq!(opened.target.terminal_id, original.terminal_id);
+    assert_eq!(opened.target.pane_id, original.pane_id);
     assert!(core.snapshot(&core.session_key()).unwrap().panes.is_empty());
 
     legacy
@@ -302,8 +358,18 @@ fn resumes_the_original_agent_after_tui_stops_and_keeps_the_layout() {
         .iter()
         .any(|pane| resume::spec(pane)["value"] == SESSION_ID));
     assert_eq!(sync_legacy(&legacy, &core).unwrap().sessions, 1);
-    assert!(restore_tabs(&core, space_id).unwrap());
-    assert!(!restore_tabs(&core, space_id).unwrap());
+    let opened = route.opened(
+        route
+            .control
+            .open(&store, route.native_session(), space_id, None)
+            .unwrap(),
+    );
+    assert_eq!(opened.target.workspace_id, *space_id);
+    assert_eq!(opened.target.session, core.session_key());
+    assert!(matches!(
+        restore_tabs(&core, space_id).unwrap(),
+        RestoreTabs::Unchanged
+    ));
 
     let projected = core.snapshot(&core.session_key()).unwrap();
     assert_eq!(projected.tabs.len(), before.tabs.len());

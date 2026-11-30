@@ -3,7 +3,17 @@ import { useTranslation } from "react-i18next";
 import type { useAgentLaunchSettings } from "../../hooks/useAgentLaunchSettings";
 import type { ToolInfo } from "../../lib/tauri";
 import { GlobalDefaultSchemeField } from "./GlobalDefaultSchemeField";
+import { AgentIcon } from "../AgentIcon";
 import { ThemedSelect } from "../ThemedSelect";
+
+function renderAgentIcon(key: string) {
+  return key ? (
+    <AgentIcon
+      agentKey={key}
+      className="h-4 w-4 shrink-0 border-0 bg-transparent"
+    />
+  ) : undefined;
+}
 
 /** Edits the shared default without copying launch schemes into scene settings. */
 export function GlobalDefaultAgentField({
@@ -28,6 +38,8 @@ export function GlobalDefaultAgentField({
           className="app-input w-full"
           aria-label={t("agentLaunch.globalDefault")}
           aria-describedby={helpId}
+          leadingIcon={renderAgentIcon(selected)}
+          optionIcon={renderAgentIcon}
           value={selected}
           disabled={!snapshot || busy}
           onChange={(event) => {

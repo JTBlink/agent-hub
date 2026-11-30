@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { GlobalDefaultAgentField } from "./GlobalDefaultAgentField";
 import type { AgentLaunchDocument } from "../../lib/agentLaunchConfig";
+import { getAgentIconSrc } from "../../lib/agentIcons";
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
@@ -130,6 +131,19 @@ it("selects the shared default scheme without copying or changing its command", 
     );
   try {
     await act(async () => render());
+    const agent = host.querySelector<HTMLButtonElement>(
+      '[role="combobox"][aria-label="agentLaunch.globalDefault"]',
+    )!;
+    expect(agent.querySelector("img")?.getAttribute("src")).toBe(
+      getAgentIconSrc("codex"),
+    );
+    await act(async () => agent.click());
+    const listbox = document.querySelector('[role="listbox"]')!;
+    expect(
+      listbox
+        .querySelector('[role="option"][aria-selected="true"] img')
+        ?.getAttribute("src"),
+    ).toBe(getAgentIconSrc("codex"));
     const select = host.querySelector<HTMLSelectElement>(
       'select[aria-label="agentLaunch.globalDefaultScheme"]',
     )!;
