@@ -159,3 +159,72 @@ it("preserves both product files if Cargo resolves a non-registry SDK source", (
   expect(readFileSync(cargo, "utf8")).toBe(cargoManifest("0.6.0"));
   expect(readFileSync(cargoLockFile, "utf8")).toBe(cargoLock("0.6.0"));
 });
+
+it("creates a missing Cargo lock for the already pinned published SDK", () => {
+  git("config", "--local", "agenthub.productConfig", manifest);
+  const product = join(manifest, "..");
+  const cargo = join(product, "Cargo.toml");
+  const cargoLockFile = join(product, "Cargo.lock");
+  writeFileSync(cargo, cargoManifest("0.6.0"));
+  expect(
+    syncProductSdk({
+      root,
+      version: "0.6.0",
+      verify,
+      updateCargo: (_product, temporary) => {
+        expect(readFileSync(join(temporary, "Cargo.toml"), "utf8")).toBe(
+          cargoManifest("0.6.0"),
+        );
+        expect(() => readFileSync(join(temporary, "Cargo.lock"))).toThrow(
+          /ENOENT/,
+        );
+        return cargoLock("0.6.0");
+      },
+    }),
+  ).toEqual({ status: "locked", version: "0.6.0" });
+  expect(verify).toHaveBeenCalledWith("0.6.0", realpathSync(product), [
+    "agent-hub-runtime",
+    "agent-hub-workbench",
+  ]);
+  expect(readFileSync(cargo, "utf8")).toBe(cargoManifest("0.6.0"));
+  expect(readFileSync(cargoLockFile, "utf8")).toBe(cargoLock("0.6.0"));
+  expect(syncProductSdk({ root, version: "0.6.0", verify })).toEqual({
+    status: "current",
+    version: "0.6.0",
+  });
+  expect(verify).toHaveBeenCalledTimes(1);
+});
+
+it("waits for the same-version SDK and preserves a concurrent Cargo lock", () => {
+  git("config", "--local", "agenthub.productConfig", manifest);
+  const product = join(manifest, "..");
+  const cargo = join(product, "Cargo.toml");
+  const cargoLockFile = join(product, "Cargo.lock");
+  writeFileSync(cargo, cargoManifest("0.6.0"));
+  const updateCargo = vi.fn();
+  expect(() =>
+    syncProductSdk({
+      root,
+      version: "0.6.0",
+      verify: () => {
+        throw new Error("SDK unavailable");
+      },
+      updateCargo,
+    }),
+  ).toThrow("SDK unavailable");
+  expect(updateCargo).not.toHaveBeenCalled();
+  expect(() => readFileSync(cargoLockFile)).toThrow(/ENOENT/);
+  expect(() =>
+    syncProductSdk({
+      root,
+      version: "0.6.0",
+      verify,
+      updateCargo: () => {
+        writeFileSync(cargoLockFile, "concurrent edit\n");
+        return cargoLock("0.6.0");
+      },
+    }),
+  ).toThrow("Could not update");
+  expect(readFileSync(cargoLockFile, "utf8")).toBe("concurrent edit\n");
+  expect(readFileSync(cargo, "utf8")).toBe(cargoManifest("0.6.0"));
+});

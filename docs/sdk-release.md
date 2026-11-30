@@ -57,7 +57,7 @@ gh run watch <sdk-release-run-id> --exit-status &&
 
 保留 crates.io 链接、标签解引用提交和候选记录。发布失败时，在相同标签和候选下重跑 SDK Release。桌面应用发布仍走独立流程。
 
-发布运行成功后，本地命令读取 AgentHub 仓库的 `agenthub.productConfig`，定位唯一配置的产品清单。校验该 SDK 已在 crates.io 发布后，更新定制产品的版本锁。Cargo 宿主同步 `Cargo.toml` 中 `agent-hub-runtime` 和 `agent-hub-workbench` 的精确版本，并重新解析 `Cargo.lock`。沿用归档 SDK 的产品同步 `SDK_VERSION`。已锁定相同或更高版本时保留当前值，未配置定制产品时跳过同步。本机路径保存在 Git 本地配置中，产品本身的版本继续由产品清单管理。
+发布运行成功后，本地命令读取 AgentHub 仓库的 `agenthub.productConfig`，定位唯一配置的产品清单。校验该 SDK 已在 crates.io 发布后，更新定制产品的版本锁。Cargo 宿主同步 `Cargo.toml` 中 `agent-hub-runtime` 和 `agent-hub-workbench` 的精确版本，并重新解析 `Cargo.lock`。沿用归档 SDK 的产品同步 `SDK_VERSION`。已锁定更高版本时保留当前值。同版 Cargo 宿主缺少正式锁文件时，只补齐 `Cargo.lock`。未配置定制产品时跳过同步。本机路径保存在 Git 本地配置中，产品本身的版本继续由产品清单管理。
 
 已经完成发布验收的版本可用 `node packages/agent-hub-core/sync-product-sdk.mjs <sdk-version>` 补同步。同步后的定制产品按该项目的规范验证构建。
 

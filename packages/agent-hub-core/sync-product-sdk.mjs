@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -7,6 +8,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -59,8 +61,9 @@ function verifyPublished(version, root, crates = ["agent-hub-core"]) {
   }
 }
 
-function snapshot(file) {
+function snapshot(file, allowMissing = false) {
   const entry = lstatSync(file, { throwIfNoEntry: false });
+  if (!entry && allowMissing) return { file, contents: null, mode: 0o644 };
   if (!entry?.isFile()) throw new Error("Expected a regular file");
   return {
     file,
@@ -70,27 +73,33 @@ function snapshot(file) {
 }
 
 function updateFiles(directory, files) {
-  let installed = 0;
+  const installed = [];
   const temporary = mkdtempSync(join(directory, ".sdk-version-"));
   try {
     for (const [i, file] of files.entries()) {
-      if (snapshot(file.file).contents !== file.contents)
+      if (snapshot(file.file, true).contents !== file.contents)
         throw new Error("changed");
+      if (file.next === file.contents) continue;
       writeFileSync(join(temporary, `next-${i}`), file.next, {
         mode: file.mode,
       });
-      writeFileSync(join(temporary, `prior-${i}`), file.contents, {
-        mode: file.mode,
-      });
+      if (file.contents !== null)
+        writeFileSync(join(temporary, `prior-${i}`), file.contents, {
+          mode: file.mode,
+        });
     }
     for (const [i, file] of files.entries()) {
-      renameSync(join(temporary, `next-${i}`), file.file);
-      installed++;
+      if (file.next === file.contents) continue;
+      const next = join(temporary, `next-${i}`);
+      if (file.contents === null) linkSync(next, file.file);
+      else renameSync(next, file.file);
+      installed.push([i, file]);
     }
   } catch (error) {
-    for (let i = installed - 1; i >= 0; i--) {
-      if (snapshot(files[i].file).contents === files[i].next)
-        renameSync(join(temporary, `prior-${i}`), files[i].file);
+    for (const [i, file] of installed.reverse()) {
+      if (snapshot(file.file, true).contents !== file.next) continue;
+      if (file.contents === null) unlinkSync(file.file);
+      else renameSync(join(temporary, `prior-${i}`), file.file);
     }
     throw error;
   } finally {
@@ -119,17 +128,19 @@ function lockMatches(lock, crate, version) {
 }
 
 function resolveCargoLock(product, temporary) {
+  const lock = join(temporary, "Cargo.lock");
+  const hasLock = lstatSync(lock, { throwIfNoEntry: false });
   execFileSync(
     "cargo",
     [
-      "update",
+      hasLock ? "update" : "generate-lockfile",
       "--manifest-path",
       join(temporary, "Cargo.toml"),
-      ...productCrates.flatMap((name) => ["-p", name]),
+      ...(hasLock ? productCrates.flatMap((name) => ["-p", name]) : []),
     ],
     { cwd: product, stdio: ["ignore", "pipe", "pipe"] },
   );
-  return readFileSync(join(temporary, "Cargo.lock"), "utf8");
+  return readFileSync(lock, "utf8");
 }
 
 function syncCargoProduct({ product, cargo, version, verify, updateCargo }) {
@@ -145,13 +156,20 @@ function syncCargoProduct({ product, cargo, version, verify, updateCargo }) {
     );
 
   const current = pins[0][0][2];
-  if (!semver.gt(version, current))
+  if (semver.lt(version, current))
+    return { status: "current", version: current };
+
+  const lock = snapshot(join(product, "Cargo.lock"), true);
+  if (
+    version === current &&
+    lock.contents !== null &&
+    productCrates.every((crate) => lockMatches(lock.contents, crate, version))
+  )
     return { status: "current", version: current };
   verify(version, product, productCrates);
 
   let temporary;
   try {
-    const lock = snapshot(join(product, "Cargo.lock"));
     let manifest = cargo.contents;
     for (const crate of productCrates)
       manifest = manifest.replace(
@@ -160,7 +178,8 @@ function syncCargoProduct({ product, cargo, version, verify, updateCargo }) {
       );
     temporary = mkdtempSync(join(dirname(product), ".sdk-cargo-"));
     writeFileSync(join(temporary, "Cargo.toml"), manifest);
-    writeFileSync(join(temporary, "Cargo.lock"), lock.contents);
+    if (lock.contents !== null)
+      writeFileSync(join(temporary, "Cargo.lock"), lock.contents);
     // An implicit target lets Cargo resolve a standalone manifest without compiling the product.
     mkdirSync(join(temporary, "src"));
     writeFileSync(join(temporary, "src/lib.rs"), "");
@@ -176,6 +195,7 @@ function syncCargoProduct({ product, cargo, version, verify, updateCargo }) {
   } finally {
     if (temporary) rmSync(temporary, { recursive: true, force: true });
   }
+  if (version === current) return { status: "locked", version };
   return { status: "updated", previous: current, version };
 }
 
@@ -242,6 +262,10 @@ if (
     else if (result.status === "updated")
       console.log(
         `Updated the local product SDK from ${result.previous} to ${result.version}`,
+      );
+    else if (result.status === "locked")
+      console.log(
+        `Resolved the local product Cargo.lock for SDK ${result.version}`,
       );
     else console.log(`The local product SDK is already at ${result.version}`);
   } catch (error) {

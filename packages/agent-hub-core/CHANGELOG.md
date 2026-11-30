@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- 定制 Cargo 产品已声明对应 SDK 版本时，也能补齐缺失的 crates.io 锁文件。
+
 - SDK 发布验收成功后，可同步本机配置的定制产品 Cargo SDK 依赖和锁文件，或归档 SDK 的 `SDK_VERSION`。
 
 ## [0.6.0]
