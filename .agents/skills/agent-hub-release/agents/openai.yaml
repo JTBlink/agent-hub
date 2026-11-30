@@ -1,0 +1,4 @@
+interface:
+  display_name: "AgentHub 版本发布"
+  short_description: "验证候选版本并发布 AgentHub 桌面安装包或 crates.io SDK"
+  default_prompt: "使用 $agent-hub-release 按仓库规范发布 AgentHub 桌面版和 SDK，并跟进到验收完成。"

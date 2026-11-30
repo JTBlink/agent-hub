@@ -272,17 +272,23 @@ function collectBundles(directory, groups) {
       groups.set(entry.name, group);
     } else if (entry.isDirectory()) collectBundles(path, groups);
     else if (entry.isFile() && bundlePattern.test(entry.name)) {
-      if (!versionPattern.test(entry.name)) continue;
+      const version = entry.name.match(versionPattern);
+      if (!version) continue;
       const key = entry.name.replace(versionPattern, "{version}");
       const group = groups.get(key) || [];
       group.push({
         path,
-        version: entry.name.match(versionPattern)[0],
+        version: version[0],
+        product: entry.name.slice(0, version.index).match(/^(.+)[_-]$/)?.[1],
         time: lstatSync(path).mtimeMs,
       });
       groups.set(key, group);
     }
   }
+}
+
+function retireBundle(path, remove) {
+  if (remove(path) && existsSync(`${path}.sig`)) remove(`${path}.sig`);
 }
 
 function pruneBundles(directories, remove) {
@@ -295,11 +301,39 @@ function pruneBundles(directories, remove) {
         b.time - a.time ||
         a.path.localeCompare(b.path),
     );
-    for (const old of group.slice(1)) {
-      remove(old.path);
-      if (existsSync(`${old.path}.sig`)) remove(`${old.path}.sig`);
+    for (const old of group.slice(1)) retireBundle(old.path, remove);
+  }
+}
+
+function pruneOldReleaseBundles(targets, remove) {
+  const groups = new Map();
+  for (const target of targets) {
+    for (const architecture of [
+      undefined,
+      ...entries(target)
+        .filter(
+          (entry) =>
+            entry.isDirectory() &&
+            entry.name !== "debug" &&
+            entry.name !== "release",
+        )
+        .map((entry) => entry.name),
+    ]) {
+      const profile = matchingProfile(target, architecture, "release");
+      if (profile) collectBundles(join(profile, "bundle"), groups);
     }
   }
+  const installers = [...groups.values()]
+    .flat()
+    .filter(({ product }) => product);
+  const newest = new Map();
+  for (const { product, version } of installers) {
+    const previous = newest.get(product);
+    if (!previous || rcompare(version, previous) < 0)
+      newest.set(product, version);
+  }
+  for (const { path, product, version } of installers)
+    if (version !== newest.get(product)) retireBundle(path, remove);
 }
 
 function productVariants(targetDir, productId) {
@@ -350,6 +384,7 @@ export function pruneBuildCache({
   targetDir = cargoTargetDir(),
   productId,
   dryRun = false,
+  latestReleaseOnly = false,
   before = Date.now(),
   isBuildActive = cargoBuildActive,
 } = {}) {
@@ -357,11 +392,13 @@ export function pruneBuildCache({
   if (existsSync(targetDir) && lstatSync(targetDir).isSymbolicLink()) return [];
   const removed = new Set();
   const remove = (path) => {
-    if (removed.has(path)) return;
-    if (updatedSince(path, before)) return;
+    if (updatedSince(path, before)) return false;
     removed.add(path);
+    return true;
   };
   const variants = productVariants(targetDir, productId);
+  if (latestReleaseOnly)
+    pruneOldReleaseBundles([targetDir, ...variants], remove);
   const architectures = [undefined];
   for (const entry of entries(targetDir))
     if (

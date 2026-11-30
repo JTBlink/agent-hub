@@ -21,7 +21,7 @@ export function usage() {
   dev       停止旧开发实例，自动更新配套 CLI 后启动 Tauri + React
   build     编译当前平台安装包
   clean     清理 Tauri/Cargo 构建缓存
-  prune     清理历史构建与安装包，保留最新产物和共享依赖（支持 --dry-run）
+  prune     清理历史构建与安装包（支持 --dry-run、--latest-release-only）
   release   打包发布产物并生成 SHA256SUMS
   test      运行前端和 Rust 测试
   lint      运行 ESLint 和 Cargo Clippy
@@ -216,13 +216,21 @@ export function runCommand(
       return runClean(args, runner, remove);
     case "prune": {
       const selected = productArguments(args);
-      if (selected.args.some((arg) => arg !== "--dry-run")) return 1;
+      if (
+        selected.args.some(
+          (arg) => arg !== "--dry-run" && arg !== "--latest-release-only",
+        )
+      )
+        return 1;
       const product =
         selected.selection === "standard"
           ? undefined
           : loadProduct(selected.selection);
       return cleanup({
         dryRun: selected.args.includes("--dry-run"),
+        ...(selected.args.includes("--latest-release-only") && {
+          latestReleaseOnly: true,
+        }),
         ...(product && { targetDir: product.targetDir, productId: product.id }),
       });
     }

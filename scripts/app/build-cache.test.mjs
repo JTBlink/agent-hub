@@ -336,6 +336,36 @@ describe("build cache retention", () => {
     expect(existsSync(rebuilt)).toBe(false);
   });
 
+  it("keeps one release installer version per product across architectures and formats", () => {
+    const root = fixture();
+    const old = file(
+      join(root, "x86_64-apple-darwin/release/bundle/AgentHub_0.1.8_x64.dmg"),
+    );
+    const signature = file(`${old}.sig`);
+    const latest = file(
+      join(
+        root,
+        "aarch64-apple-darwin/release/bundle/AgentHub_0.1.9_arm64.dmg",
+      ),
+    );
+    const sameVersion = file(
+      join(root, "release/bundle/AgentHub_0.1.9_x64.msi"),
+    );
+    const otherProduct = file(join(root, "release/bundle/Other_0.1.8_x64.msi"));
+    const debug = file(join(root, "debug/bundle/AgentHub_0.1.10_x64.dmg"));
+    const options = { targetDir: root, latestReleaseOnly: true };
+    expect(pruneBuildCache({ ...options, dryRun: true })).toEqual([
+      old,
+      signature,
+    ]);
+    expect(existsSync(old)).toBe(true);
+    pruneBuildCache(options);
+    expect(existsSync(old)).toBe(false);
+    expect(existsSync(signature)).toBe(false);
+    for (const path of [latest, sameVersion, otherProduct, debug])
+      expect(existsSync(path)).toBe(true);
+  });
+
   it("leaves objects alone if the current archive is missing and aborts on a corrupt archive", () => {
     const root = fixture(),
       deps = join(root, "debug/deps");

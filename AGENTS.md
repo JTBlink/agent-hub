@@ -20,7 +20,7 @@
 - `scripts/`：Node.js 构建、发布与版本管理脚本。
 - [agent-hub-skills](https://github.com/JTBlink/agent-hub-skills) 维护公开 Skills 和自动化任务。应用内置内容以 `products/default-content.json` 固定版本。
 - `docs/standards/`：开发、UI、测试与提交规范。
-- `.agents/skills/agent-hub-dev/`：随仓库共享的项目开发 Skill。
+- `.agents/skills/`：随仓库共享的项目开发和版本发布 Skills。
 - `docs/release/`：本项目的 GitHub Actions、桌面版本发布与验收规范。
 - `docs/`：产品、架构与 ADR；后续规划统一放在 `docs/plans/agent-hub.md`。
 - `docs/agents/`：工程技能的 Issue tracker、分诊标签和领域文档入口；任务按版本关联 GitHub Milestones。
@@ -89,7 +89,11 @@
 
 ### Project development
 
-在本仓库开发、调整 UI 或审查时，使用 [agent-hub-dev](.agents/skills/agent-hub-dev/SKILL.md)。发布版本或维护 GitHub Actions 时，使用全局 `github-cli` Skill，并读取本仓库的[桌面发布流程](docs/release/release-flow.md)及 [CI/CD 配置](docs/release/ci-cd.md)。工程技能共享的任务、标签与领域文档规则见 `docs/agents/`。领域上下文、架构文档和有效 ADR 保留原位。
+在本仓库开发、调整 UI 或审查时，使用 [agent-hub-dev](.agents/skills/agent-hub-dev/SKILL.md)。工程技能共享的任务、标签与领域文档规则见 `docs/agents/`。领域上下文、架构文档和有效 ADR 保留原位。
+
+### Version release
+
+准备、发布或续发桌面版和 SDK 时，使用 [agent-hub-release](.agents/skills/agent-hub-release/SKILL.md)。单独维护 GitHub Actions 时，使用全局 `github-cli` Skill，并读取 [CI/CD 配置](docs/release/ci-cd.md)。
 
 ### Issue tracker
 

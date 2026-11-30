@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ROOT_DIR, main, runCommand, usage } from "./build.mjs";
 
@@ -64,6 +64,17 @@ describe("build command orchestrator", () => {
     expect(calls).toEqual([{ dryRun: true }]);
     expect(runCommand("prune", ["--all"], { cleanup })).toBe(1);
     expect(calls).toHaveLength(1);
+  });
+
+  it("forwards single-version installer cleanup to the local pruner", () => {
+    const cleanup = vi.fn().mockReturnValue(0);
+    expect(
+      runCommand("prune", ["--latest-release-only", "--dry-run"], { cleanup }),
+    ).toBe(0);
+    expect(cleanup).toHaveBeenCalledWith({
+      dryRun: true,
+      latestReleaseOnly: true,
+    });
   });
 
   it("does not clean after a failed Rust test run", () => {

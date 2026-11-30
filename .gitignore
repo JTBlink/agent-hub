@@ -66,6 +66,7 @@ Thumbs.db
 !/.codex/skills/
 /.codex/skills/*
 !/.codex/skills/agent-hub-dev
+!/.codex/skills/agent-hub-release
 .hermes/
 .opencode/
 
