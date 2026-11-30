@@ -16,7 +16,7 @@
 | `github`     | GitHub 任务查询、评审信息与写操作、CLI 凭据复用、GitHub 引导连接与应用更新检查                                 |
 | `gitlab`     | GitLab 任务查询、评审信息与写操作、CLI 适配                                                                    |
 | `herdr`      | Herdr 内置侧栏、终端与 Agent 集成                                                                              |
-| `ports`      | 本机端口管理页面、活动栏入口和桌面命令                                                                          |
+| `ports`      | 本机端口管理页面、活动栏入口和桌面命令                                                                         |
 
 标准版默认选择以上能力，Personal 默认选择端口管理并保留公共本地功能。Agent Flow（`agent-flow`）用于企业 AI Native 研发编排定制，启用 GitLab 与 Herdr，关闭云端备份，代码平台只支持 GitLab，不编译或展示 GitHub 集成，后续专属功能按模块接入；AI Native 编排目前仍为独立原型，尚未成为该产品的正式能力。云端同步不依赖 GitHub／GitLab，可使用通用 Git 远端；GitHub 引导连接仅在 `cloud-sync` 和 `github` 同时启用时编译。
 
