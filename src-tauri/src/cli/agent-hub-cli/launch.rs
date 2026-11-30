@@ -1,4 +1,5 @@
 use crate::core::agent_launch_config as config;
+use anyhow::Context;
 use clap::{Args, Subcommand};
 #[path = "launch/schemes.rs"]
 mod schemes;
@@ -80,6 +81,8 @@ enum LaunchCommand {
         arguments_json: Option<String>,
         #[arg(long)]
         receipt_file: std::path::PathBuf,
+        #[arg(long, hide = true, allow_hyphen_values = true)]
+        embedded_title: Option<String>,
     },
     #[command(hide = true)]
     TerminalRun { id: String },
@@ -255,6 +258,7 @@ pub fn run(args: LaunchArgs, json: bool) -> anyhow::Result<()> {
             prompt_file,
             arguments_json,
             receipt_file,
+            embedded_title,
         } => {
             use crate::core::agent_launcher::external_terminal;
             use std::io::Write;
@@ -264,7 +268,7 @@ pub fn run(args: LaunchArgs, json: bool) -> anyhow::Result<()> {
                 launch.arguments = serde_json::from_str(&raw)?;
             }
             let prompt = prompt_file.map(std::fs::read_to_string).transpose()?;
-            let receipt = external_terminal::open(&launch, &cwd, prompt.as_deref(), |receipt| {
+            let write_receipt = |receipt: &external_terminal::Receipt| {
                 let parent = receipt_file
                     .parent()
                     .ok_or_else(|| anyhow::anyhow!("Missing receipt directory"))?;
@@ -273,7 +277,35 @@ pub fn run(args: LaunchArgs, json: bool) -> anyhow::Result<()> {
                 staged.flush()?;
                 staged.persist(&receipt_file).map_err(|error| error.error)?;
                 Ok(())
-            })?;
+            };
+            let receipt = if let Some(title) = embedded_title {
+                let endpoint = super::preview_cli::endpoint()
+                    .context("Start AgentHub to use its embedded terminal")?;
+                let ready = crate::core::preview::automation::call(
+                    &endpoint,
+                    serde_json::json!({"kind": "agent_terminal_ready"}),
+                )
+                .map_err(|_| {
+                    anyhow::anyhow!(
+                        "Start the current AgentHub desktop to use its embedded terminal"
+                    )
+                })?;
+                anyhow::ensure!(ready == true, "AgentHub embedded terminal is unavailable");
+                let receipt = external_terminal::submit(
+                    &launch,
+                    &cwd,
+                    prompt.as_deref(),
+                    "embedded_terminal",
+                    write_receipt,
+                )?;
+                crate::core::preview::automation::call(
+                    &endpoint,
+                    serde_json::json!({"kind": "open_agent_terminal", "id": receipt.id, "title": title}),
+                ).map_err(|error| anyhow::anyhow!(error.to_string()))?;
+                receipt
+            } else {
+                external_terminal::open(&launch, &cwd, prompt.as_deref(), write_receipt)?
+            };
             super::print_json(&receipt, json);
         }
         LaunchCommand::TerminalRun { id } => {

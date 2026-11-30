@@ -6,6 +6,7 @@ import { CloseActionGuard } from "./components/CloseActionGuard";
 import { FirstRunRestoreDialog } from "@app/cloud-sync";
 import type { RouteObject } from "react-router-dom";
 import { AppRoutes } from "./app/AppRoutes";
+import { AutomationTerminalDock } from "./components/terminal/AutomationTerminalDock";
 
 function ThemedToaster() {
   const { resolvedTheme } = useThemeContext();
@@ -38,6 +39,7 @@ function App({ extensionRoutes = [] }: AppProps) {
       <AppProvider>
         <BrowserRouter>
           <AppRoutes extensionRoutes={extensionRoutes} />
+          <AutomationTerminalDock />
           <CloseActionGuard />
           <FirstRunRestoreDialog />
         </BrowserRouter>

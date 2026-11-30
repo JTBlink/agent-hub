@@ -82,14 +82,17 @@ pub enum PreviewCommand {
         y: f64,
     },
 }
-pub(super) fn request(body: Value) -> Result<Value> {
+pub(super) fn endpoint() -> Result<ControlEndpoint> {
     let path = control_path();
     let bytes = std::fs::read(path).context("Start AgentHub to use preview automation")?;
     if bytes.len() > 8192 {
         bail!("Invalid preview control configuration");
     }
-    let endpoint: ControlEndpoint = serde_json::from_slice(&bytes)?;
-    crate::core::preview::automation::call(&endpoint, body)
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
+pub(super) fn request(body: Value) -> Result<Value> {
+    crate::core::preview::automation::call(&endpoint()?, body)
         .map_err(|error| anyhow::anyhow!(error.to_string()))
 }
 fn action(id: &str, value: Value) -> Result<Value> {

@@ -1358,9 +1358,17 @@ it("offers the same installed agents and order as the global workspace and prese
       )!
       .click(),
   );
+  expect(container.querySelector("[data-herdr-icon]")).toBeNull();
   expect(
-    document.querySelectorAll('[role="listbox"] [data-herdr-icon]'),
-  ).not.toHaveLength(0);
+    document.querySelector('[role="listbox"] [data-herdr-icon]'),
+  ).toBeNull();
+  expect(
+    document
+      .querySelector(
+        '[role="listbox"] [role="option"][aria-selected="true"] img',
+      )
+      ?.getAttribute("src"),
+  ).toBe(getAgentIconSrc("codex"));
   await act(async () =>
     document
       .querySelector<HTMLButtonElement>(

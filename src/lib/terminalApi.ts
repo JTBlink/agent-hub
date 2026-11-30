@@ -110,6 +110,28 @@ export function closeTerminal(id: string, preserveCore = false) {
 }
 export const listTerminals = () => invoke<TerminalSession[]>("terminal_list");
 
+export interface AutomationTerminalLaunch {
+  id: string;
+  title: string;
+}
+
+export const pendingAutomationTerminals = () =>
+  invoke<AutomationTerminalLaunch[]>("terminal_automation_pending");
+
+export async function createAutomationTerminal(
+  id: string,
+  size: TerminalSize,
+  onEvent: (event: TerminalEvent) => void,
+) {
+  await Promise.all(closingTerminals);
+  const events = new Channel<TerminalEvent>(onEvent);
+  return invoke<TerminalSession>("terminal_automation_create", {
+    id,
+    size,
+    events,
+  });
+}
+
 export interface TerminalLaunchState {
   ready: boolean;
   revision: number;

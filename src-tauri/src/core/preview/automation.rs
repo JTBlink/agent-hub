@@ -28,6 +28,8 @@ enum Request {
     List,
     Open { url: String, profile: String },
     OpenFile { path: String },
+    AgentTerminalReady,
+    OpenAgentTerminal { id: String, title: String },
     Action { id: String, action: Action },
     Close { id: String },
     Reconnect { id: String },
@@ -229,6 +231,16 @@ fn serve(
             .ok_or_else(|| AppError::not_found("Desktop file opening is unavailable"))
             .and_then(|preview| preview.queue_external_document(&path))
             .and_then(|receipt| serde_json::to_value(receipt).map_err(AppError::io)),
+        Ok(Request::AgentTerminalReady) => Ok(Value::Bool(
+            preview
+                .upgrade()
+                .is_some_and(|preview| preview.agent_terminal_ready()),
+        )),
+        Ok(Request::OpenAgentTerminal { id, title }) => preview
+            .upgrade()
+            .ok_or_else(|| AppError::not_found("Embedded terminal is unavailable"))
+            .and_then(|preview| preview.request_agent_terminal(id, title))
+            .map(|_| Value::Null),
         Ok(Request::FetchDownload { profile, id }) => {
             browsers.fetch_download(&profile, &id).map(|_| Value::Null)
         }

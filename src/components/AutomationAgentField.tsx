@@ -22,7 +22,7 @@ import { PROMPT_VARIANTS_PATH } from "../lib/automationPrompts";
 import { getErrorMessage } from "../lib/error";
 import { useDefaultAgentKey } from "../hooks/useDefaultAgentKey";
 import { ThemedSelect } from "./ThemedSelect";
-import { herdrEnabled, AutomationHerdrFields, HerdrIcon } from "@app/herdr";
+import { herdrEnabled, AutomationHerdrFields } from "@app/herdr";
 import { useNavigate } from "react-router-dom";
 
 type Execution = Pick<AutomationDraft, "provider" | "content" | "files">;
@@ -77,7 +77,6 @@ export function AutomationAgentField({
           : tool.kind,
     }));
   const selected = choices.find((tool) => tool.value === resolvedChoice);
-  const usesHerdr = !!config && agent !== "native-hermes";
   const configured = tools.find(
     (tool) =>
       herdrAgentKind(tool.key) ===
@@ -245,24 +244,8 @@ export function AutomationAgentField({
         <ThemedSelect
           className="app-input w-full"
           leadingIcon={icon(resolvedChoice)}
-          valueBadge={
-            usesHerdr ? (
-              <HerdrIcon
-                className="h-4 w-4 shrink-0 text-primary"
-                data-herdr-icon
-              />
-            ) : undefined
-          }
           optionIcon={icon}
           checkPosition="after-label"
-          optionTrailing={(value) =>
-            usesHerdr && value && value !== "native-hermes" ? (
-              <HerdrIcon
-                className="ml-auto mr-6 h-4 w-4 shrink-0 text-primary"
-                data-herdr-icon
-              />
-            ) : undefined
-          }
           menuFooterAction={{
             label: t("terminal.agentSettings"),
             icon: <Settings size={16} />,

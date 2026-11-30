@@ -6,10 +6,13 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+type AgentTerminalHandler = dyn Fn(String, String) -> Result<(), AppError> + Send + Sync;
+
 #[derive(Default)]
 pub struct ExternalOpens {
     pending: Mutex<Vec<OpenedDocument>>,
     signal: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+    agent_terminal_handler: Mutex<Option<Arc<AgentTerminalHandler>>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -20,6 +23,35 @@ pub struct OpenReceipt {
 }
 
 impl Preview {
+    pub(super) fn agent_terminal_ready(&self) -> bool {
+        self.external_opens
+            .agent_terminal_handler
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_some()
+    }
+
+    pub fn set_agent_terminal_handler(
+        &self,
+        handler: impl Fn(String, String) -> Result<(), AppError> + Send + Sync + 'static,
+    ) {
+        *self
+            .external_opens
+            .agent_terminal_handler
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(handler));
+    }
+
+    pub(super) fn request_agent_terminal(&self, id: String, title: String) -> Result<(), AppError> {
+        let handler = self
+            .external_opens
+            .agent_terminal_handler
+            .lock()
+            .map_err(|_| AppError::internal("Embedded terminal handler unavailable"))?
+            .clone();
+        handler.ok_or_else(|| AppError::not_found("Embedded terminal is unavailable"))?(id, title)
+    }
+
     pub fn set_external_open_signal(&self, signal: impl Fn() + Send + Sync + 'static) {
         *self
             .external_opens
@@ -97,6 +129,11 @@ impl Preview {
         }
         self.external_opens
             .signal
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
+        self.external_opens
+            .agent_terminal_handler
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .take();

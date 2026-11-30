@@ -48,6 +48,20 @@ fn initialize_logging(
     builder_to_setup_ms: u128,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let preview = app.state::<Arc<core::preview::Preview>>().inner().clone();
+    app.manage(commands::terminal::automation::EmbeddedLaunches::default());
+    let embedded_handle = app.handle().clone();
+    preview.set_agent_terminal_handler(move |id, title| {
+        embedded_handle
+            .state::<commands::terminal::automation::EmbeddedLaunches>()
+            .enqueue(id, title)?;
+        embedded_handle
+            .emit_to(
+                tauri::EventTarget::window("main"),
+                "automation-terminal-pending",
+                (),
+            )
+            .map_err(core::error::AppError::io)
+    });
     let handle = app.handle().clone();
     preview.set_external_open_signal(move || {
         super::lifecycle::restore_main_window(&handle);

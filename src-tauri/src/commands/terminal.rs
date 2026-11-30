@@ -10,6 +10,8 @@ use crate::core::{
 use std::sync::Arc;
 use tauri::{ipc::Channel, Manager, State, Webview};
 
+pub(crate) mod automation;
+
 pub(crate) fn owner<R: tauri::Runtime>(window: &Webview<R>) -> Result<String, AppError> {
     if !crate::desktop::workspaces::is_workspace(window) {
         return Err(AppError::invalid_input(
@@ -215,7 +217,12 @@ pub fn terminal_list<R: tauri::Runtime>(
     window: Webview<R>,
     manager: State<'_, Arc<TerminalManager>>,
 ) -> Result<Vec<TerminalSession>, AppError> {
-    manager.list(&owner(&window)?).map_err(AppError::io)
+    let mut sessions = manager.list(&owner(&window)?).map_err(AppError::io)?;
+    sessions.retain(|session| {
+        session.project_id
+            != crate::core::agent_launcher::external_terminal::AUTOMATION_TERMINAL_PROJECT
+    });
+    Ok(sessions)
 }
 
 #[tauri::command]

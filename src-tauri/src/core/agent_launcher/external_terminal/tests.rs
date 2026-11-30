@@ -59,6 +59,46 @@ fn native_fallback_records_before_open_and_claims_the_command_only_once() {
             .unwrap()
             .join("request.json")
             .exists());
+
+        let receipt = submit(
+            &launch,
+            root.path(),
+            Some("Embedded task"),
+            "embedded_terminal",
+            |_| Ok(()),
+        )
+        .unwrap();
+        let manager = crate::core::terminal::TerminalManager::default();
+        let (events, results) = std::sync::mpsc::channel();
+        let id = receipt.id;
+        let owned = id.clone();
+        let size = crate::core::terminal::TerminalSize { rows: 24, cols: 80 };
+        let session = manager
+            .create_with(
+                "main",
+                || embedded_spec(&id, size),
+                move |event| {
+                    if let crate::core::terminal::TerminalEvent::Exit { code } = event {
+                        finish_embedded(&owned, code as i32).unwrap();
+                        let _ = events.send(code);
+                    }
+                    true
+                },
+            )
+            .unwrap();
+        assert_eq!(session.project_id, AUTOMATION_TERMINAL_PROJECT);
+        assert_eq!(
+            results
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap(),
+            0
+        );
+        assert_eq!(status(&id).unwrap().exit_code, Some(0));
+        assert!(embedded_spec(&id, size).is_err());
+        assert_eq!(
+            fs::read_to_string(root.path().join("argv.txt")).unwrap(),
+            "--search\n--\nEmbedded task\n"
+        );
     });
     central_repo::set_test_base_dir_override(None);
     central_repo::set_test_home_dir_override(None);

@@ -34,6 +34,7 @@ OLD_NAME = 'ah-' + hashlib.sha256(str(HERE).encode()).hexdigest()[:8] + '-previo
 class HerdrChecks(unittest.TestCase):
     def setUp(self):
         STATE.unlink(missing_ok=True)
+        (STATE.parent / '.terminal-run.json').unlink(missing_ok=True)
         self.calls = []
         self.config_calls = []
         self.output = io.StringIO()
@@ -47,7 +48,7 @@ class HerdrChecks(unittest.TestCase):
                 output='Synthetic Herdr result', read_failure=None, config=None,
                 missing_agent=False, pane_exists=False, lookup_failure=None,
                 replacement_name=None, previous_after=None, pane_failure=None, progress=None, previous_completion=None,
-                shell_busy=False, pane_cwd=None, start_failure=None, prompt_context=None, shell_initializing=0, launch=None, launch_failure=False, herdr_missing=False, terminal_phase="running", reconcile_only=False, continuation_prompt="", continuation_id="retry-1", recover_closed=False, recovery_pane=""):
+                shell_busy=False, pane_cwd=None, start_failure=None, prompt_context=None, shell_initializing=0, launch=None, launch_failure=False, herdr_missing=False, terminal_phase="running", reconcile_only=False, continuation_prompt="", continuation_id="retry-1", recover_closed=False, recovery_pane="", hc_available=None, desktop_missing=False):
         if config is not None:
             CONFIG.write_text(json.dumps(config), encoding='utf-8')
         previous_name = json.loads(STATE.read_text()).get('agent_name', OLD_NAME) if STATE.exists() else OLD_NAME
@@ -62,9 +63,14 @@ class HerdrChecks(unittest.TestCase):
             if args[0] == 'agent-hub-cli':
                 self.config_calls.append((args, options))
                 if args[1:5] == ['--json', 'agents', 'launch', 'environment']:
-                    return subprocess.CompletedProcess(args, 0, json.dumps({'herdr_path': None if herdr_missing else 'herdr'}), '')
+                    environment = {'herdr_path': None if herdr_missing else 'herdr'}
+                    if hc_available is not None:
+                        environment['hc_available'] = hc_available
+                    return subprocess.CompletedProcess(args, 0, json.dumps(environment), '')
                 if args[1:5] == ['--json', 'agents', 'launch', 'terminal']:
-                    receipt = {'id': 'native-launch', 'backend': 'terminal', 'phase': 'submitted', 'exit_code': None}
+                    if desktop_missing:
+                        return error(args, 'desktop_not_running')
+                    receipt = {'id': 'native-launch', 'backend': 'embedded_terminal', 'phase': 'submitted', 'exit_code': None}
                     Path(args[args.index('--receipt-file') + 1]).write_text(json.dumps(receipt), encoding='utf-8')
                     return subprocess.CompletedProcess(args, 0, json.dumps(receipt), '')
                 if args[1:5] == ['--json', 'agents', 'launch', 'terminal-status']:
@@ -426,16 +432,29 @@ class HerdrChecks(unittest.TestCase):
         ])
         self.assertTrue(all(not options.get('shell') for _, options in self.calls))
 
-    def test_missing_herdr_submits_native_terminal_once_and_tracks_its_receipt(self):
-        self.assertEqual(self.execute(herdr_missing=True), 0)
+    def test_missing_core_submits_the_embedded_terminal_even_when_legacy_tui_is_installed(self):
+        self.assertEqual(self.execute(hc_available=False), 0)
         self.assertEqual(json.loads(STATE.read_text())['backend'], 'terminal')
-        self.assertEqual(len([args for args, _ in self.config_calls if 'terminal' in args]), 1)
+        launch, = [args for args, _ in self.config_calls if 'terminal' in args]
+        self.assertEqual(launch[launch.index('--embedded-title') + 1], 'Review')
         self.assertFalse(self.calls)
         self.config_calls = []
-        self.assertEqual(self.execute(herdr_missing=True), 0)
+        self.assertEqual(self.execute(hc_available=True), 0)
         self.assertFalse(any('terminal' in args for args, _ in self.config_calls))
-        self.assertEqual(self.execute(herdr_missing=True, terminal_phase='exited'), 0)
+        self.assertEqual(self.execute(hc_available=True, terminal_phase='exited'), 0)
         self.assertEqual(json.loads(STATE.read_text())['phase'], 'completed')
+
+    def test_missing_desktop_leaves_no_unconfirmed_launch_when_no_receipt_was_written(self):
+        self.assertIsInstance(self.execute(hc_available=False, desktop_missing=True), str)
+        self.assertFalse(STATE.exists())
+        self.assertEqual(self.execute(hc_available=False), 0)
+
+    def test_missing_core_preserves_an_unfinished_core_run(self):
+        previous = {'backend': 'hc', 'phase': 'submitted', 'token': 'example'}
+        STATE.write_text(json.dumps(previous), encoding='utf-8')
+        self.assertIsInstance(self.execute(hc_available=False), str)
+        self.assertEqual(json.loads(STATE.read_text()), previous)
+        self.assertFalse(any('terminal' in args for args, _ in self.config_calls))
 
     def test_missing_herdr_does_not_restart_an_uncertain_herdr_task(self):
         self.save_previous('attention')

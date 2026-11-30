@@ -22,6 +22,7 @@ struct StoredLaunch {
     program: String,
     arguments: Vec<String>,
 }
+pub(crate) const AUTOMATION_TERMINAL_PROJECT: &str = "automation";
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Receipt {
     pub id: String,
@@ -53,13 +54,13 @@ fn write_receipt(directory: &Path, receipt: &Receipt) -> Result<()> {
 }
 /// Open an actual terminal, so login/approval stays accessible when Herdr is absent.
 /// `on_submitted` runs before any OS command; callers persist the ID against duplicate triggers.
-pub fn open(
+pub(crate) fn submit(
     launch: &Launch,
     cwd: &Path,
     prompt: Option<&str>,
+    backend: &str,
     on_submitted: impl FnOnce(&Receipt) -> Result<()>,
 ) -> Result<Receipt> {
-    let cli = cli_bridge::validated_path()?;
     let program = crate::core::tool_detection::resolve_program(&launch.program, cwd)
         .context("Configured Agent executable is unavailable; check its launch instruction")?;
     let mut resolved = launch.clone();
@@ -94,12 +95,25 @@ pub fn open(
     })?;
     let receipt = Receipt {
         id,
-        backend: "terminal".into(),
+        backend: backend.into(),
         phase: "submitted".into(),
         exit_code: None,
     };
     write_receipt(&directory, &receipt)?;
     on_submitted(&receipt)?;
+    Ok(receipt)
+}
+
+pub fn open(
+    launch: &Launch,
+    cwd: &Path,
+    prompt: Option<&str>,
+    on_submitted: impl FnOnce(&Receipt) -> Result<()>,
+) -> Result<Receipt> {
+    let cli = cli_bridge::validated_path()?;
+    let receipt = submit(launch, cwd, prompt, "terminal", on_submitted)?;
+    #[cfg(target_os = "macos")]
+    let directory = directory(&receipt.id)?;
     #[cfg(target_os = "macos")]
     {
         let command = launch_command::render(
@@ -171,16 +185,7 @@ pub fn open(
 /// Runs inside the newly opened native terminal; only one process may claim a request.
 pub fn run(id: &str) -> Result<i32> {
     let directory = directory(id)?;
-    let _claim = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(directory.join("claimed"))?;
-    let mut receipt = status(id)?;
-    let bytes = fs::read(directory.join("request.json"))?;
-    ensure!(bytes.len() <= 256 * 1024, "Invalid Agent launch request");
-    let request: Request = serde_json::from_slice(&bytes)?;
-    receipt.phase = "running".into();
-    write_receipt(&directory, &receipt)?;
+    let (mut receipt, request) = claim(id)?;
     let mut command = Command::new(&request.launch.program);
     command
         .args(&request.launch.arguments)
@@ -189,19 +194,95 @@ pub fn run(id: &str) -> Result<i32> {
         command.env_remove(name);
     }
     let result = command.status();
-    receipt.phase = "exited".into();
-    receipt.exit_code = Some(
-        result
-            .as_ref()
-            .ok()
-            .and_then(|status| status.code())
-            .unwrap_or(1),
-    );
+    let code = result
+        .as_ref()
+        .ok()
+        .and_then(|status| status.code())
+        .unwrap_or(1);
+    finish(&directory, &mut receipt, code)?;
+    result.context("Native Agent process could not be started")?;
+    Ok(code)
+}
+
+fn claim(id: &str) -> Result<(Receipt, Request)> {
+    let directory = directory(id)?;
+    claim_once(&directory)?;
+    let mut receipt = status(id)?;
+    let bytes = fs::read(directory.join("request.json"))?;
+    ensure!(bytes.len() <= 256 * 1024, "Invalid Agent launch request");
+    let request: Request = serde_json::from_slice(&bytes)?;
+    receipt.phase = "running".into();
     write_receipt(&directory, &receipt)?;
+    Ok((receipt, request))
+}
+
+fn claim_once(directory: &Path) -> std::io::Result<()> {
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(directory.join("claimed"))?;
+    Ok(())
+}
+
+fn finish(directory: &Path, receipt: &mut Receipt, code: i32) -> Result<()> {
+    receipt.phase = "exited".into();
+    receipt.exit_code = Some(code);
+    write_receipt(directory, receipt)?;
     // Task prompts may contain private context and are no longer needed after exit.
     fs::remove_file(directory.join("request.json"))?;
-    result.context("Native Agent process could not be started")?;
-    Ok(receipt.exit_code.unwrap_or(1))
+    Ok(())
+}
+
+pub(crate) fn embedded_spec(
+    id: &str,
+    size: crate::core::terminal::TerminalSize,
+) -> Result<crate::core::terminal::TerminalSpec> {
+    ensure!(
+        status(id)?.backend == "embedded_terminal",
+        "Expected an embedded Agent launch"
+    );
+    let (mut receipt, request) = claim(id)?;
+    let launch = Launch {
+        key: String::new(),
+        kind: None,
+        program: request.launch.program,
+        arguments: request.launch.arguments,
+    };
+    let command = match super::terminal_command(&launch, &request.cwd) {
+        Ok(command) => command,
+        Err(error) => {
+            finish(&directory(id)?, &mut receipt, 1)?;
+            return Err(error);
+        }
+    };
+    Ok(crate::core::terminal::TerminalSpec {
+        project_id: AUTOMATION_TERMINAL_PROJECT.into(),
+        cwd: request.cwd,
+        command,
+        integration: None,
+        size,
+    })
+}
+
+pub(crate) fn reject_unclaimed_embedded(id: &str) -> Result<()> {
+    let directory = directory(id)?;
+    let mut receipt = status(id)?;
+    if receipt.backend == "embedded_terminal" && receipt.phase == "submitted" {
+        match claim_once(&directory) {
+            Ok(()) => finish(&directory, &mut receipt, 1)?,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => (),
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn finish_embedded(id: &str, code: i32) -> Result<()> {
+    let mut receipt = status(id)?;
+    if receipt.backend == "embedded_terminal" && receipt.phase == "running" {
+        finish(&directory(id)?, &mut receipt, code)?;
+    }
+    Ok(())
 }
 pub fn status(id: &str) -> Result<Receipt> {
     let path = directory(id)?.join("receipt.json");

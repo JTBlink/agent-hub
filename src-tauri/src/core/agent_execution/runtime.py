@@ -127,9 +127,7 @@ def read_agent_config(path):
     }
 
 
-def terminal_fallback(bridge, kind, arguments, prompt, cwd, scheme_id=None, expected_plan=None):
-    if not bridge:
-        raise HerdrError("Herdr 未安装，且没有可用的 AgentHub CLI；无法创建终端执行任务。")
+def terminal_fallback(bridge, kind, arguments, prompt, cwd, title, scheme_id=None, expected_plan=None):
     previous = json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else None
     receipt_path = STATE_DIR / ".terminal-run.json"
     if previous and previous.get("phase") != "completed":
@@ -137,13 +135,13 @@ def terminal_fallback(bridge, kind, arguments, prompt, cwd, scheme_id=None, expe
             raise HerdrError("上次 Herdr 任务结果尚未确认，不能降级重跑同一任务。")
         receipt = json.loads(receipt_path.read_text(encoding="utf-8")) if receipt_path.exists() else None
         if not receipt:
-            raise HerdrError("上次终端启动结果不明，请先检查系统终端；不重复执行。")
+            raise HerdrError("上次终端启动结果不明，请检查原终端；不重复执行。")
         observed = command(bridge, ["--json", "agents", "launch", "terminal-status", receipt["id"]])
         if observed["phase"] != "exited":
-            print("上次任务仍在原生终端执行或等待确认，跳过本轮触发。", flush=True)
+            print("上次任务仍在终端执行或等待确认，跳过本轮触发。", flush=True)
             return 0
         save_state({**previous, "phase": "completed"})
-        print("原生终端进程已退出；请核对任务结果，不以进程退出代替业务验收。", flush=True)
+        print("终端进程已退出；请核对任务结果，不以进程退出代替业务验收。", flush=True)
         return observed.get("exit_code") or 0
     if REQUEST.get("reconcile_only", False):
         print("仅核对已有终端结果，本次不启动任务。", flush=True)
@@ -156,10 +154,19 @@ def terminal_fallback(bridge, kind, arguments, prompt, cwd, scheme_id=None, expe
     try:
         command(bridge, ["--json", "agents", "launch", "terminal", kind, "--cwd", str(cwd),
                          "--prompt-file", str(prompt_path), "--arguments-json", json.dumps(arguments),
+                         "--embedded-title", title,
                          "--receipt-file", str(receipt_path)] + (["--scheme", scheme_id] if scheme_id else []) + (["--expected-plan", expected_plan] if expected_plan else []))
+    except HerdrError:
+        # The bridge persists the caller's receipt before handing anything to the desktop.
+        if not receipt_path.exists():
+            if previous:
+                save_state(previous)
+            else:
+                STATE.unlink(missing_ok=True)
+        raise
     finally:
         prompt_path.unlink(missing_ok=True)
-    print("Herdr 未安装，任务已提交到原生终端；后续触发将核对回执，不重复发起。", flush=True)
+    print("Herdr Core 未安装，任务已提交到 AgentHub 内嵌终端；后续触发会核对回执。", flush=True)
     return 0
 
 
@@ -246,8 +253,10 @@ def main(prompt_context=""):
     preserve_legacy = bool(previous_state and not previous_backend and (
         previous_state.get("phase") != "completed" or REQUEST.get("reconcile_only") or continuation
     ))
-    if previous_backend == "hc" or (hc_available and not preserve_legacy
-            and not (previous_backend == "terminal" and previous_state.get("phase") != "completed")):
+    unfinished = previous_state.get("phase") != "completed"
+    preserve_core = previous_backend == "hc" and (unfinished or REQUEST.get("reconcile_only") or continuation)
+    preserve_terminal = previous_backend == "terminal" and unfinished
+    if preserve_core or (hc_available and not preserve_legacy and not preserve_terminal):
         core_runtime = os.environ.get("AGENT_HUB_HC_RUNTIME")
         if not hc_available or not core_runtime:
             raise HerdrError("原任务使用 Herdr Core，当前无法连接该后端，保留原任务回执。")
@@ -259,11 +268,10 @@ def main(prompt_context=""):
 
     if preserve_legacy and not binary:
         raise HerdrError("原任务使用旧 Herdr，未找到该后端，保留原任务回执。")
-    if (not binary or (core_supported and not preserve_legacy)
-            or (previous_backend == "terminal" and previous_state.get("phase") != "completed")):
+    if not preserve_legacy and (core_supported or not binary or preserve_terminal):
         if REQUEST.get("continuation_prompt"):
             raise HerdrError("原会话续作需要可核实的 Herdr Agent，不创建替代终端。")
-        return terminal_fallback(bridge, kind, extra, prompt, cwd, config["launch"].get("scheme_id"), config["launch"].get("_expected_plan"))
+        return terminal_fallback(bridge, kind, extra, prompt, cwd, title, config["launch"].get("scheme_id"), config["launch"].get("_expected_plan"))
     backend_path = os.environ.get('AGENT_HUB_HERDR_RUNTIME')
     if not backend_path:
         raise HerdrError('当前构建不提供 Herdr 执行能力。')

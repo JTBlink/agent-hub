@@ -93,6 +93,8 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::task_browser::task_cancel,
         commands::terminal::terminal_project_directory,
         commands::terminal::terminal_create,
+        commands::terminal::automation::terminal_automation_pending,
+        commands::terminal::automation::terminal_automation_create,
         commands::terminal::terminal_write,
         commands::terminal_clipboard::terminal_read_clipboard,
         commands::terminal::terminal_agent_prompt,
