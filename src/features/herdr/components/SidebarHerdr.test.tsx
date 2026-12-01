@@ -500,6 +500,79 @@ it("opens the current checkout in the selected running session", async () => {
   }
 });
 
+it("switches the current checkout between TUI and HC from the session picker", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const { makeProject } = await import("../../../../tests/fixtures/workspace");
+  const project = { ...makeProject(), path: "/projects/demo" };
+  app.projects.push(project);
+  vi.mocked(api.getHerdrInventory).mockResolvedValue({
+    installed: true,
+    sessions: [
+      { name: "default", backend: "core", running: true, default: true },
+      { name: "tui:default", backend: "tui", running: true, default: true },
+    ],
+  });
+  vi.mocked(api.ensureHerdrWorkspace).mockImplementation(async (session) => ({
+    project_id: project.id,
+    path: project.path,
+    target: {
+      session,
+      workspace_id: session === "default" ? "hc:space/shared" : "w1",
+      pane_id: session === "default" ? "hc:t1" : "w1:p1",
+      terminal_id: "terminal",
+      revision: 1,
+      agent_session: null,
+    },
+  }));
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter initialEntries={["/project/demo"]}>
+          <SidebarHerdr active />
+          <Location />
+        </MemoryRouter>,
+      ),
+    );
+    for (const [label, session] of [
+      ["TUI", "tui:default"],
+      ["HC", "default"],
+      ["TUI", "tui:default"],
+    ]) {
+      await act(async () =>
+        host
+          .querySelector<HTMLButtonElement>(
+            '[role="combobox"][aria-label="herdr.session"]',
+          )!
+          .click(),
+      );
+      await act(async () =>
+        [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+          .find((option) => option.textContent?.startsWith(label))!
+          .click(),
+      );
+      expect(api.ensureHerdrWorkspace).toHaveBeenLastCalledWith(
+        session,
+        project.id,
+        project.path,
+      );
+      expect(
+        JSON.parse(host.querySelector("output")!.dataset.attachment!).target
+          .session,
+      ).toBe(session);
+    }
+    expect(api.ensureHerdrWorkspace).toHaveBeenCalledTimes(3);
+    expect(api.prepareHerdrSession).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    app.projects.length = 0;
+    vi.unstubAllGlobals();
+  }
+});
+
 it("does not navigate back when an earlier open-current request finishes after changing routes", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(document, "hasFocus").mockReturnValue(true);

@@ -341,6 +341,27 @@ fn opens_the_live_tui_agent_then_resumes_it_in_core_after_tui_stops() {
     assert_eq!(opened.target.pane_id, original.pane_id);
     assert!(core.snapshot(&core.session_key()).unwrap().panes.is_empty());
 
+    let switched = route.opened(
+        route
+            .control
+            .ensure(
+                &store,
+                route.native_session(),
+                &opened.project_id,
+                Some(&opened.path),
+            )
+            .unwrap(),
+    );
+    assert_eq!(switched.target.session, core.session_key());
+    assert_eq!(switched.target.workspace_id, *space_id);
+    let reopened = route.opened(
+        route
+            .control
+            .open(&store, route.native_session(), space_id, None)
+            .unwrap(),
+    );
+    assert_eq!(reopened.target.terminal_id, original.terminal_id);
+
     legacy
         .call(None, &["session", "stop", &fixture, "--json"], 6)
         .unwrap();
@@ -372,8 +393,8 @@ fn opens_the_live_tui_agent_then_resumes_it_in_core_after_tui_stops() {
     ));
 
     let projected = core.snapshot(&core.session_key()).unwrap();
-    assert_eq!(projected.tabs.len(), before.tabs.len());
-    assert_eq!(projected.panes.len(), before.panes.len());
+    assert_eq!(projected.tabs.len(), before.tabs.len() + 1);
+    assert_eq!(projected.panes.len(), before.panes.len() + 1);
     assert!(projected.tabs.iter().any(|tab| {
         tab.pane_layout
             .as_ref()

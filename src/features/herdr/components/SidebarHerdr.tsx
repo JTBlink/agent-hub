@@ -107,11 +107,13 @@ export function SidebarHerdr({
     };
   }, []);
   const inFlight = useRef(false);
+  const sessionSwitch = useRef(0);
   const lastPanes = useRef(new Map<string, string>());
-  const latest = useRef({ session, route: location.key });
+  const checkoutUrl = location.pathname + location.search;
+  const latest = useRef({ session, route: location.key, checkoutUrl });
   useLayoutEffect(() => {
-    latest.current = { session, route: location.key };
-  }, [session, location.key]);
+    latest.current = { session, route: location.key, checkoutUrl };
+  }, [session, location.key, checkoutUrl]);
   const current =
     opened?.target.session === session &&
     (!workspace.project ||
@@ -153,7 +155,7 @@ export function SidebarHerdr({
   };
   const move = async (
     value: api.HerdrOpenedWorkspace,
-    navigation?: { replace?: boolean },
+    navigation?: { replace?: boolean; stillSelected?: () => boolean },
   ) => {
     const scope = latest.current;
     if (!mounted.current) return;
@@ -167,6 +169,7 @@ export function SidebarHerdr({
         );
     if (
       !mounted.current ||
+      navigation?.stillSelected?.() === false ||
       scope.session !== latest.current.session ||
       scope.route !== latest.current.route
     )
@@ -174,7 +177,11 @@ export function SidebarHerdr({
     if (!known && !project) throw new Error("Herdr project is unavailable");
     if (project) void refreshProjects(project);
     let attachment = herdrWorkspaceAttachment(snapshot, value);
-    if (!attachment.tab_id && isHerdrAppSpace(value.target.workspace_id)) {
+    if (
+      !navigation?.stillSelected &&
+      !attachment.tab_id &&
+      isHerdrAppSpace(value.target.workspace_id)
+    ) {
       const fresh = await api
         .getHerdrSnapshot(value.target.session)
         .catch(() => null);
@@ -294,11 +301,48 @@ export function SidebarHerdr({
     if (!project) return;
     void transact(async () => {
       const scope = latest.current;
-      if (session === DEFAULT_HERDR_SESSION) await api.prepareHerdrSession();
+      if (
+        session === DEFAULT_HERDR_SESSION &&
+        !inventory?.sessions.some(
+          (item) => item.name === session && item.running,
+        )
+      )
+        await api.prepareHerdrSession();
       if (scope !== latest.current) return;
       const value = await api.ensureHerdrWorkspace(session, project.id, path);
       if (scope === latest.current) await move(value);
     });
+  };
+  const selectSession = (name: string) => {
+    const request = ++sessionSwitch.current;
+    source.setSession(name);
+    setNotice("");
+    const { project, path } = workspace;
+    const selected = inventory?.sessions.find((item) => item.name === name);
+    const previous = inventory?.sessions.find((item) => item.name === session);
+    if (
+      !project ||
+      unavailable ||
+      projectFiles.loading ||
+      !selected?.backend ||
+      !previous?.backend ||
+      selected.backend === previous.backend ||
+      (!selected.running && selected.backend !== "core")
+    )
+      return;
+    const stillSelected = () =>
+      mounted.current &&
+      sessionSwitch.current === request &&
+      latest.current.checkoutUrl === checkoutUrl;
+    void api
+      .ensureHerdrWorkspace(name, project.id, path)
+      .then((value) => {
+        if (stillSelected()) return move(value, { stillSelected });
+      })
+      .catch((cause) => {
+        if (stillSelected())
+          setNotice(getErrorMessage(cause, t("herdr.workspaceUnavailable")));
+      });
   };
   const createSpace = () => {
     if (workspace.project)
@@ -390,6 +434,7 @@ export function SidebarHerdr({
           busy={busy}
           canOpen={!!workspace.project && !unavailable && !projectFiles.loading}
           onOpen={openCurrent}
+          onSelectSession={selectSession}
           onRefresh={refreshWorktrees}
           onSettings={() => setSettingsOpen(true)}
           onSyncLegacy={source.canSyncLegacy ? syncLegacy : undefined}

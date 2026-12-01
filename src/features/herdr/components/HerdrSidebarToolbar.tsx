@@ -21,6 +21,7 @@ export function HerdrSidebarToolbar({
   busy,
   canOpen,
   onOpen,
+  onSelectSession,
   onRefresh,
   onSettings,
   onSyncLegacy,
@@ -38,6 +39,7 @@ export function HerdrSidebarToolbar({
   busy: boolean;
   canOpen: boolean;
   onOpen: () => void;
+  onSelectSession: (session: string) => void;
   onRefresh: () => void;
   onSettings: () => void;
   onSyncLegacy?: () => void;
@@ -62,7 +64,7 @@ export function HerdrSidebarToolbar({
         session={session}
         inventory={inventory}
         disabled={busy}
-        onChange={setSession}
+        onChange={onSelectSession}
       />
       {inventory?.installed && (
         <HerdrDeleteSession

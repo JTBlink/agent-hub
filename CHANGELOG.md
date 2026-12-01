@@ -12,7 +12,7 @@
 ### 修复
 
 - 补回 Herdr 设置中全局默认 Agent 的选择器图标。
-- Herdr TUI 同步按 checkout 复用 Space，保留 Tab 和分屏。打开导入的 Space 时，自动定位仍在运行的 Agent，或在 HC 接续已退出的 Agent 会话。TUI 模式切换项目或工作树时复用同一个会话终端。同步成功后侧栏直接刷新。
+- Herdr TUI 同步按 checkout 复用 Space，保留 Tab 和分屏。打开导入的 Space 时，自动定位仍在运行的 Agent，或在 HC 接续已退出的 Agent 会话。会话下拉可带动当前工作树的终端在 TUI 与 HC 之间切换，TUI 激活时仍可直接切回 HC 标签。同步成功后侧栏直接刷新。
 
 ## [0.1.19] - 2026-11-30
 

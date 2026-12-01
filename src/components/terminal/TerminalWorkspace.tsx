@@ -259,14 +259,18 @@ export function TerminalWorkspace({
       replace: true,
     });
   }, [visible, ready, legacy, tabs.length, location.state, projects, navigate]);
-  const selectedTui = scopedTabs.find(
+  const selectedTui = scopedTabs.some(
     (tab) =>
       tab.id === activeId &&
       isHerdrTuiTarget(terminalPaneProps(tab, tab.activePane).herdrTarget),
   );
   const { visibleTabs, active, hideService, revealService } =
     useDevelopmentTabs(
-      selectedTui ? [selectedTui] : scopedTabs,
+      selectedTui
+        ? scopedTabs.filter(
+            (tab) => tab.id === activeId || hasSharedHerdrTab(tab),
+          )
+        : scopedTabs,
       activeId,
       setTabs,
       setActiveId,

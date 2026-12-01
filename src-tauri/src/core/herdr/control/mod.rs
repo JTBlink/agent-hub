@@ -207,6 +207,16 @@ impl HerdrControl {
         pane_id: Option<&str>,
     ) -> Result<OpenedWorkspace> {
         let snapshot = self.snapshot(session)?;
+        self.open_from_snapshot(store, session, &snapshot, workspace_id, pane_id)
+    }
+    fn open_from_snapshot(
+        &self,
+        store: &crate::core::skill_store::SkillStore,
+        session: &str,
+        snapshot: &Snapshot,
+        workspace_id: &str,
+        pane_id: Option<&str>,
+    ) -> Result<OpenedWorkspace> {
         let workspace = snapshot
             .workspaces
             .iter()
@@ -231,7 +241,7 @@ impl HerdrControl {
                 }
             })
             .context("Herdr pane no longer exists; refresh the sidebar")?;
-        self.open_pane(store, session, &snapshot, pane)
+        self.open_pane(store, session, snapshot, pane)
     }
     fn open_pane(
         &self,
@@ -289,7 +299,7 @@ impl HerdrControl {
                 .as_deref()
                 .is_some_and(|p| Path::new(p) == directory)
         }) {
-            return self.open_locked(store, session, &w.workspace_id, None);
+            return self.open_from_snapshot(store, session, &snapshot, &w.workspace_id, None);
         }
         // Missing workspace metadata does not mean the checkout is absent:
         // another tab in this workspace may use a different directory.
@@ -303,9 +313,10 @@ impl HerdrControl {
                         checked_directory(path).is_ok_and(|path| path == directory)
                     })
             }) {
-                return self.open_locked(
+                return self.open_from_snapshot(
                     store,
                     session,
+                    &snapshot,
                     &workspace.workspace_id,
                     Some(&pane.pane_id),
                 );

@@ -615,6 +615,64 @@ it("keeps one session-named TUI terminal while focusing different checkouts", as
   expect(invoke).not.toHaveBeenCalledWith("terminal_close", { id: terminalId });
 });
 
+it("keeps the HC tab reachable when TUI is selected in the same checkout", async () => {
+  const attachments = [
+    {
+      label: "Open HC",
+      session: "default",
+      workspace_id: "hc:space/shared",
+      pane_id: "hc:t1",
+    },
+    {
+      label: "Open TUI",
+      session: "tui:default",
+      workspace_id: "w1",
+      pane_id: "w1:p1",
+    },
+  ];
+  await act(async () =>
+    root.render(
+      <MemoryRouter initialEntries={[worktreeUrl(project.id, project.path)]}>
+        {attachments.map(({ label, ...target }) => (
+          <Link
+            key={label}
+            to={worktreeUrl(project.id, project.path)}
+            state={{
+              herdrAttachment: {
+                project_id: project.id,
+                path: project.path,
+                target: {
+                  ...target,
+                  terminal_id: target.pane_id,
+                  revision: 0,
+                  agent_session: null,
+                },
+                ...(label === "Open HC"
+                  ? { title: "Shared HC", tab_id: "shared-tab" }
+                  : {}),
+              },
+            }}
+          >
+            {label}
+          </Link>
+        ))}
+        <TerminalWorkspace projects={[project]} />
+      </MemoryRouter>,
+    ),
+  );
+  await click("Open HC");
+  await click("Open TUI");
+  const tab = (title: string) =>
+    host.querySelector<HTMLButtonElement>(`[role="tab"][title="${title}"]`)!;
+  expect(tab("herdr-tui:default").getAttribute("aria-selected")).toBe("true");
+  const count = creations().length;
+  await act(async () => tab("Shared HC").click());
+  expect(tab("Shared HC").getAttribute("aria-selected")).toBe("true");
+  await act(async () => tab("herdr-tui:default").click());
+  expect(tab("herdr-tui:default").getAttribute("aria-selected")).toBe("true");
+  expect(creations()).toHaveLength(count);
+});
+
 it("updates the Core tabs on direct project switches and detaches the previous viewers", async () => {
   const other = {
     ...makeProject(),
