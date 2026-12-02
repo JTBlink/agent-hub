@@ -108,6 +108,7 @@ impl ProviderUsage {
 struct CachedUsage {
     snapshot: ProviderUsage,
     checked_at: Instant,
+    proxy: Option<String>,
 }
 
 /// One cache/lock per provider merges concurrent windows and manual refreshes.
@@ -136,14 +137,16 @@ impl AgentUsage {
             .map(|snapshot| CachedUsage {
                 snapshot,
                 checked_at: Instant::now(),
+                proxy,
             });
         result
     }
 
     pub async fn query(&self, refresh: bool, proxy: Option<String>) -> Vec<ProviderUsage> {
+        let proxy = proxy.as_deref();
         let (claude, codex) = tokio::join!(
-            cached_query(&self.claude, refresh, || claude::query(proxy.as_deref())),
-            cached_query(&self.codex, refresh, || codex::query(proxy.as_deref())),
+            cached_query(&self.claude, refresh, proxy, || claude::query(proxy)),
+            cached_query(&self.codex, refresh, proxy, || codex::query(proxy)),
         );
         vec![claude, codex]
     }
@@ -152,6 +155,7 @@ impl AgentUsage {
 async fn cached_query<F, Fut>(
     cache: &Mutex<Option<CachedUsage>>,
     refresh: bool,
+    proxy: Option<&str>,
     fetch: F,
 ) -> ProviderUsage
 where
@@ -165,13 +169,12 @@ where
             UsageStatus::NetworkError | UsageStatus::QueryFailed | UsageStatus::InvalidResponse
         );
         let minimum = if refresh || transient { 15 } else { 120 };
-        let cooldown = if entry.snapshot.status == UsageStatus::RateLimited {
-            300
-        } else {
-            0
-        };
+        let rate_limited = entry.snapshot.status == UsageStatus::RateLimited;
+        let cooldown = if rate_limited { 300 } else { 0 };
         let ttl = minimum.max(entry.snapshot.retry_after_seconds.unwrap_or(cooldown));
-        if entry.checked_at.elapsed() < Duration::from_secs(ttl) {
+        if (entry.proxy.as_deref() == proxy || rate_limited)
+            && entry.checked_at.elapsed() < Duration::from_secs(ttl)
+        {
             return entry.snapshot.clone();
         }
     }
@@ -179,6 +182,7 @@ where
     *cached = Some(CachedUsage {
         snapshot: snapshot.clone(),
         checked_at: Instant::now(),
+        proxy: proxy.map(str::to_owned),
     });
     snapshot
 }

@@ -106,6 +106,31 @@ async fn rejects_excessive_or_unexpected_rpc_output_and_sanitizes_errors() {
     );
 }
 
+#[tokio::test]
+async fn distinguishes_quota_transport_failure_from_an_http_rate_limit() {
+    for (message, expected) in [
+        (
+            "Failed to fetch rate limits: error sending request for url (https://example.invalid/usage)",
+            UsageStatus::NetworkError,
+        ),
+        ("Failed to fetch rate limits", UsageStatus::QueryFailed),
+        (
+            "Failed to fetch rate limits: unexpected status 429 Too Many Requests",
+            UsageStatus::RateLimited,
+        ),
+        (
+            "Failed to fetch rate limits: unexpected status 403 Forbidden, body: <html>429</html>",
+            UsageStatus::PermissionDenied,
+        ),
+    ] {
+        let line = format!(
+            "{}\n",
+            json!({"id":3,"error":{"code":-32603,"message":message}})
+        );
+        assert_eq!(response(&mut line.as_bytes(), 3).await, Err(expected));
+    }
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn bounds_and_reaps_an_unresponsive_probe() {

@@ -13,6 +13,15 @@ vi.mock("../../lib/tauri", () => ({
   getAgentUsage: vi.fn(),
   consumeCodexResetCredit: vi.fn(),
 }));
+const nativeWindow = vi.hoisted(() => ({
+  isTauri: vi.fn(),
+  isFocused: vi.fn(),
+  onFocusChanged: vi.fn(),
+}));
+vi.mock("@tauri-apps/api/core", () => ({ isTauri: nativeWindow.isTauri }));
+vi.mock("@tauri-apps/api/window", () => ({
+  getCurrentWindow: () => nativeWindow,
+}));
 const i18n = createInstance();
 await i18n.init({ lng: "zh", resources: { zh: { translation: zh } } });
 let container: HTMLDivElement;
@@ -83,6 +92,9 @@ async function click(label: string) {
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  nativeWindow.isTauri.mockReset().mockReturnValue(false);
+  nativeWindow.isFocused.mockReset();
+  nativeWindow.onFocusChanged.mockReset();
   focused = true;
   visible = true;
   vi.spyOn(document, "hasFocus").mockImplementation(() => focused);
@@ -173,6 +185,51 @@ it("pauses automatic queries when hidden or unfocused and resumes on activation"
   visible = true;
   await act(async () => document.dispatchEvent(new Event("visibilitychange")));
   expect(getAgentUsage).toHaveBeenCalledTimes(2);
+});
+
+it("refreshes on native window focus even when the webview document has no focus", async () => {
+  vi.useFakeTimers();
+  focused = false;
+  nativeWindow.isTauri.mockReturnValue(true);
+  nativeWindow.isFocused.mockResolvedValue(false);
+  const unlisten = vi.fn();
+  nativeWindow.onFocusChanged.mockResolvedValue(unlisten);
+  await render();
+  expect(getAgentUsage).not.toHaveBeenCalled();
+  expect(nativeWindow.onFocusChanged).toHaveBeenCalledTimes(1);
+  const onFocusChanged = nativeWindow.onFocusChanged.mock.calls[0][0];
+  await act(async () => onFocusChanged({ payload: true }));
+  expect(getAgentUsage).toHaveBeenCalledTimes(1);
+  await act(async () => vi.advanceTimersByTimeAsync(300000));
+  expect(getAgentUsage).toHaveBeenCalledTimes(2);
+  await act(async () => onFocusChanged({ payload: false }));
+  await act(async () => vi.advanceTimersByTimeAsync(300000));
+  expect(getAgentUsage).toHaveBeenCalledTimes(2);
+  await act(async () => root.render(null));
+  expect(unlisten).toHaveBeenCalledTimes(1);
+});
+
+it("retries Codex when cooldown ends even after a cached read on window focus", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
+  const [claude, codex] = fixture();
+  const limited: ProviderUsage = {
+    ...codex,
+    status: "rate_limited",
+    windows: [],
+    retry_after_seconds: 240,
+  };
+  vi.mocked(getAgentUsage)
+    .mockResolvedValueOnce([claude, limited])
+    .mockResolvedValueOnce([claude, limited])
+    .mockImplementation(async () => fixture(92));
+  await render();
+  await act(async () => vi.advanceTimersByTimeAsync(210000));
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  expect(getAgentUsage).toHaveBeenCalledTimes(2);
+  await act(async () => vi.advanceTimersByTimeAsync(30000));
+  expect(getAgentUsage).toHaveBeenCalledTimes(3);
+  expect(button("Agent 用量").textContent).toBe("0%92%");
 });
 
 it("closes on outside focus and displays an IPC failure without stale percentages", async () => {

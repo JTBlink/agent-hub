@@ -155,27 +155,49 @@ pub(super) async fn response(
             continue;
         }
         if let Some(error) = message.get("error") {
-            let text = error["message"].as_str().unwrap_or("").to_ascii_lowercase();
-            // Never return the raw RPC error: it can contain identities or tokens.
-            return Err(if text.contains("429") || text.contains("rate limit") {
-                UsageStatus::RateLimited
-            } else if text.contains("401")
-                || text.contains("unauthorized")
-                || text.contains("expired")
-            {
-                UsageStatus::AuthExpired
-            } else if text.contains("not signed in") || text.contains("authentication required") {
-                UsageStatus::SignedOut
-            } else if text.contains("403") || text.contains("forbidden") {
-                UsageStatus::PermissionDenied
-            } else {
-                UsageStatus::QueryFailed
-            });
+            return Err(classify_rpc_error(error["message"].as_str().unwrap_or("")));
         }
         return message
             .get("result")
             .cloned()
             .ok_or(UsageStatus::InvalidResponse);
+    }
+}
+
+fn classify_rpc_error(message: &str) -> UsageStatus {
+    // Upstream errors may append URLs or response bodies. Only the summary
+    // describes the failure, and the raw message never leaves the adapter.
+    let line = message.lines().next().unwrap_or_default();
+    let end = [", body:", ", url:", "; body=", "; url=", " for url "]
+        .into_iter()
+        .filter_map(|marker| line.find(marker))
+        .min()
+        .unwrap_or(line.len());
+    let summary = line[..end].to_ascii_lowercase();
+    let has_status = |code| {
+        summary
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|part| part == code)
+    };
+    if has_status("429")
+        || summary.contains("too many requests")
+        || summary.contains("rate limited")
+        || summary.contains("rate limit exceeded")
+    {
+        UsageStatus::RateLimited
+    } else if ["error sending request", "connection refused", "timed out"]
+        .iter()
+        .any(|reason| summary.contains(reason))
+    {
+        UsageStatus::NetworkError
+    } else if has_status("401") || summary.contains("unauthorized") || summary.contains("expired") {
+        UsageStatus::AuthExpired
+    } else if summary.contains("not signed in") || summary.contains("authentication required") {
+        UsageStatus::SignedOut
+    } else if has_status("403") || summary.contains("forbidden") {
+        UsageStatus::PermissionDenied
+    } else {
+        UsageStatus::QueryFailed
     }
 }
 
