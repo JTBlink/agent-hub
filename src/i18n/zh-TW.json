@@ -1611,6 +1611,8 @@
   },
   "settings": {
     "proxyConfig": "網路代理",
+    "proxyEnabled": "使用應用程式代理",
+    "proxyEnabledDesc": "關閉後仍保留已儲存的位址，應用程式請求沿用目前的網路環境。",
     "proxyUrl": "代理位址",
     "proxyUrlDesc": "用於 Codex／Claude 用量查詢、技能下載和 Git 同步等應用程式網路請求。留空時沿用應用程式程序的網路環境；不修改系統代理。",
     "proxyUrlPlaceholder": "http://127.0.0.1:7890",

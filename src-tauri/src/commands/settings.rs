@@ -4,7 +4,12 @@ use std::sync::Arc;
 use tauri::Manager;
 use tauri::State;
 
-use crate::core::{central_repo, error::AppError, log_sanitize, skill_store::SkillStore};
+use crate::core::{
+    central_repo,
+    error::AppError,
+    log_sanitize,
+    skill_store::{SkillStore, PROXY_ENABLED_SETTING},
+};
 
 #[tauri::command]
 pub async fn get_settings(
@@ -46,6 +51,9 @@ pub async fn set_settings(
         && !matches!(value.as_str(), "symlink" | "copy")
     {
         return Err(AppError::invalid_input("Invalid deployment mode"));
+    }
+    if key == PROXY_ENABLED_SETTING && !matches!(value.as_str(), "true" | "false") {
+        return Err(AppError::invalid_input("Invalid app proxy preference"));
     }
     let store = store.inner().clone();
     let key_for_store = key.clone();

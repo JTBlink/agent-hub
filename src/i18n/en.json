@@ -1777,6 +1777,8 @@
     "gitBackup": "Git Sync",
     "gitBackupDesc": "Sync your skill library across devices through a Git repository and keep version history.",
     "proxyConfig": "Network Proxy",
+    "proxyEnabled": "Use app proxy",
+    "proxyEnabledDesc": "Turning this off keeps the saved address and uses the app’s current network environment.",
     "proxyUrl": "Proxy URL",
     "proxyUrlDesc": "Used for Codex/Claude quota queries, skill downloads, Git sync, and other app network requests. Leave empty to use the app process’s network environment. This does not change the system proxy.",
     "proxyUrlPlaceholder": "http://127.0.0.1:7890",

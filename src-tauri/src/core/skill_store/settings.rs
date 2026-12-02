@@ -1,0 +1,72 @@
+use super::SkillStore;
+use crate::core::crypto;
+use anyhow::Result;
+use rusqlite::{params, OptionalExtension};
+
+const PROXY_URL: &str = "proxy_url";
+pub(crate) const PROXY_ENABLED_SETTING: &str = "proxy_enabled";
+const SENSITIVE_KEYS: &[&str] = &[PROXY_URL, "git_backup_remote_url"];
+
+impl SkillStore {
+    /// Return the effective app proxy. Older settings enable any saved address.
+    pub fn proxy_url(&self) -> Option<String> {
+        let raw: String = self
+            .conn
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT value FROM settings WHERE key = ?1 AND NOT EXISTS
+                     (SELECT 1 FROM settings WHERE key = ?2 AND value = 'false')",
+                params![PROXY_URL, PROXY_ENABLED_SETTING],
+                |row| row.get(0),
+            )
+            .ok()?;
+        self.decode_setting(PROXY_URL, raw)
+            .ok()
+            .filter(|value| !value.is_empty())
+    }
+
+    pub fn get_setting(&self, key: &str) -> Result<Option<String>> {
+        let raw: Option<String> = self
+            .conn
+            .lock()
+            .unwrap()
+            .query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| {
+                row.get(0)
+            })
+            .optional()?;
+        raw.map(|value| self.decode_setting(key, value)).transpose()
+    }
+
+    fn decode_setting(&self, key: &str, value: String) -> Result<String> {
+        if !SENSITIVE_KEYS.contains(&key) {
+            return Ok(value);
+        }
+        if crypto::is_encrypted(&value) {
+            return crypto::decrypt(&self.secret_key, &value);
+        }
+        // Upgrade plaintext settings without overwriting a concurrent save.
+        let encrypted = crypto::encrypt(&self.secret_key, &value)?;
+        self.conn.lock().unwrap().execute(
+            "UPDATE settings SET value = ?2 WHERE key = ?1 AND value = ?3",
+            params![key, encrypted, value],
+        )?;
+        Ok(value)
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+        let stored = if SENSITIVE_KEYS.contains(&key) {
+            crypto::encrypt(&self.secret_key, value)?
+        } else {
+            value.to_string()
+        };
+        self.conn.lock().unwrap().execute(
+            "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
+            params![key, stored],
+        )?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests;

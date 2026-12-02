@@ -1774,6 +1774,8 @@
     "gitBackup": "Git 同步",
     "gitBackupDesc": "通过 Git 仓库在设备间同步技能库，并保留版本历史。",
     "proxyConfig": "网络代理",
+    "proxyEnabled": "使用应用内代理",
+    "proxyEnabledDesc": "关闭后仍保留已保存的地址，应用请求沿用当前网络环境。",
     "proxyUrl": "代理地址",
     "proxyUrlDesc": "用于 Codex／Claude 用量查询、技能下载和 Git 同步等应用网络请求。留空时沿用应用进程的网络环境；不修改系统代理。",
     "proxyUrlPlaceholder": "http://127.0.0.1:7890",

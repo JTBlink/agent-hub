@@ -1389,7 +1389,7 @@ pub async fn preview_git_install(
     app_handle: tauri::AppHandle,
 ) -> Result<GitPreviewResult, AppError> {
     let store = store.inner().clone();
-    let proxy_url = store.get_setting("proxy_url").ok().flatten();
+    let proxy_url = store.proxy_url();
     let registry = cancel_registry.inner().clone();
     let cancel_key = repo_url.clone();
     let cancel = registry.register(&cancel_key);
