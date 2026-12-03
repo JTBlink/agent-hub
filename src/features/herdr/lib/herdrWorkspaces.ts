@@ -22,27 +22,25 @@ export function countHerdrWorkspaces(spaces: HerdrWorkspace[]) {
   );
 }
 
-/** Herdr groups linked spaces beneath the first main checkout of the same repository. */
+/** Group local worktrees while preserving every shared Space's native position. */
 export function groupHerdrWorkspaces(spaces: HerdrWorkspace[]) {
   const parents = new Map<string, string>();
-  const key = (space: HerdrWorkspace) =>
-    JSON.stringify([
-      isHerdrAppSpace(space.workspace_id),
-      space.worktree?.repo_key,
-    ]);
   for (const space of spaces) {
+    const worktree = space.worktree;
     if (
-      space.worktree?.repo_key &&
-      !space.worktree.is_linked_worktree &&
-      !parents.has(key(space))
+      !isHerdrAppSpace(space.workspace_id) &&
+      worktree?.repo_key &&
+      !worktree.is_linked_worktree &&
+      !parents.has(worktree.repo_key)
     )
-      parents.set(key(space), space.workspace_id);
+      parents.set(worktree.repo_key, space.workspace_id);
   }
   const children = new Map<string, HerdrWorkspace[]>();
   const roots = spaces.filter((space) => {
-    const parent = space.worktree?.is_linked_worktree
-      ? parents.get(key(space))
-      : undefined;
+    if (isHerdrAppSpace(space.workspace_id)) return true;
+    const worktree = space.worktree;
+    const parent =
+      worktree?.is_linked_worktree && parents.get(worktree.repo_key);
     if (!parent) return true;
     const list = children.get(parent) ?? [];
     list.push(space);

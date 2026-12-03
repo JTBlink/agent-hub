@@ -1194,14 +1194,32 @@ it("renames and closes official spaces with a retryable error and explicit close
 
 it("reorders shared spaces through Core and rejects drops onto standalone workspaces", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  vi.useFakeTimers();
+  const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
   localStorage.clear();
   vi.mocked(api.getHerdrInventory).mockResolvedValue({
     core: true,
     installed: true,
     sessions: [{ name: "default", default: true, running: true }],
   });
-  let workspaces = sharedSpaces;
+  const [first, second, standaloneSpace] = sharedSpaces;
+  const main = {
+    ...first,
+    worktree: {
+      repo_key: "demo",
+      checkout_path: first.directory!,
+      is_linked_worktree: false,
+    },
+  };
+  const linked = {
+    ...second,
+    worktree: {
+      repo_key: "demo",
+      checkout_path: second.directory!,
+      is_linked_worktree: true,
+    },
+  };
+  let workspaces = [main, linked, standaloneSpace];
   vi.mocked(api.getHerdrSnapshot).mockImplementation(async () => ({
     version: "core",
     workspaces,
@@ -1210,7 +1228,7 @@ it("reorders shared spaces through Core and rejects drops onto standalone worksp
     agents: [],
   }));
   vi.mocked(api.manageHerdrSpace).mockImplementationOnce(async () => {
-    workspaces = [sharedSpaces[1], sharedSpaces[0], sharedSpaces[2]];
+    workspaces = [linked, main, standaloneSpace];
     return null;
   });
   const host = document.createElement("div");
@@ -1265,6 +1283,14 @@ it("reorders shared spaces through Core and rejects drops onto standalone worksp
         element.getAttribute("data-herdr-workspace"),
       ),
     ).toEqual(["hc:space/second", "hc:space/first", "hc:unplaced"]);
+    focus.mockReturnValue(false);
+    workspaces = [main, linked, standaloneSpace];
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
+    expect(
+      [...host.querySelectorAll("[data-herdr-workspace]")].map((element) =>
+        element.getAttribute("data-herdr-workspace"),
+      ),
+    ).toEqual(["hc:space/first", "hc:space/second", "hc:unplaced"]);
     const standalone = host.querySelector<HTMLElement>(
       '[data-herdr-workspace="hc:unplaced"]',
     )!;
@@ -1297,6 +1323,7 @@ it("reorders shared spaces through Core and rejects drops onto standalone worksp
   } finally {
     await act(async () => root.unmount());
     host.remove();
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   }

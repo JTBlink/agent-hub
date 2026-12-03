@@ -61,7 +61,8 @@ export function useHerdrSnapshot(active: boolean) {
         pending ||
         stopped ||
         (!initial &&
-          (document.visibilityState === "hidden" || !document.hasFocus()))
+          (document.visibilityState === "hidden" ||
+            (!coreSession && !document.hasFocus())))
       )
         return;
       pending = true;
@@ -98,7 +99,7 @@ export function useHerdrSnapshot(active: boolean) {
       window.removeEventListener("focus", wake);
       window.removeEventListener("project-git-changed", wake);
     };
-  }, [active, session, running, revision, fallback]);
+  }, [active, session, running, coreSession, revision, fallback]);
   return {
     inventory,
     session,
