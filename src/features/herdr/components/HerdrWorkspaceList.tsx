@@ -1,10 +1,18 @@
-import { Fragment, useState, type ComponentProps, type ReactNode } from "react";
+import {
+  Fragment,
+  useState,
+  type ComponentProps,
+  type PointerEventHandler,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   closestCenter,
   DndContext,
   KeyboardSensor,
   PointerSensor,
+  pointerWithin,
   useSensor,
   useSensors,
   type DragEndEvent,
@@ -131,16 +139,17 @@ export function HerdrWorkspaceList({
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={(args) =>
-        closestCenter({
+      collisionDetection={(args) => {
+        const shared = isHerdrAppSpace(String(args.active.id));
+        const detect =
+          shared && args.pointerCoordinates ? pointerWithin : closestCenter;
+        return detect({
           ...args,
           droppableContainers: args.droppableContainers.filter(
-            ({ id }) =>
-              isHerdrAppSpace(String(id)) ===
-              isHerdrAppSpace(String(args.active.id)),
+            ({ id }) => isHerdrAppSpace(String(id)) === shared,
           ),
-        })
-      }
+        });
+      }}
       onDragEnd={handleDragEnd}
     >
       <SortableContext
@@ -197,8 +206,12 @@ function SortableHerdrWorkspaceGroup({
   reorderDisabled: boolean;
 }) {
   const { t } = useTranslation();
+  const shared = isHerdrAppSpace(props.space.workspace_id);
   const {
+    activeIndex,
     attributes,
+    index,
+    isOver,
     listeners,
     setNodeRef,
     setActivatorNodeRef,
@@ -209,6 +222,13 @@ function SortableHerdrWorkspaceGroup({
     id: props.space.workspace_id,
     disabled: !sortable || reorderDisabled,
   });
+  const rowPointerDown = shared ? listeners?.onPointerDown : undefined;
+  const insertion =
+    shared && isOver && activeIndex >= 0 && activeIndex !== index
+      ? activeIndex < index
+        ? "after"
+        : "before"
+      : undefined;
   const dragHandle: ReactNode = sortable ? (
     <button
       type="button"
@@ -227,16 +247,24 @@ function SortableHerdrWorkspaceGroup({
   ) : null;
   return (
     <div
-      ref={setNodeRef}
+      ref={shared ? undefined : setNodeRef}
       className="group/workspace"
       data-herdr-workspace-group={props.space.workspace_id}
       style={{
-        transform: CSS.Transform.toString(transform),
-        transition,
+        transform: shared ? undefined : CSS.Transform.toString(transform),
+        transition: shared ? undefined : transition,
         opacity: isDragging ? 0.5 : undefined,
       }}
     >
-      <HerdrWorkspaceGroup {...props} dragHandle={dragHandle} />
+      <HerdrWorkspaceGroup
+        {...props}
+        dragHandle={dragHandle}
+        primaryDragRef={shared ? setNodeRef : undefined}
+        onPrimaryPointerDown={
+          rowPointerDown ? (event) => rowPointerDown(event) : undefined
+        }
+        insertion={insertion}
+      />
     </div>
   );
 }
@@ -254,6 +282,9 @@ function HerdrWorkspaceGroup({
   onOpenWorktree,
   onManageSpace,
   dragHandle,
+  primaryDragRef,
+  onPrimaryPointerDown,
+  insertion,
 }: {
   space: HerdrWorkspace;
   session: string;
@@ -271,6 +302,9 @@ function HerdrWorkspaceGroup({
   ) => void;
   onManageSpace?: (action: "rename" | "close", space: HerdrWorkspace) => void;
   dragHandle?: ReactNode;
+  primaryDragRef?: Ref<HTMLDivElement>;
+  onPrimaryPointerDown?: PointerEventHandler<HTMLButtonElement>;
+  insertion?: "before" | "after";
 }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(true);
@@ -395,6 +429,7 @@ function HerdrWorkspaceGroup({
           selected={selected === checkout.workspace_id}
           disabled={disabled}
           onOpen={() => openWorkspace(checkout)}
+          onPointerDown={checkout === space ? onPrimaryPointerDown : undefined}
           unavailable={tree?.available === false}
         />
       </HerdrWorktreeMenu>
@@ -418,7 +453,14 @@ function HerdrWorkspaceGroup({
           />,
           document.body,
         )}
-      <div className="relative">
+      <div className="relative" ref={primaryDragRef}>
+        {insertion && (
+          <span
+            aria-hidden="true"
+            data-herdr-space-insertion={insertion}
+            className={`pointer-events-none absolute inset-x-0 z-10 h-0.5 rounded bg-accent ${insertion === "before" ? "top-0" : "bottom-0"}`}
+          />
+        )}
         <div className="flex min-w-0 items-start">
           {dragHandle}
           <div

@@ -35,7 +35,8 @@ document.documentElement.classList.toggle(
   params.get("theme") !== "light",
 );
 const project = { ...makeProject(), path: "/projects/demo" };
-const shared = params.has("shared-tabs");
+const sharedReorder = params.has("shared-reorder");
+const shared = params.has("shared-tabs") || sharedReorder;
 const mainSpace = shared ? "hc:space/demo" : "w1";
 const mainWorkspace = {
   workspace_id: mainSpace,
@@ -50,7 +51,7 @@ const mainWorkspace = {
   },
 };
 const worktreeWorkspace = {
-  workspace_id: "w2",
+  workspace_id: sharedReorder ? "hc:space/work-issue" : "w2",
   active_tab_id: "w2:t1",
   label: "work-issue",
   directory: "/projects/demo-work-issue",
@@ -181,7 +182,7 @@ Object.assign(window, {
       )
         return [];
       if (command === "herdr_inventory")
-        return params.has("mixed-sessions")
+        return params.has("mixed-sessions") || sharedReorder
           ? {
               installed: true,
               core: true,
@@ -214,6 +215,25 @@ Object.assign(window, {
               installed: true,
               sessions: [{ name: "default", running: true, default: true }],
             };
+      if (command === "herdr_manage_space" && sharedReorder) {
+        const input = args.input as {
+          action: string;
+          workspace_id: string;
+          over_workspace_id: string;
+        };
+        const from = workspaces.findIndex(
+          (w) => w.workspace_id === input.workspace_id,
+        );
+        const to = workspaces.findIndex(
+          (w) => w.workspace_id === input.over_workspace_id,
+        );
+        if (input.action === "move" && from >= 0 && to >= 0) {
+          const [moved] = workspaces.splice(from, 1);
+          workspaces.splice(to, 0, moved);
+          menuCalls.push({ command, args });
+        }
+        return null;
+      }
       if (command === "herdr_snapshot")
         return {
           version: "0.9.3",

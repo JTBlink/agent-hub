@@ -1144,11 +1144,6 @@ it("renames and closes official spaces with a retryable error and explicit close
         </MemoryRouter>,
       ),
     );
-    expect(
-      host.querySelector(
-        '[data-herdr-workspace-group="hc:unplaced"] [aria-label="herdr.spaceActions"]',
-      ),
-    ).not.toBeNull();
     await clickAction("herdr.renameSpace");
     const input = host.querySelector<HTMLInputElement>(
       '[role="alertdialog"] input',
@@ -1247,7 +1242,7 @@ it("reorders shared spaces through Core and rejects drops onto standalone worksp
     ).toBeTruthy();
     expect(
       host.querySelector('[data-herdr-workspace="hc:unplaced"]'),
-    ).not.toBeNull();
+    ).toBeNull();
     expect(
       host.querySelector('[role="combobox"][aria-label="herdr.session"]'),
     ).not.toBeNull();
@@ -1261,6 +1256,10 @@ it("reorders shared spaces through Core and rejects drops onto standalone worksp
           .click(),
       );
     };
+    await toggleStandalone();
+    expect(
+      host.querySelector('[data-herdr-workspace="hc:unplaced"]'),
+    ).not.toBeNull();
     await toggleStandalone();
     expect(
       host.querySelector('[data-herdr-workspace="hc:unplaced"]'),
@@ -1524,7 +1523,9 @@ it("switches between identically named HC and TUI sessions without reusing the p
     version: session,
     workspaces: [
       {
-        workspace_id: `space-${session}`,
+        workspace_id: session.startsWith("tui:")
+          ? `space-${session}`
+          : `hc:space/${session}`,
         label: `workspace-${session}`,
         directory: "/projects/demo",
         active_tab_id: "",

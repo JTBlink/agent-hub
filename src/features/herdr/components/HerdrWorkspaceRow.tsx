@@ -1,6 +1,8 @@
 import { GitBranch } from "lucide-react";
+import type { PointerEventHandler } from "react";
 import { useTranslation } from "react-i18next";
 import type { HerdrWorkspace } from "../lib/herdrControlApi";
+import { isHerdrAppSpace } from "../lib/herdrWorkspaces";
 import { worktreeDirectoryName } from "../../../lib/worktreeApi";
 import { cn } from "../../../utils";
 
@@ -16,6 +18,7 @@ export function HerdrWorkspaceRow({
   selected,
   disabled,
   onOpen,
+  onPointerDown,
   unavailable = false,
   connector,
 }: {
@@ -25,6 +28,7 @@ export function HerdrWorkspaceRow({
   unavailable?: boolean;
   connector?: "branch" | "last";
   onOpen: () => void;
+  onPointerDown?: PointerEventHandler<HTMLButtonElement>;
 }) {
   const { t } = useTranslation();
   const displayName =
@@ -57,11 +61,13 @@ export function HerdrWorkspaceRow({
         .filter(Boolean)
         .join("\n")}
       onClick={() => {
-        if (!selected) onOpen();
+        if (!selected || isHerdrAppSpace(workspace.workspace_id)) onOpen();
       }}
+      onPointerDown={onPointerDown}
       className={cn(
         "flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
         selected ? "bg-surface-active" : "hover:bg-surface-hover",
+        onPointerDown && "cursor-grab active:cursor-grabbing",
       )}
     >
       {connector ? (

@@ -91,6 +91,61 @@ try {
       `PASS ${theme}: shared tabs in the terminal, titles and viewer reuse`,
     );
   }
+  const reorderPage =
+    "/tests/browser/herdr-sidebar.html?shared-reorder&language=en";
+  const first = '[data-herdr-workspace="hc:space/demo"]';
+  const second = '[data-herdr-workspace="hc:space/work-issue"]';
+  await click(
+    `document.querySelector('#preview').src=${JSON.stringify(reorderPage)}`,
+  );
+  await until(`!!${d}.querySelector(${JSON.stringify(second)})`);
+  await click(`d.querySelector(${JSON.stringify(first)}).click()`);
+  await until(
+    `${d}.defaultView.previewOpenCalls.some(c=>c.command==='herdr_open'&&c.args.workspaceId==='hc:space/demo')`,
+  );
+  const opensBeforeDrag = await evaluate(
+    `${d}.defaultView.previewOpenCalls.length`,
+  );
+  const dragShared = async (outside) => {
+    const coords = await evaluate(
+      `(()=>{const d=${d}; const start=d.querySelector(${JSON.stringify(first)}).getBoundingClientRect(); const target=d.querySelector(${JSON.stringify(second)}).getBoundingClientRect();return {x:start.left+start.width/2, y:start.top+start.height/2, rx:target.left+target.width/2, ry:target.top+target.height/2}})()`,
+    );
+    const event = (kind, x, y, buttons) =>
+      `new d.defaultView.PointerEvent('pointer${kind}',{bubbles:true,pointerId:1,pointerType:'mouse',isPrimary:true,button:0,buttons:${buttons},clientX:${x},clientY:${y}})`;
+    await click(
+      `d.querySelector(${JSON.stringify(first)}).dispatchEvent(${event("down", coords.x, coords.y, 1)})`,
+    );
+    await click(`d.dispatchEvent(${event("move", coords.x, coords.y + 7, 1)})`);
+    await click(`d.dispatchEvent(${event("move", coords.rx, coords.ry, 1)})`);
+    await until(`!!${d}.querySelector('[data-herdr-space-insertion="after"]')`);
+    const x = outside ? 600 : coords.rx;
+    if (outside) {
+      await click(`d.dispatchEvent(${event("move", x, coords.ry, 1)})`);
+      await until(`!${d}.querySelector('[data-herdr-space-insertion]')`);
+    }
+    await click(`d.dispatchEvent(${event("up", x, coords.ry, 0)})`);
+  };
+  const coreMoves = `${d}.defaultView.previewMenuCalls.filter(c=>c.command==='herdr_manage_space')`;
+  await dragShared(true);
+  assert.equal(await evaluate(`${coreMoves}.length`), 0);
+  await dragShared(false);
+  await until(
+    `${d}.querySelector('aside [data-herdr-workspace]')?.getAttribute('data-herdr-workspace')==='hc:space/work-issue'`,
+  );
+  assert.deepEqual(await evaluate(`${coreMoves}.map(c=>c.args.input)`), [
+    {
+      action: "move",
+      workspace_id: "hc:space/demo",
+      over_workspace_id: "hc:space/work-issue",
+    },
+  ]);
+  assert.equal(
+    await evaluate(`${d}.defaultView.previewOpenCalls.length`),
+    opensBeforeDrag,
+  );
+  console.log(
+    "PASS shared Space drag from its row, insertion marker, outside cancellation and Core reorder",
+  );
   for (const [width, theme, language, size] of [
     [1440, "dark", "zh", "default"],
     [960, "light", "en", "xlarge"],

@@ -408,6 +408,20 @@ pub(super) fn restore_tabs(core: &Core, workspace: &str) -> Result<RestoreTabs> 
                 .filter(|address| local_address(address))
         })
         .collect();
+    // Opening a Space that already starts with a native Core tab must not
+    // redirect that click into a later, unactivated legacy import.
+    if space["tabs"]
+        .as_array()
+        .and_then(|tabs| tabs.first())
+        .is_some_and(|tab| {
+            !tab[IMPORT].is_object()
+                && addresses(tab)
+                    .iter()
+                    .any(|address| live.contains(address.as_str()))
+        })
+    {
+        return Ok(RestoreTabs::Unchanged);
+    }
     let mut running: HashMap<_, _> = rows
         .iter()
         .filter(|row| {

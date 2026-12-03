@@ -132,15 +132,18 @@ pub(super) fn standalone_workspace_id(row: &Value) -> Option<String> {
     directory(row).map(|path| workspace_id(&path))
 }
 
-pub(super) fn desktop_directory(row: &Value) -> Option<PathBuf> {
-    if row["labels"][super::hc_migration::TERMINAL_LABEL].is_string() {
-        return directory(row);
-    }
+fn terminal_checkout(row: &Value) -> Option<PathBuf> {
     row["foreground"]["cwd"]
         .as_str()
         .and_then(checkout)
         .or_else(|| row["cwd"].as_str().and_then(checkout))
-        .or_else(|| directory(row))
+}
+
+pub(super) fn desktop_directory(row: &Value) -> Option<PathBuf> {
+    if row["labels"][super::hc_migration::TERMINAL_LABEL].is_string() {
+        return directory(row);
+    }
+    terminal_checkout(row).or_else(|| directory(row))
 }
 
 fn workspace_row(
@@ -281,8 +284,10 @@ fn project_snapshot(result: Value, layout: DesktopLayout) -> Result<Snapshot> {
         let mut folder = local_folder(&space.folder);
         let mut first_tab = None;
         let mut imported_active_tab = None;
-        let imported_space = space.tabs.iter().any(|tab| tab.tui.is_object());
+        let imported_space =
+            !space.tabs.is_empty() && space.tabs.iter().all(|tab| tab.tui.is_object());
         let mut first_checkout = None;
+        let mut first_terminal = None;
         let mut tab_ids = HashSet::new();
         for doc_tab in space.tabs {
             if !valid_id(&doc_tab.id) || !tab_ids.insert(doc_tab.id.clone()) {
@@ -293,6 +298,7 @@ fn project_snapshot(result: Value, layout: DesktopLayout) -> Result<Snapshot> {
             terminal_addresses(&doc_tab.root, &mut addresses);
             let mut lead = None;
             for address in addresses {
+                first_terminal.get_or_insert_with(|| address.clone());
                 let Some(row) = live.get(address.as_str()) else {
                     continue;
                 };
@@ -309,7 +315,7 @@ fn project_snapshot(result: Value, layout: DesktopLayout) -> Result<Snapshot> {
                 folder.get_or_insert(directory);
                 first_tab.get_or_insert_with(|| tab_id.clone());
                 if doc_tab.tui["active"] == true && imported_active_tab.is_none() {
-                    imported_active_tab = Some(tab_id.clone());
+                    imported_active_tab = Some((tab_id.clone(), pane.cwd.clone()));
                 }
                 pane.workspace_id.clone_from(&id);
                 pane.tab_id.clone_from(&tab_id);
@@ -336,12 +342,35 @@ fn project_snapshot(result: Value, layout: DesktopLayout) -> Result<Snapshot> {
             first_checkout.or(folder)
         };
         if let Some(checkout) = checkout {
+            // Herdr App names unnamed Spaces from the first terminal, even
+            // when AgentHub uses the imported folder for checkout binding.
+            let title_folder = space
+                .name
+                .is_empty()
+                .then(|| {
+                    first_terminal
+                        .as_deref()
+                        .and_then(|address| live.get(address))
+                        .and_then(|row| terminal_checkout(row))
+                })
+                .flatten();
+            let title_folder = title_folder
+                .as_deref()
+                .or_else(|| (!space.folder.is_empty()).then(|| Path::new(&space.folder)))
+                .unwrap_or(&checkout);
             folders.insert(id.clone(), checkout.to_string_lossy().into_owned());
+            let preferred_tab = imported_active_tab
+                .filter(|(_, path)| path.as_deref().map(Path::new) == Some(checkout.as_path()))
+                .map(|(tab, _)| tab);
             workspaces.push(workspace_row(
                 id,
                 &checkout,
-                Some(&desktop_space_name(&space.name, &checkout, home.as_deref())),
-                imported_active_tab.or(first_tab).unwrap_or_default(),
+                Some(&desktop_space_name(
+                    &space.name,
+                    title_folder,
+                    home.as_deref(),
+                )),
+                preferred_tab.or(first_tab).unwrap_or_default(),
             ));
         }
     }

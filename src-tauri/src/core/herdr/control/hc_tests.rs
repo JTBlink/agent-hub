@@ -106,6 +106,69 @@ fn matches_herdr_app_names_for_unnamed_home_spaces() {
 }
 
 #[test]
+fn imported_space_uses_its_first_terminal_name_without_changing_checkout_binding() {
+    let temp = tempfile::tempdir().unwrap();
+    let saved_folder = temp.path().join("saved-project");
+    let terminal_folder = temp.path().join("terminal-project");
+    std::fs::create_dir(&saved_folder).unwrap();
+    std::fs::create_dir(&terminal_folder).unwrap();
+    let layout = serde_json::from_value(json!({"spaces": [{
+        "id": "imported", "folder": saved_folder, "tabs": [{
+            "id": "tab", "agenthub.tui": {},
+            "root": {"content": {"terminal": "t1"}}
+        }]
+    }]}))
+    .unwrap();
+    let snapshot = project_snapshot(
+        json!({"terminals": [{
+            "address":"t1","identity":"one","state":"live","cwd":terminal_folder,
+            "foreground":{"cwd":terminal_folder}
+        }]}),
+        layout,
+    )
+    .unwrap();
+    let space = &snapshot.workspaces[0];
+    assert_eq!(space.label, "terminal-project");
+    assert_eq!(
+        Path::new(space.directory.as_deref().unwrap()),
+        saved_folder.canonicalize().unwrap()
+    );
+}
+
+#[test]
+fn a_native_space_opens_its_own_project_when_an_imported_tab_was_active_elsewhere() {
+    let temp = tempfile::tempdir().unwrap();
+    let native = temp.path().join("native-project");
+    let imported = temp.path().join("imported-project");
+    std::fs::create_dir(&native).unwrap();
+    std::fs::create_dir(&imported).unwrap();
+    let layout = serde_json::from_value(json!({"spaces": [{
+        "id": "mixed", "folder": imported, "tabs": [
+            {"id": "native", "root": {"content": {"terminal": "t1"}}},
+            {"id": "saved", "agenthub.tui": {"active": true},
+             "root": {"content": {"terminal": "t2"}}}
+        ]
+    }]}))
+    .unwrap();
+    let snapshot = project_snapshot(
+        json!({"terminals": [
+            {"address":"t1","identity":"one","state":"live","cwd":native},
+            {"address":"t2","identity":"two","state":"live","cwd":imported}
+        ]}),
+        layout,
+    )
+    .unwrap();
+    let space = &snapshot.workspaces[0];
+    assert_eq!(space.label, "native-project");
+    assert_eq!(space.active_tab_id, "hc:tab/mixed/native");
+    assert_eq!(
+        Path::new(space.directory.as_deref().unwrap()),
+        native.canonicalize().unwrap()
+    );
+    assert!(snapshot.panes.iter().any(|pane| pane.pane_id == "hc:t2"));
+}
+
+#[test]
 fn uses_the_first_live_checkout_for_shared_space_git_metadata() {
     let temp = tempfile::tempdir().unwrap();
     let main = temp.path().join("main");

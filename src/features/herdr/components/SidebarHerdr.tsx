@@ -72,7 +72,7 @@ export function SidebarHerdr({
     id: "",
   });
   const [pendingOnly, setPendingOnly] = useState(false);
-  const [showStandalone, setShowStandalone] = useState(true);
+  const [showStandalone, setShowStandalone] = useState(false);
   const [agentsOpen, setAgentsOpen] = useState(true);
   const [grouped, setGrouped] = useState(true);
   const [share, setShare] = useState(47);
@@ -384,8 +384,20 @@ export function SidebarHerdr({
       (cause) =>
         setNotice(getErrorMessage(cause, t("herdr.workspaceUnavailable"))),
     );
-  const openSpace = (id: string) =>
-    void open(id, lastPanes.current.get(`${session}:${id}`));
+  const openSpace = (id: string) => {
+    const last = lastPanes.current.get(`${session}:${id}`);
+    const directory = snapshot?.workspaces.find(
+      (space) => space.workspace_id === id,
+    )?.directory;
+    const matchesDirectory = snapshot?.panes.some(
+      (pane) =>
+        pane.pane_id === last && normalized(pane.cwd) === normalized(directory),
+    );
+    void open(
+      id,
+      !isHerdrAppSpace(id) || !directory || matchesDirectory ? last : undefined,
+    );
+  };
   const focus = async (target: api.HerdrTarget) => {
     const scope = latest.current;
     const value = await api.openHerdrWorkspace(
