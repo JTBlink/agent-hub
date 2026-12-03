@@ -95,6 +95,8 @@ export function bindTerminalSelectionCopy(
   const up = (event: MouseEvent) => {
     if (event.button !== 0 || !dragging) return;
     dragging = false;
+    // A new drag can select the same text after another app changed the clipboard.
+    previous = "";
     queueMicrotask(flush);
   };
   const selection = terminal.onSelectionChange(() => queueMicrotask(flush));

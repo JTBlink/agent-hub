@@ -1,11 +1,13 @@
 import { createRoot } from "react-dom/client";
 import { Terminal } from "@xterm/xterm";
+import { Toaster } from "sonner";
 import { applyTextSize } from "../../src/lib/textScale";
-import "../../src/i18n";
+import i18n from "../../src/i18n";
 import "../../src/index.css";
 
-// Exercise real xterm mouse reporting without starting a shell or reading accounts.
+// Exercise xterm mouse reporting and selection with synthetic terminal output.
 const terminals: Terminal[] = [];
+const copied: string[] = [];
 let ready = false;
 const open = Terminal.prototype.open;
 Terminal.prototype.open = function (parent) {
@@ -15,9 +17,11 @@ Terminal.prototype.open = function (parent) {
 Object.assign(window, {
   __TAURI_INTERNALS__: {
     transformCallback: () => 1,
-    invoke: async (command: string) => {
+    invoke: async (command: string, args: { text?: string }) => {
       if (command === "terminal_create")
         return { id: "mouse-preview", cwd: "<workspace>" };
+      if (command === "plugin:clipboard-manager|write_text" && args.text)
+        copied.push(args.text);
     },
   },
 });
@@ -26,6 +30,57 @@ const { TerminalPane } =
 const pause = () => new Promise((resolve) => setTimeout(resolve, 100));
 const write = (text: string) =>
   new Promise<void>((resolve) => terminals[0].write(text, resolve));
+
+async function checkMultilineSelection() {
+  const terminal = terminals[0];
+  const screen = terminal.element!.querySelector<HTMLElement>(".xterm-screen")!;
+  await write(
+    "\x1b[?1000l\x1b[?1006l\x1b[2J\x1b[Hignored first\r\n  第二行\r\nlast ignored",
+  );
+  const rect = screen.getBoundingClientRect();
+  const point = (column: number, row: number) => ({
+    clientX: rect.left + (column * rect.width) / terminal.cols,
+    clientY: rect.top + (row * rect.height) / terminal.rows,
+    button: 0,
+    bubbles: true,
+    cancelable: true,
+  });
+  const first = point(8.25, 0.5);
+  const last = point(4.25, 2.5);
+  const expected = "first\n  第二行\nlast";
+  const results = [];
+  for (const [start, end] of [
+    [first, last],
+    [last, first],
+  ]) {
+    const writes = copied.length;
+    screen.dispatchEvent(
+      new MouseEvent("mousedown", { ...start, detail: 1, buttons: 1 }),
+    );
+    screen.dispatchEvent(new MouseEvent("mousemove", { ...end, buttons: 1 }));
+    await pause();
+    const copiedWhileDragging = copied.length !== writes;
+    screen.dispatchEvent(new MouseEvent("mouseup", end));
+    await pause();
+    const actual = copied
+      .slice(writes)
+      .map((text) => text.replaceAll("\r\n", "\n"));
+    const notification = document.querySelector(
+      '[data-sonner-toast][data-type="success"] [data-title]',
+    )?.textContent;
+    results.push({
+      actual,
+      notification,
+      pass:
+        !copiedWhileDragging &&
+        actual.length === 1 &&
+        actual[0] === expected &&
+        notification === i18n.t("terminal.selectionCopied"),
+    });
+  }
+  return results;
+}
+
 async function run() {
   const output = document.querySelector("output")!;
   const results = [];
@@ -75,7 +130,13 @@ async function run() {
     }
   }
   applyTextSize("default");
-  const result = { pass: results.every((item) => item.pass), results };
+  await pause();
+  const selection = await checkMultilineSelection();
+  const result = {
+    pass: [...results, ...selection].every((item) => item.pass),
+    results,
+    selection,
+  };
   output.textContent = JSON.stringify(result);
   output.dataset.pass = String(result.pass);
 }
@@ -83,6 +144,7 @@ createRoot(document.getElementById("root")!).render(
   <>
     <button onClick={() => void run()}>Run mouse regression</button>
     <output aria-label="Mouse regression result" />
+    <Toaster />
     <div style={{ display: "flex", width: 900, height: 480 }}>
       <TerminalPane
         projectId="demo"

@@ -98,3 +98,26 @@ it("copies completed selections once, skips intermediate drag ranges and cleans 
   await Promise.resolve();
   expect(copy).toHaveBeenCalledTimes(2);
 });
+
+it("copies a completed drag even when the same text was selected before", async () => {
+  await new Promise<void>((resolve) => terminal.write("same same", resolve));
+  let clipboard = "";
+  const cleanup = bindTerminalSelectionCopy(node, terminal, () => {
+    clipboard = terminal.getSelection();
+  });
+  try {
+    for (const column of [0, 5]) {
+      clipboard = "text copied elsewhere";
+      node.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      terminal.select(column, 0, 4);
+      await Promise.resolve();
+      expect(clipboard).toBe("text copied elsewhere");
+      node.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+      await Promise.resolve();
+      expect(terminal.getSelection()).toBe("same");
+      expect(clipboard).toBe("same");
+    }
+  } finally {
+    cleanup();
+  }
+});
