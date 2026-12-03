@@ -55,6 +55,20 @@ Refs #<number>
 - 清理真实用户名、邮箱、令牌和个人绝对路径；示例路径使用 `~/...` 或 `<workspace>`。
 - 提交后确认工作区干净，远程 CI 结果与本地验证一致。
 
+## 提交后清理发布检出
+
+日常开发优先复用当前检出。需要隔离并行改动时才另建 worktree，交付后按任务归属清理。桌面发布只使用固定的同级发布检出。
+
+在支持配置型 hook 的 Git 2.54 或更新版本上，从仓库根目录安装本地提交后 hook：
+
+```bash
+git config --local hook.agenthub-release-cleanup.command 'if test -f scripts/git/post-commit.sh; then sh scripts/git/post-commit.sh; fi'
+git config --local hook.agenthub-release-cleanup.event post-commit
+git hook list post-commit
+```
+
+每次成功提交后按[发布检出清理规则](../release/release-flow.md#发布检出清理规则)重试清理已验收的桌面发布检出。配置仅作用于当前克隆并沿用现有 hooks。旧版 Git 继续使用 `npm run release:cleanup-worktree`。
+
 ## 审查要求
 
 提交应通过 Standards 与 Spec 两轴审查。审查发现的问题必须在提交前修复，或在对应 tracker 的 `## Comments` 中记录明确的后续事项；不能只依赖提交信息宣称已完成。

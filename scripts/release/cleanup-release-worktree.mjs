@@ -174,12 +174,22 @@ if (
 ) {
   try {
     const args = process.argv.slice(2);
-    if (args.length && (args.length !== 2 || args[0] !== "--accepted-tag")) {
+    const postCommit = args.length === 1 && args[0] === "--post-commit";
+    if (
+      !postCommit &&
+      args.length &&
+      (args.length !== 2 || args[0] !== "--accepted-tag")
+    ) {
       throw new Error(
         "Usage: npm run release:cleanup-worktree -- [--accepted-tag v<version>]",
       );
     }
-    console.log(cleanupReleaseWorktree({ acceptedTag: args[1] }));
+    const root = postCommit
+      ? worktrees(repositoryRoot)[0]?.[0]
+      : repositoryRoot;
+    const result = cleanupReleaseWorktree({ root, acceptedTag: args[1] });
+    if (!postCommit || !result.startsWith("No registered "))
+      console.log(result);
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
