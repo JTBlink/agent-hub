@@ -25,7 +25,7 @@ node scripts/release/select-release-version.mjs --remote <remote>
 5. 检查本次改动与需求是否一致；文档检查结构、引用和隐私，执行 `git diff --check`。workflow 改动运行 `npm test -- scripts/checks/workflow-contract.test.mjs`，发布脚本改动运行对应测试；完整前端 / Rust 检查由第 3 步候选执行。
 6. 用中文 Conventional Commits 标题提交，正文写明 Issue 编号或链接、变更与验证结果；不提交个人信息、凭据或本机绝对路径。推送 main，确认远端包含发布内容后记录完整发布 SHA。
 
-集成完成后，只清理自己创建且无人使用的 worktree 与分支。本地分支用 `git branch -d`；删除远端分支前确认无独有改动，并用预期 SHA 的 lease 防止误删已前进的分支。
+集成完成后，按[发布检出清理规则](#发布检出清理规则)清理 worktree。本次创建且无人使用的本地分支可用 `git branch -d` 清理；删除远端分支前确认无独有改动，并用预期 SHA 的 lease 防止误删已前进的分支。
 
 ## 3. 验证同一 SHA 的候选
 
@@ -60,13 +60,25 @@ gh workflow run build-installers.yml --repo <repo> --ref main
 记录 run ID，核对实际构建 SHA，等待质量检查、三平台 core tests、安装启动 smoke 和汇总校验全部成功。在上述干净检出目录执行后续发布验证、tag 操作与附件校验：
 
 ```bash
-cd "$release_checkout"
-npm run release:ready -- v<version>
+npm --prefix "$release_checkout" run release:ready -- v<version>
 ```
 
 该命令检查版本、干净检出和同 SHA 的完整候选记录；不检查 tag 冲突、Release 附件或 artifact 保留期。已有候选质量检查可复用，无需另跑重复 CI。候选 artifacts 过期不抹去成功记录，正式 tag 会重新构建安装包。
 
 main 在等待期间前进时，已有候选仍只证明原 SHA。原 SHA 没有可用候选时，先核实新增提交的发布范围，再重新固定并验证新 SHA；不能静默换用最新运行。
+
+### 发布检出清理规则
+
+桌面发布开始和验收成功后，从主仓库运行清理命令。运行发布检出内的命令时使用 `git -C`、`npm --prefix` 或子 shell，使命令结束后终端回到主工作区。
+
+```bash
+# 发布前重试上次延期的清理
+npm run release:cleanup-worktree
+# 公开成品验收通过后登记 tag 并清理
+npm run release:cleanup-worktree -- --accepted-tag v<version>
+```
+
+命令仅处理本仓库固定的桌面发布检出 `../agent-hub-release`。验收回执保存在该 worktree 的 Git 管理目录，并绑定标签及提交。通过 `lsof` 核对当前用户进程的工作目录和打开文件，通过 Git 核对检出的提交、锁和文件状态。正在使用、无法检查或含本地文件时保留，验收回执供下次发布前重试。命令使用常规 `git worktree remove`，并回读登记列表确认结果。SDK 和项目开发 worktree 由其所属任务管理。
 
 ## 4. 创建并推送 tag
 
@@ -115,7 +127,7 @@ npm run release:verify -- <temporary-download>
 - 确认四种安装格式、SHA256SUMS、CHANGELOG、PLATFORM_SUPPORT、RELEASE_NOTES 完整；Release 正文与下载的版本说明对应发布源码。
 - 在各平台干净用户环境验证首次启动、技能库、工作空间、设置、主题、品牌图标与卸载；确认 CLI 版本和架构、本地数据路径。涉及备份改动且有测试远端时验证备份、恢复与冲突。未完成的原生验收如实列出。
 - 回写 tracker：版本、tag、解引用 SHA、候选与正式 run、Release 链接、附件校验、签名及官网结果。
-- 验收通过后，删除本次临时下载和解包目录。退出发布目录，确认工作区干净且无人使用，再从主仓库执行 `git worktree remove "$release_checkout"`。失败续发时记录状态，下次复用固定 worktree。
+- 验收通过后，删除本次临时下载和解包目录，再按[发布检出清理规则](#发布检出清理规则)移除闲置的发布检出。失败续发时记录状态，下次复用固定 worktree。
 - 发布收尾时在主仓库运行 `npm run app:prune -- --latest-release-only`，有独立产品目录时加 `--product <product>`。清理本次发布工作目录内的历史候选包和重复副本。每个产品的本地正式安装包只保留最高的一个版本，该版本的架构、格式及配套签名继续保留。编译仍在运行时，待空闲后补跑并用相同参数加 `--dry-run` 核对结果。GitHub Release 附件继续保留。保留口径见[构建产物保留规范](../standards/development.md#构建产物保留规范)。
 
 正式安装包工作流成功、Release 存在且附件校验通过，才可报告发布完成；只有 tag 或候选 artifacts 不算完成。

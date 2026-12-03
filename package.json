@@ -23,6 +23,7 @@
     "release:assemble": "node scripts/release/assemble-release.mjs",
     "release:verify": "node scripts/release/verify-release-bundle.mjs",
     "release:ready": "node scripts/release/check-release-candidate.mjs",
+    "release:cleanup-worktree": "node scripts/release/cleanup-release-worktree.mjs",
     "homepage:build": "node scripts/website/build-homepage.mjs",
     "version:check": "node scripts/release/check-version.mjs",
     "version:set": "node scripts/release/set-version.mjs",

@@ -3,7 +3,7 @@ name: agent-hub-release
 description: 发布 AgentHub 桌面安装包、crates.io SDK，或同时发布两者。用于准备版本、验证候选、正式发布和续发失败版本。普通功能提交和独立 CI 排障使用各自的仓库流程。
 license: MIT
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # 发布 AgentHub
@@ -22,6 +22,7 @@ metadata:
 
 ## 准备并固定候选
 
+- 桌面发布开始在主仓库运行 `npm run release:cleanup-worktree`，重试清理已验收的发布检出。失败续发优先复用原检出。按[发布检出清理规则](../../../docs/release/release-flow.md#发布检出清理规则)处理保留项。
 - 新桌面版用 `node scripts/release/select-release-version.mjs --remote origin` 选版，`npm run version:set -- <version>` 同步版本。新 SDK 用 `node packages/agent-hub-core/bump-version.mjs` 预览选版，按 SDK 文档同步 Cargo 清单和锁文件。分别按实际提交范围整理对应的 `CHANGELOG.md`。
 - 提交准备内容并快进推送 `main`。记录远端 SHA。从同一 SHA 查找成功或进行中的候选。需要新候选时，在远端 `main` 仍指向目标 SHA 时触发，并按实际 run 的 `headSha` 回验后再推进另一条发布线。
 - 桌面候选是 `build-installers.yml` 的手动运行。在规范指定的同级 `agent-hub-release` 干净检出中运行 `npm run release:ready -- v<version>`。SDK 候选是 `sdk-candidate.yml` 的手动运行，需要核验打包、原生下游测试及候选归档仍可下载。
@@ -35,7 +36,7 @@ metadata:
 
 ## 自动清理本地产物
 
-- 新版通过验收后，清理本次创建的下载、解包和候选目录，确认发布检出干净且闲置后移除。SDK 清理该次发布的临时归档和工作区，保留 Cargo 的共享依赖缓存。
+- 桌面版验收通过后，清理本次创建的下载和解包目录，从主仓库运行 `npm run release:cleanup-worktree -- --accepted-tag v<version>`。SDK 清理该次发布的临时归档及其已确认闲置的临时检出，保留 Cargo 的共享依赖缓存。记录清理结果及仍占用的目录。
 - 桌面发布在主仓库运行 `npm run app:prune -- --latest-release-only`，指定了独立产品时加 `--product <product>`。每个产品的本地正式安装包只保留最高的一个版本，保留该版本的多个架构和格式，淘汰旧版安装包及其签名。
 - 若清理因编译活动延后，等待空闲后补跑。用相同参数加 `--dry-run` 核对清理结果。清理范围限本地产物，GitHub Releases、Git 标签和 crates.io 版本保留。
 
