@@ -443,6 +443,69 @@ it("places the worktree selector between the project and VS Code and opens the r
   expect(openDirectoryInVscode).toHaveBeenLastCalledWith("/workspace/topic");
 });
 
+it("refreshes worktrees on each menu opening while keeping cached options usable", async () => {
+  await refreshProjectWorktrees("demo");
+  await render("/project/demo");
+  const trigger = container.querySelector<HTMLButtonElement>(
+    'button[role="combobox"][aria-label="切换工作树"]',
+  )!;
+  const getWorktrees = vi.mocked(getProjectWorktrees);
+  const initialCalls = getWorktrees.mock.calls.length;
+  let finish: (
+    worktrees: Awaited<ReturnType<typeof getProjectWorktrees>>,
+  ) => void = () => {};
+  getWorktrees.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  await act(async () => trigger.click());
+  expect(getWorktrees).toHaveBeenCalledTimes(initialCalls + 1);
+  expect(document.querySelector('[role="listbox"]')?.textContent).toContain(
+    "demo-topic",
+  );
+  expect(trigger.disabled).toBe(false);
+  await act(async () => {
+    finish([
+      {
+        path: "<workspace>/demo-new",
+        branch: "feature/new",
+        head: "fedcba",
+        is_main: false,
+        locked: false,
+        available: true,
+      },
+      {
+        path: "<workspace>/demo",
+        branch: "main",
+        head: "abcdef",
+        is_main: true,
+        locked: false,
+        available: true,
+      },
+    ]);
+  });
+  expect(document.querySelector('[role="listbox"]')?.textContent).toContain(
+    "demo-new",
+  );
+  expect(document.querySelector('[role="listbox"]')?.textContent).not.toContain(
+    "demo-topic",
+  );
+  expect(
+    document.getElementById(trigger.getAttribute("aria-activedescendant")!)
+      ?.textContent,
+  ).toContain("主工作树");
+  await act(async () => trigger.click());
+  expect(getWorktrees).toHaveBeenCalledTimes(initialCalls + 1);
+  await act(async () => {
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+    );
+  });
+  expect(getWorktrees).toHaveBeenCalledTimes(initialCalls + 2);
+});
+
 it("separates project, directory and branch selection and preserves the checkout on branch failure", async () => {
   const remove = vi.fn();
   function SharedShell() {

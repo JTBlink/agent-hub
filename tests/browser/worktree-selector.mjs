@@ -1,5 +1,6 @@
-// Requires Vite on :1420 and the shared web-access CDP proxy on :3456.
+// Requires Vite (AGENT_HUB_PREVIEW_URL, default :1420) and the CDP proxy :3456.
 import assert from "node:assert/strict";
+const previewUrl = process.env.AGENT_HUB_PREVIEW_URL ?? "http://127.0.0.1:1420";
 async function request(path, body) {
   return (
     await fetch(`http://localhost:3456${path}`, {
@@ -10,7 +11,7 @@ async function request(path, body) {
 }
 const { targetId } = await request(
   "/new",
-  "http://127.0.0.1:1420/tests/browser/product-preview.html?view=worktree",
+  `${previewUrl}/tests/browser/product-preview.html?view=worktree`,
 );
 async function evaluate(code) {
   const result = await request(`/eval?target=${targetId}`, code);
@@ -35,12 +36,12 @@ try {
       `document.querySelector('#worktree-preview').src='/tests/browser/product-preview.html?view=worktree${long ? "&longWorktrees" : ""}';true`,
     );
     await until(
-      `(()=>{const d=${doc};return d?.readyState==='complete'&&!!d.querySelector('footer')&&!d.querySelector('header [role=combobox]')?.disabled})()`,
+      `(()=>{const d=${doc};return d?.readyState==='complete'&&!!d.querySelector('footer')&&!d.querySelector('header button[role=combobox][aria-label="切换工作树"]')?.disabled})()`,
     );
     for (const theme of ["light", "dark"]) {
       for (const scale of [1, 1.2]) {
         await evaluate(
-          `(()=>{const d=${doc};d.documentElement.classList.toggle('dark',${theme === "dark"});d.documentElement.style.zoom='${scale}';d.documentElement.style.setProperty('--app-scale','${scale}');d.querySelector('header [role=combobox]').click();return true})()`,
+          `(()=>{const d=${doc};d.documentElement.classList.toggle('dark',${theme === "dark"});d.documentElement.style.zoom='${scale}';d.documentElement.style.setProperty('--app-scale','${scale}');d.querySelector('header button[role=combobox][aria-label="切换工作树"]').click();return true})()`,
         );
         await until(`!!${doc}.querySelector('[role=listbox]')`);
         const metrics = await evaluate(
@@ -56,11 +57,11 @@ try {
           JSON.stringify(metrics),
         );
         await evaluate(
-          `(()=>{const d=${doc};d.querySelector('header [role=combobox]').dispatchEvent(new d.defaultView.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));return true})()`,
+          `(()=>{const d=${doc};d.querySelector('header button[role=combobox][aria-label="切换工作树"]').dispatchEvent(new d.defaultView.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));return true})()`,
         );
         await until(`!${doc}.querySelector('[role=listbox]')`);
         await evaluate(
-          `(()=>{const d=${doc},b=d.querySelector('header [role=combobox]');b.click();return true})()`,
+          `(()=>{const d=${doc},b=d.querySelector('header button[role=combobox][aria-label="切换工作树"]');b.click();return true})()`,
         );
         await until(`!!${doc}.querySelector('[role=listbox]')`);
         await evaluate(
@@ -78,7 +79,7 @@ try {
         await until(`!${doc}.querySelector('dialog')`);
         assert.equal(
           await evaluate(
-            `${doc}.activeElement===${doc}.querySelector('header [role=combobox]')`,
+            `${doc}.activeElement===${doc}.querySelector('header button[role=combobox][aria-label="切换工作树"]')`,
           ),
           true,
         );

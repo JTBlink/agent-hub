@@ -57,6 +57,8 @@ type Props = Omit<
   menuAnchorRef?: RefObject<HTMLElement | null>;
   singleLineOptions?: boolean;
   menuTitle?: string;
+  /** Called when the menu opens, through either pointer or keyboard. */
+  onOpen?: () => void;
   /** Search visible option labels without changing the selected value. */
   search?: SelectSearchLabels;
 } & (
@@ -87,6 +89,7 @@ export function ThemedSelect(selection: Props) {
     menuAnchorRef,
     singleLineOptions = false,
     menuTitle,
+    onOpen,
     search,
     multiple,
     ...props
@@ -101,7 +104,18 @@ export function ThemedSelect(selection: Props) {
     width: number;
     height: number;
   } | null>(null);
-  const [active, setActive] = useState(0);
+  const [activeValue, setActiveValue] = useState<string>();
+  const activeIndex = options.findIndex(
+    (option) => option.value === activeValue && !option.disabled,
+  );
+  const active =
+    activeIndex < 0
+      ? Math.max(
+          0,
+          options.findIndex((option) => !option.disabled),
+        )
+      : activeIndex;
+  const setActive = (index: number) => setActiveValue(options[index]?.value);
   const trigger = useRef<HTMLButtonElement>(null);
   const native = useRef<HTMLSelectElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -135,15 +149,13 @@ export function ThemedSelect(selection: Props) {
     if (props.disabled || !allOptions.length) return;
     setQuery("");
     setPortalRoot(trigger.current?.closest("dialog") ?? document.body);
-    setActive(
-      Math.max(
-        0,
-        allOptions.findIndex(
-          (option) => values.includes(option.value) && !option.disabled,
-        ),
-      ),
+    setActiveValue(
+      allOptions.find(
+        (option) => values.includes(option.value) && !option.disabled,
+      )?.value,
     );
     locate();
+    onOpen?.();
   };
   const choose = (option: SelectOption | undefined) => {
     if (!option || option.disabled) return;
@@ -419,13 +431,10 @@ export function ThemedSelect(selection: Props) {
                 query={query}
                 onQuery={(next) => {
                   setQuery(next);
-                  setActive(
-                    Math.max(
-                      0,
-                      filterSelectOptions(allOptions, next).findIndex(
-                        (option) => !option.disabled,
-                      ),
-                    ),
+                  setActiveValue(
+                    filterSelectOptions(allOptions, next).find(
+                      (option) => !option.disabled,
+                    )?.value,
                   );
                 }}
                 listId={id}

@@ -27,7 +27,8 @@ export function WorktreeCheckoutSwitcher() {
             : t("sidebar.openProjectHint")
         }
         value={selection.value}
-        disabled={!selectedProject || selection.loading}
+        disabled={!selectedProject}
+        onOpen={() => void selection.refresh()}
         onChange={(event) => {
           if (event.target.value === "create-worktree")
             setCreatingFor(`${selectedProject?.id}:${selection.path}`);
