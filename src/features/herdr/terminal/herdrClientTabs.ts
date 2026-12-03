@@ -14,6 +14,7 @@ import {
   readPaneLayout,
   removeTerminalPane,
   splitTerminalPane,
+  type TerminalPaneLayout,
 } from "../../../lib/terminalPaneLayout";
 
 function matches(
@@ -80,6 +81,42 @@ function sharedTab(tabs: TerminalTab[], opened: HerdrOpenedWorkspace) {
           );
         })),
   );
+}
+
+/** Replace the shared subtree while retaining any ordinary local Shell siblings. */
+function sharedPaneLayout(
+  tab: TerminalTab,
+  value: unknown,
+  panes: Map<string, string>,
+) {
+  const shared = readPaneLayout(mapSharedLayout(value, panes), [
+    ...panes.values(),
+  ]);
+  if (!shared || panes.size === tab.panes.length) return shared;
+  const sharedPanes = new Set(panes.values());
+  const local = readPaneLayout(tab.layout, tab.panes) ?? {
+    direction: tab.direction,
+    children: tab.panes.map((pane) => ({ pane })),
+  };
+  let inserted = false;
+  const merge = (node: TerminalPaneLayout): TerminalPaneLayout | undefined => {
+    if ("pane" in node) {
+      if (!sharedPanes.has(node.pane)) return node;
+      if (inserted) return;
+      inserted = true;
+      return shared;
+    }
+    const children = node.children.flatMap((child) => {
+      const result = merge(child);
+      return result ? [result] : [];
+    });
+    return children.length === 1
+      ? children[0]
+      : children.length
+        ? { ...node, children }
+        : undefined;
+  };
+  return merge(local);
 }
 
 /** Open the selected live terminal and as many sibling tabs as the pane limit permits. */
@@ -180,7 +217,11 @@ export function attachHerdrWorkspaceTabs(
     if (!item.pane_layout) continue;
     const panes = new Map<string, string>();
     for (const [id, attachment] of Object.entries(tab.paneAttachments ?? {})) {
-      if (attachment.tab_id === item.tab_id)
+      if (
+        attachment.tab_id === item.tab_id &&
+        attachment.target.session === item.target.session &&
+        attachment.target.workspace_id === item.target.workspace_id
+      )
         panes.set(attachment.target.pane_id, id);
     }
     for (const sibling of related.values()) {
@@ -189,10 +230,7 @@ export function attachHerdrWorkspaceTabs(
       if (owned?.tab.id === tab.id)
         panes.set(sibling.target.pane_id, owned.pane);
     }
-    const layout = readPaneLayout(
-      mapSharedLayout(item.pane_layout, panes),
-      tab.panes,
-    );
+    const layout = sharedPaneLayout(tab, item.pane_layout, panes);
     if (layout)
       next = next.map((candidate) =>
         candidate.id === tab.id ? { ...candidate, layout } : candidate,

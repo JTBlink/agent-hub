@@ -301,6 +301,7 @@ export function TerminalWorkspace({
     setBridgeError,
     active?.id,
     controls,
+    tabs,
   );
   const add = (agent?: HerdrAgent, schemeId?: string, schemeName?: string) => {
     if (!ready || !(scopedProject || selected) || count >= TERMINAL_PANE_LIMIT)

@@ -83,6 +83,13 @@ export const coreWorkspaceTabs = (
   void _args;
   return undefined;
 };
+export const syncCoreWorkspaceTabs = (
+  tabs: TerminalTab[],
+  ..._args: unknown[]
+) => {
+  void _args;
+  return tabs;
+};
 export function useHerdrWorkspaceSelection() {
   return () => false;
 }

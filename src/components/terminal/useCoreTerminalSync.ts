@@ -8,7 +8,7 @@ import {
   type SetStateAction,
 } from "react";
 import {
-  coreWorkspaceTabs,
+  syncCoreWorkspaceTabs,
   DEFAULT_HERDR_SESSION,
   getHerdrSnapshot,
 } from "@app/herdr";
@@ -16,10 +16,7 @@ import {
   isHerdrCoreTarget,
   sameHerdrPane,
 } from "../../integrations/herdr/contracts";
-import {
-  TERMINAL_PANE_LIMIT,
-  type TerminalTab,
-} from "../../lib/terminalLayout";
+import type { TerminalTab } from "../../lib/terminalLayout";
 import { removeTerminalPane } from "../../lib/terminalPaneLayout";
 import { herdrPaneForTarget } from "../../lib/terminalTabName";
 import type { PaneControl } from "./TerminalPane";
@@ -122,7 +119,7 @@ export function useCoreTerminalSync(
       );
       setTabs((previous) => {
         let changed = false;
-        const next = previous.flatMap((tab) => {
+        let next = previous.flatMap((tab) => {
           let result = tab;
           for (const pane of tab.panes) {
             const item = tab.paneAttachments?.[pane];
@@ -244,53 +241,50 @@ export function useCoreTerminalSync(
         if (projectId && path) {
           for (const [session, snapshot] of updates) {
             if (snapshot?.version !== "herdr-core") continue;
-            const known = new Set(
-              [
-                ...observed.values(),
-                ...next.flatMap((tab) =>
-                  tab.panes.map((pane) => corePaneTarget(tab, pane, owned)),
+            const current = new Map(
+              next.flatMap((tab) =>
+                tab.panes.map(
+                  (pane) => [pane, corePaneTarget(tab, pane, owned)] as const,
                 ),
-              ].flatMap((target) =>
-                target?.session === session ? [paneIdentity(target)] : [],
               ),
             );
+            const closed = [...observed].flatMap(([pane, target]) => {
+              const live = current.get(pane);
+              return target?.session === session &&
+                (!live ||
+                  live.session !== session ||
+                  !sameHerdrPane(live, target))
+                ? [target]
+                : [];
+            });
             const tabKey = (tab: { workspace_id: string; tab_id: string }) =>
               JSON.stringify([tab.workspace_id, tab.tab_id]);
-            const openTabs = new Set(
+            const staleTabs = new Set(
               snapshot.panes
-                .filter((pane) => known.has(paneIdentity(pane)))
+                .filter((pane) =>
+                  closed.some((target) => sameHerdrPane(pane, target)),
+                )
                 .map(tabKey),
             );
-            const panes = snapshot.panes.filter(
-              (pane) => !openTabs.has(tabKey(pane)),
+            const synced = syncCoreWorkspaceTabs(
+              next,
+              staleTabs.size
+                ? {
+                    ...snapshot,
+                    panes: snapshot.panes.filter(
+                      (pane) => !staleTabs.has(tabKey(pane)),
+                    ),
+                    tabs: snapshot.tabs.filter(
+                      (tab) => !staleTabs.has(tabKey(tab)),
+                    ),
+                  }
+                : snapshot,
+              session,
+              { projectId, path },
+              owned,
             );
-            if (!panes.length) continue;
-            let count = next.reduce((sum, tab) => sum + tab.panes.length, 0);
-            for (const workspace of new Set(
-              panes.map((pane) => pane.workspace_id),
-            )) {
-              if (count >= TERMINAL_PANE_LIMIT) break;
-              const projected = coreWorkspaceTabs(
-                {
-                  ...snapshot,
-                  panes: panes.filter(
-                    (pane) => pane.workspace_id === workspace,
-                  ),
-                },
-                session,
-                projectId,
-                path,
-                undefined,
-                TERMINAL_PANE_LIMIT - count,
-              );
-              if (!projected?.tabs.length) continue;
-              next.push(...projected.tabs);
-              count += projected.tabs.reduce(
-                (sum, tab) => sum + tab.panes.length,
-                0,
-              );
-              changed = true;
-            }
+            changed ||= synced !== next;
+            next = synced;
           }
         }
         return changed ? next : previous;

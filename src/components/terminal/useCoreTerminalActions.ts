@@ -1,6 +1,7 @@
 import {
   useLayoutEffect,
   useRef,
+  useState,
   type Dispatch,
   type RefObject,
   type SetStateAction,
@@ -39,6 +40,96 @@ export function openCorePane(
   };
 }
 
+type CreatedTerminal = {
+  source: TerminalTab;
+  target: NonNullable<TerminalTab["herdrTarget"]>;
+  next: TerminalTab;
+  sharedTab?: { tab_id: string; label: string };
+  direction?: TerminalTab["direction"];
+};
+
+function coreClient(
+  tabs: TerminalTab[],
+  target: CreatedTerminal["target"],
+  controls: RefObject<Map<string, PaneControl>>,
+) {
+  for (const tab of tabs) {
+    const pane = tab.panes.find((id) => {
+      const identity =
+        tab.paneAttachments?.[id]?.target ??
+        controls.current.get(id)?.coreTerminal;
+      return (
+        identity?.session === target.session && sameHerdrPane(identity, target)
+      );
+    });
+    if (pane) return { tab, pane };
+  }
+}
+
+function attachCreatedTerminal(
+  tabs: TerminalTab[],
+  request: CreatedTerminal,
+  controls: RefObject<Map<string, PaneControl>>,
+) {
+  const { source: tab, target, next, sharedTab, direction } = request;
+  const path = tab.worktreePath!;
+  const current = tabs.find((item) => item.id === tab.id);
+  if (!current?.panes.includes(tab.activePane)) return { tabs };
+  // Polling may attach the published terminal before the action's IPC reply arrives.
+  const existing = coreClient(tabs, target, controls);
+  if (existing) {
+    const { tab, pane } = existing;
+    return {
+      tabs:
+        direction && tab.activePane !== pane
+          ? tabs.map((item) =>
+              item.id === tab.id ? { ...item, activePane: pane } : item,
+            )
+          : tabs,
+      tabId: tab.id,
+    };
+  }
+  if (
+    tabs.reduce((count, item) => count + item.panes.length, 0) >=
+    TERMINAL_PANE_LIMIT
+  )
+    return { tabs };
+  if (direction)
+    return {
+      tabs: tabs.map((item) =>
+        item.id === tab.id
+          ? openCorePane(
+              { ...item, activePane: tab.activePane },
+              next.activePane,
+              target,
+              direction,
+            )
+          : item,
+      ),
+      tabId: current.id,
+    };
+  const index = tabs.indexOf(current);
+  return {
+    tabs: [
+      ...tabs.slice(0, index + 1),
+      {
+        ...next,
+        paneAttachments: {
+          [next.activePane]: {
+            project_id: tab.projectId,
+            path,
+            target,
+            tab_id: sharedTab?.tab_id,
+            title: sharedTab?.label,
+          },
+        },
+      },
+      ...tabs.slice(index + 1),
+    ],
+    tabId: next.id,
+  };
+}
+
 /** Each split owns a separate Core terminal address and an ordinary layout pane. */
 export function useCoreTerminalActions(
   setTabs: Dispatch<SetStateAction<TerminalTab[]>>,
@@ -46,12 +137,25 @@ export function useCoreTerminalActions(
   onError: (message: string) => void,
   activeTabId: string | undefined,
   controls: RefObject<Map<string, PaneControl>>,
+  tabs: TerminalTab[],
 ) {
   const pending = useRef(false);
   const selected = useRef(activeTabId);
+  const [focusRequest, setFocusRequest] = useState<{
+    target: CreatedTerminal["target"];
+    selectedAtStart?: string;
+  }>();
+  const handledFocus = useRef<typeof focusRequest>(undefined);
   useLayoutEffect(() => {
     selected.current = activeTabId;
   }, [activeTabId]);
+  useLayoutEffect(() => {
+    if (!focusRequest || handledFocus.current === focusRequest) return;
+    handledFocus.current = focusRequest;
+    if (selected.current !== focusRequest.selectedAtStart) return;
+    const client = coreClient(tabs, focusRequest.target, controls);
+    if (client) select(client.tab.id);
+  }, [focusRequest, tabs, controls, select]);
   const run = async (
     tab: TerminalTab,
     direction?: TerminalTab["direction"],
@@ -82,42 +186,14 @@ export function useCoreTerminalActions(
         : await getHerdrSnapshot(target.session).catch(() => undefined);
       const sharedTab = snapshot && herdrTabForTarget(snapshot, target);
       const next = createTerminalTab(tab.projectId, undefined, path);
-      setTabs((tabs) => {
-        if (
-          tabs.reduce((count, item) => count + item.panes.length, 0) >=
-          TERMINAL_PANE_LIMIT
-        )
-          return tabs;
-        const current = tabs.find((item) => item.id === tab.id);
-        if (!current?.panes.includes(tab.activePane)) return tabs;
-        if (direction)
-          return tabs.map((item) =>
-            item.id === tab.id
-              ? openCorePane(
-                  { ...item, activePane: tab.activePane },
-                  next.activePane,
-                  target,
-                  direction,
-                )
-              : item,
-          );
-        return [
-          ...tabs,
-          {
-            ...next,
-            paneAttachments: {
-              [next.activePane]: {
-                project_id: tab.projectId,
-                path,
-                target,
-                tab_id: sharedTab?.tab_id,
-                title: sharedTab?.label,
-              },
-            },
-          },
-        ];
-      });
-      if (!direction && selected.current === selectedAtStart) select(next.id);
+      const apply = (tabs: TerminalTab[]) =>
+        attachCreatedTerminal(
+          tabs,
+          { source: tab, target, next, sharedTab, direction },
+          controls,
+        );
+      setTabs((tabs) => apply(tabs).tabs);
+      if (!direction) setFocusRequest({ target, selectedAtStart });
     } catch (error) {
       onError(getErrorMessage(error, String(error)));
     } finally {

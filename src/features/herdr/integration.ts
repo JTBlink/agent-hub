@@ -6,6 +6,7 @@ export * from "../../lib/terminalAgents";
 export * from "./terminal/api";
 export { useHerdrShortcut } from "./terminal/useHerdrShortcut";
 export { useHerdrAttachment } from "./terminal/useHerdrAttachment";
+export { syncCoreWorkspaceTabs } from "./terminal/syncCoreWorkspaceTabs";
 export {
   coreWorkspaceTabs,
   restoreCoreWorkspaceTabs,
