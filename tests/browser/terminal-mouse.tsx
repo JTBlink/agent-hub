@@ -35,7 +35,7 @@ async function checkMultilineSelection() {
   const terminal = terminals[0];
   const screen = terminal.element!.querySelector<HTMLElement>(".xterm-screen")!;
   await write(
-    "\x1b[?1000l\x1b[?1006l\x1b[2J\x1b[Hignored first\r\n  第二行\r\nlast ignored",
+    "\x1b[?1000l\x1b[?1006l\x1b[2J\x1b[Hignored first\r\n\r\n  第二行\r\nlast ignored",
   );
   const rect = screen.getBoundingClientRect();
   const point = (column: number, row: number) => ({
@@ -46,33 +46,58 @@ async function checkMultilineSelection() {
     cancelable: true,
   });
   const first = point(8.25, 0.5);
-  const last = point(4.25, 2.5);
-  const expected = "first\n  第二行\nlast";
+  const last = point(4.25, 3.5);
+  const expected = "first\n\n  第二行\nlast";
   const results = [];
-  for (const [start, end] of [
-    [first, last],
-    [last, first],
-  ]) {
+  for (const [start, end, mouseTracking] of [
+    [first, last, false],
+    [last, first, false],
+    [first, last, true],
+  ] as const) {
+    if (mouseTracking) await write("\x1b[?1000h\x1b[?1006h");
+    const onMac = navigator.platform.startsWith("Mac");
+    const modifiers = {
+      altKey: mouseTracking && onMac,
+      shiftKey: mouseTracking && !onMac,
+    };
+    const terminalInput: string[] = [];
+    const input = terminal.onData((data) => terminalInput.push(data));
     const writes = copied.length;
     screen.dispatchEvent(
-      new MouseEvent("mousedown", { ...start, detail: 1, buttons: 1 }),
+      new MouseEvent("mousedown", {
+        ...start,
+        ...modifiers,
+        detail: 1,
+        buttons: 1,
+      }),
     );
-    screen.dispatchEvent(new MouseEvent("mousemove", { ...end, buttons: 1 }));
+    screen.dispatchEvent(
+      new MouseEvent("mousemove", { ...end, ...modifiers, buttons: 1 }),
+    );
     await pause();
     const copiedWhileDragging = copied.length !== writes;
-    screen.dispatchEvent(new MouseEvent("mouseup", end));
+    screen.dispatchEvent(new MouseEvent("mouseup", { ...end, ...modifiers }));
+    input.dispose();
     await pause();
     const actual = copied
       .slice(writes)
       .map((text) => text.replaceAll("\r\n", "\n"));
-    const notification = document.querySelector(
-      '[data-sonner-toast][data-type="success"] [data-title]',
-    )?.textContent;
+    const notificationText = () =>
+      document.querySelector(
+        '[data-sonner-toast][data-type="success"] [data-title]',
+      )?.textContent;
+    const deadline = performance.now() + 3000;
+    while (!notificationText() && actual.length && performance.now() < deadline)
+      await pause();
+    const notification = notificationText();
     results.push({
+      mouseTracking,
       actual,
       notification,
+      terminalInput,
       pass:
         !copiedWhileDragging &&
+        terminalInput.length === 0 &&
         actual.length === 1 &&
         actual[0] === expected &&
         notification === i18n.t("terminal.selectionCopied"),

@@ -187,11 +187,7 @@ export function TerminalPane({
         });
     };
     copyNow.current = copySelection;
-    const unbindSelectionCopy = bindTerminalSelectionCopy(
-      node,
-      terminal,
-      copySelection,
-    );
+    let unbindSelectionCopy: (() => void) | undefined;
     const clipboard = bindTerminalPaste(
       node,
       terminal,
@@ -379,6 +375,16 @@ export function TerminalPane({
             }
             sessionId = session.id;
             preserveCore = !!session.core_terminal;
+            // The launch response also identifies newly created HC panes.
+            if (
+              !session.core_terminal &&
+              !isHerdrCoreTarget(request.herdrTarget)
+            )
+              unbindSelectionCopy = bindTerminalSelectionCopy(
+                node,
+                terminal,
+                copySelection,
+              );
             appliedSize = size;
             development?.started();
             nativeTask?.started();
@@ -428,7 +434,7 @@ export function TerminalPane({
       emulator.current = null;
       copyNow.current = () => {};
       pasteNow.current = () => {};
-      unbindSelectionCopy();
+      unbindSelectionCopy?.();
       liveControl.current = null;
       activityCallback.current?.(false);
       callback.current(null);

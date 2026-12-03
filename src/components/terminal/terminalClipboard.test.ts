@@ -121,3 +121,19 @@ it("copies a completed drag even when the same text was selected before", async 
     cleanup();
   }
 });
+
+it("keeps the clipboard intact when a drag only selects empty lines", async () => {
+  const copy = vi.fn();
+  const cleanup = bindTerminalSelectionCopy(node, terminal, copy);
+  try {
+    node.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    terminal.selectLines(0, 1);
+    node.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    await Promise.resolve();
+
+    expect(terminal.getSelection()).toMatch(/^\r?\n$/);
+    expect(copy).not.toHaveBeenCalled();
+  } finally {
+    cleanup();
+  }
+});

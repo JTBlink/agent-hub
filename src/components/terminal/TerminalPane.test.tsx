@@ -244,15 +244,21 @@ it("copies selected text with a success toast, reports failures and exposes shel
   await act(async () =>
     root.render(<TerminalPane projectId="demo" active onReady={() => {}} />),
   );
+  await act(async () => finishFonts());
+  const input = host.querySelector("textarea")!;
   await act(async () => {
-    renderer.selection = "selected output";
+    input.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    renderer.selection = "first line\nsecond line";
     renderer.selectionChanged();
   });
-  expect(writeText).toHaveBeenCalledExactlyOnceWith("selected output");
+  expect(writeText).not.toHaveBeenCalled();
+  await act(async () => {
+    input.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+  });
+  expect(writeText).toHaveBeenCalledExactlyOnceWith("first line\nsecond line");
   expect(toast.success).toHaveBeenCalledWith("terminal.selectionCopied", {
     id: "terminal-selection-copy",
   });
-  const input = host.querySelector("textarea")!;
   const openMenu = async () =>
     act(async () =>
       input.dispatchEvent(
@@ -283,6 +289,50 @@ it("copies selected text with a success toast, reports failures and exposes shel
   await choose("terminal.copySelection");
   expect(toast.error).toHaveBeenCalledWith("clipboard unavailable");
 });
+
+it.each(["attached", "created"] as const)(
+  "does not auto-copy the local selection for %s HC terminals",
+  async (kind) => {
+    const identity = {
+      session: "default",
+      pane_id: "hc:t1",
+      terminal_id: "one",
+    };
+    const target = {
+      ...identity,
+      workspace_id: "w1",
+      revision: 1,
+      agent_session: null,
+    };
+    vi.mocked(api.createTerminal).mockResolvedValueOnce({
+      id: "pty-1",
+      project_id: "demo",
+      cwd: "<workspace>",
+      exited: false,
+      core_terminal: kind === "created" ? identity : undefined,
+    });
+    await act(async () =>
+      root.render(
+        <TerminalPane
+          projectId="demo"
+          active
+          herdrTarget={kind === "attached" ? target : undefined}
+          onReady={() => {}}
+        />,
+      ),
+    );
+    await act(async () => finishFonts());
+    const input = host.querySelector("textarea")!;
+    await act(async () => {
+      input.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      renderer.selection = "first line\nsecond line";
+      renderer.selectionChanged();
+      input.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    });
+    expect(writeText).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+  },
+);
 
 it("discards a toolbar paste if its pane is no longer selected when clipboard data arrives", async () => {
   let control: PaneControl | null = null;

@@ -86,11 +86,18 @@ export function bindTerminalSelectionCopy(
   const flush = () => {
     if (disposed || dragging) return;
     const selection = terminal.getSelection();
-    if (selection && selection !== previous) copy();
+    if (selection !== previous && selection.trim()) copy();
     previous = selection;
   };
   const down = (event: MouseEvent) => {
-    if (event.button === 0) dragging = true;
+    if (event.button !== 0) return;
+    if (event.altKey) {
+      // Reserve Option-drag for local selection in mouse mode. In the shell,
+      // let xterm use its normal column selection behavior.
+      terminal.options.macOptionClickForcesSelection =
+        terminal.modes.mouseTrackingMode !== "none";
+    }
+    dragging = true;
   };
   const up = (event: MouseEvent) => {
     if (event.button !== 0 || !dragging) return;
