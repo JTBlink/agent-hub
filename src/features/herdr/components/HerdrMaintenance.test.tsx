@@ -5,20 +5,13 @@ import { expect, it, vi } from "vitest";
 import * as api from "../api";
 import { HerdrMaintenance } from "./HerdrMaintenance";
 vi.mock("../api", () => ({
-  checkHerdrUpdate: vi.fn(),
-  updateHerdr: vi.fn(),
   restartHerdrSession: vi.fn(),
 }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
-it("prepares updates separately and restarts only after confirmation, retaining failures for retry", async () => {
+it("restarts only after confirmation, retaining failures for retry", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  vi.mocked(api.checkHerdrUpdate).mockResolvedValue({
-    has_update: true,
-    managed: true,
-    latest_version: "1.2.3",
-  });
   const onRefresh = vi.fn();
   const host = document.createElement("div");
   document.body.append(host);
@@ -45,11 +38,6 @@ it("prepares updates separately and restarts only after confirmation, retaining 
         .querySelector<HTMLButtonElement>('[aria-label="herdr.moreActions"]')!
         .click(),
     );
-    await click("herdr.checkUpdate");
-    expect(api.updateHerdr).not.toHaveBeenCalled();
-    await click("herdr.updateVersion");
-    expect(api.updateHerdr).toHaveBeenCalledOnce();
-    expect(api.restartHerdrSession).not.toHaveBeenCalled();
     await click("herdr.restartSession");
     await click("common.cancel");
     await act(async () =>

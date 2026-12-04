@@ -122,9 +122,6 @@ export function SidebarHerdr({
           normalized(workspace.path ?? workspace.project.path)))
       ? opened
       : null;
-  const pane = snapshot?.panes.find(
-    (p) => p.pane_id === current?.target.pane_id,
-  );
   const compact = coreSession && inventory?.installed;
   const hideStandalone = compact && !showStandalone;
   const { rows: workspaceRows, standaloneCount } = herdrWorkspaceVisibility(
@@ -434,6 +431,7 @@ export function SidebarHerdr({
           key={panelRequest?.id}
           onBack={() => setSettingsOpen(false)}
           follow={follow}
+          onCoreUpdated={source.refresh}
         />
       )}
       <div
@@ -460,8 +458,6 @@ export function SidebarHerdr({
             standaloneCount: compact ? standaloneCount : 0,
             showStandalone,
             toggleStandalone: () => setShowStandalone((value) => !value),
-            newAgent:
-              pane && !unavailable ? () => request("new", pane) : undefined,
           })}
         />
         {source.canSyncLegacy && syncError && (

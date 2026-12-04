@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### 新增
+
+- Herdr 侧栏设置用两行显示 Herdr Core 版本和检查结果，支持检查并安装 Core 更新。
+
+### 调整
+
+- 移除 Herdr 侧栏更多菜单的「新建 Agent」入口及其弹窗。
+
 ### 修复
 
 - 定时任务启动的 Herdr Core Agent 会显示在对应项目的共享标签页中。

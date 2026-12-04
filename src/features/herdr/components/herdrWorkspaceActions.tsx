@@ -1,4 +1,4 @@
-import { Filter, ListFilter, Plus, TerminalSquare } from "lucide-react";
+import { Filter, ListFilter, TerminalSquare } from "lucide-react";
 import type { TFunction } from "i18next";
 import type { CardMenuAction } from "../../../components/CardActionMenu";
 import type { HerdrWorkspace } from "../api";
@@ -8,7 +8,6 @@ type HerdrSidebarControls = {
   setFilter: (id: string) => void;
   pendingOnly: boolean;
   togglePending: () => void;
-  newAgent?: () => void;
 };
 
 export function herdrWorkspaceActions({
@@ -21,7 +20,6 @@ export function herdrWorkspaceActions({
   standaloneCount,
   showStandalone,
   toggleStandalone,
-  newAgent,
 }: HerdrSidebarControls & {
   t: TFunction;
   workspaceRows: HerdrWorkspace[];
@@ -30,13 +28,6 @@ export function herdrWorkspaceActions({
   toggleStandalone: () => void;
 }): CardMenuAction[] {
   const actions: CardMenuAction[] = [
-    {
-      key: "agent",
-      label: t("herdr.newAgent"),
-      icon: <Plus size={14} />,
-      disabled: !newAgent,
-      onSelect: () => newAgent?.(),
-    },
     {
       key: "filter",
       label: t("herdr.filterWorkspace"),

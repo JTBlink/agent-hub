@@ -5,14 +5,17 @@ import { useApp } from "../../../context/AppContext";
 import { useAgentLaunchSettings } from "../../../hooks/useAgentLaunchSettings";
 import { GlobalDefaultAgentField } from "../../../components/settings/GlobalDefaultAgentField";
 import type { useHerdrFollowProject } from "../hooks/useHerdrFollowProject";
+import { HerdrCoreUpdates } from "./HerdrCoreUpdates";
 
 /** Herdr preferences stay inside its sidebar, alongside session controls. */
 export function HerdrSettingsPanel({
   onBack,
   follow,
+  onCoreUpdated,
 }: {
   onBack: () => void;
   follow: ReturnType<typeof useHerdrFollowProject>;
+  onCoreUpdated: () => void;
 }) {
   const { t } = useTranslation();
   const { tools } = useApp();
@@ -44,6 +47,7 @@ export function HerdrSettingsPanel({
       <div className="mt-4 border-t border-border-subtle pt-4">
         <GlobalDefaultAgentField tools={tools} controller={launch} />
       </div>
+      <HerdrCoreUpdates onUpdated={onCoreUpdated} />
     </SidebarSettingsPage>
   );
 }

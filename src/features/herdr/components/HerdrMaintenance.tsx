@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Download, Import, Info, RotateCw, Settings } from "lucide-react";
+import { Import, Info, RotateCw, Settings } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import * as api from "../api";
 import { getErrorMessage } from "../../../lib/error";
@@ -31,7 +31,6 @@ export function HerdrMaintenance({
   const [target, setTarget] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
-  const [update, setUpdate] = useState<api.HerdrUpdate | null>(null);
   const pending = useRef(false);
   const run = async (job: () => Promise<void>) => {
     if (pending.current) return false;
@@ -62,37 +61,6 @@ export function HerdrMaintenance({
           },
         ]
       : []),
-    {
-      key: "update",
-      label: t(
-        update?.has_update && update.managed
-          ? "herdr.updateVersion"
-          : "herdr.checkUpdate",
-        { version: update?.latest_version },
-      ),
-      icon: <Download size={13} />,
-      disabled: busy || disabled,
-      keepOpen: true,
-      onSelect: () =>
-        void run(async () => {
-          if (update?.has_update && update.managed) {
-            await api.updateHerdr();
-            setUpdate(null);
-            setNotice(t(core ? "herdr.coreUpdated" : "herdr.updatedRestart"));
-            onRefresh();
-          } else {
-            const result = await api.checkHerdrUpdate();
-            setUpdate(result);
-            setNotice(
-              result.has_update
-                ? result.managed
-                  ? ""
-                  : t("herdr.externalUpdate")
-                : t("herdr.upToDate"),
-            );
-          }
-        }),
-    },
     ...(onSyncLegacy
       ? [
           {

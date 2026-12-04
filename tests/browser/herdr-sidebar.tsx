@@ -7,6 +7,8 @@ import "../../src/index.css";
 // Real components with synthetic IPC; this fixture cannot contact a daemon or account.
 const params = new URLSearchParams(location.search);
 const storage = new Map<string, string>();
+let coreVersion = "0.1.23";
+const coreLatest = "0.1.24";
 const workspaceOrderStorageKey = "preview:herdr-workspace-order";
 const followProjectStorageKey = "preview:herdr-follow-project";
 Object.defineProperty(window, "localStorage", {
@@ -175,6 +177,26 @@ Object.assign(window, {
       if (command === "get_tool_status")
         return [makeTool("codex"), makeTool("claude_code")];
       if (command === "get_active_skill_group") return null;
+      if (command === "agent_launch_settings")
+        return {
+          document: { schema_version: 2, default_agent: "codex" },
+          revision: "preview",
+          defaults: { codex: "codex --search" },
+        };
+      if (command === "herdr_check_update")
+        return {
+          latest_version: coreLatest,
+          has_update: coreVersion !== coreLatest,
+          managed: false,
+          self_update: true,
+        };
+      if (command === "herdr_detect" || command === "herdr_update") {
+        if (command === "herdr_update") {
+          menuCalls.push({ command, args });
+          coreVersion = coreLatest;
+        }
+        return { path: "<workspace>/hc", version: coreVersion, managed: false };
+      }
       if (
         command === "get_skill_groups" ||
         command === "get_managed_skills" ||

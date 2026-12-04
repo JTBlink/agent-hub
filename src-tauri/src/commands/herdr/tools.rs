@@ -45,10 +45,16 @@ pub async fn herdr_check_update(
 #[tauri::command]
 pub async fn herdr_update(
     store: State<'_, Arc<SkillStore>>,
+    checked_version: Option<String>,
 ) -> Result<HerdrInstallation, AppError> {
     let store = store.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        install::install(store.proxy_url().as_deref(), true).map_err(AppError::io)
+        let proxy = store.proxy_url();
+        match checked_version {
+            Some(version) => install::update_checked(proxy.as_deref(), &version),
+            None => install::install(proxy.as_deref(), true),
+        }
+        .map_err(AppError::io)
     })
     .await?
 }

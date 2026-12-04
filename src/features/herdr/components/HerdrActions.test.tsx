@@ -6,17 +6,12 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { HerdrAgentDialog } from "./HerdrAgentDialog";
 import { HerdrTerminalTools } from "../terminal/HerdrTerminalTools";
 import * as api from "../api";
-import { makeTool } from "../../../../tests/fixtures/workspace";
 
-vi.mock("../../../context/AppContext", () => ({
-  useApp: () => ({ tools: [makeTool("codex")] }),
-}));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
 vi.mock("../api", () => ({
-  startHerdrAgent: vi.fn(),
   runHerdrAction: vi.fn(),
   getHerdrSnapshot: vi.fn(),
   getHerdrSidebarKeys: vi.fn(),
@@ -96,41 +91,6 @@ async function input(
     element.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
-it("keeps the created pane available for inspection when startup is uncertain, without starting twice", async () => {
-  const created = { ...target, pane_id: "w1:p2", terminal_id: "native-2" };
-  vi.mocked(api.startHerdrAgent).mockResolvedValue({
-    target: created,
-    warning: "Agent is waiting for startup confirmation",
-  });
-  const focus = vi.fn().mockResolvedValue(undefined),
-    close = vi.fn();
-  await act(async () =>
-    root.render(
-      <HerdrAgentDialog
-        request={{ mode: "new", target, label: "Demo" }}
-        onClose={close}
-        onComplete={() => {}}
-        onFocus={focus}
-      />,
-    ),
-  );
-  await input(host.querySelector("input:not([type])")!, "reviewer");
-  await input(host.querySelector("textarea")!, "Review the current diff");
-  await act(async () => button("herdr.createAgent").click());
-  expect(api.startHerdrAgent).toHaveBeenCalledWith(target, {
-    kind: "codex",
-    name: "reviewer",
-    direction: "right",
-    prompt: "Review the current diff",
-  });
-  expect(close).not.toHaveBeenCalled();
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
-    "confirmation",
-  );
-  await act(async () => button("herdr.focus").click());
-  expect(focus).toHaveBeenCalledWith(created);
-  expect(api.startHerdrAgent).toHaveBeenCalledTimes(1);
-});
 it("submits an edited task once and only interrupts after confirmation", async () => {
   const focus = vi.fn();
   await act(async () =>

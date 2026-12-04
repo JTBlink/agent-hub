@@ -1,5 +1,5 @@
 //! Versioned installation from Herdr Core's official release manifest.
-use super::{probe_version, Core};
+use super::{control_command, discovery, probe_version, Core};
 use crate::core::herdr::tools::{release, HerdrInstallation, HerdrUpdate};
 use anyhow::{ensure, Context, Result};
 use fs2::FileExt;
@@ -95,15 +95,68 @@ impl Manifest {
 }
 
 pub(crate) fn check_update(proxy: Option<&str>) -> Result<HerdrUpdate> {
-    let installed = Core::discover()
-        .context("Herdr Core (hc) is not installed")?
-        .installation()?;
+    let core = Core::discover().context("Herdr Core (hc) is not installed")?;
     let remote = manifest(proxy)?;
+    let self_update = !core.managed && supports_self_update(&core);
     Ok(HerdrUpdate {
         latest_version: remote.version.to_string(),
-        has_update: remote.version > semver::Version::parse(&installed.version)?,
-        managed: installed.managed,
+        has_update: remote.version > core.version,
+        managed: core.managed,
+        self_update,
     })
+}
+
+fn supports_self_update(core: &Core) -> bool {
+    // 0.1.15 added package-manager and permissions checks to the native updater.
+    core.version >= semver::Version::new(0, 1, 15)
+        && !core
+            .status()
+            .ok()
+            .and_then(|status| status["installed_by"].as_str().map(str::to_owned))
+            .is_some_and(|owner| !owner.is_empty())
+}
+
+pub(crate) fn update_checked(proxy: Option<&str>, version: &str) -> Result<HerdrInstallation> {
+    let _guard = INSTALL.lock().unwrap_or_else(|error| error.into_inner());
+    let expected = semver::Version::parse(version)?;
+    let core = Core::discover().context("Herdr Core (hc) is not installed")?;
+    let manifest = manifest(proxy)?;
+    ensure!(
+        manifest.version == expected,
+        "The Herdr Core release changed; check for updates again"
+    );
+    if core.version >= expected {
+        return core.installation();
+    }
+    if core.managed {
+        return download(proxy, &manifest);
+    }
+    update_external(&core, &expected)
+}
+
+fn update_external(core: &Core, expected: &semver::Version) -> Result<HerdrInstallation> {
+    ensure!(
+        supports_self_update(core),
+        "Update Herdr Core through its original installation channel"
+    );
+    // Let HC verify and apply its own release, keeping its existing terminals.
+    let mut command = control_command(&core.executable, None);
+    command.args(["update", "--json", "--version", &expected.to_string()]);
+    let result = crate::core::cli_process::capture_prepared(command, "Herdr Core", 300, None);
+    discovery::invalidate();
+    result.map_err(anyhow::Error::msg)?;
+    // Probe the original entry point: discovery could select a different Core
+    // if PATH or another installation changed while the update was running.
+    let version = probe_version(&core.executable)?;
+    ensure!(
+        version >= *expected,
+        "Could not verify the updated Herdr Core version"
+    );
+    Core {
+        version,
+        ..core.clone()
+    }
+    .installation()
 }
 
 pub(crate) fn install(proxy: Option<&str>, update: bool) -> Result<HerdrInstallation> {
@@ -118,12 +171,16 @@ pub(crate) fn install(proxy: Option<&str>, update: bool) -> Result<HerdrInstalla
             "Update Herdr Core through its original installation channel"
         );
     }
-    let target = release::target()?;
     let manifest = manifest(proxy)?;
+    download(proxy, &manifest)
+}
+
+fn download(proxy: Option<&str>, manifest: &Manifest) -> Result<HerdrInstallation> {
+    let target = release::target()?;
     let asset = manifest.asset(&target)?;
     let client = crate::core::skillssh_api::build_http_client(proxy, 120);
     let response = client.get(&asset.url).send()?.error_for_status()?;
-    prepare(&install_root(), &manifest, &target, response)
+    prepare(&install_root(), manifest, &target, response)
 }
 
 fn prepare(

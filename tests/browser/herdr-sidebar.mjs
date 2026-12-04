@@ -191,10 +191,65 @@ try {
       focused: true,
       overflow: false,
     });
+    await until(
+      `${d}.querySelector('aside').textContent.includes('Herdr Core 0.1.23')`,
+    );
+    await until(
+      `${d}.querySelector('aside').textContent.includes('codex --search')`,
+    );
+    const updateLabel =
+      language === "en"
+        ? "Update to 0.1.24"
+        : language === "zh"
+          ? "更新到 0.1.24"
+          : "更新至 0.1.24";
+    const updateButton = `[...${d}.querySelectorAll('aside button')].find(b=>b.textContent===${JSON.stringify(updateLabel)})`;
+    await until(`!!(${updateButton})`);
     if (width === 1440)
       await request(
         `/screenshot?target=${targetId}&file=/tmp/agenthub-herdr-settings.png`,
       );
+    assert.equal(
+      await evaluate(
+        `${d}.defaultView.previewMenuCalls.some(c=>c.command==='herdr_update')`,
+      ),
+      false,
+    );
+    await evaluate(`(${updateButton}).click()`);
+    await until(
+      `${d}.querySelector('aside').textContent.includes('Herdr Core 0.1.24')`,
+    );
+    assert.equal(
+      await evaluate(
+        `${d}.defaultView.previewMenuCalls.find(c=>c.command==='herdr_update').args.checkedVersion`,
+      ),
+      "0.1.24",
+    );
+    const checkLabel =
+      language === "en"
+        ? "Check updates"
+        : language === "zh"
+          ? "检查更新"
+          : "檢查更新";
+    const checkButton = `[...${d}.querySelectorAll('aside button')].find(b=>b.textContent===${JSON.stringify(checkLabel)})`;
+    await evaluate(`(${checkButton}).click()`);
+    const coreSection = `(${checkButton}).closest('section')`;
+    await until(`!!${coreSection}.querySelector('time')`);
+    assert.equal(
+      await evaluate(`(() => {
+        const section = ${coreSection};
+        const bounds = section.getBoundingClientRect();
+        const heading = section.querySelector('h3').getBoundingClientRect();
+        const check = (${checkButton}).getBoundingClientRect();
+        const status = section.querySelector('[role="status"] span').getBoundingClientRect();
+        const time = section.querySelector('time').getBoundingClientRect();
+        return heading.top < check.bottom && heading.bottom > check.top &&
+          Math.abs(status.top - time.top) <= 1 && status.top >= check.bottom &&
+          Math.max(check.right, time.right) <= bounds.right + 1;
+      })()`),
+      true,
+      "The installed Core version and check action occupy the first row, with status and check time below",
+    );
     await click(`d.querySelector('aside [role="switch"]').click()`);
     await until(
       `${d}.defaultView.sessionStorage.getItem('preview:herdr-follow-project')==='true'`,
@@ -310,29 +365,17 @@ try {
       `d.querySelector('aside button[aria-label="${language === "en" ? "More Herdr actions" : "Herdr 更多操作"}"]').click()`,
     );
     await until(`!!${d}.querySelector('[role="menu"]')`);
+    assert.equal(
+      await evaluate(
+        `[...${d}.querySelectorAll('[role="menuitem"]')].some(item=>item.textContent===${JSON.stringify(newLabel)})`,
+      ),
+      false,
+      "The Herdr action menu does not offer a separate Agent creation flow",
+    );
     await click(
-      `[...d.querySelectorAll('[role="menuitem"]')].find(b=>b.textContent===${JSON.stringify(newLabel)}).click()`,
+      `d.activeElement.dispatchEvent(new d.defaultView.KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`,
     );
-    await until(
-      `(()=>{const d=${d},p=d.querySelector('[role="alertdialog"]');return !!p && p.contains(d.activeElement)})()`,
-    );
-    const metrics = await evaluate(
-      `(()=>{const d=${d},p=d.querySelector('[role="alertdialog"]'),r=p.getBoundingClientRect();return {overflow:d.documentElement.scrollWidth>d.defaultView.innerWidth,left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:d.defaultView.innerWidth,height:d.defaultView.innerHeight,text:p.textContent,focus:p.contains(d.activeElement),scale:d.documentElement.style.getPropertyValue('--app-scale')}})()`,
-    );
-    assert.equal(metrics.overflow, false, JSON.stringify(metrics));
-    assert.ok(
-      metrics.left >= 0 &&
-        metrics.right <= metrics.width &&
-        metrics.top >= 0 &&
-        metrics.bottom <= metrics.height,
-      JSON.stringify(metrics),
-    );
-    assert.equal(metrics.focus, true);
-    assert.ok(!metrics.text.includes("herdr."), metrics.text);
-    await click(
-      `d.defaultView.dispatchEvent(new d.defaultView.KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`,
-    );
-    await until(`!${d}.querySelector('[role="alertdialog"]')`);
+    await until(`!${d}.querySelector('[role="menu"]')`);
     await click(
       `const first=d.querySelector('[data-herdr-workspace]');first.focus();first.dispatchEvent(new d.defaultView.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))`,
     );
@@ -347,7 +390,7 @@ try {
       "true",
     );
     console.log(
-      `PASS ${width}px ${theme} ${language} ${size}: native attachment, toolbar, dialog bounds, Escape and keyboard navigation`,
+      `PASS ${width}px ${theme} ${language} ${size}: compact Core updates, sidebar actions and keyboard navigation`,
     );
     if (width === 1440)
       await request(

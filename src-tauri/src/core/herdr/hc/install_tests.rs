@@ -56,6 +56,79 @@ fn windows_archive_retains_the_bundled_conpty_runtime() {
     assert!(dir.path().join("conpty/x64/OpenConsole.exe").is_file());
 }
 
+#[cfg(unix)]
+fn external_core(root: &Path, owner: Option<&str>, updated: &str, fails: bool) -> Core {
+    use std::os::unix::fs::PermissionsExt;
+    let executable = root.join("hc");
+    std::fs::write(root.join("version"), "0.1.23").unwrap();
+    let status = serde_json::json!({"installed_by": owner});
+    std::fs::write(
+        &executable,
+        format!(
+            r##"#!/bin/sh
+cd "$(dirname "$0")" || exit 1
+case "$1" in
+  --version) printf 'hc %s\n' "$(cat version)" ;;
+  server) printf '%s\n' '{status}' ;;
+  update)
+    printf '%s\n' "$@" > update-args
+    if {fails}; then printf 'update failed\n' >&2; exit 1; fi
+    printf '%s\n' '{updated}' > version
+    printf '{{"now":"{updated}"}}\n'
+    ;;
+  *) exit 1 ;;
+esac
+"##
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o755)).unwrap();
+    Core {
+        executable,
+        version: "0.1.23".parse().unwrap(),
+        managed: false,
+        session: None,
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn external_update_delegates_to_hc_and_verifies_the_same_entry_point() {
+    let root = tempfile::tempdir().unwrap();
+    let core = external_core(root.path(), None, "0.1.24", false);
+    let installed = update_external(&core, &"0.1.24".parse().unwrap()).unwrap();
+    assert_eq!(installed.version, "0.1.24");
+    assert_eq!(Path::new(&installed.path), core.executable);
+    assert!(!installed.managed);
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("update-args")).unwrap(),
+        "update\n--json\n--version\n0.1.24\n"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn external_update_leaves_package_manager_installations_alone() {
+    let root = tempfile::tempdir().unwrap();
+    let core = external_core(root.path(), Some("homebrew"), "0.1.24", false);
+    assert!(update_external(&core, &"0.1.24".parse().unwrap()).is_err());
+    assert!(!root.path().join("update-args").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn external_update_requires_both_command_success_and_the_expected_binary_version() {
+    for (updated, fails) in [("0.1.24", true), ("0.1.23", false)] {
+        let root = tempfile::tempdir().unwrap();
+        let core = external_core(root.path(), None, updated, fails);
+        assert!(update_external(&core, &"0.1.24".parse().unwrap()).is_err());
+        assert_eq!(
+            probe_version(&core.executable).unwrap().to_string(),
+            "0.1.23"
+        );
+    }
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 #[ignore = "requires the downloaded official macOS Herdr Core archive"]

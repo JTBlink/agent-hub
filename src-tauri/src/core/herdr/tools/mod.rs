@@ -22,6 +22,7 @@ pub struct HerdrUpdate {
     pub latest_version: String,
     pub has_update: bool,
     pub managed: bool,
+    pub self_update: bool,
 }
 pub struct HerdrTools {
     root: PathBuf,
@@ -106,6 +107,7 @@ impl HerdrTools {
                 > semver::Version::parse(&installed.version)?,
             latest_version: manifest.version,
             managed: installed.managed,
+            self_update: false,
         })
     }
     pub fn install(&self, proxy: Option<&str>) -> Result<HerdrInstallation> {
