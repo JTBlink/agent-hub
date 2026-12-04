@@ -1,9 +1,10 @@
 //! CLI bridge for managed tasks. The persisted execution policy lives in agent_execution.
 use super::Core;
+use crate::core::herdr::control::hc_shared_terminal;
 use anyhow::{bail, ensure, Context, Result};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
@@ -28,6 +29,13 @@ pub enum Request {
         arguments: Vec<String>,
         prompt: String,
     },
+    Publish {
+        terminal: String,
+        identity: String,
+        cwd: PathBuf,
+        token: String,
+        title: String,
+    },
     Send {
         terminal: String,
         identity: String,
@@ -51,6 +59,27 @@ fn check_token(token: &str) -> Result<()> {
         "Invalid managed execution identity"
     );
     Ok(())
+}
+
+fn owns_managed_terminal(row: &Value, cwd: &Path, token: &str, identity: Option<&str>) -> bool {
+    row["labels"]["agenthub.run"].as_str() == Some(token)
+        && row["labels"]["agenthub.checkout"].as_str() == cwd.to_str()
+        && row["keep"] == false
+        && identity.map_or(true, |identity| row["identity"].as_str() == Some(identity))
+}
+
+fn publish_terminal(
+    core: &Core,
+    cwd: &Path,
+    address: &str,
+    title: &str,
+    token: &str,
+    identity: Option<&str>,
+) -> Result<String> {
+    let (placement, _) = hc_shared_terminal::publish_managed(core, cwd, address, title, |row| {
+        owns_managed_terminal(row, cwd, token, identity)
+    })?;
+    Ok(placement.workspace_id())
 }
 
 pub fn execute(request: Request) -> Result<Value> {
@@ -115,7 +144,42 @@ pub fn execute(request: Request) -> Result<Value> {
                 }),
                 json!({}),
             )?;
-            Ok(json!({"address": address}))
+            // A missing tab must not turn an accepted launch into a retry.
+            let workspace_id = match publish_terminal(&core, &cwd, &address, &title, &token, None) {
+                Ok(workspace) => Some(workspace),
+                Err(error) => {
+                    log::warn!(
+                        "Could not add the managed Herdr terminal to its workspace: {error}"
+                    );
+                    None
+                }
+            };
+            Ok(json!({"address": address, "workspace_id": workspace_id}))
+        }
+        Request::Publish {
+            terminal,
+            identity,
+            cwd,
+            token,
+            title,
+        } => {
+            check_terminal(&terminal)?;
+            check_token(&token)?;
+            ensure!(!identity.is_empty(), "Missing managed terminal identity");
+            ensure!(
+                cwd.is_absolute() && cwd.is_dir(),
+                "Project directory is unavailable"
+            );
+            ensure!(
+                !title.trim().is_empty()
+                    && title.chars().count() <= 200
+                    && !title.chars().any(char::is_control),
+                "Invalid managed terminal title"
+            );
+            let cwd = cwd.canonicalize()?;
+            let workspace_id =
+                publish_terminal(&core, &cwd, &terminal, &title, &token, Some(&identity))?;
+            Ok(json!({"address": terminal, "workspace_id": workspace_id}))
         }
         Request::Send {
             terminal,
@@ -152,3 +216,7 @@ pub fn execute(request: Request) -> Result<Value> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "managed_tests.rs"]
+mod tests;

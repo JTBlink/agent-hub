@@ -236,7 +236,50 @@ pub(crate) fn publish(
     publish_at(core, folder, address, name, Placement::Checkout, verify)
 }
 
+/// Managed executions are visible in the document, without opting in to the
+/// desktop's orphan adoption and automatic terminal recovery.
+pub(crate) fn publish_managed(
+    core: &Core,
+    folder: &Path,
+    address: &str,
+    name: &str,
+    verify: impl Fn(&Value) -> bool,
+) -> Result<(SharedTerminal, String)> {
+    place_running_terminal(
+        core,
+        folder,
+        address,
+        Some(name),
+        Placement::Checkout,
+        verify,
+    )
+}
+
 pub(super) fn publish_at(
+    core: &Core,
+    folder: &Path,
+    address: &str,
+    name: Option<&str>,
+    placement: Placement<'_>,
+    verify: impl Fn(&Value) -> bool,
+) -> Result<(SharedTerminal, String)> {
+    let (placement, identity) =
+        place_running_terminal(core, folder, address, name, placement, verify)?;
+    // The document makes the terminal visible even if the optional labels fail.
+    // Set them after the write so another client cannot adopt into a stale space.
+    if let Err(error) = core.call(
+        "terminal.label",
+        json!({
+            "terminal": address,
+            "labels": {"herdr.space": placement.space, "herdr.tab": placement.tab}
+        }),
+    ) {
+        log::warn!("Could not update shared Herdr terminal labels: {error}");
+    }
+    Ok((placement, identity))
+}
+
+fn place_running_terminal(
     core: &Core,
     folder: &Path,
     address: &str,
@@ -253,7 +296,7 @@ pub(super) fn publish_at(
         .and_then(checkout)
         .context("Workspace directory is unavailable")?;
     let token = uuid::Uuid::new_v4().simple().to_string();
-    let (placement, identity) = Document::update(core, |document| {
+    Document::update(core, |document| {
         let snapshot = core.call("terminal.list", json!({}))?;
         let live = snapshot["terminals"]
             .as_array()
@@ -290,19 +333,7 @@ pub(super) fn publish_at(
             } => place_beside(document, workspace, terminal, address, &token, Some(axis)),
         }?;
         Ok(((placement, format!("hc:{identity}")), changed))
-    })?;
-    // The document makes the terminal visible even if the optional labels fail.
-    // Set them after the write so another client cannot adopt into a stale space.
-    if let Err(error) = core.call(
-        "terminal.label",
-        json!({
-            "terminal": address,
-            "labels": {"herdr.space": placement.space, "herdr.tab": placement.tab}
-        }),
-    ) {
-        log::warn!("Could not update shared Herdr terminal labels: {error}");
-    }
-    Ok((placement, identity))
+    })
 }
 
 pub(crate) fn remove_stopped_terminal(core: &Core, workspace: &str, address: &str) -> Result<()> {
