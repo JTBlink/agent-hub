@@ -165,6 +165,14 @@ export function attachHerdrWorkspaceTabs(
             ? {
                 ...tab,
                 ...(selected ? { activePane: owned.pane } : {}),
+                ...(tab.paneAttachments?.[owned.pane]
+                  ? {
+                      paneAttachments: {
+                        ...tab.paneAttachments,
+                        [owned.pane]: item,
+                      },
+                    }
+                  : {}),
                 ...(item.tab_id
                   ? {
                       herdrTab: {

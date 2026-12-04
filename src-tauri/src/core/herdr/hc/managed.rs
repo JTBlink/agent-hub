@@ -28,6 +28,7 @@ pub enum Request {
         expected_plan: Option<String>,
         arguments: Vec<String>,
         prompt: String,
+        config_file: Option<PathBuf>,
     },
     Publish {
         terminal: String,
@@ -35,6 +36,15 @@ pub enum Request {
         cwd: PathBuf,
         token: String,
         title: String,
+        config_file: Option<PathBuf>,
+    },
+    Arrange {
+        terminal: String,
+        identity: String,
+        cwd: PathBuf,
+        token: String,
+        title: String,
+        config_file: PathBuf,
     },
     Send {
         terminal: String,
@@ -75,11 +85,33 @@ fn publish_terminal(
     title: &str,
     token: &str,
     identity: Option<&str>,
+    tab_id: Option<&str>,
 ) -> Result<String> {
-    let (placement, _) = hc_shared_terminal::publish_managed(core, cwd, address, title, |row| {
-        owns_managed_terminal(row, cwd, token, identity)
-    })?;
+    let (placement, _) =
+        hc_shared_terminal::publish_managed(core, cwd, address, title, tab_id, |row| {
+            owns_managed_terminal(row, cwd, token, identity)
+        })?;
     Ok(placement.workspace_id())
+}
+
+fn managed_tab_id(config_file: Option<&Path>) -> Result<Option<String>> {
+    use sha2::{Digest, Sha256};
+    config_file
+        .map(|path| {
+            ensure!(
+                path.is_absolute(),
+                "Expected an absolute task configuration path"
+            );
+            let path = path.canonicalize()?;
+            let path = path
+                .to_str()
+                .context("Unsupported task configuration path")?;
+            Ok(format!(
+                "ah-auto-{}",
+                hex::encode(Sha256::digest(path.as_bytes()))
+            ))
+        })
+        .transpose()
 }
 
 pub fn execute(request: Request) -> Result<Value> {
@@ -110,6 +142,7 @@ pub fn execute(request: Request) -> Result<Value> {
             expected_plan,
             arguments,
             prompt,
+            config_file,
         } => {
             check_token(&token)?;
             ensure!(
@@ -134,6 +167,7 @@ pub fn execute(request: Request) -> Result<Value> {
             );
             launch.arguments.extend(arguments.into_iter().skip(skip));
             let cwd = cwd.canonicalize()?;
+            let tab_id = managed_tab_id(config_file.as_deref())?;
             let argv = Core::agent_argv(&cwd, launch, Some(&prompt))?;
             let address = core.run(
                 &cwd,
@@ -145,7 +179,15 @@ pub fn execute(request: Request) -> Result<Value> {
                 json!({}),
             )?;
             // A missing tab must not turn an accepted launch into a retry.
-            let workspace_id = match publish_terminal(&core, &cwd, &address, &title, &token, None) {
+            let workspace_id = match publish_terminal(
+                &core,
+                &cwd,
+                &address,
+                &title,
+                &token,
+                None,
+                tab_id.as_deref(),
+            ) {
                 Ok(workspace) => Some(workspace),
                 Err(error) => {
                     log::warn!(
@@ -162,6 +204,7 @@ pub fn execute(request: Request) -> Result<Value> {
             cwd,
             token,
             title,
+            config_file,
         } => {
             check_terminal(&terminal)?;
             check_token(&token)?;
@@ -177,9 +220,40 @@ pub fn execute(request: Request) -> Result<Value> {
                 "Invalid managed terminal title"
             );
             let cwd = cwd.canonicalize()?;
-            let workspace_id =
-                publish_terminal(&core, &cwd, &terminal, &title, &token, Some(&identity))?;
+            let tab_id = managed_tab_id(config_file.as_deref())?;
+            let workspace_id = publish_terminal(
+                &core,
+                &cwd,
+                &terminal,
+                &title,
+                &token,
+                Some(&identity),
+                tab_id.as_deref(),
+            )?;
             Ok(json!({"address": terminal, "workspace_id": workspace_id}))
+        }
+        Request::Arrange {
+            terminal,
+            identity,
+            cwd,
+            token,
+            title,
+            config_file,
+        } => {
+            check_terminal(&terminal)?;
+            check_token(&token)?;
+            let title = title.trim();
+            ensure!(
+                !title.is_empty()
+                    && title.chars().count() <= 200
+                    && !title.chars().any(char::is_control),
+                "Invalid managed pane title"
+            );
+            let cwd = cwd.canonicalize()?;
+            let group = managed_tab_id(Some(&config_file))?.context("Missing task tab identity")?;
+            hc_shared_terminal::arrange_managed(&core, &group, &terminal, title, |row| {
+                owns_managed_terminal(row, &cwd, &token, Some(&identity))
+            })
         }
         Request::Send {
             terminal,

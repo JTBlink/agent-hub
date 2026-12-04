@@ -1,6 +1,97 @@
 use super::*;
 
 #[test]
+fn managed_panes_use_balanced_rows_and_keep_titles_and_ids() {
+    for (count, widths) in [(5, vec![3, 2]), (10, vec![4, 3, 3])] {
+        let children = (1..=count)
+            .map(|i| {
+                json!({"id":format!("p{i}"),"type":"block","title":format!("MR !{i}"),
+                "content":{"terminal":format!("t{i}")}})
+            })
+            .collect::<Vec<_>>();
+        let mut root = json!({"id":"task","type":"row","children":children});
+        balance_managed_panes(&mut root, "task");
+        assert_eq!(root["type"], "column");
+        let rows = root["children"].as_array().unwrap();
+        assert_eq!(
+            rows.iter()
+                .map(|row| row["children"].as_array().unwrap().len())
+                .collect::<Vec<_>>(),
+            widths
+        );
+        assert_eq!(generated_panes(&root).unwrap(), children);
+        let saved = root.clone();
+        balance_managed_panes(&mut root, "task");
+        assert_eq!(root, saved);
+        root["children"][0]["id"] = json!("user-layout");
+        let saved = root.clone();
+        balance_managed_panes(&mut root, "task");
+        assert_eq!(root, saved);
+    }
+}
+
+#[test]
+fn managed_terminals_move_from_generated_tabs_and_share_one_task_tab() {
+    let directory = tempfile::tempdir().unwrap();
+    let folder = directory.path().canonicalize().unwrap();
+    let id = "0123456789abcdef0123456789abcdef";
+    let mut document = Document::for_test(json!({"spaces": [
+        {"id":"project","folder":folder,"tabs":[terminal_tab("manual", "manual-pane", "Same title", "t1")]},
+        {"id":"worktree","folder":folder,"tabs":[terminal_tab(&format!("tb{id}"), &format!("p{id}"), "Same title", "t2")]}
+    ]}));
+    let live = HashMap::new();
+    for (address, token) in [("t3", "new"), ("t2", "old")] {
+        place_managed(
+            &mut document,
+            &live,
+            &folder,
+            address,
+            token,
+            "Same title",
+            "task-one",
+        )
+        .unwrap();
+    }
+    let tabs = document.spaces()[0]["tabs"].as_array().unwrap();
+    assert_eq!(tabs.len(), 2);
+    assert_eq!(addresses(&tabs[0]), ["t1"]);
+    assert_eq!(addresses(&tabs[1]), ["t3", "t2"]);
+    assert!(document.spaces()[1]["tabs"].as_array().unwrap().is_empty());
+    let (_, changed) = place_managed(
+        &mut document,
+        &live,
+        &folder,
+        "t2",
+        "again",
+        "Same title",
+        "task-one",
+    )
+    .unwrap();
+    assert!(!changed);
+    assert!(place_managed(
+        &mut document,
+        &live,
+        &folder,
+        "t1",
+        "third",
+        "Same title",
+        "task-one"
+    )
+    .is_err());
+    place_managed(
+        &mut document,
+        &live,
+        &folder,
+        "t4",
+        "fourth",
+        "Same title",
+        "task-two",
+    )
+    .unwrap();
+    assert_eq!(document.spaces()[0]["tabs"][2]["id"], "task-two");
+}
+
+#[test]
 fn reuses_the_live_checkout_and_keeps_explicit_spaces_and_extra_fields() {
     let directory = tempfile::tempdir().unwrap();
     let folder = directory.path().canonicalize().unwrap();

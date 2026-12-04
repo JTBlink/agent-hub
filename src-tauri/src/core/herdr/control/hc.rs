@@ -1,6 +1,6 @@
 //! Project projection for local Herdr Core terminals.
 use super::hc_layout::{
-    terminal_addresses, terminal_layout, valid_id, DesktopLayout, DOCUMENT_NAME, SPACE_PREFIX,
+    terminal_layout, terminal_panes, valid_id, DesktopLayout, DOCUMENT_NAME, SPACE_PREFIX,
 };
 use super::hc_shared_terminal::{publish_at, Placement};
 use super::{
@@ -110,6 +110,7 @@ fn pane(row: &Value, directory: &Path) -> Option<Pane> {
             .as_str()
             .filter(|title| !title.is_empty())
             .map(str::to_owned),
+        pane_title: None,
         display_status,
         desktop_owned: row["labels"][super::super::hc::interactive::OWNER]
             .as_str()
@@ -295,11 +296,11 @@ fn project_snapshot(result: Value, layout: DesktopLayout) -> Result<Snapshot> {
             }
             let tab_id = format!("hc:tab/{}/{}", space.id, doc_tab.id);
             let mut addresses = Vec::new();
-            terminal_addresses(&doc_tab.root, &mut addresses);
+            terminal_panes(&doc_tab.root, &mut addresses);
             let mut lead = None;
-            for address in addresses {
-                first_terminal.get_or_insert_with(|| address.clone());
-                let Some(row) = live.get(address.as_str()) else {
+            for (address, title) in addresses {
+                first_terminal.get_or_insert_with(|| address.to_owned());
+                let Some(row) = live.get(address) else {
                     continue;
                 };
                 let Some(directory) = desktop_directory(row).or_else(|| folder.clone()) else {
@@ -308,6 +309,7 @@ fn project_snapshot(result: Value, layout: DesktopLayout) -> Result<Snapshot> {
                 let Some(mut pane) = pane(row, &directory) else {
                     continue;
                 };
+                pane.pane_title = title.map(str::to_owned);
                 if !placed.insert(pane.pane_id.clone()) {
                     continue;
                 }

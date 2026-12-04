@@ -83,6 +83,9 @@ try {
     await until(
       `${d}.querySelector('main [role="tab"][aria-selected="true"]')?.title==='development'`,
     );
+    await until(
+      `['MR !101 · CI verification','MR !102 · Repair'].every(title=>[...${d}.querySelectorAll('[data-terminal-pane-title]')].some(el=>el.textContent===title&&el.getClientRects().length>0))`,
+    );
     assert.equal(
       await evaluate(`${d}.querySelectorAll('[data-terminal-pane]').length`),
       5,

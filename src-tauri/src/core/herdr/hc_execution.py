@@ -211,7 +211,7 @@ def run(bridge, previous, config, kind, arguments, prompt, cwd, title, request):
         "start", cwd=str(cwd), token=state["token"], title=title,
         agent=kind, scheme=config["launch"].get("scheme_id"),
         expected_plan=config["launch"].get("_expected_plan"),
-        arguments=arguments, prompt=prompt,
+        arguments=arguments, prompt=prompt, config_file=request.get("config_file"),
     )
     state["address"] = started["address"]
     save_state(state)

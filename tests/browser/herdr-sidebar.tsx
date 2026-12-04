@@ -86,6 +86,7 @@ const panes = workspaces.map((w, i) => ({
   agent_status: ["idle", "working", "blocked", "done"][i % 4],
   agent: "codex" as string | null,
   name: `codex-${i + 1}`,
+  pane_title: shared && i === 0 ? "MR !101 · CI verification" : undefined,
   agent_session: { id: `agent-${i}` },
 }));
 if (shared) {
@@ -105,6 +106,7 @@ if (shared) {
       tab_id: `${mainSpace}:${tab}`,
       pane_id: pane,
       name,
+      pane_title: pane === "hc:t3" ? "MR !102 · Repair" : undefined,
     })),
   );
 }

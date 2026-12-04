@@ -51,12 +51,24 @@ pub(super) fn valid_id(id: &str) -> bool {
 }
 
 pub(super) fn terminal_addresses(node: &Value, addresses: &mut Vec<String>) {
+    let mut panes = Vec::new();
+    terminal_panes(node, &mut panes);
+    addresses.extend(panes.into_iter().map(|(address, _)| address.to_owned()));
+}
+
+pub(super) fn terminal_panes<'a>(node: &'a Value, panes: &mut Vec<(&'a str, Option<&'a str>)>) {
     if let Some(address) = node["content"]["terminal"].as_str() {
-        addresses.push(address.to_owned());
+        panes.push((
+            address,
+            node["title"]
+                .as_str()
+                .map(str::trim)
+                .filter(|title| !title.is_empty()),
+        ));
     }
     if let Some(children) = node["children"].as_array() {
         for child in children {
-            terminal_addresses(child, addresses);
+            terminal_panes(child, panes);
         }
     }
 }

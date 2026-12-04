@@ -37,11 +37,15 @@ export function herdrWorkspaceAttachment(
   const selected = tabs.find((tab) =>
     tab.panes.some((pane) => sameHerdrPane(pane, opened.target)),
   );
-  if (!selected) return opened;
+  const pane = selected?.panes.find((pane) =>
+    sameHerdrPane(pane, opened.target),
+  );
+  if (!selected || !pane) return opened;
   const attachment = {
     ...opened,
     tab_id: selected.tab_id,
     title: selected.label,
+    pane_title: pane.pane_title ?? undefined,
     pane_layout: selected.pane_layout,
   };
   const path = herdrDirectoryKey(opened.path);
@@ -54,6 +58,7 @@ export function herdrWorkspaceAttachment(
           ...opened,
           tab_id: tab.tab_id,
           title: tab.label,
+          pane_title: pane.pane_title ?? undefined,
           pane_layout: tab.pane_layout,
           target: herdrTarget(opened.target.session, pane),
         },

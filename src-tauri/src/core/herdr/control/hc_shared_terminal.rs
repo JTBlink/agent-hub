@@ -14,6 +14,7 @@ pub(crate) struct SharedTerminal {
 
 pub(super) enum Placement<'a> {
     Checkout,
+    Managed(&'a str),
     After {
         workspace: &'a str,
         terminal: &'a str,
@@ -23,6 +24,124 @@ pub(super) enum Placement<'a> {
         terminal: &'a str,
         axis: &'a str,
     },
+}
+
+fn place_managed(
+    document: &mut Document,
+    live: &HashMap<&str, &Value>,
+    folder: &Path,
+    address: &str,
+    token: &str,
+    name: &str,
+    group: &str,
+) -> Result<(SharedTerminal, bool)> {
+    // Stable task configuration identity, independent of the user-visible title.
+    let mut destination = None;
+    let mut previous = None;
+    for (space_index, space) in document.spaces().iter().enumerate() {
+        if !space["machine"].is_null() {
+            continue;
+        }
+        for (tab_index, tab) in space["tabs"].as_array().into_iter().flatten().enumerate() {
+            if tab["id"] == group {
+                ensure!(
+                    destination.replace((space_index, tab_index)).is_none(),
+                    "Duplicate task tab identity"
+                );
+            }
+            if addresses(tab).iter().any(|terminal| terminal == address) {
+                ensure!(
+                    previous.replace((space_index, tab_index)).is_none(),
+                    "Duplicate terminal placement"
+                );
+            }
+        }
+    }
+    let pane_id = if let Some((space, tab)) = previous {
+        let existing = &document.spaces()[space]["tabs"][tab];
+        let id = existing["id"]
+            .as_str()
+            .filter(|id| valid_id(id))
+            .context("Invalid Herdr tab ID")?;
+        if existing["id"] == group {
+            return Ok((
+                SharedTerminal {
+                    space: document.spaces()[space]["id"]
+                        .as_str()
+                        .context("Missing Herdr space ID")?
+                        .into(),
+                    tab: id.into(),
+                },
+                false,
+            ));
+        }
+        // Only move the standalone layout created by older managed publication.
+        // A tab edited by the user can contain other panes or floating content.
+        let pane = existing["root"]["children"][0]["id"]
+            .as_str()
+            .unwrap_or_default();
+        ensure!(
+            id.strip_prefix("tb")
+                .is_some_and(|suffix| suffix.len() == 32 && pane.strip_prefix('p') == Some(suffix))
+                && existing["root"] == terminal_tab(id, pane, "", address)["root"]
+                && existing.as_object().is_some_and(|fields| fields
+                    .keys()
+                    .all(|key| matches!(key.as_str(), "id" | "name" | "root"))),
+            "The terminal already belongs to a modified Herdr tab"
+        );
+        pane.to_owned()
+    } else {
+        format!("p{token}")
+    };
+    let preferred = previous
+        .map(|(space, _)| space)
+        .or_else(|| matching_space(document.spaces(), live, folder));
+    let spaces = document.spaces_mut()?;
+    let entry = terminal_tab(group, &pane_id, name, address);
+    let space = if let Some((space, tab)) = destination {
+        let root = &mut spaces[space]["tabs"][tab]["root"];
+        let leaf = &entry["root"]["children"][0];
+        let mut existing = Vec::new();
+        terminal_addresses(root, &mut existing);
+        let anchor = existing
+            .last()
+            .context("The task tab has no terminal pane")?;
+        ensure!(
+            split_node(root, anchor, "row", token, leaf, true),
+            "The task tab layout changed"
+        );
+        if let Some((old_space, old_tab)) = previous {
+            spaces[old_space]["tabs"]
+                .as_array_mut()
+                .context("Unsupported Herdr App tabs")?
+                .remove(old_tab);
+        }
+        space
+    } else if let Some(space) = preferred {
+        let tabs = spaces[space]["tabs"]
+            .as_array_mut()
+            .context("Unsupported Herdr App tabs")?;
+        if let Some((_, tab)) = previous {
+            tabs[tab] = entry;
+        } else {
+            tabs.push(entry);
+        }
+        space
+    } else {
+        spaces.push(json!({"id":format!("sp{token}"),"name":"","folder":folder,"tabs":[entry]}));
+        spaces.len() - 1
+    };
+    let space = spaces[space]["id"]
+        .as_str()
+        .filter(|id| valid_id(id))
+        .context("Invalid Herdr space ID")?;
+    Ok((
+        SharedTerminal {
+            space: space.into(),
+            tab: group.into(),
+        },
+        true,
+    ))
 }
 
 impl SharedTerminal {
@@ -243,6 +362,7 @@ pub(crate) fn publish_managed(
     folder: &Path,
     address: &str,
     name: &str,
+    tab_id: Option<&str>,
     verify: impl Fn(&Value) -> bool,
 ) -> Result<(SharedTerminal, String)> {
     place_running_terminal(
@@ -250,9 +370,115 @@ pub(crate) fn publish_managed(
         folder,
         address,
         Some(name),
-        Placement::Checkout,
+        tab_id.map_or(Placement::Checkout, Placement::Managed),
         verify,
     )
+}
+
+fn terminal_node<'a>(node: &'a mut Value, address: &str) -> Option<&'a mut Value> {
+    if node["content"]["terminal"] == address {
+        return Some(node);
+    }
+    node.get_mut("children")?
+        .as_array_mut()?
+        .iter_mut()
+        .find_map(|child| terminal_node(child, address))
+}
+
+fn generated_panes(root: &Value) -> Option<Vec<Value>> {
+    let children = root["children"].as_array()?;
+    let panes = match root["type"].as_str()? {
+        "row" => children.clone(),
+        "column" => children
+            .iter()
+            .map(|row| {
+                (row["type"] == "row"
+                    && row["id"]
+                        .as_str()
+                        .is_some_and(|id| id.starts_with("ah-grid-"))
+                    && row
+                        .as_object()?
+                        .keys()
+                        .all(|key| matches!(key.as_str(), "id" | "type" | "children")))
+                .then(|| row["children"].as_array())
+                .flatten()
+            })
+            .collect::<Option<Vec<_>>>()?
+            .into_iter()
+            .flatten()
+            .cloned()
+            .collect(),
+        _ => return None,
+    };
+    (!panes.is_empty()
+        && panes.iter().all(|pane| {
+            pane["type"] == "block"
+                && pane["content"]["terminal"]
+                    .as_str()
+                    .is_some_and(local_address)
+                && pane["floating"].is_null()
+        }))
+    .then_some(panes)
+}
+
+fn balance_managed_panes(root: &mut Value, group: &str) {
+    let Some(panes) = generated_panes(root) else {
+        return;
+    };
+    let count = panes.len();
+    if count <= 2 {
+        root["type"] = json!("row");
+        root["children"] = json!(panes);
+        return;
+    }
+    let columns = (count as f64).sqrt().ceil() as usize;
+    let row_count = count.div_ceil(columns);
+    let mut panes = panes.into_iter();
+    let rows = (0..row_count)
+        .map(|index| {
+            let width = count / row_count + usize::from(index < count % row_count);
+            let children: Vec<_> = panes.by_ref().take(width).collect();
+            json!({"id":format!("ah-grid-{group}-{index}"),"type":"row","children":children})
+        })
+        .collect::<Vec<_>>();
+    root["type"] = json!("column");
+    root["children"] = json!(rows);
+}
+
+/// Only relabel an owned terminal already published to its task's tab.
+pub(crate) fn arrange_managed(
+    core: &Core,
+    group: &str,
+    address: &str,
+    title: &str,
+    verify: impl Fn(&Value) -> bool,
+) -> Result<Value> {
+    Document::update(core, |document| {
+        let row = core.call("terminal.get", json!({"terminal": address}))?;
+        ensure!(
+            row["state"] == "live" && verify(&row),
+            "Managed pane identity changed"
+        );
+        let tab = document
+            .spaces_mut()?
+            .iter_mut()
+            .filter(|space| space["machine"].is_null())
+            .filter_map(|space| space["tabs"].as_array_mut())
+            .flatten()
+            .find(|tab| tab["id"] == group)
+            .context("The managed task tab has not been published")?;
+        let root = &mut tab["root"];
+        let previous = root.clone();
+        let pane =
+            terminal_node(root, address).context("The owned pane is outside its task tab")?;
+        let id = pane["id"]
+            .as_str()
+            .context("The managed pane is missing its ID")?
+            .to_owned();
+        pane["title"] = json!(title);
+        balance_managed_panes(root, group);
+        Ok((json!({"pane":id,"title":title}), *root != previous))
+    })
 }
 
 pub(super) fn publish_at(
@@ -314,6 +540,15 @@ fn place_running_terminal(
             .filter(|identity| !identity.is_empty())
             .context("The Core terminal exited or its identity changed before it could be added to the workspace")?;
         let (placement, changed) = match placement {
+            Placement::Managed(group) => place_managed(
+                document,
+                &live,
+                &checkout,
+                address,
+                &token,
+                name.unwrap_or_default(),
+                group,
+            ),
             Placement::Checkout => place(
                 document,
                 &live,

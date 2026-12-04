@@ -68,6 +68,8 @@ pub struct Pane {
     pub name: Option<String>,
     #[serde(default)]
     pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pane_title: Option<String>,
     #[serde(default)]
     pub display_status: Option<String>,
     #[serde(default)]

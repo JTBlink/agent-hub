@@ -10,6 +10,18 @@ import type {
 import { TerminalPane, type PaneControl } from "./TerminalPane";
 import type { TerminalTab } from "../../lib/terminalLayout";
 import { cn } from "../../utils";
+function PaneTitle({ title }: { title?: string }) {
+  return title ? (
+    <div
+      data-terminal-pane-title
+      title={title}
+      className="shrink-0 truncate border-b border-border-subtle bg-bg-secondary py-1 pl-2 pr-8 text-xs font-medium text-primary"
+    >
+      {title}
+    </div>
+  ) : null;
+}
+
 export function TerminalTabPanes({
   tab,
   bounds,
@@ -84,6 +96,7 @@ export function TerminalTabPanes({
             )
           }
         >
+          <PaneTitle title={tab.paneAttachments?.[pane]?.pane_title} />
           {tab.panes.length > 1 && (
             <button
               type="button"

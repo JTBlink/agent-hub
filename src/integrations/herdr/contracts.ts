@@ -36,6 +36,7 @@ export interface HerdrPane {
   program?: string | null;
   name: string | null;
   title?: string | null;
+  pane_title?: string | null;
   display_status?: string | null;
   desktop_owned?: boolean;
   status_ms?: number | null;
@@ -88,6 +89,7 @@ export interface HerdrOpenedWorkspace {
   target: HerdrTarget;
   tab_id?: string;
   title?: string;
+  pane_title?: string;
   pane_layout?: unknown;
 }
 export type HerdrAction =
@@ -145,6 +147,9 @@ function parseAttachment(value: unknown): HerdrOpenedWorkspace | null {
     ...(typeof value.tab_id === "string" ? { tab_id: value.tab_id } : {}),
     ...(record(value.pane_layout) ? { pane_layout: value.pane_layout } : {}),
     ...(typeof value.title === "string" ? { title: value.title } : {}),
+    ...(typeof value.pane_title === "string"
+      ? { pane_title: value.pane_title }
+      : {}),
     project_id: value.project_id,
     path: value.path,
     target: {

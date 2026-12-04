@@ -66,7 +66,7 @@ fn uses_live_pane_titles_and_foreground_programs_for_unnamed_desktop_tabs() {
     let layout = serde_json::from_value(json!({"spaces": [{
         "id": "demo", "folder": cwd, "tabs": [
             {"id":"agents","root":{"type":"row","children":[
-                {"content":{"terminal":"t1"}}, {"content":{"terminal":"t2"}}
+                {"title":"MR !101","content":{"terminal":"t1"}}, {"content":{"terminal":"t2"}}
             ]}},
             {"id":"shell","root":{"content":{"terminal":"t3"}}}
         ]
@@ -90,6 +90,8 @@ fn uses_live_pane_titles_and_foreground_programs_for_unnamed_desktop_tabs() {
     assert_eq!(snapshot.panes.len(), 3);
     assert_eq!(snapshot.agents.len(), 2);
     assert_eq!(snapshot.agents[1].title.as_deref(), Some("Check tests"));
+    assert_eq!(snapshot.panes[0].pane_title.as_deref(), Some("MR !101"));
+    assert!(snapshot.panes[1].pane_title.is_none());
 }
 
 #[test]

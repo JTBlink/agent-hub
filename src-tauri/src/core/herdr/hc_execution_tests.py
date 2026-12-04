@@ -58,8 +58,11 @@ class CoreExecution(unittest.TestCase):
         self.assertEqual(self.saved[-1]["address"], "t1")
 
     def test_unconfirmed_launch_reconciles_without_starting_twice(self):
+        config_file = str(self.cwd / "agent.json")
+
         def send(bridge, op, **args):
             if op == "start":
+                self.assertEqual(args["config_file"], config_file)
                 self.calls.append(op)
                 raise ExecutionError("connection lost")
             return self.scenario(op, **args)
@@ -67,7 +70,7 @@ class CoreExecution(unittest.TestCase):
         with patch.dict(self.run.__globals__, {"bridge_call": send}):
             with self.assertRaises(ExecutionError):
                 self.run("bridge", {}, self.config, "codex", [],
-                         "prompt", self.cwd, "task", {})
+                         "prompt", self.cwd, "task", {"config_file": config_file})
             pending = self.saved[-1]
             self.assertEqual(pending["phase"], "submitted")
             self.assertEqual(self.run("bridge", pending, self.config, "codex", [],
