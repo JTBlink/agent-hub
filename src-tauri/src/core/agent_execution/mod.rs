@@ -27,6 +27,9 @@ pub struct ExecutionRequest {
     pub continuation_prompt: String,
     #[serde(default)]
     pub continuation_id: String,
+    /// Local worker log containing a definitive rejection of the pending Core send.
+    #[serde(default)]
+    pub rejection_log: Option<PathBuf>,
     /// Explicitly authorize recovery after proving the owned Agent and pane are gone.
     #[serde(default)]
     pub recover_closed: bool,
@@ -55,6 +58,16 @@ pub fn python_module() -> Result<PathBuf> {
 
 /// Run once and stream output. A timeout/unknown backend result never means permission to retry.
 pub fn run(request: &ExecutionRequest, mut output: impl FnMut(&str)) -> Result<ExecutionResult> {
+    anyhow::ensure!(
+        request
+            .rejection_log
+            .as_ref()
+            .map_or(true, |path| path.is_absolute()
+                && request.reconcile_only
+                && request.continuation_prompt.is_empty()
+                && !request.recover_closed),
+        "Historical rejection recovery requires a read-only continuation reconciliation"
+    );
     anyhow::ensure!(
         request.continuation_prompt.is_empty()
             || (request.reconcile_only

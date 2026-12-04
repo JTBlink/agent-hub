@@ -1,5 +1,6 @@
 """Managed Herdr Core runs, using the shared AgentHub CLI transport and checkpoint."""
 import json
+import re
 import subprocess
 import time
 import uuid
@@ -69,20 +70,73 @@ def collect(call, state, row, timeout, observe_only):
 
 
 def send(call, state, row, prompt, continuation_id=None):
-    if row.get("state") != "live" or terminal_status(row) not in ("idle", "done"):
+    if row.get("state") != "live" or terminal_status(row) != "idle":
         raise HerdrError("原 Agent 未就绪，保留终端。")
     turn = row.get("turn") or 0
+    previous = dict(state)
     state.update(phase="submitted", baseline_turn=turn)
     if continuation_id:
         state["continuation"] = {"id": continuation_id, "status": "uncertain"}
     else:
         state.pop("continuation", None)
     save_state(state)
-    reply = call("send", terminal=state["address"], identity=state["identity"],
-                 cwd=state["cwd"], turn=turn, prompt=prompt)
+    try:
+        reply = call("send", terminal=state["address"], identity=state["identity"],
+                     cwd=state["cwd"], turn=turn, prompt=prompt)
+    except HerdrError as error:
+        if str(error) in (
+            f"{state['address']} is done, not idle",
+            "Agent identity, working directory or foreground status changed; no continuation was sent",
+        ):
+            state.clear()
+            state.update(previous)
+            if continuation_id:
+                state["continuation"] = {"id": continuation_id, "status": "not_sent"}
+            save_state(state)
+        raise
     if continuation_id and reply.get("started") is True:
         state["continuation"]["status"] = "submitted"
         save_state(state)
+
+
+def reconcile_rejection(path, state, row):
+    receipt = state.get("continuation", {})
+    turn = state.get("completion_seq")
+    if (state.get("phase") != "submitted" or receipt.get("status") != "uncertain"
+            or not receipt.get("id") or type(turn) is not int
+            or turn != state.get("baseline_turn") or turn != row.get("turn")
+            or row.get("state") != "live" or terminal_status(row) not in ("idle", "done")):
+        raise HerdrError("原回合或续作回执已变化，不能认定未送达。")
+    try:
+        with Path(path).open("rb") as stream:
+            data = stream.read(262145)
+        if len(data) > 262144:
+            raise ValueError("oversized worker log")
+        lines = data.decode("utf-8").splitlines()
+    except (OSError, ValueError) as error:
+        raise HerdrError("无法读取原续作拒绝记录。") from error
+    expected = (f"Herdr 任务未完成：{state['address']} is done, not idle。"
+                "保留现有会话，不自动重发或回答审批。")
+    for index, line in enumerate(lines[1:-1], 1):
+        if line != expected:
+            continue
+        try:
+            begin, end = [json.loads(entry.removeprefix("AGENT_PROMPT_AUDIT "))
+                          for entry in (lines[index - 1], lines[index + 1])]
+        except ValueError:
+            continue
+        if (isinstance(begin, dict) and isinstance(end, dict)
+                and begin.get("operation") == end.get("operation") == "continue"
+                and begin.get("continuation_id") == end.get("continuation_id") == receipt["id"]
+                and re.fullmatch(r"[0-9a-f]{64}", str(begin.get("digest", "")))
+                and begin["digest"] == end.get("digest") and begin.get("type") == "submit"
+                and end.get("type") == "result" and end.get("cli_exit_code") == 1
+                and end.get("continuation_status") == "uncertain"):
+            state.update(phase="completed", continuation={**receipt, "status": "not_sent"})
+            save_state(state)
+            print("已核实原续作被 Core 拒绝；只更新回执，未发送输入。", flush=True)
+            return 0
+    raise HerdrError("日志未证明该续作被 Core 明确拒绝，保留原回执。")
 
 
 def run(bridge, previous, config, kind, arguments, prompt, cwd, title, request):
@@ -111,6 +165,8 @@ def run(bridge, previous, config, kind, arguments, prompt, cwd, title, request):
         if previous.get("core_id") != core_id or previous.get("cwd") != str(cwd):
             raise HerdrError("原 Herdr Core 或项目发生变化，保留原任务回执。")
         row = resolve_terminal(call, previous)
+        if request.get("rejection_log"):
+            return reconcile_rejection(request["rejection_log"], previous, row)
         if recovery:
             if (row.get("state") != "finished" or request.get("recovery_pane")
                     or previous.get("phase") != "completed"

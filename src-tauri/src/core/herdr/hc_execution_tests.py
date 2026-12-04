@@ -1,5 +1,6 @@
 """Regression checks for Core delivery and reconciliation without starting an Agent."""
 import runpy
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -87,6 +88,66 @@ class CoreExecution(unittest.TestCase):
                          })
         self.assertEqual(self.calls, ["status", "find"])
         self.assertEqual(self.saved, [])
+
+    def test_explicit_idle_guard_rejection_leaves_the_previous_turn_reusable(self):
+        self.state.update(address="t1", identity="example-process", phase="completed", completion_seq=2)
+
+        def send(bridge, op, **args):
+            if op == "send":
+                raise ExecutionError("t1 is done, not idle")
+            answer = self.scenario(op, **args)
+            if op == "find":
+                answer["terminals"][0]["status"]["state"] = "idle"
+            return answer
+
+        with patch.dict(self.run.__globals__, {"bridge_call": send}):
+            with self.assertRaisesRegex(ExecutionError, "not idle"):
+                self.run("bridge", self.state, self.config, "codex", [],
+                         "prompt", self.cwd, "task", {
+                             "reconcile_only": True, "continuation_prompt": "continue",
+                             "continuation_id": "batch",
+                         })
+        self.assertEqual(self.saved[-1]["phase"], "completed")
+        self.assertEqual(self.saved[-1]["continuation"], {"id": "batch", "status": "not_sent"})
+
+    def test_reconciles_a_historical_rejection_with_matching_audit_and_unchanged_turn(self):
+        self.state.update(address="t1", identity="example-process", baseline_turn=2, completion_seq=2,
+                          continuation={"id": "batch", "status": "uncertain"})
+        audit = {"operation": "continue", "continuation_id": "batch", "digest": "a" * 64}
+        log = self.cwd / "worker.log"
+        log.write_text("\n".join([
+            "AGENT_PROMPT_AUDIT " + json.dumps(dict(audit, type="submit")),
+            "Herdr 任务未完成：t1 is done, not idle。保留现有会话，不自动重发或回答审批。",
+            "AGENT_PROMPT_AUDIT " + json.dumps(dict(audit, type="result", cli_exit_code=1,
+                                                    continuation_status="uncertain")),
+        ]))
+        with patch.dict(self.run.__globals__, {"bridge_call": lambda bridge, op, **args: self.scenario(op, **args)}):
+            self.assertEqual(self.run("bridge", self.state, self.config, "codex", [],
+                                      "prompt", self.cwd, "task",
+                                      {"reconcile_only": True, "rejection_log": str(log)}), 0)
+        self.assertEqual(self.calls, ["status", "find"])
+        self.assertEqual(self.saved[-1]["continuation"]["status"], "not_sent")
+
+    def test_transport_failure_after_send_keeps_delivery_uncertain(self):
+        self.state.update(address="t1", identity="example-process", phase="completed", completion_seq=2)
+
+        def send(bridge, op, **args):
+            if op == "send":
+                raise ExecutionError("reply unavailable")
+            answer = self.scenario(op, **args)
+            if op == "find":
+                answer["terminals"][0]["status"]["state"] = "idle"
+            return answer
+
+        with patch.dict(self.run.__globals__, {"bridge_call": send}):
+            with self.assertRaisesRegex(ExecutionError, "reply unavailable"):
+                self.run("bridge", self.state, self.config, "codex", [],
+                         "prompt", self.cwd, "task", {
+                             "reconcile_only": True, "continuation_prompt": "continue",
+                             "continuation_id": "batch",
+                         })
+        self.assertEqual(self.saved[-1]["phase"], "submitted")
+        self.assertEqual(self.saved[-1]["continuation"]["status"], "uncertain")
 
 
 if __name__ == "__main__":
