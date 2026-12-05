@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { expect, test, vi } from "vitest";
 import { RemoteSidebar } from "./RemoteSidebar";
 import { RemoteWorkspaceRoute } from "./RemoteWorkspaceRoute";
 import { remoteUrl } from "./navigation";
-import type { Machine, RemoteSnapshot } from "./api";
+import type { Machine, RemoteSnapshot, SpawnOutcome } from "./api";
 
 const backend = vi.hoisted(() => ({ snapshot: vi.fn(), spawn: vi.fn() }));
 vi.mock("./api", async (load) => ({
@@ -60,6 +60,171 @@ const snapshot: RemoteSnapshot = {
     },
   ],
 };
+
+function CurrentLocation() {
+  const { pathname, search, state } = useLocation();
+  return (
+    <output data-location data-new-space={state?.remoteNewSpace === true}>
+      {pathname + search}
+    </output>
+  );
+}
+
+test.each(["sidebar", "toolbar", "machine"])(
+  "creates and opens a remote space directly from the %s entry",
+  async (entry) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const initial = structuredClone(snapshot);
+    initial.machine.id = `direct-create-${entry}`;
+    let ready!: (value: RemoteSnapshot) => void;
+    backend.snapshot.mockReset().mockReturnValue(
+      new Promise<RemoteSnapshot>((resolve) => {
+        ready = resolve;
+      }),
+    );
+    backend.spawn.mockReset().mockResolvedValue({
+      status: "created",
+      space: "new-space",
+      tab: "new-tab",
+      address: "t8",
+    } satisfies SpawnOutcome);
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const target = { session: "default", machine: initial.machine };
+    try {
+      await act(async () =>
+        root.render(
+          <StrictMode>
+            <MemoryRouter
+              initialEntries={[
+                {
+                  pathname: remoteUrl(target).split("?")[0],
+                  search: `?${remoteUrl(target).split("?")[1]}`,
+                  state: { remoteNewSpace: entry === "machine" },
+                },
+              ]}
+            >
+              <RemoteSidebar
+                target={target}
+                picker={null}
+                onManage={() => {}}
+                onOpen={() => {}}
+              />
+              <RemoteWorkspaceRoute />
+              <CurrentLocation />
+            </MemoryRouter>
+          </StrictMode>,
+        ),
+      );
+      expect(backend.spawn).not.toHaveBeenCalled();
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      await act(async () => ready(initial));
+      if (entry === "sidebar") {
+        await act(async () =>
+          host
+            .querySelector<HTMLButtonElement>('[aria-label="herdr.newSpace"]')!
+            .click(),
+        );
+      } else if (entry === "toolbar") {
+        await act(async () =>
+          host
+            .querySelector<HTMLButtonElement>(
+              '[aria-label="terminal.newMenu"]',
+            )!
+            .click(),
+        );
+        const create = Array.from(
+          document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+        ).find((item) => item.textContent === "herdr.newSpace")!;
+        await act(async () => create.click());
+      }
+      expect(backend.spawn).toHaveBeenCalledExactlyOnceWith(
+        "default",
+        expect.objectContaining({ id: initial.machine.id }),
+        {
+          token: expect.any(String),
+          destination: { placement: "space", name: "", directory: "" },
+        },
+        false,
+      );
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      expect(host.querySelector("[data-location]")?.textContent).toBe(
+        remoteUrl({
+          ...target,
+          space: "new-space",
+          tab: "new-tab",
+          pane: "t8",
+        }),
+      );
+      expect(host.querySelector("[data-new-space=true]")).toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+      vi.unstubAllGlobals();
+    }
+  },
+);
+
+test("blocks duplicate space creation while pending and allows retry after failure", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const initial = structuredClone(snapshot);
+  initial.machine.id = "direct-create-retry";
+  backend.snapshot.mockReset().mockResolvedValue(initial);
+  let fail!: (reason: Error) => void;
+  backend.spawn.mockReset().mockReturnValue(
+    new Promise<SpawnOutcome>((_, reject) => {
+      fail = reject;
+    }),
+  );
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const target = { session: "default", machine: initial.machine };
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter initialEntries={[remoteUrl(target)]}>
+          <RemoteSidebar
+            target={target}
+            picker={null}
+            onManage={() => {}}
+            onOpen={() => {}}
+          />
+          <RemoteWorkspaceRoute />
+        </MemoryRouter>,
+      ),
+    );
+    const create = host.querySelector<HTMLButtonElement>(
+      '[aria-label="herdr.newSpace"]',
+    )!;
+    await act(async () => {
+      create.click();
+      create.click();
+    });
+    expect(backend.spawn).toHaveBeenCalledTimes(1);
+    await act(async () => create.click());
+    expect(backend.spawn).toHaveBeenCalledTimes(1);
+    await act(async () => fail(new Error("Connection lost")));
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+      "Connection lost",
+    );
+    backend.spawn.mockResolvedValue({
+      status: "created",
+      space: "retry-space",
+      tab: "retry-tab",
+      address: "t9",
+    } satisfies SpawnOutcome);
+    await act(async () => create.click());
+    expect(backend.spawn).toHaveBeenCalledTimes(2);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
 
 test("reconciles an uncertain remote launch without submitting it again", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

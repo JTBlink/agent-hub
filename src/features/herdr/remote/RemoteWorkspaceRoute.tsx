@@ -85,9 +85,8 @@ function RemoteWorkspace({
   const [busy, setBusy] = useState(false);
   const activeRequest = useRef(false);
   const [failure, setFailure] = useState("");
-  const [launch, setLaunch] = useState<"space" | "agent" | undefined>(
-    autoCreate ? "space" : undefined,
-  );
+  const [launch, setLaunch] = useState<"space" | "agent">();
+  const createOnReady = useRef(autoCreate);
   const [ending, setEnding] = useState<PaneRef>();
   const [resource, setResource] = useState<RemoteResource>();
   const [newDirectory, setNewDirectory] = useState("");
@@ -167,17 +166,6 @@ function RemoteWorkspace({
   )?.address;
   const writable = checked && !!value && !error;
   const launchDisabled = !writable || busy || !!pending;
-  useEffect(
-    () =>
-      subscribeRemoteWorkspaceActions(scope, (action) => {
-        if (action === "refresh") refresh();
-        if (action === "newSpace" && !launchDisabled) {
-          setNewDirectory("");
-          setLaunch("space");
-        }
-      }),
-    [scope, launchDisabled],
-  );
 
   const tabPlacement: Placement | undefined =
     space && space.id !== standaloneSpace
@@ -242,6 +230,20 @@ function RemoteWorkspace({
     );
   }
 
+  useEffect(() => {
+    if (createOnReady.current && !launchDisabled) {
+      createOnReady.current = false;
+      launchShell(NEW_SPACE);
+    }
+  });
+
+  useEffect(() =>
+    subscribeRemoteWorkspaceActions(scope, (action) => {
+      if (action === "refresh") refresh();
+      if (action === "newSpace") launchShell(NEW_SPACE);
+    }),
+  );
+
   async function moveTab(anchor: string, before: boolean) {
     if (!space || !tab || !writable || activeRequest.current) return;
     activeRequest.current = true;
@@ -301,10 +303,7 @@ function RemoteWorkspace({
         onNew={(after) => {
           if (tabPlacement) launchShell({ ...tabPlacement, after });
         }}
-        onNewSpace={() => {
-          setNewDirectory("");
-          setLaunch("space");
-        }}
+        onNewSpace={() => launchShell(NEW_SPACE)}
         onAgent={() => setLaunch("agent")}
         onMove={(anchor, before) => void moveTab(anchor, before)}
         onClose={(item) => {
