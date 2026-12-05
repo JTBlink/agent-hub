@@ -502,3 +502,47 @@ fn restores_agent_instructions_through_git_without_changing_local_tool_settings(
         Some("[\"codex\"]")
     );
 }
+
+#[test]
+fn restores_terminal_toolbar_shortcuts_and_rejects_stale_edits() {
+    use crate::core::user_config::terminal_toolbar as toolbar;
+    use serde_json::json;
+
+    let e = env();
+    let initial = serde_json::to_value(toolbar::load().unwrap()).unwrap();
+    assert!(initial["document"].is_null());
+    let original = json!({
+        "schema_version": 1,
+        "show_labels": true,
+        "entries": [
+            {"id": "codex-default", "action": "agent", "agent": "codex", "target": "embedded", "label": "Codex", "icon": "agent", "visible": true},
+            {"id": "codex-review", "action": "agent", "agent": "codex", "target": "herdr", "scheme_id": "review", "label": "Review", "icon": "code", "visible": true}
+        ]
+    });
+    let initial_revision = initial["revision"].as_str().unwrap();
+    let saved = toolbar::save(
+        serde_json::from_value(original.clone()).unwrap(),
+        initial_revision,
+    )
+    .unwrap();
+    initialize(&e.store).unwrap();
+    let tag = commit(&e.store, "toolbar shortcuts").unwrap();
+    assert!(repo_dir()
+        .join("user-config/terminal-toolbar.json")
+        .is_file());
+
+    let removed = json!({"schema_version": 1, "show_labels": false, "entries": []});
+    assert!(toolbar::save(
+        serde_json::from_value(removed.clone()).unwrap(),
+        initial_revision
+    )
+    .is_err());
+    let saved = serde_json::to_value(saved).unwrap();
+    let revision = saved["revision"].as_str().unwrap();
+    toolbar::save(serde_json::from_value(removed).unwrap(), revision).unwrap();
+    commit(&e.store, "remove shortcuts").unwrap();
+    restore(&e.store, &tag).unwrap();
+
+    let restored = serde_json::to_value(toolbar::load().unwrap()).unwrap();
+    assert_eq!(restored["document"], original);
+}

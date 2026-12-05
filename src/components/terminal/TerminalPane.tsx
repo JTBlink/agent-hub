@@ -60,6 +60,7 @@ interface Props {
   worktreePath?: string;
   agent?: HerdrAgent;
   nativeAgent?: boolean;
+  embeddedAgent?: boolean;
   launchSchemeId?: string;
   scriptPath?: string;
   development?: DevelopmentTerminal;
@@ -81,6 +82,7 @@ export function TerminalPane({
   worktreePath,
   agent,
   nativeAgent,
+  embeddedAgent,
   launchSchemeId,
   scriptPath,
   development,
@@ -366,6 +368,7 @@ export function TerminalPane({
               nativeAgent,
               launchSchemeId,
               terminalDisplay(terminal.options.theme ?? {}),
+              embeddedAgent,
             );
         return session
           .then((session) => {
@@ -461,6 +464,7 @@ export function TerminalPane({
     restartPath,
     agent,
     nativeAgent,
+    embeddedAgent,
     launchSchemeId,
     attachmentKey,
     scriptPath,

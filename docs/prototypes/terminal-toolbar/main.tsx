@@ -1,3 +1,5 @@
+import { createInstance } from "i18next";
+import { initReactI18next } from "react-i18next";
 import { ShortcutIcon } from "./ShortcutIcon";
 // Requirements prototype: one top-toolbar design, demo state only.
 import { useState, type ReactNode } from "react";
@@ -33,10 +35,12 @@ document.documentElement.classList.toggle(
   "dark",
   new URLSearchParams(location.search).get("theme") !== "light",
 );
-Object.assign(window, { __TAURI_INTERNALS__: { invoke: async () => null } });
-const { default: i18n, i18nReady } = await import("../../../src/i18n");
-await i18nReady;
-await i18n.changeLanguage("zh");
+await createInstance()
+  .use(initReactI18next)
+  .init({
+    lng: "zh",
+    resources: { zh: { translation: { common: { close: "关闭" } } } },
+  });
 
 function IconButton({
   label,
@@ -100,7 +104,7 @@ export function ToolbarPrototype() {
         },
       ]);
       setActiveTab(id);
-      const message = `${item.label} · ${item.target === "herdr" ? "Herdr 新标签页" : "内嵌终端"} · ${item.scheme === "default" ? "跟随默认方案" : "代码审查"} · ~/projects/agent-hub`;
+      const message = `${item.label} · ${item.target === "herdr" ? "Herdr 新标签页" : "内嵌终端"} · ${item.schemeName ?? (item.scheme === "default" ? "跟随默认方案" : "代码审查")} · ~/projects/agent-hub`;
       setEvents([...events, message]);
       setNotice(`已预览启动 ${item.label}`);
     } else if (item.id === "split") {
@@ -224,39 +228,63 @@ export function ToolbarPrototype() {
           </div>
           <div className="unified-toolbar" aria-label="终端顶部工具栏">
             <div className="pinned-shortcuts">
-              {visible.map((item) => (
-                <button
-                  type="button"
-                  key={item.id}
-                  className={`toolbar-shortcut ${item.agent ? "agent-shortcut" : ""}`}
-                  aria-label={item.agent ? `快速启动${item.label}` : item.label}
-                  title={`${item.description}${item.agent ? ` · ${item.target === "herdr" ? "Herdr" : "内嵌终端"} · ${item.scheme === "default" ? "跟随默认方案" : "代码审查"}` : ""}`}
-                  onClick={() => run(item)}
-                >
-                  <ShortcutIcon item={item} />
-                  {labels && (
-                    <span className="shortcut-label">
-                      <span>{item.label}</span>
-                      {item.agent && item.scheme !== "default" && (
-                        <small className="shortcut-scheme">审查</small>
-                      )}
-                    </span>
-                  )}
-                </button>
-              ))}
+              {[true, false].map((agentGroup) => {
+                const group = agentGroup ? "Agent 启动" : "终端操作";
+                const entries = visible.filter(
+                  (item) => Boolean(item.agent) === agentGroup,
+                );
+                return (
+                  entries.length > 0 && (
+                    <div
+                      className="demo-shortcut-group"
+                      role="group"
+                      aria-label={group}
+                      key={group}
+                    >
+                      <span className="demo-shortcut-group-label">{group}</span>
+                      {entries.map((item) => (
+                        <button
+                          type="button"
+                          key={item.id}
+                          className={`toolbar-shortcut ${item.agent ? "agent-shortcut" : ""}`}
+                          aria-label={
+                            item.agent ? `快速启动${item.label}` : item.label
+                          }
+                          title={`${item.description}${item.agent ? ` · ${item.target === "herdr" ? "Herdr" : "内嵌终端"} · ${item.schemeName ?? (item.scheme === "default" ? "跟随默认方案" : "代码审查")}` : ""}`}
+                          onClick={() => run(item)}
+                        >
+                          <ShortcutIcon item={item} />
+                          {labels && (
+                            <span className="shortcut-label">
+                              <span>{item.label}</span>
+                              {item.agent && item.scheme !== "default" && (
+                                <small className="shortcut-scheme">
+                                  {item.schemeName ?? "审查"}
+                                </small>
+                              )}
+                            </span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )
+                );
+              })}
             </div>
             <span className="toolbar-spacer" />
             <div className="session-actions">
-              <IconButton
-                label="停止当前任务"
-                disabled={!running}
-                onClick={() => {
-                  setStopped([...stopped, activeTab]);
-                  setNotice("已停止当前演示任务");
-                }}
-              >
-                <Square size={13} />
-              </IconButton>
+              {lastLaunch?.agent && lastLaunch.target === "embedded" && (
+                <IconButton
+                  label="停止当前任务"
+                  disabled={!running || lastLaunch?.target !== "embedded"}
+                  onClick={() => {
+                    setStopped([...stopped, activeTab]);
+                    setNotice("已停止当前演示任务");
+                  }}
+                >
+                  <Square size={13} />
+                </IconButton>
+              )}
               <IconButton
                 label="放大当前面板"
                 onClick={() => setNotice("放大面板 · 操作预览")}
@@ -336,9 +364,10 @@ export function ToolbarPrototype() {
                       : "内嵌终端 · 新标签页"}
                     <br />
                     启动方案
-                    {lastLaunch?.scheme === "review"
-                      ? "代码审查"
-                      : "跟随默认方案"}
+                    {lastLaunch?.schemeName ??
+                      (lastLaunch?.scheme === "review"
+                        ? "代码审查"
+                        : "跟随默认方案")}
                   </div>
                   <p className="terminal-muted">
                     这是交互演示，未启动真实进程。

@@ -1,0 +1,169 @@
+use super::{checked, ensure_root, ready};
+use crate::core::{cloud_sync, repo_lock::RepoLock};
+use anyhow::{ensure, Context, Result};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::HashSet,
+    fs,
+    io::{Read, Write},
+    path::Path,
+};
+
+const FILE: &str = "terminal-toolbar.json";
+const LIMIT: usize = 64 * 1024;
+
+#[derive(Deserialize, Serialize)]
+pub struct Toolbar {
+    pub schema_version: u32,
+    pub show_labels: bool,
+    pub entries: Vec<Entry>,
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct Entry {
+    id: String,
+    action: String,
+    label: String,
+    icon: String,
+    visible: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    agent: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    target: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scheme_id: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct Snapshot {
+    document: Option<Toolbar>,
+    revision: String,
+}
+
+fn identifier(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 128
+        && value
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.'))
+}
+
+fn validate(document: &Toolbar) -> Result<()> {
+    ensure!(
+        document.schema_version == 1 && document.entries.len() <= 64,
+        "Unsupported terminal toolbar configuration"
+    );
+    let mut ids = HashSet::new();
+    for entry in &document.entries {
+        ensure!(
+            identifier(&entry.id)
+                && ids.insert(&entry.id)
+                && identifier(&entry.action)
+                && identifier(&entry.icon),
+            "Invalid or duplicate toolbar entry"
+        );
+        ensure!(
+            entry.label.chars().count() <= 80 && !entry.label.chars().any(char::is_control),
+            "Invalid toolbar label"
+        );
+        if entry.action == "agent" {
+            ensure!(
+                entry.agent.as_deref().is_some_and(identifier)
+                    && matches!(entry.target.as_deref(), Some("embedded" | "herdr"))
+                    && entry.scheme_id.as_deref().map_or(true, identifier),
+                "Invalid toolbar launch reference"
+            );
+        } else {
+            ensure!(
+                entry.agent.is_none() && entry.target.is_none() && entry.scheme_id.is_none(),
+                "Toolbar action has unexpected launch settings"
+            );
+        }
+    }
+    Ok(())
+}
+
+fn read(root: &Path) -> Result<Snapshot> {
+    let mut bytes = Vec::new();
+    let document = match fs::File::open(root.join(FILE)) {
+        Ok(file) => {
+            file.take((LIMIT + 1) as u64).read_to_end(&mut bytes)?;
+            ensure!(
+                bytes.len() <= LIMIT,
+                "Terminal toolbar configuration is too large"
+            );
+            let document =
+                serde_json::from_slice(&bytes).context("Invalid terminal toolbar configuration")?;
+            validate(&document)?;
+            Some(document)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error.into()),
+    };
+    Ok(Snapshot {
+        document,
+        revision: hex::encode(Sha256::digest(&bytes)),
+    })
+}
+
+#[cfg(feature = "cloud-sync")]
+pub(crate) fn validate_at(root: &Path) -> Result<()> {
+    read(root).map(|_| ())
+}
+
+fn read_local() -> Result<Snapshot> {
+    ready().map_err(anyhow::Error::msg)?;
+    let root = super::root();
+    checked(&root.join(FILE)).map_err(anyhow::Error::msg)?;
+    let first = read(&root)?;
+    ready().map_err(anyhow::Error::msg)?;
+    let second = read(&root)?;
+    ready().map_err(anyhow::Error::msg)?;
+    ensure!(
+        first.revision == second.revision,
+        "Terminal toolbar changed while loading"
+    );
+    Ok(second)
+}
+
+pub fn load() -> Result<Snapshot> {
+    if let Ok(snapshot) = read_local() {
+        return Ok(snapshot);
+    }
+    let _lock = RepoLock::acquire_foreground("read terminal toolbar")?;
+    cloud_sync::recover_for_user_config()?;
+    read_local()
+}
+
+pub fn save(document: Toolbar, revision: &str) -> Result<Snapshot> {
+    validate(&document)?;
+    let _lock = RepoLock::acquire_foreground("save terminal toolbar")?;
+    cloud_sync::recover_for_user_config()?;
+    ensure!(
+        read_local()?.revision == revision,
+        "Terminal toolbar changed. Reopen the editor before saving."
+    );
+    let root = ensure_root().map_err(anyhow::Error::msg)?;
+    let path = root.join(FILE);
+    let bytes = serde_json::to_vec_pretty(&document)?;
+    ensure!(
+        bytes.len() <= LIMIT,
+        "Terminal toolbar configuration is too large"
+    );
+    super::check_file(&path, bytes.len()).map_err(anyhow::Error::msg)?;
+    let mut staged = tempfile::NamedTempFile::new_in(&root)?;
+    staged.write_all(&bytes)?;
+    staged.as_file().sync_all()?;
+    checked(&path).map_err(anyhow::Error::msg)?;
+    ensure!(
+        read(&root)?.revision == revision,
+        "Terminal toolbar changed while saving"
+    );
+    staged.persist(path).map_err(|error| error.error)?;
+    cloud_sync::notify_central_change();
+    Ok(Snapshot {
+        document: Some(document),
+        revision: hex::encode(Sha256::digest(bytes)),
+    })
+}

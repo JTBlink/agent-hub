@@ -826,9 +826,15 @@ it("waits for projects and all leftover PTYs at capacity to close before recreat
 
 it("keeps the saved layout when startup reconciliation fails and allows retry", async () => {
   savedTabs();
-  vi.mocked(invoke).mockRejectedValueOnce(
-    new Error("Cannot read terminal sessions"),
-  );
+  const mock = vi.mocked(invoke).getMockImplementation()!;
+  let fail = true;
+  vi.mocked(invoke).mockImplementation(async (command, args, options) => {
+    if (command === "terminal_list" && fail) {
+      fail = false;
+      throw new Error("Cannot read terminal sessions");
+    }
+    return mock(command, args, options);
+  });
   await render(worktreeUrl(project.id, topic));
   expect(host.querySelector('[role="alert"]')?.textContent).toContain(
     "Cannot read terminal sessions",
@@ -1038,48 +1044,31 @@ it("restores only the selected checkout from an older layout containing multiple
   expect(readTerminalLayout().tabs).toEqual([main]);
 });
 
-it("allows another top-menu split with two panes and hides the Herdr footer in a personal build", async () => {
+it("keeps the top toolbar and allows more than two panes in a personal build", async () => {
   productBuild.herdr = false;
   savedTabs();
   await render(worktreeUrl(project.id, project.path));
   expect(host.querySelectorAll("textarea")).toHaveLength(2);
-  await click(i18n.t("common.more"));
-  const split = [
-    ...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
-  ].find((item) => item.textContent === i18n.t("terminal.splitHorizontal"))!;
-  expect(split.disabled).toBe(false);
-  await act(async () => split.click());
-  expect(host.querySelectorAll("textarea")).toHaveLength(3);
-  expect(readTerminalLayout().tabs[0].panes).toHaveLength(3);
-  for (let index = 3; index < 10; index++) {
-    await click(i18n.t("common.more"));
-    const action = [
-      ...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
-    ].find((item) => item.textContent === i18n.t("terminal.splitHorizontal"))!;
-    await act(async () => action.click());
-  }
+  const split = i18n.t("terminal.splitHorizontal");
+  for (let index = 2; index < 10; index++) await click(split);
   expect(readTerminalLayout().tabs[0].panes).toHaveLength(10);
-  await click(i18n.t("common.more"));
   expect(
-    [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
-      (item) => item.textContent === i18n.t("terminal.splitHorizontal"),
-    )!.disabled,
-  ).toBe(false);
+    host
+      .querySelector(`[aria-label="${split}"]`)
+      ?.getAttribute("aria-disabled"),
+  ).toBe("false");
   expect(
-    host.querySelector(`nav[aria-label="${i18n.t("herdr.terminalTools")}"]`),
+    host.querySelector(`[aria-label="${i18n.t("terminalToolbar.customize")}"]`),
+  ).not.toBeNull();
+  expect(
+    host.querySelector(`[aria-label="${i18n.t("terminal.herdrSidebar")}"]`),
   ).toBeNull();
 });
 
 it("splits the focused pane without rearranging or restarting its neighbors and restores the nested layout", async () => {
   await render(worktreeUrl(project.id, project.path));
   const first = host.querySelector("textarea")!;
-  const chooseSplit = async (key: string) => {
-    await click(i18n.t("common.more"));
-    const action = [
-      ...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
-    ].find((item) => item.textContent === i18n.t(key))!;
-    await act(async () => action.click());
-  };
+  const chooseSplit = (key: string) => click(i18n.t(key));
   await chooseSplit("terminal.splitHorizontal");
   const neighbor = host.querySelectorAll("textarea")[1];
   await act(async () => first.focus());

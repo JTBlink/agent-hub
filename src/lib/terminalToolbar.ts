@@ -1,0 +1,96 @@
+import { invoke } from "@tauri-apps/api/core";
+import {
+  ClipboardPaste,
+  Code2,
+  Columns2,
+  Globe,
+  PanelLeft,
+  Terminal,
+  Zap,
+} from "lucide-react";
+
+export interface ToolbarEntry {
+  id: string;
+  action: string;
+  label: string;
+  icon: string;
+  visible: boolean;
+  agent?: string;
+  target?: "embedded" | "herdr";
+  scheme_id?: string;
+}
+
+export interface ToolbarPreferences {
+  schema_version: 1;
+  show_labels: boolean;
+  entries: ToolbarEntry[];
+}
+
+export interface ToolbarSnapshot {
+  document: ToolbarPreferences | null;
+  revision: string;
+}
+
+export const loadTerminalToolbar = () =>
+  invoke<ToolbarSnapshot>("terminal_toolbar_settings");
+
+export const saveTerminalToolbar = (
+  document: ToolbarPreferences,
+  revision: string,
+) =>
+  invoke<ToolbarSnapshot>("save_terminal_toolbar_settings", {
+    document,
+    revision,
+  });
+
+export const toolbarActions = [
+  { action: "split_right", icon: "split", key: "terminal.splitHorizontal" },
+  { action: "paste", icon: "paste", key: "terminal.paste" },
+  { action: "browser", icon: "browser", key: "terminal.newBrowser" },
+  { action: "sidebar", icon: "panels", key: "terminal.herdrSidebar" },
+] as const;
+
+export const toolbarIcons = [
+  { id: "terminal", Icon: Terminal },
+  { id: "code", Icon: Code2 },
+  { id: "split", Icon: Columns2 },
+  { id: "paste", Icon: ClipboardPaste },
+  { id: "browser", Icon: Globe },
+  { id: "panels", Icon: PanelLeft },
+  { id: "spark", Icon: Zap },
+];
+
+export const toolbarEntryLimit = 64;
+
+export function defaultTerminalToolbar(
+  installed: readonly { id: string }[],
+  includeSidebar: boolean,
+): ToolbarPreferences {
+  return {
+    schema_version: 1,
+    show_labels: true,
+    entries: [
+      ...installed.map(({ id }): ToolbarEntry => ({
+        id,
+        action: "agent",
+        agent: id,
+        target: "embedded",
+        label: "",
+        icon: "agent",
+        visible: true,
+      })),
+      ...toolbarActions
+        .filter(
+          ({ action }) =>
+            action !== "browser" && (action !== "sidebar" || includeSidebar),
+        )
+        .map(({ action, icon }) => ({
+          id: action,
+          action,
+          icon,
+          label: "",
+          visible: true,
+        })),
+    ],
+  };
+}

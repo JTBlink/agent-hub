@@ -14,6 +14,14 @@ export type TerminalAction =
   | "zoom"
   | "sidebar"
   | "close";
+export type RenderTerminalToolbar = (options: {
+  actions: readonly TerminalAction[];
+  busy: boolean;
+  run: (action: TerminalAction) => void;
+  sidebarOpen?: boolean;
+  controls: ReactNode;
+}) => ReactNode;
+
 export function TerminalActionBar({
   busy,
   zoomed,
@@ -22,6 +30,7 @@ export function TerminalActionBar({
   actions,
   label,
   children,
+  renderToolbar,
 }: {
   busy: boolean;
   zoomed?: boolean;
@@ -31,6 +40,7 @@ export function TerminalActionBar({
   actions: readonly TerminalAction[];
   label?: string;
   children?: ReactNode;
+  renderToolbar?: RenderTerminalToolbar;
 }) {
   const { t } = useTranslation();
   const items = [
@@ -69,13 +79,21 @@ export function TerminalActionBar({
             : "layout-sidebar-left",
     },
   ] as const;
-  return (
-    <nav
-      aria-label={label ?? t("herdr.terminalTools")}
+  const Controls = renderToolbar ? "div" : "nav";
+  const controls = (
+    <Controls
+      aria-label={
+        renderToolbar ? undefined : (label ?? t("herdr.terminalTools"))
+      }
       className="flex shrink-0 items-center gap-1 overflow-x-auto bg-bg-secondary px-1"
     >
       {items
-        .filter(({ action }) => actions.includes(action))
+        .filter(
+          ({ action }) =>
+            actions.includes(action) &&
+            (!renderToolbar ||
+              !["new_tab", "split_right", "paste", "sidebar"].includes(action)),
+        )
         .map(({ action, label, icon }) => (
           <button
             type="button"
@@ -106,8 +124,11 @@ export function TerminalActionBar({
           </button>
         ))}
       {children}
-    </nav>
+    </Controls>
   );
+  return renderToolbar
+    ? renderToolbar({ actions, busy, run: onAction, sidebarOpen, controls })
+    : controls;
 }
 
 /** Controls for the desktop layout, Core attachments and in-shell Herdr. */
@@ -125,6 +146,9 @@ export function LocalTerminalTools({
   canAdd,
   canZoom,
   onStop,
+  stopLabel,
+  stopMessage,
+  renderToolbar,
 }: {
   current: () => PaneControl | null;
   onNew: () => void;
@@ -138,10 +162,14 @@ export function LocalTerminalTools({
   canSplit: boolean;
   canAdd: boolean;
   canZoom: boolean;
+  stopLabel?: string;
+  stopMessage?: string;
   onStop?: (control: PaneControl) => Promise<boolean>;
+  renderToolbar?: RenderTerminalToolbar;
 }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
+  const stop = stopLabel ?? t("herdr.stopCoreTerminal");
   const [stopping, setStopping] = useState<PaneControl | null>(null);
   const run = async (action: TerminalAction) => {
     const control = current();
@@ -164,7 +192,7 @@ export function LocalTerminalTools({
       setBusy(false);
     }
   };
-  if (kind === "local" && !canZoom) return null;
+  if (kind === "local" && !canZoom && !renderToolbar) return null;
   const actions: readonly TerminalAction[] =
     kind === "core"
       ? [
@@ -176,11 +204,19 @@ export function LocalTerminalTools({
         ]
       : kind === "inline-herdr"
         ? ["copy", "paste", ...(canZoom ? (["zoom"] as const) : []), "sidebar"]
-        : ["zoom"];
+        : renderToolbar
+          ? [
+              ...(canSplit ? (["split_right", "split_down"] as const) : []),
+              "copy",
+              "paste",
+              ...(canZoom ? (["zoom"] as const) : []),
+            ]
+          : ["zoom"];
   return (
     <>
       <TerminalActionBar
         actions={actions}
+        renderToolbar={renderToolbar}
         label={kind === "local" ? t("terminal.title") : undefined}
         busy={busy}
         zoomed={zoomed}
@@ -191,8 +227,8 @@ export function LocalTerminalTools({
           <button
             type="button"
             className="app-button-ghost flex h-7 w-7 shrink-0 items-center justify-center rounded"
-            aria-label={t("herdr.stopCoreTerminal")}
-            title={t("herdr.stopCoreTerminal")}
+            aria-label={stop}
+            title={stop}
             onClick={() => setStopping(current())}
           >
             <span className="codicon codicon-debug-stop" aria-hidden="true" />
@@ -202,9 +238,9 @@ export function LocalTerminalTools({
       {onStop && (
         <ConfirmDialog
           open={stopping !== null}
-          title={t("herdr.stopCoreTerminal")}
-          message={t("herdr.stopCoreHelp")}
-          confirmLabel={t("herdr.stopCoreTerminal")}
+          title={stop}
+          message={stopMessage ?? t("herdr.stopCoreHelp")}
+          confirmLabel={stop}
           onClose={() => setStopping(null)}
           onConfirm={async () => {
             if (!stopping || current() !== stopping) return false;

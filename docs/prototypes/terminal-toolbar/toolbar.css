@@ -905,3 +905,25 @@ body,
     font-size: 11px;
   }
 }
+
+.demo-shortcut-group {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.demo-shortcut-group + .demo-shortcut-group {
+  border-left: 1px solid var(--color-border-subtle);
+  margin-left: 6px;
+  padding-left: 6px;
+}
+.demo-shortcut-group-label {
+  padding-inline: 5px;
+  color: var(--color-text-muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+@media (max-width: 850px) {
+  .demo-shortcut-group-label {
+    display: none;
+  }
+}

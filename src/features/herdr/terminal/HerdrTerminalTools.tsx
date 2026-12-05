@@ -3,7 +3,10 @@ import { useTranslation } from "react-i18next";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import * as api from "../api";
 import { getErrorMessage } from "../../../lib/error";
-import { TerminalActionBar } from "../../../components/terminal/TerminalActionBar";
+import {
+  TerminalActionBar,
+  type RenderTerminalToolbar,
+} from "../../../components/terminal/TerminalActionBar";
 import { herdrFocusedPane } from "../lib/herdrFocusedPane";
 import { herdrTarget } from "../lib/herdrControlApi";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
@@ -11,6 +14,7 @@ import type { PaneControl } from "../../../components/terminal/TerminalPane";
 
 interface Props {
   target: api.HerdrTarget;
+  renderToolbar?: RenderTerminalToolbar;
   current: () => PaneControl | null;
   onOpen: (opened: api.HerdrOpenedWorkspace) => void;
   onError: (message: string) => void;
@@ -22,6 +26,7 @@ export function HerdrTerminalTools({
   current,
   onOpen,
   onError,
+  renderToolbar,
 }: Props) {
   const { t } = useTranslation();
   const [closing, setClosing] = useState<api.HerdrTarget | null>(null);
@@ -148,6 +153,7 @@ export function HerdrTerminalTools({
         }}
       />
       <TerminalActionBar
+        renderToolbar={renderToolbar}
         actions={[
           "new_tab",
           "split_right",
@@ -166,12 +172,14 @@ export function HerdrTerminalTools({
           else void run(action);
         }}
       >
-        <span
-          className="ml-auto min-w-0 max-w-32 truncate pl-2 text-xs text-muted"
-          title={`${target.session} / ${target.workspace_id} / ${target.pane_id}`}
-        >
-          {target.pane_id}
-        </span>
+        {!renderToolbar && (
+          <span
+            className="ml-auto min-w-0 max-w-32 truncate pl-2 text-xs text-muted"
+            title={`${target.session} / ${target.workspace_id} / ${target.pane_id}`}
+          >
+            {target.pane_id}
+          </span>
+        )}
       </TerminalActionBar>
     </>
   );

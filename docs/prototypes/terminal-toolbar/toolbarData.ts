@@ -20,6 +20,7 @@ export type Shortcut = {
   visible: boolean;
   target: string;
   scheme: string;
+  schemeName?: string;
 };
 
 /** New terminal is fixed in the top toolbar and is not duplicated in the configurable list. */

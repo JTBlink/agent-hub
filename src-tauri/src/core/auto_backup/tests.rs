@@ -392,3 +392,35 @@ fn automatically_pushes_launch_schemes_as_user_configuration() {
     assert!(git_out(&env.remote, &["log", "-1", "--format=%s"]).contains("user-config"));
     assert!(saved.document.instructions.is_empty());
 }
+
+#[test]
+fn automatically_pushes_saved_toolbar_preferences() {
+    use crate::core::user_config::terminal_toolbar as toolbar;
+    use serde_json::json;
+
+    let env = test_env();
+    let initial = serde_json::to_value(toolbar::load().unwrap()).unwrap();
+    let document = json!({
+        "schema_version": 1,
+        "show_labels": false,
+        "entries": [{
+            "id": "audit", "action": "agent", "agent": "codex", "target": "embedded",
+            "scheme_id": "review", "label": "Audit", "icon": "code", "visible": true
+        }]
+    });
+    toolbar::save(
+        serde_json::from_value(document.clone()).unwrap(),
+        initial["revision"].as_str().unwrap(),
+    )
+    .unwrap();
+
+    assert_eq!(run_round_blocking(&env.store), Outcome::BackedUp);
+    let remote = git_out(
+        &env.remote,
+        &["show", "main:user-config/terminal-toolbar.json"],
+    );
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&remote).unwrap(),
+        document
+    );
+}

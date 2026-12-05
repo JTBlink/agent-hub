@@ -1,3 +1,4 @@
+use crate::core::user_config::terminal_toolbar;
 use crate::core::{
     agent_runtime::TerminalAgent,
     error::AppError,
@@ -25,6 +26,8 @@ pub(crate) fn owner<R: tauri::Runtime>(window: &Webview<R>) -> Result<String, Ap
 pub enum TerminalLaunch {
     Agent {
         agent: TerminalAgent,
+        #[serde(default)]
+        embedded: bool,
         #[serde(default)]
         scheme_id: Option<String>,
     },
@@ -70,7 +73,9 @@ pub async fn terminal_create(
                     )?;
                     let (interactive, kind) = match &launch {
                         None => (true, None),
-                        Some(TerminalLaunch::Agent { agent, .. }) => (true, Some(agent.kind())),
+                        Some(TerminalLaunch::Agent {
+                            agent, embedded, ..
+                        }) => (!embedded, Some(agent.kind())),
                         _ => (false, None),
                     };
                     let (command, integration) = match launch {
@@ -96,7 +101,9 @@ pub async fn terminal_create(
                         Some(TerminalLaunch::Script { path }) => {
                             (terminal::prepare_script(&cwd, &path)?, None)
                         }
-                        Some(TerminalLaunch::Agent { agent, scheme_id }) => (
+                        Some(TerminalLaunch::Agent {
+                            agent, scheme_id, ..
+                        }) => (
                             crate::core::agent_launcher::prepare_native_task_scheme(
                                 &cwd,
                                 agent,
@@ -248,6 +255,22 @@ pub async fn terminal_project_directory(
         crate::core::project_worktrees::directory(&store, &project_id, worktree_path.as_deref())
             .map(|path| path.to_string_lossy().into_owned())
             .map_err(AppError::io)
+    })
+    .await?
+}
+
+#[tauri::command]
+pub async fn terminal_toolbar_settings() -> Result<terminal_toolbar::Snapshot, AppError> {
+    tauri::async_runtime::spawn_blocking(|| terminal_toolbar::load().map_err(AppError::io)).await?
+}
+
+#[tauri::command]
+pub async fn save_terminal_toolbar_settings(
+    document: terminal_toolbar::Toolbar,
+    revision: String,
+) -> Result<terminal_toolbar::Snapshot, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        terminal_toolbar::save(document, &revision).map_err(AppError::io)
     })
     .await?
 }

@@ -1,4 +1,6 @@
 //! Portable user configuration. Device state and credentials live elsewhere.
+pub mod terminal_toolbar;
+
 use std::{
     fs,
     path::{Path, PathBuf},

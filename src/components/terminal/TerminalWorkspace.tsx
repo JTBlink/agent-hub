@@ -4,6 +4,7 @@ import {
 } from "../../integrations/herdr/contracts";
 import { useCoreTerminalActions } from "./useCoreTerminalActions";
 import { TerminalTabPanes } from "./TerminalTabPanes";
+import { terminalPaneProps } from "./terminalPaneProps";
 import { usePreviewAgentTerminal } from "./usePreviewAgentTerminal";
 import {
   splitTerminalPane,
@@ -20,14 +21,12 @@ import {
   type ReactNode,
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { FileText } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { terminalTaskRequest } from "../../lib/taskContext";
 import { getErrorMessage } from "../../lib/error";
 import type { Project, ToolInfo } from "../../lib/tauri";
 import { TerminalProjectSelect } from "./TerminalProjectSelect";
 import { type PaneControl } from "./TerminalPane";
-import { TerminalPanelTools } from "./TerminalPanelTools";
 import { herdrEnabled, useHerdrShortcut } from "@app/herdr";
 import { cn } from "../../utils";
 import { projectWorkspaceRoute, worktreeUrl } from "../../lib/worktreeApi";
@@ -41,7 +40,7 @@ import {
   useTerminalLayout,
   type TerminalStartupState,
 } from "./useTerminalLayout";
-import { TerminalSessions } from "./TerminalSessions";
+import { TerminalTabBarActions } from "./TerminalTabBarActions";
 import { hasSharedHerdrTab } from "../../lib/terminalTabName";
 import { useCoreTerminalSync, type CoreSnapshot } from "./useCoreTerminalSync";
 import { TerminalTabs } from "./TerminalTabs";
@@ -58,9 +57,8 @@ import {
   useTerminalRunRequests,
   terminalScriptRequest,
 } from "./useTerminalRunRequests";
-import { LocalTerminalTools } from "./TerminalActionBar";
 import { setActiveHerdrTerminal } from "../../lib/activeHerdrTerminal";
-import { HerdrTerminalTools } from "@app/herdr";
+import { TerminalWorkspaceTools } from "./TerminalWorkspaceTools";
 import { useDevelopmentTabs } from "./useDevelopmentTabs";
 
 interface Props {
@@ -76,19 +74,6 @@ interface Props {
   content?: ReactNode;
   onSelectTerminal?: () => void;
   onStartupStateChange?: (state: TerminalStartupState) => void;
-}
-const toolbarAction = "app-button-ghost h-7 w-7 shrink-0 p-0";
-
-function terminalPaneProps(tab: Tab, pane: string) {
-  const attachment = herdrEnabled ? tab.paneAttachments?.[pane] : undefined;
-  return {
-    projectId: attachment?.project_id ?? tab.projectId,
-    worktreePath: attachment?.path ?? tab.worktreePath,
-    agent: attachment ? undefined : tab.agent,
-    herdrTarget: herdrEnabled
-      ? (attachment?.target ?? tab.herdrTarget)
-      : undefined,
-  };
 }
 
 export function TerminalWorkspace({
@@ -312,7 +297,12 @@ export function TerminalWorkspace({
     controls,
     tabs,
   );
-  const add = (agent?: HerdrAgent, schemeId?: string, schemeName?: string) => {
+  const add = (
+    agent?: HerdrAgent,
+    schemeId?: string,
+    schemeName?: string,
+    embedded = false,
+  ) => {
     if (!ready || !(scopedProject || selected) || count >= TERMINAL_PANE_LIMIT)
       return;
     onSelectTerminal?.();
@@ -324,6 +314,7 @@ export function TerminalWorkspace({
       scopedPath ?? projects.find((project) => project.id === target)?.path,
     );
     tab.agent = agent;
+    tab.embeddedAgent = embedded || undefined;
     tab.launchSchemeId = schemeId;
     tab.launchSchemeName = schemeName;
     setTabs((previous) => [...previous, tab]);
@@ -377,6 +368,14 @@ export function TerminalWorkspace({
     }));
     navigate(worktreeUrl(tab.projectId, tab.worktreePath));
   };
+  const openHerdrTerminal = (
+    opened: import("../../integrations/herdr/contracts").HerdrOpenedWorkspace,
+  ) => {
+    onSelectTerminal?.();
+    navigate(worktreeUrl(opened.project_id, opened.path), {
+      state: { preserveSidebar: true, herdrAttachment: opened },
+    });
+  };
   const statusBar = (
     <TerminalStatus
       message={
@@ -415,7 +414,12 @@ export function TerminalWorkspace({
             onNew={
               canAdd
                 ? (tab) => {
-                    if (hasSharedHerdrTab(tab)) {
+                    if (
+                      hasSharedHerdrTab(tab) ||
+                      isHerdrCoreTarget(
+                        terminalPaneProps(tab, tab.activePane).herdrTarget,
+                      )
+                    ) {
                       onSelectTerminal?.();
                       void coreActions.run(tab);
                     } else add();
@@ -446,41 +450,56 @@ export function TerminalWorkspace({
           {!workspace && (
             <TerminalProjectSelect projects={projects} selected={selected} />
           )}
-          <div className="flex shrink-0 flex-nowrap items-center gap-1 whitespace-nowrap">
-            <TerminalSessions
-              tabs={tabs}
-              projects={projects}
-              activeId={shown ? displayedId : ""}
-              onSelect={selectSession}
-              onClose={close}
-            />
-            {shown && active?.context && (
-              <button
-                type="button"
-                className={toolbarAction}
-                aria-label={t("tasks.context")}
-                title={active.context.title}
-                onClick={() => setContextVisible((value) => !value)}
-              >
-                <FileText size={15} />
-              </button>
-            )}
+          <TerminalTabBarActions
+            tabs={tabs}
+            projects={projects}
+            activeId={shown ? displayedId : ""}
+            onSelect={selectSession}
+            onClose={close}
+            contextTitle={shown ? active?.context?.title : undefined}
+            onToggleContext={() => setContextVisible((value) => !value)}
+            panel={{
+              showTerminalActions: shown,
+              onProjectSkills,
+              hasTerminal: shown && !!active && !active.agent,
+              herdrBusy: herdr.busy,
+              updateVersion: herdr.update?.has_update
+                ? herdr.update.latest_version
+                : undefined,
+              onHerdrUpgrade: () => void herdr.upgrade(),
+            }}
+          >
             {toolbarEnd}
-            <TerminalPanelTools
-              showTerminalActions={shown}
-              onProjectSkills={onProjectSkills}
-              key={`${visible}:${activeId}:${active?.panes.length ?? 0}`}
-              hasTerminal={shown && !!active && !active.agent}
-              herdrBusy={herdr.busy}
-              updateVersion={
-                herdr.update?.has_update
-                  ? herdr.update.latest_version
-                  : undefined
-              }
-              onHerdrUpgrade={() => void herdr.upgrade()}
-            />
-          </div>
+          </TerminalTabBarActions>
         </TerminalToolbar>
+      )}
+      {visible && (
+        <TerminalWorkspaceTools
+          active={active}
+          target={activeHerdrTarget}
+          core={coreActive}
+          inline={!!active && inlineHerdrPanes.includes(active.activePane)}
+          current={() => activeTarget.current}
+          onNew={(tab) => void coreActions.run(tab)}
+          onSplit={split}
+          onSidebar={herdr.toggleSidebar}
+          sidebarOpen={herdr.sidebarOpen}
+          onError={setBridgeError}
+          onOpen={openHerdrTerminal}
+          close={close}
+          zoomedPane={zoomedPane}
+          toggleZoom={toggleZoom}
+          canSplit={canSplit}
+          toolbar={{
+            tools,
+            canAdd,
+            projectId: scopedProject || selected,
+            path: scopedPath,
+            onNew: (agent, id, name) => add(agent, id, name, true),
+            onOpen: openHerdrTerminal,
+            onError: setBridgeError,
+          }}
+        />
       )}
       {content}
       <div
@@ -566,55 +585,9 @@ export function TerminalWorkspace({
             }
           />
         )}
-        {herdrEnabled &&
-          shown &&
-          active &&
-          (!activeHerdrTarget || coreActive) && (
-            <LocalTerminalTools
-              key={active.activePane}
-              kind={
-                coreActive
-                  ? "core"
-                  : inlineHerdrPanes.includes(active.activePane)
-                    ? "inline-herdr"
-                    : "local"
-              }
-              current={() => activeTarget.current}
-              onNew={() => (coreActive ? void coreActions.run(active) : add())}
-              onSplit={split}
-              onSidebar={herdr.toggleSidebar}
-              sidebarOpen={herdr.sidebarOpen}
-              onError={setBridgeError}
-              onStop={
-                coreActive
-                  ? (control) =>
-                      activeTarget.current === control
-                        ? close(active, active.activePane)
-                        : Promise.resolve(false)
-                  : undefined
-              }
-              zoomed={zoomedPane === active.activePane}
-              onZoom={() => toggleZoom(active.activePane)}
-              canSplit={canSplit(active)}
-              canAdd={count < TERMINAL_PANE_LIMIT}
-              canZoom={active.panes.length > 1}
-            />
-          )}
-        {herdrEnabled && shown && activeHerdrTarget && !coreActive && (
-          <HerdrTerminalTools
-            target={activeHerdrTarget}
-            current={() => activeTarget.current}
-            onError={setBridgeError}
-            onOpen={(opened) =>
-              navigate(worktreeUrl(opened.project_id, opened.path), {
-                state: { preserveSidebar: true, herdrAttachment: opened },
-              })
-            }
-          />
-        )}
         {statusContainer
           ? visible && createPortal(statusBar, statusContainer)
-          : statusBar}
+          : visible && (bridgeError || herdr.notice) && statusBar}
       </div>
     </section>
   );

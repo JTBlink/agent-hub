@@ -38,6 +38,11 @@ export function ToolbarEditor({
   const [query, setQuery] = useState("");
   const [dragging, setDragging] = useState<string | null>(null);
   const active = draft.find((item) => item.id === selected);
+  const [manage, setManage] = useState(false);
+  const [schemeName, setSchemeName] = useState("");
+  const [schemes, setSchemes] = useState<
+    Record<string, { id: string; name: string }[]>
+  >({});
   const candidates = AVAILABLE.filter(
     (item) =>
       (item.agent || !draft.some((existing) => existing.id === item.id)) &&
@@ -265,16 +270,35 @@ export function ToolbarEditor({
                     </ThemedSelect>
                   </label>
                   <label className="editor-field">
-                    启动方案
+                    <span className="flex items-center justify-between">
+                      启动方案
+                      <button
+                        type="button"
+                        className="text-accent"
+                        onClick={() => setManage(true)}
+                      >
+                        管理启动方案
+                      </button>
+                    </span>
                     <ThemedSelect
                       aria-label="启动方案"
                       value={active.scheme}
                       onChange={(event) =>
-                        update({ scheme: event.target.value })
+                        update({
+                          scheme: event.target.value,
+                          schemeName: schemes[active.agent!]?.find(
+                            ({ id }) => id === event.target.value,
+                          )?.name,
+                        })
                       }
                     >
                       <option value="default">跟随默认方案</option>
                       <option value="review">代码审查</option>
+                      {schemes[active.agent]?.map(({ id, name }) => (
+                        <option key={id} value={id}>
+                          {name}
+                        </option>
+                      ))}
                     </ThemedSelect>
                   </label>
                   <p className="field-hint">
@@ -318,6 +342,41 @@ export function ToolbarEditor({
           )}
         </section>
       </div>
+      {manage && active?.agent && (
+        <AppDialog
+          title="管理启动方案 · 交互预览"
+          onClose={() => setManage(false)}
+        >
+          <label className="editor-field">
+            新方案名称
+            <input
+              value={schemeName}
+              onChange={(event) => setSchemeName(event.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className="app-button-primary"
+            disabled={!schemeName.trim()}
+            onClick={() => {
+              const agent = active.agent!;
+              const id = crypto.randomUUID();
+              setSchemes({
+                ...schemes,
+                [agent]: [
+                  ...(schemes[agent] ?? []),
+                  { id, name: schemeName.trim() },
+                ],
+              });
+              update({ scheme: id, schemeName: schemeName.trim() });
+              setSchemeName("");
+              setManage(false);
+            }}
+          >
+            添加并选用
+          </button>
+        </AppDialog>
+      )}
       <ToolbarBackupPreview />
       <div className="editor-footer">
         <button

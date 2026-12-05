@@ -1,0 +1,59 @@
+import { listen } from "@tauri-apps/api/event";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getErrorMessage } from "../lib/error";
+import {
+  loadTerminalToolbar,
+  saveTerminalToolbar,
+  type ToolbarPreferences,
+  type ToolbarSnapshot,
+} from "../lib/terminalToolbar";
+
+const savedEvent = new EventTarget();
+
+export function useTerminalToolbarSettings() {
+  const [snapshot, setSnapshot] = useState<ToolbarSnapshot>();
+  const [error, setError] = useState("");
+  const generation = useRef(0);
+
+  const reload = useCallback(async () => {
+    const request = ++generation.current;
+    try {
+      const value = await loadTerminalToolbar();
+      if (request === generation.current) {
+        setSnapshot(value);
+        setError("");
+      }
+    } catch (reason) {
+      if (request === generation.current)
+        setError(getErrorMessage(reason, String(reason)));
+    }
+  }, []);
+
+  useEffect(() => {
+    const invalidate = () => {
+      ++generation.current;
+    };
+    const refresh = () => void reload();
+    savedEvent.addEventListener("saved", refresh);
+    const subscriptions = ["app-files-changed", "backup-auto-completed"].map(
+      (event) => listen(event, refresh).catch(() => () => {}),
+    );
+    refresh();
+    return () => {
+      invalidate();
+      savedEvent.removeEventListener("saved", refresh);
+      for (const subscription of subscriptions)
+        void subscription.then((dispose) => dispose());
+    };
+  }, [reload]);
+
+  const save = async (document: ToolbarPreferences, revision: string) => {
+    const saved = await saveTerminalToolbar(document, revision);
+    ++generation.current;
+    setSnapshot(saved);
+    setError("");
+    savedEvent.dispatchEvent(new Event("saved"));
+  };
+
+  return { snapshot, error, reload, save };
+}

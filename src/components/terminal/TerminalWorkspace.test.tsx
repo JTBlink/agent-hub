@@ -61,7 +61,10 @@ vi.mock("@xterm/addon-webgl", () => ({
     dispose() {}
   },
 }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), Channel: class {} }));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(async () => undefined),
+  Channel: class {},
+}));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
 beforeEach(() => {
   localStorage.clear();
@@ -241,12 +244,14 @@ it.each([
           .mock.calls.filter(([command]) => command === "terminal_create"),
       ).toHaveLength(0);
       expect(
-        host.querySelector('[aria-label="herdr.terminalTools"]'),
+        host.querySelector('[aria-label="terminalToolbar.title"]'),
       ).not.toBeNull();
       expect(
-        !!host.querySelector('[aria-label="herdr.stopCoreTerminal"]'),
-      ).toBe(core);
-      const toolbar = host.querySelector('[aria-label="herdr.terminalTools"]')!;
+        host.querySelector('[aria-label="herdr.stopCoreTerminal"]'),
+      ).toBeNull();
+      const toolbar = host.querySelector(
+        '[aria-label="terminalToolbar.title"]',
+      )!;
       const hasAction = (label: string) =>
         !!toolbar.querySelector(`button[aria-label="${label}"]`);
       expect(hasAction("terminal.herdrSidebar")).toBe(!core);
@@ -256,19 +261,6 @@ it.each([
       );
       expect(hasAction("terminal.splitHorizontal")).toBe(true);
       expect(hasAction("terminal.splitVertical")).toBe(true);
-      if (core) {
-        await selectHerdrAction(host, "herdr.stopCoreTerminal");
-        const confirm = document.querySelector('[role="alertdialog"]');
-        expect(confirm?.textContent).toContain("herdr.stopCoreHelp");
-        expect(invoke).not.toHaveBeenCalledWith(
-          "herdr_action",
-          expect.objectContaining({ action: "close" }),
-        );
-        await act(async () =>
-          window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })),
-        );
-        expect(document.querySelector('[role="alertdialog"]')).toBeNull();
-      }
       const pasteButton = host.querySelector<HTMLButtonElement>(
         '[aria-label="terminal.paste"]',
       )!;
@@ -286,7 +278,16 @@ it.each([
         data: "clipboard text",
       });
       if (core) {
-        await selectHerdrAction(host, "herdr.newTab");
+        await act(async () =>
+          host
+            .querySelector<HTMLButtonElement>('[role="tab"][title="Build"]')!
+            .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true })),
+        );
+        await act(async () =>
+          [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+            .find((item) => item.textContent === "terminal.newMenu")!
+            .click(),
+        );
         expect(
           [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].map(
             (tab) => tab.title,
@@ -298,8 +299,8 @@ it.each([
         host.querySelector('[aria-label="terminal.herdrSidebar"]'),
       ).toBeNull();
       expect(
-        host.querySelector('[aria-label="herdr.terminalTools"]'),
-      ).toBeNull();
+        host.querySelector('[aria-label="terminalToolbar.customize"]'),
+      ).not.toBeNull();
     } finally {
       await act(async () => root.unmount());
       host.remove();
@@ -564,14 +565,7 @@ it("routes sidebar and pane actions to their own split panes", async () => {
     '[role="tabpanel"]:not([hidden]) textarea[aria-label="Shell input"]',
   );
   expect(first).not.toBeNull();
-  await click("common.more");
-  const splitOption = [
-    ...document.querySelectorAll<HTMLButtonElement>(
-      '[role="menuitem"], [role="menuitemradio"]',
-    ),
-  ].find((button) => button.textContent === "terminal.splitHorizontal");
-  expect(splitOption).toBeDefined();
-  await act(async () => splitOption?.click());
+  await click("terminal.splitHorizontal");
   const panes = host.querySelectorAll<HTMLTextAreaElement>(
     '[role="tabpanel"]:not([hidden]) textarea[aria-label="Shell input"]',
   );
@@ -684,11 +678,7 @@ it("closes old tabs and splits when switching worktrees and preserves the curren
   expect(
     host.querySelector('[aria-label="terminal.chooseProject"]'),
   ).toBeNull();
-  await click('[aria-label="common.more"]');
-  const option = [
-    ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
-  ].find((node) => node.textContent === "terminal.splitHorizontal")!;
-  await act(async () => option.click());
+  await click('[aria-label="terminal.splitHorizontal"]');
   const original = inputs();
   expect(original).toHaveLength(2);
   original[1].value = "unfinished command";

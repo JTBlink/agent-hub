@@ -48,6 +48,7 @@ export interface TerminalTab {
   // Launch intent belongs only to this run, and is omitted from saved layouts.
   agent?: HerdrAgent;
   nativeAgent?: boolean;
+  embeddedAgent?: boolean;
   launchSchemeId?: string;
   launchSchemeName?: string;
   scriptPath?: string;

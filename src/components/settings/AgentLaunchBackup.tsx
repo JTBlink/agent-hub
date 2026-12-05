@@ -9,9 +9,11 @@ import { getErrorMessage } from "../../lib/error";
 /** Displays the existing Git service's actual state; owns no backup implementation. */
 export function AgentLaunchBackup({
   revision,
+  commitMessage,
   onSynced,
 }: {
   revision?: string;
+  commitMessage?: string;
   onSynced: () => Promise<void>;
 }) {
   const { t } = useTranslation();
@@ -19,6 +21,7 @@ export function AgentLaunchBackup({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [readError, setReadError] = useState("");
+  const [autoError, setAutoError] = useState("");
   const [generation, setGeneration] = useState(0);
   const statusRequest = useRef<Promise<void> | null>(null);
   useEffect(() => {
@@ -28,11 +31,14 @@ export function AgentLaunchBackup({
       // lock. Coalesce revision changes and keep at most one read in flight.
       await statusRequest.current;
       if (!active) return;
-      const request = api
-        .gitBackupStatus()
-        .then((next) => {
+      const request = Promise.all([
+        api.gitBackupStatus(),
+        api.getSettings("backup_last_auto_error").catch(() => null),
+      ])
+        .then(([next, lastError]) => {
           if (active) {
             setStatus(next);
+            setAutoError(lastError?.trim() ?? "");
             setReadError("");
           }
         })
@@ -50,12 +56,16 @@ export function AgentLaunchBackup({
   }, [revision, generation]);
   useEffect(() => {
     let active = true;
-    const unsubscribe = listen("backup-auto-completed", () => {
-      if (active) {
-        setGeneration((n) => n + 1);
-        void onSynced();
-      }
-    });
+    const unsubscribe = listen<{ error?: string | null }>(
+      "backup-auto-completed",
+      (event) => {
+        if (active) {
+          setAutoError(event.payload?.error ?? "");
+          setGeneration((n) => n + 1);
+          void onSynced();
+        }
+      },
+    );
     return () => {
       active = false;
       void unsubscribe.then((stop) => stop()).catch(() => {});
@@ -65,7 +75,8 @@ export function AgentLaunchBackup({
     setBusy(true);
     setError("");
     try {
-      await api.gitBackupSync(t("agentLaunch.syncCommit"));
+      await api.gitBackupSync(commitMessage ?? t("agentLaunch.syncCommit"));
+      setAutoError("");
       setGeneration((n) => n + 1);
       await onSynced();
     } catch (e) {
@@ -82,11 +93,12 @@ export function AgentLaunchBackup({
     status?.has_changes ||
     (status?.ahead ?? 0) > 0 ||
     (status?.behind ?? 0) > 0;
+  const failure = error || readError || autoError;
   const label = busy
     ? "syncing"
     : conflict
       ? "conflict"
-      : error || readError
+      : failure
         ? "failed"
         : !status?.remote_url
           ? "local"
@@ -94,7 +106,7 @@ export function AgentLaunchBackup({
             ? "pending"
             : "synced";
   return (
-    <div className="mb-3 flex min-w-0 items-center gap-3 rounded-lg border border-border bg-bg-secondary px-3 py-2 text-sm">
+    <div className="mb-3 flex min-w-0 flex-wrap items-center gap-3 rounded-lg border border-border bg-bg-secondary px-3 py-2 text-sm">
       <Cloud className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
       <Link
         to="/backup"
@@ -115,13 +127,13 @@ export function AgentLaunchBackup({
       >
         {t("agentLaunch.backup.sync")}
       </button>
-      {(error || readError) && (
+      {failure && (
         <span
           role="alert"
           className="max-w-48 truncate text-danger"
-          title={error || readError}
+          title={failure}
         >
-          {error || readError}
+          {failure}
         </span>
       )}
     </div>

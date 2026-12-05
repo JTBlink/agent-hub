@@ -166,6 +166,7 @@ export function TerminalTabPanes({
                 scriptPath={pane === tab.panes[0] ? tab.scriptPath : undefined}
                 nativeTask={tab.nativeTask}
                 nativeAgent={tab.nativeAgent}
+                embeddedAgent={tab.embeddedAgent}
                 launchSchemeId={tab.launchSchemeId}
                 development={
                   pane === tab.panes[0] ? tab.development : undefined
