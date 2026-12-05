@@ -58,6 +58,7 @@ import {
   terminalScriptRequest,
 } from "./useTerminalRunRequests";
 import { LocalTerminalTools } from "./TerminalActionBar";
+import { setActiveHerdrTerminal } from "../../lib/activeHerdrTerminal";
 import { HerdrTerminalTools } from "@app/herdr";
 import { useDevelopmentTabs } from "./useDevelopmentTabs";
 
@@ -296,6 +297,10 @@ export function TerminalWorkspace({
       active?.herdrTarget ??
       active?.herdrTab?.target)
     : undefined;
+  useLayoutEffect(() => {
+    setActiveHerdrTerminal(visible ? activeHerdrTarget : undefined);
+  }, [visible, activeHerdrTarget]);
+  useLayoutEffect(() => () => setActiveHerdrTerminal(undefined), []);
   const coreActive = isHerdrCoreTarget(activeHerdrTarget);
   const [inlineHerdrPanes, setInlineHerdrPanes] = useState<string[]>([]);
   const coreActions = useCoreTerminalActions(

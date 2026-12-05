@@ -5,6 +5,7 @@ import * as api from "../api";
 import { cn } from "../../../utils";
 import { AgentIcon } from "../../../components/AgentIcon";
 import { useCurrentTime } from "../../../hooks/useCurrentTime";
+import { sameHerdrPane } from "../../../integrations/herdr/contracts";
 import { navigateHerdrList } from "./herdrListNavigation";
 import { HerdrStatus } from "./HerdrStatus";
 import type { HerdrDialogRequest } from "./HerdrAgentDialog";
@@ -36,7 +37,7 @@ export function HerdrAgentList({
   agents,
   workspaces,
   tabs = [],
-  selectedPaneId,
+  selectedAgent,
   grouped,
   busy,
   onToggleGrouping,
@@ -46,7 +47,10 @@ export function HerdrAgentList({
   agents: api.HerdrPane[];
   workspaces: api.HerdrWorkspace[];
   tabs?: api.HerdrSnapshot["tabs"];
-  selectedPaneId?: string;
+  selectedAgent?: Pick<
+    api.HerdrTarget,
+    "pane_id" | "terminal_id" | "workspace_id"
+  >;
   grouped: boolean;
   busy: boolean;
   onToggleGrouping: () => void;
@@ -112,6 +116,9 @@ export function HerdrAgentList({
       >
         {sorted.map((a, index) => {
           const state = displayState(a);
+          const selected =
+            selectedAgent?.workspace_id === a.workspace_id &&
+            sameHerdrPane(selectedAgent, a);
           const space = workspaceName(a);
           const tab = tabNames.get(a.tab_id);
           const title = agentDetail(a, tab);
@@ -137,11 +144,13 @@ export function HerdrAgentList({
                   data-herdr-item
                   disabled={busy}
                   className={cn(
-                    "flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
-                    selectedPaneId === a.pane_id && "bg-surface-active",
+                    "relative flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
+                    selected
+                      ? "bg-surface-active text-primary before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-accent"
+                      : "hover:bg-surface-hover",
                   )}
                   title={detail ? `${label} · ${detail}` : label}
-                  aria-pressed={selectedPaneId === a.pane_id}
+                  aria-pressed={selected}
                   onClick={() => open(a)}
                 >
                   <AgentIcon

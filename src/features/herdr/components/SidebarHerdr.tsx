@@ -4,6 +4,9 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useApp } from "../../../context/AppContext";
 import { useHerdrSnapshot } from "../hooks/useHerdrSnapshot";
+import { useActiveHerdrTerminal } from "../../../lib/activeHerdrTerminal";
+import { isHerdrCoreTarget } from "../../../integrations/herdr/contracts";
+import { herdrFocusedPane } from "../lib/herdrFocusedPane";
 import { useHerdrSidebarProject } from "../hooks/useHerdrSidebarProject";
 import { useHerdrFollowProject } from "../hooks/useHerdrFollowProject";
 import { useHerdrProjectWorkspace } from "../hooks/useHerdrProjectWorkspace";
@@ -54,6 +57,15 @@ export function SidebarHerdr({
     useHerdrSidebarProject(projects, active);
   const source = useHerdrSnapshot(active);
   const { session, snapshot, inventory, coreSession } = source;
+  const activeTerminal = useActiveHerdrTerminal();
+  const selectedAgent =
+    activeTerminal?.session === session
+      ? isHerdrCoreTarget(activeTerminal)
+        ? activeTerminal
+        : snapshot
+          ? herdrFocusedPane(snapshot, activeTerminal)
+          : undefined
+      : undefined;
   const allSpaces = snapshot?.workspaces ?? [];
   const workspaceOrder = useHerdrWorkspaceOrder(session, allSpaces);
   const orderedWorkspaces = orderHerdrWorkspaces(
@@ -583,7 +595,7 @@ export function SidebarHerdr({
               agents,
               workspaces: allSpaces,
               tabs: snapshot?.tabs,
-              selectedPaneId: current?.target.pane_id,
+              selectedAgent,
               grouped,
               busy,
               onToggleGrouping: () => setGrouped((value) => !value),

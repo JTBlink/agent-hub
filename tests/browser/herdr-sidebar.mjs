@@ -185,6 +185,80 @@ try {
     await until(
       `['MR !101 · CI verification','MR !102 · Repair'].every(title=>[...${d}.querySelectorAll('[data-terminal-pane-title]')].some(el=>el.textContent===title&&el.getClientRects().length>0))`,
     );
+    const selectedAgent = `${d}.querySelector('aside [id$="panel-agents"] button[data-herdr-item][aria-pressed="true"]')`;
+    await until(`${selectedAgent}?.title.includes('test-fix')`);
+    assert.ok(
+      await evaluate(
+        `parseFloat(${d}.defaultView.getComputedStyle(${selectedAgent}, '::before').width) > 0`,
+      ),
+    );
+    const assertPaneHighlight = async (selectedTitle, otherTitle) => {
+      const styles = await evaluate(`(() => {
+        const d = ${d};
+        return ${JSON.stringify([selectedTitle, otherTitle])}.map(name => {
+          const title = [...d.querySelectorAll('[data-terminal-pane-title]')].find(el => el.textContent === name);
+          const pane = title.closest('[data-terminal-pane]');
+          const style = el => d.defaultView.getComputedStyle(el);
+          const veil = d.defaultView.getComputedStyle(pane, '::after');
+          return {
+            border: style(pane).borderTopColor,
+            background: style(title).backgroundColor,
+            text: style(title).color,
+            veil: veil.content !== 'none' && veil.opacity === '0.15' && veil.pointerEvents === 'none',
+          };
+        });
+      })()`);
+      const [selected, other] = styles;
+      assert.notEqual(selected.border, other.border);
+      assert.notEqual(selected.background, other.background);
+      assert.notEqual(selected.text, other.text);
+      assert.equal(selected.veil, false);
+      assert.equal(other.veil, true);
+    };
+    await assertPaneHighlight("MR !102 · Repair", "MR !101 · CI verification");
+    const clickPane = async (title, surface) => {
+      const { x, y } = await evaluate(`(() => {
+        const frame = document.querySelector('#preview').getBoundingClientRect();
+        const title = [...${d}.querySelectorAll('[data-terminal-pane-title]')]
+          .find(el => el.textContent === ${JSON.stringify(title)});
+        const target = ${surface} ? title.closest('[data-terminal-pane]').querySelector('.xterm-screen') : title;
+        const rect = target.getBoundingClientRect();
+        return { x: Math.round(frame.left + rect.left + rect.width / 2), y: Math.round(frame.top + rect.top + rect.height / 2) };
+      })()`);
+      const result = await request(`/clickXY?target=${targetId}&x=${x}&y=${y}`);
+      assert.ok(!result.error, JSON.stringify(result));
+    };
+    await clickPane("MR !101 · CI verification", false);
+    await until(`${selectedAgent}?.title.includes('codex-1')`);
+    await assertPaneHighlight("MR !101 · CI verification", "MR !102 · Repair");
+    await clickPane("MR !102 · Repair", true);
+    await until(`${selectedAgent}?.title.includes('test-fix')`);
+    await click(
+      `d.querySelector('main nav button[aria-label="Zoom pane"]').click()`,
+    );
+    await until(
+      `!!${d}.querySelector('main nav button[aria-label="Restore pane"]')`,
+    );
+    assert.equal(
+      await evaluate(`(() => {
+        const d = ${d};
+        const title = [...d.querySelectorAll('[data-terminal-pane-title]')].find(el => el.textContent === 'MR !102 · Repair');
+        const pane = title.closest('[data-terminal-pane]');
+        return d.defaultView.getComputedStyle(pane, '::after').content;
+      })()`),
+      "none",
+    );
+    await click(
+      `d.querySelector('main nav button[aria-label="Restore pane"]').click()`,
+    );
+    await click(
+      `d.querySelector(${JSON.stringify(terminalTabs + '[title="Review"]')}).click()`,
+    );
+    await until(`!${selectedAgent}`);
+    await click(
+      `d.querySelector(${JSON.stringify(terminalTabs + '[title="Audit"]')}).click()`,
+    );
+    await until(`${selectedAgent}?.title.includes('test-audit')`);
     assert.equal(
       await evaluate(`${d}.querySelectorAll('[data-terminal-pane]').length`),
       5,
