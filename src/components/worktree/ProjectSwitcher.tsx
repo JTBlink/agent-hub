@@ -32,7 +32,7 @@ export function ProjectSwitcher({
       className={
         compact
           ? "relative flex h-full max-w-[280px] min-w-0 items-center"
-          : "shrink-0 border-b border-border-subtle px-2 py-1"
+          : "app-sidebar-header px-2 py-1"
       }
     >
       {project && (

@@ -50,7 +50,7 @@ export function HerdrAgentList({
   grouped: boolean;
   busy: boolean;
   onToggleGrouping: () => void;
-  open: (workspaceId: string, paneId: string) => void;
+  open: (agent: api.HerdrPane) => void;
   request: (mode: HerdrDialogRequest["mode"], pane: api.HerdrPane) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -111,6 +111,7 @@ export function HerdrAgentList({
         onKeyDown={navigateHerdrList}
       >
         {sorted.map((a, index) => {
+          const state = displayState(a);
           const space = workspaceName(a);
           const tab = tabNames.get(a.tab_id);
           const title = agentDetail(a, tab);
@@ -122,9 +123,8 @@ export function HerdrAgentList({
                 <h3 className="flex gap-1.5 px-1 pt-2 pb-1 text-xs text-muted">
                   <span
                     className={cn(
-                      grouped &&
-                        displayState(a) === "working" &&
-                        "text-warning",
+                      grouped && state === "working" && "text-warning",
+                      grouped && state === "done" && "text-accent-light",
                     )}
                   >
                     {group(a)}
@@ -142,7 +142,7 @@ export function HerdrAgentList({
                   )}
                   title={detail ? `${label} · ${detail}` : label}
                   aria-pressed={selectedPaneId === a.pane_id}
-                  onClick={() => void open(a.workspace_id, a.pane_id)}
+                  onClick={() => open(a)}
                 >
                   <AgentIcon
                     agentKey={a.agent ?? ""}
@@ -152,12 +152,12 @@ export function HerdrAgentList({
                     <span className="font-medium">{label}</span>
                     {detail && <span className="text-muted"> · {detail}</span>}
                   </span>
-                  <span className="flex shrink-0 items-center gap-2 text-muted tabular-nums group-hover:invisible group-focus-within:invisible [@media(hover:none)]:invisible">
+                  <span className="shrink-0 text-muted tabular-nums group-hover:invisible group-hover:min-w-[60px] group-focus-within:invisible group-focus-within:min-w-[60px] [@media(hover:none)]:invisible [@media(hover:none)]:min-w-[60px]">
                     {age(a.status_ms)}
-                    <HerdrStatus compact state={displayState(a)} />
                   </span>
+                  <HerdrStatus state={state} />
                 </button>
-                <div className="absolute right-2 top-1 flex items-center rounded bg-surface opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+                <div className="pointer-events-none absolute right-8 top-1/2 flex -translate-y-1/2 items-center rounded bg-surface opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">
                   {(["prompt", "output", "interrupt"] as const).map((mode) => (
                     <button
                       key={mode}

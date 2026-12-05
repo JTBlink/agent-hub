@@ -578,18 +578,7 @@ export function TerminalWorkspace({
               current={() => activeTarget.current}
               onNew={() => (coreActive ? void coreActions.run(active) : add())}
               onSplit={split}
-              onClose={() =>
-                active.development
-                  ? hideService(active)
-                  : close(active, active.activePane)
-              }
-              onSidebar={
-                coreActive
-                  ? async () => {
-                      sidebarVisibility?.openSidebarPanel?.("herdr");
-                    }
-                  : herdr.toggleSidebar
-              }
+              onSidebar={herdr.toggleSidebar}
               onError={setBridgeError}
               onStop={
                 coreActive

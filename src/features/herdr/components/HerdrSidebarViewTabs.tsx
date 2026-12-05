@@ -1,4 +1,9 @@
-import { Bot, PanelsTopLeft } from "lucide-react";
+import {
+  ListChecks,
+  ListTodo,
+  PanelTopOpen,
+  PanelsTopLeft,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../../../utils";
 
@@ -38,8 +43,9 @@ export function HerdrSidebarViewTabs({
             aria-controls={`${id}-panel-${view}`}
             tabIndex={value === view ? 0 : -1}
             className={cn(
-              "app-button-ghost relative rounded p-1.5 focus-visible:ring-2 focus-visible:ring-accent",
+              "app-button-ghost relative inline-flex items-center rounded p-1.5 focus-visible:ring-2 focus-visible:ring-accent",
               value === view && "bg-surface-active text-primary",
+              description && "text-warning",
             )}
             onClick={() => onChange(view)}
             onKeyDown={(event) => {
@@ -62,9 +68,15 @@ export function HerdrSidebarViewTabs({
             }}
           >
             {view === "workspaces" ? (
-              <PanelsTopLeft size={15} aria-hidden="true" />
+              value === view ? (
+                <PanelTopOpen size={17} aria-hidden="true" />
+              ) : (
+                <PanelsTopLeft size={17} aria-hidden="true" />
+              )
+            ) : value === view ? (
+              <ListChecks size={18} aria-hidden="true" />
             ) : (
-              <Bot size={15} aria-hidden="true" />
+              <ListTodo size={18} aria-hidden="true" />
             )}
             {view === "agents" && pendingCount > 0 && (
               <span

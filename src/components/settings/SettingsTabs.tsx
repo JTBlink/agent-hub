@@ -40,7 +40,7 @@ export function SettingsTabs({
       hidden={sidebarVisibility?.resourcePanelVisible}
       className="workbench-sidebar-panel mr-1"
     >
-      <header className="flex h-9 shrink-0 items-center px-3">
+      <header className="app-sidebar-header flex h-9 items-center px-3">
         <h2 className="truncate text-xs font-semibold text-secondary">
           {t("settings.title")}
         </h2>

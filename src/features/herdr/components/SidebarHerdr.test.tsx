@@ -81,6 +81,7 @@ vi.mock("../api", async (original) => ({
   getHerdrSnapshot: vi.fn(),
   refreshHerdrWorktrees: vi.fn(),
   openHerdrWorkspace: vi.fn(),
+  runHerdrAction: vi.fn(),
   ensureHerdrWorkspace: vi.fn(),
   manageHerdrSpace: vi.fn(),
   syncLegacyHerdrWorkspaces: vi.fn(),
@@ -644,7 +645,20 @@ it("filters workspaces by selection and restores all entries", async () => {
     version: "0.9.3",
     tabs: [],
     panes: [],
-    agents: [],
+    agents: [
+      {
+        pane_id: "first:pending",
+        workspace_id: "first",
+        tab_id: "first:t1",
+        terminal_id: "first:terminal",
+        cwd: null,
+        focused: false,
+        revision: 1,
+        agent: "codex",
+        agent_status: "blocked",
+        agent_session: null,
+      },
+    ],
     workspaces: ["first", "second"].map((name) => ({
       workspace_id: name,
       label: name,
@@ -683,9 +697,20 @@ it("filters workspaces by selection and restores all entries", async () => {
           .click(),
       );
     };
+    const pendingTab = host.querySelector<HTMLButtonElement>(
+      '[role="tab"][aria-label="herdr.agents"]',
+    )!;
+    expect(pendingTab.textContent).toBe("1");
     await chooseWorkspace("second");
+    expect(pendingTab.textContent).toBe("1");
     expect(host.querySelector('[data-herdr-workspace="first"]')).toBeNull();
     expect(host.querySelector('[data-herdr-workspace="second"]')).toBeTruthy();
+    await act(async () => pendingTab.click());
+    const agentPanel = host.querySelector(
+      '[role="tabpanel"][id$="panel-agents"]',
+    )!;
+    expect(agentPanel.textContent).toContain("herdr.states.blocked");
+    expect(agentPanel.querySelector("[data-herdr-item]")).toBeTruthy();
     await chooseWorkspace("herdr.allWorkspaces");
     expect(host.querySelectorAll("[data-herdr-workspace]")).toHaveLength(2);
   } finally {
@@ -1617,7 +1642,7 @@ it("switches between identically named HC and TUI sessions without reusing the p
   }
 });
 
-it("opens the current checkout's live tabs in the terminal without duplicating them in the sidebar", async () => {
+it("opens live tabs and moves a selected completed Agent to Idle after marking its turn seen", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
   const { makeProject } = await import("../../../../tests/fixtures/workspace");
@@ -1636,9 +1661,10 @@ it("opens the current checkout's live tabs in the terminal without duplicating t
     focused: true,
     revision: 1,
     name: null,
-    agent: null,
-    agent_status: "unknown",
-    agent_session: null,
+    agent: i === 1 ? "codex" : null,
+    agent_status: i === 1 ? "idle" : "unknown",
+    display_status: i === 1 ? "done" : undefined,
+    agent_session: i === 1 ? { app: "codex", identity: "review" } : null,
   }));
   vi.mocked(api.getHerdrInventory).mockResolvedValue({
     installed: true,
@@ -1647,7 +1673,7 @@ it("opens the current checkout's live tabs in the terminal without duplicating t
       { name: "default", default: true, running: true, backend: "core" },
     ],
   });
-  vi.mocked(api.getHerdrSnapshot).mockResolvedValue({
+  const snapshot: api.HerdrSnapshot = {
     version: "herdr-core",
     workspaces: [
       {
@@ -1660,7 +1686,17 @@ it("opens the current checkout's live tabs in the terminal without duplicating t
     ],
     tabs,
     panes,
-    agents: [],
+    agents: [panes[1]],
+  };
+  vi.mocked(api.getHerdrSnapshot).mockResolvedValue(snapshot);
+  vi.mocked(api.runHerdrAction).mockImplementationOnce(async () => {
+    const seen = { ...panes[1], display_status: "idle" };
+    vi.mocked(api.getHerdrSnapshot).mockResolvedValue({
+      ...snapshot,
+      panes: [panes[0], seen, panes[2]],
+      agents: [seen],
+    });
+    return { output: null, target: null };
   });
   vi.mocked(api.openHerdrWorkspace).mockImplementation(
     async (session, _, paneId) => {
@@ -1703,6 +1739,30 @@ it("opens the current checkout's live tabs in the terminal without duplicating t
     expect(attachment()?.title).toBe("Build");
     expect(host.querySelector('[aria-label="herdr.tabs"]')).toBeNull();
     expect(host.textContent).not.toContain("Other checkout");
+    expect(api.runHerdrAction).not.toHaveBeenCalled();
+
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(
+          '[aria-label="herdr.agents"][role="tab"]',
+        )!
+        .click(),
+    );
+    const panel = host.querySelector('[id$="panel-agents"]')!;
+    expect(panel.querySelector("h3")?.textContent).toContain(
+      "herdr.states.done",
+    );
+    await act(async () =>
+      panel.querySelector<HTMLButtonElement>("[data-herdr-item]")!.click(),
+    );
+    expect(attachment()?.title).toBe("Review");
+    expect(api.runHerdrAction).toHaveBeenCalledExactlyOnceWith(
+      api.herdrTarget("default", panes[1]),
+      "mark_seen",
+    );
+    expect(panel.querySelector("h3")?.textContent).toContain(
+      "herdr.states.idle",
+    );
   } finally {
     await act(async () => root.unmount());
     app.projects.length = 0;
@@ -1711,11 +1771,19 @@ it("opens the current checkout's live tabs in the terminal without duplicating t
   }
 });
 
-it("switches full sidebar views by icon or keyboard and clears confirmation reminders after refresh", async () => {
+it("switches full sidebar views by icon or keyboard and clears confirmation reminders automatically", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.useFakeTimers();
+  vi.mocked(api.getHerdrInventory).mockResolvedValue({
+    installed: true,
+    core: true,
+    sessions: [
+      { name: "default", default: true, running: true, backend: "core" },
+    ],
+  });
   const pane: api.HerdrPane = {
     pane_id: "pending-pane",
-    workspace_id: "demo-space",
+    workspace_id: "hc:space/demo",
     tab_id: "demo-tab",
     terminal_id: "demo-terminal",
     cwd: "/projects/demo",
@@ -1729,7 +1797,11 @@ it("switches full sidebar views by icon or keyboard and clears confirmation remi
   const snapshot: api.HerdrSnapshot = {
     version: "test",
     workspaces: [
-      { workspace_id: "demo-space", label: "Demo", active_tab_id: "demo-tab" },
+      {
+        workspace_id: "hc:space/demo",
+        label: "Demo",
+        active_tab_id: "demo-tab",
+      },
     ],
     tabs: [],
     panes: [pane],
@@ -1756,7 +1828,7 @@ it("switches full sidebar views by icon or keyboard and clears confirmation remi
     expect(tabs[1].textContent).toBe("1");
     expect(reminder.textContent).toBe("herdr.pendingConfirmation");
     const workspaceRow = host.querySelector(
-      '[data-herdr-workspace="demo-space"]',
+      '[data-herdr-workspace="hc:space/demo"]',
     );
     await act(async () => tabs[1].click());
     expect(panels[0].hidden).toBe(true);
@@ -1769,27 +1841,26 @@ it("switches full sidebar views by icon or keyboard and clears confirmation remi
     );
     expect(tabs[0].getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(tabs[0]);
-    expect(host.querySelector('[data-herdr-workspace="demo-space"]')).toBe(
+    expect(host.querySelector('[data-herdr-workspace="hc:space/demo"]')).toBe(
       workspaceRow,
     );
     vi.mocked(api.getHerdrSnapshot).mockResolvedValue({
       ...snapshot,
       agents: [{ ...pane, display_status: "working" }],
     });
-    await act(async () =>
-      host
-        .querySelector<HTMLButtonElement>(
-          '[aria-label="herdr.refreshWorkspaces"]',
-        )!
-        .click(),
-    );
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
     expect(reminder.textContent).toBe("");
     expect(tabs[1].textContent).toBe("");
+    vi.mocked(api.getHerdrSnapshot).mockResolvedValue(snapshot);
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(tabs[1].textContent).toBe("1");
+    expect(panels[0].hidden).toBe(false);
     expect(api.openHerdrWorkspace).not.toHaveBeenCalled();
     expect(api.ensureHerdrWorkspace).not.toHaveBeenCalled();
   } finally {
     await act(async () => root.unmount());
     host.remove();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   }
 });

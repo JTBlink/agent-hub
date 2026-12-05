@@ -27,12 +27,17 @@ export function HerdrTerminalTools({
   const [closing, setClosing] = useState<api.HerdrTarget | null>(null);
   const [busy, setBusy] = useState(false);
   const [zoomed, setZoomed] = useState<boolean>();
+  // The legacy TUI does not expose sidebar visibility in its snapshot. Keep an
+  // optimistic state after the shortcut is sent so the icon still communicates
+  // the current state during this attachment's lifetime.
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>();
   const pending = useRef(false);
   const live = useRef(target);
   live.current = target;
   useEffect(() => {
     let cancelled = false;
     setZoomed(undefined);
+    setSidebarOpen(undefined);
     setClosing(null);
     void api
       .getHerdrSnapshot(target.session)
@@ -78,6 +83,7 @@ export function HerdrTerminalTools({
         if (!unchanged()) return false;
         await api.writeTerminal(control.sessionId, keys);
         if (unchanged()) control.focus();
+        if (unchanged()) setSidebarOpen((value) => !value);
         return true;
       }
       const snapshot = await api.getHerdrSnapshot(requested.session);
@@ -154,6 +160,7 @@ export function HerdrTerminalTools({
         ]}
         busy={busy}
         zoomed={zoomed}
+        sidebarOpen={sidebarOpen}
         onAction={(action) => {
           if (action === "paste") current()?.paste?.();
           else void run(action);

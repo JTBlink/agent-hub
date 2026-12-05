@@ -126,6 +126,10 @@
     @apply inline-flex items-center justify-center gap-1.5 rounded-sm border border-border-subtle bg-surface px-2.5 py-1 text-sm font-medium text-secondary transition-colors outline-none hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50;
   }
 
+  .app-sidebar-header {
+    @apply shrink-0 border-b border-border-subtle;
+  }
+
   .app-sidebar-list-panel {
     @apply flex min-w-0 flex-col gap-2 bg-bg-secondary p-3;
   }

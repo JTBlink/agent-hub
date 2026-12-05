@@ -126,6 +126,7 @@ pub struct OpenedWorkspace {
 #[serde(rename_all = "snake_case")]
 pub enum Action {
     Read,
+    MarkSeen,
     Prompt,
     Interrupt,
     NewTab,

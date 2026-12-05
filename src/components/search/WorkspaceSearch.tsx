@@ -156,7 +156,7 @@ export function WorkspaceSearch({
       className="flex min-h-0 flex-1 flex-col overflow-hidden"
       aria-label={t("workspaceSearch.title")}
     >
-      <div className="flex h-9 shrink-0 items-center gap-0.5 px-2">
+      <header className="app-sidebar-header flex h-9 items-center gap-0.5 px-2">
         <h2
           className="mr-auto truncate pl-1 text-xs font-semibold text-secondary"
           title={
@@ -221,7 +221,7 @@ export function WorkspaceSearch({
         >
           <SearchIcon name="layout-sidebar-left-off" />
         </button>
-      </div>
+      </header>
       <WorkspaceSearchFields
         options={options}
         onChange={(next) => {

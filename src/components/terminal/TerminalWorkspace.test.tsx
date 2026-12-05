@@ -246,6 +246,29 @@ it.each([
       expect(
         !!host.querySelector('[aria-label="herdr.stopCoreTerminal"]'),
       ).toBe(core);
+      const toolbar = host.querySelector('[aria-label="herdr.terminalTools"]')!;
+      const hasAction = (label: string) =>
+        !!toolbar.querySelector(`button[aria-label="${label}"]`);
+      expect(hasAction("terminal.herdrSidebar")).toBe(!core);
+      expect(hasAction("terminal.closePane")).toBe(!core);
+      expect(hasAction(core ? "herdr.zoomPane" : "herdr.toggleZoom")).toBe(
+        !core,
+      );
+      expect(hasAction("terminal.splitHorizontal")).toBe(true);
+      expect(hasAction("terminal.splitVertical")).toBe(true);
+      if (core) {
+        await selectHerdrAction(host, "herdr.stopCoreTerminal");
+        const confirm = document.querySelector('[role="alertdialog"]');
+        expect(confirm?.textContent).toContain("herdr.stopCoreHelp");
+        expect(invoke).not.toHaveBeenCalledWith(
+          "herdr_action",
+          expect.objectContaining({ action: "close" }),
+        );
+        await act(async () =>
+          window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })),
+        );
+        expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+      }
       const pasteButton = host.querySelector<HTMLButtonElement>(
         '[aria-label="terminal.paste"]',
       )!;

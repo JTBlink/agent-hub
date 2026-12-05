@@ -17,18 +17,19 @@ export type TerminalAction =
 export function TerminalActionBar({
   busy,
   zoomed,
+  sidebarOpen,
   onAction,
   actions,
   label,
-  disabled = [],
   children,
 }: {
   busy: boolean;
   zoomed?: boolean;
+  /** Whether the action's sidebar is currently open. Unknown keeps the neutral icon. */
+  sidebarOpen?: boolean;
   onAction: (action: TerminalAction) => void;
   actions: readonly TerminalAction[];
   label?: string;
-  disabled?: TerminalAction[];
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -60,7 +61,12 @@ export function TerminalActionBar({
     {
       action: "sidebar",
       label: "terminal.herdrSidebar",
-      icon: "layout-sidebar-left",
+      icon:
+        sidebarOpen === undefined
+          ? "layout-sidebar-left"
+          : sidebarOpen
+            ? "layout-sidebar-left-off"
+            : "layout-sidebar-left",
     },
   ] as const;
   return (
@@ -74,11 +80,26 @@ export function TerminalActionBar({
           <button
             type="button"
             key={action}
-            className="app-button-ghost flex h-7 w-7 shrink-0 items-center justify-center rounded"
+            className={`app-button-ghost flex h-7 w-7 shrink-0 items-center justify-center rounded ${
+              action === "copy" || action === "zoom" || action === "sidebar"
+                ? "ml-1 border-l border-border-subtle pl-2"
+                : ""
+            } ${
+              (action === "zoom" && zoomed) ||
+              (action === "sidebar" && sidebarOpen)
+                ? "bg-surface-active text-primary"
+                : ""
+            }`}
             title={t(label)}
             aria-label={t(label)}
-            aria-pressed={action === "zoom" ? zoomed : undefined}
-            disabled={busy || disabled.includes(action)}
+            aria-pressed={
+              action === "zoom"
+                ? zoomed
+                : action === "sidebar"
+                  ? sidebarOpen
+                  : undefined
+            }
+            disabled={busy}
             onClick={() => onAction(action)}
           >
             <span className={`codicon codicon-${icon}`} aria-hidden="true" />
@@ -97,7 +118,6 @@ export function LocalTerminalTools({
   onSplit,
   onSidebar,
   onError,
-  onClose,
   zoomed,
   onZoom,
   canSplit,
@@ -111,7 +131,6 @@ export function LocalTerminalTools({
   kind: "core" | "inline-herdr" | "local";
   onSidebar: () => Promise<void>;
   onError: (message: string) => void;
-  onClose: () => void;
   zoomed: boolean;
   onZoom: () => void;
   canSplit: boolean;
@@ -132,8 +151,7 @@ export function LocalTerminalTools({
       else if (action === "copy") await writeText(control.read?.() ?? "");
       else if (action === "paste") control.paste?.();
       else if (action === "zoom") onZoom();
-      else if (action === "close") onClose();
-      else {
+      else if (action === "sidebar") {
         setBusy(true);
         await onSidebar();
       }
@@ -144,22 +162,15 @@ export function LocalTerminalTools({
       setBusy(false);
     }
   };
-  const disabled: TerminalAction[] = [];
-  if (!canSplit) disabled.push("split_right", "split_down");
-  if (!canAdd) disabled.push("new_tab");
-  if (!canZoom) disabled.push("zoom");
   if (kind === "local" && !canZoom) return null;
   const actions: readonly TerminalAction[] =
     kind === "core"
       ? [
-          "new_tab",
-          "split_right",
-          "split_down",
+          ...(canAdd ? (["new_tab"] as const) : []),
+          ...(canSplit ? (["split_right", "split_down"] as const) : []),
           "copy",
           "paste",
-          "zoom",
-          "close",
-          "sidebar",
+          ...(canZoom ? (["zoom"] as const) : []),
         ]
       : kind === "inline-herdr"
         ? ["copy", "paste", ...(canZoom ? (["zoom"] as const) : []), "sidebar"]
@@ -171,7 +182,6 @@ export function LocalTerminalTools({
         label={kind === "local" ? t("terminal.title") : undefined}
         busy={busy}
         zoomed={zoomed}
-        disabled={disabled}
         onAction={(action) => void run(action)}
       >
         {onStop && (

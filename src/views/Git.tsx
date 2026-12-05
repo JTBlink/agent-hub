@@ -286,7 +286,7 @@ export function Git() {
       hidden={sidebarVisibility?.resourcePanelVisible}
       className="git-sidebar workbench-sidebar-panel mr-1"
     >
-      <header className="flex h-9 shrink-0 items-center gap-2 bg-bg-secondary px-3">
+      <header className="app-sidebar-header flex h-9 items-center gap-2 bg-bg-secondary px-3">
         <h1 className="mr-auto text-xs font-semibold">
           {t("git.sourceControl")}
         </h1>

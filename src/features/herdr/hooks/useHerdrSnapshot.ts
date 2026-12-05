@@ -80,7 +80,7 @@ export function useHerdrSnapshot(active: boolean) {
         pending = false;
         if (!stopped && generation.current === token) {
           setLoading(false);
-          timer = setTimeout(() => void poll(), 5000);
+          timer = setTimeout(() => void poll(), coreSession ? 2000 : 5000);
         }
       }
     };

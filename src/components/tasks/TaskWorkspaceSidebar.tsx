@@ -53,8 +53,10 @@ export function TaskWorkspaceSidebar({
       constrainToParent
       className="flex min-h-0 flex-col border-r border-border-subtle pr-3"
     >
-      <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
-        <p className="text-sm font-medium">{t("tasks.title")}</p>
+      <header className="app-sidebar-header pb-2">
+        <h2 className="text-sm font-medium">{t("tasks.title")}</h2>
+      </header>
+      <div className="flex min-h-0 flex-col gap-3 overflow-y-auto pt-2">
         <TaskProjectSelect
           {...{ projectIds, projects, bindings, onProjects }}
         />

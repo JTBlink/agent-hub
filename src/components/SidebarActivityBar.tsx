@@ -6,6 +6,7 @@ import { cn } from "../utils";
 import { featureModules } from "@app/features";
 import { useWorkbench, workbenchModules } from "../app/product/workbench";
 import { activeSidebarPanel, type SidebarPanel } from "../lib/sidebarSections";
+import { SkillIcon } from "./SkillIcon";
 
 type ActivityIcon =
   | "files"
@@ -14,14 +15,15 @@ type ActivityIcon =
   | "checklist"
   | "clock"
   | "source-control"
-  | "layers"
   | "extensions"
+  | "skill"
   | "cloud"
   | "globe"
   | "plug"
   | "settings-gear";
 
 function ActivityBarIcon({ name }: { name: ActivityIcon }) {
+  if (name === "skill") return <SkillIcon className="activity-bar-icon" />;
   return (
     <span
       className={`codicon codicon-${name} activity-bar-icon`}

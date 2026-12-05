@@ -75,6 +75,27 @@ try {
     await until(
       `${sidebar}.querySelector('[role="tabpanel"][id$="panel-workspaces"]').getClientRects().length===0&&${sidebar}.querySelector('[role="tabpanel"][id$="panel-agents"]').getBoundingClientRect().height>500`,
     );
+    const states =
+      language === "zh"
+        ? ["等待输入", "已完成", "工作中", "空闲"]
+        : ["Needs input", "Done", "Working", "Idle"];
+    assert.deepEqual(
+      await evaluate(`(()=>{const d=${d},view=d.defaultView;
+        return ${JSON.stringify(states)}.map(label=>{
+          const mark=d.querySelector('[data-herdr-item] [role="img"][aria-label="'+label+'"]');
+          if (!mark) return false;
+          const before=mark.getBoundingClientRect().right;
+          const row=mark.closest('button');
+          row.focus();
+          const actions=row.nextElementSibling;
+          return view.getComputedStyle(mark).visibility==='visible' &&
+            mark.getBoundingClientRect().right===before &&
+            view.getComputedStyle(actions).pointerEvents==='auto' &&
+            actions.getBoundingClientRect().right < mark.getBoundingClientRect().left;
+        });
+      })()`),
+      states.map(() => true),
+    );
     assert.equal(
       await evaluate(
         `${sidebar}.querySelector('[role="tablist"] [role="status"]').textContent.includes('${language === "zh" ? "等待确认" : "need confirmation"}')`,

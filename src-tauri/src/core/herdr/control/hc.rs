@@ -22,6 +22,7 @@ use std::{
 
 const PREFIX: &str = "hc:";
 const CHECKOUT: &str = "agenthub.checkout";
+const SEEN: &str = "herdr.seen";
 
 pub(super) fn checkout(path: &str) -> Option<PathBuf> {
     let path = Path::new(path).canonicalize().ok()?;
@@ -77,7 +78,7 @@ fn pane(row: &Value, directory: &Path) -> Option<Pane> {
         _ => "unknown",
     };
     let revision = row["turn"].as_u64().unwrap_or_default();
-    let seen_turn = row["labels"]["herdr.seen"]
+    let seen_turn = row["labels"][SEEN]
         .as_str()
         .and_then(|value| value.parse::<u64>().ok());
     let display_status = match (status, seen_turn) {
@@ -118,6 +119,14 @@ fn pane(row: &Value, directory: &Path) -> Option<Pane> {
         status_ms: row["status_ms"].as_u64(),
         agent_session: app.map(|app| json!({ "app": app, "identity": identity })),
     })
+}
+
+fn unseen_turn(pane: &Pane, target: &Target) -> Option<u64> {
+    (pane.agent_session.is_some()
+        && pane.agent_session == target.agent_session
+        && pane.revision == target.revision
+        && pane.display_status.as_deref().unwrap_or(&pane.agent_status) == "done")
+        .then_some(pane.revision)
 }
 
 fn directory(row: &Value) -> Option<PathBuf> {
@@ -588,7 +597,7 @@ impl Core {
             directory,
             argv,
             name,
-            json!({(CHECKOUT): directory, "herdr.seen": "0"}),
+            json!({(CHECKOUT): directory, (SEEN): "0"}),
             match env {
                 Value::Object(mut env) => {
                     env.entry("TERM_PROGRAM").or_insert_with(|| json!("herdr"));
@@ -669,6 +678,14 @@ impl Core {
         let mut output = None;
         let mut next = None;
         match action {
+            Action::MarkSeen => {
+                if let Some(turn) = unseen_turn(&pane, target) {
+                    self.call(
+                        "terminal.label",
+                        json!({"terminal": address, "labels": {(SEEN): turn.to_string()}}),
+                    )?;
+                }
+            }
             Action::Read => {
                 let value = self.call("terminal.read", json!({"terminal": address, "lines": 0}))?;
                 output = Some(

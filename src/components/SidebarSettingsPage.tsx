@@ -27,7 +27,7 @@ export function SidebarSettingsPage({
       aria-labelledby={titleId}
       className="flex h-full min-h-0 w-full flex-1 flex-col"
     >
-      <header className="flex min-h-9 shrink-0 items-center gap-2 border-b border-border-subtle px-2 py-1">
+      <header className="app-sidebar-header flex min-h-9 items-center gap-2 px-2 py-1">
         <button
           type="button"
           className="app-button-ghost rounded p-1 focus-visible:ring-2 focus-visible:ring-accent"

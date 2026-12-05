@@ -38,7 +38,7 @@
     "skills": {
       "panel": true,
       "label": "sidebar.skillPanel",
-      "icon": "layers"
+      "icon": "skill"
     },
     "discover": {
       "path": "/discover",

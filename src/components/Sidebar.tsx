@@ -306,7 +306,7 @@ export function Sidebar() {
           <div
             hidden={selectedPanel !== "skills"}
             className={cn(
-              "h-9 shrink-0 items-center justify-between gap-1 px-3",
+              "app-sidebar-header h-9 items-center justify-between gap-1 px-3",
               selectedPanel !== "skills" ? "hidden" : "flex",
             )}
           >

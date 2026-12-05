@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -35,7 +35,7 @@ import {
   type HerdrSpaceDialogRequest,
 } from "./HerdrSpaceDialog";
 import { HerdrSidebarLists } from "./HerdrSidebarLists";
-import type { HerdrSidebarView } from "./HerdrSidebarViewTabs";
+import { useHerdrSidebarView } from "../hooks/useHerdrSidebarView";
 import { HerdrAgentDialog, type HerdrDialogRequest } from "./HerdrAgentDialog";
 import type { SidebarPanelRequest } from "../../../lib/sidebarSections";
 
@@ -66,8 +66,6 @@ export function SidebarHerdr({
   });
   const [pendingOnly, setPendingOnly] = useState(false);
   const [showStandalone, setShowStandalone] = useState(false);
-  const viewId = useId();
-  const [view, setView] = useState<HerdrSidebarView>("workspaces");
   const [grouped, setGrouped] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -138,10 +136,13 @@ export function SidebarHerdr({
           isHerdrAppSpace(a.workspace_id)) &&
         (!filterId || a.workspace_id === filterId),
     ) ?? [];
-  const pendingCount = agents.filter(
-    (a) => (a.display_status ?? a.agent_status) === "blocked",
-  ).length;
-  const viewTabs = { id: viewId, value: view, pendingCount, onChange: setView };
+  const { view, setView, viewTabs } = useHerdrSidebarView({
+    agents: snapshot?.agents ?? [],
+    onReviewPending: () => {
+      setWorkspaceFilter({ session, id: "" });
+      setShowStandalone(true);
+    },
+  });
   const setFilter = (id: string) => setWorkspaceFilter({ session, id });
   const togglePending = () => {
     setPendingOnly((value) => !value);
@@ -195,6 +196,7 @@ export function SidebarHerdr({
       },
     });
     if (project) void refreshProjects();
+    return true;
   };
   useHerdrProjectWorkspace({
     enabled:
@@ -208,7 +210,9 @@ export function SidebarHerdr({
     session,
     projectId: workspace.project?.id,
     path: workspace.path,
-    onReady: (value) => move(value, { replace: true }),
+    onReady: async (value) => {
+      await move(value, { replace: true });
+    },
     onError: () => setNotice(t("herdr.workspaceUnavailable")),
     refresh: source.refresh,
   });
@@ -355,7 +359,7 @@ export function SidebarHerdr({
       )
         await api.refreshHerdrWorktrees(session);
     });
-  const open = (id: string, paneId?: string) =>
+  const open = (id: string, paneId?: string, seenTarget?: api.HerdrTarget) =>
     transact(
       async () => {
         const scope = latest.current;
@@ -370,10 +374,22 @@ export function SidebarHerdr({
             : undefined,
         );
         if (
-          scope.session === latest.current.session &&
-          scope.route === latest.current.route
+          scope.session !== latest.current.session ||
+          scope.route !== latest.current.route
         )
-          await move(value);
+          return;
+        const opened = await move(value);
+        if (
+          opened &&
+          seenTarget?.terminal_id === value.target.terminal_id &&
+          seenTarget.pane_id === value.target.pane_id
+        ) {
+          await api
+            .runHerdrAction(seenTarget, "mark_seen")
+            .catch((cause) =>
+              toast.error(getErrorMessage(cause, t("common.error"))),
+            );
+        }
       },
       (cause) =>
         setNotice(getErrorMessage(cause, t("herdr.workspaceUnavailable"))),
@@ -509,7 +525,7 @@ export function SidebarHerdr({
         )}
         {inventory?.installed && (
           <HerdrSidebarLists
-            id={viewId}
+            id={viewTabs.id}
             view={view}
             compact={!!compact}
             ready={!!snapshot}
@@ -571,7 +587,15 @@ export function SidebarHerdr({
               grouped,
               busy,
               onToggleGrouping: () => setGrouped((value) => !value),
-              open: (id, paneId) => void open(id, paneId),
+              open: (agent) =>
+                void open(
+                  agent.workspace_id,
+                  agent.pane_id,
+                  coreSession &&
+                    (agent.display_status ?? agent.agent_status) === "done"
+                    ? api.herdrTarget(session, agent)
+                    : undefined,
+                ),
               request,
             }}
           />

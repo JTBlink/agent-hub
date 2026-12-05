@@ -56,7 +56,7 @@ export function HerdrSidebarToolbar({
   const canOpenSession = session === DEFAULT_HERDR_SESSION || selected?.running;
   const refreshLabel = t("herdr.refreshWorkspaces");
   return (
-    <div className="flex min-h-9 min-w-0 shrink-0 items-center gap-1 px-2 py-1">
+    <header className="app-sidebar-header flex min-h-9 min-w-0 items-center gap-1 px-2 py-1">
       <HerdrSessionPicker
         session={session}
         inventory={inventory}
@@ -125,6 +125,6 @@ export function HerdrSidebarToolbar({
           onSaved={refresh}
         />
       )}
-    </div>
+    </header>
   );
 }

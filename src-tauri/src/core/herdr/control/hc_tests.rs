@@ -1,6 +1,35 @@
 use super::*;
 
 #[test]
+fn marks_only_the_selected_unseen_completion() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut row = json!({
+        "address":"t1", "identity":"one", "turn":4,
+        "status":{"app":"codex","state":"idle"}, "labels":{(SEEN):"3"}
+    });
+    let projected = |row: &Value| pane(row, folder.path()).unwrap();
+    let target = Target::from_pane("default", &projected(&row));
+    assert_eq!(unseen_turn(&projected(&row), &target), Some(4));
+
+    row["labels"][SEEN] = json!("4");
+    let seen = projected(&row);
+    assert_eq!(seen.display_status.as_deref(), Some("idle"));
+    assert_eq!(unseen_turn(&seen, &target), None);
+
+    row["turn"] = json!(5);
+    let newer = projected(&row);
+    assert_eq!(newer.display_status.as_deref(), Some("done"));
+    assert_eq!(unseen_turn(&newer, &target), None);
+
+    row["turn"] = json!(4);
+    row["labels"] = json!({});
+    row["status"]["state"] = json!("done");
+    assert_eq!(unseen_turn(&projected(&row), &target), Some(4));
+    row["status"]["state"] = json!("blocked");
+    assert_eq!(unseen_turn(&projected(&row), &target), None);
+}
+
+#[test]
 fn projects_live_local_core_terminals_into_one_checkout_without_merging_addresses() {
     let folder = tempfile::tempdir().unwrap();
     let cwd = folder.path().canonicalize().unwrap();

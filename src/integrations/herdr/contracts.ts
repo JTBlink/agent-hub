@@ -94,6 +94,7 @@ export interface HerdrOpenedWorkspace {
 }
 export type HerdrAction =
   | "read"
+  | "mark_seen"
   | "prompt"
   | "interrupt"
   | "new_tab"

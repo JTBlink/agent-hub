@@ -22,6 +22,7 @@ export function useHerdrShortcut(
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const [notice, setNotice] = useState("");
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>();
   const [update, setUpdate] = useState<api.HerdrUpdate | null>(null);
   const checkRevision = useRef(0);
   const check = useCallback(() => {
@@ -36,6 +37,7 @@ export function useHerdrShortcut(
       });
   }, []);
   useEffect(() => {
+    setSidebarOpen(undefined);
     if (!enabled) return;
     check();
   }, [enabled, check]);
@@ -77,6 +79,7 @@ export function useHerdrShortcut(
       // One PTY write keeps the chord together and never executes a command.
       await api.writeTerminal(pane.sessionId, "\u0002b");
       setNotice("");
+      setSidebarOpen((value) => !value);
       if (target.current() === pane) pane.focus();
     } catch (error) {
       setNotice(getErrorMessage(error, t("common.error")));
@@ -85,5 +88,5 @@ export function useHerdrShortcut(
       setBusy(false);
     }
   };
-  return { busy, notice, update, upgrade, toggleSidebar };
+  return { busy, notice, update, upgrade, toggleSidebar, sidebarOpen };
 }
