@@ -587,12 +587,14 @@ it("routes sidebar and pane actions to their own split panes", async () => {
   await act(async () => first?.focus());
   expect(sidebarButton()).toBeNull();
   await act(async () => second.focus());
+  expect(sidebarButton()?.hasAttribute("aria-pressed")).toBe(false);
   await selectHerdrAction(host, "terminal.herdrSidebar");
   expect(invoke).toHaveBeenCalledWith("terminal_write", {
     id: "pty-3",
     data: "\u0002b",
   });
   expect(document.activeElement).toBe(second);
+  expect(sidebarButton()?.getAttribute("aria-pressed")).toBe("true");
   await act(async () =>
     events.get("pty-3")?.({ kind: "herdr_activity", active: false }),
   );

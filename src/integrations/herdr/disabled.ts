@@ -58,6 +58,7 @@ export function useHerdrShortcut(..._args: unknown[]): {
   update: { has_update: boolean; latest_version: string } | null;
   upgrade: typeof unavailable;
   toggleSidebar: typeof unavailable;
+  sidebarOpen?: boolean;
 } {
   void _args;
   return {

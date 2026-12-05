@@ -117,6 +117,7 @@ export function LocalTerminalTools({
   onNew,
   onSplit,
   onSidebar,
+  sidebarOpen,
   onError,
   zoomed,
   onZoom,
@@ -130,6 +131,7 @@ export function LocalTerminalTools({
   onSplit: (direction: "horizontal" | "vertical") => void;
   kind: "core" | "inline-herdr" | "local";
   onSidebar: () => Promise<void>;
+  sidebarOpen?: boolean;
   onError: (message: string) => void;
   zoomed: boolean;
   onZoom: () => void;
@@ -182,6 +184,7 @@ export function LocalTerminalTools({
         label={kind === "local" ? t("terminal.title") : undefined}
         busy={busy}
         zoomed={zoomed}
+        sidebarOpen={sidebarOpen}
         onAction={(action) => void run(action)}
       >
         {onStop && (

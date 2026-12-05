@@ -584,6 +584,7 @@ export function TerminalWorkspace({
               onNew={() => (coreActive ? void coreActions.run(active) : add())}
               onSplit={split}
               onSidebar={herdr.toggleSidebar}
+              sidebarOpen={herdr.sidebarOpen}
               onError={setBridgeError}
               onStop={
                 coreActive
