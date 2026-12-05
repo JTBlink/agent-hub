@@ -56,7 +56,7 @@ Windows 任务使用 `shell: "powershell"` 和相应的 `.ps1` 入口。Python �
 
 ## 仓库与云端备份目录
 
-项目根目录 `automations/` 与 `skills/` 并列，存放真实可安装任务，按 engineering、system、hermes 分类。`config/task.json` 使用标准可移植清单，脚本和提示词以实际文件存在；应用推荐内容编译嵌入自同一目录，`config/catalog.json` 仅保存多语言介绍与平台适配信息。
+[agent-hub-skills](https://github.com/JTBlink/agent-hub-skills) 仓库在 `automations/` 下维护可安装的任务模板。AgentHub 通过 [默认内容快照](../product-development.md#更新内置-skills-与自动化任务) 固定推荐内容的版本。`config/task.json` 是可移植任务清单，脚本与提示词随任务包提供，`config/catalog.json` 保存多语言说明与平台适配信息。
 
 云端仓库同样以 `skills/`、`automations/` 和 `.agent-hub/` 分开保存。自动化位于 `automations/<英文目录名>/`，包含 `TASK.md`、`config/task.json`、`scripts/` 与声明的按需资源；稳定身份保存在清单内，普通目录不再追加 UUID；同名或大小写、Unicode 等价、文件名清理冲突时使用 `-2`、`-3` 等简短后缀避让。AgentHub 管理的任务均参与现有自动／手动云端备份。旧 `.agent-hub/automation-*.json` 仍可读取，旧的任务名加 UUID 目录同样继续可读，下次备份改为英文目录名；不改动本机目录、任务 ID 或日程，不保留两份权威内容。
 

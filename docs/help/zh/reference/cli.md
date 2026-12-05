@@ -113,7 +113,7 @@ agent-hub-cli automations remove '<task-id>' --delete-local-data
 
 `workdir` 是执行目录，对应桌面的“项目工作区”；选择项目后任务自动切到项目目录，留空则在脚本目录执行。脚本不会复制进项目，切换项目不改变 `script_dir`。旧定义没有 `script_dir` 时保留原目录保存脚本，编辑保存后分开管理。
 
-系统任务执行独立任务包内的 Shell 入口，定时和手动运行共用同一份脚本。项目根目录 `automations/` 保存可直接添加的任务包，`TASK.md` 为说明入口，`config/task.json` 声明实际脚本、提示词、配置、日程与依赖；可从发现页或 CLI 直接创建本地任务。GUI、CLI 和外部编辑器的脚本修改随任务定义进入云端备份，云端同样使用 `automations/<英文目录名>/`。本机项目绑定、运行环境回执、私有环境和执行记录不上传，恢复时可重新配置项目，程序自动准备运行环境，默认暂停。
+系统任务执行独立任务包内的 Shell 入口，定时和手动运行共用同一份脚本。公开任务模板位于 [agent-hub-skills 的 automations 目录](https://github.com/JTBlink/agent-hub-skills/tree/main/automations)，可从发现页或 CLI 创建本地任务。`TASK.md` 为说明入口，`config/task.json` 声明实际脚本、提示词、配置、日程与依赖。GUI、CLI 和外部编辑器的脚本修改随任务定义进入云端备份，云端同样使用 `automations/<英文目录名>/`。本机项目绑定、运行环境回执、私有环境和执行记录不上传，恢复时可重新配置项目，程序自动准备运行环境，默认暂停。
 
 `provider` 为 `system` 时，内容是 macOS/Linux 的 `/bin/sh` 命令或 Windows PowerShell 命令。任务写入当前用户的系统原生调度器，关闭 AgentHub 后仍可按计划执行；需要用户保持登录，Linux 可另行配置用户服务 linger。支持每天、工作日、固定分钟间隔（`{"kind":"interval","minutes":60}`）和仅手动触发（`{"kind":"manual"}`）。保存不会额外触发一次运行，手动运行不修改日程配置。
 

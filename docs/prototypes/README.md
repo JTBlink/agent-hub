@@ -5,11 +5,11 @@
 ```sh
 ./prototype.sh                     # 生成全部原型并打开本地目录索引
 ./prototype.sh --list              # 列出原型
-./prototype.sh runners --no-open   # 生成 Runner 原型并显示文件地址
-./prototype.sh herdr-sidebar       # 生成并打开 Herdr 侧栏原型
+./prototype.sh preview --no-open   # 生成预览原型并显示文件地址
+./prototype.sh subagents           # 生成并打开 Subagent 原型
 ```
 
-原型文件默认输出到 `docs/prototypes/dist/`。[Runner 原型](runners/index.html)的单文件入口位于自身目录。可以用浏览器或 AgentHub 直接打开这些 HTML。修改源码后重新运行命令更新对应文件。
+原型文件默认输出到 `docs/prototypes/dist/`，可以用浏览器或 AgentHub 打开。修改源码后重新运行命令更新对应文件。
 
 目录页由 `catalog.html`、样式和 [catalog.json](catalog.json) 生成。原型名称、实现状态、当前实现说明（`implementation`）、入口及旧网址集中维护在清单中，终端和目录页按清单顺序展示。修改清单后运行 `./prototype.sh --no-open` 更新目录页。开发时需要热更新可显式传入 `--port 4176`。
 
@@ -19,14 +19,21 @@
 | `subagents`       | [subagents/](subagents/index.html)             | Subagent 契约库与原生入口部署      |
 | `ai-native`       | [ai-native/](ai-native/README.md)              | 实验性入口与场景流程编排（单文件） |
 | `preview`         | [preview/](preview/README.md)                  | 网页、HTML 与 Markdown 预览和检查  |
-| `tasks-terminal`  | [tasks-terminal/](tasks-terminal/index.html)   | 任务与项目终端的历史交互方案       |
-| `herdr-sidebar`   | [herdr-sidebar/](herdr-sidebar/README.md)      | Herdr 工作空间与 Agent 侧栏方案    |
-| `install`         | [install/](install/index.html)                 | 发现入口、技能与自动化任务安装     |
-| `hosts`           | [hosts/](hosts/index.html)                     | Hosts 列表与编辑器实现对照         |
 | `agent-settings`  | [agent-settings/](agent-settings/index.html)   | Agent 多组启动方案与自定义命令     |
-| `runners`         | [runners/](runners/README.md)                  | 任务侧栏、项目筛选与 Runner 管理   |
 
-`tasks-herdr` 是任务与终端原型的旧名称，统一归入 `tasks-terminal`。历史 `/docs/prototypes/*.html` 和 `/tests/browser/preview-module-prototype.html` 网址在 Vite 开发服务中保留跳转，查询参数沿用。
+仍在清单中登记的旧网址由 Vite 开发服务跳转，并保留查询参数。
+
+## 已退役的原型
+
+旧演示的源码与界面保存在 [Git 历史](https://github.com/JTBlink/agent-hub/tree/2ec6f12f16a094a03447ddbfba862a688af5bee8/docs/prototypes)。核对当前行为时使用对应的正式说明与验收入口。
+
+| 原型        | 当前行为与验收入口                                                                                                |
+| ----------- | ----------------------------------------------------------------------------------------------------------------- |
+| 任务与终端  | [终端架构与基准](../architecture/terminal.md)、[任务面板验收](../../tests/browser/task-panel.mjs)                 |
+| Herdr 侧栏  | [Herdr 架构](../architecture/herdr.md)、[侧栏验收](../../tests/browser/herdr-sidebar.mjs)                         |
+| 发现与安装  | [自动化包](../product/automation-packages.md)、[发现页布局验收](../../tests/browser/discovery-layout.mjs)         |
+| Hosts 方案  | [Hosts 验收](../../tests/browser/settings-hosts.mjs)、[交付记录](https://github.com/JTBlink/agent-hub/issues/271) |
+| Runner 管理 | [领域上下文](../../CONTEXT.md)、[任务面板 Runner 测试](../../src/components/tasks/TaskBrowser.test.tsx)           |
 
 原型属于需求资料。所有新增需求原型放在 `docs/prototypes/<名称>/`，提供 `index.html` 和说明，登记 catalog。复用 `src/` 中的展示组件和主题；生产代码不依赖原型。自动化验收的 fixture 与驱动继续放在 `tests/browser/`，不登记为需求原型。目录中的“已有实现”表示正式代码已接入相关功能，“仅原型”表示尚未接入正式应用；实现说明可搜索，两种状态均不代表全部交互或各平台已验收。功能变化时同步核对 catalog 中的实现说明。
 

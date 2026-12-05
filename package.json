@@ -41,7 +41,6 @@
     "docs:dev": "npm run docs:generate && vitepress dev docs-site --host 127.0.0.1 --port 4174",
     "website:build": "npm run homepage:build -- _site/index.html && npm run docs:build",
     "prototype:preview": "bash scripts/prototype/preview.sh",
-    "prototype:hosts": "bash scripts/prototype/preview.sh hosts",
     "prototype:agents": "bash scripts/prototype/preview.sh agent-settings",
     "prototype:subagents": "bash scripts/prototype/preview.sh subagents"
   },

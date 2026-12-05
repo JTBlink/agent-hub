@@ -149,27 +149,23 @@ it.each([
         0,
       );
       window.eval(document.querySelector("script").textContent);
+      assert.equal(
+        document.querySelectorAll("#entries article").length,
+        catalog.length,
+      );
       for (const entry of catalog.filter(
         ({ path, branch }) => path && !branch,
       )) {
         const link = document.querySelector(
           `a[aria-label="打开${entry.title}原型"]`,
         );
-        const directory = entry.standaloneEntry ? "./" : "./dist/";
-        const filename = `${directory}${entry.id}/index.html`;
+        const filename = `./dist/${entry.id}/index.html`;
         const expected = new URL(filename, window.location.href);
         expected.search = new URLSearchParams(entry.previewQuery).toString();
         assert.equal(link?.href, expected.href, entry.id);
-        if (entry.standaloneEntry) {
-          const bytes = readFileSync(new URL(filename, index)).length;
-          assert.ok(
-            bytes <= 1024 * 1024,
-            `${entry.id} exceeds the text preview limit`,
-          );
-        }
       }
       const search = document.querySelector("#search");
-      search.value = "Runner";
+      search.value = catalog[0].title;
       search.dispatchEvent(new window.Event("input"));
       assert.equal(document.querySelectorAll("#entries article").length, 1);
     } finally {

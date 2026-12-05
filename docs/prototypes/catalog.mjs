@@ -59,11 +59,9 @@ function render() {
     }
     const actions = node("div", "", "actions");
     if (entry.path) {
-      const directory =
-        entry.standaloneEntry && canonicalCatalog ? "./" : previewDirectory;
       const path =
-        directory && !servedByVite
-          ? `${directory}${entry.id}/index.html`
+        previewDirectory && !servedByVite
+          ? `${previewDirectory}${entry.id}/index.html`
           : entry.path;
       const link = node("a", "打开原型", "open");
       const query = new URLSearchParams(entry.previewQuery);
