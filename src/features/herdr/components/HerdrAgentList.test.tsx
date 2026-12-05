@@ -36,10 +36,8 @@ it("allows follow-up prompts while working and keeps blocked or unknown Agents p
           <HerdrAgentList
             agents={[pane]}
             workspaces={[]}
-            agentsOpen
             grouped={false}
             busy={false}
-            onToggle={() => {}}
             onToggleGrouping={() => {}}
             open={() => {}}
             request={request}

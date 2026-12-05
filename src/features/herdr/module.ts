@@ -1,5 +1,5 @@
+import { TerminalSquare } from "lucide-react";
 import type { FeatureModule } from "../../app/features/types";
-import { HerdrIcon } from "./components/HerdrIcon";
 import { SidebarHerdr } from "./components/LazySidebarHerdr";
 
 export const herdrModule: FeatureModule = {
@@ -8,7 +8,7 @@ export const herdrModule: FeatureModule = {
     kind: "panel",
     id: "herdr",
     labelKey: "herdr.title",
-    icon: HerdrIcon,
+    icon: TerminalSquare,
     component: SidebarHerdr,
     workspace: true,
   },

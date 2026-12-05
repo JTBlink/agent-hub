@@ -1,13 +1,5 @@
 import { Fragment } from "react";
-import {
-  ChevronDown,
-  ChevronRight,
-  Clock3,
-  Layers,
-  Send,
-  FileText,
-  Square,
-} from "lucide-react";
+import { Clock3, Layers, Send, FileText, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import * as api from "../api";
 import { cn } from "../../../utils";
@@ -45,10 +37,8 @@ export function HerdrAgentList({
   workspaces,
   tabs = [],
   selectedPaneId,
-  agentsOpen,
   grouped,
   busy,
-  onToggle,
   onToggleGrouping,
   open,
   request,
@@ -57,10 +47,8 @@ export function HerdrAgentList({
   workspaces: api.HerdrWorkspace[];
   tabs?: api.HerdrSnapshot["tabs"];
   selectedPaneId?: string;
-  agentsOpen: boolean;
   grouped: boolean;
   busy: boolean;
-  onToggle: () => void;
   onToggleGrouping: () => void;
   open: (workspaceId: string, paneId: string) => void;
   request: (mode: HerdrDialogRequest["mode"], pane: api.HerdrPane) => void;
@@ -102,21 +90,13 @@ export function HerdrAgentList({
 
   return (
     <section
-      className={cn(
-        "flex min-h-0 flex-col",
-        agentsOpen ? "flex-1" : "shrink-0",
-      )}
+      className="flex min-h-0 flex-1 flex-col"
       aria-label={t("herdr.agents")}
     >
       <div className="flex h-9 shrink-0 items-center gap-1 px-3 text-xs">
-        <button
-          className="flex min-w-0 flex-1 items-center gap-1"
-          aria-expanded={agentsOpen}
-          onClick={() => onToggle()}
-        >
-          {agentsOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-          <span className="font-medium text-muted">{t("herdr.agents")}</span>
-        </button>
+        <span className="min-w-0 flex-1 font-medium text-muted">
+          {t("herdr.agents")}
+        </span>
         <button
           className="app-button-ghost px-1 text-muted"
           aria-label={t(grouped ? "herdr.byWorkspace" : "herdr.byState")}
@@ -127,11 +107,7 @@ export function HerdrAgentList({
         </button>
       </div>
       <div
-        hidden={!agentsOpen}
-        className={cn(
-          "min-h-0 flex-1 overflow-y-auto px-2",
-          !agentsOpen && "hidden",
-        )}
+        className="min-h-0 flex-1 overflow-y-auto px-2"
         onKeyDown={navigateHerdrList}
       >
         {sorted.map((a, index) => {

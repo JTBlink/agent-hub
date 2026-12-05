@@ -26,11 +26,11 @@ export function HerdrSessionPicker({
   };
   const selected = items.find((item) => item.name === session);
   return (
-    <div className="min-w-0 max-w-[52%] shrink-0">
+    <div className="min-w-0 max-w-[52%]">
       <ThemedSelect
         fitContent
         singleLineOptions
-        className="h-8 w-max max-w-full gap-1.5 px-2 text-xs"
+        className="h-7 w-max max-w-full gap-1.5 rounded border-transparent bg-transparent px-1.5 py-0 text-xs hover:text-primary"
         aria-label={t("herdr.session")}
         title={selected ? label(selected) : session}
         value={session}

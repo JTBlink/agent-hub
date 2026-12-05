@@ -1710,3 +1710,86 @@ it("opens the current checkout's live tabs in the terminal without duplicating t
     vi.unstubAllGlobals();
   }
 });
+
+it("switches full sidebar views by icon or keyboard and clears confirmation reminders after refresh", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const pane: api.HerdrPane = {
+    pane_id: "pending-pane",
+    workspace_id: "demo-space",
+    tab_id: "demo-tab",
+    terminal_id: "demo-terminal",
+    cwd: "/projects/demo",
+    focused: false,
+    revision: 1,
+    agent: "codex",
+    agent_status: "working",
+    display_status: "blocked",
+    agent_session: null,
+  };
+  const snapshot: api.HerdrSnapshot = {
+    version: "test",
+    workspaces: [
+      { workspace_id: "demo-space", label: "Demo", active_tab_id: "demo-tab" },
+    ],
+    tabs: [],
+    panes: [pane],
+    agents: [pane],
+  };
+  vi.mocked(api.getHerdrSnapshot).mockResolvedValue(snapshot);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <SidebarHerdr active />
+        </MemoryRouter>,
+      ),
+    );
+    const tabs = host.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    const panels = host.querySelectorAll<HTMLElement>('[role="tabpanel"]');
+    const reminder = host.querySelector('[role="tablist"] [role="status"]')!;
+    expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+    expect(panels[0].hidden).toBe(false);
+    expect(panels[1].hidden).toBe(true);
+    expect(tabs[1].textContent).toBe("1");
+    expect(reminder.textContent).toBe("herdr.pendingConfirmation");
+    const workspaceRow = host.querySelector(
+      '[data-herdr-workspace="demo-space"]',
+    );
+    await act(async () => tabs[1].click());
+    expect(panels[0].hidden).toBe(true);
+    expect(panels[1].hidden).toBe(false);
+    expect(panels[1].textContent).toContain("herdr.states.blocked");
+    await act(async () =>
+      tabs[1].dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
+      ),
+    );
+    expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(tabs[0]);
+    expect(host.querySelector('[data-herdr-workspace="demo-space"]')).toBe(
+      workspaceRow,
+    );
+    vi.mocked(api.getHerdrSnapshot).mockResolvedValue({
+      ...snapshot,
+      agents: [{ ...pane, display_status: "working" }],
+    });
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(
+          '[aria-label="herdr.refreshWorkspaces"]',
+        )!
+        .click(),
+    );
+    expect(reminder.textContent).toBe("");
+    expect(tabs[1].textContent).toBe("");
+    expect(api.openHerdrWorkspace).not.toHaveBeenCalled();
+    expect(api.ensureHerdrWorkspace).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});

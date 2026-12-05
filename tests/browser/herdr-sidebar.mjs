@@ -56,6 +56,37 @@ try {
         topLevel: false,
       },
     );
+    const sidebar = `${d}.querySelector('aside')`;
+    assert.equal(
+      await evaluate(
+        `(()=>{const a=${sidebar};return [...a.querySelectorAll('[role="tab"]')].every(t=>t.getBoundingClientRect().right<=a.getBoundingClientRect().right)})()`,
+      ),
+      true,
+    );
+    assert.equal(
+      await evaluate(
+        `${sidebar}.querySelector('[role="tab"][aria-label="${language === "zh" ? "Agent" : "Agents"}"]').textContent.trim()`,
+      ),
+      "3",
+    );
+    await click(
+      `d.querySelector('aside [role="tab"][aria-controls$="panel-agents"]').click()`,
+    );
+    await until(
+      `${sidebar}.querySelector('[role="tabpanel"][id$="panel-workspaces"]').getClientRects().length===0&&${sidebar}.querySelector('[role="tabpanel"][id$="panel-agents"]').getBoundingClientRect().height>500`,
+    );
+    assert.equal(
+      await evaluate(
+        `${sidebar}.querySelector('[role="tablist"] [role="status"]').textContent.includes('${language === "zh" ? "等待确认" : "need confirmation"}')`,
+      ),
+      true,
+    );
+    await click(
+      `d.querySelector('aside [role="tab"][aria-controls$="panel-workspaces"]').click()`,
+    );
+    await until(
+      `${sidebar}.querySelector('[role="tabpanel"][id$="panel-agents"]').getClientRects().length===0`,
+    );
     await click(`d.querySelector(${JSON.stringify(child)}).click()`);
     await until(
       `${d}.defaultView.previewOpenCalls.some(c=>c.command==='herdr_open'&&c.args.workspaceId==='hc:space/work-issue')`,
@@ -120,6 +151,9 @@ try {
         `${d}.querySelectorAll('aside button[data-herdr-item][title*="test-"], aside button[data-herdr-item][title$=" · codex-1"], aside button[data-herdr-item][title="codex-1"]').length`,
       ),
       4,
+    );
+    await click(
+      `d.querySelector('aside [role="tab"][aria-controls$="panel-agents"]').click()`,
     );
     await click(
       "d.querySelector('aside button[data-herdr-item][title*=test-fix]').click()",
@@ -432,7 +466,7 @@ try {
     );
     assert.equal(
       await evaluate(
-        `(()=>{const d=${d};return [...d.querySelectorAll('aside button[aria-expanded]')].find(b=>b.textContent.includes('Agent')).getAttribute('aria-expanded')})()`,
+        `${d}.querySelector('aside [role="tab"][aria-controls$="panel-workspaces"]').getAttribute('aria-selected')`,
       ),
       "true",
     );
@@ -540,10 +574,13 @@ try {
   const measureSessionLabel = () =>
     evaluate(`(()=>{
     const d=${d}, picker=d.querySelector(${JSON.stringify(sessionPicker)}), label=picker.querySelector('span');
-    return {text:label.textContent, fits:label.scrollWidth<=label.clientWidth+1, refresh:picker.closest('aside').querySelector('[title="Refresh workspaces"]')?.getBoundingClientRect().width>0};
+    const aside=picker.closest('aside'), tabs=[...aside.querySelectorAll('[role="tab"]')], row=picker.getBoundingClientRect();
+    return {text:label.textContent, title:picker.title, singleRow:tabs.every(t=>Math.abs((t.getBoundingClientRect().top+t.getBoundingClientRect().height/2)-(row.top+row.height/2))<2), fits:tabs.every(t=>t.getBoundingClientRect().right<=aside.getBoundingClientRect().right), refresh:aside.querySelector('[title="Refresh workspaces"]')?.getBoundingClientRect().width>0};
   })()`);
   assert.deepEqual(await measureSessionLabel(), {
     text: "HC · default",
+    title: "HC · default",
+    singleRow: true,
     fits: true,
     refresh: true,
   });
@@ -554,11 +591,13 @@ try {
   );
   assert.deepEqual(await measureSessionLabel(), {
     text: "TUI · default",
+    title: "TUI · default",
+    singleRow: true,
     fits: true,
     refresh: true,
   });
   console.log(
-    "PASS narrow HC and TUI headers display the full session label and localized refresh action",
+    "PASS narrow HC and TUI headers display the one row with session tooltips and localized refresh action",
   );
 } finally {
   await request(`/close?target=${targetId}`);

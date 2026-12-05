@@ -1,5 +1,5 @@
 import { Pencil, RefreshCw, TerminalSquare } from "lucide-react";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import type { CardMenuAction } from "../../../components/CardActionMenu";
 import { cn } from "../../../utils";
@@ -12,6 +12,7 @@ import { HerdrDeleteSession } from "./HerdrDeleteSession";
 import { HerdrMaintenance } from "./HerdrMaintenance";
 import { HerdrRenameSession } from "./HerdrRenameSession";
 import { HerdrSessionPicker } from "./HerdrSessionPicker";
+import { HerdrSidebarViewTabs } from "./HerdrSidebarViewTabs";
 
 const button =
   "app-button-ghost shrink-0 rounded p-1 focus-visible:ring-2 focus-visible:ring-accent";
@@ -26,6 +27,7 @@ export function HerdrSidebarToolbar({
   onSettings,
   onSyncLegacy,
   workspaceActions,
+  viewTabs,
 }: {
   source: Pick<
     ReturnType<typeof useHerdrSnapshot>,
@@ -44,6 +46,7 @@ export function HerdrSidebarToolbar({
   onSettings: () => void;
   onSyncLegacy?: () => void;
   workspaceActions?: CardMenuAction[];
+  viewTabs: ComponentProps<typeof HerdrSidebarViewTabs>;
 }) {
   const { t } = useTranslation();
   const { session, inventory, loading, setSession, refresh, coreSession } =
@@ -54,12 +57,6 @@ export function HerdrSidebarToolbar({
   const refreshLabel = t("herdr.refreshWorkspaces");
   return (
     <div className="flex min-h-9 min-w-0 shrink-0 items-center gap-1 px-2 py-1">
-      <span
-        className="min-w-0 truncate whitespace-nowrap text-xs font-semibold text-secondary"
-        title={t("herdr.session")}
-      >
-        {t("herdr.session")}
-      </span>
       <HerdrSessionPicker
         session={session}
         inventory={inventory}
@@ -76,6 +73,7 @@ export function HerdrSidebarToolbar({
           }}
         />
       )}
+      <HerdrSidebarViewTabs {...viewTabs} />
       <button
         type="button"
         className={cn(button, "ml-auto")}

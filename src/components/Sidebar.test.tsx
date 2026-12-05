@@ -1056,7 +1056,9 @@ it.each(["projects", "skills", "search", "herdr"])(
   "leaves settings and closes its navigation when selecting %s without a project",
   async (panel) => {
     await render("/settings#hosts", true);
-    expect(container.querySelector('[role="tablist"]')).not.toBeNull();
+    expect(
+      container.querySelector('[role="tablist"][aria-orientation="vertical"]'),
+    ).not.toBeNull();
     const trigger = container.querySelector<HTMLButtonElement>(
       `[data-sidebar-panel="${panel}"]`,
     )!;
@@ -1064,7 +1066,9 @@ it.each(["projects", "skills", "search", "herdr"])(
     expect(container.querySelector("output")?.textContent).toBe(
       panel === "skills" ? "/my-skills" : "/terminal",
     );
-    expect(container.querySelector('[role="tablist"]')).toBeNull();
+    expect(
+      container.querySelector('[role="tablist"][aria-orientation="vertical"]'),
+    ).toBeNull();
     expect(trigger.getAttribute("aria-current")).toBe("page");
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
   },
@@ -1090,11 +1094,15 @@ it.each(["projects", "search", "herdr"])(
         container.querySelector("output")!.dataset.search,
       ).get("worktree"),
     ).toBe("/workspace/topic");
-    expect(container.querySelector('[role="tablist"]')).toBeNull();
+    expect(
+      container.querySelector('[role="tablist"][aria-orientation="vertical"]'),
+    ).toBeNull();
     expect(trigger.getAttribute("aria-current")).toBe("page");
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
     await click(button("Go back"));
-    expect(container.querySelector('[role="tablist"]')).not.toBeNull();
+    expect(
+      container.querySelector('[role="tablist"][aria-orientation="vertical"]'),
+    ).not.toBeNull();
   },
 );
 
