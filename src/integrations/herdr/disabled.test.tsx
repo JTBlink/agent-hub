@@ -116,8 +116,6 @@ it("keeps normal terminal controls while omitting Herdr launch and upgrade actio
         herdrBusy={false}
         updateVersion="1.0.0"
         onHerdrUpgrade={vi.fn()}
-        canSplit
-        onSplit={vi.fn()}
       />,
     ),
   );
@@ -125,7 +123,7 @@ it("keeps normal terminal controls while omitting Herdr launch and upgrade actio
   expect(
     host.querySelector('[aria-label="terminal.herdrUpdateAvailable"]'),
   ).toBeNull();
-  expect(host.querySelector('[aria-label="common.more"]')).not.toBeNull();
+  expect(host.querySelector('[aria-label="common.more"]')).toBeNull();
   await act(async () => root.unmount());
 });
 

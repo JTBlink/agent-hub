@@ -30,7 +30,7 @@ enum Reply {
     Lost,
 }
 
-struct Connection {
+pub(super) struct Connection {
     executable: PathBuf,
     session: Option<String>,
     child: Child,
@@ -68,7 +68,7 @@ pub(super) fn call(
 }
 
 impl Connection {
-    fn open(executable: &Path, session: Option<&str>) -> Result<Self> {
+    pub(super) fn open(executable: &Path, session: Option<&str>) -> Result<Self> {
         let mut launcher = super::control_command(executable, session);
         launcher
             .arg("connect")
@@ -173,6 +173,10 @@ impl Connection {
         Ok(connection)
     }
 
+    pub(super) fn invoke(&mut self, method: &str, params: Value) -> Result<Value> {
+        result(self.request(method, params)?)
+    }
+
     fn request(&mut self, method: &str, params: Value) -> Result<Value> {
         self.request_id += 1;
         let id = self.request_id;
@@ -227,18 +231,34 @@ fn read_control_frame(reader: &mut impl Read) -> Result<Value> {
 
 fn result(reply: Value) -> Result<Value> {
     if let Some(error) = reply.get("error") {
-        bail!(
-            "{}",
-            error["message"]
+        return Err(RpcError {
+            kind: error["data"]["kind"].as_str().map(str::to_owned),
+            message: error["message"]
                 .as_str()
                 .unwrap_or("Herdr Core rejected the request")
-        );
+                .to_owned(),
+        }
+        .into());
     }
     reply
         .get("result")
         .cloned()
         .context("Herdr Core did not return a result")
 }
+
+#[derive(Debug)]
+pub(super) struct RpcError {
+    pub kind: Option<String>,
+    message: String,
+}
+
+impl std::fmt::Display for RpcError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for RpcError {}
 
 fn describe_startup_error(output: &[u8]) -> String {
     let parsed = serde_json::from_slice::<Value>(output).ok();

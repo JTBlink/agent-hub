@@ -1,0 +1,207 @@
+use crate::core::{
+    error::AppError,
+    herdr::{
+        control::remote::{
+            self, AgentSelection, PaneRef, Placement, RemoteSnapshot, SpawnOutcome, SpawnRequest,
+            TabMove,
+        },
+        hc::remote::{ssh_hosts, InteractiveAction, Machine, MachineAction, MachineRef},
+        session_sources,
+    },
+    terminal::{TerminalEvent, TerminalManager, TerminalSession, TerminalSize, TerminalSpec},
+};
+use portable_pty::CommandBuilder;
+use serde_json::Value;
+use std::sync::Arc;
+use tauri::{ipc::Channel, State, Webview};
+
+#[tauri::command]
+pub(crate) async fn herdr_machines(
+    window: Webview,
+    session: String,
+) -> Result<Vec<Machine>, AppError> {
+    crate::commands::terminal::owner(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        session_sources::core(&session)?
+            .machines()
+            .map_err(AppError::io)
+    })
+    .await?
+}
+
+#[tauri::command]
+pub(crate) async fn herdr_machine_manage(
+    window: Webview,
+    session: String,
+    action: MachineAction,
+) -> Result<Vec<Machine>, AppError> {
+    crate::commands::terminal::owner(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let core = session_sources::core(&session)?;
+        let mut client = core.remote_client().map_err(AppError::io)?;
+        client.manage(action).map_err(AppError::io)
+    })
+    .await?
+}
+
+#[tauri::command]
+pub(crate) async fn herdr_machine_ssh_hosts(window: Webview) -> Result<Vec<String>, AppError> {
+    crate::commands::terminal::owner(&window)?;
+    Ok(tauri::async_runtime::spawn_blocking(ssh_hosts).await?)
+}
+
+#[tauri::command]
+pub(crate) async fn herdr_remote_snapshot(
+    window: Webview,
+    session: String,
+    machine: MachineRef,
+) -> Result<RemoteSnapshot, AppError> {
+    crate::commands::terminal::owner(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        remote::snapshot(&session_sources::core(&session)?, &machine).map_err(AppError::io)
+    })
+    .await?
+}
+
+#[tauri::command]
+pub(crate) async fn herdr_remote_spawn(
+    window: Webview,
+    session: String,
+    machine: MachineRef,
+    request: SpawnRequest,
+    recover_only: bool,
+) -> Result<SpawnOutcome, AppError> {
+    crate::commands::terminal::owner(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        remote::spawn(
+            &session_sources::core(&session)?,
+            &machine,
+            request,
+            recover_only,
+        )
+        .map_err(AppError::io)
+    })
+    .await?
+}
+
+#[tauri::command]
+pub(crate) async fn herdr_remote_agent_preview(
+    window: Webview,
+    session: String,
+    machine: MachineRef,
+    destination: Placement,
+    selection: AgentSelection,
+) -> Result<Value, AppError> {
+    crate::commands::terminal::owner(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        remote::preview_agent(
+            &session_sources::core(&session)?,
+            &machine,
+            &destination,
+            &selection,
+        )
+        .map_err(AppError::io)
+    })
+    .await?
+}
+
+#[tauri::command]
+pub(crate) async fn herdr_remote_stop(
+    window: Webview,
+    session: String,
+    machine: MachineRef,
+    pane: PaneRef,
+    confirmed: bool,
+) -> Result<(), AppError> {
+    crate::commands::terminal::owner(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        remote::stop(
+            &session_sources::core(&session)?,
+            &machine,
+            &pane,
+            confirmed,
+        )
+        .map_err(AppError::io)
+    })
+    .await?
+}
+
+#[tauri::command]
+pub(crate) async fn herdr_remote_move_tab(
+    window: Webview,
+    session: String,
+    machine: MachineRef,
+    action: TabMove,
+) -> Result<(), AppError> {
+    crate::commands::terminal::owner(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        remote::move_tab(&session_sources::core(&session)?, &machine, action).map_err(AppError::io)
+    })
+    .await?
+}
+
+fn terminal(
+    manager: &TerminalManager,
+    owner: &str,
+    size: TerminalSize,
+    events: Channel<TerminalEvent>,
+    command: impl FnOnce() -> Result<CommandBuilder, AppError>,
+) -> Result<TerminalSession, AppError> {
+    manager
+        .create_with(
+            owner,
+            || {
+                Ok(TerminalSpec {
+                    project_id: String::new(),
+                    cwd: dirs::home_dir()
+                        .ok_or_else(|| anyhow::anyhow!("Local home directory is unavailable"))?,
+                    command: command().map_err(|error| anyhow::anyhow!("{error}"))?,
+                    integration: None,
+                    size,
+                })
+            },
+            move |event| events.send(event).is_ok(),
+        )
+        .map_err(AppError::io)
+}
+
+#[tauri::command]
+pub(crate) async fn herdr_remote_attach(
+    window: Webview,
+    manager: State<'_, Arc<TerminalManager>>,
+    session: String,
+    machine: MachineRef,
+    pane: PaneRef,
+    size: TerminalSize,
+    events: Channel<TerminalEvent>,
+) -> Result<TerminalSession, AppError> {
+    let owner = crate::commands::terminal::owner(&window)?;
+    let manager = manager.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        terminal(&manager, &owner, size, events, || {
+            remote::attach(&session_sources::core(&session)?, &machine, &pane).map_err(AppError::io)
+        })
+    })
+    .await?
+}
+
+#[tauri::command]
+pub(crate) async fn herdr_machine_terminal(
+    window: Webview,
+    manager: State<'_, Arc<TerminalManager>>,
+    session: String,
+    action: InteractiveAction,
+    size: TerminalSize,
+    events: Channel<TerminalEvent>,
+) -> Result<TerminalSession, AppError> {
+    let owner = crate::commands::terminal::owner(&window)?;
+    let manager = manager.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        terminal(&manager, &owner, size, events, || {
+            let core = session_sources::core(&session)?;
+            let mut client = core.remote_client().map_err(AppError::io)?;
+            client.interactive(action).map_err(AppError::io)
+        })
+    })
+    .await?
+}

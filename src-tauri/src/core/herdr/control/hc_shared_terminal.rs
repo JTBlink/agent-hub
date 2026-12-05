@@ -301,7 +301,7 @@ fn place_beside(
     ))
 }
 
-fn split_node(
+pub(super) fn split_node(
     node: &mut Value,
     anchor: &str,
     axis: &str,
@@ -593,7 +593,7 @@ pub(crate) fn remove_stopped_terminal(core: &Core, workspace: &str, address: &st
 }
 
 /// Return whether a terminal was removed and whether its layout node can disappear.
-fn remove_terminal(node: &mut Value, address: &str) -> (bool, bool) {
+pub(super) fn remove_terminal(node: &mut Value, address: &str) -> (bool, bool) {
     let floating = &node["floating"];
     let has_floating = !(floating.is_null() || floating.as_array().is_some_and(Vec::is_empty));
     if node["content"]["terminal"] == address && !has_floating {

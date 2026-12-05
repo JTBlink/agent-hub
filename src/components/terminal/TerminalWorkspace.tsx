@@ -477,8 +477,6 @@ export function TerminalWorkspace({
                   : undefined
               }
               onHerdrUpgrade={() => void herdr.upgrade()}
-              canSplit={shown && !!active && canSplit(active)}
-              onSplit={split}
             />
           </div>
         </div>

@@ -14,7 +14,6 @@ import {
   RefreshCw,
   Download,
   Upload,
-  Layers,
   X,
   Trash2,
   SquareCheck,
@@ -62,6 +61,7 @@ import {
 import { ProjectLibraryPanel } from "../components/ProjectLibraryPanel";
 import { AddSkillsSheet } from "../components/AddSkillsSheet";
 import { AgentIcon } from "../components/AgentIcon";
+import { SkillIcon } from "../components/SkillIcon";
 const projectLastUsedAgentsKey = (projectId: string) =>
   `project_last_used_export_agents:${projectId}`;
 
@@ -1304,7 +1304,7 @@ export function ProjectDetail({ projectId }: { projectId?: string } = {}) {
         </div>
       ) : filtered.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center pb-20 text-center">
-          <Layers className="mb-4 h-12 w-12 text-faint" />
+          <SkillIcon className="mb-4 size-12 text-faint" />
           <h3 className="mb-1.5 text-base font-semibold text-tertiary">
             {groupedSkills.length === 0
               ? t("project.noSkills")

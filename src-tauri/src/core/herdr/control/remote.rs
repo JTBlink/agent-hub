@@ -1,0 +1,706 @@
+//! Machine-scoped layout and borrowed terminal viewers.
+use super::{
+    hc_layout::{
+        terminal_layout_for, terminal_panes, terminal_tab, valid_id, DOCUMENT_NAME, SPACE_PREFIX,
+    },
+    hc_management::Document,
+    hc_shared_terminal::{remove_terminal, split_node},
+};
+use crate::core::herdr::hc::{
+    local_address,
+    remote::{error_kind, Machine, MachineRef, RemoteClient},
+    Core,
+};
+use anyhow::{bail, ensure, Context, Result};
+use portable_pty::CommandBuilder;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+
+const OPERATION: &str = "agenthub.remote-operation";
+const STANDALONE: &str = "standalone";
+
+#[derive(Serialize)]
+pub(crate) struct RemoteSnapshot {
+    pub machine: Machine,
+    pub spaces: Vec<Space>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct Space {
+    id: String,
+    name: String,
+    folder: String,
+    tabs: Vec<Tab>,
+}
+
+#[derive(Serialize)]
+struct Tab {
+    id: String,
+    name: String,
+    panes: Vec<Pane>,
+    layout: Option<Value>,
+}
+
+#[derive(Serialize)]
+struct Pane {
+    address: String,
+    identity: String,
+    name: String,
+    cwd: String,
+    app: Option<String>,
+    status: Option<String>,
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct PaneRef {
+    space: String,
+    tab: String,
+    address: String,
+    identity: String,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "placement", rename_all = "snake_case")]
+pub(crate) enum Placement {
+    Space {
+        name: String,
+        directory: String,
+    },
+    Tab {
+        space: String,
+        after: Option<String>,
+    },
+    Split {
+        anchor: PaneRef,
+        direction: Direction,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Direction {
+    Horizontal,
+    Vertical,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct AgentSelection {
+    agent: String,
+    scheme: Option<String>,
+    prompt: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct PlannedAgent {
+    selection: AgentSelection,
+    argv: Vec<String>,
+    directory: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct SpawnRequest {
+    token: uuid::Uuid,
+    destination: Placement,
+    agent: Option<PlannedAgent>,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub(crate) enum SpawnOutcome {
+    Created {
+        space: String,
+        tab: String,
+        address: String,
+    },
+    Uncertain {
+        message: String,
+    },
+}
+
+fn string(value: &Value) -> &str {
+    value.as_str().unwrap_or_default()
+}
+
+fn read_layout(client: &mut RemoteClient<'_>, machine: &Machine) -> Result<Document> {
+    Document::from_response(client.call(
+        "doc.get",
+        json!({"name": DOCUMENT_NAME, "on": machine.name}),
+    )?)
+}
+
+fn update_layout<T>(
+    client: &mut RemoteClient<'_>,
+    expected: &MachineRef,
+    mut edit: impl FnMut(&mut Document) -> Result<(T, bool)>,
+) -> Result<T> {
+    for _ in 0..3 {
+        let machine = client.connected(expected)?;
+        let mut document = read_layout(client, &machine)?;
+        let (value, changed) = edit(&mut document)?;
+        if !changed {
+            return Ok(value);
+        }
+        let current = client.connected(expected)?;
+        ensure!(
+            current.name == machine.name,
+            "Machine connection changed before saving the layout"
+        );
+        let mut params = document.write_params();
+        params["on"] = json!(machine.name);
+        match client.call("doc.set", params) {
+            Ok(_) => return Ok(value),
+            Err(error) if error_kind(&error) == Some("conflict") => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    bail!("The remote layout is changing; refresh it and try again")
+}
+
+fn rows(client: &mut RemoteClient<'_>, labels: Value) -> Result<Vec<Value>> {
+    let mut response = client.call("terminal.list", json!({"labels": labels}))?;
+    response["terminals"]
+        .take()
+        .as_array_mut()
+        .map(std::mem::take)
+        .context("Herdr Core did not return terminal records")
+}
+
+fn address<'a>(row: &'a Value, machine: &Machine) -> Option<&'a str> {
+    let (route, address) = row["address"].as_str()?.split_once('/')?;
+    (route == machine.name && local_address(address)).then_some(address)
+}
+
+fn present_pane(row: &Value, address: &str, title: Option<&str>) -> Option<Pane> {
+    let identity = row["identity"].as_str().filter(|id| !id.is_empty())?;
+    let name = [
+        title,
+        row["name"].as_str(),
+        row["title"].as_str(),
+        row["foreground"]["name"].as_str(),
+        Some(address),
+    ]
+    .into_iter()
+    .flatten()
+    .find(|value| !value.is_empty())?;
+    Some(Pane {
+        address: address.into(),
+        identity: identity.into(),
+        name: name.into(),
+        cwd: row["foreground"]["cwd"]
+            .as_str()
+            .unwrap_or_else(|| string(&row["cwd"]))
+            .into(),
+        app: row["status"]["app"].as_str().map(str::to_owned),
+        status: row["status"]["state"].as_str().map(str::to_owned),
+    })
+}
+
+pub(crate) fn snapshot(core: &Core, target: &MachineRef) -> Result<RemoteSnapshot> {
+    let mut client = core.remote_client()?;
+    let machine = client.connected(target)?;
+    let document = read_layout(&mut client, &machine)?;
+    let terminals = rows(&mut client, json!({}))?;
+    let current = client.connected(target)?;
+    ensure!(
+        machine.name == current.name,
+        "Machine connection changed during refresh"
+    );
+    Ok(RemoteSnapshot {
+        spaces: project_layout(&machine, &document, &terminals),
+        machine: current,
+    })
+}
+
+fn project_layout(machine: &Machine, document: &Document, terminals: &[Value]) -> Vec<Space> {
+    let live: HashMap<_, _> = terminals
+        .iter()
+        .filter(|row| row["state"] == "live")
+        .filter_map(|row| Some((address(row, machine)?, row)))
+        .collect();
+    let mut used = HashSet::new();
+    let mut spaces: Vec<_> = document
+        .spaces()
+        .iter()
+        .filter_map(|space| {
+            let id = space["id"]
+                .as_str()
+                .filter(|id| valid_id(id) && *id != STANDALONE)?;
+            let tabs = space["tabs"]
+                .as_array()?
+                .iter()
+                .filter_map(|tab| {
+                    let id = tab["id"].as_str().filter(|id| valid_id(id))?;
+                    let mut nodes = Vec::new();
+                    terminal_panes(&tab["root"], &mut nodes);
+                    let panes: Vec<_> = nodes
+                        .into_iter()
+                        .filter_map(|(address, title)| {
+                            let pane = present_pane(live.get(address)?, address, title)?;
+                            used.insert(address).then_some(pane)
+                        })
+                        .collect();
+                    let layout = terminal_layout_for(&tab["root"], 0, &|address| {
+                        panes.iter().any(|pane| pane.address == address)
+                    });
+                    (!panes.is_empty()).then(|| Tab {
+                        id: id.into(),
+                        name: string(&tab["name"]).into(),
+                        panes,
+                        layout,
+                    })
+                })
+                .collect();
+            Some(Space {
+                id: id.into(),
+                name: string(&space["name"]).into(),
+                folder: string(&space["folder"]).into(),
+                tabs,
+            })
+        })
+        .collect();
+    let tabs: Vec<_> = terminals
+        .iter()
+        .filter(|row| row["state"] == "live")
+        .filter_map(|row| {
+            let address = address(row, machine)?;
+            if !used.insert(address) {
+                return None;
+            }
+            let pane = present_pane(row, address, None)?;
+            Some(Tab {
+                id: address.into(),
+                name: pane.name.clone(),
+                panes: vec![pane],
+                layout: None,
+            })
+        })
+        .collect();
+    if !tabs.is_empty() {
+        spaces.push(Space {
+            id: STANDALONE.into(),
+            name: String::new(),
+            folder: String::new(),
+            tabs,
+        });
+    }
+    spaces
+}
+
+fn verified_pane(
+    client: &mut RemoteClient<'_>,
+    machine: &Machine,
+    pane: &PaneRef,
+) -> Result<Value> {
+    ensure!(
+        local_address(&pane.address) && !pane.identity.is_empty(),
+        "Invalid remote terminal target"
+    );
+    let target = format!("{}/{}", machine.name, pane.address);
+    let row = client.call("terminal.get", json!({"terminal": target}))?;
+    ensure!(
+        row["state"] == "live"
+            && row["identity"] == pane.identity
+            && address(&row, machine) == Some(&pane.address),
+        "The remote terminal changed; refresh its workspace"
+    );
+    Ok(row)
+}
+
+fn check_membership(document: &Document, pane: &PaneRef) -> Result<()> {
+    if pane.space != STANDALONE {
+        let space = &document.spaces()[document.index(&format!("{SPACE_PREFIX}{}", pane.space))?];
+        let tab = space["tabs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|tab| tab["id"] == pane.tab);
+        let mut nodes = Vec::new();
+        if let Some(tab) = tab {
+            terminal_panes(&tab["root"], &mut nodes);
+        }
+        ensure!(
+            nodes.iter().any(|(address, _)| *address == pane.address),
+            "The remote pane moved or closed"
+        );
+    } else {
+        ensure!(
+            pane.tab == pane.address,
+            "Invalid standalone terminal target"
+        );
+        ensure!(
+            !document.spaces().iter().any(|space| {
+                space["tabs"].as_array().into_iter().flatten().any(|tab| {
+                    let mut nodes = Vec::new();
+                    terminal_panes(&tab["root"], &mut nodes);
+                    nodes.iter().any(|(address, _)| *address == pane.address)
+                })
+            }),
+            "The standalone terminal moved to a workspace"
+        );
+    }
+    Ok(())
+}
+
+pub(crate) fn attach(core: &Core, target: &MachineRef, pane: &PaneRef) -> Result<CommandBuilder> {
+    let mut client = core.remote_client()?;
+    let machine = client.connected(target)?;
+    check_membership(&read_layout(&mut client, &machine)?, pane)?;
+    verified_pane(&mut client, &machine, pane)?;
+    let current = client.connected(target)?;
+    ensure!(
+        current.name == machine.name,
+        "Machine connection changed; refresh the workspace"
+    );
+    client.attach(&current, &pane.address)
+}
+
+pub(crate) fn stop(
+    core: &Core,
+    target: &MachineRef,
+    pane: &PaneRef,
+    confirmed: bool,
+) -> Result<()> {
+    ensure!(confirmed, "Confirm ending the remote terminal");
+    let mut client = core.remote_client()?;
+    let machine = client.connected(target)?;
+    check_membership(&read_layout(&mut client, &machine)?, pane)?;
+    verified_pane(&mut client, &machine, pane)?;
+    let current = client.connected(target)?;
+    ensure!(
+        current.name == machine.name,
+        "Machine connection changed; refresh the workspace"
+    );
+    client.call(
+        "terminal.kill",
+        json!({"terminal": format!("{}/{}", current.name, pane.address)}),
+    )?;
+    if pane.space != STANDALONE {
+        update_layout(&mut client, target, |document| {
+            // A shared client may have removed or moved the pane since the kill.
+            if check_membership(document, pane).is_err() {
+                return Ok(((), false));
+            }
+            let index = document.index(&format!("{SPACE_PREFIX}{}", pane.space))?;
+            let tabs = document.spaces_mut()?[index]["tabs"]
+                .as_array_mut()
+                .context("Invalid workspace tabs")?;
+            tabs.retain_mut(|tab| {
+                tab["id"] != pane.tab || !remove_terminal(&mut tab["root"], &pane.address).1
+            });
+            Ok(((), true))
+        })?;
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+pub(crate) struct TabMove {
+    space: String,
+    tab: String,
+    anchor: String,
+    before: bool,
+}
+
+pub(crate) fn move_tab(core: &Core, target: &MachineRef, action: TabMove) -> Result<()> {
+    ensure!(
+        action.space != STANDALONE && valid_id(&action.tab) && valid_id(&action.anchor),
+        "Invalid remote tab target"
+    );
+    let mut client = core.remote_client()?;
+    update_layout(&mut client, target, |document| {
+        let index = document.index(&format!("{SPACE_PREFIX}{}", action.space))?;
+        let tabs = document.spaces_mut()?[index]["tabs"]
+            .as_array_mut()
+            .context("Invalid workspace tabs")?;
+        let from = tabs
+            .iter()
+            .position(|tab| tab["id"] == action.tab)
+            .context("The selected tab moved or closed")?;
+        let anchor = tabs
+            .iter()
+            .position(|tab| tab["id"] == action.anchor)
+            .context("The neighboring tab moved or closed")?;
+        if from == anchor {
+            return Ok(((), false));
+        }
+        let index = anchor - usize::from(from < anchor) + usize::from(!action.before);
+        if from == index {
+            return Ok(((), false));
+        }
+        let moved = tabs.remove(from);
+        tabs.insert(index, moved);
+        Ok(((), true))
+    })
+}
+
+impl Placement {
+    fn directory(&self, document: &Document, anchor: Option<&Value>) -> Result<String> {
+        let folder = match self {
+            Self::Space { name, directory } => {
+                ensure!(
+                    name.chars().count() <= 80 && !name.chars().any(char::is_control),
+                    "Invalid workspace name"
+                );
+                directory
+            }
+            Self::Tab { space, after } => {
+                let space =
+                    &document.spaces()[document.index(&format!("{SPACE_PREFIX}{space}"))?];
+                if let Some(tab) = after {
+                    ensure!(
+                        space["tabs"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .any(|entry| entry["id"] == *tab),
+                        "The requested tab moved or closed"
+                    );
+                }
+                string(&space["folder"])
+            }
+            Self::Split { anchor: pane, .. } => {
+                ensure!(
+                    pane.space != STANDALONE,
+                    "Add this terminal to a workspace before splitting it"
+                );
+                check_membership(document, pane)?;
+                let row = anchor.context("The remote pane is unavailable")?;
+                row["foreground"]["cwd"]
+                    .as_str()
+                    .unwrap_or_else(|| string(&row["cwd"]))
+            }
+        };
+        ensure!(
+            folder.len() <= 8192 && !folder.chars().any(char::is_control),
+            "Invalid remote directory"
+        );
+        Ok(folder.into())
+    }
+}
+
+pub(crate) fn agent_argv(selection: &AgentSelection) -> Result<Vec<String>> {
+    let mut launch = crate::core::agent_launch_config::resolve_scheme(
+        &selection.agent,
+        selection.scheme.as_deref(),
+    )?;
+    // A local path has no remote installation meaning. Let the remote Core resolve a program name.
+    ensure!(
+        !launch.program.is_empty()
+            && launch
+                .program
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_')),
+        "Choose an Agent launch scheme with a program name available on the remote machine"
+    );
+    crate::core::herdr::hc::configure_agent(launch.kind.as_deref(), &mut launch.arguments, 0);
+    let mut argv = vec![launch.program.clone()];
+    argv.extend(crate::core::agent_launcher::initial_task_arguments(
+        &launch,
+        selection.prompt.as_deref(),
+    )?);
+    Ok(argv)
+}
+
+pub(crate) fn spawn(
+    core: &Core,
+    target: &MachineRef,
+    request: SpawnRequest,
+    recover_only: bool,
+) -> Result<SpawnOutcome> {
+    let mut client = core.remote_client()?;
+    let machine = client.connected(target)?;
+    let token = request.token.simple().to_string();
+    let (space, tab) = placement_ids(&request.destination, &token);
+    let mut existing = rows(&mut client, json!({(OPERATION): token}))?
+        .into_iter()
+        .filter(|row| {
+            row["labels"][OPERATION] == token
+                && row["state"] == "live"
+                && address(row, &machine).is_some()
+        });
+    let row = if let Some(row) = existing.next() {
+        ensure!(
+            existing.next().is_none(),
+            "More than one terminal has this launch receipt"
+        );
+        row
+    } else if recover_only {
+        return Ok(SpawnOutcome::Uncertain {
+            message: "The launch has no confirmed live terminal yet".into(),
+        });
+    } else {
+        let document = read_layout(&mut client, &machine)?;
+        let anchor = match &request.destination {
+            Placement::Split { anchor, .. } => Some(verified_pane(&mut client, &machine, anchor)?),
+            _ => None,
+        };
+        let directory = request.destination.directory(&document, anchor.as_ref())?;
+        let mut env = json!({});
+        let argv = if let Some(agent) = request.agent {
+            let argv = agent_argv(&agent.selection)?;
+            ensure!(
+                argv == agent.argv && directory == agent.directory,
+                "The remote Agent launch preview changed; review it again"
+            );
+            if agent.selection.agent == "claude_teams" {
+                env["CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS"] = json!("1");
+            }
+            argv
+        } else {
+            Vec::new()
+        };
+        let current = client.connected(target)?;
+        ensure!(
+            current.name == machine.name,
+            "Machine connection changed before launch"
+        );
+        match client.call("terminal.run", json!({
+            "on": machine.name, "cwd": (!directory.is_empty()).then_some(directory),
+                "argv": argv, "env": env, "no_parent": true, "no_notify": true,
+            "labels": {(OPERATION): token, "herdr.space": space, "herdr.tab": tab, "herdr.seen": "0"},
+        })) {
+            Ok(row) if row["reason"] == "spawn_pending" => return Ok(uncertain("Remote terminal startup is still pending")),
+            Ok(row) => row,
+            Err(error) if matches!(error_kind(&error), Some("spawn_failed" | "invalid_params" | "invalid_input")) => return Err(error),
+            Err(error) => return Ok(uncertain(error)),
+        }
+    };
+    let Some(address) = address(&row, &machine) else {
+        return Ok(uncertain(
+            "Could not confirm the address of the new remote terminal",
+        ));
+    };
+    if row["reason"] == "spawn_pending" {
+        return Ok(uncertain("Remote terminal startup is still pending"));
+    }
+    let folder = string(&row["cwd"]);
+    match update_layout(&mut client, target, |document| {
+        publish(
+            document,
+            &request.destination,
+            address,
+            &token,
+            &space,
+            &tab,
+            folder,
+        )
+    }) {
+        Ok(()) => Ok(SpawnOutcome::Created {
+            space,
+            tab,
+            address: address.to_owned(),
+        }),
+        Err(error) => Ok(uncertain(error)),
+    }
+}
+
+pub(crate) fn preview_agent(
+    core: &Core,
+    target: &MachineRef,
+    destination: &Placement,
+    selection: &AgentSelection,
+) -> Result<Value> {
+    let mut client = core.remote_client()?;
+    let machine = client.connected(target)?;
+    let document = read_layout(&mut client, &machine)?;
+    let anchor = match destination {
+        Placement::Split { anchor, .. } => Some(verified_pane(&mut client, &machine, anchor)?),
+        _ => None,
+    };
+    Ok(
+        json!({"directory": destination.directory(&document, anchor.as_ref())?, "argv": agent_argv(selection)?}),
+    )
+}
+
+fn uncertain(error: impl std::fmt::Display) -> SpawnOutcome {
+    SpawnOutcome::Uncertain {
+        message: error.to_string(),
+    }
+}
+
+fn placement_ids(destination: &Placement, token: &str) -> (String, String) {
+    let new_tab = format!("tb{token}");
+    match destination {
+        Placement::Space { .. } => (format!("sp{token}"), new_tab),
+        Placement::Tab { space, .. } => (space.clone(), new_tab),
+        Placement::Split { anchor, .. } => (anchor.space.clone(), anchor.tab.clone()),
+    }
+}
+
+fn publish(
+    document: &mut Document,
+    destination: &Placement,
+    address: &str,
+    token: &str,
+    space_id: &str,
+    tab_id: &str,
+    folder: &str,
+) -> Result<((), bool)> {
+    if document.spaces().iter().any(|space| {
+        space["id"] == space_id
+            && space["tabs"].as_array().into_iter().flatten().any(|tab| {
+                let mut nodes = Vec::new();
+                terminal_panes(&tab["root"], &mut nodes);
+                tab["id"] == tab_id && nodes.iter().any(|(id, _)| *id == address)
+            })
+    }) {
+        return Ok(((), false));
+    }
+    let pane = format!("p{token}");
+    match destination {
+        Placement::Space { name, .. } => {
+            ensure!(
+                !document
+                    .spaces()
+                    .iter()
+                    .any(|space| space["id"] == space_id),
+                "The workspace ID is already in use"
+            );
+            document.spaces_mut()?.push(json!({
+                "id": space_id, "name": name.trim(), "folder": folder,
+                "tabs": [terminal_tab(tab_id, &pane, "", address)],
+            }));
+        }
+        Placement::Tab { after, .. } => {
+            let index = document.index(&format!("{SPACE_PREFIX}{space_id}"))?;
+            let tabs = document.spaces_mut()?[index]["tabs"]
+                .as_array_mut()
+                .context("Invalid workspace tabs")?;
+            let index = match after {
+                Some(after) => tabs
+                    .iter()
+                    .position(|tab| tab["id"] == *after)
+                    .map(|index| index + 1)
+                    .context("The source tab moved or closed")?,
+                None => tabs.len(),
+            };
+            tabs.insert(index, terminal_tab(tab_id, &pane, "", address));
+        }
+        Placement::Split { anchor, direction } => {
+            check_membership(document, anchor)?;
+            let index = document.index(&format!("{SPACE_PREFIX}{space_id}"))?;
+            let tabs = document.spaces_mut()?[index]["tabs"]
+                .as_array_mut()
+                .context("Invalid workspace tabs")?;
+            let tab = tabs
+                .iter_mut()
+                .find(|tab| tab["id"] == tab_id)
+                .context("The source tab moved or closed")?;
+            let axis = match direction {
+                Direction::Horizontal => "row",
+                Direction::Vertical => "column",
+            };
+            let leaf = json!({"id": pane, "type":"block", "content":{"terminal":address}});
+            ensure!(
+                split_node(&mut tab["root"], &anchor.address, axis, token, &leaf, true),
+                "The source pane moved or closed"
+            );
+        }
+    }
+    Ok(((), true))
+}
+
+#[cfg(test)]
+#[path = "remote_tests.rs"]
+mod tests;

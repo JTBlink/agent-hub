@@ -55,6 +55,26 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         #[cfg(feature = "herdr")]
         commands::herdr::control::herdr_terminal_create,
         #[cfg(feature = "herdr")]
+        commands::herdr::remote::herdr_machines,
+        #[cfg(feature = "herdr")]
+        commands::herdr::remote::herdr_machine_manage,
+        #[cfg(feature = "herdr")]
+        commands::herdr::remote::herdr_machine_ssh_hosts,
+        #[cfg(feature = "herdr")]
+        commands::herdr::remote::herdr_machine_terminal,
+        #[cfg(feature = "herdr")]
+        commands::herdr::remote::herdr_remote_snapshot,
+        #[cfg(feature = "herdr")]
+        commands::herdr::remote::herdr_remote_attach,
+        #[cfg(feature = "herdr")]
+        commands::herdr::remote::herdr_remote_spawn,
+        #[cfg(feature = "herdr")]
+        commands::herdr::remote::herdr_remote_agent_preview,
+        #[cfg(feature = "herdr")]
+        commands::herdr::remote::herdr_remote_stop,
+        #[cfg(feature = "herdr")]
+        commands::herdr::remote::herdr_remote_move_tab,
+        #[cfg(feature = "herdr")]
         commands::herdr::tools::herdr_install,
         #[cfg(feature = "herdr")]
         commands::herdr::tools::herdr_check_update,

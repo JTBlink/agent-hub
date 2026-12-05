@@ -11,15 +11,11 @@ import { useHerdrSidebarProject } from "../hooks/useHerdrSidebarProject";
 import { useHerdrFollowProject } from "../hooks/useHerdrFollowProject";
 import { useHerdrProjectWorkspace } from "../hooks/useHerdrProjectWorkspace";
 import { HerdrSettingsPanel } from "./HerdrSettingsPanel";
-import { useHerdrWorkspaceOrder } from "../hooks/useHerdrWorkspaceOrder";
 import { herdrWorkspaceAttachment } from "../lib/herdrWorkspaceTabs";
 import {
   herdrDirectoryKey as normalized,
-  herdrWorkspaceVisibility,
   isHerdrAppSpace,
-  orderHerdrWorkspaces,
 } from "../lib/herdrWorkspaces";
-import { WorkspaceUnavailable } from "../../../components/worktree/WorkspaceUnavailable";
 import * as api from "../api";
 import { DEFAULT_HERDR_SESSION } from "../lib/herdrControlApi";
 import {
@@ -38,9 +34,12 @@ import {
   type HerdrSpaceDialogRequest,
 } from "./HerdrSpaceDialog";
 import { HerdrSidebarLists } from "./HerdrSidebarLists";
-import { useHerdrSidebarView } from "../hooks/useHerdrSidebarView";
+import { HerdrSidebarStatus } from "./HerdrSidebarStatus";
+import { useHerdrSidebarLists } from "../hooks/useHerdrSidebarLists";
 import { HerdrAgentDialog, type HerdrDialogRequest } from "./HerdrAgentDialog";
 import type { SidebarPanelRequest } from "../../../lib/sidebarSections";
+import { remoteLocation } from "../remote/navigation";
+import { useMachineSidebar } from "../remote/useMachineSidebar";
 
 export function SidebarHerdr({
   active,
@@ -52,11 +51,13 @@ export function SidebarHerdr({
   const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
+  const remote = remoteLocation(location.pathname, location.search);
   const { projects, refreshProjects } = useApp();
   const { workspace, projectFiles, selectedPath, unavailable } =
     useHerdrSidebarProject(projects, active);
-  const source = useHerdrSnapshot(active);
+  const source = useHerdrSnapshot(active, !remote);
   const { session, snapshot, inventory, coreSession } = source;
+  const machineSidebar = useMachineSidebar(active, remote, source);
   const activeTerminal = useActiveHerdrTerminal();
   const selectedAgent =
     activeTerminal?.session === session
@@ -66,19 +67,6 @@ export function SidebarHerdr({
           ? herdrFocusedPane(snapshot, activeTerminal)
           : undefined
       : undefined;
-  const allSpaces = snapshot?.workspaces ?? [];
-  const workspaceOrder = useHerdrWorkspaceOrder(session, allSpaces);
-  const orderedWorkspaces = orderHerdrWorkspaces(
-    allSpaces,
-    workspaceOrder.order,
-  );
-  const [workspaceFilter, setWorkspaceFilter] = useState({
-    session: "",
-    id: "",
-  });
-  const [pendingOnly, setPendingOnly] = useState(false);
-  const [showStandalone, setShowStandalone] = useState(false);
-  const [grouped, setGrouped] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [syncError, setSyncError] = useState("");
@@ -126,40 +114,24 @@ export function SidebarHerdr({
       ? opened
       : null;
   const compact = coreSession && inventory?.installed;
-  const hideStandalone = compact && !showStandalone;
-  const { rows: workspaceRows, standaloneCount } = herdrWorkspaceVisibility(
-    orderedWorkspaces,
-    !!hideStandalone,
-  );
-  const filterId =
-    workspaceFilter.session === session &&
-    workspaceRows.some((w) => w.workspace_id === workspaceFilter.id)
-      ? workspaceFilter.id
-      : "";
-  const spaces = workspaceRows.filter(
-    (w) => !filterId || w.workspace_id === filterId,
-  );
-  const agents =
-    snapshot?.agents.filter(
-      (a) =>
-        (!pendingOnly || (a.display_status ?? a.agent_status) === "blocked") &&
-        (!hideStandalone ||
-          a.desktop_owned ||
-          isHerdrAppSpace(a.workspace_id)) &&
-        (!filterId || a.workspace_id === filterId),
-    ) ?? [];
-  const { view, setView, viewTabs } = useHerdrSidebarView({
-    agents: snapshot?.agents ?? [],
-    onReviewPending: () => {
-      setWorkspaceFilter({ session, id: "" });
-      setShowStandalone(true);
-    },
-  });
-  const setFilter = (id: string) => setWorkspaceFilter({ session, id });
-  const togglePending = () => {
-    setPendingOnly((value) => !value);
-    setView("agents");
-  };
+  const {
+    allSpaces,
+    workspaceOrder,
+    workspaceRows,
+    standaloneCount,
+    filterId,
+    spaces,
+    agents,
+    view,
+    viewTabs,
+    setFilter,
+    togglePending,
+    pendingOnly,
+    showStandalone,
+    setShowStandalone,
+    grouped,
+    setGrouped,
+  } = useHerdrSidebarLists(session, snapshot, !!compact);
   const move = async (
     value: api.HerdrOpenedWorkspace,
     navigation?: { replace?: boolean; stillSelected?: () => boolean },
@@ -214,6 +186,7 @@ export function SidebarHerdr({
     enabled:
       follow.enabled &&
       active &&
+      !remote &&
       !unavailable &&
       !projectFiles.loading &&
       projectFiles.worktrees.length > 0 &&
@@ -449,6 +422,7 @@ export function SidebarHerdr({
       });
     else setDialog({ mode, target, label });
   };
+  if (machineSidebar.content) return machineSidebar.content;
   return (
     <>
       {settingsOpen && (
@@ -498,43 +472,23 @@ export function SidebarHerdr({
             transact={transact}
           />
         )}
-        {(!inventory || (!snapshot && source.loading)) && !source.error && (
-          <p role="status" className="p-3 text-xs text-muted">
-            {t("common.loading")}
-          </p>
-        )}
-        {unavailable ? (
-          <WorkspaceUnavailable
-            compact
-            path={selectedPath ?? ""}
-            loading={projectFiles.loading}
-            missing={!projectFiles.error}
-            onRetry={() => {
-              void projectFiles.refresh();
-              source.refresh();
-            }}
-          />
-        ) : (
-          (notice || source.error) && (
-            <div
-              role="status"
-              className="shrink-0 px-3 py-2 text-xs text-muted"
-            >
-              {notice || t("herdr.sessionUnavailable")}
-              <button
-                className="app-button-ghost ml-1"
-                onClick={source.refresh}
-              >
-                {t("common.retry")}
-              </button>
-            </div>
-          )
-        )}
-        {inventory?.installed && !inventory.sessions.some((s) => s.running) && (
-          <p className="p-3 text-xs text-muted">
-            {t("herdr.noRunningSessions")}
-          </p>
-        )}
+        <HerdrSidebarStatus
+          source={source}
+          notice={notice}
+          unavailable={
+            unavailable
+              ? {
+                  path: selectedPath ?? "",
+                  loading: projectFiles.loading,
+                  missing: !projectFiles.error,
+                  onRetry: () => {
+                    void projectFiles.refresh();
+                    source.refresh();
+                  },
+                }
+              : undefined
+          }
+        />
         {inventory?.installed && (
           <HerdrSidebarLists
             id={viewTabs.id}
@@ -612,6 +566,7 @@ export function SidebarHerdr({
             }}
           />
         )}
+        {machineSidebar.footer}
         {spaceDialog && (
           <HerdrSpaceDialog
             request={spaceDialog}

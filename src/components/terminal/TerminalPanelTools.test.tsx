@@ -35,18 +35,11 @@ async function render(
         herdrBusy={busy}
         updateVersion={updateVersion}
         onProjectSkills={onProjectSkills}
-        canSplit
-
         onHerdrUpgrade={upgrade}
-        onSplit={() => {}}
       />,
     ),
   );
 }
-const items = () => [
-  ...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
-];
-
 it("omits the separate Herdr launch shortcut", async () => {
   await render();
   expect(host.querySelector('[aria-label="Herdr"]')).toBeNull();
@@ -65,15 +58,9 @@ it("opens project skills from the right menu without requiring a terminal", asyn
   const openSkills = vi.fn();
   await render(false, false, openSkills);
   expect(host.textContent).not.toContain("worktree.projectSkills");
-  const more = host.querySelector<HTMLButtonElement>(
-    '[aria-label="common.more"]',
-  )!;
-  expect(more.disabled).toBe(false);
-  await act(async () => more.click());
-  const skills = items().find(
-    (item) => item.textContent === "worktree.projectSkills",
+  const skills = host.querySelector<HTMLButtonElement>(
+    '[aria-label="worktree.projectSkills"]',
   )!;
   await act(async () => skills.click());
   expect(openSkills).toHaveBeenCalledOnce();
-  expect(document.querySelector('[role="menu"]')).toBeNull();
 });

@@ -123,8 +123,10 @@ export function Layout() {
     null,
   );
   const discoveryPage = pathname === "/discover" || pathname === "/install";
+  const remoteHerdrPage = pathname.startsWith("/herdr/remote/");
   const fullHeightPage =
     projectSkillsPage ||
+    remoteHerdrPage ||
     discoveryPage ||
     pathname === "/preview" ||
     pathname === "/settings" ||
@@ -223,6 +225,7 @@ export function Layout() {
                 className={cn(
                   "workbench-page-host min-h-0 flex-1",
                   pathname === "/git" ||
+                    remoteHerdrPage ||
                     pathname === "/preview" ||
                     discoveryPage ||
                     projectSkillsPage

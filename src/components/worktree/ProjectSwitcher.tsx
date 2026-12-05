@@ -1,4 +1,4 @@
-import { RefreshCw, Trash2, BookOpen } from "lucide-react";
+import { RefreshCw, Trash2 } from "lucide-react";
 import { useContext } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -8,6 +8,7 @@ import type { Project } from "../../lib/tauri";
 import { useWorkspaceSelection } from "../../hooks/useWorkspaceSelection";
 import { cn } from "../../utils";
 import { CardActionMenu } from "../CardActionMenu";
+import { SkillIcon } from "../SkillIcon";
 import { WorktreeBranchSwitcher } from "./WorktreeBranchSwitcher";
 import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
 
@@ -78,7 +79,7 @@ export function ProjectSwitcher({
               {
                 key: "skills",
                 label: t("worktree.projectSkills"),
-                icon: <BookOpen size={14} />,
+                icon: <SkillIcon className="size-3.5" />,
                 onSelect: () =>
                   navigate(
                     `/project/${project.id}/skills${selection.path ? `?${new URLSearchParams({ worktree: selection.path })}` : ""}`,

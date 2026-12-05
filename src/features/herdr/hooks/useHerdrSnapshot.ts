@@ -4,7 +4,7 @@ import { DEFAULT_HERDR_SESSION } from "../lib/herdrControlApi";
 import { getErrorMessage } from "../../../lib/error";
 import { useTranslation } from "react-i18next";
 
-export function useHerdrSnapshot(active: boolean) {
+export function useHerdrSnapshot(active: boolean, pollLocal = true) {
   const { t } = useTranslation();
   const fallback = t("common.error");
   const [inventory, setInventory] = useState<Awaited<
@@ -51,7 +51,7 @@ export function useHerdrSnapshot(active: boolean) {
     };
   }, [active, revision, fallback]);
   useEffect(() => {
-    if (!active || !running) return;
+    if (!active || !running || !pollLocal) return;
     const token = ++generation.current;
     let stopped = false,
       pending = false;
@@ -99,7 +99,7 @@ export function useHerdrSnapshot(active: boolean) {
       window.removeEventListener("focus", wake);
       window.removeEventListener("project-git-changed", wake);
     };
-  }, [active, session, running, coreSession, revision, fallback]);
+  }, [active, session, running, coreSession, revision, fallback, pollLocal]);
   return {
     inventory,
     session,

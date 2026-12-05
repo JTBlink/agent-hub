@@ -1,0 +1,187 @@
+import { Channel, invoke } from "@tauri-apps/api/core";
+import type { TerminalPaneLayout } from "../../../lib/terminalPaneLayout";
+import type {
+  TerminalEvent,
+  TerminalSession,
+  TerminalSize,
+} from "../../../lib/terminalApi";
+
+export interface MachineRef {
+  id: string;
+  name: string;
+  session: string | null;
+}
+
+export interface Machine extends MachineRef {
+  state: string;
+  target: string;
+  version: string;
+  why: string | null;
+  keeps_running_after_logout: boolean | null;
+  temporary: boolean;
+}
+
+export interface MachineInput {
+  target: string;
+  name?: string;
+  session?: string;
+}
+
+type Add = { action: "add"; input: MachineInput };
+
+type Manage =
+  | Add
+  | { action: "rename"; machine: MachineRef; name: string }
+  | { action: "reconnect"; machine: MachineRef }
+  | { action: "remove"; machine: MachineRef; confirmed: true };
+
+export type Interactive =
+  Add | { action: "login" | "update"; machine: MachineRef };
+
+export interface RemotePane {
+  address: string;
+  identity: string;
+  name: string;
+  cwd: string;
+  app: string | null;
+  status: string | null;
+}
+
+export interface RemoteTab {
+  id: string;
+  name: string;
+  panes: RemotePane[];
+  layout: TerminalPaneLayout | null;
+}
+
+export interface RemoteSpace {
+  id: string;
+  name: string;
+  folder: string;
+  tabs: RemoteTab[];
+}
+
+export interface RemoteSnapshot {
+  machine: Machine;
+  spaces: RemoteSpace[];
+}
+
+export interface PaneRef {
+  space: string;
+  tab: string;
+  address: string;
+  identity: string;
+}
+
+export type Placement =
+  | { placement: "space"; name: string; directory: string }
+  | { placement: "tab"; space: string; after?: string }
+  | {
+      placement: "split";
+      anchor: PaneRef;
+      direction: "horizontal" | "vertical";
+    };
+
+export interface AgentSelection {
+  agent: string;
+  scheme?: string;
+  prompt?: string;
+}
+
+export interface AgentPreview {
+  argv: string[];
+  directory: string;
+}
+
+export interface SpawnRequest {
+  token: string;
+  destination: Placement;
+  agent?: AgentPreview & { selection: AgentSelection };
+}
+
+export type SpawnOutcome =
+  | { status: "created"; space: string; tab: string; address: string }
+  | { status: "uncertain"; message: string };
+
+export const listMachines = (session: string) =>
+  invoke<Machine[]>("herdr_machines", { session });
+
+export const manageMachine = (session: string, action: Manage) =>
+  invoke<Machine[]>("herdr_machine_manage", { session, action });
+
+export const sshHosts = () => invoke<string[]>("herdr_machine_ssh_hosts");
+
+export const remoteSnapshot = (session: string, machine: MachineRef) =>
+  invoke<RemoteSnapshot>("herdr_remote_snapshot", { session, machine });
+
+export const spawnRemote = (
+  session: string,
+  machine: MachineRef,
+  request: SpawnRequest,
+  recoverOnly: boolean,
+) =>
+  invoke<SpawnOutcome>("herdr_remote_spawn", {
+    session,
+    machine,
+    request,
+    recoverOnly,
+  });
+
+export const previewRemoteAgent = (
+  session: string,
+  machine: MachineRef,
+  destination: Placement,
+  selection: AgentSelection,
+) =>
+  invoke<AgentPreview>("herdr_remote_agent_preview", {
+    session,
+    machine,
+    destination,
+    selection,
+  });
+
+export const stopRemote = (
+  session: string,
+  machine: MachineRef,
+  pane: PaneRef,
+) =>
+  invoke<void>("herdr_remote_stop", {
+    session,
+    machine,
+    pane,
+    confirmed: true,
+  });
+
+export const remoteViewer = (
+  session: string,
+  machine: MachineRef,
+  pane: PaneRef,
+  size: TerminalSize,
+  onEvent: (event: TerminalEvent) => void,
+) =>
+  invoke<TerminalSession>("herdr_remote_attach", {
+    session,
+    machine,
+    pane,
+    size,
+    events: new Channel<TerminalEvent>(onEvent),
+  });
+
+export const machineTerminal = (
+  session: string,
+  action: Interactive,
+  size: TerminalSize,
+  onEvent: (event: TerminalEvent) => void,
+) =>
+  invoke<TerminalSession>("herdr_machine_terminal", {
+    session,
+    action,
+    size,
+    events: new Channel<TerminalEvent>(onEvent),
+  });
+
+export const moveRemoteTab = (
+  session: string,
+  machine: MachineRef,
+  action: { space: string; tab: string; anchor: string; before: boolean },
+) => invoke<void>("herdr_remote_move_tab", { session, machine, action });

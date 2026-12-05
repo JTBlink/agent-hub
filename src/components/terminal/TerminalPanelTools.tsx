@@ -1,6 +1,6 @@
-import { Download, LayoutGrid, Layers } from "lucide-react";
+import { Download } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { CardActionMenu } from "../CardActionMenu";
+import { SkillIcon } from "../SkillIcon";
 import { herdrEnabled } from "@app/herdr";
 
 interface Props {
@@ -9,9 +9,7 @@ interface Props {
   herdrBusy: boolean;
   updateVersion?: string;
   onHerdrUpgrade?: () => void;
-  canSplit: boolean;
   onProjectSkills?: () => void;
-  onSplit: (direction: "horizontal" | "vertical") => void;
 }
 
 /** Compact controls for the terminal and project tools. */
@@ -21,9 +19,7 @@ export function TerminalPanelTools({
   herdrBusy,
   updateVersion,
   onHerdrUpgrade,
-  canSplit,
   onProjectSkills,
-  onSplit,
 }: Props) {
   const { t } = useTranslation();
   return (
@@ -47,37 +43,16 @@ export function TerminalPanelTools({
             <Download size={14} aria-hidden="true" />
           </button>
         )}
-      {(showTerminalActions || onProjectSkills) && (
-        <CardActionMenu
-          label={t("common.more")}
-          disabled={!canSplit && !onProjectSkills}
-          triggerIcon={<LayoutGrid size={16} />}
-          triggerClassName="h-7 w-7"
-          actions={[
-            ...(onProjectSkills
-              ? [
-                  {
-                    key: "project-skills",
-                    label: t("worktree.projectSkills"),
-                    icon: <Layers size={14} />,
-                    onSelect: onProjectSkills,
-                  },
-                ]
-              : []),
-            {
-              key: "horizontal",
-              label: t("terminal.splitHorizontal"),
-              disabled: !canSplit,
-              onSelect: () => onSplit("horizontal"),
-            },
-            {
-              key: "vertical",
-              label: t("terminal.splitVertical"),
-              disabled: !canSplit,
-              onSelect: () => onSplit("vertical"),
-            },
-          ]}
-        />
+      {onProjectSkills && (
+        <button
+          type="button"
+          className="app-button-ghost flex h-7 w-7 items-center justify-center rounded"
+          aria-label={t("worktree.projectSkills")}
+          title={t("worktree.projectSkills")}
+          onClick={onProjectSkills}
+        >
+          <SkillIcon className="size-3.5" />
+        </button>
       )}
     </div>
   );

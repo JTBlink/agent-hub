@@ -3,6 +3,7 @@ mod discovery;
 pub(crate) mod install;
 pub(crate) mod interactive;
 pub(crate) mod managed;
+pub(crate) mod remote;
 mod rpc;
 pub(crate) mod sessions;
 
@@ -148,22 +149,35 @@ impl Core {
         if !local_address(address) {
             bail!("Invalid local Herdr Core terminal address");
         }
-        let mut command = CommandBuilder::new(&self.executable);
+        Ok(self.viewer_command(address))
+    }
+
+    fn viewer_command(&self, address: &str) -> CommandBuilder {
+        let mut command = self.pty_command();
         command.args(["attach", "--history", "2000", address]);
+        command.env(VIEWER_ENV, "1");
+        command
+    }
+
+    fn pty_command(&self) -> CommandBuilder {
+        let mut command = CommandBuilder::new(&self.executable);
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
-        command.env(VIEWER_ENV, "1");
         clear_context(|key| {
             command.env_remove(key);
         });
         if let Some(session) = &self.session {
             command.env("HC_SESSION", session);
         }
-        Ok(command)
+        command
     }
 }
 
-fn configure_agent(kind: Option<&str>, args: &mut Vec<String>, initial_argument: usize) {
+pub(in crate::core::herdr) fn configure_agent(
+    kind: Option<&str>,
+    args: &mut Vec<String>,
+    initial_argument: usize,
+) {
     if kind == Some("codex") && !args.iter().any(|arg| arg == "--no-daemon") {
         args.insert(initial_argument, "--no-daemon".into());
     }

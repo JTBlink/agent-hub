@@ -52,6 +52,10 @@ impl Document {
 
     pub(super) fn get(core: &Core) -> Result<Self> {
         let raw = core.call("doc.get", json!({"name": DOCUMENT_NAME}))?;
+        Self::from_response(raw)
+    }
+
+    pub(super) fn from_response(raw: Value) -> Result<Self> {
         let mut value = raw["value"].clone();
         if value.is_null() {
             value = json!({"spaces":[]});
@@ -66,6 +70,10 @@ impl Document {
                 .context("Herdr Core did not return a layout version")?,
             value,
         })
+    }
+
+    pub(super) fn write_params(&self) -> Value {
+        json!({"name": DOCUMENT_NAME, "version": self.version, "value": self.value})
     }
 
     pub(super) fn spaces(&self) -> &[Value] {
@@ -111,13 +119,8 @@ impl Document {
     }
 
     pub(super) fn save(&self, core: &Core) -> Result<()> {
-        core.call(
-            "doc.set",
-            json!({
-                "name": DOCUMENT_NAME, "version": self.version, "value": self.value
-            }),
-        )
-        .context("Could not confirm the Herdr App layout update; refresh before retrying")?;
+        core.call("doc.set", self.write_params())
+            .context("Could not confirm the Herdr App layout update; refresh before retrying")?;
         Ok(())
     }
 

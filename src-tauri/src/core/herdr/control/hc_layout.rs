@@ -74,16 +74,24 @@ pub(super) fn terminal_panes<'a>(node: &'a Value, panes: &mut Vec<(&'a str, Opti
 }
 
 pub(super) fn terminal_layout(node: &Value, depth: usize) -> Option<Value> {
+    terminal_layout_for(node, depth, &|_| true)
+}
+
+pub(super) fn terminal_layout_for(
+    node: &Value,
+    depth: usize,
+    include: &impl Fn(&str) -> bool,
+) -> Option<Value> {
     if depth >= crate::core::terminal::TERMINAL_PANE_LIMIT {
         return None;
     }
     if let Some(address) = node["content"]["terminal"].as_str() {
-        return Some(json!({"pane": format!("hc:{address}")}));
+        return include(address).then(|| json!({"pane": format!("hc:{address}")}));
     }
     let mut children: Vec<_> = node["children"]
         .as_array()?
         .iter()
-        .filter_map(|child| terminal_layout(child, depth + 1))
+        .filter_map(|child| terminal_layout_for(child, depth + 1, include))
         .collect();
     match children.len() {
         0 => None,

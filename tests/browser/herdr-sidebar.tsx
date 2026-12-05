@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useRoutes } from "react-router-dom";
 import { makeProject, makeTool } from "../fixtures/workspace";
 import { applyTextSize } from "../../src/lib/textScale";
 import "../../src/index.css";
@@ -37,6 +37,19 @@ document.documentElement.classList.toggle(
   params.get("theme") !== "light",
 );
 const project = { ...makeProject(), path: "/projects/demo" };
+const remoteCase = params.has("remote");
+const remoteMachine = {
+  id: "fixture-core",
+  name: "build-host",
+  session: null,
+  state: "connected",
+  version: "0.1.23",
+  target: "build.example.invalid",
+  why: null,
+  temporary: false,
+  keeps_running_after_logout: true,
+};
+
 const sharedReorder = params.has("shared-reorder");
 const sharedWorktrees = params.has("shared-worktrees");
 const shared = params.has("shared-tabs") || sharedReorder || sharedWorktrees;
@@ -206,6 +219,49 @@ Object.assign(window, {
         command === "terminal_list"
       )
         return [];
+      if (command === "herdr_machines")
+        return remoteCase ? [remoteMachine] : [];
+      if (command === "herdr_remote_snapshot" && remoteCase)
+        return {
+          machine: remoteMachine,
+          spaces: [
+            {
+              id: "build",
+              name: "Remote build",
+              folder: "/srv/build",
+              tabs: [
+                {
+                  id: "shell",
+                  name: "Build shell",
+                  layout: { pane: "hc:t7" },
+                  panes: [
+                    {
+                      address: "t7",
+                      identity: "remote-shell",
+                      name: "Build shell",
+                      cwd: "/srv/build",
+                      status: null,
+                      app: null,
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        };
+      if (command === "herdr_remote_attach" && remoteCase) {
+        menuCalls.push({ command, args });
+        return { id: "remote-viewer", cwd: "/srv/build", project_id: "" };
+      }
+      if (command === "herdr_inventory" && remoteCase)
+        return {
+          installed: true,
+          core: true,
+          core_installed: true,
+          sessions: [
+            { name: "default", backend: "core", running: true, default: true },
+          ],
+        };
       if (command === "herdr_inventory")
         return params.has("mixed-sessions") || sharedReorder
           ? {
@@ -313,15 +369,28 @@ Object.assign(window, {
     },
   },
 });
-const [{ AppProvider }, { SidebarHerdr }, { TerminalWorkspace }, i18n] =
-  await Promise.all([
-    import("../../src/context/AppContext"),
-    import("../../src/features/herdr/components/SidebarHerdr"),
-    import("../../src/components/terminal/TerminalWorkspace"),
-    import("../../src/i18n"),
-  ]);
+const [
+  { AppProvider },
+  { SidebarHerdr },
+  { TerminalWorkspace },
+  i18n,
+  { herdrModule },
+] = await Promise.all([
+  import("../../src/context/AppContext"),
+  import("../../src/features/herdr/components/SidebarHerdr"),
+  import("../../src/components/terminal/TerminalWorkspace"),
+  import("../../src/i18n"),
+  import("../../src/features/herdr/module"),
+]);
 await i18n.i18nReady;
 applyTextSize(params.get("text-size") ?? "default");
+export function WorkbenchFixture() {
+  return useRoutes([
+    ...(herdrModule.routes ?? []),
+    { path: "*", element: <TerminalWorkspace projects={[project]} /> },
+  ]);
+}
+
 createRoot(document.getElementById("root")!).render(
   <AppProvider>
     <MemoryRouter>
@@ -330,7 +399,11 @@ createRoot(document.getElementById("root")!).render(
           <SidebarHerdr active />
         </aside>
         <main className="flex min-w-0 flex-1">
-          <TerminalWorkspace projects={[project]} />
+          {remoteCase ? (
+            <WorkbenchFixture />
+          ) : (
+            <TerminalWorkspace projects={[project]} />
+          )}
         </main>
       </div>
     </MemoryRouter>

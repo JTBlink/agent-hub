@@ -59,6 +59,10 @@ Hosts 方案库与配置备份已交付。当前路径、恢复和 CLI 入口见
 
 当前导入、预览及创建流程见[自动化包](../product/automation-packages.md)和[本地 Skills 管理](../product/local-skills-management.md)。发现页拆分与验证见 [#224](https://github.com/JTBlink/agent-hub/issues/224)。
 
+### Herdr 远程机器
+
+在 Herdr 侧栏切换和管理远程机器，查看各机器的共享工作空间，并挂接或启动该机器上的终端。[远程机器设计](herdr-core-integration.md#远程机器设计)定义机器归属、共享布局、连接恢复和验收范围。
+
 ### 品牌与界面
 
 统一使用原图标和集中主题变量。保留明暗模式、系统主题、文字缩放和操作反馈；布局调整以实际桌面使用反馈为依据。
