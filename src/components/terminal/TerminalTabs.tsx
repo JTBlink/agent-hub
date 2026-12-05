@@ -86,6 +86,7 @@ export function TerminalTabs({
   scoped,
   onSelect,
   onClose,
+  canClose,
   onNew,
   onRename,
   children,
@@ -96,7 +97,8 @@ export function TerminalTabs({
   activeId: string;
   scoped: boolean;
   onSelect: (tab: TerminalTab) => void;
-  onClose: (tab: TerminalTab) => void;
+  onClose?: (tab: TerminalTab) => void;
+  canClose?: (tab: TerminalTab) => boolean;
   onNew?: (tab: TerminalTab) => void;
   onRename?: (tab: TerminalTab, name: string) => void;
 }) {
@@ -109,6 +111,8 @@ export function TerminalTabs({
     >
       {tabs.map((tab, index) => {
         const status = tabAgentStatus(tab);
+        const close =
+          onClose && (canClose?.(tab) ?? true) ? () => onClose(tab) : undefined;
         const project = projects.find(
           (project) => project.id === tab.projectId,
         );
@@ -136,21 +140,23 @@ export function TerminalTabs({
               onSelect={() => onSelect(tab)}
               onRename={onRename ? (name) => onRename(tab, name) : undefined}
               onNew={onNew ? () => onNew(tab) : undefined}
-              onClose={() => onClose(tab)}
+              onClose={close}
             />
-            <TabCloseButton
-              aria-label={
-                tab.development
-                  ? t("fileTree.hideDevelopmentTerminal")
-                  : t("terminal.closeTab", { number: index + 1 })
-              }
-              title={
-                tab.development
-                  ? t("fileTree.hideDevelopmentTerminal")
-                  : t("terminal.closeTab", { number: index + 1 })
-              }
-              onClick={() => onClose(tab)}
-            />
+            {close && (
+              <TabCloseButton
+                aria-label={
+                  tab.development
+                    ? t("fileTree.hideDevelopmentTerminal")
+                    : t("terminal.closeTab", { number: index + 1 })
+                }
+                title={
+                  tab.development
+                    ? t("fileTree.hideDevelopmentTerminal")
+                    : t("terminal.closeTab", { number: index + 1 })
+                }
+                onClick={close}
+              />
+            )}
           </div>
         );
       })}

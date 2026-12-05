@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState, type ComponentProps } from "react";
-import { Link2Off, PanelBottom, PanelRight, Square } from "lucide-react";
+import { Link2Off, PanelBottom, PanelRight, Square, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import type { CardAction } from "../../../components/CardActionMenu";
 import { TerminalPane } from "../../../components/terminal/TerminalPane";
 import { terminalPaneBounds } from "../../../lib/terminalPaneLayout";
 import { cn } from "../../../utils";
@@ -49,6 +50,7 @@ export function RemoteTerminalTab({
           space={space.id}
           tab={tab.id}
           pane={pane}
+          split={tab.panes.length > 1}
           splitAllowed={!disabled}
           active={
             activePane
@@ -72,6 +74,7 @@ function RemotePaneView({
   pane,
   active,
   bounds,
+  split,
   splitAllowed,
   onSelect,
   onSplit,
@@ -83,6 +86,7 @@ function RemotePaneView({
   pane: RemotePane;
   active: boolean;
   bounds: React.CSSProperties | undefined;
+  split: boolean;
   splitAllowed: boolean;
   onSelect: () => void;
   onSplit: (placement: Placement) => void;
@@ -113,6 +117,51 @@ function RemotePaneView({
       ),
     [session, id, name, remoteSession, ref],
   );
+  const paneActions: CardAction[] = [
+    ...(space === standaloneSpace
+      ? []
+      : [
+          {
+            key: "split-right",
+            label: t("terminal.splitRight"),
+            icon: <PanelRight size={14} />,
+            separatorBefore: true,
+            disabled: !splitAllowed,
+            onSelect: () =>
+              onSplit({
+                placement: "split",
+                anchor: ref,
+                direction: "horizontal",
+              }),
+          },
+          {
+            key: "split-down",
+            label: t("terminal.splitDown"),
+            icon: <PanelBottom size={14} />,
+            disabled: !splitAllowed,
+            onSelect: () =>
+              onSplit({
+                placement: "split",
+                anchor: ref,
+                direction: "vertical",
+              }),
+          },
+        ]),
+    {
+      key: "detach",
+      label: t("herdr.remote.detach"),
+      icon: <Link2Off size={14} />,
+      onSelect: () => setDetached(true),
+    },
+    {
+      key: "stop",
+      label: t("herdr.remote.stopTerminal"),
+      icon: <Square size={14} />,
+      danger: true,
+      separatorBefore: true,
+      onSelect: () => onStop(ref),
+    },
+  ];
   return (
     <section
       style={bounds}
@@ -125,71 +174,35 @@ function RemotePaneView({
       }}
       className={cn(
         "absolute flex min-h-0 min-w-0 flex-col overflow-hidden border",
-        active ? "border-accent-border" : "border-border-subtle",
+        split && active ? "border-accent" : "border-border-subtle",
+        split &&
+          !active &&
+          "after:pointer-events-none after:absolute after:inset-0 after:z-[1] after:bg-[color:var(--terminal-background)] after:opacity-[0.15]",
       )}
       aria-label={pane.name}
     >
-      <header
-        className={cn(
-          "flex h-7 shrink-0 items-center gap-1 border-b border-border-subtle px-1.5 text-xs",
-          active ? "bg-surface-active" : "bg-bg-secondary",
-        )}
-      >
-        <span className="min-w-0 flex-1 truncate" title={pane.cwd || pane.name}>
-          {pane.name}
-        </span>
-        {space !== standaloneSpace && (
-          <>
-            <button
-              type="button"
-              className="app-button-ghost p-1"
-              disabled={!splitAllowed}
-              aria-label={t("terminal.splitRight")}
-              onClick={() =>
-                onSplit({
-                  placement: "split",
-                  anchor: ref,
-                  direction: "horizontal",
-                })
-              }
-            >
-              <PanelRight size={13} />
-            </button>
-            <button
-              type="button"
-              className="app-button-ghost p-1"
-              disabled={!splitAllowed}
-              aria-label={t("terminal.splitDown")}
-              onClick={() =>
-                onSplit({
-                  placement: "split",
-                  anchor: ref,
-                  direction: "vertical",
-                })
-              }
-            >
-              <PanelBottom size={13} />
-            </button>
-          </>
-        )}
-        <button
-          type="button"
-          className="app-button-ghost p-1"
-          disabled={detached || exited}
-          aria-label={t("herdr.remote.detach")}
-          onClick={() => setDetached(true)}
+      {split && (
+        <header
+          className={cn(
+            "flex shrink-0 items-center justify-between gap-1 border-b py-1 pl-2 pr-1 text-xs font-medium",
+            active
+              ? "border-accent-border bg-surface-active text-primary"
+              : "border-border-subtle bg-bg-secondary text-muted",
+          )}
         >
-          <Link2Off size={13} />
-        </button>
-        <button
-          type="button"
-          className="app-button-ghost p-1 text-danger"
-          aria-label={t("herdr.remote.stopTerminal")}
-          onClick={() => onStop(ref)}
-        >
-          <Square size={13} />
-        </button>
-      </header>
+          <span className="min-w-0 truncate" title={pane.cwd || pane.name}>
+            {pane.name}
+          </span>
+          <button
+            type="button"
+            className="app-button-ghost shrink-0 p-0.5"
+            aria-label={t("herdr.remote.stopTerminal")}
+            onClick={() => onStop(ref)}
+          >
+            <X size={12} />
+          </button>
+        </header>
+      )}
       {detached || exited ? (
         <button
           type="button"
@@ -206,6 +219,7 @@ function RemotePaneView({
           projectId=""
           createSession={createSession}
           active={active}
+          paneActions={paneActions}
           onReady={() => {}}
           onExit={() => setExited(true)}
         />

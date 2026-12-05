@@ -167,6 +167,7 @@
       "removeHelp": "從目前的 Core 移除至 {{machine}} 的連線。遠端工作空間與終端機保留在該機器上。",
       "updateHelp": "將目前的 Core 複製至 {{machine}} 並重新啟動遠端 Core。執行中的終端機會保留。",
       "missingMachine": "遠端機器目標無法使用，請在 Herdr 側邊欄重新選取。",
+      "unnamedSpace": "未命名空間",
       "standalone": "獨立終端機",
       "newTerminal": "新增遠端終端機",
       "noSpaces": "此機器尚未有工作空間。",

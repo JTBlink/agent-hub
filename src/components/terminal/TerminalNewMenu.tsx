@@ -1,4 +1,5 @@
 import { Plus } from "lucide-react";
+import type { ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import type { HerdrAgent } from "@app/herdr";
 import { CardActionMenu } from "../CardActionMenu";
@@ -18,14 +19,8 @@ export function TerminalNewMenu({
   onNewMarkdown?: () => void;
   onHerdrSettings?: () => void;
 }) {
-  const { t } = useTranslation();
   return (
-    <CardActionMenu
-      label={t("terminal.newMenu")}
-      align="start"
-      className="mx-1 self-center"
-      triggerClassName="h-7 w-7"
-      triggerIcon={<Plus size={15} />}
+    <TerminalNewMenuButton
       actions={[]}
       renderContent={(close) => (
         <TerminalNewMenuContent
@@ -37,6 +32,25 @@ export function TerminalNewMenu({
           close={close}
         />
       )}
+    />
+  );
+}
+
+export function TerminalNewMenuButton(
+  props: Pick<
+    ComponentProps<typeof CardActionMenu>,
+    "actions" | "renderContent"
+  >,
+) {
+  const { t } = useTranslation();
+  return (
+    <CardActionMenu
+      {...props}
+      label={t("terminal.newMenu")}
+      align="start"
+      className="mx-1 self-center"
+      triggerClassName="h-7 w-7"
+      triggerIcon={<Plus size={15} />}
     />
   );
 }

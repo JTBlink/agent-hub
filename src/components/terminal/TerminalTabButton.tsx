@@ -18,7 +18,7 @@ export function TerminalTabButton({
   onSelect: () => void;
   onRename?: (name: string) => void;
   onNew?: () => void;
-  onClose: () => void;
+  onClose?: () => void;
   icon: ReactNode;
   status?: ReactNode;
 }) {
@@ -110,13 +110,17 @@ export function TerminalTabButton({
                 disabled: !onNew,
                 onSelect: () => onNew?.(),
               },
-              {
-                key: "close",
-                label: t("common.close"),
-                icon: <X size={14} />,
-                onSelect: onClose,
-                separatorBefore: true,
-              },
+              ...(onClose
+                ? [
+                    {
+                      key: "close",
+                      label: t("common.close"),
+                      icon: <X size={14} />,
+                      onSelect: onClose,
+                      separatorBefore: true,
+                    },
+                  ]
+                : []),
             ]}
           />
         </>

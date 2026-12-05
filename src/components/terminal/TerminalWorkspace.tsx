@@ -45,6 +45,7 @@ import { TerminalSessions } from "./TerminalSessions";
 import { hasSharedHerdrTab } from "../../lib/terminalTabName";
 import { useCoreTerminalSync, type CoreSnapshot } from "./useCoreTerminalSync";
 import { TerminalTabs } from "./TerminalTabs";
+import { TerminalToolbar } from "./TerminalToolbar";
 import { useActiveWorkspace } from "../../hooks/useActiveWorkspace";
 import { TerminalStatus } from "./TerminalStatus";
 import { TerminalTaskContextPanel } from "./TerminalTaskContextPanel";
@@ -401,7 +402,7 @@ export function TerminalWorkspace({
       }
     >
       {toolbar ?? (
-        <div className="flex h-9 shrink-0 flex-nowrap items-center overflow-x-auto gap-1 border-b border-border bg-bg-secondary px-2">
+        <TerminalToolbar>
           <TerminalTabs
             onRename={(tab, name) => {
               if (hasSharedHerdrTab(tab)) void coreActions.rename(tab, name);
@@ -479,7 +480,7 @@ export function TerminalWorkspace({
               onHerdrUpgrade={() => void herdr.upgrade()}
             />
           </div>
-        </div>
+        </TerminalToolbar>
       )}
       {content}
       <div

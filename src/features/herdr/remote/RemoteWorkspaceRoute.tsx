@@ -1,20 +1,10 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Bot,
-  Plus,
-  RefreshCw,
-  Server,
-  TerminalSquare,
-} from "lucide-react";
+import { TerminalSquare } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
-import { CardActionMenu } from "../../../components/CardActionMenu";
 import { TERMINAL_PANE_LIMIT } from "../../../lib/terminalPaneLayout";
 import { getErrorMessage } from "../../../lib/error";
-import { cn } from "../../../utils";
 import {
   moveRemoteTab,
   remoteSnapshot,
@@ -22,7 +12,6 @@ import {
   stopRemote,
   type PaneRef,
   type Placement,
-  type RemoteSpace,
   type SpawnRequest,
 } from "./api";
 import {
@@ -32,7 +21,12 @@ import {
   standaloneSpace,
   type RemoteLocation,
 } from "./navigation";
-import { publishRemoteState, useRemoteState } from "./remoteState";
+import {
+  publishRemoteState,
+  subscribeRemoteWorkspaceActions,
+  useRemoteState,
+} from "./remoteState";
+import { RemoteWorkspaceToolbar } from "./RemoteWorkspaceToolbar";
 import { RemoteTerminalTab } from "./RemoteTerminalTab";
 import { RemoteLaunchDialog } from "./RemoteLaunchDialog";
 
@@ -41,12 +35,6 @@ const pendingLaunches = new Map<
   string,
   { request: SpawnRequest; message: string }
 >();
-
-function remoteSpaceName(space: RemoteSpace, standalone: string) {
-  return space.id === standaloneSpace
-    ? standalone
-    : space.name || space.folder || space.id;
-}
 
 export function RemoteWorkspaceRoute() {
   const { pathname, search } = useLocation();
@@ -136,12 +124,20 @@ function RemoteWorkspace({ target }: { target: RemoteLocation }) {
     (target.space ? undefined : spaces[0]);
   const tabs = space?.tabs ?? [];
   const tab = tabs.find((tab) => tab.id === target.tab) ?? tabs[0];
-  const tabIndex = tab ? tabs.indexOf(tab) : -1;
   const activePane = tab?.panes.find(
     (pane) => pane.address === target.pane,
   )?.address;
   const writable = checked && !!value && !error;
   const launchDisabled = !writable || busy || !!pending;
+  useEffect(
+    () =>
+      subscribeRemoteWorkspaceActions(scope, (action) => {
+        if (action === "refresh") refresh();
+        if (action === "newSpace" && !launchDisabled) setLaunch("space");
+      }),
+    [scope, launchDisabled],
+  );
+
   const tabPlacement: Placement | undefined =
     space && space.id !== standaloneSpace
       ? { placement: "tab", space: space.id, after: tab?.id }
@@ -239,53 +235,35 @@ function RemoteWorkspace({ target }: { target: RemoteLocation }) {
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       aria-label={machine.name}
     >
-      <header className="flex min-h-9 shrink-0 flex-wrap items-center gap-2 border-b border-border-subtle px-3 py-1">
-        <Server size={15} className="shrink-0 text-muted" />
-        <span
-          className="max-w-48 truncate text-sm font-medium"
-          title={machine.name}
-        >
-          {machine.name}
-        </span>
-        {space && (
-          <span
-            className="min-w-0 flex-1 truncate text-xs text-muted"
-            title={space.folder}
-          >
-            {remoteSpaceName(space, t("herdr.remote.standalone"))}
-          </span>
-        )}
-        <div className="ml-auto flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            className="app-button-ghost inline-flex items-center gap-1 px-2 py-1 text-xs"
-            disabled={launchDisabled}
-            onClick={() => setLaunch("space")}
-          >
-            <Plus size={13} />
-            {t("herdr.newSpace")}
-          </button>
-          {tabPlacement && (
-            <button
-              type="button"
-              className="app-button-ghost inline-flex items-center gap-1 px-2 py-1 text-xs"
-              disabled={launchDisabled}
-              onClick={() => setLaunch("agent")}
-            >
-              <Bot size={14} />
-              {t("herdr.remote.startAgent")}
-            </button>
-          )}
-          <button
-            type="button"
-            className="app-button-ghost p-1.5"
-            aria-label={t("common.retry")}
-            onClick={refresh}
-          >
-            <RefreshCw size={13} />
-          </button>
-        </div>
-      </header>
+      <RemoteWorkspaceToolbar
+        machineName={machine.name}
+        spaces={spaces}
+        space={space}
+        tab={tab}
+        activePane={activePane}
+        canEdit={writable && !busy}
+        canLaunch={!launchDisabled}
+        onOpen={open}
+        onNew={(after) => {
+          if (tabPlacement) launchShell({ ...tabPlacement, after });
+        }}
+        onNewSpace={() => setLaunch("space")}
+        onAgent={() => setLaunch("agent")}
+        onMove={(anchor, before) => void moveTab(anchor, before)}
+        onClose={(item) => {
+          const pane = item.panes[0];
+          if (space && pane && item.panes.length === 1) {
+            setFailure("");
+            setEnding({
+              space: space.id,
+              tab: item.id,
+              address: pane.address,
+              identity: pane.identity,
+            });
+          }
+        }}
+        onRefresh={refresh}
+      />
       {error && (
         <div
           role="status"
@@ -334,90 +312,6 @@ function RemoteWorkspace({ target }: { target: RemoteLocation }) {
           >
             {t("herdr.remote.clearReceipt")}
           </button>
-        </div>
-      )}
-      {!!spaces.length && (
-        <nav
-          aria-label={t("herdr.workspaces")}
-          className="flex shrink-0 gap-1 overflow-x-auto border-b border-border-subtle px-2"
-        >
-          {spaces.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={cn(
-                "app-button-ghost max-w-56 shrink-0 truncate px-2 py-1.5 text-xs",
-                item.id === space?.id && "bg-surface-active",
-              )}
-              aria-current={item.id === space?.id ? "page" : undefined}
-              title={item.folder}
-              onClick={() => open(item.id)}
-            >
-              {remoteSpaceName(item, t("herdr.remote.standalone"))}
-            </button>
-          ))}
-        </nav>
-      )}
-      {space && (
-        <div
-          role="tablist"
-          aria-label={t("terminal.sessions")}
-          className="flex min-h-8 shrink-0 overflow-x-auto border-b border-border-subtle"
-        >
-          {tabs.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={item.id === tab?.id}
-              className={cn(
-                "max-w-56 shrink-0 truncate border-b-2 border-transparent px-3 text-xs text-muted",
-                item.id === tab?.id && "border-accent text-primary",
-              )}
-              onClick={() => open(space.id, item.id)}
-            >
-              {item.name || item.panes[0]?.name || item.id}
-            </button>
-          ))}
-          {tabPlacement && (
-            <button
-              type="button"
-              className="app-button-ghost px-2"
-              aria-label={t("herdr.remote.newTerminal")}
-              disabled={launchDisabled}
-              onClick={() => launchShell(tabPlacement)}
-            >
-              <Plus size={14} />
-            </button>
-          )}
-          {tabPlacement && tabIndex >= 0 && tabs.length > 1 && (
-            <CardActionMenu
-              label={t("terminal.tabActions")}
-              disabled={!writable || busy}
-              actions={[
-                {
-                  key: "left",
-                  label: t("herdr.remote.moveLeft"),
-                  icon: <ArrowLeft size={14} />,
-                  disabled: tabIndex === 0,
-                  onSelect: () => {
-                    const anchor = tabs[tabIndex - 1];
-                    if (anchor) void moveTab(anchor.id, true);
-                  },
-                },
-                {
-                  key: "right",
-                  label: t("herdr.remote.moveRight"),
-                  icon: <ArrowRight size={14} />,
-                  disabled: tabIndex === tabs.length - 1,
-                  onSelect: () => {
-                    const anchor = tabs[tabIndex + 1];
-                    if (anchor) void moveTab(anchor.id, false);
-                  },
-                },
-              ]}
-            />
-          )}
         </div>
       )}
       {tab && space && writable ? (

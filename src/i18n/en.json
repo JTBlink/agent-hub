@@ -168,6 +168,7 @@
       "removeHelp": "Remove the connection to {{machine}} from this Core. Its remote workspaces and terminals stay available on the machine.",
       "updateHelp": "Copy this Core to {{machine}} and restart its remote Core. Running terminals are preserved.",
       "missingMachine": "The remote machine target is unavailable. Select it in the Herdr sidebar.",
+      "unnamedSpace": "Untitled workspace",
       "standalone": "Standalone terminals",
       "newTerminal": "New remote terminal",
       "noSpaces": "No workspaces on this machine.",

@@ -167,6 +167,7 @@
       "removeHelp": "从当前 Core 移除到 {{machine}} 的连接。远端工作空间和终端保留在该机器上。",
       "updateHelp": "将当前 Core 复制到 {{machine}} 并重启远端 Core。运行中的终端会保留。",
       "missingMachine": "远程机器目标不可用，请在 Herdr 侧栏重新选择。",
+      "unnamedSpace": "未命名空间",
       "standalone": "独立终端",
       "newTerminal": "新建远程终端",
       "noSpaces": "此机器还没有工作空间。",

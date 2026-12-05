@@ -55,7 +55,7 @@ export function HerdrAgentList({
   busy: boolean;
   onToggleGrouping: () => void;
   open: (agent: api.HerdrPane) => void;
-  request: (mode: HerdrDialogRequest["mode"], pane: api.HerdrPane) => void;
+  request?: (mode: HerdrDialogRequest["mode"], pane: api.HerdrPane) => void;
 }) {
   const { t, i18n } = useTranslation();
   const workspaceNames = new Map(
@@ -161,38 +161,49 @@ export function HerdrAgentList({
                     <span className="font-medium">{label}</span>
                     {detail && <span className="text-muted"> · {detail}</span>}
                   </span>
-                  <span className="shrink-0 text-muted tabular-nums group-hover:invisible group-hover:min-w-[60px] group-focus-within:invisible group-focus-within:min-w-[60px] [@media(hover:none)]:invisible [@media(hover:none)]:min-w-[60px]">
+                  <span
+                    className={cn(
+                      "shrink-0 text-muted tabular-nums",
+                      request &&
+                        "group-hover:invisible group-hover:min-w-[60px] group-focus-within:invisible group-focus-within:min-w-[60px] [@media(hover:none)]:invisible [@media(hover:none)]:min-w-[60px]",
+                    )}
+                  >
                     {age(a.status_ms)}
                   </span>
                   <HerdrStatus state={state} />
                 </button>
-                <div className="pointer-events-none absolute right-8 top-1/2 flex -translate-y-1/2 items-center rounded bg-surface opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">
-                  {(["prompt", "output", "interrupt"] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      className={button}
-                      aria-label={`${t(`herdr.dialog.${mode}`)} ${a.name ?? a.agent ?? a.pane_id}`}
-                      title={t(`herdr.dialog.${mode}`)}
-                      disabled={
-                        busy ||
-                        (mode === "prompt" &&
-                          !["idle", "done", "working"].includes(
-                            a.agent_status,
-                          )) ||
-                        (mode === "interrupt" && a.agent_status !== "working")
-                      }
-                      onClick={() => request(mode, a)}
-                    >
-                      {mode === "prompt" ? (
-                        <Send size={12} />
-                      ) : mode === "output" ? (
-                        <FileText size={12} />
-                      ) : (
-                        <Square size={12} />
-                      )}
-                    </button>
-                  ))}
-                </div>
+                {request && (
+                  <div className="pointer-events-none absolute right-8 top-1/2 flex -translate-y-1/2 items-center rounded bg-surface opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">
+                    {(["prompt", "output", "interrupt"] as const).map(
+                      (mode) => (
+                        <button
+                          key={mode}
+                          className={button}
+                          aria-label={`${t(`herdr.dialog.${mode}`)} ${a.name ?? a.agent ?? a.pane_id}`}
+                          title={t(`herdr.dialog.${mode}`)}
+                          disabled={
+                            busy ||
+                            (mode === "prompt" &&
+                              !["idle", "done", "working"].includes(
+                                a.agent_status,
+                              )) ||
+                            (mode === "interrupt" &&
+                              a.agent_status !== "working")
+                          }
+                          onClick={() => request(mode, a)}
+                        >
+                          {mode === "prompt" ? (
+                            <Send size={12} />
+                          ) : mode === "output" ? (
+                            <FileText size={12} />
+                          ) : (
+                            <Square size={12} />
+                          )}
+                        </button>
+                      ),
+                    )}
+                  </div>
+                )}
               </div>
             </Fragment>
           );

@@ -29,3 +29,24 @@ export function publishRemoteState(scope: string, next: Snapshot) {
   }
   listeners.forEach((listener) => listener());
 }
+
+type WorkspaceAction = "refresh" | "newSpace";
+const workspaceActions = new Map<string, (action: WorkspaceAction) => void>();
+
+export function subscribeRemoteWorkspaceActions(
+  scope: string,
+  listener: (action: WorkspaceAction) => void,
+) {
+  workspaceActions.set(scope, listener);
+  return () => {
+    if (workspaceActions.get(scope) === listener)
+      workspaceActions.delete(scope);
+  };
+}
+
+export function requestRemoteWorkspaceAction(
+  scope: string,
+  action: WorkspaceAction,
+) {
+  workspaceActions.get(scope)?.(action);
+}

@@ -94,6 +94,7 @@ export function useMachineSidebar(
           <div className="flex h-full min-h-0 flex-col" aria-label="Herdr">
             <RemoteSidebar
               target={remote}
+              onManage={() => setDialog("manage")}
               picker={
                 <HerdrSessionPicker
                   session={session}
