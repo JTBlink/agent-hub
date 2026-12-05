@@ -9,6 +9,10 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         #[cfg(feature = "ports")]
         commands::ports::stop_local_port_process,
         commands::get_build_info,
+        commands::applications::applications_overview,
+        commands::applications::applications_configure,
+        commands::applications::applications_history,
+        commands::applications::applications_execute,
         commands::workspaces::open_workspace_window,
         commands::workspaces::resolve_workspace_project,
         commands::workspaces::close_workspace_window,

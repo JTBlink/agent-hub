@@ -4,6 +4,8 @@ export const SidebarVisibilityContext = createContext<{
   resourcePanelVisible: boolean;
   setGitSidebarVisible?: (visible: boolean) => void;
   sidebarContainer?: HTMLDivElement | null;
+  routeSidebarContainer?: HTMLDivElement | null;
+  setRouteSidebarContainer?: (element: HTMLDivElement | null) => void;
   statusContainer?: HTMLDivElement | null;
   branchContainer?: HTMLDivElement | null;
   setResourcePanelVisible: (visible: boolean) => void;

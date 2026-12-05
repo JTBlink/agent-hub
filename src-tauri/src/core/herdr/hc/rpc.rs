@@ -24,6 +24,15 @@ pub(super) fn forget(executable: &Path, session: &str) {
     }
 }
 
+#[derive(Debug)]
+pub(crate) struct ReplyUnavailable;
+impl std::fmt::Display for ReplyUnavailable {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Herdr Core reply unavailable after dispatch")
+    }
+}
+impl std::error::Error for ReplyUnavailable {}
+
 enum Reply {
     Hello(Value),
     Frame(Value),
@@ -177,7 +186,25 @@ impl Connection {
         result(self.request(method, params)?)
     }
 
+    pub(super) fn invoke_with_timeout(
+        &mut self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<Value> {
+        result(self.request_with_timeout(method, params, timeout)?)
+    }
+
     fn request(&mut self, method: &str, params: Value) -> Result<Value> {
+        self.request_with_timeout(method, params, TIMEOUT)
+    }
+
+    fn request_with_timeout(
+        &mut self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<Value> {
         self.request_id += 1;
         let id = self.request_id;
         let payload = serde_json::to_vec(&json!({
@@ -192,9 +219,13 @@ impl Connection {
         frame.extend_from_slice(&header);
         frame.extend_from_slice(&payload);
         self.input.try_send(frame)?;
-        match self.replies.recv_timeout(TIMEOUT)? {
+        match self
+            .replies
+            .recv_timeout(timeout)
+            .map_err(|_| ReplyUnavailable)?
+        {
             Reply::Frame(reply) if reply["id"].as_u64() == Some(id) => Ok(reply),
-            _ => bail!("Unexpected reply from Herdr Core"),
+            _ => Err(ReplyUnavailable.into()),
         }
     }
 }

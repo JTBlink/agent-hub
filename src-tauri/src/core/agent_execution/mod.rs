@@ -36,6 +36,9 @@ pub struct ExecutionRequest {
     /// Optional empty pane allocated by the caller in its owned layout.
     #[serde(default)]
     pub recovery_pane: String,
+    /// A caller explicitly chose Herdr and must never launch a native fallback.
+    #[serde(default)]
+    pub require_herdr_core: bool,
 }
 
 #[derive(Debug, Serialize)]

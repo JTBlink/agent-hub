@@ -3,6 +3,7 @@ pub mod agent_launch;
 pub mod agent_usage;
 pub mod agent_workspace;
 pub mod app_updates;
+pub(crate) mod applications;
 pub mod automation;
 pub mod browse;
 pub mod developer_tools;

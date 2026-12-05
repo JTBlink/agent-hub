@@ -1,0 +1,333 @@
+[
+  {
+    "id": "codex",
+    "name": "Codex",
+    "category": "agent",
+    "recipes": {
+      "macos": {
+        "manager": "npm",
+        "package": "@openai/codex"
+      },
+      "linux": {
+        "manager": "npm",
+        "package": "@openai/codex"
+      },
+      "windows": {
+        "manager": "npm",
+        "package": "@openai/codex"
+      }
+    },
+    "program": "codex"
+  },
+  {
+    "id": "claude_code",
+    "name": "Claude Code",
+    "category": "agent",
+    "recipes": {
+      "macos": {
+        "manager": "npm",
+        "package": "@anthropic-ai/claude-code"
+      },
+      "linux": {
+        "manager": "npm",
+        "package": "@anthropic-ai/claude-code"
+      },
+      "windows": {
+        "manager": "npm",
+        "package": "@anthropic-ai/claude-code"
+      }
+    },
+    "program": "claude"
+  },
+  {
+    "id": "opencode",
+    "name": "OpenCode",
+    "category": "agent",
+    "recipes": {
+      "macos": {
+        "manager": "npm",
+        "package": "opencode-ai"
+      },
+      "linux": {
+        "manager": "npm",
+        "package": "opencode-ai"
+      },
+      "windows": {
+        "manager": "npm",
+        "package": "opencode-ai"
+      }
+    },
+    "program": "opencode"
+  },
+  {
+    "id": "hermes",
+    "name": "Hermes",
+    "category": "agent",
+    "recipes": {
+      "macos": {
+        "manager": "brew",
+        "package": "hermes-agent"
+      },
+      "linux": {
+        "manager": "brew",
+        "package": "hermes-agent"
+      }
+    },
+    "program": "hermes"
+  },
+  {
+    "id": "gemini_cli",
+    "name": "Gemini CLI",
+    "category": "agent",
+    "recipes": {
+      "macos": {
+        "manager": "npm",
+        "package": "@google/gemini-cli"
+      },
+      "linux": {
+        "manager": "npm",
+        "package": "@google/gemini-cli"
+      },
+      "windows": {
+        "manager": "npm",
+        "package": "@google/gemini-cli"
+      }
+    },
+    "program": "gemini"
+  },
+  {
+    "id": "omp_agent",
+    "name": "Pi",
+    "category": "agent",
+    "recipes": {
+      "macos": {
+        "manager": "npm",
+        "package": "@mariozechner/pi-coding-agent"
+      },
+      "linux": {
+        "manager": "npm",
+        "package": "@mariozechner/pi-coding-agent"
+      },
+      "windows": {
+        "manager": "npm",
+        "package": "@mariozechner/pi-coding-agent"
+      }
+    },
+    "program": "pi"
+  },
+  {
+    "id": "cc-switch",
+    "name": "CC Switch",
+    "category": "desktop",
+    "recipes": {
+      "macos": {
+        "manager": "brew_cask",
+        "package": "cc-switch"
+      },
+      "linux": {
+        "manager": "brew_cask",
+        "package": "cc-switch"
+      },
+      "windows": {
+        "manager": "winget",
+        "package": "farion1231.CC-Switch"
+      }
+    },
+    "mac_bundle": "CC Switch"
+  },
+  {
+    "id": "vscode",
+    "name": "VS Code",
+    "category": "desktop",
+    "recipes": {
+      "macos": {
+        "manager": "brew_cask",
+        "package": "visual-studio-code"
+      },
+      "linux": {
+        "manager": "apt",
+        "package": "code",
+        "download_url": "https://code.visualstudio.com/download"
+      },
+      "windows": {
+        "manager": "winget",
+        "package": "Microsoft.VisualStudioCode"
+      }
+    },
+    "program": "code",
+    "mac_bundle": "Visual Studio Code"
+  },
+  {
+    "id": "chrome",
+    "name": "Chrome",
+    "category": "browser",
+    "recipes": {
+      "macos": {
+        "manager": "brew_cask",
+        "package": "google-chrome"
+      },
+      "linux": {
+        "manager": "apt",
+        "package": "google-chrome-stable",
+        "download_url": "https://www.google.com/chrome/"
+      },
+      "windows": {
+        "manager": "winget",
+        "package": "Google.Chrome"
+      }
+    },
+    "program": "google-chrome",
+    "mac_bundle": "Google Chrome"
+  },
+  {
+    "id": "edge",
+    "name": "Edge",
+    "category": "browser",
+    "recipes": {
+      "macos": {
+        "manager": "brew_cask",
+        "package": "microsoft-edge"
+      },
+      "linux": {
+        "manager": "apt",
+        "package": "microsoft-edge-stable",
+        "download_url": "https://www.microsoft.com/edge/download"
+      },
+      "windows": {
+        "manager": "winget",
+        "package": "Microsoft.Edge"
+      }
+    },
+    "program": "microsoft-edge",
+    "mac_bundle": "Microsoft Edge"
+  },
+  {
+    "id": "herdr-core",
+    "name": "Herdr Core",
+    "category": "workbench",
+    "recipes": {
+      "macos": {
+        "manager": "herdr_core"
+      },
+      "linux": {
+        "manager": "herdr_core"
+      },
+      "windows": {
+        "manager": "herdr_core"
+      }
+    },
+    "program": "hc"
+  },
+  {
+    "id": "node",
+    "name": "Node.js (npm)",
+    "category": "runtime",
+    "recipes": {
+      "macos": {
+        "manager": "brew",
+        "package": "node"
+      },
+      "linux": {
+        "manager": "apt",
+        "package": "nodejs"
+      },
+      "windows": {
+        "manager": "winget",
+        "package": "OpenJS.NodeJS.LTS"
+      }
+    },
+    "program": "node"
+  },
+  {
+    "id": "python",
+    "name": "Python",
+    "category": "runtime",
+    "recipes": {
+      "macos": {
+        "manager": "brew",
+        "package": "python"
+      },
+      "linux": {
+        "manager": "apt",
+        "package": "python3"
+      },
+      "windows": {
+        "manager": "winget",
+        "package": "Python.Python.3.13"
+      }
+    },
+    "program": "python3"
+  },
+  {
+    "id": "git",
+    "name": "Git",
+    "category": "developer",
+    "recipes": {
+      "macos": {
+        "manager": "brew",
+        "package": "git"
+      },
+      "linux": {
+        "manager": "apt",
+        "package": "git"
+      },
+      "windows": {
+        "manager": "winget",
+        "package": "Git.Git"
+      }
+    },
+    "program": "git"
+  },
+  {
+    "id": "rg",
+    "name": "ripgrep",
+    "category": "developer",
+    "recipes": {
+      "macos": {
+        "manager": "brew",
+        "package": "ripgrep"
+      },
+      "linux": {
+        "manager": "apt",
+        "package": "ripgrep"
+      },
+      "windows": {
+        "manager": "winget",
+        "package": "BurntSushi.ripgrep.MSVC"
+      }
+    },
+    "program": "rg"
+  },
+  {
+    "id": "uv",
+    "name": "uv",
+    "category": "developer",
+    "recipes": {
+      "macos": {
+        "manager": "brew",
+        "package": "uv"
+      },
+      "windows": {
+        "manager": "winget",
+        "package": "astral-sh.uv"
+      }
+    },
+    "program": "uv"
+  },
+  {
+    "id": "curl",
+    "name": "curl",
+    "category": "developer",
+    "recipes": {
+      "macos": {
+        "manager": "brew",
+        "package": "curl"
+      },
+      "linux": {
+        "manager": "apt",
+        "package": "curl"
+      }
+    },
+    "program": "curl"
+  }
+]

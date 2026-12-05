@@ -7,6 +7,7 @@ pub mod app_state;
 #[cfg(not(feature = "github"))]
 #[path = "platforms/disabled_updates.rs"]
 pub mod app_updates;
+pub(crate) mod applications;
 #[cfg(feature = "github")]
 pub use platforms::github::updates as app_updates;
 pub mod audit_log;

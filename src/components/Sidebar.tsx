@@ -29,6 +29,7 @@ import { featureModules } from "@app/features";
 import {
   matchesWorkbenchShortcut,
   useWorkbench,
+  workbenchModules,
 } from "../app/product/workbench";
 
 const PANEL_STORAGE_KEY = "agent-hub:sidebar-panel-open";
@@ -66,6 +67,7 @@ export function Sidebar() {
   const panelId = useId();
   const sidebarVisibility = useContext(SidebarVisibilityContext);
   const setResourcePanelVisible = sidebarVisibility?.setResourcePanelVisible;
+  const setRouteSidebarContainer = sidebarVisibility?.setRouteSidebarContainer;
   const setGitSidebarVisible = sidebarVisibility?.setGitSidebarVisible;
   const [gitSidebarState, setGitSidebarState] = useState({
     routeKey: location.key,
@@ -287,15 +289,21 @@ export function Sidebar() {
         />
         <ResizableSidebar
           storageKey="agent-hub:sidebar-width"
-          defaultWidth={layout.sidebarWidth}
+          defaultWidth={
+            selectedPanel === "applications"
+              ? workbenchModules.applications.panelWidth
+              : layout.sidebarWidth
+          }
           label={t(
             selectedFeature
               ? selectedFeature.sidebar.labelKey
-              : selectedPanel === "search"
-                ? "workspaceSearch.title"
-                : selectedPanel === "projects"
-                  ? "sidebar.projects"
-                  : "sidebar.skillPanel",
+              : selectedPanel === "applications"
+                ? "applications.title"
+                : selectedPanel === "search"
+                  ? "workspaceSearch.title"
+                  : selectedPanel === "projects"
+                    ? "sidebar.projects"
+                    : "sidebar.skillPanel",
           )}
           reserveWidth={360}
           onWidthChange={setPanelWidth}
@@ -367,6 +375,12 @@ export function Sidebar() {
               />
             )}
           </div>
+          {selectedPanel === "applications" && (
+            <div
+              ref={setRouteSidebarContainer}
+              className="flex min-h-0 flex-1 flex-col"
+            />
+          )}
           {featureModules.map((feature) => {
             const Panel = feature.sidebar.component;
             const selected = selectedPanel === feature.sidebar.id;

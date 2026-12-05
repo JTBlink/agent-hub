@@ -1,8 +1,10 @@
 //! Bounded short commands on a verified Herdr machine.
 use super::remote::{Machine, RemoteClient};
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{bail, Context, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::json;
+
+pub(crate) use super::rpc::ReplyUnavailable;
 
 pub(crate) struct Output {
     pub stdout: Vec<u8>,
@@ -36,22 +38,29 @@ impl RemoteClient<'_> {
         input: Option<&[u8]>,
         timeout: u8,
     ) -> Result<Output> {
-        let output = self.call(
+        self.execute_in(machine, Some(directory), argv, input, u64::from(timeout))
+    }
+
+    pub(crate) fn execute_in(
+        &mut self,
+        machine: &Machine,
+        directory: Option<&str>,
+        argv: &[&str],
+        input: Option<&[u8]>,
+        timeout: u64,
+    ) -> Result<Output> {
+        let output = self.call_with_timeout(
             "machine.exec",
             json!({
                 "on": machine.name, "cwd": directory, "argv": argv,
                 "input": input.map(|bytes| STANDARD.encode(bytes)), "timeout": timeout,
                 "env": {"GIT_TERMINAL_PROMPT": "0"},
             }),
+            timeout.saturating_add(10),
         )?;
-        ensure!(
-            output["timed_out"] != true,
-            "The remote operation timed out"
-        );
-        ensure!(
-            output["truncated"] != true,
-            "The remote result is too large"
-        );
+        if output["timed_out"] == true || output["truncated"] == true {
+            return Err(ReplyUnavailable.into());
+        }
         let decode = |key: &str| -> Result<Vec<u8>> {
             Ok(STANDARD.decode(
                 output[key]

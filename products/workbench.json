@@ -47,6 +47,12 @@
       "override": true
     },
     "herdr": { "panel": true },
+    "applications": {
+      "path": "/applications",
+      "label": "applications.title",
+      "icon": "multiple-windows",
+      "panelWidth": 220
+    },
     "dashboard": {
       "path": "/",
       "label": "sidebar.dashboard",

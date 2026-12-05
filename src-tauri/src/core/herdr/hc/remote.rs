@@ -142,6 +142,16 @@ impl RemoteClient<'_> {
         self.connection.invoke(method, params)
     }
 
+    pub(super) fn call_with_timeout(
+        &mut self,
+        method: &str,
+        params: Value,
+        seconds: u64,
+    ) -> Result<Value> {
+        self.connection
+            .invoke_with_timeout(method, params, std::time::Duration::from_secs(seconds))
+    }
+
     pub(crate) fn machines(&mut self) -> Result<Vec<Machine>> {
         let response = self.call("machine.list", json!({}))?;
         parse_machines(response).context("Could not read the Herdr machine list")

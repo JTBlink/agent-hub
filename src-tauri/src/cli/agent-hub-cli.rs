@@ -60,6 +60,9 @@ enum Commands {
     /// 构建入口内部使用：验证并发布当前 CLI。
     #[command(hide = true)]
     PublishCliBridge,
+    #[cfg(feature = "herdr")]
+    #[command(hide = true)]
+    ApplyApplicationPermit { job: String },
     /// 管理完整 Hosts 方案，显式读取或写入系统 Hosts。
     #[command(alias = "host")]
     Hosts(hosts_cli::HostsArgs),
@@ -908,6 +911,16 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         print_json(&serde_json::json!({"ok":true,"path":path}), cli.json);
         return Ok(());
     }
+    #[cfg(feature = "herdr")]
+    if let Commands::ApplyApplicationPermit { job } = &cli.command {
+        if cli.skills_root.is_some() {
+            bail!("Application permits use the application data directory");
+        }
+        let store = app_state::initialize_cli_store()?;
+        let result = crate::core::applications::permit::apply(&store, job)?;
+        print_json(&serde_json::json!({"output": result}), cli.json);
+        return Ok(());
+    }
     if let Commands::Preview(args) = &cli.command {
         if cli.skills_root.is_some() {
             bail!("Preview uses the running desktop app, not the skills repository");
@@ -968,6 +981,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
     let store = app_state::initialize_cli_store()?;
 
     match cli.command {
+        #[cfg(feature = "herdr")]
+        Commands::ApplyApplicationPermit { .. } => unreachable!(),
         Commands::Open(_) => unreachable!("handled before opening the store"),
         Commands::BuildInfo => unreachable!("handled before opening the store"),
         Commands::PublishCliBridge => unreachable!("handled before opening the store"),

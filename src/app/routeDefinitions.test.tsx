@@ -34,6 +34,8 @@ it("preserves built-in aliases, parameters, and workspace host routes", () => {
     "/terminal",
     "/preview",
     "/settings",
+    "/applications",
+    "/application-executions",
   ]) {
     expect(matchRoutes(routes, path)?.at(-1)?.route.path).toBe(path);
   }

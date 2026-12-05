@@ -20,6 +20,7 @@ export function activeSidebarPanel(
   pathname: string,
   workspacePanel: SidebarPanel = "projects",
 ): SidebarPanel | null {
+  if (pathname === "/applications") return "applications";
   if (pathname.startsWith("/herdr/remote/")) return "herdr";
   if (pathname === "/terminal" || /^\/project\/[^/]+$/.test(pathname))
     return workspacePanel;

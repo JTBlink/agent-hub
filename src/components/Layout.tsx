@@ -112,6 +112,8 @@ export function Layout() {
   );
   const [sidebarContainer, setSidebarContainer] =
     useState<HTMLDivElement | null>(null);
+  const [routeSidebarContainer, setRouteSidebarContainer] =
+    useState<HTMLDivElement | null>(null);
   const [statusContainer, setStatusContainer] = useState<HTMLDivElement | null>(
     null,
   );
@@ -173,6 +175,8 @@ export function Layout() {
         setGitSidebarVisible,
         setResourcePanelVisible,
         sidebarContainer,
+        routeSidebarContainer,
+        setRouteSidebarContainer,
         statusContainer,
         branchContainer,
         panelRequest,

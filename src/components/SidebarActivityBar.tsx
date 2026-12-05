@@ -16,6 +16,7 @@ type ActivityIcon =
   | "clock"
   | "source-control"
   | "extensions"
+  | "multiple-windows"
   | "skill"
   | "cloud"
   | "globe"
@@ -68,10 +69,12 @@ export function SidebarActivityBar({
     icon: ActivityIcon;
     update?: boolean;
   }) => {
-    const active =
-      !panelActive &&
-      (pathname === item.path ||
-        (item.path === "/discover" && pathname === "/install"));
+    const ownsPanel = item.path === workbenchModules.applications.path;
+    const active = ownsPanel
+      ? pathname === item.path && selectedPanel === "applications"
+      : !panelActive &&
+        (pathname === item.path ||
+          (item.path === "/discover" && pathname === "/install"));
     return (
       <Link
         key={item.path}
@@ -79,16 +82,33 @@ export function SidebarActivityBar({
         aria-expanded={
           item.path === "/git"
             ? pathname === "/git" && gitSidebarOpen
-            : undefined
+            : ownsPanel
+              ? active && panelOpen
+              : undefined
         }
+        aria-controls={ownsPanel && active ? panelId : undefined}
         onClick={
-          item.path === "/git"
+          ownsPanel
             ? (event) => {
-                if (pathname !== "/git") return;
+                if (
+                  pathname !== item.path ||
+                  event.button !== 0 ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.altKey ||
+                  event.shiftKey
+                )
+                  return;
                 event.preventDefault();
-                onSelectGit();
+                onSelectPanel("applications");
               }
-            : undefined
+            : item.path === "/git"
+              ? (event) => {
+                  if (pathname !== item.path) return;
+                  event.preventDefault();
+                  onSelectGit();
+                }
+              : undefined
         }
         title={item.name}
         aria-label={item.name}

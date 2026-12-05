@@ -256,6 +256,8 @@ def main(prompt_context=""):
     unfinished = previous_state.get("phase") != "completed"
     preserve_core = previous_backend == "hc" and (unfinished or REQUEST.get("reconcile_only") or continuation)
     preserve_terminal = previous_backend == "terminal" and unfinished
+    if REQUEST.get("require_herdr_core") and (not hc_available or preserve_legacy or preserve_terminal):
+        raise HerdrError("当前无法使用 Herdr Core 执行此 Agent。")
     if preserve_core or (hc_available and not preserve_legacy and not preserve_terminal):
         core_runtime = os.environ.get("AGENT_HUB_HC_RUNTIME")
         if not hc_available or not core_runtime:

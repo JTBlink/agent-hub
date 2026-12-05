@@ -352,6 +352,7 @@ it("keeps primary navigation in the activity bar with labelled, active links", a
     "预览与浏览",
     "端口管理",
     "发现",
+    "应用管理",
     "工作台",
     "云端同步",
     "设置",
@@ -1127,4 +1128,39 @@ it.each([
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
   await click(trigger);
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
+});
+
+it("opens the route-owned applications pane beside the workbench rail", async () => {
+  const setRouteSidebarContainer = vi.fn();
+  await act(async () =>
+    root.render(
+      <MemoryRouter initialEntries={["/applications"]}>
+        <SidebarVisibilityContext.Provider
+          value={{
+            resourcePanelVisible: true,
+            setResourcePanelVisible: () => {},
+            setRouteSidebarContainer,
+          }}
+        >
+          <WorkspaceFilesProvider>
+            <Sidebar />
+          </WorkspaceFilesProvider>
+        </SidebarVisibilityContext.Provider>
+      </MemoryRouter>,
+    ),
+  );
+
+  const entry = container.querySelector<HTMLAnchorElement>(
+    'a[href="/applications"]',
+  )!;
+  expect(entry.getAttribute("aria-current")).toBe("page");
+  expect(entry.getAttribute("aria-expanded")).toBe("true");
+  expect(setRouteSidebarContainer).toHaveBeenCalledWith(
+    expect.any(HTMLDivElement),
+  );
+
+  await act(async () => entry.click());
+  expect(entry.getAttribute("aria-expanded")).toBe("false");
+  await act(async () => entry.click());
+  expect(entry.getAttribute("aria-expanded")).toBe("true");
 });

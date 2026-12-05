@@ -1,0 +1,39 @@
+@import "../../../src/styles/brand.css";
+@import "../../../src/fonts/typography.css";
+@import "../../../src/styles/scrollbars.css";
+@import "../../../src/styles/workbench-pages.css";
+@import "../../../src/styles/workbench-controls.css";
+@import "../../../src/styles/workbench-frame.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --app-titlebar-height: calc(36px / var(--app-scale));
+  --app-statusbar-height: calc(32px / var(--app-scale));
+  --app-activitybar-width: calc(48px / var(--app-scale));
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+}
+
+body {
+  @apply overflow-hidden bg-background font-sans text-sm text-primary antialiased;
+}
+
+.prototype-sidebar {
+  width: min(220px, 40vw);
+}
+
+.prototype-sidebar[hidden] {
+  display: none;
+}
+
+.prototype-activity-primary {
+  scrollbar-width: none;
+}

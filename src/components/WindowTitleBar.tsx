@@ -1,3 +1,4 @@
+import { applicationExecutionsPath } from "../features/applications/ApplicationRoutes";
 import { OpenProjectInVscode } from "./OpenProjectInVscode";
 import { Link, useLocation, useMatch } from "react-router-dom";
 import { CircleHelp, RefreshCw, Search, Settings, Trash2 } from "lucide-react";
@@ -45,6 +46,8 @@ export function WindowTitleBar({
     "/": t("sidebar.dashboard"),
     "/tasks": t("tasks.title"),
     "/automation": t("automation.title"),
+    [workbenchModules.applications.path]: t("applications.title"),
+    [applicationExecutionsPath]: t("applications.history"),
     "/git": "Git",
     "/ports": t("ports.title"),
     "/my-skills": t("sidebar.mySkills"),

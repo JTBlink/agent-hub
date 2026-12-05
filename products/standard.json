@@ -17,7 +17,8 @@
       "preview",
       "ports",
       "skills",
-      "discover"
+      "discover",
+      "applications"
     ],
     "bottom": ["dashboard", "backup", "settings"],
     "defaultPanel": "herdr"

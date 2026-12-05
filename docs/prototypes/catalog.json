@@ -1,5 +1,14 @@
 [
   {
+    "id": "remote-machines",
+    "title": "应用管理",
+    "description": "管理本机和远程机器上的常用应用与开发环境，支持直接安装与升级、查看待升级清单，并交给默认 Agent 批量执行。",
+    "status": "已有实现",
+    "path": "/docs/prototypes/remote-machines/",
+    "source": "docs/prototypes/remote-machines/",
+    "implementation": "正式工作台已接入本机及 Herdr 远程应用检测、下载链接表单和 Agent 批量升级。此原型使用模拟数据展示流程。"
+  },
+  {
     "id": "terminal-toolbar",
     "title": "终端右侧快捷工具栏",
     "description": "右侧图标工具栏，同一 Agent 支持多个启动入口，分别自定义图标、顺序、显隐和方案。",
