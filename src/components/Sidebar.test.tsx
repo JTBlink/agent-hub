@@ -92,96 +92,109 @@ beforeEach(async () => {
   root = createRoot(container);
 });
 
-it("opens the actual Herdr sidebar from the title-bar project picker while the file sidebar is selected", async () => {
-  const projects = [
-    makeProject(),
-    {
-      ...makeProject(),
-      id: "other",
-      name: "Other workspace",
-      path: "<workspace>/other",
-    },
-  ];
-  Object.assign(app, { projects });
-  vi.mocked(getSettings).mockImplementation(async (key) =>
-    key === "herdr_follow_project" ? "true" : null,
-  );
-  worktreeMocks.list.mockImplementation(async (id: string) =>
-    projects
-      .filter((item) => item.id === id)
-      .map((item) => ({
-        path: item.path,
-        is_main: true,
-        available: true,
-        branch: "main",
-      })),
-  );
-  function Workbench() {
-    const location = useLocation();
-    const [panelRequest, setRequest] = useState<SidebarPanelRequest | null>(
-      null,
+it.each([
+  { panel: "search", follow: false },
+  { panel: "projects", follow: true },
+])(
+  "selects Herdr when the title-bar project picker switches from the $panel panel",
+  async ({ panel, follow }) => {
+    const projects = [
+      makeProject(),
+      {
+        ...makeProject(),
+        id: "other",
+        name: "Other workspace",
+        path: "<workspace>/other",
+      },
+    ];
+    Object.assign(app, { projects });
+    vi.mocked(getSettings).mockImplementation(async (key) =>
+      key === "herdr_follow_project" ? String(follow) : null,
     );
-    return (
-      <SidebarVisibilityContext.Provider
-        value={{
-          resourcePanelVisible: true,
-          setResourcePanelVisible: vi.fn(),
-          panelRequest,
-          openSidebarPanel: (panel) =>
-            setRequest((previous) => ({ id: (previous?.id ?? 0) + 1, panel })),
-        }}
-      >
-        <WorkspaceFilesProvider
-          projects={projects}
-          pathname={location.pathname}
-          search={location.search}
+    worktreeMocks.list.mockImplementation(async (id: string) =>
+      projects
+        .filter((item) => item.id === id)
+        .map((item) => ({
+          path: item.path,
+          is_main: true,
+          available: true,
+          branch: "main",
+        })),
+    );
+    function Workbench() {
+      const location = useLocation();
+      const [panelRequest, setRequest] = useState<SidebarPanelRequest | null>(
+        null,
+      );
+      return (
+        <SidebarVisibilityContext.Provider
+          value={{
+            resourcePanelVisible: true,
+            setResourcePanelVisible: vi.fn(),
+            panelRequest,
+            openSidebarPanel: (panel) =>
+              setRequest((previous) => ({
+                id: (previous?.id ?? 0) + 1,
+                panel,
+              })),
+          }}
         >
-          <WindowTitleBar onOpenCommands={vi.fn()} />
-          <Sidebar />
-          <output data-panel={panelRequest?.panel}>{location.pathname}</output>
-        </WorkspaceFilesProvider>
-      </SidebarVisibilityContext.Provider>
+          <WorkspaceFilesProvider
+            projects={projects}
+            pathname={location.pathname}
+            search={location.search}
+          >
+            <WindowTitleBar onOpenCommands={vi.fn()} />
+            <Sidebar />
+            <output data-panel={panelRequest?.panel}>
+              {location.pathname}
+            </output>
+          </WorkspaceFilesProvider>
+        </SidebarVisibilityContext.Provider>
+      );
+    }
+    await act(async () =>
+      root.render(
+        <MemoryRouter initialEntries={["/project/demo"]}>
+          <Workbench />
+        </MemoryRouter>,
+      ),
     );
-  }
-  await act(async () =>
-    root.render(
-      <MemoryRouter initialEntries={["/project/demo"]}>
-        <Workbench />
-      </MemoryRouter>,
-    ),
-  );
-  await click(
-    container.querySelector<HTMLButtonElement>(
-      '[data-sidebar-panel="projects"]',
-    )!,
-  );
-  expect(
-    container
-      .querySelector('[data-sidebar-panel="herdr"]')
-      ?.getAttribute("aria-expanded"),
-  ).toBe("false");
-  await act(async () =>
-    container
-      .querySelector<HTMLButtonElement>(
-        'header [role="combobox"][aria-label="切换项目"]',
-      )!
-      .click(),
-  );
-  await act(async () =>
-    [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
-      .find((item) => item.textContent?.includes("Other workspace"))!
-      .click(),
-  );
-  expect(container.querySelector("output")?.textContent).toBe("/project/other");
-  expect(container.querySelector("output")?.getAttribute("data-panel")).toBe(
-    "herdr",
-  );
-  expect(
-    container
-      .querySelector('[data-sidebar-panel="herdr"]')
-      ?.getAttribute("aria-expanded"),
-  ).toBe("true");
-});
+    await click(
+      container.querySelector<HTMLButtonElement>(
+        `[data-sidebar-panel="${panel}"]`,
+      )!,
+    );
+    expect(
+      container
+        .querySelector('[data-sidebar-panel="herdr"]')
+        ?.getAttribute("aria-expanded"),
+    ).toBe("false");
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>(
+          'header [role="combobox"][aria-label="切换项目"]',
+        )!
+        .click(),
+    );
+    await act(async () =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+        .find((item) => item.textContent?.includes("Other workspace"))!
+        .click(),
+    );
+    expect(container.querySelector("output")?.textContent).toBe(
+      "/project/other",
+    );
+    expect(container.querySelector("output")?.getAttribute("data-panel")).toBe(
+      follow ? "herdr" : null,
+    );
+    expect(
+      container
+        .querySelector('[data-sidebar-panel="herdr"]')
+        ?.getAttribute("aria-expanded"),
+    ).toBe("true");
+  },
+);
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
@@ -357,14 +370,23 @@ it("keeps primary navigation in the activity bar with labelled, active links", a
   expect(navigation.querySelector('button[aria-label="Herdr"]')).not.toBeNull();
 });
 
-it("places project, search and Git first and opens search without navigating", async () => {
+it("places Herdr first and opens search without navigating", async () => {
   await render("/tasks");
   const navigation = container.querySelector('nav[aria-label="主导航"]')!;
   const entries = [...navigation.querySelectorAll("button, a")];
   expect(
-    entries.slice(0, 3).map((entry) => entry.getAttribute("aria-label")),
-  ).toEqual([zh.sidebar.projects, zh.workspaceSearch.title, "Git"]);
-  await click(entries[1] as HTMLElement);
+    entries.slice(0, 4).map((entry) => entry.getAttribute("aria-label")),
+  ).toEqual([
+    zh.herdr.title,
+    zh.sidebar.projects,
+    zh.workspaceSearch.title,
+    "Git",
+  ]);
+  await click(
+    navigation.querySelector<HTMLButtonElement>(
+      '[data-sidebar-panel="search"]',
+    )!,
+  );
   expect(app.openSearch).not.toHaveBeenCalled();
   expect(
     container.querySelector("[data-workspace-search-input]"),
@@ -835,12 +857,9 @@ it.each(["/automation", "/global-workspace/codex", "/my-skills"])(
   },
 );
 
-it("puts Projects first and separates project files from the skills panel", async () => {
+it("separates project files from the skills panel", async () => {
   await render("/my-skills");
   const nav = container.querySelector('nav[aria-label="主导航"]')!;
-  expect(nav.querySelector("button, a")?.getAttribute("aria-label")).toBe(
-    "项目工作区",
-  );
   const projectToggle = nav.querySelector<HTMLButtonElement>(
     '[data-sidebar-panel="projects"]',
   )!;

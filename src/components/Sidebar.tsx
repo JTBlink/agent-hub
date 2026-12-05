@@ -36,12 +36,18 @@ const PANEL_STORAGE_KEY = "agent-hub:sidebar-panel-open";
 export function Sidebar() {
   const { sidebar, layout, shortcuts } = useWorkbench();
   const defaultPanel: SidebarPanel = sidebar.defaultPanel;
-  const workspacePanel = featureModules.some(
-    (feature) =>
-      feature.sidebar.id === defaultPanel && feature.sidebar.workspace,
-  )
-    ? defaultPanel
-    : "projects";
+  const firstWorkspaceEntry = sidebar.primary.find(
+    (id) =>
+      id === "projects" ||
+      featureModules.some(
+        (feature) => feature.id === id && feature.sidebar.workspace,
+      ),
+  );
+  const workspacePanel =
+    featureModules.find(
+      (feature) =>
+        feature.id === firstWorkspaceEntry && feature.sidebar.workspace,
+    )?.sidebar.id ?? "projects";
   const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
@@ -86,18 +92,15 @@ export function Sidebar() {
   });
   const routePanel = activeSidebarPanel(location.pathname, workspacePanel);
   if (panelSelection.routeKey !== location.key) {
+    const keepPanel =
+      preserveSidebar ||
+      (location.state?.preserveSidebar !== false &&
+        panelSelection.panel === "search" &&
+        location.pathname.startsWith("/project/"));
     setPanelSelection({
       routeKey: location.key,
-      panel:
-        preserveSidebar ||
-        (panelSelection.panel === "search" &&
-          location.pathname.startsWith("/project/"))
-          ? panelSelection.panel
-          : (routePanel ?? defaultPanel),
-      manual:
-        preserveSidebar ||
-        (panelSelection.panel === "search" &&
-          location.pathname.startsWith("/project/")),
+      panel: keepPanel ? panelSelection.panel : (routePanel ?? defaultPanel),
+      manual: keepPanel,
     });
   } else if (
     !panelSelection.manual &&
@@ -118,8 +121,7 @@ export function Sidebar() {
   );
   const [searchFocusRequest, setSearchFocusRequest] = useState(0);
   const panelVisible =
-    panelOpen &&
-    (activeSidebarPanel(location.pathname) !== null || panelSelection.manual);
+    panelOpen && (routePanel !== null || panelSelection.manual);
   useEffect(() => {
     setResourcePanelVisible?.(panelVisible);
   }, [setResourcePanelVisible, panelVisible]);

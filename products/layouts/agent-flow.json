@@ -14,6 +14,7 @@
   "shortcuts": { "commands": "Mod+Shift+P" },
   "sidebar": {
     "primary": [
+      "herdr",
       "projects",
       "search",
       "git",
@@ -21,8 +22,7 @@
       "automation",
       "preview",
       "skills",
-      "discover",
-      "herdr"
+      "discover"
     ],
     "bottom": ["dashboard", "settings"],
     "defaultPanel": "herdr"

@@ -3,76 +3,64 @@
     "projects": {
       "panel": true,
       "label": "sidebar.projects",
-      "icon": "files",
-      "group": "workspace"
+      "icon": "files"
     },
     "search": {
       "panel": true,
       "label": "workspaceSearch.title",
-      "icon": "search",
-      "group": "workspace"
+      "icon": "search"
     },
     "git": {
       "path": "/git",
       "label": "Git",
-      "icon": "source-control",
-      "group": "workspace"
+      "icon": "source-control"
     },
     "tasks": {
       "path": "/tasks",
       "label": "tasks.title",
-      "icon": "checklist",
-      "group": "work"
+      "icon": "checklist"
     },
     "automation": {
       "path": "/automation",
       "label": "automation.title",
-      "icon": "clock",
-      "group": "work"
+      "icon": "clock"
     },
     "preview": {
       "path": "/preview",
       "label": "preview.title",
-      "icon": "globe",
-      "group": "work"
+      "icon": "globe"
     },
     "ports": {
       "path": "/ports",
       "label": "ports.title",
-      "icon": "plug",
-      "group": "tools"
+      "icon": "plug"
     },
     "skills": {
       "panel": true,
       "label": "sidebar.skillPanel",
-      "icon": "layers",
-      "group": "tools"
+      "icon": "layers"
     },
     "discover": {
       "path": "/discover",
       "label": "discovery.title",
       "icon": "extensions",
-      "group": "tools",
       "override": true
     },
-    "herdr": { "panel": true, "group": "tools" },
+    "herdr": { "panel": true },
     "dashboard": {
       "path": "/",
       "label": "sidebar.dashboard",
-      "icon": "layout",
-      "group": "tools"
+      "icon": "layout"
     },
     "backup": {
       "path": "/backup",
       "label": "sidebar.backup",
-      "icon": "cloud",
-      "group": "tools"
+      "icon": "cloud"
     },
     "settings": {
       "path": "/settings",
       "label": "sidebar.settings",
-      "icon": "settings-gear",
-      "group": "tools"
+      "icon": "settings-gear"
     }
   },
   "toolbarSlots": ["workspace", "commands", "help", "settings", "refresh"],

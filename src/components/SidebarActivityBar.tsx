@@ -4,11 +4,7 @@ import "@vscode/codicons/dist/codicon.css";
 import { useTranslation } from "react-i18next";
 import { cn } from "../utils";
 import { featureModules } from "@app/features";
-import {
-  useWorkbench,
-  workbenchModules,
-  type BuiltinModule,
-} from "../app/product/workbench";
+import { useWorkbench, workbenchModules } from "../app/product/workbench";
 import { activeSidebarPanel, type SidebarPanel } from "../lib/sidebarSections";
 
 type ActivityIcon =
@@ -188,36 +184,17 @@ export function SidebarActivityBar({
   }
   const renderItem = (id: string) => {
     const render = items[id];
-    return render ? (
-      <span key={id} className="contents">
-        {render()}
-      </span>
-    ) : null;
+    return render ? <Fragment key={id}>{render()}</Fragment> : null;
   };
-  const primary = sidebar.primary.filter((id) => Object.hasOwn(items, id));
-  const section = (id: string) =>
-    Object.hasOwn(workbenchModules, id)
-      ? workbenchModules[id as BuiltinModule].group
-      : "tools";
   return (
     <nav
       aria-label={t("sidebar.navigation")}
       className="workbench-activity-bar flex shrink-0 flex-col bg-bg-secondary"
     >
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-hide">
-        {primary.map((id, index) => (
-          <Fragment key={id}>
-            {index > 0 && section(id) !== section(primary[index - 1]) && (
-              <div aria-hidden="true" className="activity-bar-divider" />
-            )}
-            {renderItem(id)}
-          </Fragment>
-        ))}
+        {sidebar.primary.map(renderItem)}
       </div>
-      <div className="shrink-0">
-        <div aria-hidden="true" className="activity-bar-divider" />
-        {sidebar.bottom.map(renderItem)}
-      </div>
+      <div className="shrink-0">{sidebar.bottom.map(renderItem)}</div>
     </nav>
   );
 }

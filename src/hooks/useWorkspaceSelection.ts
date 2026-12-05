@@ -80,7 +80,7 @@ export function useWorkspaceSelection(projects: readonly Project[]) {
     void touchProjectVisited(projectId).catch(() => {});
     const followHerdr = followSelection();
     navigate(worktreeUrl(projectId, worktreePath), {
-      state: followHerdr ? { preserveSidebar: true } : undefined,
+      state: { preserveSidebar: followHerdr },
     });
   };
   const select = (nextValue: string) => {

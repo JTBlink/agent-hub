@@ -8,6 +8,7 @@
   },
   "sidebar": {
     "primary": [
+      "herdr",
       "projects",
       "search",
       "git",
@@ -16,8 +17,7 @@
       "preview",
       "ports",
       "skills",
-      "discover",
-      "herdr"
+      "discover"
     ],
     "bottom": ["dashboard", "backup", "settings"],
     "defaultPanel": "herdr"
