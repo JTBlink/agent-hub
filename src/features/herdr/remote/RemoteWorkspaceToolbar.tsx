@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -17,7 +18,7 @@ import type { TerminalTab } from "../../../lib/terminalLayout";
 import type { RemoteSpace, RemoteTab } from "./api";
 import {
   remoteAgentKind,
-  remoteSpaceLabel,
+  remoteSpacePresentation,
   remoteTabTitle,
 } from "./workspacePresentation";
 import { standaloneSpace } from "./navigation";
@@ -37,6 +38,7 @@ export function RemoteWorkspaceToolbar({
   onMove,
   onClose,
   onRefresh,
+  resourceActions,
 }: {
   machineName: string;
   spaces: RemoteSpace[];
@@ -52,6 +54,7 @@ export function RemoteWorkspaceToolbar({
   onMove: (anchor: string, before: boolean) => void;
   onClose: (tab: RemoteTab) => void;
   onRefresh: () => void;
+  resourceActions?: ReactNode;
 }) {
   const { t } = useTranslation();
   const labels = {
@@ -60,6 +63,7 @@ export function RemoteWorkspaceToolbar({
   };
   const remoteTabs = space?.tabs ?? [];
   const shared = !!space && space.id !== standaloneSpace;
+  const selectedSpace = space && remoteSpacePresentation(space, labels);
   const selectedIndex = tab ? remoteTabs.indexOf(tab) : -1;
   const close = (item: TerminalTab) => {
     const remote = remoteTabs.find((candidate) => candidate.id === item.id);
@@ -137,22 +141,28 @@ export function RemoteWorkspaceToolbar({
             {machineName}
           </span>
         )}
-        {space ? (
+        {space && selectedSpace ? (
           <ThemedSelect
             className="h-7 max-w-40 gap-2 rounded-md border-transparent bg-transparent px-2 py-0 text-xs"
             aria-label={t("herdr.workspaces")}
-            title={[machineName, remoteSpaceLabel(space, labels), space.folder]
+            title={[machineName, selectedSpace.label, selectedSpace.directory]
               .filter(Boolean)
               .join(" · ")}
             leadingIcon={<Server size={14} className="shrink-0" />}
             value={space.id}
             onChange={(event) => onOpen(event.target.value)}
           >
-            {spaces.map((item) => (
-              <option key={item.id} value={item.id} title={item.folder}>
-                {remoteSpaceLabel(item, labels)}
-              </option>
-            ))}
+            {spaces.map((item) => {
+              const { label, directory } =
+                item === space
+                  ? selectedSpace
+                  : remoteSpacePresentation(item, labels);
+              return (
+                <option key={item.id} value={item.id} title={directory}>
+                  {label}
+                </option>
+              );
+            })}
           </ThemedSelect>
         ) : (
           <span
@@ -191,6 +201,7 @@ export function RemoteWorkspaceToolbar({
             ]}
           />
         )}
+        {resourceActions}
         <button
           type="button"
           className="app-button-ghost flex h-7 w-7 shrink-0 items-center justify-center rounded"

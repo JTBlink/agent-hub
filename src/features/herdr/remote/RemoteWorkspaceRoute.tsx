@@ -29,6 +29,11 @@ import {
 import { RemoteWorkspaceToolbar } from "./RemoteWorkspaceToolbar";
 import { RemoteTerminalTab } from "./RemoteTerminalTab";
 import { RemoteLaunchDialog } from "./RemoteLaunchDialog";
+import {
+  RemoteResourceButtons,
+  RemoteResources,
+  type RemoteResource,
+} from "./RemoteResources";
 
 const NEW_SPACE = { placement: "space", name: "", directory: "" } as const;
 const pendingLaunches = new Map<
@@ -37,11 +42,23 @@ const pendingLaunches = new Map<
 >();
 
 export function RemoteWorkspaceRoute() {
-  const { pathname, search } = useLocation();
+  const { pathname, search, state } = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (state?.remoteNewSpace === true)
+      void navigate(pathname + search, {
+        replace: true,
+        state: { preserveSidebar: true },
+      });
+  }, [navigate, pathname, search, state]);
   const { t } = useTranslation();
   const target = remoteLocation(pathname, search);
   return target ? (
-    <RemoteWorkspace key={remoteScope(target)} target={target} />
+    <RemoteWorkspace
+      key={remoteScope(target)}
+      target={target}
+      autoCreate={state?.remoteNewSpace === true}
+    />
   ) : (
     <p role="alert" className="p-4 text-sm text-danger">
       {t("herdr.remote.missingMachine")}
@@ -49,20 +66,31 @@ export function RemoteWorkspaceRoute() {
   );
 }
 
-function RemoteWorkspace({ target }: { target: RemoteLocation }) {
+function RemoteWorkspace({
+  target,
+  autoCreate,
+}: {
+  target: RemoteLocation;
+  autoCreate: boolean;
+}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const scope = remoteScope(target);
   const session = target.session;
   const { id, name, session: remoteSession } = target.machine;
+  const { space: focusedSpace, tab: focusedTab, pane: focusedPane } = target;
   const { value, error } = useRemoteState(scope);
   const [revision, refresh] = useReducer((value: number) => value + 1, 0);
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const activeRequest = useRef(false);
   const [failure, setFailure] = useState("");
-  const [launch, setLaunch] = useState<"space" | "agent">();
+  const [launch, setLaunch] = useState<"space" | "agent" | undefined>(
+    autoCreate ? "space" : undefined,
+  );
   const [ending, setEnding] = useState<PaneRef>();
+  const [resource, setResource] = useState<RemoteResource>();
+  const [newDirectory, setNewDirectory] = useState("");
   const [pending, setPending] = useState(() => pendingLaunches.get(scope));
   const latest = useRef(target);
   latest.current = target;
@@ -82,11 +110,11 @@ function RemoteWorkspace({ target }: { target: RemoteLocation }) {
       running = true;
       try {
         if (force || document.visibilityState !== "hidden") {
-          const snapshot = await remoteSnapshot(session, {
-            id,
-            name,
-            session: remoteSession,
-          });
+          const snapshot = await remoteSnapshot(
+            session,
+            { id, name, session: remoteSession },
+            { space: focusedSpace, tab: focusedTab, pane: focusedPane },
+          );
           if (!closed) {
             publishRemoteState(scope, { value: snapshot });
             setChecked(true);
@@ -116,7 +144,17 @@ function RemoteWorkspace({ target }: { target: RemoteLocation }) {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", wake);
     };
-  }, [id, name, remoteSession, scope, session, revision]);
+  }, [
+    id,
+    name,
+    remoteSession,
+    scope,
+    session,
+    revision,
+    focusedSpace,
+    focusedTab,
+    focusedPane,
+  ]);
   const machine = value?.machine ?? target.machine;
   const spaces = value?.spaces ?? [];
   const space =
@@ -133,7 +171,10 @@ function RemoteWorkspace({ target }: { target: RemoteLocation }) {
     () =>
       subscribeRemoteWorkspaceActions(scope, (action) => {
         if (action === "refresh") refresh();
-        if (action === "newSpace" && !launchDisabled) setLaunch("space");
+        if (action === "newSpace" && !launchDisabled) {
+          setNewDirectory("");
+          setLaunch("space");
+        }
       }),
     [scope, launchDisabled],
   );
@@ -147,6 +188,19 @@ function RemoteWorkspace({ target }: { target: RemoteLocation }) {
       remoteUrl({ session, machine: target.machine, space, tab, pane }),
       { replace, state: { preserveSidebar: true } },
     );
+
+  const resourceTarget =
+    space && space.id !== standaloneSpace
+      ? { space: space.id, session, machine }
+      : undefined;
+  const openDirectory = (directory: string) => {
+    const existing = spaces.find((item) => item.folder === directory);
+    if (existing) open(existing.id);
+    else {
+      setNewDirectory(directory);
+      setLaunch("space");
+    }
+  };
 
   async function submit(request: SpawnRequest, recoverOnly = false) {
     if (!writable || activeRequest.current) return;
@@ -247,7 +301,10 @@ function RemoteWorkspace({ target }: { target: RemoteLocation }) {
         onNew={(after) => {
           if (tabPlacement) launchShell({ ...tabPlacement, after });
         }}
-        onNewSpace={() => setLaunch("space")}
+        onNewSpace={() => {
+          setNewDirectory("");
+          setLaunch("space");
+        }}
         onAgent={() => setLaunch("agent")}
         onMove={(anchor, before) => void moveTab(anchor, before)}
         onClose={(item) => {
@@ -263,6 +320,11 @@ function RemoteWorkspace({ target }: { target: RemoteLocation }) {
           }
         }}
         onRefresh={refresh}
+        resourceActions={
+          resourceTarget && (
+            <RemoteResourceButtons active={resource} onChange={setResource} />
+          )
+        }
       />
       {error && (
         <div
@@ -314,50 +376,66 @@ function RemoteWorkspace({ target }: { target: RemoteLocation }) {
           </button>
         </div>
       )}
-      {tab && space && writable ? (
-        <RemoteTerminalTab
-          key={JSON.stringify([space.id, tab.id])}
-          target={{ ...target, machine }}
-          space={space}
-          tab={{ ...tab, panes: tab.panes.slice(0, TERMINAL_PANE_LIMIT) }}
-          activePane={activePane}
-          onSelect={(pane) => {
-            if (pane !== (activePane || tab.panes[0]?.address))
-              open(space.id, tab.id, pane, true);
-          }}
-          onSplit={launchShell}
-          onStop={(pane) => {
-            setFailure("");
-            setEnding(pane);
-          }}
-          disabled={
-            busy || !!pending || tab.panes.length >= TERMINAL_PANE_LIMIT
-          }
-        />
-      ) : (
-        <div
-          role="status"
-          className="m-auto flex max-w-md flex-col items-center gap-2 p-4 text-center text-sm text-muted"
-        >
-          <TerminalSquare size={22} aria-hidden />
-          {t(
-            !checked
-              ? "common.loading"
-              : error
-                ? "herdr.remote.viewerOffline"
-                : space
-                  ? "herdr.remote.noTerminals"
-                  : target.space
-                    ? "herdr.workspaceUnavailable"
-                    : "herdr.remote.noSpaces",
+      <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {tab && space && writable ? (
+            <RemoteTerminalTab
+              key={JSON.stringify([space.id, tab.id])}
+              target={{ ...target, machine }}
+              space={space}
+              tab={{ ...tab, panes: tab.panes.slice(0, TERMINAL_PANE_LIMIT) }}
+              activePane={activePane}
+              onSelect={(pane) => {
+                if (pane !== (activePane || tab.panes[0]?.address))
+                  open(space.id, tab.id, pane, true);
+              }}
+              onSplit={launchShell}
+              onStop={(pane) => {
+                setFailure("");
+                setEnding(pane);
+              }}
+              disabled={
+                busy || !!pending || tab.panes.length >= TERMINAL_PANE_LIMIT
+              }
+            />
+          ) : (
+            <div
+              role="status"
+              className="m-auto flex max-w-md flex-col items-center gap-2 p-4 text-center text-sm text-muted"
+            >
+              <TerminalSquare size={22} aria-hidden />
+              {t(
+                !checked
+                  ? "common.loading"
+                  : error
+                    ? "herdr.remote.viewerOffline"
+                    : space
+                      ? "herdr.remote.noTerminals"
+                      : target.space
+                        ? "herdr.workspaceUnavailable"
+                        : "herdr.remote.noSpaces",
+              )}
+            </div>
           )}
         </div>
-      )}
+        {resource && resourceTarget && space && (
+          <RemoteResources
+            key={space.id}
+            target={resourceTarget}
+            folder={space.folder}
+            view={resource}
+            onClose={() => setResource(undefined)}
+            onOpenDirectory={openDirectory}
+          />
+        )}
+      </div>
       {launch && (
         <RemoteLaunchDialog
           target={{ ...target, machine }}
           destination={
-            launch === "agent" && tabPlacement ? tabPlacement : NEW_SPACE
+            launch === "agent" && tabPlacement
+              ? tabPlacement
+              : { ...NEW_SPACE, directory: newDirectory }
           }
           mode={launch}
           disabled={launchDisabled}

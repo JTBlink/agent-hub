@@ -65,6 +65,10 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         #[cfg(feature = "herdr")]
         commands::herdr::remote::herdr_remote_snapshot,
         #[cfg(feature = "herdr")]
+        commands::herdr::remote::herdr_remote_file,
+        #[cfg(feature = "herdr")]
+        commands::herdr::remote::herdr_remote_git,
+        #[cfg(feature = "herdr")]
         commands::herdr::remote::herdr_remote_attach,
         #[cfg(feature = "herdr")]
         commands::herdr::remote::herdr_remote_spawn,

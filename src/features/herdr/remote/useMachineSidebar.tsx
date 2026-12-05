@@ -1,10 +1,12 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { useHerdrSnapshot } from "../hooks/useHerdrSnapshot";
 import { HerdrSessionPicker } from "../components/HerdrSessionPicker";
 import { MachineControls } from "./MachineControls";
 import { MachineManager } from "./MachineManager";
 import { RemoteSidebar } from "./RemoteSidebar";
+import { RemoteMachineGroup } from "./RemoteMachineGroup";
+import { requestRemoteWorkspaceAction } from "./remoteState";
 import { useMachines } from "./useMachines";
 import type { Machine } from "./api";
 import {
@@ -14,15 +16,33 @@ import {
   type RemoteLocation,
 } from "./navigation";
 
+const foldKey = "agent-hub:herdr-machine-groups";
+function readFolded(): Set<string> {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(foldKey) ?? "[]");
+    return new Set(
+      Array.isArray(value)
+        ? value.filter((key): key is string => typeof key === "string")
+        : [],
+    );
+  } catch {
+    return new Set();
+  }
+}
+
 export function useMachineSidebar(
   active: boolean,
   remote: RemoteLocation | null,
   source: ReturnType<typeof useHerdrSnapshot>,
+  localWorkspaces: NonNullable<
+    ComponentProps<typeof RemoteSidebar>["localWorkspaces"]
+  > & { onCreate?: () => void },
 ) {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const localRoute = useRef("/terminal");
   const remotePlaces = useRef(new Map<string, RemoteLocation>());
+  const [folded, setFolded] = useState(readFolded);
   const [dialog, setDialog] = useState<"add" | "manage">();
 
   useLayoutEffect(() => {
@@ -36,11 +56,19 @@ export function useMachineSidebar(
   const available =
     !!remote || (!!inventory?.installed && coreSession && !coreMissing);
   const machines = useMachines(active && available, session);
-  const openRemote = (target: RemoteLocation, replace = false) => {
+  const openRemote = (
+    target: RemoteLocation,
+    replace = false,
+    newSpace = false,
+  ) => {
     void navigate(remoteUrl(target), {
       replace,
-      state: { preserveSidebar: true },
+      state: { preserveSidebar: true, remoteNewSpace: newSpace },
     });
+  };
+  const selectMachine = (machine: Machine) => {
+    const target = { session, machine };
+    openRemote(remotePlaces.current.get(remoteScope(target)) ?? target);
   };
   const openLocal = () => {
     if (remote)
@@ -64,8 +92,12 @@ export function useMachineSidebar(
       key={JSON.stringify([session, dialog])}
       session={session}
       machines={machines.machines}
+      localRunning={
+        !!inventory?.sessions.find((item) => item.name === session)?.running
+      }
       error={machines.error}
       onChange={update}
+      onUse={selectMachine}
       onBack={() => setDialog(undefined)}
       refresh={machines.refresh}
       addOnly={dialog === "add"}
@@ -80,13 +112,66 @@ export function useMachineSidebar(
         onManage={() => setDialog("manage")}
         onSelect={(machine) => {
           if (!machine) return openLocal();
-          const target = { session, machine };
-          openRemote(remotePlaces.current.get(remoteScope(target)) ?? target);
+          selectMachine(machine);
         }}
       />
       {manager}
     </>
   );
+  const toggleFold = (key: string) => {
+    const next = new Set(folded);
+    if (!next.delete(key)) next.add(key);
+    setFolded(next);
+    try {
+      localStorage.setItem(foldKey, JSON.stringify([...next]));
+    } catch {
+      /* storage may be unavailable */
+    }
+  };
+  const localScope = JSON.stringify([session, "local"]);
+  const localGroup =
+    available && machines.machines.length
+      ? {
+          folded: folded.has(localScope),
+          connected: !!inventory?.sessions.find(
+            (item) => item.name === source.session,
+          )?.running,
+          onFold: () => toggleFold(localScope),
+          onCreate: remote ? undefined : localWorkspaces.onCreate,
+        }
+      : undefined;
+  const groups =
+    available && machines.machines.length
+      ? [...machines.machines]
+          .sort((left, right) => left.name.localeCompare(right.name))
+          .map((machine) => {
+            const target = { machine, session };
+            const scope = remoteScope(target);
+            const selected =
+              remote && remoteScope(remote) === scope ? remote : undefined;
+            const foldScope = JSON.stringify([
+              session,
+              machine.id,
+              machine.session,
+            ]);
+            return (
+              <RemoteMachineGroup
+                key={scope}
+                machine={machine}
+                session={session}
+                selected={selected}
+                active={active}
+                folded={folded.has(foldScope)}
+                onFold={() => toggleFold(foldScope)}
+                onOpen={(space) => openRemote({ ...target, space })}
+                onCreate={() => {
+                  if (selected) requestRemoteWorkspaceAction(scope, "newSpace");
+                  else openRemote(target, false, true);
+                }}
+              />
+            );
+          })
+      : undefined;
   const content =
     dialog === "manage"
       ? manager
@@ -94,6 +179,9 @@ export function useMachineSidebar(
           <div className="flex h-full min-h-0 flex-col" aria-label="Herdr">
             <RemoteSidebar
               target={remote}
+              workspaceGroups={groups}
+              localGroup={localGroup}
+              localWorkspaces={groups ? localWorkspaces : undefined}
               onManage={() => setDialog("manage")}
               picker={
                 <HerdrSessionPicker
@@ -113,5 +201,5 @@ export function useMachineSidebar(
             {footer}
           </div>
         );
-  return { content, footer };
+  return { content, footer, groups, localGroup };
 }

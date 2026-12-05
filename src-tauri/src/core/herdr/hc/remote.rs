@@ -37,6 +37,25 @@ pub(crate) struct AddMachine {
     target: String,
     name: Option<String>,
     session: Option<String>,
+    #[serde(default)]
+    install: bool,
+}
+
+impl AddMachine {
+    fn cli_args(&self) -> Vec<&str> {
+        let mut args = vec!["machine", "add"];
+        if let Some(name) = self.name.as_deref() {
+            args.extend(["--name", name]);
+        }
+        if let Some(session) = self.session.as_deref() {
+            args.extend(["--session", session]);
+        }
+        if self.install {
+            args.push("--install");
+        }
+        args.extend(["--", &self.target]);
+        args
+    }
 }
 
 impl AddMachine {
@@ -153,12 +172,15 @@ impl RemoteClient<'_> {
         match action {
             MachineAction::Add { input } => {
                 input.validate()?;
-                self.call(
-                    "machine.add",
-                    json!({
-                        "target": input.target, "name": input.name, "session": input.session,
-                    }),
-                )?;
+                if input.install {
+                    let mut command =
+                        super::control_command(&self.core.executable, self.core.session.as_deref());
+                    command.arg("--json").args(input.cli_args());
+                    crate::core::cli_process::capture_prepared(command, "Herdr Core", 120, None)
+                        .map_err(anyhow::Error::msg)?;
+                } else {
+                    self.call("machine.add", json!({"target": input.target, "name": input.name, "session": input.session}))?;
+                }
             }
             MachineAction::Rename { machine, name } => {
                 validate_name(&name)?;
@@ -183,25 +205,18 @@ impl RemoteClient<'_> {
 
     pub(crate) fn interactive(&mut self, action: InteractiveAction) -> Result<CommandBuilder> {
         let mut command = self.core.pty_command();
-        command.arg("machine");
         match action {
             InteractiveAction::Add { input } => {
                 input.validate()?;
-                command.args(["add", &input.target]);
-                if let Some(name) = input.name {
-                    command.args(["--name", &name]);
-                }
-                if let Some(session) = input.session {
-                    command.args(["--session", &session]);
-                }
+                command.args(input.cli_args());
             }
             InteractiveAction::Login { machine } => {
                 let current = self.resolve(&machine)?;
-                command.args(["login", &current.name]);
+                command.args(["machine", "login", &current.name]);
             }
             InteractiveAction::Update { machine } => {
                 let current = self.resolve(&machine)?;
-                command.args(["update", &current.name]);
+                command.args(["machine", "update", &current.name]);
             }
         }
         Ok(command)
@@ -243,51 +258,6 @@ fn validate_name(name: &str) -> Result<()> {
 
 pub(crate) fn error_kind(error: &anyhow::Error) -> Option<&str> {
     error.downcast_ref::<rpc::RpcError>()?.kind.as_deref()
-}
-
-pub(crate) fn ssh_hosts() -> Vec<String> {
-    use std::io::Read;
-    let Some(home) = dirs::home_dir() else {
-        return Vec::new();
-    };
-    let Ok(file) = std::fs::File::open(home.join(".ssh/config")) else {
-        return Vec::new();
-    };
-    let mut content = String::new();
-    if file.take(1024 * 1024).read_to_string(&mut content).is_err() {
-        return Vec::new();
-    }
-    parse_hosts(&content)
-}
-
-fn parse_hosts(content: &str) -> Vec<String> {
-    let mut hosts = std::collections::BTreeSet::new();
-    for line in content.lines() {
-        let line = line.split('#').next().unwrap_or_default().trim();
-        let mut fields = line
-            .split(|c: char| c.is_ascii_whitespace() || c == '=')
-            .filter(|part| !part.is_empty());
-        if !fields
-            .next()
-            .is_some_and(|key| key.eq_ignore_ascii_case("Host"))
-        {
-            continue;
-        }
-        for field in fields {
-            let target = field.trim_matches('"').to_owned();
-            if (AddMachine {
-                target: target.clone(),
-                name: None,
-                session: None,
-            })
-            .validate()
-            .is_ok()
-            {
-                hosts.insert(target);
-            }
-        }
-    }
-    hosts.into_iter().take(200).collect()
 }
 
 #[cfg(test)]

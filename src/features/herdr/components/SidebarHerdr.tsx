@@ -55,9 +55,8 @@ export function SidebarHerdr({
   const { projects, refreshProjects } = useApp();
   const { workspace, projectFiles, selectedPath, unavailable } =
     useHerdrSidebarProject(projects, active);
-  const source = useHerdrSnapshot(active, !remote);
+  const source = useHerdrSnapshot(active);
   const { session, snapshot, inventory, coreSession } = source;
-  const machineSidebar = useMachineSidebar(active, remote, source);
   const activeTerminal = useActiveHerdrTerminal();
   const selectedAgent =
     activeTerminal?.session === session
@@ -422,6 +421,12 @@ export function SidebarHerdr({
       });
     else setDialog({ mode, target, label });
   };
+  const machineSidebar = useMachineSidebar(active, remote, source, {
+    spaces,
+    disabled: busy,
+    onOpen: openSpace,
+    onCreate: compact ? createSpace : undefined,
+  });
   if (machineSidebar.content) return machineSidebar.content;
   return (
     <>
@@ -499,6 +504,8 @@ export function SidebarHerdr({
             disableCreate={
               busy || !workspace.project || unavailable || projectFiles.loading
             }
+            workspaceGroups={machineSidebar.groups}
+            localGroup={machineSidebar.localGroup}
             workspaces={{
               session,
               onWorktreeDeleted: (projectId, path) => {

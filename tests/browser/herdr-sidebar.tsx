@@ -50,6 +50,14 @@ const remoteMachine = {
   keeps_running_after_logout: true,
 };
 
+const secondRemoteMachine = {
+  ...remoteMachine,
+  id: "second-fixture",
+  name: "test-host",
+  target: "test.example.invalid",
+};
+let fixtureMachines = [remoteMachine, secondRemoteMachine];
+
 const sharedReorder = params.has("shared-reorder");
 const sharedWorktrees = params.has("shared-worktrees");
 const shared = params.has("shared-tabs") || sharedReorder || sharedWorktrees;
@@ -220,15 +228,61 @@ Object.assign(window, {
       )
         return [];
       if (command === "herdr_machines")
-        return remoteCase ? [remoteMachine] : [];
-      if (command === "herdr_remote_snapshot" && remoteCase)
+        return remoteCase ? fixtureMachines : [];
+      if (command === "herdr_machine_ssh_hosts")
+        return [
+          {
+            alias: "spare-host",
+            hostname: "spare.example.invalid",
+            user: "developer",
+            port: 22,
+            identity: null,
+          },
+        ];
+      if (command === "herdr_machine_manage" && remoteCase) {
+        const action = args.action as {
+          action: string;
+          input?: { target: string };
+        };
+        if (action.action === "add" && action.input) {
+          fixtureMachines = [
+            ...fixtureMachines,
+            {
+              ...remoteMachine,
+              id: "added-fixture",
+              name: action.input.target,
+              target: action.input.target,
+            },
+          ];
+        }
+        menuCalls.push({ command, args });
+        return fixtureMachines;
+      }
+      if (command === "herdr_remote_snapshot" && remoteCase) {
+        const name = (args.machine as { name?: string }).name;
+        const machine =
+          fixtureMachines.find((host) => host.name === name) ?? remoteMachine;
         return {
-          machine: remoteMachine,
+          machine,
           spaces: [
             {
               id: "build",
-              name: "Remote build",
+              name: machine.name === remoteMachine.name ? "" : "Test workspace",
               folder: "/srv/build",
+              presentation: {
+                directory: "/srv/build/work",
+                repository:
+                  machine.name === remoteMachine.name
+                    ? null
+                    : {
+                        checkout: "/srv/build",
+                        common: "/srv/build/.git",
+                        linked: false,
+                        branch: "develop",
+                        ahead: 1,
+                        behind: 0,
+                      },
+              },
               tabs: [
                 {
                   id: "shell",
@@ -239,7 +293,7 @@ Object.assign(window, {
                       address: "t7",
                       identity: "remote-shell",
                       name: "Build shell",
-                      cwd: "/srv/build",
+                      cwd: "/srv/build/work",
                       status: null,
                       app: null,
                     },
@@ -248,6 +302,27 @@ Object.assign(window, {
               ],
             },
           ],
+        };
+      }
+      if (command === "herdr_remote_file" && remoteCase) {
+        const action = args.action as { action: string };
+        if (action.action === "list")
+          return {
+            entries: [{ name: "README.md", directory: false }],
+            root: "/srv/build",
+            truncated: false,
+          };
+        if (action.action === "read")
+          return { content: "# Remote fixture", revision: "fixture" };
+      }
+      if (command === "herdr_remote_git" && remoteCase)
+        return {
+          branch: "develop",
+          files: [],
+          worktrees: [
+            { path: "/srv/build", branch: "develop", available: true },
+          ],
+          truncated: false,
         };
       if (command === "herdr_remote_attach" && remoteCase) {
         menuCalls.push({ command, args });

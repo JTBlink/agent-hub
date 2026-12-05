@@ -25,6 +25,16 @@ export interface MachineInput {
   target: string;
   name?: string;
   session?: string;
+  install?: boolean;
+}
+
+export interface SshHost {
+  alias: string;
+  hostname: string | null;
+  user: string | null;
+  port: number | null;
+  identity: string | null;
+  connection_key?: string | null;
 }
 
 type Add = { action: "add"; input: MachineInput };
@@ -58,6 +68,17 @@ export interface RemoteSpace {
   id: string;
   name: string;
   folder: string;
+  presentation?: {
+    directory: string;
+    repository: {
+      checkout: string;
+      common: string;
+      linked: boolean;
+      branch: string | null;
+      ahead: number;
+      behind: number;
+    } | null;
+  } | null;
   tabs: RemoteTab[];
 }
 
@@ -109,10 +130,14 @@ export const listMachines = (session: string) =>
 export const manageMachine = (session: string, action: Manage) =>
   invoke<Machine[]>("herdr_machine_manage", { session, action });
 
-export const sshHosts = () => invoke<string[]>("herdr_machine_ssh_hosts");
+export const sshHosts = () => invoke<SshHost[]>("herdr_machine_ssh_hosts");
 
-export const remoteSnapshot = (session: string, machine: MachineRef) =>
-  invoke<RemoteSnapshot>("herdr_remote_snapshot", { session, machine });
+export const remoteSnapshot = (
+  session: string,
+  machine: MachineRef,
+  focus?: { space?: string; tab?: string; pane?: string },
+) =>
+  invoke<RemoteSnapshot>("herdr_remote_snapshot", { session, machine, focus });
 
 export const spawnRemote = (
   session: string,

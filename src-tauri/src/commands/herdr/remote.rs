@@ -2,10 +2,14 @@ use crate::core::{
     error::AppError,
     herdr::{
         control::remote::{
-            self, AgentSelection, PaneRef, Placement, RemoteSnapshot, SpawnOutcome, SpawnRequest,
-            TabMove,
+            self, AgentSelection, PaneRef, Placement, RemoteFocus, RemoteSnapshot, SpawnOutcome,
+            SpawnRequest, TabMove,
         },
-        hc::remote::{ssh_hosts, InteractiveAction, Machine, MachineAction, MachineRef},
+        control::remote_resources::{files, git},
+        hc::{
+            remote::{InteractiveAction, Machine, MachineAction, MachineRef},
+            ssh_inventory::{ssh_hosts, SshHost},
+        },
         session_sources,
     },
     terminal::{TerminalEvent, TerminalManager, TerminalSession, TerminalSize, TerminalSpec},
@@ -45,7 +49,7 @@ pub(crate) async fn herdr_machine_manage(
 }
 
 #[tauri::command]
-pub(crate) async fn herdr_machine_ssh_hosts(window: Webview) -> Result<Vec<String>, AppError> {
+pub(crate) async fn herdr_machine_ssh_hosts(window: Webview) -> Result<Vec<SshHost>, AppError> {
     crate::commands::terminal::owner(&window)?;
     Ok(tauri::async_runtime::spawn_blocking(ssh_hosts).await?)
 }
@@ -55,10 +59,43 @@ pub(crate) async fn herdr_remote_snapshot(
     window: Webview,
     session: String,
     machine: MachineRef,
+    focus: Option<RemoteFocus>,
 ) -> Result<RemoteSnapshot, AppError> {
     crate::commands::terminal::owner(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
-        remote::snapshot(&session_sources::core(&session)?, &machine).map_err(AppError::io)
+        remote::snapshot(&session_sources::core(&session)?, &machine, focus.as_ref())
+            .map_err(AppError::io)
+    })
+    .await?
+}
+
+#[tauri::command]
+pub(crate) async fn herdr_remote_file(
+    window: Webview,
+    session: String,
+    machine: MachineRef,
+    space: String,
+    action: files::FileAction,
+) -> Result<Value, AppError> {
+    crate::commands::terminal::owner(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        files::run(&session_sources::core(&session)?, &machine, &space, action)
+            .map_err(AppError::io)
+    })
+    .await?
+}
+
+#[tauri::command]
+pub(crate) async fn herdr_remote_git(
+    window: Webview,
+    session: String,
+    machine: MachineRef,
+    space: String,
+    action: git::GitAction,
+) -> Result<Value, AppError> {
+    crate::commands::terminal::owner(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        git::run(&session_sources::core(&session)?, &machine, &space, action).map_err(AppError::io)
     })
     .await?
 }

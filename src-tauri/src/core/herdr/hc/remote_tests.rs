@@ -2,10 +2,6 @@ use super::*;
 
 #[test]
 fn ssh_targets_and_aliases_reject_options_and_patterns() {
-    assert_eq!(
-        parse_hosts("Host * !skip box\nHOST=other \"staging\" # comment\nHostName example.invalid"),
-        ["box", "other", "staging"]
-    );
     for target in [
         "-F",
         "host;command",
@@ -16,11 +12,35 @@ fn ssh_targets_and_aliases_reject_options_and_patterns() {
         assert!(AddMachine {
             target: target.into(),
             name: None,
-            session: None
+            session: None,
+            install: false,
         }
         .validate()
         .is_err());
     }
+}
+
+#[test]
+fn ssh_registration_can_request_core_install_without_changing_the_target() {
+    let input: AddMachine = serde_json::from_value(json!({
+        "target": "build-host", "name": "build", "session": "project", "install": true,
+    }))
+    .unwrap();
+    input.validate().unwrap();
+    assert_eq!(
+        input.cli_args(),
+        [
+            "machine",
+            "add",
+            "--name",
+            "build",
+            "--session",
+            "project",
+            "--install",
+            "--",
+            "build-host"
+        ]
+    );
 }
 
 #[test]

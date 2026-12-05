@@ -4,8 +4,10 @@ pub(crate) mod install;
 pub(crate) mod interactive;
 pub(crate) mod managed;
 pub(crate) mod remote;
+pub(crate) mod remote_exec;
 mod rpc;
 pub(crate) mod sessions;
+pub(crate) mod ssh_inventory;
 
 use anyhow::{bail, ensure, Context, Result};
 use portable_pty::CommandBuilder;

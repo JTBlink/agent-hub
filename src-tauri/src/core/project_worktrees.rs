@@ -97,6 +97,13 @@ pub(super) fn list_directory(directory: &Path) -> Result<Vec<ProjectWorktree>> {
 }
 
 fn parse_worktrees(output: &str) -> Vec<ProjectWorktree> {
+    parse_worktree_records(output, |path| Path::new(path).is_dir())
+}
+
+pub(crate) fn parse_worktree_records(
+    output: &str,
+    is_directory: impl Fn(&str) -> bool,
+) -> Vec<ProjectWorktree> {
     output
         .split("\0\0")
         .enumerate()
@@ -118,7 +125,7 @@ fn parse_worktrees(output: &str) -> Vec<ProjectWorktree> {
                 locked: fields
                     .iter()
                     .any(|field| *field == "locked" || field.starts_with("locked ")),
-                available: Path::new(path).is_dir()
+                available: is_directory(path)
                     && !fields
                         .iter()
                         .any(|field| *field == "prunable" || field.starts_with("prunable ")),

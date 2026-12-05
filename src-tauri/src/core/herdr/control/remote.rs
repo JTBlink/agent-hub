@@ -17,6 +17,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 
+#[path = "remote_display.rs"]
+mod display;
+
 const OPERATION: &str = "agenthub.remote-operation";
 const STANDALONE: &str = "standalone";
 
@@ -26,11 +29,45 @@ pub(crate) struct RemoteSnapshot {
     pub spaces: Vec<Space>,
 }
 
+#[derive(Default, Deserialize)]
+pub(crate) struct RemoteFocus {
+    space: Option<String>,
+    tab: Option<String>,
+    pane: Option<String>,
+}
+
+impl RemoteFocus {
+    fn space_index(&self, spaces: &[Space]) -> Option<usize> {
+        match &self.space {
+            Some(id) => spaces.iter().position(|space| space.id == *id),
+            None => (!spaces.is_empty()).then_some(0),
+        }
+    }
+
+    fn pane<'a>(&self, spaces: &'a mut [Space]) -> Option<&'a mut Pane> {
+        let index = self.space_index(spaces)?;
+        let tabs = &mut spaces.get_mut(index)?.tabs;
+        let index = self
+            .tab
+            .as_ref()
+            .and_then(|id| tabs.iter().position(|tab| tab.id == *id))
+            .unwrap_or(0);
+        let panes = &mut tabs.get_mut(index)?.panes;
+        let index = self
+            .pane
+            .as_ref()
+            .and_then(|id| panes.iter().position(|pane| pane.address == *id))
+            .unwrap_or(0);
+        panes.get_mut(index)
+    }
+}
+
 #[derive(Serialize)]
 pub(crate) struct Space {
     id: String,
     name: String,
     folder: String,
+    presentation: Option<display::WorkspaceDirectory>,
     tabs: Vec<Tab>,
 }
 
@@ -122,7 +159,7 @@ fn string(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
 }
 
-fn read_layout(client: &mut RemoteClient<'_>, machine: &Machine) -> Result<Document> {
+pub(super) fn read_layout(client: &mut RemoteClient<'_>, machine: &Machine) -> Result<Document> {
     Document::from_response(client.call(
         "doc.get",
         json!({"name": DOCUMENT_NAME, "on": machine.name}),
@@ -196,7 +233,11 @@ fn present_pane(row: &Value, address: &str, title: Option<&str>) -> Option<Pane>
     })
 }
 
-pub(crate) fn snapshot(core: &Core, target: &MachineRef) -> Result<RemoteSnapshot> {
+pub(crate) fn snapshot(
+    core: &Core,
+    target: &MachineRef,
+    focus: Option<&RemoteFocus>,
+) -> Result<RemoteSnapshot> {
     let mut client = core.remote_client()?;
     let machine = client.connected(target)?;
     let document = read_layout(&mut client, &machine)?;
@@ -206,8 +247,24 @@ pub(crate) fn snapshot(core: &Core, target: &MachineRef) -> Result<RemoteSnapsho
         machine.name == current.name,
         "Machine connection changed during refresh"
     );
+    let mut spaces = project_layout(&current, &document, &terminals);
+    // Listings can omit foreground metadata. Refresh the active terminal,
+    // reusing that lookup when it also represents its workspace.
+    let focused = focus
+        .and_then(|focus| focus.pane(&mut spaces))
+        .and_then(|pane| {
+            let row = verified_pane(&mut client, &current, &pane.address, &pane.identity).ok()?;
+            if let Some(directory) = row["foreground"]["cwd"]
+                .as_str()
+                .filter(|path| !path.is_empty())
+            {
+                pane.cwd = directory.to_owned();
+            }
+            Some((pane.address.clone(), pane.identity.clone()))
+        });
+    display::refresh(&mut client, &current, &mut spaces, focus, focused.as_ref());
     Ok(RemoteSnapshot {
-        spaces: project_layout(&machine, &document, &terminals),
+        spaces,
         machine: current,
     })
 }
@@ -255,6 +312,7 @@ fn project_layout(machine: &Machine, document: &Document, terminals: &[Value]) -
                 id: id.into(),
                 name: string(&space["name"]).into(),
                 folder: string(&space["folder"]).into(),
+                presentation: None,
                 tabs,
             })
         })
@@ -281,6 +339,7 @@ fn project_layout(machine: &Machine, document: &Document, terminals: &[Value]) -
             id: STANDALONE.into(),
             name: String::new(),
             folder: String::new(),
+            presentation: None,
             tabs,
         });
     }
@@ -290,18 +349,19 @@ fn project_layout(machine: &Machine, document: &Document, terminals: &[Value]) -
 fn verified_pane(
     client: &mut RemoteClient<'_>,
     machine: &Machine,
-    pane: &PaneRef,
+    terminal: &str,
+    identity: &str,
 ) -> Result<Value> {
     ensure!(
-        local_address(&pane.address) && !pane.identity.is_empty(),
+        local_address(terminal) && !identity.is_empty(),
         "Invalid remote terminal target"
     );
-    let target = format!("{}/{}", machine.name, pane.address);
+    let target = format!("{}/{terminal}", machine.name);
     let row = client.call("terminal.get", json!({"terminal": target}))?;
     ensure!(
         row["state"] == "live"
-            && row["identity"] == pane.identity
-            && address(&row, machine) == Some(&pane.address),
+            && row["identity"] == identity
+            && address(&row, machine) == Some(terminal),
         "The remote terminal changed; refresh its workspace"
     );
     Ok(row)
@@ -346,7 +406,7 @@ pub(crate) fn attach(core: &Core, target: &MachineRef, pane: &PaneRef) -> Result
     let mut client = core.remote_client()?;
     let machine = client.connected(target)?;
     check_membership(&read_layout(&mut client, &machine)?, pane)?;
-    verified_pane(&mut client, &machine, pane)?;
+    verified_pane(&mut client, &machine, &pane.address, &pane.identity)?;
     let current = client.connected(target)?;
     ensure!(
         current.name == machine.name,
@@ -365,7 +425,7 @@ pub(crate) fn stop(
     let mut client = core.remote_client()?;
     let machine = client.connected(target)?;
     check_membership(&read_layout(&mut client, &machine)?, pane)?;
-    verified_pane(&mut client, &machine, pane)?;
+    verified_pane(&mut client, &machine, &pane.address, &pane.identity)?;
     let current = client.connected(target)?;
     ensure!(
         current.name == machine.name,
@@ -532,7 +592,12 @@ pub(crate) fn spawn(
     } else {
         let document = read_layout(&mut client, &machine)?;
         let anchor = match &request.destination {
-            Placement::Split { anchor, .. } => Some(verified_pane(&mut client, &machine, anchor)?),
+            Placement::Split { anchor, .. } => Some(verified_pane(
+                &mut client,
+                &machine,
+                &anchor.address,
+                &anchor.identity,
+            )?),
             _ => None,
         };
         let directory = request.destination.directory(&document, anchor.as_ref())?;
@@ -605,7 +670,12 @@ pub(crate) fn preview_agent(
     let machine = client.connected(target)?;
     let document = read_layout(&mut client, &machine)?;
     let anchor = match destination {
-        Placement::Split { anchor, .. } => Some(verified_pane(&mut client, &machine, anchor)?),
+        Placement::Split { anchor, .. } => Some(verified_pane(
+            &mut client,
+            &machine,
+            &anchor.address,
+            &anchor.identity,
+        )?),
         _ => None,
     };
     Ok(

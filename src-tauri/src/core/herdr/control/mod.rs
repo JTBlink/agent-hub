@@ -10,6 +10,7 @@ use super::hc::Core;
 mod models;
 mod operations;
 pub(crate) mod remote;
+pub(crate) mod remote_resources;
 mod shortcuts;
 mod snapshot;
 mod worktree_open;

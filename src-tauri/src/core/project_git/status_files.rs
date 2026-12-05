@@ -3,24 +3,26 @@ use super::{actions::git_command, GitFile};
 use anyhow::{bail, Context, Result};
 use std::path::Path;
 
+pub(crate) const STATUS_ARGS: &[&str] = &[
+    "--no-optional-locks",
+    "status",
+    "--porcelain=v1",
+    "-z",
+    "--untracked-files=all",
+    "--no-renames",
+];
+
 pub(super) fn status_files(root: &Path) -> Result<(Vec<GitFile>, bool)> {
     let mut command = git_command(root);
     // No stat-cache writes, rename similarity search, or quoted/line-delimited paths.
-    command.args([
-        "--no-optional-locks",
-        "status",
-        "--porcelain=v1",
-        "-z",
-        "--untracked-files=all",
-        "--no-renames",
-    ]);
+    command.args(STATUS_ARGS);
     let (output, _) = crate::core::cli_process::capture_prepared(command, "git", 30, None)
         .map_err(anyhow::Error::msg)
         .context("Unable to read Git changes")?;
     parse_status(&output)
 }
 
-fn parse_status(output: &str) -> Result<(Vec<GitFile>, bool)> {
+pub(crate) fn parse_status(output: &str) -> Result<(Vec<GitFile>, bool)> {
     let mut files = Vec::new();
     for record in output.split_terminator('\0') {
         if files.len() == 1000 {

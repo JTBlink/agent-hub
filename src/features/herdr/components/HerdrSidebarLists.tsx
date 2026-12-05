@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../../../utils";
 import { HerdrAgentList } from "./HerdrAgentList";
@@ -7,6 +7,7 @@ import {
   HerdrWorkspaceList,
 } from "./HerdrWorkspaceList";
 import { navigateHerdrList } from "./herdrListNavigation";
+import { HerdrMachineGroupHeading } from "./HerdrMachineGroupHeading";
 import type { HerdrSidebarView } from "./HerdrSidebarViewTabs";
 
 export function HerdrSidebarLists({
@@ -17,6 +18,8 @@ export function HerdrSidebarLists({
   onCreate,
   disableCreate,
   workspaces,
+  workspaceGroups,
+  localGroup,
   agents,
 }: {
   id: string;
@@ -26,9 +29,17 @@ export function HerdrSidebarLists({
   onCreate?: () => void;
   disableCreate: boolean;
   workspaces: ComponentProps<typeof HerdrWorkspaceList>;
+  workspaceGroups?: ReactNode;
+  localGroup?: {
+    folded: boolean;
+    connected: boolean;
+    onFold: () => void;
+    onCreate?: () => void;
+  };
   agents: ComponentProps<typeof HerdrAgentList>;
 }) {
   const { t } = useTranslation();
+  const localId = `${id}-local-workspaces`;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <section
@@ -44,18 +55,51 @@ export function HerdrSidebarLists({
         <HerdrWorkspaceHeading
           spaces={workspaces.spaces}
           onCreate={onCreate}
+          showCount={!localGroup}
           disableCreate={disableCreate}
         />
         <div
           className="min-h-0 flex-1 overflow-y-auto px-1 pb-1"
           onKeyDown={navigateHerdrList}
         >
-          {ready && <HerdrWorkspaceList {...workspaces} />}
-          {ready && !workspaces.spaces.length && (
-            <p className="px-3 py-2 text-xs text-muted">
-              {t(compact ? "herdr.noCoreWorkspaces" : "herdr.noWorkspaces")}
-            </p>
+          {localGroup && (
+            <HerdrMachineGroupHeading
+              name={t("herdr.remote.local")}
+              listId={localId}
+              local
+              folded={localGroup.folded}
+              connected={localGroup.connected}
+              status={t(
+                localGroup.connected
+                  ? "herdr.remote.states.connected"
+                  : "herdr.remote.states.unknown",
+              )}
+              onFold={localGroup.onFold}
+              onCreate={localGroup.onCreate}
+              createDisabled={disableCreate}
+            />
           )}
+          <div
+            id={localGroup ? localId : undefined}
+            hidden={localGroup?.folded}
+            className={localGroup ? "pl-1" : undefined}
+          >
+            {ready && !localGroup?.folded && (
+              <HerdrWorkspaceList {...workspaces} />
+            )}
+            {ready && !localGroup?.folded && !workspaces.spaces.length && (
+              <p className="px-3 py-2 text-xs text-muted">
+                {t(
+                  localGroup
+                    ? "herdr.noWorkspaces"
+                    : compact
+                      ? "herdr.noCoreWorkspaces"
+                      : "herdr.noWorkspaces",
+                )}
+              </p>
+            )}
+          </div>
+          {workspaceGroups}
         </div>
       </section>
       <div

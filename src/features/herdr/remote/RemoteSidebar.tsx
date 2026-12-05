@@ -1,12 +1,8 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import { Settings } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { CardActionMenu } from "../../../components/CardActionMenu";
-import type {
-  HerdrPane,
-  HerdrSnapshot,
-  HerdrWorkspace,
-} from "../lib/herdrControlApi";
+import type { HerdrPane, HerdrSnapshot } from "../lib/herdrControlApi";
 import { HerdrSidebarHeader } from "../components/HerdrSidebarHeader";
 import { HerdrSidebarLists } from "../components/HerdrSidebarLists";
 import type { HerdrSidebarView } from "../components/HerdrSidebarViewTabs";
@@ -18,7 +14,7 @@ import {
 import { requestRemoteWorkspaceAction, useRemoteState } from "./remoteState";
 import {
   remoteAgentKind,
-  remoteSpaceLabel,
+  remoteWorkspaceRow,
   remoteTabTitle,
 } from "./workspacePresentation";
 
@@ -32,10 +28,16 @@ export function RemoteSidebar({
   picker,
   onManage,
   onOpen,
+  workspaceGroups,
+  localGroup,
+  localWorkspaces,
 }: {
   target: RemoteLocation;
   picker: ReactNode;
   onManage: () => void;
+  workspaceGroups?: ReactNode;
+  localGroup?: ComponentProps<typeof HerdrSidebarLists>["localGroup"];
+  localWorkspaces?: ComponentProps<typeof HerdrSidebarLists>["workspaces"];
   onOpen: (space: string, tab?: string, pane?: string) => void;
 }) {
   const { t } = useTranslation();
@@ -56,13 +58,9 @@ export function RemoteSidebar({
     standalone: t("herdr.remote.standalone"),
     unnamed: t("herdr.remote.unnamedSpace"),
   };
-  const workspaces: HerdrWorkspace[] = spaces.map((space) => ({
-    workspace_id: workspaceKey(space.id),
-    label: remoteSpaceLabel(space, labels),
-    active_tab_id: space.tabs[0] ? tabKey(space.id, space.tabs[0].id) : "",
-    directory: space.folder || null,
-    branch: null,
-  }));
+  const workspaces = spaces.map((space) =>
+    remoteWorkspaceRow(space, workspaceKey(space.id), labels),
+  );
   const tabs: HerdrSnapshot["tabs"] = spaces.flatMap((space) =>
     space.tabs.map((tab) => ({
       tab_id: tabKey(space.id, tab.id),
@@ -130,15 +128,19 @@ export function RemoteSidebar({
         id={id}
         view={view}
         compact
-        ready={!!value}
+        ready={!!value || !!localWorkspaces}
         onCreate={() => requestRemoteWorkspaceAction(scope, "newSpace")}
         disableCreate={!value || !!error}
-        workspaces={{
-          spaces: workspaces,
-          selected: selectedSpace ? workspaceKey(selectedSpace) : undefined,
-          disabled: false,
-          onOpen: (key) => onOpen(rawWorkspace(key)),
-        }}
+        workspaceGroups={workspaceGroups}
+        localGroup={localGroup}
+        workspaces={
+          localWorkspaces ?? {
+            spaces: workspaces,
+            selected: selectedSpace ? workspaceKey(selectedSpace) : undefined,
+            disabled: false,
+            onOpen: (key) => onOpen(rawWorkspace(key)),
+          }
+        }
         agents={{
           agents,
           workspaces,

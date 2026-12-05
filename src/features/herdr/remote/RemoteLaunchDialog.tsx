@@ -32,8 +32,12 @@ export function RemoteLaunchDialog({
 }) {
   const { t } = useTranslation();
   const launch = useAgentLaunchSettings();
-  const [name, setName] = useState("");
-  const [folder, setFolder] = useState("");
+  const [name, setName] = useState(
+    destination.placement === "space" ? destination.name : "",
+  );
+  const [folder, setFolder] = useState(
+    destination.placement === "space" ? destination.directory : "",
+  );
   const [agent, setAgent] = useState("codex");
   const [scheme, setScheme] = useState("");
   const [prompt, setPrompt] = useState("");

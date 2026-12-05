@@ -130,7 +130,7 @@ fn real_remote_core_reuses_layout_and_preserves_terminal_on_remove() {
     assert!(
         matches!(spawn(&core, &target, launch(), true).unwrap(), SpawnOutcome::Created { address: recovered, .. } if recovered == address)
     );
-    let projected = snapshot(&core, &target).unwrap();
+    let projected = snapshot(&core, &target, None).unwrap();
     let first = &projected.spaces[0].tabs[0].panes[0];
     let pane = PaneRef {
         space: space.clone(),
@@ -139,6 +139,35 @@ fn real_remote_core_reuses_layout_and_preserves_terminal_on_remove() {
         identity: first.identity.clone(),
     };
     assert!(attach(&core, &target, &pane).is_ok());
+    let mut client = core.remote_client().unwrap();
+    client
+        .call(
+            "terminal.keys",
+            json!({
+                "terminal": format!("{}/{}", target.name, pane.address),
+                "keys": ["c", "d", "space", "/", "t", "m", "p", "enter"],
+            }),
+        )
+        .unwrap();
+    let focus = RemoteFocus {
+        space: Some(space.clone()),
+        tab: Some(tab.clone()),
+        pane: Some(pane.address.clone()),
+    };
+    let expected = std::fs::canonicalize("/tmp").unwrap();
+    let directory_changed = (0..40).any(|_| {
+        let current = snapshot(&core, &target, Some(&focus)).unwrap();
+        let cwd = &current.spaces[0].tabs[0].panes[0].cwd;
+        if std::fs::canonicalize(cwd).ok().as_ref() == Some(&expected) {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+        false
+    });
+    assert!(
+        directory_changed,
+        "snapshot did not pick up the remote shell directory change"
+    );
     let result = spawn(
         &core,
         &target,
@@ -155,19 +184,19 @@ fn real_remote_core_reuses_layout_and_preserves_terminal_on_remove() {
     .unwrap();
     assert!(matches!(result, SpawnOutcome::Created { space: actual, .. } if actual == space));
     assert_eq!(
-        snapshot(&core, &target).unwrap().spaces[0].tabs[0]
+        snapshot(&core, &target, None).unwrap().spaces[0].tabs[0]
             .panes
             .len(),
         2
     );
     stop(&core, &target, &pane, true).unwrap();
     assert_eq!(
-        snapshot(&core, &target).unwrap().spaces[0].tabs[0]
+        snapshot(&core, &target, None).unwrap().spaces[0].tabs[0]
             .panes
             .len(),
         1
     );
-    let mut client = core.remote_client().unwrap();
+    check_remote_workspace_resources(&core, &target);
     client
         .manage(MachineAction::Rename {
             machine: target.clone(),
@@ -175,7 +204,7 @@ fn real_remote_core_reuses_layout_and_preserves_terminal_on_remove() {
         })
         .unwrap();
     assert_eq!(
-        snapshot(&core, &target).unwrap().machine.name,
+        snapshot(&core, &target, None).unwrap().machine.name,
         "renamed-fixture"
     );
     assert!(client
@@ -185,4 +214,148 @@ fn real_remote_core_reuses_layout_and_preserves_terminal_on_remove() {
         })
         .unwrap()
         .is_empty());
+}
+
+#[cfg(unix)]
+fn check_remote_workspace_resources(core: &Core, machine: &MachineRef) {
+    use crate::core::herdr::control::remote_resources::{
+        files::{self, FileAction},
+        git::{self, GitAction},
+    };
+
+    let directory = tempfile::tempdir().unwrap();
+    let git = |args: &[&str]| {
+        assert!(std::process::Command::new("git")
+            .current_dir(directory.path())
+            .args(args)
+            .output()
+            .unwrap()
+            .status
+            .success());
+    };
+    git(&["init", "-q"]);
+    git(&["config", "--local", "user.name", "Fixture"]);
+    git(&["config", "--local", "user.email", "user@example.invalid"]);
+    let SpawnOutcome::Created {
+        space,
+        tab,
+        address,
+    } = spawn(
+        core,
+        machine,
+        SpawnRequest {
+            token: uuid::Uuid::new_v4(),
+            destination: Placement::Space {
+                name: "Files fixture".into(),
+                directory: directory.path().to_str().unwrap().to_owned(),
+            },
+            agent: None,
+        },
+        false,
+    )
+    .unwrap()
+    else {
+        panic!("resource workspace did not start");
+    };
+    let upload = files::run(
+        core,
+        machine,
+        &space,
+        FileAction::Upload {
+            path: "fixture.txt".into(),
+            data: "b2xkCg==".into(),
+        },
+    )
+    .unwrap();
+    let listing = files::run(core, machine, &space, FileAction::List { path: "".into() }).unwrap();
+    assert_eq!(
+        listing["entries"],
+        json!([{"name": "fixture.txt", "directory": false}])
+    );
+    let revision = upload["revision"].as_str().unwrap().to_owned();
+    files::run(
+        core,
+        machine,
+        &space,
+        FileAction::Save {
+            path: "fixture.txt".into(),
+            content: "new\n".into(),
+            revision: revision.clone(),
+        },
+    )
+    .unwrap();
+    assert!(files::run(
+        core,
+        machine,
+        &space,
+        FileAction::Save {
+            path: "fixture.txt".into(),
+            content: "stale".into(),
+            revision,
+        }
+    )
+    .is_err());
+    assert!(files::run(
+        core,
+        machine,
+        &space,
+        FileAction::Read {
+            path: "../fixture.txt".into()
+        }
+    )
+    .is_err());
+    let changes = git::run(core, machine, &space, GitAction::Status).unwrap();
+    assert_eq!(changes["files"][0]["path"], "fixture.txt");
+    git::run(
+        core,
+        machine,
+        &space,
+        GitAction::Stage {
+            path: "fixture.txt".into(),
+        },
+    )
+    .unwrap();
+    let patch = git::run(
+        core,
+        machine,
+        &space,
+        GitAction::Diff {
+            path: "fixture.txt".into(),
+            staged: true,
+        },
+    )
+    .unwrap();
+    assert!(patch.as_str().unwrap().contains("+new"));
+    git::run(
+        core,
+        machine,
+        &space,
+        GitAction::Commit {
+            message: "Exercise remote workspace".into(),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        git::run(core, machine, &space, GitAction::Status).unwrap()["files"],
+        json!([])
+    );
+    let snapshot = snapshot(core, machine, None).unwrap();
+    let row = snapshot
+        .spaces
+        .iter()
+        .find(|candidate| candidate.id == space)
+        .unwrap();
+    let identity = row.tabs[0].panes[0].identity.clone();
+    stop(
+        core,
+        machine,
+        &PaneRef {
+            space,
+            tab,
+            address,
+            identity,
+        },
+        true,
+    )
+    .unwrap();
 }

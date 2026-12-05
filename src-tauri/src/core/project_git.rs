@@ -6,7 +6,7 @@ pub use graph::{graph_for_branch, graph_for_path, GitGraph};
 mod references;
 mod remotes;
 mod repository_actions;
-mod status_files;
+pub(crate) mod status_files;
 mod tag_actions;
 pub use actions::{commit, discard, set_staged};
 pub(crate) use actions::{run_git, validate_branch_name};
