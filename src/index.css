@@ -2,6 +2,8 @@
 @import "./fonts/fonts.css";
 @import "./styles/scrollbars.css";
 @import "./styles/workbench-pages.css";
+@import "./styles/workbench-controls.css";
+@import "./styles/workbench-frame.css";
 
 @tailwind base;
 @tailwind components;
@@ -46,84 +48,6 @@
   .scrollbar-hide {
     -ms-overflow-style: none;
     scrollbar-width: none;
-  }
-
-  .app-page {
-    @apply flex min-h-full w-full min-w-0 flex-col gap-3 pb-4;
-  }
-
-  .app-page-header {
-    @apply border-b border-border-subtle pb-2;
-  }
-
-  .app-page-title {
-    @apply text-base font-semibold text-primary;
-  }
-
-  .app-page-subtitle {
-    @apply mt-1 text-xs leading-5 text-muted;
-  }
-
-  .app-section-title {
-    @apply text-xs font-semibold uppercase tracking-[0.08em] text-muted;
-  }
-
-  .app-panel {
-    @apply rounded-md border border-border-subtle bg-surface;
-  }
-
-  .app-panel-muted {
-    @apply rounded-md border border-border-subtle bg-bg-secondary;
-  }
-
-  .app-toolbar {
-    @apply flex flex-wrap items-center justify-between gap-2;
-  }
-
-  .app-toolbar-segmented {
-    @apply h-8;
-  }
-
-  .app-toolbar-button {
-    @apply inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm text-sm font-medium transition-colors outline-none;
-  }
-
-  .app-toolbar-button-secondary {
-    @apply border border-border-subtle bg-surface px-2.5 text-muted hover:bg-surface-hover hover:text-secondary;
-  }
-
-  .app-toolbar-button-primary {
-    color: var(--color-on-accent);
-    @apply border border-accent-border bg-accent-dark px-3 hover:bg-accent;
-  }
-
-  .app-input {
-    @apply h-8 rounded-sm border border-border-subtle bg-surface px-3 text-sm text-secondary outline-none transition-colors placeholder:text-faint focus:border-border;
-  }
-
-  .app-segmented {
-    @apply flex rounded-sm border border-border-subtle bg-surface p-0.5;
-  }
-
-  .app-segmented-button {
-    @apply whitespace-nowrap rounded-sm px-2.5 py-1 text-sm font-medium text-muted transition-colors outline-none hover:text-tertiary;
-  }
-
-  .app-segmented-button-active {
-    @apply bg-surface-active text-secondary;
-  }
-
-  .app-button-primary {
-    color: var(--color-on-accent);
-    @apply inline-flex items-center justify-center gap-1.5 rounded-sm border border-accent-border bg-accent-dark px-2.5 py-1 text-sm font-medium transition-colors outline-none hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50;
-  }
-
-  .app-button-ghost {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-sm p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40;
-  }
-
-  .app-button-secondary {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-sm border border-border-subtle bg-surface px-2.5 py-1 text-sm font-medium text-secondary transition-colors outline-none hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .app-sidebar-header {
@@ -209,23 +133,6 @@
   background: var(--color-accent);
 }
 
-.workbench-activity-bar {
-  width: var(--app-activitybar-width);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: 6px 0 0 6px;
-}
-.workbench-editor-panel {
-  border: 1px solid var(--color-border-subtle);
-  border-radius: 6px;
-}
-.workbench-statusbar {
-  height: var(--app-statusbar-height);
-  min-height: var(--app-statusbar-height);
-  max-height: var(--app-statusbar-height);
-  flex-basis: var(--app-statusbar-height);
-  font-size: calc(12px / var(--app-scale));
-  line-height: 1;
-}
 .workbench-status-content {
   height: 100%;
   overflow: hidden;
@@ -253,41 +160,6 @@
 }
 .workbench-status-content:not(:empty) + .workbench-status-fallback {
   display: none;
-}
-
-/* Navigation uses stable screen pixels, independently of reading text size. */
-.activity-bar-item {
-  height: var(--app-activitybar-width);
-}
-.workbench-activity-bar .activity-bar-icon {
-  width: calc(24px / var(--app-scale));
-  height: calc(24px / var(--app-scale));
-  font-size: calc(24px / var(--app-scale));
-  line-height: 1;
-  flex-shrink: 0;
-}
-.activity-bar-item::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  width: calc(32px / var(--app-scale));
-  height: calc(32px / var(--app-scale));
-  border-radius: calc(4px / var(--app-scale));
-}
-.activity-bar-item:hover::before {
-  background: var(--color-surface-hover);
-}
-.activity-bar-item-active::before,
-.activity-bar-item-active:hover::before {
-  background: var(--color-surface-active);
-}
-.activity-bar-item-active::after {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  left: 0;
-  width: calc(2px / var(--app-scale));
-  background: var(--color-accent);
 }
 
 /* Filled accents use a theme-aware foreground, including existing utility buttons. */

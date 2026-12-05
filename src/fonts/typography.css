@@ -1,0 +1,38 @@
+@layer base {
+  :root {
+    --font-family-ui:
+      -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI",
+      "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei",
+      system-ui, sans-serif;
+    --font-family-code:
+      "AgentHub Symbols", "AgentHub Mono", "SF Mono", Menlo, Consolas,
+      "PingFang SC", "Microsoft YaHei", monospace;
+    --font-size-caption: 12px;
+    --font-size-ui: 13px;
+    --font-size-code: 14px;
+    --font-size-terminal: 15px;
+    --font-size-heading: 16px;
+    --font-size-title: 18px;
+    --font-size-section: 20px;
+    --font-size-display: 24px;
+    --font-size-metric: 32px;
+    --font-size-hero: 40px;
+    --font-size-jumbo: 48px;
+    --line-height-caption: 18px;
+    --line-height-ui: 20px;
+    --line-height-code: 1.6;
+    /* TUI box-drawing glyphs require contiguous terminal rows. */
+    --line-height-terminal: 1;
+    --line-height-heading: 1.35;
+  }
+
+  code,
+  kbd,
+  samp,
+  pre,
+  .font-mono {
+    font-family: var(--font-family-code);
+    font-variant-ligatures: none;
+    letter-spacing: 0;
+  }
+}

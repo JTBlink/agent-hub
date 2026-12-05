@@ -1,0 +1,118 @@
+@layer components {
+  .app-page {
+    @apply flex min-h-full w-full min-w-0 flex-col gap-3 pb-4;
+  }
+
+  .app-page-header {
+    @apply border-b border-border-subtle pb-2;
+  }
+
+  .app-page-title {
+    @apply text-base font-semibold text-primary;
+  }
+
+  .app-page-subtitle {
+    @apply mt-1 text-xs leading-5 text-muted;
+  }
+
+  .app-section-title {
+    @apply text-xs font-semibold uppercase tracking-[0.08em] text-muted;
+  }
+
+  .app-panel {
+    @apply rounded-md border border-border-subtle bg-surface;
+  }
+
+  .app-panel-muted {
+    @apply rounded-md border border-border-subtle bg-bg-secondary;
+  }
+
+  .app-toolbar {
+    @apply flex flex-wrap items-center justify-between gap-2;
+  }
+
+  .app-toolbar-segmented {
+    @apply h-8;
+  }
+
+  .app-toolbar-button {
+    @apply inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm text-sm font-medium transition-colors outline-none;
+  }
+
+  .app-toolbar-button-secondary {
+    @apply border border-border-subtle bg-surface px-2.5 text-muted hover:bg-surface-hover hover:text-secondary;
+  }
+
+  .app-toolbar-button-primary {
+    color: var(--color-on-accent);
+    @apply border border-accent-border bg-accent-dark px-3 hover:bg-accent;
+  }
+
+  .app-input {
+    @apply h-8 rounded-sm border border-border-subtle bg-surface px-3 text-sm text-secondary outline-none transition-colors placeholder:text-faint focus:border-border;
+  }
+
+  .app-segmented {
+    @apply flex rounded-sm border border-border-subtle bg-surface p-0.5;
+  }
+
+  .app-segmented-button {
+    @apply whitespace-nowrap rounded-sm px-2.5 py-1 text-sm font-medium text-muted transition-colors outline-none hover:text-tertiary;
+  }
+
+  .app-segmented-button-active {
+    @apply bg-surface-active text-secondary;
+  }
+
+  .app-button-primary {
+    color: var(--color-on-accent);
+    @apply inline-flex items-center justify-center gap-1.5 rounded-sm border border-accent-border bg-accent-dark px-2.5 py-1 text-sm font-medium transition-colors outline-none hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .app-button-ghost {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-sm p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40;
+  }
+
+  .app-button-secondary {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-sm border border-border-subtle bg-surface px-2.5 py-1 text-sm font-medium text-secondary transition-colors outline-none hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50;
+  }
+}
+
+@layer components {
+  .applications-sidebar-item {
+    @apply flex min-h-9 w-full items-center gap-2 rounded-md border border-transparent px-2 py-1.5 text-left font-medium text-secondary outline-none hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent;
+  }
+
+  .applications-sidebar-item[aria-current="page"] {
+    @apply border-border-subtle bg-surface-active text-accent-light;
+  }
+
+  .applications-sidebar-item > svg {
+    @apply shrink-0;
+  }
+}
+
+@layer components {
+  .applications-page {
+    max-width: 1160px;
+    container-type: inline-size;
+  }
+
+  .applications-catalog-row {
+    @apply grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2;
+  }
+
+  .applications-catalog-actions {
+    @apply col-span-2 flex flex-wrap items-center gap-2 pl-1;
+  }
+
+  @container (min-width: 880px) {
+    .applications-catalog-row {
+      @apply grid-cols-[minmax(100px,1fr)_8rem_minmax(26rem,46%)];
+    }
+
+    .applications-catalog-actions {
+      @apply col-span-1 justify-end pl-0;
+    }
+  }
+}

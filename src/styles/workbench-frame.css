@@ -1,0 +1,51 @@
+.workbench-activity-bar {
+  width: var(--app-activitybar-width);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 6px 0 0 6px;
+}
+.workbench-editor-panel {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 6px;
+}
+.workbench-statusbar {
+  height: var(--app-statusbar-height);
+  min-height: var(--app-statusbar-height);
+  max-height: var(--app-statusbar-height);
+  flex-basis: var(--app-statusbar-height);
+  font-size: calc(12px / var(--app-scale));
+  line-height: 1;
+}
+/* Navigation uses stable screen pixels, independently of reading text size. */
+.activity-bar-item {
+  height: var(--app-activitybar-width);
+}
+.workbench-activity-bar .activity-bar-icon {
+  width: calc(24px / var(--app-scale));
+  height: calc(24px / var(--app-scale));
+  font-size: calc(24px / var(--app-scale));
+  line-height: 1;
+  flex-shrink: 0;
+}
+.activity-bar-item::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: calc(32px / var(--app-scale));
+  height: calc(32px / var(--app-scale));
+  border-radius: calc(4px / var(--app-scale));
+}
+.activity-bar-item:hover::before {
+  background: var(--color-surface-hover);
+}
+.activity-bar-item-active::before,
+.activity-bar-item-active:hover::before {
+  background: var(--color-surface-active);
+}
+.activity-bar-item-active::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: calc(2px / var(--app-scale));
+  background: var(--color-accent);
+}
