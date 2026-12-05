@@ -1741,13 +1741,16 @@ it("opens live tabs and moves a selected completed Agent to Idle after marking i
     expect(host.textContent).not.toContain("Other checkout");
     expect(api.runHerdrAction).not.toHaveBeenCalled();
 
-    await act(async () =>
-      host
-        .querySelector<HTMLButtonElement>(
-          '[aria-label="herdr.agents"][role="tab"]',
-        )!
-        .click(),
-    );
+    const agentTab = host.querySelector<HTMLButtonElement>(
+      '[aria-label="herdr.agents"][role="tab"]',
+    )!;
+    const reminder = host.querySelector('[role="tablist"] [role="status"]')!;
+    const completed = () =>
+      agentTab.querySelector('[data-agent-reminder="completed"]');
+    expect(completed()?.textContent).toBe("1");
+    expect(reminder.textContent).toBe("herdr.unseenCompletions");
+    await act(async () => agentTab.click());
+    expect(completed()?.textContent).toBe("1");
     const panel = host.querySelector('[id$="panel-agents"]')!;
     expect(panel.querySelector("h3")?.textContent).toContain(
       "herdr.states.done",
@@ -1763,6 +1766,8 @@ it("opens live tabs and moves a selected completed Agent to Idle after marking i
     expect(panel.querySelector("h3")?.textContent).toContain(
       "herdr.states.idle",
     );
+    expect(completed()).toBeNull();
+    expect(reminder.textContent).toBe("");
   } finally {
     await act(async () => root.unmount());
     app.projects.length = 0;
@@ -1827,6 +1832,29 @@ it("switches full sidebar views by icon or keyboard and clears confirmation remi
     expect(panels[1].hidden).toBe(true);
     expect(tabs[1].textContent).toBe("1");
     expect(reminder.textContent).toBe("herdr.pendingConfirmation");
+    const completedPane = {
+      ...pane,
+      pane_id: "done-pane",
+      terminal_id: "done-terminal",
+      display_status: "done",
+    };
+    vi.mocked(api.getHerdrSnapshot).mockResolvedValue({
+      ...snapshot,
+      agents: [pane, completedPane],
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    const badges = () =>
+      [...tabs[1].querySelectorAll("[data-agent-reminder]")].map((badge) => [
+        badge.getAttribute("data-agent-reminder"),
+        badge.textContent,
+      ]);
+    expect(badges()).toEqual([
+      ["pending", "1"],
+      ["completed", "1"],
+    ]);
+    expect(reminder.textContent).toBe(
+      "herdr.pendingConfirmation · herdr.unseenCompletions",
+    );
     const workspaceRow = host.querySelector(
       '[data-herdr-workspace="hc:space/demo"]',
     );
@@ -1844,6 +1872,13 @@ it("switches full sidebar views by icon or keyboard and clears confirmation remi
     expect(host.querySelector('[data-herdr-workspace="hc:space/demo"]')).toBe(
       workspaceRow,
     );
+    vi.mocked(api.getHerdrSnapshot).mockResolvedValue({
+      ...snapshot,
+      agents: [{ ...pane, display_status: "working" }, completedPane],
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(badges()).toEqual([["completed", "1"]]);
+    expect(reminder.textContent).toBe("herdr.unseenCompletions");
     vi.mocked(api.getHerdrSnapshot).mockResolvedValue({
       ...snapshot,
       agents: [{ ...pane, display_status: "working" }],

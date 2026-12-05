@@ -130,7 +130,7 @@ export function SidebarHerdr({
     setShowStandalone,
     grouped,
     setGrouped,
-  } = useHerdrSidebarLists(session, snapshot, !!compact);
+  } = useHerdrSidebarLists(session, snapshot, !!compact, coreSession);
   const move = async (
     value: api.HerdrOpenedWorkspace,
     navigation?: { replace?: boolean; stillSelected?: () => boolean },

@@ -12,6 +12,7 @@ export function useHerdrSidebarLists(
   session: string,
   snapshot: HerdrSnapshot | null,
   compact: boolean,
+  coreSession: boolean,
 ) {
   const allSpaces = snapshot?.workspaces ?? [];
   const workspaceOrder = useHerdrWorkspaceOrder(session, allSpaces);
@@ -50,9 +51,11 @@ export function useHerdrSidebarLists(
     ) ?? [];
   const { view, setView, viewTabs } = useHerdrSidebarView({
     agents: snapshot?.agents ?? [],
-    onReviewPending: () => {
+    markCompletionsSeen: coreSession,
+    onReviewNotifications: (hasCompleted) => {
       setWorkspaceFilter({ session, id: "" });
       setShowStandalone(true);
+      if (hasCompleted) setPendingOnly(false);
     },
   });
   const setFilter = (id: string) => setWorkspaceFilter({ session, id });

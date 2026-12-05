@@ -320,6 +320,7 @@
     "closeStandaloneSpaceHelp": "Close “{{name}}” and stop its standalone Core terminals? Terminals assigned to Herdr App spaces are retained.",
     "showPendingOnly": "Show only Agents that need input",
     "pendingConfirmation": "{{count}} Agent(s) need confirmation",
+    "unseenCompletions": "{{count}} Agent completion(s) to review",
     "showStandaloneCoreWorkspaces": "Show standalone Core workspaces",
     "noCoreWorkspaces": "No workspaces. Use + to create a space.",
     "newWorktree": "New worktree…",

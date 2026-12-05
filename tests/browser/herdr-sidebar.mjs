@@ -63,11 +63,15 @@ try {
       ),
       true,
     );
-    assert.equal(
+    const agentTab = `${sidebar}.querySelector('[role="tab"][aria-controls$="panel-agents"]')`;
+    assert.deepEqual(
       await evaluate(
-        `${sidebar}.querySelector('[role="tab"][aria-label="${language === "zh" ? "Agent" : "Agents"}"]').textContent.trim()`,
+        `[...${agentTab}.querySelectorAll('[data-agent-reminder]')].map(b=>[b.dataset.agentReminder,b.textContent.trim()])`,
       ),
-      "3",
+      [
+        ["pending", "3"],
+        ["completed", "3"],
+      ],
     );
     await click(
       `d.querySelector('aside [role="tab"][aria-controls$="panel-agents"]').click()`,
@@ -96,12 +100,13 @@ try {
       })()`),
       states.map(() => true),
     );
-    assert.equal(
-      await evaluate(
-        `${sidebar}.querySelector('[role="tablist"] [role="status"]').textContent.includes('${language === "zh" ? "等待确认" : "need confirmation"}')`,
-      ),
-      true,
+    const reminder = await evaluate(
+      `${sidebar}.querySelector('[role="tablist"] [role="status"]').textContent`,
     );
+    assert.ok(
+      reminder.includes(language === "zh" ? "等待确认" : "need confirmation"),
+    );
+    assert.ok(reminder.includes(language === "zh" ? "尚未查看" : "to review"));
     await click(
       `d.querySelector('aside [role="tab"][aria-controls$="panel-workspaces"]').click()`,
     );
@@ -113,11 +118,11 @@ try {
       `${d}.defaultView.previewOpenCalls.some(c=>c.command==='herdr_open'&&c.args.workspaceId==='hc:space/work-issue')`,
     );
     await click(
-      `d.querySelector(${JSON.stringify(parent + " button[aria-expanded]")}).click()`,
+      `d.querySelector(${JSON.stringify(parent + " button[aria-expanded]:not([aria-haspopup])")}).click()`,
     );
     await until(`!${d}.querySelector(${JSON.stringify(child)})`);
     await click(
-      `d.querySelector(${JSON.stringify(parent + " button[aria-expanded]")}).click()`,
+      `d.querySelector(${JSON.stringify(parent + " button[aria-expanded]:not([aria-haspopup])")}).click()`,
     );
     await until(`!!${d}.querySelector(${JSON.stringify(child)})`);
     if (theme === "dark")

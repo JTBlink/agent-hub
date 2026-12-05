@@ -369,6 +369,7 @@ Object.assign(window, {
             }
           : {
               installed: true,
+              core: sharedWorktrees,
               sessions: [{ name: "default", running: true, default: true }],
             };
       if (command === "herdr_manage_space" && sharedReorder) {

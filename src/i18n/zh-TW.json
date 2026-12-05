@@ -319,6 +319,7 @@
     "closeStandaloneSpaceHelp": "關閉「{{name}}」並結束其中的獨立 Core 終端？已加入 Herdr App 空間的終端會保留。",
     "showPendingOnly": "僅顯示待處理 Agent",
     "pendingConfirmation": "{{count}} 個 Agent 等待確認",
+    "unseenCompletions": "{{count}} 個 Agent 已完成，尚未查看",
     "showStandaloneCoreWorkspaces": "顯示獨立 Core 工作空間",
     "noCoreWorkspaces": "暫無工作空間，點擊 + 新增。",
     "newWorktree": "新增 worktree…",

@@ -4,16 +4,22 @@ import type { HerdrSidebarView } from "../components/HerdrSidebarViewTabs";
 
 export function useHerdrSidebarView({
   agents,
-  onReviewPending,
+  markCompletionsSeen,
+  onReviewNotifications,
 }: {
   agents: HerdrPane[];
-  onReviewPending: () => void;
+  markCompletionsSeen: boolean;
+  onReviewNotifications: (hasCompleted: boolean) => void;
 }) {
   const id = useId();
   const [view, setView] = useState<HerdrSidebarView>("workspaces");
-  const pendingCount = agents.filter(
-    (agent) => (agent.display_status ?? agent.agent_status) === "blocked",
-  ).length;
+  let pendingCount = 0;
+  let completedCount = 0;
+  for (const agent of agents) {
+    const status = agent.display_status ?? agent.agent_status;
+    if (status === "blocked") pendingCount++;
+    if (markCompletionsSeen && status === "done") completedCount++;
+  }
   return {
     view,
     setView,
@@ -21,8 +27,10 @@ export function useHerdrSidebarView({
       id,
       value: view,
       pendingCount,
+      completedCount,
       onChange: (next: HerdrSidebarView) => {
-        if (next === "agents" && pendingCount > 0) onReviewPending();
+        if (next === "agents" && pendingCount + completedCount > 0)
+          onReviewNotifications(completedCount > 0);
         setView(next);
       },
     },
