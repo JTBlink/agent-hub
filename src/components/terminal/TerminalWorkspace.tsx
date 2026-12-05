@@ -473,121 +473,127 @@ export function TerminalWorkspace({
           </TerminalTabBarActions>
         </TerminalToolbar>
       )}
-      {visible && (
-        <TerminalWorkspaceTools
-          active={active}
-          target={activeHerdrTarget}
-          core={coreActive}
-          inline={!!active && inlineHerdrPanes.includes(active.activePane)}
-          current={() => activeTarget.current}
-          onNew={(tab) => void coreActions.run(tab)}
-          onSplit={split}
-          onSidebar={herdr.toggleSidebar}
-          sidebarOpen={herdr.sidebarOpen}
-          onError={setBridgeError}
-          onOpen={openHerdrTerminal}
-          close={close}
-          zoomedPane={zoomedPane}
-          toggleZoom={toggleZoom}
-          canSplit={canSplit}
-          toolbar={{
-            tools,
-            canAdd,
-            projectId: scopedProject || selected,
-            path: scopedPath,
-            onNew: (agent, id, name) => add(agent, id, name, true),
-            onOpen: openHerdrTerminal,
-            onError: setBridgeError,
-          }}
-        />
-      )}
       {content}
       <div
         hidden={!shown}
-        className={shown ? "relative flex min-h-0 flex-1 flex-col" : "hidden"}
+        className={shown ? "relative flex min-h-0 min-w-0 flex-1" : "hidden"}
       >
-        {restoreError && (
-          <div
-            role="alert"
-            className="flex items-center gap-2 px-2 py-1 text-xs text-danger"
-          >
-            <span className="min-w-0 flex-1">{restoreError}</span>
-            <button type="button" className="app-button-ghost" onClick={retry}>
-              {t("common.retry")}
-            </button>
-          </div>
-        )}
-        {!visibleTabs.length && (
-          <div className="flex flex-1 items-center justify-center text-sm text-muted">
-            {t(
-              !ready
-                ? "common.loading"
-                : count >= TERMINAL_PANE_LIMIT
-                  ? "worktree.terminalLimit"
-                  : "terminal.chooseProject",
-            )}
-          </div>
-        )}
-        {tabs.map((tab) => (
-          <div
-            key={tab.id}
-            role="tabpanel"
-            aria-label={
-              projects.find((project) => project.id === tab.projectId)?.name ||
-              t("terminal.title")
-            }
-            hidden={tab.id !== displayedId || !scopedTabs.includes(tab)}
-            className={cn(
-              tab.id === displayedId && scopedTabs.includes(tab)
-                ? "flex"
-                : "hidden",
-              "relative min-h-0 flex-1",
-            )}
-          >
-            <TerminalTabPanes
-              tab={tab}
-              bounds={bounds.get(tab.id)}
-              zoomedPane={zoomedPane}
-              visible={visible && displayedId === tab.id}
-              controls={controls}
-              activeTarget={activeTarget}
-              setTabs={setTabs}
-              close={(item, pane) =>
-                item.development ? hideService(item) : close(item, pane)
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          {restoreError && (
+            <div
+              role="alert"
+              className="flex items-center gap-2 px-2 py-1 text-xs text-danger"
+            >
+              <span className="min-w-0 flex-1">{restoreError}</span>
+              <button
+                type="button"
+                className="app-button-ghost"
+                onClick={retry}
+              >
+                {t("common.retry")}
+              </button>
+            </div>
+          )}
+          {!visibleTabs.length && (
+            <div className="flex flex-1 items-center justify-center text-sm text-muted">
+              {t(
+                !ready
+                  ? "common.loading"
+                  : count >= TERMINAL_PANE_LIMIT
+                    ? "worktree.terminalLimit"
+                    : "terminal.chooseProject",
+              )}
+            </div>
+          )}
+          {tabs.map((tab) => (
+            <div
+              key={tab.id}
+              role="tabpanel"
+              aria-label={
+                projects.find((project) => project.id === tab.projectId)
+                  ?.name || t("terminal.title")
               }
-              split={split}
-              canSplit={canSplit(tab)}
-              toggleZoom={toggleZoom}
-              paneProps={terminalPaneProps}
-              onCoreReady={onCoreReady}
-              onHerdrActivity={(pane, running) =>
-                setInlineHerdrPanes((previous) =>
-                  running === previous.includes(pane)
-                    ? previous
-                    : running
-                      ? [...previous, pane]
-                      : previous.filter((id) => id !== pane),
-                )
+              hidden={tab.id !== displayedId || !scopedTabs.includes(tab)}
+              className={cn(
+                tab.id === displayedId && scopedTabs.includes(tab)
+                  ? "flex"
+                  : "hidden",
+                "relative min-h-0 flex-1",
+              )}
+            >
+              <TerminalTabPanes
+                tab={tab}
+                bounds={bounds.get(tab.id)}
+                zoomedPane={zoomedPane}
+                visible={visible && displayedId === tab.id}
+                controls={controls}
+                activeTarget={activeTarget}
+                setTabs={setTabs}
+                close={(item, pane) =>
+                  item.development ? hideService(item) : close(item, pane)
+                }
+                split={split}
+                canSplit={canSplit(tab)}
+                toggleZoom={toggleZoom}
+                paneProps={terminalPaneProps}
+                onCoreReady={onCoreReady}
+                onHerdrActivity={(pane, running) =>
+                  setInlineHerdrPanes((previous) =>
+                    running === previous.includes(pane)
+                      ? previous
+                      : running
+                        ? [...previous, pane]
+                        : previous.filter((id) => id !== pane),
+                  )
+                }
+              />
+            </div>
+          ))}
+          {contextVisible && active?.context && (
+            <TerminalTaskContextPanel
+              context={active.context}
+              onClose={() => setContextVisible(false)}
+              onDismiss={() => {
+                setContextVisible(false);
+                controls.current.get(active.activePane)?.focus();
+              }}
+              onError={(error) =>
+                setBridgeError(getErrorMessage(error, t("common.error")))
               }
             />
-          </div>
-        ))}
-        {contextVisible && active?.context && (
-          <TerminalTaskContextPanel
-            context={active.context}
-            onClose={() => setContextVisible(false)}
-            onDismiss={() => {
-              setContextVisible(false);
-              controls.current.get(active.activePane)?.focus();
+          )}
+          {statusContainer
+            ? visible && createPortal(statusBar, statusContainer)
+            : visible && (bridgeError || herdr.notice) && statusBar}
+        </div>
+        {visible && (
+          <TerminalWorkspaceTools
+            active={active}
+            target={activeHerdrTarget}
+            core={coreActive}
+            inline={!!active && inlineHerdrPanes.includes(active.activePane)}
+            current={() => activeTarget.current}
+            onNew={(tab) => void coreActions.run(tab)}
+            onSplit={split}
+            onSidebar={herdr.toggleSidebar}
+            sidebarOpen={herdr.sidebarOpen}
+            onError={setBridgeError}
+            onOpen={openHerdrTerminal}
+            close={close}
+            zoomedPane={zoomedPane}
+            toggleZoom={toggleZoom}
+            canSplit={canSplit}
+            toolbar={{
+              tools,
+              canAdd,
+              projectId: scopedProject || selected,
+              path: scopedPath,
+              onNew: (agent, id, name) => add(agent, id, name, true),
+              onOpen: openHerdrTerminal,
+              onError: setBridgeError,
             }}
-            onError={(error) =>
-              setBridgeError(getErrorMessage(error, t("common.error")))
-            }
           />
         )}
-        {statusContainer
-          ? visible && createPortal(statusBar, statusContainer)
-          : visible && (bridgeError || herdr.notice) && statusBar}
       </div>
     </section>
   );

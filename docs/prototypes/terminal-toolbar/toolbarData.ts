@@ -5,6 +5,7 @@ import {
   Globe,
   PanelsTopLeft,
   Plus,
+  Rows2,
   Square,
   Terminal,
   Zap,
@@ -38,6 +39,7 @@ export const ICONS: Record<string, LucideIcon> = {
   terminal: Terminal,
   code: Code2,
   split: Columns2,
+  rows: Rows2,
   paste: ClipboardPaste,
   stop: Square,
   browser: Globe,
@@ -107,6 +109,15 @@ export const AVAILABLE: Shortcut[] = [
     scheme: "default",
   },
   {
+    id: "split-down",
+    label: "上下分屏",
+    icon: "rows",
+    description: "上下拆分当前终端面板",
+    visible: true,
+    target: "current",
+    scheme: "default",
+  },
+  {
     id: "paste",
     label: "粘贴",
     icon: "paste",
@@ -146,6 +157,6 @@ export const initialShortcuts = (): Shortcut[] => [
     scheme: "review",
   },
   ...AVAILABLE.filter((item) =>
-    ["claude", "split", "paste"].includes(item.id),
+    ["claude", "split", "split-down", "paste"].includes(item.id),
   ).map((item) => ({ ...item })),
 ];

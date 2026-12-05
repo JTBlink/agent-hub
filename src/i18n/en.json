@@ -2555,6 +2555,7 @@
     "commandTask": "Command task"
   },
   "terminalToolbar": {
+    "addAgent": "Add Agent",
     "agents": "Agents",
     "operations": "Terminal actions",
     "manageSchemes": "Manage launch schemes",

@@ -69,7 +69,6 @@ function IconButton({
 
 export function ToolbarPrototype() {
   const [items, setItems] = useState(initialShortcuts);
-  const [labels, setLabels] = useState(true);
   const [editing, setEditing] = useState(
     new URLSearchParams(location.search).get("edit") === "1",
   );
@@ -84,7 +83,7 @@ export function ToolbarPrototype() {
   ]);
   const [activeTab, setActiveTab] = useState("design");
   const [notice, setNotice] = useState("");
-  const [split, setSplit] = useState(false);
+  const [split, setSplit] = useState<"split" | "split-down" | null>(null);
   const [stopped, setStopped] = useState<string[]>([]);
   const [events, setEvents] = useState<string[]>([]);
   const lastLaunch = tabs.find((tab) => tab.id === activeTab)?.shortcut ?? null;
@@ -107,9 +106,9 @@ export function ToolbarPrototype() {
       const message = `${item.label} · ${item.target === "herdr" ? "Herdr 新标签页" : "内嵌终端"} · ${item.schemeName ?? (item.scheme === "default" ? "跟随默认方案" : "代码审查")} · ~/projects/agent-hub`;
       setEvents([...events, message]);
       setNotice(`已预览启动 ${item.label}`);
-    } else if (item.id === "split") {
-      setSplit(!split);
-      setNotice(split ? "已合并面板" : "已左右分屏");
+    } else if (item.id === "split" || item.id === "split-down") {
+      setSplit(split === item.id ? null : item.id);
+      setNotice(split === item.id ? "已合并面板" : `已${item.label}`);
     } else setNotice(`${item.label} · 操作预览`);
   };
   return (
@@ -226,175 +225,166 @@ export function ToolbarPrototype() {
               <Plus size={16} />
             </IconButton>
           </div>
-          <div className="unified-toolbar" aria-label="终端顶部工具栏">
-            <div className="pinned-shortcuts">
-              {[true, false].map((agentGroup) => {
-                const group = agentGroup ? "Agent 启动" : "终端操作";
-                const entries = visible.filter(
-                  (item) => Boolean(item.agent) === agentGroup,
-                );
-                return (
-                  entries.length > 0 && (
-                    <div
-                      className="demo-shortcut-group"
-                      role="group"
-                      aria-label={group}
-                      key={group}
-                    >
-                      <span className="demo-shortcut-group-label">{group}</span>
-                      {entries.map((item) => (
-                        <button
-                          type="button"
-                          key={item.id}
-                          className={`toolbar-shortcut ${item.agent ? "agent-shortcut" : ""}`}
-                          aria-label={
-                            item.agent ? `快速启动${item.label}` : item.label
-                          }
-                          title={`${item.description}${item.agent ? ` · ${item.target === "herdr" ? "Herdr" : "内嵌终端"} · ${item.schemeName ?? (item.scheme === "default" ? "跟随默认方案" : "代码审查")}` : ""}`}
-                          onClick={() => run(item)}
-                        >
-                          <ShortcutIcon item={item} />
-                          {labels && (
-                            <span className="shortcut-label">
-                              <span>{item.label}</span>
-                              {item.agent && item.scheme !== "default" && (
-                                <small className="shortcut-scheme">
-                                  {item.schemeName ?? "审查"}
-                                </small>
-                              )}
-                            </span>
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  )
-                );
-              })}
-            </div>
-            <span className="toolbar-spacer" />
-            <div className="session-actions">
-              {lastLaunch?.agent && lastLaunch.target === "embedded" && (
-                <IconButton
-                  label="停止当前任务"
-                  disabled={!running || lastLaunch?.target !== "embedded"}
-                  onClick={() => {
-                    setStopped([...stopped, activeTab]);
-                    setNotice("已停止当前演示任务");
-                  }}
-                >
-                  <Square size={13} />
-                </IconButton>
-              )}
-              <IconButton
-                label="放大当前面板"
-                onClick={() => setNotice("放大面板 · 操作预览")}
-              >
-                <Maximize2 size={14} />
-              </IconButton>
-            </div>
-            <span className="toolbar-divider" />
-            <button
-              type="button"
-              className="customize-button"
-              onClick={() => setEditing(true)}
-              title="自定义工具栏"
-              aria-label="自定义工具栏"
+          <div className="terminal-with-tools">
+            <div
+              className={`terminal-body ${split === "split-down" ? "vertical-split" : ""}`}
             >
-              <SlidersHorizontal size={15} />
-              <span>自定义</span>
-            </button>
-          </div>
-          <div className={`terminal-body ${split ? "is-split" : ""}`}>
-            <div className="terminal-pane">
-              <div className="terminal-context">
-                <span>
-                  {activeTab === "design"
-                    ? "Codex"
-                    : tabs.find((tab) => tab.id === activeTab)?.label}
-                </span>
-                <code>~/projects/agent-hub</code>
-              </div>
-              {activeTab === "design" ? (
-                <div className="terminal-conversation">
-                  <p className="terminal-prompt">
-                    <ChevronRight size={15} />
-                    把常用工具放在顶部，一键启动 Codex。
-                  </p>
-                  <div className="assistant-message">
-                    <span className="message-dot" />
-                    <div>
-                      <p>所有操作，都在标签页下方。</p>
-                      <p className="terminal-muted">
-                        常用
-                        Agent、终端与面板操作统一收在一行。点击图标即可启动，点击右侧「自定义」调整顺序和显示内容。
-                      </p>
-                    </div>
-                  </div>
-                  <div className="terminal-result">
-                    <Check size={14} />
-                    <span>使用当前项目目录</span>
-                    <Check size={14} />
-                    <span>跟随已有启动方案</span>
-                  </div>
-                  <div className="terminal-code">
-                    <span className="terminal-muted">$</span> git status --short
-                    <br />
-                    <span className="terminal-success">
-                      工作区干净，可以开始新的任务。
-                    </span>
-                  </div>
-                  <p className="terminal-muted completed-line">
-                    任务完成 · 现在可以从顶部启动你的下一个 Agent。
-                  </p>
+              <div className="terminal-pane">
+                <div className="terminal-context">
+                  <span>
+                    {activeTab === "design"
+                      ? "Codex"
+                      : tabs.find((tab) => tab.id === activeTab)?.label}
+                  </span>
+                  <code>~/projects/agent-hub</code>
                 </div>
-              ) : (
-                <div className="terminal-conversation">
-                  <p className="terminal-prompt">
-                    <ChevronRight size={15} />
-                    {lastLaunch?.agent
-                      ? `${lastLaunch.label} 已准备就绪`
-                      : "新的终端会话"}
-                  </p>
-                  <div className="terminal-code">
-                    项目目录 ~/projects/agent-hub
-                    <br />
-                    启动位置
-                    {lastLaunch?.target === "herdr"
-                      ? "Herdr · 新标签页"
-                      : "内嵌终端 · 新标签页"}
-                    <br />
-                    启动方案
-                    {lastLaunch?.schemeName ??
-                      (lastLaunch?.scheme === "review"
-                        ? "代码审查"
-                        : "跟随默认方案")}
+                {activeTab === "design" ? (
+                  <div className="terminal-conversation">
+                    <p className="terminal-prompt">
+                      <ChevronRight size={15} />
+                      把常用工具放在右侧，一键启动 Codex。
+                    </p>
+                    <div className="assistant-message">
+                      <span className="message-dot" />
+                      <div>
+                        <p>常用操作集中在终端右侧。</p>
+                        <p className="terminal-muted">
+                          常用
+                          Agent、终端与面板操作纵向排列。点击图标即可启动，点击右侧「自定义」调整顺序和显示内容。
+                        </p>
+                      </div>
+                    </div>
+                    <div className="terminal-result">
+                      <Check size={14} />
+                      <span>使用当前项目目录</span>
+                      <Check size={14} />
+                      <span>跟随已有启动方案</span>
+                    </div>
+                    <div className="terminal-code">
+                      <span className="terminal-muted">$</span> git status
+                      --short
+                      <br />
+                      <span className="terminal-success">
+                        工作区干净，可以开始新的任务。
+                      </span>
+                    </div>
+                    <p className="terminal-muted completed-line">
+                      任务完成 · 现在可以从右侧启动你的下一个 Agent。
+                    </p>
                   </div>
-                  <p className="terminal-muted">
-                    这是交互演示，未启动真实进程。
-                  </p>
+                ) : (
+                  <div className="terminal-conversation">
+                    <p className="terminal-prompt">
+                      <ChevronRight size={15} />
+                      {lastLaunch?.agent
+                        ? `${lastLaunch.label} 已准备就绪`
+                        : "新的终端会话"}
+                    </p>
+                    <div className="terminal-code">
+                      项目目录 ~/projects/agent-hub
+                      <br />
+                      启动位置
+                      {lastLaunch?.target === "herdr"
+                        ? "Herdr · 新标签页"
+                        : "内嵌终端 · 新标签页"}
+                      <br />
+                      启动方案
+                      {lastLaunch?.schemeName ??
+                        (lastLaunch?.scheme === "review"
+                          ? "代码审查"
+                          : "跟随默认方案")}
+                    </div>
+                    <p className="terminal-muted">
+                      这是交互演示，未启动真实进程。
+                    </p>
+                  </div>
+                )}
+                <div className="terminal-input">
+                  <span>›</span>
+                  <span className="terminal-muted">
+                    {running ? "继续描述你的任务…" : "输入命令或描述你的任务…"}
+                  </span>
+                  <span className="terminal-cursor" />
+                </div>
+              </div>
+              {split && (
+                <div className="terminal-pane second-pane">
+                  <div className="terminal-context">
+                    <span>终端</span>
+                    <code>当前项目</code>
+                  </div>
+                  <div className="terminal-code">
+                    ~/projects/agent-hub
+                    <br />
+                    <br />❯ <span className="terminal-cursor" />
+                  </div>
                 </div>
               )}
-              <div className="terminal-input">
-                <span>›</span>
-                <span className="terminal-muted">
-                  {running ? "继续描述你的任务…" : "输入命令或描述你的任务…"}
-                </span>
-                <span className="terminal-cursor" />
-              </div>
             </div>
-            {split && (
-              <div className="terminal-pane second-pane">
-                <div className="terminal-context">
-                  <span>终端</span>
-                  <code>当前项目</code>
-                </div>
-                <div className="terminal-code">
-                  ~/projects/agent-hub
-                  <br />
-                  <br />❯ <span className="terminal-cursor" />
-                </div>
+            <div className="unified-toolbar" aria-label="终端右侧工具栏">
+              <div className="pinned-shortcuts">
+                {[true, false].map((agentGroup) => {
+                  const group = agentGroup ? "Agent 启动" : "终端操作";
+                  const entries = visible.filter(
+                    (item) => Boolean(item.agent) === agentGroup,
+                  );
+                  return (
+                    entries.length > 0 && (
+                      <div
+                        className="demo-shortcut-group"
+                        role="group"
+                        aria-label={group}
+                        key={group}
+                      >
+                        {entries.map((item) => (
+                          <button
+                            type="button"
+                            key={item.id}
+                            className={`toolbar-shortcut ${item.agent ? "agent-shortcut" : ""}`}
+                            aria-label={
+                              item.agent ? `快速启动${item.label}` : item.label
+                            }
+                            title={`${item.label} · ${item.description}${item.agent ? ` · ${item.target === "herdr" ? "Herdr" : "内嵌终端"} · ${item.schemeName ?? (item.scheme === "default" ? "跟随默认方案" : "代码审查")}` : ""}`}
+                            onClick={() => run(item)}
+                          >
+                            <ShortcutIcon item={item} />
+                          </button>
+                        ))}
+                      </div>
+                    )
+                  );
+                })}
               </div>
-            )}
+              <div className="session-actions">
+                {lastLaunch?.agent && lastLaunch.target === "embedded" && (
+                  <IconButton
+                    label="停止当前任务"
+                    disabled={!running || lastLaunch?.target !== "embedded"}
+                    onClick={() => {
+                      setStopped([...stopped, activeTab]);
+                      setNotice("已停止当前演示任务");
+                    }}
+                  >
+                    <Square size={13} />
+                  </IconButton>
+                )}
+                <IconButton
+                  label="放大当前面板"
+                  onClick={() => setNotice("放大面板 · 操作预览")}
+                >
+                  <Maximize2 size={14} />
+                </IconButton>
+              </div>
+              <button
+                type="button"
+                className="customize-button"
+                onClick={() => setEditing(true)}
+                title="自定义工具栏"
+                aria-label="自定义工具栏"
+              >
+                <SlidersHorizontal size={15} />
+              </button>
+            </div>
           </div>
           {notice && (
             <div className="toolbar-toast" role="status">
@@ -431,11 +421,9 @@ export function ToolbarPrototype() {
       {editing && (
         <ToolbarEditor
           items={items}
-          labels={labels}
           onClose={() => setEditing(false)}
-          onSave={(next, nextLabels) => {
+          onSave={(next) => {
             setItems(next);
-            setLabels(nextLabels);
             setEditing(false);
             setNotice("工具栏已更新");
           }}

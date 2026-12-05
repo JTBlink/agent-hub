@@ -21,20 +21,23 @@ import {
   type Shortcut,
 } from "./toolbarData";
 
+const entriesPerPage = 5;
+
 export function ToolbarEditor({
   items,
-  labels,
   onClose,
   onSave,
 }: {
   items: Shortcut[];
-  labels: boolean;
   onClose: () => void;
-  onSave: (items: Shortcut[], labels: boolean) => void;
+  onSave: (items: Shortcut[]) => void;
 }) {
   const [draft, setDraft] = useState(() => items.map((item) => ({ ...item })));
-  const [showLabels, setShowLabels] = useState(labels);
   const [selected, setSelected] = useState(items[0]?.id ?? "");
+  const [page, setPage] = useState(0);
+  const lastPage = Math.max(0, Math.ceil(draft.length / entriesPerPage) - 1);
+  const currentPage = Math.min(page, lastPage);
+  const start = currentPage * entriesPerPage;
   const [query, setQuery] = useState("");
   const [dragging, setDragging] = useState<string | null>(null);
   const active = draft.find((item) => item.id === selected);
@@ -50,6 +53,7 @@ export function ToolbarEditor({
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
+  const agentChoices = candidates.filter((item) => item.agent);
   const addShortcut = (source: Shortcut) => {
     let index = 2;
     let id = source.id;
@@ -64,6 +68,7 @@ export function ToolbarEditor({
         label: repeated ? `${source.label} 新入口` : source.label,
       },
     ]);
+    setPage(Math.floor(draft.length / entriesPerPage));
     setSelected(id);
   };
   const update = (changes: Partial<Shortcut>) =>
@@ -78,11 +83,12 @@ export function ToolbarEditor({
     const [item] = next.splice(from, 1);
     next.splice(to, 0, item);
     setDraft(next);
+    setPage(Math.floor(to / entriesPerPage));
   };
   return (
     <AppDialog
       title="自定义工具栏"
-      className="toolbar-editor !max-w-4xl !max-h-[calc(92vh/var(--app-scale))]"
+      className="toolbar-editor scrollbar-hide !inset-0 !m-auto h-fit !max-w-4xl !max-h-[calc(100dvh/var(--app-scale)-1rem)] !transform-none !p-4"
       onClose={onClose}
     >
       <p className="editor-subtitle">
@@ -93,9 +99,8 @@ export function ToolbarEditor({
         {draft
           .filter((item) => item.visible)
           .map((item) => (
-            <span className="preview-shortcut" key={item.id}>
+            <span className="preview-shortcut" key={item.id} title={item.label}>
               <ShortcutIcon item={item} />
-              {showLabels && item.label}
             </span>
           ))}
         {!draft.some((item) => item.visible) && (
@@ -109,72 +114,98 @@ export function ToolbarEditor({
             <span>{draft.filter((item) => item.visible).length} 项显示</span>
           </div>
           <div className="shortcut-list" aria-label="快捷项顺序">
-            {draft.map((item, index) => (
-              <div
-                key={item.id}
-                draggable
-                onDragStart={() => setDragging(item.id)}
-                onDragEnd={() => setDragging(null)}
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  if (dragging)
-                    move(
-                      draft.findIndex((entry) => entry.id === dragging),
-                      index,
-                    );
-                  setDragging(null);
-                }}
-                className={`shortcut-row ${selected === item.id ? "selected" : ""}`}
-              >
-                <GripVertical
-                  size={14}
-                  className="drag-handle"
-                  aria-hidden="true"
-                />
-                <button
-                  type="button"
-                  className="shortcut-select"
-                  onClick={() => setSelected(item.id)}
-                  aria-pressed={selected === item.id}
+            {draft.slice(start, start + entriesPerPage).map((item, offset) => {
+              const index = start + offset;
+              return (
+                <div
+                  key={item.id}
+                  draggable
+                  onDragStart={() => setDragging(item.id)}
+                  onDragEnd={() => setDragging(null)}
+                  onDragOver={(event) => event.preventDefault()}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    if (dragging)
+                      move(
+                        draft.findIndex((entry) => entry.id === dragging),
+                        index,
+                      );
+                    setDragging(null);
+                  }}
+                  className={`shortcut-row ${selected === item.id ? "selected" : ""}`}
                 >
-                  <ShortcutIcon item={item} />
-                  <span>{item.label}</span>
-                </button>
-                <button
-                  type="button"
-                  className="icon-button row-reorder"
-                  aria-label={`上移${item.label}`}
-                  disabled={index === 0}
-                  onClick={() => move(index, index - 1)}
-                >
-                  <ArrowUp size={13} />
-                </button>
-                <button
-                  type="button"
-                  className="icon-button row-reorder"
-                  aria-label={`下移${item.label}`}
-                  disabled={index === draft.length - 1}
-                  onClick={() => move(index, index + 1)}
-                >
-                  <ArrowDown size={13} />
-                </button>
-                <ToggleSwitch
-                  checked={item.visible}
-                  title={`显示${item.label}`}
-                  onChange={() =>
-                    setDraft(
-                      draft.map((entry) =>
-                        entry.id === item.id
-                          ? { ...entry, visible: !entry.visible }
-                          : entry,
-                      ),
-                    )
-                  }
-                />
-              </div>
-            ))}
+                  <GripVertical
+                    size={14}
+                    className="drag-handle"
+                    aria-hidden="true"
+                  />
+                  <button
+                    type="button"
+                    className="shortcut-select"
+                    onClick={() => setSelected(item.id)}
+                    aria-pressed={selected === item.id}
+                  >
+                    <ShortcutIcon item={item} />
+                    <span>{item.label}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button row-reorder"
+                    aria-label={`上移${item.label}`}
+                    disabled={index === 0}
+                    onClick={() => move(index, index - 1)}
+                  >
+                    <ArrowUp size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button row-reorder"
+                    aria-label={`下移${item.label}`}
+                    disabled={index === draft.length - 1}
+                    onClick={() => move(index, index + 1)}
+                  >
+                    <ArrowDown size={13} />
+                  </button>
+                  <ToggleSwitch
+                    checked={item.visible}
+                    title={`显示${item.label}`}
+                    onChange={() =>
+                      setDraft(
+                        draft.map((entry) =>
+                          entry.id === item.id
+                            ? { ...entry, visible: !entry.visible }
+                            : entry,
+                        ),
+                      )
+                    }
+                  />
+                </div>
+              );
+            })}
           </div>
+          {lastPage > 0 && (
+            <div className="mt-1 flex items-center justify-end gap-2 text-xs text-muted">
+              <button
+                type="button"
+                className="app-button-ghost"
+                disabled={currentPage === 0}
+                onClick={() => setPage(currentPage - 1)}
+              >
+                上一页
+              </button>
+              <span aria-live="polite">
+                {currentPage + 1} / {lastPage + 1}
+              </span>
+              <button
+                type="button"
+                className="app-button-ghost"
+                disabled={currentPage === lastPage}
+                onClick={() => setPage(currentPage + 1)}
+              >
+                下一页
+              </button>
+            </div>
+          )}
           <div className="section-heading add-heading">
             <h3>添加操作</h3>
           </div>
@@ -187,20 +218,49 @@ export function ToolbarEditor({
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
-          <div className="available-list">
-            {candidates.map((item) => (
-              <button
-                type="button"
-                className="available-item"
-                key={item.id}
-                onClick={() => addShortcut(item)}
-                aria-label={`添加${item.label}入口`}
+          {agentChoices.length > 0 && (
+            <div className="mt-2">
+              <ThemedSelect
+                aria-label="添加 Agent"
+                value=""
+                onChange={(event) => {
+                  const item = agentChoices.find(
+                    ({ id }) => id === event.target.value,
+                  );
+                  if (item) addShortcut(item);
+                }}
+                optionIcon={(id) => {
+                  const item = agentChoices.find((choice) => choice.id === id);
+                  return item ? <ShortcutIcon item={item} /> : null;
+                }}
               >
-                <ShortcutIcon item={item} />
-                <span>{item.label}</span>
-                <Plus size={14} />
-              </button>
-            ))}
+                <option value="" disabled>
+                  添加 Agent
+                </option>
+                {agentChoices.map(({ id, label }) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+              </ThemedSelect>
+            </div>
+          )}
+          <div className="available-list">
+            {candidates
+              .filter((item) => !item.agent)
+              .map((item) => (
+                <button
+                  type="button"
+                  className="available-item"
+                  key={item.id}
+                  onClick={() => addShortcut(item)}
+                  aria-label={`添加${item.label}入口`}
+                >
+                  <ShortcutIcon item={item} />
+                  <span>{item.label}</span>
+                  <Plus size={14} />
+                </button>
+              ))}
             {!candidates.length && (
               <p className="empty-candidates">
                 {query ? "没有匹配的操作" : "所有操作都已添加"}
@@ -330,7 +390,10 @@ export function ToolbarEditor({
                 onClick={() => {
                   const next = draft.filter((item) => item.id !== active.id);
                   setDraft(next);
-                  setSelected(next[0]?.id ?? "");
+                  setSelected(
+                    next[Math.min(draft.indexOf(active), next.length - 1)]
+                      ?.id ?? "",
+                  );
                 }}
               >
                 <Trash2 size={14} />
@@ -381,23 +444,15 @@ export function ToolbarEditor({
       <div className="editor-footer">
         <button
           type="button"
-          className="app-button-ghost"
+          className="app-button-ghost mr-auto"
           onClick={() => {
+            setPage(0);
             setDraft(initialShortcuts());
             setSelected("codex");
-            setShowLabels(true);
           }}
         >
           恢复默认
         </button>
-        <label className="labels-switch">
-          <ToggleSwitch
-            checked={showLabels}
-            title="显示快捷项名称"
-            onChange={() => setShowLabels(!showLabels)}
-          />
-          显示名称
-        </label>
         <button
           type="button"
           className="app-button-secondary"
@@ -421,7 +476,6 @@ export function ToolbarEditor({
                   )?.label ||
                   item.id,
               })),
-              showLabels,
             )
           }
         >

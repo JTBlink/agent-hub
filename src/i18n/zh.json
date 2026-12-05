@@ -2551,6 +2551,7 @@
     "commandTask": "命令任务"
   },
   "terminalToolbar": {
+    "addAgent": "添加 Agent",
     "agents": "Agent 启动",
     "operations": "终端操作",
     "manageSchemes": "管理启动方案",

@@ -85,21 +85,32 @@ export function TerminalActionBar({
       aria-label={
         renderToolbar ? undefined : (label ?? t("herdr.terminalTools"))
       }
-      className="flex shrink-0 items-center gap-1 overflow-x-auto bg-bg-secondary px-1"
+      className={
+        renderToolbar
+          ? "flex shrink-0 flex-col items-start gap-0.5"
+          : "flex shrink-0 items-center gap-1 overflow-x-auto bg-bg-secondary px-1"
+      }
     >
       {items
         .filter(
           ({ action }) =>
             actions.includes(action) &&
             (!renderToolbar ||
-              !["new_tab", "split_right", "paste", "sidebar"].includes(action)),
+              ![
+                "new_tab",
+                "split_right",
+                "split_down",
+                "paste",
+                "sidebar",
+              ].includes(action)),
         )
         .map(({ action, label, icon }) => (
           <button
             type="button"
             key={action}
             className={`app-button-ghost flex h-7 w-7 shrink-0 items-center justify-center rounded ${
-              action === "copy" || action === "zoom" || action === "sidebar"
+              !renderToolbar &&
+              (action === "copy" || action === "zoom" || action === "sidebar")
                 ? "ml-1 border-l border-border-subtle pl-2"
                 : ""
             } ${

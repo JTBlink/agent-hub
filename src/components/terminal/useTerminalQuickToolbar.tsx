@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { SlidersHorizontal } from "lucide-react";
+import { Rows2, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   getHerdrInventory,
@@ -174,98 +174,117 @@ export function useTerminalQuickToolbar({
   };
   const render = (
     paneActions?: PinnedTerminalActions & { controls: ReactNode },
-  ) => (
-    <nav
-      aria-label={t("terminalToolbar.title")}
-      className="flex min-h-9 shrink-0 items-center gap-1 border-b border-border-subtle bg-bg-secondary px-1"
-    >
-      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto px-1">
-        {[true, false].map((agentGroup) => {
-          const entries = preferences.entries.filter(
-            ({ visible, action }) =>
-              visible &&
-              (action === "agent") === agentGroup &&
-              (action !== "sidebar" ||
-                settings.snapshot?.document ||
-                paneActions?.actions.includes("sidebar")),
-          );
-          if (!entries.length) return null;
-          const group = t(
-            agentGroup
-              ? "terminalToolbar.agents"
-              : "terminalToolbar.operations",
-          );
-          return (
-            <div
-              key={String(agentGroup)}
-              role="group"
-              aria-label={group}
-              className={`flex shrink-0 items-center gap-0.5 ${agentGroup ? "" : "border-l border-border-subtle pl-2"}`}
-            >
-              <span className="hidden shrink-0 px-1 text-[10px] text-muted lg:inline">
-                {group}
-              </span>
-              {entries.map((entry) => {
-                const reason = unavailable(entry, paneActions);
-                const schemeName = entry.scheme_id
-                  ? scheme(entry)?.name
-                  : undefined;
-                const name = [label(entry), schemeName]
-                  .filter(Boolean)
-                  .join(" · ");
-                return (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    className="app-button-ghost flex h-7 max-w-52 shrink-0 items-center gap-1.5 px-2 text-xs aria-disabled:opacity-50"
-                    aria-label={name}
-                    title={reason ? `${name} · ${reason}` : name}
-                    aria-disabled={!!reason}
-                    aria-pressed={
-                      entry.action === "sidebar"
-                        ? paneActions?.sidebarOpen
-                        : undefined
-                    }
-                    onClick={() => void run(entry, paneActions)}
-                  >
-                    <TerminalShortcutIcon entry={entry} />
-                    {preferences.show_labels && (
-                      <span className="truncate">{name}</span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          );
-        })}
-      </div>
-      {paneActions?.controls}
-      {settings.error && (
-        <span
-          className="max-w-36 truncate text-xs text-danger"
-          role="alert"
-          title={settings.error}
-        >
-          {settings.error}
-        </span>
-      )}
-      <button
-        type="button"
-        className="app-button-ghost flex h-7 shrink-0 items-center gap-1.5 px-2 text-xs"
-        title={t("terminalToolbar.customize")}
-        aria-label={t("terminalToolbar.customize")}
-        onClick={() => {
-          if (settings.snapshot) setEditing(settings.snapshot.revision);
-          else void settings.reload();
-        }}
+  ) => {
+    const splitDown = paneActions?.actions.includes("split_down");
+    const entries = preferences.entries.filter(
+      ({ visible, action }) =>
+        visible &&
+        (action !== "sidebar" ||
+          settings.snapshot?.document ||
+          paneActions?.actions.includes("sidebar")),
+    );
+    const splitRightIndex = entries.findIndex(
+      ({ action }) => action === "split_right",
+    );
+    if (splitDown && !entries.some(({ action }) => action === "split_down"))
+      entries.splice(splitRightIndex + 1, 0, {
+        id: "pane-split-down",
+        action: "split_down",
+        label: t("terminal.splitVertical"),
+        icon: "",
+        visible: true,
+      });
+    return (
+      <nav
+        aria-label={t("terminalToolbar.title")}
+        className="flex min-h-0 w-9 shrink-0 flex-col items-stretch bg-bg-secondary p-1"
       >
-        <SlidersHorizontal size={15} aria-hidden="true" />
-        <span className="hidden sm:inline">
-          {t("terminalToolbar.customizeShort")}
-        </span>
-      </button>
-    </nav>
-  );
+        <div className="scrollbar-hide flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+          {[true, false].map((agentGroup) => {
+            const groupEntries = entries.filter(
+              ({ action }) => (action === "agent") === agentGroup,
+            );
+            if (!groupEntries.length) return null;
+            const group = t(
+              agentGroup
+                ? "terminalToolbar.agents"
+                : "terminalToolbar.operations",
+            );
+            return (
+              <div
+                key={String(agentGroup)}
+                role="group"
+                aria-label={group}
+                className="flex shrink-0 flex-col gap-0.5"
+              >
+                {groupEntries.map((entry) => {
+                  const reason = unavailable(entry, paneActions);
+                  const schemeName = entry.scheme_id
+                    ? scheme(entry)?.name
+                    : undefined;
+                  const name = [label(entry), schemeName]
+                    .filter(Boolean)
+                    .join(" · ");
+                  return (
+                    <button
+                      key={
+                        entry.action === "split_down"
+                          ? "pane:split_down"
+                          : entry.id
+                      }
+                      type="button"
+                      className="app-button-ghost flex h-7 items-center justify-center p-0 aria-disabled:opacity-50"
+                      aria-label={name}
+                      title={reason ? `${name} · ${reason}` : name}
+                      aria-disabled={!!reason}
+                      aria-pressed={
+                        entry.action === "sidebar"
+                          ? paneActions?.sidebarOpen
+                          : undefined
+                      }
+                      onClick={() => void run(entry, paneActions)}
+                    >
+                      {entry.action === "split_down" ? (
+                        <Rows2
+                          size={15}
+                          aria-hidden="true"
+                          className="shrink-0"
+                        />
+                      ) : (
+                        <TerminalShortcutIcon entry={entry} />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
+          {paneActions?.controls}
+        </div>
+        {settings.error && (
+          <span
+            className="max-w-36 truncate text-xs text-danger"
+            role="alert"
+            title={settings.error}
+          >
+            {settings.error}
+          </span>
+        )}
+        <button
+          type="button"
+          className="app-button-ghost mt-1 flex h-7 shrink-0 items-center justify-center p-0"
+          title={t("terminalToolbar.customize")}
+          aria-label={t("terminalToolbar.customize")}
+          onClick={() => {
+            if (settings.snapshot) setEditing(settings.snapshot.revision);
+            else void settings.reload();
+          }}
+        >
+          <SlidersHorizontal size={15} aria-hidden="true" />
+        </button>
+      </nav>
+    );
+  };
   const editor = editing && (
     <TerminalToolbarEditor
       preferences={preferences}
