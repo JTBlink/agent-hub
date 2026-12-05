@@ -1209,9 +1209,9 @@ it("reorders shared spaces through Core and rejects drops onto standalone worksp
   const linked = {
     ...second,
     worktree: {
-      repo_key: "demo",
+      repo_key: "other-repository",
       checkout_path: second.directory!,
-      is_linked_worktree: true,
+      is_linked_worktree: false,
     },
   };
   let workspaces = [main, linked, standaloneSpace];

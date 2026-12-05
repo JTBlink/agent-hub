@@ -20,6 +20,6 @@
       "herdr"
     ],
     "bottom": ["dashboard", "backup", "settings"],
-    "defaultPanel": "skills"
+    "defaultPanel": "herdr"
   }
 }

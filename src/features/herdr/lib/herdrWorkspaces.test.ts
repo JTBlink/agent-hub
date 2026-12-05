@@ -61,25 +61,48 @@ it("moves a root workspace together with its linked worktrees", () => {
   ).toEqual(["root-b", "root-a", "child-a"]);
 });
 
-it("keeps the Herdr App's order and drag targets for every shared space", () => {
+it("groups shared worktrees under their repository while keeping shared root order", () => {
   const app = [
     { ...spaces[0], workspace_id: "hc:space/linked" },
     { ...spaces[1], workspace_id: "hc:space/main" },
     spaces[2],
   ];
   const saved = ["root-b", "hc:space/main", "hc:space/linked"];
-  const expected = ["hc:space/linked", "hc:space/main", "root-b"];
+  const expected = ["hc:space/main", "hc:space/linked", "root-b"];
   const group = groupHerdrWorkspaces(app);
-  expect(group.roots.map((space) => space.workspace_id)).toEqual(expected);
-  expect(group.children.size).toBe(0);
+  expect(group.roots.map((space) => space.workspace_id)).toEqual([
+    "hc:space/main",
+    "root-b",
+  ]);
+  expect(group.children.get("hc:space/main")).toEqual([app[0]]);
   expect(countHerdrWorkspaces(app)).toBe(2);
   expect(countHerdrWorkspaces([app[2]])).toBe(1);
   expect(
     orderHerdrWorkspaces(app, saved).map((space) => space.workspace_id),
   ).toEqual(expected);
   expect(moveHerdrWorkspaceRoot(app, saved, "root-b", "hc:space/main")).toEqual(
-    expected,
+    ["hc:space/main", "root-b"],
   );
+});
+
+it("keeps shared roots and their children in native order without absorbing standalone worktrees", () => {
+  const main = { ...spaces[1], workspace_id: "hc:space/main" };
+  const first = { ...spaces[0], workspace_id: "hc:space/first" };
+  const second = { ...spaces[0], workspace_id: "hc:space/second" };
+  const other = { ...spaces[2], workspace_id: "hc:space/other" };
+  const input = [other, first, main, second, spaces[0], spaces[1]];
+  expect(
+    orderHerdrWorkspaces(input, ["hc:space/main", "hc:space/other"]).map(
+      (space) => space.workspace_id,
+    ),
+  ).toEqual([
+    "hc:space/other",
+    "hc:space/main",
+    "hc:space/first",
+    "hc:space/second",
+    "root-a",
+    "child-a",
+  ]);
 });
 
 it("keeps a shared worktree independent if only a standalone main workspace exists", () => {

@@ -36,6 +36,12 @@ const PANEL_STORAGE_KEY = "agent-hub:sidebar-panel-open";
 export function Sidebar() {
   const { sidebar, layout, shortcuts } = useWorkbench();
   const defaultPanel: SidebarPanel = sidebar.defaultPanel;
+  const workspacePanel = featureModules.some(
+    (feature) =>
+      feature.sidebar.id === defaultPanel && feature.sidebar.workspace,
+  )
+    ? defaultPanel
+    : "projects";
   const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
@@ -74,10 +80,11 @@ export function Sidebar() {
   });
   const [panelSelection, setPanelSelection] = useState({
     routeKey: location.key,
-    panel: activeSidebarPanel(location.pathname) ?? defaultPanel,
+    panel:
+      activeSidebarPanel(location.pathname, workspacePanel) ?? defaultPanel,
     manual: false,
   });
-  const routePanel = activeSidebarPanel(location.pathname);
+  const routePanel = activeSidebarPanel(location.pathname, workspacePanel);
   if (panelSelection.routeKey !== location.key) {
     setPanelSelection({
       routeKey: location.key,

@@ -32,6 +32,50 @@ const d = "document.querySelector('#preview').contentDocument";
 const click = async (code) =>
   evaluate(`(()=>{const d=${d};${code};return true})()`);
 try {
+  for (const [theme, language, size] of [
+    ["dark", "zh", "default"],
+    ["light", "en", "xlarge"],
+  ]) {
+    const src = `/tests/browser/herdr-sidebar.html?shared-worktrees&theme=${theme}&language=${language}&text-size=${size}`;
+    const parent = '[data-herdr-workspace-group="hc:space/demo"]';
+    const child = '[data-herdr-workspace="hc:space/work-issue"]';
+    await until(
+      `(()=>{const f=document.querySelector('#preview');if(!f)return false;if(f.getAttribute('src')!==${JSON.stringify(src)}){f.src=${JSON.stringify(src)};return false}return f.contentDocument?.location.search===${JSON.stringify(src.slice(src.indexOf("?")))}&&!!f.contentDocument.querySelector(${JSON.stringify(parent + " " + child)})})()`,
+    );
+    assert.deepEqual(
+      await evaluate(`(()=>{const d=${d},p=d.querySelector(${JSON.stringify(parent)}),c=p.querySelector(${JSON.stringify(child)});return {
+        indented:c.getBoundingClientRect().left>p.getBoundingClientRect().left,
+        branch:c.querySelector('[data-herdr-branch]').textContent,
+        connector:!!c.querySelector('[data-herdr-connector]'),
+        topLevel:!!d.querySelector('[data-herdr-workspace-group="hc:space/work-issue"]')
+      }})()`),
+      {
+        indented: true,
+        branch: "fix/issue-macos",
+        connector: true,
+        topLevel: false,
+      },
+    );
+    await click(`d.querySelector(${JSON.stringify(child)}).click()`);
+    await until(
+      `${d}.defaultView.previewOpenCalls.some(c=>c.command==='herdr_open'&&c.args.workspaceId==='hc:space/work-issue')`,
+    );
+    await click(
+      `d.querySelector(${JSON.stringify(parent + " button[aria-expanded]")}).click()`,
+    );
+    await until(`!${d}.querySelector(${JSON.stringify(child)})`);
+    await click(
+      `d.querySelector(${JSON.stringify(parent + " button[aria-expanded]")}).click()`,
+    );
+    await until(`!!${d}.querySelector(${JSON.stringify(child)})`);
+    if (theme === "dark")
+      await request(
+        `/screenshot?target=${targetId}&file=/tmp/agenthub-herdr-shared-worktrees.png`,
+      );
+    console.log(
+      `PASS ${theme} ${language} ${size}: shared worktree hierarchy, branch, open and collapse`,
+    );
+  }
   for (const theme of ["dark", "light"]) {
     const src = `/tests/browser/herdr-sidebar.html?shared-tabs&language=en&theme=${theme}&text-size=xlarge`;
     const space = '[data-herdr-workspace="hc:space/demo"]';

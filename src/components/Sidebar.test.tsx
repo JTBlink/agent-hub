@@ -150,6 +150,11 @@ it("opens the actual Herdr sidebar from the title-bar project picker while the f
       </MemoryRouter>,
     ),
   );
+  await click(
+    container.querySelector<HTMLButtonElement>(
+      '[data-sidebar-panel="projects"]',
+    )!,
+  );
   expect(
     container
       .querySelector('[data-sidebar-panel="herdr"]')
@@ -286,7 +291,7 @@ it.each(["projects", "skills", "search"])(
     const trigger = container.querySelector<HTMLButtonElement>(
       `button[data-sidebar-panel="${panel}"]`,
     )!;
-    if (panel !== "projects") await click(trigger);
+    await click(trigger);
     const sidebar = container.querySelector(".workbench-sidebar-panel")!;
     const expandedSections = () =>
       [...sidebar.querySelectorAll("button[aria-expanded][title]")].map(
@@ -485,11 +490,11 @@ it.each([
   ["/backup", "云端同步"],
   ["/settings", "设置"],
   ["/my-skills", "技能面板"],
-  ["/project/demo", "项目工作区"],
+  ["/project/demo", "Herdr"],
   ["/project/demo/skills", "项目工作区"],
   ["/global-workspace/codex", "技能面板"],
   ["/lobster-workspace/hermes", "技能面板"],
-  ["/terminal", "项目工作区"],
+  ["/terminal", "Herdr"],
 ])(
   "selects only %s's activity entry regardless of panel visibility",
   async (path, label) => {
@@ -521,17 +526,18 @@ it("moves the single activity selection between Git and workspace routes on navi
     );
   expect(selection()).toEqual(["Git"]);
   await click(button("Go project"));
-  expect(selection()).toEqual(["项目工作区"]);
+  expect(selection()).toEqual(["Herdr"]);
   await click(button("Go settings"));
   expect(selection()).toEqual(["设置"]);
   await click(button("Go back"));
-  expect(selection()).toEqual(["项目工作区"]);
+  expect(selection()).toEqual(["Herdr"]);
   await click(button("Go back"));
   expect(selection()).toEqual(["Git"]);
 });
 
 it.each([
   ["/my-skills", "skills"],
+  ["/project/demo", "herdr"],
   ["/project/demo", "projects"],
   ["/project/demo", "search"],
 ])(
@@ -541,7 +547,7 @@ it.each([
     const trigger = container.querySelector<HTMLButtonElement>(
       `[data-sidebar-panel="${panel}"]`,
     )!;
-    if (panel === "search") await click(trigger);
+    if (panel === "search" || panel === "projects") await click(trigger);
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
     app.setViewedSkillGroupId.mockClear();
     app.closeSkillDetail.mockClear();
@@ -650,9 +656,9 @@ it("opens only the active region on navigation, including history return after a
   await click(button("Go project"));
   expect(
     container
-      .querySelector('[role="group"][aria-label="工作树"]')
-      ?.closest("[hidden]"),
-  ).toBeNull();
+      .querySelector('[data-sidebar-panel="herdr"]')
+      ?.getAttribute("aria-expanded"),
+  ).toBe("true");
 });
 
 it("uses the library title solely to toggle and All Skills to clear both group filters", async () => {
@@ -858,8 +864,13 @@ it("puts Projects first and separates project files from the skills panel", asyn
   expect(skillsHeading.closest("[hidden]")).toBeNull();
   expect(skillsToggle.getAttribute("aria-expanded")).toBe("true");
   await click(button("Go project"));
-  expect(projectHeading.closest("[hidden]")).toBeNull();
+  expect(projectHeading.closest("[hidden]")).not.toBeNull();
   expect(skillsHeading.closest("[hidden]")).not.toBeNull();
+  expect(
+    nav
+      .querySelector('[data-sidebar-panel="herdr"]')
+      ?.getAttribute("aria-expanded"),
+  ).toBe("true");
 });
 
 it("uses the top menu for project switching and keeps the branch controls", async () => {

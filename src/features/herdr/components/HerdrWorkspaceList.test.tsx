@@ -149,6 +149,57 @@ it("does not reopen an already selected workspace", async () => {
   }
 });
 
+it("renders shared worktrees beneath their project with branch details and opens their own space", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const onOpen = vi.fn();
+  const shared = spaces.map((space) => ({
+    ...space,
+    workspace_id: `hc:space/${space.workspace_id}`,
+    branch: space.workspace_id === "child" ? "fix/sidebar" : space.branch,
+  }));
+  try {
+    await act(async () =>
+      root.render(
+        <HerdrWorkspaceList
+          spaces={shared}
+          selected="hc:space/child"
+          disabled={false}
+          onOpen={onOpen}
+        />,
+      ),
+    );
+    const group = host.querySelector(
+      '[data-herdr-workspace-group="hc:space/main"]',
+    )!;
+    const child = group.querySelector<HTMLButtonElement>(
+      '[data-herdr-workspace="hc:space/child"]',
+    )!;
+    expect(child.getAttribute("aria-pressed")).toBe("true");
+    expect(child.querySelector("[data-herdr-connector]")).not.toBeNull();
+    expect(child.querySelector("[data-herdr-branch]")?.textContent).toBe(
+      "fix/sidebar",
+    );
+    expect(
+      host.querySelector('[data-herdr-workspace-group="hc:space/child"]'),
+    ).toBeNull();
+    await act(async () => child.click());
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith("hc:space/child");
+    await act(async () =>
+      group.querySelector<HTMLButtonElement>("[aria-expanded]")!.click(),
+    );
+    expect(
+      host.querySelector('[data-herdr-workspace="hc:space/child"]'),
+    ).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
 it("separates unopened worktrees from live Herdr spaces and opens them explicitly", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const load = vi.spyOn(worktreeApi, "getProjectWorktrees").mockResolvedValue([

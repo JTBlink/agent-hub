@@ -16,8 +16,12 @@ export interface SidebarPanelRequest {
   panel: SidebarPanel;
   view?: string;
 }
-export function activeSidebarPanel(pathname: string): SidebarPanel | null {
-  if (pathname === "/terminal" || activeSidebarSection(pathname) === "projects")
-    return "projects";
+export function activeSidebarPanel(
+  pathname: string,
+  workspacePanel: SidebarPanel = "projects",
+): SidebarPanel | null {
+  if (pathname === "/terminal" || /^\/project\/[^/]+$/.test(pathname))
+    return workspacePanel;
+  if (activeSidebarSection(pathname) === "projects") return "projects";
   return activeSidebarSection(pathname) ? "skills" : null;
 }

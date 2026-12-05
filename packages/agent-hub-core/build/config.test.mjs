@@ -235,6 +235,9 @@ it("loads product features from the central catalog and removes unavailable side
   expect(personal.sidebar.primary).toContain("ports");
   expect(standard.sidebar.bottom).toContain("backup");
   expect(personal.sidebar.bottom).not.toContain("backup");
+  expect(standard.sidebar.defaultPanel).toBe("herdr");
+  expect(loadProduct("agent-flow").sidebar.defaultPanel).toBe("herdr");
+  expect(personal.sidebar.defaultPanel).toBe("skills");
 });
 
 it("filters the Ports entry with the product feature and selects the matching route module", () => {

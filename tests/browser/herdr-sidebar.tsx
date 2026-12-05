@@ -38,7 +38,8 @@ document.documentElement.classList.toggle(
 );
 const project = { ...makeProject(), path: "/projects/demo" };
 const sharedReorder = params.has("shared-reorder");
-const shared = params.has("shared-tabs") || sharedReorder;
+const sharedWorktrees = params.has("shared-worktrees");
+const shared = params.has("shared-tabs") || sharedReorder || sharedWorktrees;
 const mainSpace = shared ? "hc:space/demo" : "w1";
 const mainWorkspace = {
   workspace_id: mainSpace,
@@ -53,15 +54,15 @@ const mainWorkspace = {
   },
 };
 const worktreeWorkspace = {
-  workspace_id: sharedReorder ? "hc:space/work-issue" : "w2",
+  workspace_id: sharedReorder || sharedWorktrees ? "hc:space/work-issue" : "w2",
   active_tab_id: "w2:t1",
   label: "work-issue",
   directory: "/projects/demo-work-issue",
   branch: "fix/issue-macos",
   worktree: {
-    repo_key: "demo-repo",
+    repo_key: sharedReorder ? "other-repo" : "demo-repo",
     checkout_path: "/projects/demo-work-issue",
-    is_linked_worktree: true,
+    is_linked_worktree: !sharedReorder,
   },
 };
 const workspaces = [
