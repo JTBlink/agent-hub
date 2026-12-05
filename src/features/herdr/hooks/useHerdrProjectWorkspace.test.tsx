@@ -142,7 +142,9 @@ it("serializes focus changes, drops superseded requests and ignores stale result
   try {
     await render(opened.path, false);
     expect(api.prepareHerdrSession).not.toHaveBeenCalled();
-    await render(opened.path);
+    await act(async () => root.render(<Harness path={opened.path} />));
+    await act(async () => vi.advanceTimersByTimeAsync(16));
+    expect(api.ensureHerdrWorkspace).toHaveBeenCalledOnce();
     await render("/projects/intermediate");
     await render("/projects/latest");
     expect(api.ensureHerdrWorkspace).toHaveBeenCalledOnce();

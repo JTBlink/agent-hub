@@ -35,6 +35,7 @@ export function useHerdrProjectWorkspace({
     if (lastRequest.current?.key === key && lastRequest.current.delivered)
       return;
     let cancelled = false;
+    // Coalesce quick selections without waiting beyond one frame at 60 Hz.
     const timer = setTimeout(() => {
       tail.current = tail.current.then(async () => {
         if (cancelled) return;
@@ -63,7 +64,7 @@ export function useHerdrProjectWorkspace({
           if (!cancelled) callbacks.current.onError(error);
         }
       });
-    }, 200);
+    }, 16);
     return () => {
       cancelled = true;
       clearTimeout(timer);

@@ -296,6 +296,52 @@ it("restores saved Herdr panes as shells without automatically attaching or chan
   );
 });
 
+it("opens a known shared checkout while the next Core snapshot is still pending", async () => {
+  const projects = [
+    project,
+    { ...project, id: "other", path: "<workspace>/other" },
+  ];
+  const workspace_id = "hc:space/other";
+  const snapshot = {
+    version: "herdr-core",
+    panes: [
+      {
+        workspace_id,
+        tab_id: "review",
+        pane_id: "hc:review",
+        terminal_id: "hc:review",
+        cwd: projects[1].path,
+        revision: 1,
+      },
+    ],
+    tabs: [{ workspace_id, tab_id: "review", label: "Other review" }],
+  };
+  const original = vi.mocked(invoke).getMockImplementation()!;
+  let slow = false;
+  let finish!: (value: typeof snapshot) => void;
+  const pending = new Promise<typeof snapshot>((resolve) => {
+    finish = resolve;
+  });
+  vi.mocked(invoke).mockImplementation(async (command, args) =>
+    command === "herdr_snapshot"
+      ? slow
+        ? pending
+        : snapshot
+      : original(command, args),
+  );
+  await render(worktreeUrl(project.id, project.path), projects);
+  slow = true;
+  try {
+    await click("Open other");
+    expect(
+      host.querySelector('[role="tab"][title="Other review"]'),
+    ).not.toBeNull();
+    expect(creations().at(-1)?.[0]).toBe("herdr_terminal_create");
+  } finally {
+    await act(async () => finish(snapshot));
+  }
+});
+
 it("keeps the restored layout in sync as Core closes a split pane and a tab", async () => {
   savedTabs();
   const original = vi.mocked(invoke).getMockImplementation()!;

@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type Dispatch,
+  type RefObject,
   type SetStateAction,
 } from "react";
 import {
@@ -15,6 +16,7 @@ import {
 import {
   isHerdrCoreTarget,
   sameHerdrPane,
+  type HerdrSnapshot,
 } from "../../integrations/herdr/contracts";
 import type { TerminalTab } from "../../lib/terminalLayout";
 import { removeTerminalPane } from "../../lib/terminalPaneLayout";
@@ -22,6 +24,13 @@ import { herdrPaneForTarget } from "../../lib/terminalTabName";
 import type { PaneControl } from "./TerminalPane";
 
 type OwnedPanes = Record<string, NonNullable<PaneControl["coreTerminal"]>>;
+
+export const CORE_SNAPSHOT_INTERVAL_MS = 5000;
+
+export interface CoreSnapshot {
+  value: HerdrSnapshot;
+  requestedAt: number;
+}
 
 function paneIdentity(target: { pane_id: string; terminal_id: string }) {
   return JSON.stringify([target.pane_id, target.terminal_id]);
@@ -45,6 +54,7 @@ export function useCoreTerminalSync(
   tabs: TerminalTab[],
   setTabs: Dispatch<SetStateAction<TerminalTab[]>>,
   scope?: { projectId: string; path: string },
+  coreSnapshot?: RefObject<CoreSnapshot | null>,
 ) {
   const projectId = scope?.projectId;
   const path = scope?.path;
@@ -92,6 +102,7 @@ export function useCoreTerminalSync(
     const refresh = async () => {
       if (pending || document.visibilityState === "hidden") return;
       pending = true;
+      const requestedAt = performance.now();
       // Panes mounted or retargeted while the request is in flight need a fresh snapshot.
       const observed = new Map(
         latestTabs.current.flatMap((tab) =>
@@ -110,7 +121,15 @@ export function useCoreTerminalSync(
         ),
       );
       pending = false;
-      if (disposed || !updates.some(([, snapshot]) => snapshot?.tabs)) return;
+      if (disposed) return;
+      if (coreSnapshot && currentSessions.includes(DEFAULT_HERDR_SESSION)) {
+        const value = updates.find(
+          ([session]) => session === DEFAULT_HERDR_SESSION,
+        )?.[1];
+        coreSnapshot.current =
+          value?.version === "herdr-core" ? { value, requestedAt } : null;
+      }
+      if (!updates.some(([, snapshot]) => snapshot?.tabs)) return;
       const snapshots = new Map(updates);
       const ownedIdentities = new Set(
         Object.values(owned).map((target) =>
@@ -292,7 +311,7 @@ export function useCoreTerminalSync(
     };
     const onFocus = () => void refresh();
     void refresh();
-    const timer = window.setInterval(onFocus, 5000);
+    const timer = window.setInterval(onFocus, CORE_SNAPSHOT_INTERVAL_MS);
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
     return () => {
@@ -301,6 +320,6 @@ export function useCoreTerminalSync(
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [visible, sessions, owned, setTabs, projectId, path]);
+  }, [visible, sessions, owned, setTabs, projectId, path, coreSnapshot]);
   return onCoreReady;
 }

@@ -43,7 +43,7 @@ import {
 } from "./useTerminalLayout";
 import { TerminalSessions } from "./TerminalSessions";
 import { hasSharedHerdrTab } from "../../lib/terminalTabName";
-import { useCoreTerminalSync } from "./useCoreTerminalSync";
+import { useCoreTerminalSync, type CoreSnapshot } from "./useCoreTerminalSync";
 import { TerminalTabs } from "./TerminalTabs";
 import { useActiveWorkspace } from "../../hooks/useActiveWorkspace";
 import { TerminalStatus } from "./TerminalStatus";
@@ -132,6 +132,7 @@ export function TerminalWorkspace({
     !terminalScriptRequest(location.state) &&
     !terminalTaskRequest(location.state) &&
     !herdrNavigation(location.state);
+  const coreSnapshot = useRef<CoreSnapshot | null>(null);
   const {
     tabs,
     scopedTabs,
@@ -149,6 +150,7 @@ export function TerminalWorkspace({
     path: scopedPath,
     initialize: visible && restoreShared,
     restoreShared,
+    coreSnapshot,
   });
   useEffect(() => {
     onStartupStateChange?.({ ready: startupReady, error: restoreError, retry });
@@ -167,6 +169,7 @@ export function TerminalWorkspace({
     ready && herdrEnabled && scopedProject && scopedPath
       ? { projectId: scopedProject, path: scopedPath }
       : undefined,
+    coreSnapshot,
   );
   const activeTarget = useRef<PaneControl | null>(null);
   const tabsRef = useRef(tabs);

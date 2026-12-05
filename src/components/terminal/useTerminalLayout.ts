@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type RefObject,
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -23,8 +24,17 @@ import {
 } from "../../lib/terminalLayout";
 import { removeTerminalPane } from "../../lib/terminalPaneLayout";
 import { awaitsWorkspaceSelection, worktreeUrl } from "../../lib/worktreeApi";
-import { herdrEnabled, restoreCoreWorkspaceTabs } from "@app/herdr";
+import {
+  coreWorkspaceTabs,
+  DEFAULT_HERDR_SESSION,
+  herdrEnabled,
+  restoreCoreWorkspaceTabs,
+} from "@app/herdr";
 import { isHerdrCoreTarget } from "../../integrations/herdr/contracts";
+import {
+  CORE_SNAPSHOT_INTERVAL_MS,
+  type CoreSnapshot,
+} from "./useCoreTerminalSync";
 
 export interface TerminalStartupState {
   ready: boolean;
@@ -41,9 +51,16 @@ export function useTerminalLayout(
     path?: string;
     initialize: boolean;
     restoreShared?: boolean;
+    coreSnapshot: RefObject<CoreSnapshot | null>;
   },
 ) {
-  const { projectId, path, initialize, restoreShared = true } = scope;
+  const {
+    projectId,
+    path,
+    initialize,
+    restoreShared = true,
+    coreSnapshot,
+  } = scope;
   const { t } = useTranslation();
   const errorText = t("terminal.error");
   const location = useLocation();
@@ -120,8 +137,25 @@ export function useTerminalLayout(
     if (freePanes < 1) return;
     let cancelled = false;
     const start = async () => {
-      const existing =
-        restoreShared && herdrEnabled
+      const recent = coreSnapshot.current;
+      // Match the sync polling interval. A cache miss always checks Core before creating a shell.
+      const cached =
+        restoreShared &&
+        herdrEnabled &&
+        recent &&
+        performance.now() - recent.requestedAt < CORE_SNAPSHOT_INTERVAL_MS
+          ? coreWorkspaceTabs(
+              recent.value,
+              DEFAULT_HERDR_SESSION,
+              projectId,
+              path,
+              undefined,
+              freePanes,
+            )
+          : undefined;
+      const existing = cached?.tabId
+        ? cached
+        : restoreShared && herdrEnabled
           ? await restoreCoreWorkspaceTabs(
               projectId,
               path,
@@ -153,6 +187,7 @@ export function useTerminalLayout(
     hasVisibleTabs,
     freePanes,
     restoreShared,
+    coreSnapshot,
   ]);
   const bootstrap = useRef<Promise<TerminalLayout> | null>(null);
   useEffect(() => {
