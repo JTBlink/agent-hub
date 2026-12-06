@@ -98,8 +98,12 @@
     container-type: inline-size;
   }
 
+  .applications-pane:not([hidden]) {
+    @apply flex min-h-0 min-w-0 flex-1 flex-col;
+  }
+
   .applications-inventory-toolbar {
-    @apply flex flex-wrap items-center gap-x-3 gap-y-2;
+    @apply flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2;
   }
 
   .applications-inventory-search {
@@ -126,9 +130,8 @@
     @apply bg-transparent px-0;
   }
 
-  .applications-inventory-list {
-    max-height: max(12rem, calc(100dvh / var(--app-scale, 1) - 13rem));
-    overflow-y: auto;
+  .applications-scroll {
+    @apply min-h-0 flex-1 overflow-y-auto;
     scrollbar-gutter: stable;
   }
 

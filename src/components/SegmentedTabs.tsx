@@ -63,11 +63,15 @@ export function SegmentedTabPanel({
   id,
   tab,
   active,
+  className = "space-y-3",
+  tabIndex,
   children,
 }: {
   id: string;
   tab: string;
   active: boolean;
+  className?: string;
+  tabIndex?: number;
   children?: ReactNode;
 }) {
   return (
@@ -76,7 +80,8 @@ export function SegmentedTabPanel({
       role="tabpanel"
       aria-labelledby={`${id}-${tab}-tab`}
       hidden={!active}
-      className="min-w-0 space-y-3"
+      className={`min-w-0 ${className}`}
+      tabIndex={tabIndex}
     >
       {children}
     </div>

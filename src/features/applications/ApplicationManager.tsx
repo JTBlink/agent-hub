@@ -358,11 +358,13 @@ export function ApplicationManager() {
         break;
       case "configuration":
         content = (
-          <CatalogEditor
-            catalog={overview.catalog}
-            disabled={locked}
-            save={configure}
-          />
+          <div className="applications-scroll">
+            <CatalogEditor
+              catalog={overview.catalog}
+              disabled={locked}
+              save={configure}
+            />
+          </div>
         );
         break;
       case "machine":
@@ -399,7 +401,7 @@ export function ApplicationManager() {
   }
 
   return (
-    <main className="app-page applications-page mx-auto p-3">
+    <main className="app-page applications-page mx-auto min-h-0 flex-1 p-3">
       {sidebar &&
         createPortal(
           <ApplicationsSidebar
@@ -439,7 +441,7 @@ export function ApplicationManager() {
           />,
           sidebar,
         )}
-      <header className="app-page-header app-toolbar">
+      <header className="app-page-header app-toolbar shrink-0">
         <div>
           <h1 className="app-page-title">{pageName}</h1>
           {isOverview && (
@@ -542,6 +544,7 @@ export function ApplicationManager() {
               id={overviewId}
               tab={item}
               active={selectedTab === item}
+              className="applications-pane"
             >
               {selectedTab === item && content}
             </SegmentedTabPanel>

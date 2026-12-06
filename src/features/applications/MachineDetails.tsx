@@ -45,8 +45,8 @@ export function MachineDetails({
   const { t } = useTranslation();
   const id = useId();
   return (
-    <div className="space-y-3">
-      <div className="app-toolbar">
+    <div className="applications-pane gap-3">
+      <div className="app-toolbar shrink-0">
         <SegmentedTabs
           id={id}
           label={
@@ -69,6 +69,7 @@ export function MachineDetails({
         id={id}
         tab="machineApps"
         active={activeTab === "machineApps"}
+        className="applications-pane"
       >
         <MachineApps
           apps={apps}
@@ -83,6 +84,7 @@ export function MachineDetails({
         id={id}
         tab="agentTools"
         active={activeTab === "agentTools"}
+        className="applications-scroll space-y-3"
       >
         <QuickBuildTools
           machine={machine}

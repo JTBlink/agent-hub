@@ -258,6 +258,11 @@ it("groups the overview by installation status in the selected machine scope", a
   const installed = installationTab("installed", "applications.catalog");
   const missing = installationTab("notInstalled", "applications.catalog");
   expect(installed.getAttribute("aria-selected")).toBe("true");
+  const panel = document.getElementById(
+    installed.getAttribute("aria-controls")!,
+  );
+  panel?.focus();
+  expect(document.activeElement).toBe(panel);
   expect(installed.textContent).toBe("applications.installed1");
   expect(host.textContent).toContain("Codex");
   expect(host.textContent).not.toContain("Another tool");
@@ -330,6 +335,9 @@ it("shows every application in its installation tab and shares the search across
   );
   expect(document.activeElement).toBe(missing);
   expect(missing.getAttribute("aria-selected")).toBe("true");
+  const panel = document.getElementById(missing.getAttribute("aria-controls")!);
+  panel?.focus();
+  expect(document.activeElement).toBe(panel);
   expect(inventory?.textContent).toContain("Tool 1");
   expect(inventory?.textContent).toContain("Tool 9");
   expect(inventory?.textContent).not.toContain("Codex");
