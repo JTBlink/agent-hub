@@ -83,8 +83,17 @@ function Shell() {
   return (
     <>
       <CommandPalette open={open} onOpenChange={setOpen} />
-      <output>{useLocation().pathname}</output>
+      <LocationOutput />
     </>
+  );
+}
+function LocationOutput() {
+  const { pathname, hash } = useLocation();
+  return (
+    <output>
+      {pathname}
+      {hash}
+    </output>
   );
 }
 async function render(checkout?: ActiveCheckout) {
@@ -138,7 +147,7 @@ it.each(["zh", "en", "zh-TW"])(
       `${i18n.t("commandPalette.projects")} · 2`,
       `${i18n.t("commandPalette.skillGroups")} · 1`,
       `${i18n.t("commandPalette.skills")} · 1`,
-      `${i18n.t("commandPalette.actions")} · 7`,
+      `${i18n.t("commandPalette.actions")} · 8`,
     ]);
     expect(
       options()
@@ -286,3 +295,26 @@ it.each(["change path", "close"])(
     expect(previewApi.closeDocument).toHaveBeenCalledWith(externalDocument.id);
   },
 );
+
+it.each(["agent-hub://", "agent-hub://flags"])(
+  "opens feature settings from the internal address %s",
+  async (address) => {
+    await render();
+    await query(address);
+    expect(options().map((option) => option.textContent)).toEqual([
+      `${zh.settings.tabs.features}agent-hub://flags`,
+    ]);
+    await key("Enter");
+    expect(container.querySelector("output")?.textContent).toBe(
+      "/settings#features",
+    );
+  },
+);
+
+it("rejects internal flag addresses with extra path or command parameters", async () => {
+  await render();
+  await query("agent-hub://flags?command=example");
+  expect(options()).toHaveLength(0);
+  await key("Enter");
+  expect(container.querySelector("output")?.textContent).toBe("/tasks");
+});

@@ -1815,6 +1815,45 @@
       "overwriteConfirm": "確認覆蓋"
     }
   },
+  "featureSettings": {
+    "description": "選擇在側邊欄顯示的入口，變更會立即在本機生效。",
+    "resetAll": "恢復全部預設",
+    "search": "搜尋名稱、識別碼或說明",
+    "clear": "清除搜尋",
+    "filter": "篩選功能",
+    "all": "全部",
+    "sidebar": "側邊欄入口",
+    "experiments": "實驗性功能",
+    "changedCount": "已修改 {{count}}",
+    "preview": "側邊欄預覽",
+    "sidebarDescription": "隱藏入口後，仍可透過既有路由、命令或快速鍵使用功能。",
+    "modified": "已修改",
+    "entryLabel": "{{name}}側邊欄入口",
+    "default": "預設（顯示）",
+    "show": "顯示",
+    "hide": "隱藏",
+    "aiNativeDescription": "編排需求、開發與驗收流程。",
+    "unavailable": "目前版本未提供",
+    "saved": "設定已儲存。",
+    "reset": "已恢復全部預設設定。",
+    "saveFailed": "無法儲存設定，請重試。",
+    "noChanges": "目前沒有已修改的入口",
+    "noResults": "沒有相符的功能",
+    "showAll": "查看全部功能",
+    "entries": {
+      "herdr": "開啟 Herdr 工作空間與 Agent 工作階段。",
+      "search": "搜尋目前工作樹中的檔案與內容。",
+      "git": "查看變更、提交記錄與分支。",
+      "tasks": "瀏覽已連線平台的任務與流水線。",
+      "automation": "管理排程任務與執行記錄。",
+      "traces": "查看 Agent 工作階段與活動記錄。",
+      "preview": "開啟網頁、HTML 和 Markdown 預覽。",
+      "ports": "查看本機監聽連接埠與相關程序。",
+      "skills": "瀏覽技能庫與已部署的技能。",
+      "discover": "尋找可安裝的技能與自動化任務。",
+      "applications": "管理本機與遠端機器上的應用程式和工具。"
+    }
+  },
   "settings": {
     "proxyConfig": "網路代理",
     "proxyEnabled": "使用應用程式代理",
@@ -1829,6 +1868,7 @@
     "loadFailed": "設定讀取失敗，請重試。",
     "subtitle": "管理 Agent、技能部署與應用程式偏好",
     "tabs": {
+      "features": "功能設定",
       "agents": "Agent",
       "skills": "技能與部署",
       "appearance": "外觀與行為",

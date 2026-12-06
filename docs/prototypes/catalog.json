@@ -46,6 +46,15 @@
     "implementation": "当前只有交互原型：复用工作台主题、app-* 组件类与 DetailSheet、AppDialog、ThemedSelect、ToggleSwitch。契约库、原生渲染、部署清单与 CLI 尚未接入正式应用。"
   },
   {
+    "id": "feature-flags",
+    "title": "功能配置",
+    "description": "搜索、调整和重置侧边栏入口及实验性功能，实时预览活动栏。",
+    "status": "已有实现",
+    "path": "/docs/prototypes/feature-flags/",
+    "source": "docs/prototypes/feature-flags/",
+    "implementation": "正式设置支持侧边栏显隐、实时预览和默认值恢复，命令面板可通过内部地址打开。AI Native 启用流程由原型演示。"
+  },
+  {
     "id": "ai-native",
     "title": "AI Native",
     "description": "需求与开发、缺陷、Issue、MR、发布检查等场景的 Skill / 脚本流程编排独立原型。",
@@ -55,7 +64,7 @@
     "previewQuery": {
       "view": "sidebar"
     },
-    "implementation": "当前只有独立 HTML 原型。实验开关、agent-hub://flags 协议和流程执行器尚未接入正式应用；页面中的开启与推进均为演示。"
+    "implementation": "命令面板已提供 agent-hub://flags 入口。AI Native 的实验开关和流程执行器仍在原型中演示。"
   },
   {
     "id": "preview",

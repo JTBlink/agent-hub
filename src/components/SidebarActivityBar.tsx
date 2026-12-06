@@ -1,46 +1,12 @@
-import { ChartColumn } from "lucide-react";
-import { Fragment, type ComponentType, type ReactNode } from "react";
+import { Fragment } from "react";
 import { Link, useLocation } from "react-router-dom";
-import "@vscode/codicons/dist/codicon.css";
 import { useTranslation } from "react-i18next";
 import { cn } from "../utils";
-import { featureModules } from "@app/features";
-import { useWorkbench, workbenchModules } from "../app/product/workbench";
+import { workbenchModules } from "../app/product/workbench";
+import { activityEntry } from "../app/product/activityEntries";
+import { useSidebarPreferences } from "../app/product/sidebarPreferences";
 import { activeSidebarPanel, type SidebarPanel } from "../lib/sidebarSections";
-import { ApplicationManagementIcon } from "./ApplicationManagementIcon";
-import { SkillIcon } from "./SkillIcon";
-
-type ActivityIcon =
-  | "files"
-  | "search"
-  | "layout"
-  | "checklist"
-  | "clock"
-  | "chart-column"
-  | "source-control"
-  | "extensions"
-  | "applications"
-  | "skill"
-  | "cloud"
-  | "globe"
-  | "plug"
-  | "settings-gear";
-
-function ActivityBarIcon({ name }: { name: ActivityIcon }) {
-  if (name === "applications") {
-    return <ApplicationManagementIcon className="activity-bar-icon" />;
-  }
-  if (name === "chart-column") {
-    return <ChartColumn className="activity-bar-icon" aria-hidden="true" />;
-  }
-  if (name === "skill") return <SkillIcon className="activity-bar-icon" />;
-  return (
-    <span
-      className={`codicon codicon-${name} activity-bar-icon`}
-      aria-hidden="true"
-    />
-  );
-}
+import { ActivityBarIcon, type ActivityIcon } from "./ActivityBarIcon";
 
 export function SidebarActivityBar({
   panelOpen,
@@ -64,7 +30,7 @@ export function SidebarActivityBar({
   onSelectGit: () => void;
 }) {
   const { t } = useTranslation();
-  const { sidebar } = useWorkbench();
+  const { visiblePrimary, visibleBottom } = useSidebarPreferences();
   const { pathname } = useLocation();
   const routePanel = activeSidebarPanel(pathname);
   const panelActive = routePanel !== null || (panelOpen && manualSelection);
@@ -164,9 +130,8 @@ export function SidebarActivityBar({
   const renderPanel = (
     panel: SidebarPanel,
     label: string,
-    icon: ActivityIcon | ComponentType<{ className?: string }>,
+    icon: ActivityIcon,
   ) => {
-    const Icon = typeof icon === "string" ? null : icon;
     const active = panelActive && selectedPanel === panel;
     return (
       <button
@@ -180,42 +145,27 @@ export function SidebarActivityBar({
         onClick={() => onSelectPanel(panel)}
         className={cn(itemClass, active ? activeClass : idleClass)}
       >
-        {typeof icon === "string" ? (
-          <ActivityBarIcon name={icon} />
-        ) : (
-          Icon && <Icon className="activity-bar-icon" />
-        )}
+        <ActivityBarIcon name={icon} />
       </button>
     );
   };
 
-  const items: Record<string, () => ReactNode> = Object.create(null);
-  for (const [id, module] of Object.entries(workbenchModules)) {
-    if (!("label" in module)) continue;
-    const name = t(module.label);
-    const icon = module.icon as ActivityIcon;
-    items[id] =
-      "path" in module
-        ? () =>
-            renderLink({
+  const renderItem = (id: string) => {
+    const entry = activityEntry(id);
+    if (!entry) return null;
+    const name = t(entry.label);
+    return (
+      <Fragment key={id}>
+        {entry.path
+          ? renderLink({
               name,
-              path: module.path,
-              icon,
+              path: entry.path,
+              icon: entry.icon,
               update: id === "settings",
             })
-        : () => renderPanel(id, name, icon);
-  }
-  for (const feature of featureModules) {
-    items[feature.id] = () =>
-      renderPanel(
-        feature.sidebar.id,
-        t(feature.sidebar.labelKey),
-        feature.sidebar.icon,
-      );
-  }
-  const renderItem = (id: string) => {
-    const render = items[id];
-    return render ? <Fragment key={id}>{render()}</Fragment> : null;
+          : renderPanel(entry.panel, name, entry.icon)}
+      </Fragment>
+    );
   };
   return (
     <nav
@@ -223,9 +173,9 @@ export function SidebarActivityBar({
       className="workbench-activity-bar flex shrink-0 flex-col bg-bg-secondary"
     >
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-hide">
-        {sidebar.primary.map(renderItem)}
+        {visiblePrimary.map(renderItem)}
       </div>
-      <div className="shrink-0">{sidebar.bottom.map(renderItem)}</div>
+      <div className="shrink-0">{visibleBottom.map(renderItem)}</div>
     </nav>
   );
 }

@@ -32,12 +32,14 @@ import {
   workbenchModules,
 } from "../app/product/workbench";
 
+import { useSidebarPreferences } from "../app/product/sidebarPreferences";
+
 const PANEL_STORAGE_KEY = "agent-hub:sidebar-panel-open";
 
 export function Sidebar() {
   const { sidebar, layout, shortcuts } = useWorkbench();
-  const defaultPanel: SidebarPanel = sidebar.defaultPanel;
-  const firstWorkspaceEntry = sidebar.primary.find(
+  const { overrides, visiblePrimary } = useSidebarPreferences();
+  const firstWorkspaceEntry = visiblePrimary.find(
     (id) =>
       id === "projects" ||
       featureModules.some(
@@ -49,6 +51,13 @@ export function Sidebar() {
       (feature) =>
         feature.id === firstWorkspaceEntry && feature.sidebar.workspace,
     )?.sidebar.id ?? "projects";
+  const defaultEntry = featureModules.find(
+    (feature) => feature.sidebar.id === sidebar.defaultPanel,
+  );
+  const defaultPanel =
+    overrides.get(defaultEntry?.id ?? sidebar.defaultPanel) === "hide"
+      ? workspacePanel
+      : sidebar.defaultPanel;
   const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
@@ -106,10 +115,9 @@ export function Sidebar() {
     });
   } else if (
     !panelSelection.manual &&
-    !routePanel &&
-    panelSelection.panel !== defaultPanel
+    panelSelection.panel !== (routePanel ?? defaultPanel)
   ) {
-    setPanelSelection({ ...panelSelection, panel: defaultPanel });
+    setPanelSelection({ ...panelSelection, panel: routePanel ?? defaultPanel });
   }
   const selectedPanel = panelSelection.panel;
   const [searchOpened, setSearchOpened] = useState(false);

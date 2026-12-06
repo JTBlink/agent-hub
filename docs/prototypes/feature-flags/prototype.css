@@ -1,0 +1,135 @@
+@import "../../../src/styles/brand.css";
+@import "../../../src/fonts/typography.css";
+@import "../../../src/styles/scrollbars.css";
+@import "../../../src/styles/workbench-controls.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  @apply bg-background font-sans text-sm text-primary antialiased;
+}
+
+.prototype-bar {
+  @apply flex min-h-11 flex-wrap items-center gap-2 border-b border-border-subtle bg-bg-secondary px-4 py-1;
+}
+
+.flags-page {
+  @apply mx-auto w-full max-w-[1080px] px-6 pb-10 pt-7;
+}
+
+.flags-heading {
+  @apply mb-6 flex flex-wrap items-start justify-between gap-4;
+}
+
+.flags-address {
+  @apply mt-2 inline-block rounded border border-border-subtle bg-bg-secondary px-2 py-0.5 text-xs text-muted;
+}
+
+.flags-layout {
+  @apply grid items-start gap-5;
+  grid-template-columns: minmax(0, 1fr) minmax(205px, 26%);
+}
+
+.flags-toolbar {
+  @apply sticky top-0 z-10 bg-background pt-1;
+}
+
+.flag-search {
+  @apply relative flex items-center;
+}
+
+.flag-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.flag-filters {
+  @apply mt-2 flex flex-wrap gap-x-4 gap-y-1 border-b border-border-subtle;
+}
+
+.flag-filters button {
+  @apply border-b-2 border-transparent px-1 py-2 text-xs font-medium text-muted outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent;
+}
+
+.flag-filters button[aria-pressed="true"] {
+  @apply border-accent text-accent-light;
+}
+
+.flag-group {
+  @apply mt-5;
+}
+
+.flag-row {
+  @apply grid items-start gap-3 px-4 py-3;
+  grid-template-columns: minmax(0, 1fr) minmax(112px, 8.5rem);
+}
+
+.flag-row + .flag-row {
+  @apply border-t border-border-subtle;
+}
+
+.flag-row[data-changed="true"] {
+  background: var(--color-info-bg);
+  box-shadow: inset 2px 0 var(--color-accent);
+}
+
+.override-tag {
+  @apply shrink-0 rounded border border-border-subtle px-1.5 py-0.5 text-xs font-medium text-accent-light;
+}
+
+.sidebar-preview {
+  @apply sticky top-4 min-w-0;
+}
+
+.preview-entries {
+  @apply px-2 py-1.5;
+}
+
+.preview-entries + .preview-entries {
+  @apply border-t border-border-subtle;
+}
+
+.preview-entry {
+  @apply flex min-h-8 items-center gap-2 rounded px-2 text-xs leading-4 text-secondary;
+}
+
+.entry-icon {
+  @apply inline-flex size-4 shrink-0 items-center justify-center text-muted;
+}
+
+@media (max-width: 720px) {
+  .flags-page {
+    @apply px-4 pt-5;
+  }
+
+  .flags-layout {
+    @apply grid-cols-1 gap-4;
+  }
+
+  .sidebar-preview {
+    @apply static order-first;
+  }
+
+  .preview-entries {
+    @apply flex flex-wrap gap-1;
+  }
+
+  .preview-entry {
+    @apply min-h-7 px-1.5;
+  }
+
+  .preview-entry-label {
+    @apply sr-only;
+  }
+}
+
+@media (max-width: 380px) {
+  .flag-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .flag-control {
+    @apply w-fit min-w-[112px];
+  }
+}

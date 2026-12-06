@@ -10,6 +10,7 @@ const tabs = [
   "agents",
   "skills",
   "appearance",
+  "features",
   "backup",
   "network",
   "hosts",
@@ -24,7 +25,8 @@ export function SettingsTabs({
   children,
 }: {
   agentCount: number;
-  children: Record<SettingsTab, ReactNode>;
+  children: Record<Exclude<SettingsTab, "features">, ReactNode> &
+    Partial<Record<"features", ReactNode>>;
 }) {
   const { t } = useTranslation();
   const sidebarVisibility = useContext(SidebarVisibilityContext);

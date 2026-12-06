@@ -386,4 +386,4 @@ agent-hub/
 
 `docs/prototypes/ai-native/index.html` 是可直接打开的独立单文件原型，`README.md` 说明体验路径和验证边界；`docs/prototypes/catalog.json` 登记启动入口。原型的实验开关、流程定义、演示运行和证据数据均在内存中，不读取真实项目或调用后台服务。
 
-当前没有 AI Native 生产模块、工作流执行 CLI 或 `agent-hub://flags` 的正式内部路由。拟议模块边界与存储约束见[统一规划](../plans/agent-hub.md#ai-native-场景流程编排)，待实现后再补实际目录树，不以原型文件代替正式模块。
+命令面板通过 `agent-hub://flags` 打开正式功能配置。AI Native 生产模块和工作流执行 CLI 仍待实现。拟议模块边界与存储约束见[统一规划](../plans/agent-hub.md#ai-native-场景流程编排)，待实现后再补实际目录树，不以原型文件代替正式模块。

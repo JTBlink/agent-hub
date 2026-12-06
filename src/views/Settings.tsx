@@ -16,6 +16,7 @@ import { AboutSettings } from "../components/settings/AboutSettings";
 import { AppDataDirectorySetting } from "../components/settings/AppDataDirectorySetting";
 import { SettingsAlerts } from "../components/settings/SettingsAlerts";
 import { useSettingsDiagnostics } from "../components/settings/useSettingsDiagnostics";
+import { FeatureSettings } from "../components/settings/FeatureSettings";
 import { LogsSettings } from "../components/settings/LogsSettings";
 
 export function Settings() {
@@ -54,6 +55,7 @@ export function Settings() {
           agents: <AgentsSettings />,
           skills: <SkillsSettings />,
           appearance: <AppearanceSettings />,
+          features: hash === "#features" ? <FeatureSettings /> : null,
           backup: cloudSyncEnabled ? <BackupSettings /> : undefined,
           network: (
             <>

@@ -18,6 +18,7 @@
 | `remote-machines` | [remote-machines/](remote-machines/README.md)  | 本机与远程应用管理、直接与 Agent 安装 |
 | `git-folder-menu` | [git-folder-menu/](git-folder-menu/index.html) | Git 文件夹右键动作与批量范围          |
 | `subagents`       | [subagents/](subagents/index.html)             | Subagent 契约库与原生入口部署         |
+| `feature-flags`   | [feature-flags/](feature-flags/README.md)      | 侧边栏入口、实验开关与实时预览         |
 | `ai-native`       | [ai-native/](ai-native/README.md)              | 实验性入口与场景流程编排（单文件）    |
 | `preview`         | [preview/](preview/README.md)                  | 网页、HTML 与 Markdown 预览和检查     |
 | `agent-settings`  | [agent-settings/](agent-settings/index.html)   | Agent 多组启动方案与自定义命令        |

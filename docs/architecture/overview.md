@@ -24,4 +24,4 @@ agent-hub 使用单个 Tauri 2 桌面应用和 React 前端，业务实现来自
 
 可选模块通过产品编译能力、前端贡献及共享服务边界组装，当前实现见[应用组装边界](app-composition.md)。原型统一在 `docs/prototypes/`，生产代码不反向依赖原型。
 
-AI Native 当前仅有[独立单文件原型](../prototypes/ai-native/README.md)：演示实验性开关、项目开发场景的 Skill/脚本编排、需求与 Case 前置以及最终验收。`agent-hub://flags`、运行时开关、真实工作流调度和证据存储尚未接入生产。其设计与待实现边界见[统一规划](../plans/agent-hub.md#ai-native-场景流程编排)，不改变当前单主应用、任务真源与通用 Agent 启动架构。
+AI Native 当前仅有[独立单文件原型](../prototypes/ai-native/README.md)：演示实验性开关、项目开发场景的 Skill/脚本编排、需求与 Case 前置以及最终验收。`agent-hub://flags` 已可在命令面板打开功能配置。AI Native 的运行时开关、工作流调度和证据存储仍待接入。其设计与待实现边界见[统一规划](../plans/agent-hub.md#ai-native-场景流程编排)，不改变当前单主应用、任务真源与通用 Agent 启动架构。

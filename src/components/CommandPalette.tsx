@@ -25,6 +25,7 @@ import {
   CalendarClock,
   History,
   FileText,
+  SlidersHorizontal,
 } from "lucide-react";
 import { WorkspaceFilesContext } from "../hooks/useWorkspaceFiles";
 import { usePaletteFile } from "../hooks/usePaletteFile";
@@ -244,10 +245,31 @@ export function CommandPalette({
         shortcut: workbenchShortcutLabel(shortcuts.settings),
         run: () => navigate("/settings"),
       },
+      {
+        id: "action:feature-settings",
+        kind: "action",
+        label: t("settings.tabs.features"),
+        sublabel: "agent-hub://flags",
+        icon: <SlidersHorizontal className="h-3.5 w-3.5" />,
+        run: () => navigate("/settings#features"),
+      },
     ];
     const actions = actionDefs.filter(
-      (a) => !q || a.label.toLowerCase().includes(q),
+      (a) =>
+        !q ||
+        a.label.toLowerCase().includes(q) ||
+        a.sublabel?.toLowerCase().includes(q),
     );
+
+    if (q.startsWith("agent-hub://")) {
+      return [
+        {
+          kind: "action",
+          label: t("commandPalette.actions"),
+          items: actions.filter((action) => action.sublabel?.startsWith(q)),
+        },
+      ];
+    }
 
     // One order drives both visible groups and keyboard selection. Projects
     // retain the same registered order used by the sidebar.
