@@ -571,37 +571,12 @@ fn installation_recipe(
     }
     let recipe = default?;
     match recipe.manager {
-        Manager::Npm => {
-            let package = recipe.package.as_deref()?;
-            let normalized = |path: &str| path.trim().replace('\\', "/");
-            let actual = normalized(resolved);
-            if os == "windows" {
-                let argv = npm_args(os, &["root", "--global"], None);
-                let root = normalized(&run(&argv, 5).ok()?);
-
-                let parent = root.rsplit_once('/')?.0;
-                let filename = actual.rsplit_once('/')?.1;
-                let expected = format!("{parent}/{}.cmd", app.program.as_deref()?);
-                if !actual.eq_ignore_ascii_case(&expected) || !filename.ends_with(".cmd") {
-                    return None;
-                }
-                let argv = npm_args(
-                    os,
-                    &["list", "--global", "--depth=0", "--json", package],
-                    None,
-                );
-                let output = run(&argv, 5).ok()?;
-                let data: serde_json::Value = serde_json::from_str(&output).ok()?;
-                return (version.is_some()
-                    && data["dependencies"][package]["version"].as_str() == version)
-                    .then(|| recipe.clone());
-            }
-            let prefix = npm_prefix_for(&actual, package)?;
-            let argv = npm_args(os, &["root", "--global"], Some(prefix));
-            let root = normalized(&run(&argv, 5).ok()?);
-            let package_root = format!("{}/{package}/", root.trim_end_matches('/'));
-            actual.starts_with(&package_root).then(|| recipe.clone())
-        }
+        Manager::Npm => [Some(recipe.clone()), catalog::legacy_pi_recipe(app, recipe)]
+            .into_iter()
+            .flatten()
+            .find(|candidate| {
+                npm_owns_installation(run, app, candidate, os, resolved, version).unwrap_or(false)
+            }),
         Manager::Apt => {
             let owner = run(&["dpkg-query", "-S", path], 4)
                 .or_else(|_| run(&["dpkg-query", "-S", resolved], 4))
@@ -619,6 +594,45 @@ fn installation_recipe(
         Manager::HerdrCore if app.id == "herdr-core" => Some(recipe.clone()),
         _ => None,
     }
+}
+
+fn npm_owns_installation(
+    run: &mut CommandRunner<'_>,
+    app: &Application,
+    recipe: &Recipe,
+    os: &str,
+    resolved: &str,
+    version: Option<&str>,
+) -> Option<bool> {
+    let package = recipe.package.as_deref()?;
+    let normalized = |path: &str| path.trim().replace('\\', "/");
+    let actual = normalized(resolved);
+    if os == "windows" {
+        let argv = npm_args(os, &["root", "--global"], None);
+        let root = normalized(&run(&argv, 5).ok()?);
+
+        let parent = root.rsplit_once('/')?.0;
+        let filename = actual.rsplit_once('/')?.1;
+        let expected = format!("{parent}/{}.cmd", app.program.as_deref()?);
+        if !actual.eq_ignore_ascii_case(&expected) || !filename.ends_with(".cmd") {
+            return None;
+        }
+        let argv = npm_args(
+            os,
+            &["list", "--global", "--depth=0", "--json", package],
+            None,
+        );
+        let output = run(&argv, 5).ok()?;
+        let data: serde_json::Value = serde_json::from_str(&output).ok()?;
+        return Some(
+            version.is_some() && data["dependencies"][package]["version"].as_str() == version,
+        );
+    }
+    let prefix = npm_prefix_for(&actual, package)?;
+    let argv = npm_args(os, &["root", "--global"], Some(prefix));
+    let root = normalized(&run(&argv, 5).ok()?);
+    let package_root = format!("{}/{package}/", root.trim_end_matches('/'));
+    Some(actual.starts_with(&package_root))
 }
 
 fn npm_prefix_for<'a>(resolved: &'a str, package: &str) -> Option<&'a str> {
@@ -744,144 +758,5 @@ pub(super) fn check_candidate_with(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn homebrew_codex_uses_the_cask_channel_even_when_the_default_recipe_is_npm() {
-        let store_dir = tempfile::tempdir().unwrap();
-        let store =
-            crate::core::skill_store::SkillStore::new(&store_dir.path().join("test.db")).unwrap();
-        let codex = catalog::load(&store)
-            .unwrap()
-            .into_iter()
-            .find(|app| app.id == "codex")
-            .unwrap();
-        let mut target = local();
-        target.local = false;
-        target.os = Some("macos".into());
-        let mut run = |argv: &[&str], _: u64| -> anyhow::Result<String> {
-            match argv {
-                ["sh", "-c", RUN_WITH_SIBLING_NODE, _, "/opt/homebrew/bin", "/opt/homebrew/bin/codex", "--version"] => Ok("codex-cli 1.2.3".into()),
-                ["sh", "-c", _, _, "codex"] => Ok("/opt/homebrew/bin/codex".into()),
-                ["realpath", "/opt/homebrew/bin/codex"] => {
-                    Ok("/opt/homebrew/Caskroom/codex/1.2.3/codex".into())
-                }
-                ["brew", "--prefix"] => Ok("/opt/homebrew".into()),
-                ["brew", "outdated", "--json=v2", "--cask", "codex"] => {
-                    Ok(r#"{"casks":[{"name":"codex","current_version":"1.2.4"}]}"#.into())
-                }
-                ["brew", "info", "--cask", "--json=v2", "codex"] => {
-                    Ok(r#"{"casks":[{"token":"codex","version":"1.2.4","url":"https://github.com/openai/codex/releases/download/rust-v1.2.4/codex.tar.gz"}]}"#.into())
-                }
-                _ => anyhow::bail!("unexpected command: {argv:?}"),
-            }
-        };
-        let mut installed = probe_with(&target, &mut run, &codex).unwrap();
-        assert_eq!(
-            check_candidate_with(&store, &target, &mut run, &codex, &mut installed).as_deref(),
-            Some("1.2.4")
-        );
-        assert_eq!(
-            installed.upgrade_recipe.as_ref().unwrap().manager,
-            Manager::BrewCask
-        );
-        assert_eq!(
-            installed.upgrade_download_url.as_deref(),
-            Some("https://github.com/openai/codex/releases/download/rust-v1.2.4/codex.tar.gz")
-        );
-    }
-
-    #[test]
-    fn npm_update_reads_the_download_url_from_the_matching_package_metadata() {
-        let directory = tempfile::tempdir().unwrap();
-        let store =
-            crate::core::skill_store::SkillStore::new(&directory.path().join("test.db")).unwrap();
-        let codex = catalog::load(&store)
-            .unwrap()
-            .into_iter()
-            .find(|app| app.id == "codex")
-            .unwrap();
-        let mut target = local();
-        target.local = false;
-        target.os = Some("linux".into());
-        let mut run = |argv: &[&str], _: u64| -> anyhow::Result<String> {
-            match argv {
-                ["sh", "-c", RUN_WITH_SIBLING_NODE, _, "/opt/node/bin", "/opt/node/bin/codex", "--version"] => Ok("codex-cli 1.2.3".into()),
-                ["sh", "-c", _, _, "codex"] => Ok("/opt/node/bin/codex".into()),
-                ["realpath", "/opt/node/bin/codex"] => Ok("/opt/node/lib/node_modules/@openai/codex/bin/codex.js".into()),
-                ["npm", "root", "--global"] => Ok("/opt/other/lib/node_modules".into()),
-                ["npm", "--prefix", "/opt/node", "root", "--global"] => Ok("/opt/node/lib/node_modules".into()),
-                ["npm", "--prefix", "/opt/node", "view", "@openai/codex", "version", "dist.tarball", "--json"] => {
-                    Ok(r#"{"version":"1.2.4","dist.tarball":"https://registry.npmjs.org/@openai/codex/-/codex-1.2.4.tgz"}"#.into())
-                }
-                _ => anyhow::bail!("unexpected command: {argv:?}"),
-            }
-        };
-        let mut installed = probe_with(&target, &mut run, &codex).unwrap();
-        assert_eq!(
-            check_candidate_with(&store, &target, &mut run, &codex, &mut installed).as_deref(),
-            Some("1.2.4")
-        );
-        assert_eq!(
-            installed.upgrade_download_url.as_deref(),
-            Some("https://registry.npmjs.org/@openai/codex/-/codex-1.2.4.tgz")
-        );
-    }
-
-    #[test]
-    fn remote_codex_found_under_nvm_uses_its_sibling_node() {
-        let directory = tempfile::tempdir().unwrap();
-        let store =
-            crate::core::skill_store::SkillStore::new(&directory.path().join("test.db")).unwrap();
-        let app = catalog::load(&store)
-            .unwrap()
-            .into_iter()
-            .find(|app| app.id == "codex")
-            .unwrap();
-        let mut target = local();
-        target.local = false;
-        target.os = Some("linux".into());
-        let prefix = "/home/example/.nvm/versions/node/v24.14.1";
-        let executable = format!("{prefix}/bin/codex");
-        let directory = format!("{prefix}/bin");
-        let mut run = |argv: &[&str], _: u64| -> Result<String> {
-            match argv {
-                ["sh", "-c", FIND_REMOTE_PROGRAM, "agent-hub", "codex"] => Ok(executable.clone()),
-                ["sh", "-c", RUN_WITH_SIBLING_NODE, "agent-hub", bin, program, "--version"]
-                    if *bin == directory && *program == executable =>
-                {
-                    Ok("codex-cli 0.172.0".into())
-                }
-                ["realpath", path] if *path == executable => Ok(format!(
-                    "{prefix}/lib/node_modules/@openai/codex/bin/codex.js"
-                )),
-                ["sh", "-c", RUN_WITH_MANAGED_NPM, "agent-hub", path, "root", "--global"]
-                    if *path == prefix =>
-                {
-                    Ok(format!("{prefix}/lib/node_modules"))
-                }
-                _ => anyhow::bail!("unexpected command: {argv:?}"),
-            }
-        };
-        let installed = probe_with(&target, &mut run, &app).unwrap();
-        assert_eq!(installed.version.as_deref(), Some("0.172.0"));
-        assert_eq!(installed.npm_prefix.as_deref(), Some(prefix));
-    }
-
-    #[test]
-    fn native_operating_system_can_read_a_real_tool_version() {
-        let target = Target {
-            id: "local".into(),
-            name: "Local".into(),
-            online: true,
-            os: Some(std::env::consts::OS.into()),
-            arch: Some(std::env::consts::ARCH.into()),
-            local: true,
-            remote: None,
-        };
-        let version = execute(&target, "default", &["git", "--version"], 5).unwrap();
-        assert!(version.contains("git version"));
-        assert!(version_number(&version).is_some());
-    }
-}
+#[path = "target_tests.rs"]
+mod tests;

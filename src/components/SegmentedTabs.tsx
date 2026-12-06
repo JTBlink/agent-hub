@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export function ApplicationTabs<T extends string>({
+export function SegmentedTabs<T extends string>({
   id,
   label,
   tabs,
@@ -9,7 +9,7 @@ export function ApplicationTabs<T extends string>({
 }: {
   id: string;
   label: string;
-  tabs: readonly { id: T; label: string }[];
+  tabs: readonly { id: T; label: string; count?: string }[];
   selected: T;
   onSelect: (tab: T) => void;
 }) {
@@ -48,13 +48,18 @@ export function ApplicationTabs<T extends string>({
           }}
         >
           {tab.label}
+          {tab.count && (
+            <span className="ml-1.5 rounded bg-background px-1 text-xs tabular-nums text-muted">
+              {tab.count}
+            </span>
+          )}
         </button>
       ))}
     </div>
   );
 }
 
-export function ApplicationTabPanel({
+export function SegmentedTabPanel({
   id,
   tab,
   active,

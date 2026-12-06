@@ -5,6 +5,9 @@ use std::collections::{BTreeMap, HashSet};
 
 const KEY: &str = "applications.catalog";
 const BUNDLED: &str = include_str!("catalog.json");
+const MAX_APPLICATIONS: usize = 128;
+const LEGACY_PI_ID: &str = "omp_agent";
+const LEGACY_PI_PACKAGE: &str = "@mariozechner/pi-coding-agent";
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -92,7 +95,7 @@ pub(super) fn parse(text: &str) -> Result<Vec<Application>> {
     let apps: Vec<Application> =
         serde_json::from_str(text).context("Invalid application catalog")?;
     ensure!(
-        !apps.is_empty() && apps.len() <= 128,
+        !apps.is_empty() && apps.len() <= MAX_APPLICATIONS,
         "Expected 1 to 128 applications"
     );
     let mut ids = HashSet::new();
@@ -167,9 +170,57 @@ pub(super) fn trusted_probe(app: &Application) -> bool {
         .any(|builtin| builtin.id == app.id && builtin.program == app.program)
 }
 
+fn is_pi(app: &Application) -> bool {
+    // Preserve the original application ID used by execution records and permits.
+    app.id == LEGACY_PI_ID && app.program.as_deref() == Some("pi")
+}
+
+pub(super) fn legacy_pi_recipe(app: &Application, recipe: &Recipe) -> Option<Recipe> {
+    (is_pi(app) && recipe.manager == Manager::Npm).then(|| Recipe {
+        manager: Manager::Npm,
+        package: Some(LEGACY_PI_PACKAGE.into()),
+        download_url: None,
+    })
+}
+
+fn update_pi_package(app: &mut Application, bundled: &[Application]) {
+    if !is_pi(app) {
+        return;
+    }
+    let Some(pi) = bundled.iter().find(|app| is_pi(app)) else {
+        return;
+    };
+    for (os, recipe) in &mut app.recipes {
+        if recipe.manager == Manager::Npm && recipe.package.as_deref() == Some(LEGACY_PI_PACKAGE) {
+            let old_default = format!("https://www.npmjs.com/package/{LEGACY_PI_PACKAGE}");
+            if recipe.download_url.as_deref() == Some(&old_default) {
+                recipe.download_url = None;
+            }
+            recipe.package = pi.recipes.get(os).and_then(|item| item.package.clone());
+        }
+    }
+}
+
 pub(super) fn load(store: &SkillStore) -> Result<Vec<Application>> {
-    let saved = store.get_setting(KEY)?;
-    let mut apps = parse(saved.as_deref().unwrap_or(BUNDLED))?;
+    let bundled = parse(BUNDLED)?;
+    let mut apps = match store.get_setting(KEY)? {
+        Some(saved) => {
+            let mut apps = parse(&saved)?;
+            for app in &mut apps {
+                update_pi_package(app, &bundled);
+            }
+            let ids: HashSet<_> = apps.iter().map(|app| app.id.clone()).collect();
+            let remaining = MAX_APPLICATIONS.saturating_sub(apps.len());
+            apps.extend(
+                bundled
+                    .into_iter()
+                    .filter(|app| !ids.contains(&app.id))
+                    .take(remaining),
+            );
+            apps
+        }
+        None => bundled,
+    };
     for app in &mut apps {
         for recipe in app.recipes.values_mut() {
             recipe.download_url = Some(recipe.source());
@@ -204,9 +255,44 @@ mod tests {
             "python",
             "chrome",
             "edge",
+            "github_copilot",
+            "qwen_code",
+            "firefox",
+            "gh",
+            "cmake",
         ] {
             assert!(catalog.iter().any(|application| application.id == id));
         }
+    }
+
+    #[test]
+    fn saved_catalog_retains_download_overrides_and_receives_new_defaults() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = SkillStore::new(&directory.path().join("test.db")).unwrap();
+        let original = r#"[{"id":"codex","name":"Codex","category":"agent","program":"codex","recipes":{"macos":{"manager":"npm","package":"@openai/codex","download_url":"https://example.invalid/codex"}}}]"#;
+        save(&store, original).unwrap();
+
+        let catalog = load(&store).unwrap();
+        assert!(catalog.iter().any(|app| app.id == "github_copilot"));
+        let codex = catalog.iter().find(|app| app.id == "codex").unwrap();
+        assert_eq!(
+            codex.recipes["macos"].download_url.as_deref(),
+            Some("https://example.invalid/codex")
+        );
+    }
+
+    #[test]
+    fn updates_old_pi_package_and_default_link_in_a_saved_catalog() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = SkillStore::new(&directory.path().join("test.db")).unwrap();
+        let original = r#"[{"id":"omp_agent","name":"Pi","category":"agent","program":"pi","recipes":{"macos":{"manager":"npm","package":"@mariozechner/pi-coding-agent","download_url":"https://www.npmjs.com/package/@mariozechner/pi-coding-agent"}}}]"#;
+        save(&store, original).unwrap();
+        let catalog = load(&store).unwrap();
+        let pi = catalog.iter().find(|app| app.id == LEGACY_PI_ID).unwrap();
+        assert_eq!(
+            pi.recipes["macos"].source(),
+            "https://www.npmjs.com/package/@earendil-works/pi-coding-agent"
+        );
     }
 
     #[test]

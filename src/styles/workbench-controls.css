@@ -110,6 +110,28 @@
     @apply w-full;
   }
 
+  .applications-status-tabs .app-segmented {
+    @apply gap-x-3 rounded-none border-0 bg-transparent p-0;
+  }
+
+  .applications-status-tabs .app-segmented-button {
+    @apply rounded-none border-b-2 border-transparent px-1.5 py-1.5 hover:text-primary;
+  }
+
+  .applications-status-tabs .app-segmented-button[aria-selected="true"] {
+    @apply border-accent bg-transparent text-accent-light;
+  }
+
+  .applications-status-tabs .app-segmented-button > span {
+    @apply bg-transparent px-0;
+  }
+
+  .applications-inventory-list {
+    max-height: max(12rem, calc(100dvh / var(--app-scale, 1) - 13rem));
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+
   @container (min-width: 700px) {
     .applications-inventory-toolbar {
       @apply grid grid-cols-[auto_auto_minmax(0,1fr)_minmax(9rem,12rem)];
