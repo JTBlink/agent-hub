@@ -32,6 +32,7 @@ import type { SidebarPanelRequest } from "../lib/sidebarSections";
 import {
   matchesWorkbenchShortcut,
   useWorkbench,
+  workbenchModules,
   workbenchPath,
 } from "../app/product/workbench";
 import { applyProductTextSize } from "../lib/textScale";
@@ -131,6 +132,7 @@ export function Layout() {
     projectSkillsPage ||
     remoteHerdrPage ||
     discoveryPage ||
+    pathname === workbenchModules.applications.path ||
     pathname === "/preview" ||
     pathname === "/settings" ||
     pathname === featureSettingsPath ||

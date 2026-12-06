@@ -89,15 +89,17 @@ function InventoryPanels({
 }) {
   const { t } = useTranslation();
   return installationTabs.map((tab) => (
-    <SegmentedTabPanel key={tab} id={id} tab={tab} active={selected === tab}>
+    <SegmentedTabPanel
+      key={tab === selected ? `${tab}:${query}` : tab}
+      id={id}
+      tab={tab}
+      active={selected === tab}
+      className="applications-scroll focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+      tabIndex={selected === tab ? 0 : undefined}
+    >
       {selected === tab &&
         (groups[tab].length ? (
-          <ul
-            key={query}
-            aria-labelledby={`${id}-${tab}-tab`}
-            tabIndex={0}
-            className="applications-inventory-list app-panel divide-y divide-border-subtle focus-visible:ring-2 focus-visible:ring-accent"
-          >
+          <ul className="app-panel divide-y divide-border-subtle">
             {groups[tab].map(renderRow)}
           </ul>
         ) : (
@@ -276,7 +278,7 @@ export function AppInventory({
     selectedTab ?? (groups.installed.length ? "installed" : "notInstalled");
 
   return (
-    <section className="space-y-2">
+    <section className="applications-pane gap-2">
       <header className="applications-inventory-toolbar">
         <InstallationTabs
           id={id}
@@ -540,8 +542,8 @@ export function MachineApps({
   );
 
   return (
-    <div className="space-y-3">
-      <div className="app-toolbar">
+    <div className="applications-pane gap-3">
+      <div className="app-toolbar shrink-0">
         <InstallationTabs
           id={id}
           label={t("applications.machineApps")}
@@ -558,7 +560,7 @@ export function MachineApps({
         </div>
       </div>
       {machine.error && (
-        <p role="alert" className="break-words text-xs text-danger">
+        <p role="alert" className="shrink-0 break-words text-xs text-danger">
           {machine.error}
         </p>
       )}
