@@ -16,6 +16,13 @@ export interface Session {
   folder: string | null;
   branch: string | null;
   model: string | null;
+  provider?: string | null;
+  effort?: string | null;
+  token_usage?: {
+    input: number;
+    output: number;
+    cached_input: number | null;
+  } | null;
   updated_at: number;
   started_at?: number | null;
   totals?: Counts | null;

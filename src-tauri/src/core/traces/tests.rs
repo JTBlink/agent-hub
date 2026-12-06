@@ -94,7 +94,7 @@ fn indexes_active_and_archived_codex_sessions_and_retries_partial_records() {
 }
 
 #[test]
-fn claude_uses_unique_usage_snapshots_and_counts_reported_tool_failures() {
+fn claude_counts_one_usage_snapshot_per_message_and_reads_actual_model_effort() {
     let folder = tempdir().unwrap();
     let project = folder.path().join("project");
     fs::create_dir(&project).unwrap();
@@ -104,7 +104,7 @@ fn claude_uses_unique_usage_snapshots_and_counts_reported_tool_failures() {
         &json!({"type": "user", "uuid": "prompt", "message": {"content": "Review tests"}}),
     );
     let assistant = |uuid, output, content| {
-        json!({"type": "assistant", "uuid": uuid, "message": {
+        json!({"type": "assistant", "uuid": uuid, "modelProvider": "example-gateway", "effort": "high", "message": {
             "id": "reply",
             "model": "claude-example",
             "usage": {"input_tokens": 10, "output_tokens": output, "cache_read_input_tokens": 20},
@@ -134,6 +134,14 @@ fn claude_uses_unique_usage_snapshots_and_counts_reported_tool_failures() {
     assert_eq!(
         (counts.messages, counts.tokens, counts.tools, counts.errors),
         (2, 33, 1, 1)
+    );
+    assert_eq!(session.provider.as_deref(), Some("example-gateway"));
+    assert_eq!(session.model.as_deref(), Some("claude-example"));
+    assert_eq!(session.effort.as_deref(), Some("high"));
+    let usage = session.token_usage.unwrap();
+    assert_eq!(
+        (usage.input, usage.output, usage.cached_input),
+        (30, 3, Some(20))
     );
     let detail = read_detail(&index, &session.id).unwrap();
     assert_eq!(detail.events.len(), 4);
@@ -434,4 +442,252 @@ fn publishes_openable_rollouts_while_upgrading_an_existing_summary() {
     });
     assert!(checked);
     assert_eq!(current.sessions[0].id, expected.sessions[0].id);
+}
+
+#[test]
+fn codex_reports_latest_model_effort_and_accumulates_request_usage_across_counter_resets() {
+    let folder = tempdir().unwrap();
+    let path = folder.path().join("rollout.jsonl");
+    append(
+        &path,
+        &json!({"type":"session_meta","payload":{"id":"model-switch","model_provider":"example-provider"}}),
+    );
+    append(
+        &path,
+        &json!({"type":"turn_context","payload":{"model":"example-first","effort":"high"}}),
+    );
+    let usage = |input, output, cached| {
+        json!({
+            "input_tokens":input,"output_tokens":output,"cached_input_tokens":cached,"total_tokens":9999
+        })
+    };
+    let snapshot = |total, last| {
+        json!({"type":"event_msg","payload":{"type":"token_count","info":{
+            "total_token_usage":total, "last_token_usage":last
+        }}})
+    };
+    append(&path, &snapshot(usage(120, 40, 80), usage(120, 40, 80)));
+    append(
+        &path,
+        &json!({"type":"turn_context","payload":{"model":"example-second","effort":"medium"}}),
+    );
+    append(&path, &snapshot(usage(50, 20, 30), usage(50, 20, 30)));
+    append(&path, &snapshot(usage(55, 25, 30), usage(5, 5, 0)));
+
+    let cache_file = folder.path().join("cache/index.json");
+    let roots = [(Agent::Codex, folder.path().to_owned())];
+    let mut index = Index::open(cache_file.clone());
+    index.refresh(&roots);
+    let mut old_cache = cache::load(&cache_file);
+    let old = old_cache.values_mut().next().unwrap();
+    old.summary_version = 0;
+    old.session.provider = None;
+    old.session.effort = None;
+    old.session.token_usage = None;
+    old.session.totals.as_mut().unwrap().tokens = 9_999;
+    cache::save(&cache_file, &old_cache).unwrap();
+
+    let overview = Index::open(cache_file).refresh(&roots);
+    let session = &overview.sessions[0];
+    assert_eq!(session.provider.as_deref(), Some("example-provider"));
+    assert_eq!(session.model.as_deref(), Some("example-second"));
+    assert_eq!(session.effort.as_deref(), Some("medium"));
+    assert_eq!(session.totals.unwrap().tokens, 240);
+    assert_eq!(session.activity[0].1.tokens, 240);
+    let usage = session.token_usage.unwrap();
+    assert_eq!(
+        (usage.input, usage.output, usage.cached_input),
+        (175, 65, Some(110))
+    );
+}
+
+#[test]
+fn indexes_compressed_codex_rollouts_and_reads_their_recent_events() {
+    let folder = tempdir().unwrap();
+    let rollout = folder.path().join("rollout.jsonl");
+    let compressed = folder.path().join("rollout.jsonl.zst");
+    let stamp = chrono::Utc::now().to_rfc3339();
+    append(
+        &rollout,
+        &json!({"type":"session_meta","timestamp":stamp,"payload":{"id":"compressed-history"}}),
+    );
+    append(
+        &rollout,
+        &json!({"type":"ignored","payload":{"blob":"a".repeat(64 * 1024)}}),
+    );
+    append(
+        &rollout,
+        &json!({"type":"response_item","timestamp":stamp,"payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Review compressed history"}]}}),
+    );
+    append(
+        &rollout,
+        &json!({"type":"event_msg","timestamp":stamp,"payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":90,"output_tokens":10}}}}),
+    );
+
+    let roots = [(Agent::Codex, folder.path().to_owned())];
+    let mut index = Index::default();
+    let plain = index.refresh(&roots);
+
+    fs::write(
+        &compressed,
+        zstd::stream::encode_all(fs::File::open(&rollout).unwrap(), 0).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(index.refresh(&roots).sessions.len(), 1);
+    fs::remove_file(&rollout).unwrap();
+
+    let archived = index.refresh(&roots);
+    let [session] = archived.sessions.as_slice() else {
+        panic!("Expected the compressed rollout to remain visible");
+    };
+    assert_eq!(session.id, plain.sessions[0].id);
+    assert_eq!(session.totals.unwrap().tokens, 100);
+    assert_eq!(
+        read_detail(&index, &session.id).unwrap().events[0]
+            .text
+            .as_deref(),
+        Some("Review compressed history"),
+    );
+}
+
+#[test]
+fn counts_codex_requests_once_and_restores_compaction_usage_missing_from_snapshots() {
+    let folder = tempdir().unwrap();
+    let path = folder.path().join("rollout.jsonl");
+    append(
+        &path,
+        &json!({"type":"session_meta","payload":{"id":"compaction"}}),
+    );
+    let usage = |input, output| json!({"input_tokens":input,"output_tokens":output});
+    let snapshot = |source, total, last| {
+        json!({
+            "type":"event_msg",
+            "payload":{
+                "type":"token_count",
+                "rate_limits":{"limit_id":source},
+                "info":{"total_token_usage":total,"last_token_usage":last}
+            }
+        })
+    };
+    append(&path, &snapshot("first", usage(100, 10), usage(100, 10)));
+    append(&path, &snapshot("second", usage(100, 10), usage(100, 10)));
+    for _ in 0..2 {
+        append(
+            &path,
+            &json!({
+                "type":"token_usage_record",
+                "payload":{"response_id":"compacted-response","usage":usage(20, 3)}
+            }),
+        );
+        append(&path, &snapshot("second", usage(100, 10), usage(100, 10)));
+        append(&path, &snapshot("first", usage(100, 10), usage(0, 0)));
+    }
+    append(&path, &snapshot("first", usage(140, 15), usage(40, 5)));
+    let mut index = Index::default();
+    let overview = index.refresh(&[(Agent::Codex, folder.path().to_owned())]);
+    let session = &overview.sessions[0];
+    assert_eq!(session.totals.unwrap().tokens, 178);
+    let split = session.token_usage.unwrap();
+    assert_eq!((split.input, split.output), (160, 18));
+}
+
+#[test]
+fn claude_counts_finalized_child_requests_once_under_the_parent_session() {
+    let folder = tempdir().unwrap();
+    let project = folder.path().join("project");
+    let agents = project.join("parent/subagents");
+    let workflow = agents.join("workflows/wf-example");
+    fs::create_dir_all(&workflow).unwrap();
+    let parent = project.join("parent.jsonl");
+    let child = agents.join("agent.jsonl");
+    let workflow_agent = workflow.join("agent.jsonl");
+    let now = chrono::Utc::now();
+    let old = (now - chrono::Duration::days(400)).to_rfc3339();
+    let recent = now.to_rfc3339();
+    let message = |id, uuid, input, output, reason, sidechain| {
+        json!({"type":"assistant","sessionId":"parent","uuid":uuid,"isSidechain":sidechain,
+            "timestamp":if sidechain {&recent} else {&old},
+            "message":{"id":id,"stop_reason":reason,"usage":{"input_tokens":input,"output_tokens":output}}})
+    };
+    append(
+        &parent,
+        &json!({"type":"user","sessionId":"parent","timestamp":old,"message":{"content":"Primary conversation"}}),
+    );
+    append(
+        &parent,
+        &message("shared", "start", 60, 1, None::<&str>, false),
+    );
+    append(
+        &parent,
+        &message("shared", "complete", 60, 5, Some("end_turn"), false),
+    );
+    append(
+        &child,
+        &message("shared", "replay", 60, 5, Some("end_turn"), true),
+    );
+    append(
+        &child,
+        &message("child", "side", 20, 4, Some("end_turn"), true),
+    );
+    append(
+        &workflow_agent,
+        &message("workflow", "workflow", 9, 2, Some("end_turn"), true),
+    );
+
+    let mut index = Index::default();
+    let overview = index.refresh(&[(Agent::Claude, folder.path().to_owned())]);
+    let [session] = overview.sessions.as_slice() else {
+        panic!("Expected only one conversation row");
+    };
+    assert_eq!(session.totals.unwrap().tokens, 100);
+    assert_eq!(session.totals.unwrap().messages, 1);
+    assert_eq!(session.token_usage.unwrap().input, 89);
+    assert_eq!(session.token_usage.unwrap().output, 11);
+    assert_eq!(read_detail(&index, &session.id).unwrap().events.len(), 1);
+}
+
+#[test]
+fn codex_total_only_snapshots_keep_their_high_water_after_split_usage() {
+    let folder = tempdir().unwrap();
+    let path = folder.path().join("rollout.jsonl");
+    append(
+        &path,
+        &json!({"type":"session_meta","payload":{"id":"mixed-usage"}}),
+    );
+    for usage in [
+        json!({"input_tokens":90,"output_tokens":10}),
+        json!({"total_tokens":110}),
+        json!({"total_tokens":120}),
+        json!({"input_tokens":110,"output_tokens":20}),
+    ] {
+        append(
+            &path,
+            &json!({"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":usage}}}),
+        );
+    }
+    let overview = Index::default().refresh(&[(Agent::Codex, folder.path().to_owned())]);
+    let session = &overview.sessions[0];
+    assert_eq!(session.totals.unwrap().tokens, 130);
+    assert!(session.token_usage.is_none());
+}
+
+#[test]
+fn claude_preserves_legacy_usage_and_marks_partial_cache_totals_unknown() {
+    let folder = tempdir().unwrap();
+    let path = folder.path().join("session.jsonl");
+    let usage = json!({"type":"assistant","uuid":"legacy","sessionId":"session","message":{"usage":{"input_tokens":50,"cache_read_input_tokens":50,"output_tokens":20}}});
+    append(&path, &usage);
+    append(&path, &usage);
+    for _ in 0..2 {
+        append(
+            &path,
+            &json!({"type":"assistant","sessionId":"session","message":{"usage":{"input_tokens":100,"output_tokens":20}}}),
+        );
+    }
+    let overview = Index::default().refresh(&[(Agent::Claude, folder.path().to_owned())]);
+    let session = &overview.sessions[0];
+    assert_eq!(session.totals.unwrap().tokens, 360);
+    let breakdown = session.token_usage.unwrap();
+    assert_eq!((breakdown.input, breakdown.output), (300, 60));
+    assert_eq!(breakdown.cached_input, None);
 }

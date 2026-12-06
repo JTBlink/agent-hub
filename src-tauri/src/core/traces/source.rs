@@ -1,5 +1,5 @@
 use std::{
-    collections::VecDeque,
+    collections::{HashSet, VecDeque},
     fs::{self, File, Metadata, OpenOptions},
     io::{self, BufRead, BufReader, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
@@ -9,7 +9,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use walkdir::WalkDir;
+use walkdir::{DirEntry, WalkDir};
 
 use super::{
     recent::{RecentBuilder, RecentEvents, DETAIL_EVENTS},
@@ -96,14 +96,15 @@ impl Source {
         }
         let max_depth = match agent {
             Agent::Codex => 4,
-            Agent::Claude => 2,
+            Agent::Claude => 6,
         };
-        WalkDir::new(root)
+        let sources: Vec<_> = WalkDir::new(root)
             .max_depth(max_depth)
             .follow_links(false)
             .into_iter()
             .filter_entry(|entry| {
                 !entry.file_type().is_symlink()
+                    && (agent != Agent::Claude || claude_path(entry))
                     && (!cfg!(windows)
                         || entry
                             .metadata()
@@ -112,7 +113,8 @@ impl Source {
             .filter_map(|entry| match entry {
                 Ok(entry)
                     if entry.file_type().is_file()
-                        && entry.path().extension().is_some_and(|ext| ext == "jsonl") =>
+                        && (entry.path().extension().is_some_and(|ext| ext == "jsonl")
+                            || (agent == Agent::Codex && is_compressed_rollout(entry.path()))) =>
                 {
                     Some(Self {
                         agent,
@@ -126,7 +128,46 @@ impl Source {
                 }
                 _ => None,
             })
+            .collect();
+        // During compression both forms can exist briefly. Prefer the native
+        // stream while the plain file is still present.
+        let plain: HashSet<_> = sources
+            .iter()
+            .filter(|source| !source.compressed())
+            .map(|source| source.relative.clone())
+            .collect();
+        sources
+            .into_iter()
+            .filter(|source| !source.compressed() || !plain.contains(&source.logical_path()))
             .collect()
+    }
+
+    pub(super) fn is_claude_subagent(&self) -> bool {
+        self.agent == Agent::Claude && self.relative.components().count() > 2
+    }
+
+    fn compressed(&self) -> bool {
+        self.agent == Agent::Codex && is_compressed_rollout(&self.relative)
+    }
+
+    fn logical_path(&self) -> PathBuf {
+        if self.compressed() {
+            self.relative.with_extension("")
+        } else {
+            self.relative.clone()
+        }
+    }
+
+    fn scan(
+        &self,
+        reader: impl Read,
+        emit: impl FnMut(u64, usize, serde_json::Value),
+    ) -> io::Result<usize> {
+        if self.compressed() {
+            read_records(zstd::stream::read::Decoder::new(reader)?, emit)
+        } else {
+            read_records(reader, emit)
+        }
     }
 
     #[cfg(unix)]
@@ -205,7 +246,7 @@ impl Source {
         } else {
             hash.update(self.root.as_os_str().as_encoded_bytes());
             hash.update([0]);
-            hash.update(self.relative.as_os_str().as_encoded_bytes());
+            hash.update(self.logical_path().as_os_str().as_encoded_bytes());
         }
         let id = format!("{:x}", hash.finalize());
         if native_id.is_some() {
@@ -224,7 +265,7 @@ impl Source {
         let mut hash = Sha256::new();
         hash.update(native_hash.as_bytes());
         hash.update([0]);
-        if let Some(stem) = self.relative.file_stem() {
+        if let Some(stem) = self.logical_path().file_stem() {
             hash.update(stem.as_encoded_bytes());
         }
         format!("{:x}", hash.finalize())
@@ -237,18 +278,28 @@ impl Source {
     pub(super) fn index(&self, oldest_day: i64) -> io::Result<CachedTrace> {
         let file = self.open()?;
         let stamp = FileStamp::read(&file.metadata()?);
-        let mut trace = Trace::default();
+        let mut trace = Trace::for_source(self.id(None));
         let at = stamp.timestamp();
         let mut recent = RecentBuilder::default();
-        let skipped = read_records(file, stamp.size, |offset, bytes, record| {
-            let events = trace.record(self.agent, &record, at, None);
-            recent.add(offset, bytes, events);
+        let is_subagent = self.is_claude_subagent();
+        let skipped = self.scan(file.take(stamp.size), |offset, bytes, record| {
+            if is_subagent {
+                trace.record_claude_subagent(&record, at);
+            } else {
+                let events = trace.record(self.agent, &record, at, None);
+                recent.add(offset, bytes, events);
+            }
         })?;
+        let claude_usage = std::mem::take(&mut trace.claude_usage);
+        let mut session = trace.session(self, oldest_day);
+        claude_usage.apply(&mut session, oldest_day);
         Ok(CachedTrace {
+            summary_version: super::cache::SUMMARY_VERSION,
             stamp,
-            session: trace.session(self, oldest_day),
+            session,
             oldest_day,
             skipped,
+            claude_usage,
             recent: Some(Arc::new(recent.finish())),
         })
     }
@@ -282,7 +333,7 @@ impl Source {
         file.rewind()?;
         let mut trace = Trace::default();
         let mut recent = RecentBuilder::default();
-        let skipped = read_records(&mut file, stamp.size, |offset, bytes, record| {
+        let skipped = self.scan((&mut file).take(stamp.size), |offset, bytes, record| {
             let events = trace.record(self.agent, &record, stamp.timestamp(), None);
             recent.add(offset, bytes, events);
         })?;
@@ -306,35 +357,98 @@ impl Source {
         recent: &RecentEvents,
         skipped: usize,
     ) -> io::Result<Detail> {
-        let mut trace = Trace::default();
-        let mut events = VecDeque::new();
-        let mut emit = |event: Event| {
-            if events.len() == DETAIL_EVENTS {
-                events.pop_front();
-            }
-            events.push_back(event);
-        };
-        let mut line = Vec::new();
-        // Do not trust cache lengths or positions beyond the indexed source.
-        if recent.records.len() > DETAIL_EVENTS {
+        if self.compressed() {
+            file.rewind()?;
+            let mut reader = zstd::stream::read::Decoder::new(file.take(stamp.size))?;
+            let mut position = 0;
+            read_recent_events(
+                self.agent,
+                stamp.timestamp(),
+                recent,
+                skipped,
+                |offset, line| {
+                    let gap = offset.checked_sub(position).ok_or_else(changed_source)?;
+                    if io::copy(&mut reader.by_ref().take(gap), &mut io::sink())? != gap {
+                        return Err(changed_source());
+                    }
+                    reader.read_exact(line)?;
+                    position = offset.saturating_add(line.len() as u64);
+                    Ok(())
+                },
+            )
+        } else {
+            read_recent_events(
+                self.agent,
+                stamp.timestamp(),
+                recent,
+                skipped,
+                |offset, line| {
+                    if offset.saturating_add(line.len() as u64) > stamp.size {
+                        return Err(changed_source());
+                    }
+                    file.seek(SeekFrom::Start(offset))?;
+                    file.read_exact(line)
+                },
+            )
+        }
+    }
+}
+
+// The only nested sources are task/agent transcripts and workflow agents.
+fn claude_path(entry: &DirEntry) -> bool {
+    let directory = entry.file_type().is_dir();
+    match entry.depth() {
+        0..=2 => true,
+        3 => directory && entry.file_name() == "subagents",
+        4 => !directory || entry.file_name() == "workflows",
+        5 => directory,
+        6 => !directory,
+        _ => false,
+    }
+}
+
+fn is_compressed_rollout(path: &Path) -> bool {
+    path.extension().is_some_and(|extension| extension == "zst")
+        && path.file_stem().is_some_and(|stem| {
+            Path::new(stem)
+                .extension()
+                .is_some_and(|extension| extension == "jsonl")
+        })
+}
+
+fn read_recent_events(
+    agent: Agent,
+    timestamp: i64,
+    recent: &RecentEvents,
+    skipped: usize,
+    mut read: impl FnMut(u64, &mut [u8]) -> io::Result<()>,
+) -> io::Result<Detail> {
+    let mut trace = Trace::default();
+    let mut events = VecDeque::new();
+    let mut emit = |event: Event| {
+        if events.len() == DETAIL_EVENTS {
+            events.pop_front();
+        }
+        events.push_back(event);
+    };
+    let mut line = Vec::new();
+    if recent.records.len() > DETAIL_EVENTS {
+        return Err(changed_source());
+    }
+    for &(offset, bytes) in &recent.records {
+        if bytes == 0 || bytes > MAX_LINE {
             return Err(changed_source());
         }
-        for &(offset, bytes) in &recent.records {
-            if bytes == 0 || bytes > MAX_LINE || offset.saturating_add(bytes as u64) > stamp.size {
-                return Err(changed_source());
-            }
-            line.resize(bytes, 0);
-            file.seek(SeekFrom::Start(offset))?;
-            file.read_exact(&mut line)?;
-            let record = serde_json::from_slice(&line)?;
-            trace.record(self.agent, &record, stamp.timestamp(), Some(&mut emit));
-        }
-        Ok(Detail {
-            omitted: recent.total.saturating_sub(events.len()),
-            events,
-            skipped,
-        })
+        line.resize(bytes, 0);
+        read(offset, &mut line)?;
+        let record = serde_json::from_slice(&line)?;
+        trace.record(agent, &record, timestamp, Some(&mut emit));
     }
+    Ok(Detail {
+        omitted: recent.total.saturating_sub(events.len()),
+        events,
+        skipped,
+    })
 }
 
 fn changed_source() -> io::Error {
@@ -355,10 +469,9 @@ fn invalid_path() -> io::Error {
 // the next refresh. Discard oversized records without allocating for their tail.
 fn read_records(
     file: impl Read,
-    bytes: u64,
     mut emit: impl FnMut(u64, usize, serde_json::Value),
 ) -> io::Result<usize> {
-    let mut reader = BufReader::new(file.take(bytes));
+    let mut reader = BufReader::with_capacity(64 * 1024, file);
     let mut line = Vec::new();
     let mut skipped = 0;
     let mut line_bytes = 0;

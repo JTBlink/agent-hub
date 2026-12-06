@@ -1,4 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from "react";
+import { formatCompactCount } from "../../lib/formatCompactCount";
 import { useTranslation } from "react-i18next";
 import {
   agentColors,
@@ -71,12 +72,19 @@ export function ActivityChart({
           ))}
         </div>
       </div>
-      <p className="mt-1 min-h-5 text-xs tabular-nums text-muted">
+      <p
+        className="mt-1 min-h-5 text-xs tabular-nums text-muted"
+        title={
+          selected
+            ? `${agentNames.codex} ${numbers.format(selected.codex)} · ${agentNames.claude} ${numbers.format(selected.claude)}`
+            : numbers.format(messageCount)
+        }
+      >
         {selected
-          ? `${dateRange(selected)} · ${agentNames.codex} ${numbers.format(selected.codex)} · ${agentNames.claude} ${numbers.format(selected.claude)}`
+          ? `${dateRange(selected)} · ${agentNames.codex} ${formatCompactCount(selected.codex, numbers)} · ${agentNames.claude} ${formatCompactCount(selected.claude, numbers)}`
           : t("traces.chartCaption", {
               count: messageCount,
-              value: numbers.format(messageCount),
+              value: formatCompactCount(messageCount, numbers),
             })}
       </p>
       <div

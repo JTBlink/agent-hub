@@ -12,6 +12,26 @@ export const agentColors: Record<Agent, string> = {
   claude: "bg-warning",
 };
 
+export function providerName(provider: Session["provider"]) {
+  switch (provider?.toLowerCase()) {
+    case "openai":
+      return "OpenAI";
+    case "anthropic":
+      return "Anthropic";
+    default:
+      return provider;
+  }
+}
+
+export function sessionModelName(session: Session) {
+  if (!session.model || !session.effort) return session.model;
+  const effort =
+    session.effort.toLowerCase() === "xhigh"
+      ? "XHigh"
+      : session.effort[0].toUpperCase() + session.effort.slice(1);
+  return `${session.model} · ${effort}`;
+}
+
 export interface ActivityPeriod extends Record<Agent, number> {
   from: number;
   to: number;
@@ -66,7 +86,8 @@ export function summarizeTraces(
         session.title,
         session.folder,
         session.branch,
-        session.model,
+        sessionModelName(session),
+        providerName(session.provider),
         agentNames[session.agent],
       ]
         .join(" ")

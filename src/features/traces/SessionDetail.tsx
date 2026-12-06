@@ -1,9 +1,15 @@
 import { Image as ImageIcon, X } from "lucide-react";
+import { formatCompactCount } from "../../lib/formatCompactCount";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../../utils";
 import { readTrace, type Detail, type Session, type TraceEvent } from "./api";
-import { agentColors, agentNames } from "./model";
+import {
+  agentColors,
+  agentNames,
+  providerName,
+  sessionModelName,
+} from "./model";
 
 const views = ["all", "conversation", "tools"] as const;
 type View = (typeof views)[number];
@@ -48,10 +54,13 @@ export function SessionDetail({
     };
   }, [id]);
 
+  const numbers = new Intl.NumberFormat(i18n.language);
+  const usage = session.token_usage;
   const facts = [
     [t("traces.agent"), agentNames[session.agent]],
     [t("traces.computer"), t("traces.thisComputer")],
-    [t("traces.model"), session.model],
+    [t("traces.provider"), providerName(session.provider) ?? "—"],
+    [t("traces.model"), sessionModelName(session)],
     [t("traces.folder"), session.folder],
     [t("traces.branch"), session.branch],
     [
@@ -59,12 +68,18 @@ export function SessionDetail({
       session.started_at == null ? null : dates.format(session.started_at),
     ],
     [t("traces.updated"), dates.format(session.updated_at)],
-    [
-      t("traces.tokens"),
-      session.totals == null
-        ? null
-        : new Intl.NumberFormat(i18n.language).format(session.totals.tokens),
-    ],
+    ...(
+      [
+        [t("traces.tokens"), session.totals?.tokens],
+        [t("traces.tokenInput"), usage?.input],
+        [t("traces.tokenOutput"), usage?.output],
+        [t("traces.tokenCacheInput"), usage?.cached_input],
+      ] as const
+    ).map(([label, count]) => [
+      label,
+      count == null ? null : formatCompactCount(count, numbers),
+      count == null ? undefined : numbers.format(count),
+    ]),
   ];
   const visible = data?.events
     .map((event, index) => ({ event, index }))
@@ -109,10 +124,15 @@ export function SessionDetail({
         <dl className="mt-3 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
           {facts
             .filter(([, value]) => value)
-            .map(([label, value]) => (
+            .map(([label, value, exact]) => (
               <div key={label} className="contents">
                 <dt className="text-muted">{label}</dt>
-                <dd className="min-w-0 break-words text-secondary">{value}</dd>
+                <dd
+                  title={exact ?? undefined}
+                  className="min-w-0 break-words text-secondary"
+                >
+                  {value}
+                </dd>
               </div>
             ))}
         </dl>
@@ -148,14 +168,26 @@ export function SessionDetail({
             {t("traces.detailLoading")}
           </p>
         )}
-        {Boolean(data?.skipped) && (
-          <p className="pt-3 text-xs text-warning">
-            {t("traces.skippedEvents", { count: data?.skipped })}
+        {data && data.skipped > 0 && (
+          <p
+            className="pt-3 text-xs text-warning"
+            title={numbers.format(data.skipped)}
+          >
+            {t("traces.skippedEvents", {
+              count: data.skipped,
+              value: formatCompactCount(data.skipped, numbers),
+            })}
           </p>
         )}
-        {Boolean(data?.omitted) && (
-          <p className="pt-3 text-xs text-muted">
-            {t("traces.olderEvents", { count: data?.omitted })}
+        {data && data.omitted > 0 && (
+          <p
+            className="pt-3 text-xs text-muted"
+            title={numbers.format(data.omitted)}
+          >
+            {t("traces.olderEvents", {
+              count: data.omitted,
+              value: formatCompactCount(data.omitted, numbers),
+            })}
           </p>
         )}
         {visible?.length === 0 && (

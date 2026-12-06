@@ -12,7 +12,7 @@ default = ["standard", "companion-cli"]
 companion-cli = []
 standard = ["herdr", "cloud-sync", "github", "gitlab", "ports", "traces"]
 ports = []
-traces = []
+traces = ["dep:zstd"]
 herdr = ["dep:flate2", "dep:tar"]
 cloud-sync = []
 github = []
@@ -75,6 +75,7 @@ tempfile = "3.26.0"
 semver = "1"
 glob = { version = "0.3", optional = true }
 flate2 = { version = "1", optional = true }
+zstd = { version = "0.13", optional = true }
 tar = { version = "0.4", optional = true }
 aes-gcm = "0.10"
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust", "vendored"] }

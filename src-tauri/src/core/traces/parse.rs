@@ -4,8 +4,10 @@ use chrono::DateTime;
 use serde_json::Value;
 
 use super::{
+    claude_usage::ClaudeUsage,
+    codex_usage::CodexUsage,
     event_text::{cleaned, prompt_line, tool_preview},
-    Agent, Counts, Event, EventKind, DAY_MS,
+    Agent, Counts, Event, EventKind, TokenUsage, DAY_MS,
 };
 
 #[derive(Default)]
@@ -15,17 +17,28 @@ pub(super) struct Trace {
     pub(super) folder: Option<String>,
     pub(super) branch: Option<String>,
     pub(super) model: Option<String>,
+    pub(super) provider: Option<String>,
+    pub(super) effort: Option<String>,
+    pub(super) token_usage: Option<TokenUsage>,
     pub(super) updated_at: i64,
     pub(super) started_at: Option<i64>,
     pub(super) totals: Counts,
     pub(super) activity: BTreeMap<i64, Counts>,
-    codex_tokens: u64,
-    claude_usage: BTreeMap<String, u64>,
+    codex_usage: CodexUsage,
+    pub(super) claude_usage: ClaudeUsage,
+    source_key: String,
     claude_replies: BTreeSet<String>,
     claude_records: BTreeSet<String>,
 }
 
 impl Trace {
+    pub(super) fn for_source(source_key: String) -> Self {
+        Self {
+            source_key,
+            ..Self::default()
+        }
+    }
+
     pub(super) fn record(
         &mut self,
         agent: Agent,
@@ -33,10 +46,7 @@ impl Trace {
         fallback_at: i64,
         events: Option<&mut dyn FnMut(Event)>,
     ) -> usize {
-        let timestamp = record["timestamp"]
-            .as_str()
-            .and_then(|value| DateTime::parse_from_rfc3339(value).ok())
-            .map(|date| date.timestamp_millis());
+        let timestamp = log_timestamp(record);
         let at = timestamp.unwrap_or(fallback_at);
         let mut output = Output {
             at,
@@ -54,9 +64,20 @@ impl Trace {
         }
         if output.counts != Counts::default() {
             self.totals += output.counts;
-            *self.activity.entry(at.div_euclid(DAY_MS)).or_default() += output.counts;
+            *self
+                .activity
+                .entry(output.at.div_euclid(DAY_MS))
+                .or_default() += output.counts;
         }
         output.emitted
+    }
+
+    pub(super) fn record_claude_subagent(&mut self, record: &Value, fallback_at: i64) {
+        if self.native_id.is_none() {
+            self.native_id = record["sessionId"].as_str().map(str::to_owned);
+        }
+        let at = log_timestamp(record).unwrap_or(fallback_at);
+        self.claude_usage.observe(record, at, &self.source_key);
     }
 
     fn codex(&mut self, record: &Value, output: &mut Output<'_>) {
@@ -66,18 +87,21 @@ impl Trace {
                 self.native_id = payload["id"].as_str().map(str::to_owned);
                 update(&mut self.folder, &payload["cwd"]);
                 update(&mut self.branch, &payload["git"]["branch"]);
-            }
-            Some("turn_context") => update(&mut self.model, &payload["model"]),
-            Some("event_msg") if payload["type"] == "token_count" => {
-                let usage = &payload["info"]["total_token_usage"];
-                if usage.is_object() {
-                    let total = usage["total_tokens"]
-                        .as_u64()
-                        .unwrap_or_else(|| tokens(usage, &["input_tokens", "output_tokens"]));
-                    output.counts.tokens = total.saturating_sub(self.codex_tokens);
-                    self.codex_tokens = self.codex_tokens.max(total);
+                update(&mut self.provider, &payload["model_provider"]);
+                if self.model.is_none() {
+                    self.model_context(&payload["model"], &payload["effort"]);
                 }
             }
+            Some("turn_context") => {
+                update(&mut self.provider, &payload["model_provider"]);
+                self.model_context(&payload["model"], &payload["effort"]);
+            }
+            Some("event_msg") if payload["type"] == "token_count" => {
+                (output.at, output.counts.tokens) =
+                    self.codex_usage.record_snapshot(payload, output.at);
+                self.token_usage = self.codex_usage.breakdown;
+            }
+            Some("token_usage_record") => self.codex_usage.record_response(payload, output.at),
             Some("response_item") => match payload["type"].as_str() {
                 Some("message") if payload["channel"] != "analysis" => {
                     let content = &payload["content"];
@@ -118,6 +142,8 @@ impl Trace {
     }
 
     fn claude(&mut self, record: &Value, output: &mut Output<'_>) {
+        self.claude_usage
+            .observe(record, output.at, &self.source_key);
         if record["isMeta"] == true || record["isSidechain"] == true {
             return;
         }
@@ -156,27 +182,19 @@ impl Trace {
             }
             Some("assistant") => {
                 if message["model"] != "<synthetic>" {
-                    update(&mut self.model, &message["model"]);
+                    let provider = message
+                        .get("modelProvider")
+                        .or_else(|| record.get("modelProvider"));
+                    if let Some(provider) = provider {
+                        update(&mut self.provider, provider);
+                    }
+                    let effort = record
+                        .get("perTurnEffort")
+                        .filter(|value| value.is_string())
+                        .unwrap_or(&record["effort"]);
+                    self.model_context(&message["model"], effort);
                 }
                 let id = message["id"].as_str();
-                let total = tokens(
-                    &message["usage"],
-                    &[
-                        "input_tokens",
-                        "output_tokens",
-                        "cache_read_input_tokens",
-                        "cache_creation_input_tokens",
-                    ],
-                );
-                output.counts.tokens = match id {
-                    Some(id) if total > 0 => {
-                        let last = self.claude_usage.entry(id.to_owned()).or_default();
-                        let delta = total.saturating_sub(*last);
-                        *last = (*last).max(total);
-                        delta
-                    }
-                    _ => total,
-                };
                 if first_text(content).is_some() {
                     if id.map_or(true, |id| self.claude_replies.insert(id.to_owned())) {
                         output.counts.messages += 1;
@@ -190,6 +208,16 @@ impl Trace {
                 }
             }
             _ => {}
+        }
+    }
+
+    fn model_context(&mut self, model: &Value, effort: &Value) {
+        if let Some(name) = model.as_str().filter(|name| !name.is_empty()) {
+            if self.model.as_deref() != Some(name) {
+                self.effort = None;
+            }
+            update(&mut self.model, model);
+            update(&mut self.effort, effort);
         }
     }
 
@@ -305,11 +333,11 @@ fn codex_tool_failed(payload: &Value) -> bool {
             .is_some_and(|code| code != 0)
 }
 
-fn tokens(usage: &Value, fields: &[&str]) -> u64 {
-    fields
-        .iter()
-        .map(|field| usage[field].as_u64().unwrap_or_default())
-        .fold(0, u64::saturating_add)
+fn log_timestamp(record: &Value) -> Option<i64> {
+    record["timestamp"]
+        .as_str()
+        .and_then(|value| DateTime::parse_from_rfc3339(value).ok())
+        .map(|date| date.timestamp_millis())
 }
 
 fn text_parts(content: &Value) -> impl Iterator<Item = &str> {

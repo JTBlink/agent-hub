@@ -1,45 +1,44 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { formatCompactCount } from "../../lib/formatCompactCount";
 import { cn } from "../../utils";
 import { useTranslation } from "react-i18next";
 import type { Session } from "./api";
-import { agentColors, agentNames, type TraceRow } from "./model";
+import {
+  agentColors,
+  agentNames,
+  providerName,
+  sessionModelName,
+  type TraceRow,
+} from "./model";
 
 const pageSize = 20;
 
 export function SessionTable({
   rows,
   page,
-  now,
   onPage,
   open,
   selectedId,
 }: {
   rows: readonly TraceRow[];
   page: number;
-  now: number;
   onPage: (page: number) => void;
   open: (session: Session, button: HTMLButtonElement) => void;
   selectedId?: string;
 }) {
   const { t, i18n } = useTranslation();
   const numbers = new Intl.NumberFormat(i18n.language);
-  const compact = new Intl.NumberFormat(i18n.language, { notation: "compact" });
+  const clock = new Intl.DateTimeFormat(i18n.language, {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  });
   const dates = new Intl.DateTimeFormat(i18n.language, {
-    dateStyle: "short",
-    timeStyle: "short",
+    dateStyle: "medium",
+    timeStyle: "medium",
+    hourCycle: "h23",
   });
-  const relative = new Intl.RelativeTimeFormat(i18n.language, {
-    numeric: "always",
-  });
-  function displayTime(at: number) {
-    const minutes = Math.max(0, Math.floor((now - at) / 60_000));
-    if (minutes === 0) return t("traces.justNow");
-    if (minutes < 60) return relative.format(-minutes, "minute");
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) return relative.format(-hours, "hour");
-    if (hours < 168) return relative.format(-Math.floor(hours / 24), "day");
-    return dates.format(at);
-  }
   const lastPage = Math.ceil(rows.length / pageSize) - 1;
   const current = Math.min(page, lastPage);
   const start = current * pageSize;
@@ -50,25 +49,28 @@ export function SessionTable({
       className="min-w-0 rounded-xl border border-border bg-surface"
     >
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[34rem] table-fixed text-left text-sm">
+        <table className="w-full min-w-[42rem] table-fixed text-left text-sm">
           <thead className="border-b border-border text-xs text-secondary">
             <tr>
-              <th scope="col" className="w-[18%] px-4 py-3 font-medium">
+              <th scope="col" className="w-[13%] px-4 py-3 font-medium">
                 {t("traces.updated")}
               </th>
               <th scope="col" className="px-2 py-3 font-medium">
                 {t("traces.session")}
               </th>
-              <th scope="col" className="w-[18%] px-2 font-medium">
+              <th scope="col" className="w-[13%] px-2 font-medium">
+                {t("traces.provider")}
+              </th>
+              <th scope="col" className="w-[22%] px-2 font-medium">
                 {t("traces.model")}
               </th>
-              <th scope="col" className="w-[12%] px-2 text-right font-medium">
+              <th scope="col" className="w-[10%] px-2 text-right font-medium">
                 {t("traces.messages")}
               </th>
-              <th scope="col" className="w-[10%] px-2 text-right font-medium">
+              <th scope="col" className="w-[9%] px-2 text-right font-medium">
                 {t("traces.toolsShort")}
               </th>
-              <th scope="col" className="w-[10%] pr-4 text-right font-medium">
+              <th scope="col" className="w-[14%] pr-4 text-right font-medium">
                 {t("traces.tokens")}
               </th>
             </tr>
@@ -77,6 +79,8 @@ export function SessionTable({
             {visible.map(({ session, counts }) => {
               const title = session.title ?? t("traces.untitled");
               const selected = session.id === selectedId;
+              const provider = providerName(session.provider);
+              const model = sessionModelName(session);
               return (
                 <tr
                   key={session.id}
@@ -91,7 +95,7 @@ export function SessionTable({
                       dateTime={new Date(session.updated_at).toISOString()}
                       title={dates.format(session.updated_at)}
                     >
-                      {displayTime(session.updated_at)}
+                      {clock.format(session.updated_at)}
                     </time>
                   </td>
                   <td className="min-w-0 px-0.5 py-0.5">
@@ -115,22 +119,34 @@ export function SessionTable({
                     </button>
                   </td>
                   <td
-                    title={session.model ?? undefined}
+                    title={provider ?? t("traces.providerUnknown")}
                     className="truncate px-2 text-xs text-secondary"
                   >
-                    {session.model ?? "—"}
+                    {provider ?? "—"}
                   </td>
-                  <td className="px-2 text-right tabular-nums">
-                    {numbers.format(counts.messages)}
+                  <td
+                    title={model ?? undefined}
+                    className="truncate px-2 text-xs text-secondary"
+                  >
+                    {model ?? "—"}
                   </td>
-                  <td className="px-2 text-right tabular-nums">
-                    {numbers.format(counts.tools)}
+                  <td
+                    title={numbers.format(counts.messages)}
+                    className="px-2 text-right tabular-nums"
+                  >
+                    {formatCompactCount(counts.messages, numbers)}
+                  </td>
+                  <td
+                    title={numbers.format(counts.tools)}
+                    className="px-2 text-right tabular-nums"
+                  >
+                    {formatCompactCount(counts.tools, numbers)}
                   </td>
                   <td
                     title={numbers.format(counts.tokens)}
-                    className="pr-4 text-right tabular-nums"
+                    className="truncate pr-4 text-right text-xs tabular-nums"
                   >
-                    {compact.format(counts.tokens)}
+                    {formatCompactCount(counts.tokens, numbers)}
                   </td>
                 </tr>
               );

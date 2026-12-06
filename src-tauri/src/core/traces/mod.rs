@@ -1,6 +1,8 @@
 //! Read-only index of native Agent logs with a local cache of redacted summaries.
 
 mod cache;
+mod claude_usage;
+mod codex_usage;
 mod event_text;
 mod parse;
 mod recent;
@@ -51,6 +53,34 @@ impl AddAssign for Counts {
     }
 }
 
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+struct TokenUsage {
+    input: u64,
+    output: u64,
+    cached_input: Option<u64>,
+}
+
+impl TokenUsage {
+    fn total(self) -> u64 {
+        self.input.saturating_add(self.output)
+    }
+
+    fn add(&mut self, usage: Self) {
+        if usage.total() == 0 {
+            return;
+        }
+        self.cached_input = if self.total() == 0 {
+            usage.cached_input
+        } else {
+            self.cached_input
+                .zip(usage.cached_input)
+                .map(|(current, added)| current.saturating_add(added))
+        };
+        self.input = self.input.saturating_add(usage.input);
+        self.output = self.output.saturating_add(usage.output);
+    }
+}
+
 #[derive(Serialize)]
 pub(crate) struct Overview {
     sessions: Vec<Session>,
@@ -66,6 +96,12 @@ struct Session {
     folder: Option<String>,
     branch: Option<String>,
     model: Option<String>,
+    #[serde(default)]
+    provider: Option<String>,
+    #[serde(default)]
+    effort: Option<String>,
+    #[serde(default)]
+    token_usage: Option<TokenUsage>,
     updated_at: i64,
     #[serde(default)]
     started_at: Option<i64>,
@@ -118,11 +154,18 @@ impl DetailSource {
     }
 }
 
+struct MergedClaudeSession {
+    inputs: Vec<(String, FileStamp)>,
+    oldest_day: i64,
+    summary: Session,
+}
+
 #[derive(Default)]
 struct Index {
     cache_path: Option<PathBuf>,
     entries: Entries,
     routes: Routes,
+    merged_claude: HashMap<String, MergedClaudeSession>,
 }
 
 struct Service {
@@ -177,6 +220,7 @@ impl Index {
             entries: cache::load(&cache_path),
             cache_path: Some(cache_path),
             routes: Routes::new(),
+            merged_claude: HashMap::new(),
         }
     }
 
@@ -199,7 +243,10 @@ impl Index {
                         if let Some(entry) = previous.remove(&key).filter(|entry| {
                             entry.oldest_day <= oldest_day && stamp.matches(&entry.stamp)
                         }) {
-                            if entry.recent.is_none() || entry.session.totals.is_none() {
+                            if entry.summary_version != cache::SUMMARY_VERSION
+                                || entry.recent.is_none()
+                                || entry.session.totals.is_none()
+                            {
                                 pending.push((key.clone(), source.clone(), stamp.modified));
                             }
                             self.entries.insert(key.clone(), entry);
@@ -271,17 +318,20 @@ impl Index {
         oldest_day: i64,
     ) -> Overview {
         let mut selected = BTreeMap::<_, _>::new();
+        let mut child_usage: HashMap<&str, Vec<(&String, &CachedTrace)>> = HashMap::new();
         let mut has_history = false;
         let mut skipped = skipped;
         for (key, source) in ready {
             let entry = &self.entries[key];
             skipped += usize::from(entry.skipped > 0);
-            has_history |= entry.session.updated_at > 0;
-            // The rolling year list can include the previous UTC day
-            // even though the chart starts at the first complete day.
-            if entry.session.updated_at.div_euclid(DAY_MS) < oldest_day - 1 {
+            if source.is_claude_subagent() {
+                child_usage
+                    .entry(&entry.session.id)
+                    .or_default()
+                    .push((key, entry));
                 continue;
             }
+            has_history |= entry.session.updated_at > 0;
             let priority = (
                 entry.session.updated_at,
                 entry.stamp.modified,
@@ -295,42 +345,79 @@ impl Index {
             };
             if selected
                 .get(&id)
-                .map_or(true, |(previous, _, _)| *previous < priority)
+                .map_or(true, |(previous, _, _, _)| *previous < priority)
             {
-                selected.insert(id, (priority, source, entry));
+                selected.insert(id, (priority, key, source, entry));
             }
         }
-        self.routes = selected
-            .iter()
-            .map(|(id, (_, source, entry))| {
-                (
-                    id.clone(),
-                    DetailSource {
-                        source: (*source).clone(),
-                        stamp: entry.stamp.clone(),
-                        recent: entry.recent.clone(),
-                        skipped: entry.skipped,
-                    },
-                )
-            })
-            .collect();
-        let mut sessions: Vec<_> = selected
-            .into_iter()
-            .map(|(id, (_, _, entry))| {
-                let mut session = entry.session.clone();
-                session.id = id;
-                session.activity.retain(|(day, _)| *day >= oldest_day);
-                if entry.recent.is_none() || session.totals.is_none() {
-                    session.title = session
-                        .title
-                        .as_deref()
-                        .map(event_text::prompt_line)
-                        .filter(|title| !title.is_empty())
-                        .map(str::to_owned);
+        let mut sessions = Vec::new();
+        let mut routes = Routes::new();
+        for (id, (_, key, source, entry)) in selected {
+            let children = child_usage
+                .get(id.as_str())
+                .filter(|_| entry.summary_version == cache::SUMMARY_VERSION);
+            let mut session = if let Some(children) = children {
+                let inputs = std::iter::once((key.clone(), entry.stamp.clone()))
+                    .chain(
+                        children
+                            .iter()
+                            .map(|(key, child)| ((*key).clone(), child.stamp.clone())),
+                    )
+                    .collect::<Vec<_>>();
+                match self.merged_claude.get(&id) {
+                    Some(cached) if cached.inputs == inputs && cached.oldest_day == oldest_day => {
+                        cached.summary.clone()
+                    }
+                    _ => {
+                        let mut merged = entry.session.clone();
+                        let mut usage = entry.claude_usage.clone();
+                        for (_, child) in children {
+                            usage.merge(&child.claude_usage);
+                        }
+                        usage.apply(&mut merged, oldest_day);
+                        self.merged_claude.insert(
+                            id.clone(),
+                            MergedClaudeSession {
+                                inputs,
+                                oldest_day,
+                                summary: merged.clone(),
+                            },
+                        );
+                        merged
+                    }
                 }
-                session
-            })
-            .collect();
+            } else {
+                self.merged_claude.remove(&id);
+                entry.session.clone()
+            };
+            // Use the parent and subagents' activity before applying the
+            // rolling-year cutoff. The chart starts one full UTC day later.
+            if session.updated_at.div_euclid(DAY_MS) < oldest_day - 1 {
+                continue;
+            }
+            session.id.clone_from(&id);
+            session.activity.retain(|(day, _)| *day >= oldest_day);
+            if entry.recent.is_none() || session.totals.is_none() {
+                session.title = session
+                    .title
+                    .as_deref()
+                    .map(event_text::prompt_line)
+                    .filter(|title| !title.is_empty())
+                    .map(str::to_owned);
+            }
+            routes.insert(
+                id,
+                DetailSource {
+                    source: source.clone(),
+                    stamp: entry.stamp.clone(),
+                    recent: entry.recent.clone(),
+                    skipped: entry.skipped,
+                },
+            );
+            sessions.push(session);
+        }
+        self.merged_claude.retain(|id, _| routes.contains_key(id));
+        self.routes = routes;
         sessions.sort_by(|left, right| {
             right
                 .updated_at
@@ -364,6 +451,9 @@ impl Trace {
             folder: self.folder.as_deref().and_then(parse::metadata_text),
             branch: self.branch.as_deref().and_then(parse::metadata_text),
             model: self.model.as_deref().and_then(parse::metadata_text),
+            provider: self.provider.as_deref().and_then(parse::metadata_text),
+            effort: self.effort.as_deref().and_then(parse::metadata_text),
+            token_usage: self.token_usage,
             updated_at: self.updated_at,
             started_at: self.started_at,
             totals: Some(self.totals),

@@ -1,6 +1,8 @@
 import { Laptop, RefreshCw, Search } from "lucide-react";
+import { formatCompactCount } from "../../lib/formatCompactCount";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { HelpTooltip } from "../../components/HelpTooltip";
 import { cn } from "../../utils";
 import { ActivityChart } from "./ActivityChart";
 import { readTraces, type Agent, type Overview, type Session } from "./api";
@@ -13,6 +15,7 @@ import {
 } from "./model";
 import { SessionDetail } from "./SessionDetail";
 import { SessionTable } from "./SessionTable";
+import { UsageDiagnostics } from "./UsageDiagnostics";
 
 export function TracesPage() {
   const { t, i18n } = useTranslation();
@@ -20,6 +23,7 @@ export function TracesPage() {
   const [agent, setAgent] = useState<Agent | "all">("all");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
+  const [view, setView] = useState<"sessions" | "usage">("sessions");
   const [selected, setSelected] = useState<Session | null>(null);
   const selection = useRef<HTMLButtonElement | null>(null);
   const listSearch = useRef<HTMLInputElement>(null);
@@ -74,16 +78,17 @@ export function TracesPage() {
     [data, days, agent, search, now],
   );
   const numbers = new Intl.NumberFormat(i18n.language);
-  const compact = new Intl.NumberFormat(i18n.language, {
-    notation: "compact",
-    maximumFractionDigits: 1,
-  });
   const metrics = [
     { key: "sessions", value: summary.rows.length },
     { key: "messages", value: summary.totals.messages },
     { key: "toolCalls", value: summary.totals.tools },
     { key: "tokens", value: summary.totals.tokens },
   ] as const;
+
+  const openSession = (session: Session, button: HTMLButtonElement) => {
+    selection.current = button;
+    setSelected(session);
+  };
 
   const filterClass = (active: boolean) =>
     cn(
@@ -105,21 +110,28 @@ export function TracesPage() {
             {t("traces.localSource")}
           </p>
         </div>
-        <button
-          type="button"
-          disabled={loading}
-          onClick={() => {
-            setNow(Date.now());
-            setRevision((value) => value + 1);
-          }}
-          className="app-button-ghost inline-flex items-center gap-2 px-2.5 py-1.5 text-sm"
-        >
-          <RefreshCw
-            aria-hidden="true"
-            className={cn("h-4 w-4", loading && "motion-safe:animate-spin")}
-          />
-          {t("traces.refresh")}
-        </button>
+        <div className="flex items-center gap-2">
+          {result?.status === "ready" && data && data.skipped > 0 && (
+            <HelpTooltip label={t("traces.historyStatus")}>
+              {t("traces.skipped", { count: data.skipped })}
+            </HelpTooltip>
+          )}
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => {
+              setNow(Date.now());
+              setRevision((value) => value + 1);
+            }}
+            className="app-button-ghost inline-flex items-center gap-2 px-2.5 py-1.5 text-sm"
+          >
+            <RefreshCw
+              aria-hidden="true"
+              className={cn("h-4 w-4", loading && "motion-safe:animate-spin")}
+            />
+            {t("traces.refresh")}
+          </button>
+        </div>
       </header>
       <div className="flex flex-wrap items-center gap-3 border-y border-border py-2.5">
         <div
@@ -205,11 +217,6 @@ export function TracesPage() {
           {t("traces.loadError")}
         </p>
       )}
-      {result?.status === "ready" && Boolean(data?.skipped) && (
-        <p role="status" className="text-sm text-warning">
-          {t("traces.skipped", { count: data?.skipped })}
-        </p>
-      )}
       {data && (
         <>
           <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border lg:grid-cols-4">
@@ -222,13 +229,16 @@ export function TracesPage() {
                   title={numbers.format(value)}
                   className="mt-1 text-2xl font-semibold tabular-nums"
                 >
-                  {compact.format(value)}
+                  {formatCompactCount(value, numbers)}
                 </dd>
                 {key === "toolCalls" && summary.totals.errors > 0 && (
-                  <dd className="mt-0.5 text-xs text-danger">
+                  <dd
+                    className="mt-0.5 text-xs text-danger"
+                    title={t("traces.toolFailuresHint")}
+                  >
                     {t("traces.errors", {
                       count: summary.totals.errors,
-                      value: numbers.format(summary.totals.errors),
+                      value: formatCompactCount(summary.totals.errors, numbers),
                     })}
                   </dd>
                 )}
@@ -242,22 +252,46 @@ export function TracesPage() {
             weekly={days === 365}
           />
           <div
+            role="group"
+            aria-label={t("traces.usage.views")}
+            className="flex gap-1 border-b border-border pb-2"
+          >
+            <button
+              type="button"
+              aria-pressed={view === "sessions"}
+              className={filterClass(view === "sessions")}
+              onClick={() => setView("sessions")}
+            >
+              {t("traces.sessions")}
+            </button>
+            <button
+              type="button"
+              aria-pressed={view === "usage"}
+              className={filterClass(view === "usage")}
+              onClick={() => setView("usage")}
+            >
+              {t("traces.usage.title")}
+            </button>
+          </div>
+          <div
             className={cn(
               "grid min-w-0 items-start gap-4",
               selected && "xl:grid-cols-[minmax(0,1fr)_minmax(19rem,27rem)]",
             )}
           >
-            {summary.rows.length ? (
+            {view === "usage" && summary.rows.length ? (
+              <UsageDiagnostics
+                rows={summary.rows}
+                selectedId={selected?.id}
+                open={openSession}
+              />
+            ) : summary.rows.length ? (
               <SessionTable
                 rows={summary.rows}
                 page={page}
-                now={now}
                 onPage={setPage}
                 selectedId={selected?.id}
-                open={(session, button) => {
-                  selection.current = button;
-                  setSelected(session);
-                }}
+                open={openSession}
               />
             ) : !loading ? (
               <p
