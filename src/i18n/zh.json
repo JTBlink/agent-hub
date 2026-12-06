@@ -1000,6 +1000,10 @@
     "searchCommands": "搜索与命令"
   },
   "commandPalette": {
+    "search": "搜索",
+    "history": "历史记录",
+    "historyPlaceholder": "筛选最近打开的内容…",
+    "historyEmpty": "最近打开的内容会显示在这里。",
     "files": "文件",
     "openFile": "打开文件",
     "openFileFailed": "无法打开文件，请检查路径与访问权限后重试。{{error}}",
@@ -1836,7 +1840,7 @@
   },
   "featureSettings": {
     "title": "功能配置",
-    "description": "管理侧边栏入口和当前版本支持的应用功能。",
+    "description": "配置侧边栏入口的显隐与顺序，查看实验性功能的可用状态。",
     "resetAll": "恢复侧边栏默认",
     "search": "搜索名称、标识或描述",
     "clear": "清空搜索",
@@ -1880,21 +1884,6 @@
       "dashboard": "打开工作台总览。",
       "backup": "打开备份、恢复与云端同步。",
       "settings": "打开常规应用设置。"
-    },
-    "settings": "应用功能",
-    "sections": {
-      "agents": "启用 Agent，设置默认 Agent、启动命令和启动方案。",
-      "skills": "配置技能目录、部署方式和自动更新。",
-      "appearance": "调整主题、字号、语言、托盘图标和窗口关闭行为。",
-      "backup": "配置备份仓库、自动备份和云端同步。",
-      "network": "配置网络代理和 Agent 用量查询。",
-      "networkGitlab": "配置网络代理、Agent 用量查询和 GitLab CLI。",
-      "hosts": "管理 Hosts 方案并编辑本机系统 Hosts。",
-      "permissions": "检查系统权限并打开相应的系统设置。",
-      "about": "管理应用数据目录和检查应用更新。",
-      "terminal-toolbar": "编辑快捷工具栏入口、显隐、顺序和启动方案。",
-      "herdr": "配置跟随项目、默认 Agent，并管理 Herdr Core。",
-      "preview": "配置浏览器方案、代理连接、搜索引擎和链接打开位置。"
     }
   },
   "settings": {

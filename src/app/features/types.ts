@@ -18,6 +18,4 @@ export interface FeatureModule {
     workspace?: boolean;
   };
   routes?: readonly RouteObject[];
-  /** Settings surface loaded only when its feature configuration is opened. */
-  settings?: ComponentType;
 }

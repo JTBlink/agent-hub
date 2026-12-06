@@ -136,6 +136,7 @@ export function FeatureFlagsPrototype() {
           </button>
         </header>
         <div className="flags-layout">
+          <SidebarPreview overrides={overrides} />
           <div className="min-w-0">
             <div className="flags-toolbar">
               <div className="flag-search">
@@ -236,7 +237,6 @@ export function FeatureFlagsPrototype() {
               </div>
             )}
           </div>
-          <SidebarPreview overrides={overrides} />
         </div>
       </main>
     </>

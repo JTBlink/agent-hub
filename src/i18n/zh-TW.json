@@ -1000,6 +1000,10 @@
     "searchCommands": "搜尋與命令"
   },
   "commandPalette": {
+    "search": "搜尋",
+    "history": "歷史記錄",
+    "historyPlaceholder": "篩選最近開啟的內容…",
+    "historyEmpty": "最近開啟的內容會顯示在這裡。",
     "files": "檔案",
     "openFile": "開啟檔案",
     "openFileFailed": "無法開啟檔案，請檢查路徑與存取權限後重試。{{error}}",
@@ -1817,7 +1821,7 @@
   },
   "featureSettings": {
     "title": "功能設定",
-    "description": "管理側邊欄入口與目前版本支援的應用程式功能。",
+    "description": "設定側邊欄入口的顯示與順序，查看實驗性功能的可用狀態。",
     "resetAll": "恢復側邊欄預設",
     "search": "搜尋名稱、識別碼或說明",
     "clear": "清除搜尋",
@@ -1861,21 +1865,6 @@
       "dashboard": "開啟工作台總覽。",
       "backup": "開啟備份、還原和雲端同步。",
       "settings": "開啟一般應用程式設定。"
-    },
-    "settings": "應用程式功能",
-    "sections": {
-      "agents": "啟用 Agent，設定預設 Agent、啟動命令與啟動方案。",
-      "skills": "設定技能目錄、部署方式與自動更新。",
-      "appearance": "調整主題、字級、語言、系統匣圖示與視窗關閉行為。",
-      "backup": "設定備份儲存庫、自動備份與雲端同步。",
-      "network": "設定網路代理與 Agent 用量查詢。",
-      "networkGitlab": "設定網路代理、Agent 用量查詢與 GitLab CLI。",
-      "hosts": "管理 Hosts 方案並編輯本機系統 Hosts。",
-      "permissions": "檢查系統權限並開啟對應的系統設定。",
-      "about": "管理應用程式資料目錄和檢查更新。",
-      "terminal-toolbar": "編輯快捷工具列入口、顯示狀態、順序與啟動方案。",
-      "herdr": "設定跟隨專案、預設 Agent，並管理 Herdr Core。",
-      "preview": "設定瀏覽器方案、代理連線、搜尋引擎與連結開啟位置。"
     }
   },
   "settings": {

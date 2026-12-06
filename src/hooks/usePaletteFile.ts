@@ -30,7 +30,7 @@ export function paletteFilePath(
 export function usePaletteFile(
   query: string,
   open: boolean,
-  onOpened: () => void,
+  onOpened: (path: string) => void,
   checkout?: ActiveCheckout,
 ) {
   const { t } = useTranslation();
@@ -53,23 +53,23 @@ export function usePaletteFile(
     };
   }, [query, open, projectId, worktreePath]);
 
-  const openFile = async () => {
-    if (!open || !path || inFlight.current) return;
+  const openFile = async (requestedPath = path) => {
+    if (!open || !requestedPath || inFlight.current) return;
     const request = lifetime.current;
     inFlight.current = true;
     setBusy(true);
     setError("");
     try {
       const document =
-        projectId && worktreePath && !absolutePath.test(path)
-          ? await previewApi.openProject(projectId, worktreePath, path)
-          : await previewApi.openDocument(path);
+        projectId && worktreePath && !absolutePath.test(requestedPath)
+          ? await previewApi.openProject(projectId, worktreePath, requestedPath)
+          : await previewApi.openDocument(requestedPath);
       if (!request.active) {
         await previewApi.closeDocument(document.id);
         return;
       }
       queuePreviewDocument(document);
-      onOpened();
+      onOpened(document.path ?? requestedPath);
     } catch (error) {
       if (request.active) setError(getErrorMessage(error, t("common.error")));
     } finally {

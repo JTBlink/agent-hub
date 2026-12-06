@@ -1001,6 +1001,10 @@
     "searchCommands": "Search and commands"
   },
   "commandPalette": {
+    "search": "Search",
+    "history": "History",
+    "historyPlaceholder": "Filter recently opened items…",
+    "historyEmpty": "Items you open will appear here.",
     "files": "Files",
     "openFile": "Open file",
     "openFileFailed": "Could not open the file. Check the path and permissions, then try again. {{error}}",
@@ -1839,7 +1843,7 @@
   },
   "featureSettings": {
     "title": "Feature settings",
-    "description": "Manage sidebar entries and configure the app’s available features.",
+    "description": "Control sidebar visibility and order, and check the availability of experimental features.",
     "resetAll": "Reset sidebar to default",
     "search": "Search names, IDs, or descriptions",
     "clear": "Clear search",
@@ -1883,21 +1887,6 @@
       "dashboard": "Open the dashboard and overview.",
       "backup": "Open backup, restore, and cloud sync.",
       "settings": "Open regular app settings."
-    },
-    "settings": "App features",
-    "sections": {
-      "agents": "Enable Agents and manage default commands and launch schemes.",
-      "skills": "Set the skill directory, deployment mode, and automatic updates.",
-      "appearance": "Set the theme, text size, language, tray icon, and window behavior.",
-      "backup": "Set the backup repository, automatic backup, and cloud sync.",
-      "network": "Configure the network proxy and Agent usage queries.",
-      "networkGitlab": "Configure the network proxy, Agent usage queries, and GitLab CLI.",
-      "hosts": "Manage Hosts profiles and the local system Hosts file.",
-      "permissions": "Review system permissions and open the relevant system settings.",
-      "about": "Manage the app data directory and check for updates.",
-      "terminal-toolbar": "Edit shortcut entries, visibility, and launch schemes.",
-      "herdr": "Set project following and the default Agent, and manage Herdr Core.",
-      "preview": "Configure browser profiles, proxy connections, search engines, and where links open."
     }
   },
   "settings": {

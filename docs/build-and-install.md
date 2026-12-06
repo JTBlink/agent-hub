@@ -134,7 +134,7 @@ npm run build -- --product personal                     # 只构建个人版前�
 npm run cli:build -- --product personal                 # 编译个人版 CLI
 ```
 
-`--product` 可放在命令前或后；Windows 的 `agent-hub.bat` 与 npm 入口使用相同解析规则。`products/standard.json`、`products/personal.json` 是公开示例，可通过产品配置文件路径选择其他组合；当前仅支持 Herdr 的完整可选性。
+`--product` 可放在命令前或后；Windows 的 `agent-hub.bat` 与 npm 入口使用相同解析规则。`products/standard.json`、`products/personal.json` 是公开示例，可通过产品配置文件路径选择其他组合。内置产品的能力由 `products/features.json` 的 `products` 映射指定，外部定制产品在自身 JSON 中填写 `features`。例如加入 `github` 或 `gitlab`，即可在构建时分别启用相应的桌面、CLI 和前端集成。修改后使用对应产品配置重新构建。
 
 | 内容                         | 标准版                                                     | 个人版                                        |
 | ---------------------------- | ---------------------------------------------------------- | --------------------------------------------- |

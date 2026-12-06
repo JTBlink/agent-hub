@@ -1,14 +1,24 @@
-import { type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Rows2, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { herdrEnabled } from "@app/herdr";
 import { queuePreviewWeb } from "../../features/preview/shared/openRequests";
+import { useAgentLaunchSettings } from "../../hooks/useAgentLaunchSettings";
+import { useTerminalToolbarSettings } from "../../hooks/useTerminalToolbarSettings";
 import { selectedLaunchScheme } from "../../lib/agentLaunchConfig";
-import { herdrAgents, type HerdrAgent } from "../../lib/terminalAgents";
-import type { ToolbarEntry } from "../../lib/terminalToolbar";
+import {
+  herdrAgents,
+  installedTerminalAgents,
+  type HerdrAgent,
+} from "../../lib/terminalAgents";
+import {
+  defaultTerminalToolbar,
+  toolbarActions,
+  type ToolbarEntry,
+} from "../../lib/terminalToolbar";
 import type { TerminalAction } from "./TerminalActionBar";
 import { TerminalShortcutIcon } from "./TerminalShortcutIcon";
-import { useTerminalToolbarEditor } from "./useTerminalToolbarEditor";
+import { TerminalToolbarEditor } from "./TerminalToolbarEditor";
 
 export type PinnedTerminalActions = {
   actions: readonly TerminalAction[];
@@ -32,8 +42,42 @@ export function useTerminalQuickToolbar({
   ) => void;
 }) {
   const { t } = useTranslation();
-  const { editor, open, label, launch, agents, preferences, snapshot, error } =
-    useTerminalToolbarEditor(tools);
+  const launch = useAgentLaunchSettings();
+  const settings = useTerminalToolbarSettings();
+  const [editing, setEditing] = useState<string>();
+  const agents = installedTerminalAgents(tools);
+  const defaults = defaultTerminalToolbar(agents, herdrEnabled);
+  const preferences = settings.snapshot?.document ?? defaults;
+  const choices: ToolbarEntry[] = [
+    ...agents.map(({ id }): ToolbarEntry => ({
+      id,
+      agent: id,
+      action: "agent",
+      label: "",
+      target: "embedded",
+      icon: "agent",
+      visible: true,
+    })),
+    ...toolbarActions
+      .filter(({ action }) => action !== "sidebar" || herdrEnabled)
+      .map(({ action, icon }) => ({
+        id: action,
+        action,
+        icon,
+        label: "",
+        visible: true,
+      })),
+  ];
+
+  const label = (entry: ToolbarEntry) => {
+    if (entry.label) return entry.label;
+    if (entry.agent)
+      return (
+        herdrAgents.find(({ id }) => id === entry.agent)?.label ?? entry.agent
+      );
+    const item = toolbarActions.find(({ action }) => action === entry.action);
+    return item ? t(item.key) : entry.action;
+  };
   const scheme = (entry: ToolbarEntry) => {
     const agent = herdrAgents.find(({ id }) => id === entry.agent);
     return agent && launch.snapshot
@@ -86,7 +130,7 @@ export function useTerminalQuickToolbar({
       ({ visible, action }) =>
         visible &&
         (action !== "sidebar" ||
-          snapshot?.document ||
+          settings.snapshot?.document ||
           paneActions?.actions.includes("sidebar")),
     );
     const splitRightIndex = entries.findIndex(
@@ -167,13 +211,13 @@ export function useTerminalQuickToolbar({
           })}
           {paneActions?.controls}
         </div>
-        {error && (
+        {settings.error && (
           <span
             className="max-w-36 truncate text-xs text-danger"
             role="alert"
-            title={error}
+            title={settings.error}
           >
-            {error}
+            {settings.error}
           </span>
         )}
         <button
@@ -181,12 +225,32 @@ export function useTerminalQuickToolbar({
           className="app-button-ghost mt-1 flex h-7 shrink-0 items-center justify-center p-0"
           title={t("terminalToolbar.customize")}
           aria-label={t("terminalToolbar.customize")}
-          onClick={open}
+          onClick={() => {
+            if (settings.snapshot) setEditing(settings.snapshot.revision);
+            else void settings.reload();
+          }}
         >
           <SlidersHorizontal size={15} aria-hidden="true" />
         </button>
       </nav>
     );
   };
+  const editor = editing && (
+    <TerminalToolbarEditor
+      preferences={preferences}
+      defaults={defaults}
+      choices={choices}
+      revision={editing}
+      savedRevision={settings.snapshot?.revision}
+      launch={launch}
+      label={label}
+      onSave={async (draft, revision) => {
+        await settings.save(draft, revision);
+        setEditing(undefined);
+      }}
+      onSynced={settings.reload}
+      onClose={() => setEditing(undefined)}
+    />
+  );
   return { render, editor };
 }
