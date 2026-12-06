@@ -314,6 +314,7 @@ pub(crate) fn execute(store: &SkillStore, session: &str, request: Request) -> Re
     Ok(batch)
 }
 
+#[cfg(any(feature = "companion-cli", test))]
 fn is_build_probe(argv: &[String]) -> bool {
     let [program, action, directory, options @ ..] = argv else {
         return false;
@@ -329,6 +330,7 @@ fn is_build_probe(argv: &[String]) -> bool {
             || matches!(options, [flag, value] if flag == "--config" && matches!(value.as_str(), "Debug" | "Release" | "RelWithDebInfo" | "MinSizeRel")))
 }
 
+#[cfg(any(feature = "companion-cli", test))]
 fn cache_field<'a>(cache: &'a str, name: &str) -> Option<&'a str> {
     cache.lines().find_map(|line| {
         let (field, value) = line.split_once('=')?;
@@ -336,6 +338,7 @@ fn cache_field<'a>(cache: &'a str, name: &str) -> Option<&'a str> {
     })
 }
 
+#[cfg(any(feature = "companion-cli", test))]
 fn system_field<'a>(metadata: &'a str, name: &str) -> Option<&'a str> {
     metadata.lines().find_map(|line| {
         let (field, value) = line.trim().strip_prefix("set(")?.split_once(' ')?;
@@ -351,6 +354,7 @@ fn system_field<'a>(metadata: &'a str, name: &str) -> Option<&'a str> {
     })
 }
 
+#[cfg(any(feature = "companion-cli", test))]
 fn architecture_matches(actual: &str, expected: &str) -> bool {
     let actual = actual.to_ascii_lowercase();
     let expected = expected.to_ascii_lowercase();
@@ -361,6 +365,7 @@ fn architecture_matches(actual: &str, expected: &str) -> bool {
     }
 }
 
+#[cfg(any(feature = "companion-cli", test))]
 fn verify_remote_probe(
     run: &mut target::CommandRunner<'_>,
     argv: &[String],
@@ -444,6 +449,7 @@ fn verify_remote_probe(
 }
 
 /// Execute and optionally attest a successful build probe on the authorized remote Core.
+#[cfg(feature = "companion-cli")]
 pub fn remote_command(job: &str, argv: &[String], verify: bool) -> Result<String> {
     ensure!(
         !argv.is_empty()

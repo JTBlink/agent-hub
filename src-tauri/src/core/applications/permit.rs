@@ -1,11 +1,14 @@
 //! Single-use Agent installation authorization. The CLI uses the exact target and recipe.
+#[cfg(feature = "companion-cli")]
+use super::{catalog, install};
 use super::{
-    catalog::{self, Application},
-    install,
+    catalog::Application,
     target::{self, Target},
     Action, Unverified,
 };
-use crate::core::{central_repo, log_sanitize, path_guard, skill_store::SkillStore};
+use crate::core::{central_repo, path_guard};
+#[cfg(feature = "companion-cli")]
+use crate::core::{log_sanitize, skill_store::SkillStore};
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -14,6 +17,7 @@ use std::{
 };
 
 const PERMIT: &str = "permit.json";
+#[cfg(any(feature = "companion-cli", test))]
 const CLAIMED: &str = "claimed.json";
 const RECEIPT: &str = "receipt.json";
 
@@ -109,6 +113,7 @@ pub(super) fn finish(root: &Path) -> Result<String> {
 }
 
 /// Called by the installed companion CLI after an explicit Agent install request.
+#[cfg(feature = "companion-cli")]
 pub(crate) fn apply(store: &SkillStore, id: &str) -> Result<String> {
     let root = location(id)?;
     ensure!(
@@ -142,6 +147,7 @@ pub(crate) fn apply(store: &SkillStore, id: &str) -> Result<String> {
     result.map(|_| receipt.details)
 }
 
+#[cfg(feature = "companion-cli")]
 fn apply_plan(store: &SkillStore, root: &Path) -> Result<String> {
     let plan: Plan = serde_json::from_slice(&fs::read(root.join(CLAIMED))?)?;
     ensure!(
