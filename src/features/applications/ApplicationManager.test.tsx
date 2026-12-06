@@ -102,10 +102,29 @@ function button(text: string) {
   return result;
 }
 
+function installationTab(
+  tab: "installed" | "notInstalled",
+  label = "applications.machineApps",
+) {
+  const tablist = host.querySelector(`[role="tablist"][aria-label="${label}"]`);
+  const result = [...(tablist?.querySelectorAll("button") ?? [])].find((item) =>
+    item.textContent?.startsWith(`applications.${tab}`),
+  );
+  if (!result) throw new Error(`Installation tab not found: ${tab}`);
+  return result;
+}
+
 async function openMachine(name: string) {
-  const app = [
-    ...host.querySelectorAll<HTMLButtonElement>("button[aria-expanded]"),
-  ].find((item) => item.textContent?.startsWith("Codex"));
+  const findApp = () =>
+    [...host.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find(
+      (item) => item.textContent?.startsWith("Codex"),
+    );
+  let app = findApp();
+  if (!app) {
+    const missing = installationTab("notInstalled", "applications.catalog");
+    await act(async () => missing.click());
+    app = findApp();
+  }
   if (!app) throw new Error("Codex catalog entry is missing");
   if (app.getAttribute("aria-expanded") === "false") {
     await act(async () => app.click());
@@ -208,6 +227,7 @@ it("shows status in the overview and installs only on the explicitly selected ma
   expect(backend.execute).not.toHaveBeenCalled();
   await openMachine("demo");
   expect(host.querySelector("h1")?.textContent).toBe("demo");
+  await act(async () => installationTab("notInstalled").click());
   await act(async () => button("applications.install").click());
 
   expect(backend.execute).toHaveBeenCalledExactlyOnceWith(
@@ -218,8 +238,43 @@ it("shows status in the overview and installs only on the explicitly selected ma
   expect(host.querySelector("dialog")).toBeNull();
 });
 
+it("groups the overview by installation status in the selected machine scope", async () => {
+  const demo = overview.machines[1];
+  backend.readOverview.mockResolvedValue({
+    ...overview,
+    catalog: [
+      ...overview.catalog,
+      { ...overview.catalog[0], id: "tool", name: "Another tool" },
+    ],
+    machines: [
+      overview.machines[0],
+      { ...demo, installed: { codex: { version: "1.0.0", path: null } } },
+    ],
+  } satisfies Overview);
+  await act(async () =>
+    root.render(<ApplicationManager key="overview-tabs" />),
+  );
+
+  const installed = installationTab("installed", "applications.catalog");
+  const missing = installationTab("notInstalled", "applications.catalog");
+  expect(installed.getAttribute("aria-selected")).toBe("true");
+  expect(installed.textContent).toBe("applications.installed1");
+  expect(host.textContent).toContain("Codex");
+  expect(host.textContent).not.toContain("Another tool");
+
+  await act(async () => missing.click());
+  expect(host.textContent).toContain("Another tool");
+  expect(host.textContent).not.toContain("Codex");
+  await act(async () => button("applications.local").click());
+  expect(missing.getAttribute("aria-selected")).toBe("true");
+  expect(missing.textContent).toBe("applications.notInstalled2");
+  expect(installed.textContent).toBe("applications.installed0");
+  expect(host.textContent).toContain("Codex");
+});
+
 it("offers Agent installation next to direct installation on the selected machine", async () => {
   await openMachine("applications.local");
+  await act(async () => installationTab("notInstalled").click());
   const direct = button("applications.install");
   const agent = button("applications.agentInstall");
   expect(direct.nextElementSibling).toBe(agent);
@@ -231,6 +286,71 @@ it("offers Agent installation next to direct installation on the selected machin
     "agent",
   );
   expect(host.querySelector("dialog")).toBeNull();
+});
+
+it("shows every application in its installation tab and shares the search across tabs", async () => {
+  const catalog = [
+    ...overview.catalog,
+    ...Array.from({ length: 9 }, (_, index) => ({
+      ...overview.catalog[0],
+      id: `tool-${index + 1}`,
+      name: `Tool ${index + 1}`,
+    })),
+  ];
+  backend.readOverview.mockResolvedValue({
+    ...overview,
+    catalog,
+    machines: [
+      {
+        ...overview.machines[0],
+        installed: { codex: { version: "1.0.0", path: null } },
+      },
+    ],
+  } satisfies Overview);
+  await act(async () =>
+    root.render(<ApplicationManager key="installation-tabs" />),
+  );
+  await openMachine("applications.local");
+
+  const inventory = host.querySelector(
+    '[role="tabpanel"][aria-labelledby$="-machineApps-tab"]',
+  );
+  const installed = installationTab("installed");
+  const missing = installationTab("notInstalled");
+  expect(installed.getAttribute("aria-selected")).toBe("true");
+  expect(installed.textContent).toBe("applications.installed1");
+  expect(inventory?.textContent).toContain("Codex");
+  expect(inventory?.textContent).not.toContain("Tool 9");
+  expect(missing.textContent).toBe("applications.notInstalled9");
+
+  await act(async () =>
+    installed.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+    ),
+  );
+  expect(document.activeElement).toBe(missing);
+  expect(missing.getAttribute("aria-selected")).toBe("true");
+  expect(inventory?.textContent).toContain("Tool 1");
+  expect(inventory?.textContent).toContain("Tool 9");
+  expect(inventory?.textContent).not.toContain("Codex");
+
+  const search = host.querySelector<HTMLInputElement>(
+    'input[aria-label="applications.searchApps"]',
+  );
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set?.call(search, "Tool 9");
+    search?.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(missing.textContent).toBe("applications.notInstalled1");
+  expect(inventory?.textContent).toContain("Tool 9");
+  expect(inventory?.textContent).not.toContain("Tool 1");
+
+  await act(async () => installed.click());
+  expect(search?.value).toBe("Tool 9");
+  expect(inventory?.textContent).toContain("applications.noApps");
 });
 
 it("shows Agent tools inside the selected machine", async () => {
@@ -250,7 +370,9 @@ it("shows Agent tools inside the selected machine", async () => {
         </SidebarVisibilityContext.Provider>,
       ),
     );
-    expect(host.querySelector('[role="tablist"]')).toBeNull();
+    expect(
+      host.querySelector('[role="tablist"][aria-label="applications.title"]'),
+    ).toBeNull();
     const entries = [...sidebar.querySelectorAll("button")];
     expect(
       entries.some((item) =>
@@ -263,6 +385,7 @@ it("shows Agent tools inside the selected machine", async () => {
     await act(async () => demo?.click());
     expect(host.querySelector("h1")?.textContent).toBe("demo");
     expect(demo?.getAttribute("aria-current")).toBe("page");
+    await act(async () => installationTab("notInstalled").click());
     expect(button("applications.install").disabled).toBe(false);
     const agent = button("applications.agentTools");
     await act(async () => agent.click());
@@ -380,6 +503,7 @@ it("keeps accepting machine results after the overview timeout", async () => {
     expect(host.textContent).toContain("applications.inventoryTimeout");
     await act(async () => finishRemote());
     await openMachine("demo");
+    await act(async () => installationTab("notInstalled").click());
     expect(button("applications.install").disabled).toBe(false);
   } finally {
     vi.useRealTimers();
@@ -473,7 +597,11 @@ it("renders the catalog and local target while remote detection is pending", asy
   const catalogHeader = host
     .querySelector('[aria-label="applications.searchApps"]')
     ?.closest("header");
-  expect(catalogHeader?.textContent).toContain("applications.catalog");
+  expect(
+    catalogHeader?.querySelector(
+      '[role="tablist"][aria-label="applications.catalog"]',
+    ),
+  ).toBeTruthy();
   expect(catalogHeader?.textContent).toContain("applications.installed");
   expect(
     catalogHeader?.querySelector('[aria-label="applications.machineScope"]'),
@@ -490,6 +618,7 @@ it("renders the catalog and local target while remote detection is pending", asy
   );
   expect(host.textContent).not.toContain("demo");
   await openMachine("applications.local");
+  await act(async () => installationTab("notInstalled").click());
   expect(button("applications.install").disabled).toBe(true);
   await act(async () => finishLocal());
   expect(button("applications.install").disabled).toBe(false);

@@ -5,7 +5,10 @@ import { useTranslation } from "react-i18next";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { AppInventory } from "./Inventory";
 import { MachineDetails, type MachineTab } from "./MachineDetails";
-import { ApplicationTabPanel, ApplicationTabs } from "./ApplicationTabs";
+import {
+  SegmentedTabPanel,
+  SegmentedTabs,
+} from "../../components/SegmentedTabs";
 import {
   ApplicationsSidebar,
   type ApplicationSection,
@@ -493,7 +496,7 @@ export function ApplicationManager() {
       </header>
       {!sidebar && (
         <div className="flex flex-wrap items-center gap-2">
-          <ApplicationTabs
+          <SegmentedTabs
             id={overviewId}
             label={t("applications.title")}
             tabs={applicationSections.map((item) => ({
@@ -534,14 +537,14 @@ export function ApplicationManager() {
       {sidebar
         ? content
         : applicationSections.map((item) => (
-            <ApplicationTabPanel
+            <SegmentedTabPanel
               key={item}
               id={overviewId}
               tab={item}
               active={selectedTab === item}
             >
               {selectedTab === item && content}
-            </ApplicationTabPanel>
+            </SegmentedTabPanel>
           ))}
     </main>
   );

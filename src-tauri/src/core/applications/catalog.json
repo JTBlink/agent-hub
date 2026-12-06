@@ -102,18 +102,74 @@
     "recipes": {
       "macos": {
         "manager": "npm",
-        "package": "@mariozechner/pi-coding-agent"
+        "package": "@earendil-works/pi-coding-agent"
       },
       "linux": {
         "manager": "npm",
-        "package": "@mariozechner/pi-coding-agent"
+        "package": "@earendil-works/pi-coding-agent"
       },
       "windows": {
         "manager": "npm",
-        "package": "@mariozechner/pi-coding-agent"
+        "package": "@earendil-works/pi-coding-agent"
       }
     },
     "program": "pi"
+  },
+  {
+    "id": "github_copilot",
+    "name": "GitHub Copilot CLI",
+    "category": "agent",
+    "recipes": {
+      "macos": {
+        "manager": "npm",
+        "package": "@github/copilot"
+      },
+      "linux": {
+        "manager": "npm",
+        "package": "@github/copilot"
+      },
+      "windows": {
+        "manager": "npm",
+        "package": "@github/copilot"
+      }
+    },
+    "program": "copilot"
+  },
+  {
+    "id": "qwen_code",
+    "name": "Qwen Code",
+    "category": "agent",
+    "recipes": {
+      "macos": {
+        "manager": "npm",
+        "package": "@qwen-code/qwen-code"
+      },
+      "linux": {
+        "manager": "npm",
+        "package": "@qwen-code/qwen-code"
+      },
+      "windows": {
+        "manager": "npm",
+        "package": "@qwen-code/qwen-code"
+      }
+    },
+    "program": "qwen"
+  },
+  {
+    "id": "cursor-cli",
+    "name": "Cursor CLI",
+    "category": "agent",
+    "recipes": {
+      "macos": {
+        "manager": "brew_cask",
+        "package": "cursor-cli"
+      },
+      "linux": {
+        "manager": "brew_cask",
+        "package": "cursor-cli"
+      }
+    },
+    "program": "cursor-agent"
   },
   {
     "id": "cc-switch",
@@ -200,6 +256,27 @@
     },
     "program": "microsoft-edge",
     "mac_bundle": "Microsoft Edge"
+  },
+  {
+    "id": "firefox",
+    "name": "Firefox",
+    "category": "browser",
+    "recipes": {
+      "macos": {
+        "manager": "brew_cask",
+        "package": "firefox"
+      },
+      "linux": {
+        "manager": "apt",
+        "package": "firefox-esr"
+      },
+      "windows": {
+        "manager": "winget",
+        "package": "Mozilla.Firefox"
+      }
+    },
+    "program": "firefox",
+    "mac_bundle": "Firefox"
   },
   {
     "id": "herdr-core",
@@ -329,5 +406,105 @@
       }
     },
     "program": "curl"
+  },
+  {
+    "id": "gh",
+    "name": "GitHub CLI",
+    "category": "developer",
+    "recipes": {
+      "macos": {
+        "manager": "brew",
+        "package": "gh"
+      },
+      "linux": {
+        "manager": "apt",
+        "package": "gh"
+      },
+      "windows": {
+        "manager": "winget",
+        "package": "GitHub.cli"
+      }
+    },
+    "program": "gh"
+  },
+  {
+    "id": "glab",
+    "name": "GitLab CLI",
+    "category": "developer",
+    "recipes": {
+      "macos": {
+        "manager": "brew",
+        "package": "glab"
+      },
+      "linux": {
+        "manager": "brew",
+        "package": "glab"
+      },
+      "windows": {
+        "manager": "winget",
+        "package": "GLab.GLab"
+      }
+    },
+    "program": "glab"
+  },
+  {
+    "id": "jq",
+    "name": "jq",
+    "category": "developer",
+    "recipes": {
+      "macos": {
+        "manager": "brew",
+        "package": "jq"
+      },
+      "linux": {
+        "manager": "apt",
+        "package": "jq"
+      },
+      "windows": {
+        "manager": "winget",
+        "package": "jqlang.jq"
+      }
+    },
+    "program": "jq"
+  },
+  {
+    "id": "cmake",
+    "name": "CMake",
+    "category": "developer",
+    "recipes": {
+      "macos": {
+        "manager": "brew",
+        "package": "cmake"
+      },
+      "linux": {
+        "manager": "apt",
+        "package": "cmake"
+      },
+      "windows": {
+        "manager": "winget",
+        "package": "Kitware.CMake"
+      }
+    },
+    "program": "cmake"
+  },
+  {
+    "id": "ninja",
+    "name": "Ninja",
+    "category": "developer",
+    "recipes": {
+      "macos": {
+        "manager": "brew",
+        "package": "ninja"
+      },
+      "linux": {
+        "manager": "apt",
+        "package": "ninja-build"
+      },
+      "windows": {
+        "manager": "winget",
+        "package": "Ninja-build.Ninja"
+      }
+    },
+    "program": "ninja"
   }
 ]
