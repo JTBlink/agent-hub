@@ -349,6 +349,7 @@ it("keeps primary navigation in the activity bar with labelled, active links", a
     "Git",
     "任务",
     "自动化",
+    "会话追踪",
     "预览与浏览",
     "端口管理",
     "发现",

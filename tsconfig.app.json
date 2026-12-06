@@ -10,6 +10,7 @@
       "@app/discover": ["./src/views/Discover.tsx"],
       "@app/features": ["./src/app/features/default.ts"],
       "@app/herdr": ["./src/features/herdr/integration.ts"],
+      "@app/traces": ["./src/features/traces/integration.tsx"],
       "@app/ports": ["./src/features/ports/integration.tsx"],
       "@app/product": ["./src/app/product/default.ts"],
       "@app/cloud-sync": ["./src/features/cloud-sync/integration.ts"],

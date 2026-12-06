@@ -1,0 +1,131 @@
+import { useRef, useState, type KeyboardEvent } from "react";
+import { useTranslation } from "react-i18next";
+import {
+  agentColors,
+  agentNames,
+  agents,
+  millisecondsPerDay,
+  type ActivityPeriod,
+} from "./model";
+
+export function ActivityChart({
+  periods,
+  messageCount,
+  weekly,
+}: {
+  periods: readonly ActivityPeriod[];
+  messageCount: number;
+  weekly: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const numbers = new Intl.NumberFormat(i18n.language);
+  const shortDate = new Intl.DateTimeFormat(i18n.language, {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+  const label = (day: number) => shortDate.format(day * millisecondsPerDay);
+  const dateRange = ({ from, to }: ActivityPeriod) =>
+    from === to
+      ? label(from)
+      : shortDate.formatRange(
+          from * millisecondsPerDay,
+          to * millisecondsPerDay,
+        );
+  const [highlight, setHighlight] = useState<number>();
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const maximum = Math.max(
+    1,
+    ...periods.map((period) => period.codex + period.claude),
+  );
+  const selected = highlight === undefined ? undefined : periods[highlight];
+  const focusDay = highlight !== undefined && selected ? highlight : 0;
+
+  function moveFocus(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const target = {
+      ArrowLeft: index - 1,
+      ArrowRight: index + 1,
+      Home: 0,
+      End: periods.length - 1,
+    }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    buttons.current[Math.min(Math.max(target, 0), periods.length - 1)]?.focus();
+  }
+
+  return (
+    <section
+      aria-label={t(weekly ? "traces.activityWeekly" : "traces.activityDaily")}
+      className="rounded-xl border border-border bg-surface px-4 pb-3 pt-4 sm:px-5"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <h2 className="text-sm font-semibold">
+          {t(weekly ? "traces.activityWeekly" : "traces.activityDaily")}
+        </h2>
+        <div className="flex flex-wrap gap-3 text-xs text-secondary">
+          {agents.map((agent) => (
+            <span key={agent} className="inline-flex items-center gap-1.5">
+              <span className={`h-2 w-2 rounded-sm ${agentColors[agent]}`} />
+              {agentNames[agent]}
+            </span>
+          ))}
+        </div>
+      </div>
+      <p className="mt-1 min-h-5 text-xs tabular-nums text-muted">
+        {selected
+          ? `${dateRange(selected)} · ${agentNames.codex} ${numbers.format(selected.codex)} · ${agentNames.claude} ${numbers.format(selected.claude)}`
+          : t("traces.chartCaption", {
+              count: messageCount,
+              value: numbers.format(messageCount),
+            })}
+      </p>
+      <div
+        className="grid h-36 items-end gap-px border-b border-border sm:h-44 sm:gap-1"
+        style={{
+          gridTemplateColumns: `repeat(${periods.length}, minmax(0, 1fr))`,
+        }}
+        onMouseLeave={() => {
+          const index = buttons.current.findIndex(
+            (button) => button === document.activeElement,
+          );
+          setHighlight(index < 0 ? undefined : index);
+        }}
+      >
+        {periods.map((period, index) => (
+          <button
+            key={period.from}
+            type="button"
+            ref={(node) => {
+              buttons.current[index] = node;
+            }}
+            tabIndex={index === focusDay ? 0 : -1}
+            aria-label={`${dateRange(period)}, ${agentNames.codex} ${period.codex}, ${agentNames.claude} ${period.claude}`}
+            onFocus={() => setHighlight(index)}
+            onBlur={() => setHighlight(undefined)}
+            onMouseEnter={() => setHighlight(index)}
+            onClick={() => setHighlight(index)}
+            onKeyDown={(event) => moveFocus(event, index)}
+            className={`flex h-full min-w-0 flex-col-reverse justify-start rounded-t-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${highlight === index ? "bg-surface-active" : ""}`}
+          >
+            {agents.map((agent) => (
+              <span
+                key={agent}
+                aria-hidden="true"
+                className={`block w-full ${agentColors[agent]}`}
+                style={{ height: `${(period[agent] / maximum) * 100}%` }}
+              />
+            ))}
+          </button>
+        ))}
+      </div>
+      <div
+        className="mt-2 flex justify-between gap-2 text-xs text-muted"
+        aria-hidden="true"
+      >
+        <span>{label(periods[0].from)}</span>
+        <span>{label(periods[Math.floor(periods.length / 2)].from)}</span>
+        <span>{label(periods[periods.length - 1].to)}</span>
+      </div>
+    </section>
+  );
+}

@@ -30,6 +30,8 @@ mod skills_update_policy;
 pub mod sync;
 pub mod system_load;
 pub mod tools;
+#[cfg(feature = "traces")]
+pub(crate) mod traces;
 
 pub mod local_cleanup;
 

@@ -230,7 +230,7 @@ it("loads product features from the central catalog and removes unavailable side
   expect(standard.features).toEqual(
     [...featureCatalog.products.standard].sort(),
   );
-  expect(personal.features).toEqual(["ports"]);
+  expect(personal.features).toEqual(["ports", "traces"]);
   expect(standard.sidebar.primary).toContain("ports");
   expect(personal.sidebar.primary).toContain("ports");
   expect(standard.sidebar.bottom).toContain("backup");
@@ -240,37 +240,40 @@ it("loads product features from the central catalog and removes unavailable side
   expect(personal.sidebar.defaultPanel).toBe("skills");
 });
 
-it("filters the Ports entry with the product feature and selects the matching route module", () => {
-  const directory = mkdtempSync(join(tmpdir(), "agent-hub-port-feature-"));
-  const manifest = join(directory, "product.json");
-  try {
-    for (const enabled of [true, false]) {
-      writeFileSync(
-        manifest,
-        JSON.stringify({
-          ...base,
-          features: enabled ? ["ports"] : [],
-          layout: { startPage: "dashboard" },
-          sidebar: {
-            ...base.sidebar,
-            primary: [...base.sidebar.primary, "ports"],
-          },
-        }),
-      );
-      const product = loadProduct(manifest);
-      expect(product.sidebar.primary.includes("ports")).toBe(enabled);
-      expect(
-        featureAliases("/workspace", product.features)["@app/ports"],
-      ).toContain(
-        enabled
-          ? "features/ports/integration.tsx"
-          : "integrations/ports/disabled.ts",
-      );
+it.each(["ports", "traces"])(
+  "filters the %s entry with its product feature and selects its route module",
+  (feature) => {
+    const directory = mkdtempSync(join(tmpdir(), "agent-hub-route-feature-"));
+    const manifest = join(directory, "product.json");
+    try {
+      for (const enabled of [true, false]) {
+        writeFileSync(
+          manifest,
+          JSON.stringify({
+            ...base,
+            features: enabled ? [feature] : [],
+            layout: { startPage: "dashboard" },
+            sidebar: {
+              ...base.sidebar,
+              primary: [...base.sidebar.primary, feature],
+            },
+          }),
+        );
+        const product = loadProduct(manifest);
+        expect(product.sidebar.primary.includes(feature)).toBe(enabled);
+        expect(
+          featureAliases("/workspace", product.features)[`@app/${feature}`],
+        ).toContain(
+          enabled
+            ? `features/${feature}/integration.tsx`
+            : `integrations/${feature}/disabled.ts`,
+        );
+      }
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
     }
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
+  },
+);
 
 it("selects GitHub setup only when both GitHub and cloud sync are compiled", () => {
   for (const features of [

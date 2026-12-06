@@ -35,3 +35,11 @@ pub(crate) const INHERITED_CONTEXT: &[&str] = &[
     "CODEX_SESSION_ID",
     "CODEX_TOOL_CALL_ID",
 ];
+
+/// Resolve an Agent configuration home using the native environment override.
+pub(crate) fn agent_home(variable: &str, default: &str) -> Option<std::path::PathBuf> {
+    std::env::var_os(variable)
+        .filter(|path| !path.is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(|| dirs::home_dir().map(|home| home.join(default)))
+}

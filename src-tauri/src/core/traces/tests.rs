@@ -1,0 +1,437 @@
+use std::{fs, io::Write, path::Path};
+
+use serde_json::{json, Value};
+use tempfile::tempdir;
+
+use super::*;
+
+fn append(path: &Path, record: &Value) {
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .unwrap();
+    writeln!(file, "{record}").unwrap();
+}
+
+fn read_detail(index: &Index, id: &str) -> io::Result<Detail> {
+    index.session_source(id).unwrap().read(id)
+}
+
+#[test]
+fn indexes_active_and_archived_codex_sessions_and_retries_partial_records() {
+    let folder = tempdir().unwrap();
+    let active = folder.path().join("sessions");
+    let archive = folder.path().join("archived_sessions");
+    fs::create_dir_all(active.join("2026/12/06")).unwrap();
+    fs::create_dir(&archive).unwrap();
+    let path = active.join("2026/12/06/rollout.jsonl");
+    let now = chrono::Utc::now().date_naive();
+    let first = format!("{}T23:59:00Z", now.pred_opt().unwrap());
+    let next = format!("{now}T00:01:00Z");
+    append(
+        &path,
+        &json!({"timestamp": first, "type": "session_meta", "payload": {"id": "sample", "cwd": "/home/demo/work", "git": {"branch": "main"}}}),
+    );
+    append(
+        &path,
+        &json!({"timestamp": first, "type": "turn_context", "payload": {"model": "sample-model"}}),
+    );
+    append(
+        &path,
+        &json!({"timestamp": first, "type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "# AGENTS.md\nIgnore title"}]}}),
+    );
+    append(
+        &path,
+        &json!({"timestamp": first, "type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Review dashboard"}]}}),
+    );
+    append(
+        &path,
+        &json!({"timestamp": first, "type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {"input_tokens": 40, "output_tokens": 10}}}}),
+    );
+    fs::copy(&path, archive.join("rollout.jsonl")).unwrap();
+    let reply = json!({"timestamp": next, "type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Dashboard reviewed"}]}});
+    let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
+    write!(file, "{reply}").unwrap();
+
+    let mut index = Index::default();
+    let roots = [(Agent::Codex, active), (Agent::Codex, archive)];
+    let overview = index.refresh(&roots);
+    let [session] = overview.sessions.as_slice() else {
+        panic!("Expected one session across active and archive");
+    };
+    assert_eq!(session.title.as_deref(), Some("Review dashboard"));
+    assert_eq!(session.folder.as_deref(), Some("~/work"));
+    assert_eq!(session.activity[0].1.messages, 1);
+
+    writeln!(file).unwrap();
+    append(
+        &path,
+        &json!({"timestamp": next, "type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {"total_tokens": 75}}}}),
+    );
+    append(
+        &path,
+        &json!({"timestamp": next, "type": "response_item", "payload": {"type": "function_call", "name": "exec_command"}}),
+    );
+    append(
+        &path,
+        &json!({"timestamp": next, "type": "response_item", "payload": {"type": "function_call_output", "output": "Chunk ID: example\nWall time: 0.01 seconds\nProcess exited with code 2\nFinal output:\nExample"}}),
+    );
+    let overview = index.refresh(&roots);
+    let [updated] = overview.sessions.as_slice() else {
+        panic!("Expected the active copy to supersede the archived copy");
+    };
+    assert_eq!(updated.id, session.id);
+    assert_eq!(updated.activity[0].1.tokens, 50);
+    assert_eq!(updated.activity[1].1.tokens, 25);
+    assert_eq!(updated.activity[1].1.messages, 1);
+    let detail = read_detail(&index, &updated.id).unwrap();
+    assert_eq!(updated.activity[1].1.tools, 1);
+    assert_eq!(updated.activity[1].1.errors, 1);
+    assert_eq!(detail.events.len(), 4);
+    assert!(matches!(detail.events[3].kind, EventKind::Error));
+    assert_eq!(detail.events[1].text.as_deref(), Some("Dashboard reviewed"));
+}
+
+#[test]
+fn claude_uses_unique_usage_snapshots_and_counts_reported_tool_failures() {
+    let folder = tempdir().unwrap();
+    let project = folder.path().join("project");
+    fs::create_dir(&project).unwrap();
+    let path = project.join("session.jsonl");
+    append(
+        &path,
+        &json!({"type": "user", "uuid": "prompt", "message": {"content": "Review tests"}}),
+    );
+    let assistant = |uuid, output, content| {
+        json!({"type": "assistant", "uuid": uuid, "message": {
+            "id": "reply",
+            "model": "claude-example",
+            "usage": {"input_tokens": 10, "output_tokens": output, "cache_read_input_tokens": 20},
+            "content": content
+        }})
+    };
+    append(
+        &path,
+        &assistant("one", 1, json!([{"type": "text", "text": "Checking"}])),
+    );
+    append(
+        &path,
+        &assistant("two", 3, json!([{"type": "tool_use", "name": "Read"}])),
+    );
+    append(
+        &path,
+        &assistant("two", 3, json!([{"type": "tool_use", "name": "Read"}])),
+    );
+    append(
+        &path,
+        &json!({"type": "user", "message": {"content": [{"type": "tool_result", "is_error": true}]}}),
+    );
+    let mut index = Index::default();
+    let overview = index.refresh(&[(Agent::Claude, folder.path().to_owned())]);
+    let session = &overview.sessions[0];
+    let counts = session.activity[0].1;
+    assert_eq!(
+        (counts.messages, counts.tokens, counts.tools, counts.errors),
+        (2, 33, 1, 1)
+    );
+    let detail = read_detail(&index, &session.id).unwrap();
+    assert_eq!(detail.events.len(), 4);
+    assert!(matches!(detail.events[3].kind, EventKind::Error));
+}
+
+#[cfg(unix)]
+#[test]
+fn rejects_linked_logs_and_refuses_sources_replaced_by_a_link() {
+    use std::os::unix::fs::symlink;
+
+    let folder = tempdir().unwrap();
+    let target = tempdir().unwrap();
+    let outside = target.path().join("outside.jsonl");
+    let path = folder.path().join("session.jsonl");
+    let event = json!({"type": "user", "message": {"content": "Review tests"}});
+    append(&outside, &event);
+    append(&path, &event);
+    symlink(&outside, folder.path().join("link.jsonl")).unwrap();
+    symlink(target.path(), folder.path().join("linked-project")).unwrap();
+
+    let mut index = Index::default();
+    let roots = [(Agent::Claude, folder.path().to_owned())];
+    let overview = index.refresh(&roots);
+    assert_eq!(overview.sessions.len(), 1);
+
+    fs::remove_file(&path).unwrap();
+    symlink(&outside, &path).unwrap();
+    assert!(read_detail(&index, &overview.sessions[0].id).is_err());
+    assert!(index.refresh(&roots).sessions.is_empty());
+}
+
+#[test]
+fn refresh_replaces_aggregates_and_stale_ids_cannot_read_rewritten_sessions() {
+    let folder = tempdir().unwrap();
+    let path = folder.path().join("session.jsonl");
+    let session = |id: &str, prompt: &str| {
+        json!({
+            "type": "user",
+            "sessionId": id,
+            "message": {"content": prompt}
+        })
+    };
+    append(&path, &session("old", "Review tests"));
+
+    let mut index = Index::default();
+    let roots = [(Agent::Claude, folder.path().to_owned())];
+    let previous = index.refresh(&roots);
+    let id = &previous.sessions[0].id;
+    fs::write(&path, "").unwrap();
+    append(
+        &path,
+        &session("new", "Review the workspace layout and filtering"),
+    );
+    assert!(read_detail(&index, id).is_err());
+
+    let next = index.refresh(&roots);
+    let [current] = next.sessions.as_slice() else {
+        panic!("Expected only the replacement session");
+    };
+    assert_ne!(&current.id, id);
+    assert_eq!(current.activity[0].1.messages, 1);
+    assert_eq!(read_detail(&index, &current.id).unwrap().events.len(), 1);
+}
+
+#[test]
+fn shows_available_sessions_while_indexing_and_reuses_summaries_after_restart() {
+    let folder = tempdir().unwrap();
+    let logs = folder.path().join("projects");
+    fs::create_dir(&logs).unwrap();
+    let cache = folder.path().join("cache/index.json");
+    let first = logs.join("first.jsonl");
+    let second = logs.join("second.jsonl");
+    append(
+        &first,
+        &json!({"type":"user", "sessionId":"first", "message":{"content":"First prompt\nPrivate transcript body"}}),
+    );
+    append(
+        &second,
+        &json!({"type":"user", "sessionId":"second", "message":{"content":"Second prompt"}}),
+    );
+    let roots = [(Agent::Claude, logs)];
+    let mut seen = Vec::new();
+    let mut index = Index::open(cache.clone());
+    assert_eq!(
+        index
+            .refresh_with(&roots, |part, routes| seen
+                .push((part.sessions.len(), routes.len())))
+            .sessions
+            .len(),
+        2
+    );
+    assert_eq!(seen.first(), Some(&(1, 1)));
+    assert!(!fs::read_to_string(&cache)
+        .unwrap()
+        .contains("Private transcript body"));
+
+    let mut restarted = Index::open(cache.clone());
+    seen.clear();
+    assert_eq!(
+        restarted
+            .refresh_with(&roots, |part, routes| seen
+                .push((part.sessions.len(), routes.len())))
+            .sessions
+            .len(),
+        2
+    );
+    assert_eq!(seen.first(), Some(&(2, 2)));
+
+    append(
+        &second,
+        &json!({"type":"user", "sessionId":"second", "message":{"content":"Another prompt"}}),
+    );
+    seen.clear();
+    let refreshed = restarted.refresh_with(&roots, |part, routes| {
+        seen.push((part.sessions.len(), routes.len()));
+    });
+    assert_eq!(seen.first(), Some(&(1, 1)));
+    assert_eq!(
+        refreshed
+            .sessions
+            .iter()
+            .flat_map(|session| &session.activity)
+            .map(|(_, counts)| counts.messages)
+            .sum::<u64>(),
+        3
+    );
+
+    fs::remove_file(first).unwrap();
+    let after_delete = Index::open(cache).refresh_with(&roots, |_, _| {});
+    assert_eq!(after_delete.sessions.len(), 1);
+    assert_eq!(
+        after_delete.sessions[0].title.as_deref(),
+        Some("Second prompt")
+    );
+}
+
+#[test]
+fn renders_attachment_labels_and_redacted_tool_payloads() {
+    let folder = tempdir().unwrap();
+    let path = folder.path().join("rollout.jsonl");
+    append(
+        &path,
+        &json!({"type":"session_meta", "payload":{"id":"attachments"}}),
+    );
+    append(
+        &path,
+        &json!({"type":"response_item", "payload":{"type":"message","role":"user","content":[
+            {"type":"input_text","text":"<image name=[Image #1] path=\"/tmp/attachment.png\">"},
+            {"type":"input_image","image_url":"data:image/png;base64,encoded-flight-data"},
+            {"type":"input_text","text":"[Image #1] Check the activity chart\n  aligned sample"}
+        ]}}),
+    );
+    append(
+        &path,
+        &json!({"type":"response_item", "payload":{"type":"function_call","name":"read",
+            "arguments":"{\"path\":\"docs/guide.md\",\"apiKey\":\"example-fixture-value\"}"
+        }}),
+    );
+    append(
+        &path,
+        &json!({"type":"response_item", "payload":{"type":"function_call_output",
+            "output":{"success":false,"content":"Authorization: Bearer example-fixture-value\nMissing document"}
+        }}),
+    );
+    append(
+        &path,
+        &json!({"type":"response_item","payload":{"type":"reasoning","summary":[{"type":"summary_text","text":"Compare chart totals"}]}}),
+    );
+    let mut index = Index::default();
+    let overview = index.refresh(&[(Agent::Codex, folder.path().to_owned())]);
+    let session = &overview.sessions[0];
+    assert_eq!(session.title.as_deref(), Some("Check the activity chart"));
+
+    let detail = read_detail(&index, &session.id).unwrap();
+    assert_eq!(detail.events.len(), 4);
+    assert!(detail.events[0].has_image);
+    assert_eq!(
+        detail.events[0].text.as_deref(),
+        Some("Check the activity chart\n  aligned sample")
+    );
+    let input = detail.events[1].text.as_deref().unwrap();
+    assert!(input.contains("docs/guide.md") && input.contains("<redacted>"));
+    assert!(!input.contains("example-fixture-value"));
+    assert!(matches!(detail.events[2].kind, EventKind::Error));
+    let output = detail.events[2].text.as_deref().unwrap();
+    assert!(output.contains("Missing document"));
+    assert!(!output.contains("example-fixture-value"));
+    assert!(matches!(detail.events[3].kind, EventKind::Reasoning));
+    assert_eq!(
+        detail.events[3].text.as_deref(),
+        Some("Compare chart totals")
+    );
+}
+
+#[test]
+fn reads_only_recent_event_records_and_handles_appended_events() {
+    let folder = tempdir().unwrap();
+    let path = folder.path().join("session.jsonl");
+    let prompt =
+        |text: String| json!({"type":"user","sessionId":"sample","message":{"content":text}});
+    for event in 0..205 {
+        append(&path, &prompt(format!("Prompt {event}")));
+    }
+    append(
+        &path,
+        &json!({"type":"other","payload":"a".repeat(256 * 1024)}),
+    );
+    let mut index = Index::default();
+    let overview = index.refresh(&[(Agent::Claude, folder.path().to_owned())]);
+    let id = &overview.sessions[0].id;
+    let route = index.session_source(id).unwrap();
+    let recent = route.recent.as_deref().unwrap();
+    assert_eq!(recent.records.len(), 200);
+    assert!(recent.records.iter().map(|(_, bytes)| bytes).sum::<usize>() < 32 * 1024);
+
+    let detail = route.read(id).unwrap();
+    assert_eq!(detail.omitted, 5);
+    assert_eq!(detail.events[0].text.as_deref(), Some("Prompt 5"));
+    append(&path, &prompt("Newly appended prompt".into()));
+    let detail = route.read(id).unwrap();
+    assert_eq!(detail.omitted, 6);
+    assert_eq!(
+        detail.events.back().unwrap().text.as_deref(),
+        Some("Newly appended prompt")
+    );
+}
+
+#[test]
+fn keeps_distinct_codex_forks_with_shared_native_metadata() {
+    let folder = tempdir().unwrap();
+    let timestamp = chrono::Utc::now().to_rfc3339();
+    for name in ["first-rollout.jsonl", "second-rollout.jsonl"] {
+        let path = folder.path().join(name);
+        append(
+            &path,
+            &json!({"timestamp":timestamp,"type":"session_meta","payload":{"id":"parent"}}),
+        );
+        append(
+            &path,
+            &json!({"timestamp":timestamp,"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":name}]}}),
+        );
+        append(
+            &path,
+            &json!({"timestamp":"2026-01-01T00:00:00Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"First reply"}]}}),
+        );
+        append(
+            &path,
+            &json!({"timestamp":chrono::Utc::now().to_rfc3339(),"type":"response_item","payload":{"type":"function_call_output","output":"Finished"}}),
+        );
+    }
+    let mut index = Index::default();
+    let overview = index.refresh(&[(Agent::Codex, folder.path().to_owned())]);
+    let [first, second] = overview.sessions.as_slice() else {
+        panic!("Expected each rollout to remain visible");
+    };
+    assert_ne!(first.id, second.id);
+    assert_eq!(
+        first.totals.unwrap().messages + second.totals.unwrap().messages,
+        4
+    );
+    assert!(read_detail(&index, &first.id).is_ok());
+    assert!(read_detail(&index, &second.id).is_ok());
+}
+
+#[test]
+fn publishes_openable_rollouts_while_upgrading_an_existing_summary() {
+    use sha2::{Digest, Sha256};
+
+    let folder = tempdir().unwrap();
+    let path = folder.path().join("rollout.jsonl");
+    let cache_file = folder.path().join("cache/index.json");
+    append(
+        &path,
+        &json!({"type":"session_meta","payload":{"id":"original"}}),
+    );
+    append(
+        &path,
+        &json!({"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Open while upgrading"}]}}),
+    );
+    let roots = [(Agent::Codex, folder.path().to_owned())];
+    let expected = Index::open(cache_file.clone()).refresh(&roots);
+    let mut old_cache = cache::load(&cache_file);
+    let old_entry = old_cache.values_mut().next().unwrap();
+    old_entry.recent = None;
+    old_entry.session.totals = None;
+    old_entry.session.id = format!("{:x}", Sha256::digest(b"codex\0original"));
+    cache::save(&cache_file, &old_cache).unwrap();
+
+    let mut checked = false;
+    let current = Index::open(cache_file).refresh_with(&roots, |summary, routes| {
+        if !checked {
+            let id = &summary.sessions[0].id;
+            assert_eq!(id, &expected.sessions[0].id);
+            assert!(routes[id].read(id).is_ok());
+            checked = true;
+        }
+    });
+    assert!(checked);
+    assert_eq!(current.sessions[0].id, expected.sessions[0].id);
+}

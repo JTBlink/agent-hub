@@ -34,6 +34,8 @@ const iconButton =
   "app-button-ghost flex size-7 shrink-0 items-center justify-center";
 
 const entriesPerPage = 5;
+const productFeatures: readonly string[] = productConfig.features;
+const cloudSyncEnabled = productFeatures.includes("cloud-sync");
 
 function groupEntries(preferences: ToolbarPreferences): ToolbarPreferences {
   return {
@@ -540,7 +542,7 @@ export function TerminalToolbarEditor({
             </section>
           )}
         </div>
-        {productConfig.features.includes("cloud-sync") && (
+        {cloudSyncEnabled && (
           <div className="mt-4">
             <p className="mb-2 text-xs text-muted">
               {t("terminalToolbar.backupHint")}

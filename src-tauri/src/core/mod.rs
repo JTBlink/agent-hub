@@ -80,6 +80,8 @@ pub mod timing;
 pub mod tool_adapters;
 mod tool_detection;
 pub mod tool_service;
+#[cfg(feature = "traces")]
+pub(crate) mod traces;
 
 #[cfg(feature = "ports")]
 pub mod ports;

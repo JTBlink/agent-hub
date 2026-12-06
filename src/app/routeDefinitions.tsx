@@ -23,6 +23,7 @@ import {
   applicationExecutionsPath,
 } from "../features/applications/ApplicationRoutes";
 import { ApplicationManager } from "../features/applications/ApplicationManager";
+import { traceRoutes } from "@app/traces";
 import { workbenchModules } from "./product/workbench";
 
 /** Compose shared pages and optional host pages under the same application layout. */
@@ -78,6 +79,7 @@ export function createAppRoutes(
         ...children,
         ...cloudSyncRoutes,
         ...portsRoutes,
+        ...traceRoutes,
         ...featureModules.flatMap((feature) => feature.routes ?? []),
         ...extensionRoutes,
       ],

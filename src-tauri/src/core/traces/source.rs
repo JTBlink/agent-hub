@@ -1,0 +1,388 @@
+use std::{
+    collections::VecDeque,
+    fs::{self, File, Metadata, OpenOptions},
+    io::{self, BufRead, BufReader, Read, Seek, SeekFrom},
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use walkdir::WalkDir;
+
+use super::{
+    recent::{RecentBuilder, RecentEvents, DETAIL_EVENTS},
+    Agent, CachedTrace, Detail, Event, Trace,
+};
+use crate::core::{
+    agent_runtime::agent_home, error::AppError, path_guard::is_link_or_reparse_point,
+};
+
+const MAX_LINE: usize = 8 * 1024 * 1024;
+
+pub(super) fn roots() -> Result<Vec<(Agent, PathBuf)>, AppError> {
+    let codex = agent_home("CODEX_HOME", ".codex");
+    let claude = agent_home("CLAUDE_CONFIG_DIR", ".claude");
+    if codex.is_none() && claude.is_none() {
+        return Err(AppError::not_found(
+            "Cannot locate Agent history directories",
+        ));
+    }
+    Ok(codex
+        .into_iter()
+        .flat_map(|home| {
+            [
+                (Agent::Codex, home.join("sessions")),
+                (Agent::Codex, home.join("archived_sessions")),
+            ]
+        })
+        .chain(claude.map(|home| (Agent::Claude, home.join("projects"))))
+        .collect())
+}
+
+#[derive(Clone, Hash, PartialEq, Eq)]
+pub(super) struct Source {
+    pub(super) agent: Agent,
+    pub(super) root: PathBuf,
+    pub(super) relative: PathBuf,
+}
+
+#[derive(Clone, Deserialize, PartialEq, Eq, Serialize)]
+pub(super) struct FileStamp {
+    pub(super) modified: Option<SystemTime>,
+    size: u64,
+    #[cfg(unix)]
+    identity: (u64, u64),
+    #[cfg(not(unix))]
+    identity: Option<SystemTime>,
+}
+
+impl FileStamp {
+    fn read(metadata: &Metadata) -> Self {
+        #[cfg(unix)]
+        use std::os::unix::fs::MetadataExt;
+        Self {
+            modified: metadata.modified().ok(),
+            size: metadata.len(),
+            #[cfg(unix)]
+            identity: (metadata.dev(), metadata.ino()),
+            #[cfg(not(unix))]
+            identity: metadata.created().ok(),
+        }
+    }
+
+    pub(super) fn matches(&self, other: &Self) -> bool {
+        self.modified.is_some() && self == other
+    }
+
+    fn timestamp(&self) -> i64 {
+        self.modified
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .and_then(|duration| duration.as_millis().try_into().ok())
+            .unwrap_or_default()
+    }
+}
+
+impl Source {
+    pub(super) fn discover(agent: Agent, root: &Path, skipped: &mut usize) -> Vec<Self> {
+        match fs::symlink_metadata(root) {
+            Ok(metadata) if metadata.is_dir() && !is_link_or_reparse_point(&metadata) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Vec::new(),
+            _ => {
+                *skipped += 1;
+                return Vec::new();
+            }
+        }
+        let max_depth = match agent {
+            Agent::Codex => 4,
+            Agent::Claude => 2,
+        };
+        WalkDir::new(root)
+            .max_depth(max_depth)
+            .follow_links(false)
+            .into_iter()
+            .filter_entry(|entry| {
+                !entry.file_type().is_symlink()
+                    && (!cfg!(windows)
+                        || entry
+                            .metadata()
+                            .is_ok_and(|metadata| !is_link_or_reparse_point(&metadata)))
+            })
+            .filter_map(|entry| match entry {
+                Ok(entry)
+                    if entry.file_type().is_file()
+                        && entry.path().extension().is_some_and(|ext| ext == "jsonl") =>
+                {
+                    Some(Self {
+                        agent,
+                        root: root.to_owned(),
+                        relative: entry.path().strip_prefix(root).ok()?.to_owned(),
+                    })
+                }
+                Err(_) => {
+                    *skipped += 1;
+                    None
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[cfg(unix)]
+    fn open(&self) -> io::Result<File> {
+        use std::{
+            ffi::CString,
+            os::{
+                fd::{AsRawFd, FromRawFd},
+                unix::{ffi::OsStrExt, fs::OpenOptionsExt},
+            },
+        };
+
+        let mut current = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+            .open(&self.root)?;
+        let mut segments = self.relative.iter().peekable();
+        while let Some(segment) = segments.next() {
+            let segment = CString::new(segment.as_bytes()).map_err(|_| invalid_path())?;
+            let mut flags = libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC;
+            if segments.peek().is_some() {
+                flags |= libc::O_DIRECTORY;
+            }
+            // Each component is relative to an open directory descriptor.
+            // openat creates an owned descriptor only on success.
+            let fd = unsafe { libc::openat(current.as_raw_fd(), segment.as_ptr(), flags) };
+            if fd < 0 {
+                return Err(io::Error::last_os_error());
+            }
+            current = unsafe { File::from_raw_fd(fd) };
+        }
+        if !current.metadata()?.is_file() {
+            return Err(invalid_path());
+        }
+        Ok(current)
+    }
+
+    #[cfg(not(unix))]
+    fn open(&self) -> io::Result<File> {
+        let mut path = self.root.clone();
+        for segment in self.relative.iter() {
+            let metadata = fs::symlink_metadata(&path)?;
+            if !metadata.is_dir() || is_link_or_reparse_point(&metadata) {
+                return Err(invalid_path());
+            }
+            path.push(segment);
+        }
+        let metadata = fs::symlink_metadata(&path)?;
+        if !metadata.is_file() || is_link_or_reparse_point(&metadata) {
+            return Err(invalid_path());
+        }
+        let mut options = OpenOptions::new();
+        options.read(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            // FILE_FLAG_OPEN_REPARSE_POINT
+            options.custom_flags(0x0020_0000);
+        }
+        let file = options.open(path)?;
+        let metadata = file.metadata()?;
+        if !metadata.is_file() || is_link_or_reparse_point(&metadata) {
+            return Err(invalid_path());
+        }
+        Ok(file)
+    }
+
+    pub(super) fn id(&self, native_id: Option<&str>) -> String {
+        let mut hash = Sha256::new();
+        hash.update(match self.agent {
+            Agent::Codex => b"codex\0".as_slice(),
+            Agent::Claude => b"claude\0".as_slice(),
+        });
+        if let Some(id) = native_id {
+            hash.update(id.as_bytes());
+        } else {
+            hash.update(self.root.as_os_str().as_encoded_bytes());
+            hash.update([0]);
+            hash.update(self.relative.as_os_str().as_encoded_bytes());
+        }
+        let id = format!("{:x}", hash.finalize());
+        if native_id.is_some() {
+            self.rollout_id(id)
+        } else {
+            id
+        }
+    }
+
+    pub(super) fn rollout_id(&self, native_hash: String) -> String {
+        if self.agent != Agent::Codex {
+            return native_hash;
+        }
+        // Forks can carry the parent's session metadata. An archive move
+        // keeps the filename, while a fork changes it.
+        let mut hash = Sha256::new();
+        hash.update(native_hash.as_bytes());
+        hash.update([0]);
+        if let Some(stem) = self.relative.file_stem() {
+            hash.update(stem.as_encoded_bytes());
+        }
+        format!("{:x}", hash.finalize())
+    }
+
+    pub(super) fn stamp(&self) -> io::Result<FileStamp> {
+        Ok(FileStamp::read(&self.open()?.metadata()?))
+    }
+
+    pub(super) fn index(&self, oldest_day: i64) -> io::Result<CachedTrace> {
+        let file = self.open()?;
+        let stamp = FileStamp::read(&file.metadata()?);
+        let mut trace = Trace::default();
+        let at = stamp.timestamp();
+        let mut recent = RecentBuilder::default();
+        let skipped = read_records(file, stamp.size, |offset, bytes, record| {
+            let events = trace.record(self.agent, &record, at, None);
+            recent.add(offset, bytes, events);
+        })?;
+        Ok(CachedTrace {
+            stamp,
+            session: trace.session(self, oldest_day),
+            oldest_day,
+            skipped,
+            recent: Some(Arc::new(recent.finish())),
+        })
+    }
+
+    pub(super) fn detail(
+        &self,
+        id: &str,
+        expected: &FileStamp,
+        recent: Option<&RecentEvents>,
+        indexed_skipped: usize,
+    ) -> io::Result<Detail> {
+        let mut file = self.open()?;
+        let stamp = FileStamp::read(&file.metadata()?);
+        if stamp.identity != expected.identity {
+            return Err(changed_source());
+        }
+        if let Some(recent) = recent.filter(|_| stamp.matches(expected)) {
+            if let Ok(detail) = self.read_recent(&mut file, &stamp, recent, indexed_skipped) {
+                if FileStamp::read(&file.metadata()?).matches(expected) {
+                    return Ok(detail);
+                }
+            }
+        }
+
+        // A changed log must be reparsed to validate its session identity and
+        // locate the latest events. Only format the selected records.
+        let stamp = FileStamp::read(&file.metadata()?);
+        if stamp.identity != expected.identity {
+            return Err(changed_source());
+        }
+        file.rewind()?;
+        let mut trace = Trace::default();
+        let mut recent = RecentBuilder::default();
+        let skipped = read_records(&mut file, stamp.size, |offset, bytes, record| {
+            let events = trace.record(self.agent, &record, stamp.timestamp(), None);
+            recent.add(offset, bytes, events);
+        })?;
+        if self.id(trace.native_id.as_deref()) != id
+            || (trace.native_id.is_none() && &stamp != expected)
+        {
+            return Err(changed_source());
+        }
+        let detail = self.read_recent(&mut file, &stamp, &recent.finish(), skipped)?;
+        let after = FileStamp::read(&file.metadata()?);
+        if after.identity != stamp.identity || after.size < stamp.size {
+            return Err(changed_source());
+        }
+        Ok(detail)
+    }
+
+    fn read_recent(
+        &self,
+        file: &mut File,
+        stamp: &FileStamp,
+        recent: &RecentEvents,
+        skipped: usize,
+    ) -> io::Result<Detail> {
+        let mut trace = Trace::default();
+        let mut events = VecDeque::new();
+        let mut emit = |event: Event| {
+            if events.len() == DETAIL_EVENTS {
+                events.pop_front();
+            }
+            events.push_back(event);
+        };
+        let mut line = Vec::new();
+        // Do not trust cache lengths or positions beyond the indexed source.
+        if recent.records.len() > DETAIL_EVENTS {
+            return Err(changed_source());
+        }
+        for &(offset, bytes) in &recent.records {
+            if bytes == 0 || bytes > MAX_LINE || offset.saturating_add(bytes as u64) > stamp.size {
+                return Err(changed_source());
+            }
+            line.resize(bytes, 0);
+            file.seek(SeekFrom::Start(offset))?;
+            file.read_exact(&mut line)?;
+            let record = serde_json::from_slice(&line)?;
+            trace.record(self.agent, &record, stamp.timestamp(), Some(&mut emit));
+        }
+        Ok(Detail {
+            omitted: recent.total.saturating_sub(events.len()),
+            events,
+            skipped,
+        })
+    }
+}
+
+fn changed_source() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::NotFound,
+        "Session has changed since the last refresh",
+    )
+}
+
+fn invalid_path() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidData,
+        "Session path is no longer a regular file",
+    )
+}
+
+// Only commit complete lines. A writer's unfinished last record is retried on
+// the next refresh. Discard oversized records without allocating for their tail.
+fn read_records(
+    file: impl Read,
+    bytes: u64,
+    mut emit: impl FnMut(u64, usize, serde_json::Value),
+) -> io::Result<usize> {
+    let mut reader = BufReader::new(file.take(bytes));
+    let mut line = Vec::new();
+    let mut skipped = 0;
+    let mut line_bytes = 0;
+    let mut offset = 0;
+    loop {
+        let chunk = reader.fill_buf()?;
+        if chunk.is_empty() {
+            return Ok(skipped);
+        }
+        let newline = chunk.iter().position(|byte| *byte == b'\n');
+        let consumed = newline.map_or(chunk.len(), |end| end + 1);
+        line_bytes += consumed;
+        if line_bytes <= MAX_LINE {
+            line.extend_from_slice(&chunk[..consumed]);
+        }
+        reader.consume(consumed);
+        if newline.is_some() {
+            match (line_bytes <= MAX_LINE).then(|| serde_json::from_slice(&line)) {
+                Some(Ok(record)) => emit(offset, line_bytes, record),
+                _ => skipped += 1,
+            }
+            offset += line_bytes as u64;
+            line_bytes = 0;
+            line.clear();
+        }
+    }
+}

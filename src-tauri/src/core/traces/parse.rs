@@ -1,0 +1,352 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use chrono::DateTime;
+use serde_json::Value;
+
+use super::{
+    event_text::{cleaned, prompt_line, tool_preview},
+    Agent, Counts, Event, EventKind, DAY_MS,
+};
+
+#[derive(Default)]
+pub(super) struct Trace {
+    pub(super) native_id: Option<String>,
+    pub(super) title: Option<String>,
+    pub(super) folder: Option<String>,
+    pub(super) branch: Option<String>,
+    pub(super) model: Option<String>,
+    pub(super) updated_at: i64,
+    pub(super) started_at: Option<i64>,
+    pub(super) totals: Counts,
+    pub(super) activity: BTreeMap<i64, Counts>,
+    codex_tokens: u64,
+    claude_usage: BTreeMap<String, u64>,
+    claude_replies: BTreeSet<String>,
+    claude_records: BTreeSet<String>,
+}
+
+impl Trace {
+    pub(super) fn record(
+        &mut self,
+        agent: Agent,
+        record: &Value,
+        fallback_at: i64,
+        events: Option<&mut dyn FnMut(Event)>,
+    ) -> usize {
+        let timestamp = record["timestamp"]
+            .as_str()
+            .and_then(|value| DateTime::parse_from_rfc3339(value).ok())
+            .map(|date| date.timestamp_millis());
+        let at = timestamp.unwrap_or(fallback_at);
+        let mut output = Output {
+            at,
+            events,
+            counts: Counts::default(),
+            emitted: 0,
+        };
+        match agent {
+            Agent::Codex => self.codex(record, &mut output),
+            Agent::Claude => self.claude(record, &mut output),
+        }
+        if timestamp.is_some() || output.emitted > 0 || output.counts != Counts::default() {
+            self.started_at = Some(self.started_at.map_or(at, |start| start.min(at)));
+            self.updated_at = self.updated_at.max(at);
+        }
+        if output.counts != Counts::default() {
+            self.totals += output.counts;
+            *self.activity.entry(at.div_euclid(DAY_MS)).or_default() += output.counts;
+        }
+        output.emitted
+    }
+
+    fn codex(&mut self, record: &Value, output: &mut Output<'_>) {
+        let payload = &record["payload"];
+        match record["type"].as_str() {
+            Some("session_meta") => {
+                self.native_id = payload["id"].as_str().map(str::to_owned);
+                update(&mut self.folder, &payload["cwd"]);
+                update(&mut self.branch, &payload["git"]["branch"]);
+            }
+            Some("turn_context") => update(&mut self.model, &payload["model"]),
+            Some("event_msg") if payload["type"] == "token_count" => {
+                let usage = &payload["info"]["total_token_usage"];
+                if usage.is_object() {
+                    let total = usage["total_tokens"]
+                        .as_u64()
+                        .unwrap_or_else(|| tokens(usage, &["input_tokens", "output_tokens"]));
+                    output.counts.tokens = total.saturating_sub(self.codex_tokens);
+                    self.codex_tokens = self.codex_tokens.max(total);
+                }
+            }
+            Some("response_item") => match payload["type"].as_str() {
+                Some("message") if payload["channel"] != "analysis" => {
+                    let content = &payload["content"];
+                    let first = first_text(content).unwrap_or_default().trim_start();
+                    match payload["role"].as_str() {
+                        Some("user") if !injected(first) => {
+                            self.prompt(content, output);
+                        }
+                        Some("assistant") => {
+                            output.counts.messages += 1;
+                            output.message(EventKind::Assistant, content);
+                        }
+                        _ => {}
+                    }
+                }
+                Some("function_call" | "custom_tool_call" | "web_search_call") => {
+                    let (name, content) = match payload["type"].as_str() {
+                        Some("web_search_call") => (Some("web_search"), &payload["action"]),
+                        Some("custom_tool_call") => (payload["name"].as_str(), &payload["input"]),
+                        _ => (payload["name"].as_str(), &payload["arguments"]),
+                    };
+                    output.tool(name, content);
+                }
+                Some("function_call_output" | "custom_tool_call_output") => {
+                    let content = &payload["output"];
+                    output.result(
+                        codex_tool_failed(payload),
+                        content.get("content").unwrap_or(content),
+                    );
+                }
+                Some("reasoning") if first_text(&payload["summary"]).is_some() => {
+                    output.message(EventKind::Reasoning, &payload["summary"]);
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+
+    fn claude(&mut self, record: &Value, output: &mut Output<'_>) {
+        if record["isMeta"] == true || record["isSidechain"] == true {
+            return;
+        }
+        if self.native_id.is_none() {
+            self.native_id = record["sessionId"].as_str().map(str::to_owned);
+        }
+        update(&mut self.folder, &record["cwd"]);
+        if record["gitBranch"] != "HEAD" {
+            update(&mut self.branch, &record["gitBranch"]);
+        }
+        if let Some(uuid) = record["uuid"].as_str() {
+            if !self.claude_records.insert(uuid.to_owned()) {
+                return;
+            }
+        }
+        let message = &record["message"];
+        let content = &message["content"];
+        match record["type"].as_str() {
+            Some("custom-title" | "ai-title" | "summary") => {
+                if let Some(title) = ["customTitle", "title", "summary"]
+                    .iter()
+                    .find_map(|field| record[field].as_str())
+                {
+                    self.title = cleaned(title, 160);
+                }
+            }
+            Some("user") => {
+                if first_text(content).is_some() || content_has_image(content) {
+                    self.prompt(content, output);
+                }
+                for block in content.as_array().into_iter().flatten() {
+                    if block["type"] == "tool_result" {
+                        output.result(block["is_error"] == true, &block["content"]);
+                    }
+                }
+            }
+            Some("assistant") => {
+                if message["model"] != "<synthetic>" {
+                    update(&mut self.model, &message["model"]);
+                }
+                let id = message["id"].as_str();
+                let total = tokens(
+                    &message["usage"],
+                    &[
+                        "input_tokens",
+                        "output_tokens",
+                        "cache_read_input_tokens",
+                        "cache_creation_input_tokens",
+                    ],
+                );
+                output.counts.tokens = match id {
+                    Some(id) if total > 0 => {
+                        let last = self.claude_usage.entry(id.to_owned()).or_default();
+                        let delta = total.saturating_sub(*last);
+                        *last = (*last).max(total);
+                        delta
+                    }
+                    _ => total,
+                };
+                if first_text(content).is_some() {
+                    if id.map_or(true, |id| self.claude_replies.insert(id.to_owned())) {
+                        output.counts.messages += 1;
+                    }
+                    output.message(EventKind::Assistant, content);
+                }
+                for block in content.as_array().into_iter().flatten() {
+                    if block["type"] == "tool_use" {
+                        output.tool(block["name"].as_str(), &block["input"]);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn prompt(&mut self, content: &Value, output: &mut Output<'_>) {
+        if self.title.is_none() {
+            self.title = text_parts(content)
+                .flat_map(str::lines)
+                .map(prompt_line)
+                .find_map(|line| cleaned(line, 160));
+        }
+        output.counts.messages += 1;
+        output.message(EventKind::User, content);
+    }
+}
+
+struct Output<'a> {
+    at: i64,
+    events: Option<&'a mut dyn FnMut(Event)>,
+    counts: Counts,
+    emitted: usize,
+}
+
+impl Output<'_> {
+    fn tool(&mut self, name: Option<&str>, content: &Value) {
+        self.counts.tools += 1;
+        self.push(EventKind::Tool, name, || tool_preview(content));
+    }
+
+    fn result(&mut self, failed: bool, content: &Value) {
+        self.counts.errors += u64::from(failed);
+        let kind = if failed {
+            EventKind::Error
+        } else {
+            EventKind::Result
+        };
+        self.push(kind, None, || tool_preview(content));
+    }
+
+    fn message(&mut self, kind: EventKind, content: &Value) {
+        self.emitted += 1;
+        if let Some(emit) = &mut self.events {
+            let mut has_image = content_has_image(content);
+            let text = text_parts(content)
+                .flat_map(str::lines)
+                .filter_map(|line| {
+                    if !matches!(kind, EventKind::User) {
+                        return Some(line);
+                    }
+                    let body = prompt_line(line);
+                    if body == line.trim() {
+                        Some(line)
+                    } else {
+                        has_image = true;
+                        (!body.is_empty()).then_some(body)
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            emit(Event {
+                at: self.at,
+                kind,
+                tool: None,
+                text: cleaned(&text, 4000),
+                has_image,
+            });
+        }
+    }
+
+    fn push(&mut self, kind: EventKind, tool: Option<&str>, text: impl FnOnce() -> Option<String>) {
+        self.emitted += 1;
+        if let Some(emit) = &mut self.events {
+            emit(Event {
+                at: self.at,
+                kind,
+                tool: tool.and_then(|tool| cleaned(tool, 160)),
+                text: text(),
+                has_image: false,
+            });
+        }
+    }
+}
+
+fn update(target: &mut Option<String>, value: &Value) {
+    if let Some(value) = value.as_str().filter(|value| !value.is_empty()) {
+        if target.as_deref() != Some(value) {
+            *target = Some(value.chars().take(4000).collect());
+        }
+    }
+}
+
+pub(super) fn metadata_text(value: &str) -> Option<String> {
+    cleaned(value, 1000)
+}
+
+fn codex_tool_failed(payload: &Value) -> bool {
+    let output = &payload["output"];
+    payload["success"] == false
+        || payload["is_error"] == true
+        || output["success"] == false
+        || output["exit_code"].as_i64().is_some_and(|code| code != 0)
+        || output
+            .as_str()
+            .or_else(|| output["content"].as_str())
+            .filter(|text| text.starts_with("Chunk ID: "))
+            .and_then(|text| {
+                text.lines().take(6).find_map(|line| {
+                    line.strip_prefix("Process exited with code ")?
+                        .trim()
+                        .parse::<i32>()
+                        .ok()
+                })
+            })
+            .is_some_and(|code| code != 0)
+}
+
+fn tokens(usage: &Value, fields: &[&str]) -> u64 {
+    fields
+        .iter()
+        .map(|field| usage[field].as_u64().unwrap_or_default())
+        .fold(0, u64::saturating_add)
+}
+
+fn text_parts(content: &Value) -> impl Iterator<Item = &str> {
+    content.as_str().into_iter().chain(
+        content
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|block| {
+                matches!(
+                    block["type"].as_str(),
+                    Some("text" | "input_text" | "output_text" | "summary_text")
+                )
+            })
+            .filter_map(|block| block["text"].as_str()),
+    )
+}
+
+fn first_text(content: &Value) -> Option<&str> {
+    text_parts(content).next()
+}
+
+fn content_has_image(content: &Value) -> bool {
+    content.as_array().is_some_and(|blocks| {
+        blocks
+            .iter()
+            .any(|block| matches!(block["type"].as_str(), Some("input_image" | "image")))
+    })
+}
+
+fn injected(text: &str) -> bool {
+    [
+        "<environment_context>",
+        "# AGENTS.md",
+        "<permissions",
+        "<user_instructions>",
+    ]
+    .iter()
+    .any(|prefix| text.starts_with(prefix))
+}

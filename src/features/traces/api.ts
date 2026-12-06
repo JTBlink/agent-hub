@@ -1,0 +1,78 @@
+import { Channel, invoke } from "@tauri-apps/api/core";
+
+export type Agent = "codex" | "claude";
+
+export interface Counts {
+  messages: number;
+  tools: number;
+  errors: number;
+  tokens: number;
+}
+
+export interface Session {
+  id: string;
+  agent: Agent;
+  title: string | null;
+  folder: string | null;
+  branch: string | null;
+  model: string | null;
+  updated_at: number;
+  started_at?: number | null;
+  totals?: Counts | null;
+  activity: [day: number, counts: Counts][];
+}
+
+export interface Overview {
+  sessions: Session[];
+  skipped: number;
+  has_history: boolean;
+}
+
+export interface TraceEvent {
+  at: number;
+  kind: "user" | "assistant" | "reasoning" | "tool" | "result" | "error";
+  tool: string | null;
+  text: string | null;
+  has_image: boolean;
+}
+
+export interface Detail {
+  events: TraceEvent[];
+  omitted: number;
+  skipped: number;
+}
+
+interface TraceLoad {
+  result: Promise<Overview>;
+  listeners: Set<(overview: Overview) => void>;
+  latest?: Overview;
+}
+
+let pending: TraceLoad | undefined;
+
+export function readTraces(onProgress: (overview: Overview) => void) {
+  if (!pending) {
+    const listeners = new Set<(overview: Overview) => void>();
+    const progress = new Channel<Overview>();
+    const load: TraceLoad = {
+      listeners,
+      result: invoke<Overview>("traces_overview", { progress }).finally(() => {
+        pending = undefined;
+      }),
+    };
+    progress.onmessage = (overview) => {
+      load.latest = overview;
+      load.listeners.forEach((listener) => listener(overview));
+    };
+    pending = load;
+  }
+  const load = pending;
+  load.listeners.add(onProgress);
+  if (load.latest) onProgress(load.latest);
+  return {
+    result: load.result,
+    unsubscribe: () => load.listeners.delete(onProgress),
+  };
+}
+export const readTrace = (id: string) =>
+  invoke<Detail>("traces_detail", { id });

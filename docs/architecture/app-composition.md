@@ -59,7 +59,7 @@ React 工作台仍通过共享 Vite 工程构建。SDK 注册表候选将桌面�
 
 ## 产品编译时组装
 
-产品清单位于 `products/`：`standard.json` 保留默认完整功能，`personal.json` 默认包含端口管理，`agent-flow.json` 定义面向企业 AI Native 研发编排的 Agent Flow 定制版，启用 GitLab 与 Herdr，关闭云端备份，代码平台只支持 GitLab，不编译或展示 GitHub 集成。产品可通过 `productName` 配置安装包名称与窗口标题；该名称不改变稳定产品 ID 或数据路径。脚本缺省选择标准版；产品类型与 Rust 构建 profile 独立，功能依赖通过 Cargo features 解析。可选能力及产品选择统一在 `products/features.json` 管理，覆盖 Herdr、云端同步、GitHub、GitLab 和端口管理；产品清单只保留身份与界面排列。
+产品清单位于 `products/`：`standard.json` 保留默认完整功能，`personal.json` 默认包含端口管理，`agent-flow.json` 定义面向企业 AI Native 研发编排的 Agent Flow 定制版，启用 GitLab 与 Herdr，关闭云端备份，代码平台只支持 GitLab，不编译或展示 GitHub 集成。产品可通过 `productName` 配置安装包名称与窗口标题；该名称不改变稳定产品 ID 或数据路径。脚本缺省选择标准版；产品类型与 Rust 构建 profile 独立，功能依赖通过 Cargo features 解析。可选能力及产品选择统一在 `products/features.json` 管理，覆盖 Herdr、云端同步、GitHub、GitLab、端口管理和会话追踪；产品清单只保留身份与界面排列。标准版与个人版启用会话追踪。自定义产品可在 `features` 中选择 `traces`，并把 `traces` 放入工作台侧栏；关闭功能时不加载对应页面或桌面命令。
 
 `./agent-hub.sh build --product personal --debug --bundles app` 经共享 Node 入口解析产品，向前端、桌面和配套 CLI 传递相同配置摘要与实际特性集合。`src-tauri/src/product/` 保存编译期身份；`build-info` CLI 与 `get_build_info` IPC 只读返回该身份，前端在应用 Provider 初始化前核验，拒绝混用资源。
 

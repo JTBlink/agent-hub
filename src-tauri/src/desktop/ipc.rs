@@ -21,6 +21,10 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::workspaces::workspace_window_count,
         commands::workspaces::workspace_quit_reply,
         commands::agent_usage::get_agent_usage,
+        #[cfg(feature = "traces")]
+        commands::traces::traces_overview,
+        #[cfg(feature = "traces")]
+        commands::traces::traces_detail,
         commands::agent_launch::agent_launch_settings,
         commands::agent_launch::agent_launch_config_path,
         commands::agent_launch::agent_launch_plan,

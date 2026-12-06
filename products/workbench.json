@@ -53,6 +53,11 @@
       "icon": "applications",
       "panelWidth": 220
     },
+    "traces": {
+      "path": "/traces",
+      "label": "traces.title",
+      "icon": "graph-line"
+    },
     "dashboard": {
       "path": "/",
       "label": "sidebar.dashboard",

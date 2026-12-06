@@ -1,5 +1,16 @@
 {
   "features": {
+    "traces": {
+      "description": "本机 Agent 会话追踪",
+      "sidebar": ["traces"],
+      "aliases": {
+        "@app/traces": {
+          "enabled": "src/features/traces/integration.tsx",
+          "disabled": "src/integrations/traces/disabled.ts"
+        }
+      },
+      "excluded": ["src/features/traces/"]
+    },
     "ports": {
       "description": "端口管理",
       "sidebar": ["ports"],
@@ -57,8 +68,8 @@
     }
   },
   "products": {
-    "standard": ["cloud-sync", "github", "gitlab", "herdr", "ports"],
-    "personal": ["ports"],
+    "standard": ["cloud-sync", "github", "gitlab", "herdr", "ports", "traces"],
+    "personal": ["ports", "traces"],
     "agent-flow": ["gitlab", "herdr"]
   }
 }

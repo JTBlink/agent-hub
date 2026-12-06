@@ -332,7 +332,7 @@ it("builds a selected product with matching frontend, sidecar and desktop inputs
     ),
   ).toBe(0);
   expect(sidecar.id).toBe("personal");
-  expect(sidecar.features).toEqual(["ports"]);
+  expect(sidecar.features).toEqual(["ports", "traces"]);
   const frontend = calls.find(
     (call) => call.args.includes("build") && call.command === "npm",
   );
@@ -343,7 +343,9 @@ it("builds a selected product with matching frontend, sidecar and desktop inputs
   expect(desktop.env.AGENT_HUB_PRODUCT_HASH).toBe(sidecar.hash);
   expect(desktop.args).toContain("--no-default-features");
   expect(desktop.args).toContain("--features");
-  expect(desktop.args[desktop.args.indexOf("--features") + 1]).toBe("ports");
+  expect(desktop.args[desktop.args.indexOf("--features") + 1]).toBe(
+    "ports,traces",
+  );
   expect(desktop.args).not.toContain("--product");
   expect(sidecar.frontendDist).toContain("personal-");
   expect(sidecar.binariesDir).toContain("personal-");

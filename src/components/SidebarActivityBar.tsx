@@ -15,6 +15,7 @@ type ActivityIcon =
   | "layout"
   | "checklist"
   | "clock"
+  | "graph-line"
   | "source-control"
   | "extensions"
   | "applications"

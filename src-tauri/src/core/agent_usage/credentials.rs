@@ -1,5 +1,6 @@
 //! Read existing Claude credentials without refreshing or rewriting its login.
 use super::UsageStatus;
+use crate::core::agent_runtime::agent_home;
 use std::path::{Path, PathBuf};
 use tokio::io::AsyncReadExt;
 
@@ -18,12 +19,7 @@ fn keychain_account(candidate: Option<String>) -> String {
 }
 
 pub(super) fn config_directory(variable: &str, default: &str) -> Result<PathBuf, UsageStatus> {
-    if let Some(path) = std::env::var_os(variable).filter(|p| !p.is_empty()) {
-        return Ok(PathBuf::from(path));
-    }
-    dirs::home_dir()
-        .map(|p| p.join(default))
-        .ok_or(UsageStatus::CredentialsUnavailable)
+    agent_home(variable, default).ok_or(UsageStatus::CredentialsUnavailable)
 }
 
 fn token_from_json(bytes: &[u8]) -> Result<Option<String>, UsageStatus> {
