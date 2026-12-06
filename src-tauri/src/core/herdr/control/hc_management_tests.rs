@@ -242,6 +242,7 @@ fn creates_renames_moves_and_closes_spaces_in_an_isolated_core() {
                     },
                     None,
                     None,
+                    None,
                 )
             },
             |_| true,
@@ -296,7 +297,7 @@ fn creates_shared_tabs_on_a_fresh_core_without_a_desktop_app() {
     let manager = TerminalManager::default();
     let directory = tempfile::tempdir().unwrap();
     let cwd = directory.path().canonicalize().unwrap();
-    let start = || {
+    let start = |session| {
         let mut command = portable_pty::CommandBuilder::new("/bin/sh");
         command.args(["-c", "sleep 30"]);
         manager
@@ -313,14 +314,15 @@ fn creates_shared_tabs_on_a_fresh_core_without_a_desktop_app() {
                         },
                         None,
                         None,
+                        session,
                     )
                 },
                 |_| true,
             )
             .unwrap()
     };
-    let first = start();
-    let second = start();
+    let first = start(None);
+    let second = start(Some("default"));
     let document = Document::get(&core).unwrap();
     let [space] = document.spaces() else {
         panic!("expected a single shared space");
@@ -331,6 +333,25 @@ fn creates_shared_tabs_on_a_fresh_core_without_a_desktop_app() {
         .unwrap();
     assert_eq!(snapshot.workspaces.len(), 1);
     assert_eq!(snapshot.panes.len(), 2);
+    let [left, right] = snapshot.tabs.as_slice() else {
+        panic!("expected two shared tabs");
+    };
+    super::super::hc_shared_terminal::move_local_tab(
+        &core,
+        serde_json::from_value(json!({
+            "workspace_id": left.workspace_id,
+            "tab_id": right.tab_id,
+            "anchor_tab_id": left.tab_id,
+            "before": true,
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let reordered = core
+        .snapshot(super::super::super::session::SESSION)
+        .unwrap();
+    assert_eq!(reordered.tabs[0].tab_id, right.tab_id);
+    assert_eq!(reordered.tabs[1].tab_id, left.tab_id);
     for pane in snapshot.panes {
         let address = pane.pane_id.strip_prefix("hc:").unwrap();
         let terminal = core

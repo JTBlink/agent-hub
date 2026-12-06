@@ -445,11 +445,15 @@ export function TerminalToolbarEditor({
                       }
                     >
                       <option value="embedded">
-                        {t("terminalToolbar.embedded")}
+                        {t(
+                          herdrEnabled
+                            ? "terminalToolbar.preferCore"
+                            : "terminalToolbar.embedded",
+                        )}
                       </option>
                       {(herdrEnabled || active.target === "herdr") && (
                         <option value="herdr" disabled={!herdrEnabled}>
-                          Herdr
+                          {t("terminalToolbar.requireCore")}
                         </option>
                       )}
                     </ThemedSelect>

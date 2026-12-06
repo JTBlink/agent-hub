@@ -21,5 +21,3 @@ export {
   herdrDeliveryAdapter,
   embeddedWorkspaceAgent,
 } from "./deliveryAdapter";
-
-export { openProjectHerdrAgent } from "./lib/projectAgent";

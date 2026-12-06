@@ -4,7 +4,7 @@ use super::{
         terminal_layout_for, terminal_panes, terminal_tab, valid_id, DOCUMENT_NAME, SPACE_PREFIX,
     },
     hc_management::Document,
-    hc_shared_terminal::{remove_terminal, split_node},
+    hc_shared_terminal::{move_tab_in_space, remove_terminal, split_node},
 };
 use crate::core::herdr::hc::{
     local_address,
@@ -470,27 +470,12 @@ pub(crate) fn move_tab(core: &Core, target: &MachineRef, action: TabMove) -> Res
     let mut client = core.remote_client()?;
     update_layout(&mut client, target, |document| {
         let index = document.index(&format!("{SPACE_PREFIX}{}", action.space))?;
-        let tabs = document.spaces_mut()?[index]["tabs"]
-            .as_array_mut()
-            .context("Invalid workspace tabs")?;
-        let from = tabs
-            .iter()
-            .position(|tab| tab["id"] == action.tab)
-            .context("The selected tab moved or closed")?;
-        let anchor = tabs
-            .iter()
-            .position(|tab| tab["id"] == action.anchor)
-            .context("The neighboring tab moved or closed")?;
-        if from == anchor {
-            return Ok(((), false));
-        }
-        let index = anchor - usize::from(from < anchor) + usize::from(!action.before);
-        if from == index {
-            return Ok(((), false));
-        }
-        let moved = tabs.remove(from);
-        tabs.insert(index, moved);
-        Ok(((), true))
+        move_tab_in_space(
+            &mut document.spaces_mut()?[index],
+            &action.tab,
+            &action.anchor,
+            action.before,
+        )
     })
 }
 

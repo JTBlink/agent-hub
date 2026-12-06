@@ -1,4 +1,10 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { Plus, SquarePen, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { CardActionMenu } from "../CardActionMenu";
@@ -12,6 +18,7 @@ export function TerminalTabButton({
   onClose,
   icon,
   status,
+  reorder,
 }: {
   name: string;
   selected: boolean;
@@ -21,6 +28,9 @@ export function TerminalTabButton({
   onClose?: () => void;
   icon: ReactNode;
   status?: ReactNode;
+  reorder?: Pick<ComponentProps<"button">, "onDragStart" | "onDragEnd"> & {
+    moveBy: (direction: -1 | 1) => void;
+  };
 }) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
@@ -75,9 +85,22 @@ export function TerminalTabButton({
             aria-selected={selected}
             className="flex h-full max-w-48 items-center gap-1.5 px-3 text-xs"
             title={name}
+            draggable={!!reorder}
+            onDragStart={reorder?.onDragStart}
+            onDragEnd={reorder?.onDragEnd}
+            aria-keyshortcuts={reorder && "Alt+ArrowLeft Alt+ArrowRight"}
             onClick={onSelect}
             onDoubleClick={onRename ? rename : undefined}
             onKeyDown={(event) => {
+              if (
+                event.altKey &&
+                reorder &&
+                (event.key === "ArrowLeft" || event.key === "ArrowRight")
+              ) {
+                event.preventDefault();
+                reorder.moveBy(event.key === "ArrowLeft" ? -1 : 1);
+                return;
+              }
               if (onRename && event.key === "F2") {
                 event.preventDefault();
                 rename();

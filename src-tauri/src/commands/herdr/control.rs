@@ -263,6 +263,20 @@ pub(crate) async fn herdr_manage_space(
 }
 
 #[tauri::command]
+pub(crate) async fn herdr_move_core_tab(
+    window: Webview,
+    session: String,
+    action: hc_shared_terminal::CoreTabMove,
+) -> Result<(), AppError> {
+    crate::commands::terminal::owner(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        hc_shared_terminal::move_local_tab(&session_sources::core(&session)?, action)
+            .map_err(AppError::io)
+    })
+    .await?
+}
+
+#[tauri::command]
 pub async fn herdr_action(
     window: Webview,
     target: Target,

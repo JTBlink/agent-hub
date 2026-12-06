@@ -9,6 +9,58 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
+it("drags a tab onto a neighbor without changing the active terminal", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const first = { ...createTerminalTab("demo"), title: "First" };
+  const second = { ...createTerminalTab("demo"), title: "Second" };
+  const onSelect = vi.fn();
+  const move = vi.fn();
+  const drag = (button: HTMLElement, type: string) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", {
+      value: { setData: vi.fn() },
+    });
+    button.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  try {
+    await act(async () =>
+      root.render(
+        <TerminalTabs
+          tabs={[first, second]}
+          projects={[]}
+          activeId={first.id}
+          scoped
+          onSelect={onSelect}
+          onMove={move}
+        />,
+      ),
+    );
+    const [source, destination] =
+      host.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    expect(source.draggable).toBe(true);
+    await act(async () => {
+      drag(source, "dragstart");
+    });
+    await act(async () => {
+      expect(drag(destination, "dragover")).toBe(true);
+    });
+    await act(async () => {
+      drag(destination, "drop");
+    });
+    expect(move).toHaveBeenCalledExactlyOnceWith(first, second, false);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(source.getAttribute("aria-selected")).toBe("true");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
 it("renames from the context menu, cancels edits and restores the automatic Herdr name when cleared", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");

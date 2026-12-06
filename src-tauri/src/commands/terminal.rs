@@ -1,5 +1,6 @@
 use crate::core::user_config::terminal_toolbar;
 use crate::core::{
+    agent_launcher::{prepare_native_task_scheme, InteractiveAgent},
     agent_runtime::TerminalAgent,
     error::AppError,
     skill_store::SkillStore,
@@ -12,6 +13,8 @@ use std::sync::Arc;
 use tauri::{ipc::Channel, Manager, State, Webview};
 
 pub(crate) mod automation;
+#[cfg(test)]
+mod tests;
 
 pub(crate) fn owner<R: tauri::Runtime>(window: &Webview<R>) -> Result<String, AppError> {
     if !crate::desktop::workspaces::is_workspace(window) {
@@ -24,13 +27,7 @@ pub(crate) fn owner<R: tauri::Runtime>(window: &Webview<R>) -> Result<String, Ap
 #[derive(serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TerminalLaunch {
-    Agent {
-        agent: TerminalAgent,
-        #[serde(default)]
-        embedded: bool,
-        #[serde(default)]
-        scheme_id: Option<String>,
-    },
+    Agent(InteractiveAgent),
     NativeAgent {
         agent: TerminalAgent,
         #[serde(default)]
@@ -71,20 +68,17 @@ pub async fn terminal_create(
                         &project_id,
                         worktree_path.as_deref(),
                     )?;
-                    let (interactive, kind) = match &launch {
-                        None => (true, None),
-                        Some(TerminalLaunch::Agent {
-                            agent, embedded, ..
-                        }) => (!embedded, Some(agent.kind())),
-                        _ => (false, None),
-                    };
+                    let shell = launch.is_none();
                     let (command, integration) = match launch {
+                        Some(TerminalLaunch::Agent(request)) => {
+                            return request.prepare(project_id, cwd, size, display.as_ref());
+                        }
                         Some(TerminalLaunch::NativeAgent {
                             agent,
                             prompt,
                             scheme_id,
                         }) => (
-                            crate::core::agent_launcher::prepare_native_task_scheme(
+                            prepare_native_task_scheme(
                                 &cwd,
                                 agent,
                                 Some(&prompt),
@@ -101,17 +95,6 @@ pub async fn terminal_create(
                         Some(TerminalLaunch::Script { path }) => {
                             (terminal::prepare_script(&cwd, &path)?, None)
                         }
-                        Some(TerminalLaunch::Agent {
-                            agent, scheme_id, ..
-                        }) => (
-                            crate::core::agent_launcher::prepare_native_task_scheme(
-                                &cwd,
-                                agent,
-                                None,
-                                scheme_id.as_deref(),
-                            )?,
-                            None,
-                        ),
                         None => {
                             let (command, integration) = terminal::prepare_shell(None, None)?;
                             (command, Some(integration))
@@ -124,8 +107,8 @@ pub async fn terminal_create(
                         integration,
                         size,
                     };
-                    if interactive {
-                        terminal::interactive::prepare(spec, kind, display.as_ref())
+                    if shell {
+                        terminal::interactive::prepare(spec, None, display.as_ref(), None)
                     } else {
                         Ok(spec.into())
                     }

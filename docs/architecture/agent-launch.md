@@ -33,6 +33,8 @@ v1 `instructions` 在读取时无损转换为每个 Agent 的 `default` 方案�
 
 配置解析和启动分开：可以只预览有效指令，不启动任何进程。全局默认值用于后续启动，任务显式参数可以覆盖；运行中的会话不因设置或 Git 恢复而重启。
 
+本地交互入口通过 `terminal_create` 提交 Agent、工作树和可选方案 ID。`core::agent_launcher::InteractiveAgent::prepare` 解析指令并交由共享终端启动器处理。安装 HC 时通过 `hc connect` 调用 `terminal.run`，发布共享标签并挂接查看器。未安装 HC 时，自动模式使用内嵌 PTY。显式 HC 会话先核验会话身份，再执行同一启动流程。
+
 Herdr 原生 `agent start` 只能选择预设可执行文件。指令使用原生可执行文件时传递 argv；自定义路径时，模块确认空闲 Shell、按 Shell 规则引用 argv，再通过 `pane run` 发起，核实兼容的 Agent 身份后命名并等待就绪。未兼容的桌面宿主可以管理启动指令，但不伪装成可由 Herdr 管理的 CLI。
 
 发起失败与发起结果不明均返回错误或带警告的检查目标，不自动重复执行。场景适配器保留新建窗格；提示词投递前保存状态，投递超时不重发。关闭前端终端只断开客户端，不停止后台 Agent。

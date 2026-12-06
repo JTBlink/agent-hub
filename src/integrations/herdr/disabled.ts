@@ -35,14 +35,8 @@ const unavailable = async (..._args: unknown[]): Promise<never> => {
   void _args;
   throw new Error("This build does not include the Herdr integration");
 };
-export const openProjectHerdrAgent: (
-  ...args: Parameters<
-    typeof import("../../features/herdr/lib/projectAgent").openProjectHerdrAgent
-  >
-) => ReturnType<
-  typeof import("../../features/herdr/lib/projectAgent").openProjectHerdrAgent
-> = unavailable;
 export const createHerdrTerminal = unavailable;
+export const moveHerdrCoreTab = unavailable;
 export const getHerdrSnapshot: (
   ...args: unknown[]
 ) => Promise<import("./contracts").HerdrSnapshot> = unavailable;

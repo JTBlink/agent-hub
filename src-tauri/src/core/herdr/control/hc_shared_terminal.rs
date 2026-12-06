@@ -4,6 +4,7 @@ use super::hc_layout::{terminal_addresses, terminal_tab, valid_id, SPACE_PREFIX}
 use super::hc_management::Document;
 use crate::core::herdr::hc::{local_address, Core};
 use anyhow::{ensure, Context, Result};
+use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{collections::HashMap, path::Path};
 
@@ -154,6 +155,66 @@ fn addresses(tab: &Value) -> Vec<String> {
     let mut addresses = Vec::new();
     terminal_addresses(&tab["root"], &mut addresses);
     addresses
+}
+
+#[derive(Deserialize)]
+pub(crate) struct CoreTabMove {
+    workspace_id: String,
+    tab_id: String,
+    anchor_tab_id: String,
+    before: bool,
+}
+
+pub(crate) fn move_local_tab(core: &Core, action: CoreTabMove) -> Result<()> {
+    let space = action
+        .workspace_id
+        .strip_prefix(SPACE_PREFIX)
+        .filter(|id| valid_id(id))
+        .context("Invalid Herdr Core workspace")?;
+    let prefix = format!("hc:tab/{space}/");
+    let tab = shared_tab_id(&action.tab_id, &prefix)?;
+    let anchor = shared_tab_id(&action.anchor_tab_id, &prefix)?;
+    Document::update(core, |document| {
+        let index = document.index(&action.workspace_id)?;
+        let space = &mut document.spaces_mut()?[index];
+        ensure!(space["machine"].is_null(), "The Herdr workspace is remote");
+        move_tab_in_space(space, tab, anchor, action.before)
+    })
+}
+
+fn shared_tab_id<'a>(id: &'a str, prefix: &str) -> Result<&'a str> {
+    id.strip_prefix(prefix)
+        .filter(|id| valid_id(id))
+        .context("The tabs must belong to the same Herdr workspace")
+}
+
+pub(super) fn move_tab_in_space(
+    space: &mut Value,
+    tab: &str,
+    anchor: &str,
+    before: bool,
+) -> Result<((), bool)> {
+    let tabs = space["tabs"]
+        .as_array_mut()
+        .context("Invalid workspace tabs")?;
+    let from = tabs
+        .iter()
+        .position(|item| item["id"] == tab)
+        .context("The selected tab moved or closed")?;
+    let anchor = tabs
+        .iter()
+        .position(|item| item["id"] == anchor)
+        .context("The neighboring tab moved or closed")?;
+    if from == anchor {
+        return Ok(((), false));
+    }
+    let index = anchor - usize::from(from < anchor) + usize::from(!before);
+    if from == index {
+        return Ok(((), false));
+    }
+    let moved = tabs.remove(from);
+    tabs.insert(index, moved);
+    Ok(((), true))
 }
 
 pub(super) fn rename_tab(core: &Core, workspace: &str, anchor: &str, title: &str) -> Result<()> {

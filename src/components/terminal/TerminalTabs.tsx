@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type DragEvent, type ReactNode } from "react";
 import { LoaderCircle, TerminalSquare } from "lucide-react";
 import { TabCloseButton } from "../TabCloseButton";
 import { AgentIcon } from "../AgentIcon";
@@ -89,6 +89,8 @@ export function TerminalTabs({
   canClose,
   onNew,
   onRename,
+  onMove,
+  canMove,
   children,
 }: {
   children?: ReactNode;
@@ -101,8 +103,20 @@ export function TerminalTabs({
   canClose?: (tab: TerminalTab) => boolean;
   onNew?: (tab: TerminalTab) => void;
   onRename?: (tab: TerminalTab, name: string) => void;
+  onMove?: (source: TerminalTab, anchor: TerminalTab, before: boolean) => void;
+  canMove?: (source: TerminalTab, anchor: TerminalTab) => boolean;
 }) {
   const { t } = useTranslation();
+  const [dragging, setDragging] = useState<string>();
+  const [dropTarget, setDropTarget] = useState<string>();
+  const sourceIndex = tabs.findIndex((tab) => tab.id === dragging);
+  const source = tabs[sourceIndex];
+  const resetDrag = () => {
+    setDragging(undefined);
+    setDropTarget(undefined);
+  };
+  const movable = (source: TerminalTab, anchor: TerminalTab) =>
+    !!onMove && source.id !== anchor.id && (canMove?.(source, anchor) ?? true);
   return (
     <div
       role="tablist"
@@ -110,6 +124,14 @@ export function TerminalTabs({
       className="flex h-full min-w-0 flex-1 overflow-x-auto"
     >
       {tabs.map((tab, index) => {
+        const dropAllowed = !!source && movable(source, tab);
+        const before = index < sourceIndex;
+        const allowDrop = (event: DragEvent) => {
+          if (!dropAllowed) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "move";
+          setDropTarget(tab.id);
+        };
         const status = tabAgentStatus(tab);
         const close =
           onClose && (canClose?.(tab) ?? true) ? () => onClose(tab) : undefined;
@@ -120,11 +142,35 @@ export function TerminalTabs({
           <div
             key={tab.id}
             className={cn(
-              "flex h-full shrink-0 items-center border-b-2",
+              "relative flex h-full shrink-0 items-center border-b-2",
               tab.id === activeId
                 ? "border-accent text-primary"
                 : "border-transparent text-muted",
+              dropAllowed &&
+                dropTarget === tab.id &&
+                cn(
+                  "before:pointer-events-none before:absolute before:inset-y-1 before:w-0.5 before:bg-accent",
+                  before ? "before:left-0" : "before:right-0",
+                ),
             )}
+            onDragEnter={allowDrop}
+            onDragOver={allowDrop}
+            onDragLeave={(event) => {
+              if (
+                event.relatedTarget instanceof Node &&
+                event.currentTarget.contains(event.relatedTarget)
+              )
+                return;
+              setDropTarget((current) =>
+                current === tab.id ? undefined : current,
+              );
+            }}
+            onDrop={(event) => {
+              if (!dropAllowed || !source) return;
+              event.preventDefault();
+              resetDrag();
+              onMove?.(source, tab, before);
+            }}
           >
             <TerminalTabButton
               name={
@@ -141,6 +187,26 @@ export function TerminalTabs({
               onRename={onRename ? (name) => onRename(tab, name) : undefined}
               onNew={onNew ? () => onNew(tab) : undefined}
               onClose={close}
+              reorder={
+                tabs.some((anchor) => movable(tab, anchor))
+                  ? {
+                      onDragStart: (event) => {
+                        event.dataTransfer.effectAllowed = "move";
+                        event.dataTransfer.setData(
+                          "application/x-agenthub-tab",
+                          tab.id,
+                        );
+                        setDragging(tab.id);
+                      },
+                      onDragEnd: resetDrag,
+                      moveBy: (direction) => {
+                        const anchor = tabs[index + direction];
+                        if (anchor && movable(tab, anchor))
+                          onMove?.(tab, anchor, direction < 0);
+                      },
+                    }
+                  : undefined
+              }
             />
             {close && (
               <TabCloseButton

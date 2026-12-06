@@ -851,6 +851,83 @@ async function selectHerdrAction(host: HTMLElement, label: string) {
   await act(async () => action.click());
 }
 
+it("uses the same Core-first launch request for the toolbar and the new-tab menu", async () => {
+  const project = { ...makeProject(), path: "/projects/demo" };
+  const topic = "<workspace>/topic";
+  launchSchemes.value.codex = {
+    default_id: "default",
+    items: [
+      { id: "default", name: "Default", instruction: "codex" },
+      { id: "custom", name: "Custom", instruction: "codex-wrapper" },
+    ],
+  };
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "terminal_list") return [];
+    if (command === "terminal_toolbar_settings")
+      return {
+        revision: "test",
+        document: {
+          schema_version: 1,
+          entries: [
+            {
+              id: "review",
+              action: "agent",
+              agent: "codex",
+              label: "Review",
+              icon: "agent",
+              visible: true,
+              target: "embedded",
+              scheme_id: "custom",
+            },
+          ],
+        },
+      };
+    if (command === "terminal_create")
+      return { id: crypto.randomUUID(), cwd: topic };
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter
+          initialEntries={[
+            `/project/${project.id}?worktree=${encodeURIComponent(topic)}`,
+          ]}
+        >
+          <TerminalWorkspace projects={[project]} tools={[makeTool("codex")]} />
+        </MemoryRouter>,
+      ),
+    );
+    await selectHerdrAction(host, "Review · Custom");
+    await openNew(host, "terminal.new Codex");
+    await act(async () =>
+      document
+        .querySelector<HTMLButtonElement>(
+          '[role="menuitemradio"][aria-checked="false"]',
+        )!
+        .click(),
+    );
+    const launches = vi
+      .mocked(invoke)
+      .mock.calls.flatMap(([command, args]) =>
+        command === "terminal_create" && args?.launch
+          ? [{ path: args.worktreePath, launch: args.launch }]
+          : [],
+      );
+    expect(launches).toEqual(
+      Array.from({ length: 2 }, () => ({
+        path: topic,
+        launch: { kind: "agent", agent: "codex", scheme_id: "custom" },
+      })),
+    );
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
 it.each([
   ["Codex", "codex"],
   ["Codex", "codex", "custom"],

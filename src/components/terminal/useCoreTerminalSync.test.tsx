@@ -2,7 +2,7 @@
 import { act, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import { getHerdrSnapshot, runHerdrAction } from "@app/herdr";
+import { getHerdrSnapshot, moveHerdrCoreTab, runHerdrAction } from "@app/herdr";
 import type {
   HerdrSnapshot,
   HerdrTarget,
@@ -20,6 +20,7 @@ import { useCoreTerminalActions } from "./useCoreTerminalActions";
 vi.mock("@app/herdr", async (original) => ({
   ...(await original<typeof import("@app/herdr")>()),
   getHerdrSnapshot: vi.fn(),
+  moveHerdrCoreTab: vi.fn(),
   runHerdrAction: vi.fn(),
 }));
 const workspace = "hc:space/demo";
@@ -85,7 +86,7 @@ async function mount(initial: TerminalTab[], sync = true) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   let current = initial;
   let actions: ReturnType<typeof useCoreTerminalActions>;
-  let report: ReturnType<typeof useCoreTerminalSync>;
+  let report: ReturnType<typeof useCoreTerminalSync>["onCoreReady"];
   let replace: (update: (tabs: TerminalTab[]) => TerminalTab[]) => void;
   const selected = vi.fn();
   const host = document.createElement("div");
@@ -93,10 +94,15 @@ async function mount(initial: TerminalTab[], sync = true) {
   const root = createRoot(host);
   function Harness({ path = "/workspace" }: { path?: string }) {
     const [tabs, setTabs] = useState(initial);
-    const onReady = useCoreTerminalSync(sync, tabs, setTabs, {
-      projectId: "demo",
-      path,
-    });
+    const { onCoreReady: onReady, refreshCoreTabs } = useCoreTerminalSync(
+      sync,
+      tabs,
+      setTabs,
+      {
+        projectId: "demo",
+        path,
+      },
+    );
     const coreActions = useCoreTerminalActions(
       setTabs,
       selected,
@@ -104,6 +110,7 @@ async function mount(initial: TerminalTab[], sync = true) {
       tabs[0]?.id,
       useRef(new Map()),
       tabs,
+      refreshCoreTabs,
     );
     useLayoutEffect(() => {
       replace = setTabs;
@@ -120,6 +127,8 @@ async function mount(initial: TerminalTab[], sync = true) {
   });
   return {
     tabs: () => current,
+    reorder: (source: TerminalTab, anchor: TerminalTab, before: boolean) =>
+      act(async () => actions.tabOrder.onMove(source, anchor, before)),
     run: (direction?: TerminalTab["direction"]) =>
       actions.run(current[0], direction),
     remove: (id: string) =>
@@ -163,6 +172,25 @@ it("adds a shared split to an attached tab while preserving its viewer and focus
   const attached = h.tabs()[0];
   await h.refresh();
   expect(h.tabs()[0]).toBe(attached);
+});
+
+it("writes a shared tab move to Core and keeps a local move in the desktop layout", async () => {
+  const first = local("first");
+  const second = local("second");
+  const shell = createTerminalTab("demo", undefined, "/workspace");
+  const state = await mount([first, second, shell], false);
+  await state.reorder(first, second, false);
+  expect(moveHerdrCoreTab).toHaveBeenCalledExactlyOnceWith(
+    "default",
+    workspace,
+    "tab-first",
+    "tab-second",
+    false,
+  );
+  expect(state.tabs()).toEqual([second, first, shell]);
+  await state.reorder(shell, second, true);
+  expect(state.tabs()).toEqual([shell, second, first]);
+  expect(moveHerdrCoreTab).toHaveBeenCalledOnce();
 });
 
 it("follows shared tab insertion and reorder while keeping unrelated local tabs", async () => {

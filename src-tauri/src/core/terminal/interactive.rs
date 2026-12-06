@@ -7,10 +7,23 @@ pub(crate) fn prepare(
     spec: TerminalSpec,
     _agent: Option<&str>,
     _display: Option<&TerminalDisplay>,
+    core_session: Option<&str>,
 ) -> Result<PreparedTerminal> {
     #[cfg(feature = "herdr")]
-    if let Some(core) = crate::core::herdr::hc::Core::discover() {
-        return crate::core::herdr::hc::interactive::prepare(core, spec, _agent, _display);
+    {
+        use crate::core::herdr::{hc, session_sources};
+        let core = match core_session {
+            Some(session) => Some(session_sources::core(session)?),
+            None => hc::Core::discover(),
+        };
+        if let Some(core) = core {
+            return hc::interactive::prepare(core, spec, _agent, _display);
+        }
     }
+    #[cfg(not(feature = "herdr"))]
+    anyhow::ensure!(
+        core_session.is_none(),
+        "This build does not include Herdr Core"
+    );
     Ok(spec.into())
 }

@@ -23,3 +23,15 @@ export const createHerdrTerminal = (
     },
     events,
   });
+
+export const moveHerdrCoreTab = (
+  session: string,
+  workspace_id: string,
+  tab_id: string,
+  anchor_tab_id: string,
+  before: boolean,
+) =>
+  invoke<void>("herdr_move_core_tab", {
+    session,
+    action: { workspace_id, tab_id, anchor_tab_id, before },
+  });

@@ -6,7 +6,7 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react";
-import { getHerdrSnapshot, runHerdrAction } from "@app/herdr";
+import { getHerdrSnapshot, moveHerdrCoreTab, runHerdrAction } from "@app/herdr";
 import {
   createTerminalTab,
   TERMINAL_PANE_LIMIT,
@@ -130,6 +130,33 @@ function attachCreatedTerminal(
   };
 }
 
+function sharedTabLocation(tab: TerminalTab) {
+  if (tab.herdrTab) return tab.herdrTab;
+  for (const item of Object.values(tab.paneAttachments ?? {})) {
+    if (item.tab_id && isHerdrCoreTarget(item.target))
+      return {
+        session: item.target.session,
+        workspace_id: item.target.workspace_id,
+        tab_id: item.tab_id,
+      };
+  }
+}
+
+function moveTab(
+  tabs: TerminalTab[],
+  source: string,
+  anchor: string,
+  before: boolean,
+) {
+  const item = tabs.find((tab) => tab.id === source);
+  if (!item || !tabs.some((tab) => tab.id === anchor)) return tabs;
+  return tabs.flatMap((tab) => {
+    if (tab.id === source) return [];
+    if (tab.id === anchor) return before ? [item, tab] : [tab, item];
+    return [tab];
+  });
+}
+
 /** Each split owns a separate Core terminal address and an ordinary layout pane. */
 export function useCoreTerminalActions(
   setTabs: Dispatch<SetStateAction<TerminalTab[]>>,
@@ -138,6 +165,7 @@ export function useCoreTerminalActions(
   activeTabId: string | undefined,
   controls: RefObject<Map<string, PaneControl>>,
   tabs: TerminalTab[],
+  refreshCoreTabs: () => void,
 ) {
   const pending = useRef(false);
   const selected = useRef(activeTabId);
@@ -285,5 +313,56 @@ export function useCoreTerminalActions(
       pending.current = false;
     }
   };
-  return { run, close, rename };
+  const canMoveTab = (source: TerminalTab, anchor: TerminalTab) => {
+    if (
+      source.id === anchor.id ||
+      source.projectId !== anchor.projectId ||
+      source.worktreePath !== anchor.worktreePath
+    )
+      return false;
+    const from = sharedTabLocation(source);
+    if (!from)
+      return !source.panes.some(
+        (pane) => controls.current.get(pane)?.coreTerminal,
+      );
+    const to = sharedTabLocation(anchor);
+    return (
+      from.workspace_id === to?.workspace_id && from.session === to.session
+    );
+  };
+  const reorder = async (
+    source: TerminalTab,
+    anchor: TerminalTab,
+    before: boolean,
+  ) => {
+    if (!canMoveTab(source, anchor) || pending.current) return;
+    onError("");
+    const from = sharedTabLocation(source);
+    const to = sharedTabLocation(anchor);
+    if (from && to) {
+      pending.current = true;
+      try {
+        await moveHerdrCoreTab(
+          from.session,
+          from.workspace_id,
+          from.tab_id,
+          to.tab_id,
+          before,
+        );
+      } catch (error) {
+        onError(getErrorMessage(error, String(error)));
+        return;
+      } finally {
+        pending.current = false;
+        refreshCoreTabs();
+      }
+    }
+    setTabs((tabs) => moveTab(tabs, source.id, anchor.id, before));
+  };
+  return {
+    run,
+    close,
+    rename,
+    tabOrder: { canMove: canMoveTab, onMove: reorder },
+  };
 }

@@ -109,7 +109,7 @@ Single-context layout; read `CONTEXT.md`, `GLOSSARY.md` (if present), and releva
 
 ## 自动化与 Agent 启动
 
-自动化任务的 Agent 能力可选；普通任务直接执行命令。需要 Agent 时，复用独立通用启动模块，优先 Herdr，未安装时自动降级原生终端；已发起或结果不明时不切换后端重跑。终端、任务面板与定时任务共享模块边界，规范见 [Agent 启动架构](docs/architecture/agent-launch.md)和[自动化编写规范](docs/product/automation-authoring.md)。
+自动化任务的 Agent 能力可选，普通任务直接执行命令。需要 Agent 时，复用通用启动模块并优先使用 Herdr Core（`hc`）。后端选择、失败处理和入口契约见[开发规范：Agent 启动](docs/standards/coding-standards.md#agent-启动)。终端、任务面板与定时任务的模块边界见 [Agent 启动架构](docs/architecture/agent-launch.md)和[自动化编写规范](docs/product/automation-authoring.md)。
 
 ### Agent 启动职责与复用
 

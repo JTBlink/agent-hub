@@ -99,10 +99,7 @@ it("saves an independently named copy and starts its selected scheme", async () 
           <TerminalQuickToolbar
             tools={[{ key: "codex", installed: true }]}
             canAdd
-            projectId="demo"
             onNew={onNew}
-            onOpen={vi.fn()}
-            onError={vi.fn()}
           />
         </MemoryRouter>,
       ),
@@ -119,7 +116,12 @@ it("saves an independently named copy and starts its selected scheme", async () 
     await act(async () =>
       button("terminalToolbar.copyName Audit · Review").click(),
     );
-    expect(onNew).toHaveBeenCalledExactlyOnceWith("codex", "review", "Review");
+    expect(onNew).toHaveBeenCalledExactlyOnceWith(
+      "codex",
+      "review",
+      "Review",
+      false,
+    );
   } finally {
     await act(async () => root.unmount());
     host.remove();

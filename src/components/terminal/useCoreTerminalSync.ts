@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
   type Dispatch,
@@ -58,6 +59,10 @@ export function useCoreTerminalSync(
 ) {
   const projectId = scope?.projectId;
   const path = scope?.path;
+  const [snapshotRevision, refreshCoreTabs] = useReducer(
+    (revision: number) => revision + 1,
+    0,
+  );
   const [owned, setOwned] = useState<OwnedPanes>({});
   const latestTabs = useRef(tabs);
   useLayoutEffect(() => {
@@ -320,6 +325,15 @@ export function useCoreTerminalSync(
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [visible, sessions, owned, setTabs, projectId, path, coreSnapshot]);
-  return onCoreReady;
+  }, [
+    visible,
+    sessions,
+    owned,
+    setTabs,
+    projectId,
+    path,
+    coreSnapshot,
+    snapshotRevision,
+  ]);
+  return { onCoreReady, refreshCoreTabs };
 }

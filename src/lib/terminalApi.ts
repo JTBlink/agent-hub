@@ -41,7 +41,7 @@ export async function createTerminal(
   nativeAgent = false,
   schemeId?: string,
   display?: TerminalDisplay,
-  embeddedAgent = false,
+  agentCoreSession?: string,
 ) {
   // A tab can be closed and replaced before its PTY close IPC has completed.
   await Promise.all(closingTerminals);
@@ -75,7 +75,7 @@ export async function createTerminal(
             launch: {
               kind: "agent",
               agent,
-              ...(embeddedAgent ? { embedded: true } : {}),
+              ...(agentCoreSession ? { core_session: agentCoreSession } : {}),
               ...(schemeId ? { scheme_id: schemeId } : {}),
             },
           }

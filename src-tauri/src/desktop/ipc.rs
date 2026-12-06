@@ -53,6 +53,8 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         #[cfg(feature = "herdr")]
         commands::herdr::control::herdr_action,
         #[cfg(feature = "herdr")]
+        commands::herdr::control::herdr_move_core_tab,
+        #[cfg(feature = "herdr")]
         commands::herdr::control::herdr_manage_space,
         #[cfg(feature = "herdr")]
         commands::herdr::control::herdr_sync_legacy_workspaces,

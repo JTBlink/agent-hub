@@ -1,17 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Rows2, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import {
-  getHerdrInventory,
-  herdrEnabled,
-  openProjectHerdrAgent,
-} from "@app/herdr";
-import type { HerdrOpenedWorkspace } from "../../integrations/herdr/contracts";
+import { herdrEnabled } from "@app/herdr";
 import { queuePreviewWeb } from "../../features/preview/shared/openRequests";
 import { useAgentLaunchSettings } from "../../hooks/useAgentLaunchSettings";
 import { useTerminalToolbarSettings } from "../../hooks/useTerminalToolbarSettings";
 import { selectedLaunchScheme } from "../../lib/agentLaunchConfig";
-import { getErrorMessage } from "../../lib/error";
 import {
   herdrAgents,
   installedTerminalAgents,
@@ -36,33 +30,21 @@ export type PinnedTerminalActions = {
 export function useTerminalQuickToolbar({
   tools,
   canAdd,
-  projectId,
-  path,
   onNew,
-  onOpen,
-  onError,
 }: {
   tools: readonly { key: string; installed: boolean }[];
   canAdd: boolean;
-  projectId?: string;
-  path?: string;
-  onNew: (agent: HerdrAgent, schemeId?: string, schemeName?: string) => void;
-  onOpen: (opened: HerdrOpenedWorkspace) => void;
-  onError: (message: string) => void;
+  onNew: (
+    agent: HerdrAgent,
+    schemeId?: string,
+    schemeName?: string,
+    requireCore?: boolean,
+  ) => void;
 }) {
   const { t } = useTranslation();
   const launch = useAgentLaunchSettings();
   const settings = useTerminalToolbarSettings();
   const [editing, setEditing] = useState<string>();
-  const [starting, setStarting] = useState(false);
-  const pending = useRef(false);
-  const scope = useRef({ projectId, path });
-  useEffect(() => {
-    scope.current = { projectId, path };
-    return () => {
-      scope.current = { projectId: undefined, path: undefined };
-    };
-  }, [projectId, path]);
   const agents = installedTerminalAgents(tools);
   const defaults = defaultTerminalToolbar(agents, herdrEnabled);
   const preferences = settings.snapshot?.document ?? defaults;
@@ -115,7 +97,7 @@ export function useTerminalQuickToolbar({
       if (!launch.snapshot) return t("common.loading");
       if (!scheme(entry))
         return t("terminalToolbar.missingScheme", { id: entry.scheme_id });
-      return canAdd && !starting ? "" : t("terminalToolbar.unavailable");
+      return canAdd ? "" : t("terminalToolbar.unavailable");
     }
     if (entry.action === "browser") return "";
     return paneActions &&
@@ -124,10 +106,7 @@ export function useTerminalQuickToolbar({
       ? ""
       : t("terminalToolbar.unavailable");
   };
-  const run = async (
-    entry: ToolbarEntry,
-    paneActions?: PinnedTerminalActions,
-  ) => {
+  const run = (entry: ToolbarEntry, paneActions?: PinnedTerminalActions) => {
     if (unavailable(entry, paneActions)) return;
     if (entry.action === "browser") {
       queuePreviewWeb("about:blank");
@@ -141,36 +120,7 @@ export function useTerminalQuickToolbar({
     const agent = agents.find(({ id }) => id === entry.agent);
     if (!agent) return;
     const schemeName = entry.scheme_id ? scheme(entry)?.name : undefined;
-    if (entry.target === "embedded") {
-      onNew(agent.id, entry.scheme_id, schemeName);
-      return;
-    }
-    if (!projectId || pending.current) return;
-    pending.current = true;
-    setStarting(true);
-    onError("");
-    const current = () =>
-      scope.current.projectId === projectId && scope.current.path === path;
-    try {
-      if (!(await getHerdrInventory()).installed)
-        throw new Error(t("terminalToolbar.noHerdr"));
-      if (!current()) return;
-      const opened = await openProjectHerdrAgent(
-        projectId,
-        path,
-        agent.id,
-        current,
-        onOpen,
-        entry.scheme_id,
-        schemeName,
-      );
-      if (current() && opened?.warning) onError(opened.warning);
-    } catch (reason) {
-      if (current()) onError(getErrorMessage(reason, String(reason)));
-    } finally {
-      pending.current = false;
-      setStarting(false);
-    }
+    onNew(agent.id, entry.scheme_id, schemeName, entry.target === "herdr");
   };
   const render = (
     paneActions?: PinnedTerminalActions & { controls: ReactNode },
@@ -242,7 +192,7 @@ export function useTerminalQuickToolbar({
                           ? paneActions?.sidebarOpen
                           : undefined
                       }
-                      onClick={() => void run(entry, paneActions)}
+                      onClick={() => run(entry, paneActions)}
                     >
                       {entry.action === "split_down" ? (
                         <Rows2

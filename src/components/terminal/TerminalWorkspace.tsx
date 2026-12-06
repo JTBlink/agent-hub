@@ -50,7 +50,7 @@ import { TerminalStatus } from "./TerminalStatus";
 import { TerminalTaskContextPanel } from "./TerminalTaskContextPanel";
 import { TerminalNewMenu } from "./TerminalNewMenu";
 import type { HerdrAgent } from "@app/herdr";
-import { herdrNavigation } from "@app/herdr";
+import { DEFAULT_HERDR_SESSION, herdrNavigation } from "@app/herdr";
 import { useTerminalTaskRequest } from "./useTerminalTaskRequest";
 import { useHerdrAttachment } from "@app/herdr";
 import {
@@ -149,7 +149,7 @@ export function TerminalWorkspace({
     setActiveIds((previous) => ({ ...previous, [scopeKey]: id }));
   };
   const controls = useRef(new Map<string, PaneControl>());
-  const onCoreReady = useCoreTerminalSync(
+  const { onCoreReady, refreshCoreTabs } = useCoreTerminalSync(
     visible,
     scopedTabs,
     setTabs,
@@ -296,15 +296,17 @@ export function TerminalWorkspace({
     active?.id,
     controls,
     tabs,
+    refreshCoreTabs,
   );
+  const canAdd =
+    ready && !!(scopedProject || selected) && count < TERMINAL_PANE_LIMIT;
   const add = (
     agent?: HerdrAgent,
     schemeId?: string,
     schemeName?: string,
-    embedded = false,
+    requireCore = false,
   ) => {
-    if (!ready || !(scopedProject || selected) || count >= TERMINAL_PANE_LIMIT)
-      return;
+    if (!canAdd) return;
     onSelectTerminal?.();
     initialized.current = true;
     const target = scopedProject || selected;
@@ -314,14 +316,15 @@ export function TerminalWorkspace({
       scopedPath ?? projects.find((project) => project.id === target)?.path,
     );
     tab.agent = agent;
-    tab.embeddedAgent = embedded || undefined;
+    if (agent)
+      tab.agentCoreSession =
+        (coreActive ? activeHerdrTarget?.session : undefined) ??
+        (requireCore ? DEFAULT_HERDR_SESSION : undefined);
     tab.launchSchemeId = schemeId;
     tab.launchSchemeName = schemeName;
     setTabs((previous) => [...previous, tab]);
     setActiveId(tab.id);
   };
-  const canAdd =
-    ready && !!(scopedProject || selected) && count < TERMINAL_PANE_LIMIT;
   const canSplit = (tab: Tab) =>
     ready &&
     !tab.agent &&
@@ -403,6 +406,7 @@ export function TerminalWorkspace({
       {toolbar ?? (
         <TerminalToolbar>
           <TerminalTabs
+            {...coreActions.tabOrder}
             onRename={(tab, name) => {
               if (hasSharedHerdrTab(tab)) void coreActions.rename(tab, name);
               else renameTab(tab, name);
@@ -586,11 +590,7 @@ export function TerminalWorkspace({
             toolbar={{
               tools,
               canAdd,
-              projectId: scopedProject || selected,
-              path: scopedPath,
-              onNew: (agent, id, name) => add(agent, id, name, true),
-              onOpen: openHerdrTerminal,
-              onError: setBridgeError,
+              onNew: add,
             }}
           />
         )}
