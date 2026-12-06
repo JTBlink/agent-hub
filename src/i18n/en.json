@@ -1838,8 +1838,8 @@
     }
   },
   "featureSettings": {
-    "description": "Choose which sidebar entries appear. Your choices take effect immediately on this device.",
-    "resetAll": "Reset all to default",
+    "description": "Manage sidebar entries and configure the app’s available features.",
+    "resetAll": "Reset sidebar to default",
     "search": "Search names, IDs, or descriptions",
     "clear": "Clear search",
     "filter": "Filter features",
@@ -1857,7 +1857,7 @@
     "aiNativeDescription": "Workflow orchestration for requirements, development, and acceptance.",
     "unavailable": "Unavailable in this build",
     "saved": "Changes saved.",
-    "reset": "All entries restored to their defaults.",
+    "reset": "Sidebar defaults restored.",
     "saveFailed": "Could not save changes. Try again.",
     "noChanges": "No modified entries",
     "noResults": "No matching features",
@@ -1878,7 +1878,25 @@
       "ports": "Inspect local listening ports and processes.",
       "skills": "Browse the skill library and deployed skills.",
       "discover": "Find skills and automations to install.",
-      "applications": "Manage apps and tools on local and remote machines."
+      "applications": "Manage apps and tools on local and remote machines.",
+      "dashboard": "Open the dashboard and overview.",
+      "backup": "Open backup, restore, and cloud sync.",
+      "settings": "Keep access to settings and sidebar reset."
+    },
+    "settings": "App features",
+    "sections": {
+      "agents": "Enable Agents and manage default commands and launch schemes.",
+      "skills": "Set the skill directory, deployment mode, and automatic updates.",
+      "appearance": "Set the theme, text size, language, tray icon, and window behavior.",
+      "backup": "Set the backup repository, automatic backup, and cloud sync.",
+      "network": "Configure the network proxy and Agent usage queries.",
+      "networkGitlab": "Configure the network proxy, Agent usage queries, and GitLab CLI.",
+      "hosts": "Manage Hosts profiles and the local system Hosts file.",
+      "permissions": "Review system permissions and open the relevant system settings.",
+      "about": "Manage the app data directory and check for updates.",
+      "terminal-toolbar": "Edit shortcut entries, visibility, and launch schemes.",
+      "herdr": "Set project following and the default Agent, and manage Herdr Core.",
+      "preview": "Configure browser profiles, proxy connections, search engines, and where links open."
     }
   },
   "settings": {

@@ -75,3 +75,19 @@ it("keeps new layout slots and discards stale, duplicate, and invalid order entr
     vi.unstubAllGlobals();
   }
 });
+
+it("allows hiding workspace and utility entries while keeping the settings recovery entry", () => {
+  try {
+    setSidebarChoice("projects", "hide");
+    setSidebarChoice("dashboard", "hide");
+    setSidebarChoice("backup", "hide");
+    setSidebarChoice("settings", "hide");
+    expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual({
+      projects: "hide",
+      dashboard: "hide",
+      backup: "hide",
+    });
+  } finally {
+    localStorage.removeItem(storageKey);
+  }
+});

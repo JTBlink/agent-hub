@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { getErrorMessage } from "../../../lib/error";
 import * as api from "../api";
 
-export function HerdrCoreUpdates({ onUpdated }: { onUpdated: () => void }) {
+export function HerdrCoreUpdates({ onUpdated }: { onUpdated?: () => void }) {
   const { t, i18n } = useTranslation();
   const [installation, setInstallation] =
     useState<api.HerdrInstallation | null>();
@@ -84,7 +84,7 @@ export function HerdrCoreUpdates({ onUpdated }: { onUpdated: () => void }) {
                   setInstallation(await api.updateHerdr(result.latest_version));
                   setChecked(undefined);
                   setUpdated(true);
-                  onUpdated();
+                  onUpdated?.();
                 })
               }
             >

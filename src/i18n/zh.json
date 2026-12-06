@@ -1835,8 +1835,8 @@
     }
   },
   "featureSettings": {
-    "description": "选择在侧边栏显示的入口，修改立即在本机生效。",
-    "resetAll": "恢复全部默认",
+    "description": "管理侧边栏入口和当前版本支持的应用功能。",
+    "resetAll": "恢复侧边栏默认",
     "search": "搜索名称、标识或描述",
     "clear": "清空搜索",
     "filter": "筛选功能",
@@ -1854,7 +1854,7 @@
     "aiNativeDescription": "编排需求、开发与验收流程。",
     "unavailable": "当前版本未提供",
     "saved": "设置已保存。",
-    "reset": "已恢复全部默认设置。",
+    "reset": "已恢复侧边栏默认设置。",
     "saveFailed": "未能保存设置，请重试。",
     "noChanges": "暂无已修改的入口",
     "noResults": "没有匹配的功能",
@@ -1875,7 +1875,25 @@
       "ports": "查看本机监听端口与关联进程。",
       "skills": "浏览技能库及已部署的技能。",
       "discover": "查找可安装的技能和自动化任务。",
-      "applications": "管理本机与远程机器上的应用和工具。"
+      "applications": "管理本机与远程机器上的应用和工具。",
+      "dashboard": "打开工作台总览。",
+      "backup": "打开备份、恢复与云端同步。",
+      "settings": "访问应用设置并恢复侧边栏默认。"
+    },
+    "settings": "应用功能",
+    "sections": {
+      "agents": "启用 Agent，设置默认 Agent、启动命令和启动方案。",
+      "skills": "配置技能目录、部署方式和自动更新。",
+      "appearance": "调整主题、字号、语言、托盘图标和窗口关闭行为。",
+      "backup": "配置备份仓库、自动备份和云端同步。",
+      "network": "配置网络代理和 Agent 用量查询。",
+      "networkGitlab": "配置网络代理、Agent 用量查询和 GitLab CLI。",
+      "hosts": "管理 Hosts 方案并编辑本机系统 Hosts。",
+      "permissions": "检查系统权限并打开相应的系统设置。",
+      "about": "管理应用数据目录和检查应用更新。",
+      "terminal-toolbar": "编辑快捷工具栏入口、显隐、顺序和启动方案。",
+      "herdr": "配置跟随项目、默认 Agent，并管理 Herdr Core。",
+      "preview": "配置浏览器方案、代理连接、搜索引擎和链接打开位置。"
     }
   },
   "settings": {

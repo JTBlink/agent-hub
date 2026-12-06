@@ -99,25 +99,78 @@ it("groups existing settings and retains an unsaved proxy across tabs and locale
   expect(visiblePanel().textContent).not.toContain("本地同步仓库");
   await act(async () => tab("features").click());
   expect(visiblePanel().textContent).toContain("agent-hub://flags");
+  const available = [
+    ...visiblePanel().querySelectorAll<HTMLAnchorElement>(
+      'a[href^="/settings#features/"]',
+    ),
+  ];
+  expect(available.map((link) => link.hash)).toEqual([
+    "#features/agents",
+    "#features/skills",
+    "#features/appearance",
+    "#features/backup",
+    "#features/network",
+    "#features/hosts",
+    "#features/permissions",
+    "#features/about",
+    "#features/terminal-toolbar",
+    "#features/herdr",
+    "#features/preview",
+  ]);
+  for (const name of [
+    zh.sidebar.projects,
+    zh.sidebar.dashboard,
+    zh.sidebar.backup,
+  ]) {
+    expect(
+      visiblePanel().querySelector(
+        `[role="combobox"][aria-label="${name}侧边栏入口"]`,
+      ),
+    ).not.toBeNull();
+  }
   await act(async () => tab("backup").click());
   expect(visiblePanel().textContent).toContain("本地同步仓库");
   expect(visiblePanel().querySelector("details")?.open).toBe(false);
   expect(visiblePanel().querySelector("#network-proxy-url")).toBeNull();
-  await act(async () => tab("network").click());
+  await act(async () => tab("features").click());
+  const search = visiblePanel().querySelector<HTMLInputElement>(
+    'input[type="search"]',
+  )!;
+  const setter = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value",
+  )!.set!;
+  await act(async () => {
+    setter.call(search, "GitLab");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const settingsLinks = [
+    ...visiblePanel().querySelectorAll<HTMLAnchorElement>(
+      'a[href^="/settings#features/"]',
+    ),
+  ];
+  expect(settingsLinks.map((link) => link.hash)).toEqual(["#features/network"]);
+  await act(async () => settingsLinks[0].click());
+  expect(tab("features").getAttribute("aria-selected")).toBe("true");
   expect(visiblePanel().textContent).toContain("网络代理");
   expect(visiblePanel().textContent).toContain("Codex／Claude 用量查询");
   const proxy = visiblePanel().querySelector<HTMLInputElement>(
     'input[placeholder*="7890"]',
   )!;
   expect(proxy).not.toBeNull();
-  const setter = Object.getOwnPropertyDescriptor(
-    HTMLInputElement.prototype,
-    "value",
-  )!.set!;
   await act(async () => {
     setter.call(proxy, "http://127.0.0.1:8080");
     proxy.dispatchEvent(new Event("input", { bubbles: true }));
   });
+  await act(async () =>
+    visiblePanel()
+      .querySelector<HTMLAnchorElement>('a[href="/settings#features"]')!
+      .click(),
+  );
+  expect(
+    visiblePanel().querySelector<HTMLInputElement>('input[type="search"]')
+      ?.value,
+  ).toBe("GitLab");
   await act(async () => tab("about").click());
   expect(visiblePanel().textContent).toContain("检查更新");
   expect(visiblePanel().textContent).toContain("应用数据目录");

@@ -7,8 +7,14 @@ const RemoteWorkspace = lazy(async () => ({
   default: (await import("./remote/RemoteWorkspaceRoute")).RemoteWorkspaceRoute,
 }));
 
+const Settings = lazy(async () => ({
+  default: (await import("./components/HerdrSettingsPanel"))
+    .HerdrFeatureSettings,
+}));
+
 export const herdrModule: FeatureModule = {
   id: "herdr",
+  settings: Settings,
   routes: [
     {
       path: "/herdr/remote/:session/:machineId",

@@ -52,7 +52,7 @@
     "status": "已有实现",
     "path": "/docs/prototypes/feature-flags/",
     "source": "docs/prototypes/feature-flags/",
-    "implementation": "正式设置支持侧边栏显隐、实时预览和默认值恢复，命令面板可通过内部地址打开。AI Native 启用流程由原型演示。"
+    "implementation": "正式设置集中提供当前版本可配置的应用功能，支持侧边栏显隐、排序、实时预览和恢复默认。命令面板可通过内部地址打开。AI Native 启用流程由原型演示。"
   },
   {
     "id": "ai-native",

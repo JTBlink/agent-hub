@@ -413,7 +413,7 @@ export function PreviewWorkspace({
                 drawingBusy={markup.busy || !!markup.base}
               />
             ) : model.panel === "settings" ? (
-              <BrowserSettings model={model} />
+              <BrowserSettings model={model} workspace={model} />
             ) : model.panel === "downloads" ? (
               <DownloadsPanel model={model} />
             ) : (

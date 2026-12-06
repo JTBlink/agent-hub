@@ -1816,8 +1816,8 @@
     }
   },
   "featureSettings": {
-    "description": "選擇在側邊欄顯示的入口，變更會立即在本機生效。",
-    "resetAll": "恢復全部預設",
+    "description": "管理側邊欄入口與目前版本支援的應用程式功能。",
+    "resetAll": "恢復側邊欄預設",
     "search": "搜尋名稱、識別碼或說明",
     "clear": "清除搜尋",
     "filter": "篩選功能",
@@ -1835,7 +1835,7 @@
     "aiNativeDescription": "編排需求、開發與驗收流程。",
     "unavailable": "目前版本未提供",
     "saved": "設定已儲存。",
-    "reset": "已恢復全部預設設定。",
+    "reset": "已恢復側邊欄預設設定。",
     "saveFailed": "無法儲存設定，請重試。",
     "noChanges": "目前沒有已修改的入口",
     "noResults": "沒有相符的功能",
@@ -1856,7 +1856,25 @@
       "ports": "查看本機監聽連接埠與相關程序。",
       "skills": "瀏覽技能庫與已部署的技能。",
       "discover": "尋找可安裝的技能與自動化任務。",
-      "applications": "管理本機與遠端機器上的應用程式和工具。"
+      "applications": "管理本機與遠端機器上的應用程式和工具。",
+      "dashboard": "開啟工作台總覽。",
+      "backup": "開啟備份、還原和雲端同步。",
+      "settings": "開啟應用程式設定並恢復側邊欄預設。"
+    },
+    "settings": "應用程式功能",
+    "sections": {
+      "agents": "啟用 Agent，設定預設 Agent、啟動命令與啟動方案。",
+      "skills": "設定技能目錄、部署方式與自動更新。",
+      "appearance": "調整主題、字級、語言、系統匣圖示與視窗關閉行為。",
+      "backup": "設定備份儲存庫、自動備份與雲端同步。",
+      "network": "設定網路代理與 Agent 用量查詢。",
+      "networkGitlab": "設定網路代理、Agent 用量查詢與 GitLab CLI。",
+      "hosts": "管理 Hosts 方案並編輯本機系統 Hosts。",
+      "permissions": "檢查系統權限並開啟對應的系統設定。",
+      "about": "管理應用程式資料目錄和檢查更新。",
+      "terminal-toolbar": "編輯快捷工具列入口、顯示狀態、順序與啟動方案。",
+      "herdr": "設定跟隨專案、預設 Agent，並管理 Herdr Core。",
+      "preview": "設定瀏覽器方案、代理連線、搜尋引擎與連結開啟位置。"
     }
   },
   "settings": {

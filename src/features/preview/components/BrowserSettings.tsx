@@ -16,24 +16,31 @@ const emptyProfile = (): BrowserProfile => ({
   proxy: "",
   ephemeral: false,
 });
+type BrowserPreferences = Pick<
+  PreviewModel,
+  | "info"
+  | "report"
+  | "searchEngine"
+  | "setInfo"
+  | "setNotice"
+  | "setSearchEngine"
+>;
+type BrowserWorkspaceSettings = Pick<
+  PreviewModel,
+  | "active"
+  | "pageId"
+  | "setPanelOpen"
+  | "setSession"
+  | "setViewport"
+  | "viewport"
+> & { native?: boolean };
+
 export function BrowserSettings({
   model,
+  workspace,
 }: {
-  model: Pick<
-    PreviewModel,
-    | "active"
-    | "info"
-    | "pageId"
-    | "report"
-    | "searchEngine"
-    | "setInfo"
-    | "setNotice"
-    | "setPanelOpen"
-    | "setSearchEngine"
-    | "setSession"
-    | "setViewport"
-    | "viewport"
-  > & { native?: boolean };
+  model: BrowserPreferences;
+  workspace?: BrowserWorkspaceSettings;
 }) {
   const { t } = useTranslation();
   const [profile, setProfile] = useState<BrowserProfile>(emptyProfile);
@@ -63,17 +70,26 @@ export function BrowserSettings({
       setBusy(false);
     }
   };
+  const Container = workspace ? "aside" : "section";
   return (
-    <aside className="preview-inspector">
-      <header>
-        <h2>{t("preview.settings")}</h2>
-        <button
-          onClick={() => model.setPanelOpen(false)}
-          aria-label={t("common.close")}
-        >
-          ×
-        </button>
-      </header>
+    <Container
+      className={
+        workspace
+          ? "preview-inspector"
+          : "preview-inspector feature-preview-settings app-panel"
+      }
+    >
+      {workspace && (
+        <header>
+          <h2>{t("preview.settings")}</h2>
+          <button
+            onClick={() => workspace.setPanelOpen(false)}
+            aria-label={t("common.close")}
+          >
+            ×
+          </button>
+        </header>
+      )}
       <div className="preview-inspector-scroll">
         <LinkRoutingSettings onError={model.report} />
         <h3>{t("preview.searchEngine")}</h3>
@@ -284,75 +300,81 @@ export function BrowserSettings({
             </button>
           )}
         <p>{t("preview.profileCloseHint")}</p>
-        <hr />
-        <CookieImportPanel
-          pageId={model.pageId}
-          address={model.active?.address ?? ""}
-          revision={model.active?.revision}
-          onError={model.report}
-          onImported={(count, profile) =>
-            model.setNotice(
-              t("preview.cookieImportedCount", { count, profile }),
-            )
-          }
-        />
-        <hr />
-        <h3>{t("preview.viewport")}</h3>
-        {model.native && <p>{t("preview.nativeViewportHint")}</p>}
-        <ThemedSelect
-          value={model.viewport ? String(model.viewport.width) : "auto"}
-          onChange={(event) => {
-            const width = Number(event.target.value);
-            model.setViewport(
-              width
-                ? {
-                    width,
-                    height: width === 390 ? 844 : 900,
-                    mobile: width === 390,
+        {workspace && (
+          <>
+            <hr />
+            <CookieImportPanel
+              pageId={workspace.pageId}
+              address={workspace.active?.address ?? ""}
+              revision={workspace.active?.revision}
+              onError={model.report}
+              onImported={(count, profile) =>
+                model.setNotice(
+                  t("preview.cookieImportedCount", { count, profile }),
+                )
+              }
+            />
+            <hr />
+            <h3>{t("preview.viewport")}</h3>
+            {workspace.native && <p>{t("preview.nativeViewportHint")}</p>}
+            <ThemedSelect
+              value={
+                workspace.viewport ? String(workspace.viewport.width) : "auto"
+              }
+              onChange={(event) => {
+                const width = Number(event.target.value);
+                workspace.setViewport(
+                  width
+                    ? {
+                        width,
+                        height: width === 390 ? 844 : 900,
+                        mobile: width === 390,
+                      }
+                    : null,
+                );
+              }}
+            >
+              <option value="auto">{t("preview.adaptive")}</option>
+              <option value="390">390 × 844</option>
+              <option value="768">768 × 900</option>
+              <option value="1280">1280 × 900</option>
+            </ThemedSelect>
+            <div className="preview-size-inputs">
+              <label>
+                {t("preview.width")}
+                <input
+                  type="number"
+                  min={240}
+                  max={3840}
+                  value={workspace.viewport?.width ?? 1200}
+                  onChange={(event) =>
+                    workspace.setViewport({
+                      width: Number(event.target.value),
+                      height: workspace.viewport?.height ?? 800,
+                      mobile: false,
+                    })
                   }
-                : null,
-            );
-          }}
-        >
-          <option value="auto">{t("preview.adaptive")}</option>
-          <option value="390">390 × 844</option>
-          <option value="768">768 × 900</option>
-          <option value="1280">1280 × 900</option>
-        </ThemedSelect>
-        <div className="preview-size-inputs">
-          <label>
-            {t("preview.width")}
-            <input
-              type="number"
-              min={240}
-              max={3840}
-              value={model.viewport?.width ?? 1200}
-              onChange={(event) =>
-                model.setViewport({
-                  width: Number(event.target.value),
-                  height: model.viewport?.height ?? 800,
-                  mobile: false,
-                })
-              }
-            />
-          </label>
-          <label>
-            {t("preview.height")}
-            <input
-              type="number"
-              min={200}
-              max={2160}
-              value={model.viewport?.height ?? 800}
-              onChange={(event) =>
-                model.setViewport({
-                  width: model.viewport?.width ?? 1200,
-                  height: Number(event.target.value),
-                  mobile: false,
-                })
-              }
-            />
-          </label>
-        </div>
+                />
+              </label>
+              <label>
+                {t("preview.height")}
+                <input
+                  type="number"
+                  min={200}
+                  max={2160}
+                  value={workspace.viewport?.height ?? 800}
+                  onChange={(event) =>
+                    workspace.setViewport({
+                      width: workspace.viewport?.width ?? 1200,
+                      height: Number(event.target.value),
+                      mobile: false,
+                    })
+                  }
+                />
+              </label>
+            </div>
+          </>
+        )}
       </div>
       <ConfirmDialog
         open={deleting !== null}
@@ -364,7 +386,7 @@ export function BrowserSettings({
           try {
             await previewApi.deleteProfile(deleting.id);
             model.setInfo(await previewApi.info());
-            model.setSession((previous) =>
+            workspace?.setSession((previous) =>
               resetDeletedProfile(previous, deleting.id),
             );
             setProfile(emptyProfile());
@@ -386,6 +408,6 @@ export function BrowserSettings({
           }
         }}
       />
-    </aside>
+    </Container>
   );
 }

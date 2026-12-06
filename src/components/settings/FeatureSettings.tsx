@@ -1,6 +1,18 @@
 import { useRef, useState, type RefObject } from "react";
-import { Lock, PanelLeft, RotateCcw, Search, X } from "lucide-react";
+import {
+  ChevronRight,
+  Lock,
+  PanelLeft,
+  RotateCcw,
+  Search,
+  X,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
+import {
+  settingsSectionLabel,
+  type ConfigurableSettingsSection,
+} from "./settingsSections";
 import { activityEntry } from "../../app/product/activityEntries";
 import {
   canConfigureSidebarEntry,
@@ -13,7 +25,13 @@ import { ActivityBarIcon } from "../ActivityBarIcon";
 import { SidebarEntryList, type SidebarEntry } from "./SidebarEntryList";
 import "./feature-settings.css";
 
-const filters = ["all", "sidebar", "experiments", "changed"] as const;
+const filters = [
+  "all",
+  "sidebar",
+  "settings",
+  "experiments",
+  "changed",
+] as const;
 type Filter = (typeof filters)[number];
 
 function SidebarPreview({
@@ -158,7 +176,52 @@ function Experiments({ description }: { description: string }) {
   );
 }
 
-export function FeatureSettings() {
+interface SettingEntry {
+  tab: ConfigurableSettingsSection;
+  label: string;
+  description: string;
+}
+
+function SettingsLinks({ entries }: { entries: SettingEntry[] }) {
+  const { t } = useTranslation();
+  return (
+    <section className="mt-4" aria-labelledby="feature-setting-links-title">
+      <h3 id="feature-setting-links-title" className="mb-2 font-semibold">
+        {t("featureSettings.settings")}
+      </h3>
+      <ul className="app-panel divide-y divide-border-subtle">
+        {entries.map(({ tab, label, description }) => (
+          <li key={tab}>
+            <Link
+              to={{ hash: `#features/${tab}` }}
+              className="flex items-center justify-between gap-2 px-3 py-2.5 text-secondary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+            >
+              <div className="min-w-0">
+                <h4 className="font-medium text-primary">{label}</h4>
+                <p className="mt-0.5 text-xs leading-5 text-secondary">
+                  {description}
+                </p>
+              </div>
+              <ChevronRight
+                size={16}
+                className="shrink-0 text-muted"
+                aria-hidden="true"
+              />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function FeatureSettings({
+  sections,
+  gitlabEnabled,
+}: {
+  sections: readonly ConfigurableSettingsSection[];
+  gitlabEnabled: boolean;
+}) {
   const { t } = useTranslation();
   const {
     sidebar,
@@ -180,33 +243,42 @@ export function FeatureSettings() {
     const text = parts.join(" ").toLowerCase();
     return terms.every((term) => text.includes(term));
   };
-  const available = [
-    ...orderedPrimary,
-    ...sidebar.bottom.filter(canConfigureSidebarEntry),
-  ].flatMap((id): SidebarEntry[] => {
-    const entry = activityEntry(id);
-    if (!entry) return [];
-    return [
-      {
-        id,
-        name: t(entry.label),
-        description: t(`featureSettings.entries.${id}`, { defaultValue: "" }),
-        choice: canConfigureSidebarEntry(id)
-          ? (overrides.get(id) ?? "default")
-          : undefined,
-        modified: overrides.has(id) || reordered.has(id),
-      },
-    ];
-  });
+  const available = [...orderedPrimary, ...sidebar.bottom].flatMap(
+    (id): SidebarEntry[] => {
+      const entry = activityEntry(id);
+      if (!entry) return [];
+      return [
+        {
+          id,
+          name: t(entry.label),
+          description: t(`featureSettings.entries.${id}`, { defaultValue: "" }),
+          choice: canConfigureSidebarEntry(id)
+            ? (overrides.get(id) ?? "default")
+            : undefined,
+          modified: overrides.has(id) || reordered.has(id),
+        },
+      ];
+    },
+  );
   const changed = available.filter(({ modified }) => modified).length;
   const entries =
-    filter === "experiments"
+    filter === "experiments" || filter === "settings"
       ? []
       : available.filter(
           ({ id, name, description, modified }) =>
             (filter !== "changed" || modified) &&
             matches(name, `#sidebar-${id}`, description),
         );
+  const settingEntries = sections.flatMap((tab): SettingEntry[] => {
+    if (filter !== "all" && filter !== "settings") return [];
+    const label = t(settingsSectionLabel(tab));
+    const description = t(
+      `featureSettings.sections.${tab === "network" && gitlabEnabled ? "networkGitlab" : tab}`,
+    );
+    return matches(label, description, tab)
+      ? [{ tab, label, description }]
+      : [];
+  });
   const experimentDescription = t("featureSettings.aiNativeDescription");
   const showExperiment =
     (filter === "all" || filter === "experiments") &&
@@ -288,10 +360,13 @@ export function FeatureSettings() {
               }}
             />
           )}
+          {!!settingEntries.length && (
+            <SettingsLinks entries={settingEntries} />
+          )}
           {showExperiment && (
             <Experiments description={experimentDescription} />
           )}
-          {!entries.length && !showExperiment && (
+          {!entries.length && !settingEntries.length && !showExperiment && (
             <div className="app-panel mt-3 p-4 text-center">
               <p className="text-sm text-secondary">
                 {t(

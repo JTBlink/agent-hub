@@ -87,3 +87,12 @@
     grid-row: 2;
   }
 }
+
+.preview-inspector.feature-preview-settings {
+  width: 100%;
+  max-width: 48rem;
+}
+
+.feature-preview-settings .preview-inspector-scroll {
+  overflow: visible;
+}

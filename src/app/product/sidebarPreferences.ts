@@ -14,10 +14,9 @@ const primaryOrderKey = "$primaryOrder";
 
 const storageKey = `agent-hub:${productConfig.id}:sidebar-overrides`;
 const listeners = new Set<() => void>();
-const fixedEntries = new Set(["projects", "dashboard", "backup", "settings"]);
 
 export function canConfigureSidebarEntry(id: string) {
-  return id !== primaryOrderKey && !fixedEntries.has(id);
+  return id !== primaryOrderKey && id !== "settings";
 }
 
 function readRaw() {
