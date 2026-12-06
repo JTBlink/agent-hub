@@ -354,7 +354,7 @@ it("keeps standard navigation in default order with labelled, active links", asy
     zh.sidebar.skillPanel,
     "自动化",
     "预览与浏览",
-    "会话追踪",
+    "用量统计",
     "发现",
     "应用管理",
     "端口管理",

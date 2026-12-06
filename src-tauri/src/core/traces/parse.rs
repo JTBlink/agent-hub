@@ -15,6 +15,7 @@ pub(super) struct Trace {
     pub(super) native_id: Option<String>,
     pub(super) title: Option<String>,
     pub(super) folder: Option<String>,
+    pub(super) repository_key: Option<String>,
     pub(super) branch: Option<String>,
     pub(super) model: Option<String>,
     pub(super) provider: Option<String>,
@@ -24,7 +25,7 @@ pub(super) struct Trace {
     pub(super) started_at: Option<i64>,
     pub(super) totals: Counts,
     pub(super) activity: BTreeMap<i64, Counts>,
-    codex_usage: CodexUsage,
+    pub(super) codex_usage: CodexUsage,
     pub(super) claude_usage: ClaudeUsage,
     source_key: String,
     claude_replies: BTreeSet<String>,
@@ -87,14 +88,17 @@ impl Trace {
                 self.native_id = payload["id"].as_str().map(str::to_owned);
                 update(&mut self.folder, &payload["cwd"]);
                 update(&mut self.branch, &payload["git"]["branch"]);
+                self.repository_key = payload["git"]["repository_url"]
+                    .as_str()
+                    .and_then(super::project::repository_key);
                 update(&mut self.provider, &payload["model_provider"]);
                 if self.model.is_none() {
-                    self.model_context(&payload["model"], &payload["effort"]);
+                    self.codex_model_context(payload);
                 }
             }
             Some("turn_context") => {
                 update(&mut self.provider, &payload["model_provider"]);
-                self.model_context(&payload["model"], &payload["effort"]);
+                self.codex_model_context(payload);
             }
             Some("event_msg") if payload["type"] == "token_count" => {
                 (output.at, output.counts.tokens) =
@@ -188,11 +192,10 @@ impl Trace {
                     if let Some(provider) = provider {
                         update(&mut self.provider, provider);
                     }
-                    let effort = record
-                        .get("perTurnEffort")
-                        .filter(|value| value.is_string())
-                        .unwrap_or(&record["effort"]);
-                    self.model_context(&message["model"], effort);
+                    self.model_context(
+                        &message["model"],
+                        &[&record["perTurnEffort"], &record["effort"]],
+                    );
                 }
                 let id = message["id"].as_str();
                 if first_text(content).is_some() {
@@ -211,13 +214,30 @@ impl Trace {
         }
     }
 
-    fn model_context(&mut self, model: &Value, effort: &Value) {
+    fn codex_model_context(&mut self, payload: &Value) {
+        let settings = &payload["collaboration_mode"]["settings"];
+        self.model_context(
+            payload.get("model").unwrap_or(&settings["model"]),
+            &[&payload["effort"], &settings["reasoning_effort"]],
+        );
+    }
+
+    fn model_context(&mut self, model: &Value, efforts: &[&Value]) {
         if let Some(name) = model.as_str().filter(|name| !name.is_empty()) {
             if self.model.as_deref() != Some(name) {
                 self.effort = None;
             }
             update(&mut self.model, model);
-            update(&mut self.effort, effort);
+        }
+        if let Some(effort) = efforts.iter().find_map(|value| {
+            value
+                .as_str()
+                .map(str::trim)
+                .filter(|text| !text.is_empty())
+                .map(|text| text.chars().take(1000).collect())
+                .or_else(|| value.as_u64().map(|budget| budget.to_string()))
+        }) {
+            self.effort = Some(effort);
         }
     }
 

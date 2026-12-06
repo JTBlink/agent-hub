@@ -6,16 +6,20 @@ import {
   agentNames,
   agents,
   millisecondsPerDay,
+  traceMetricLabel,
   type ActivityPeriod,
+  type TraceMetric,
 } from "./model";
 
 export function ActivityChart({
   periods,
-  messageCount,
+  metric,
+  total,
   weekly,
 }: {
   periods: readonly ActivityPeriod[];
-  messageCount: number;
+  metric: TraceMetric;
+  total: number;
   weekly: boolean;
 }) {
   const { t, i18n } = useTranslation();
@@ -24,6 +28,9 @@ export function ActivityChart({
     month: "short",
     day: "numeric",
     timeZone: "UTC",
+  });
+  const title = t(weekly ? "traces.chartWeekly" : "traces.chartDaily", {
+    metric: t(traceMetricLabel(metric)),
   });
   const label = (day: number) => shortDate.format(day * millisecondsPerDay);
   const dateRange = ({ from, to }: ActivityPeriod) =>
@@ -56,13 +63,11 @@ export function ActivityChart({
 
   return (
     <section
-      aria-label={t(weekly ? "traces.activityWeekly" : "traces.activityDaily")}
-      className="rounded-xl border border-border bg-surface px-4 pb-3 pt-4 sm:px-5"
+      aria-label={title}
+      className="border-t border-border px-4 pb-3 pt-4 sm:px-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-        <h2 className="text-sm font-semibold">
-          {t(weekly ? "traces.activityWeekly" : "traces.activityDaily")}
-        </h2>
+        <h2 className="text-sm font-semibold">{title}</h2>
         <div className="flex flex-wrap gap-3 text-xs text-secondary">
           {agents.map((agent) => (
             <span key={agent} className="inline-flex items-center gap-1.5">
@@ -77,15 +82,19 @@ export function ActivityChart({
         title={
           selected
             ? `${agentNames.codex} ${numbers.format(selected.codex)} · ${agentNames.claude} ${numbers.format(selected.claude)}`
-            : numbers.format(messageCount)
+            : numbers.format(total)
         }
       >
         {selected
           ? `${dateRange(selected)} · ${agentNames.codex} ${formatCompactCount(selected.codex, numbers)} · ${agentNames.claude} ${formatCompactCount(selected.claude, numbers)}`
-          : t("traces.chartCaption", {
-              count: messageCount,
-              value: formatCompactCount(messageCount, numbers),
-            })}
+          : t(
+              metric === "sessions"
+                ? "traces.chartSessionCaption"
+                : "traces.chartCaption",
+              {
+                value: formatCompactCount(total, numbers),
+              },
+            )}
       </p>
       <div
         className="grid h-36 items-end gap-px border-b border-border sm:h-44 sm:gap-1"
@@ -107,7 +116,8 @@ export function ActivityChart({
               buttons.current[index] = node;
             }}
             tabIndex={index === focusDay ? 0 : -1}
-            aria-label={`${dateRange(period)}, ${agentNames.codex} ${period.codex}, ${agentNames.claude} ${period.claude}`}
+            aria-label={`${dateRange(period)}, ${agentNames.codex} ${numbers.format(period.codex)}, ${agentNames.claude} ${numbers.format(period.claude)}`}
+            title={`${dateRange(period)} · ${agentNames.codex} ${numbers.format(period.codex)} · ${agentNames.claude} ${numbers.format(period.claude)}`}
             onFocus={() => setHighlight(index)}
             onBlur={() => setHighlight(undefined)}
             onMouseEnter={() => setHighlight(index)}

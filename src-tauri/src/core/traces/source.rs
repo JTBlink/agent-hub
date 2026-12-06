@@ -3,7 +3,8 @@ use std::{
     fs::{self, File, Metadata, OpenOptions},
     io::{self, BufRead, BufReader, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{mpsc, Arc, Mutex},
+    thread,
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -74,6 +75,16 @@ impl FileStamp {
 
     pub(super) fn matches(&self, other: &Self) -> bool {
         self.modified.is_some() && self == other
+    }
+
+    // Keep existing usage visible while a growing log is being reindexed.
+    // Details still validate the file and session identity before reading.
+    pub(super) fn can_show(&self, previous: &Self) -> bool {
+        #[cfg(not(unix))]
+        if self.identity.is_none() {
+            return self.matches(previous);
+        }
+        self.matches(previous) || (self.identity == previous.identity && self.size > previous.size)
     }
 
     fn timestamp(&self) -> i64 {
@@ -275,10 +286,10 @@ impl Source {
         Ok(FileStamp::read(&self.open()?.metadata()?))
     }
 
-    pub(super) fn index(&self, oldest_day: i64) -> io::Result<CachedTrace> {
+    fn index(&self, key: &str, oldest_day: i64) -> io::Result<CachedTrace> {
         let file = self.open()?;
         let stamp = FileStamp::read(&file.metadata()?);
-        let mut trace = Trace::for_source(self.id(None));
+        let mut trace = Trace::for_source(key.to_owned());
         let at = stamp.timestamp();
         let mut recent = RecentBuilder::default();
         let is_subagent = self.is_claude_subagent();
@@ -392,6 +403,41 @@ impl Source {
             )
         }
     }
+}
+
+pub(super) fn index_pending(
+    pending: Vec<(String, Source, FileStamp)>,
+    oldest_day: i64,
+    mut consume: impl FnMut(String, Source, io::Result<CachedTrace>),
+) {
+    let workers = thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get)
+        .min(4)
+        .min(pending.len());
+    let pending = Mutex::new(pending.into_iter());
+    thread::scope(|scope| {
+        // Bound completed results as well as active readers. Only the caller
+        // updates the index and publishes snapshots.
+        let (send, receive) = mpsc::sync_channel(0);
+        for _ in 0..workers {
+            let send = send.clone();
+            let pending = &pending;
+            scope.spawn(move || loop {
+                let next = pending.lock().expect("trace work queue poisoned").next();
+                let Some((key, source, _)) = next else {
+                    break;
+                };
+                let result = source.index(&key, oldest_day);
+                if send.send((key, source, result)).is_err() {
+                    break;
+                }
+            });
+        }
+        drop(send);
+        for (key, source, result) in receive {
+            consume(key, source, result);
+        }
+    });
 }
 
 // The only nested sources are task/agent transcripts and workflow agents.

@@ -19,6 +19,81 @@ fn read_detail(index: &Index, id: &str) -> io::Result<Detail> {
 }
 
 #[test]
+fn cached_sessions_group_linked_worktrees_and_subdirectories_under_the_main_checkout() {
+    let temp = tempdir().unwrap();
+    let root = temp.path().join("project");
+    let linked = temp.path().join("linked");
+    let other = temp.path().join("other");
+    let plain = temp.path().join("plain");
+    let removed = temp.path().join("removed");
+    let repo = git2::Repository::init(&root).unwrap();
+    let origin = "https://example.invalid/team/project.git";
+    repo.remote("origin", origin).unwrap();
+    let tree = repo
+        .find_tree(repo.index().unwrap().write_tree().unwrap())
+        .unwrap();
+    let sig = git2::Signature::now("Example", "user@example.invalid").unwrap();
+    repo.commit(Some("HEAD"), &sig, &sig, "Initial", &tree, &[])
+        .unwrap();
+    repo.worktree("linked", &linked, None).unwrap();
+    let nested = linked.join("src");
+    fs::create_dir(&nested).unwrap();
+    let other_repo = git2::Repository::init(&other).unwrap();
+    fs::create_dir(&plain).unwrap();
+
+    let logs = temp.path().join("logs");
+    fs::create_dir(&logs).unwrap();
+    let timestamp = chrono::Utc::now().to_rfc3339();
+    for (id, cwd) in [
+        ("main", &root),
+        ("linked", &linked),
+        ("nested", &nested),
+        ("other", &other),
+        ("plain", &plain),
+        ("removed", &removed),
+        ("removed-no-metadata", &removed),
+    ] {
+        let recorded_url =
+            (id == "removed").then_some("https://example:example@example.invalid/team/project");
+        append(
+            &logs.join(format!("rollout-{id}.jsonl")),
+            &json!({"timestamp": timestamp, "type": "session_meta", "payload": {
+                "id": id, "cwd": cwd, "git": {"repository_url": recorded_url}
+            }}),
+        );
+    }
+
+    let cache_path = temp.path().join("index.json");
+    let roots = [(Agent::Codex, logs)];
+    Index::open(cache_path.clone()).refresh(&roots);
+    let mut index = Index::open(cache_path);
+    let cached = index.refresh(&roots);
+    assert_eq!(cached.sessions.len(), 7);
+    for session in cached.sessions {
+        assert!(session.repository_key.is_none());
+        let folder = session.folder.unwrap();
+        let expected = match Path::new(&folder).file_name().unwrap().to_str().unwrap() {
+            "plain" => None,
+            "other" => parse::metadata_text(other.canonicalize().unwrap().to_str().unwrap()),
+            _ => parse::metadata_text(root.canonicalize().unwrap().to_str().unwrap()),
+        };
+        assert_eq!(session.project_folder, expected);
+    }
+
+    other_repo.remote("origin", origin).unwrap();
+    let refreshed = index.refresh(&roots);
+    for session in refreshed.sessions {
+        if session
+            .folder
+            .as_deref()
+            .is_some_and(|folder| folder.ends_with("removed"))
+        {
+            assert!(session.project_folder.is_none());
+        }
+    }
+}
+
+#[test]
 fn indexes_active_and_archived_codex_sessions_and_retries_partial_records() {
     let folder = tempdir().unwrap();
     let active = folder.path().join("sessions");
@@ -84,6 +159,10 @@ fn indexes_active_and_archived_codex_sessions_and_retries_partial_records() {
     assert_eq!(updated.id, session.id);
     assert_eq!(updated.activity[0].1.tokens, 50);
     assert_eq!(updated.activity[1].1.tokens, 25);
+    assert_eq!(updated.daily_token_usage.len(), 1);
+    assert_eq!(updated.daily_token_usage[0].0, updated.activity[0].0);
+    assert_eq!(updated.daily_token_usage[0].1.input, 40);
+    assert_eq!(updated.daily_token_usage[0].1.output, 10);
     assert_eq!(updated.activity[1].1.messages, 1);
     let detail = read_detail(&index, &updated.id).unwrap();
     assert_eq!(updated.activity[1].1.tools, 1);
@@ -142,6 +221,10 @@ fn claude_counts_one_usage_snapshot_per_message_and_reads_actual_model_effort() 
     assert_eq!(
         (usage.input, usage.output, usage.cached_input),
         (30, 3, Some(20))
+    );
+    assert_eq!(
+        session.daily_token_usage,
+        vec![(session.activity[0].0, usage)]
     );
     let detail = read_detail(&index, &session.id).unwrap();
     assert_eq!(detail.events.len(), 4);
@@ -249,7 +332,7 @@ fn shows_available_sessions_while_indexing_and_reuses_summaries_after_restart() 
             .len(),
         2
     );
-    assert_eq!(seen.first(), Some(&(2, 2)));
+    assert!(seen.is_empty());
 
     append(
         &second,
@@ -257,9 +340,17 @@ fn shows_available_sessions_while_indexing_and_reuses_summaries_after_restart() 
     );
     seen.clear();
     let refreshed = restarted.refresh_with(&roots, |part, routes| {
+        if seen.is_empty() {
+            let messages = part
+                .sessions
+                .iter()
+                .map(|session| session.totals.unwrap().messages)
+                .sum::<u64>();
+            assert_eq!(messages, 2);
+        }
         seen.push((part.sessions.len(), routes.len()));
     });
-    assert_eq!(seen.first(), Some(&(1, 1)));
+    assert_eq!(seen.first(), Some(&(2, 2)));
     assert_eq!(
         refreshed
             .sessions
@@ -277,6 +368,28 @@ fn shows_available_sessions_while_indexing_and_reuses_summaries_after_restart() 
         after_delete.sessions[0].title.as_deref(),
         Some("Second prompt")
     );
+}
+
+#[test]
+fn removes_a_growing_session_if_the_log_disappears_during_refresh() {
+    let folder = tempdir().unwrap();
+    let path = folder.path().join("session.jsonl");
+    let event = json!({"type":"user","sessionId":"example","message":{"content":"Review tests"}});
+    append(&path, &event);
+    let roots = [(Agent::Claude, folder.path().to_owned())];
+    let mut index = Index::default();
+    let first = index.refresh(&roots);
+    let id = &first.sessions[0].id;
+    append(&path, &event);
+
+    let latest = index.refresh_with(&roots, |part, routes| {
+        assert_eq!(&part.sessions[0].id, id);
+        assert!(routes.contains_key(id));
+        fs::remove_file(&path).unwrap();
+    });
+    assert!(latest.sessions.is_empty());
+    assert!(index.session_source(id).is_none());
+    assert_eq!(latest.skipped, 0);
 }
 
 #[test]
@@ -442,6 +555,44 @@ fn publishes_openable_rollouts_while_upgrading_an_existing_summary() {
     });
     assert!(checked);
     assert_eq!(current.sessions[0].id, expected.sessions[0].id);
+}
+
+#[test]
+fn reads_codex_collaboration_effort_and_claude_per_turn_overrides() {
+    let mut codex = Trace::default();
+    codex.record(
+        Agent::Codex,
+        &json!({"type":"turn_context","payload":{
+            "model":"sample", "effort":null,
+            "collaboration_mode":{"settings":{"reasoning_effort":"persistent"}}
+        }}),
+        0,
+        None,
+    );
+    assert_eq!(codex.effort.as_deref(), Some("persistent"));
+    codex.record(
+        Agent::Codex,
+        &json!({"type":"turn_context","payload":{"model":"sample","effort":"none"}}),
+        0,
+        None,
+    );
+    assert_eq!(codex.effort.as_deref(), Some("none"));
+
+    let mut claude = Trace::default();
+    for (override_effort, expected) in [
+        (json!("  "), "max"),
+        (json!("xhigh"), "xhigh"),
+        (json!(8192), "8192"),
+    ] {
+        claude.record(
+            Agent::Claude,
+            &json!({"type":"assistant","effort":"max","perTurnEffort":override_effort,
+                "message":{"model":"sample"}}),
+            0,
+            None,
+        );
+        assert_eq!(claude.effort.as_deref(), Some(expected));
+    }
 }
 
 #[test]
@@ -643,6 +794,9 @@ fn claude_counts_finalized_child_requests_once_under_the_parent_session() {
     assert_eq!(session.totals.unwrap().messages, 1);
     assert_eq!(session.token_usage.unwrap().input, 89);
     assert_eq!(session.token_usage.unwrap().output, 11);
+    assert_eq!(session.daily_token_usage.len(), 1);
+    assert_eq!(session.daily_token_usage[0].1.total(), 35);
+    assert_eq!(session.activity[0].1.tokens, 35);
     assert_eq!(read_detail(&index, &session.id).unwrap().events.len(), 1);
 }
 

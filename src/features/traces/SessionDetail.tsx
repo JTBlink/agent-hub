@@ -3,12 +3,14 @@ import { formatCompactCount } from "../../lib/formatCompactCount";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../../utils";
-import { readTrace, type Detail, type Session, type TraceEvent } from "./api";
+import { readTrace, type Detail, type TraceEvent } from "./api";
 import {
   agentColors,
   agentNames,
-  providerName,
+  recordedProvider,
+  sessionProviderName,
   sessionModelName,
+  type TraceRow,
 } from "./model";
 
 const views = ["all", "conversation", "tools"] as const;
@@ -19,10 +21,10 @@ function isConversation(event: TraceEvent) {
 }
 
 export function SessionDetail({
-  session,
+  row: { session, counts, usage },
   close,
 }: {
-  session: Session;
+  row: TraceRow;
   close: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -55,11 +57,14 @@ export function SessionDetail({
   }, [id]);
 
   const numbers = new Intl.NumberFormat(i18n.language);
-  const usage = session.token_usage;
   const facts = [
     [t("traces.agent"), agentNames[session.agent]],
     [t("traces.computer"), t("traces.thisComputer")],
-    [t("traces.provider"), providerName(session.provider) ?? "—"],
+    [
+      t("traces.provider"),
+      sessionProviderName(session, t("traces.sessionLogSource")),
+      recordedProvider(session) ? undefined : t("traces.providerUnknown"),
+    ],
     [t("traces.model"), sessionModelName(session)],
     [t("traces.folder"), session.folder],
     [t("traces.branch"), session.branch],
@@ -70,7 +75,7 @@ export function SessionDetail({
     [t("traces.updated"), dates.format(session.updated_at)],
     ...(
       [
-        [t("traces.tokens"), session.totals?.tokens],
+        [t("traces.tokenUsage"), counts.tokens],
         [t("traces.tokenInput"), usage?.input],
         [t("traces.tokenOutput"), usage?.output],
         [t("traces.tokenCacheInput"), usage?.cached_input],

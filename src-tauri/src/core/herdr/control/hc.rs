@@ -37,19 +37,6 @@ pub(super) fn checkout(path: &str) -> Option<PathBuf> {
     )
 }
 
-fn common_directory(repo: &git2::Repository) -> PathBuf {
-    if repo.is_worktree() {
-        if let Ok(relative) = std::fs::read_to_string(repo.path().join("commondir")) {
-            if let Ok(common) = repo.path().join(relative.trim()).canonicalize() {
-                return common;
-            }
-        }
-    }
-    repo.path()
-        .canonicalize()
-        .unwrap_or_else(|_| repo.path().to_owned())
-}
-
 fn workspace_id(path: &Path) -> String {
     format!(
         "{PREFIX}{}",
@@ -165,7 +152,7 @@ fn workspace_row(
     let worktree = git2::Repository::discover(directory).ok().map(|repo| {
         json!({
             "checkout_path": directory,
-            "repo_key": common_directory(&repo),
+            "repo_key": crate::core::project_worktrees::common_directory(&repo),
             "is_linked_worktree": repo.is_worktree(),
         })
     });

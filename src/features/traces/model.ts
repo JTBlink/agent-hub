@@ -1,4 +1,4 @@
-import type { Agent, Counts, Session } from "./api";
+import type { Agent, Counts, Session, TokenUsage } from "./api";
 
 export const millisecondsPerDay = 86_400_000;
 export const ranges = [7, 30, 90, 365] as const;
@@ -12,24 +12,55 @@ export const agentColors: Record<Agent, string> = {
   claude: "bg-warning",
 };
 
-export function providerName(provider: Session["provider"]) {
+export function recordedProvider(session: Session) {
+  const provider = session.provider?.trim();
   switch (provider?.toLowerCase()) {
     case "openai":
       return "OpenAI";
     case "anthropic":
       return "Anthropic";
     default:
-      return provider;
+      return provider || undefined;
   }
 }
 
+export function sessionProviderName(session: Session, logSource: string) {
+  return (
+    recordedProvider(session) ?? agentLogSourceName(session.agent, logSource)
+  );
+}
+
+export function agentLogSourceName(agent: Agent, logSource: string) {
+  return logSource ? `${agentNames[agent]} · ${logSource}` : agentNames[agent];
+}
+
+export function effortName(effort: string) {
+  return effort.toLowerCase() === "xhigh"
+    ? "XHigh"
+    : effort.charAt(0).toUpperCase() + effort.slice(1);
+}
+
+export function sessionEffort(session: Session) {
+  return session.effort?.trim().toLowerCase() || null;
+}
+
 export function sessionModelName(session: Session) {
-  if (!session.model || !session.effort) return session.model;
-  const effort =
-    session.effort.toLowerCase() === "xhigh"
-      ? "XHigh"
-      : session.effort[0].toUpperCase() + session.effort.slice(1);
-  return `${session.model} · ${effort}`;
+  const effort = sessionEffort(session);
+  return session.model && effort
+    ? `${session.model} · ${effortName(effort)}`
+    : session.model;
+}
+
+export const traceMetrics = [
+  "tokens",
+  "sessions",
+  "messages",
+  "toolCalls",
+] as const;
+export type TraceMetric = (typeof traceMetrics)[number];
+
+export function traceMetricLabel(metric: TraceMetric) {
+  return metric === "tokens" ? "traces.tokenUsage" : `traces.${metric}`;
 }
 
 export interface ActivityPeriod extends Record<Agent, number> {
@@ -48,63 +79,129 @@ function add(total: Counts, counts: Counts) {
   total.tokens += counts.tokens;
 }
 
+function usageInRange(
+  session: Session,
+  start: number,
+  today: number,
+  tokens: number,
+): TokenUsage | null {
+  if (tokens === 0) return null;
+  // Older cached summaries only have lifetime splits. Reuse one if every
+  // recorded token falls in the selected window.
+  const lifetime = session.token_usage;
+  if (lifetime && lifetime.input + lifetime.output === tokens) return lifetime;
+  const usage: TokenUsage = { input: 0, output: 0, cached_input: 0 };
+  for (const [day, value] of session.daily_token_usage ?? []) {
+    if (day < start || day > today) continue;
+    usage.input += value.input;
+    usage.output += value.output;
+    usage.cached_input =
+      usage.cached_input == null || value.cached_input == null
+        ? null
+        : usage.cached_input + value.cached_input;
+  }
+  return usage.input + usage.output === tokens ? usage : null;
+}
+
+export interface TraceRow {
+  session: Session;
+  counts: Counts;
+  usage: TokenUsage | null;
+  activeDays: number;
+}
+
 export function summarizeTraces(
   sessions: readonly Session[],
   days: (typeof ranges)[number],
   agent: Agent | "all",
   search: string,
   now: number,
+  logSource = "",
 ) {
   const today = Math.floor(now / millisecondsPerDay);
-  const since = now - days * millisecondsPerDay;
   const start = today - days + 1;
   const step = days === 365 ? 7 : 1;
-  const periods: ActivityPeriod[] = Array.from(
-    { length: Math.ceil(days / step) },
-    (_, index) => ({
+  const emptySeries = (): { periods: ActivityPeriod[]; total: number } => ({
+    periods: Array.from({ length: Math.ceil(days / step) }, (_, index) => ({
       from: start + index * step,
       to: Math.min(start + (index + 1) * step - 1, today),
       codex: 0,
       claude: 0,
-    }),
-  );
+    })),
+    total: 0,
+  });
+  const trends = {
+    sessions: emptySeries(),
+    messages: emptySeries(),
+    toolCalls: emptySeries(),
+    tokens: emptySeries(),
+  };
+  const periodIndex = (day: number) =>
+    day >= start && day <= today ? Math.floor((day - start) / step) : null;
+  const increment = (
+    metric: TraceMetric,
+    index: number,
+    agent: Agent,
+    value: number,
+  ) => {
+    trends[metric].periods[index][agent] += value;
+    trends[metric].total += value;
+  };
   const terms = search.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  const totals = blankCounts();
-  const rows = [];
-  let chartMessages = 0;
+  const rows: TraceRow[] = [];
+  let periodToolErrors = 0;
   for (const session of sessions) {
     if (agent !== "all" && agent !== session.agent) continue;
-    for (const [day, activity] of session.activity) {
-      if (day < start || day > today) continue;
-      periods[Math.floor((day - start) / step)][session.agent] +=
-        activity.messages;
-      chartMessages += activity.messages;
-    }
-    if (session.updated_at < since) continue;
     if (terms.length) {
       const fields = [
         session.title,
         session.folder,
         session.branch,
         sessionModelName(session),
-        providerName(session.provider),
+        sessionProviderName(session, logSource),
         agentNames[session.agent],
       ]
         .join(" ")
         .toLocaleLowerCase();
       if (!terms.every((term) => fields.includes(term))) continue;
     }
-    const counts = session.totals ?? blankCounts();
-    if (!session.totals) {
-      for (const [, activity] of session.activity) add(counts, activity);
+    const activeDays = new Set<number>();
+    const counts = blankCounts();
+    for (const [day, activity] of session.activity) {
+      const index = periodIndex(day);
+      if (index === null) continue;
+      if (
+        activity.messages ||
+        activity.tools ||
+        activity.errors ||
+        activity.tokens
+      ) {
+        activeDays.add(day);
+      }
+      add(counts, activity);
+      increment("messages", index, session.agent, activity.messages);
+      increment("toolCalls", index, session.agent, activity.tools);
+      increment("tokens", index, session.agent, activity.tokens);
+      periodToolErrors += activity.errors;
     }
-    add(totals, counts);
-    rows.push({ session, counts });
+    const lastDay = Math.floor(session.updated_at / millisecondsPerDay);
+    if (periodIndex(lastDay) !== null) activeDays.add(lastDay);
+    if (activeDays.size === 0) continue;
+    const activePeriods = new Set(
+      Array.from(activeDays, (day) => Math.floor((day - start) / step)),
+    );
+    for (const index of activePeriods)
+      trends.sessions.periods[index][session.agent] += 1;
+    rows.push({
+      session,
+      counts,
+      usage: usageInRange(session, start, today, counts.tokens),
+      activeDays: activeDays.size,
+    });
   }
+  trends.sessions.total = rows.length;
   rows.sort(
     (left, right) => right.session.updated_at - left.session.updated_at,
   );
-  return { periods, rows, totals, chartMessages };
+  return { trends, rows, periodToolErrors };
 }
-
-export type TraceRow = ReturnType<typeof summarizeTraces>["rows"][number];
