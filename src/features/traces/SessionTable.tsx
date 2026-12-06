@@ -6,7 +6,8 @@ import type { Session } from "./api";
 import {
   agentColors,
   agentNames,
-  providerName,
+  recordedProvider,
+  sessionProviderName,
   sessionModelName,
   type TraceRow,
 } from "./model";
@@ -79,7 +80,10 @@ export function SessionTable({
             {visible.map(({ session, counts }) => {
               const title = session.title ?? t("traces.untitled");
               const selected = session.id === selectedId;
-              const provider = providerName(session.provider);
+              const provider = sessionProviderName(
+                session,
+                t("traces.sessionLogSource"),
+              );
               const model = sessionModelName(session);
               return (
                 <tr
@@ -119,10 +123,13 @@ export function SessionTable({
                     </button>
                   </td>
                   <td
-                    title={provider ?? t("traces.providerUnknown")}
+                    title={
+                      recordedProvider(session) ??
+                      `${provider} — ${t("traces.providerUnknown")}`
+                    }
                     className="truncate px-2 text-xs text-secondary"
                   >
-                    {provider ?? "—"}
+                    {provider}
                   </td>
                   <td
                     title={model ?? undefined}

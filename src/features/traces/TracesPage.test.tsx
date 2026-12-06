@@ -28,13 +28,23 @@ it("shows the selected session beside its list, filters its events, and restores
     title: "Review activity chart",
     agent: "codex",
     branch: "main",
-    model: "example-model",
+    model: "gpt-example",
     provider: "openai",
     effort: "medium",
-    token_usage: { input: 1_234_500, output: 67, cached_input: 100 },
+    token_usage: { input: 2_234_500, output: 67, cached_input: 800_100 },
+    daily_token_usage: [
+      [
+        Math.floor(updated.getTime() / millisecondsPerDay),
+        { input: 1_234_500, output: 67, cached_input: 100 },
+      ],
+    ],
     folder: "~/demo",
     updated_at: updated.getTime(),
     activity: [
+      [
+        Math.floor(updated.getTime() / millisecondsPerDay) - 31,
+        { messages: 1, tools: 2, tokens: 1_000_000, errors: 1 },
+      ],
       [
         Math.floor(updated.getTime() / millisecondsPerDay),
         { messages: 22_400, tools: 12_000, tokens: 1_234_567, errors: 1 },
@@ -43,7 +53,25 @@ it("shows the selected session beside its list, filters its events, and restores
   };
   vi.mocked(readTraces).mockReturnValue({
     result: Promise.resolve({
-      sessions: [session],
+      sessions: [
+        session,
+        {
+          ...session,
+          id: "prompt-only",
+          title: "Prompt submitted without a reply",
+          model: null,
+          effort: null,
+          token_usage: null,
+          daily_token_usage: undefined,
+          updated_at: session.updated_at - 1,
+          activity: [
+            [
+              Math.floor(session.updated_at / millisecondsPerDay),
+              { messages: 1, tools: 0, tokens: 0, errors: 0 },
+            ],
+          ],
+        },
+      ],
       skipped: 3,
       has_history: true,
     }),
@@ -72,12 +100,15 @@ it("shows the selected session beside its list, filters its events, and restores
   try {
     await act(async () => root.render(<TracesPage />));
     const row = container.querySelector("tbody tr")!;
+    expect(container.querySelector("tbody")?.textContent).toContain(
+      "Prompt submitted without a reply",
+    );
     const time = row.querySelector("time")!;
     expect(time.textContent).toBe("14:19:37");
     expect(time.dateTime).toBe(updated.toISOString());
     expect(time.title).toContain("14:19:37");
     expect(row.textContent).toContain("OpenAI");
-    expect(row.textContent).toContain("example-model · Medium");
+    expect(row.textContent).toContain("gpt-example · Medium");
     expect(row.querySelector('td[title="22,400"]')?.textContent).toBe("22.4K");
     expect(row.querySelector('td[title="12,000"]')?.textContent).toBe("12K");
     expect(
@@ -98,7 +129,7 @@ it("shows the selected session beside its list, filters its events, and restores
     expect(container.querySelector("dialog")).toBeNull();
     expect(panel.textContent).toContain("Review this chart");
     expect(panel.textContent).toContain("Image attachment");
-    expect(panel.textContent).toContain("example-model · Medium");
+    expect(panel.textContent).toContain("gpt-example · Medium");
     expect(panel.textContent).toContain("Input tokens1.23M");
     expect(panel.querySelector('dd[title="1,234,500"]')?.textContent).toBe(
       "1.23M",
@@ -122,35 +153,236 @@ it("shows the selected session beside its list, filters its events, and restores
     expect(container.querySelector("aside")).toBeNull();
     expect(document.activeElement).toBe(rowButton);
 
-    const diagnostics = [...container.querySelectorAll("button")].find(
-      (button) => button.textContent === "Usage diagnostics",
+    expect(container.querySelector("h1")?.textContent).toBe("Usage statistics");
+    const metricGroup = container.querySelector('[aria-label="Trend metric"]')!;
+    const [tokenMetric, , messagesMetric] = [
+      ...metricGroup.querySelectorAll("button"),
+    ];
+    expect(tokenMetric.textContent).toContain("Token usage");
+    expect(tokenMetric.getAttribute("aria-pressed")).toBe("true");
+    expect(
+      container.querySelector('section[aria-label="Token usage per day"]'),
+    ).not.toBeNull();
+    await act(async () => messagesMetric.click());
+    expect(messagesMetric.getAttribute("aria-pressed")).toBe("true");
+    expect(
+      container.querySelector('section[aria-label="Messages per day"]'),
+    ).not.toBeNull();
+    await act(async () => tokenMetric.click());
+    expect(tokenMetric.getAttribute("aria-pressed")).toBe("true");
+    const tokenChart = container.querySelector(
+      'section[aria-label="Token usage per day"]',
     )!;
-    await act(async () => diagnostics.click());
+    expect(tokenChart.querySelector("p")?.title).toBe("1,234,567");
+    expect(
+      tokenChart.querySelector('button[aria-label*="1,234,567"]'),
+    ).not.toBeNull();
+
+    const tabs = [
+      ...container.querySelectorAll<HTMLButtonElement>(
+        '[role="tablist"] [role="tab"]',
+      ),
+    ];
+    expect(tabs).toHaveLength(4);
+    await act(async () =>
+      tabs[0].dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+      ),
+    );
+    expect(tabs[1].getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(tabs[1]);
+    const providers = container.querySelector(
+      'section[aria-label="Providers"]',
+    )!;
+    expect(providers.querySelector("tbody")?.textContent).toContain("OpenAI");
+    expect(providers.querySelector("tbody")?.textContent).not.toContain(
+      "gpt-example",
+    );
+    expect(
+      providers.querySelector('tbody td[title="1,234,567"]')?.textContent,
+    ).toBe("1.23M");
+
+    await act(async () => tabs[2].click());
+    const models = container.querySelector('section[aria-label="Models"]')!;
+    expect(models.textContent).toContain("1 session has no model");
+    expect(models.querySelector('[role="group"]')?.textContent).not.toContain(
+      "Unrecorded model",
+    );
+    const effortRows = Array.from(
+      models.querySelectorAll(
+        '[aria-label="Reasoning effort breakdown"] tbody tr',
+      ),
+    );
+    expect(
+      effortRows.map((row) => row.querySelector("th")?.textContent),
+    ).toEqual([
+      "Medium",
+      "None",
+      "Minimal",
+      "Low",
+      "High",
+      "XHigh",
+      "Max",
+      "Ultra",
+      "Persistent",
+    ]);
+    expect(
+      effortRows
+        .find((row) => row.querySelector("th")?.textContent === "Low")
+        ?.querySelector("td")?.textContent,
+    ).toBe("0");
+    expect(models.querySelector('[role="group"]')?.textContent).toContain(
+      "GPT",
+    );
+    expect(
+      models.querySelector('[aria-label="Reasoning effort breakdown"]')
+        ?.textContent,
+    ).toContain("Medium");
+    expect(
+      models.querySelector('[aria-label="Model breakdown"]')?.textContent,
+    ).toContain("gpt-example · Medium");
+
+    await act(async () => tabs[3].click());
     const summary = container.querySelector(
       'section[aria-label="Usage diagnostics"]',
     )!;
-    expect(summary.querySelector("tbody")?.textContent).toContain("OpenAI");
-    expect(summary.querySelector("tbody")?.textContent).toContain(
-      "example-model · Medium",
-    );
-    const byProvider = [...summary.querySelectorAll("button")].find(
-      (button) => button.textContent === "By provider",
-    )!;
-    await act(async () => byProvider.click());
-    expect(summary.querySelector("tbody")?.textContent).not.toContain(
-      "example-model",
-    );
     expect(
-      summary.querySelector('tbody td[title="1,234,567"]')?.textContent,
-    ).toBe("1.23M");
-    expect(summary.querySelector('dl dd[title="1,234,500"]')?.textContent).toBe(
+      summary.querySelector('[aria-label="Usage checks"]')?.textContent,
+    ).toContain("Input cache");
+    expect(summary.querySelector('dl dd[title="100"]')?.textContent).toContain(
+      "100",
+    );
+    expect(summary.querySelector('dl dd[title="1,234,400"]')?.textContent).toBe(
       "1.23M",
     );
-    const highSession = summary.querySelector<HTMLButtonElement>("li button")!;
+    const highSession = summary.querySelector<HTMLButtonElement>(
+      'section[aria-label="Highest-token sessions"] li button',
+    )!;
+    expect(highSession.querySelector('[title="1,234,567"]')).not.toBeNull();
     await act(async () => highSession.click());
     expect(container.querySelector("aside")?.textContent).toContain(
       "Review this chart",
     );
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("combines worktree usage, folds projects below 1%, and scopes project diagnostics", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  await i18nReady;
+  await i18n.changeLanguage("en");
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const now = Date.now();
+  const day = Math.floor(now / millisecondsPerDay);
+  const sample = (
+    title: string,
+    folder: string | null,
+    tokens: number,
+    overrides: Partial<Session> = {},
+  ): Session => ({
+    id: title,
+    title,
+    agent: "codex",
+    folder,
+    branch: null,
+    model: "gpt-example",
+    updated_at: now,
+    activity: [[day, { tokens, messages: 1, tools: 0, errors: 0 }]],
+    ...overrides,
+  });
+  vi.mocked(readTraces).mockReturnValue({
+    result: Promise.resolve({
+      sessions: [
+        sample("Largest session", "~/one/demo", 975, {
+          activity: [
+            [day - 45, { tokens: 10_000, messages: 1, tools: 0, errors: 0 }],
+            [day, { tokens: 975, messages: 1, tools: 0, errors: 0 }],
+          ],
+        }),
+        sample("Other Agent", "~/worktrees/demo-feature", 200, {
+          agent: "claude",
+          project_folder: "~/one/demo",
+        }),
+        sample("Retry sample", "~/two/demo", 300, {
+          activity: [[day, { tokens: 300, messages: 1, tools: 6, errors: 4 }]],
+          token_usage: { input: 280, output: 20, cached_input: 10 },
+        }),
+        sample("No tool calls", "~/two/demo", 0),
+        sample("Without folder", null, 100),
+        sample("At threshold", "~/boundary", 16),
+        sample("Below threshold", "~/small", 9),
+      ],
+      skipped: 0,
+      has_history: true,
+    }),
+    unsubscribe: vi.fn(),
+  });
+  try {
+    await act(async () => root.render(<TracesPage />));
+    const tabs = container.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    await act(async () => tabs[3].click());
+    const chart = container.querySelector("section[aria-labelledby]:has(ul)")!;
+    expect(chart.querySelector("h2")?.textContent).toBe("Project usage");
+    const [first, second, unknown, boundary] =
+      chart.querySelectorAll<HTMLButtonElement>("li button");
+    expect(first.textContent).toContain("~/one/demo");
+    expect(first.querySelector('[title="1,175"]')).not.toBeNull();
+    expect(first.textContent).toContain("73.4%");
+    expect(second.textContent).toContain("~/two/demo");
+    expect(unknown.textContent).toContain("Unrecorded directory");
+    expect(unknown.querySelector('[title="100"]')).not.toBeNull();
+    expect(boundary.textContent).toContain("1%");
+    expect(chart.textContent).not.toContain("~/worktrees/demo-feature");
+    expect(chart.textContent).not.toContain("~/small");
+    const disclosure = chart.querySelector<HTMLButtonElement>(
+      'button[aria-expanded="false"]',
+    )!;
+    expect(disclosure.textContent).toBe("Show 1 project below 1%");
+    await act(async () => disclosure.click());
+    expect(disclosure.getAttribute("aria-expanded")).toBe("true");
+    expect(chart.textContent).toContain("~/small");
+    await act(async () => disclosure.click());
+    expect(chart.textContent).not.toContain("~/small");
+    const ranking = () =>
+      container.querySelector('section[aria-label="Highest-token sessions"]')!
+        .textContent;
+    expect(ranking()).toContain("Largest session");
+    await act(async () => first.click());
+    expect(ranking()).toContain("Largest session");
+    expect(ranking()).toContain("Other Agent");
+    expect(ranking()).not.toContain("Retry sample");
+
+    await act(async () => second.click());
+    expect(second.getAttribute("aria-pressed")).toBe("true");
+    expect(ranking()).toContain("Retry sample");
+    expect(ranking()).not.toContain("Largest session");
+    const diagnostics = container.querySelector('[aria-label="Usage checks"]')!;
+    expect(diagnostics.textContent).toContain("270 uncached input tokens");
+    expect(diagnostics.textContent).toContain("1 / 1 sessions that used tools");
+    expect(diagnostics.textContent).toContain("4 failed tool results");
+
+    const metrics = chart.querySelectorAll<HTMLButtonElement>(
+      '[aria-label="Project comparison metric"] button',
+    );
+    await act(async () => metrics[1].click());
+    expect(chart.querySelector("li")?.textContent).toContain("~/two/demo");
+    expect(chart.querySelector('li [title="270"]')?.textContent).toContain(
+      "100%",
+    );
+    await act(async () => metrics[2].click());
+    expect(chart.querySelector('li [title="4"]')?.textContent).toContain(
+      "4 failures",
+    );
+    expect(ranking()).not.toContain("Largest session");
+
+    await act(async () => chart.querySelector("button")!.click());
+    expect(second.getAttribute("aria-pressed")).toBe("false");
+    expect(ranking()).toContain("Largest session");
   } finally {
     await act(async () => root.unmount());
     container.remove();

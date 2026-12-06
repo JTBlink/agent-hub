@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-use super::TokenUsage;
+use super::{TokenUsage, DAY_MS};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 struct Counters {
@@ -106,6 +106,7 @@ pub(super) struct CodexUsage {
     supplemented: BTreeSet<String>,
     split_incomplete: bool,
     pub(super) breakdown: Option<TokenUsage>,
+    pub(super) daily_breakdown: BTreeMap<i64, TokenUsage>,
 }
 
 impl CodexUsage {
@@ -157,7 +158,7 @@ impl CodexUsage {
                     .response
                     .map_or(true, |id| self.supplemented.insert(id))
             {
-                return (pending.at, self.count(pending.counters));
+                return (pending.at, self.count(pending.counters, pending.at));
             }
         }
         if repeated {
@@ -166,16 +167,22 @@ impl CodexUsage {
         let usage = snapshot
             .last
             .or_else(|| snapshot.total.map(|total| total.since(baseline)));
-        (at, usage.map_or(0, |usage| self.count(usage)))
+        (at, usage.map_or(0, |usage| self.count(usage, at)))
     }
 
-    fn count(&mut self, counters: Counters) -> u64 {
+    fn count(&mut self, counters: Counters, at: i64) -> u64 {
         let total = counters.total();
-        if total > 0 && !self.split_incomplete {
+        if total > 0 {
             if let Some(split) = counters.split() {
-                self.breakdown
-                    .get_or_insert_with(TokenUsage::default)
+                self.daily_breakdown
+                    .entry(at.div_euclid(DAY_MS))
+                    .or_default()
                     .add(split);
+                if !self.split_incomplete {
+                    self.breakdown
+                        .get_or_insert_with(TokenUsage::default)
+                        .add(split);
+                }
             } else {
                 self.split_incomplete = true;
                 self.breakdown = None;

@@ -9,20 +9,24 @@ export interface Counts {
   tokens: number;
 }
 
+export interface TokenUsage {
+  input: number;
+  output: number;
+  cached_input: number | null;
+}
+
 export interface Session {
   id: string;
   agent: Agent;
   title: string | null;
   folder: string | null;
+  project_folder?: string | null;
   branch: string | null;
   model: string | null;
   provider?: string | null;
   effort?: string | null;
-  token_usage?: {
-    input: number;
-    output: number;
-    cached_input: number | null;
-  } | null;
+  token_usage?: TokenUsage | null;
+  daily_token_usage?: [day: number, usage: TokenUsage][];
   updated_at: number;
   started_at?: number | null;
   totals?: Counts | null;

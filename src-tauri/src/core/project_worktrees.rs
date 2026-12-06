@@ -11,6 +11,20 @@ use std::{
 
 use super::{cli_process, path_guard, project_paths, skill_store::SkillStore};
 
+#[cfg(any(feature = "herdr", feature = "traces"))]
+pub(crate) fn common_directory(repo: &git2::Repository) -> PathBuf {
+    if repo.is_worktree() {
+        if let Ok(relative) = std::fs::read_to_string(repo.path().join("commondir")) {
+            if let Ok(common) = repo.path().join(relative.trim()).canonicalize() {
+                return common;
+            }
+        }
+    }
+    repo.path()
+        .canonicalize()
+        .unwrap_or_else(|_| repo.path().to_owned())
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct ProjectWorktree {
     pub path: String,

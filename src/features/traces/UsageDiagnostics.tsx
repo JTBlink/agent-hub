@@ -1,221 +1,324 @@
-import { useMemo, useState } from "react";
-import { formatCompactCount } from "../../lib/formatCompactCount";
+import { useMemo, useState, type ReactNode } from "react";
+import { ArrowRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { formatCompactCount } from "../../lib/formatCompactCount";
 import { cn } from "../../utils";
 import type { Session } from "./api";
-import { sessionModelName, type TraceRow } from "./model";
-import { analyzeUsage } from "./usageModel";
+import type { TraceRow } from "./model";
+import { ProjectUsageChart } from "./ProjectUsageChart";
+import { summarizeProjectUsage } from "./projectUsage";
+import { UsageBar } from "./UsageBar";
+import { findUsageEvidence } from "./usageFindings";
+import { analyzeUsage, type UsageAnalysis } from "./usageModel";
 
-type Grouping = "models" | "providers";
+function DiagnosticCard({
+  title,
+  children,
+  action,
+}: {
+  title: string;
+  children: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <article className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface p-4">
+      <h3 className="text-sm font-semibold">{title}</h3>
+      <div className="flex-1 space-y-2">{children}</div>
+      {action}
+    </article>
+  );
+}
 
 export function UsageDiagnostics({
   rows,
+  analysis,
   selectedId,
   open,
+  onProjectChange,
 }: {
   rows: readonly TraceRow[];
+  analysis: UsageAnalysis;
   selectedId?: string;
   open: (session: Session, button: HTMLButtonElement) => void;
+  onProjectChange: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const [grouping, setGrouping] = useState<Grouping>("models");
-  const { total, models, providers, highest } = useMemo(
-    () => analyzeUsage(rows),
-    [rows],
+  const [folder, setFolder] = useState<string | null>();
+  const projects = useMemo(() => summarizeProjectUsage(rows), [rows]);
+  const project = projects.find((group) => group.folder === folder);
+  const { total, highest } = useMemo(
+    () => (project ? analyzeUsage(project.rows) : analysis),
+    [analysis, project],
+  );
+  const diagnosticRows = project?.rows ?? rows;
+  const evidence = useMemo(
+    () => findUsageEvidence(diagnosticRows),
+    [diagnosticRows],
   );
   const numbers = new Intl.NumberFormat(i18n.language);
   const percent = new Intl.NumberFormat(i18n.language, {
     style: "percent",
     maximumFractionDigits: 1,
   });
-  const quantity = (count: number, recorded: number) =>
-    recorded > 0 ? formatCompactCount(count, numbers) : "—";
-  const exactQuantity = (count: number, recorded: number) =>
-    recorded > 0 ? numbers.format(count) : undefined;
-  const ratio = (numerator: number, denominator: number) =>
-    denominator > 0 ? percent.format(numerator / denominator) : "—";
-  const metrics = [
+  const amount = (value: number) => formatCompactCount(value, numbers);
+  const openSample = (row: TraceRow | undefined, hint: string) =>
+    row && (
+      <div className="space-y-1">
+        <p className="text-xs leading-relaxed text-muted">{hint}</p>
+        <button
+          type="button"
+          aria-pressed={selectedId === row.session.id}
+          title={row.session.title ?? t("traces.untitled")}
+          onClick={(event) => open(row.session, event.currentTarget)}
+          className="app-button-ghost -ml-2 inline-flex items-center gap-1.5 px-2 py-1 text-xs"
+        >
+          {t("traces.usage.checks.openSample")}
+          <ArrowRight aria-hidden="true" className="size-3.5" />
+        </button>
+      </div>
+    );
+  const comparison = evidence.comparison;
+  const averages =
+    comparison &&
     [
-      t("traces.tokenInput"),
-      quantity(total.input, total.splitSessions),
-      exactQuantity(total.input, total.splitSessions),
-    ],
-    [
-      t("traces.tokenOutput"),
-      quantity(total.output, total.splitSessions),
-      exactQuantity(total.output, total.splitSessions),
-    ],
-    [t("traces.usage.cacheRatio"), ratio(total.cacheRead, total.cacheInput)],
+      { label: t("traces.usage.checks.higherEffort"), ...comparison.high },
+      { label: "Medium", ...comparison.medium },
+    ].map(({ label, sessions, input }) => ({
+      label,
+      sessions,
+      average: input / sessions,
+    }));
+  const maxAverage = Math.max(
+    1,
+    ...(averages?.map(({ average }) => average) ?? []),
+  );
+  const extraInput = comparison
+    ? Math.round(
+        comparison.high.input / comparison.high.sessions -
+          comparison.medium.input / comparison.medium.sessions,
+      )
+    : 0;
+  const cacheFraction =
+    total.cacheInput > 0 ? total.cacheRead / total.cacheInput : null;
+  const uncachedInput = total.cacheInput - total.cacheRead;
+  const affectedCharts = [
+    {
+      key: "context" as const,
+      sessions: evidence.multiDaySessions,
+      base: total.sessions,
+      sample: evidence.oldestContextSample?.row,
+      color: "bg-accent",
+      hint: t("traces.usage.checks.contextAction", {
+        days: evidence.oldestContextSample?.days,
+      }),
+    },
+    {
+      key: "tools" as const,
+      sessions: evidence.failedSessions,
+      base: evidence.toolSessions,
+      sample: evidence.failureSample,
+      color: "bg-danger",
+      hint: t("traces.usage.checks.toolsAction", {
+        value: amount(evidence.failureSample?.counts.errors ?? 0),
+      }),
+    },
   ];
-  const groups = grouping === "models" ? models : providers;
 
   return (
     <section aria-label={t("traces.usage.title")} className="min-w-0 space-y-4">
-      <div className="rounded-xl border border-border bg-surface">
-        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-t-xl bg-border sm:grid-cols-3">
-          {metrics.map(([label, value, exact]) => (
-            <div key={label} className="bg-surface px-4 py-3">
-              <dt className="text-xs text-secondary">{label}</dt>
-              <dd
-                title={exact}
-                className="mt-1 break-words text-lg font-semibold tabular-nums"
+      <ProjectUsageChart
+        projects={projects}
+        selected={project}
+        onSelect={(next) => {
+          if (next !== project?.folder) onProjectChange();
+          setFolder(next);
+        }}
+      />
+      <section
+        aria-label={t("traces.usage.checks.title")}
+        className="grid gap-3 md:grid-cols-2"
+      >
+        <DiagnosticCard
+          title={t("traces.usage.checks.cache")}
+          action={openSample(
+            evidence.uncachedSample?.row,
+            t("traces.usage.checks.cacheAction", {
+              value: amount(evidence.uncachedSample?.amount ?? 0),
+            }),
+          )}
+        >
+          {cacheFraction == null ? (
+            <p className="text-xs text-muted">
+              {t("traces.usage.checks.cacheMissing")}
+            </p>
+          ) : (
+            <>
+              <UsageBar fraction={cacheFraction} track="bg-warning" />
+              <dl className="grid grid-cols-2 gap-3 text-xs tabular-nums">
+                <div>
+                  <dt className="flex items-center gap-1.5 text-secondary">
+                    <span
+                      aria-hidden="true"
+                      className="size-2 shrink-0 rounded-sm bg-accent"
+                    />
+                    {t("traces.usage.checks.cacheRead")}
+                  </dt>
+                  <dd
+                    className="mt-1 font-medium"
+                    title={numbers.format(total.cacheRead)}
+                  >
+                    {amount(total.cacheRead)}{" "}
+                    <span className="text-muted">
+                      · {percent.format(cacheFraction)}
+                    </span>
+                  </dd>
+                </div>
+                <div>
+                  <dt className="flex items-center gap-1.5 text-secondary">
+                    <span
+                      aria-hidden="true"
+                      className="size-2 shrink-0 rounded-sm bg-warning"
+                    />
+                    {t("traces.usage.uncachedInput")}
+                  </dt>
+                  <dd
+                    className="mt-1 font-medium"
+                    title={numbers.format(uncachedInput)}
+                  >
+                    {amount(uncachedInput)}
+                  </dd>
+                </div>
+              </dl>
+              <p className="text-xs text-muted">
+                {t("traces.usage.checks.cacheCoverage", {
+                  count: total.cacheSessions,
+                  value: amount(total.cacheSessions),
+                })}
+              </p>
+            </>
+          )}
+        </DiagnosticCard>
+
+        <DiagnosticCard
+          title={t("traces.usage.checks.effort")}
+          action={openSample(
+            comparison?.sample?.row,
+            extraInput > 0
+              ? t("traces.usage.checks.effortExtraInput", {
+                  value: amount(extraInput),
+                })
+              : t("traces.usage.checks.effortAction"),
+          )}
+        >
+          {averages && comparison ? (
+            <>
+              <p
+                className="break-words text-xs text-muted"
+                title={comparison.folder}
               >
-                {value}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <p className="border-t border-border px-4 py-2 text-xs leading-relaxed text-muted">
-          {t("traces.usage.scope")}{" "}
-          {t("traces.usage.coverage", {
-            sessions: formatCompactCount(total.sessions, numbers),
-            split: formatCompactCount(total.splitSessions, numbers),
-            cache: formatCompactCount(total.cacheSessions, numbers),
-          })}
-        </p>
-      </div>
-      {groups.length > 0 && (
-        <section className="min-w-0 rounded-xl border border-border bg-surface">
-          <div
-            role="group"
-            aria-label={t("traces.usage.groupBy")}
-            className="flex flex-wrap gap-1 border-b border-border px-3 py-2"
-          >
-            {(["models", "providers"] as const).map((option) => (
-              <button
-                key={option}
-                type="button"
-                aria-pressed={grouping === option}
-                onClick={() => setGrouping(option)}
-                className={cn(
-                  "app-button-ghost px-2 py-1.5 text-xs",
-                  grouping === option && "bg-surface-active text-primary",
-                )}
-              >
-                {t(`traces.usage.${option}`)}
-              </button>
-            ))}
-          </div>
-          <div className="max-h-[26rem] overflow-auto">
-            <table className="w-full min-w-[38rem] text-left text-xs">
-              <thead className="sticky top-0 z-10 border-b border-border bg-surface text-secondary">
-                <tr>
-                  <th scope="col" className="px-4 py-2 font-medium">
-                    {t("traces.provider")}
-                  </th>
-                  {grouping === "models" && (
-                    <th scope="col" className="px-2 py-2 font-medium">
-                      {t("traces.model")}
-                    </th>
-                  )}
-                  <th scope="col" className="px-2 py-2 text-right font-medium">
-                    {t("traces.sessions")}
-                  </th>
-                  <th scope="col" className="px-2 py-2 text-right font-medium">
-                    {t("traces.tokens")}
-                  </th>
-                  <th scope="col" className="px-2 py-2 text-right font-medium">
-                    {t("traces.tokenInput")}
-                  </th>
-                  <th scope="col" className="px-2 py-2 text-right font-medium">
-                    {t("traces.tokenOutput")}
-                  </th>
-                  <th scope="col" className="pl-2 pr-4 text-right font-medium">
-                    {t("traces.usage.cacheRatio")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border-subtle tabular-nums">
-                {groups.map((group) => (
-                  <tr key={group.id}>
-                    <td className="break-words px-4 py-2.5 text-secondary">
-                      {group.provider ?? "—"}
-                    </td>
-                    {grouping === "models" && (
-                      <td className="break-words px-2 py-2.5 text-secondary">
-                        {group.model ?? "—"}
-                      </td>
-                    )}
-                    <td
-                      title={numbers.format(group.sessions)}
-                      className="px-2 py-2.5 text-right"
-                    >
-                      {formatCompactCount(group.sessions, numbers)}
-                    </td>
-                    <td
-                      title={numbers.format(group.tokens)}
-                      className="px-2 py-2.5 text-right font-medium"
-                    >
-                      {formatCompactCount(group.tokens, numbers)}
-                    </td>
-                    <td
-                      title={exactQuantity(group.input, group.splitSessions)}
-                      className="px-2 py-2.5 text-right"
-                    >
-                      {quantity(group.input, group.splitSessions)}
-                    </td>
-                    <td
-                      title={exactQuantity(group.output, group.splitSessions)}
-                      className="px-2 py-2.5 text-right"
-                    >
-                      {quantity(group.output, group.splitSessions)}
-                    </td>
-                    <td className="pl-2 pr-4 text-right">
-                      {ratio(group.cacheRead, group.cacheInput)}
-                    </td>
-                  </tr>
+                {t("traces.usage.checks.effortBasis", {
+                  model: comparison.model,
+                })}
+              </p>
+              <dl className="space-y-2 text-xs tabular-nums">
+                {averages.map(({ label, sessions, average }) => (
+                  <div key={label}>
+                    <div className="mb-1 flex flex-wrap justify-between gap-x-2">
+                      <dt className="text-secondary">
+                        {label} ·{" "}
+                        {t("traces.usage.sessionCount", {
+                          value: amount(sessions),
+                        })}
+                      </dt>
+                      <dd title={numbers.format(Math.round(average))}>
+                        {amount(Math.round(average))}
+                      </dd>
+                    </div>
+                    <UsageBar
+                      fraction={average / maxAverage}
+                      color={label === "Medium" ? "bg-accent" : "bg-warning"}
+                    />
+                  </div>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+              </dl>
+            </>
+          ) : (
+            <p className="text-xs text-muted">
+              {t("traces.usage.checks.effortMissing")}
+            </p>
+          )}
+        </DiagnosticCard>
+
+        {affectedCharts.map(({ key, sessions, base, sample, color, hint }) => {
+          const fraction = base > 0 ? sessions / base : 0;
+          return (
+            <DiagnosticCard
+              key={key}
+              title={t(`traces.usage.checks.${key}`)}
+              action={openSample(sample, hint)}
+            >
+              {base > 0 ? (
+                <>
+                  <div className="flex flex-wrap justify-between gap-x-2 text-xs tabular-nums">
+                    <span className="text-secondary">
+                      {t(
+                        key === "tools"
+                          ? "traces.usage.checks.toolsAffected"
+                          : "traces.usage.checks.affected",
+                        {
+                          affected: amount(sessions),
+                          total: amount(base),
+                        },
+                      )}
+                    </span>
+                    <span>{percent.format(fraction)}</span>
+                  </div>
+                  <UsageBar fraction={fraction} color={color} />
+                </>
+              ) : (
+                <p className="text-xs text-muted">
+                  {t("traces.usage.checks.toolsMissing")}
+                </p>
+              )}
+            </DiagnosticCard>
+          );
+        })}
+      </section>
+
       {highest.length > 0 && (
-        <section className="rounded-xl border border-border bg-surface">
-          <h2 className="border-b border-border px-4 py-3 text-sm font-semibold">
-            {t("traces.usage.highest")}
-          </h2>
-          <ul className="divide-y divide-border-subtle">
+        <section
+          aria-label={t("traces.usage.highest")}
+          className="rounded-xl border border-border bg-surface p-4"
+        >
+          <h2 className="text-sm font-semibold">{t("traces.usage.highest")}</h2>
+          <ul className="mt-2 space-y-0.5">
             {highest.map(({ session, counts }) => {
               const title = session.title ?? t("traces.untitled");
-              const model = sessionModelName(session);
               return (
                 <li key={session.id}>
                   <button
                     type="button"
+                    title={title}
                     aria-pressed={selectedId === session.id}
                     onClick={(event) => open(session, event.currentTarget)}
                     className={cn(
-                      "flex w-full items-start justify-between gap-3 px-4 py-2.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
+                      "grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 rounded px-2 py-1.5 text-left text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent",
                       selectedId === session.id
                         ? "bg-surface-active"
                         : "hover:bg-surface-hover",
                     )}
                   >
-                    <span className="min-w-0">
-                      <span
-                        title={title}
-                        className="block truncate text-sm text-primary"
-                      >
-                        {title}
-                      </span>
-                      {model && (
-                        <span className="block truncate text-xs text-muted">
-                          {model}
-                        </span>
-                      )}
+                    <span className="truncate text-secondary">{title}</span>
+                    <span
+                      className="tabular-nums"
+                      title={numbers.format(counts.tokens)}
+                    >
+                      {amount(counts.tokens)} {t("traces.tokens")}
                     </span>
-                    <span className="shrink-0 text-right text-xs tabular-nums text-secondary">
-                      <span
-                        title={numbers.format(counts.tokens)}
-                        className="block text-primary"
-                      >
-                        {formatCompactCount(counts.tokens, numbers)}{" "}
-                        {t("traces.tokens")}
-                      </span>
-                      <span className="block text-muted">
-                        {ratio(counts.tokens, total.tokens)}
-                      </span>
+                    <span className="col-span-2">
+                      <UsageBar
+                        fraction={counts.tokens / highest[0].counts.tokens}
+                      />
                     </span>
                   </button>
                 </li>

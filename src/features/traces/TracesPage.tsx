@@ -1,8 +1,19 @@
 import { Laptop, RefreshCw, Search } from "lucide-react";
 import { formatCompactCount } from "../../lib/formatCompactCount";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { HelpTooltip } from "../../components/HelpTooltip";
+import {
+  SegmentedTabPanel,
+  SegmentedTabs,
+} from "../../components/SegmentedTabs";
 import { cn } from "../../utils";
 import { ActivityChart } from "./ActivityChart";
 import { readTraces, type Agent, type Overview, type Session } from "./api";
@@ -12,10 +23,19 @@ import {
   agents,
   ranges,
   summarizeTraces,
+  traceMetricLabel,
+  traceMetrics,
+  type TraceMetric,
 } from "./model";
+import { ModelUsage } from "./ModelUsage";
 import { SessionDetail } from "./SessionDetail";
 import { SessionTable } from "./SessionTable";
+import { UsageBreakdownTable } from "./UsageBreakdownTable";
 import { UsageDiagnostics } from "./UsageDiagnostics";
+import { analyzeUsage } from "./usageModel";
+
+const views = ["sessions", "providers", "models", "usage"] as const;
+type View = (typeof views)[number];
 
 export function TracesPage() {
   const { t, i18n } = useTranslation();
@@ -23,7 +43,10 @@ export function TracesPage() {
   const [agent, setAgent] = useState<Agent | "all">("all");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
-  const [view, setView] = useState<"sessions" | "usage">("sessions");
+  const [view, setView] = useState<View>("sessions");
+  const [metric, setMetric] = useState<TraceMetric>("tokens");
+  const viewTabsId = useId();
+  const trendId = useId();
   const [selected, setSelected] = useState<Session | null>(null);
   const selection = useRef<HTMLButtonElement | null>(null);
   const listSearch = useRef<HTMLInputElement>(null);
@@ -73,21 +96,47 @@ export function TracesPage() {
   }, [selected]);
 
   const data = result?.data;
+  const logSource = t("traces.sessionLogSource");
   const summary = useMemo(
-    () => summarizeTraces(data?.sessions ?? [], days, agent, search, now),
-    [data, days, agent, search, now],
+    () =>
+      summarizeTraces(
+        data?.sessions ?? [],
+        days,
+        agent,
+        search,
+        now,
+        logSource,
+      ),
+    [data, days, agent, search, now, logSource],
   );
+  const selectedRow =
+    selected && summary.rows.find(({ session }) => session.id === selected.id);
   const numbers = new Intl.NumberFormat(i18n.language);
-  const metrics = [
-    { key: "sessions", value: summary.rows.length },
-    { key: "messages", value: summary.totals.messages },
-    { key: "toolCalls", value: summary.totals.tools },
-    { key: "tokens", value: summary.totals.tokens },
+  const trend = summary.trends[metric];
+  const usage = useMemo(() => analyzeUsage(summary.rows), [summary.rows]);
+  const tabs = [
+    { id: "sessions", label: t("traces.sessions") },
+    {
+      id: "providers",
+      label: t("traces.usage.providers"),
+      count: formatCompactCount(usage.providers.length, numbers),
+    },
+    {
+      id: "models",
+      label: t("traces.usage.models"),
+      count: formatCompactCount(usage.models.length, numbers),
+    },
+    { id: "usage", label: t("traces.usage.title") },
   ] as const;
 
   const openSession = (session: Session, button: HTMLButtonElement) => {
     selection.current = button;
     setSelected(session);
+  };
+  const resetSelection = () => {
+    selection.current = null;
+    setPage(0);
+    setSelected(null);
   };
 
   const filterClass = (active: boolean) =>
@@ -147,7 +196,7 @@ export function TracesPage() {
               aria-pressed={days === range}
               onClick={() => {
                 setDays(range);
-                setPage(0);
+                resetSelection();
               }}
             >
               {range === 365
@@ -167,7 +216,7 @@ export function TracesPage() {
             aria-pressed={agent === "all"}
             onClick={() => {
               setAgent("all");
-              setPage(0);
+              resetSelection();
             }}
           >
             {t("traces.allAgents")}
@@ -180,7 +229,7 @@ export function TracesPage() {
               aria-pressed={agent === value}
               onClick={() => {
                 setAgent(value);
-                setPage(0);
+                resetSelection();
               }}
             >
               <span
@@ -199,7 +248,7 @@ export function TracesPage() {
             value={search}
             onChange={(event) => {
               setSearch(event.target.value);
-              setPage(0);
+              resetSelection();
             }}
             aria-label={t("traces.search")}
             placeholder={t("traces.search")}
@@ -219,94 +268,140 @@ export function TracesPage() {
       )}
       {data && (
         <>
-          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border lg:grid-cols-4">
-            {metrics.map(({ key, value }) => (
-              <div key={key} className="min-w-0 bg-surface px-4 py-3 sm:px-5">
-                <dt className="text-xs font-medium text-secondary">
-                  {t(`traces.${key}`)}
-                </dt>
-                <dd
-                  title={numbers.format(value)}
-                  className="mt-1 text-2xl font-semibold tabular-nums"
-                >
-                  {formatCompactCount(value, numbers)}
-                </dd>
-                {key === "toolCalls" && summary.totals.errors > 0 && (
-                  <dd
-                    className="mt-0.5 text-xs text-danger"
-                    title={t("traces.toolFailuresHint")}
+          <div className="overflow-hidden rounded-xl border border-border bg-surface">
+            <div
+              role="group"
+              aria-label={t("traces.chartMetrics")}
+              className="grid grid-cols-2 gap-px bg-border lg:grid-cols-4"
+            >
+              {traceMetrics.map((key) => {
+                const value = summary.trends[key].total;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={metric === key}
+                    aria-controls={trendId}
+                    onClick={() => setMetric(key)}
+                    title={numbers.format(value)}
+                    className={cn(
+                      "relative flex min-w-0 flex-col items-start px-4 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:px-5",
+                      key === metric
+                        ? "bg-surface-active"
+                        : "bg-surface hover:bg-surface-hover",
+                    )}
                   >
-                    {t("traces.errors", {
-                      count: summary.totals.errors,
-                      value: formatCompactCount(summary.totals.errors, numbers),
-                    })}
-                  </dd>
-                )}
-              </div>
-            ))}
-          </dl>
-          <ActivityChart
-            key={days}
-            periods={summary.periods}
-            messageCount={summary.chartMessages}
-            weekly={days === 365}
-          />
-          <div
-            role="group"
-            aria-label={t("traces.usage.views")}
-            className="flex gap-1 border-b border-border pb-2"
-          >
-            <button
-              type="button"
-              aria-pressed={view === "sessions"}
-              className={filterClass(view === "sessions")}
-              onClick={() => setView("sessions")}
-            >
-              {t("traces.sessions")}
-            </button>
-            <button
-              type="button"
-              aria-pressed={view === "usage"}
-              className={filterClass(view === "usage")}
-              onClick={() => setView("usage")}
-            >
-              {t("traces.usage.title")}
-            </button>
+                    {key === metric && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0 bottom-0 h-0.5 bg-accent"
+                      />
+                    )}
+                    <span className="text-xs font-medium text-secondary">
+                      {t(traceMetricLabel(key))}
+                    </span>
+                    <span className="mt-1 text-2xl font-semibold tabular-nums">
+                      {formatCompactCount(value, numbers)}
+                    </span>
+                    {key === "toolCalls" && summary.periodToolErrors > 0 && (
+                      <span
+                        className="mt-0.5 text-xs text-danger"
+                        title={t("traces.toolFailuresHint")}
+                      >
+                        {t("traces.errors", {
+                          count: summary.periodToolErrors,
+                          value: formatCompactCount(
+                            summary.periodToolErrors,
+                            numbers,
+                          ),
+                        })}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <div id={trendId}>
+              <ActivityChart
+                key={`${metric}:${days}`}
+                metric={metric}
+                periods={trend.periods}
+                total={trend.total}
+                weekly={days === 365}
+              />
+            </div>
+          </div>
+          <div className="border-b border-border pb-2">
+            <SegmentedTabs
+              id={viewTabsId}
+              label={t("traces.usage.views")}
+              tabs={tabs}
+              selected={view}
+              onSelect={setView}
+            />
           </div>
           <div
             className={cn(
               "grid min-w-0 items-start gap-4",
-              selected && "xl:grid-cols-[minmax(0,1fr)_minmax(19rem,27rem)]",
+              selectedRow && "xl:grid-cols-[minmax(0,1fr)_minmax(19rem,27rem)]",
             )}
           >
-            {view === "usage" && summary.rows.length ? (
-              <UsageDiagnostics
-                rows={summary.rows}
-                selectedId={selected?.id}
-                open={openSession}
-              />
-            ) : summary.rows.length ? (
-              <SessionTable
-                rows={summary.rows}
-                page={page}
-                onPage={setPage}
-                selectedId={selected?.id}
-                open={openSession}
-              />
-            ) : !loading ? (
-              <p
-                role="status"
-                className="rounded-xl border border-border bg-surface p-5 text-sm text-muted"
-              >
-                {t(data.has_history ? "traces.noMatches" : "traces.empty")}
-              </p>
-            ) : null}
-            {selected && (
+            <div className="min-w-0">
+              {views.map((tab) => (
+                <SegmentedTabPanel
+                  key={tab}
+                  id={viewTabsId}
+                  tab={tab}
+                  active={view === tab}
+                >
+                  {view === tab &&
+                    (summary.rows.length === 0 ? (
+                      !loading && (
+                        <p
+                          role="status"
+                          className="rounded-xl border border-border bg-surface p-5 text-sm text-muted"
+                        >
+                          {t(
+                            data.has_history
+                              ? "traces.noMatches"
+                              : "traces.empty",
+                          )}
+                        </p>
+                      )
+                    ) : tab === "providers" ? (
+                      <UsageBreakdownTable
+                        groups={usage.providers}
+                        by="provider"
+                      />
+                    ) : tab === "models" ? (
+                      <ModelUsage analysis={usage} rows={summary.rows} />
+                    ) : tab === "usage" ? (
+                      <UsageDiagnostics
+                        rows={summary.rows}
+                        analysis={usage}
+                        selectedId={selected?.id}
+                        open={openSession}
+                        onProjectChange={() => {
+                          selection.current = null;
+                          setSelected(null);
+                        }}
+                      />
+                    ) : (
+                      <SessionTable
+                        rows={summary.rows}
+                        page={page}
+                        onPage={setPage}
+                        selectedId={selected?.id}
+                        open={openSession}
+                      />
+                    ))}
+                </SegmentedTabPanel>
+              ))}
+            </div>
+            {selectedRow && (
               <SessionDetail
-                key={selected.id}
-                session={
-                  data.sessions.find(({ id }) => id === selected.id) ?? selected
-                }
+                key={selectedRow.session.id}
+                row={selectedRow}
                 close={() => setSelected(null)}
               />
             )}

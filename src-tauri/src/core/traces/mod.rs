@@ -5,6 +5,7 @@ mod claude_usage;
 mod codex_usage;
 mod event_text;
 mod parse;
+mod project;
 mod recent;
 mod source;
 
@@ -53,7 +54,7 @@ impl AddAssign for Counts {
     }
 }
 
-#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Deserialize, Serialize)]
 struct TokenUsage {
     input: u64,
     output: u64,
@@ -94,6 +95,10 @@ struct Session {
     agent: Agent,
     title: Option<String>,
     folder: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    project_folder: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    repository_key: Option<String>,
     branch: Option<String>,
     model: Option<String>,
     #[serde(default)]
@@ -108,6 +113,8 @@ struct Session {
     #[serde(default)]
     totals: Option<Counts>,
     activity: Vec<(i64, Counts)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    daily_token_usage: Vec<(i64, TokenUsage)>,
 }
 
 #[derive(Serialize)]
@@ -155,7 +162,7 @@ impl DetailSource {
 }
 
 struct MergedClaudeSession {
-    inputs: Vec<(String, FileStamp)>,
+    inputs: Vec<(String, FileStamp, u8)>,
     oldest_day: i64,
     summary: Session,
 }
@@ -166,6 +173,7 @@ struct Index {
     entries: Entries,
     routes: Routes,
     merged_claude: HashMap<String, MergedClaudeSession>,
+    project_folders: HashMap<String, project::Directory>,
 }
 
 struct Service {
@@ -221,6 +229,7 @@ impl Index {
             cache_path: Some(cache_path),
             routes: Routes::new(),
             merged_claude: HashMap::new(),
+            project_folders: HashMap::new(),
         }
     }
 
@@ -229,6 +238,7 @@ impl Index {
         roots: &[(Agent, PathBuf)],
         mut progress: impl FnMut(Overview, &Routes),
     ) -> Overview {
+        self.project_folders.clear();
         let today = chrono::Utc::now().timestamp_millis().div_euclid(DAY_MS);
         let oldest_day = today - 364;
         let mut skipped = 0;
@@ -240,19 +250,21 @@ impl Index {
                 let key = source.id(None);
                 match source.stamp() {
                     Ok(stamp) => {
-                        if let Some(entry) = previous.remove(&key).filter(|entry| {
-                            entry.oldest_day <= oldest_day && stamp.matches(&entry.stamp)
-                        }) {
-                            if entry.summary_version != cache::SUMMARY_VERSION
+                        let cached = previous.remove(&key).filter(|entry| {
+                            entry.oldest_day <= oldest_day && stamp.can_show(&entry.stamp)
+                        });
+                        let needs_index = cached.as_ref().map_or(true, |entry| {
+                            !stamp.matches(&entry.stamp)
+                                || entry.summary_version != cache::SUMMARY_VERSION
                                 || entry.recent.is_none()
                                 || entry.session.totals.is_none()
-                            {
-                                pending.push((key.clone(), source.clone(), stamp.modified));
-                            }
+                        });
+                        if let Some(entry) = cached {
                             self.entries.insert(key.clone(), entry);
-                            ready.push((key, source));
-                        } else {
-                            pending.push((key, source, stamp.modified));
+                            ready.push((key.clone(), source.clone()));
+                        }
+                        if needs_index {
+                            pending.push((key, source, stamp));
                         }
                     }
                     Err(error) if error.kind() == io::ErrorKind::NotFound => {}
@@ -260,13 +272,13 @@ impl Index {
                 }
             }
         }
-        pending.sort_by_key(|(_, _, modified)| std::cmp::Reverse(*modified));
+        pending.sort_by_key(|(_, _, stamp)| std::cmp::Reverse(stamp.modified));
         let dirty = !previous.is_empty() || !pending.is_empty();
 
-        let mut published = self.publish_available(&ready, skipped, oldest_day, &mut progress);
-        let mut last_update = Instant::now();
-        for (key, source, _) in pending {
-            match source.index(oldest_day) {
+        if !pending.is_empty() {
+            let mut published = self.publish_available(&ready, skipped, oldest_day, &mut progress);
+            let mut last_update = Instant::now();
+            source::index_pending(pending, oldest_day, |key, source, result| match result {
                 Ok(entry) => {
                     let has_activity = !entry.session.activity.is_empty()
                         || entry.session.updated_at.div_euclid(DAY_MS) >= oldest_day - 1;
@@ -281,9 +293,11 @@ impl Index {
                         last_update = Instant::now();
                     }
                 }
-                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                Err(_) => skipped += 1,
-            }
+                Err(error) => {
+                    self.entries.remove(&key);
+                    skipped += usize::from(error.kind() != io::ErrorKind::NotFound);
+                }
+            });
         }
         let overview = self.snapshot(&ready, skipped, oldest_day);
         if dirty {
@@ -322,7 +336,9 @@ impl Index {
         let mut has_history = false;
         let mut skipped = skipped;
         for (key, source) in ready {
-            let entry = &self.entries[key];
+            let Some(entry) = self.entries.get(key) else {
+                continue;
+            };
             skipped += usize::from(entry.skipped > 0);
             if source.is_claude_subagent() {
                 child_usage
@@ -352,18 +368,20 @@ impl Index {
         }
         let mut sessions = Vec::new();
         let mut routes = Routes::new();
+        for children in child_usage.values_mut() {
+            children.sort_unstable_by_key(|(key, _)| *key);
+        }
         for (id, (_, key, source, entry)) in selected {
             let children = child_usage
                 .get(id.as_str())
-                .filter(|_| entry.summary_version == cache::SUMMARY_VERSION);
+                .filter(|_| entry.summary_version >= cache::CLAUDE_REQUESTS_VERSION);
             let mut session = if let Some(children) = children {
-                let inputs = std::iter::once((key.clone(), entry.stamp.clone()))
-                    .chain(
-                        children
-                            .iter()
-                            .map(|(key, child)| ((*key).clone(), child.stamp.clone())),
-                    )
-                    .collect::<Vec<_>>();
+                let inputs =
+                    std::iter::once((key.clone(), entry.stamp.clone(), entry.summary_version))
+                        .chain(children.iter().map(|(key, child)| {
+                            ((*key).clone(), child.stamp.clone(), child.summary_version)
+                        }))
+                        .collect::<Vec<_>>();
                 match self.merged_claude.get(&id) {
                     Some(cached) if cached.inputs == inputs && cached.oldest_day == oldest_day => {
                         cached.summary.clone()
@@ -397,6 +415,9 @@ impl Index {
             }
             session.id.clone_from(&id);
             session.activity.retain(|(day, _)| *day >= oldest_day);
+            session
+                .daily_token_usage
+                .retain(|(day, _)| *day >= oldest_day);
             if entry.recent.is_none() || session.totals.is_none() {
                 session.title = session
                     .title
@@ -418,6 +439,7 @@ impl Index {
         }
         self.merged_claude.retain(|id, _| routes.contains_key(id));
         self.routes = routes;
+        project::assign(&mut sessions, &mut self.project_folders);
         sessions.sort_by(|left, right| {
             right
                 .updated_at
@@ -444,11 +466,19 @@ impl Index {
 
 impl Trace {
     fn session(self, source: &Source, oldest_day: i64) -> Session {
+        let daily_token_usage = self
+            .codex_usage
+            .daily_breakdown
+            .into_iter()
+            .filter(|(day, usage)| *day >= oldest_day && self.activity[day].tokens == usage.total())
+            .collect();
         Session {
             id: source.id(self.native_id.as_deref()),
             agent: source.agent,
             title: self.title,
             folder: self.folder.as_deref().and_then(parse::metadata_text),
+            project_folder: None,
+            repository_key: self.repository_key,
             branch: self.branch.as_deref().and_then(parse::metadata_text),
             model: self.model.as_deref().and_then(parse::metadata_text),
             provider: self.provider.as_deref().and_then(parse::metadata_text),
@@ -457,6 +487,7 @@ impl Trace {
             updated_at: self.updated_at,
             started_at: self.started_at,
             totals: Some(self.totals),
+            daily_token_usage,
             activity: self
                 .activity
                 .into_iter()

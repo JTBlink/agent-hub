@@ -90,6 +90,7 @@ impl ClaudeUsage {
         let mut activity: BTreeMap<_, _> =
             std::mem::take(&mut session.activity).into_iter().collect();
         let mut totals = TokenUsage::default();
+        let mut daily_usage = BTreeMap::<_, TokenUsage>::new();
         for day in activity.values_mut() {
             day.tokens = 0;
         }
@@ -97,6 +98,7 @@ impl ClaudeUsage {
             totals.add(request.usage);
             let day = request.at.div_euclid(DAY_MS);
             if day >= oldest_day {
+                daily_usage.entry(day).or_default().add(request.usage);
                 let count = activity.entry(day).or_insert_with(Counts::default);
                 count.tokens = count.tokens.saturating_add(request.usage.total());
             }
@@ -104,6 +106,7 @@ impl ClaudeUsage {
         }
         session.totals.get_or_insert_with(Counts::default).tokens = totals.total();
         session.token_usage = Some(totals);
+        session.daily_token_usage = daily_usage.into_iter().collect();
         session.activity = activity.into_iter().collect();
     }
 }
