@@ -56,7 +56,7 @@
     "traces": {
       "path": "/traces",
       "label": "traces.title",
-      "icon": "graph-line"
+      "icon": "chart-column"
     },
     "dashboard": {
       "path": "/",

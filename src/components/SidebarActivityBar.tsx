@@ -1,3 +1,4 @@
+import { ChartColumn } from "lucide-react";
 import { Fragment, type ComponentType, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import "@vscode/codicons/dist/codicon.css";
@@ -15,7 +16,7 @@ type ActivityIcon =
   | "layout"
   | "checklist"
   | "clock"
-  | "graph-line"
+  | "chart-column"
   | "source-control"
   | "extensions"
   | "applications"
@@ -28,6 +29,9 @@ type ActivityIcon =
 function ActivityBarIcon({ name }: { name: ActivityIcon }) {
   if (name === "applications") {
     return <ApplicationManagementIcon className="activity-bar-icon" />;
+  }
+  if (name === "chart-column") {
+    return <ChartColumn className="activity-bar-icon" aria-hidden="true" />;
   }
   if (name === "skill") return <SkillIcon className="activity-bar-icon" />;
   return (
