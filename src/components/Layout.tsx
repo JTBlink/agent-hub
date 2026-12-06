@@ -1,3 +1,4 @@
+import { featureSettingsPath } from "../lib/featureSettingsNavigation";
 import { embeddedAgentDeliveryAdapter } from "../lib/previewAgentDelivery";
 import { PreviewHost } from "../features/preview/PreviewHost";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -132,6 +133,7 @@ export function Layout() {
     discoveryPage ||
     pathname === "/preview" ||
     pathname === "/settings" ||
+    pathname === featureSettingsPath ||
     pathname === "/backup/diff" ||
     pathname === "/tasks" ||
     pathname === "/git";

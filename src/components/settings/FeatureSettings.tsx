@@ -13,6 +13,7 @@ import {
   settingsSectionLabel,
   type ConfigurableSettingsSection,
 } from "./settingsSections";
+import { featureSettingsAddress } from "../../lib/featureSettingsNavigation";
 import { activityEntry } from "../../app/product/activityEntries";
 import {
   canConfigureSidebarEntry,
@@ -193,7 +194,7 @@ function SettingsLinks({ entries }: { entries: SettingEntry[] }) {
         {entries.map(({ tab, label, description }) => (
           <li key={tab}>
             <Link
-              to={{ hash: `#features/${tab}` }}
+              to={{ hash: `#${tab}` }}
               className="flex items-center justify-between gap-2 px-3 py-2.5 text-secondary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
             >
               <div className="min-w-0">
@@ -302,13 +303,13 @@ export function FeatureSettings({
       <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="feature-settings-title" className="text-xl font-semibold">
-            {t("settings.tabs.features")}
+            {t("featureSettings.title")}
           </h2>
           <p className="mt-1 text-sm leading-6 text-secondary">
             {t("featureSettings.description")}
           </p>
           <code className="mt-1 inline-block rounded border border-border-subtle bg-bg-secondary px-1.5 py-0.5 text-xs text-muted">
-            agent-hub://flags
+            {featureSettingsAddress}
           </code>
         </div>
         <button

@@ -2,7 +2,6 @@ const tabs = [
   "agents",
   "skills",
   "appearance",
-  "features",
   "backup",
   "network",
   "hosts",
@@ -20,10 +19,7 @@ const featurePanels = {
 type FeaturePanel = keyof typeof featurePanels;
 export type SettingsTab = (typeof tabs)[number];
 export type SettingsPanel = SettingsTab | FeaturePanel;
-export type ConfigurableSettingsSection = Exclude<
-  SettingsPanel,
-  "features" | "logs"
->;
+export type ConfigurableSettingsSection = Exclude<SettingsPanel, "logs">;
 
 const extraPanels = Object.keys(featurePanels) as FeaturePanel[];
 const allPanels = [...tabs, ...extraPanels];
@@ -33,18 +29,15 @@ export function visibleSettingsTabs(panels: PanelAvailability) {
   return tabs.filter((tab) => panels[tab] !== undefined);
 }
 
-export function visibleSettingsPanels(panels: PanelAvailability) {
-  return allPanels.filter((panel) => panels[panel] !== undefined);
-}
-
 function isConfigurableSection(
   panel: SettingsPanel,
 ): panel is ConfigurableSettingsSection {
-  return panel !== "features" && panel !== "logs";
+  return panel !== "logs";
 }
 
+const configurablePanels = allPanels.filter(isConfigurableSection);
 export function configurableSettingsSections(panels: PanelAvailability) {
-  return visibleSettingsPanels(panels).filter(isConfigurableSection);
+  return configurablePanels.filter((panel) => panels[panel] !== undefined);
 }
 
 export function settingsSectionLabel(section: ConfigurableSettingsSection) {
@@ -53,12 +46,10 @@ export function settingsSectionLabel(section: ConfigurableSettingsSection) {
     : `settings.tabs.${section}`;
 }
 
-export function resolveSettingsSection(hash: string) {
-  const detail = allPanels
-    .filter(isConfigurableSection)
-    .find((panel) => hash === `#features/${panel}`);
-  const tab = detail
-    ? "features"
-    : (tabs.find((item) => hash === `#${item}`) ?? "agents");
-  return { tab, detail };
+export function resolveSettingsTab(hash: string) {
+  return tabs.find((tab) => hash === `#${tab}`) ?? "agents";
+}
+
+export function resolveConfigurableSettingsSection(hash: string) {
+  return configurablePanels.find((panel) => hash === `#${panel}`);
 }

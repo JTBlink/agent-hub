@@ -35,6 +35,11 @@ import {
   getSkillGroupDisplayName,
   getSkillGroupDisplayDescription,
 } from "../lib/skillGroupDisplay";
+import {
+  featureSettingsAddress,
+  featureSettingsPath,
+  internalAddressPrefix,
+} from "../lib/featureSettingsNavigation";
 import { cn } from "../utils";
 
 import { applicationExecutionsPath } from "../features/applications/ApplicationRoutes";
@@ -127,6 +132,22 @@ export function CommandPalette({
 
   const groups = useMemo<PaletteGroup[]>(() => {
     const q = query.trim().toLowerCase();
+
+    if (q.startsWith(internalAddressPrefix)) {
+      const items: PaletteItem[] = featureSettingsAddress.startsWith(q)
+        ? [
+            {
+              id: "action:feature-settings",
+              kind: "action",
+              label: t("featureSettings.title"),
+              sublabel: featureSettingsAddress,
+              icon: <SlidersHorizontal className="h-3.5 w-3.5" />,
+              run: () => navigate(featureSettingsPath),
+            },
+          ]
+        : [];
+      return [{ kind: "action", label: t("commandPalette.actions"), items }];
+    }
 
     const skillItems: PaletteItem[] = managedSkills
       .filter(
@@ -245,14 +266,6 @@ export function CommandPalette({
         shortcut: workbenchShortcutLabel(shortcuts.settings),
         run: () => navigate("/settings"),
       },
-      {
-        id: "action:feature-settings",
-        kind: "action",
-        label: t("settings.tabs.features"),
-        sublabel: "agent-hub://flags",
-        icon: <SlidersHorizontal className="h-3.5 w-3.5" />,
-        run: () => navigate("/settings#features"),
-      },
     ];
     const actions = actionDefs.filter(
       (a) =>
@@ -260,16 +273,6 @@ export function CommandPalette({
         a.label.toLowerCase().includes(q) ||
         a.sublabel?.toLowerCase().includes(q),
     );
-
-    if (q.startsWith("agent-hub://")) {
-      return [
-        {
-          kind: "action",
-          label: t("commandPalette.actions"),
-          items: actions.filter((action) => action.sublabel?.startsWith(q)),
-        },
-      ];
-    }
 
     // One order drives both visible groups and keyboard selection. Projects
     // retain the same registered order used by the sidebar.

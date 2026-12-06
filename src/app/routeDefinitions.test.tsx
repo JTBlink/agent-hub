@@ -34,6 +34,7 @@ it("preserves built-in aliases, parameters, and workspace host routes", () => {
     "/terminal",
     "/preview",
     "/settings",
+    "/flags",
     "/applications",
     "/traces",
     "/application-executions",

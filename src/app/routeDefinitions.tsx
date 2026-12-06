@@ -11,6 +11,8 @@ import {
 } from "../views/workspaceConfigs";
 import Discover from "@app/discover";
 import { Settings } from "../views/Settings";
+import { FeatureConfiguration } from "../views/FeatureConfiguration";
+import { featureSettingsPath } from "../lib/featureSettingsNavigation";
 import { ProjectSkills } from "../views/ProjectSkills";
 import { cloudSyncRoutes } from "@app/cloud-sync";
 import { Help } from "../views/Help";
@@ -68,6 +70,7 @@ export function createAppRoutes(
       <Route path="/project/:id" element={null} />
       <Route path="/project/:id/skills" element={<ProjectSkills />} />
       <Route path={workbenchModules.settings.path} element={<Settings />} />
+      <Route path={featureSettingsPath} element={<FeatureConfiguration />} />
       <Route path="/help" element={<Help />} />
       <Route path="/help/:articleId" element={<Help />} />
     </>,

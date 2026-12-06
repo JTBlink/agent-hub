@@ -1835,6 +1835,7 @@
     }
   },
   "featureSettings": {
+    "title": "功能配置",
     "description": "管理侧边栏入口和当前版本支持的应用功能。",
     "resetAll": "恢复侧边栏默认",
     "search": "搜索名称、标识或描述",
@@ -1878,7 +1879,7 @@
       "applications": "管理本机与远程机器上的应用和工具。",
       "dashboard": "打开工作台总览。",
       "backup": "打开备份、恢复与云端同步。",
-      "settings": "访问应用设置并恢复侧边栏默认。"
+      "settings": "打开常规应用设置。"
     },
     "settings": "应用功能",
     "sections": {
@@ -1900,7 +1901,6 @@
     "loadFailed": "设置读取失败，请重试。",
     "subtitle": "管理 Agent、技能部署和应用偏好",
     "tabs": {
-      "features": "功能配置",
       "agents": "Agent",
       "skills": "技能与部署",
       "appearance": "外观与行为",

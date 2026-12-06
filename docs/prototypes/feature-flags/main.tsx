@@ -1,14 +1,6 @@
 import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import {
-  ChevronRight,
-  Moon,
-  PanelLeft,
-  RotateCcw,
-  Search,
-  Sun,
-  X,
-} from "lucide-react";
+import { Moon, PanelLeft, RotateCcw, Search, Sun, X } from "lucide-react";
 import { EntryLabel, FlagRow } from "./FlagRows";
 import {
   bottomEntries,
@@ -108,8 +100,6 @@ export function FeatureFlagsPrototype() {
           <img src={brand} className="size-6" alt="" />
           AgentHub
         </div>
-        <ChevronRight size={14} className="text-muted" aria-hidden="true" />
-        <span className="text-secondary">设置</span>
         <span className="ml-auto text-xs text-muted">交互原型</span>
         <button
           className="app-button-ghost"

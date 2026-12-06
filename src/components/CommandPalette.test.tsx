@@ -147,7 +147,7 @@ it.each(["zh", "en", "zh-TW"])(
       `${i18n.t("commandPalette.projects")} · 2`,
       `${i18n.t("commandPalette.skillGroups")} · 1`,
       `${i18n.t("commandPalette.skills")} · 1`,
-      `${i18n.t("commandPalette.actions")} · 8`,
+      `${i18n.t("commandPalette.actions")} · 7`,
     ]);
     expect(
       options()
@@ -296,18 +296,25 @@ it.each(["change path", "close"])(
   },
 );
 
+it("keeps feature configuration out of ordinary command searches", async () => {
+  await render();
+  expect(options().map((option) => option.textContent)).not.toContain(
+    `${zh.featureSettings.title}agent-hub://flags`,
+  );
+  await query(zh.featureSettings.title);
+  expect(options()).toHaveLength(0);
+});
+
 it.each(["agent-hub://", "agent-hub://flags"])(
   "opens feature settings from the internal address %s",
   async (address) => {
     await render();
     await query(address);
     expect(options().map((option) => option.textContent)).toEqual([
-      `${zh.settings.tabs.features}agent-hub://flags`,
+      `${zh.featureSettings.title}agent-hub://flags`,
     ]);
     await key("Enter");
-    expect(container.querySelector("output")?.textContent).toBe(
-      "/settings#features",
-    );
+    expect(container.querySelector("output")?.textContent).toBe("/flags");
   },
 );
 

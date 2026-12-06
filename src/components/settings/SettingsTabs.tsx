@@ -1,17 +1,13 @@
-import { Suspense, useContext, type ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
 import { useTranslation } from "react-i18next";
-import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { cn } from "../../utils";
 import { ResizableSidebar } from "../ResizableSidebar";
 
 import {
-  resolveSettingsSection,
-  settingsSectionLabel,
-  visibleSettingsPanels,
-  type SettingsPanel,
+  resolveSettingsTab,
   visibleSettingsTabs,
   type SettingsTab,
 } from "./settingsSections";
@@ -21,23 +17,15 @@ export function SettingsTabs({
   children,
 }: {
   agentCount: number;
-  children: Record<Exclude<SettingsTab, "features">, ReactNode> &
-    Partial<Record<SettingsPanel, ReactNode>>;
+  children: Record<SettingsTab, ReactNode>;
 }) {
   const { t } = useTranslation();
   const sidebarVisibility = useContext(SidebarVisibilityContext);
   const { hash } = useLocation();
   const navigate = useNavigate();
   const visibleTabs = visibleSettingsTabs(children);
-  const requested = resolveSettingsSection(hash);
-  const active = visibleTabs.includes(requested.tab) ? requested.tab : "agents";
-  const detail =
-    active === "features" &&
-    requested.detail &&
-    children[requested.detail] !== undefined
-      ? requested.detail
-      : undefined;
-  const visiblePanel = detail ?? active;
+  const requested = resolveSettingsTab(hash);
+  const active = visibleTabs.includes(requested) ? requested : "agents";
   const sidebar = (
     <ResizableSidebar
       storageKey="agent-hub:settings-sidebar-width"
@@ -64,10 +52,10 @@ export function SettingsTabs({
             id={`settings-tab-${tab}`}
             role="tab"
             aria-selected={tab === active}
-            aria-controls={`settings-panel-${tab === active ? visiblePanel : tab}`}
+            aria-controls={`settings-panel-${tab}`}
             tabIndex={tab === active ? 0 : -1}
             onClick={() => {
-              if (tab !== active || detail) navigate({ hash: `#${tab}` });
+              if (tab !== active) navigate({ hash: `#${tab}` });
             }}
             onKeyDown={(event) => {
               const index = visibleTabs.indexOf(tab);
@@ -118,36 +106,17 @@ export function SettingsTabs({
       {sidebarVisibility?.sidebarContainer
         ? createPortal(sidebar, sidebarVisibility.sidebarContainer)
         : sidebar}
-      {visibleSettingsPanels(children).map((tab) => (
+      {visibleTabs.map((tab) => (
         <div
           key={tab}
           id={`settings-panel-${tab}`}
           role="tabpanel"
-          aria-labelledby={`settings-tab-${visibleTabs.some((item) => item === tab) && tab !== detail ? tab : "features"}`}
+          aria-labelledby={`settings-tab-${tab}`}
           tabIndex={0}
-          hidden={tab !== visiblePanel}
+          hidden={tab !== active}
           className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto pb-4 pt-3 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
         >
-          {tab === detail && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border-subtle pb-2">
-              <Link to={{ hash: "#features" }} className="app-button-ghost">
-                <ArrowLeft size={15} aria-hidden="true" />
-                {t("settings.tabs.features")}
-              </Link>
-              <h2 className="text-sm font-semibold">
-                {t(settingsSectionLabel(detail))}
-              </h2>
-            </div>
-          )}
-          <Suspense
-            fallback={
-              <p className="text-sm text-muted" role="status">
-                {t("common.loading")}
-              </p>
-            }
-          >
-            {children[tab]}
-          </Suspense>
+          {children[tab]}
         </div>
       ))}
     </div>

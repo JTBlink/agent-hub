@@ -1816,6 +1816,7 @@
     }
   },
   "featureSettings": {
+    "title": "功能設定",
     "description": "管理側邊欄入口與目前版本支援的應用程式功能。",
     "resetAll": "恢復側邊欄預設",
     "search": "搜尋名稱、識別碼或說明",
@@ -1859,7 +1860,7 @@
       "applications": "管理本機與遠端機器上的應用程式和工具。",
       "dashboard": "開啟工作台總覽。",
       "backup": "開啟備份、還原和雲端同步。",
-      "settings": "開啟應用程式設定並恢復側邊欄預設。"
+      "settings": "開啟一般應用程式設定。"
     },
     "settings": "應用程式功能",
     "sections": {
@@ -1891,7 +1892,6 @@
     "loadFailed": "設定讀取失敗，請重試。",
     "subtitle": "管理 Agent、技能部署與應用程式偏好",
     "tabs": {
-      "features": "功能設定",
       "agents": "Agent",
       "skills": "技能與部署",
       "appearance": "外觀與行為",

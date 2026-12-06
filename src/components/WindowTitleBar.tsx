@@ -1,3 +1,4 @@
+import { featureSettingsPath } from "../lib/featureSettingsNavigation";
 import { applicationExecutionsPath } from "../features/applications/ApplicationRoutes";
 import { ApplicationManagementIcon } from "./ApplicationManagementIcon";
 import { OpenProjectInVscode } from "./OpenProjectInVscode";
@@ -64,6 +65,7 @@ export function WindowTitleBar({
     "/install": t("discovery.title"),
     "/backup": t("sidebar.backup"),
     "/settings": t("sidebar.settings"),
+    [featureSettingsPath]: t("featureSettings.title"),
     "/terminal": t("terminal.title"),
     "/help": t("help.pageTitle"),
     "/global-workspace": t("sidebar.globalWorkspace"),
