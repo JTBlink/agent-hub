@@ -13,13 +13,13 @@
       "search",
       "git",
       "tasks",
-      "automation",
-      "traces",
-      "preview",
-      "ports",
       "skills",
+      "automation",
+      "preview",
+      "traces",
       "discover",
-      "applications"
+      "applications",
+      "ports"
     ],
     "bottom": ["dashboard", "backup", "settings"],
     "defaultPanel": "herdr"

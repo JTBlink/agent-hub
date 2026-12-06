@@ -339,21 +339,25 @@ it("provides a permanent automation entry independent of installed agents", asyn
   expect(container.querySelector("output")?.textContent).toBe("/automation");
 });
 
-it("keeps primary navigation in the activity bar with labelled, active links", async () => {
+it("keeps standard navigation in default order with labelled, active links", async () => {
   await render("/");
   const navigation = container.querySelector('nav[aria-label="主导航"]')!;
-  const entries = [...navigation.querySelectorAll("a")].map((element) =>
+  const entries = [...navigation.querySelectorAll("button, a")].map((element) =>
     element.getAttribute("aria-label"),
   );
   expect(entries).toEqual([
+    zh.herdr.title,
+    zh.sidebar.projects,
+    zh.workspaceSearch.title,
     "Git",
     "任务",
+    zh.sidebar.skillPanel,
     "自动化",
-    "会话追踪",
     "预览与浏览",
-    "端口管理",
+    "会话追踪",
     "发现",
     "应用管理",
+    "端口管理",
     "工作台",
     "云端同步",
     "设置",
