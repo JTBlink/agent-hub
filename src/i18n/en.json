@@ -1862,7 +1862,12 @@
     "noChanges": "No modified entries",
     "noResults": "No matching features",
     "showAll": "Show all features",
+    "sortHint": "Drag handles to reorder the main sidebar entries. Use the visibility menu to hide an entry.",
+    "reorder": "Reorder {{name}}",
+    "alwaysShown": "Always shown",
+    "sortKeyboard": "Focus a drag handle and press Up or Down to move the entry.",
     "entries": {
+      "projects": "Open the project workspace and browse its files.",
       "herdr": "Open Herdr workspaces and Agent sessions.",
       "search": "Search for files and content in the current worktree.",
       "git": "Inspect changes, commits, and branches.",

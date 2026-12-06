@@ -4,16 +4,15 @@ import { useTranslation } from "react-i18next";
 import { activityEntry } from "../../app/product/activityEntries";
 import {
   canConfigureSidebarEntry,
+  moveSidebarEntry,
   resetSidebarChoices,
   setSidebarChoice,
   useSidebarPreferences,
-  type SidebarChoice,
 } from "../../app/product/sidebarPreferences";
 import { ActivityBarIcon } from "../ActivityBarIcon";
-import { ThemedSelect } from "../ThemedSelect";
+import { SidebarEntryList, type SidebarEntry } from "./SidebarEntryList";
 import "./feature-settings.css";
 
-const choices: readonly SidebarChoice[] = ["default", "show", "hide"];
 const filters = ["all", "sidebar", "experiments", "changed"] as const;
 type Filter = (typeof filters)[number];
 
@@ -63,12 +62,6 @@ function SidebarPreview({
       ))}
     </aside>
   );
-}
-
-interface SidebarEntry {
-  id: string;
-  name: string;
-  description: string;
 }
 
 function FeatureSettingsToolbar({
@@ -141,73 +134,6 @@ function FeatureSettingsToolbar({
   );
 }
 
-function SidebarEntryList({
-  entries,
-  overrides,
-  onSelect,
-}: {
-  entries: SidebarEntry[];
-  overrides: ReadonlyMap<string, SidebarChoice>;
-  onSelect: (id: string, choice: SidebarChoice) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <section className="mt-4" aria-labelledby="feature-sidebar-title">
-      <h3 id="feature-sidebar-title" className="font-semibold">
-        {t("featureSettings.sidebar")}
-      </h3>
-      <p className="mb-2 mt-1 text-xs leading-5 text-muted">
-        {t("featureSettings.sidebarDescription")}
-      </p>
-      <ul className="app-panel">
-        {entries.map(({ id, name, description }) => (
-          <li
-            key={id}
-            className="feature-settings-row border-border-subtle"
-            data-changed={overrides.has(id)}
-          >
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-baseline gap-x-2">
-                <h4 className="font-medium">{name}</h4>
-                {overrides.has(id) && (
-                  <span className="text-xs text-accent-light">
-                    {t("featureSettings.modified")}
-                  </span>
-                )}
-              </div>
-              {description && (
-                <p className="mt-0.5 text-xs leading-5 text-secondary">
-                  {description}
-                </p>
-              )}
-              <code className="block break-all text-xs leading-5 text-muted">
-                #sidebar-{id}
-              </code>
-            </div>
-            <ThemedSelect
-              className="w-full"
-              value={overrides.get(id) ?? "default"}
-              aria-label={t("featureSettings.entryLabel", { name })}
-              onChange={(event) => {
-                const choice = choices.find(
-                  (value) => value === event.target.value,
-                );
-                if (choice) onSelect(id, choice);
-              }}
-            >
-              {choices.map((choice) => (
-                <option key={choice} value={choice}>
-                  {t(`featureSettings.${choice}`)}
-                </option>
-              ))}
-            </ThemedSelect>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
 function Experiments({ description }: { description: string }) {
   const { t } = useTranslation();
   return (
@@ -234,8 +160,15 @@ function Experiments({ description }: { description: string }) {
 
 export function FeatureSettings() {
   const { t } = useTranslation();
-  const { sidebar, overrides, visiblePrimary, visibleBottom } =
-    useSidebarPreferences();
+  const {
+    sidebar,
+    overrides,
+    orderedPrimary,
+    reordered,
+    hasPreferences,
+    visiblePrimary,
+    visibleBottom,
+  } = useSidebarPreferences();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [feedback, setFeedback] = useState<
@@ -247,28 +180,31 @@ export function FeatureSettings() {
     const text = parts.join(" ").toLowerCase();
     return terms.every((term) => text.includes(term));
   };
-  const available = [...sidebar.primary, ...sidebar.bottom].flatMap((id) => {
-    if (!canConfigureSidebarEntry(id)) return [];
+  const available = [
+    ...orderedPrimary,
+    ...sidebar.bottom.filter(canConfigureSidebarEntry),
+  ].flatMap((id): SidebarEntry[] => {
     const entry = activityEntry(id);
-    return entry
-      ? [
-          {
-            id,
-            name: t(entry.label),
-            description: t(`featureSettings.entries.${id}`, {
-              defaultValue: "",
-            }),
-          },
-        ]
-      : [];
+    if (!entry) return [];
+    return [
+      {
+        id,
+        name: t(entry.label),
+        description: t(`featureSettings.entries.${id}`, { defaultValue: "" }),
+        choice: canConfigureSidebarEntry(id)
+          ? (overrides.get(id) ?? "default")
+          : undefined,
+        modified: overrides.has(id) || reordered.has(id),
+      },
+    ];
   });
-  const changed = available.filter(({ id }) => overrides.has(id)).length;
+  const changed = available.filter(({ modified }) => modified).length;
   const entries =
     filter === "experiments"
       ? []
       : available.filter(
-          ({ id, name, description }) =>
-            (filter !== "changed" || overrides.has(id)) &&
+          ({ id, name, description, modified }) =>
+            (filter !== "changed" || modified) &&
             matches(name, `#sidebar-${id}`, description),
         );
   const experimentDescription = t("featureSettings.aiNativeDescription");
@@ -306,7 +242,7 @@ export function FeatureSettings() {
         <button
           type="button"
           className="app-button-secondary min-h-8 focus-visible:ring-2 focus-visible:ring-accent"
-          disabled={overrides.size === 0}
+          disabled={!hasPreferences}
           onClick={() => save(resetSidebarChoices, "reset")}
         >
           <RotateCcw size={14} aria-hidden="true" />
@@ -335,10 +271,19 @@ export function FeatureSettings() {
           {!!entries.length && (
             <SidebarEntryList
               entries={entries}
-              overrides={overrides}
+              sortableIds={
+                filter !== "changed" && !terms.length ? orderedPrimary : []
+              }
+              onMove={(from, to) =>
+                save(() => moveSidebarEntry(sidebar.primary, from, to), "saved")
+              }
               onSelect={(id, choice) => {
                 save(() => setSidebarChoice(id, choice), "saved");
-                if (filter === "changed" && choice === "default")
+                if (
+                  filter === "changed" &&
+                  choice === "default" &&
+                  !reordered.has(id)
+                )
                   input.current?.focus();
               }}
             />

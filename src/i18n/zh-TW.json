@@ -1840,7 +1840,12 @@
     "noChanges": "目前沒有已修改的入口",
     "noResults": "沒有相符的功能",
     "showAll": "查看全部功能",
+    "sortHint": "拖曳把手即可調整側邊欄主要入口的順序，使用下拉選單調整顯示或隱藏。",
+    "reorder": "排序：{{name}}",
+    "alwaysShown": "一律顯示",
+    "sortKeyboard": "聚焦拖曳把手後，按向上或向下方向鍵移動入口。",
     "entries": {
+      "projects": "開啟專案工作區並瀏覽檔案。",
       "herdr": "開啟 Herdr 工作空間與 Agent 工作階段。",
       "search": "搜尋目前工作樹中的檔案與內容。",
       "git": "查看變更、提交記錄與分支。",

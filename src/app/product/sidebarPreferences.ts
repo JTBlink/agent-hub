@@ -3,14 +3,21 @@ import { productConfig } from "@app/product";
 import { useWorkbench } from "./workbench";
 
 export type SidebarChoice = "default" | "show" | "hide";
-type Overrides = ReadonlyMap<string, Exclude<SidebarChoice, "default">>;
+type Overrides = Map<string, Exclude<SidebarChoice, "default">>;
+
+interface SidebarPreferences {
+  overrides: Overrides;
+  primaryOrder: string[];
+}
+
+const primaryOrderKey = "$primaryOrder";
 
 const storageKey = `agent-hub:${productConfig.id}:sidebar-overrides`;
 const listeners = new Set<() => void>();
 const fixedEntries = new Set(["projects", "dashboard", "backup", "settings"]);
 
 export function canConfigureSidebarEntry(id: string) {
-  return !fixedEntries.has(id);
+  return id !== primaryOrderKey && !fixedEntries.has(id);
 }
 
 function readRaw() {
@@ -21,24 +28,40 @@ function readRaw() {
   }
 }
 
-function decode(raw: string | null): Overrides {
-  const overrides: Map<string, "show" | "hide"> = new Map();
-  if (!raw) return overrides;
+function decode(raw: string | null): SidebarPreferences {
+  const preferences: SidebarPreferences = {
+    overrides: new Map(),
+    primaryOrder: [],
+  };
+  if (!raw) return preferences;
   try {
     const data: unknown = JSON.parse(raw);
     if (!data || Array.isArray(data) || typeof data !== "object")
-      return overrides;
-    for (const [id, choice] of Object.entries(data)) {
-      if (
+      return preferences;
+    for (const [id, value] of Object.entries(data)) {
+      if (id === primaryOrderKey && Array.isArray(value)) {
+        preferences.primaryOrder = value.filter(
+          (entry): entry is string => typeof entry === "string",
+        );
+      } else if (
         canConfigureSidebarEntry(id) &&
-        (choice === "show" || choice === "hide")
-      )
-        overrides.set(id, choice);
+        (value === "show" || value === "hide")
+      ) {
+        preferences.overrides.set(id, value);
+      }
     }
   } catch {
     // Invalid preferences fall back to the product layout.
   }
-  return overrides;
+  return preferences;
+}
+
+/** Keep the product's slots for entries absent from the saved order. */
+function applyPrimaryOrder(defaults: readonly string[], saved: string[]) {
+  const remaining = new Set(defaults);
+  const ordered = saved.filter((id) => remaining.delete(id));
+  let position = 0;
+  return defaults.map((id) => (remaining.has(id) ? id : ordered[position++]));
 }
 
 function subscribe(listener: () => void) {
@@ -53,12 +76,11 @@ function subscribe(listener: () => void) {
   };
 }
 
-function save(overrides: Overrides) {
-  if (overrides.size) {
-    localStorage.setItem(
-      storageKey,
-      JSON.stringify(Object.fromEntries(overrides)),
-    );
+function save({ overrides, primaryOrder }: SidebarPreferences) {
+  if (overrides.size || primaryOrder.length) {
+    const data: Record<string, unknown> = Object.fromEntries(overrides);
+    if (primaryOrder.length) data[primaryOrderKey] = primaryOrder;
+    localStorage.setItem(storageKey, JSON.stringify(data));
   } else {
     localStorage.removeItem(storageKey);
   }
@@ -67,24 +89,52 @@ function save(overrides: Overrides) {
 
 export function setSidebarChoice(id: string, choice: SidebarChoice) {
   if (!canConfigureSidebarEntry(id)) return;
-  const next = new Map(decode(localStorage.getItem(storageKey)));
-  if (choice === "default") next.delete(id);
-  else next.set(id, choice);
-  save(next);
+  const preferences = decode(localStorage.getItem(storageKey));
+  if (choice === "default") preferences.overrides.delete(id);
+  else preferences.overrides.set(id, choice);
+  save(preferences);
+}
+
+export function moveSidebarEntry(
+  defaults: readonly string[],
+  from: string,
+  to: string,
+) {
+  if (from === to) return;
+  const preferences = decode(localStorage.getItem(storageKey));
+  const order = applyPrimaryOrder(defaults, preferences.primaryOrder);
+  const source = order.indexOf(from);
+  const target = order.indexOf(to);
+  if (source < 0 || target < 0) return;
+  order.splice(source, 1);
+  order.splice(target, 0, from);
+  preferences.primaryOrder = order.some((id, index) => id !== defaults[index])
+    ? order
+    : [];
+  save(preferences);
 }
 
 export function resetSidebarChoices() {
-  save(new Map());
+  save({ overrides: new Map(), primaryOrder: [] });
 }
 
 export function useSidebarPreferences() {
   const { sidebar } = useWorkbench();
-  const overrides = decode(useSyncExternalStore(subscribe, readRaw));
+  const { overrides, primaryOrder } = decode(
+    useSyncExternalStore(subscribe, readRaw),
+  );
+  const orderedPrimary = applyPrimaryOrder(sidebar.primary, primaryOrder);
+  const reordered = new Set(
+    orderedPrimary.filter((id, index) => id !== sidebar.primary[index]),
+  );
   const visible = (id: string) => overrides.get(id) !== "hide";
   return {
     sidebar,
     overrides,
-    visiblePrimary: sidebar.primary.filter(visible),
+    orderedPrimary,
+    reordered,
+    hasPreferences: overrides.size > 0 || primaryOrder.length > 0,
+    visiblePrimary: orderedPrimary.filter(visible),
     visibleBottom: sidebar.bottom.filter(visible),
   };
 }

@@ -1859,7 +1859,12 @@
     "noChanges": "暂无已修改的入口",
     "noResults": "没有匹配的功能",
     "showAll": "查看全部功能",
+    "sortHint": "拖动手柄可调整侧边栏主要入口的顺序，使用下拉菜单调整显隐。",
+    "reorder": "排序：{{name}}",
+    "alwaysShown": "始终显示",
+    "sortKeyboard": "聚焦拖动手柄后，按上或下方向键移动入口。",
     "entries": {
+      "projects": "打开项目工作区并浏览文件。",
       "herdr": "打开 Herdr 工作空间与 Agent 会话。",
       "search": "搜索当前工作树中的文件和内容。",
       "git": "查看更改、提交记录与分支。",
