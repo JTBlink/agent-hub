@@ -68,6 +68,7 @@ export interface Batch {
     app_name: string;
     status: "pending" | "running" | "success" | "failed" | "unknown";
     details: string;
+    installed?: Machine["installed"][string];
   }[];
 }
 
@@ -75,14 +76,29 @@ export type InventoryProgress =
   | { stage: "catalog"; overview: Overview }
   | { stage: "machine"; machine: Machine };
 
+export const buildToolsWorkflowId = "@setup-build-tools";
+
+export interface BuildToolsRequest {
+  target_id: string;
+  platform: "native" | "linux" | "macos" | "windows" | "harmony";
+  architecture: "auto" | "x86_64" | "aarch64";
+  developer_workstation: boolean;
+  include_qt: boolean;
+}
+
+export const setupBuildTools = (session: string, request: BuildToolsRequest) =>
+  invoke<Batch>("applications_build_tools", { session, request });
+
 export const readOverview = (
   session: string,
   checkUpdates = false,
   onProgress?: (event: InventoryProgress) => void,
+  targetId?: string,
 ) =>
   invoke<Overview>("applications_overview", {
     session,
     checkUpdates,
+    targetId,
     progress: new Channel<InventoryProgress>(onProgress),
   });
 export const readHistory = () => invoke<Batch[]>("applications_history");

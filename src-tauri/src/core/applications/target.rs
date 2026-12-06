@@ -376,6 +376,25 @@ pub(super) fn probe(target: &Target, session: &str, app: &Application) -> Option
         .flatten()
 }
 
+const FIND_REMOTE_PROGRAM: &str = r#"
+if command -v "$1"; then exit 0; fi
+for directory in "$HOME/.local/bin" "$HOME/.npm-global/bin" "$HOME/.codex/npm/bin" "$HOME"/.nvm/versions/node/*/bin "$HOME"/.local/share/fnm/node-versions/*/installation/bin; do
+    if test -f "$directory/$1" && test -x "$directory/$1"; then
+        printf '%s\n' "$directory/$1"
+        exit 0
+    fi
+done
+exit 1
+"#;
+
+const RUN_WITH_SIBLING_NODE: &str =
+    r#"directory=$1; shift; PATH="$directory:$PATH"; export PATH; exec "$@""#;
+const RUN_WITH_MANAGED_NPM: &str = r#"prefix=$1; shift; PATH="$prefix/bin:$PATH"; export PATH; exec "$prefix/bin/npm" --prefix "$prefix" "$@""#;
+
+fn managed_node_prefix(path: &str) -> bool {
+    path.contains("/.nvm/versions/node/") || path.contains("/fnm/node-versions/")
+}
+
 pub(super) fn probe_with(
     target: &Target,
     run: &mut CommandRunner<'_>,
@@ -436,7 +455,7 @@ pub(super) fn probe_with(
             let argv = if target.os.as_deref() == Some("windows") {
                 vec!["where.exe", executable]
             } else {
-                vec!["sh", "-c", "command -v \"$1\"", "agent-hub", executable]
+                vec!["sh", "-c", FIND_REMOTE_PROGRAM, "agent-hub", executable]
             };
             run(&argv, 5).ok().and_then(|output| {
                 output
@@ -448,9 +467,28 @@ pub(super) fn probe_with(
         };
         if let Some(path) = path {
             let version = if catalog::trusted_probe(app) {
-                run(&[executable, "--version"], 5)
-                    .ok()
-                    .and_then(|output| version_number(&output))
+                let use_sibling_bin = managed_node_prefix(&path)
+                    || (!target.local && target.os.as_deref() != Some("windows"));
+                let output = if let (true, Some((directory, _))) =
+                    (use_sibling_bin, path.rsplit_once('/'))
+                {
+                    run(
+                        &[
+                            "sh",
+                            "-c",
+                            RUN_WITH_SIBLING_NODE,
+                            "agent-hub",
+                            if directory.is_empty() { "/" } else { directory },
+                            &path,
+                            "--version",
+                        ],
+                        5,
+                    )
+                } else {
+                    let program = if target.local { executable } else { &path };
+                    run(&[program, "--version"], 5)
+                };
+                output.ok().and_then(|output| version_number(&output))
             } else {
                 None
             };
@@ -591,6 +629,11 @@ fn npm_prefix_for<'a>(resolved: &'a str, package: &str) -> Option<&'a str> {
 }
 
 pub(super) fn npm_args<'a>(os: &str, args: &[&'a str], prefix: Option<&'a str>) -> Vec<&'a str> {
+    if let Some(prefix) = prefix.filter(|prefix| os != "windows" && managed_node_prefix(prefix)) {
+        let mut argv = vec!["sh", "-c", RUN_WITH_MANAGED_NPM, "agent-hub", prefix];
+        argv.extend_from_slice(args);
+        return argv;
+    }
     let mut argv = if os == "windows" {
         vec!["cmd.exe", "/d", "/c", "npm.cmd"]
     } else {
@@ -719,7 +762,7 @@ mod tests {
         target.os = Some("macos".into());
         let mut run = |argv: &[&str], _: u64| -> anyhow::Result<String> {
             match argv {
-                ["codex", "--version"] => Ok("codex-cli 1.2.3".into()),
+                ["sh", "-c", RUN_WITH_SIBLING_NODE, _, "/opt/homebrew/bin", "/opt/homebrew/bin/codex", "--version"] => Ok("codex-cli 1.2.3".into()),
                 ["sh", "-c", _, _, "codex"] => Ok("/opt/homebrew/bin/codex".into()),
                 ["realpath", "/opt/homebrew/bin/codex"] => {
                     Ok("/opt/homebrew/Caskroom/codex/1.2.3/codex".into())
@@ -764,7 +807,7 @@ mod tests {
         target.os = Some("linux".into());
         let mut run = |argv: &[&str], _: u64| -> anyhow::Result<String> {
             match argv {
-                ["codex", "--version"] => Ok("codex-cli 1.2.3".into()),
+                ["sh", "-c", RUN_WITH_SIBLING_NODE, _, "/opt/node/bin", "/opt/node/bin/codex", "--version"] => Ok("codex-cli 1.2.3".into()),
                 ["sh", "-c", _, _, "codex"] => Ok("/opt/node/bin/codex".into()),
                 ["realpath", "/opt/node/bin/codex"] => Ok("/opt/node/lib/node_modules/@openai/codex/bin/codex.js".into()),
                 ["npm", "root", "--global"] => Ok("/opt/other/lib/node_modules".into()),
@@ -784,6 +827,46 @@ mod tests {
             installed.upgrade_download_url.as_deref(),
             Some("https://registry.npmjs.org/@openai/codex/-/codex-1.2.4.tgz")
         );
+    }
+
+    #[test]
+    fn remote_codex_found_under_nvm_uses_its_sibling_node() {
+        let directory = tempfile::tempdir().unwrap();
+        let store =
+            crate::core::skill_store::SkillStore::new(&directory.path().join("test.db")).unwrap();
+        let app = catalog::load(&store)
+            .unwrap()
+            .into_iter()
+            .find(|app| app.id == "codex")
+            .unwrap();
+        let mut target = local();
+        target.local = false;
+        target.os = Some("linux".into());
+        let prefix = "/home/example/.nvm/versions/node/v24.14.1";
+        let executable = format!("{prefix}/bin/codex");
+        let directory = format!("{prefix}/bin");
+        let mut run = |argv: &[&str], _: u64| -> Result<String> {
+            match argv {
+                ["sh", "-c", FIND_REMOTE_PROGRAM, "agent-hub", "codex"] => Ok(executable.clone()),
+                ["sh", "-c", RUN_WITH_SIBLING_NODE, "agent-hub", bin, program, "--version"]
+                    if *bin == directory && *program == executable =>
+                {
+                    Ok("codex-cli 0.172.0".into())
+                }
+                ["realpath", path] if *path == executable => Ok(format!(
+                    "{prefix}/lib/node_modules/@openai/codex/bin/codex.js"
+                )),
+                ["sh", "-c", RUN_WITH_MANAGED_NPM, "agent-hub", path, "root", "--global"]
+                    if *path == prefix =>
+                {
+                    Ok(format!("{prefix}/lib/node_modules"))
+                }
+                _ => anyhow::bail!("unexpected command: {argv:?}"),
+            }
+        };
+        let installed = probe_with(&target, &mut run, &app).unwrap();
+        assert_eq!(installed.version.as_deref(), Some("0.172.0"));
+        assert_eq!(installed.npm_prefix.as_deref(), Some(prefix));
     }
 
     #[test]

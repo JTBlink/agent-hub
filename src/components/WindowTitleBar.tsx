@@ -1,4 +1,5 @@
 import { applicationExecutionsPath } from "../features/applications/ApplicationRoutes";
+import { ApplicationManagementIcon } from "./ApplicationManagementIcon";
 import { OpenProjectInVscode } from "./OpenProjectInVscode";
 import { Link, useLocation, useMatch } from "react-router-dom";
 import { CircleHelp, RefreshCw, Search, Settings, Trash2 } from "lucide-react";
@@ -185,6 +186,8 @@ export function WindowTitleBar({
     const Icon = feature?.sidebar.icon;
     const icon = Icon ? (
       <Icon className="h-3.5 w-3.5" />
+    ) : builtin && "icon" in builtin && builtin.icon === "applications" ? (
+      <ApplicationManagementIcon className="h-3.5 w-3.5" />
     ) : builtin && "icon" in builtin ? (
       <span aria-hidden="true" className={`codicon codicon-${builtin.icon}`} />
     ) : null;

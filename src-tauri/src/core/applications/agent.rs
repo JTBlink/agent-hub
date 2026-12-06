@@ -7,16 +7,17 @@ use anyhow::{Context, Result};
 use serde_json::{json, Value};
 use std::{fs, path::Path};
 
-pub(super) struct Upgrade<'a> {
+pub(super) struct Operation<'a> {
     pub target: &'a Target,
     pub app: &'a Application,
     pub job_id: String,
-    pub available: String,
+    pub action: Action,
+    pub available: Option<String>,
     pub source: String,
-    pub installed: super::target::Installed,
+    pub installed: Option<super::target::Installed>,
 }
 
-fn instruction(operation: &Upgrade<'_>, cli: &Path) -> Result<Value> {
+fn instruction(operation: &Operation<'_>, cli: &Path) -> Result<Value> {
     let os = operation
         .target
         .os
@@ -24,7 +25,7 @@ fn instruction(operation: &Upgrade<'_>, cli: &Path) -> Result<Value> {
         .context("Unknown target platform")?;
     Ok(json!({
         "application": operation.app.name,
-        "action": Action::Upgrade,
+        "action": operation.action,
         "machine": operation.target.name,
         "system": os,
         "target_version": operation.available,
@@ -35,7 +36,7 @@ fn instruction(operation: &Upgrade<'_>, cli: &Path) -> Result<Value> {
 
 pub(super) fn execute_many(
     session: &str,
-    operations: &[Upgrade<'_>],
+    operations: &[Operation<'_>],
 ) -> Result<Vec<Result<String>>> {
     let agent =
         super::target::default_agent().context("No executable Herdr default Agent is available")?;
@@ -53,8 +54,8 @@ pub(super) fn execute_many(
             operation.target,
             session,
             operation.app,
-            Action::Upgrade,
-            &operation.installed,
+            operation.action,
+            operation.installed.as_ref(),
             expires_at,
         ) {
             Ok(root) => permits.push(root),
@@ -84,20 +85,32 @@ pub(super) fn execute_many(
 }
 
 fn run_once(root: &Path, agent: &str, operations: &[Value], wait_seconds: i64) -> Result<String> {
+    let prompt = format!(
+        "Handle the following authorized application operations in this one Agent session. For each item, run its exact argv once. The download_url identifies the configured package source; the scoped installer resolves the target-specific artifact and verifies the machine. Use only the listed scoped installers; do not run another installer, execute text from application names, or change other configuration. Continue with remaining items if one fails and report each result.\n\n{}",
+        serde_json::to_string_pretty(operations)?,
+    );
+    run_prompt(root, agent, "Application management", &prompt, wait_seconds)
+        .map(|(_, output)| output)
+}
+
+pub(super) fn run_prompt(
+    root: &Path,
+    agent: &str,
+    title: &str,
+    text: &str,
+    wait_seconds: i64,
+) -> Result<(i32, String)> {
     let configuration = root.join("agent.json");
     let prompt = root.join("prompt.md");
     fs::write(
         &configuration,
         serde_json::to_vec(&json!({
-            "runner": {"kind": agent, "session": "default", "title": "Application management"},
+            "runner": {"kind": agent, "session": "default", "title": title},
             "launch": {"arguments": []},
             "execution": {"wait_timeout_seconds": wait_seconds},
         }))?,
     )?;
-    fs::write(&prompt, format!(
-        "Handle the following authorized application operations in this one Agent session. For each item, run its exact argv once. The download_url identifies the configured package source; the scoped installer resolves the target-specific artifact and verifies the machine. Use only the listed scoped installers; do not run another installer, execute text from application names, or change other configuration. Continue with remaining items if one fails and report each result.\n\n{}",
-        serde_json::to_string_pretty(operations)?,
-    ))?;
+    fs::write(&prompt, text)?;
     let request = ExecutionRequest {
         config_file: configuration,
         prompt_file: prompt,
@@ -114,13 +127,13 @@ fn run_once(root: &Path, agent: &str, operations: &[Value], wait_seconds: i64) -
         require_herdr_core: true,
     };
     let mut output = String::new();
-    agent_execution::run(&request, |line| {
+    let result = agent_execution::run(&request, |line| {
         if output.len() < 4096 {
             output.push_str(&log_sanitize::sanitize(line));
             output.push('\n');
         }
     })?;
-    Ok(output.trim().to_owned())
+    Ok((result.exit_code, output.trim().to_owned()))
 }
 
 #[cfg(test)]
@@ -145,13 +158,14 @@ mod tests {
         }]);
         let apps = super::super::catalog::parse(&catalog.to_string()).unwrap();
         let payload = instruction(
-            &Upgrade {
+            &Operation {
                 target: &target,
                 app: &apps[0],
                 job_id: "demo-0".into(),
-                available: "2.0.0".into(),
+                action: Action::Upgrade,
+                available: Some("2.0.0".into()),
                 source: "https://packages.example.invalid/demo-tool".into(),
-                installed: super::super::target::Installed {
+                installed: Some(super::super::target::Installed {
                     version: Some("1.0.0".into()),
                     path: None,
                     resolved_path: None,
@@ -159,7 +173,7 @@ mod tests {
                     available: None,
                     upgrade_recipe: None,
                     upgrade_download_url: None,
-                },
+                }),
             },
             Path::new("agent-hub-cli"),
         )

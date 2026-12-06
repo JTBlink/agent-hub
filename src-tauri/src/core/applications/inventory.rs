@@ -10,7 +10,7 @@ use std::{
     collections::BTreeMap,
     sync::{
         atomic::{AtomicU64, Ordering},
-        Mutex, OnceLock,
+        mpsc, Mutex, OnceLock,
     },
 };
 
@@ -22,7 +22,9 @@ struct PreviouslyDetected {
 }
 
 static GENERATION: AtomicU64 = AtomicU64::new(0);
-static CACHE: OnceLock<Mutex<BTreeMap<String, u64>>> = OnceLock::new();
+type CacheGenerations = BTreeMap<(String, String), u64>;
+static CACHE: OnceLock<Mutex<CacheGenerations>> = OnceLock::new();
+const LOCAL_CACHE_KEY: &str = "applications.inventory.local";
 
 fn detect(
     store: &SkillStore,
@@ -138,12 +140,12 @@ pub(super) fn available_update(
     installed: &Installed,
 ) -> Result<Option<(String, String)>> {
     let key = format!("applications.inventory.{session}");
-    let cached = store
-        .get_setting(&key)?
-        .and_then(|raw| serde_json::from_str::<BTreeMap<String, PreviouslyDetected>>(&raw).ok());
+    let mut cached = read_snapshot(store, &key)?;
+    if target_id == "local" {
+        cached.extend(read_snapshot(store, LOCAL_CACHE_KEY)?);
+    }
     Ok(cached
-        .as_ref()
-        .and_then(|snapshot| snapshot.get(target_id))
+        .get(target_id)
         .and_then(|machine| machine.installed.get(app_id))
         .filter(|entry| installed.same_installation(entry))
         .and_then(|entry| {
@@ -157,6 +159,95 @@ pub(super) fn available_update(
         }))
 }
 
+fn read_snapshot(store: &SkillStore, key: &str) -> Result<BTreeMap<String, PreviouslyDetected>> {
+    Ok(store
+        .get_setting(key)?
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default())
+}
+
+fn save_snapshot(
+    store: &SkillStore,
+    key: &str,
+    target_id: &str,
+    generation: u64,
+    update: impl FnOnce(
+        BTreeMap<String, PreviouslyDetected>,
+        &CacheGenerations,
+    ) -> BTreeMap<String, PreviouslyDetected>,
+) -> Result<()> {
+    let mut written = CACHE
+        .get_or_init(|| Mutex::new(BTreeMap::new()))
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let scope = (key.to_owned(), target_id.to_owned());
+    let last_target = written.get(&scope).copied().unwrap_or(0);
+    let last_full = written
+        .get(&(key.to_owned(), String::new()))
+        .copied()
+        .unwrap_or(0);
+    if generation >= last_target.max(last_full) {
+        let snapshot = read_snapshot(store, key)?;
+        store.set_setting(key, &serde_json::to_string(&update(snapshot, &written))?)?;
+        written.insert(scope, generation);
+    }
+    Ok(())
+}
+
+fn save_machine(
+    store: &SkillStore,
+    key: &str,
+    generation: u64,
+    machine: &MachineApplications,
+    detected: PreviouslyDetected,
+) -> Result<()> {
+    let key = if machine.target.local {
+        LOCAL_CACHE_KEY
+    } else {
+        key
+    };
+    let id = &machine.target.id;
+    save_snapshot(store, key, id, generation, |mut snapshot, _| {
+        if detected.os.is_some() {
+            snapshot.insert(id.clone(), detected);
+        }
+        snapshot
+    })
+}
+
+pub(super) fn scan_target(
+    store: &SkillStore,
+    session: &str,
+    apps: &[Application],
+    check_updates: bool,
+    target_id: &str,
+) -> Result<MachineApplications> {
+    use anyhow::Context;
+
+    let generation = GENERATION.fetch_add(1, Ordering::Relaxed);
+    let key = format!("applications.inventory.{session}");
+    let machine = if target_id == "local" {
+        target::local()
+    } else {
+        target::remotes(session)
+            .0
+            .into_iter()
+            .find(|machine| machine.id == target_id)
+            .context("The selected remote machine is no longer registered")?
+    };
+    let cache_key = if machine.local { LOCAL_CACHE_KEY } else { &key };
+    let snapshot = read_snapshot(store, cache_key)?;
+    let cached = snapshot.get(target_id);
+    let (machine, detection) = detect(store, session, apps, check_updates, machine, cached);
+    save_machine(store, &key, generation, &machine, detection)?;
+    Ok(machine)
+}
+
+enum ScanEvent {
+    Targets(Vec<target::Target>, Option<String>),
+    Detected(Box<(MachineApplications, PreviouslyDetected)>),
+}
+
 pub(super) fn scan(
     store: &SkillStore,
     session: &str,
@@ -167,73 +258,91 @@ pub(super) fn scan(
     const REMOTE_WORKERS: usize = 4;
     let generation = GENERATION.fetch_add(1, Ordering::Relaxed);
     let key = format!("applications.inventory.{session}");
-    let saved: BTreeMap<String, PreviouslyDetected> = store
-        .get_setting(&key)?
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default();
+    let mut saved = read_snapshot(store, &key)?;
+    saved.extend(read_snapshot(store, LOCAL_CACHE_KEY)?);
     let local = target::local();
     on_machine(&preview(local.clone(), apps, saved.get(&local.id)));
-    let mut machines = Vec::new();
-    let mut next = BTreeMap::new();
     let detect_machine = |machine: target::Target| {
         let cached = saved.get(&machine.id);
         detect(store, session, apps, check_updates, machine, cached)
     };
-    let remote_error = std::thread::scope(|scope| {
-        let discover = scope.spawn(|| target::remotes(session));
-        let local_result = detect_machine(local);
-        on_machine(&local_result.0);
-        let (mut targets, error) = discover.join().expect("remote discovery worker");
-        if error.is_none() {
-            for target in &targets {
-                on_machine(&preview(target.clone(), apps, saved.get(&target.id)));
+    let (machines, remote_error) = std::thread::scope(|scope| {
+        let (send, receive) = mpsc::channel();
+        let local_detect = &detect_machine;
+        let local_send = send.clone();
+        scope.spawn(move || {
+            let _ = local_send.send(ScanEvent::Detected(Box::new(local_detect(local))));
+        });
+        let remote_detect = &detect_machine;
+        scope.spawn(move || {
+            let (targets, error) = target::remotes(session);
+            let workers = targets.len().min(REMOTE_WORKERS);
+            if send
+                .send(ScanEvent::Targets(targets.clone(), error))
+                .is_err()
+            {
+                return;
             }
-        }
-        next.insert(local_result.0.target.id.clone(), local_result.1);
-        machines.push(local_result.0);
-        let mut report = |(machine, detected): (MachineApplications, PreviouslyDetected)| {
-            on_machine(&machine);
-            next.insert(machine.target.id.clone(), detected);
-            machines.push(machine);
-        };
+            let queue = Mutex::new(targets.into_iter());
+            std::thread::scope(|remote_scope| {
+                for _ in 0..workers {
+                    remote_scope.spawn(|| loop {
+                        let next = queue
+                            .lock()
+                            .unwrap_or_else(|error| error.into_inner())
+                            .next();
+                        let Some(machine) = next else { break };
+                        if send
+                            .send(ScanEvent::Detected(Box::new(remote_detect(machine))))
+                            .is_err()
+                        {
+                            break;
+                        }
+                    });
+                }
+            });
+        });
+
         let mut ordered = vec!["local".to_owned()];
-        ordered.extend(targets.iter().map(|target| target.id.clone()));
-        while !targets.is_empty() {
-            let group: Vec<_> = targets.drain(..targets.len().min(REMOTE_WORKERS)).collect();
-            let (send, receive) = std::sync::mpsc::channel();
-            for machine in group {
-                let send = send.clone();
-                let detect_machine = &detect_machine;
-                scope.spawn(move || {
-                    let _ = send.send(detect_machine(machine));
-                });
-            }
-            drop(send);
-            for result in receive {
-                report(result);
+        let mut machines = Vec::new();
+        let mut remote_error = None;
+        for event in receive {
+            match event {
+                ScanEvent::Targets(targets, error) => {
+                    remote_error = error;
+                    for machine in &targets {
+                        on_machine(&preview(machine.clone(), apps, saved.get(&machine.id)));
+                    }
+                    ordered.extend(targets.into_iter().map(|target| target.id));
+                }
+                ScanEvent::Detected(result) => {
+                    let (machine, detected) = *result;
+                    save_machine(store, &key, generation, &machine, detected)?;
+                    on_machine(&machine);
+                    machines.push(machine);
+                }
             }
         }
         machines.sort_by_key(|machine| ordered.iter().position(|id| id == &machine.target.id));
-        error
-    });
-    if remote_error.is_some() {
-        next.extend(
-            saved
-                .into_iter()
-                .filter(|(id, _)| id.starts_with("remote:")),
-        );
-    }
-    next.retain(|_, cached| cached.os.is_some());
-    let mut written = CACHE
-        .get_or_init(|| Mutex::new(BTreeMap::new()))
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
-    if written
-        .get(session)
-        .map_or(true, |previous| generation >= *previous)
-    {
-        store.set_setting(&key, &serde_json::to_string(&next)?)?;
-        written.insert(session.to_owned(), generation);
+        Ok::<_, anyhow::Error>((machines, remote_error))
+    })?;
+    if remote_error.is_none() {
+        save_snapshot(store, &key, "", generation, |mut snapshot, written| {
+            snapshot.retain(|id, _| {
+                id != "local"
+                    && (machines
+                        .iter()
+                        .any(|machine| machine.target.id == id.as_str())
+                        || written
+                            .get(&(key.clone(), id.clone()))
+                            .is_some_and(|value| *value > generation))
+            });
+            snapshot
+        })?;
     }
     Ok((machines, remote_error))
 }
+
+#[cfg(test)]
+#[path = "inventory_tests.rs"]
+mod tests;

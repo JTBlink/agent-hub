@@ -50,7 +50,7 @@
     "applications": {
       "path": "/applications",
       "label": "applications.title",
-      "icon": "multiple-windows",
+      "icon": "applications",
       "panelWidth": 220
     },
     "dashboard": {

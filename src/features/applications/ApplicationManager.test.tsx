@@ -12,8 +12,12 @@ const backend = vi.hoisted(() => ({
   readOverview: vi.fn(),
   readHistory: vi.fn(),
   saveCatalog: vi.fn(),
+  setupBuildTools: vi.fn(),
 }));
-vi.mock("./api", () => backend);
+vi.mock("./api", async (load) => ({
+  ...(await load<typeof import("./api")>()),
+  ...backend,
+}));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, values?: { count?: number }) =>
@@ -22,6 +26,7 @@ vi.mock("react-i18next", () => ({
 }));
 
 const host = document.createElement("div");
+const testSidebar = document.createElement("div");
 let root: ReturnType<typeof createRoot>;
 
 const overview: Overview = {
@@ -97,6 +102,78 @@ function button(text: string) {
   return result;
 }
 
+async function openMachine(name: string) {
+  const app = [
+    ...host.querySelectorAll<HTMLButtonElement>("button[aria-expanded]"),
+  ].find((item) => item.textContent?.startsWith("Codex"));
+  if (!app) throw new Error("Codex catalog entry is missing");
+  if (app.getAttribute("aria-expanded") === "false") {
+    await act(async () => app.click());
+  }
+  const machine = [...host.querySelectorAll("button")].find((item) =>
+    item.textContent?.startsWith(name + "applications."),
+  );
+  if (!machine) throw new Error(`Machine missing from the catalog: ${name}`);
+  await act(async () => machine.click());
+}
+
+function disclosure(text: string) {
+  const summary = [...host.querySelectorAll("summary")].find(
+    (element) => element.textContent?.trim() === text,
+  );
+  if (!summary) throw new Error(`Disclosure not found: ${text}`);
+  return summary;
+}
+
+function checkbox(label: string) {
+  const panel = [
+    ...host.querySelectorAll('[role="tabpanel"]:not([hidden])'),
+  ].find((item) =>
+    item.getAttribute("aria-labelledby")?.endsWith("-agentTools-tab"),
+  );
+  return [...(panel?.querySelectorAll("label") ?? [])]
+    .find((item) => item.textContent?.includes(label))
+    ?.querySelector<HTMLInputElement>("input[type=checkbox]");
+}
+
+async function selectPlanItems(labels: string[]) {
+  for (const label of labels) {
+    const input = checkbox(label);
+    if (!input) throw new Error(`Checkbox not found: ${label}`);
+    await act(async () => input.click());
+  }
+}
+
+async function renderManagerWithSidebar() {
+  document.body.append(testSidebar);
+  await act(async () =>
+    root.render(
+      <SidebarVisibilityContext.Provider
+        value={{
+          routeSidebarContainer: testSidebar,
+          resourcePanelVisible: true,
+          setResourcePanelVisible: () => {},
+        }}
+      >
+        <ApplicationManager />
+      </SidebarVisibilityContext.Provider>,
+    ),
+  );
+}
+
+async function selectExtraMachine(testId: string) {
+  const multi = [...testSidebar.querySelectorAll("button")].find(
+    (item) => item.textContent === "applications.multiSelectTargets",
+  );
+  await act(async () => multi?.click());
+  const row = [...testSidebar.querySelectorAll("button")].find((item) =>
+    item.textContent?.startsWith(testId),
+  );
+  const target = row?.parentElement?.querySelector<HTMLInputElement>("input");
+  expect(target?.disabled).toBe(false);
+  await act(async () => target?.click());
+}
+
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.resetAllMocks();
@@ -117,12 +194,21 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  testSidebar.remove();
   vi.unstubAllGlobals();
 });
 
-it("installs only online remote machines from the current scope without a dialog", async () => {
+it("shows status in the overview and installs only on the explicitly selected machine", async () => {
   await act(async () => button("applications.remote").click());
-  await act(async () => button("applications.installBatch:1").click());
+  expect(host.querySelector('button[aria-expanded="false"]')).toBeTruthy();
+  expect(host.textContent).not.toContain("applications.agentInstall");
+  expect(
+    [...host.querySelectorAll("button")].map((item) => item.textContent),
+  ).not.toContain("applications.install");
+  expect(backend.execute).not.toHaveBeenCalled();
+  await openMachine("demo");
+  expect(host.querySelector("h1")?.textContent).toBe("demo");
+  await act(async () => button("applications.install").click());
 
   expect(backend.execute).toHaveBeenCalledExactlyOnceWith(
     "default",
@@ -132,20 +218,22 @@ it("installs only online remote machines from the current scope without a dialog
   expect(host.querySelector("dialog")).toBeNull();
 });
 
-it("installs locally using the direct action and offers no per-app Agent action", async () => {
-  await act(async () => button("applications.local").click());
-  expect(host.textContent).not.toContain("applications.installAgent");
-  await act(async () => button("applications.installBatch:1").click());
+it("offers Agent installation next to direct installation on the selected machine", async () => {
+  await openMachine("applications.local");
+  const direct = button("applications.install");
+  const agent = button("applications.agentInstall");
+  expect(direct.nextElementSibling).toBe(agent);
+  await act(async () => agent.click());
 
   expect(backend.execute).toHaveBeenCalledExactlyOnceWith(
     "default",
     [{ target_id: "local", app_id: "codex", action: "install" }],
-    "direct",
+    "agent",
   );
   expect(host.querySelector("dialog")).toBeNull();
 });
 
-it("uses the workbench sidebar to select a machine or execution history", async () => {
+it("shows Agent tools inside the selected machine", async () => {
   const sidebar = document.createElement("div");
   document.body.append(sidebar);
   try {
@@ -162,17 +250,65 @@ it("uses the workbench sidebar to select a machine or execution history", async 
         </SidebarVisibilityContext.Provider>,
       ),
     );
+    expect(host.querySelector('[role="tablist"]')).toBeNull();
     const entries = [...sidebar.querySelectorAll("button")];
+    expect(
+      entries.some((item) =>
+        ["applications.agentTools", "applications.quickBuild"].includes(
+          item.textContent ?? "",
+        ),
+      ),
+    ).toBe(false);
     const demo = entries.find((item) => item.textContent?.startsWith("demo"));
     await act(async () => demo?.click());
     expect(host.querySelector("h1")?.textContent).toBe("demo");
     expect(demo?.getAttribute("aria-current")).toBe("page");
+    expect(button("applications.install").disabled).toBe(false);
+    const agent = button("applications.agentTools");
+    await act(async () => agent.click());
+    expect(host.querySelector("h1")?.textContent).toBe("demo");
+    expect(agent.getAttribute("aria-selected")).toBe("true");
+    expect(host.textContent).not.toContain("applications.targetMachines");
+    expect(sidebar.querySelector("input[type=checkbox]")).toBeNull();
+    const summary = entries.find(
+      (item) => item.textContent === "applications.overview",
+    );
+    await act(async () => summary?.click());
+    expect(host.querySelector("h1")?.textContent).toBe("applications.title");
+    expect(host.textContent).not.toContain("applications.startAgentPlan");
     expect(
       entries.some((item) => item.textContent === "applications.history"),
     ).toBe(false);
   } finally {
     sidebar.remove();
   }
+});
+
+it("switches remote sources in the sidebar and leaves the old machine detail", async () => {
+  const sessions = ["default", "hc:build-runner"];
+  backend.readOverview.mockImplementation(async (session) => ({
+    ...overview,
+    sessions,
+    machines:
+      session === "default" ? overview.machines : [overview.machines[0]],
+  }));
+  await renderManagerWithSidebar();
+  const source =
+    testSidebar.querySelector<HTMLButtonElement>('[role="combobox"]');
+  expect(source?.textContent).toBe("applications.defaultSession");
+  expect(host.querySelector('[role="combobox"]')).toBeNull();
+
+  await openMachine("demo");
+  await act(async () => source?.click());
+  const alternate = [
+    ...document.querySelectorAll<HTMLElement>('[role="option"]'),
+  ].find((item) => item.textContent?.trim() === "build-runner");
+  await act(async () => alternate?.click());
+
+  expect(backend.readOverview.mock.lastCall?.[0]).toBe("hc:build-runner");
+  expect(host.querySelector("h1")?.textContent).toBe("applications.title");
+  expect(testSidebar.textContent).toContain("applications.local");
+  expect(testSidebar.textContent).not.toContain("demo");
 });
 
 it("shows animated loading feedback instead of an empty catalog on first entry", async () => {
@@ -227,8 +363,82 @@ it("offers a retry after an inventory request times out", async () => {
   }
 });
 
+it("keeps accepting machine results after the overview timeout", async () => {
+  vi.useFakeTimers();
+  try {
+    let finishRemote = () => {};
+    backend.readOverview.mockImplementationOnce((_, __, progress) => {
+      progress({ stage: "catalog", overview: { ...overview, machines: [] } });
+      finishRemote = () =>
+        progress({ stage: "machine", machine: overview.machines[1] });
+      return new Promise(() => {});
+    });
+    await act(async () =>
+      root.render(<ApplicationManager key="slow-remote" />),
+    );
+    await act(async () => vi.advanceTimersByTimeAsync(45_000));
+    expect(host.textContent).toContain("applications.inventoryTimeout");
+    await act(async () => finishRemote());
+    await openMachine("demo");
+    expect(button("applications.install").disabled).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("keeps versions verified by a running batch when a stale inventory finishes", async () => {
+  vi.useFakeTimers();
+  try {
+    const batch: Batch = {
+      id: "background-batch",
+      session: "default",
+      mode: "direct",
+      started_at: 0,
+      records: [
+        {
+          change: { target_id: "local", app_id: "codex", action: "install" },
+          target_name: "Local",
+          app_name: "Codex",
+          details: "",
+          status: "running",
+        },
+      ],
+    };
+    backend.readHistory.mockResolvedValueOnce([batch]);
+    backend.readHistory.mockResolvedValueOnce([
+      {
+        ...batch,
+        records: [
+          {
+            ...batch.records[0],
+            status: "success",
+            installed: { version: "1.0.0", path: "/bin/codex" },
+          },
+        ],
+      },
+    ]);
+    let finishScan: (result: Overview) => void = () => {};
+    backend.readOverview.mockImplementationOnce((_, __, progress) => {
+      progress({ stage: "catalog", overview });
+      return new Promise<Overview>((resolve) => {
+        finishScan = resolve;
+      });
+    });
+    await act(async () =>
+      root.render(<ApplicationManager key="existing-batch" />),
+    );
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    expect(host.textContent).toContain("1.0.0");
+    await act(async () => finishScan(overview));
+    expect(host.textContent).toContain("1.0.0");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("renders the catalog and local target while remote detection is pending", async () => {
   let finishScan: (value: Overview) => void = () => {};
+  let finishLocal = () => {};
   backend.readOverview.mockImplementationOnce(
     (
       _session,
@@ -239,11 +449,20 @@ it("renders the catalog and local target while remote detection is pending", asy
         machine?: Overview["machines"][number];
       }) => void,
     ) => {
-      progress?.({ stage: "catalog", overview: { ...overview, machines: [] } });
+      progress?.({
+        stage: "catalog",
+        overview: {
+          ...overview,
+          machines: [],
+          sessions: ["default", "hc:test"],
+        },
+      });
       progress?.({
         stage: "machine",
         machine: { ...overview.machines[0], checking_versions: true },
       });
+      finishLocal = () =>
+        progress?.({ stage: "machine", machine: overview.machines[0] });
       return new Promise<Overview>((resolve) => {
         finishScan = resolve;
       });
@@ -251,18 +470,72 @@ it("renders the catalog and local target while remote detection is pending", asy
   );
   await act(async () => root.render(<ApplicationManager key="progressive" />));
   expect(host.textContent).toContain("Codex");
-  expect(host.textContent).toContain("applications.loadingRemaining");
+  const catalogHeader = host
+    .querySelector('[aria-label="applications.searchApps"]')
+    ?.closest("header");
+  expect(catalogHeader?.textContent).toContain("applications.catalog");
+  expect(catalogHeader?.textContent).toContain("applications.installed");
+  expect(
+    catalogHeader?.querySelector('[aria-label="applications.machineScope"]'),
+  ).toBeTruthy();
+  const source = catalogHeader?.querySelector(
+    '[role="combobox"][aria-label="applications.remoteSource"]',
+  );
+  expect(source?.textContent).toBe("applications.defaultSession");
+  expect(
+    catalogHeader?.querySelector('option[value="hc:test"]')?.textContent,
+  ).toBe("test");
+  expect(catalogHeader?.querySelector('[role="status"]')?.textContent).toBe(
+    "applications.loadingRemaining",
+  );
   expect(host.textContent).not.toContain("demo");
-  expect(button("applications.installBatch:1").disabled).toBe(true);
+  await openMachine("applications.local");
+  expect(button("applications.install").disabled).toBe(true);
+  await act(async () => finishLocal());
+  expect(button("applications.install").disabled).toBe(false);
+  expect(button("applications.refresh").disabled).toBe(false);
+  await act(async () => button("applications.refresh").click());
+  expect(backend.readOverview.mock.lastCall).toEqual([
+    "default",
+    true,
+    undefined,
+    "local",
+  ]);
+  await act(async () => button("applications.install").click());
+  expect(backend.execute).toHaveBeenCalledExactlyOnceWith(
+    "default",
+    [{ target_id: "local", app_id: "codex", action: "install" }],
+    "direct",
+  );
 
   await act(async () => finishScan(overview));
+  expect(button("applications.install").disabled).toBe(false);
+  await act(async () => button("applications.overview").click());
+  await openMachine("demo");
   expect(host.textContent).toContain("demo");
   expect(host.textContent).not.toContain("applications.loadingRemaining");
 });
 
-it("sends one batch from the single Agent footer and only offers direct retries", async () => {
+it("sends one Agent plan for installation and upgrades and only offers direct retries", async () => {
   const installedOverview: Overview = {
     ...overview,
+    catalog: [
+      ...overview.catalog,
+      {
+        id: "opencode",
+        name: "OpenCode",
+        category: "agent",
+        program: "opencode",
+        mac_bundle: null,
+        recipes: {
+          macos: {
+            manager: "npm",
+            package: "opencode-ai",
+            download_url: "https://www.npmjs.com/package/opencode-ai",
+          },
+        },
+      },
+    ],
     machines: [
       {
         ...overview.machines[0],
@@ -302,27 +575,22 @@ it("sends one batch from the single Agent footer and only offers direct retries"
       records: [failed("codex", "upgrade"), failed("opencode", "install")],
     },
   ] satisfies Batch[]);
-  await act(async () =>
-    root.render(<ApplicationManager key="direct-upgrades" />),
-  );
+  await renderManagerWithSidebar();
 
   expect(
     [...host.querySelectorAll("button")].filter(
       (item) => item.textContent === "applications.upgrade" && !item.disabled,
     ),
-  ).toHaveLength(2);
+  ).toHaveLength(0);
   expect(host.textContent).not.toContain("applications.upgradeAgent");
-  await act(async () => button("applications.byMachine").click());
-  const footerButtons =
-    host.querySelectorAll<HTMLButtonElement>("footer button");
-  expect(footerButtons).toHaveLength(1);
-  expect(footerButtons[0].textContent).toBe("applications.upgradeAgent");
-  expect(footerButtons[0].disabled).toBe(true);
-  const selectAll = host.querySelector<HTMLInputElement>(
-    "section input[type=checkbox]",
-  )!;
-  await act(async () => selectAll.click());
-  const plan = host.querySelector('[aria-label="applications.upgradePlan"]');
+  await openMachine("applications.local");
+  await act(async () => button("applications.agentTools").click());
+  expect(button("applications.startAgentPlan").disabled).toBe(true);
+  await selectExtraMachine("demo");
+  await selectPlanItems(["Codex", "OpenCode"]);
+  const plan = host.querySelector('[aria-label="applications.agentPlan"]');
+  expect(plan?.querySelectorAll("li")).toHaveLength(3);
+  expect(plan?.textContent).toContain("OpenCode");
   expect(plan?.textContent).toContain("Codex");
   expect(plan?.textContent).toContain("1.0.0 → 1.1.0");
   expect(plan?.textContent).toContain("1.0.0 → 1.2.0");
@@ -332,16 +600,18 @@ it("sends one batch from the single Agent footer and only offers direct retries"
   expect(plan?.textContent).toContain(
     "https://www.npmjs.com/package/@openai/codex",
   );
-  await act(async () => footerButtons[0].click());
+  await act(async () => button("applications.startAgentPlan").click());
   expect(backend.execute).toHaveBeenCalledExactlyOnceWith(
     "default",
     [
       { target_id: "local", app_id: "codex", action: "upgrade" },
+      { target_id: "local", app_id: "opencode", action: "install" },
       { target_id: "remote:demo", app_id: "codex", action: "upgrade" },
     ],
     "agent",
   );
   expect(host.textContent).not.toContain("applications.history");
+  expect(host.textContent).not.toContain("applications.lastExecution");
   await act(async () => root.render(<ApplicationExecutions back={vi.fn()} />));
   expect(button("applications.retryDirect")).toBeTruthy();
   expect(host.textContent).not.toContain("applications.retryAgent");
@@ -376,20 +646,141 @@ it("hides upgrade controls and excludes a machine whose application is already c
       (item) => item.textContent === "applications.upgrade",
     ),
   ).toBe(false);
-  await act(async () => button("applications.byMachine").click());
-  expect(button("applications.upgradeAgent").disabled).toBe(true);
-  expect(
-    host.querySelector('[aria-label="applications.upgradePlan"]'),
-  ).toBeNull();
-
-  const machine = [...host.querySelectorAll("button")].find((item) =>
-    item.textContent?.includes("applications.online"),
-  );
-  await act(async () => machine?.click());
+  await openMachine("applications.local");
+  expect(host.querySelector("h1")?.textContent).toBe("applications.local");
   expect(host.textContent).toContain("1.1.0");
   expect(
     [...host.querySelectorAll("button")].some(
       (item) => item.textContent === "applications.upgrade",
     ),
   ).toBe(false);
+});
+
+it("refreshes only the upgraded application after installation is verified", async () => {
+  backend.readOverview.mockResolvedValue({
+    ...overview,
+    machines: [
+      {
+        ...overview.machines[0],
+        installed: {
+          codex: { version: "1.0.0", available: "1.1.0", path: "/bin/codex" },
+        },
+      },
+    ],
+  } satisfies Overview);
+  await act(async () =>
+    root.render(<ApplicationManager key="targeted-upgrade" />),
+  );
+  backend.readOverview.mockClear();
+  backend.execute.mockResolvedValueOnce({
+    id: "targeted",
+    started_at: 0,
+    mode: "direct",
+    session: "default",
+    records: [
+      {
+        change: { target_id: "local", app_id: "codex", action: "upgrade" },
+        target_name: "Local",
+        app_name: "Codex",
+        status: "success",
+        details: "Verified upgrade",
+        installed: { version: "1.1.0", available: null, path: "/bin/codex" },
+      },
+    ],
+  });
+  await openMachine("applications.local");
+  await act(async () => button("applications.upgrade").click());
+
+  expect(backend.readOverview).not.toHaveBeenCalled();
+  expect(host.textContent).toContain("1.1.0");
+  expect(
+    [...host.querySelectorAll("button")].some(
+      (item) => item.textContent === "applications.upgrade",
+    ),
+  ).toBe(false);
+});
+
+it("offers one Agent installation entry and excludes targets where the app is installed", async () => {
+  backend.readOverview.mockResolvedValue({
+    ...overview,
+    machines: overview.machines.map((machine) =>
+      machine.target.id === "remote:demo"
+        ? { ...machine, installed: { codex: { version: "1.0.0", path: null } } }
+        : machine,
+    ),
+  } satisfies Overview);
+  await renderManagerWithSidebar();
+  await openMachine("applications.local");
+  await act(async () => button("applications.agentTools").click());
+
+  await selectExtraMachine("demo");
+  await selectPlanItems(["Codex"]);
+  const plan = host.querySelector('[aria-label="applications.agentPlan"]');
+  expect(plan?.querySelectorAll("li")).toHaveLength(1);
+  expect(plan?.textContent).toContain("applications.local");
+  await act(async () => button("applications.startAgentPlan").click());
+
+  expect(backend.execute).toHaveBeenCalledExactlyOnceWith(
+    "default",
+    [{ target_id: "local", app_id: "codex", action: "install" }],
+    "agent",
+  );
+});
+
+it.each([
+  ["applications.local", "local"],
+  ["demo", "remote:demo"],
+])(
+  "starts the build tool skill on %s with native defaults",
+  async (name, targetId) => {
+    backend.setupBuildTools.mockResolvedValue({
+      id: "setup",
+      started_at: 0,
+      mode: "agent",
+      session: "default",
+      records: [],
+    } satisfies Batch);
+    await openMachine(name);
+    await act(async () => button("applications.agentTools").click());
+
+    expect(
+      disclosure("applications.quickBuildOptions").parentElement?.hasAttribute(
+        "open",
+      ),
+    ).toBe(false);
+    expect(button("applications.startQuickBuild").disabled).toBe(false);
+    await act(async () => button("applications.startQuickBuild").click());
+
+    expect(backend.setupBuildTools).toHaveBeenCalledExactlyOnceWith("default", {
+      target_id: targetId,
+      platform: "native",
+      architecture: "auto",
+      developer_workstation: false,
+      include_qt: false,
+    });
+    expect(backend.execute).not.toHaveBeenCalled();
+  },
+);
+
+it("shows both Agent tools on one page and keeps the batch draft while configuring build tools", async () => {
+  await openMachine("demo");
+  await act(async () => button("applications.agentTools").click());
+  const panel = host.querySelector(
+    '[role="tabpanel"][aria-labelledby$="-agentTools-tab"]:not([hidden])',
+  );
+  expect(
+    Array.from(
+      panel?.querySelectorAll("h2") ?? [],
+      (heading) => heading.textContent,
+    ),
+  ).toEqual(["applications.quickBuild", "applications.agentBatch"]);
+  expect(panel?.querySelector('[role="tablist"]')).toBeNull();
+  await selectPlanItems(["Codex"]);
+  expect(button("applications.startAgentPlan").disabled).toBe(false);
+
+  const options = disclosure("applications.quickBuildOptions");
+  await act(async () => options.click());
+  expect(options.parentElement?.hasAttribute("open")).toBe(true);
+  expect(button("applications.startQuickBuild").disabled).toBe(false);
+  expect(button("applications.startAgentPlan").disabled).toBe(false);
 });

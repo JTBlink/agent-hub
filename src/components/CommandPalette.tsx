@@ -23,6 +23,7 @@ import {
   Home,
   ArrowRight,
   CalendarClock,
+  History,
   FileText,
 } from "lucide-react";
 import { WorkspaceFilesContext } from "../hooks/useWorkspaceFiles";
@@ -34,6 +35,8 @@ import {
   getSkillGroupDisplayDescription,
 } from "../lib/skillGroupDisplay";
 import { cn } from "../utils";
+
+import { applicationExecutionsPath } from "../features/applications/ApplicationRoutes";
 
 type ItemKind = "skill" | "skillGroup" | "project" | "action" | "file";
 
@@ -204,6 +207,13 @@ export function CommandPalette({
         label: t("automation.title"),
         icon: <CalendarClock className="h-3.5 w-3.5" />,
         run: () => navigate("/automation"),
+      },
+      {
+        id: "action:application-executions",
+        kind: "action",
+        label: t("applications.openExecutions"),
+        icon: <History className="h-3.5 w-3.5" />,
+        run: () => navigate(applicationExecutionsPath),
       },
       {
         id: "action:my-skills",

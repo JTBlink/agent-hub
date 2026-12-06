@@ -6,6 +6,7 @@ import { cn } from "../utils";
 import { featureModules } from "@app/features";
 import { useWorkbench, workbenchModules } from "../app/product/workbench";
 import { activeSidebarPanel, type SidebarPanel } from "../lib/sidebarSections";
+import { ApplicationManagementIcon } from "./ApplicationManagementIcon";
 import { SkillIcon } from "./SkillIcon";
 
 type ActivityIcon =
@@ -16,7 +17,7 @@ type ActivityIcon =
   | "clock"
   | "source-control"
   | "extensions"
-  | "multiple-windows"
+  | "applications"
   | "skill"
   | "cloud"
   | "globe"
@@ -24,6 +25,9 @@ type ActivityIcon =
   | "settings-gear";
 
 function ActivityBarIcon({ name }: { name: ActivityIcon }) {
+  if (name === "applications") {
+    return <ApplicationManagementIcon className="activity-bar-icon" />;
+  }
   if (name === "skill") return <SkillIcon className="activity-bar-icon" />;
   return (
     <span

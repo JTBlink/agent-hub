@@ -167,36 +167,52 @@ export function createDemoIpc() {
   const history: Batch[] = [];
   const simulatedFailures = new Set<string>();
 
-  function overview(): Overview {
+  function overview(session: string): Overview {
     return {
       catalog,
-      machines: targets.map((target) => ({
-        target: {
-          id: target.id,
-          os: target.os,
-          arch: target.arch,
-          online: target.online,
-          local: Boolean(target.local),
-          name: target.local ? "Local" : target.id,
-        },
-        installed: Object.fromEntries(
-          catalog.flatMap((app) => {
-            const version = target.versions[app.id];
-            return version
-              ? [[app.id, installedApp(app, target, version)]]
-              : [];
-          }),
-        ),
-        error: null,
-      })),
+      machines: targets
+        .filter(
+          (target) =>
+            session === "default" || target.local || target.id === "dev-runner",
+        )
+        .map((target) => ({
+          target: {
+            id: target.id,
+            os: target.os,
+            arch: target.arch,
+            online: target.online,
+            local: Boolean(target.local),
+            name: target.local ? "Local" : target.id,
+          },
+          installed: Object.fromEntries(
+            catalog.flatMap((app) => {
+              const version = target.versions[app.id];
+              return version
+                ? [[app.id, installedApp(app, target, version)]]
+                : [];
+            }),
+          ),
+          error: null,
+        })),
       agent: "Codex",
       remote_error: null,
-      sessions: ["default"],
+      sessions: ["default", "hc:development-build-runner"],
     };
   }
 
-  async function readOverview(progress?: Channel<InventoryProgress>) {
-    const data = overview();
+  async function readOverview(
+    session: string,
+    progress?: Channel<InventoryProgress>,
+    targetId?: string,
+  ) {
+    const data = overview(session);
+    if (targetId) {
+      await delay(240);
+      return {
+        ...data,
+        machines: data.machines.filter(({ target }) => target.id === targetId),
+      };
+    }
     progress?.onmessage({
       stage: "catalog",
       overview: { ...data, machines: [] },
@@ -226,12 +242,6 @@ export function createDemoIpc() {
     changes: Change[];
     mode: Mode;
   }): Promise<Batch> {
-    if (
-      mode === "agent" &&
-      changes.some((change) => change.action !== "upgrade")
-    ) {
-      throw new Error("Agent 仅用于批量升级。");
-    }
     const batch: Batch = {
       id: String(history.length + 1),
       started_at: Date.now(),
@@ -273,6 +283,9 @@ export function createDemoIpc() {
       }
       const version = versions[app_id] ?? "1.0.0";
       target.versions[app_id] = version;
+      const verifiedApp = catalog.find(({ id }) => id === app_id);
+      if (verifiedApp)
+        record.installed = installedApp(verifiedApp, target, version);
       record.status = "success";
       const app = catalog.find(({ id }) => id === app_id);
       const source = target.os && app?.recipes[target.os]?.download_url;
@@ -286,12 +299,50 @@ export function createDemoIpc() {
 
   return (command: string, args?: InvokeArgs) => {
     switch (command) {
-      case "applications_overview":
-        return readOverview(
-          (args as { progress?: Channel<InventoryProgress> })?.progress,
-        );
+      case "applications_overview": {
+        const { session, progress, targetId } = args as {
+          session: string;
+          progress?: Channel<InventoryProgress>;
+          targetId?: string;
+        };
+        return readOverview(session, progress, targetId);
+      }
       case "applications_history":
         return structuredClone(history);
+      case "applications_build_tools": {
+        const { session, request } = args as {
+          session: string;
+          request: { target_id: string };
+        };
+        const target = targets.find(({ id }) => id === request.target_id);
+        if (!target?.online) throw new Error("这台机器当前离线。");
+        const batch: Batch = {
+          id: String(history.length + 1),
+          started_at: Date.now(),
+          mode: "agent",
+          session,
+          records: [
+            {
+              change: {
+                target_id: target.id,
+                app_id: "@setup-build-tools",
+                action: "install",
+              },
+              target_name: target.id,
+              app_name: "setup-build-tools",
+              status: "running",
+              details: "",
+            },
+          ],
+        };
+        history.unshift(batch);
+        return delay(650).then(() => {
+          batch.records[0].status = "success";
+          batch.records[0].details =
+            "模拟：默认 Agent 已检查构建工具，并在所选机器完成编译与链接探针。";
+          return structuredClone(batch);
+        });
+      }
       case "applications_execute":
         return execute(args as Parameters<typeof execute>[0]);
       case "applications_configure": {

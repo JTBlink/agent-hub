@@ -35,7 +35,7 @@ struct Receipt {
     details: String,
 }
 
-fn location(id: &str) -> Result<PathBuf> {
+pub(super) fn location(id: &str) -> Result<PathBuf> {
     let (batch, item) = id.split_once('-').context("Invalid application job ID")?;
     ensure!(
         batch.len() == 32
@@ -60,7 +60,7 @@ pub(super) fn register(
     session: &str,
     app: &Application,
     action: Action,
-    installed: &target::Installed,
+    installed: Option<&target::Installed>,
     expires_at: i64,
 ) -> Result<PathBuf> {
     let root = location(id)?;
@@ -69,7 +69,12 @@ pub(super) fn register(
         .clone()
         .context("The target operating system is unknown")?;
     ensure!(
-        installed.upgrade_recipe.is_some(),
+        match action {
+            Action::Install => installed.is_none() && app.recipes.contains_key(&os),
+            Action::Upgrade => installed
+                .and_then(|entry| entry.upgrade_recipe.as_ref())
+                .is_some(),
+        },
         "No installation method is configured for the target"
     );
     fs::create_dir_all(&root)?;
@@ -79,7 +84,7 @@ pub(super) fn register(
         os,
         application: app.clone(),
         action,
-        expected: Some(installed.clone()),
+        expected: installed.cloned(),
         expires_at,
     };
     fs::write(root.join(PERMIT), serde_json::to_vec(&plan)?)?;
@@ -154,6 +159,11 @@ fn apply_plan(store: &SkillStore, root: &Path) -> Result<String> {
         target.os.as_deref() == Some(&plan.os),
         "The target operating system changed"
     );
+    if plan.action == Action::Install
+        && target::probe(&target, &plan.session, &plan.application).is_some()
+    {
+        return Ok("Already installed. No installation started.".into());
+    }
     install::apply(
         store,
         &target,

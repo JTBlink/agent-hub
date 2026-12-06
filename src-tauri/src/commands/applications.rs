@@ -12,15 +12,22 @@ pub(crate) async fn applications_overview(
     store: State<'_, Arc<SkillStore>>,
     session: String,
     check_updates: Option<bool>,
+    target_id: Option<String>,
     progress: Channel<serde_json::Value>,
 ) -> Result<Overview, AppError> {
     let store = store.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        applications::overview(&store, &session, check_updates.unwrap_or(false), |event| {
-            if let Ok(value) = serde_json::to_value(event) {
-                let _ = progress.send(value);
-            }
-        })
+        applications::overview(
+            &store,
+            &session,
+            check_updates.unwrap_or(false),
+            target_id.as_deref(),
+            |event| {
+                if let Ok(value) = serde_json::to_value(event) {
+                    let _ = progress.send(value);
+                }
+            },
+        )
         .map_err(AppError::io)
     })
     .await?
@@ -60,6 +67,20 @@ pub(crate) async fn applications_execute(
     let store = store.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         applications::execute(&store, &session, changes, mode).map_err(AppError::io)
+    })
+    .await?
+}
+
+#[cfg(feature = "herdr")]
+#[tauri::command]
+pub(crate) async fn applications_build_tools(
+    store: State<'_, Arc<SkillStore>>,
+    session: String,
+    request: applications::build_tools::Request,
+) -> Result<Batch, AppError> {
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        applications::build_tools::execute(&store, &session, request).map_err(AppError::io)
     })
     .await?
 }

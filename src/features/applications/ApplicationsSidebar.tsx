@@ -1,12 +1,23 @@
 import { List, LoaderCircle, Monitor, Server, Settings2 } from "lucide-react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Machine } from "./api";
 
-type Section = "overview" | "configuration" | "machine";
+export type ApplicationSection = "overview" | "configuration" | "machine";
+
+type BatchSelection = {
+  multiple: boolean;
+  extraTargets: ReadonlySet<string>;
+  disabled: boolean;
+  toggleMultiple: () => void;
+  toggleTarget: (id: string, checked: boolean) => void;
+};
 
 export function ApplicationsSidebar({
   machines,
   loading,
+  remoteSource,
+  batchSelection,
   section,
   selectedMachine,
   selectSection,
@@ -14,9 +25,11 @@ export function ApplicationsSidebar({
 }: {
   machines?: Machine[];
   loading: boolean;
-  section: Section;
+  remoteSource: ReactNode;
+  batchSelection?: BatchSelection;
+  section: ApplicationSection;
   selectedMachine: string | null;
-  selectSection: (section: Exclude<Section, "machine">) => void;
+  selectSection: (section: Exclude<ApplicationSection, "machine">) => void;
   selectMachine: (id: string) => void;
 }) {
   const { t } = useTranslation();
@@ -28,6 +41,56 @@ export function ApplicationsSidebar({
       Icon: Settings2,
     },
   ] as const;
+
+  function machineRow({ target, error }: Machine) {
+    const Icon = target.local ? Monitor : Server;
+    const state = t(
+      target.online ? "applications.online" : "applications.offline",
+    );
+    const name = target.local ? t("applications.local") : target.name;
+    const current = section === "machine" && selectedMachine === target.id;
+    const extra = batchSelection?.extraTargets.has(target.id);
+    return (
+      <div className="flex min-w-0 items-center gap-1" key={target.id}>
+        {batchSelection?.multiple && (
+          <input
+            type="checkbox"
+            className="ml-2 size-3.5 shrink-0 accent-accent"
+            aria-label={t("applications.selectBatchMachine", { name })}
+            checked={current || Boolean(extra)}
+            disabled={
+              batchSelection.disabled ||
+              current ||
+              (!extra && (!target.online || Boolean(error)))
+            }
+            onChange={(event) =>
+              batchSelection.toggleTarget(target.id, event.target.checked)
+            }
+          />
+        )}
+        <button
+          type="button"
+          className="applications-sidebar-item min-w-0 text-xs"
+          aria-current={current ? "page" : undefined}
+          onClick={() => selectMachine(target.id)}
+        >
+          <Icon size={15} aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate" title={name}>
+            {name}
+          </span>
+          <span
+            className={`flex shrink-0 items-center gap-1 ${target.online ? "text-success" : "text-muted"}`}
+          >
+            <span
+              className="size-1.5 rounded-full bg-current"
+              aria-hidden="true"
+            />
+            {state}
+          </span>
+        </button>
+      </div>
+    );
+  }
 
   return (
     <nav
@@ -46,51 +109,35 @@ export function ApplicationsSidebar({
           <span>{text}</span>
         </button>
       ))}
-      <h2 className="mb-1 mt-3 px-2 text-xs font-semibold text-secondary">
-        {t("applications.targetMachines")}{" "}
-        {machines && <span className="ml-1 text-muted">{machines.length}</span>}
-        {loading && (
-          <LoaderCircle
-            size={12}
-            className="ml-1 inline-block text-accent-light motion-safe:animate-spin"
-            aria-hidden="true"
-          />
-        )}
-      </h2>
-      {machines?.map(({ target }) => {
-        const Icon = target.local ? Monitor : Server;
-        const state = t(
-          target.online ? "applications.online" : "applications.offline",
-        );
-        const name = target.local ? t("applications.local") : target.name;
-        return (
+      <div className="mb-1 mt-3 flex items-center justify-between gap-2 px-2">
+        <h2 className="text-xs font-semibold text-secondary">
+          {t("applications.targetMachines")}{" "}
+          {machines && (
+            <span className="ml-1 text-muted">{machines.length}</span>
+          )}
+          {loading && (
+            <LoaderCircle
+              size={12}
+              className="ml-1 inline-block text-accent-light motion-safe:animate-spin"
+              aria-hidden="true"
+            />
+          )}
+        </h2>
+        {batchSelection && (
           <button
             type="button"
-            className="applications-sidebar-item text-xs"
-            aria-current={
-              section === "machine" && selectedMachine === target.id
-                ? "page"
-                : undefined
-            }
-            key={target.id}
-            onClick={() => selectMachine(target.id)}
+            className="app-button-ghost px-1.5 py-0.5 aria-pressed:bg-surface-active aria-pressed:text-accent-light"
+            aria-pressed={batchSelection.multiple}
+            disabled={batchSelection.disabled}
+            onClick={batchSelection.toggleMultiple}
           >
-            <Icon size={15} aria-hidden="true" />
-            <span className="min-w-0 flex-1 truncate" title={name}>
-              {name}
-            </span>
-            <span
-              className={`flex shrink-0 items-center gap-1 ${target.online ? "text-success" : "text-muted"}`}
-            >
-              <span
-                className="size-1.5 rounded-full bg-current"
-                aria-hidden="true"
-              />
-              {state}
-            </span>
+            {t("applications.multiSelectTargets")}
           </button>
-        );
-      })}
+        )}
+      </div>
+      {machines?.filter(({ target }) => target.local).map(machineRow)}
+      {remoteSource}
+      {machines?.filter(({ target }) => !target.local).map(machineRow)}
     </nav>
   );
 }

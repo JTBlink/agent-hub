@@ -19,10 +19,10 @@ import { Git } from "../views/Git";
 import { Automation } from "../views/Automation";
 import { portsRoutes } from "@app/ports";
 import {
-  ApplicationManagerRoute,
   ApplicationExecutionsRoute,
   applicationExecutionsPath,
 } from "../features/applications/ApplicationRoutes";
+import { ApplicationManager } from "../features/applications/ApplicationManager";
 import { workbenchModules } from "./product/workbench";
 
 /** Compose shared pages and optional host pages under the same application layout. */
@@ -53,7 +53,7 @@ export function createAppRoutes(
       <Route path="/install" element={<Discover />} />
       <Route
         path={workbenchModules.applications.path}
-        element={<ApplicationManagerRoute />}
+        element={<ApplicationManager />}
       />
       <Route
         path={applicationExecutionsPath}

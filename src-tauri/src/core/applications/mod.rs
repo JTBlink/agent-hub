@@ -1,6 +1,8 @@
 //! Application catalog, target inventory and execution history.
 #[cfg(feature = "herdr")]
 mod agent;
+#[cfg(feature = "herdr")]
+pub(crate) mod build_tools;
 mod catalog;
 mod install;
 mod inventory;
@@ -59,6 +61,8 @@ pub(crate) struct Record {
     pub app_name: String,
     pub status: String,
     pub details: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installed: Option<Installed>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -115,6 +119,7 @@ pub(crate) fn overview(
     store: &SkillStore,
     session: &str,
     check_updates: bool,
+    target_id: Option<&str>,
     mut on_progress: impl FnMut(InventoryProgress<'_>),
 ) -> Result<Overview> {
     let catalog = catalog::load(store)?;
@@ -132,9 +137,19 @@ pub(crate) fn overview(
         catalog,
         machines: Vec::new(),
         remote_error: None,
-        agent: None,
+        agent: target::default_agent(),
         sessions: session_choices(),
     };
+    if let Some(id) = target_id {
+        overview.machines = vec![inventory::scan_target(
+            store,
+            session,
+            &overview.catalog,
+            check_updates,
+            id,
+        )?];
+        return Ok(overview);
+    }
     on_progress(InventoryProgress::Catalog {
         overview: &overview,
     });
@@ -147,7 +162,6 @@ pub(crate) fn overview(
             on_progress(InventoryProgress::Machine { machine });
         },
     )?;
-    overview.agent = target::default_agent();
     Ok(overview)
 }
 
@@ -201,13 +215,7 @@ pub(crate) fn execute(
     if mode == Mode::Agent {
         ensure!(
             cfg!(feature = "herdr"),
-            "Batch Agent upgrades require Herdr Core"
-        );
-        ensure!(
-            changes
-                .iter()
-                .all(|change| change.action == Action::Upgrade),
-            "Agent execution is available for batch upgrades only"
+            "Agent installation and upgrades require Herdr Core"
         );
     }
     let _active = ACTIVE
@@ -225,7 +233,11 @@ pub(crate) fn execute(
         "Duplicate application operation"
     );
     let apps = catalog::load(store)?;
-    let (mut targets, _) = target::list(session);
+    let mut targets = if changes.iter().all(|change| change.target_id == "local") {
+        vec![target::local()]
+    } else {
+        target::list(session).0
+    };
     for machine in &mut targets {
         if changes.iter().any(|change| change.target_id == machine.id) {
             let _ = target::platform(machine, session);
@@ -247,6 +259,7 @@ pub(crate) fn execute(
             change,
             status: "pending".into(),
             details: String::new(),
+            installed: None,
         })
         .collect();
     let mut batch = Batch {
@@ -259,7 +272,7 @@ pub(crate) fn execute(
     publish(store, &batch)?;
     #[cfg(feature = "herdr")]
     if mode == Mode::Agent {
-        run_agent_upgrades(store, &targets, &apps, &mut batch)?;
+        run_agent_batch(store, &targets, &apps, &mut batch)?;
         return Ok(batch);
     }
     for index in 0..batch.records.len() {
@@ -273,9 +286,20 @@ pub(crate) fn execute(
     Ok(batch)
 }
 
-fn record_result(record: &mut Record, result: Result<String>) {
+struct OperationOutcome {
+    details: String,
+    installed: Installed,
+}
+
+fn record_result(record: &mut Record, result: Result<OperationOutcome>) {
     let (status, details) = match result {
-        Ok(log) => ("success", log),
+        Ok(outcome) => {
+            let mut installed = outcome.installed;
+            installed.available = None;
+            installed.upgrade_download_url = None;
+            record.installed = Some(installed);
+            ("success", outcome.details)
+        }
         Err(error) if error.is::<Unverified>() => ("unknown", format!("{error:#}")),
         Err(error) => ("failed", format!("{error:#}")),
     };
@@ -304,7 +328,7 @@ fn application_target<'a>(
 }
 
 #[cfg(feature = "herdr")]
-fn run_agent_upgrades(
+fn run_agent_batch(
     store: &SkillStore,
     targets: &[Target],
     apps: &[Application],
@@ -314,33 +338,57 @@ fn run_agent_upgrades(
     for (index, record) in batch.records.iter_mut().enumerate() {
         let prepare = || -> Result<_> {
             let (target, app) = application_target(targets, apps, &record.change)?;
-            let installed = target::probe(target, &batch.session, app)
-                .context("The application could not be detected on the target")?;
-            let (available, source) = inventory::available_update(
-                store,
-                &batch.session,
-                &target.id,
-                &app.id,
-                &installed,
-            )?
-            .context("No verified update is available. Check versions again.")?;
-            let before = installed.version.clone();
-            Ok((
-                agent::Upgrade {
-                    target,
-                    app,
-                    available,
-                    source,
-                    installed,
-                    job_id: format!("{}-{index}", batch.id),
-                },
-                before,
-            ))
+            let installed = target::probe(target, &batch.session, app);
+            let (available, source) = match record.change.action {
+                Action::Install => {
+                    let os = target
+                        .os
+                        .as_deref()
+                        .context("The target operating system is unknown")?;
+                    (None, app.recipes.get(os)
+                        .context("No installation method is configured for the target operating system")?.source())
+                }
+                Action::Upgrade => {
+                    let installed = installed
+                        .as_ref()
+                        .context("The application could not be detected on the target")?;
+                    let (available, source) = inventory::available_update(
+                        store,
+                        &batch.session,
+                        &target.id,
+                        &app.id,
+                        installed,
+                    )?
+                    .context("No verified update is available. Check versions again.")?;
+                    (Some(available), source)
+                }
+            };
+            Ok(agent::Operation {
+                target,
+                app,
+                action: record.change.action,
+                available,
+                source,
+                installed,
+                job_id: format!("{}-{index}", batch.id),
+            })
         };
         match prepare() {
-            Ok((operation, before)) => {
+            Ok(mut operation) => {
+                if operation.action == Action::Install {
+                    if let Some(installed) = operation.installed.take() {
+                        record_result(
+                            record,
+                            Ok(OperationOutcome {
+                                details: "Already installed. No installation started.".into(),
+                                installed,
+                            }),
+                        );
+                        continue;
+                    }
+                }
                 record.status = "running".into();
-                prepared.push((index, operation, before));
+                prepared.push((operation, index));
             }
             Err(error) => record_result(record, Err(error)),
         }
@@ -349,37 +397,41 @@ fn run_agent_upgrades(
     if prepared.is_empty() {
         return Ok(());
     }
-    let (operations, pending): (Vec<_>, Vec<_>) = prepared
-        .into_iter()
-        .map(|(index, operation, before)| (operation, (index, before)))
-        .unzip();
+    let (operations, pending): (Vec<_>, Vec<_>) = prepared.into_iter().unzip();
     match agent::execute_many(&batch.session, &operations) {
         Ok(results) => {
-            for ((operation, (index, before)), result) in
-                operations.iter().zip(pending).zip(results)
-            {
+            for ((operation, index), result) in operations.iter().zip(pending).zip(results) {
                 let verified = result.and_then(|output| {
                     let installed = target::probe(operation.target, &batch.session, operation.app)
-                        .and_then(|value| value.version)
                         .ok_or_else(|| {
                             Unverified(
-                                "The installed version could not be verified after the upgrade"
+                                "The installed application could not be verified after the operation"
                                     .into(),
                             )
                         })?;
-                    verify_upgrade_version(before.as_deref(), &operation.available, &installed)
-                        .map_err(|error| Unverified(format!("{error}\n{output}")))?;
-                    Ok(format!(
-                        "Verified upgrade: {installed}
-{output}"
-                    ))
+                    let version = installed
+                        .version
+                        .as_deref()
+                        .unwrap_or("version unavailable");
+                    let details = if let Some(expected) = &operation.available {
+                        let before = operation
+                            .installed
+                            .as_ref()
+                            .and_then(|value| value.version.as_deref());
+                        verify_upgrade_version(before, expected, version)
+                            .map_err(|error| Unverified(format!("{error}\n{output}")))?;
+                        format!("Verified upgrade: {version}\n{output}")
+                    } else {
+                        format!("Verified installation: {version}\n{output}")
+                    };
+                    Ok(OperationOutcome { details, installed })
                 });
                 record_result(&mut batch.records[index], verified);
                 publish(store, batch)?;
             }
         }
         Err(error) => {
-            for (index, _) in pending {
+            for index in pending {
                 record_result(&mut batch.records[index], Err(anyhow::anyhow!("{error:#}")));
             }
             publish(store, batch)?;
@@ -422,11 +474,14 @@ fn run_one(
     targets: &[Target],
     apps: &[Application],
     change: &Change,
-) -> Result<String> {
+) -> Result<OperationOutcome> {
     let (target, app) = application_target(targets, apps, change)?;
     let before = target::probe(target, session, app);
-    if change.action == Action::Install && before.is_some() {
-        return Ok("Already installed. No installation started.".into());
+    if let (Action::Install, Some(installed)) = (change.action, before.as_ref()) {
+        return Ok(OperationOutcome {
+            details: "Already installed. No installation started.".into(),
+            installed: installed.clone(),
+        });
     }
     let target_version = if change.action == Action::Upgrade {
         let installed = before
@@ -458,7 +513,10 @@ fn run_one(
     } else {
         format!("Verified installation: {version}")
     };
-    Ok(format!("{verification}\n{output}"))
+    Ok(OperationOutcome {
+        details: format!("{verification}\n{output}"),
+        installed: after,
+    })
 }
 
 #[cfg(test)]

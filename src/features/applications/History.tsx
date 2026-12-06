@@ -1,5 +1,10 @@
 import { useTranslation } from "react-i18next";
-import type { Batch, Change, Mode } from "./api";
+import {
+  buildToolsWorkflowId,
+  type Batch,
+  type Change,
+  type Mode,
+} from "./api";
 
 export function History({
   batches,
@@ -23,6 +28,7 @@ export function History({
         const failed = batch.records.filter((item) => item.status === "failed");
         const unresolved = failed.filter(
           (item) =>
+            item.change.app_id !== buildToolsWorkflowId &&
             !batches
               .slice(0, index)
               .some(

@@ -1,16 +1,21 @@
-import { useContext, useState } from "react";
+import { useContext, useId, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ThemedSelect } from "../../components/ThemedSelect";
-import { AppInventory, MachineApps, MachineInventory } from "./Inventory";
-import { ApplicationsSidebar } from "./ApplicationsSidebar";
+import { AppInventory } from "./Inventory";
+import { MachineDetails, type MachineTab } from "./MachineDetails";
+import { ApplicationTabPanel, ApplicationTabs } from "./ApplicationTabs";
+import {
+  ApplicationsSidebar,
+  type ApplicationSection,
+} from "./ApplicationsSidebar";
 import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
 import { useApplications } from "./useApplications";
 import type { Application } from "./api";
 
-const sections = ["byApp", "byMachine", "configuration"] as const;
 const scopes = ["all", "local", "remote"] as const;
+const applicationSections = ["overview", "configuration"] as const;
 
 function LoadingFeedback({ label }: { label: string }) {
   return (
@@ -164,19 +169,19 @@ function CatalogEditor({
   );
 }
 
-export function ApplicationManager({
-  openExecutions,
-}: { openExecutions?: () => void } = {}) {
+export function ApplicationManager() {
   const { t } = useTranslation();
-  const [section, setSection] = useState<(typeof sections)[number] | "machine">(
-    "byApp",
-  );
-  const [inventoryView, setInventoryView] = useState<"byApp" | "byMachine">(
-    "byApp",
-  );
+  const [section, setSection] = useState<ApplicationSection>("overview");
   const [machineId, setMachineId] = useState<string | null>(null);
+  const [machineTab, setMachineTab] = useState<MachineTab>("machineApps");
+  const [multiple, setMultiple] = useState(false);
+  const [extraTargets, setExtraTargets] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const sidebar = useContext(SidebarVisibilityContext)?.routeSidebarContainer;
-  const isOverview = section === "byApp" || section === "byMachine";
+  const overviewId = useId();
+  const isOverview = section === "overview";
+  const selectedTab = section === "machine" ? "overview" : section;
   const [scope, setScope] = useState<(typeof scopes)[number]>("all");
   const {
     overview,
@@ -186,11 +191,14 @@ export function ApplicationManager({
     loading,
     inventoryComplete,
     checkedAt,
+    targetCheckedAt,
     inventoryTimedOut,
     busy,
     switchSession,
     refresh,
+    checkMachine,
     run,
+    runBuildTools,
     configure,
   } = useApplications();
   const scoped =
@@ -202,23 +210,189 @@ export function ApplicationManager({
   const machine = overview?.machines.find(
     ({ target }) => target.id === machineId,
   );
+  const machineBatch =
+    machine &&
+    history.find(
+      (batch) =>
+        (machine.target.local || batch.session === session) &&
+        batch.records.some(
+          ({ change }) => change.target_id === machine.target.id,
+        ),
+    );
+  const checking = isOverview ? loading : Boolean(machine?.checking_versions);
+  const machineCheckedAt = machineId
+    ? targetCheckedAt.get(machineId)
+    : undefined;
+  const lastChecked =
+    !isOverview &&
+    machineCheckedAt &&
+    (!checkedAt || machineCheckedAt > checkedAt)
+      ? machineCheckedAt
+      : checkedAt;
   const pageName =
     section === "machine" && machine
       ? machine.target.local
         ? t("applications.local")
         : machine.target.name
-      : section === "configuration"
-        ? t(`applications.${section}`)
-        : t("applications.title");
-
-  function selectSection(next: (typeof sections)[number]) {
-    if (next === "byApp" || next === "byMachine") setInventoryView(next);
-    setSection(next);
-  }
+      : t(
+          section === "configuration"
+            ? "applications.configuration"
+            : "applications.title",
+        );
 
   function selectMachine(id: string) {
+    if (section !== "machine" || id !== machineId) {
+      setMachineTab("machineApps");
+      setMultiple(false);
+      setExtraTargets(new Set());
+    }
     setMachineId(id);
     setSection("machine");
+  }
+
+  const remoteSourcePicker = overview && overview.sessions.length > 1 && (
+    <div
+      className={
+        sidebar
+          ? "grid min-w-0 gap-1 px-2 py-2"
+          : "flex min-w-0 items-center gap-1.5"
+      }
+    >
+      <span className="shrink-0 text-xs text-muted" aria-hidden="true">
+        {t("applications.remoteSource")}
+      </span>
+      <ThemedSelect
+        aria-label={t("applications.remoteSource")}
+        title={t("applications.remoteSourceHelp")}
+        menuTitle={t("applications.session")}
+        className={sidebar ? "w-full" : undefined}
+        fitContent
+        singleLineOptions
+        disabled={busy || loading}
+        value={session}
+        onChange={(event) => {
+          setMultiple(false);
+          setExtraTargets(new Set());
+          if (section === "machine" && !machine?.target.local) {
+            setMachineId(null);
+            setSection("overview");
+          }
+          switchSession(event.target.value);
+        }}
+      >
+        {overview.sessions.map((item) => (
+          <option key={item} value={item}>
+            {item === "default"
+              ? t("applications.defaultSession")
+              : item.replace(/^hc:/, "")}
+          </option>
+        ))}
+      </ThemedSelect>
+    </div>
+  );
+  const inventoryFilters = isOverview && overview && (
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <div
+        className="app-segmented"
+        role="group"
+        aria-label={t("applications.machineScope")}
+      >
+        {scopes.map((item) => (
+          <button
+            type="button"
+            key={item}
+            aria-pressed={scope === item}
+            className={`app-segmented-button ${scope === item ? "app-segmented-button-active" : ""}`}
+            onClick={() => setScope(item)}
+          >
+            {t(`applications.${item}`)}
+          </button>
+        ))}
+      </div>
+      {!sidebar && remoteSourcePicker}
+    </div>
+  );
+  const progressLabel = t(
+    isOverview
+      ? "applications.loadingRemaining"
+      : "applications.loadingMachine",
+  );
+  const inventoryProgress = (isOverview
+    ? overview && loading
+    : machine?.checking_versions) && (
+    <div
+      role="status"
+      className="flex min-w-0 items-center gap-2 text-xs text-muted"
+    >
+      <LoaderCircle
+        size={14}
+        className="shrink-0 text-accent-light motion-safe:animate-spin"
+        aria-hidden="true"
+      />
+      <span className="truncate" title={progressLabel}>
+        {progressLabel}
+      </span>
+    </div>
+  );
+
+  let content: ReactNode = null;
+  if (overview) {
+    switch (section) {
+      case "overview":
+        content = (
+          <AppInventory
+            apps={overview.catalog}
+            machines={scoped}
+            filters={inventoryFilters}
+            progress={inventoryProgress}
+            records={latest?.records.filter(
+              ({ change }) =>
+                change.target_id === "local" || latest.session === session,
+            )}
+            onOpenMachine={selectMachine}
+          />
+        );
+        break;
+      case "configuration":
+        content = (
+          <CatalogEditor
+            catalog={overview.catalog}
+            disabled={locked}
+            save={configure}
+          />
+        );
+        break;
+      case "machine":
+        content = machine ? (
+          <MachineDetails
+            key={`${session}:${machine.target.id}`}
+            machine={machine}
+            activeTab={machineTab}
+            selectTab={setMachineTab}
+            batchTargets={[
+              machine,
+              ...(multiple
+                ? overview.machines.filter(
+                    ({ target }) =>
+                      target.id !== machine.target.id &&
+                      extraTargets.has(target.id),
+                  )
+                : []),
+            ]}
+            apps={overview.catalog}
+            agent={overview.agent}
+            busy={busy}
+            batch={machineBatch}
+            run={run}
+            runBuildTools={runBuildTools}
+          />
+        ) : (
+          <p className="text-sm text-muted" role="status">
+            {t("applications.machineUnavailable")}
+          </p>
+        );
+        break;
+    }
   }
 
   return (
@@ -228,11 +402,36 @@ export function ApplicationManager({
           <ApplicationsSidebar
             machines={overview?.machines}
             loading={loading}
-            section={isOverview ? "overview" : section}
-            selectedMachine={machineId}
-            selectSection={(next) =>
-              setSection(next === "overview" ? inventoryView : next)
+            remoteSource={remoteSourcePicker}
+            batchSelection={
+              section === "machine" &&
+              machineTab === "agentTools" &&
+              overview?.machines.some(
+                ({ target, error }) =>
+                  target.id !== machineId && target.online && !error,
+              )
+                ? {
+                    multiple,
+                    extraTargets,
+                    disabled: busy,
+                    toggleMultiple: () => {
+                      setMultiple(!multiple);
+                      if (multiple) setExtraTargets(new Set());
+                    },
+                    toggleTarget: (id, checked) => {
+                      setExtraTargets((current) => {
+                        const next = new Set(current);
+                        if (checked) next.add(id);
+                        else next.delete(id);
+                        return next;
+                      });
+                    },
+                  }
+                : undefined
             }
+            section={section}
+            selectedMachine={machineId}
+            selectSection={setSection}
             selectMachine={selectMachine}
           />,
           sidebar,
@@ -261,10 +460,10 @@ export function ApplicationManager({
         </div>
         {(isOverview || section === "machine") && (
           <div className="flex flex-wrap items-center gap-2">
-            {checkedAt && (
+            {lastChecked && (
               <span className="text-xs text-muted">
                 {t("applications.lastChecked", {
-                  time: checkedAt.toLocaleTimeString([], {
+                  time: lastChecked.toLocaleTimeString([], {
                     hour: "2-digit",
                     minute: "2-digit",
                   }),
@@ -274,96 +473,42 @@ export function ApplicationManager({
             <button
               type="button"
               className="app-button-secondary"
-              disabled={busy || loading}
-              onClick={() => void refresh(true)}
+              disabled={
+                busy || checking || (!isOverview && !machine?.target.online)
+              }
+              onClick={() => {
+                if (isOverview) void refresh(true);
+                else if (machine) void checkMachine(machine.target.id);
+              }}
             >
               <RefreshCw
                 size={15}
                 aria-hidden="true"
-                className={loading ? "motion-safe:animate-spin" : undefined}
+                className={checking ? "motion-safe:animate-spin" : undefined}
               />
-              {t(loading ? "applications.checking" : "applications.refresh")}
+              {t(checking ? "applications.checking" : "applications.refresh")}
             </button>
           </div>
         )}
       </header>
-      {(isOverview || !sidebar) && (
+      {!sidebar && (
         <div className="flex flex-wrap items-center gap-2">
-          <div
-            className="app-segmented flex-wrap"
-            role="group"
-            aria-label={t("applications.title")}
-          >
-            {(sidebar ? sections.slice(0, 2) : sections).map((item) => (
-              <button
-                type="button"
-                key={item}
-                aria-pressed={section === item}
-                className={`app-segmented-button ${section === item ? "app-segmented-button-active" : ""}`}
-                onClick={() => selectSection(item)}
-              >
-                {t(`applications.${item}`)}
-              </button>
-            ))}
-          </div>
-          {isOverview && overview && (
-            <div className="flex flex-wrap items-center gap-2">
-              <div
-                className="app-segmented"
-                role="group"
-                aria-label={t("applications.machineScope")}
-              >
-                {scopes.map((item) => (
-                  <button
-                    type="button"
-                    key={item}
-                    aria-pressed={scope === item}
-                    className={`app-segmented-button ${scope === item ? "app-segmented-button-active" : ""}`}
-                    onClick={() => setScope(item)}
-                  >
-                    {t(`applications.${item}`)}
-                  </button>
-                ))}
-              </div>
-              {overview.sessions.length > 1 && (
-                <ThemedSelect
-                  aria-label={t("applications.session")}
-                  disabled={locked}
-                  value={session}
-                  onChange={(event) => switchSession(event.target.value)}
-                >
-                  {overview.sessions.map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </ThemedSelect>
-              )}
-            </div>
-          )}
-          {overview?.agent && (
-            <span className="ml-auto text-xs text-muted">
-              {t("applications.defaultAgent", { agent: overview.agent })}
-            </span>
-          )}
+          <ApplicationTabs
+            id={overviewId}
+            label={t("applications.title")}
+            tabs={applicationSections.map((item) => ({
+              id: item,
+              label: t(`applications.${item}`),
+            }))}
+            selected={selectedTab}
+            onSelect={setSection}
+          />
         </div>
       )}
       {!overview && loading && (
         <LoadingFeedback label={t("applications.loadingInventory")} />
       )}
-      {overview && loading && (
-        <div
-          role="status"
-          className="flex items-center gap-2 text-xs text-muted"
-        >
-          <LoaderCircle
-            size={14}
-            className="shrink-0 text-accent-light motion-safe:animate-spin"
-            aria-hidden="true"
-          />
-          {t("applications.loadingRemaining")}
-        </div>
-      )}
+      {section === "machine" && inventoryProgress}
       {(error || inventoryTimedOut) && (
         <div role="alert" className="app-panel app-toolbar p-2">
           <p className="min-w-0 break-words text-danger">
@@ -381,84 +526,23 @@ export function ApplicationManager({
           )}
         </div>
       )}
-      {latest && (
-        <div className="app-toolbar app-panel p-2.5">
-          <span role="status" className="text-sm">
-            {t(busy ? "applications.running" : "applications.lastExecution")} ·{" "}
-            {t("applications.failedCount", {
-              count: latest.records.filter(
-                (record) => record.status === "failed",
-              ).length,
-            })}
-          </span>
-          {openExecutions && (
-            <button
-              type="button"
-              className="app-button-ghost"
-              onClick={openExecutions}
-            >
-              {t("applications.history")}
-            </button>
-          )}
-        </div>
-      )}
-      {busy && !latest && (
-        <p role="status" className="text-sm text-muted">
-          {t("applications.running")}
+      {isOverview && scope !== "local" && overview?.remote_error && (
+        <p role="status" className="break-words text-xs text-muted">
+          {overview.remote_error}
         </p>
       )}
-      {overview && section === "configuration" && (
-        <CatalogEditor
-          catalog={overview.catalog}
-          disabled={locked}
-          save={configure}
-        />
-      )}
-      {overview &&
-        section === "machine" &&
-        (machine ? (
-          <MachineApps
-            key={machine.target.id}
-            apps={overview.catalog}
-            machine={machine}
-            busy={locked}
-            run={run}
-            records={latest?.records}
-          />
-        ) : (
-          <p className="text-sm text-muted" role="status">
-            {t("applications.machineUnavailable")}
-          </p>
-        ))}
-      {overview && isOverview && (
-        <>
-          {scope !== "local" && overview.remote_error && (
-            <p role="status" className="break-words text-xs text-muted">
-              {overview.remote_error}
-            </p>
-          )}
-          {section === "byApp" ? (
-            <AppInventory
-              apps={overview.catalog}
-              machines={scoped}
-              busy={locked}
-              run={run}
-              records={latest?.records}
-              onOpenMachine={selectMachine}
-            />
-          ) : (
-            <MachineInventory
-              key={`${scope}:${session}`}
-              apps={overview.catalog}
-              machines={scoped}
-              busy={locked}
-              agent={overview.agent}
-              run={run}
-              records={latest?.records}
-            />
-          )}
-        </>
-      )}
+      {sidebar
+        ? content
+        : applicationSections.map((item) => (
+            <ApplicationTabPanel
+              key={item}
+              id={overviewId}
+              tab={item}
+              active={selectedTab === item}
+            >
+              {selectedTab === item && content}
+            </ApplicationTabPanel>
+          ))}
     </main>
   );
 }

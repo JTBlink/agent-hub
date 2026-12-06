@@ -138,7 +138,7 @@ it.each(["zh", "en", "zh-TW"])(
       `${i18n.t("commandPalette.projects")} · 2`,
       `${i18n.t("commandPalette.skillGroups")} · 1`,
       `${i18n.t("commandPalette.skills")} · 1`,
-      `${i18n.t("commandPalette.actions")} · 6`,
+      `${i18n.t("commandPalette.actions")} · 7`,
     ]);
     expect(
       options()
@@ -153,6 +153,15 @@ it.each(["zh", "en", "zh-TW"])(
     expect(options()[0].getAttribute("aria-selected")).toBe("true");
   },
 );
+
+it("opens application execution records from the command palette", async () => {
+  await render();
+  await query(i18n.t("applications.openExecutions"));
+  await key("Enter");
+  expect(container.querySelector("output")?.textContent).toBe(
+    "/application-executions",
+  );
+});
 
 it("opens the first project on Enter", async () => {
   await render();

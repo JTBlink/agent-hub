@@ -13,6 +13,8 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::applications::applications_configure,
         commands::applications::applications_history,
         commands::applications::applications_execute,
+        #[cfg(feature = "herdr")]
+        commands::applications::applications_build_tools,
         commands::workspaces::open_workspace_window,
         commands::workspaces::resolve_workspace_project,
         commands::workspaces::close_workspace_window,

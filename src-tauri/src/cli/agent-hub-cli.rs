@@ -63,6 +63,15 @@ enum Commands {
     #[cfg(feature = "herdr")]
     #[command(hide = true)]
     ApplyApplicationPermit { job: String },
+    #[cfg(feature = "herdr")]
+    #[command(hide = true)]
+    BuildToolsRemote {
+        job: String,
+        #[arg(long)]
+        verify: bool,
+        #[arg(last = true, required = true)]
+        argv: Vec<String>,
+    },
     /// 管理完整 Hosts 方案，显式读取或写入系统 Hosts。
     #[command(alias = "host")]
     Hosts(hosts_cli::HostsArgs),
@@ -921,6 +930,19 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         print_json(&serde_json::json!({"output": result}), cli.json);
         return Ok(());
     }
+    #[cfg(feature = "herdr")]
+    if let Commands::BuildToolsRemote { job, verify, argv } = &cli.command {
+        if cli.skills_root.is_some() {
+            bail!("Build tools authorizations use the application data directory");
+        }
+        let output = crate::core::applications::build_tools::remote_command(job, argv, *verify)?;
+        if cli.json {
+            print_json(&serde_json::json!({"output": output}), true);
+        } else {
+            print!("{output}");
+        }
+        return Ok(());
+    }
     if let Commands::Preview(args) = &cli.command {
         if cli.skills_root.is_some() {
             bail!("Preview uses the running desktop app, not the skills repository");
@@ -982,7 +1004,9 @@ fn run(cli: Cli) -> anyhow::Result<()> {
 
     match cli.command {
         #[cfg(feature = "herdr")]
-        Commands::ApplyApplicationPermit { .. } => unreachable!(),
+        Commands::ApplyApplicationPermit { .. } | Commands::BuildToolsRemote { .. } => {
+            unreachable!()
+        }
         Commands::Open(_) => unreachable!("handled before opening the store"),
         Commands::BuildInfo => unreachable!("handled before opening the store"),
         Commands::PublishCliBridge => unreachable!("handled before opening the store"),

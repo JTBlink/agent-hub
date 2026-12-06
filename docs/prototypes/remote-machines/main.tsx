@@ -1,6 +1,6 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { createInstance } from "i18next";
-import { ChevronRight, Moon, Sun, TerminalSquare } from "lucide-react";
+import { ChevronRight, History, Moon, Sun, TerminalSquare } from "lucide-react";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
@@ -8,6 +8,7 @@ import standard from "../../../products/standard.json";
 import workbench from "../../../products/workbench.json";
 import brand from "../../../src-tauri/icons/128x128.png";
 import { SidebarVisibilityContext } from "../../../src/hooks/sidebarVisibility";
+import { ApplicationManagementIcon } from "../../../src/components/ApplicationManagementIcon";
 import { SkillIcon } from "../../../src/components/SkillIcon";
 import { ApplicationExecutions } from "../../../src/features/applications/ApplicationExecutions";
 import { ApplicationManager } from "../../../src/features/applications/ApplicationManager";
@@ -31,6 +32,9 @@ await i18n.init({
 function ActivityIcon({ id }: { id: string }) {
   if (id === "herdr")
     return <TerminalSquare className="activity-bar-icon" aria-hidden="true" />;
+  if (id === "applications") {
+    return <ApplicationManagementIcon className="activity-bar-icon" />;
+  }
   if (id === "skills") return <SkillIcon className="activity-bar-icon" />;
   if (!Object.hasOwn(workbench.modules, id)) return null;
   const module = workbench.modules[id as keyof typeof workbench.modules];
@@ -115,6 +119,15 @@ export function Prototype() {
         <button
           type="button"
           className="app-button-ghost shrink-0 rounded p-1"
+          aria-label={applications.openExecutions}
+          title={applications.openExecutions}
+          onClick={() => setShowExecutions(true)}
+        >
+          <History size={15} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="app-button-ghost shrink-0 rounded p-1"
           aria-label={dark ? "切换浅色" : "切换深色"}
           onClick={() => {
             document.documentElement.classList.toggle("dark", !dark);
@@ -160,9 +173,7 @@ export function Prototype() {
                     back={() => setShowExecutions(false)}
                   />
                 ) : (
-                  <ApplicationManager
-                    openExecutions={() => setShowExecutions(true)}
-                  />
+                  <ApplicationManager />
                 )}
               </SidebarVisibilityContext.Provider>
             </div>

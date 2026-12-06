@@ -4,19 +4,18 @@ import {
   ChevronRight,
   LoaderCircle,
   Search,
-  Monitor,
   Package,
-  Terminal,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { AgentIcon } from "../../components/AgentIcon";
 import { Actions } from "./Actions";
+import { matchesApp, recipe, updateVersion } from "./catalogView";
 import type { Application, Batch, Change, Machine, Mode } from "./api";
 
 type Run = (changes: Change[], mode: Mode) => void;
 const pageSize = 8;
 
-function SearchBox({
+export function SearchBox({
   value,
   onChange,
   label,
@@ -26,10 +25,10 @@ function SearchBox({
   label: string;
 }) {
   return (
-    <label className="app-input inline-flex max-w-full items-center gap-2">
-      <Search size={15} aria-hidden="true" />
+    <label className="app-input inline-flex max-w-full items-center gap-2 focus-within:border-border">
+      <Search size={15} className="shrink-0" aria-hidden="true" />
       <input
-        className="min-w-0 bg-transparent outline-none"
+        className="min-w-0 flex-1 bg-transparent outline-none"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={label}
@@ -47,16 +46,6 @@ function AppMark({ app }: { app: Application }) {
       fallback={<Package size={15} aria-hidden="true" />}
     />
   );
-}
-
-function matchesApp(app: Application, query: string, category: string) {
-  return `${app.name} ${app.id} ${category}`
-    .toLowerCase()
-    .includes(query.trim().toLowerCase());
-}
-
-function recipe(machine: Machine, app: Application) {
-  return machine.target.os ? app.recipes[machine.target.os] : undefined;
 }
 
 function OperationState({
@@ -128,13 +117,6 @@ function sourceLabel(machine: Machine, app: Application) {
   return manager;
 }
 
-function updateVersion(machine: Machine, app: Application) {
-  const installed = machine.installed[app.id];
-  return installed?.available !== installed?.version
-    ? installed?.available
-    : undefined;
-}
-
 function change(machine: Machine, app: Application): Change {
   return {
     target_id: machine.target.id,
@@ -147,7 +129,7 @@ function MachineLabel({ machine }: { machine: Machine }) {
   const { t } = useTranslation();
   const { target } = machine;
   return (
-    <span className="min-w-0 text-left">
+    <span className="min-w-0 flex-1 text-left">
       <strong className="block break-words text-sm text-primary">
         {target.local ? t("applications.local") : target.name}
       </strong>
@@ -164,23 +146,21 @@ function MachineLabel({ machine }: { machine: Machine }) {
 export function AppInventory({
   apps,
   machines,
-  busy,
-  run,
+  filters,
+  progress,
   records = [],
   onOpenMachine,
 }: {
   apps: Application[];
   machines: Machine[];
-  busy: boolean;
-  run: Run;
+  filters: ReactNode;
+  progress: ReactNode;
   records?: Batch["records"];
   onOpenMachine: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
-  const [open, setOpen] = useState<string | null>(() =>
-    apps.some((app) => app.id === "codex") ? "codex" : null,
-  );
+  const [open, setOpen] = useState<string | null>(null);
   const visible = apps.filter((app) =>
     matchesApp(
       app,
@@ -190,29 +170,47 @@ export function AppInventory({
       }),
     ),
   );
+  const installedIds = new Set(
+    machines.flatMap((machine) => Object.keys(machine.installed)),
+  );
+  const installedApps = visible.filter((app) => installedIds.has(app.id));
+  const uninstalledApps = visible.filter((app) => !installedIds.has(app.id));
   return (
     <section className="space-y-2">
-      <div className="app-toolbar">
-        <h2 className="text-sm font-semibold">
-          {t("applications.catalog")}{" "}
-          <span className="ml-1 font-normal text-muted">{visible.length}</span>
-        </h2>
-        <SearchBox
-          label={t("applications.searchApps")}
-          value={query}
-          onChange={setQuery}
-        />
-      </div>
-      {[true, false].map((installedGroup) => {
-        const group = visible.filter(
-          (app) =>
-            machines.some((machine) => Boolean(machine.installed[app.id])) ===
-            installedGroup,
-        );
+      <header className="applications-inventory-toolbar">
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <h2 className="whitespace-nowrap text-sm font-semibold">
+            {t("applications.catalog")}{" "}
+            <span className="font-normal text-muted">{visible.length}</span>
+          </h2>
+          <span className="whitespace-nowrap text-xs text-muted">
+            {t("applications.installed")} · {installedApps.length}
+          </span>
+        </div>
+        {filters}
+        <div className="min-w-0 empty:hidden">{progress}</div>
+        <div className="applications-inventory-search">
+          <SearchBox
+            label={t("applications.searchApps")}
+            value={query}
+            onChange={setQuery}
+          />
+        </div>
+      </header>
+      {[
+        { installedGroup: true, group: installedApps },
+        { installedGroup: false, group: uninstalledApps },
+      ].map(({ installedGroup, group }) => {
         if (!group.length) return null;
         return (
           <section key={String(installedGroup)} className="space-y-1.5">
-            <h3 className="text-sm font-medium text-secondary">
+            <h3
+              className={
+                installedGroup
+                  ? "sr-only"
+                  : "text-sm font-medium text-secondary"
+              }
+            >
               {t(
                 installedGroup
                   ? "applications.installed"
@@ -222,25 +220,6 @@ export function AppInventory({
             </h3>
             <ul className="app-panel divide-y divide-border-subtle">
               {group.map((app) => {
-                const available = machines
-                  .filter(
-                    (machine) =>
-                      machine.target.online &&
-                      !machine.error &&
-                      recipe(machine, app),
-                  )
-                  .map((machine) => change(machine, app));
-                const installs = available.filter(
-                  (item) => item.action === "install",
-                );
-                const singleTarget =
-                  machines.length === 1 ? machines[0] : undefined;
-                const directUpgrade =
-                  singleTarget?.target.online &&
-                  !singleTarget.error &&
-                  updateVersion(singleTarget, app)
-                    ? change(singleTarget, app)
-                    : undefined;
                 const installed = machines.filter(
                   (machine) => machine.installed[app.id],
                 );
@@ -260,7 +239,7 @@ export function AppInventory({
                 ];
                 return (
                   <li key={app.id} className="p-2.5">
-                    <div className="applications-catalog-row">
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4">
                       <button
                         type="button"
                         className="flex min-w-0 items-center gap-2 rounded p-1 text-left hover:bg-surface-hover"
@@ -290,7 +269,7 @@ export function AppInventory({
                           </span>
                         </span>
                       </button>
-                      <div className="text-xs text-muted">
+                      <div className="text-right text-xs text-muted">
                         {currentVersions.length === 1 && (
                           <code className="text-secondary">
                             {currentVersions[0]}
@@ -308,86 +287,56 @@ export function AppInventory({
                           </span>
                         )}
                       </div>
-                      <div className="applications-catalog-actions">
-                        {directUpgrade && (
-                          <Actions
-                            action="upgrade"
-                            changes={[directUpgrade]}
-                            busy={busy}
-                            run={run}
-                          />
-                        )}
-
-                        {installs.length > 0 && (
-                          <Actions
-                            action="install"
-                            changes={installs}
-                            batch
-                            busy={busy}
-                            run={run}
-                          />
-                        )}
-                        {!installed.length && !installs.length && (
-                          <span className="text-xs text-muted">
-                            {t("applications.noOperations")}
-                          </span>
-                        )}
-                      </div>
                     </div>
                     {open === app.id && (
-                      <ul className="app-panel-muted mt-2 divide-y divide-border-subtle">
+                      <ul className="app-panel-muted mt-2 divide-y divide-border-subtle overflow-hidden">
                         {machines.map((machine) => (
-                          <li
-                            key={machine.target.id}
-                            className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2.5 py-2"
-                          >
+                          <li key={machine.target.id}>
                             <button
                               type="button"
-                              className="flex min-w-0 items-center gap-1 rounded px-1 text-left hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-accent"
+                              className="group flex w-full min-w-0 items-center gap-3 px-2.5 py-2 text-left hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
                               onClick={() => onOpenMachine(machine.target.id)}
                             >
                               <MachineLabel machine={machine} />
-                              <ChevronRight
-                                size={13}
-                                className="shrink-0 text-muted"
-                                aria-hidden="true"
-                              />
-                            </button>
-                            <span className="ml-auto font-mono text-xs text-muted">
-                              {machine.installed[app.id]?.version ??
-                                (!machine.checking_versions &&
-                                  (machine.installed[app.id]
-                                    ? t("applications.installed")
-                                    : machine.target.online
-                                      ? t("applications.notInstalled")
-                                      : "—"))}
-                              {machine.checking_versions && <VersionProgress />}
-                              <AvailableVersion
-                                version={updateVersion(machine, app)}
-                              />
-                            </span>
-                            <span className="min-w-14 text-xs text-muted">
-                              {sourceLabel(machine, app) ??
-                                (machine.target.online &&
-                                !machine.checking_versions
-                                  ? t(
-                                      machine.installed[app.id]
-                                        ? "applications.unknownInstallSource"
-                                        : "applications.noRecipe",
-                                    )
-                                  : "")}
-                            </span>
-                            {!directUpgrade &&
-                              machine.target.online &&
-                              !machine.error &&
-                              updateVersion(machine, app) && (
-                                <Actions
-                                  action="upgrade"
-                                  changes={[change(machine, app)]}
-                                  busy={busy}
-                                  run={run}
+                              <span className="flex max-w-[55%] min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 text-right text-xs text-muted">
+                                <span className="min-w-0 break-words font-mono">
+                                  {machine.installed[app.id]?.version ??
+                                    (!machine.checking_versions &&
+                                      (machine.installed[app.id]
+                                        ? t("applications.installed")
+                                        : machine.target.online
+                                          ? t("applications.notInstalled")
+                                          : "—"))}
+                                  {machine.checking_versions && (
+                                    <VersionProgress />
+                                  )}
+                                  <AvailableVersion
+                                    version={updateVersion(machine, app)}
+                                  />
+                                </span>
+                                <span className="min-w-0 break-words">
+                                  {sourceLabel(machine, app) ??
+                                    (machine.target.online &&
+                                    !machine.checking_versions
+                                      ? t(
+                                          machine.installed[app.id]
+                                            ? "applications.unknownInstallSource"
+                                            : "applications.noRecipe",
+                                        )
+                                      : "")}
+                                </span>
+                              </span>
+                              <span className="flex shrink-0 items-center gap-1 text-xs text-muted">
+                                <span className="applications-machine-action opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">
+                                  {t("applications.viewMachineApps")}
+                                </span>
+                                <ChevronRight
+                                  size={13}
+                                  className="shrink-0"
+                                  aria-hidden="true"
                                 />
-                              )}
+                              </span>
+                            </button>
                           </li>
                         ))}
                       </ul>
@@ -451,49 +400,34 @@ function PagedApps({
 
 export function MachineApps({
   apps,
+  agent,
   machine,
   busy,
   run,
   records = [],
 }: {
   apps: Application[];
+  agent?: string | null;
   machine: Machine;
   busy: boolean;
   run: Run;
   records?: Batch["records"];
 }) {
   const { t } = useTranslation();
-  const [query, setQuery] = useState("");
-  const visible = apps.filter((app) =>
-    matchesApp(
-      app,
-      query,
-      t(`applications.categories.${app.category}`, {
-        defaultValue: app.category,
-      }),
-    ),
-  );
   return (
     <div className="space-y-3">
-      <div className="flex justify-end">
-        <SearchBox
-          label={t("applications.searchApps")}
-          value={query}
-          onChange={setQuery}
-        />
-      </div>
       {machine.error && (
         <p role="alert" className="text-xs text-danger">
           {machine.error}
         </p>
       )}
       {[true, false].map((installed) => {
-        const group = visible.filter(
+        const group = apps.filter(
           (app) => Boolean(machine.installed[app.id]) === installed,
         );
         return (
           <section key={String(installed)} className="space-y-1.5">
-            <h3 className="text-sm font-medium">
+            <h3 className={installed ? "sr-only" : "text-sm font-medium"}>
               {t(
                 installed
                   ? "applications.installed"
@@ -502,7 +436,7 @@ export function MachineApps({
               <span className="text-muted">{group.length}</span>
             </h3>
             {group.length ? (
-              <PagedApps key={query} apps={group}>
+              <PagedApps apps={group}>
                 {(app) => (
                   <li
                     key={app.id}
@@ -552,6 +486,7 @@ export function MachineApps({
                               : []
                           }
                           busy={busy}
+                          agent={agent}
                           run={run}
                         />
                       </div>
@@ -566,215 +501,5 @@ export function MachineApps({
         );
       })}
     </div>
-  );
-}
-
-export function MachineInventory({
-  apps,
-  machines,
-  busy,
-  agent,
-  run,
-  records = [],
-}: {
-  apps: Application[];
-  machines: Machine[];
-  busy: boolean;
-  agent: string | null;
-  run: Run;
-  records?: Batch["records"];
-}) {
-  const { t } = useTranslation();
-  const [query, setQuery] = useState("");
-  const [expanded, setExpanded] = useState("");
-  const [checked, setChecked] = useState<string[]>([]);
-  const visible = machines.filter(({ target }) =>
-    `${target.local ? t("applications.local") : target.name} ${target.os ?? ""} ${target.arch ?? ""}`
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
-  );
-  const candidates = (machine: Machine) => {
-    if (!machine.target.online || machine.error) return [];
-    return apps.flatMap((app) => {
-      const version = machine.installed[app.id];
-      const source =
-        version?.upgrade_download_url ??
-        version?.upgrade_recipe?.download_url ??
-        recipe(machine, app)?.download_url;
-      const candidate = updateVersion(machine, app);
-      if (!version || !candidate || !source) return [];
-      return [
-        {
-          change: change(machine, app),
-          name: app.name,
-          machine: machine.target.local
-            ? t("applications.local")
-            : machine.target.name,
-          current: version.version,
-          version: candidate,
-          source,
-        },
-      ];
-    });
-  };
-  const plan = visible
-    .filter((machine) => checked.includes(machine.target.id))
-    .flatMap(candidates);
-  const upgrades = plan.map((item) => item.change);
-  const selectable = visible
-    .filter((machine) => candidates(machine).length > 0)
-    .map((machine) => machine.target.id);
-  const allSelected =
-    selectable.length > 0 && selectable.every((id) => checked.includes(id));
-  return (
-    <section className="app-panel">
-      <header className="app-toolbar p-3">
-        <h2 className="text-sm font-semibold">{t("applications.machines")}</h2>
-        <SearchBox
-          label={t("applications.searchMachines")}
-          value={query}
-          onChange={setQuery}
-        />
-      </header>
-      <label className="flex items-center gap-2 border-t border-border-subtle bg-bg-secondary px-3 py-2 text-xs text-muted">
-        <input
-          type="checkbox"
-          disabled={busy || !selectable.length}
-          checked={allSelected}
-          onChange={() =>
-            setChecked(
-              allSelected
-                ? checked.filter((id) => !selectable.includes(id))
-                : [...new Set([...checked, ...selectable])],
-            )
-          }
-        />
-        {t("applications.selectAllMachines")}
-      </label>
-      <ul className="divide-y divide-border-subtle border-t border-border-subtle">
-        {visible.map((machine) => {
-          const id = machine.target.id;
-          const open = expanded === id;
-          const canUpgrade = candidates(machine).length;
-          return (
-            <li key={id}>
-              <div className="flex items-center gap-2 p-2.5">
-                <input
-                  type="checkbox"
-                  checked={checked.includes(id) && canUpgrade > 0}
-                  disabled={busy || canUpgrade === 0}
-                  aria-label={t("applications.selectMachine", {
-                    name: machine.target.local
-                      ? t("applications.local")
-                      : machine.target.name,
-                  })}
-                  onChange={(event) =>
-                    setChecked(
-                      event.target.checked
-                        ? [...checked, id]
-                        : checked.filter((selected) => selected !== id),
-                    )
-                  }
-                />
-                <button
-                  type="button"
-                  aria-expanded={open}
-                  className="flex min-w-0 flex-1 flex-wrap items-center gap-2 rounded p-1 hover:bg-surface-hover"
-                  onClick={() => setExpanded(open ? "" : id)}
-                >
-                  {open ? (
-                    <ChevronDown size={15} aria-hidden="true" />
-                  ) : (
-                    <ChevronRight size={15} aria-hidden="true" />
-                  )}
-                  <Monitor
-                    size={15}
-                    className="text-muted"
-                    aria-hidden="true"
-                  />
-                  <MachineLabel machine={machine} />
-                  <span className="ml-auto text-xs text-muted">
-                    {t("applications.detectedApps", {
-                      count: Object.keys(machine.installed).length,
-                    })}
-                    {machine.target.online && !machine.error && (
-                      <>
-                        {" "}
-                        ·{" "}
-                        {t("applications.updatesDetected", {
-                          count: canUpgrade,
-                        })}
-                      </>
-                    )}
-                  </span>
-                </button>
-              </div>
-              {open && (
-                <div className="bg-bg-secondary p-3">
-                  <MachineApps
-                    apps={apps}
-                    machine={machine}
-                    busy={busy}
-                    run={run}
-                    records={records}
-                  />
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {plan.length > 0 && (
-        <section
-          className="border-t border-border-subtle p-2.5"
-          aria-label={t("applications.upgradePlan")}
-        >
-          <h3 className="mb-1 text-xs font-semibold">
-            {t("applications.upgradePlan")}
-          </h3>
-          <ul className="app-panel-muted max-h-44 divide-y divide-border-subtle overflow-y-auto">
-            {plan.map((item) => (
-              <li
-                key={`${item.change.target_id}/${item.change.app_id}`}
-                className="px-2.5 py-2 text-xs"
-              >
-                <div className="flex flex-wrap gap-x-2 gap-y-1">
-                  <strong>{item.name}</strong>
-                  <span className="text-muted">{item.machine}</span>
-                  <code>
-                    {item.current ? `${item.current} → ` : ""}
-                    {item.version}
-                  </code>
-                </div>
-                <p className="mt-0.5 break-all text-muted">
-                  {t("applications.downloadUrl")} <code>{item.source}</code>
-                </p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      <footer className="app-toolbar border-t border-border-subtle p-2.5">
-        <span className="text-xs text-muted">
-          {selectable.length
-            ? t("applications.selectedApps", { count: upgrades.length })
-            : t("applications.noVerifiedUpgrades")}
-        </span>
-        <button
-          type="button"
-          className="app-button-primary"
-          disabled={busy || !upgrades.length || !agent}
-          title={
-            agent
-              ? t("applications.defaultAgent", { agent })
-              : t("applications.agentUnavailable")
-          }
-          onClick={() => run(upgrades, "agent")}
-        >
-          <Terminal size={14} aria-hidden="true" />
-          {t("applications.upgradeAgent")}
-        </button>
-      </footer>
-    </section>
   );
 }
