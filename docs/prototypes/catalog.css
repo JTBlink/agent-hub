@@ -21,17 +21,55 @@ header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  padding: 16px 20px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 10px;
+  background: var(--color-bg-secondary);
+}
+.catalog-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.catalog-icon {
+  display: grid;
+  grid-template-columns: 10px 14px;
+  grid-template-rows: 4px 14px;
+  place-content: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  color: var(--color-accent);
+  background: var(--color-accent-bg);
+}
+.catalog-icon::before,
+.catalog-icon::after {
+  content: "";
+  border: 2px solid currentColor;
+}
+.catalog-icon::before {
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+}
+.catalog-icon::after {
+  grid-column: 1 / -1;
+  border-radius: 0 3px 3px 3px;
 }
 .brand {
-  margin: 0 0 2px;
+  margin: 0 0 3px;
   color: var(--color-text-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
 }
 h1 {
   margin: 0;
-  font-size: 23px;
-  font-weight: 600;
+  font-size: clamp(1.5rem, 1.125rem + 1.5vw, 2rem);
+  font-weight: 700;
+  line-height: 1.2;
 }
 button,
 input,
@@ -188,10 +226,7 @@ footer p {
     padding: 18px 16px;
   }
   header {
-    align-items: flex-start;
-  }
-  h1 {
-    font-size: 21px;
+    padding: 12px;
   }
   article {
     align-items: flex-start;
