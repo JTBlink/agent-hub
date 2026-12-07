@@ -468,21 +468,36 @@ it("does not imply a newer version when declared versions match", async () => {
   expect(document.body.textContent).not.toContain("较新版本");
 });
 
-it("keeps the full description and known version visible before expanding source details", async () => {
+it("puts the reader first and keeps the complete description, directory and source alongside it", async () => {
   const description =
     "First line\nSecond line\nThird line\nLast line of the description";
   await render({ ...skill, description, version: "2.3.0" });
-  const paragraph = [...document.querySelectorAll("p")].find(
+  const reader = document.querySelector("article");
+  const info = [...document.querySelectorAll("aside")].find((section) =>
+    section.textContent?.includes(description),
+  );
+  expect(reader).not.toBeNull();
+  expect(info).toBeDefined();
+  expect(
+    reader!.compareDocumentPosition(info!) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  const paragraph = [...info!.querySelectorAll("p")].find(
     (item) => item.textContent === description,
   );
   expect(paragraph).toBeDefined();
   expect(paragraph?.className).not.toContain("line-clamp");
+  expect(info?.textContent).toContain(skill.central_path);
+  expect(info?.textContent).toContain(skill.source_ref);
+  expect(info?.textContent).not.toContain("项目工作区");
   expect(document.body.textContent).toContain("版本2.3.0");
-  expect(
-    document
-      .querySelector('[aria-controls="skill-source-metadata"]')
-      ?.getAttribute("aria-expanded"),
-  ).toBe("false");
+  const sourceDetails = info?.querySelector<HTMLButtonElement>(
+    '[aria-controls="skill-source-metadata"]',
+  );
+  expect(sourceDetails?.getAttribute("aria-expanded")).toBe("false");
+  await act(async () => sourceDetails?.click());
+  expect(info?.querySelector("#skill-source-metadata")?.textContent).toContain(
+    skill.source_ref,
+  );
 });
 
 it("shows each document's summary, version and extra metadata when switching copies", async () => {

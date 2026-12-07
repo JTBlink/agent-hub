@@ -37,6 +37,15 @@ export function SkillContentPanel({
       : content.tab === "source"
         ? content.source
         : content.diff;
+  const activeTitle = t(
+    content.tab === "diff"
+      ? "mySkills.contentComparison.diffTitle"
+      : content.tab === "central"
+        ? "mySkills.contentComparison.centralVersion"
+        : content.local
+          ? "mySkills.contentComparison.localVersion"
+          : "mySkills.contentComparison.sourceVersion",
+  );
   const busy =
     content.central.loading || content.source.loading || content.diff.loading;
   const refresh = () => {
@@ -45,7 +54,7 @@ export function SkillContentPanel({
   };
 
   return (
-    <section className="space-y-3">
+    <section className="min-w-0 space-y-2">
       <div
         className={cn(
           content.comparable &&
@@ -53,7 +62,7 @@ export function SkillContentPanel({
         )}
       >
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-bg-secondary px-3 py-1">
-          {content.comparable && (
+          {content.comparable ? (
             <div
               role="tablist"
               aria-label={t("mySkills.contentComparison.tabs")}
@@ -100,6 +109,10 @@ export function SkillContentPanel({
                 </button>
               ))}
             </div>
+          ) : (
+            <h3 className="text-xs font-medium text-secondary">
+              {activeTitle}
+            </h3>
           )}
           <button
             type="button"
@@ -128,17 +141,9 @@ export function SkillContentPanel({
         aria-busy={active.loading}
         className="space-y-3"
       >
-        <div className="text-xs font-medium text-muted">
-          {content.tab === "diff"
-            ? t("mySkills.contentComparison.diffTitle")
-            : t(
-                content.tab === "central"
-                  ? "mySkills.contentComparison.centralVersion"
-                  : content.local
-                    ? "mySkills.contentComparison.localVersion"
-                    : "mySkills.contentComparison.sourceVersion",
-              )}
-        </div>
+        {content.comparable && (
+          <h3 className="text-xs font-medium text-muted">{activeTitle}</h3>
+        )}
         {active.loading ? (
           <p className="py-8 text-center text-sm text-muted">
             {t("common.loading")}

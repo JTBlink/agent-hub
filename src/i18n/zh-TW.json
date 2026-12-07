@@ -2450,12 +2450,6 @@
     "toastFailed": "有 {{count}} 個 Skill 新增失敗",
     "copyFailures": "複製詳情",
     "failuresCopied": "失敗詳情已複製",
-    "toastAddedToProject": "已將「{{skill}}」新增到 {{project}}",
-    "toastRemovedFromProject": "已從 {{project}} 移除「{{skill}}」",
-    "add": "新增",
-    "installedShort": "已新增",
-    "projectsTitle": "專案工作區",
-    "projectsSummary": "{{installed}} / {{total}} 已新增",
     "errors": {
       "noTarget": "請至少選擇一個目標 Agent"
     },
@@ -2466,7 +2460,6 @@
     },
     "tooltip": {
       "installed": "已經在工作區中",
-      "remove": "點擊從此 Agent 移除",
       "conflict": "請先重新命名庫中的 Skill",
       "unavailable": "請先選擇目標 Agent"
     }

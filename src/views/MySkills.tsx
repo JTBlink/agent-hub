@@ -182,8 +182,6 @@ export function MySkills() {
     detailSkillId,
     openSkillDetailById,
     closeSkillDetail,
-    projects,
-    refreshProjects,
   } = useApp();
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [allTags, setAllTags] = useState<string[]>([]);
@@ -2002,8 +2000,6 @@ export function MySkills() {
             ? togglingTarget?.tool
             : null
         }
-        projects={projects}
-        onProjectsChanged={refreshProjects}
       />
 
       <ConfirmDialog

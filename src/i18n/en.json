@@ -2486,12 +2486,6 @@
     "toastFailed": "{{count}} skill(s) failed to add",
     "copyFailures": "Copy details",
     "failuresCopied": "Failure details copied",
-    "toastAddedToProject": "Added \"{{skill}}\" to {{project}}",
-    "toastRemovedFromProject": "Removed \"{{skill}}\" from {{project}}",
-    "add": "Add",
-    "installedShort": "Added",
-    "projectsTitle": "Project Workspaces",
-    "projectsSummary": "{{installed}} / {{total}} installed",
     "errors": {
       "noTarget": "Select at least one target agent"
     },
@@ -2502,7 +2496,6 @@
     },
     "tooltip": {
       "installed": "Already in the workspace",
-      "remove": "Click to remove from this agent",
       "conflict": "Rename the skill in your library first",
       "unavailable": "Select a target agent first"
     }

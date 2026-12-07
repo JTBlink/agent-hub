@@ -1,0 +1,9 @@
+.skill-detail-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container skill-detail (min-width: 64rem) {
+  .skill-detail-layout {
+    grid-template-columns: minmax(0, 1fr) clamp(18rem, 29%, 24rem);
+  }
+}
