@@ -71,6 +71,16 @@ try {
     "Opening a peer pane corrupted existing glyphs",
   );
   assert.equal(
+    result.splitBordersContinuous,
+    true,
+    "Splitting a pane leaves gaps in the rendered horizontal or vertical box lines",
+  );
+  assert.equal(
+    result.branchGraphConnected,
+    true,
+    "Git graph lines must connect to bends and commit nodes across adjacent cells",
+  );
+  assert.equal(
     result.iconsReady,
     true,
     "Private-use icons are missing from the bundled symbol font",

@@ -14,6 +14,8 @@ from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 
+from branch_drawing import BRANCH_CODEPOINTS, branch_glyphs, glyph_name
+
 ROOT = Path(__file__).resolve().parent.parent.parent
 SOURCE = ROOT / "public/fonts"
 OUTPUT = ROOT / "src/fonts/terminal-icons/assets"
@@ -55,6 +57,13 @@ def build(style):
         glyph.recalcBounds(text["glyf"])
         text["glyf"][name] = glyph
         text["hmtx"][name] = (cell_width, getattr(glyph, "xMin", 0))
+    for cp, glyph in branch_glyphs(cell_width, text["hhea"].ascent, text["hhea"].descent):
+        assert cp not in cmap and cp not in text.getBestCmap(), f"Branch glyph collision: U+{cp:X}"
+        name = glyph_name(cp)
+        glyph.recalcBounds(text["glyf"])
+        text["glyf"][name] = glyph
+        text["hmtx"][name] = (cell_width, glyph.xMin)
+        cmap[cp] = name
     text.setGlyphOrder(original_order + list(cmap.values()))
     for table in text["cmap"].tables:
         if table.isUnicode():
@@ -101,6 +110,11 @@ def check(style):
     assert output["head"].unitsPerEm == source["head"].unitsPerEm
     assert output["hhea"].ascent == source["hhea"].ascent
     assert output["hhea"].descent == source["hhea"].descent
+    for cp, expected in branch_glyphs(width, source["hhea"].ascent, source["hhea"].descent):
+        name = glyph_name(cp)
+        assert cmap.get(cp) == name, f"Lost branch glyph: {style} U+{cp:X}"
+        assert output["hmtx"][name][0] == width
+        assert output["glyf"][name].compile(output["glyf"]) == expected.compile(output["glyf"])
 
 
 def version_stylesheet(update=False):
@@ -127,4 +141,4 @@ if __name__ == "__main__":
     for style in STYLES:
         check(style)
     version_stylesheet(update=not args.check)
-    print("PASS: all terminal faces preserve text outlines/metrics and every private-use icon")
+    print(f"PASS: text metrics, bundled icons and {len(BRANCH_CODEPOINTS)} branch glyphs in all styles")

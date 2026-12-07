@@ -34,6 +34,7 @@ final class TerminalRenderingRunner: NSObject, WKNavigationDelegate {
             }
             let checks = ["mediumTextReady", "iconsReady", "iconPixelsCorrect",
                           "textGridCorrect", "coldFontsRecovered", "iconAspectsCorrect", "cacheStable",
+                          "splitBordersContinuous", "branchGraphConnected",
                           "gridFits", "noOuterInsets", "gutterMatchesBackground",
                           "sessionMenuFits"]
             for key in checks where values[key] as? Bool != true {
