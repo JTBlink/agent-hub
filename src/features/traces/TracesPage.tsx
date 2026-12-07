@@ -16,7 +16,13 @@ import {
 } from "../../components/SegmentedTabs";
 import { cn } from "../../utils";
 import { ActivityChart } from "./ActivityChart";
-import { readTraces, type Agent, type Overview, type Session } from "./api";
+import {
+  getCachedTraces,
+  readTraces,
+  type Agent,
+  type Overview,
+  type Session,
+} from "./api";
 import {
   agentColors,
   agentNames,
@@ -55,9 +61,9 @@ export function TracesPage() {
     revision: number;
     status: "partial" | "ready" | "failed";
     data?: Overview;
-  }>();
+  }>(() => ({ revision: 0, status: "partial", data: getCachedTraces() }));
   const [now, setNow] = useState(Date.now);
-  const loading = result?.revision !== revision || result.status === "partial";
+  const loading = result.revision !== revision || result.status === "partial";
 
   useEffect(() => {
     let current = true;
@@ -76,7 +82,7 @@ export function TracesPage() {
           setResult((previous) => ({
             revision,
             status: "failed",
-            data: previous?.data,
+            data: previous.data,
           }));
         }
       },
@@ -95,7 +101,7 @@ export function TracesPage() {
     }
   }, [selected]);
 
-  const data = result?.data;
+  const { data } = result;
   const logSource = t("traces.sessionLogSource");
   const summary = useMemo(
     () =>
@@ -160,7 +166,7 @@ export function TracesPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {result?.status === "ready" && data && data.skipped > 0 && (
+          {result.status === "ready" && data && data.skipped > 0 && (
             <HelpTooltip label={t("traces.historyStatus")}>
               {t("traces.skipped", { count: data.skipped })}
             </HelpTooltip>
@@ -261,7 +267,7 @@ export function TracesPage() {
           {t(data ? "traces.loadingMore" : "traces.loading")}
         </p>
       )}
-      {!loading && result?.status === "failed" && (
+      {!loading && result.status === "failed" && (
         <p role="alert" className="text-sm text-danger">
           {t("traces.loadError")}
         </p>

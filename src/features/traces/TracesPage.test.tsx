@@ -8,6 +8,7 @@ import { readTrace, readTraces, type Session } from "./api";
 import { millisecondsPerDay } from "./model";
 
 vi.mock("./api", () => ({
+  getCachedTraces: () => undefined,
   readTrace: vi.fn(),
   readTraces: vi.fn(),
 }));

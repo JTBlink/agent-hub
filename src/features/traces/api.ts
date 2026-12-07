@@ -60,6 +60,9 @@ interface TraceLoad {
 }
 
 let pending: TraceLoad | undefined;
+let cachedOverview: Overview | undefined;
+
+export const getCachedTraces = () => pending?.latest ?? cachedOverview;
 
 export function readTraces(onProgress: (overview: Overview) => void) {
   if (!pending) {
@@ -67,9 +70,14 @@ export function readTraces(onProgress: (overview: Overview) => void) {
     const progress = new Channel<Overview>();
     const load: TraceLoad = {
       listeners,
-      result: invoke<Overview>("traces_overview", { progress }).finally(() => {
-        pending = undefined;
-      }),
+      result: invoke<Overview>("traces_overview", { progress })
+        .then((overview) => {
+          cachedOverview = overview;
+          return overview;
+        })
+        .finally(() => {
+          pending = undefined;
+        }),
     };
     progress.onmessage = (overview) => {
       load.latest = overview;
