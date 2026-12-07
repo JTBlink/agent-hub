@@ -3284,6 +3284,7 @@
     "allProjects": "全部项目",
     "issues": "任务",
     "titleContext": "标题 / 上下文",
+    "taskList": "任务列表",
     "merged": "已合并",
     "kind": "任务类型",
     "state": "远端状态",

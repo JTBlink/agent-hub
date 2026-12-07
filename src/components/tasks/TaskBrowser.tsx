@@ -21,6 +21,7 @@ import { SchedulesWorkspace } from "./SchedulesWorkspace";
 import { TaskSourceAlerts } from "./TaskSourceAlerts";
 import { RunnerWorkspace } from "./RunnerWorkspace";
 import { TaskListEmpty, TaskListTable } from "./TaskListTable";
+import { TaskListPane } from "./TaskListPane";
 import { PlatformAccountsProvider } from "../accounts/PlatformAccountsProvider";
 import { TaskConnections } from "./TaskConnections";
 const PlatformAccountsDialog = lazy(() =>
@@ -491,11 +492,7 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
                       selection && !listHidden && "task-workspace-with-details",
                     )}
                   >
-                    <div
-                      hidden={listHidden}
-                      inert={launchBusy}
-                      className="task-workspace-list min-h-0 min-w-0 flex-1 overflow-auto rounded-lg border border-border-subtle [color-scheme:var(--color-scheme)]"
-                    >
+                    <TaskListPane hidden={listHidden} inert={launchBusy}>
                       <TaskListTable
                         items={items}
                         compact={!!selection && !listHidden}
@@ -538,7 +535,7 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
                           )}
                         </button>
                       )}
-                    </div>
+                    </TaskListPane>
                     {selection && (
                       <TaskDetails
                         key={`${selection.task.binding_id}/${selection.task.key}`}

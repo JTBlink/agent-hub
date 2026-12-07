@@ -228,6 +228,19 @@ it("keeps the task list and issue details visible while configuring a launch", a
   expect(table?.closest("[hidden]")).toBeNull();
   expect(row?.querySelector('button[aria-label="tasks.preview"]')).toBeNull();
   expect(panel.textContent).toContain("Review the example requirement.");
+  const separator = host.querySelector<HTMLElement>(
+    '.task-workspace-list [role="separator"]',
+  )!;
+  const listWidth = Number(separator.getAttribute("aria-valuenow"));
+  await act(async () =>
+    separator.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+    ),
+  );
+  expect(separator.getAttribute("aria-valuenow")).toBe(String(listWidth + 10));
+  expect(localStorage.getItem("agent-hub.tasks.list-width")).toBe(
+    String(listWidth + 10),
+  );
   expect(host.querySelector("dialog")).toBeNull();
   expect(invoke).not.toHaveBeenCalledWith(
     "herdr_start_agent",
@@ -253,6 +266,7 @@ it("keeps the task list and issue details visible while configuring a launch", a
   await act(async () => queryButton(startSelector).click());
   expect(currentPanel().querySelector(formSelector)).not.toBeNull();
   await act(async () => queryButton(nextIssue).click());
+  expect(separator.getAttribute("aria-valuenow")).toBe(String(listWidth + 10));
   expect(currentPanel().textContent).toContain(
     "Confirm the second requirement.",
   );

@@ -15,6 +15,7 @@ interface Props {
   reserveWidth?: number;
   constrainToParent?: boolean;
   hidden?: boolean;
+  inert?: boolean;
   className?: string;
   onWidthChange?: (width: number) => void;
   children: ReactNode;
@@ -32,6 +33,7 @@ export function ResizableSidebar({
   reserveWidth = 320,
   constrainToParent = false,
   hidden,
+  inert,
   className,
   onWidthChange,
   children,
@@ -129,6 +131,7 @@ export function ResizableSidebar({
       id={id}
       ref={panel}
       hidden={hidden}
+      inert={inert}
       style={{ width }}
       className={cn(
         "relative min-h-0 shrink-0 flex-col",

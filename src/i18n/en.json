@@ -3294,6 +3294,7 @@
     "allProjects": "All projects",
     "issues": "Issues",
     "titleContext": "Title / Context",
+    "taskList": "task list",
     "merged": "Merged",
     "kind": "Task type",
     "state": "Remote state",
