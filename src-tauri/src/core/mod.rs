@@ -43,6 +43,8 @@ pub mod git_fetcher;
 pub mod git_skill_sync;
 #[cfg(feature = "github")]
 pub use platforms::github::backup_api as github_api;
+#[cfg(feature = "fleet-monitor")]
+pub(crate) mod fleet_monitor;
 pub mod hosts;
 pub mod install_cancel;
 pub mod installer;
@@ -75,8 +77,6 @@ pub mod state_store;
 pub mod sync_engine;
 pub mod sync_metadata;
 pub(crate) mod system_authorization;
-#[cfg(feature = "fleet-monitor")]
-pub(crate) mod fleet_monitor;
 pub mod system_load;
 pub mod timing;
 pub mod tool_adapters;

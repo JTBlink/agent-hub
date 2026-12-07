@@ -10,6 +10,8 @@ pub mod developer_tools;
 pub mod dialog;
 pub mod discovered_skills;
 pub mod file_preview;
+#[cfg(feature = "fleet-monitor")]
+pub(crate) mod fleet_monitor;
 #[cfg(feature = "cloud-sync")]
 pub mod git_backup;
 pub mod git_repositories;
@@ -28,8 +30,6 @@ pub mod skills;
 mod skills_diff_metadata;
 mod skills_update_policy;
 pub mod sync;
-#[cfg(feature = "fleet-monitor")]
-pub(crate) mod fleet_monitor;
 pub mod system_load;
 pub mod tools;
 #[cfg(feature = "traces")]
