@@ -49,6 +49,9 @@ pub async fn task_native_agent_launch(
     tauri::async_runtime::spawn_blocking(move || {
         #[cfg(feature = "herdr")]
         if crate::core::agent_execution::core_available() { return Ok(None); }
+        if crate::core::agent_launcher::is_codex_goal(&kind, &prompt) {
+            return Err(AppError::invalid_input("/goal needs an interactive Herdr terminal"));
+        }
         let cwd = crate::core::project_worktrees::directory(&store, &project_id, Some(&path)).map_err(AppError::io)?;
         let launch = config::resolve(&kind).map_err(AppError::io)?;
         let mut submitted = None;

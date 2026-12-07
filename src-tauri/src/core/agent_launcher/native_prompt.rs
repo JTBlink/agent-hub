@@ -3,6 +3,10 @@ use crate::core::agent_launch_config::Launch;
 use anyhow::{bail, ensure, Result};
 use std::{path::Path, process::Command};
 
+pub(crate) fn is_codex_goal(kind: &str, prompt: &str) -> bool {
+    kind == "codex" && prompt.starts_with("/goal ")
+}
+
 pub(crate) fn arguments(launch: &Launch, prompt: Option<&str>) -> Result<Vec<String>> {
     let mut args = launch.arguments.clone();
     let Some(prompt) = prompt.filter(|p| !p.is_empty()) else {
@@ -60,4 +64,17 @@ pub(crate) fn arguments(launch: &Launch, prompt: Option<&str>) -> Result<Vec<Str
     args.extend(prefix.iter().map(|value| (*value).into()));
     args.push(prompt.into());
     Ok(args)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_codex_goal;
+
+    #[test]
+    fn routes_only_codex_goal_commands_through_the_composer() {
+        assert!(is_codex_goal("codex", "/goal Finish issue 241"));
+        assert!(!is_codex_goal("claude", "/goal Finish issue 241"));
+        assert!(!is_codex_goal("codex", "Use /goal to finish"));
+        assert!(!is_codex_goal("codex", "/goals Finish issue 241"));
+    }
 }

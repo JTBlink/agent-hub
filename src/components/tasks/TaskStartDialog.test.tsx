@@ -15,7 +15,10 @@ import {
 import { TaskStartDialog } from "./TaskStartDialog";
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string, values?: Record<string, unknown>) =>
+      values ? [key, ...Object.values(values)].join(" ") : key,
+  }),
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), Channel: class {} }));
 vi.mock("@tauri-apps/plugin-opener", () => ({
@@ -181,9 +184,20 @@ it.each(["review", "repair", "ci", "merge", undefined] as const)(
   },
 );
 
-it.each(["github", "gitlab"] as const)(
-  "starts the %s task in the selected worktree by default without creating a checkout",
-  async (provider) => {
+it.each([
+  ["github", "complete"],
+  ["github", "refine"],
+  ["gitlab", "complete"],
+] as const)(
+  "launches the %s issue in %s mode using the selected worktree",
+  async (provider, mode) => {
+    const directive = mode === "refine" ? "promptRefine" : "promptGoal";
+    if (mode === "refine") {
+      saveTaskStartPreferences(project.id, {
+        ...defaultTaskStartPreferences,
+        createNew: true,
+      });
+    }
     const task = makeRepositoryTask({
       project_id: project.id,
       kind: "issue",
@@ -192,6 +206,8 @@ it.each(["github", "gitlab"] as const)(
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === "get_managed_skills" || command === "get_project_skills")
         return [];
+      if (command === "read_worktree_file")
+        return "<!-- agent-hub-task-workflow: github=example-router -->";
       if (command === "task_detail")
         return {
           summary: task,
@@ -205,7 +221,7 @@ it.each(["github", "gitlab"] as const)(
           { ...makeTool("claude_code"), installed: false },
         ];
       if (command === "herdr_inventory")
-        return { installed: true, sessions: [] };
+        return { installed: true, core_installed: true, sessions: [] };
       if (command === "create_project_worktree")
         return {
           ...source,
@@ -220,7 +236,13 @@ it.each(["github", "gitlab"] as const)(
           target,
           input: {
             kind: "codex",
-            prompt: expect.stringContaining("Acceptance criteria"),
+            name: expect.stringMatching(new RegExp(`^issue-${task.number}-`)),
+            tab_label: `issue-${task.number} · ${task.title}`,
+            prompt: expect.stringContaining(
+              provider === "github"
+                ? `/goal tasks.launch.${directive}`
+                : "Acceptance criteria",
+            ),
           },
         });
         return { target: agent, warning: null };
@@ -238,7 +260,29 @@ it.each(["github", "gitlab"] as const)(
         </MemoryRouter>,
       ),
     );
+    if (mode === "refine") {
+      const picker = host.querySelector<HTMLButtonElement>(
+        'button[aria-label="tasks.launch.issueMode"]',
+      )!;
+      await act(async () => picker.click());
+      const option = [
+        ...document.querySelectorAll<HTMLButtonElement>('[role="option"]'),
+      ].find(
+        (button) => button.textContent?.trim() === "tasks.launch.refineIssue",
+      )!;
+      await act(async () => option.click());
+    }
     expect(host.querySelector("dialog")?.hasAttribute("open")).toBe(true);
+    const preview = host.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="herdr.initialTask"]',
+    )!;
+    if (provider === "github") {
+      expect(preview.value.startsWith("/goal ")).toBe(true);
+      expect(preview.value).toContain("$example-router");
+      expect(preview.value).toContain(task.url);
+    } else {
+      expect(preview.value).not.toContain("$example-router");
+    }
     expect(
       vi
         .mocked(invoke)
@@ -257,13 +301,9 @@ it.each(["github", "gitlab"] as const)(
       projectId: project.id,
       path: source.path,
     });
-    expect(invoke).toHaveBeenCalledWith(
-      "herdr_open",
-      expect.objectContaining({ paneId: agent.pane_id }),
-    );
+    expect(invoke).not.toHaveBeenCalledWith("herdr_open", expect.anything());
     const location = JSON.parse(host.querySelector("output")!.textContent!);
-    expect(location.path).toBe("/project/demo?worktree=%2Fprojects%2Fdemo");
-    expect(location.state.herdrAttachment.target).toEqual(agent);
+    expect(location.path).toBe("/");
     expect(close).toHaveBeenCalledOnce();
   },
 );

@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- Issue 启动支持「完成 Issue」和「完善工单」。用 Codex 和 Herdr 启动 GitHub Issue 时按模式设置目标并遵循项目研发 Skill，任务标签按「Issue 编号 · 原标题」显示。
+
 - 预览批注直接显示当前选中的 Agent 和对应图标，默认选中已安装的默认 Agent。新建终端 Tab 以「Agent 名称 · 文件名或页面标题」命名。
 
 - 工作台新增独立的应用管理入口，支持本机和 Herdr 远程机器的应用检测、直接安装与升级、默认 Agent 批量安装与更新，以及独立执行记录。

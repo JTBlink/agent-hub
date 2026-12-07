@@ -89,6 +89,10 @@
 
 ### Project development
 
+<!-- agent-hub-task-workflow: github=ask-matt -->
+
+本仓库的 GitHub 研发任务由 `ask-matt` 路由。
+
 在本仓库开发、调整 UI 或审查时，使用 [agent-hub-dev](.agents/skills/agent-hub-dev/SKILL.md)。工程技能共享的任务、标签与领域文档规则见 `docs/agents/`。领域上下文、架构文档和有效 ADR 保留原位。
 
 ### Version release
