@@ -28,7 +28,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { WorkspaceFilesContext } from "../hooks/useWorkspaceFiles";
-import { usePaletteFile } from "../hooks/usePaletteFile";
+import { paletteFilePath, usePaletteFile } from "../hooks/usePaletteFile";
 import { useApp } from "../context/AppContext";
 import { getSkillGroupIconOption } from "../lib/skillGroupIcons";
 import {
@@ -40,9 +40,20 @@ import {
   featureSettingsPath,
   internalAddressPrefix,
 } from "../lib/featureSettingsNavigation";
+import {
+  readCommandHistory,
+  rememberCommand,
+} from "../lib/commandPaletteHistory";
 import { cn } from "../utils";
+import {
+  CommandPaletteHints,
+  CommandPaletteTabs,
+  type PaletteView,
+} from "./CommandPaletteTabs";
 
 import { applicationExecutionsPath } from "../features/applications/ApplicationRoutes";
+
+const privateSettingsId = "action:feature-settings";
 
 type ItemKind = "skill" | "skillGroup" | "project" | "action" | "file";
 
@@ -57,7 +68,7 @@ interface PaletteItem {
 }
 
 interface PaletteGroup {
-  kind: ItemKind;
+  kind: ItemKind | "history";
   label: string;
   items: PaletteItem[];
 }
@@ -81,19 +92,34 @@ export function CommandPalette({
   } = useApp();
 
   const [query, setQuery] = useState("");
+  const [view, setView] = useState<PaletteView>("search");
+  const [history, setHistory] = useState(readCommandHistory);
+  const historyActive = view === "history";
   const { shortcuts } = useWorkbench();
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
 
   const close = useCallback(() => {
     onOpenChange(false);
     setQuery("");
+    setView("search");
     setActiveIndex(0);
   }, [onOpenChange]);
 
   const checkout = useContext(WorkspaceFilesContext)?.checkout;
-  const file = usePaletteFile(query, open, close, checkout);
+  const remember = (id: string) => setHistory(rememberCommand(id, history));
+  const file = usePaletteFile(
+    query,
+    open,
+    (path) => {
+      const explicit = paletteFilePath(path);
+      if (explicit) remember(`file:${explicit}`);
+      close();
+    },
+    checkout,
+  );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -133,30 +159,34 @@ export function CommandPalette({
   const groups = useMemo<PaletteGroup[]>(() => {
     const q = query.trim().toLowerCase();
 
+    const recentIds = new Set(historyActive ? history : []);
+    const featureSettingsItem: PaletteItem = {
+      id: privateSettingsId,
+      kind: "action",
+      label: t("featureSettings.title"),
+      sublabel: featureSettingsAddress,
+      icon: <SlidersHorizontal className="h-3.5 w-3.5" />,
+      run: () => navigate(featureSettingsPath),
+    };
     if (q.startsWith(internalAddressPrefix)) {
-      const items: PaletteItem[] = featureSettingsAddress.startsWith(q)
-        ? [
-            {
-              id: "action:feature-settings",
-              kind: "action",
-              label: t("featureSettings.title"),
-              sublabel: featureSettingsAddress,
-              icon: <SlidersHorizontal className="h-3.5 w-3.5" />,
-              run: () => navigate(featureSettingsPath),
-            },
-          ]
-        : [];
-      return [{ kind: "action", label: t("commandPalette.actions"), items }];
+      const showSettings =
+        featureSettingsAddress.startsWith(q) &&
+        (!historyActive || recentIds.has(featureSettingsItem.id));
+      return [
+        {
+          kind: "action",
+          label: t("commandPalette.actions"),
+          items: showSettings ? [featureSettingsItem] : [],
+        },
+      ];
     }
 
+    const matches = (id: string, ...labels: string[]) =>
+      (!historyActive || recentIds.has(id)) &&
+      (!q || labels.some((label) => label.toLowerCase().includes(q)));
     const skillItems: PaletteItem[] = managedSkills
-      .filter(
-        (s) =>
-          !q ||
-          s.name.toLowerCase().includes(q) ||
-          (s.description || "").toLowerCase().includes(q),
-      )
-      .slice(0, 8)
+      .filter((s) => matches(`skill:${s.id}`, s.name, s.description ?? ""))
+      .slice(0, historyActive ? undefined : 8)
       .map((s) => ({
         id: `skill:${s.id}`,
         kind: "skill",
@@ -170,13 +200,14 @@ export function CommandPalette({
       }));
 
     const skillGroupItems: PaletteItem[] = skillGroups
-      .filter(
-        (s) =>
-          !q ||
-          s.name.toLowerCase().includes(q) ||
-          getSkillGroupDisplayName(s.name, t).toLowerCase().includes(q),
+      .filter((s) =>
+        matches(
+          `skillGroup:${s.id}`,
+          s.name,
+          getSkillGroupDisplayName(s.name, t),
+        ),
       )
-      .slice(0, 6)
+      .slice(0, historyActive ? undefined : 6)
       .map((s) => {
         const option = getSkillGroupIconOption(s);
         const Icon = option.icon;
@@ -199,13 +230,8 @@ export function CommandPalette({
       });
 
     const projectItems: PaletteItem[] = projects
-      .filter(
-        (p) =>
-          !q ||
-          p.name.toLowerCase().includes(q) ||
-          p.path.toLowerCase().includes(q),
-      )
-      .slice(0, 5)
+      .filter((p) => matches(`proj:${p.id}`, p.name, p.path))
+      .slice(0, historyActive ? undefined : 5)
       .map((p) => ({
         id: `proj:${p.id}`,
         kind: "project",
@@ -267,11 +293,9 @@ export function CommandPalette({
         run: () => navigate("/settings"),
       },
     ];
-    const actions = actionDefs.filter(
-      (a) =>
-        !q ||
-        a.label.toLowerCase().includes(q) ||
-        a.sublabel?.toLowerCase().includes(q),
+    if (historyActive) actionDefs.push(featureSettingsItem);
+    const actions = actionDefs.filter((item) =>
+      matches(item.id, item.label, item.sublabel ?? ""),
     );
 
     // One order drives both visible groups and keyboard selection. Projects
@@ -292,6 +316,8 @@ export function CommandPalette({
     ];
   }, [
     query,
+    history,
+    historyActive,
     managedSkills,
     skillGroups,
     projects,
@@ -302,31 +328,59 @@ export function CommandPalette({
     shortcuts.settings,
     t,
   ]);
-  const visibleGroups: PaletteGroup[] = file.path
+  const recentItems = () => {
+    const lookup = new Map(
+      groups.flatMap(({ items }) => items.map((item) => [item.id, item])),
+    );
+    const term = query.trim().toLowerCase();
+    return history.flatMap((id): PaletteItem[] => {
+      const existing = lookup.get(id);
+      if (existing) return [existing];
+      const path = id.startsWith("file:") ? paletteFilePath(id.slice(5)) : null;
+      return path && path.toLowerCase().includes(term)
+        ? [fileItem(id, path)]
+        : [];
+    });
+  };
+
+  function fileItem(id: string, path: string): PaletteItem {
+    return {
+      id,
+      kind: "file",
+      label: t("commandPalette.openFile"),
+      sublabel: path,
+      icon: <FileText className="h-3.5 w-3.5" />,
+      run: () => void file.openFile(path),
+    };
+  }
+
+  const visibleGroups: PaletteGroup[] = historyActive
     ? [
         {
-          kind: "file",
-          label: t("commandPalette.files"),
-          items: [
-            {
-              id: "file:path",
-              kind: "file",
-              label: t("commandPalette.openFile"),
-              sublabel: file.path,
-              icon: <FileText className="h-3.5 w-3.5" />,
-              run: () => void file.openFile(),
-            },
-          ],
+          kind: "history",
+          label: t("commandPalette.history"),
+          items: recentItems(),
         },
-        ...groups,
       ]
-    : groups;
+    : file.path
+      ? [
+          {
+            kind: "file",
+            label: t("commandPalette.files"),
+            items: [fileItem("file:path", file.path)],
+          },
+          ...groups,
+        ]
+      : groups;
   const items = visibleGroups.flatMap((group) => group.items);
 
   const runItem = (item: PaletteItem) => {
     if (file.busy) return;
     item.run();
-    if (item.kind !== "file") close();
+    if (item.kind !== "file") {
+      remember(item.id);
+      close();
+    }
   };
 
   useEffect(() => {
@@ -340,15 +394,26 @@ export function CommandPalette({
       `[data-palette-index="${activeIndex}"]`,
     );
     el?.scrollIntoView({ block: "nearest" });
-  }, [activeIndex, open]);
+  }, [activeIndex, open, query, view]);
 
   if (!open) return null;
 
+  const selectView = (next: PaletteView) => {
+    if (view === next) return;
+    setView(next);
+    setQuery("");
+    setActiveIndex(0);
+  };
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "Tab") {
-      // Commands use arrow keys; the search field is the only tab stop.
       e.preventDefault();
-      inputRef.current?.focus();
+      if (e.target === inputRef.current)
+        tabsRef.current
+          ?.querySelector<HTMLButtonElement>('[aria-selected="true"]')
+          ?.focus();
+      else inputRef.current?.focus();
+    } else if (e.target !== inputRef.current) {
+      return;
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
       setActiveIndex((i) => Math.min(i + 1, Math.max(items.length - 1, 0)));
@@ -370,15 +435,18 @@ export function CommandPalette({
       if (groupItems.length === 0) return null;
       return (
         <div key={g.kind}>
-          <div className="px-4 pt-3 pb-1 font-mono text-xs uppercase tracking-[0.12em] text-faint">
-            {g.label} · {groupItems.length}
-          </div>
+          {g.kind !== "history" && (
+            <div className="px-4 pt-3 pb-1 font-mono text-xs uppercase tracking-[0.12em] text-faint">
+              {g.label} · {groupItems.length}
+            </div>
+          )}
           {groupItems.map((item) => {
             const idx = flatIndex++;
             const active = idx === activeIndex;
             return (
               <div
                 key={item.id}
+                id={`command-option-${idx}`}
                 data-palette-index={idx}
                 role="option"
                 aria-selected={active}
@@ -430,14 +498,14 @@ export function CommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-start justify-center bg-black/30 pt-[calc(14vh/var(--app-scale))] backdrop-blur-[2px]"
+      className="fixed inset-0 z-[60] flex items-start justify-center bg-black/30 px-3 pt-[calc(8vh/var(--app-scale))] backdrop-blur-[2px] sm:px-6"
       onClick={close}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={t("titleBar.searchCommands")}
-        className="flex max-h-[calc(80vh/var(--app-scale))] w-[min(640px,calc(92vw/var(--app-scale)))] flex-col overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-2xl"
+        className="flex max-h-[calc(87vh/var(--app-scale))] w-full max-w-[880px] flex-col overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-2xl"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
@@ -450,26 +518,54 @@ export function CommandPalette({
               setQuery(e.target.value);
               setActiveIndex(0);
             }}
-            placeholder={t("commandPalette.placeholder")}
-            className="flex-1 bg-transparent text-base text-primary outline-none placeholder:text-faint"
+            role="combobox"
+            aria-label={t("titleBar.searchCommands")}
+            aria-expanded="true"
+            aria-controls="command-palette-results"
+            aria-activedescendant={
+              items[activeIndex] ? `command-option-${activeIndex}` : undefined
+            }
+            placeholder={t(
+              historyActive
+                ? "commandPalette.historyPlaceholder"
+                : "commandPalette.placeholder",
+            )}
+            className="min-w-0 flex-1 bg-transparent text-base text-primary outline-none placeholder:text-faint"
           />
           <span className="rounded border border-border-subtle bg-surface-hover px-1.5 py-0.5 font-mono text-xs text-faint">
             ESC
           </span>
         </div>
 
+        <CommandPaletteTabs
+          active={view}
+          tabsRef={tabsRef}
+          onSelect={selectView}
+        />
         <div
-          ref={listRef}
-          className="min-h-0 flex-1 overflow-y-auto pb-2"
-          role="listbox"
+          id="command-palette-panel"
+          role="tabpanel"
+          aria-labelledby={`command-palette-tab-${view}`}
+          className="flex min-h-0 flex-1 flex-col"
         >
-          {items.length === 0 ? (
-            <div className="px-4 py-10 text-center text-sm text-muted">
-              {t("commandPalette.empty")}
-            </div>
-          ) : (
-            rendered
-          )}
+          <div
+            id="command-palette-results"
+            ref={listRef}
+            className="min-h-0 flex-1 overflow-y-auto pb-2"
+            role="listbox"
+          >
+            {items.length === 0 ? (
+              <div className="px-4 py-10 text-center text-sm text-muted">
+                {t(
+                  historyActive && !query.trim()
+                    ? "commandPalette.historyEmpty"
+                    : "commandPalette.empty",
+                )}
+              </div>
+            ) : (
+              rendered
+            )}
+          </div>
         </div>
 
         {file.busy && (
@@ -483,26 +579,9 @@ export function CommandPalette({
           </p>
         )}
 
-        <div className="flex shrink-0 items-center gap-3 border-t border-border-subtle bg-bg-secondary px-4 py-2 text-xs text-muted">
-          <span className="flex items-center gap-1">
-            <kbd className="rounded border border-border-subtle bg-surface px-1 font-mono text-xs">
-              ↑↓
-            </kbd>
-            {t("commandPalette.hints.navigate")}
-          </span>
-          <span className="flex items-center gap-1">
-            <kbd className="rounded border border-border-subtle bg-surface px-1 font-mono text-xs">
-              ↵
-            </kbd>
-            {t("commandPalette.hints.open")}
-          </span>
-          <span className="ml-auto flex items-center gap-1">
-            <kbd className="rounded border border-border-subtle bg-surface px-1 font-mono text-xs">
-              ⌘K
-            </kbd>
-            {t("commandPalette.hints.toggle")}
-          </span>
-        </div>
+        <CommandPaletteHints
+          shortcut={workbenchShortcutLabel(shortcuts.commands)}
+        />
       </div>
     </div>
   );

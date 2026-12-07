@@ -5,9 +5,9 @@ import {
   openFileInVscode,
   openPreviewInVscode,
 } from "./openInVscode";
-import { prepareFilePreview } from "./tauri";
+import { prepareFilePreview } from "./filePreviewApi";
 
-vi.mock("./tauri", () => ({ prepareFilePreview: vi.fn() }));
+vi.mock("./filePreviewApi", () => ({ prepareFilePreview: vi.fn() }));
 
 const openUrl = vi.hoisted(() => vi.fn());
 const dirname = vi.hoisted(() => vi.fn());

@@ -1,7 +1,7 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { dirname, homeDir, join } from "@tauri-apps/api/path";
 import { vscodeDirectoryUrl } from "./skillDirectory";
-import { prepareFilePreview } from "./tauri";
+import { prepareFilePreview } from "./filePreviewApi";
 
 /** Open a temporary copy of preview text; external edits do not modify the task. */
 export async function openPreviewInVscode(

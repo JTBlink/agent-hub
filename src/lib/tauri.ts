@@ -36,13 +36,7 @@ export function toggleDeveloperTools(): Promise<void> {
   return invoke("toggle_developer_tools");
 }
 
-/** Prepare a session-scoped copy for opening unsaved preview text externally. */
-export function prepareFilePreview(
-  path: string,
-  content: string,
-): Promise<string> {
-  return invoke("prepare_file_preview", { path, content });
-}
+export { prepareFilePreview } from "./filePreviewApi";
 
 export type AutomationSource =
   "launchd" | "cron" | "systemd" | "windows" | "hermes";

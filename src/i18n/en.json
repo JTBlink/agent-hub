@@ -1003,6 +1003,10 @@
   "commandPalette": {
     "files": "Files",
     "openFile": "Open file",
+    "search": "Search",
+    "history": "History",
+    "historyPlaceholder": "Filter recently opened items…",
+    "historyEmpty": "Items you open will appear here.",
     "openFileFailed": "Could not open the file. Check the path and permissions, then try again. {{error}}",
     "placeholder": "Go to a project, skill group, skill, action, or enter a file path…",
     "empty": "No matches. Try a different query.",

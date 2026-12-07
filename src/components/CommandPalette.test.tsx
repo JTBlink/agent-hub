@@ -55,6 +55,7 @@ let root: Root;
 let container: HTMLDivElement;
 beforeEach(async () => {
   vi.clearAllMocks();
+  localStorage.removeItem("agent-hub:standard:command-palette-history");
   vi.mocked(previewApi.closeDocument).mockResolvedValue();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
@@ -324,4 +325,74 @@ it("rejects internal flag addresses with extra path or command parameters", asyn
   expect(options()).toHaveLength(0);
   await key("Enter");
   expect(container.querySelector("output")?.textContent).toBe("/tasks");
+});
+
+async function reopenPalette() {
+  await act(async () =>
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "k", metaKey: true }),
+    ),
+  );
+}
+async function openHistory() {
+  await act(async () =>
+    container
+      .querySelector<HTMLButtonElement>("#command-palette-tab-history")!
+      .click(),
+  );
+}
+
+it("filters and reopens recently opened items with the keyboard", async () => {
+  await render();
+  await key("Enter");
+  await reopenPalette();
+  await query("shared-skill");
+  await key("Enter");
+  await reopenPalette();
+  await openHistory();
+  expect(options().map((item) => item.textContent)).toEqual([
+    "shared-skillDescription 1",
+    "Shared Z<workspace>/demo",
+  ]);
+  await query("Shared Z");
+  await key("Enter");
+  expect(container.querySelector("output")?.textContent).toBe("/project/first");
+  await reopenPalette();
+  await openHistory();
+  expect(options().map((item) => item.textContent)).toEqual([
+    "Shared Z<workspace>/demo",
+    "shared-skillDescription 1",
+  ]);
+});
+
+it("remembers opened files and internal pages and reopens both from history", async () => {
+  vi.mocked(previewApi.openDocument).mockResolvedValue(externalDocument);
+  await render();
+  await query(externalDocument.path!);
+  await key("Enter");
+  await reopenPalette();
+  await query("agent-hub://");
+  await key("Enter");
+  await reopenPalette();
+  await openHistory();
+  expect(options().map((item) => item.textContent)).toEqual([
+    `${zh.featureSettings.title}agent-hub://flags`,
+    `${zh.commandPalette.openFile}${externalDocument.path}`,
+  ]);
+  await query("agent-hub://flags?command=example");
+  expect(options()).toHaveLength(0);
+  await query("agent-hub://");
+  expect(options()).toHaveLength(1);
+  await key("Enter");
+  expect(container.querySelector("output")?.textContent).toBe("/flags");
+  await reopenPalette();
+  await query(zh.featureSettings.title);
+  expect(options()).toHaveLength(0);
+  await openHistory();
+  await query("guide.md");
+  await key("Enter");
+  expect(previewApi.openDocument).toHaveBeenCalledTimes(2);
+  expect(previewApi.openDocument).toHaveBeenLastCalledWith(
+    externalDocument.path,
+  );
 });

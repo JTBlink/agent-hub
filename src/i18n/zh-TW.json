@@ -1002,6 +1002,10 @@
   "commandPalette": {
     "files": "檔案",
     "openFile": "開啟檔案",
+    "search": "搜尋",
+    "history": "歷史記錄",
+    "historyPlaceholder": "篩選最近開啟的內容…",
+    "historyEmpty": "最近開啟的內容會顯示在這裡。",
     "openFileFailed": "無法開啟檔案，請檢查路徑與存取權限後重試。{{error}}",
     "placeholder": "跳轉至專案、技能組、技能、操作或輸入檔案路徑…",
     "empty": "沒有符合項目，換個關鍵字試試。",

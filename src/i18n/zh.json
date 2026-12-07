@@ -1002,6 +1002,10 @@
   "commandPalette": {
     "files": "文件",
     "openFile": "打开文件",
+    "search": "搜索",
+    "history": "历史记录",
+    "historyPlaceholder": "筛选最近打开的内容…",
+    "historyEmpty": "最近打开的内容会显示在这里。",
     "openFileFailed": "无法打开文件，请检查路径与访问权限后重试。{{error}}",
     "placeholder": "跳转到项目、技能组、技能、操作或输入文件路径…",
     "empty": "没有匹配项，换个关键词试试。",
