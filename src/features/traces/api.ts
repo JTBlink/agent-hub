@@ -80,6 +80,7 @@ export function readTraces(onProgress: (overview: Overview) => void) {
         }),
     };
     progress.onmessage = (overview) => {
+      if (pending !== load || cachedOverview?.sessions.length) return;
       load.latest = overview;
       load.listeners.forEach((listener) => listener(overview));
     };

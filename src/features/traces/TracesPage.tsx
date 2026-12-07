@@ -42,12 +42,17 @@ import { analyzeUsage } from "./usageModel";
 
 const views = ["sessions", "providers", "models", "usage"] as const;
 type View = (typeof views)[number];
+let lastFilters: {
+  days: (typeof ranges)[number];
+  agent: Agent | "all";
+  search: string;
+} = { days: 30, agent: "all", search: "" };
 
 export function TracesPage() {
   const { t, i18n } = useTranslation();
-  const [days, setDays] = useState<(typeof ranges)[number]>(30);
-  const [agent, setAgent] = useState<Agent | "all">("all");
-  const [search, setSearch] = useState("");
+  const [days, setDays] = useState(lastFilters.days);
+  const [agent, setAgent] = useState(lastFilters.agent);
+  const [search, setSearch] = useState(lastFilters.search);
   const [page, setPage] = useState(0);
   const [view, setView] = useState<View>("sessions");
   const [metric, setMetric] = useState<TraceMetric>("tokens");
@@ -64,6 +69,10 @@ export function TracesPage() {
   }>(() => ({ revision: 0, status: "partial", data: getCachedTraces() }));
   const [now, setNow] = useState(Date.now);
   const loading = result.revision !== revision || result.status === "partial";
+
+  useLayoutEffect(() => {
+    lastFilters = { days, agent, search };
+  }, [days, agent, search]);
 
   useEffect(() => {
     let current = true;
