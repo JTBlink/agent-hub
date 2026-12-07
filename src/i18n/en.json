@@ -2336,6 +2336,8 @@
       "scope": "Usage covers the selected UTC dates and is grouped by the latest provider, model and reasoning effort recorded for each session.",
       "models": "Models",
       "providers": "Providers",
+      "providerUnrecordedFrom": "Provider unrecorded ({{agent}})",
+      "providerCustom": "Custom provider",
       "highest": "Highest-token sessions",
       "projects": {
         "title": "Project usage",

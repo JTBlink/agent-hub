@@ -296,6 +296,7 @@ it("combines worktree usage, folds projects below 1%, and scopes project diagnos
         }),
         sample("Retry sample", "~/two/demo", 300, {
           effort: "default",
+          provider: "custom",
           activity: [[day, { tokens: 300, messages: 1, tools: 6, errors: 4 }]],
           token_usage: { input: 280, output: 20, cached_input: 10 },
         }),
@@ -372,6 +373,16 @@ it("combines worktree usage, folds projects below 1%, and scopes project diagnos
     expect(ranking()).toContain("Largest session");
 
     await act(async () => tabs[2].click());
+    const modelDetails = container.querySelector(
+      '[aria-label="Model breakdown"] tbody',
+    );
+    expect(modelDetails?.textContent).toContain(
+      "Provider unrecorded (Claude Code)",
+    );
+    expect(modelDetails?.textContent).toContain("Provider unrecorded (Codex)");
+    expect(modelDetails?.querySelector('[title="custom"]')?.textContent).toBe(
+      "Custom provider",
+    );
     const efforts = Array.from(
       container.querySelectorAll(
         '[aria-label="Reasoning effort breakdown"] tbody tr',

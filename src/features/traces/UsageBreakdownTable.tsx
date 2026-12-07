@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { formatCompactCount } from "../../lib/formatCompactCount";
-import { agentLogSourceName } from "./model";
+import { agentNames } from "./model";
 import type { UsageGroup } from "./usageModel";
 
 export function UsageBreakdownTable({
@@ -65,6 +65,14 @@ export function UsageBreakdownTable({
           <tbody className="divide-y divide-border-subtle tabular-nums">
             {groups.map((group) => {
               const uncached = Math.max(0, group.cacheInput - group.cacheRead);
+              const customProvider = group.provider?.toLowerCase() === "custom";
+              const provider = group.logAgent
+                ? t("traces.usage.providerUnrecordedFrom", {
+                    agent: agentNames[group.logAgent],
+                  })
+                : customProvider
+                  ? t("traces.usage.providerCustom")
+                  : group.provider;
               const amounts = [
                 [group.sessions, 1],
                 [group.tokens, 1],
@@ -77,15 +85,12 @@ export function UsageBreakdownTable({
                   <td
                     className="break-words px-4 py-2.5 text-secondary"
                     title={
-                      group.logAgent ? t("traces.providerUnknown") : undefined
+                      group.logAgent
+                        ? t("traces.providerUnknown")
+                        : (group.provider ?? undefined)
                     }
                   >
-                    {group.logAgent
-                      ? agentLogSourceName(
-                          group.logAgent,
-                          t("traces.sessionLogSource"),
-                        )
-                      : group.provider}
+                    {provider}
                   </td>
                   {by === "model" && (
                     <td className="break-words px-2 py-2.5 text-secondary">

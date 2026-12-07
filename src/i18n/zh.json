@@ -2332,6 +2332,8 @@
       "scope": "按所选 UTC 日期统计用量，并按会话最近记录的供应商、模型和推理级别归类。",
       "models": "模型",
       "providers": "供应商",
+      "providerUnrecordedFrom": "未记录（{{agent}}）",
+      "providerCustom": "自定义供应商",
       "highest": "高用量会话",
       "projects": {
         "title": "项目用量分布",
