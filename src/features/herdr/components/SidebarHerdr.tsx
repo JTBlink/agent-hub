@@ -7,6 +7,7 @@ import { useHerdrSnapshot } from "../hooks/useHerdrSnapshot";
 import { useActiveHerdrTerminal } from "../../../lib/activeHerdrTerminal";
 import { isHerdrCoreTarget } from "../../../integrations/herdr/contracts";
 import { herdrFocusedPane } from "../lib/herdrFocusedPane";
+import { useHerdrAgentSelection } from "../hooks/useHerdrAgentSelection";
 import { useHerdrSidebarProject } from "../hooks/useHerdrSidebarProject";
 import { useHerdrFollowProject } from "../hooks/useHerdrFollowProject";
 import { useHerdrProjectWorkspace } from "../hooks/useHerdrProjectWorkspace";
@@ -133,7 +134,11 @@ export function SidebarHerdr({
   } = useHerdrSidebarLists(session, snapshot, !!compact, coreSession);
   const move = async (
     value: api.HerdrOpenedWorkspace,
-    navigation?: { replace?: boolean; stillSelected?: () => boolean },
+    navigation?: {
+      replace?: boolean;
+      stillSelected?: () => boolean;
+      snapshotOnly?: boolean;
+    },
   ) => {
     const scope = latest.current;
     if (!mounted.current) return;
@@ -157,6 +162,7 @@ export function SidebarHerdr({
     let attachment = herdrWorkspaceAttachment(snapshot, value);
     if (
       !navigation?.stillSelected &&
+      !navigation?.snapshotOnly &&
       !attachment.tab_id &&
       isHerdrAppSpace(value.target.workspace_id)
     ) {
@@ -166,6 +172,7 @@ export function SidebarHerdr({
       if (!mounted.current || scope !== latest.current) return;
       attachment = herdrWorkspaceAttachment(fresh, value);
     }
+    setNotice("");
     setOpened(value);
     lastPanes.current.set(
       `${session}:${value.target.workspace_id}`,
@@ -343,41 +350,38 @@ export function SidebarHerdr({
       )
         await api.refreshHerdrWorktrees(session);
     });
-  const open = (id: string, paneId?: string, seenTarget?: api.HerdrTarget) =>
+  const open = (
+    id: string,
+    paneId?: string,
+    onOpened?: (value: api.HerdrOpenedWorkspace) => void,
+  ) =>
     transact(
       async () => {
         const scope = latest.current;
-        const value = await api.openHerdrWorkspace(
-          session,
-          id,
-          paneId &&
-            snapshot?.panes.some(
-              (p) => p.pane_id === paneId && p.workspace_id === id,
-            )
-            ? paneId
-            : undefined,
+        const pane = snapshot?.panes.find(
+          (item) => item.pane_id === paneId && item.workspace_id === id,
         );
+        const value = await api.openHerdrWorkspace(session, id, pane?.pane_id);
         if (
-          scope.session !== latest.current.session ||
-          scope.route !== latest.current.route
+          scope.session === latest.current.session &&
+          scope.route === latest.current.route &&
+          (await move(value))
         )
-          return;
-        const opened = await move(value);
-        if (
-          opened &&
-          seenTarget?.terminal_id === value.target.terminal_id &&
-          seenTarget.pane_id === value.target.pane_id
-        ) {
-          await api
-            .runHerdrAction(seenTarget, "mark_seen")
-            .catch((cause) =>
-              toast.error(getErrorMessage(cause, t("common.error"))),
-            );
-        }
+          onOpened?.(value);
       },
       (cause) =>
         setNotice(getErrorMessage(cause, t("herdr.workspaceUnavailable"))),
     );
+  const openAgent = useHerdrAgentSelection({
+    session,
+    coreSession,
+    snapshot,
+    projects,
+    move: (value) => move(value, { snapshotOnly: true }),
+    open,
+    onSeen: source.refresh,
+    onError: (cause) => toast.error(getErrorMessage(cause, t("common.error"))),
+  });
   const openSpace = (id: string) => {
     const last = lastPanes.current.get(`${session}:${id}`);
     const directory = snapshot?.workspaces.find(
@@ -566,15 +570,7 @@ export function SidebarHerdr({
               grouped,
               busy,
               onToggleGrouping: () => setGrouped((value) => !value),
-              open: (agent) =>
-                void open(
-                  agent.workspace_id,
-                  agent.pane_id,
-                  coreSession &&
-                    (agent.display_status ?? agent.agent_status) === "done"
-                    ? api.herdrTarget(session, agent)
-                    : undefined,
-                ),
+              open: openAgent,
               request,
             }}
           />

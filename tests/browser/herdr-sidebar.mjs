@@ -181,6 +181,9 @@ try {
     await click(
       `d.querySelector('aside [role="tab"][aria-controls$="panel-agents"]').click()`,
     );
+    const opensBeforeAgentClick = await evaluate(
+      `${d}.defaultView.previewOpenCalls.length`,
+    );
     await click(
       "d.querySelector('aside button[data-herdr-item][title*=test-fix]').click()",
     );
@@ -192,6 +195,11 @@ try {
     );
     const selectedAgent = `${d}.querySelector('aside [id$="panel-agents"] button[data-herdr-item][aria-pressed="true"]')`;
     await until(`${selectedAgent}?.title.includes('test-fix')`);
+    assert.equal(
+      await evaluate(`${d}.defaultView.previewOpenCalls.length`),
+      opensBeforeAgentClick,
+      "Selecting a known Core Agent uses the current snapshot",
+    );
     assert.ok(
       await evaluate(
         `parseFloat(${d}.defaultView.getComputedStyle(${selectedAgent}, '::before').width) > 0`,

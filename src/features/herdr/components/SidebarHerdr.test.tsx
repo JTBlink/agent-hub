@@ -55,6 +55,7 @@ vi.mock("../../../hooks/useActiveWorkspace", () => ({
   }),
 }));
 vi.mock("../../../hooks/useProjectWorktrees", () => ({
+  cachedProjectWorktrees: vi.fn().mockReturnValue([]),
   useProjectWorktrees: (projectId?: string) => ({
     worktrees: app.projects
       .filter((project) => project.id === projectId)
@@ -1643,7 +1644,7 @@ it("switches between identically named HC and TUI sessions without reusing the p
   }
 });
 
-it("opens live tabs and moves a selected completed Agent to Idle after marking its turn seen", async () => {
+it("switches to a known Core Agent without reopening its workspace and marks its turn seen", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
   const { makeProject } = await import("../../../../tests/fixtures/workspace");
@@ -1662,8 +1663,8 @@ it("opens live tabs and moves a selected completed Agent to Idle after marking i
     focused: true,
     revision: 1,
     name: null,
-    agent: i === 1 ? "codex" : null,
-    agent_status: i === 1 ? "idle" : "unknown",
+    agent: i < 2 ? "codex" : null,
+    agent_status: i === 1 ? "idle" : "working",
     display_status: i === 1 ? "done" : undefined,
     agent_session: i === 1 ? { app: "codex", identity: "review" } : null,
   }));
@@ -1687,15 +1688,20 @@ it("opens live tabs and moves a selected completed Agent to Idle after marking i
     ],
     tabs,
     panes,
-    agents: [panes[1]],
+    agents: [panes[0], panes[1]],
   };
   vi.mocked(api.getHerdrSnapshot).mockResolvedValue(snapshot);
+  let finishSeen = () => {};
+  const pendingSeen = new Promise<void>((resolve) => {
+    finishSeen = resolve;
+  });
   vi.mocked(api.runHerdrAction).mockImplementationOnce(async () => {
+    await pendingSeen;
     const seen = { ...panes[1], display_status: "idle" };
     vi.mocked(api.getHerdrSnapshot).mockResolvedValue({
       ...snapshot,
       panes: [panes[0], seen, panes[2]],
-      agents: [seen],
+      agents: [panes[0], seen],
     });
     return { output: null, target: null };
   });
@@ -1756,17 +1762,28 @@ it("opens live tabs and moves a selected completed Agent to Idle after marking i
     expect(panel.querySelector("h3")?.textContent).toContain(
       "herdr.states.done",
     );
+    vi.mocked(api.openHerdrWorkspace).mockImplementationOnce(
+      () => new Promise(() => {}),
+    );
     await act(async () =>
       panel.querySelector<HTMLButtonElement>("[data-herdr-item]")!.click(),
     );
     expect(attachment()?.title).toBe("Review");
+    expect(api.openHerdrWorkspace).toHaveBeenCalledTimes(1);
     expect(api.runHerdrAction).toHaveBeenCalledExactlyOnceWith(
       api.herdrTarget("default", panes[1]),
       "mark_seen",
     );
-    expect(panel.querySelector("h3")?.textContent).toContain(
-      "herdr.states.idle",
+    expect(completed()?.textContent).toBe("1");
+    await act(async () =>
+      panel
+        .querySelector<HTMLButtonElement>('[data-herdr-item][title*="Build"]')!
+        .click(),
     );
+    expect(attachment()?.title).toBe("Build");
+    expect(api.openHerdrWorkspace).toHaveBeenCalledTimes(1);
+    await act(async () => finishSeen());
+    expect(panel.textContent).toContain("herdr.states.idle");
     expect(completed()).toBeNull();
     expect(reminder.textContent).toBe("");
   } finally {

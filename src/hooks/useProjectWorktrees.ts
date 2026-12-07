@@ -29,6 +29,9 @@ export function cacheProjectWorktrees(
 ) {
   publish(id, { worktrees, loading: false, error: "" });
 }
+export function cachedProjectWorktrees(id: string): readonly ProjectWorktree[] {
+  return cache.get(id)?.worktrees ?? empty.worktrees;
+}
 export function refreshProjectWorktrees(id: string) {
   const existing = pending.get(id);
   if (existing) return existing;
