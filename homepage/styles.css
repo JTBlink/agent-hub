@@ -299,6 +299,7 @@ h1 {
 .brand-orbits {
   z-index: -1;
   inset: 0;
+  overflow: clip;
 }
 .brand-orbits::before {
   content: "";
