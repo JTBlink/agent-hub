@@ -136,58 +136,28 @@ it("keeps the regular settings tabs and preserves network drafts", async () => {
   expect(alert?.closest('[role="tabpanel"]')).toBeNull();
 });
 
-it("configures supported features in the standalone page and returns to the filtered list", async () => {
-  await render(<FeatureConfiguration />, "/flags");
+it("keeps the hidden page scoped to sidebar controls and experimental availability", async () => {
+  await render(<FeatureConfiguration />, "/flags#network");
   expect(container.querySelector('[role="tab"]')).toBeNull();
-  const index = container.querySelector<HTMLElement>(
-    '[data-feature-panel="index"]',
-  )!;
-  expect(index.textContent).toContain("agent-hub://flags");
-  const available = [
-    ...index.querySelectorAll<HTMLAnchorElement>('a[href^="/flags#"]'),
-  ];
-  expect(available.map((link) => link.hash)).toEqual([
-    "#agents",
-    "#skills",
-    "#appearance",
-    "#backup",
-    "#network",
-    "#hosts",
-    "#permissions",
-    "#about",
-    "#terminal-toolbar",
-    "#herdr",
-    "#preview",
-  ]);
+  expect(container.textContent).toContain("agent-hub://flags");
+  expect(container.textContent).toContain("当前版本未提供");
+  expect(container.textContent).not.toContain("应用功能");
+  expect(container.querySelector("#network-proxy-url")).toBeNull();
+  expect(container.querySelector('a[href^="/flags#"]')).toBeNull();
   for (const name of [
     zh.sidebar.projects,
     zh.sidebar.dashboard,
     zh.sidebar.backup,
   ]) {
     expect(
-      index.querySelector(`[role="combobox"][aria-label="${name}侧边栏入口"]`),
+      container.querySelector(
+        `[role="combobox"][aria-label="${name}侧边栏入口"]`,
+      ),
     ).not.toBeNull();
   }
-
-  const search = index.querySelector<HTMLInputElement>('input[type="search"]')!;
-  await input(search, "GitLab");
-  const links = [
-    ...index.querySelectorAll<HTMLAnchorElement>('a[href^="/flags#"]'),
-  ];
-  expect(links.map((link) => link.hash)).toEqual(["#network"]);
-  await act(async () => links[0].click());
-  const network = container.querySelector<HTMLElement>(
-    '[data-feature-panel="network"]:not([hidden])',
+  const search = container.querySelector<HTMLInputElement>(
+    'input[type="search"]',
   )!;
-  expect(index.hidden).toBe(true);
-  expect(network.textContent).toContain("网络代理");
-  expect(network.textContent).toContain("Codex／Claude 用量查询");
-  const proxy = network.querySelector<HTMLInputElement>("#network-proxy-url")!;
-  await input(proxy, "http://127.0.0.1:8080");
-  await act(async () =>
-    network.querySelector<HTMLAnchorElement>('a[href="/flags"]')!.click(),
-  );
-  expect(index.hidden).toBe(false);
-  expect(search.value).toBe("GitLab");
-  expect(proxy.value).toBe("http://127.0.0.1:8080");
+  await input(search, "GitLab");
+  expect(container.textContent).toContain(zh.featureSettings.noResults);
 });

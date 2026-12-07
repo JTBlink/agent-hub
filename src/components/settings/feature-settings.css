@@ -1,11 +1,14 @@
 .feature-settings {
   container-type: inline-size;
+  width: 100%;
   max-width: 72rem;
+  margin-inline: auto;
+  padding: 0.75rem clamp(0.25rem, 1.5vw, 1rem) 0;
 }
 
 .feature-settings-grid {
-  @apply grid items-start gap-4;
-  grid-template-columns: minmax(0, 1fr) minmax(11rem, 24%);
+  @apply grid items-start gap-6;
+  grid-template-columns: minmax(11rem, 22%) minmax(0, 1fr);
 }
 
 .feature-settings-row {
@@ -33,11 +36,11 @@
 
 @container (max-width: 38rem) {
   .feature-settings-grid {
-    @apply grid-cols-1;
+    @apply grid-cols-1 gap-4;
   }
 
   .feature-settings-preview {
-    @apply static order-first;
+    @apply static;
   }
 
   .feature-settings-preview-list {
@@ -86,13 +89,4 @@
     grid-column: 2;
     grid-row: 2;
   }
-}
-
-.preview-inspector.feature-preview-settings {
-  width: 100%;
-  max-width: 48rem;
-}
-
-.feature-preview-settings .preview-inspector-scroll {
-  overflow: visible;
 }

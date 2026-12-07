@@ -52,7 +52,7 @@
     "status": "已有实现",
     "path": "/docs/prototypes/feature-flags/",
     "source": "docs/prototypes/feature-flags/",
-    "implementation": "正式设置集中提供当前版本可配置的应用功能，支持侧边栏显隐、排序、实时预览和恢复默认。在命令面板输入 agent-hub:// 可打开此隐藏页面。AI Native 启用流程由原型演示。"
+    "implementation": "正式功能配置支持侧边栏显隐、排序、实时预览和恢复默认。在命令面板输入 agent-hub:// 可打开此隐藏页面。AI Native 启用流程由原型演示。"
   },
   {
     "id": "ai-native",
