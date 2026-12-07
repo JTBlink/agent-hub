@@ -16,7 +16,9 @@ import { rcompare } from "semver";
 import { cargoBuildActive } from "./build-cache-activity.mjs";
 
 const ROOT = repositoryRoot;
-const packagePattern = /^agent-hub-([a-f0-9]{16})$/;
+const cargoHash = "[a-f0-9]{16}";
+const packagePattern = new RegExp(`^agent-hub-(${cargoHash})$`);
+const unitPattern = new RegExp(`^(${cargoHash})$`);
 const objectPattern = /^(?:app_lib|agent_hub(?:_cli)?)(?:[.-]).*\.rcgu\.o$/;
 
 export { cargoTargetDir };
@@ -87,49 +89,70 @@ function archiveMembers(path) {
   }
 }
 
-function fingerprints(profile) {
-  const records = [];
-  for (const entry of entries(join(profile, ".fingerprint"))) {
-    const match = entry.isDirectory() && entry.name.match(packagePattern);
-    if (!match) continue;
-    const directory = join(profile, ".fingerprint", entry.name);
-    for (const file of entries(directory)) {
-      if (!file.isFile() || !file.name.endsWith(".json")) continue;
-      const path = join(directory, file.name);
-      const data = JSON.parse(readFileSync(path, "utf8"));
-      // Build-script output can be shared by multiple feature/target variants.
-      // Leave those Cargo-managed directories intact.
-      const target = file.name
-        .slice(0, -5)
-        .match(/^(?:test-)?(?:lib|bin|integration-test|example)-(.+)$/)?.[1];
-      if (!target) continue;
-      const stamp = path.slice(0, -5);
-      if (!existsSync(stamp)) continue;
-      records.push({
-        directory,
-        hash: match[1],
-        target: target.replaceAll("-", "_"),
-        time: lstatSync(stamp).mtimeMs,
-        key: JSON.stringify([file.name, data.profile]),
-      });
-    }
-  }
-  const latest = new Map();
-  for (const record of records) {
-    if (!latest.has(record.key) || latest.get(record.key).time < record.time)
-      latest.set(record.key, record);
-  }
-  return {
-    records,
-    retained: new Set([...latest.values()].map((r) => r.hash)),
-  };
+function fingerprints(root, pattern, nested = false) {
+  return entries(root).flatMap((entry) => {
+    const match = entry.isDirectory() && entry.name.match(pattern);
+    if (!match) return [];
+    const directory = join(root, entry.name);
+    const fingerprintDir = nested ? join(directory, "fingerprint") : directory;
+    const files = new Set(
+      entries(fingerprintDir)
+        .filter((file) => file.isFile())
+        .map((file) => file.name),
+    );
+    const descriptors = [...files].filter((name) => name.endsWith(".json"));
+    // A nested unit owns its output directory. Only remove it when its sole
+    // descriptor identifies a successful application target.
+    if (nested && descriptors.length !== 1) return [];
+    return descriptors.flatMap((name) => {
+      const stamp = name.slice(0, -5);
+      const target = stamp.match(
+        /^(?:test-)?(?:lib|bin|integration-test|example)-(.+)$/,
+      )?.[1];
+      if (!target || !files.has(stamp)) return [];
+      const completed = lstatSync(join(fingerprintDir, stamp));
+      if (completed.size === 0) return [];
+      const { profile } = JSON.parse(
+        readFileSync(join(fingerprintDir, name), "utf8"),
+      );
+      if (!Number.isInteger(profile)) return [];
+      return [
+        {
+          directory,
+          hash: match[1],
+          target: target.replaceAll("-", "_"),
+          time: completed.mtimeMs,
+          key: JSON.stringify([stamp, profile]),
+        },
+      ];
+    });
+  });
 }
 
 function pruneProfile(profile, remove) {
   const deps = join(profile, "deps");
-  const { records, retained } = fingerprints(profile);
+  const records = fingerprints(join(profile, ".fingerprint"), packagePattern);
+  const build = join(profile, "build");
+  // Newer Cargo layouts store outputs beside the nested unit fingerprint.
+  if (
+    entries(build).some(
+      (entry) => entry.name === "agent-hub" && entry.isDirectory(),
+    )
+  )
+    records.push(...fingerprints(join(build, "agent-hub"), unitPattern, true));
+
+  const latest = new Map();
+  for (const { key, time } of records)
+    latest.set(key, Math.max(latest.get(key) ?? -Infinity, time));
+  const retained = records.filter(({ key, time }) => time === latest.get(key));
+  const retainedHashes = new Set(retained.map(({ hash }) => hash));
+  const retainedDirectories = new Set(
+    retained.map(({ directory }) => directory),
+  );
   const obsolete = new Set(
-    records.filter((r) => !retained.has(r.hash)).map((r) => r.hash),
+    records
+      .filter(({ hash }) => !retainedHashes.has(hash))
+      .map(({ hash }) => hash),
   );
   const targets = new Map();
   for (const record of records) {
@@ -183,8 +206,8 @@ function pruneProfile(profile, remove) {
       if (members && !members.has(entry.name)) remove(path);
     }
   }
-  for (const record of records)
-    if (obsolete.has(record.hash)) remove(record.directory);
+  for (const { directory } of records)
+    if (!retainedDirectories.has(directory)) remove(directory);
   pruneIncremental(profile, records, remove);
 }
 

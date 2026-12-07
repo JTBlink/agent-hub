@@ -38,9 +38,18 @@ function fingerprint(
   root,
   hash,
   time,
-  { profile = "debug", mode = 1, features = "[]", target = "lib-app_lib" } = {},
+  {
+    profile = "debug",
+    mode = 1,
+    features = "[]",
+    target = "lib-app_lib",
+    nested = false,
+  } = {},
 ) {
-  const path = join(root, profile, ".fingerprint", `agent-hub-${hash}`, target);
+  const directory = nested
+    ? join(root, profile, "build", "agent-hub", hash, "fingerprint")
+    : join(root, profile, ".fingerprint", `agent-hub-${hash}`);
+  const path = join(directory, target);
   file(
     `${path}.json`,
     JSON.stringify({ profile: mode, features, rustflags: [], config: 1 }),
@@ -133,6 +142,59 @@ describe("build cache retention", () => {
         existsSync(join(target, "release/deps", `libapp_lib-${old}.rlib`)),
       ).toBe(true);
     }
+  });
+
+  it("prunes nested Cargo outputs once a newer successful target replaces them", () => {
+    const root = fixture();
+    const build = join(root, "debug/build/agent-hub");
+    const recent = Date.now() / 1000 + 60;
+    const variants = [
+      { hash: "1111111111111111", time: 10 },
+      { hash: "2222222222222222", time: 20 },
+      { hash: "3333333333333333", time: 30, mode: 2 },
+      { hash: "4444444444444444", time: 40, failed: true },
+      { hash: "5555555555555555", time: 5, outputTime: recent },
+      {
+        hash: "6666666666666666",
+        time: 5,
+        target: "run-build-script-build-script-build",
+      },
+    ];
+    for (const {
+      hash,
+      time,
+      mode,
+      failed,
+      outputTime,
+      target = "lib-app_lib",
+    } of variants) {
+      fingerprint(root, hash, time, { nested: true, mode, target });
+      const directory = join(build, hash);
+      if (failed) file(join(directory, "fingerprint", target), "", time);
+      file(
+        join(directory, "out", "libapp_lib.a"),
+        "archive",
+        outputTime ?? time,
+      );
+      utimesSync(join(directory, "out"), time, time);
+      utimesSync(directory, time, time);
+    }
+    const legacy = "7777777777777777";
+    fingerprint(root, legacy, 5);
+    const legacyArtifact = file(
+      join(root, "debug/deps", `libapp_lib-${legacy}.rlib`),
+    );
+    const old = join(build, variants[0].hash);
+
+    expect(pruneBuildCache({ targetDir: root, dryRun: true })).toEqual(
+      expect.arrayContaining([old, legacyArtifact]),
+    );
+    expect(existsSync(old)).toBe(true);
+    pruneBuildCache({ targetDir: root });
+    expect(existsSync(old)).toBe(false);
+    expect(existsSync(legacyArtifact)).toBe(false);
+    for (const { hash } of variants.slice(1))
+      expect(existsSync(join(build, hash, "out", "libapp_lib.a"))).toBe(true);
   });
 
   it("keeps only the newest incremental cache per crate and preserves unrelated directories", () => {
@@ -434,7 +496,7 @@ describe("build cache retention", () => {
     expect(existsSync(newer)).toBe(true);
   });
 
-  it("does not follow target, profile or bundle directory symlinks", () => {
+  it("does not follow target, profile or nested build directory symlinks", () => {
     const root = fixture(),
       external = fixture();
     const old = file(
@@ -446,12 +508,21 @@ describe("build cache retention", () => {
       20,
     );
     const kind = process.platform === "win32" ? "junction" : "dir";
+    const oldHash = "1111111111111111";
+    fingerprint(external, oldHash, 10, { nested: true });
+    fingerprint(external, "2222222222222222", 20, { nested: true });
+    const oldOutput = file(
+      join(external, "debug/build/agent-hub", oldHash, "out/object.o"),
+    );
+    mkdirSync(join(root, "debug"));
+    symlinkSync(join(external, "debug/build"), join(root, "debug/build"), kind);
     symlinkSync(external, join(root, "target"), kind);
     expect(pruneBuildCache({ targetDir: join(root, "target") })).toEqual([]);
     symlinkSync(join(external, "release"), join(root, "release"), kind);
     symlinkSync(external, join(root, "other-target"), kind);
     pruneBuildCache({ targetDir: root });
     expect(existsSync(old)).toBe(true);
+    expect(existsSync(oldOutput)).toBe(true);
   });
 
   it("resolves custom Cargo target directories relative to the repository", () => {
