@@ -306,6 +306,7 @@ impl Source {
         claude_usage.apply(&mut session, oldest_day);
         Ok(CachedTrace {
             summary_version: super::cache::SUMMARY_VERSION,
+            time_zone: None,
             stamp,
             session,
             oldest_day,

@@ -2,8 +2,7 @@ import { expect, it } from "vitest";
 import type { Session } from "./api";
 import { millisecondsPerDay, summarizeTraces } from "./model";
 
-const day = 700;
-const now = day * millisecondsPerDay + 60_000;
+const now = new Date(1971, 11, 2, 0, 1).getTime();
 const counts = { messages: 3, tokens: 100, tools: 2, errors: 1 };
 const codex: Session = {
   id: "codex",
@@ -26,7 +25,7 @@ const codex: Session = {
   ],
 };
 
-it("uses the same selected UTC activity for the session rows and every trend", () => {
+it("uses the same local calendar days for the session rows and every trend", () => {
   const claude = { ...codex, id: "claude", agent: "claude" as const };
   const unrelated = { ...codex, id: "other", folder: "~/other", model: "demo" };
   const result = summarizeTraces(
@@ -83,10 +82,10 @@ it("keeps period totals when legacy or incomplete logs lack a matching token spl
   ).toBeNull();
 });
 
-it("excludes activity before the first selected UTC date from the list and chart", () => {
+it("excludes activity before the first selected local date from the list and chart", () => {
   const recent = {
     ...codex,
-    updated_at: now - 7 * millisecondsPerDay + 1,
+    updated_at: new Date(1971, 10, 25, 23, 59).getTime(),
     activity: [[693, counts] as [number, typeof counts]],
   };
   const earlier = {
@@ -98,6 +97,31 @@ it("excludes activity before the first selected UTC date from the list and chart
   expect(result.rows).toHaveLength(0);
   expect(result.trends.messages.total).toBe(0);
   expect(result.trends.sessions.total).toBe(0);
+});
+
+it("includes the local date at the start of the seven-day range across a clock change", () => {
+  const first = Date.UTC(2026, 2, 8) / millisecondsPerDay;
+  const result = summarizeTraces(
+    [
+      {
+        ...codex,
+        updated_at: new Date(2026, 2, 8, 0, 0).getTime(),
+        activity: [
+          [first - 1, counts],
+          [first, counts],
+        ],
+      },
+    ],
+    7,
+    "all",
+    "",
+    new Date(2026, 2, 14, 0, 1).getTime(),
+  );
+  expect(result.trends.tokens.periods[0]).toMatchObject({
+    from: first,
+    codex: 100,
+  });
+  expect(result.trends.tokens.total).toBe(100);
 });
 
 it("preserves the entire selected year when grouping the chart into weeks", () => {

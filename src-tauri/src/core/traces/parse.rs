@@ -7,7 +7,7 @@ use super::{
     claude_usage::ClaudeUsage,
     codex_usage::CodexUsage,
     event_text::{cleaned, prompt_line, tool_preview},
-    Agent, Counts, Event, EventKind, TokenUsage, DAY_MS,
+    local_day, Agent, Counts, Event, EventKind, TokenUsage,
 };
 
 #[derive(Default)]
@@ -65,10 +65,7 @@ impl Trace {
         }
         if output.counts != Counts::default() {
             self.totals += output.counts;
-            *self
-                .activity
-                .entry(output.at.div_euclid(DAY_MS))
-                .or_default() += output.counts;
+            *self.activity.entry(local_day(output.at)).or_default() += output.counts;
         }
         output.emitted
     }

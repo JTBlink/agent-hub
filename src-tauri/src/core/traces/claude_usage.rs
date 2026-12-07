@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use super::{Counts, Session, TokenUsage, DAY_MS};
+use super::{local_day, Counts, Session, TokenUsage};
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
 struct Request {
@@ -96,7 +96,7 @@ impl ClaudeUsage {
         }
         for request in self.0.values() {
             totals.add(request.usage);
-            let day = request.at.div_euclid(DAY_MS);
+            let day = local_day(request.at);
             if day >= oldest_day {
                 daily_usage.entry(day).or_default().add(request.usage);
                 let count = activity.entry(day).or_insert_with(Counts::default);

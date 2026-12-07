@@ -66,6 +66,7 @@ dependencies = [
  "glob",
  "gtk",
  "hex",
+ "iana-time-zone",
  "image",
  "javascriptcore-rs",
  "junction",

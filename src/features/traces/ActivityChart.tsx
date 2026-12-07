@@ -27,6 +27,7 @@ export function ActivityChart({
   const shortDate = new Intl.DateTimeFormat(i18n.language, {
     month: "short",
     day: "numeric",
+    // Day numbers encode local dates at UTC midnight for display.
     timeZone: "UTC",
   });
   const title = t(weekly ? "traces.chartWeekly" : "traces.chartDaily", {

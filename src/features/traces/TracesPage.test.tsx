@@ -5,7 +5,7 @@ import { expect, it, vi } from "vitest";
 import i18n, { i18nReady } from "../../i18n";
 import { TracesPage } from "./TracesPage";
 import { readTrace, readTraces, type Session } from "./api";
-import { millisecondsPerDay } from "./model";
+import { localDay } from "./model";
 
 vi.mock("./api", () => ({
   getCachedTraces: () => undefined,
@@ -35,7 +35,7 @@ it("shows the selected session beside its list, filters its events, and restores
     token_usage: { input: 2_234_500, output: 67, cached_input: 800_100 },
     daily_token_usage: [
       [
-        Math.floor(updated.getTime() / millisecondsPerDay),
+        localDay(updated.getTime()),
         { input: 1_234_500, output: 67, cached_input: 100 },
       ],
     ],
@@ -43,11 +43,11 @@ it("shows the selected session beside its list, filters its events, and restores
     updated_at: updated.getTime(),
     activity: [
       [
-        Math.floor(updated.getTime() / millisecondsPerDay) - 31,
+        localDay(updated.getTime()) - 31,
         { messages: 1, tools: 2, tokens: 1_000_000, errors: 1 },
       ],
       [
-        Math.floor(updated.getTime() / millisecondsPerDay),
+        localDay(updated.getTime()),
         { messages: 22_400, tools: 12_000, tokens: 1_234_567, errors: 1 },
       ],
     ],
@@ -67,7 +67,7 @@ it("shows the selected session beside its list, filters its events, and restores
           updated_at: session.updated_at - 1,
           activity: [
             [
-              Math.floor(session.updated_at / millisecondsPerDay),
+              localDay(session.updated_at),
               { messages: 1, tools: 0, tokens: 0, errors: 0 },
             ],
           ],
@@ -264,7 +264,7 @@ it("combines worktree usage, folds projects below 1%, and scopes project diagnos
   document.body.append(container);
   const root = createRoot(container);
   const now = Date.now();
-  const day = Math.floor(now / millisecondsPerDay);
+  const day = localDay(now);
   const sample = (
     title: string,
     folder: string | null,

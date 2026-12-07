@@ -30,6 +30,7 @@ export interface Session {
   updated_at: number;
   started_at?: number | null;
   totals?: Counts | null;
+  // Local calendar day numbers relative to 1970-01-01.
   activity: [day: number, counts: Counts][];
 }
 

@@ -101,9 +101,15 @@ fn indexes_active_and_archived_codex_sessions_and_retries_partial_records() {
     fs::create_dir_all(active.join("2026/12/06")).unwrap();
     fs::create_dir(&archive).unwrap();
     let path = active.join("2026/12/06/rollout.jsonl");
-    let now = chrono::Utc::now().date_naive();
-    let first = format!("{}T23:59:00Z", now.pred_opt().unwrap());
-    let next = format!("{now}T00:01:00Z");
+    let now = chrono::Local::now().date_naive();
+    let midnight = now
+        .and_hms_opt(0, 0, 0)
+        .unwrap()
+        .and_local_timezone(chrono::Local)
+        .earliest()
+        .unwrap();
+    let first = (midnight - chrono::TimeDelta::minutes(1)).to_rfc3339();
+    let next = (midnight + chrono::TimeDelta::minutes(1)).to_rfc3339();
     append(
         &path,
         &json!({"timestamp": first, "type": "session_meta", "payload": {"id": "sample", "cwd": "/home/demo/work", "git": {"branch": "main"}}}),
@@ -680,6 +686,32 @@ fn codex_reports_latest_model_effort_and_accumulates_request_usage_across_counte
         (usage.input, usage.output, usage.cached_input),
         (175, 65, Some(110))
     );
+}
+
+#[test]
+fn rebuilds_daily_totals_when_a_cached_summary_uses_another_time_zone() {
+    let folder = tempdir().unwrap();
+    let cache_file = folder.path().join("cache/index.json");
+    let path = folder.path().join("rollout.jsonl");
+    let stamp = chrono::Local::now();
+    append(
+        &path,
+        &json!({"type":"event_msg","timestamp":stamp.to_rfc3339(),"payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":90,"output_tokens":10}}}}),
+    );
+    let roots = [(Agent::Codex, folder.path().to_owned())];
+    Index::open(cache_file.clone()).refresh(&roots);
+    let mut entries = cache::load(&cache_file);
+    let entry = entries.values_mut().next().unwrap();
+    entry.time_zone = Some("test-other-time-zone".to_owned());
+    entry.session.activity[0].1.tokens = 900;
+    cache::save(&cache_file, &entries).unwrap();
+
+    let mut seen = Vec::new();
+    let overview = Index::open(cache_file).refresh_with(&roots, |partial, _| {
+        seen.push(partial.sessions[0].activity[0].1.tokens);
+    });
+    assert_eq!(seen, [100]);
+    assert_eq!(overview.sessions[0].activity[0].1.tokens, 100);
 }
 
 #[test]

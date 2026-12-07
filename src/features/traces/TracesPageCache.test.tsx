@@ -6,7 +6,7 @@ import { expect, it, vi } from "vitest";
 import i18n, { i18nReady } from "../../i18n";
 import { TracesPage } from "./TracesPage";
 import type { Overview, Session } from "./api";
-import { millisecondsPerDay } from "./model";
+import { localDay, millisecondsPerDay } from "./model";
 
 vi.mock("@tauri-apps/api/core", () => ({
   Channel: class {},
@@ -29,7 +29,7 @@ it("keeps the chosen history range and previous sessions until refresh completes
     updated_at: updatedAt,
     activity: [
       [
-        Math.floor(updatedAt / millisecondsPerDay),
+        localDay(updatedAt),
         { messages: 1, tools: 0, errors: 0, tokens: 0 },
       ],
     ],

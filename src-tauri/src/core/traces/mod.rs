@@ -18,6 +18,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use chrono::{DateTime, Local};
 use serde::{Deserialize, Serialize};
 
 use self::{
@@ -28,7 +29,18 @@ use self::{
 };
 use crate::core::{central_repo, error::AppError};
 
-const DAY_MS: i64 = 86_400_000;
+// Encode the local calendar date as a day number relative to 1970-01-01.
+// Day numbers stay contiguous across changes in the local UTC offset.
+fn local_day(timestamp_ms: i64) -> i64 {
+    DateTime::from_timestamp_millis(timestamp_ms)
+        .map(|time| {
+            time.with_timezone(&Local)
+                .date_naive()
+                .signed_duration_since(DateTime::UNIX_EPOCH.date_naive())
+                .num_days()
+        })
+        .unwrap_or_default()
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -239,19 +251,28 @@ impl Index {
         mut progress: impl FnMut(Overview, &Routes),
     ) -> Overview {
         self.project_folders.clear();
-        let today = chrono::Utc::now().timestamp_millis().div_euclid(DAY_MS);
+        let today = local_day(chrono::Utc::now().timestamp_millis());
         let oldest_day = today - 364;
+        let time_zone = std::env::var("TZ")
+            .ok()
+            .or_else(|| iana_time_zone::get_timezone().ok());
         let mut skipped = 0;
         let mut ready = Vec::new();
         let mut pending = Vec::new();
         let mut previous = std::mem::take(&mut self.entries);
+        if time_zone.is_none() || previous.values().any(|entry| entry.time_zone != time_zone) {
+            self.merged_claude.clear();
+        }
         for (agent, root) in roots {
             for source in Source::discover(*agent, root, &mut skipped) {
                 let key = source.id(None);
                 match source.stamp() {
                     Ok(stamp) => {
                         let cached = previous.remove(&key).filter(|entry| {
-                            entry.oldest_day <= oldest_day && stamp.can_show(&entry.stamp)
+                            time_zone.is_some()
+                                && entry.time_zone == time_zone
+                                && entry.oldest_day <= oldest_day
+                                && stamp.can_show(&entry.stamp)
                         });
                         let needs_index = cached.as_ref().map_or(true, |entry| {
                             !stamp.matches(&entry.stamp)
@@ -279,9 +300,10 @@ impl Index {
             let mut published = self.publish_available(&ready, skipped, oldest_day, &mut progress);
             let mut last_update = Instant::now();
             source::index_pending(pending, oldest_day, |key, source, result| match result {
-                Ok(entry) => {
+                Ok(mut entry) => {
+                    entry.time_zone.clone_from(&time_zone);
                     let has_activity = !entry.session.activity.is_empty()
-                        || entry.session.updated_at.div_euclid(DAY_MS) >= oldest_day - 1;
+                        || local_day(entry.session.updated_at) >= oldest_day - 1;
                     if self.entries.insert(key.clone(), entry).is_none() {
                         ready.push((key, source));
                     }
@@ -409,8 +431,8 @@ impl Index {
                 entry.session.clone()
             };
             // Use the parent and subagents' activity before applying the
-            // rolling-year cutoff. The chart starts one full UTC day later.
-            if session.updated_at.div_euclid(DAY_MS) < oldest_day - 1 {
+            // rolling-year cutoff. The chart starts one calendar day later.
+            if local_day(session.updated_at) < oldest_day - 1 {
                 continue;
             }
             session.id.clone_from(&id);

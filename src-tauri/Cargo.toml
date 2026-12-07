@@ -12,7 +12,7 @@ default = ["standard", "companion-cli"]
 companion-cli = []
 standard = ["herdr", "cloud-sync", "github", "gitlab", "ports", "traces", "fleet-monitor"]
 ports = []
-traces = ["dep:zstd"]
+traces = ["dep:iana-time-zone", "dep:zstd"]
 fleet-monitor = ["dep:tauri-plugin-notification"]
 herdr = ["dep:flate2", "dep:tar"]
 cloud-sync = []
@@ -63,6 +63,7 @@ caseless = "0.2"
 reqwest = { version = "0.12", features = ["blocking", "json"] }
 anyhow = "1.0"
 chrono = "0.4"
+iana-time-zone = { version = "0.1", optional = true }
 gethostname = "1"
 serde_yaml = "0.9"
 plist = "1.8"

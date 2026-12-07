@@ -1,6 +1,15 @@
 import type { Agent, Counts, Session, TokenUsage } from "./api";
 
 export const millisecondsPerDay = 86_400_000;
+
+export function localDay(timestamp: number): number {
+  const date = new Date(timestamp);
+  return (
+    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) /
+    millisecondsPerDay
+  );
+}
+
 export const ranges = [7, 30, 90, 365] as const;
 export const agents = ["codex", "claude"] as const;
 export const agentNames: Record<Agent, string> = {
@@ -118,7 +127,7 @@ export function summarizeTraces(
   now: number,
   logSource = "",
 ) {
-  const today = Math.floor(now / millisecondsPerDay);
+  const today = localDay(now);
   const start = today - days + 1;
   const step = days === 365 ? 7 : 1;
   const emptySeries = (): { periods: ActivityPeriod[]; total: number } => ({
@@ -184,7 +193,7 @@ export function summarizeTraces(
       increment("tokens", index, session.agent, activity.tokens);
       periodToolErrors += activity.errors;
     }
-    const lastDay = Math.floor(session.updated_at / millisecondsPerDay);
+    const lastDay = localDay(session.updated_at);
     if (periodIndex(lastDay) !== null) activeDays.add(lastDay);
     if (activeDays.size === 0) continue;
     const activePeriods = new Set(

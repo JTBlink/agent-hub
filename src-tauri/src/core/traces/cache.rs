@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::{claude_usage::ClaudeUsage, FileStamp, RecentEvents, Session};
 use crate::core::path_guard::is_link_or_reparse_point;
 
-pub(super) const SUMMARY_VERSION: u8 = 7;
+pub(super) const SUMMARY_VERSION: u8 = 8;
 pub(super) const CLAUDE_REQUESTS_VERSION: u8 = 4;
 const MAX_CACHE_BYTES: u64 = 32 * 1024 * 1024;
 
@@ -23,6 +23,8 @@ pub(super) type Entries = HashMap<String, CachedTrace>;
 pub(super) struct CachedTrace {
     #[serde(default)]
     pub(super) summary_version: u8,
+    #[serde(default)]
+    pub(super) time_zone: Option<String>,
     pub(super) stamp: FileStamp,
     pub(super) oldest_day: i64,
     pub(super) session: Session,

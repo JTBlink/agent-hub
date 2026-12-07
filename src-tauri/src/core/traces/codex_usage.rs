@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-use super::{TokenUsage, DAY_MS};
+use super::{local_day, TokenUsage};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 struct Counters {
@@ -175,7 +175,7 @@ impl CodexUsage {
         if total > 0 {
             if let Some(split) = counters.split() {
                 self.daily_breakdown
-                    .entry(at.div_euclid(DAY_MS))
+                    .entry(local_day(at))
                     .or_default()
                     .add(split);
                 if !self.split_incomplete {
