@@ -263,7 +263,9 @@ export function taskTerminalFixture(
       owner_project: github ? null : "demo/platform/demo-api",
       run_untagged: github ? null : true,
       protected: github ? null : false,
-      labels: github ? ["self-hosted", "ARM64"] : null,
+      labels: github
+        ? ["self-hosted", "ARM64", "local-macos-full-test-ci"]
+        : null,
       contacted_at: null,
     };
     return {

@@ -278,6 +278,8 @@ export function RunnerWorkspace({
               <ThemedSelect
                 className="h-7 max-w-48 gap-2 py-0 text-xs"
                 aria-label={t("runners.labels")}
+                fitContent
+                singleLineOptions
                 value={tag === null ? "all" : `tag:${tag}`}
                 onChange={(event) => {
                   const value = event.target.value;
