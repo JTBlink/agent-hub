@@ -20,7 +20,6 @@
   --quiet: color-mix(in srgb, var(--paper) 43%, var(--canvas));
   --active: color-mix(in srgb, var(--cyan) 10%, var(--paper));
   --showcase: color-mix(in srgb, var(--quiet) 70%, var(--color-bg));
-  --showcase-width: 1070px;
   --action-fill: linear-gradient(115deg, #99e7ff, #6af0c7);
   --ease-out: cubic-bezier(0.2, 0.75, 0.25, 1);
   font-family: "Avenir Next", "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -87,7 +86,7 @@ summary:focus-visible {
   display: none !important;
 }
 .wrap {
-  width: min(1220px, calc(100% - 96px));
+  width: min(1070px, calc(100% - clamp(36px, 8vw, 96px)));
   margin-inline: auto;
 }
 .skip-link {
@@ -300,6 +299,7 @@ h1 {
 .brand-orbits {
   z-index: -1;
   inset: 0;
+  overflow: clip;
 }
 .brand-orbits::before {
   content: "";
@@ -407,8 +407,6 @@ h1 {
 }
 .workbench {
   min-width: 0;
-  max-width: var(--showcase-width);
-  margin-inline: auto;
   border: 1px solid var(--line-strong);
   border-radius: 16px;
   background: linear-gradient(165deg, var(--paper), var(--showcase) 38%);
@@ -586,7 +584,6 @@ h1 {
   max-width: 140px;
 }
 .features {
-  max-width: var(--showcase-width);
   padding-bottom: 72px;
 }
 .features .section-heading {
@@ -1091,9 +1088,6 @@ body:has(.screenshot-viewer[open]) {
   font-size: 12px;
 }
 @media (max-width: 1100px) {
-  .wrap {
-    width: calc(100% - 56px);
-  }
   .agents {
     flex-wrap: wrap;
     gap: 24px;
@@ -1133,9 +1127,6 @@ body:has(.screenshot-viewer[open]) {
   }
 }
 @media (max-width: 600px) {
-  .wrap {
-    width: calc(100% - 36px);
-  }
   .site-header {
     min-height: 80px;
     flex-wrap: wrap;
