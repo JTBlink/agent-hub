@@ -31,10 +31,17 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-function render(projectId = "demo", canSync = false, onRemote = vi.fn()) {
+function render(
+  projectId = "demo",
+  canSync = false,
+  onRemote = vi.fn(),
+  width = 360,
+) {
   return act(async () =>
     root.render(
       <GitSourceControlToolbar
+        width={width}
+        commitFormId="commit-form"
         target={{ projectId, worktreePath: `<workspace>/${projectId}` }}
         disabled={false}
         canSync={canSync}
@@ -45,7 +52,8 @@ function render(projectId = "demo", canSync = false, onRemote = vi.fn()) {
         graph={false}
         onGraph={vi.fn()}
         onRemote={onRemote}
-        branchControl={null}
+        branch="main"
+        onBranch={vi.fn()}
         onRefresh={vi.fn()}
         onTree={vi.fn()}
         onHistory={vi.fn()}
@@ -65,6 +73,17 @@ function button(label: string) {
   return element;
 }
 const open = () => act(async () => button("git.actions.more").click());
+
+it("keeps pull and push available from the more menu in a narrow sidebar", async () => {
+  vi.mocked(getProjectGitRemotes).mockResolvedValue([]);
+  const onRemote = vi.fn();
+  await render("demo", true, onRemote, 180);
+  expect(host.querySelector('[aria-label="git.actions.push"]')).toBeNull();
+  await open();
+  await act(async () => button("git.actions.push").click());
+  expect(onRemote).toHaveBeenCalledExactlyOnceWith("push");
+  expect(document.activeElement).toBe(button("git.actions.more"));
+});
 
 it("offers one-time pull strategies when the branch has an upstream", async () => {
   vi.mocked(getProjectGitRemotes).mockResolvedValue([]);

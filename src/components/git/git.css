@@ -8,6 +8,17 @@
 .git-workbench {
   display: flex;
 }
+.git-source-control-actions:has(> [data-creating-branch]) {
+  min-width: 0;
+  flex-shrink: 1;
+}
+.git-source-control-actions > [data-creating-branch] {
+  min-width: 0;
+}
+.git-source-control-actions:has(> [data-creating-branch])
+  > :not([data-creating-branch]) {
+  display: none;
+}
 .diff-code-pane {
   background: var(--color-bg);
 }

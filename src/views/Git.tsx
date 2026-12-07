@@ -35,7 +35,6 @@ import { GitHistory } from "../components/git/GitHistory";
 import { GitCommitForm } from "../components/git/GitCommitForm";
 import { GitStatusBar } from "../components/git/GitStatusBar";
 import { GitSourceControlToolbar } from "../components/git/GitSourceControlToolbar";
-import { GitBranchMenu } from "../components/git/GitBranchMenu";
 import { GitFileEditor } from "../components/git/GitFileEditor";
 import { GitErrorBanner } from "../components/git/GitErrorBanner";
 import "../components/git/git.css";
@@ -62,6 +61,8 @@ export function Git() {
   const busy = actionType !== undefined;
   const actionLock = useRef(false);
   const changesRef = useRef<HTMLElement>(null);
+  const [sidebarHeader, setSidebarHeader] = useState<HTMLElement | null>(null);
+  const [sidebarWidth, setSidebarWidth] = useState(280);
   const [actionError, setActionError] = useState<string>();
   const [fileView, setFileView] = useState(false);
   const scope = JSON.stringify([activeId, root]);
@@ -284,10 +285,17 @@ export function Git() {
       label={t("git.sourceControl")}
       reserveWidth={360}
       hidden={sidebarVisibility?.resourcePanelVisible}
+      onWidthChange={setSidebarWidth}
       className="git-sidebar workbench-sidebar-panel mr-1"
     >
-      <header className="app-sidebar-header flex h-9 items-center gap-2 bg-bg-secondary px-3">
-        <h1 className="mr-auto text-xs font-semibold">
+      <header
+        ref={setSidebarHeader}
+        className="app-sidebar-header flex h-9 items-center gap-1 bg-bg-secondary pl-3 pr-2"
+      >
+        <h1
+          className="mr-auto min-w-0 truncate text-xs font-semibold"
+          title={t("git.sourceControl")}
+        >
           {t("git.sourceControl")}
         </h1>
       </header>
@@ -337,52 +345,41 @@ export function Git() {
                         }
                       : undefined
                   }
-                  toolbar={(canCommit) => (
-                    <GitSourceControlToolbar
-                      target={
-                        activeId
-                          ? { projectId: activeId, worktreePath: root }
-                          : undefined
-                      }
-                      disabled={!status || loading || busy}
-                      canSync={
-                        !!status?.upstream &&
-                        !!status.branch &&
-                        status.state === "Clean" &&
-                        !files.some((file) => file.conflicted)
-                      }
-                      canCommit={canCommit}
-                      loading={loading || busy}
-                      tree={tree}
-                      history={historyExpanded}
-                      graph={editors.active === "graph"}
-                      onGraph={editors.openGraph}
-                      onRemote={(action) => {
-                        if (activeId)
-                          void runAction(
-                            () => runProjectGitAction(activeId, root, action),
-                            action,
-                          );
-                      }}
-                      branchControl={
-                        activeId && (
-                          <GitBranchMenu
-                            key={scope}
-                            projectId={activeId}
-                            worktreePath={root}
-                            current={branch}
-                            label={t("git.actions.branches")}
-                            disabled={!status || loading || busy}
-                            triggerIcon={
-                              <span
-                                aria-hidden="true"
-                                className="codicon codicon-source-control"
-                                style={{ fontSize: 14, lineHeight: 1 }}
-                              />
-                            }
-                            triggerClassName="app-button-ghost h-6 w-6 p-0"
-                            onRun={(action, name) =>
-                              runAction(
+                  toolbar={(formId, canCommit) =>
+                    sidebarHeader &&
+                    createPortal(
+                      <GitSourceControlToolbar
+                        width={sidebarWidth}
+                        commitFormId={formId}
+                        target={
+                          activeId
+                            ? { projectId: activeId, worktreePath: root }
+                            : undefined
+                        }
+                        disabled={!status || loading || busy}
+                        canSync={
+                          !!status?.upstream &&
+                          !!status.branch &&
+                          status.state === "Clean" &&
+                          !files.some((file) => file.conflicted)
+                        }
+                        canCommit={canCommit}
+                        loading={loading || busy}
+                        tree={tree}
+                        history={historyExpanded}
+                        graph={editors.active === "graph"}
+                        onGraph={editors.openGraph}
+                        onRemote={(action) => {
+                          if (activeId)
+                            void runAction(
+                              () => runProjectGitAction(activeId, root, action),
+                              action,
+                            );
+                        }}
+                        branch={branch}
+                        onBranch={(action, name) =>
+                          activeId
+                            ? runAction(
                                 () =>
                                   runProjectGitAction(
                                     activeId,
@@ -392,29 +389,33 @@ export function Git() {
                                   ),
                                 action,
                               )
-                            }
-                          />
-                        )
-                      }
-                      onRefresh={requestRefresh}
-                      onTree={() => setTree((value) => !value)}
-                      onHistory={() => setHistoryExpanded((value) => !value)}
-                      canStage={!status?.truncated && unstagedFiles.length > 0}
-                      canUnstage={!status?.truncated && stagedFiles.length > 0}
-                      onStageAll={() =>
-                        changeProps.onStage(
-                          unstagedFiles.map((file) => file.path),
-                          true,
-                        )
-                      }
-                      onUnstageAll={() =>
-                        changeProps.onStage(
-                          stagedFiles.map((file) => file.path),
-                          false,
-                        )
-                      }
-                    />
-                  )}
+                            : Promise.resolve(false)
+                        }
+                        onRefresh={requestRefresh}
+                        onTree={() => setTree((value) => !value)}
+                        onHistory={() => setHistoryExpanded((value) => !value)}
+                        canStage={
+                          !status?.truncated && unstagedFiles.length > 0
+                        }
+                        canUnstage={
+                          !status?.truncated && stagedFiles.length > 0
+                        }
+                        onStageAll={() =>
+                          changeProps.onStage(
+                            unstagedFiles.map((file) => file.path),
+                            true,
+                          )
+                        }
+                        onUnstageAll={() =>
+                          changeProps.onStage(
+                            stagedFiles.map((file) => file.path),
+                            false,
+                          )
+                        }
+                      />,
+                      sidebarHeader,
+                    )
+                  }
                   enabled={
                     !!status &&
                     !loading &&
@@ -548,7 +549,6 @@ export function Git() {
             )}
             <div className="git-workbench min-h-0 flex-1 overflow-hidden">
               {!sidebarVisibility?.sidebarContainer && sidebar}
-
               {!noRepository && (
                 <section className="flex min-h-0 min-w-0 flex-1 flex-col">
                   <GitEditorWorkspace

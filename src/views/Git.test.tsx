@@ -334,7 +334,9 @@ it("stages the selected file and keeps the message when a commit fails", async (
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
+  localStorage.setItem("agent-hub:sidebar-width", "360");
   await act(async () => root.render(<TestGit />));
+  localStorage.removeItem("agent-hub:sidebar-width");
   await act(async () =>
     host
       .querySelector<HTMLButtonElement>(
@@ -382,7 +384,11 @@ it("stages the selected file and keeps the message when a commit fails", async (
   );
   expect(input.value).toBe("Improve parser");
   await act(async () =>
-    host.querySelector<HTMLButtonElement>('[type="submit"]')!.click(),
+    host
+      .querySelector<HTMLButtonElement>(
+        'header [aria-label="git.actions.commit"]',
+      )!
+      .click(),
   );
   expect(input.value).toBe("");
   const group = [
@@ -805,12 +811,9 @@ it("opens Git Graph from source control and returns to the selected diff on clos
       '[role="group"][aria-label="git.actions.label"]',
     );
     expect(actions).not.toBeNull();
-    expect(
-      host.querySelector('header [aria-label="git.graph.open"]'),
-    ).toBeNull();
-    expect(
-      host.querySelector('header [aria-label="settings.refresh"]'),
-    ).toBeNull();
+    expect(actions?.closest("header")?.querySelector("h1")?.textContent).toBe(
+      "git.sourceControl",
+    );
     const toolbarButtons = [...actions!.querySelectorAll("button")];
     expect(
       toolbarButtons
@@ -922,7 +925,9 @@ it("runs toolbar operations against the selected checkout and switches change la
   const button = (label: string) =>
     host.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
   try {
+    localStorage.setItem("agent-hub:sidebar-width", "360");
     await act(async () => root.render(<TestGit />));
+    localStorage.removeItem("agent-hub:sidebar-width");
     let finishPull!: () => void;
     vi.mocked(runProjectGitAction).mockImplementationOnce(
       () =>

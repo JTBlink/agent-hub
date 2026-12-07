@@ -141,7 +141,11 @@ export function GitBranchMenu({
     });
 
   return (
-    <div ref={container} className={className}>
+    <div
+      ref={container}
+      className={className}
+      data-creating-branch={creating || undefined}
+    >
       {creating ? (
         <div className="flex min-w-0 items-center gap-1">
           <input
