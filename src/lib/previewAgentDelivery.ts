@@ -4,9 +4,11 @@ import type {
   AgentDeliveryPlan,
 } from "./agentDelivery";
 
-import { getToolStatus } from "./tauri";
-import { installedTerminalAgents } from "./terminalAgents";
-import { herdrEnabled, HerdrIcon } from "@app/herdr";
+import { getAgentLaunchSettings, getToolStatus } from "./tauri";
+import {
+  defaultTerminalAgent,
+  installedTerminalAgents,
+} from "./terminalAgents";
 
 export interface PreviewAgentRequest {
   agentId?: string;
@@ -30,7 +32,6 @@ export function listenPreviewAgent(listener: Listener) {
 export const embeddedAgentDeliveryAdapter: AgentDeliveryAdapter = {
   id: "embedded",
   label: "Agent",
-  launchHost: herdrEnabled ? { name: "Herdr", Icon: HerdrIcon } : undefined,
   preview: async (workspacePath, page, prompt, agentId) => {
     for (const listener of listeners) {
       const pending = listener({
@@ -49,7 +50,20 @@ export const embeddedAgentDeliveryAdapter: AgentDeliveryAdapter = {
     }
     throw Error("PREVIEW_AGENT_WORKSPACE_UNAVAILABLE");
   },
-  listAgents: async () => installedTerminalAgents(await getToolStatus()),
+  listAgents: async () => {
+    const [tools, settings] = await Promise.all([
+      getToolStatus(),
+      getAgentLaunchSettings(),
+    ]);
+    const agents = installedTerminalAgents(tools);
+    return {
+      agents,
+      defaultAgentId: defaultTerminalAgent(
+        agents,
+        settings.document.default_agent,
+      )?.id,
+    };
+  },
   resolveCurrent: async (workspacePath, page, agentId) => {
     if (!workspacePath || !page) return null;
     return {

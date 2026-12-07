@@ -559,17 +559,7 @@ impl Core {
     }
 
     fn shell(&self, directory: &Path) -> Result<Target> {
-        self.launch(directory, &[], None, json!({}))
-    }
-
-    fn launch(
-        &self,
-        directory: &Path,
-        argv: &[String],
-        name: Option<&str>,
-        env: Value,
-    ) -> Result<Target> {
-        self.launch_at(directory, argv, name, env, Placement::Checkout)
+        self.launch_at(directory, &[], None, None, json!({}), Placement::Checkout)
     }
 
     fn launch_at(
@@ -577,6 +567,7 @@ impl Core {
         directory: &Path,
         argv: &[String],
         name: Option<&str>,
+        tab_label: Option<&str>,
         env: Value,
         placement: Placement<'_>,
     ) -> Result<Target> {
@@ -597,9 +588,14 @@ impl Core {
         let mut pane = pane(&row, directory).context(
             "Cannot identify the created Herdr Core terminal; inspect it before retrying",
         )?;
-        let (placement, _) = publish_at(self, directory, &address, name, placement, |candidate| {
-            candidate["identity"] == row["identity"]
-        })
+        let (placement, _) = publish_at(
+            self,
+            directory,
+            &address,
+            tab_label.or(name),
+            placement,
+            |candidate| candidate["identity"] == row["identity"],
+        )
         .context("The Core terminal was started; check its placement before retrying")?;
         pane.workspace_id = placement.workspace_id();
         Ok(Target::from_pane(&self.session_key(), &pane))
@@ -745,7 +741,7 @@ impl Core {
                         },
                     }
                 };
-                next = Some(self.launch_at(&directory, &[], None, json!({}), placement)?)
+                next = Some(self.launch_at(&directory, &[], None, None, json!({}), placement)?)
             }
             Action::Zoom => bail!("Zoom is controlled by the terminal layout"),
         }
@@ -773,7 +769,14 @@ impl Core {
         } else {
             json!({})
         };
-        let target = self.launch(&directory, &argv, Some(&input.name), env)?;
+        let target = self.launch_at(
+            &directory,
+            &argv,
+            Some(&input.name),
+            input.tab_label.as_deref(),
+            env,
+            Placement::Checkout,
+        )?;
         let warning = created(&target).err().map(|error| error.to_string());
         Ok(StartedAgent { target, warning })
     }

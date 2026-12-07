@@ -282,10 +282,36 @@ fn core_transport_opens_and_reads_its_own_terminal() {
         "-c".into(),
         "printf 'agenthub-core-probe\\n'; sleep 20".into(),
     ];
-    let target = core.launch(&cwd, &argv, None, json!({})).unwrap();
+    let title = "Codex · design.html";
+    let target = core
+        .launch_at(
+            &cwd,
+            &argv,
+            Some("preview-probe"),
+            Some(title),
+            json!({}),
+            Placement::Checkout,
+        )
+        .unwrap();
     let result = (|| -> Result<()> {
         let (_, directory, _) = core.verify(&target)?;
         assert_eq!(directory, cwd);
+        let snapshot = core.snapshot(&target.session)?;
+        let pane = snapshot
+            .panes
+            .iter()
+            .find(|pane| pane.pane_id == target.pane_id)
+            .context("Core probe pane is missing")?;
+        let tab = snapshot
+            .tabs
+            .iter()
+            .find(|tab| tab.tab_id == pane.tab_id)
+            .context("Core probe tab is missing")?;
+        ensure!(
+            tab.label == title,
+            "Unexpected Core probe tab label: {}",
+            tab.label
+        );
         let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
         loop {
             let output = core

@@ -5,6 +5,7 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import {
   agentDeliveryTabTitle,
   type AgentDeliveryAdapter,
+  type AgentDeliveryChoices,
 } from "../../../lib/agentDelivery";
 import { DeliveryCommandPreview } from "./DeliveryCommandPreview";
 import { DeliveryAgentSelect } from "./DeliveryAgentSelect";
@@ -44,7 +45,34 @@ export function AgentDelivery({
     page?.path ?? page?.id,
   ]);
   const [agentChoices, setAgentChoices] = useState<Record<string, string>>({});
-  const agentId = agentChoices[scope] ?? "";
+  const listAgents = adapter?.listAgents;
+  const [inventory, setInventory] = useState<{
+    list: NonNullable<AgentDeliveryAdapter["listAgents"]>;
+    choices?: AgentDeliveryChoices;
+    error?: unknown;
+  }>();
+  useEffect(() => {
+    if (!listAgents) return;
+    let current = true;
+    void listAgents().then(
+      (choices) => {
+        if (current) setInventory({ list: listAgents, choices });
+      },
+      (error: unknown) => {
+        if (current) setInventory({ list: listAgents, error });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [listAgents]);
+  const loaded = inventory?.list === listAgents ? inventory : undefined;
+  const agents = loaded?.choices?.agents ?? [];
+  const selectedId = agentChoices[scope] ?? loaded?.choices?.defaultAgentId;
+  const agent = agents.find((choice) => choice.id === selectedId);
+  const agentId = agent?.id ?? "";
+  const destinationTitle = page && agentDeliveryTabTitle(page, agent?.label);
+  const sendDisabled = disabled || !text.trim() || (!!listAgents && !agentId);
   const [attachments, setAttachments] = useState(images);
   if (
     attachments.length !== images.length ||
@@ -85,7 +113,7 @@ export function AgentDelivery({
     };
   }, []);
   const send = async () => {
-    if (sending.current || disabled || !text.trim()) return;
+    if (sending.current || sendDisabled) return;
     sending.current = true;
     setBusy(true);
     onBusyChange?.(true);
@@ -143,32 +171,36 @@ export function AgentDelivery({
           {adapter && page?.path && (
             <p>
               {t("preview.fileAgentHint", {
-                name: agentDeliveryTabTitle(page),
+                name: destinationTitle,
               })}
             </p>
           )}
-          {expanded && adapter?.preview && workspacePath && page && (
-            <DeliveryCommandPreview
-              key={JSON.stringify([
-                scope,
-                agentId,
-                text,
-                images.map((image) => image.length),
-              ])}
-              adapter={adapter}
-              workspacePath={workspacePath}
-              page={page}
-              agentId={agentId}
-              text={text}
-              images={attachments}
-              preparePrompt={async () => {
-                await verifyCurrent();
-                const packet = await preparePacket();
-                await verifyCurrent();
-                return packet?.prompt ?? text;
-              }}
-            />
-          )}
+          {expanded &&
+            adapter?.preview &&
+            workspacePath &&
+            page &&
+            (!listAgents || agentId) && (
+              <DeliveryCommandPreview
+                key={JSON.stringify([
+                  scope,
+                  agentId,
+                  text,
+                  images.map((image) => image.length),
+                ])}
+                adapter={adapter}
+                workspacePath={workspacePath}
+                page={page}
+                agentId={agentId}
+                text={text}
+                images={attachments}
+                preparePrompt={async () => {
+                  await verifyCurrent();
+                  const packet = await preparePacket();
+                  await verifyCurrent();
+                  return packet?.prompt ?? text;
+                }}
+              />
+            )}
           <pre>{text}</pre>
           {images.map((data, index) => (
             <img
@@ -185,6 +217,16 @@ export function AgentDelivery({
           <span>{t("preview.deliveryFailed")}</span>
         </p>
       )}
+      {loaded?.error !== undefined && (
+        <p role="alert" className="preview-context-error">
+          {previewError(loaded.error, t)}
+        </p>
+      )}
+      {loaded?.choices && !agents.length && (
+        <p className="preview-context-error">
+          {t("preview.agentNotInstalled")}
+        </p>
+      )}
       <div className="preview-context-toolbar">
         {actions}
         <span
@@ -192,13 +234,13 @@ export function AgentDelivery({
           title={page?.path ?? workspacePath}
         >
           {adapter && page?.path
-            ? t("preview.fileAgentTab", { name: agentDeliveryTabTitle(page) })
+            ? t("preview.fileAgentTab", { name: destinationTitle })
             : t(adapter ? "preview.currentWorkspace" : "preview.copyNotes")}
         </span>
-        {adapter?.listAgents && (
+        {listAgents && (
           <DeliveryAgentSelect
             key={scope}
-            adapter={adapter}
+            agents={agents}
             value={agentId}
             disabled={busy}
             onChange={(value) =>
@@ -211,7 +253,7 @@ export function AgentDelivery({
           className="preview-context-send"
           title={label}
           aria-label={label}
-          disabled={busy || disabled || !text.trim()}
+          disabled={busy || sendDisabled}
         >
           {busy ? (
             <LoaderCircle className="animate-spin" size={16} />
