@@ -69,6 +69,28 @@ try {
     }
   }
   console.log("Homepage sections share centered edges at all nine widths.");
+
+  const { opened, closeFocused, closed, returnedToTrigger } =
+    await evaluate(`(() => {
+    const page = document.querySelector("#homepage-viewport").contentDocument;
+    const trigger = page.querySelector(".product-preview:not([hidden]) [data-screenshot]");
+    const viewer = page.querySelector(".screenshot-viewer");
+    const closeButton = viewer.querySelector("button");
+    page.querySelector("[data-preview]").focus({ preventScroll: true });
+    trigger.click();
+    const opened = viewer.open;
+    const closeFocused = page.activeElement === closeButton;
+    closeButton.click();
+    return { opened, closeFocused, closed: !viewer.open, returnedToTrigger: page.activeElement === trigger };
+  })()`);
+  assert.ok(opened, "The screenshot opens in the page");
+  assert.ok(closeFocused, "The close button receives initial focus");
+  assert.ok(closed, "The close button dismisses the screenshot");
+  assert.ok(
+    returnedToTrigger,
+    "Closing the screenshot returns focus to its trigger",
+  );
+  console.log("The screenshot viewer returns focus to its trigger at 320px.");
 } finally {
   await request(`/close?target=${targetId}`);
 }
