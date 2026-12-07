@@ -4,7 +4,7 @@ import { getManagedSkills, getProjectSkills } from "../lib/tauri";
 import { taskSkillOptions, type TaskSkill } from "../lib/taskPrompt";
 import { getErrorMessage } from "../lib/error";
 
-/** One batch per dialog/project; filtering the picker never scans again. */
+/** One batch per launch form; filtering the picker never scans again. */
 export function useTaskStartSkills(projectId: string) {
   const { t } = useTranslation();
   const fallback = t("common.error");

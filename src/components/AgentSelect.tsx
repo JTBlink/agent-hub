@@ -4,7 +4,7 @@ import { ThemedSelect } from "./ThemedSelect";
 export interface AgentSelectChoice {
   id: string;
   label: string;
-  toolKey: string;
+  toolKey?: string;
   disabled?: boolean;
 }
 /** One icon/label/selection surface for preview delivery and Agent launch settings. */
@@ -29,7 +29,7 @@ export function AgentSelect({
 }) {
   const icon = (id: string) => {
     const agent = agents.find((item) => item.id === id);
-    return agent ? (
+    return agent?.toolKey ? (
       <AgentIcon
         agentKey={agent.toolKey}
         className="h-4 w-4 shrink-0 border-0 bg-transparent"

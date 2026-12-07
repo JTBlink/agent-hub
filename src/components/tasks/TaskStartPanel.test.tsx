@@ -12,7 +12,7 @@ import {
   saveTaskStartPreferences,
   defaultTaskStartPreferences,
 } from "../../lib/taskStartPreferences";
-import { TaskStartDialog } from "./TaskStartDialog";
+import TaskStartPanel from "./TaskStartPanel";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -58,20 +58,6 @@ let host: HTMLDivElement;
 beforeEach(() => {
   localStorage.clear();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  Object.defineProperties(HTMLDialogElement.prototype, {
-    showModal: {
-      configurable: true,
-      value() {
-        this.setAttribute("open", "");
-      },
-    },
-    close: {
-      configurable: true,
-      value() {
-        this.removeAttribute("open");
-      },
-    },
-  });
   vi.mocked(invoke).mockReset();
   host = document.createElement("div");
   document.body.append(host);
@@ -134,7 +120,7 @@ it.each(["review", "repair", "ci", "merge", undefined] as const)(
     await act(async () =>
       root.render(
         <MemoryRouter>
-          <TaskStartDialog
+          <TaskStartPanel
             task={task}
             action={action}
             projects={[project]}
@@ -233,12 +219,19 @@ it.each(["github", "gitlab"] as const)(
     await act(async () =>
       root.render(
         <MemoryRouter>
-          <TaskStartDialog task={task} projects={[project]} onClose={close} />
+          <TaskStartPanel task={task} projects={[project]} onClose={close} />
           <Location />
         </MemoryRouter>,
       ),
     );
-    expect(host.querySelector("dialog")?.hasAttribute("open")).toBe(true);
+    const panel = host.querySelector('form[aria-label="tasks.launch.title"]');
+    expect(panel).not.toBeNull();
+    expect(host.querySelector("dialog")).toBeNull();
+    expect(document.activeElement).toBe(panel);
+    const preview = panel?.querySelector(
+      'textarea[aria-label="herdr.initialTask"]',
+    );
+    expect(preview?.closest("details")?.open).toBe(false);
     expect(
       vi
         .mocked(invoke)
@@ -299,7 +292,7 @@ it("reuses a created worktree after preparation failure and blocks duplicate Age
   await act(async () =>
     root.render(
       <MemoryRouter>
-        <TaskStartDialog task={task} projects={[project]} onClose={close} />
+        <TaskStartPanel task={task} projects={[project]} onClose={close} />
       </MemoryRouter>,
     ),
   );
@@ -362,7 +355,7 @@ it("remembers reusable choices on close while refreshing issue context and Agent
     act(async () =>
       root.render(
         <MemoryRouter>
-          <TaskStartDialog
+          <TaskStartPanel
             key={task.number}
             task={task}
             projects={[project, { ...project, id: "other" }]}
@@ -402,19 +395,24 @@ it("remembers reusable choices on close while refreshing issue context and Agent
         }),
       );
     });
-  await change('select[aria-label="herdr.agentType"]', "claude");
+  const picker = host.querySelector<HTMLButtonElement>(
+    'button[aria-label="tasks.launch.agent"]',
+  )!;
+  const send = host.querySelector('button[type="submit"]')!;
+  expect(picker.parentElement?.nextElementSibling).toBe(send);
+  expect(picker.querySelector("img")).not.toBeNull();
+  await act(async () => picker.click());
+  const claude = [
+    ...document.querySelectorAll<HTMLButtonElement>('[role="option"]'),
+  ].find((option) => option.textContent?.trim() === "claude_code");
+  expect(claude).toBeDefined();
+  await act(async () => claude?.click());
   await change('select[aria-label="herdr.session"]', "runner");
   await change(
     'textarea[aria-label="tasks.launch.promptTemplate"]',
     "Use regression checks",
   );
-  await act(async () =>
-    host
-      .querySelector<HTMLButtonElement>(
-        'button[aria-label="install.gitBrowser.close"]',
-      )!
-      .click(),
-  );
+  await act(async () => root.render(null));
   const saved = readTaskStartPreferences(project.id);
   expect(saved).toMatchObject({
     session: "runner",
@@ -480,7 +478,7 @@ it("blocks a missing saved Skill and lets the user remove it before starting", a
   await act(async () =>
     root.render(
       <MemoryRouter>
-        <TaskStartDialog task={task} projects={[project]} onClose={vi.fn()} />
+        <TaskStartPanel task={task} projects={[project]} onClose={vi.fn()} />
       </MemoryRouter>,
     ),
   );

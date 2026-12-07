@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import {
   CircleCheck,
   CircleDot,
@@ -6,6 +6,7 @@ import {
   GitPullRequest,
   Github,
   Gitlab,
+  Inbox,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Project, RepositoryTask } from "../../lib/tauri";
@@ -19,8 +20,10 @@ import type { ReviewAction } from "../../lib/taskReviewActions";
 
 export function TaskListTable({
   items,
+  compact = false,
+  loading,
   projects,
-  selectedKey,
+  selectedTask,
   empty,
   onOpen,
   onOpenRepository,
@@ -28,39 +31,57 @@ export function TaskListTable({
   onStart,
 }: {
   items: RepositoryTask[];
+  compact?: boolean;
+  loading: boolean;
   projects: Project[];
-  selectedKey?: string;
+  selectedTask?: Pick<RepositoryTask, "binding_id" | "key">;
   empty?: ReactNode;
-  onOpen: (task: RepositoryTask, full: boolean, trigger: HTMLElement) => void;
+  onOpen: (task: RepositoryTask, trigger: HTMLElement) => void;
   onOpenRepository: (task: RepositoryTask) => void;
   onUpdated: (task: RepositoryTask) => void;
   onStart: (task: RepositoryTask, action?: ReviewAction) => void;
 }) {
   const { t } = useTranslation();
+  const selectedRow = useRef<HTMLTableRowElement>(null);
+  const selectedKey = selectedTask?.key;
+  const selectedBinding = selectedTask?.binding_id;
+  useEffect(() => {
+    selectedRow.current?.scrollIntoView?.({
+      block: "nearest",
+      inline: "nearest",
+    });
+  }, [selectedBinding, selectedKey]);
   return (
-    <table className="w-full min-w-[720px] table-fixed text-left text-xs">
+    <table
+      aria-busy={loading}
+      className={cn(
+        "w-full table-fixed text-left text-xs",
+        compact ? "task-list-compact" : "min-w-[720px]",
+      )}
+    >
       <thead className="sticky top-0 z-10 bg-bg-secondary text-xs font-medium text-muted">
         <tr>
-          <th scope="col" className="w-[100px] px-4 py-2.5">
+          <th scope="col" className="task-list-optional w-[100px] px-4 py-2.5">
             ID
           </th>
           <th scope="col" className="px-3 py-2.5">
             {t("tasks.titleContext")}
           </th>
-          <th scope="col" className="w-[104px] px-3 py-2.5">
+          <th scope="col" className="task-list-optional w-[104px] px-3 py-2.5">
             {t("tasks.assignee")}
           </th>
-          <th scope="col" className="w-[104px] px-3 py-2.5">
+          <th scope="col" className="task-list-optional w-[104px] px-3 py-2.5">
             {t("tasks.state")}
           </th>
-          <th scope="col" className="w-[160px] px-3 py-2.5">
+          <th scope="col" className="task-list-optional w-[160px] px-3 py-2.5">
             {t("tasks.updated")}
           </th>
-          <th scope="col" className="w-[144px]">
-            <span className="sr-only">{t("tasks.preview")}</span>
+          <th scope="col" className="w-[4.5rem]">
+            <span className="sr-only">{t("tasks.moreActions")}</span>
           </th>
         </tr>
       </thead>
+      {loading && !items.length && <TaskLoadingRows />}
       <tbody>
         {items.map((task) => {
           const state = task.state.toLowerCase();
@@ -83,15 +104,33 @@ export function TaskListTable({
           const project = projects.find(
             (project) => project.id === task.project_id,
           );
+          const selected =
+            task.key === selectedKey && task.binding_id === selectedBinding;
+          const reference = `${task.kind === "review" && task.provider === "gitlab" ? "!" : "#"}${task.number}`;
           return (
             <tr
               key={`${task.binding_id}/${task.key}`}
+              ref={selected ? selectedRow : undefined}
               className={cn(
-                "group border-t border-border-subtle transition-colors hover:bg-surface-hover",
-                selectedKey === task.key && "bg-surface-active",
+                "group cursor-pointer border-t border-border-subtle transition-colors hover:bg-surface-hover",
+                selected && "bg-surface-active",
               )}
+              onClick={(event) => {
+                const { target, currentTarget } = event;
+                if (
+                  !(target instanceof Element) ||
+                  !currentTarget.contains(target) ||
+                  target.closest("button, a, input, select, textarea")
+                )
+                  return;
+                const trigger =
+                  currentTarget.querySelector<HTMLButtonElement>(
+                    "[data-task-title]",
+                  );
+                if (trigger) onOpen(task, trigger);
+              }}
             >
-              <td className="px-4 py-3 align-top">
+              <td className="task-list-optional px-4 py-3 align-top">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle px-2 py-0.5 text-xs tabular-nums text-secondary">
                   <Icon
                     size={12}
@@ -104,28 +143,39 @@ export function TaskListTable({
                           : "text-muted",
                     )}
                   />
-                  {task.kind === "review" && task.provider === "gitlab"
-                    ? "!"
-                    : "#"}
-                  {task.number}
+                  {reference}
                 </span>
               </td>
-              <td className="min-w-0 px-3 py-3">
+              <td
+                className={cn(
+                  "min-w-0 border-s-2 px-3 py-3",
+                  selected ? "border-accent" : "border-transparent",
+                )}
+              >
                 <button
                   type="button"
                   title={task.title}
                   className="block w-full truncate rounded text-left text-sm font-medium text-secondary outline-none hover:text-accent-light focus-visible:ring-2 focus-visible:ring-accent"
-                  onClick={(event) => onOpen(task, true, event.currentTarget)}
-                  onKeyDown={(event) => {
-                    if (event.key === " ") {
-                      event.preventDefault();
-                      onOpen(task, false, event.currentTarget);
-                    }
-                  }}
+                  data-task-title
+                  aria-current={selected ? true : undefined}
+                  onClick={(event) => onOpen(task, event.currentTarget)}
                 >
                   {task.title}
                 </button>
-                <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted">
+                {compact && (
+                  <p
+                    className="mt-0.5 truncate text-muted"
+                    title={task.repository}
+                  >
+                    {reference} · {task.repository}
+                  </p>
+                )}
+                <div
+                  className={cn(
+                    "mt-1.5 flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted",
+                    compact && "hidden",
+                  )}
+                >
                   {task.metadata?.author && <span>{task.metadata.author}</span>}
                   <button
                     type="button"
@@ -153,11 +203,11 @@ export function TaskListTable({
               </td>
               <td
                 title={task.assignees.join(", ")}
-                className="break-words px-3 py-3 align-top leading-6 text-muted"
+                className="task-list-optional break-words px-3 py-3 align-top leading-6 text-muted"
               >
                 {task.assignees.join(", ") || "—"}
               </td>
-              <td className="px-3 py-3 align-top leading-6">
+              <td className="task-list-optional px-3 py-3 align-top leading-6">
                 {task.kind === "issue" ? (
                   <TaskIssueStatus
                     task={task}
@@ -175,7 +225,7 @@ export function TaskListTable({
                   />
                 )}
               </td>
-              <td className="whitespace-nowrap px-3 py-3 align-top tabular-nums leading-6 text-muted">
+              <td className="task-list-optional whitespace-nowrap px-3 py-3 align-top tabular-nums leading-6 text-muted">
                 {taskTime(task.updated_at)}
               </td>
               <td className="px-1 py-3 align-top">
@@ -183,16 +233,15 @@ export function TaskListTable({
                   task={task}
                   canStart={!!project}
                   onStart={(action) => onStart(task, action)}
-                  onPreview={(trigger) => onOpen(task, false, trigger)}
                 />
               </td>
             </tr>
           );
         })}
-        {!items.length && empty && (
+        {!loading && !items.length && empty && (
           <tr>
             <td
-              colSpan={6}
+              colSpan={compact ? 2 : 6}
               className="px-6 py-16 text-center text-sm text-muted"
             >
               {empty}
@@ -201,5 +250,75 @@ export function TaskListTable({
         )}
       </tbody>
     </table>
+  );
+}
+
+function TaskLoadingRows() {
+  const placeholder = "block h-3 max-w-full rounded bg-surface-active";
+  return (
+    <tbody aria-hidden="true">
+      {["w-3/4", "w-3/5", "w-4/5", "w-2/3", "w-3/4"].map(
+        (titleWidth, index) => (
+          <tr key={index} className="border-t border-border-subtle">
+            <td className="task-list-optional px-4 py-3 align-top">
+              <span className={cn(placeholder, "mt-1 h-4 w-12 rounded-full")} />
+            </td>
+            <td className="px-3 py-3">
+              <span className={cn(placeholder, "my-1", titleWidth)} />
+              <span className={cn(placeholder, "mt-2.5 w-2/5")} />
+            </td>
+            <td className="task-list-optional px-3 py-3 align-top">
+              <span className={cn(placeholder, "mt-1 w-10")} />
+            </td>
+            <td className="task-list-optional px-3 py-3 align-top">
+              <span className={cn(placeholder, "mt-1 w-12")} />
+            </td>
+            <td className="task-list-optional px-3 py-3 align-top">
+              <span className={cn(placeholder, "mt-1 w-24")} />
+            </td>
+            <td />
+          </tr>
+        ),
+      )}
+    </tbody>
+  );
+}
+
+export function TaskListEmpty({
+  connected,
+  mismatch,
+  onConnect,
+}: {
+  connected: boolean;
+  mismatch: boolean;
+  onConnect: () => void;
+}) {
+  const { t } = useTranslation();
+  if (connected) {
+    return (
+      <div className="flex flex-col items-center gap-3">
+        <Inbox
+          size={32}
+          strokeWidth={1.5}
+          aria-hidden="true"
+          className="text-muted opacity-60"
+        />
+        <p>{t("tasks.empty")}</p>
+      </div>
+    );
+  }
+  if (mismatch) return null;
+
+  return (
+    <div className="mx-auto max-w-md space-y-3">
+      <p>{t("tasks.notConnected")}</p>
+      <button
+        type="button"
+        className="app-button-secondary"
+        onClick={onConnect}
+      >
+        {t("tasks.connections")}
+      </button>
+    </div>
   );
 }

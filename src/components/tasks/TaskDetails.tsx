@@ -1,11 +1,19 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   ExternalLink,
   Maximize2,
-  TerminalSquare,
   RefreshCw,
 } from "lucide-react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
@@ -21,26 +29,38 @@ import { TaskCodeChanges } from "./TaskCodeChanges";
 import { TaskStatusBadge } from "./TaskStatusBadge";
 import { TaskIssueStatus } from "./TaskIssueStatus";
 import { TaskCommentComposer } from "./TaskCommentComposer";
+import { TaskStartButton } from "./TaskStartButton";
 import { taskTime } from "../../lib/taskTime";
+import "./TaskDetails.css";
 
 interface Props {
   task: RepositoryTask;
+  items: readonly RepositoryTask[];
   full: boolean;
+  launchPanel?: ReactNode;
+  launchBusy?: boolean;
+  onCloseLaunch?: () => void;
   onClose: () => void;
   onExpand: () => void;
   onUpdated: (task: RepositoryTask) => void;
   onStart: (task: RepositoryTask) => void;
+  onNavigateIssue: (task: RepositoryTask) => void;
 }
 function safeLink(href: string) {
   return /^https?:\/\//i.test(href);
 }
 export function TaskDetails({
   task,
+  items,
   full,
+  launchPanel,
+  launchBusy = false,
+  onCloseLaunch,
   onClose,
   onExpand,
   onUpdated,
   onStart,
+  onNavigateIssue,
 }: Props) {
   const { t } = useTranslation();
   const [detail, setDetail] = useState<RepositoryTaskDetail | null>(null);
@@ -52,26 +72,42 @@ export function TaskDetails({
   const [loading, setLoading] = useState(true);
   const first = useRef<HTMLButtonElement>(null);
   const loadedPage = useRef(0);
-  const close = useRef(onClose);
+  const startButton = useRef<HTMLButtonElement>(null);
+  const restoreStartFocus = useRef(false);
+  const close = useRef({ onClose, onCloseLaunch, launchBusy });
   useLayoutEffect(() => {
-    close.current = onClose;
-  }, [onClose]);
+    close.current = { onClose, onCloseLaunch, launchBusy };
+    if (!onCloseLaunch && restoreStartFocus.current) {
+      restoreStartFocus.current = false;
+      startButton.current?.focus();
+    }
+  }, [onClose, onCloseLaunch, launchBusy]);
+  const back = useCallback(() => {
+    if (close.current.launchBusy) return;
+    if (close.current.onCloseLaunch) {
+      restoreStartFocus.current = true;
+      close.current.onCloseLaunch();
+    } else {
+      close.current.onClose();
+    }
+  }, []);
   useEffect(() => {
-    first.current?.focus();
+    if (!close.current.onCloseLaunch) first.current?.focus();
     const escape = (event: KeyboardEvent) => {
       if (
-        event.target instanceof Element &&
-        event.target.closest("dialog[open]")
+        event.defaultPrevented ||
+        (event.target instanceof Element &&
+          event.target.closest("dialog[open]"))
       )
         return;
       if (event.key === "Escape") {
         event.preventDefault();
-        close.current();
+        back();
       }
     };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, []);
+  }, [back]);
   useEffect(() => {
     const requestId = crypto.randomUUID();
     let disposed = false;
@@ -118,6 +154,13 @@ export function TaskDetails({
       void api.cancelTaskQuery(requestId).catch(() => {});
     };
   }, [task, page, retry]);
+  const issues =
+    task.kind === "issue" ? items.filter((item) => item.kind === "issue") : [];
+  const issueIndex = issues.findIndex(
+    (item) => item.binding_id === task.binding_id && item.key === task.key,
+  );
+  const previousIssue = issueIndex > 0 ? issues[issueIndex - 1] : undefined;
+  const nextIssue = issueIndex >= 0 ? issues[issueIndex + 1] : undefined;
   const current = detail?.summary ?? task;
   const context = taskContext(current, detail?.body || "", detail?.development);
   const copy = async () => {
@@ -151,12 +194,7 @@ export function TaskDetails({
   return (
     <aside
       aria-label={t("tasks.details")}
-      className={cn(
-        "flex min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-surface",
-        full
-          ? "min-w-0 flex-1"
-          : "w-[420px] max-w-full shrink-0 max-[1200px]:w-full",
-      )}
+      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface [container:task-details/inline-size]"
     >
       <div className="flex flex-wrap items-center gap-1 border-b border-border-subtle p-2">
         <button
@@ -164,10 +202,39 @@ export function TaskDetails({
           type="button"
           className="app-button-ghost"
           aria-label={t("common.back")}
-          onClick={onClose}
+          disabled={launchBusy}
+          onClick={back}
         >
           <ArrowLeft size={15} />
         </button>
+        {task.kind === "issue" && (
+          <div className="flex shrink-0 items-center border-l border-border-subtle pl-1">
+            {[
+              {
+                label: t("tasks.previousIssue"),
+                issue: previousIssue,
+                Icon: ChevronLeft,
+              },
+              {
+                label: t("tasks.nextIssue"),
+                issue: nextIssue,
+                Icon: ChevronRight,
+              },
+            ].map(({ label, issue, Icon }) => (
+              <button
+                key={label}
+                type="button"
+                className="app-button-ghost h-7 w-7 p-0"
+                aria-label={label}
+                title={label}
+                disabled={launchBusy || !issue}
+                onClick={() => issue && onNavigateIssue(issue)}
+              >
+                <Icon size={15} aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        )}
         <span
           className="min-w-0 flex-1 truncate text-xs"
           title={`${task.host}/${task.repository}`}
@@ -225,176 +292,189 @@ export function TaskDetails({
           </button>
         )}
       </div>
-      <div className="min-h-0 flex-1 space-y-4 overflow-auto p-4">
-        <div className="flex flex-wrap items-start gap-3">
-          <h2 className="min-w-0 flex-1 break-words text-xl font-semibold">
-            {current.title}{" "}
-            <span className="font-normal text-muted">#{current.number}</span>
-          </h2>
-          <button
-            type="button"
-            className="app-button-primary shrink-0 text-xs"
-            disabled={!detail}
+      <div className="flex shrink-0 flex-wrap items-start gap-3 border-b border-border-subtle px-4 py-3">
+        <h2 className="min-w-0 flex-1 break-words text-xl font-semibold">
+          {current.title}{" "}
+          <span className="font-normal text-muted">#{current.number}</span>
+        </h2>
+        {!launchPanel && (
+          <TaskStartButton
+            ref={startButton}
+            disabled={launchBusy || !detail}
             onClick={() => onStart(current)}
-          >
-            <TerminalSquare size={13} />
-            {t("tasks.start")}
-          </button>
-        </div>
-        <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
-          {current.kind === "issue" ? (
-            <TaskIssueStatus
-              task={current}
-              onUpdated={(updated) => {
-                setDetail((previous) =>
-                  previous ? { ...previous, summary: updated } : previous,
-                );
-                onUpdated(updated);
-              }}
-            />
-          ) : (
-            <TaskStatusBadge state={current.state} />
-          )}
-          {current.metadata?.author && (
-            <span className="font-medium text-secondary">
-              {current.metadata.author}
-            </span>
-          )}
-          <span>
-            {t("tasks.updated")}: {taskTime(current.updated_at)}
-          </span>
-        </div>
-        {detail && (
-          <div className="rounded-lg border border-border-subtle bg-background p-4">
-            <MarkdownContent
-              content={detail.body || t("tasks.noDescription")}
-              components={components}
-              className="max-w-none [&>:first-child]:mt-0 [&>:last-child]:mb-0"
-            />
-          </div>
+          />
         )}
-        <details
-          className="rounded border border-border-subtle px-3 py-2"
-          open={current.kind === "review" || undefined}
-        >
-          <summary className="cursor-pointer text-xs text-muted">
-            {t("tasks.factsTitle")}
-          </summary>
-          <div className="pt-3">
-            <TaskFacts
-              task={current}
-              development={detail?.development}
-              compact={!full}
-            />
-          </div>
-        </details>
-        {loading && (
-          <p role="status" className="text-xs text-muted">
-            {t("common.loading")}
-          </p>
+      </div>
+      <div
+        className={cn(
+          "task-details-body min-h-0 flex-1",
+          launchPanel && "task-details-columns",
         )}
-        {error && (
-          <p role="alert" className="text-xs text-danger">
-            {error}
-            <button
-              type="button"
-              className="ml-2 underline"
-              onClick={() => {
-                setLoading(true);
-                setError("");
-                setRetry((value) => value + 1);
-              }}
-            >
-              {t("common.retry")}
-            </button>
-          </p>
-        )}
-        {detail && (
-          <>
-            <TaskDevelopmentView
-              detail={detail}
-              components={components}
-              onOpen={(url) => {
-                if (safeLink(url))
-                  void openUrl(url).catch((reason) =>
-                    setError(api.taskFailure(reason).message),
-                  );
-              }}
-            />
-            {current.kind === "review" && (
-              <TaskCodeChanges development={detail.development} />
-            )}
-            <h3 className="text-sm font-medium">
-              {t("tasks.discussion")}{" "}
-              <span className="text-xs text-muted">
-                {detail.comments.length}
-                {detail.has_more_comments ? "+" : ""}
-              </span>
+      >
+        {launchPanel && (
+          <section className="task-details-launch min-w-0 bg-background">
+            <h3 className="shrink-0 border-b border-border-subtle px-3 py-2.5 text-sm font-semibold">
+              {t("tasks.launch.title")}
             </h3>
-            {detail.comments.map((comment) => (
-              <div
-                key={comment.id}
-                className="overflow-hidden rounded-lg border border-border-subtle bg-background"
-              >
-                <p className="flex items-center gap-2 border-b border-border-subtle bg-bg-secondary px-3 py-2 text-xs text-muted">
-                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-surface-active font-medium text-secondary">
-                    {comment.author.slice(0, 1).toUpperCase()}
-                  </span>
-                  <span className="font-medium text-secondary">
-                    {comment.author}
-                  </span>{" "}
-                  · {taskTime(comment.updated_at)}
-                </p>
-                <MarkdownContent
-                  content={comment.body}
-                  components={components}
-                  className="max-w-none p-3 [&>:last-child]:mb-0"
-                />
-              </div>
-            ))}
-            {detail.has_more_comments && (
+            {launchPanel}
+          </section>
+        )}
+        <div className="task-details-issue min-w-0 space-y-4 p-4">
+          <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
+            {current.kind === "issue" ? (
+              <TaskIssueStatus
+                task={current}
+                onUpdated={(updated) => {
+                  setDetail((previous) =>
+                    previous ? { ...previous, summary: updated } : previous,
+                  );
+                  onUpdated(updated);
+                }}
+              />
+            ) : (
+              <TaskStatusBadge state={current.state} />
+            )}
+            {current.metadata?.author && (
+              <span className="font-medium text-secondary">
+                {current.metadata.author}
+              </span>
+            )}
+            <span>
+              {t("tasks.updated")}: {taskTime(current.updated_at)}
+            </span>
+          </div>
+          {detail && (
+            <div className="rounded-lg border border-border-subtle bg-background p-4">
+              <MarkdownContent
+                content={detail.body || t("tasks.noDescription")}
+                components={components}
+                className="max-w-none [&>:first-child]:mt-0 [&>:last-child]:mb-0"
+              />
+            </div>
+          )}
+          <details
+            className="rounded border border-border-subtle px-3 py-2"
+            open={current.kind === "review" || undefined}
+          >
+            <summary className="cursor-pointer text-xs text-muted">
+              {t("tasks.factsTitle")}
+            </summary>
+            <div className="pt-3">
+              <TaskFacts
+                task={current}
+                development={detail?.development}
+                compact={!full}
+              />
+            </div>
+          </details>
+          {loading && (
+            <p role="status" className="text-xs text-muted">
+              {t("common.loading")}
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="text-xs text-danger">
+              {error}
               <button
                 type="button"
-                disabled={loading}
-                className="app-button-secondary"
+                className="ml-2 underline"
                 onClick={() => {
                   setLoading(true);
                   setError("");
-                  setPage(loadedPage.current + 1);
                   setRetry((value) => value + 1);
                 }}
               >
-                {t("tasks.loadMore")}
+                {t("common.retry")}
               </button>
-            )}
-            <TaskCommentComposer
-              task={current}
-              onCreated={(comment) =>
-                setDetail((previous) =>
-                  previous
-                    ? {
-                        ...previous,
-                        comments: [
-                          ...previous.comments.filter(
-                            (item) => item.id !== comment.id,
-                          ),
-                          comment,
-                        ],
-                      }
-                    : previous,
-                )
-              }
+            </p>
+          )}
+          {detail && (
+            <>
+              <TaskDevelopmentView
+                detail={detail}
+                components={components}
+                onOpen={(url) => {
+                  if (safeLink(url))
+                    void openUrl(url).catch((reason) =>
+                      setError(api.taskFailure(reason).message),
+                    );
+                }}
+              />
+              {current.kind === "review" && (
+                <TaskCodeChanges development={detail.development} />
+              )}
+              <h3 className="text-sm font-medium">
+                {t("tasks.discussion")}{" "}
+                <span className="text-xs text-muted">
+                  {detail.comments.length}
+                  {detail.has_more_comments ? "+" : ""}
+                </span>
+              </h3>
+              {detail.comments.map((comment) => (
+                <div
+                  key={comment.id}
+                  className="overflow-hidden rounded-lg border border-border-subtle bg-background"
+                >
+                  <p className="flex items-center gap-2 border-b border-border-subtle bg-bg-secondary px-3 py-2 text-xs text-muted">
+                    <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-surface-active font-medium text-secondary">
+                      {comment.author.slice(0, 1).toUpperCase()}
+                    </span>
+                    <span className="font-medium text-secondary">
+                      {comment.author}
+                    </span>{" "}
+                    · {taskTime(comment.updated_at)}
+                  </p>
+                  <MarkdownContent
+                    content={comment.body}
+                    components={components}
+                    className="max-w-none p-3 [&>:last-child]:mb-0"
+                  />
+                </div>
+              ))}
+              {detail.has_more_comments && (
+                <button
+                  type="button"
+                  disabled={loading}
+                  className="app-button-secondary"
+                  onClick={() => {
+                    setLoading(true);
+                    setError("");
+                    setPage(loadedPage.current + 1);
+                    setRetry((value) => value + 1);
+                  }}
+                >
+                  {t("tasks.loadMore")}
+                </button>
+              )}
+              <TaskCommentComposer
+                task={current}
+                onCreated={(comment) =>
+                  setDetail((previous) =>
+                    previous
+                      ? {
+                          ...previous,
+                          comments: [
+                            ...previous.comments.filter(
+                              (item) => item.id !== comment.id,
+                            ),
+                            comment,
+                          ],
+                        }
+                      : previous,
+                  )
+                }
+              />
+            </>
+          )}
+          {contextVisible && (
+            <textarea
+              readOnly
+              aria-label={t("tasks.context")}
+              value={context.text}
+              className="app-input min-h-48 w-full font-mono text-xs"
             />
-          </>
-        )}
-        {contextVisible && (
-          <textarea
-            readOnly
-            aria-label={t("tasks.context")}
-            value={context.text}
-            className="app-input min-h-48 w-full font-mono text-xs"
-          />
-        )}
+          )}
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle p-2">
         <button

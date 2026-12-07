@@ -248,55 +248,51 @@ try {
   await request(
     `/screenshot?target=${targetId}&file=/tmp/agent-hub-task-details.png`,
   );
-  await clickText('aside[aria-label="任务详情"] button', "开始");
+  const taskDetails = 'aside[aria-label="任务详情"]';
+  const startIcon = 'button[aria-label="开始任务"]';
+  const launchForm = 'form[aria-label="开始任务"]';
+  const taskStart = `${taskDetails} ${launchForm}`;
+  await click(`${taskDetails} ${startIcon}`);
   await until(
-    `!!document.querySelector('dialog[open] textarea')&&document.querySelector('dialog[open] button[type="submit"]')?.disabled===false`,
+    `document.querySelector('${taskStart} button[type="submit"]')?.disabled===false`,
   );
   const launch = await evaluate(
-    `(()=>{const d=document.querySelector('dialog[open]');return {title:d.querySelector('h2').textContent,prompt:d.querySelector('textarea').value,worktree:d.querySelector('input[type="checkbox"]').checked}})()`,
+    `(()=>{const form=document.querySelector('${taskStart}');const prompt=form.querySelector('textarea');return {dialog:!!document.querySelector('dialog[open]'),details:!!form.closest('aside').querySelector('article'),previewOpen:prompt.closest('details').open,prompt:prompt.value,worktree:form.querySelector('input[type="checkbox"]').checked}})()`,
   );
-  assert.ok(launch.title.includes("从议题开始任务"), JSON.stringify(launch));
+  assert.equal(launch.dialog, false);
+  assert.equal(launch.details, true);
+  assert.equal(launch.previewOpen, false);
   assert.ok(
     launch.prompt.includes("Expected behavior") &&
       launch.prompt.includes("github.com"),
     JSON.stringify(launch),
   );
   assert.equal(launch.worktree, false);
-  assert.equal(
-    await evaluate(
-      `!!document.querySelector('dialog [role="combobox"][aria-label="项目"]')`,
-    ),
-    false,
-  );
-  await clickText("dialog summary", "选择 Skill");
+  await clickText(`${taskStart} summary`, "选择 Skill");
   await until(
-    `!!document.querySelector('dialog fieldset input[type="checkbox"]')`,
+    `!!document.querySelector('${taskStart} fieldset input[type="checkbox"]')`,
   );
-  await click('dialog fieldset input[type="checkbox"]');
-  assert.ok(
-    await evaluate(
-      `document.querySelector('dialog textarea').value.includes('SKILL.md')`,
-    ),
-  );
-  await clickText("dialog summary", "编辑提示词模板");
+  await click(`${taskStart} fieldset input[type="checkbox"]`);
+  await clickText(`${taskStart} summary`, "完整任务提示词");
+  await clickText(`${taskStart} summary`, "编辑提示词模板");
   await evaluate(
-    `(()=>{const n=document.querySelector('textarea[aria-label="提示词模板"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(n,'Verify issue acceptance and regressions.');n.dispatchEvent(new Event('input',{bubbles:true}));return true})()`,
+    `(()=>{const n=document.querySelector('${taskStart} textarea[aria-label="提示词模板"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(n,'Verify issue acceptance and regressions.');n.dispatchEvent(new Event('input',{bubbles:true}));return true})()`,
   );
   await request(
     `/screenshot?target=${targetId}&file=/tmp/agent-hub-task-start.png`,
   );
-  await click("dialog[open] > div button");
-  await clickText('aside[aria-label="任务详情"] button', "开始");
+  await click(`${taskDetails} button[aria-label="返回"]`);
+  await click(`${taskDetails} ${startIcon}`);
   await until(
-    `document.querySelector('dialog textarea')?.value.startsWith('Verify issue acceptance and regressions.')`,
+    `document.querySelector('${taskStart} textarea')?.value.startsWith('Verify issue acceptance and regressions.')`,
   );
   assert.ok(
     await evaluate(
-      `document.querySelector('dialog textarea').value.includes('SKILL.md')`,
+      `document.querySelector('${taskStart} textarea').value.includes('SKILL.md')`,
     ),
   );
-  await click("dialog[open] > div button");
-  await click('aside[aria-label="任务详情"] button[aria-label="返回"]');
+  await click(`${taskDetails} button[aria-label="返回"]`);
+  await click(`${taskDetails} button[aria-label="返回"]`);
   await chooseProvider("GitLab");
   await until(
     `document.querySelector('[role="alert"]')?.textContent.includes('demo-web')`,
@@ -494,26 +490,22 @@ try {
   );
   await until(`!!${doc}.querySelector('aside[aria-label="任务详情"]')`);
   await evaluate(
-    `(()=>{const d=${doc};[...d.querySelectorAll('aside button')].find(n=>n.textContent.trim()==='开始').click();return true})()`,
+    `${doc}.querySelector('${taskDetails} ${startIcon}').click();true`,
   );
   await until(
-    `${doc}.querySelector('dialog button[type="submit"]')?.disabled===false`,
+    `${doc}.querySelector('${taskStart} button[type="submit"]')?.disabled===false`,
   );
-  const smallDialog = await evaluate(
-    `(()=>{const d=${doc},dialog=d.querySelector('dialog'),preview=dialog.querySelector('textarea');preview.scrollIntoView({block:'center'});const r=dialog.getBoundingClientRect(),p=preview.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:d.defaultView.innerWidth,height:d.defaultView.innerHeight,preview:p.height,overflow:dialog.scrollWidth>dialog.clientWidth}})()`,
+  const smallPanel = await evaluate(
+    `(()=>{const d=${doc},form=d.querySelector('${taskStart}'),button=form.querySelector('button[type="submit"]');button.scrollIntoView({block:'center'});const r=button.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:d.defaultView.innerWidth,height:d.defaultView.innerHeight,overflow:form.scrollWidth>form.clientWidth}})()`,
   );
   assert.ok(
-    smallDialog.left >= 0 &&
-      smallDialog.right <= smallDialog.width &&
-      smallDialog.top >= 0 &&
-      smallDialog.bottom <= smallDialog.height,
-    JSON.stringify(smallDialog),
+    smallPanel.left >= 0 &&
+      smallPanel.right <= smallPanel.width &&
+      smallPanel.top >= 0 &&
+      smallPanel.bottom <= smallPanel.height,
+    JSON.stringify(smallPanel),
   );
-  assert.equal(smallDialog.overflow, false, JSON.stringify(smallDialog));
-  assert.ok(smallDialog.preview > 300, JSON.stringify(smallDialog));
-  await evaluate(
-    `${doc}.querySelector('dialog button[type="submit"]').scrollIntoView({block:'end'});true`,
-  );
+  assert.equal(smallPanel.overflow, false, JSON.stringify(smallPanel));
   await request(
     `/screenshot?target=${targetId}&file=/tmp/agent-hub-task-start-light.png`,
   );

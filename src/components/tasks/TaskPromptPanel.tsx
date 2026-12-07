@@ -13,16 +13,16 @@ export function TaskPromptPanel({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="min-w-0 space-y-3">
-      <label className="block space-y-2">
-        <span className="text-sm font-medium">
-          {t("tasks.launch.promptPreview")}
-        </span>
+    <details className="min-w-0 space-y-3 border-t border-border-subtle pt-3">
+      <summary className="cursor-pointer text-xs text-muted">
+        {t("tasks.launch.promptPreview")}
+      </summary>
+      <label className="block">
         <textarea
           readOnly
           aria-label={t("herdr.initialTask")}
           value={prompt}
-          className="app-input h-[calc(55vh/var(--app-scale))] min-h-80 w-full resize-y whitespace-pre-wrap break-words font-mono text-xs leading-6"
+          className="app-input h-48 w-full resize-y whitespace-pre-wrap break-words font-mono text-xs leading-6"
         />
       </label>
       <details>
@@ -40,6 +40,6 @@ export function TaskPromptPanel({
           />
         </label>
       </details>
-    </div>
+    </details>
   );
 }

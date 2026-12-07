@@ -25,7 +25,8 @@ async function chooseProvider(host: HTMLElement, label: string) {
   await act(async () => option.click());
 }
 
-vi.mock("react-i18next", () => ({
+vi.mock("react-i18next", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-i18next")>()),
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => []) }));
@@ -62,7 +63,8 @@ it("shows an explicit connection action before any repository is bound", async (
   await act(async () => root.unmount());
 });
 
-it("retains successful sources, loaded rows and copyable context through details", async () => {
+it("keeps the task list and issue details visible while configuring a launch", async () => {
+  vi.stubGlobal("innerWidth", 1440);
   const binding: TaskBinding = {
     id: "gh",
     project_id: "demo",
@@ -90,6 +92,14 @@ it("retains successful sources, loaded rows and copyable context through details
     assignees: ["demo"],
     url: "https://github.example.invalid/team/demo/issues/7",
   };
+  const second = {
+    ...task,
+    key: "second",
+    number: 8,
+    title: "Second task",
+    updated_at: new Date(2026, 0, 1, 10, 0, 0).toISOString(),
+    url: "https://github.example.invalid/team/demo/issues/8",
+  };
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === "task_bindings")
       return [
@@ -107,22 +117,37 @@ it("retains successful sources, loaded rows and copyable context through details
       const more = args && "page" in args && args.page === 2;
       return {
         identity: "demo",
-        items: [
-          more
-            ? { ...task, key: "second", number: 8, title: "Second task" }
-            : task,
-        ],
+        items: [more ? second : task],
         has_more: !more,
         limited: false,
       };
     }
-    if (command === "task_detail")
+    if (
+      [
+        "get_tool_status",
+        "get_project_worktrees",
+        "get_managed_skills",
+        "get_project_skills",
+      ].includes(command)
+    )
+      return [];
+    if (command === "herdr_inventory") return { installed: true, sessions: [] };
+    if (command === "task_detail") {
+      const query = args && "query" in args ? args.query : null;
+      const isSecond =
+        !!query &&
+        typeof query === "object" &&
+        "number" in query &&
+        query.number === 8;
       return {
-        summary: task,
-        body: "Review the example requirement.",
+        summary: isSecond ? second : task,
+        body: isSecond
+          ? "Confirm the second requirement."
+          : "Review the example requirement.",
         comments: [],
         has_more_comments: false,
       };
+    }
     return undefined;
   });
   const host = document.createElement("div");
@@ -165,10 +190,12 @@ it("retains successful sources, loaded rows and copyable context through details
   const table = host.querySelector("table");
   const scroll = table?.parentElement;
   if (scroll) scroll.scrollTop = 80;
-  const open = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
-    (button) => button.textContent?.includes("Example task"),
-  );
+  const open = row?.querySelector<HTMLElement>("td");
   await act(async () => open?.click());
+  expect(row?.querySelector('[aria-current="true"]')?.textContent).toBe(
+    "Example task",
+  );
+  expect(table?.closest("[hidden]")).toBeNull();
   expect(
     host.querySelector('aside[aria-label="tasks.details"]')?.textContent,
   ).toContain("Review the example requirement.");
@@ -182,10 +209,86 @@ it("retains successful sources, loaded rows and copyable context through details
   expect(vi.mocked(writeText).mock.calls[0]?.[0]).toContain(
     "Review the example requirement.",
   );
-  const back = host.querySelector<HTMLButtonElement>(
-    'button[aria-label="common.back"]',
+  const panel = host.querySelector('aside[aria-label="tasks.details"]')!;
+  const formSelector = 'form[aria-label="tasks.launch.title"]';
+  expect(panel.querySelector(formSelector)).toBeNull();
+  const startSelector = 'button[aria-label="tasks.launch.title"]';
+  const start = panel.querySelector<HTMLButtonElement>(startSelector)!;
+  expect(start.textContent).toBe("");
+  expect(start.querySelector("svg")).not.toBeNull();
+  await act(async () => {
+    start.click();
+    await import("./TaskStartPanel");
+  });
+  await vi.waitFor(() =>
+    expect(panel.querySelector(formSelector)).not.toBeNull(),
   );
-  await act(async () => back?.click());
+  expect(panel.querySelector(startSelector)).toBeNull();
+  expect(panel.textContent).not.toContain("common.cancel");
+  expect(table?.closest("[hidden]")).toBeNull();
+  expect(row?.querySelector('button[aria-label="tasks.preview"]')).toBeNull();
+  expect(panel.textContent).toContain("Review the example requirement.");
+  expect(host.querySelector("dialog")).toBeNull();
+  expect(invoke).not.toHaveBeenCalledWith(
+    "herdr_start_agent",
+    expect.anything(),
+  );
+  await act(async () =>
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", cancelable: true }),
+    ),
+  );
+  expect(panel.querySelector(formSelector)).toBeNull();
+  expect(table?.closest("[hidden]")).toBeNull();
+  expect(document.activeElement).toBe(panel.querySelector(startSelector));
+  expect(panel.textContent).toContain("Review the example requirement.");
+  const previousIssue = 'button[aria-label="tasks.previousIssue"]';
+  const nextIssue = 'button[aria-label="tasks.nextIssue"]';
+  const currentPanel = () =>
+    host.querySelector('aside[aria-label="tasks.details"]')!;
+  const queryButton = (selector: string) =>
+    currentPanel().querySelector<HTMLButtonElement>(selector)!;
+  expect(queryButton(previousIssue).disabled).toBe(true);
+  expect(queryButton(nextIssue).disabled).toBe(false);
+  await act(async () => queryButton(startSelector).click());
+  expect(currentPanel().querySelector(formSelector)).not.toBeNull();
+  await act(async () => queryButton(nextIssue).click());
+  expect(currentPanel().textContent).toContain(
+    "Confirm the second requirement.",
+  );
+  expect(
+    currentPanel().querySelector<HTMLTextAreaElement>(
+      `${formSelector} textarea[readonly]`,
+    )?.value,
+  ).toContain("Confirm the second requirement.");
+  expect(table?.querySelector('[aria-current="true"]')?.textContent).toBe(
+    "Second task",
+  );
+  expect(queryButton(nextIssue).disabled).toBe(true);
+  await act(async () => queryButton(previousIssue).click());
+  expect(currentPanel().textContent).toContain(
+    "Review the example requirement.",
+  );
+  const secondRow = table
+    ?.querySelector<HTMLButtonElement>('button[title="Second task"]')
+    ?.closest("tr");
+  await act(async () =>
+    secondRow?.querySelector<HTMLElement>("td:nth-child(2)")?.click(),
+  );
+  expect(currentPanel().querySelector(formSelector)).not.toBeNull();
+  expect(currentPanel().textContent).toContain(
+    "Confirm the second requirement.",
+  );
+  expect(table?.querySelector('[aria-current="true"]')?.textContent).toBe(
+    "Second task",
+  );
+  const back = () => queryButton('button[aria-label="common.back"]');
+  await act(async () => back().click());
+  expect(currentPanel().querySelector(formSelector)).toBeNull();
+  expect(currentPanel().textContent).toContain(
+    "Confirm the second requirement.",
+  );
+  await act(async () => back().click());
   expect(host.querySelector("table")).toBe(table);
   expect(scroll?.scrollTop).toBe(80);
   expect(host.textContent).toContain("Second task");
@@ -221,7 +324,13 @@ it("refreshes repositories without discarding the cached login identity", async 
     ),
   );
   expect(element.textContent).not.toContain("tasks.notConnected");
-  expect(element.textContent).toContain("common.loading");
+  expect(element.querySelector("table")?.getAttribute("aria-busy")).toBe(
+    "true",
+  );
+  expect(element.querySelector('[role="status"]')?.textContent).toBe(
+    "tasks.loadingList",
+  );
+  expect(element.querySelector("tbody[aria-hidden=true] tr")).not.toBeNull();
   await act(async () => resolveSources([]));
   expect(element.textContent).toContain("tasks.notConnected");
   await act(async () =>
@@ -627,6 +736,58 @@ it("follows the selected workspace on entry and changes while retaining task fil
   }
 });
 
+it("queries only once when search edits resolve to the same filters", async () => {
+  vi.useFakeTimers();
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "task_bindings") return [scopedBindings[0]];
+    if (command === "task_list")
+      return { items: [], identity: "demo", has_more: false, limited: false };
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <TaskBrowser projects={[]} />
+        </MemoryRouter>,
+      ),
+    );
+    const field = host.querySelector<HTMLInputElement>(
+      'input[aria-label="tasks.search"]',
+    )!;
+    const setValue = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!;
+    const search = async (value: string) => {
+      await act(async () => {
+        setValue.call(field, value);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => vi.advanceTimersByTimeAsync(250));
+    };
+    const requests = () =>
+      vi
+        .mocked(invoke)
+        .mock.calls.filter(([command]) => command === "task_list");
+    expect(requests()).toHaveLength(1);
+    await search("is:ISSUE   is:open ");
+    expect(field.value).toBe("is:ISSUE   is:open ");
+    expect(requests()).toHaveLength(1);
+    await search("is:issue is:closed");
+    expect(requests()).toHaveLength(2);
+    expect(requests().at(-1)?.[1]).toMatchObject({
+      filters: { state: "closed" },
+    });
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.useRealTimers();
+  }
+});
+
 it("keeps the known identity visible while refreshing task rows", async () => {
   const binding: TaskBinding = {
     id: "cached-login",
@@ -635,6 +796,18 @@ it("keeps the known identity visible while refreshing task rows", async () => {
     host: "github.example.invalid",
     repository: "team/demo",
     launcher: null,
+  };
+  const task: RepositoryTask = {
+    ...binding,
+    key: "issue-7",
+    binding_id: binding.id,
+    kind: "issue",
+    number: 7,
+    title: "Existing task",
+    state: "open",
+    updated_at: "2026-01-01T00:00:00Z",
+    assignees: [],
+    url: "https://github.example.invalid/team/demo/issues/7",
   };
   let reads = 0;
   let finish: (value: unknown) => void = () => {};
@@ -648,7 +821,7 @@ it("keeps the known identity visible while refreshing task rows", async () => {
         });
       return {
         identity: "cached-account",
-        items: [],
+        items: [task],
         has_more: false,
         limited: false,
       };
@@ -671,7 +844,12 @@ it("keeps the known identity visible while refreshing task rows", async () => {
         .click(),
     );
     expect(element.textContent).toContain("cached-account");
-    expect(element.textContent).not.toContain("tasks.checkingIdentity");
+    expect(element.querySelector("tbody")?.textContent).toContain(
+      "Existing task",
+    );
+    expect(element.querySelector('[role="status"]')?.textContent).toBe(
+      "tasks.refreshingList",
+    );
     await act(async () =>
       finish({
         identity: "cached-account",
@@ -679,6 +857,11 @@ it("keeps the known identity visible while refreshing task rows", async () => {
         has_more: false,
         limited: false,
       }),
+    );
+    expect(element.textContent).not.toContain("Existing task");
+    expect(element.textContent).toContain("tasks.empty");
+    expect(element.querySelector("table")?.getAttribute("aria-busy")).toBe(
+      "false",
     );
   } finally {
     await act(async () => root.unmount());

@@ -1,0 +1,20 @@
+/* Keep the issue list usable while the adjacent task area changes width. */
+.task-workspace-with-details > .task-workspace-list {
+  flex: 0 0 clamp(14rem, 24%, 19rem);
+}
+
+@container task-workspace (max-width: 39rem) {
+  .task-workspace-with-details {
+    flex-direction: column;
+  }
+
+  .task-workspace-with-details > .task-workspace-list {
+    flex: 0 1 32%;
+    min-block-size: 5rem;
+    max-block-size: 11rem;
+  }
+}
+
+.task-list-compact .task-list-optional {
+  display: none;
+}

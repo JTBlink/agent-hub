@@ -62,7 +62,7 @@ it("opens a dedicated MR operation without starting an Agent or mutating the rem
     <TaskRowActions
       task={makeRepositoryTask()}
       canStart
-      onPreview={vi.fn()}
+
       onStart={start}
     />,
   );
@@ -77,7 +77,7 @@ it("does not offer repair or merge for a closed MR", async () => {
     <TaskRowActions
       task={makeRepositoryTask({ state: "closed" })}
       canStart
-      onPreview={vi.fn()}
+
       onStart={vi.fn()}
     />,
   );
@@ -234,14 +234,14 @@ it.each(["github", "gitlab"] as const)(
       <TaskRowActions
         task={task}
         canStart
-        onPreview={vi.fn()}
+
         onStart={start}
       />,
     );
     await click("tasks.moreActions");
     await click("tasks.openInBrowser");
     expect(openUrl).toHaveBeenCalledWith(task.url);
-    await click("tasks.start");
+    await click("tasks.launch.title");
     expect(start).toHaveBeenCalledOnce();
     expect(
       vi

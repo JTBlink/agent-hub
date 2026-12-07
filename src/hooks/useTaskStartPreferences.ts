@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   readTaskStartPreferences,
   saveTaskStartPreferences,
@@ -6,24 +6,27 @@ import {
   type TaskStartPreferences,
 } from "../lib/taskStartPreferences";
 
-/** Save reusable options per project, with a synchronous flush when leaving. */
+/** Save launch options before the user can switch to another task in this project. */
 export function useTaskStartPreferences(projectId: string) {
   const [preferences, setPreferences] = useState(() =>
     readTaskStartPreferences(projectId),
   );
   const [saveFailed, setSaveFailed] = useState(false);
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setSaveFailed(!saveTaskStartPreferences(projectId, preferences));
-    }, 200);
-    return () => window.clearTimeout(timer);
-  }, [projectId, preferences]);
+  const save = (next: TaskStartPreferences) => {
+    const saved = saveTaskStartPreferences(projectId, next);
+    setSaveFailed(!saved);
+    return saved;
+  };
+  const update = (next: TaskStartPreferences) => {
+    setPreferences(next);
+    save(next);
+  };
   return {
     preferences,
     saveFailed,
     update: (patch: Partial<TaskStartPreferences>) =>
-      setPreferences((previous) => ({ ...previous, ...patch })),
-    reset: () => setPreferences({ ...defaultTaskStartPreferences }),
-    flush: () => saveTaskStartPreferences(projectId, preferences),
+      update({ ...preferences, ...patch }),
+    reset: () => update({ ...defaultTaskStartPreferences }),
+    flush: () => save(preferences),
   };
 }

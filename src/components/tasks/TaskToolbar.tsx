@@ -24,6 +24,7 @@ interface Props extends TaskScopeToolbarProps {
   filters: TaskFilters;
   items: RepositoryTask[];
   search: string;
+  loadingMore?: boolean;
   notice?: ReactNode;
   scopeInSidebar?: boolean;
   onProjects: (value: string[]) => void;
@@ -41,6 +42,7 @@ export function TaskToolbar({
   items,
   search,
   loading,
+  loadingMore,
   connections,
   accountRefresh,
   leading,
@@ -56,6 +58,15 @@ export function TaskToolbar({
   onOpenRepository,
 }: Props) {
   const { t } = useTranslation();
+  const loadingMessage = loading
+    ? t(
+        loadingMore
+          ? "tasks.loadingMore"
+          : items.length
+            ? "tasks.refreshingList"
+            : "tasks.loadingList",
+      )
+    : "";
   const scopedBindings = bindings.filter(
     (binding) => provider === "all" || binding.provider === provider,
   );
@@ -164,6 +175,14 @@ export function TaskToolbar({
             <X size={13} />
           </button>
         </div>
+        <span
+          role="status"
+          className={
+            loadingMessage ? "shrink-0 text-xs text-secondary" : "sr-only"
+          }
+        >
+          {loadingMessage}
+        </span>
       </div>
     </div>
   );

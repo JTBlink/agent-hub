@@ -9,7 +9,6 @@ import {
   Suspense,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { Inbox } from "lucide-react";
 import * as api from "../../lib/tauri";
 import type { Project, RepositoryTask, TaskFilters } from "../../lib/tauri";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -21,7 +20,7 @@ import { TaskWorkspaceSidebar } from "./TaskWorkspaceSidebar";
 import { SchedulesWorkspace } from "./SchedulesWorkspace";
 import { TaskSourceAlerts } from "./TaskSourceAlerts";
 import { RunnerWorkspace } from "./RunnerWorkspace";
-import { TaskListTable } from "./TaskListTable";
+import { TaskListEmpty, TaskListTable } from "./TaskListTable";
 import { PlatformAccountsProvider } from "../accounts/PlatformAccountsProvider";
 import { TaskConnections } from "./TaskConnections";
 const PlatformAccountsDialog = lazy(() =>
@@ -31,17 +30,13 @@ const PlatformAccountsDialog = lazy(() =>
 );
 import { TaskDetails } from "./TaskDetails";
 import type { ReviewAction } from "../../lib/taskReviewActions";
-const TaskStartDialog = lazy(() =>
-  import("./TaskStartDialog").then((module) => ({
-    default: module.TaskStartDialog,
-  })),
-);
+const TaskStartPanel = lazy(() => import("./TaskStartPanel"));
 import { useRepositoryTasks } from "./useRepositoryTasks";
 import {
   readTaskViewPreferences,
   saveTaskViewPreferences,
 } from "../../lib/taskViewPreferences";
-import { getAppScale } from "../../lib/textScale";
+import "./TaskBrowser.css";
 import { cn } from "../../utils";
 import {
   changeTaskFilters,
@@ -52,7 +47,6 @@ import {
 import { useActiveWorkspace } from "../../hooks/useActiveWorkspace";
 import { WorkspaceFilesContext } from "../../hooks/useWorkspaceFiles";
 import { taskPlatforms } from "@app/platforms";
-
 export function TaskBrowser({ projects }: { projects: Project[] }) {
   const { t } = useTranslation();
   const [bindings, setBindings] = useState<api.TaskBinding[]>([]);
@@ -105,14 +99,24 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
     task: RepositoryTask;
     action?: ReviewAction;
   } | null>(null);
-  const startTask = (task: RepositoryTask, action?: ReviewAction) =>
+  const [launchBusy, setLaunchBusy] = useState(false);
+  const listHidden = !!selection?.full && !startingTask;
+  const startTask = (task: RepositoryTask, action?: ReviewAction) => {
+    setSelection((previous) =>
+      previous?.task.key === task.key &&
+      previous.task.binding_id === task.binding_id
+        ? previous
+        : { task, full: false },
+    );
     setStartingTask({ task, action });
+  };
   if (projectScope.workspaceKey !== workspaceKey) {
     setProjectScope({
       workspaceKey,
       projectIds: workspaceId ? [workspaceId] : initial.projectIds,
     });
     setSelection(null);
+    setStartingTask(null);
   }
   const returnFocus = useRef<HTMLElement | null>(null);
   const refreshBindings = useCallback(
@@ -211,10 +215,11 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
             repositories.every((binding) => binding.provider !== provider)
           );
         });
-  const { sources, items, load } = useRepositoryTasks(
+  const { sources, items, load, discoveringSources } = useRepositoryTasks(
     selectedBindings,
     appliedFilters,
     taskRefresh,
+    remoteAccountRevision,
   );
   const remoteBindings = useMemo(
     () =>
@@ -225,6 +230,7 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
     [projectBindings, remoteProvider],
   );
   const changeFilters = (patch: Partial<TaskFilters>) => {
+    setStartingTask(null);
     const next = changeTaskFilters(
       {
         ...defaultTaskFilters,
@@ -240,6 +246,7 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
     setSelection(null);
   };
   const changeProjects = (value: string[]) => {
+    setStartingTask(null);
     setProjectScope({ workspaceKey, projectIds: value });
     setSelection(null);
   };
@@ -249,20 +256,31 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
     );
     setTaskRefresh((value) => value + 1);
   };
-  const open = (task: RepositoryTask, full: boolean, trigger: HTMLElement) => {
-    returnFocus.current = trigger;
-    setSelection({
-      task,
-      full: full || window.innerWidth / getAppScale() < 1200,
-    });
+  const closeStart = () => setStartingTask(null);
+  const open = (task: RepositoryTask, trigger?: HTMLElement) => {
+    if (trigger) returnFocus.current = trigger;
+    if (
+      selection?.task.binding_id === task.binding_id &&
+      selection.task.key === task.key
+    )
+      return;
+    if (startingTask) setStartingTask({ task });
+    setSelection({ task, full: !trigger && !!selection?.full });
   };
   const close = () => {
+    closeStart();
     setSelection(null);
     requestAnimationFrame(
       () => returnFocus.current?.isConnected && returnFocus.current.focus(),
     );
   };
-  const loading = discovering || sources.some((source) => source.loading);
+  const loading =
+    discovering ||
+    discoveringSources ||
+    sources.some((source) => source.loading);
+  const loadingMore = sources.some(
+    (source) => source.loading && source.nextPage > 1,
+  );
   const openRepository = (
     repository: Pick<api.TaskBinding, "host" | "repository">,
   ) =>
@@ -296,7 +314,10 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
   const sharedToolbar = {
     connections,
     accountRefresh,
-    onConnections: () => setConnections((value) => !value),
+    onConnections: () => {
+      setStartingTask(null);
+      setConnections((value) => !value);
+    },
     onAccounts: () => setAccountsOpen(true),
   };
   const remoteScopeKey = JSON.stringify([
@@ -339,8 +360,12 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
           projects={projects}
           bindings={bindings}
           projectIds={activeProjectIds}
-          onProjects={changeProjects}
+          onProjects={(ids) => {
+            if (!launchBusy) changeProjects(ids);
+          }}
           onView={(view) => {
+            if (launchBusy) return;
+            setStartingTask(null);
             setConnections(view === "connections");
             if (view === "connections") return;
             setSelection(null);
@@ -352,7 +377,7 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
             if (view !== appliedFilters.kind) changeFilters({ kind: view });
           }}
         />
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col [container:task-workspace/inline-size]">
           {connections ? (
             <>
               <WorkspaceToolbar>
@@ -368,71 +393,74 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
           ) : (
             <>
               {!remoteView && (
-                <TaskToolbar
-                  scopeInSidebar
-                  leading={projectTitle(
-                    appliedFilters.kind === "review"
-                      ? reviewLabel
-                      : t("tasks.issues"),
-                    items,
-                  )}
-                  {...sharedToolbar}
-                  provider={provider}
-                  projectIds={activeProjectIds}
-                  projects={projects}
-                  bindings={bindings}
-                  identities={[
-                    ...new Set(
-                      sources
-                        .filter((source) => source.identity)
-                        .map(
-                          (source) =>
-                            `${source.binding.host} · ${source.identity}`,
-                        ),
-                    ),
-                  ]}
-                  filters={appliedFilters}
-                  items={items}
-                  search={search}
-                  loading={loading}
-                  notice={
-                    !discovering &&
-                    !settingsError &&
-                    selectedBindings.length === 0 &&
-                    mismatchedProjects.length > 0 && (
-                      <p role="alert" className="mb-2 text-xs text-warning">
-                        {t(
-                          activeProjectIds.length > 1
-                            ? "tasks.providerMismatchSelection"
-                            : "tasks.providerMismatch",
-                          {
-                            projects: mismatchedProjects
-                              .map((project) => project.name)
-                              .join(", "),
-                            current: taskPlatforms.find(
-                              (platform) => platform.id !== provider,
-                            )?.label,
-                            selected: taskPlatforms.find(
-                              (platform) => platform.id === provider,
-                            )?.label,
-                          },
-                        )}
-                      </p>
-                    )
-                  }
-                  onProvider={(value) => {
-                    setProvider(value);
-                    setSelection(null);
-                  }}
-                  onProjects={changeProjects}
-                  onFilters={changeFilters}
-                  onSearch={setSearch}
-                  onRefresh={refresh}
-                  onOpenRepository={openRepository}
-                />
+                <div inert={launchBusy}>
+                  <TaskToolbar
+                    scopeInSidebar
+                    leading={projectTitle(
+                      appliedFilters.kind === "review"
+                        ? reviewLabel
+                        : t("tasks.issues"),
+                      items,
+                    )}
+                    {...sharedToolbar}
+                    provider={provider}
+                    projectIds={activeProjectIds}
+                    projects={projects}
+                    bindings={bindings}
+                    identities={[
+                      ...new Set(
+                        sources
+                          .filter((source) => source.identity)
+                          .map(
+                            (source) =>
+                              `${source.binding.host} · ${source.identity}`,
+                          ),
+                      ),
+                    ]}
+                    filters={appliedFilters}
+                    items={items}
+                    search={search}
+                    loading={loading}
+                    loadingMore={loadingMore}
+                    notice={
+                      !discovering &&
+                      !settingsError &&
+                      selectedBindings.length === 0 &&
+                      mismatchedProjects.length > 0 && (
+                        <p role="alert" className="mb-2 text-xs text-warning">
+                          {t(
+                            activeProjectIds.length > 1
+                              ? "tasks.providerMismatchSelection"
+                              : "tasks.providerMismatch",
+                            {
+                              projects: mismatchedProjects
+                                .map((project) => project.name)
+                                .join(", "),
+                              current: taskPlatforms.find(
+                                (platform) => platform.id !== provider,
+                              )?.label,
+                              selected: taskPlatforms.find(
+                                (platform) => platform.id === provider,
+                              )?.label,
+                            },
+                          )}
+                        </p>
+                      )
+                    }
+                    onProvider={(value) => {
+                      setStartingTask(null);
+                      setProvider(value);
+                      setSelection(null);
+                    }}
+                    onProjects={changeProjects}
+                    onFilters={changeFilters}
+                    onSearch={setSearch}
+                    onRefresh={refresh}
+                    onOpenRepository={openRepository}
+                  />
+                </div>
               )}
               {!remoteView && settingsNotice}
-
               {remoteView === "schedules" ? (
                 <SchedulesWorkspace
                   bindings={remoteBindings}
@@ -457,49 +485,35 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
               ) : (
                 <>
                   <TaskSourceAlerts sources={sources} load={load} />
-                  <div className="flex min-h-0 flex-1 gap-3">
+                  <div
+                    className={cn(
+                      "flex min-h-0 flex-1 gap-3",
+                      selection && !listHidden && "task-workspace-with-details",
+                    )}
+                  >
                     <div
-                      hidden={selection?.full}
-                      className={cn(
-                        "min-h-0 min-w-0 flex-1 overflow-auto rounded-lg border border-border-subtle [color-scheme:var(--color-scheme)]",
-                        selection?.full && "hidden",
-                      )}
+                      hidden={listHidden}
+                      inert={launchBusy}
+                      className="task-workspace-list min-h-0 min-w-0 flex-1 overflow-auto rounded-lg border border-border-subtle [color-scheme:var(--color-scheme)]"
                     >
                       <TaskListTable
                         items={items}
+                        compact={!!selection && !listHidden}
+                        loading={loading}
                         projects={projects}
-                        selectedKey={selection?.task.key}
+                        selectedTask={selection?.task}
                         onOpen={open}
                         onOpenRepository={openRepository}
                         onUpdated={taskUpdated}
                         onStart={startTask}
                         empty={
-                          loading ? (
-                            <p role="status">{t("common.loading")}</p>
-                          ) : settingsError ||
-                            sources.some(
-                              (source) => source.error,
-                            ) ? null : selectedBindings.length ? (
-                            <div className="flex flex-col items-center gap-3">
-                              <Inbox
-                                size={32}
-                                strokeWidth={1.5}
-                                aria-hidden="true"
-                                className="text-muted opacity-60"
-                              />
-                              <p>{t("tasks.empty")}</p>
-                            </div>
-                          ) : mismatchedProjects.length ? null : (
-                            <div className="mx-auto max-w-md space-y-3">
-                              <p>{t("tasks.notConnected")}</p>
-                              <button
-                                type="button"
-                                className="app-button-secondary"
-                                onClick={() => setConnections(true)}
-                              >
-                                {t("tasks.connections")}
-                              </button>
-                            </div>
+                          !settingsError &&
+                          !sources.some((source) => source.error) && (
+                            <TaskListEmpty
+                              connected={selectedBindings.length > 0}
+                              mismatch={mismatchedProjects.length > 0}
+                              onConnect={() => setConnections(true)}
+                            />
                           )
                         }
                       />
@@ -517,7 +531,11 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
                               )
                           }
                         >
-                          {t("tasks.loadMore")}
+                          {t(
+                            loadingMore
+                              ? "tasks.loadingMore"
+                              : "tasks.loadMore",
+                          )}
                         </button>
                       )}
                     </div>
@@ -525,33 +543,34 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
                       <TaskDetails
                         key={`${selection.task.binding_id}/${selection.task.key}`}
                         task={selection.task}
-                        full={selection.full}
+                        full={!!selection.full || !!startingTask}
                         onClose={close}
                         onExpand={() =>
                           setSelection({ ...selection, full: true })
                         }
                         onUpdated={taskUpdated}
                         onStart={startTask}
+                        items={items}
+                        onNavigateIssue={open}
+                        onCloseLaunch={startingTask ? closeStart : undefined}
+                        launchBusy={launchBusy}
+                        launchPanel={
+                          startingTask && (
+                            <Suspense fallback={null}>
+                              <TaskStartPanel
+                                key={`${startingTask.task.binding_id}/${startingTask.task.key}/${startingTask.action ?? "start"}`}
+                                task={startingTask.task}
+                                action={startingTask.action}
+                                projects={projects}
+                                onClose={closeStart}
+                                onBusyChange={setLaunchBusy}
+                              />
+                            </Suspense>
+                          )
+                        }
                       />
                     )}
                   </div>
-                  {startingTask && (
-                    <Suspense
-                      fallback={
-                        <p role="status" className="text-xs text-muted">
-                          {t("common.loading")}
-                        </p>
-                      }
-                    >
-                      <TaskStartDialog
-                        key={`${startingTask.task.key}/${startingTask.action ?? "start"}`}
-                        task={startingTask.task}
-                        action={startingTask.action}
-                        projects={projects}
-                        onClose={() => setStartingTask(null)}
-                      />
-                    </Suspense>
-                  )}
                 </>
               )}
             </>
