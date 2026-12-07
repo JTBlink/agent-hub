@@ -216,22 +216,7 @@ it("shows the selected session beside its list, filters its events, and restores
     );
     expect(
       effortRows.map((row) => row.querySelector("th")?.textContent),
-    ).toEqual([
-      "Medium",
-      "None",
-      "Minimal",
-      "Low",
-      "High",
-      "XHigh",
-      "Max",
-      "Ultra",
-      "Persistent",
-    ]);
-    expect(
-      effortRows
-        .find((row) => row.querySelector("th")?.textContent === "Low")
-        ?.querySelector("td")?.textContent,
-    ).toBe("0");
+    ).toEqual(["Medium"]);
     expect(models.querySelector('[role="group"]')?.textContent).toContain(
       "GPT",
     );
@@ -314,7 +299,7 @@ it("combines worktree usage, folds projects below 1%, and scopes project diagnos
           activity: [[day, { tokens: 300, messages: 1, tools: 6, errors: 4 }]],
           token_usage: { input: 280, output: 20, cached_input: 10 },
         }),
-        sample("No tool calls", "~/two/demo", 0),
+        sample("No tool calls", "~/two/demo", 0, { effort: "none" }),
         sample("Without folder", null, 100),
         sample("At threshold", "~/boundary", 16),
         sample("Below threshold", "~/small", 9),
@@ -399,6 +384,14 @@ it("combines worktree usage, folds projects below 1%, and scopes project diagnos
     expect(efforts[0].querySelector("th")?.textContent).toBe(
       "Unrecorded effort",
     );
+    const noReasoning = efforts.find(
+      (row) => row.querySelector("th")?.textContent === "None",
+    );
+    expect(
+      Array.from(noReasoning?.querySelectorAll("td") ?? [])
+        .slice(0, 2)
+        .map((cell) => cell.textContent),
+    ).toEqual(["1", "0"]);
   } finally {
     await act(async () => root.unmount());
     container.remove();

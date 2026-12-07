@@ -13,18 +13,6 @@ import {
   type UsageAnalysis,
 } from "./usageModel";
 
-const knownEfforts = [
-  "none",
-  "minimal",
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-  "max",
-  "ultra",
-  "persistent",
-];
-
 export function ModelUsage({
   analysis,
   rows,
@@ -61,13 +49,6 @@ export function ModelUsage({
     }),
   ];
   const excluded = analysis.total.sessions - analysis.modelTotal.sessions;
-  const recordedEfforts = new Set(visible.efforts.map(({ effort }) => effort));
-  const effortRows = [
-    ...visible.efforts,
-    ...knownEfforts
-      .filter((effort) => !recordedEfforts.has(effort))
-      .map((effort) => ({ effort, sessions: 0, tokens: 0 })),
-  ];
 
   if (analysis.modelTotal.sessions === 0) {
     return (
@@ -170,7 +151,7 @@ export function ModelUsage({
               </tr>
             </thead>
             <tbody className="divide-y divide-border-subtle tabular-nums">
-              {effortRows.map((group) => (
+              {visible.efforts.map((group) => (
                 <tr key={group.effort ?? ""}>
                   <th scope="row" className="px-4 py-2.5 text-left font-medium">
                     {group.effort === "default"

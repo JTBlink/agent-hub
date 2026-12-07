@@ -2398,7 +2398,7 @@
       },
       "effortUnrecorded": "Unrecorded effort",
       "effortDefault": "Default effort",
-      "effortDefaults": "Each session uses its latest recorded effort. Default effort means no explicit level was selected. Known levels with no matching usage show zero."
+      "effortDefaults": "Each session uses its latest recorded effort. Default effort means no explicit level was selected."
     },
     "views": {
       "all": "All events",
