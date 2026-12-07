@@ -10,5 +10,9 @@ export const SidebarVisibilityContext = createContext<{
   branchContainer?: HTMLDivElement | null;
   setResourcePanelVisible: (visible: boolean) => void;
   panelRequest?: SidebarPanelRequest | null;
-  openSidebarPanel?: (panel: string, view?: string) => void;
+  openSidebarPanel?: (
+    panel: string,
+    view?: string,
+    options?: Pick<SidebarPanelRequest, "source" | "onChange">,
+  ) => void;
 } | null>(null);

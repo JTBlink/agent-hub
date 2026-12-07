@@ -230,7 +230,7 @@ it("loads product features from the central catalog and removes unavailable side
   expect(standard.features).toEqual(
     [...featureCatalog.products.standard].sort(),
   );
-  expect(personal.features).toEqual(["ports", "traces"]);
+  expect(personal.features).toEqual(["fleet-monitor", "ports", "traces"]);
   expect(standard.sidebar.primary).toContain("ports");
   expect(personal.sidebar.primary).toContain("ports");
   expect(standard.sidebar.bottom).toContain("backup");
@@ -240,7 +240,7 @@ it("loads product features from the central catalog and removes unavailable side
   expect(personal.sidebar.defaultPanel).toBe("skills");
 });
 
-it.each(["ports", "traces"])(
+it.each(["fleet-monitor", "ports", "traces"])(
   "filters the %s entry with its product feature and selects its route module",
   (feature) => {
     const directory = mkdtempSync(join(tmpdir(), "agent-hub-route-feature-"));

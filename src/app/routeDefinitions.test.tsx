@@ -37,6 +37,8 @@ it("preserves built-in aliases, parameters, and workspace host routes", () => {
     "/flags",
     "/applications",
     "/traces",
+    "/fleet-monitor",
+    "/fleet-monitor/alerts",
     "/application-executions",
   ]) {
     expect(matchRoutes(routes, path)?.at(-1)?.route.path).toBe(path);

@@ -421,12 +421,18 @@ export function SidebarHerdr({
       });
     else setDialog({ mode, target, label });
   };
-  const machineSidebar = useMachineSidebar(active, remote, source, {
-    spaces,
-    disabled: busy,
-    onOpen: openSpace,
-    onCreate: compact ? createSpace : undefined,
-  });
+  const machineSidebar = useMachineSidebar(
+    active,
+    remote,
+    source,
+    {
+      spaces,
+      disabled: busy,
+      onOpen: openSpace,
+      onCreate: compact ? createSpace : undefined,
+    },
+    panelRequest,
+  );
   if (machineSidebar.content) return machineSidebar.content;
   return (
     <>

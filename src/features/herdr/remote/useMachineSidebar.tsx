@@ -1,5 +1,16 @@
-import { useLayoutEffect, useRef, useState, type ComponentProps } from "react";
+import {
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { SidebarVisibilityContext } from "../../../hooks/sidebarVisibility";
+import {
+  activeSidebarPanel,
+  type SidebarPanelRequest,
+} from "../../../lib/sidebarSections";
 import type { useHerdrSnapshot } from "../hooks/useHerdrSnapshot";
 import { HerdrSessionPicker } from "../components/HerdrSessionPicker";
 import { MachineControls } from "./MachineControls";
@@ -37,13 +48,34 @@ export function useMachineSidebar(
   localWorkspaces: NonNullable<
     ComponentProps<typeof RemoteSidebar>["localWorkspaces"]
   > & { onCreate?: () => void },
+  request?: SidebarPanelRequest,
 ) {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
+  const sidebar = useContext(SidebarVisibilityContext);
   const localRoute = useRef("/terminal");
   const remotePlaces = useRef(new Map<string, RemoteLocation>());
   const [folded, setFolded] = useState(readFolded);
   const [dialog, setDialog] = useState<"add" | "manage">();
+  const [closedRequest, setClosedRequest] = useState<number>();
+  const action = request?.id === closedRequest ? undefined : request?.view;
+  const external =
+    action === "add-machine" || action === "manage-machines"
+      ? request
+      : undefined;
+  const currentDialog = external
+    ? action === "add-machine"
+      ? "add"
+      : "manage"
+    : dialog;
+
+  const back = () => {
+    if (external) {
+      setClosedRequest(external.id);
+      const parent = activeSidebarPanel(pathname);
+      if (parent) sidebar?.openSidebarPanel?.(parent);
+    } else setDialog(undefined);
+  };
 
   useLayoutEffect(() => {
     const location = remoteLocation(pathname, search);
@@ -52,9 +84,11 @@ export function useMachineSidebar(
   }, [pathname, search]);
 
   const { inventory, coreMissing, coreSession } = source;
-  const session = remote?.session ?? source.session;
+  const session = external?.source ?? remote?.session ?? source.session;
   const available =
-    !!remote || (!!inventory?.installed && coreSession && !coreMissing);
+    !!external ||
+    !!remote ||
+    (!!inventory?.installed && coreSession && !coreMissing);
   const machines = useMachines(active && available, session);
   const openRemote = (
     target: RemoteLocation,
@@ -77,6 +111,7 @@ export function useMachineSidebar(
   const update = (values: Machine[]) => {
     machines.accept(values);
     machines.refresh();
+    external?.onChange?.();
     if (!remote) return;
     const matches = values.filter(
       (machine) =>
@@ -87,9 +122,9 @@ export function useMachineSidebar(
     else if (matches.length === 1 && matches[0].name !== remote.machine.name)
       openRemote({ ...remote, machine: matches[0] }, true);
   };
-  const manager = dialog && (
+  const manager = currentDialog && (
     <MachineManager
-      key={JSON.stringify([session, dialog])}
+      key={JSON.stringify([session, currentDialog])}
       session={session}
       machines={machines.machines}
       localRunning={
@@ -97,10 +132,10 @@ export function useMachineSidebar(
       }
       error={machines.error}
       onChange={update}
-      onUse={selectMachine}
-      onBack={() => setDialog(undefined)}
+      onUse={external ? back : selectMachine}
+      onBack={back}
       refresh={machines.refresh}
-      addOnly={dialog === "add"}
+      addOnly={currentDialog === "add"}
     />
   );
   const footer = available && (
@@ -173,7 +208,7 @@ export function useMachineSidebar(
           })
       : undefined;
   const content =
-    dialog === "manage"
+    external || currentDialog === "manage"
       ? manager
       : remote && (
           <div className="flex h-full min-h-0 flex-col" aria-label="Herdr">

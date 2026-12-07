@@ -77,9 +77,9 @@ async function readWithDeadline<T>(
   }
 }
 
-export function useApplications() {
+export function useApplications(initialSource = "default") {
   const { t } = useTranslation();
-  const [session, setSession] = useState("default");
+  const [session, setSession] = useState(initialSource);
   const [overview, setOverview] = useState<Overview>();
   const [inventoryComplete, setInventoryComplete] = useState(false);
   const [checkedAt, setCheckedAt] = useState<Date>();

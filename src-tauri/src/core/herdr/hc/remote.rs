@@ -26,6 +26,15 @@ pub(crate) struct MachineRef {
     pub session: Option<String>,
 }
 
+/// Connection status shared by workbench views. Unrecognized Core states stay indeterminate.
+pub(crate) fn connection_state(state: &str) -> &'static str {
+    match state {
+        "connected" => "online",
+        "needs_login" | "needs_update" | "unreachable" | "disconnected" | "offline" => "offline",
+        _ => "unknown",
+    }
+}
+
 impl Machine {
     fn matches(&self, expected: &MachineRef) -> bool {
         self.id == expected.id && self.session == expected.session

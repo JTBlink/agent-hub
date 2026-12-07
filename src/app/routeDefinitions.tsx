@@ -24,7 +24,8 @@ import {
   ApplicationExecutionsRoute,
   applicationExecutionsPath,
 } from "../features/applications/ApplicationRoutes";
-import { ApplicationManager } from "../features/applications/ApplicationManager";
+import { ApplicationManagerRoute } from "./applicationManagerRoute";
+import { fleetMonitorRoutes } from "@app/fleet-monitor";
 import { traceRoutes } from "@app/traces";
 import { workbenchModules } from "./product/workbench";
 
@@ -56,7 +57,7 @@ export function createAppRoutes(
       <Route path="/install" element={<Discover />} />
       <Route
         path={workbenchModules.applications.path}
-        element={<ApplicationManager />}
+        element={<ApplicationManagerRoute />}
       />
       <Route
         path={applicationExecutionsPath}
@@ -83,6 +84,7 @@ export function createAppRoutes(
         ...cloudSyncRoutes,
         ...portsRoutes,
         ...traceRoutes,
+        ...fleetMonitorRoutes,
         ...featureModules.flatMap((feature) => feature.routes ?? []),
         ...extensionRoutes,
       ],

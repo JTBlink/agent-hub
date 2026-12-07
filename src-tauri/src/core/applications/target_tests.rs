@@ -164,6 +164,7 @@ fn native_operating_system_can_read_a_real_tool_version() {
         id: "local".into(),
         name: "Local".into(),
         online: true,
+        connection: "online",
         os: Some(std::env::consts::OS.into()),
         arch: Some(std::env::consts::ARCH.into()),
         local: true,

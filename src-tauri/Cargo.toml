@@ -10,9 +10,10 @@ default-run = "agent-hub"
 [features]
 default = ["standard", "companion-cli"]
 companion-cli = []
-standard = ["herdr", "cloud-sync", "github", "gitlab", "ports", "traces"]
+standard = ["herdr", "cloud-sync", "github", "gitlab", "ports", "traces", "fleet-monitor"]
 ports = []
 traces = ["dep:zstd"]
+fleet-monitor = ["dep:tauri-plugin-notification"]
 herdr = ["dep:flate2", "dep:tar"]
 cloud-sync = []
 github = []
@@ -46,6 +47,7 @@ tauri-plugin-log = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-shell = "2"
 tauri-plugin-opener = "2"
+tauri-plugin-notification = { version = "2", optional = true }
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-single-instance = "2"

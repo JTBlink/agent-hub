@@ -1,7 +1,16 @@
-import { useContext, useId, useState, type ReactNode } from "react";
+import {
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { machineConnectionLabel } from "./machineConnection";
 import { createPortal } from "react-dom";
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { HerdrMachineSidebarControls } from "@app/herdr";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { AppInventory } from "./Inventory";
 import { MachineDetails, type MachineTab } from "./MachineDetails";
@@ -15,7 +24,7 @@ import {
 } from "./ApplicationsSidebar";
 import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
 import { useApplications } from "./useApplications";
-import type { Application } from "./api";
+import { CatalogEditor } from "./CatalogEditor";
 
 const scopes = ["all", "local", "remote"] as const;
 const applicationSections = ["overview", "configuration"] as const;
@@ -36,156 +45,50 @@ function LoadingFeedback({ label }: { label: string }) {
   );
 }
 
-function CatalogEditor({
-  catalog,
-  disabled,
-  save,
-}: {
-  catalog: Application[];
-  disabled: boolean;
-  save: (draft: string | null) => Promise<boolean>;
-}) {
-  const { t } = useTranslation();
-  const [appId, setAppId] = useState(catalog[0]?.id ?? "");
-  const [system, setSystem] = useState("");
-  const [draftUrl, setDraftUrl] = useState<string>();
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const app = catalog.find((item) => item.id === appId) ?? catalog[0];
-  const systems = Object.keys(app?.recipes ?? {});
-  const selectedSystem = systems.includes(system) ? system : (systems[0] ?? "");
-  const recipe = app?.recipes[selectedSystem];
-  const original = recipe?.download_url ?? "";
-  const value = draftUrl ?? original;
-  const hasChanges = value.trim() !== original;
-
-  function resetDraft() {
-    setDraftUrl(undefined);
-    setSaved(false);
-  }
-
-  async function submit() {
-    if (!app || !recipe || !hasChanges) return;
-    const next = catalog.map((item) =>
-      item.id === app.id
-        ? {
-            ...item,
-            recipes: {
-              ...item.recipes,
-              [selectedSystem]: {
-                ...recipe,
-                download_url: value.trim() || undefined,
-              },
-            },
-          }
-        : item,
-    );
-    setSaving(true);
-    if (await save(JSON.stringify(next))) {
-      setDraftUrl(undefined);
-      setSaved(true);
-    }
-    setSaving(false);
-  }
-
-  return (
-    <form
-      className="app-panel max-w-2xl space-y-3 p-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void submit();
-      }}
-    >
-      <p className="text-sm text-muted">{t("applications.catalogHelp")}</p>
-      <div className="flex flex-wrap gap-3">
-        <label className="grid gap-1 text-xs text-secondary">
-          {t("applications.catalogApplication")}
-          <ThemedSelect
-            aria-label={t("applications.catalogApplication")}
-            disabled={saving}
-            value={app?.id ?? ""}
-            onChange={(event) => {
-              setAppId(event.target.value);
-              setSystem("");
-              resetDraft();
-            }}
-          >
-            {catalog.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </ThemedSelect>
-        </label>
-        <label className="grid gap-1 text-xs text-secondary">
-          {t("applications.catalogSystem")}
-          <ThemedSelect
-            aria-label={t("applications.catalogSystem")}
-            disabled={saving || !systems.length}
-            value={selectedSystem}
-            onChange={(event) => {
-              setSystem(event.target.value);
-              resetDraft();
-            }}
-          >
-            {systems.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </ThemedSelect>
-        </label>
-      </div>
-      {recipe ? (
-        <label className="grid gap-1 text-xs text-secondary">
-          {t("applications.downloadUrl")}
-          <input
-            type="url"
-            className="app-input w-full font-mono"
-            value={value}
-            disabled={saving}
-            placeholder="https://"
-            onChange={(event) => {
-              setDraftUrl(event.target.value);
-              setSaved(false);
-            }}
-          />
-        </label>
-      ) : (
-        <p className="text-sm text-muted">{t("applications.noRecipe")}</p>
-      )}
-      <div className="flex items-center justify-end gap-2">
-        {saved && (
-          <span className="text-xs text-success" role="status">
-            {t("applications.saved")}
-          </span>
-        )}
-        <button
-          type="submit"
-          className="app-button-primary"
-          disabled={disabled || saving || !hasChanges}
-        >
-          {t("applications.save")}
-        </button>
-      </div>
-    </form>
-  );
+export interface ApplicationViewDraft {
+  source: string;
+  section: ApplicationSection;
+  machineId: string | null;
+  machineTab: MachineTab;
+  multiple: boolean;
+  extraTargets: ReadonlySet<string>;
+  scope: (typeof scopes)[number];
 }
 
-export function ApplicationManager() {
+export function ApplicationManager({
+  initialMachineId = null,
+  initialSource = "default",
+  draft,
+  onDraftChange,
+  renderMachineAction,
+}: {
+  initialMachineId?: string | null;
+  initialSource?: string;
+  draft?: ApplicationViewDraft;
+  onDraftChange?: (draft: ApplicationViewDraft) => void;
+  renderMachineAction?: (id: string, source: string) => ReactNode;
+} = {}) {
   const { t } = useTranslation();
-  const [section, setSection] = useState<ApplicationSection>("overview");
-  const [machineId, setMachineId] = useState<string | null>(null);
-  const [machineTab, setMachineTab] = useState<MachineTab>("machineApps");
-  const [multiple, setMultiple] = useState(false);
+  const [section, setSection] = useState<ApplicationSection>(
+    draft?.section ?? (initialMachineId ? "machine" : "overview"),
+  );
+  const [machineId, setMachineId] = useState<string | null>(
+    draft ? draft.machineId : initialMachineId,
+  );
+  const [machineTab, setMachineTab] = useState<MachineTab>(
+    draft?.machineTab ?? "machineApps",
+  );
+  const [multiple, setMultiple] = useState(draft?.multiple ?? false);
   const [extraTargets, setExtraTargets] = useState<ReadonlySet<string>>(
-    () => new Set(),
+    () => draft?.extraTargets ?? new Set(),
   );
   const sidebar = useContext(SidebarVisibilityContext)?.routeSidebarContainer;
   const overviewId = useId();
   const isOverview = section === "overview";
   const selectedTab = section === "machine" ? "overview" : section;
-  const [scope, setScope] = useState<(typeof scopes)[number]>("all");
+  const [scope, setScope] = useState<(typeof scopes)[number]>(
+    draft?.scope ?? "all",
+  );
   const {
     overview,
     session,
@@ -203,7 +106,15 @@ export function ApplicationManager() {
     run,
     runBuildTools,
     configure,
-  } = useApplications();
+  } = useApplications(draft?.source ?? initialSource);
+  const currentSource = useRef<string | undefined>(session);
+  useLayoutEffect(() => {
+    currentSource.current = session;
+    return () => {
+      currentSource.current = undefined;
+    };
+  }, [session]);
+
   const scoped =
     overview?.machines.filter(
       (item) => scope === "all" || item.target.local === (scope === "local"),
@@ -213,6 +124,41 @@ export function ApplicationManager() {
   const machine = overview?.machines.find(
     ({ target }) => target.id === machineId,
   );
+  const eligibleExtras =
+    overview?.machines.filter(
+      ({ target, error }) =>
+        target.online && !error && extraTargets.has(target.id),
+    ) ?? [];
+  const eligibleExtraIds = new Set(
+    eligibleExtras.map(({ target }) => target.id),
+  );
+  if (
+    inventoryComplete &&
+    overview &&
+    eligibleExtraIds.size !== extraTargets.size
+  )
+    setExtraTargets(eligibleExtraIds);
+  useLayoutEffect(() => {
+    onDraftChange?.({
+      source: session,
+      section,
+      machineId,
+      machineTab,
+      multiple,
+      extraTargets,
+      scope,
+    });
+  }, [
+    onDraftChange,
+    session,
+    section,
+    machineId,
+    machineTab,
+    multiple,
+    extraTargets,
+    scope,
+  ]);
+
   const machineBatch =
     machine &&
     history.find(
@@ -377,16 +323,16 @@ export function ApplicationManager() {
             batchTargets={[
               machine,
               ...(multiple
-                ? overview.machines.filter(
-                    ({ target }) =>
-                      target.id !== machine.target.id &&
-                      extraTargets.has(target.id),
+                ? eligibleExtras.filter(
+                    ({ target }) => target.id !== machine.target.id,
                   )
                 : []),
             ]}
             apps={overview.catalog}
             agent={overview.agent}
-            busy={busy}
+            busy={
+              busy || (multiple && extraTargets.size > 0 && !inventoryComplete)
+            }
             batch={machineBatch}
             run={run}
             runBuildTools={runBuildTools}
@@ -405,6 +351,18 @@ export function ApplicationManager() {
       {sidebar &&
         createPortal(
           <ApplicationsSidebar
+            machineControls={
+              <HerdrMachineSidebarControls
+                session={session}
+                selectedId={section === "machine" ? machineId : null}
+                onSelect={(id) =>
+                  id === null ? setSection("overview") : selectMachine(id)
+                }
+                onMachinesChanged={() => {
+                  if (currentSource.current === session) void refresh();
+                }}
+              />
+            }
             machines={overview?.machines}
             loading={loading}
             remoteSource={remoteSourcePicker}
@@ -418,7 +376,9 @@ export function ApplicationManager() {
                 ? {
                     multiple,
                     extraTargets,
-                    disabled: busy,
+                    disabled:
+                      busy ||
+                      (multiple && extraTargets.size > 0 && !inventoryComplete),
                     toggleMultiple: () => {
                       setMultiple(!multiple);
                       if (multiple) setExtraTargets(new Set());
@@ -450,11 +410,7 @@ export function ApplicationManager() {
           {section === "machine" && machine && (
             <p className="app-page-subtitle">
               {[
-                t(
-                  machine.target.online
-                    ? "applications.online"
-                    : "applications.offline",
-                ),
+                t(machineConnectionLabel(machine.target)),
                 machine.target.os,
                 machine.target.arch,
               ]
@@ -465,6 +421,9 @@ export function ApplicationManager() {
         </div>
         {(isOverview || section === "machine") && (
           <div className="flex flex-wrap items-center gap-2">
+            {section === "machine" &&
+              machine &&
+              renderMachineAction?.(machine.target.id, session)}
             {lastChecked && (
               <span className="text-xs text-muted">
                 {t("applications.lastChecked", {

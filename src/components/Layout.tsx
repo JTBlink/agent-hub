@@ -184,11 +184,12 @@ export function Layout() {
         statusContainer,
         branchContainer,
         panelRequest,
-        openSidebarPanel: (panel, view) =>
+        openSidebarPanel: (panel, view, options) =>
           setPanelRequest((previous) => ({
             id: (previous?.id ?? 0) + 1,
             panel,
             view,
+            ...options,
           })),
       }}
     >

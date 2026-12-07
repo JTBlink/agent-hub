@@ -55,6 +55,7 @@ export function WindowTitleBar({
     "/": t("sidebar.dashboard"),
     "/tasks": t("tasks.title"),
     "/automation": t("automation.title"),
+    [workbenchModules["fleet-monitor"].path]: t("fleetMonitor.title"),
     [workbenchModules.traces.path]: t("traces.title"),
     [workbenchModules.applications.path]: t("applications.title"),
     [applicationExecutionsPath]: t("applications.history"),

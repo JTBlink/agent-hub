@@ -78,3 +78,12 @@ fn machine_resolution_preserves_rename_but_rejects_alias_reuse() {
     )
     .is_err());
 }
+
+#[test]
+fn distinguishes_indeterminate_connections_from_disconnected_machines() {
+    for state in ["connecting", "unknown", "future_state"] {
+        assert_eq!(super::connection_state(state), "unknown");
+    }
+    assert_eq!(super::connection_state("connected"), "online");
+    assert_eq!(super::connection_state("unreachable"), "offline");
+}
