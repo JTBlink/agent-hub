@@ -17,6 +17,7 @@
       "automation",
       "preview",
       "traces",
+      "fleet-monitor",
       "discover",
       "applications",
       "ports"

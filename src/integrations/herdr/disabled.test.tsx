@@ -15,6 +15,7 @@ import {
 } from "../../lib/terminalLayout";
 
 vi.mock("@app/herdr", () => import("./disabled"));
+vi.mock("@app/fleet-monitor", () => import("../fleet-monitor/disabled"));
 vi.mock("@app/features", () => ({ featureModules: [] }));
 vi.mock("@app/product", () => ({
   productConfig: {

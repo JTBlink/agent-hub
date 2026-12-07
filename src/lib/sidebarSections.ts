@@ -15,12 +15,15 @@ export interface SidebarPanelRequest {
   id: number;
   panel: SidebarPanel;
   view?: string;
+  source?: string;
+  onChange?: () => void;
 }
 export function activeSidebarPanel(
   pathname: string,
   workspacePanel: SidebarPanel = "projects",
 ): SidebarPanel | null {
   if (pathname === "/applications") return "applications";
+  if (pathname === "/fleet-monitor") return "fleet-monitor";
   if (pathname.startsWith("/herdr/remote/")) return "herdr";
   if (pathname === "/terminal" || /^\/project\/[^/]+$/.test(pathname))
     return workspacePanel;

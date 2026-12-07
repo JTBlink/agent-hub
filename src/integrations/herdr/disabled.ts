@@ -121,3 +121,10 @@ export function HerdrTerminalTools(_props: {
   void _props;
   return null;
 }
+
+export function HerdrMachineSidebarControls(
+  _props: import("./contracts").HerdrMachineSidebarControlsProps,
+) {
+  void _props;
+  return null;
+}

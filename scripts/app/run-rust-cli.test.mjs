@@ -164,7 +164,7 @@ it("uses the selected CLI feature set without publishing through the standard PA
   expect(compilation.args).toContain("--no-default-features");
   expect(compilation.args).toContain("--features");
   expect(compilation.args[compilation.args.indexOf("--features") + 1]).toBe(
-    "ports,traces,companion-cli",
+    "fleet-monitor,ports,traces,companion-cli",
   );
   expect(compilation.env.AGENT_HUB_PRODUCT_ID).toBe("personal");
   expect(publication.env.AGENT_HUB_PRODUCT_HASH).toBe(

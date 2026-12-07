@@ -1,0 +1,15 @@
+.fleet-monitor {
+  container: fleet-monitor / inline-size;
+}
+
+@container fleet-monitor (min-width: 36rem) {
+  .fleet-monitor-summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container fleet-monitor (min-width: 53rem) {
+  .fleet-monitor-with-details {
+    grid-template-columns: minmax(0, 1.22fr) minmax(18rem, 1fr);
+  }
+}

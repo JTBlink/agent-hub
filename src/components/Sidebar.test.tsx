@@ -355,6 +355,7 @@ it("keeps standard navigation in default order with labelled, active links", asy
     "自动化",
     "预览与浏览",
     "用量统计",
+    zh.fleetMonitor.title,
     "发现",
     "应用管理",
     "端口管理",
@@ -1135,37 +1136,76 @@ it.each([
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
 });
 
-it("opens the route-owned applications pane beside the workbench rail", async () => {
-  const setRouteSidebarContainer = vi.fn();
-  await act(async () =>
-    root.render(
-      <MemoryRouter initialEntries={["/applications"]}>
-        <SidebarVisibilityContext.Provider
-          value={{
-            resourcePanelVisible: true,
-            setResourcePanelVisible: () => {},
-            setRouteSidebarContainer,
-          }}
-        >
-          <WorkspaceFilesProvider>
-            <Sidebar />
-          </WorkspaceFilesProvider>
-        </SidebarVisibilityContext.Provider>
-      </MemoryRouter>,
-    ),
-  );
+it.each([
+  {
+    route: "/applications",
+    label: zh.applications.title,
+    hide: zh.sidebar.hideApplicationsPanel,
+  },
+  {
+    route: "/fleet-monitor",
+    label: zh.fleetMonitor.title,
+    hide: zh.fleetMonitor.hideSidebar,
+  },
+])(
+  "opens the route-owned $route pane beside the workbench rail",
+  async ({ route, label, hide }) => {
+    const setRouteSidebarContainer = vi.fn();
+    await act(async () =>
+      root.render(
+        <MemoryRouter initialEntries={[route]}>
+          <SidebarVisibilityContext.Provider
+            value={{
+              resourcePanelVisible: true,
+              setResourcePanelVisible: () => {},
+              setRouteSidebarContainer,
+            }}
+          >
+            <WorkspaceFilesProvider>
+              <Sidebar />
+            </WorkspaceFilesProvider>
+          </SidebarVisibilityContext.Provider>
+        </MemoryRouter>,
+      ),
+    );
 
-  const entry = container.querySelector<HTMLAnchorElement>(
-    'a[href="/applications"]',
+    const entry = container.querySelector<HTMLAnchorElement>(
+      `a[href="${route}"]`,
+    )!;
+    expect(entry.getAttribute("aria-current")).toBe("page");
+    expect(entry.getAttribute("aria-expanded")).toBe("true");
+    expect(setRouteSidebarContainer).toHaveBeenCalledWith(
+      expect.any(HTMLDivElement),
+    );
+
+    const title = [...container.querySelectorAll("header h2")].find(
+      (element) => element.textContent === label,
+    );
+    const collapse = title
+      ?.closest("header")
+      ?.querySelector<HTMLButtonElement>(`button[aria-label="${hide}"]`);
+    expect(collapse).toBeTruthy();
+    await act(async () => collapse?.click());
+    expect(entry.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(entry);
+    await act(async () => entry.click());
+    expect(entry.getAttribute("aria-expanded")).toBe("true");
+  },
+);
+
+it("restores monitor source, machine and view after visiting application management", async () => {
+  await render(
+    "/fleet-monitor?source=hc%3Alab&machine=remote%3Ademo&view=attention&q=build&sort=cpu_percent&other=ignored",
+  );
+  await click(
+    container.querySelector<HTMLAnchorElement>('a[href="/applications"]')!,
+  );
+  const fleet = container.querySelector<HTMLAnchorElement>(
+    'a[data-sidebar-panel="fleet-monitor"]',
   )!;
-  expect(entry.getAttribute("aria-current")).toBe("page");
-  expect(entry.getAttribute("aria-expanded")).toBe("true");
-  expect(setRouteSidebarContainer).toHaveBeenCalledWith(
-    expect.any(HTMLDivElement),
+  expect(fleet.getAttribute("href")).toBe(
+    "/fleet-monitor?source=hc%3Alab&machine=remote%3Ademo&view=attention&q=build&sort=cpu_percent",
   );
-
-  await act(async () => entry.click());
-  expect(entry.getAttribute("aria-expanded")).toBe("false");
-  await act(async () => entry.click());
-  expect(entry.getAttribute("aria-expanded")).toBe("true");
+  await click(fleet);
+  expect(fleet.getAttribute("aria-current")).toBe("page");
 });

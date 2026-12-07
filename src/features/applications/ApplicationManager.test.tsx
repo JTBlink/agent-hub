@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
+import { ApplicationManagerRoute } from "../../app/applicationManagerRoute";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApplicationManager } from "./ApplicationManager";
@@ -920,4 +922,109 @@ it("shows both Agent tools on one page and keeps the batch draft while configuri
   expect(options.parentElement?.hasAttribute("open")).toBe(true);
   expect(button("applications.startQuickBuild").disabled).toBe(false);
   expect(button("applications.startAgentPlan").disabled).toBe(false);
+});
+
+it("keeps the Core source and machine identity carried from fleet monitoring", async () => {
+  await act(async () =>
+    root.render(
+      <ApplicationManager
+        key="fleet-monitor-target"
+        initialMachineId="remote:demo"
+        initialSource="hc:lab"
+        renderMachineAction={(id, session) => (
+          <span>
+            {session}/{id}
+          </span>
+        )}
+      />,
+    ),
+  );
+  expect(backend.readOverview).toHaveBeenCalledWith(
+    "hc:lab",
+    false,
+    expect.any(Function),
+  );
+  expect(host.querySelector("h1")?.textContent).toBe("demo");
+  expect(host.textContent).toContain("hc:lab/remote:demo");
+});
+
+it("restores the viewed machine and tool tab after checking monitoring and drops an ineligible batch target", async () => {
+  document.body.append(testSidebar);
+  await act(async () =>
+    root.render(
+      <SidebarVisibilityContext.Provider
+        value={{
+          routeSidebarContainer: testSidebar,
+          resourcePanelVisible: true,
+          setResourcePanelVisible: () => {},
+        }}
+      >
+        <MemoryRouter
+          initialEntries={["/applications?machine=remote:demo&source=hc:lab"]}
+        >
+          <Routes>
+            <Route path="/applications" element={<ApplicationManagerRoute />} />
+            <Route
+              path="/fleet-monitor"
+              element={<Link to="/applications">Return to applications</Link>}
+            />
+          </Routes>
+        </MemoryRouter>
+      </SidebarVisibilityContext.Provider>,
+    ),
+  );
+  await act(async () => button("applications.agentTools").click());
+  await selectExtraMachine("applications.local");
+  const monitor = host.querySelector<HTMLAnchorElement>(
+    'a[href^="/fleet-monitor"]',
+  )!;
+  await act(async () => monitor.click());
+  backend.readOverview.mockResolvedValue({
+    ...overview,
+    machines: overview.machines.map((machine) =>
+      machine.target.local
+        ? { ...machine, target: { ...machine.target, online: false } }
+        : machine.target.id === "remote:offline"
+          ? { ...machine, target: { ...machine.target, online: true } }
+          : machine,
+    ),
+  });
+  await act(async () =>
+    host.querySelector<HTMLAnchorElement>('a[href="/applications"]')!.click(),
+  );
+  expect(host.querySelector("h1")?.textContent).toBe("demo");
+  expect(button("applications.agentTools").getAttribute("aria-selected")).toBe(
+    "true",
+  );
+  const local = [...testSidebar.querySelectorAll("button")].find((item) =>
+    item.textContent?.startsWith("applications.local"),
+  );
+  const restored =
+    local?.parentElement?.querySelector<HTMLInputElement>("input");
+  expect(restored?.checked).toBe(false);
+  expect(restored?.disabled).toBe(true);
+});
+
+it("shows indeterminate machine connections without enabling machine actions", async () => {
+  backend.readOverview.mockResolvedValue({
+    ...overview,
+    machines: overview.machines.map((machine) => ({
+      ...machine,
+      target:
+        machine.target.id === "remote:demo"
+          ? { ...machine.target, online: false, connection: "unknown" }
+          : machine.target,
+    })),
+  });
+  await renderManagerWithSidebar();
+  const machine = [...testSidebar.querySelectorAll("button")].find((item) =>
+    item.textContent?.startsWith("demoapplications.connectionUnknown"),
+  )!;
+  expect(machine).toBeTruthy();
+  await act(async () => machine.click());
+  expect(host.querySelector("h1")?.textContent).toBe("demo");
+  expect(host.querySelector(".app-page-subtitle")?.textContent).toContain(
+    "applications.connectionUnknown",
+  );
+  expect(button("applications.refresh").disabled).toBe(true);
 });

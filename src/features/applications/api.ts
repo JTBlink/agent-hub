@@ -25,6 +25,7 @@ export interface Machine {
     id: string;
     name: string;
     online: boolean;
+    connection?: "online" | "offline" | "unknown";
     local: boolean;
     os: string | null;
     arch: string | null;

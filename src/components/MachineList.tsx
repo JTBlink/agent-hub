@@ -1,0 +1,75 @@
+import { Fragment, type ReactNode } from "react";
+import { Monitor, Server } from "lucide-react";
+import { cn } from "../utils";
+
+export interface MachineListItem {
+  id: string;
+  name: string;
+  local: boolean;
+  online: boolean;
+  status: string;
+  description?: string;
+}
+
+export function MachineList<T extends MachineListItem>({
+  machines,
+  selectedId,
+  buttonClassName,
+  currentPage = false,
+  showStatus = true,
+  onSelect,
+  renderRow,
+}: {
+  machines: readonly T[];
+  selectedId: string | null;
+  buttonClassName: string;
+  currentPage?: boolean;
+  showStatus?: boolean;
+  onSelect: (id: string) => void;
+  renderRow: (
+    machine: T,
+    parts: { button: ReactNode; status: ReactNode },
+  ) => ReactNode;
+}) {
+  return machines.map((machine) => {
+    const { id, name, description, online, local } = machine;
+    const Icon = local ? Monitor : Server;
+    const status = (
+      <span
+        className={cn(
+          "inline-flex shrink-0 items-center gap-1 whitespace-nowrap",
+          online ? "text-success" : "text-muted",
+        )}
+      >
+        <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+        {machine.status}
+      </span>
+    );
+    const button = (
+      <button
+        type="button"
+        className={buttonClassName}
+        aria-current={
+          selectedId === id ? (currentPage ? "page" : true) : undefined
+        }
+        onClick={() => onSelect(id)}
+      >
+        <Icon size={15} aria-hidden="true" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate" title={name}>
+            {name}
+          </span>
+          {description && (
+            <small className="block truncate text-muted" title={description}>
+              {description}
+            </small>
+          )}
+        </span>
+        {showStatus && status}
+      </button>
+    );
+    return (
+      <Fragment key={id}>{renderRow(machine, { button, status })}</Fragment>
+    );
+  });
+}

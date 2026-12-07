@@ -28,6 +28,8 @@ pub mod skills;
 mod skills_diff_metadata;
 mod skills_update_policy;
 pub mod sync;
+#[cfg(feature = "fleet-monitor")]
+pub(crate) mod fleet_monitor;
 pub mod system_load;
 pub mod tools;
 #[cfg(feature = "traces")]

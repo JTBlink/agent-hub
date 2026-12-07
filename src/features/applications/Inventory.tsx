@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
+import { machineConnectionLabel } from "./machineConnection";
 import {
   ChevronDown,
   ChevronRight,
@@ -240,7 +241,7 @@ function MachineLabel({ machine }: { machine: Machine }) {
       </strong>
       <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
         <span className={target.online ? "text-success" : ""}>
-          {t(target.online ? "applications.online" : "applications.offline")}
+          {t(machineConnectionLabel(target))}
         </span>
         {[target.os, target.arch].filter(Boolean).join(" · ")}
       </span>

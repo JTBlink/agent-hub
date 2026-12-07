@@ -183,3 +183,11 @@ export function parseHerdrNavigation(
       : {}),
   };
 }
+
+/** Shared workbench machine switcher. All management opens in the Herdr panel. */
+export interface HerdrMachineSidebarControlsProps {
+  session: string;
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
+  onMachinesChanged?: () => void;
+}

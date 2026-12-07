@@ -1,5 +1,16 @@
 {
   "features": {
+    "fleet-monitor": {
+      "description": "本机及远程机器资源监控",
+      "sidebar": ["fleet-monitor"],
+      "aliases": {
+        "@app/fleet-monitor": {
+          "enabled": "src/features/fleet-monitor/integration.tsx",
+          "disabled": "src/integrations/fleet-monitor/disabled.ts"
+        }
+      },
+      "excluded": ["src/features/fleet-monitor/"]
+    },
     "traces": {
       "description": "本机 Agent 会话追踪",
       "sidebar": ["traces"],
@@ -68,8 +79,16 @@
     }
   },
   "products": {
-    "standard": ["cloud-sync", "github", "gitlab", "herdr", "ports", "traces"],
-    "personal": ["ports", "traces"],
+    "standard": [
+      "cloud-sync",
+      "github",
+      "gitlab",
+      "herdr",
+      "ports",
+      "traces",
+      "fleet-monitor"
+    ],
+    "personal": ["ports", "traces", "fleet-monitor"],
     "agent-flow": ["gitlab", "herdr"]
   }
 }

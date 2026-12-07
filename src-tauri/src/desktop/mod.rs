@@ -26,6 +26,8 @@ pub fn builder() -> anyhow::Result<tauri::Builder<tauri::Wry>> {
 
     let cancel_registry = Arc::new(core::install_cancel::InstallCancelRegistry::new());
 
+    #[cfg(feature = "fleet-monitor")]
+    let fleet_monitor = core::fleet_monitor::FleetMonitor::new(store.clone());
     let builder_start = Instant::now();
     let builder = tauri::Builder::default()
         .manage(workspaces::WorkspaceWindows::default())
@@ -58,6 +60,10 @@ pub fn builder() -> anyhow::Result<tauri::Builder<tauri::Wry>> {
             )
         })
         .invoke_handler(ipc::handler());
+    #[cfg(feature = "fleet-monitor")]
+    let builder = builder
+        .manage(Arc::new(fleet_monitor))
+        .plugin(tauri_plugin_notification::init());
     #[cfg(feature = "herdr")]
     let builder = builder.manage(Arc::new(core::herdr::tools::HerdrTools::default()));
     Ok(builder)

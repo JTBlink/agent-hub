@@ -35,6 +35,16 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::system_permissions::get_system_permissions,
         commands::system_permissions::open_system_permission_settings,
         commands::agent_usage::consume_codex_reset_credit,
+        #[cfg(feature = "fleet-monitor")]
+        commands::fleet_monitor::fleet_monitor_snapshot,
+        #[cfg(feature = "fleet-monitor")]
+        commands::fleet_monitor::fleet_monitor_unread,
+        #[cfg(feature = "fleet-monitor")]
+        commands::fleet_monitor::fleet_monitor_mark_read,
+        #[cfg(feature = "fleet-monitor")]
+        commands::fleet_monitor::fleet_monitor_settings,
+        #[cfg(feature = "fleet-monitor")]
+        commands::fleet_monitor::fleet_monitor_processes,
         commands::system_load::get_system_load,
         #[cfg(feature = "herdr")]
         commands::herdr::tools::herdr_detect,

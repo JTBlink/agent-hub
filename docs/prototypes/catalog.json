@@ -1,5 +1,14 @@
 [
   {
+    "id": "fleet-monitor",
+    "title": "多机器监控",
+    "description": "在一个面板里查看本机和 Herdr 远程机器的资源用量、连接状态和进程。",
+    "status": "仅原型",
+    "path": "/docs/prototypes/fleet-monitor/",
+    "source": "docs/prototypes/fleet-monitor/",
+    "implementation": "使用演示数据验证异常筛选、资源趋势、进程详情和离线状态。"
+  },
+  {
     "id": "remote-machines",
     "title": "应用管理",
     "description": "管理本机和远程机器上的常用应用与开发环境，支持直接安装与升级、Agent 批量方案及远程构建工具快速安装。",

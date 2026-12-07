@@ -129,6 +129,32 @@ export function Sidebar() {
   const selectedFeature = featureModules.find(
     (feature) => feature.sidebar.id === selectedPanel,
   );
+  const applicationsPanel = selectedPanel === "applications";
+  const fleetMonitorPanel = selectedPanel === "fleet-monitor";
+  const routeOwned =
+    applicationsPanel || fleetMonitorPanel
+      ? workbenchModules[selectedPanel]
+      : undefined;
+  const showWorkspaceSections =
+    selectedPanel === "projects" || selectedPanel === "skills";
+  const panelTitle = t(
+    selectedFeature
+      ? selectedFeature.sidebar.labelKey
+      : routeOwned
+        ? routeOwned.label
+        : selectedPanel === "search"
+          ? "workspaceSearch.title"
+          : selectedPanel === "projects"
+            ? "sidebar.projects"
+            : "sidebar.skillPanel",
+  );
+  const hidePanelLabel = t(
+    applicationsPanel
+      ? "sidebar.hideApplicationsPanel"
+      : fleetMonitorPanel
+        ? "fleetMonitor.hideSidebar"
+        : "sidebar.hideSkillPanel",
+  );
   const [searchFocusRequest, setSearchFocusRequest] = useState(0);
   const panelVisible =
     panelOpen && (routePanel !== null || panelSelection.manual);
@@ -204,7 +230,13 @@ export function Sidebar() {
   useEffect(() => {
     if (
       panelRequest &&
-      (["projects", "search", "skills"].includes(panelRequest.panel) ||
+      ([
+        "projects",
+        "search",
+        "skills",
+        "applications",
+        "fleet-monitor",
+      ].includes(panelRequest.panel) ||
         featureModules.some(
           (feature) => feature.sidebar.id === panelRequest.panel,
         ))
@@ -297,67 +329,37 @@ export function Sidebar() {
         />
         <ResizableSidebar
           storageKey="agent-hub:sidebar-width"
-          defaultWidth={
-            selectedPanel === "applications"
-              ? workbenchModules.applications.panelWidth
-              : layout.sidebarWidth
-          }
-          label={t(
-            selectedFeature
-              ? selectedFeature.sidebar.labelKey
-              : selectedPanel === "applications"
-                ? "applications.title"
-                : selectedPanel === "search"
-                  ? "workspaceSearch.title"
-                  : selectedPanel === "projects"
-                    ? "sidebar.projects"
-                    : "sidebar.skillPanel",
-          )}
+          defaultWidth={routeOwned?.panelWidth ?? layout.sidebarWidth}
+          label={panelTitle}
           reserveWidth={360}
           onWidthChange={setPanelWidth}
           id={panelId}
           hidden={!panelVisible}
           className="workbench-sidebar-panel"
         >
-          <div
-            hidden={selectedPanel !== "skills"}
-            className={cn(
-              "app-sidebar-header h-9 items-center justify-between gap-1 px-3",
-              selectedPanel !== "skills" ? "hidden" : "flex",
-            )}
-          >
-            <span className="truncate text-xs font-semibold text-secondary">
-              {t(
-                selectedPanel === "projects"
-                  ? "sidebar.projects"
-                  : "sidebar.skillPanel",
-              )}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                togglePanel();
-                document
-                  .querySelector<HTMLButtonElement>(
-                    `button[data-sidebar-panel="${selectedPanel}"]`,
-                  )
-                  ?.focus();
-              }}
-              title={t(
-                selectedPanel === "projects"
-                  ? "sidebar.hideProjectPanel"
-                  : "sidebar.hideSkillPanel",
-              )}
-              aria-label={t(
-                selectedPanel === "projects"
-                  ? "sidebar.hideProjectPanel"
-                  : "sidebar.hideSkillPanel",
-              )}
-              className="app-button-ghost shrink-0 rounded p-1"
-            >
-              <PanelLeftClose className="h-3.5 w-3.5" />
-            </button>
-          </div>
+          {(routeOwned || selectedPanel === "skills") && (
+            <header className="app-sidebar-header flex h-9 items-center justify-between gap-1 px-3">
+              <h2 className="truncate text-xs font-semibold text-secondary">
+                {panelTitle}
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  togglePanel();
+                  document
+                    .querySelector<HTMLElement>(
+                      `[data-sidebar-panel="${selectedPanel}"]`,
+                    )
+                    ?.focus();
+                }}
+                title={hidePanelLabel}
+                aria-label={hidePanelLabel}
+                className="app-button-ghost shrink-0 rounded p-1"
+              >
+                <PanelLeftClose className="h-3.5 w-3.5" />
+              </button>
+            </header>
+          )}
           <div hidden={selectedPanel !== "projects"} className="shrink-0">
             <ProjectSwitcher onRemove={setDeleteProjectTarget} />
           </div>
@@ -383,7 +385,7 @@ export function Sidebar() {
               />
             )}
           </div>
-          {selectedPanel === "applications" && (
+          {routeOwned && (
             <div
               ref={setRouteSidebarContainer}
               className="flex min-h-0 flex-1 flex-col"
@@ -415,10 +417,10 @@ export function Sidebar() {
             );
           })}
           <div
-            hidden={selectedPanel === "search" || !!selectedFeature}
+            hidden={!showWorkspaceSections}
             className={cn(
               "min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-2",
-              (selectedPanel === "search" || !!selectedFeature) && "hidden",
+              !showWorkspaceSections && "hidden",
             )}
           >
             <div hidden={selectedPanel !== "projects"}>

@@ -16,6 +16,7 @@ pub(crate) struct Target {
     pub id: String,
     pub name: String,
     pub online: bool,
+    pub connection: &'static str,
     pub os: Option<String>,
     pub arch: Option<String>,
     pub local: bool,
@@ -54,6 +55,7 @@ pub(super) fn local() -> Target {
         id: "local".into(),
         name: "Local".into(),
         online: true,
+        connection: "online",
         os: Some(std::env::consts::OS.into()),
         arch: Some(std::env::consts::ARCH.into()),
         local: true,
@@ -64,7 +66,10 @@ pub(super) fn local() -> Target {
 pub(super) fn remotes(session: &str) -> (Vec<Target>, Option<String>) {
     #[cfg(feature = "herdr")]
     {
-        use crate::core::herdr::{hc::Core, session_sources};
+        use crate::core::herdr::{
+            hc::{remote::connection_state, Core},
+            session_sources,
+        };
         if Core::discover().is_some() {
             return match session_sources::core(session)
                 .map_err(|error| anyhow::anyhow!(error.to_string()))
@@ -77,6 +82,7 @@ pub(super) fn remotes(session: &str) -> (Vec<Target>, Option<String>) {
                             id: format!("remote:{}", machine.id),
                             name: machine.name.clone(),
                             online: machine.state == "connected",
+                            connection: connection_state(&machine.state),
                             os: None,
                             arch: None,
                             local: false,

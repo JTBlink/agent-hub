@@ -1,4 +1,8 @@
 import { Fragment } from "react";
+import {
+  useFleetMonitorActivityUrl,
+  useFleetMonitorUnread,
+} from "@app/fleet-monitor";
 import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { cn } from "../utils";
@@ -33,6 +37,8 @@ export function SidebarActivityBar({
   const { visiblePrimary, visibleBottom } = useSidebarPreferences();
   const { pathname } = useLocation();
   const routePanel = activeSidebarPanel(pathname);
+  const fleetUnread = useFleetMonitorUnread();
+  const fleetActivityUrl = useFleetMonitorActivityUrl();
   const panelActive = routePanel !== null || (panelOpen && manualSelection);
   const itemClass =
     "activity-bar-item relative isolate flex w-full shrink-0 items-center justify-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent";
@@ -44,26 +50,35 @@ export function SidebarActivityBar({
     icon: ActivityIcon;
     update?: boolean;
   }) => {
-    const ownsPanel = item.path === workbenchModules.applications.path;
-    const active = ownsPanel
-      ? pathname === item.path && selectedPanel === "applications"
+    const ownedPanel =
+      item.path === workbenchModules.applications.path
+        ? "applications"
+        : item.path === workbenchModules["fleet-monitor"].path
+          ? "fleet-monitor"
+          : undefined;
+    const active = ownedPanel
+      ? pathname === item.path && selectedPanel === ownedPanel
       : !panelActive &&
         (pathname === item.path ||
           (item.path === "/discover" && pathname === "/install"));
-    return (
+    const link = (
       <Link
-        key={item.path}
-        to={item.path}
+        to={
+          ownedPanel === "fleet-monitor"
+            ? (fleetActivityUrl ?? item.path)
+            : item.path
+        }
+        data-sidebar-panel={ownedPanel}
         aria-expanded={
           item.path === "/git"
             ? pathname === "/git" && gitSidebarOpen
-            : ownsPanel
+            : ownedPanel
               ? active && panelOpen
               : undefined
         }
-        aria-controls={ownsPanel && active ? panelId : undefined}
+        aria-controls={ownedPanel && active ? panelId : undefined}
         onClick={
-          ownsPanel
+          ownedPanel
             ? (event) => {
                 if (
                   pathname !== item.path ||
@@ -75,7 +90,7 @@ export function SidebarActivityBar({
                 )
                   return;
                 event.preventDefault();
-                onSelectPanel("applications");
+                onSelectPanel(ownedPanel);
               }
             : item.path === "/git"
               ? (event) => {
@@ -124,6 +139,21 @@ export function SidebarActivityBar({
           />
         )}
       </Link>
+    );
+    if (ownedPanel !== "fleet-monitor" || fleetUnread === 0) return link;
+    const openAlerts = t("fleetMonitor.openAlerts", { count: fleetUnread });
+    return (
+      <div className="relative">
+        {link}
+        <Link
+          to={`${item.path}?view=alerts`}
+          aria-label={openAlerts}
+          title={openAlerts}
+          className="activity-bar-count absolute z-10 flex items-center justify-center rounded-full bg-accent text-white tabular-nums focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          {fleetUnread > 99 ? "99+" : fleetUnread}
+        </Link>
+      </div>
     );
   };
 

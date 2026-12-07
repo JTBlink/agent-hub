@@ -53,6 +53,12 @@
       "icon": "applications",
       "panelWidth": 220
     },
+    "fleet-monitor": {
+      "path": "/fleet-monitor",
+      "label": "fleetMonitor.title",
+      "icon": "pulse",
+      "panelWidth": 220
+    },
     "traces": {
       "path": "/traces",
       "label": "traces.title",

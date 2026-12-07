@@ -33,6 +33,8 @@ pub(super) fn setup(
     }
 
     start_sync_services(app, &store);
+    #[cfg(feature = "fleet-monitor")]
+    commands::fleet_monitor::start_background(app.handle().clone());
     configure_main_window(app, &store);
     log::info!(
         "startup: setup() body total {} ms",
