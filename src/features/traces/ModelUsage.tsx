@@ -173,9 +173,11 @@ export function ModelUsage({
               {effortRows.map((group) => (
                 <tr key={group.effort ?? ""}>
                   <th scope="row" className="px-4 py-2.5 text-left font-medium">
-                    {group.effort
-                      ? effortName(group.effort)
-                      : t("traces.usage.effortUnrecorded")}
+                    {group.effort === "default"
+                      ? t("traces.usage.effortDefault")
+                      : group.effort
+                        ? effortName(group.effort)
+                        : t("traces.usage.effortUnrecorded")}
                   </th>
                   <td
                     title={numbers.format(group.sessions)}

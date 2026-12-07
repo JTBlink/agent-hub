@@ -2325,7 +2325,8 @@
         "openSample": "查看样本会话"
       },
       "effortUnrecorded": "未记录级别",
-      "effortDefaults": "每个会话按最近记录的推理级别统计。已知级别在当前范围无数据时显示为 0。"
+      "effortDefault": "默认级别",
+      "effortDefaults": "每个会话按最近记录的推理级别统计。默认级别表示日志确认未显式指定档位。已知级别在当前范围无数据时显示为 0。"
     },
     "views": {
       "all": "全部事件",

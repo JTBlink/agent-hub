@@ -309,6 +309,7 @@ it("combines worktree usage, folds projects below 1%, and scopes project diagnos
           project_folder: "~/one/demo",
         }),
         sample("Retry sample", "~/two/demo", 300, {
+          effort: "default",
           activity: [[day, { tokens: 300, messages: 1, tools: 6, errors: 4 }]],
           token_usage: { input: 280, output: 20, cached_input: 10 },
         }),
@@ -383,6 +384,20 @@ it("combines worktree usage, folds projects below 1%, and scopes project diagnos
     await act(async () => chart.querySelector("button")!.click());
     expect(second.getAttribute("aria-pressed")).toBe("false");
     expect(ranking()).toContain("Largest session");
+
+    await act(async () => tabs[2].click());
+    const efforts = Array.from(
+      container.querySelectorAll(
+        '[aria-label="Reasoning effort breakdown"] tbody tr',
+      ),
+    );
+    const defaultEffort = efforts.find(
+      (row) => row.querySelector("th")?.textContent === "Default effort",
+    );
+    expect(defaultEffort?.querySelector('td[title="300"]')).not.toBeNull();
+    expect(efforts[0].querySelector("th")?.textContent).toBe(
+      "Unrecorded effort",
+    );
   } finally {
     await act(async () => root.unmount());
     container.remove();

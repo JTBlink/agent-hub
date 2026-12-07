@@ -558,6 +558,36 @@ fn publishes_openable_rollouts_while_upgrading_an_existing_summary() {
 }
 
 #[test]
+fn codex_distinguishes_default_effort_from_missing_and_explicit_none() {
+    let mut trace = Trace::default();
+    for (payload, expected) in [
+        (json!({"model":"sample"}), None),
+        (json!({"model":"sample","effort":"high"}), Some("high")),
+        (
+            json!({"model":"sample","collaboration_mode":{"settings":{
+                "model":"sample","reasoning_effort":null
+            }}}),
+            Some("default"),
+        ),
+        (
+            json!({"model":"sample","collaboration_mode":{"settings":{
+                "model":"sample","reasoning_effort":"none"
+            }}}),
+            Some("none"),
+        ),
+        (json!({"model":"other"}), None),
+    ] {
+        trace.record(
+            Agent::Codex,
+            &json!({"type":"turn_context","payload":payload}),
+            0,
+            None,
+        );
+        assert_eq!(trace.effort.as_deref(), expected);
+    }
+}
+
+#[test]
 fn reads_codex_collaboration_effort_and_claude_per_turn_overrides() {
     let mut codex = Trace::default();
     codex.record(

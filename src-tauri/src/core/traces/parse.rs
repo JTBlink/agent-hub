@@ -194,7 +194,7 @@ impl Trace {
                     }
                     self.model_context(
                         &message["model"],
-                        &[&record["perTurnEffort"], &record["effort"]],
+                        recorded_effort(&[&record["perTurnEffort"], &record["effort"]]),
                     );
                 }
                 let id = message["id"].as_str();
@@ -216,27 +216,25 @@ impl Trace {
 
     fn codex_model_context(&mut self, payload: &Value) {
         let settings = &payload["collaboration_mode"]["settings"];
-        self.model_context(
-            payload.get("model").unwrap_or(&settings["model"]),
-            &[&payload["effort"], &settings["reasoning_effort"]],
-        );
+        let model = payload.get("model").unwrap_or(&settings["model"]);
+        let effort =
+            recorded_effort(&[&payload["effort"], &settings["reasoning_effort"]]).or_else(|| {
+                // A serialized null clears the override. An absent field carries no evidence.
+                (model.as_str().is_some_and(|name| !name.is_empty())
+                    && settings.get("reasoning_effort").is_some_and(Value::is_null))
+                .then(|| String::from("default"))
+            });
+        self.model_context(model, effort);
     }
 
-    fn model_context(&mut self, model: &Value, efforts: &[&Value]) {
+    fn model_context(&mut self, model: &Value, effort: Option<String>) {
         if let Some(name) = model.as_str().filter(|name| !name.is_empty()) {
             if self.model.as_deref() != Some(name) {
                 self.effort = None;
             }
             update(&mut self.model, model);
         }
-        if let Some(effort) = efforts.iter().find_map(|value| {
-            value
-                .as_str()
-                .map(str::trim)
-                .filter(|text| !text.is_empty())
-                .map(|text| text.chars().take(1000).collect())
-                .or_else(|| value.as_u64().map(|budget| budget.to_string()))
-        }) {
+        if let Some(effort) = effort {
             self.effort = Some(effort);
         }
     }
@@ -318,6 +316,17 @@ impl Output<'_> {
             });
         }
     }
+}
+
+fn recorded_effort(values: &[&Value]) -> Option<String> {
+    values.iter().find_map(|value| {
+        value
+            .as_str()
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .map(|text| text.chars().take(1000).collect())
+            .or_else(|| value.as_u64().map(|budget| budget.to_string()))
+    })
 }
 
 fn update(target: &mut Option<String>, value: &Value) {
