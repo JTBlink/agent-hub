@@ -1,60 +1,78 @@
 use crate::core::{
     error::AppError,
-    fleet_monitor::{Alert, FleetMonitor, Process, Settings, Snapshot, SnapshotRequest},
+    fleet_monitor::{
+        service::{Reply, Request, Service},
+        Alert, Process, Settings, Snapshot,
+    },
     system_load::SystemLoad,
 };
 use std::{
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::Duration,
 };
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tauri_plugin_notification::NotificationExt;
 
 const UPDATED: &str = "fleet-monitor-updated";
 
-#[tauri::command]
-pub async fn fleet_monitor_snapshot(
-    app: AppHandle,
-    window: WebviewWindow,
-    monitor: State<'_, Arc<FleetMonitor>>,
+async fn request(
+    monitor: State<'_, Arc<Service>>,
     local: State<'_, Arc<Mutex<SystemLoad>>>,
-    session: Option<String>,
-    foreground: Option<bool>,
-    force: Option<bool>,
-) -> Result<Snapshot, AppError> {
-    let received_at = Instant::now();
-    let viewer = window.label().to_owned();
-    let monitor = monitor.inner().clone();
-    let local = local.inner().clone();
+    request: Request,
+) -> Result<Reply, AppError> {
+    let (monitor, local) = (monitor.inner().clone(), local.inner().clone());
     tauri::async_runtime::spawn_blocking(move || {
-        let before = monitor.unread();
-        let (snapshot, alerts) = monitor
-            .snapshot(
-                SnapshotRequest {
-                    session: session.as_deref(),
-                    viewer: &viewer,
-                    foreground: foreground.unwrap_or(true),
-                    force: force.unwrap_or(false),
-                    received_at,
-                },
-                &local,
-            )
-            .map_err(AppError::io)?;
-        publish(&app, &monitor, before, &alerts);
-        Ok(snapshot)
+        monitor.request(request, &local).map_err(AppError::io)
     })
     .await?
 }
 
 #[tauri::command]
-pub fn fleet_monitor_unread(monitor: State<'_, Arc<FleetMonitor>>) -> usize {
-    monitor.unread()
+pub async fn fleet_monitor_snapshot(
+    app: AppHandle,
+    window: WebviewWindow,
+    monitor: State<'_, Arc<Service>>,
+    local: State<'_, Arc<Mutex<SystemLoad>>>,
+    session: Option<String>,
+    foreground: Option<bool>,
+    force: Option<bool>,
+) -> Result<Snapshot, AppError> {
+    let reply = request(
+        monitor,
+        local,
+        Request::Snapshot {
+            session,
+            viewer: window.label().to_owned(),
+            foreground: foreground.unwrap_or(true),
+            force: force.unwrap_or(false),
+        },
+    )
+    .await?;
+    let Reply::Snapshot(snapshot, started) = reply else {
+        return Err(AppError::io("Invalid fleet snapshot response"));
+    };
+    if !started.is_empty() {
+        publish(&app, snapshot.unread, &started);
+    }
+    Ok(*snapshot)
+}
+
+#[tauri::command]
+pub async fn fleet_monitor_unread(
+    monitor: State<'_, Arc<Service>>,
+    local: State<'_, Arc<Mutex<SystemLoad>>>,
+) -> Result<usize, AppError> {
+    match request(monitor, local, Request::Unread).await? {
+        Reply::Unread(unread) => Ok(unread),
+        _ => Err(AppError::io("Invalid fleet unread response")),
+    }
 }
 
 #[tauri::command]
 pub async fn fleet_monitor_mark_read(
     app: AppHandle,
-    monitor: State<'_, Arc<FleetMonitor>>,
+    monitor: State<'_, Arc<Service>>,
+    local: State<'_, Arc<Mutex<SystemLoad>>>,
     ids: Option<Vec<String>>,
 ) -> Result<(), AppError> {
     if ids.as_ref().is_some_and(|ids| ids.len() > 500) {
@@ -62,83 +80,119 @@ pub async fn fleet_monitor_mark_read(
             "Too many fleet monitor alert identifiers",
         ));
     }
-    let monitor = monitor.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let before = monitor.unread();
-        monitor.mark_read(ids.as_deref()).map_err(AppError::io)?;
-        publish(&app, &monitor, before, &[]);
-        Ok(())
-    })
-    .await?
+    if !matches!(
+        request(monitor.clone(), local.clone(), Request::MarkRead(ids)).await?,
+        Reply::MarkedRead
+    ) {
+        return Err(AppError::io("Invalid fleet mark-read response"));
+    }
+    if let Ok(unread) = fleet_monitor_unread(monitor, local).await {
+        let _ = app.emit(UPDATED, unread);
+    }
+    Ok(())
 }
 
 #[tauri::command]
 pub async fn fleet_monitor_processes(
-    monitor: State<'_, Arc<FleetMonitor>>,
+    monitor: State<'_, Arc<Service>>,
+    local: State<'_, Arc<Mutex<SystemLoad>>>,
     session: Option<String>,
     machine_id: String,
 ) -> Result<Vec<Process>, AppError> {
-    let monitor = monitor.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        monitor
-            .processes(session.as_deref(), &machine_id)
-            .map_err(AppError::io)
-    })
+    match request(
+        monitor,
+        local,
+        Request::Processes {
+            session,
+            machine_id,
+        },
+    )
     .await?
+    {
+        Reply::Processes(processes) => Ok(processes),
+        _ => Err(AppError::io("Invalid fleet process response")),
+    }
 }
 
 #[tauri::command]
 pub async fn fleet_monitor_settings(
-    monitor: State<'_, Arc<FleetMonitor>>,
+    monitor: State<'_, Arc<Service>>,
+    local: State<'_, Arc<Mutex<SystemLoad>>>,
     background: Option<bool>,
     notifications: Option<bool>,
 ) -> Result<Settings, AppError> {
-    let monitor = monitor.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        monitor
-            .settings(background, notifications)
-            .map_err(AppError::io)
-    })
+    match request(
+        monitor,
+        local,
+        Request::Settings {
+            background,
+            notifications,
+        },
+    )
     .await?
+    {
+        Reply::Settings(settings) => Ok(settings),
+        _ => Err(AppError::io("Invalid fleet settings response")),
+    }
 }
 
 pub(crate) fn start_background(app: AppHandle) {
-    let monitor = app.state::<Arc<FleetMonitor>>().inner().clone();
+    let monitor = app.state::<Arc<Service>>().inner().clone();
     let local = app.state::<Arc<Mutex<SystemLoad>>>().inner().clone();
     tauri::async_runtime::spawn(async move {
         let mut poll = tokio::time::interval(Duration::from_secs(10));
         poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let mut previous = None;
         loop {
             poll.tick().await;
-            let app = app.clone();
-            let monitor = monitor.clone();
-            let local = local.clone();
-            if tauri::async_runtime::spawn_blocking(move || {
-                let before = monitor.unread();
-                let alerts = monitor.background(&local);
-                publish(&app, &monitor, before, &alerts);
+            let (monitor, local) = (monitor.clone(), local.clone());
+            match tauri::async_runtime::spawn_blocking(move || {
+                monitor.request(Request::Poll, &local)
             })
             .await
-            .is_err()
             {
-                log::warn!("Fleet monitor background worker did not finish");
+                Ok(Ok(Reply::Poll { unread, started })) => {
+                    if previous != Some(unread) || !started.is_empty() {
+                        publish(&app, unread, &started);
+                        previous = Some(unread);
+                    }
+                }
+                Ok(Err(error)) => log::debug!("Cannot read fleet monitor: {error:#}"),
+                _ => log::warn!("Fleet monitor background worker did not finish"),
             }
         }
     });
 }
 
-fn publish(app: &AppHandle, monitor: &FleetMonitor, before: usize, started: &[Alert]) {
-    let unread = monitor.unread();
-    if unread != before || !started.is_empty() {
-        let _ = app.emit(UPDATED, unread);
-    }
-    if started.is_empty()
-        || !monitor
-            .settings(None, None)
-            .is_ok_and(|settings| settings.notifications)
-    {
+fn publish(app: &AppHandle, unread: usize, started: &[Alert]) {
+    let _ = app.emit(UPDATED, unread);
+    if started.is_empty() {
         return;
     }
+    let monitor = app.state::<Arc<Service>>().inner().clone();
+    let local = app.state::<Arc<Mutex<SystemLoad>>>().inner().clone();
+    let app = app.clone();
+    let started = started.to_vec();
+    tauri::async_runtime::spawn_blocking(move || {
+        if matches!(
+            monitor.request(
+                Request::Settings {
+                    background: None,
+                    notifications: None
+                },
+                &local
+            ),
+            Ok(Reply::Settings(Settings {
+                notifications: true,
+                ..
+            }))
+        ) {
+            notify(&app, &started);
+        }
+    });
+}
+
+fn notify(app: &AppHandle, started: &[Alert]) {
     // A single notification covers a polling pass with several simultaneous alerts.
     let language = app
         .state::<Arc<crate::core::skill_store::SkillStore>>()

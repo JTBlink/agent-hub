@@ -1,0 +1,27 @@
+.fleet-monitor {
+  container: fleet-monitor / inline-size;
+}
+
+.fleet-overview-counts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.fleet-overview-counts > :nth-child(even) {
+  border-inline-start: 1px solid var(--color-border-subtle);
+  padding-inline-start: 1rem;
+}
+
+@container fleet-monitor (min-width: 34rem) {
+  .fleet-machine-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .fleet-overview-counts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .fleet-overview-counts > :nth-child(n + 2) {
+    border-inline-start: 1px solid var(--color-border-subtle);
+    padding-inline-start: 1rem;
+  }
+}

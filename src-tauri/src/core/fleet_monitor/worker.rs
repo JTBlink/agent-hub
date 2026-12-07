@@ -1,0 +1,379 @@
+//! HC owns the collector process. Desktop windows use a private loopback endpoint.
+use super::{
+    lock,
+    service::{Reply, Request},
+};
+#[cfg(feature = "companion-cli")]
+use super::{service::dispatch, Alert, FleetMonitor};
+use crate::core::{
+    central_repo, cli_bridge,
+    herdr::{control::hc_shared_terminal, hc::Core},
+};
+#[cfg(feature = "companion-cli")]
+use crate::core::{skill_store::SkillStore, system_load::SystemLoad};
+use anyhow::{bail, ensure, Context, Result};
+use fs2::FileExt;
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use std::{
+    fs::{self, OpenOptions},
+    io::{BufRead, BufReader, Read, Write},
+    net::{Ipv4Addr, TcpStream},
+    path::{Path, PathBuf},
+    sync::Mutex,
+    thread,
+    time::{Duration, Instant},
+};
+#[cfg(feature = "companion-cli")]
+use std::{net::TcpListener, sync::Arc};
+
+const SESSION: &str = "agent-hub";
+const TERMINAL: &str = "fleet-monitor";
+const PROTOCOL: u32 = 1;
+#[cfg(feature = "companion-cli")]
+const REQUEST_LIMIT: u64 = 128 * 1024;
+const REPLY_LIMIT: u64 = 32 * 1024 * 1024;
+
+#[derive(Deserialize, Serialize)]
+struct Endpoint {
+    port: u16,
+    token: uuid::Uuid,
+    protocol: u32,
+    generation: String,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Packet {
+    token: uuid::Uuid,
+    request: Request,
+}
+
+pub(crate) struct Client {
+    core: Core,
+    workspace: PathBuf,
+    database: PathBuf,
+    generation: String,
+    terminal: String,
+    startup: Mutex<()>,
+    published: Mutex<Option<uuid::Uuid>>,
+}
+
+impl Client {
+    pub(crate) fn new(core: Core) -> Self {
+        Self::at(core, central_repo::home_base_dir(), central_repo::db_path())
+    }
+
+    fn at(core: Core, workspace: PathBuf, database: PathBuf) -> Self {
+        let data_id = crate::product::current().data_id;
+        let terminal = if data_id == "standard" {
+            TERMINAL.to_owned()
+        } else {
+            let suffix = hex::encode(Sha256::digest(data_id.as_bytes()));
+            format!("{TERMINAL}-{}", &suffix[..12])
+        };
+        Self {
+            core,
+            workspace,
+            generation: generation(&database),
+            database,
+            terminal,
+            startup: Mutex::new(()),
+            published: Mutex::new(None),
+        }
+    }
+
+    pub(crate) fn request(&self, request: Request) -> Result<Reply> {
+        let (mut stream, token) = self.connect()?;
+        stream.set_write_timeout(Some(Duration::from_secs(5)))?;
+        stream.set_read_timeout(Some(Duration::from_secs(120)))?;
+        write_frame(&mut stream, &Packet { token, request })?;
+        let reply: Result<Reply, String> = read_frame(&mut stream, REPLY_LIMIT)?;
+        if let Err(error) = self.publish_workspace(token) {
+            log::debug!("Could not publish fleet collector workspace: {error:#}");
+        }
+        reply.map_err(anyhow::Error::msg)
+    }
+
+    fn publish_workspace(&self, token: uuid::Uuid) -> Result<()> {
+        let mut published = lock(&self.published);
+        if *published == Some(token) {
+            return Ok(());
+        }
+        let core = self.core.clone().scoped(SESSION)?;
+        let terminal = core
+            .live_terminal(&self.terminal)?
+            .context("The collector terminal has exited")?;
+        let managed = |row: &serde_json::Value| {
+            row["name"] == self.terminal
+                && row["labels"]["agenthub.service"] == "fleet-monitor"
+                && row["labels"]["agenthub.generation"] == self.generation
+        };
+        ensure!(managed(&terminal), "The collector ownership changed");
+        let address = terminal["address"]
+            .as_str()
+            .context("Missing collector address")?;
+        let tab = format!("agenthub-{}", self.terminal);
+        let (placement, _) = hc_shared_terminal::publish_managed(
+            &core,
+            &self.workspace,
+            address,
+            TERMINAL,
+            Some(&tab),
+            managed,
+        )?;
+        let previous = core.call(
+            "terminal.list",
+            json!({"all": true, "labels": {"agenthub.service": "fleet-monitor"}}),
+        )?;
+        for row in previous["terminals"].as_array().into_iter().flatten() {
+            if row["name"] == self.terminal && row["state"] == "finished" {
+                if let Some(old) = row["address"].as_str() {
+                    hc_shared_terminal::remove_stopped_terminal(
+                        &core,
+                        &placement.workspace_id(),
+                        old,
+                    )?;
+                }
+            }
+        }
+        *published = Some(token);
+        Ok(())
+    }
+
+    fn connect(&self) -> Result<(TcpStream, uuid::Uuid)> {
+        let path = state_dir(&self.workspace).join("endpoint.json");
+        if let Some(connection) = open_endpoint(&path, &self.generation)? {
+            return Ok(connection);
+        }
+        let _start = lock(&self.startup);
+        let directory = prepare_state(&self.workspace)?;
+        let launcher = open_lock(&directory, "launcher.lock")?;
+        FileExt::lock_exclusive(&launcher)?;
+        if let Some(connection) = open_endpoint(&path, &self.generation)? {
+            return Ok(connection);
+        }
+
+        let core = self.core.clone().scoped(SESSION)?;
+        core.start_service_session()?;
+        let launch = if let Some(terminal) = core.live_terminal(&self.terminal)? {
+            ensure!(
+                terminal["labels"]["agenthub.service"] == "fleet-monitor",
+                "The fleet-monitor terminal name is already in use"
+            );
+            if terminal["labels"]["agenthub.generation"] == self.generation {
+                Ok(())
+            } else {
+                let address = terminal["address"]
+                    .as_str()
+                    .context("The collector address is unavailable")?;
+                core.stop_terminal(address)?;
+                self.launch(&core)
+            }
+        } else {
+            self.launch(&core)
+        };
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            if let Some(connection) = open_endpoint(&path, &self.generation)? {
+                return Ok(connection);
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        launch?;
+        bail!("The HC fleet monitor did not become ready")
+    }
+
+    fn launch(&self, core: &Core) -> Result<()> {
+        let program = stage_collector(&self.workspace)?;
+        let argv = vec![
+            path_argument(&program)?,
+            "fleet-monitor-worker".to_owned(),
+            "--workspace".to_owned(),
+            path_argument(&self.workspace)?,
+            "--database".to_owned(),
+            path_argument(&self.database)?,
+        ];
+        core.run(
+            &self.workspace,
+            &argv,
+            Some(&self.terminal),
+            json!({
+                "agenthub.service": "fleet-monitor",
+                "agenthub.generation": self.generation,
+            }),
+            json!({}),
+        )?;
+        Ok(())
+    }
+}
+
+fn state_dir(workspace: &Path) -> PathBuf {
+    workspace.join("credentials").join("fleet-monitor")
+}
+
+fn generation(database: &Path) -> String {
+    let path_hash = hex::encode(Sha256::digest(database.as_os_str().as_encoded_bytes()));
+    format!("{}:{PROTOCOL}:{path_hash}", crate::product::version())
+}
+
+fn path_argument(path: &Path) -> Result<String> {
+    Ok(path
+        .to_str()
+        .context("Fleet monitor path must be Unicode")?
+        .to_owned())
+}
+
+fn prepare_state(workspace: &Path) -> Result<PathBuf> {
+    let directory = state_dir(workspace);
+    fs::create_dir_all(&directory)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(directory)
+}
+
+fn open_lock(directory: &Path, filename: &str) -> Result<fs::File> {
+    Ok(OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(directory.join(filename))?)
+}
+
+fn stage_collector(workspace: &Path) -> Result<PathBuf> {
+    let source = cli_bridge::validated_path()?;
+    let directory = prepare_state(workspace)?;
+    let destination = directory.join(format!("collector{}", std::env::consts::EXE_SUFFIX));
+    // Windows holds the running executable open. Keep the public CLI bridge replaceable.
+    let staged = tempfile::NamedTempFile::new_in(&directory)?;
+    fs::copy(source, staged.path())?;
+    staged.persist(&destination).map_err(|error| error.error)?;
+    Ok(destination)
+}
+
+fn open_endpoint(path: &Path, generation: &str) -> Result<Option<(TcpStream, uuid::Uuid)>> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    let endpoint: Endpoint = serde_json::from_slice(&bytes)?;
+    if endpoint.protocol != PROTOCOL || endpoint.generation != generation {
+        return Ok(None);
+    }
+    let address = (Ipv4Addr::LOCALHOST, endpoint.port).into();
+    let Ok(stream) = TcpStream::connect_timeout(&address, Duration::from_millis(250)) else {
+        return Ok(None);
+    };
+    Ok(Some((stream, endpoint.token)))
+}
+
+fn read_frame<T: DeserializeOwned>(stream: &mut TcpStream, limit: u64) -> Result<T> {
+    let mut bytes = Vec::new();
+    BufReader::new(stream.take(limit + 1)).read_until(b'\n', &mut bytes)?;
+    ensure!(
+        bytes.len() as u64 <= limit && bytes.last() == Some(&b'\n'),
+        "Invalid fleet monitor message"
+    );
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
+fn write_frame(stream: &mut TcpStream, value: &impl Serialize) -> Result<()> {
+    let mut writer = std::io::BufWriter::new(stream);
+    serde_json::to_writer(&mut writer, value)?;
+    writer.write_all(b"\n")?;
+    writer.flush()?;
+    Ok(())
+}
+
+#[cfg(feature = "companion-cli")]
+pub(crate) fn run(workspace: &Path, database: &Path) -> Result<()> {
+    ensure!(
+        std::env::var("HC_SESSION").as_deref() == Ok(SESSION),
+        "Run the fleet monitor in the agent-hub HC session"
+    );
+    ensure!(
+        workspace.is_absolute() && database.is_absolute(),
+        "Fleet monitor paths must be absolute"
+    );
+    let directory = prepare_state(workspace)?;
+    let authority = open_lock(&directory, "collector.lock")?;
+    FileExt::try_lock_exclusive(&authority)
+        .context("A fleet collector already owns this workspace")?;
+
+    let monitor = Arc::new(FleetMonitor::new(Arc::new(SkillStore::new(
+        &database.to_path_buf(),
+    )?)));
+    let local = Arc::new(Mutex::new(SystemLoad::default()));
+    let pending = Arc::new(Mutex::new(Vec::<Alert>::new()));
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+    let token = uuid::Uuid::new_v4();
+    let mut endpoint = tempfile::NamedTempFile::new_in(&directory)?;
+    serde_json::to_writer(
+        endpoint.as_file_mut(),
+        &Endpoint {
+            port: listener.local_addr()?.port(),
+            token,
+            protocol: PROTOCOL,
+            generation: generation(database),
+        },
+    )?;
+    endpoint
+        .persist(directory.join("endpoint.json"))
+        .map_err(|error| error.error)?;
+
+    {
+        let (monitor, local, pending) = (monitor.clone(), local.clone(), pending.clone());
+        thread::spawn(move || loop {
+            let alerts = monitor.background(&local);
+            if !alerts.is_empty() {
+                let mut queue = lock(&pending);
+                queue.extend(alerts);
+                let overflow = queue.len().saturating_sub(100);
+                queue.drain(..overflow);
+            }
+            thread::sleep(Duration::from_secs(10));
+        });
+    }
+
+    let capacity = Arc::new(tokio::sync::Semaphore::new(16));
+    println!("Fleet collector ready");
+    for stream in listener.incoming() {
+        let stream = stream?;
+        let Ok(slot) = capacity.clone().try_acquire_owned() else {
+            continue;
+        };
+        let (monitor, local, pending) = (monitor.clone(), local.clone(), pending.clone());
+        thread::spawn(move || {
+            let _slot = slot;
+            let _ = serve(stream, token, &monitor, &local, &pending);
+        });
+    }
+    Ok(())
+}
+
+#[cfg(feature = "companion-cli")]
+fn serve(
+    mut stream: TcpStream,
+    token: uuid::Uuid,
+    monitor: &FleetMonitor,
+    local: &Mutex<SystemLoad>,
+    pending: &Mutex<Vec<Alert>>,
+) -> Result<()> {
+    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
+    stream.set_write_timeout(Some(Duration::from_secs(5)))?;
+    let packet: Packet = read_frame(&mut stream, REQUEST_LIMIT)?;
+    ensure!(packet.token == token, "Invalid fleet monitor credential");
+    let reply = dispatch(monitor, local, packet.request, || {
+        std::mem::take(&mut *lock(pending))
+    })
+    .map_err(|error| error.to_string());
+    write_frame(&mut stream, &reply)
+}
+
+#[cfg(test)]
+mod tests;

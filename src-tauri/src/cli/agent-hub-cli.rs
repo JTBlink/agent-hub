@@ -60,6 +60,14 @@ enum Commands {
     /// 构建入口内部使用：验证并发布当前 CLI。
     #[command(hide = true)]
     PublishCliBridge,
+    #[cfg(all(feature = "fleet-monitor", feature = "herdr"))]
+    #[command(hide = true)]
+    FleetMonitorWorker {
+        #[arg(long)]
+        workspace: Option<PathBuf>,
+        #[arg(long)]
+        database: Option<PathBuf>,
+    },
     #[cfg(feature = "herdr")]
     #[command(hide = true)]
     ApplyApplicationPermit { job: String },
@@ -920,6 +928,20 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         print_json(&serde_json::json!({"ok":true,"path":path}), cli.json);
         return Ok(());
     }
+    #[cfg(all(feature = "fleet-monitor", feature = "herdr"))]
+    if let Commands::FleetMonitorWorker {
+        workspace,
+        database,
+    } = cli.command
+    {
+        if cli.skills_root.is_some() {
+            bail!("The HC fleet monitor uses the application data directory");
+        }
+        return crate::core::fleet_monitor::worker::run(
+            &workspace.unwrap_or_else(central_repo::home_base_dir),
+            &database.unwrap_or_else(central_repo::db_path),
+        );
+    }
     #[cfg(feature = "herdr")]
     if let Commands::ApplyApplicationPermit { job } = &cli.command {
         if cli.skills_root.is_some() {
@@ -1010,6 +1032,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Commands::Open(_) => unreachable!("handled before opening the store"),
         Commands::BuildInfo => unreachable!("handled before opening the store"),
         Commands::PublishCliBridge => unreachable!("handled before opening the store"),
+        #[cfg(all(feature = "fleet-monitor", feature = "herdr"))]
+        Commands::FleetMonitorWorker { .. } => unreachable!("handled before opening the store"),
         Commands::Hosts(_) => unreachable!("handled before opening the store"),
         Commands::Preview(args) => preview_cli::run(&args, cli.json),
         Commands::Repo(args) => run_repo(args, &store, cli.json),

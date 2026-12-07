@@ -38,10 +38,19 @@ pub(super) fn system_load(snapshot: SystemLoadSnapshot, at: i64) -> Point {
         memory_pressure: native_memory_pressure(),
         memory_used_bytes: memory.1,
         memory_total_bytes: memory.2,
+        memory_available_bytes: available_memory(
+            snapshot.memory_available_bytes,
+            Some(snapshot.memory_total_bytes),
+        ),
         disk_percent: disk.0,
         disk_used_bytes: disk.1,
         disk_total_bytes: disk.2,
     }
+}
+
+fn available_memory(available: Option<u64>, total: Option<u64>) -> Option<u64> {
+    let (available, total) = available.zip(total)?;
+    (total > 0 && available <= total).then_some(available)
 }
 
 fn native_memory_pressure() -> Option<MemoryPressure> {

@@ -1,0 +1,87 @@
+use super::*;
+
+#[test]
+#[ignore = "requires an isolated HC state directory and a matching verified CLI bridge"]
+fn desktop_clients_share_one_hc_collector() {
+    let workspace = PathBuf::from(
+        std::env::var_os("AGENT_HUB_FLEET_HC_WORKSPACE").expect("provide an isolated workspace"),
+    );
+    let root = workspace.parent().unwrap().canonicalize().unwrap();
+    let state = PathBuf::from(std::env::var_os("XDG_STATE_HOME").unwrap());
+    assert_eq!(workspace.file_name().unwrap(), ".agent-hub");
+    assert_eq!(state.canonicalize().unwrap(), root.join("state"));
+    assert_eq!(
+        cli_bridge::bridge_dir().canonicalize().unwrap(),
+        root.join("bridge")
+    );
+
+    let core = Core::discover().expect("HC is required");
+    let database = workspace.join("agent-hub.db");
+    let store = std::sync::Arc::new(
+        crate::core::skill_store::SkillStore::new(&database)
+            .expect("create the isolated desktop store"),
+    );
+    assert!(matches!(
+        super::super::service::Service::new(store),
+        super::super::service::Service::Managed(_)
+    ));
+    let first = Client::at(core.clone(), workspace.clone(), database.clone());
+    let second = Client::at(core.clone(), workspace, database);
+    let read = |client: &Client| {
+        let reply = client
+            .request(Request::Snapshot {
+                session: None,
+                viewer: "fixture".into(),
+                foreground: true,
+                force: false,
+            })
+            .unwrap();
+        let Reply::Snapshot(snapshot, _) = reply else {
+            panic!("Expected a monitoring snapshot")
+        };
+        snapshot.machines[0].sample.unwrap().at
+    };
+    assert_eq!(read(&first), read(&second));
+    let rows = core
+        .scoped(SESSION)
+        .unwrap()
+        .call(
+            "terminal.list",
+            json!({"labels": {"agenthub.service": "fleet-monitor"}}),
+        )
+        .unwrap();
+    let terminals = rows["terminals"].as_array().unwrap();
+    assert_eq!(terminals.len(), 1);
+    assert_eq!(terminals[0]["name"], TERMINAL);
+}
+
+#[test]
+#[ignore = "requires an already running collector in the actual HC session"]
+fn live_collector_projects_into_the_agent_hub_workspace() {
+    assert_eq!(
+        std::env::var("AGENT_HUB_FLEET_WORKSPACE_SMOKE").as_deref(),
+        Ok("1")
+    );
+    let core = Core::discover().unwrap().scoped(SESSION).unwrap();
+    let terminal = core.live_terminal(TERMINAL).unwrap().unwrap();
+    assert_eq!(terminal["labels"]["agenthub.service"], "fleet-monitor");
+    assert!(matches!(
+        Client::new(core.clone()).request(Request::Unread).unwrap(),
+        Reply::Unread(_)
+    ));
+    let workspace = central_repo::home_base_dir().canonicalize().unwrap();
+    let session = core.session_key();
+    let controller = crate::core::herdr::control::HerdrControl::for_core(core);
+    let snapshot = controller.snapshot(&session).unwrap();
+    let workspace = snapshot
+        .workspaces
+        .iter()
+        .find(|item| item.directory.as_deref().map(Path::new) == Some(workspace.as_path()))
+        .expect("The collector workspace should be visible in the sidebar");
+    assert!(workspace.workspace_id.starts_with("hc:space/"));
+    assert!(snapshot
+        .tabs
+        .iter()
+        .any(|tab| { tab.workspace_id == workspace.workspace_id && tab.label == TERMINAL }));
+    println!("Verified the HC collector under the AgentHub workspace");
+}

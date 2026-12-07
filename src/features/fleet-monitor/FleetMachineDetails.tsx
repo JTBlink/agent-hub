@@ -1,7 +1,11 @@
-import { useEffect, useState } from "react";
-import { X, ExternalLink } from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import { ExternalLink, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import {
+  SegmentedTabPanel,
+  SegmentedTabs,
+} from "../../components/SegmentedTabs";
 import { getErrorMessage } from "../../lib/error";
 import { diskCapacity } from "../../lib/systemLoad";
 import {
@@ -31,6 +35,8 @@ export function FleetMachineDetails({
   thresholds: MetricThresholds;
 }) {
   const { t, i18n } = useTranslation();
+  const tabsId = useId();
+  const [tab, setTab] = useState<"trend" | "processes">("trend");
   const [metric, setMetric] = useState<MetricKey>("cpu_percent");
   const [range, setRange] = useState(30);
   const percent = formatPercent(i18n.language);
@@ -43,7 +49,6 @@ export function FleetMachineDetails({
   const applicationUrl = new URLSearchParams({ machine: machine.id, source });
   const memoryPressure = machine.sample?.memory_pressure;
   const pressureLabels = {
-    normal: t("fleetMonitor.memoryPressureNormal", "Memory pressure normal"),
     warning: t(
       "fleetMonitor.memoryPressureWarning",
       "Memory pressure elevated",
@@ -58,150 +63,232 @@ export function FleetMachineDetails({
     machine.history.at(-1)?.at ?? 0,
     machine.sample?.at ?? 0,
   );
+  const sample = machine.sample;
   const capacities = {
-    cpu_percent: [],
+    cpu_percent: [null, null],
     memory_percent: [
-      machine.sample?.memory_used_bytes,
-      machine.sample?.memory_total_bytes,
+      diskCapacity(sample?.memory_used_bytes),
+      diskCapacity(sample?.memory_total_bytes),
     ],
     disk_percent: [
-      machine.sample?.disk_used_bytes,
-      machine.sample?.disk_total_bytes,
+      diskCapacity(sample?.disk_used_bytes),
+      diskCapacity(sample?.disk_total_bytes),
     ],
   };
+  const diskAvailable =
+    sample?.disk_total_bytes != null && sample.disk_used_bytes != null
+      ? diskCapacity(sample.disk_total_bytes - sample.disk_used_bytes)
+      : null;
+  const available = {
+    cpu_percent: null,
+    memory_percent: diskCapacity(sample?.memory_available_bytes),
+    disk_percent: diskAvailable,
+  };
+  const { logical, physical } = machine.cpu_topology ?? {};
+  const cpuCounts = [
+    logical ? t("fleetMonitor.logicalCores", { count: logical }) : null,
+    physical ? t("fleetMonitor.physicalCores", { count: physical }) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
-    <aside
-      className="rounded-md border border-border-subtle bg-surface p-3"
-      aria-label={title}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
+    <aside className="app-panel min-w-0 p-4" aria-label={title}>
+      <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <div className="min-w-0 flex-1 basis-56">
           <h2 className="break-words text-base font-semibold text-primary">
             {name}
           </h2>
-          <p className="mt-1 text-xs text-muted">
-            {[connection, sampling, platform].filter(Boolean).join(" · ")}
-          </p>
+          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
+            <span>
+              {[connection, sampling, platform].filter(Boolean).join(" · ")}
+            </span>
+            {last !== undefined && (
+              <time
+                dateTime={new Date(last).toISOString()}
+                className="tabular-nums"
+              >
+                {t("fleetMonitor.lastSample", "Last sample")}{" "}
+                {new Date(last).toLocaleString(i18n.language)}
+              </time>
+            )}
+          </div>
         </div>
-        <button
-          type="button"
-          className="app-button-ghost"
-          aria-label={t("common.close", "Close")}
-          onClick={close}
-        >
-          <X size={15} aria-hidden="true" />
-        </button>
-      </div>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <Link
-          to={`/applications?${applicationUrl}`}
-          className="app-button-secondary"
-        >
-          <ExternalLink size={14} aria-hidden="true" />
-          {t("fleetMonitor.viewApplications", "Open application management")}
-        </Link>
-        {last !== undefined && (
-          <time
-            dateTime={new Date(last).toISOString()}
-            className="text-xs tabular-nums text-muted"
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <Link
+            to={`/applications?${applicationUrl}`}
+            className="app-button-secondary"
           >
-            {t("fleetMonitor.lastSample", "Last sample")}{" "}
-            {new Date(last).toLocaleString(i18n.language)}
-          </time>
-        )}
-      </div>
+            <ExternalLink size={14} aria-hidden="true" />
+            {t("fleetMonitor.viewApplications", "Open application management")}
+          </Link>
+          <button
+            type="button"
+            className="app-button-ghost"
+            aria-label={t("common.close", "Close")}
+            onClick={close}
+          >
+            <X size={15} aria-hidden="true" />
+          </button>
+        </div>
+      </header>
       <div
         role="group"
         aria-label={t("fleetMonitor.metrics", "Metrics")}
-        className="mt-4 grid grid-cols-3 gap-2"
+        className="fleet-machine-metrics mt-4 grid gap-2"
       >
-        {metricKeys.map((key) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={key === metric}
-            title={
-              key === "disk_percent" ? t("fleetMonitor.diskScope") : undefined
-            }
-            className={`min-w-0 rounded-md border p-2 text-left focus-visible:ring-2 focus-visible:ring-accent ${key === metric ? "border-accent bg-surface-active" : "border-border-subtle bg-background hover:bg-surface-hover"}`}
-            onClick={() => setMetric(key)}
-          >
-            <span className="block break-words text-xs text-muted">
-              {metrics[key]}
-            </span>
-            <strong className="font-semibold tabular-nums">
-              {percent(machine.sample?.[key])}
-            </strong>
-            {key === "memory_percent" && memoryPressure && (
-              <span className="block text-xs text-muted">
-                {pressureLabels[memoryPressure]}
+        {metricKeys.map((key) => {
+          const [used, total] = capacities[key];
+          const capacity =
+            used && total
+              ? t(
+                  key === "disk_percent"
+                    ? "fleetMonitor.diskCapacity"
+                    : "fleetMonitor.memoryCapacity",
+                  { used, total },
+                )
+              : null;
+          const usage = percent(sample?.[key]);
+          const remaining = available[key];
+
+          return (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={tab === "trend" && key === metric}
+              title={
+                key === "disk_percent" ? t("fleetMonitor.diskScope") : undefined
+              }
+              className="flex min-w-0 flex-col gap-1 rounded-md border border-border-subtle bg-background px-3 py-2.5 text-left hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-accent aria-pressed:border-accent aria-pressed:bg-surface-active"
+              onClick={() => {
+                setMetric(key);
+                setTab("trend");
+              }}
+            >
+              <span className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm text-muted">
+                <span>{metrics[key]}</span>
+                {(remaining || capacity) && sample?.[key] != null && (
+                  <span className="font-semibold tabular-nums text-secondary">
+                    {t("fleetMonitor.usagePercent", { percent: usage })}
+                  </span>
+                )}
               </span>
-            )}
-            {capacities[key][0] != null && capacities[key][1] != null && (
-              <span className="block text-xs tabular-nums text-muted">
-                {key === "disk_percent"
-                  ? t("fleetMonitor.diskCapacity", {
-                      used: diskCapacity(capacities[key][0]),
-                      total: diskCapacity(capacities[key][1]),
+              <strong className="text-2xl font-semibold leading-snug tabular-nums text-primary">
+                {remaining
+                  ? t("fleetMonitor.availableCapacity", {
+                      available: remaining,
                     })
-                  : capacities[key].map(diskCapacity).join(" / ")}
-              </span>
-            )}
-          </button>
-        ))}
+                  : (capacity ?? usage)}
+              </strong>
+              {remaining && capacity && (
+                <span className="text-xs tabular-nums text-muted">
+                  {capacity}
+                </span>
+              )}
+              {key === "cpu_percent" && cpuCounts && (
+                <span className="text-xs tabular-nums text-muted">
+                  {cpuCounts}
+                </span>
+              )}
+              {key === "memory_percent" &&
+                memoryPressure &&
+                memoryPressure !== "normal" && (
+                  <span className="text-xs text-warning">
+                    {pressureLabels[memoryPressure]}
+                  </span>
+                )}
+            </button>
+          );
+        })}
       </div>
-      <section className="mt-4">
+      <div className="mt-4 min-w-0 rounded-md border border-border-subtle p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold">
-            {t("fleetMonitor.trend", "Resource trends")}
-          </h3>
-          <div
-            className="app-segmented"
-            role="group"
-            aria-label={t("fleetMonitor.timeRange", "Time range")}
-          >
-            {[30, 60].map((minutes) => (
-              <button
-                key={minutes}
-                type="button"
-                className={`app-segmented-button ${range === minutes ? "app-segmented-button-active" : ""}`}
-                aria-pressed={range === minutes}
-                onClick={() => setRange(minutes)}
-              >
-                {t("fleetMonitor.minutes", "{{count}} min", { count: minutes })}
-              </button>
-            ))}
-          </div>
+          <SegmentedTabs
+            id={tabsId}
+            label={title}
+            selected={tab}
+            onSelect={setTab}
+            tabs={[
+              {
+                id: "trend",
+                label: t("fleetMonitor.trend", "Resource trends"),
+              },
+              {
+                id: "processes",
+                label: t("fleetMonitor.processes", "Processes"),
+              },
+            ]}
+          />
+          {tab === "trend" && (
+            <div
+              className="app-segmented"
+              role="group"
+              aria-label={t("fleetMonitor.timeRange", "Time range")}
+            >
+              {[30, 60].map((minutes) => (
+                <button
+                  key={minutes}
+                  type="button"
+                  className={`app-segmented-button ${range === minutes ? "app-segmented-button-active" : ""}`}
+                  aria-pressed={range === minutes}
+                  onClick={() => setRange(minutes)}
+                >
+                  {t("fleetMonitor.minutes", "{{count}} min", {
+                    count: minutes,
+                  })}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-        <MetricTrend
-          metric={metric}
-          titles={metrics}
-          thresholds={thresholds}
-          memoryPressureAvailable={memoryPressure != null}
-          history={machine.history}
-          range={range * 60_000}
-          end={currentTime}
-        />
-      </section>
-      <Processes
-        key={`${source}/${machine.id}/${machine.connection}`}
-        machine={machine}
-        source={source}
-      />
+        <SegmentedTabPanel
+          id={tabsId}
+          tab="trend"
+          active={tab === "trend"}
+          className="mt-2"
+          tabIndex={tab === "trend" ? 0 : undefined}
+        >
+          {tab === "trend" && (
+            <MetricTrend
+              metric={metric}
+              titles={metrics}
+              thresholds={thresholds}
+              memoryPressureAvailable={memoryPressure != null}
+              history={machine.history}
+              range={range * 60_000}
+              end={currentTime}
+            />
+          )}
+        </SegmentedTabPanel>
+        <SegmentedTabPanel
+          id={tabsId}
+          tab="processes"
+          active={tab === "processes"}
+          className="mt-2"
+          tabIndex={tab === "processes" ? 0 : undefined}
+        >
+          <Processes
+            key={machine.connection}
+            active={tab === "processes"}
+            machine={machine}
+            source={source}
+          />
+        </SegmentedTabPanel>
+      </div>
     </aside>
   );
 }
 
 function Processes({
+  active,
   machine,
   source,
 }: {
+  active: boolean;
   machine: FleetMachine;
   source: string;
 }) {
   const { t, i18n } = useTranslation();
-  const [open, setOpen] = useState(false);
   const [processes, setProcesses] = useState<FleetProcess[]>();
   const [error, setError] = useState<string>();
   const [revision, setRevision] = useState(0);
@@ -209,71 +296,61 @@ function Processes({
   const online = machine.connection === "online";
 
   useEffect(() => {
-    if (!open || !online) return;
-    let active = true;
+    if (!active || !online) return;
+    let current = true;
     let timer: ReturnType<typeof setTimeout>;
     async function read() {
       try {
         const result = await fleetMonitorProcesses(source, machine.id);
-        if (active) {
+        if (current) {
           setProcesses(result);
           setError(undefined);
         }
       } catch (cause) {
-        if (active) setError(getErrorMessage(cause, fallback));
+        if (current) setError(getErrorMessage(cause, fallback));
       } finally {
-        if (active) timer = setTimeout(read, 10_000);
+        if (current) timer = setTimeout(read, 10_000);
       }
     }
     void read();
     return () => {
-      active = false;
+      current = false;
       clearTimeout(timer);
     };
-  }, [open, online, source, machine.id, revision, fallback]);
+  }, [active, online, source, machine.id, revision, fallback]);
 
-  return (
-    <section
-      className="mt-4 border-t border-border-subtle pt-3"
-      aria-label={t("fleetMonitor.processes", "Processes")}
-    >
-      <button
-        type="button"
-        aria-expanded={open}
-        className="app-button-ghost -ml-2 font-semibold"
-        onClick={() => setOpen(!open)}
-      >
-        {t("fleetMonitor.processes", "Processes")}
-      </button>
-      {open &&
-        (!online ? (
-          <p className="p-2 text-sm text-muted">
-            {t(
-              "fleetMonitor.processOffline",
-              "Process details require an online machine.",
-            )}
-          </p>
-        ) : error ? (
-          <div className="p-2">
-            <p role="status" className="break-words text-sm text-warning">
-              {error}
-            </p>
-            <button
-              type="button"
-              className="app-button-ghost mt-1"
-              onClick={() => setRevision((value) => value + 1)}
-            >
-              {t("common.retry", "Retry")}
-            </button>
-          </div>
-        ) : processes ? (
-          <ProcessTable processes={processes} locale={i18n.language} />
-        ) : (
-          <p className="p-2 text-sm text-muted" role="status">
-            {t("common.loading", "Loading…")}
-          </p>
-        ))}
-    </section>
+  if (!online) {
+    return (
+      <p className="p-2 text-sm text-muted">
+        {t(
+          "fleetMonitor.processOffline",
+          "Process details require an online machine.",
+        )}
+      </p>
+    );
+  }
+  if (error) {
+    return (
+      <div className="p-2">
+        <p role="status" className="break-words text-sm text-warning">
+          {error}
+        </p>
+        <button
+          type="button"
+          className="app-button-ghost mt-1"
+          onClick={() => setRevision((value) => value + 1)}
+        >
+          {t("common.retry", "Retry")}
+        </button>
+      </div>
+    );
+  }
+  return processes ? (
+    <ProcessTable processes={processes} locale={i18n.language} />
+  ) : (
+    <p className="p-2 text-sm text-muted" role="status">
+      {t("common.loading", "Loading…")}
+    </p>
   );
 }
 
@@ -308,7 +385,7 @@ function ProcessTable({
         type="search"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
-        className="app-input my-2 w-full"
+        className="app-input my-2 w-full max-w-sm"
         aria-label={t(
           "fleetMonitor.searchProcesses",
           "Search process name or PID",

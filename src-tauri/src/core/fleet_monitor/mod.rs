@@ -2,7 +2,10 @@
 mod alerts;
 mod collect;
 mod probes;
+pub(crate) mod service;
 mod types;
+#[cfg(feature = "herdr")]
+pub(crate) mod worker;
 
 use crate::core::{skill_store::SkillStore, system_load::SystemLoad};
 use anyhow::{bail, Result};
@@ -14,7 +17,9 @@ use std::{
 };
 
 pub(crate) use types::{Alert, Process, Settings, Snapshot};
-use types::{Bucket, Connection, Kind, Machine, Point, SampleError, Sampling, THRESHOLDS};
+use types::{
+    Bucket, Connection, CpuTopology, Kind, Machine, Point, SampleError, Sampling, THRESHOLDS,
+};
 
 const STORE_KEY: &str = "fleet_monitor.local";
 const FAST_MS: i64 = 9_000;
@@ -72,6 +77,7 @@ impl Entry {
                     .to_owned()
                 }),
                 arch: local.then(|| std::env::consts::ARCH.to_owned()),
+                cpu_topology: CpuTopology::default(),
                 sample: None,
                 history: VecDeque::new(),
                 history_buckets: Vec::new(),
@@ -514,11 +520,17 @@ impl FleetMonitor {
             }
         };
         let mut changed = if local_due {
-            let snapshot = lock(local).sample();
+            let (snapshot, cpu_topology) = {
+                let mut load = lock(local);
+                let snapshot = load.sample();
+                let (logical, physical) = load.cpu_counts();
+                (snapshot, CpuTopology::new(Some(logical), physical))
+            };
             let point = probes::system_load(probes::system_volume(snapshot), initial);
             let mut data = lock(&self.data);
             let Runtime { local, stored, .. } = &mut *data;
             local.connection(Connection::Online, initial);
+            local.machine.cpu_topology = cpu_topology;
             local.sampled(point);
             assess(
                 local,
@@ -641,6 +653,7 @@ impl FleetMonitor {
                         if let Some(reading) = result {
                             entry.machine.os = Some(reading.os);
                             entry.machine.arch = reading.arch;
+                            entry.machine.cpu_topology = reading.cpu_topology;
                             entry.ticks = reading.ticks;
                             entry.last_tick_at = reading.ticks.map(|_| at);
                             if measured {

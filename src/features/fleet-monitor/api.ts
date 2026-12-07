@@ -9,6 +9,10 @@ export interface FleetMachine {
   sampling: "pending" | "fresh" | "stale" | "unavailable";
   os: string | null;
   arch: string | null;
+  cpu_topology?: {
+    logical: number | null;
+    physical: number | null;
+  };
   sample: FleetSample | null;
   history: FleetSample[];
   observed_at: number;

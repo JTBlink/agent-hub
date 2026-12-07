@@ -1,6 +1,6 @@
-use super::{capacity, disk_capacity, percent, process_name, sort_processes};
+use super::{available_memory, capacity, disk_capacity, percent, process_name, sort_processes};
 use crate::core::{
-    fleet_monitor::types::{MemoryPressure, Point, Process},
+    fleet_monitor::types::{CpuTopology, MemoryPressure, Point, Process},
     herdr::hc::{
         remote::{Machine, MachineRef, RemoteClient},
         remote_exec::ReplyUnavailable,
@@ -36,6 +36,7 @@ impl Ticks {
 pub(in crate::core::fleet_monitor) struct Reading {
     pub os: String,
     pub arch: Option<String>,
+    pub cpu_topology: CpuTopology,
     pub point: Point,
     pub ticks: Option<Ticks>,
 }
@@ -167,8 +168,9 @@ fn parse_reading(output: &str, at: i64) -> Result<Reading> {
         .map(|value| (*value).to_string());
     let number = |key: &str| values.get(key)?.parse::<u64>().ok();
     let memory_total = number("memory_total");
+    let memory_available = available_memory(number("memory_available"), memory_total);
     let memory_used =
-        number("memory_used").or_else(|| memory_total?.checked_sub(number("memory_available")?));
+        number("memory_used").or_else(|| memory_total?.checked_sub(memory_available?));
     let (memory_percent, memory_used_bytes, memory_total_bytes) =
         capacity(memory_used, memory_total);
     let (disk_percent, disk_used_bytes, disk_total_bytes) =
@@ -187,6 +189,14 @@ fn parse_reading(output: &str, at: i64) -> Result<Reading> {
     Ok(Reading {
         os: os.to_string(),
         arch,
+        cpu_topology: CpuTopology::new(
+            values
+                .get("cpu_logical")
+                .and_then(|value| value.parse().ok()),
+            values
+                .get("cpu_physical")
+                .and_then(|value| value.parse().ok()),
+        ),
         point: Point {
             at,
             cpu_percent,
@@ -197,6 +207,7 @@ fn parse_reading(output: &str, at: i64) -> Result<Reading> {
             disk_percent,
             memory_used_bytes,
             memory_total_bytes,
+            memory_available_bytes: memory_available,
             disk_used_bytes,
             disk_total_bytes,
         },
@@ -242,7 +253,7 @@ mod tests {
     #[test]
     fn compares_counters_without_claiming_cpu_after_reset() {
         let first = parse_reading(
-            "os=Linux\narch=x86_64\ntotal=400\nidle=100\nmemory_used=300\nmemory_total=400",
+            "os=Linux\narch=x86_64\ntotal=400\nidle=100\nmemory_available=100\nmemory_total=400\ncpu_logical=8\ncpu_physical=4",
             1,
         )
         .unwrap();
@@ -253,6 +264,9 @@ mod tests {
         .unwrap();
         assert_eq!(first.point.cpu_percent, None);
         assert_eq!(first.point.memory_percent, Some(75.0));
+        assert_eq!(first.point.memory_available_bytes, Some(100));
+        assert_eq!(first.cpu_topology.logical, Some(8));
+        assert_eq!(first.cpu_topology.physical, Some(4));
         assert_eq!(
             next.with_baseline(first.ticks).point.cpu_percent,
             Some(80.0)
@@ -281,9 +295,14 @@ mod tests {
     #[test]
     fn rejects_empty_metrics_and_ignores_invalid_capacity_fields() {
         assert!(parse_reading("os=Darwin\nmemory_used=30\nmemory_total=12", 1).is_err());
-        let reading =
-            parse_reading("os=Darwin\ncpu=35\ndisk_available=90\ndisk_total=0", 1).unwrap();
+        let reading = parse_reading(
+            "os=Darwin\ncpu=35\ndisk_available=90\ndisk_total=0\nmemory_available=900\nmemory_total=100\ncpu_logical=8\ncpu_physical=9",
+            1,
+        )
+        .unwrap();
         assert_eq!(reading.point.cpu_percent, Some(35.0));
         assert_eq!(reading.point.disk_percent, None);
+        assert_eq!(reading.point.memory_available_bytes, None);
+        assert_eq!(reading.cpu_topology.physical, None);
     }
 }

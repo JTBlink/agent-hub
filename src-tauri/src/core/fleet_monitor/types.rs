@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Connection {
     Online,
@@ -11,7 +11,7 @@ pub(crate) enum Connection {
     Unknown,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Sampling {
     Pending,
@@ -20,7 +20,7 @@ pub(crate) enum Sampling {
     Unavailable,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 pub(crate) struct Point {
     pub at: i64,
     pub cpu_percent: Option<f32>,
@@ -29,6 +29,7 @@ pub(crate) struct Point {
     pub disk_percent: Option<f32>,
     pub memory_used_bytes: Option<u64>,
     pub memory_total_bytes: Option<u64>,
+    pub memory_available_bytes: Option<u64>,
     pub disk_used_bytes: Option<u64>,
     pub disk_total_bytes: Option<u64>,
 }
@@ -43,6 +44,7 @@ impl Point {
             disk_percent: None,
             memory_used_bytes: None,
             memory_total_bytes: None,
+            memory_available_bytes: None,
             disk_used_bytes: None,
             disk_total_bytes: None,
         }
@@ -53,7 +55,7 @@ impl Point {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum MemoryPressure {
     Normal,
@@ -72,7 +74,7 @@ impl MemoryPressure {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
 pub(crate) struct Range {
     pub min: Option<f32>,
     pub max: Option<f32>,
@@ -89,7 +91,7 @@ impl Range {
     }
 }
 
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub(crate) struct Bucket {
     pub at: i64,
     pub cpu: Range,
@@ -98,7 +100,7 @@ pub(crate) struct Bucket {
     pub has_gap: bool,
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum SampleError {
     Disconnected,
@@ -106,7 +108,22 @@ pub(crate) enum SampleError {
     ReadFailed,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
+pub(crate) struct CpuTopology {
+    pub logical: Option<usize>,
+    pub physical: Option<usize>,
+}
+
+impl CpuTopology {
+    pub(super) fn new(logical: Option<usize>, physical: Option<usize>) -> Self {
+        let logical = logical.filter(|&count| count > 0);
+        let physical =
+            physical.filter(|&count| count > 0 && logical.map_or(true, |logical| count <= logical));
+        Self { logical, physical }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct Machine {
     pub id: String,
     pub name: String,
@@ -115,6 +132,7 @@ pub(crate) struct Machine {
     pub sampling: Sampling,
     pub os: Option<String>,
     pub arch: Option<String>,
+    pub cpu_topology: CpuTopology,
     pub sample: Option<Point>,
     pub history: VecDeque<Point>,
     pub history_buckets: Vec<Bucket>,
@@ -148,13 +166,13 @@ pub(crate) struct Alert {
     pub session: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 pub(crate) struct Source {
     pub id: String,
     pub name: String,
 }
 
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, Deserialize, Serialize)]
 pub(crate) struct Thresholds {
     pub cpu: f32,
     pub memory: f32,
@@ -167,7 +185,7 @@ pub(super) const THRESHOLDS: Thresholds = Thresholds {
     disk: 90.0,
 };
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 pub(crate) struct Snapshot {
     pub session: String,
     pub sources: Vec<Source>,
@@ -180,7 +198,7 @@ pub(crate) struct Snapshot {
     pub error: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 pub(crate) struct Process {
     pub pid: u32,
     pub name: String,
@@ -188,9 +206,18 @@ pub(crate) struct Process {
     pub memory_bytes: Option<u64>,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(default)]
 pub(crate) struct Settings {
     pub background: bool,
     pub notifications: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            background: true,
+            notifications: false,
+        }
+    }
 }

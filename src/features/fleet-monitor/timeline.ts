@@ -6,6 +6,7 @@ export interface FleetSample {
   disk_percent: number | null;
   memory_used_bytes: number | null;
   memory_total_bytes: number | null;
+  memory_available_bytes?: number | null;
   disk_used_bytes: number | null;
   disk_total_bytes: number | null;
 }

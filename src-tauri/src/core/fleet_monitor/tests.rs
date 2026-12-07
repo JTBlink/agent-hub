@@ -25,6 +25,19 @@ fn observed_cpu(
 }
 
 #[test]
+fn background_monitoring_is_enabled_by_default_and_respects_saved_opt_out() {
+    assert!(
+        lock(&FleetMonitor::from_state(None, Stored::default()).data)
+            .watches(collect::DEFAULT_SESSION)
+    );
+
+    let stored = serde_json::from_str(r#"{"settings":{"background":false}}"#).unwrap();
+    let monitor = FleetMonitor::from_state(None, stored);
+    assert!(!lock(&monitor.data).watches(collect::DEFAULT_SESSION));
+    assert!(!monitor.settings(None, None).unwrap().notifications);
+}
+
+#[test]
 fn sustained_resource_alert_deduplicates_and_recovers_after_two_readings() {
     let mut machine = Entry::new("local".into(), "Local".into(), true, 0);
     let mut alerts = Vec::new();
@@ -147,7 +160,10 @@ fn live_fleet_smoke() {
     );
     let monitor = FleetMonitor::from_state(None, Stored::default());
     let local = Mutex::new(SystemLoad::default());
-    monitor.snapshot(request(None, true), &local).unwrap();
+    monitor.background(&local);
+    let (cached, _) = monitor.snapshot(request(None, false), &local).unwrap();
+    assert!(cached.loaded);
+    assert!(cached.machines[0].sample.is_some());
     std::thread::sleep(Duration::from_millis(FAST_MS as u64));
     let (snapshot, _) = monitor.snapshot(request(None, true), &local).unwrap();
     assert!(snapshot.error.is_none());
@@ -171,8 +187,19 @@ fn live_fleet_smoke() {
             .expect("Connected machine did not return telemetry");
         assert!(sample.cpu_percent.is_some(), "{os} did not return CPU");
         assert!(
+            machine.cpu_topology.logical.is_some_and(|count| count > 0),
+            "{os} did not return the logical CPU count"
+        );
+        assert!(
             sample.memory_percent.is_some(),
             "{os} did not return memory"
+        );
+        assert!(
+            sample
+                .memory_available_bytes
+                .zip(sample.memory_total_bytes)
+                .is_some_and(|(available, total)| available <= total),
+            "{os} did not return available memory"
         );
         assert!(sample.disk_percent.is_some(), "{os} did not return disk");
         let processes = monitor

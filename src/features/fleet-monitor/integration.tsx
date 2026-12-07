@@ -48,6 +48,7 @@ function activityUrl(search: string): string {
     !!source?.match(/^hc:[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/);
   if (source && validSource) remembered.set("source", source);
   if (
+    machine === "" ||
     machine === "local" ||
     ((!source || validSource) &&
       machine &&

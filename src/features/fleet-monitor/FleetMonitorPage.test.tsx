@@ -8,6 +8,7 @@ import i18n, { i18nReady } from "../../i18n";
 import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
 import { FleetMonitorPage } from "./FleetMonitorPage";
 import {
+  fleetMonitorProcesses,
   fleetMonitorSnapshot,
   markFleetAlertsRead,
   type FleetSnapshot,
@@ -18,6 +19,7 @@ vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn().mockResolvedValue(() => {}),
 }));
 vi.mock("./api", () => ({
+  fleetMonitorProcesses: vi.fn(),
   fleetMonitorSnapshot: vi.fn(),
   markFleetAlertsRead: vi.fn(),
 }));
@@ -34,11 +36,12 @@ it("locates an alert in its original Core and preserves the stale reading", asyn
   const sample = {
     at: now - 30_000,
     cpu_percent: 92,
-    memory_percent: 35,
-    memory_pressure: null,
+    memory_percent: 37.5,
+    memory_pressure: "normal" as const,
     disk_percent: 22,
-    memory_used_bytes: null,
-    memory_total_bytes: null,
+    memory_used_bytes: 6 * 1024 ** 3,
+    memory_total_bytes: 16 * 1024 ** 3,
+    memory_available_bytes: 10 * 1024 ** 3,
     disk_used_bytes: 22 * 1024 ** 3,
     disk_total_bytes: 100 * 1024 ** 3,
   };
@@ -58,6 +61,7 @@ it("locates an alert in its original Core and preserves the stale reading", asyn
         local: false,
         os: "linux",
         arch: "x86_64",
+        cpu_topology: { logical: 8, physical: 4 },
         connection: "online",
         sampling: "stale",
         observed_at: now - 40_000,
@@ -135,20 +139,44 @@ it("locates an alert in its original Core and preserves the stale reading", asyn
     const detail = host.querySelector("aside");
     expect(detail?.textContent).toContain("demo-node");
     expect(detail?.textContent).toContain("Last known readings");
-    expect(detail?.textContent).toContain("92%");
+    expect(
+      Array.from(
+        detail!.querySelectorAll('[aria-label="Metrics"] strong'),
+        (value) => value.textContent,
+      ),
+    ).toEqual(["92%", "10.0 GiB available", "78.0 GiB available"]);
+    expect(detail?.textContent).toContain("37.5% used");
+    expect(detail?.textContent).toContain("22% used");
+    expect(detail?.textContent).toContain("6.0 GiB used / 16.0 GiB total");
     expect(detail?.textContent).toContain(
       "22.0 GiB occupied / 100.0 GiB total",
     );
+    expect(detail?.textContent).toContain("8 logical cores · 4 physical cores");
+    expect(detail?.textContent).not.toContain("Memory pressure normal");
     expect(detail?.querySelector("figure")?.textContent).toContain("Peak 92%");
     expect(detail?.querySelector("a")?.getAttribute("href")).toBe(
       "/applications?machine=remote%3Aone&source=hc%3Ademo",
     );
 
     expect(sidebar.textContent).toContain("Last known readings");
+    const overview = host.querySelector('[aria-label="Monitor overview"]');
     expect(
-      host.querySelector('[aria-label="Monitor overview"]'),
-    ).not.toBeNull();
-    expect(host.querySelector('[role="tablist"]')).toBeNull();
+      Array.from(
+        overview!.querySelectorAll("dt, dd"),
+        (item) => item.textContent,
+      ),
+    ).toEqual([
+      "All",
+      "1",
+      "Online",
+      "1",
+      "Needs attention",
+      "1",
+      "Offline",
+      "0",
+    ]);
+    expect(overview!.querySelector("button, a, [tabindex]")).toBeNull();
+    expect(overview!.querySelector('[role="tablist"]')).toBeNull();
     expect(host.querySelector("table")).toBeNull();
 
     const close = host.querySelector<HTMLButtonElement>(
@@ -168,6 +196,110 @@ it("locates an alert in its original Core and preserves the stale reading", asyn
     await act(async () => root.unmount());
     host.remove();
     sidebar.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("opens the local machine on its trend tab and only polls processes while visible", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  await i18nReady;
+  await i18n.changeLanguage("en");
+  vi.useFakeTimers();
+  const host = document.createElement("div");
+  const sidebar = document.createElement("div");
+  document.body.append(host, sidebar);
+  const root = createRoot(host);
+  vi.mocked(fleetMonitorSnapshot).mockResolvedValue({
+    session: "default",
+    loaded: true,
+    refreshing: false,
+    thresholds: { cpu: 90, memory: 95, disk: 90 },
+    sources: [{ id: "default", name: "Default Core" }],
+    machines: [
+      {
+        id: "local",
+        name: "demo-host",
+        local: true,
+        os: "macOS",
+        arch: "aarch64",
+        connection: "online",
+        sampling: "pending",
+        observed_at: Date.now(),
+        last_attempt_at: null,
+        sample: null,
+        history: [],
+      },
+    ],
+    alerts: [],
+    unread: 0,
+    error: null,
+  });
+  const readProcesses = vi.mocked(fleetMonitorProcesses);
+  readProcesses
+    .mockClear()
+    .mockResolvedValue([
+      { pid: 42, name: "demo-process", cpu_percent: 5, memory_bytes: 1024 },
+    ]);
+
+  try {
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/fleet-monitor"]}>
+          <SidebarVisibilityContext.Provider
+            value={{
+              routeSidebarContainer: sidebar,
+              resourcePanelVisible: true,
+              setResourcePanelVisible: () => {},
+            }}
+          >
+            <FleetMonitorPage />
+          </SidebarVisibilityContext.Provider>
+        </MemoryRouter>,
+      );
+    });
+    expect(
+      sidebar.querySelector('[aria-current="page"]')?.textContent,
+    ).toContain("Local");
+    expect(host.querySelector("aside h2")?.textContent).toBe("Local");
+    expect(
+      Array.from(
+        host.querySelectorAll('[aria-label="Metrics"] strong'),
+        (value) => value.textContent,
+      ),
+    ).toEqual(["—", "—", "—"]);
+    const [trend, processes] =
+      host.querySelectorAll<HTMLButtonElement>('aside [role="tab"]');
+    expect(trend.getAttribute("aria-selected")).toBe("true");
+    expect(readProcesses).not.toHaveBeenCalled();
+
+    await act(async () => {
+      trend.focus();
+      trend.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+      );
+    });
+    expect(document.activeElement).toBe(processes);
+    expect(processes.getAttribute("aria-selected")).toBe("true");
+    expect(
+      host.querySelector('[role="tabpanel"]:not([hidden])')?.textContent,
+    ).toContain("demo-process");
+    expect(readProcesses).toHaveBeenCalledExactlyOnceWith("default", "local");
+
+    await act(async () => trend.click());
+    await act(async () => vi.advanceTimersByTimeAsync(10_000));
+    expect(readProcesses).toHaveBeenCalledTimes(1);
+
+    const close = host.querySelector<HTMLButtonElement>(
+      'aside button[aria-label="Close"]',
+    )!;
+    await act(async () => close.click());
+    expect(host.querySelector("aside")).toBeNull();
+    expect(sidebar.querySelector('[aria-current="page"]')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    sidebar.remove();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   }
 });
@@ -228,6 +360,12 @@ it("keeps a manual refresh queued when a passive alert update arrives", async ()
     expect(fleetMonitorSnapshot).toHaveBeenNthCalledWith(
       2,
       "missing",
+      false,
+      false,
+    );
+    expect(fleetMonitorSnapshot).toHaveBeenNthCalledWith(
+      3,
+      "missing",
       true,
       true,
     );
@@ -236,7 +374,7 @@ it("keeps a manual refresh queued when a passive alert update arrives", async ()
     ).toBe("Remote machine source");
     await act(async () => vi.advanceTimersByTimeAsync(10_000));
     expect(fleetMonitorSnapshot).toHaveBeenNthCalledWith(
-      3,
+      4,
       "missing",
       true,
       false,
@@ -244,6 +382,87 @@ it("keeps a manual refresh queued when a passive alert update arrives", async ()
   } finally {
     await act(async () => root.unmount());
     host.remove();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("shows cached readings while entering a source whose probes are still running", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  await i18nReady;
+  await i18n.changeLanguage("en");
+  vi.useFakeTimers();
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const now = Date.now();
+  const sample = {
+    at: now,
+    cpu_percent: 18,
+    memory_percent: null,
+    memory_pressure: null,
+    disk_percent: null,
+    memory_used_bytes: null,
+    memory_total_bytes: null,
+    disk_used_bytes: null,
+    disk_total_bytes: null,
+  };
+  const cached: FleetSnapshot = {
+    session: "default",
+    loaded: true,
+    refreshing: false,
+    thresholds: { cpu: 90, memory: 95, disk: 90 },
+    sources: [{ id: "default", name: "Default Core" }],
+    machines: [
+      {
+        id: "local",
+        name: "demo-host",
+        local: true,
+        os: "macOS",
+        arch: "aarch64",
+        connection: "online",
+        sampling: "fresh",
+        observed_at: now,
+        last_attempt_at: now,
+        sample,
+        history: [sample],
+      },
+    ],
+    alerts: [],
+    unread: 0,
+    error: null,
+  };
+  let finishRefresh!: (snapshot: FleetSnapshot) => void;
+  const refresh = new Promise<FleetSnapshot>((resolve) => {
+    finishRefresh = resolve;
+  });
+  const withCpu = (cpu_percent: number): FleetSnapshot => ({
+    ...cached,
+    machines: [{ ...cached.machines[0], sample: { ...sample, cpu_percent } }],
+  });
+  let lastSnapshot = cached;
+  vi.mocked(fleetMonitorSnapshot).mockImplementation(
+    async (_source, foreground) => (foreground ? refresh : lastSnapshot),
+  );
+
+  try {
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/fleet-monitor"]}>
+          <FleetMonitorPage />
+        </MemoryRouter>,
+      );
+    });
+    expect(host.querySelector("aside strong")?.textContent).toBe("18%");
+    expect(host.querySelector("figure")).not.toBeNull();
+    lastSnapshot = withCpu(21);
+    await act(async () => vi.advanceTimersByTimeAsync(1_000));
+    expect(host.querySelector("aside strong")?.textContent).toBe("21%");
+    await act(async () => {
+      finishRefresh(withCpu(26));
+    });
+    expect(host.querySelector("aside strong")?.textContent).toBe("26%");
+  } finally {
+    await act(async () => root.unmount());
     vi.useRealTimers();
     vi.unstubAllGlobals();
   }

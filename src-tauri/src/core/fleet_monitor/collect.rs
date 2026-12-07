@@ -91,6 +91,7 @@ pub(super) type Ticks = ();
 pub(super) struct Reading {
     pub os: String,
     pub arch: Option<String>,
+    pub cpu_topology: CpuTopology,
     pub point: Point,
     pub ticks: Option<Ticks>,
 }
@@ -110,6 +111,7 @@ pub(super) fn sample(
         Ok(Reading {
             os: reading.os,
             arch: reading.arch,
+            cpu_topology: reading.cpu_topology,
             point,
             ticks: reading.ticks,
         })

@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   metricSegments,
@@ -7,11 +7,9 @@ import {
   type MetricThresholds,
 } from "./timeline";
 
-const width = 500;
 const height = 220;
 const bottom = 185;
-const right = 461;
-const left = 30;
+const left = 32;
 
 function thresholdFor(key: MetricKey, thresholds: MetricThresholds) {
   switch (key) {
@@ -43,6 +41,9 @@ export function MetricTrend({
 }) {
   const { t, i18n } = useTranslation();
   const labelId = useId();
+  const chartRef = useRef<SVGSVGElement>(null);
+  const [width, setWidth] = useState(500);
+  const right = width - 40;
   const start = end - range;
   const metrics: MetricKey[] =
     metric === "disk_percent" ? [metric] : ["cpu_percent", "memory_percent"];
@@ -74,8 +75,19 @@ export function MetricTrend({
   const percent = (value: number) => percentage.format(value / 100);
   const x = (at: number) => left + ((at - start) / range) * (right - left);
   const y = (value: number) => bottom - (value / 100) * (bottom - 12);
+  const hasSamples = series.some(({ peak }) => peak);
 
-  if (!series.some(({ peak }) => peak)) {
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!hasSamples || !chart || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      setWidth(Math.max(120, Math.round(entry.contentRect.width)));
+    });
+    observer.observe(chart);
+    return () => observer.disconnect();
+  }, [hasSamples]);
+
+  if (!hasSamples) {
     return (
       <p className="p-3 text-sm text-muted">
         {t("fleetMonitor.noHistory", "No samples in this time range.")}
@@ -84,17 +96,19 @@ export function MetricTrend({
   }
 
   return (
-    <figure className="min-w-0">
+    <figure className="mt-2 min-w-0">
       <figcaption id={labelId} className="sr-only">
         {t("fleetMonitor.metricTrend", "{{metric}} usage over time", {
           metric: metrics.map((key) => titles[key]).join(" / "),
         })}
       </figcaption>
       <svg
+        ref={chartRef}
         viewBox={`0 0 ${width} ${height}`}
+        height={height}
         role="img"
         aria-labelledby={labelId}
-        className="block w-full overflow-visible"
+        className="block w-full"
       >
         {[0, 25, 50, 75, 100].map((value) => (
           <g key={value} className="text-muted">

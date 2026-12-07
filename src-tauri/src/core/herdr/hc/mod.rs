@@ -116,6 +116,26 @@ impl Core {
         Ok(serde_json::from_str(&output)?)
     }
 
+    #[cfg(feature = "fleet-monitor")]
+    pub(crate) fn start_service_session(&self) -> Result<()> {
+        let name = self
+            .session
+            .as_deref()
+            .context("A named Core is required")?;
+        if sessions::exists(name) {
+            return Ok(());
+        }
+        let mut command = control_command(&self.executable, Some(name));
+        command.args(["server", "start", "--json"]);
+        crate::core::cli_process::capture_prepared(command, "Herdr Core", 10, None)
+            .map_err(anyhow::Error::msg)?;
+        ensure!(
+            sessions::exists(name),
+            "Herdr Core did not create the service session"
+        );
+        Ok(())
+    }
+
     pub(crate) fn run(
         &self,
         cwd: &Path,

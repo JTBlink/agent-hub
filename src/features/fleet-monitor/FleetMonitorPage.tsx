@@ -16,10 +16,10 @@ import { FleetSettingsControl } from "./FleetSettingsControl";
 import { machineName } from "./format";
 import { metricKeys, type MetricKey } from "./timeline";
 import { useFleetSnapshot } from "./useFleetSnapshot";
+import "./fleet-monitor.css";
 
-type Filter = "all" | "online" | "attention" | "offline" | "alerts";
 type Sort = "attention" | MetricKey;
-const filters = ["all", "online", "attention", "offline"] as const;
+const overviewStatuses = ["all", "online", "attention", "offline"] as const;
 const dashboardPath = workbenchModules["fleet-monitor"].path;
 const sortModes: Sort[] = ["attention", ...metricKeys];
 
@@ -35,11 +35,9 @@ export function FleetMonitorPage({
   const [params, setParams] = useSearchParams();
 
   const source = params.get("source") || "default";
-  const machineId = params.get("machine");
-  const view = params.get("view");
-  const showAlerts = alertsOnly || view === "alerts";
+  const machineParam = params.get("machine");
+  const showAlerts = alertsOnly || params.get("view") === "alerts";
   const alertQuery = params.get("alertQ") ?? "";
-  const filter = filters.find((item) => item === view) ?? "all";
   const query = params.get("q") ?? "";
   const sort =
     sortModes.find((item) => item === params.get("sort")) ?? "attention";
@@ -55,7 +53,7 @@ export function FleetMonitorPage({
     memory_percent: t("fleetMonitor.memory", "Memory"),
     disk_percent: t("fleetMonitor.disk", "System disk"),
   };
-  const labels: Record<Filter, string> = {
+  const labels = {
     all: t("fleetMonitor.all", "All"),
     online: t("fleetMonitor.online", "Online"),
     offline: t("fleetMonitor.offline", "Offline"),
@@ -80,6 +78,10 @@ export function FleetMonitorPage({
     offline: t("fleetMonitor.alertOffline", "Machine offline"),
   };
   const machines = snapshot?.machines ?? [];
+  const machineId =
+    machineParam === null && !showAlerts
+      ? (machines.find(({ local }) => local)?.id ?? null)
+      : machineParam || null;
   const alarms = snapshot?.alerts ?? [];
   const machinesById = new Map(
     machines.map((machine) => [machine.id, machine]),
@@ -107,30 +109,21 @@ export function FleetMonitorPage({
   const unreadIds = alarms
     .filter((alert) => !alert.read)
     .map((alert) => alert.id);
-  const counts: Record<Filter, number> = {
+  const counts = {
     all: machines.length,
     online: machines.filter(({ connection }) => connection === "online").length,
     offline: machines.filter(({ connection }) => connection === "offline")
       .length,
     attention: machines.filter(({ id }) => activeAlarms.has(id)).length,
-    alerts: unreadIds.length,
   };
   const visible = machines
-    .filter((machine) => {
-      const matchesFilter =
-        filter === "all" ||
-        (filter === "attention"
-          ? activeAlarms.has(machine.id)
-          : machine.connection === filter);
-      return (
-        matchesFilter &&
-        [machineName(machine, localName), machine.os, machine.arch]
-          .filter(Boolean)
-          .join(" ")
-          .toLowerCase()
-          .includes(matchingQuery)
-      );
-    })
+    .filter((machine) =>
+      [machineName(machine, localName), machine.os, machine.arch]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(matchingQuery),
+    )
     .sort((a, b) => {
       if (sort !== "attention") {
         const metric = (b.sample?.[sort] ?? -1) - (a.sample?.[sort] ?? -1);
@@ -168,35 +161,28 @@ export function FleetMonitorPage({
     const next = new URLSearchParams(params);
     next.delete("alertQ");
     next.delete("panel");
-    if (next.get("view") === "alerts") next.delete("view");
+    next.delete("view");
     return next;
   }
 
   function openMachine(id: string | null, machineSource = source) {
     if (!showAlerts) {
-      updateRoute({ machine: id });
+      updateRoute({ machine: id ?? "" });
       return;
     }
     const next = dashboardSearch();
     next.set("source", machineSource);
-    if (id) next.set("machine", id);
-    else next.delete("machine");
+    next.set("machine", id ?? "");
     void navigate({ pathname: dashboardPath, search: next.toString() });
-  }
-
-  function selectFilter(value: Filter) {
-    updateRoute({ view: value === "all" ? null : value });
-    if (!sidebarContext?.resourcePanelVisible)
-      sidebarContext?.openSidebarPanel?.("fleet-monitor");
   }
 
   useEffect(() => {
     if (
-      machineId &&
+      machineParam &&
       snapshot?.loaded &&
       !snapshot.refreshing &&
       !snapshot.error &&
-      !snapshot.machines.some(({ id }) => id === machineId)
+      !snapshot.machines.some(({ id }) => id === machineParam)
     ) {
       setParams(
         (current) => {
@@ -207,7 +193,7 @@ export function FleetMonitorPage({
         { replace: true },
       );
     }
-  }, [machineId, snapshot, setParams]);
+  }, [machineParam, snapshot, setParams]);
 
   function unreadForMachine(id: string, scope: string | null) {
     return alarms
@@ -275,7 +261,11 @@ export function FleetMonitorPage({
           onChange={(event) =>
             updateRoute({
               source: event.target.value,
-              machine: selected?.local ? selected.id : null,
+              machine: selected?.local
+                ? selected.id
+                : machineParam === ""
+                  ? ""
+                  : null,
             })
           }
         >
@@ -475,48 +465,34 @@ export function FleetMonitorPage({
       ) : (
         <>
           <section
-            className="app-panel p-3"
+            className="app-panel p-4"
             aria-label={t("fleetMonitor.overview", "Monitor overview")}
           >
-            <h2 className="mb-2 text-sm font-semibold">
+            <h2 className="mb-3 text-sm font-semibold">
               {t("fleetMonitor.overview", "Monitor overview")}
             </h2>
-            <div
-              className="grid grid-cols-2 gap-2 lg:grid-cols-4"
-              role="group"
-              aria-label={t("fleetMonitor.filters", "Machine filters")}
-            >
-              {filters.map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={value === filter}
-                  className="rounded-md border border-border-subtle bg-background px-3 py-2 text-left hover:bg-surface-hover aria-pressed:border-accent aria-pressed:bg-surface-active"
-                  onClick={() => selectFilter(value)}
-                >
-                  <span className="block text-xs text-muted">
-                    {labels[value]}
-                  </span>
-                  <strong className="block text-lg tabular-nums">
+            <dl className="fleet-overview-counts grid gap-y-3">
+              {overviewStatuses.map((value) => (
+                <div key={value} className="min-w-0">
+                  <dt className="text-xs text-muted">{labels[value]}</dt>
+                  <dd className="mt-0.5 text-xl font-semibold tabular-nums">
                     {counts[value]}
-                  </strong>
-                </button>
+                  </dd>
+                </div>
               ))}
-            </div>
+            </dl>
           </section>
           {selected ? (
-            <div className="w-full max-w-6xl">
-              <FleetMachineDetails
-                key={`${source}/${selected.id}`}
-                machine={selected}
-                source={source}
-                metrics={metrics}
-                thresholds={snapshot.thresholds}
-                connection={connectionLabels[selected.connection]}
-                sampling={samplingLabels[selected.sampling]}
-                close={() => selectMachine(null)}
-              />
-            </div>
+            <FleetMachineDetails
+              key={`${source}/${selected.id}`}
+              machine={selected}
+              source={source}
+              metrics={metrics}
+              thresholds={snapshot.thresholds}
+              connection={connectionLabels[selected.connection]}
+              sampling={samplingLabels[selected.sampling]}
+              close={() => selectMachine(null)}
+            />
           ) : (
             <p className="self-start p-2 text-sm text-muted">
               {t("fleetMonitor.selectMachine")}

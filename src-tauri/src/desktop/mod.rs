@@ -27,7 +27,7 @@ pub fn builder() -> anyhow::Result<tauri::Builder<tauri::Wry>> {
     let cancel_registry = Arc::new(core::install_cancel::InstallCancelRegistry::new());
 
     #[cfg(feature = "fleet-monitor")]
-    let fleet_monitor = core::fleet_monitor::FleetMonitor::new(store.clone());
+    let fleet_monitor = core::fleet_monitor::service::Service::new(store.clone());
     let builder_start = Instant::now();
     let builder = tauri::Builder::default()
         .manage(workspaces::WorkspaceWindows::default())
