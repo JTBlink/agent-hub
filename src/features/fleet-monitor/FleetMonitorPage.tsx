@@ -42,7 +42,7 @@ export function FleetMonitorPage() {
   const metrics: Record<MetricKey, string> = {
     cpu_percent: "CPU",
     memory_percent: t("fleetMonitor.memory", "Memory"),
-    disk_percent: t("fleetMonitor.disk", "Disk"),
+    disk_percent: t("fleetMonitor.disk", "System disk"),
   };
   const labels: Record<Filter, string> = {
     all: t("fleetMonitor.all", "All"),

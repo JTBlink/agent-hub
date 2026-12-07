@@ -1,4 +1,4 @@
-use super::{capacity, percent, process_name, sort_processes};
+use super::{capacity, disk_capacity, percent, process_name, sort_processes};
 use crate::core::{
     fleet_monitor::types::{MemoryPressure, Point, Process},
     herdr::hc::{
@@ -172,7 +172,7 @@ fn parse_reading(output: &str, at: i64) -> Result<Reading> {
     let (memory_percent, memory_used_bytes, memory_total_bytes) =
         capacity(memory_used, memory_total);
     let (disk_percent, disk_used_bytes, disk_total_bytes) =
-        capacity(number("disk_used"), number("disk_total"));
+        disk_capacity(number("disk_available"), number("disk_total"));
     let cpu_percent = percent(values.get("cpu").and_then(|value| value.parse().ok()));
     let ticks = number("total")
         .zip(number("idle"))
@@ -247,7 +247,7 @@ mod tests {
         )
         .unwrap();
         let next = parse_reading(
-            "os=Linux\ntotal=500\nidle=120\ndisk_used=40\ndisk_total=100",
+            "os=Linux\ntotal=500\nidle=120\ndisk_available=60\ndisk_total=100",
             2,
         )
         .unwrap();
@@ -270,9 +270,19 @@ mod tests {
     }
 
     #[test]
+    fn reports_shared_disk_occupancy_from_total_and_available_capacity() {
+        let reading =
+            parse_reading("os=Darwin\ncpu=35\ndisk_total=1000\ndisk_available=740", 1).unwrap();
+        assert_eq!(reading.point.disk_total_bytes, Some(1000));
+        assert_eq!(reading.point.disk_used_bytes, Some(260));
+        assert_eq!(reading.point.disk_percent, Some(26.0));
+    }
+
+    #[test]
     fn rejects_empty_metrics_and_ignores_invalid_capacity_fields() {
         assert!(parse_reading("os=Darwin\nmemory_used=30\nmemory_total=12", 1).is_err());
-        let reading = parse_reading("os=Darwin\ncpu=35\ndisk_used=90\ndisk_total=0", 1).unwrap();
+        let reading =
+            parse_reading("os=Darwin\ncpu=35\ndisk_available=90\ndisk_total=0", 1).unwrap();
         assert_eq!(reading.point.cpu_percent, Some(35.0));
         assert_eq!(reading.point.disk_percent, None);
     }

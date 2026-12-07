@@ -121,6 +121,9 @@ export function FleetMachineDetails({
             key={key}
             type="button"
             aria-pressed={key === metric}
+            title={
+              key === "disk_percent" ? t("fleetMonitor.diskScope") : undefined
+            }
             className={`min-w-0 rounded-md border p-2 text-left focus-visible:ring-2 focus-visible:ring-accent ${key === metric ? "border-accent bg-surface-active" : "border-border-subtle bg-background hover:bg-surface-hover"}`}
             onClick={() => setMetric(key)}
           >
@@ -137,7 +140,12 @@ export function FleetMachineDetails({
             )}
             {capacities[key][0] != null && capacities[key][1] != null && (
               <span className="block text-xs tabular-nums text-muted">
-                {capacities[key].map(diskCapacity).join(" / ")}
+                {key === "disk_percent"
+                  ? t("fleetMonitor.diskCapacity", {
+                      used: diskCapacity(capacities[key][0]),
+                      total: diskCapacity(capacities[key][1]),
+                    })
+                  : capacities[key].map(diskCapacity).join(" / ")}
               </span>
             )}
           </button>

@@ -37,8 +37,8 @@ it("locates an alert in its original Core and preserves the stale reading", asyn
     disk_percent: 22,
     memory_used_bytes: null,
     memory_total_bytes: null,
-    disk_used_bytes: null,
-    disk_total_bytes: null,
+    disk_used_bytes: 22 * 1024 ** 3,
+    disk_total_bytes: 100 * 1024 ** 3,
   };
   const snapshot: FleetSnapshot = {
     session: "hc:demo",
@@ -118,6 +118,9 @@ it("locates an alert in its original Core and preserves the stale reading", asyn
     expect(detail?.textContent).toContain("demo-node");
     expect(detail?.textContent).toContain("Last known readings");
     expect(detail?.textContent).toContain("92%");
+    expect(detail?.textContent).toContain(
+      "22.0 GiB occupied / 100.0 GiB total",
+    );
     expect(detail?.querySelector("figure")?.textContent).toContain("Peak 92%");
     expect(detail?.querySelector("a")?.getAttribute("href")).toBe(
       "/applications?machine=remote%3Aone&source=hc%3Ademo",

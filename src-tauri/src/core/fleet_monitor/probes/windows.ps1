@@ -8,7 +8,7 @@ $os = Get-CimInstance Win32_OperatingSystem
 'memory_available=' + ([long]$os.FreePhysicalMemory * 1024).ToString($culture)
 $volume = [System.IO.DriveInfo]::new($os.SystemDrive + '\')
 'disk_total=' + $volume.TotalSize.ToString($culture)
-'disk_used=' + ($volume.TotalSize - $volume.TotalFreeSpace).ToString($culture)
+'disk_available=' + $volume.AvailableFreeSpace.ToString($culture)
 $cpu = Get-CimInstance Win32_PerfRawData_PerfOS_Processor -Filter "Name='_Total'" -ErrorAction SilentlyContinue
 if ($cpu) {
     'total=' + $cpu.TimeStamp_Sys100NS.ToString($culture)

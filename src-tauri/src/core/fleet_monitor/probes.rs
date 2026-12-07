@@ -7,11 +7,20 @@ pub(super) fn system_volume(mut snapshot: SystemLoadSnapshot) -> SystemLoadSnaps
         .ok()
         .filter(|drive| matches!(drive.as_bytes(), [letter, b':'] if letter.is_ascii_alphabetic()))
         .map(|drive| std::path::PathBuf::from(format!("{drive}\\")));
-    #[cfg(not(windows))]
-    let root = Some(std::path::PathBuf::from("/"));
+    #[cfg(target_os = "macos")]
+    let root = {
+        let data = std::path::Path::new("/System/Volumes/Data");
+        Some(if data.is_dir() {
+            data
+        } else {
+            std::path::Path::new("/")
+        })
+    };
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let root = Some(std::path::Path::new("/"));
 
     let disk = root.and_then(|root| fs2::statvfs(root).ok());
-    snapshot.disk_available_bytes = disk.as_ref().map(fs2::FsStats::free_space);
+    snapshot.disk_available_bytes = disk.as_ref().map(fs2::FsStats::available_space);
     snapshot.disk_total_bytes = disk.as_ref().map(fs2::FsStats::total_space);
     snapshot
 }
@@ -21,11 +30,7 @@ pub(super) fn system_load(snapshot: SystemLoadSnapshot, at: i64) -> Point {
         Some(snapshot.memory_used_bytes),
         Some(snapshot.memory_total_bytes),
     );
-    let disk_used = snapshot
-        .disk_total_bytes
-        .zip(snapshot.disk_available_bytes)
-        .and_then(|(total, free)| total.checked_sub(free));
-    let disk = capacity(disk_used, snapshot.disk_total_bytes);
+    let disk = disk_capacity(snapshot.disk_available_bytes, snapshot.disk_total_bytes);
     Point {
         at,
         cpu_percent: percent(snapshot.cpu_percent),
@@ -55,6 +60,15 @@ fn native_memory_pressure() -> Option<MemoryPressure> {
 }
 
 type Capacity = (Option<f32>, Option<u64>, Option<u64>);
+
+fn disk_capacity(available: Option<u64>, total: Option<u64>) -> Capacity {
+    capacity(
+        total
+            .zip(available)
+            .and_then(|(total, available)| total.checked_sub(available)),
+        total,
+    )
+}
 
 fn capacity(used: Option<u64>, total: Option<u64>) -> Capacity {
     match used.zip(total) {
