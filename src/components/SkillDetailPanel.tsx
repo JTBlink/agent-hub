@@ -13,7 +13,6 @@ import { useTranslation } from "react-i18next";
 import { cn } from "../utils";
 import {
   type ManagedSkill,
-  type Project,
   type SkillGroup,
   type SkillToolToggle,
   type ToolInfo,
@@ -21,13 +20,13 @@ import {
 import { SkillContentPanel } from "./SkillContentPanel";
 import { DetailSheet } from "./DetailSheet";
 import { AgentToggleInline, type AgentToggleItem } from "./AgentToggleSection";
-import { SkillProjectsSection } from "./SkillProjectsSection";
 import { SyncDots } from "./SyncDots";
 import { SkillDirectoryActions } from "./SkillDirectoryActions";
 import { CopyPathButton } from "./CopyPathButton";
 import { getSkillGroupIconOption } from "../lib/skillGroupIcons";
 import { getSkillGroupDisplayName } from "../lib/skillGroupDisplay";
 import { useSkillContent } from "../hooks/useSkillContent";
+import "./SkillDetailPanel.css";
 
 interface Props {
   skill: ManagedSkill | null;
@@ -40,8 +39,6 @@ interface Props {
   onToggleTool?: (tool: string, enabled: boolean) => void;
   onToggleTarget?: (tool: string, enabled: boolean) => void;
   pendingTargetKey?: string | null;
-  projects?: Project[];
-  onProjectsChanged?: () => void;
   onRefreshSourceStatus?: () => Promise<unknown>;
 }
 
@@ -55,8 +52,6 @@ export function SkillDetailPanel({
   onToggleTool,
   onToggleTarget,
   pendingTargetKey,
-  projects,
-  onProjectsChanged,
   onRefreshSourceStatus,
   sourceInfo,
 }: Props) {
@@ -75,8 +70,6 @@ export function SkillDetailPanel({
       onToggleTool={onToggleTool}
       onToggleTarget={onToggleTarget}
       pendingTargetKey={pendingTargetKey}
-      projects={projects}
-      onProjectsChanged={onProjectsChanged}
       onRefreshSourceStatus={onRefreshSourceStatus}
     />
   );
@@ -92,8 +85,6 @@ function SkillDetailPanelContent({
   onToggleTool,
   onToggleTarget,
   pendingTargetKey,
-  projects,
-  onProjectsChanged,
   onRefreshSourceStatus,
   sourceInfo,
 }: {
@@ -107,8 +98,6 @@ function SkillDetailPanelContent({
   onToggleTool?: (tool: string, enabled: boolean) => void;
   onToggleTarget?: (tool: string, enabled: boolean) => void;
   pendingTargetKey?: string | null;
-  projects?: Project[];
-  onProjectsChanged?: () => void;
   onRefreshSourceStatus?: () => Promise<unknown>;
 }) {
   const { t } = useTranslation();
@@ -168,41 +157,39 @@ function SkillDetailPanelContent({
   }));
 
   const meta = (
-    <>
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-        {skill.version?.trim() && (
-          <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border-subtle bg-surface-hover px-2 py-0.5 text-xs text-secondary">
-            {t("dashboard.version")}
-            <span className="break-all font-mono">{skill.version}</span>
-          </span>
-        )}
-        {toolToggles && onToggleTool ? (
-          <AgentToggleInline
-            items={toggleItems}
-            togglingKey={togglingTool}
-            onToggle={onToggleTool}
-          />
-        ) : tools ? (
-          <SyncDots
-            skill={skill}
-            tools={tools}
-            size="sm"
-            includeOrphan
-            onToggle={onToggleTarget}
-            pendingKey={pendingTargetKey}
-          />
-        ) : null}
-        {skill.tags.length > 0 && (
-          <>
-            {tools && <span className="mx-0.5 h-3 w-px bg-border-subtle" />}
-            {skill.tags.map((tag) => (
-              <Tag key={tag}>{tag}</Tag>
-            ))}
-          </>
-        )}
-      </div>
+    <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+      {skill.version?.trim() && (
+        <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border-subtle bg-surface-hover px-2 py-0.5 text-xs text-secondary">
+          {t("dashboard.version")}
+          <span className="break-all font-mono">{skill.version}</span>
+        </span>
+      )}
+      {toolToggles && onToggleTool ? (
+        <AgentToggleInline
+          items={toggleItems}
+          togglingKey={togglingTool}
+          onToggle={onToggleTool}
+        />
+      ) : tools ? (
+        <SyncDots
+          skill={skill}
+          tools={tools}
+          size="sm"
+          includeOrphan
+          onToggle={onToggleTarget}
+          pendingKey={pendingTargetKey}
+        />
+      ) : null}
+      {skill.tags.length > 0 && (
+        <>
+          {tools && <span className="mx-0.5 h-3 w-px bg-border-subtle" />}
+          {skill.tags.map((tag) => (
+            <Tag key={tag}>{tag}</Tag>
+          ))}
+        </>
+      )}
       {belongsToGroups.length > 0 && (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <div className="flex max-w-full flex-wrap items-center gap-1.5">
           <span className="text-xs text-faint">{t("sidebar.skillGroups")}</span>
           {belongsToGroups.map((group) => {
             const opt = getSkillGroupIconOption(group);
@@ -223,102 +210,108 @@ function SkillDetailPanelContent({
           })}
         </div>
       )}
-      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <Folder className="h-3.5 w-3.5 shrink-0" />
-          <span className="font-mono truncate" title={skill.central_path}>
-            {skill.central_path}
+    </div>
+  );
+
+  const sourceMetadata = metadataItems.length > 0 && (
+    <div className="rounded-lg border border-border-subtle bg-surface/70">
+      <button
+        type="button"
+        onClick={() => setIsMetadataExpanded((prev) => !prev)}
+        aria-expanded={isMetadataExpanded}
+        aria-controls="skill-source-metadata"
+        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border-subtle bg-bg-secondary px-2 py-1 text-xs text-muted">
+            {sourceIcon(skill.source_type)}
+            {sourceTypeLabel(skill.source_type)}
           </span>
-          <CopyPathButton path={skill.central_path} />
-        </div>
-        <SkillDirectoryActions path={skill.central_path} />
-      </div>
-      {metadataItems.length > 0 && (
-        <div className="mt-4 rounded-xl border border-border-subtle bg-surface/70">
-          <button
-            type="button"
-            onClick={() => setIsMetadataExpanded((prev) => !prev)}
-            aria-expanded={isMetadataExpanded}
-            aria-controls="skill-source-metadata"
-            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
-          >
-            <span className="flex min-w-0 items-center gap-2">
-              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border-subtle bg-bg-secondary px-2 py-1 text-xs text-muted">
-                {sourceIcon(skill.source_type)}
-                {sourceTypeLabel(skill.source_type)}
-              </span>
-              <span className="truncate text-sm font-medium text-secondary">
-                {t("mySkills.sourceType")}
-              </span>
-            </span>
-            <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted">
-              <span>
-                {isMetadataExpanded
-                  ? t("mySkills.collapseAgentToggles")
-                  : t("mySkills.expandAgentToggles")}
-              </span>
-              {isMetadataExpanded ? (
-                <ChevronUp className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5" />
-              )}
-            </span>
-          </button>
-          {isMetadataExpanded && (
-            <div
-              id="skill-source-metadata"
-              className="border-t border-border-subtle px-4 py-3"
-            >
-              <div className="grid gap-2 md:grid-cols-2">
-                {metadataItems.map((item) => (
-                  <div key={item.label} className="min-w-0">
-                    <div className="text-xs font-medium uppercase tracking-[0.08em] text-faint">
-                      {item.label}
-                    </div>
-                    <div
-                      className="mt-0.5 truncate font-mono text-xs text-secondary"
-                      title={item.value ?? undefined}
-                    >
-                      {item.value}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+          <span className="truncate text-sm font-medium text-secondary">
+            {t("mySkills.sourceType")}
+          </span>
+        </span>
+        <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted">
+          <span>
+            {isMetadataExpanded
+              ? t("mySkills.collapseAgentToggles")
+              : t("mySkills.expandAgentToggles")}
+          </span>
+          {isMetadataExpanded ? (
+            <ChevronUp className="h-3.5 w-3.5" />
+          ) : (
+            <ChevronDown className="h-3.5 w-3.5" />
           )}
+        </span>
+      </button>
+      {isMetadataExpanded && (
+        <div
+          id="skill-source-metadata"
+          className="border-t border-border-subtle px-4 py-3"
+        >
+          <div className="grid gap-2">
+            {metadataItems.map((item) => (
+              <div key={item.label} className="min-w-0">
+                <div className="text-xs font-medium uppercase tracking-[0.08em] text-faint">
+                  {item.label}
+                </div>
+                <div
+                  className="mt-0.5 break-all font-mono text-xs text-secondary"
+                  title={item.value ?? undefined}
+                >
+                  {item.value}
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
-    </>
+    </div>
   );
 
   return (
-    <DetailSheet
-      open={true}
-      title={skill.name}
-      description={
-        skill.description ? (
-          <p className="whitespace-pre-wrap break-words">{skill.description}</p>
-        ) : undefined
-      }
-      meta={meta}
-      onClose={onClose}
-    >
-      {sourceInfo?.(content.sourceMissing)}
-
-      {projects && projects.length > 0 && (
-        <SkillProjectsSection
-          skill={skill}
-          projects={projects}
-          tools={tools ?? []}
-          onChanged={onProjectsChanged}
-        />
-      )}
-
-      <SkillContentPanel
-        skill={skill}
-        content={content}
-        onRefreshSourceStatus={onRefreshSourceStatus}
-      />
+    <DetailSheet open={true} title={skill.name} meta={meta} onClose={onClose}>
+      <div className="[container-name:skill-detail] [container-type:inline-size]">
+        <div className="skill-detail-layout grid items-start gap-5">
+          <SkillContentPanel
+            skill={skill}
+            content={content}
+            onRefreshSourceStatus={onRefreshSourceStatus}
+          />
+          <aside className="min-w-0 space-y-3">
+            <div className="space-y-3 rounded-lg border border-border-subtle bg-surface/70 p-3">
+              {skill.description && (
+                <div>
+                  <h3 className="mb-1 text-xs font-medium text-primary">
+                    {t("mySkills.documentMetadata.description")}
+                  </h3>
+                  <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-secondary">
+                    {skill.description}
+                  </p>
+                </div>
+              )}
+              <div>
+                <h3 className="mb-1 text-xs font-medium text-primary">
+                  {t("settings.skillsDirectory")}
+                </h3>
+                <div className="mb-2 flex min-w-0 items-start gap-2 text-xs text-muted">
+                  <Folder
+                    aria-hidden="true"
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                  />
+                  <span className="min-w-0 flex-1 break-all font-mono">
+                    {skill.central_path}
+                  </span>
+                  <CopyPathButton path={skill.central_path} />
+                </div>
+                <SkillDirectoryActions path={skill.central_path} />
+              </div>
+            </div>
+            {sourceInfo?.(content.sourceMissing)}
+            {sourceMetadata}
+          </aside>
+        </div>
+      </div>
     </DetailSheet>
   );
 }
