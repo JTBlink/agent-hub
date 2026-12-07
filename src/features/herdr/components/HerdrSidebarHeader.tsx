@@ -20,8 +20,8 @@ export function HerdrSidebarHeader({
   const refresh = t("herdr.refreshWorkspaces");
   return (
     <header className="app-sidebar-header flex min-h-9 min-w-0 items-center gap-1 px-2 py-1">
-      {picker}
       <HerdrSidebarViewTabs {...viewTabs} />
+      {picker}
       <button
         type="button"
         className="app-button-ghost ml-auto shrink-0 rounded p-1 focus-visible:ring-2 focus-visible:ring-accent"

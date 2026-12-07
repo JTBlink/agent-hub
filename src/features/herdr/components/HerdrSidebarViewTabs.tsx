@@ -1,9 +1,7 @@
 import {
   Check,
   CircleAlert,
-  ListChecks,
   ListTodo,
-  PanelTopOpen,
   PanelsTopLeft,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -77,9 +75,9 @@ export function HerdrSidebarViewTabs({
             tabIndex={value === view ? 0 : -1}
             className={cn(
               "app-button-ghost inline-flex items-center gap-1 rounded p-1.5 focus-visible:ring-2 focus-visible:ring-accent",
-              value === view && "bg-surface-active text-primary",
-              description &&
-                (pendingCount > 0 ? "text-warning" : "text-accent-light"),
+              value === view
+                ? "text-accent ring-1 ring-inset ring-accent hover:bg-transparent hover:text-accent"
+                : description && pendingCount > 0 && "text-warning",
             )}
             onClick={() => onChange(view)}
             onKeyDown={(event) => {
@@ -102,13 +100,7 @@ export function HerdrSidebarViewTabs({
             }}
           >
             {view === "workspaces" ? (
-              value === view ? (
-                <PanelTopOpen size={17} aria-hidden="true" />
-              ) : (
-                <PanelsTopLeft size={17} aria-hidden="true" />
-              )
-            ) : value === view ? (
-              <ListChecks size={18} aria-hidden="true" />
+              <PanelsTopLeft size={17} aria-hidden="true" />
             ) : (
               <ListTodo size={18} aria-hidden="true" />
             )}
