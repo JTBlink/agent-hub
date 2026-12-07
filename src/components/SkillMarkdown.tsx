@@ -7,10 +7,12 @@ export function SkillMarkdown({
   content,
   className,
   components,
+  collapseMetadata,
 }: {
   content: string;
   className?: string;
   components?: Components;
+  collapseMetadata?: boolean;
 }) {
   const { body, fields, rawMetadata } = parseSkillDocument(content);
   return (
@@ -19,7 +21,11 @@ export function SkillMarkdown({
       className={className}
       components={components}
     >
-      <SkillDocumentMetadata fields={fields} rawMetadata={rawMetadata} />
+      <SkillDocumentMetadata
+        fields={fields}
+        rawMetadata={rawMetadata}
+        collapsible={collapseMetadata}
+      />
     </MarkdownContent>
   );
 }

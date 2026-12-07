@@ -27,10 +27,11 @@ import { SkillDirectoryActions } from "./SkillDirectoryActions";
 import { CopyPathButton } from "./CopyPathButton";
 import { getSkillGroupIconOption } from "../lib/skillGroupIcons";
 import { getSkillGroupDisplayName } from "../lib/skillGroupDisplay";
+import { useSkillContent } from "../hooks/useSkillContent";
 
 interface Props {
   skill: ManagedSkill | null;
-  sourceInfo?: ReactNode;
+  sourceInfo?: (sourceMissing: boolean) => ReactNode;
   onClose: () => void;
   tools?: ToolInfo[];
   skillGroups?: SkillGroup[];
@@ -41,6 +42,7 @@ interface Props {
   pendingTargetKey?: string | null;
   projects?: Project[];
   onProjectsChanged?: () => void;
+  onRefreshSourceStatus?: () => Promise<unknown>;
 }
 
 export function SkillDetailPanel({
@@ -55,6 +57,7 @@ export function SkillDetailPanel({
   pendingTargetKey,
   projects,
   onProjectsChanged,
+  onRefreshSourceStatus,
   sourceInfo,
 }: Props) {
   if (!skill) return null;
@@ -74,6 +77,7 @@ export function SkillDetailPanel({
       pendingTargetKey={pendingTargetKey}
       projects={projects}
       onProjectsChanged={onProjectsChanged}
+      onRefreshSourceStatus={onRefreshSourceStatus}
     />
   );
 }
@@ -90,10 +94,11 @@ function SkillDetailPanelContent({
   pendingTargetKey,
   projects,
   onProjectsChanged,
+  onRefreshSourceStatus,
   sourceInfo,
 }: {
   skill: ManagedSkill;
-  sourceInfo?: ReactNode;
+  sourceInfo?: (sourceMissing: boolean) => ReactNode;
   onClose: () => void;
   tools?: ToolInfo[];
   skillGroups?: SkillGroup[];
@@ -104,8 +109,10 @@ function SkillDetailPanelContent({
   pendingTargetKey?: string | null;
   projects?: Project[];
   onProjectsChanged?: () => void;
+  onRefreshSourceStatus?: () => Promise<unknown>;
 }) {
   const { t } = useTranslation();
+  const content = useSkillContent(skill);
   const [isMetadataExpanded, setIsMetadataExpanded] = useState(false);
 
   const sourceIcon = (type: string) => {
@@ -296,7 +303,7 @@ function SkillDetailPanelContent({
       meta={meta}
       onClose={onClose}
     >
-      {sourceInfo}
+      {sourceInfo?.(content.sourceMissing)}
 
       {projects && projects.length > 0 && (
         <SkillProjectsSection
@@ -307,7 +314,11 @@ function SkillDetailPanelContent({
         />
       )}
 
-      <SkillContentPanel skill={skill} />
+      <SkillContentPanel
+        skill={skill}
+        content={content}
+        onRefreshSourceStatus={onRefreshSourceStatus}
+      />
     </DetailSheet>
   );
 }

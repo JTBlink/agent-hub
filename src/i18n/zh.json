@@ -1587,10 +1587,12 @@
     },
     "importProvenance": {
       "title": "导入来源",
+      "unavailable": "原来源已移除或不存在",
       "hint": "记录此技能从哪里导入。来源路径的移动或删除不影响技能库副本的使用。"
     },
     "contentComparison": {
       "tabs": "技能内容版本",
+      "overview": "版本对比概览",
       "refresh": "刷新内容",
       "retry": "重试",
       "comparing": "正在比较来源与中心…",

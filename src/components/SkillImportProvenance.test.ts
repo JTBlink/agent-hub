@@ -23,6 +23,7 @@ it("keeps missing import paths as neutral provenance instead of an error", () =>
   );
   expect(html).toContain("导入来源");
   expect(html).toContain("~/imports/demo");
+  expect(html).toContain("原来源已移除或不存在");
   expect(html).toContain("不影响技能库副本的使用");
   expect(html).toContain("重新关联");
   expect(html).not.toContain("原路径丢失");

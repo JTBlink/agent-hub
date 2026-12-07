@@ -414,8 +414,10 @@ pub async fn get_source_skill_document(
                 AppError::not_found("Local skill is missing its original source path")
             })?;
             let source_dir = PathBuf::from(source_path);
-            if !source_dir.exists() {
-                return Err(AppError::not_found("Original source path no longer exists"));
+            if local_source_is_discarded(&source_dir) {
+                return Err(AppError::not_found(
+                    "Original local skill source is unavailable",
+                ));
             }
             let (filename, content) = read_skill_document_from_dir(&source_dir)?;
             return Ok(SourceSkillDocumentDto {
@@ -614,8 +616,10 @@ pub async fn get_skill_source_diff(
                 AppError::not_found("Local skill is missing its original source path")
             })?;
             let source_dir = PathBuf::from(source_path);
-            if !source_dir.exists() {
-                return Err(AppError::not_found("Original source path no longer exists"));
+            if local_source_is_discarded(&source_dir) {
+                return Err(AppError::not_found(
+                    "Original local skill source is unavailable",
+                ));
             }
             let entries = build_source_diff_entries(&central_dir, &source_dir);
             return Ok(SkillSourceDiffDto::from_directories(
@@ -2113,7 +2117,7 @@ fn managed_skill_to_dto(
         remote_revision: skill.remote_revision,
         update_status: update_status.clone(),
         last_checked_at: skill.last_checked_at,
-        last_check_error: if update_status == "local_only" {
+        last_check_error: if matches!(update_status.as_str(), "local_only" | "source_missing") {
             None
         } else {
             skill.last_check_error

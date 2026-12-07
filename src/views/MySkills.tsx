@@ -1974,16 +1974,20 @@ export function MySkills() {
         key={selectedSkill?.id ?? "skill-detail-empty"}
         skill={selectedSkill}
         sourceInfo={
-          selectedSkill ? (
-            <SkillImportProvenance
-              skill={selectedSkill}
-              busy={updatingSkillId === selectedSkill.id}
-              onRelink={() => void handleRelinkSource(selectedSkill)}
-              onDetach={() => void handleDetachSource(selectedSkill)}
-            />
-          ) : undefined
+          selectedSkill
+            ? (sourceMissing) => (
+                <SkillImportProvenance
+                  skill={selectedSkill}
+                  sourceMissing={sourceMissing}
+                  busy={updatingSkillId === selectedSkill.id}
+                  onRelink={() => void handleRelinkSource(selectedSkill)}
+                  onDetach={() => void handleDetachSource(selectedSkill)}
+                />
+              )
+            : undefined
         }
         onClose={closeSkillDetail}
+        onRefreshSourceStatus={refreshManagedSkills}
         tools={tools}
         skillGroups={skillGroups}
         toolToggles={toolToggles}

@@ -25,6 +25,8 @@ const files: ReaderFile[] = [{ path: "docs/README.md", content: "# Example" }];
 
 接入方负责读取、加载、错误反馈及保存。原生 `dialog` 管理焦点、背景不可操作和 Escape 取消；若父弹窗监听全局键盘事件，应跳过目标位于 `dialog[open]` 内的事件。点击背景不关闭，避免意外中断阅读。
 
+需要按需读取文件时，可用 `FileReaderLayout` 复用目录树和标签。文件条目只需提供 `path`，`renderFile` 接收选中条目并负责读取和呈现。文本视图可复用 `FileContent`，通过 `renderMarkdown` 提供宿主的 Markdown 展示。
+
 源码阅读与编辑共用 CodeMirror 6，语言按文件扩展名从本地打包资源加载，支持 Python、Shell、PowerShell、JSON、YAML、TOML、JS/TS、Rust、C/C++、C#、Java、Go、SQL、HTML/XML、CSS、Diff/Patch、Dockerfile、CMake 和 Markdown；未知类型显示纯文本。行号、换行、选择复制和撤销由编辑器统一处理，配色引用应用明暗主题 token。宿主仍持有草稿并决定保存时机和长度限制。
 
 Markdown 预览复用通用 `MarkdownContent`，代码块与编辑器共用语言解析器和高亮主题。此文本接口不加载图片，也不解析附件或相对链接；不提供二进制文件查看或操作系统级独立窗口。

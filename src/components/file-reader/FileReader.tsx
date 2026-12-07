@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { ChevronDown, FileText, PanelLeft } from "lucide-react";
 import { TabCloseButton } from "../TabCloseButton";
 import { useTranslation } from "react-i18next";
@@ -12,11 +12,37 @@ export function FileReader({
   files,
   initialPath,
   directoryActions,
-  onContentChange,
-  onOpenInVscode,
-  openInVscodeHint,
-  maxLength,
+  ...contentProps
 }: FileReaderProps) {
+  return (
+    <FileReaderLayout
+      files={files}
+      initialPath={initialPath}
+      directoryActions={directoryActions}
+      renderFile={(file) => (
+        <FileContent
+          key={file.path}
+          file={file}
+          showOpenInVscode={!directoryActions}
+          {...contentProps}
+        />
+      )}
+    />
+  );
+}
+
+/** Reader navigation for hosts that load file contents on demand. */
+export function FileReaderLayout<File extends { path: string }>({
+  files,
+  initialPath,
+  directoryActions,
+  renderFile,
+}: {
+  files: readonly File[];
+  initialPath?: string;
+  directoryActions?: ReactNode;
+  renderFile: (file: File) => ReactNode;
+}) {
   const { t } = useTranslation();
   const first = files.find((file) => file.path === initialPath) ?? files[0];
   const [selected, setSelected] = useState(first?.path);
@@ -45,7 +71,7 @@ export function FileReader({
         id={explorerId}
         hidden={!sidebar}
         aria-label={t("fileReader.explorer")}
-        className="flex w-[32%] min-w-[180px] max-w-[300px] shrink-0 flex-col overflow-hidden border-r border-border-subtle bg-bg-secondary"
+        className="w-[32%] min-w-[min(40%,180px)] max-w-[300px] shrink-0 flex-col overflow-hidden border-r border-border-subtle bg-bg-secondary [&:not([hidden])]:flex"
       >
         <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border-subtle px-3">
           <h3 className="min-w-0 truncate text-xs font-semibold uppercase tracking-wide text-secondary">
@@ -160,15 +186,7 @@ export function FileReader({
           </nav>
         </div>
         {file ? (
-          <FileContent
-            key={file.path}
-            file={file}
-            onContentChange={onContentChange}
-            onOpenInVscode={onOpenInVscode}
-            showOpenInVscode={!directoryActions}
-            openInVscodeHint={openInVscodeHint}
-            maxLength={maxLength}
-          />
+          renderFile(file)
         ) : (
           <div
             role="status"
