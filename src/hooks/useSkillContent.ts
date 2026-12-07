@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { getErrorMessage } from "../lib/error";
+import { getErrorKind, getErrorMessage, type ErrorKind } from "../lib/error";
 import {
   canRefreshSkill,
   isLocalSkillSource,
@@ -22,6 +22,7 @@ export function useContentResource<T>(
     key: string;
     data?: T;
     error?: string;
+    errorKind?: ErrorKind;
   }>();
   useEffect(() => {
     if (!enabled) return;
@@ -32,7 +33,11 @@ export function useContentResource<T>(
       },
       (error) => {
         if (!cancelled)
-          setResult({ key, error: getErrorMessage(error, String(error)) });
+          setResult({
+            key,
+            error: getErrorMessage(error, String(error)),
+            errorKind: getErrorKind(error),
+          });
       },
     );
     return () => {
@@ -43,6 +48,7 @@ export function useContentResource<T>(
   return {
     data: active?.data,
     error: active?.error,
+    errorKind: active?.errorKind,
     loading: enabled && !active,
   };
 }
@@ -55,6 +61,8 @@ export function useSkillContent(skill: ManagedSkill) {
   const [diffRequested, setDiffRequested] = useState(false);
   const comparable = canRefreshSkill(skill);
   const local = isLocalSkillSource(skill);
+  const recordedSourceMissing =
+    local && skill.update_status === "source_missing";
   const key = JSON.stringify([
     skill.id,
     skill.updated_at,
@@ -65,6 +73,7 @@ export function useSkillContent(skill: ManagedSkill) {
     skill.source_subpath,
     skill.source_revision,
     skill.remote_revision,
+    recordedSourceMissing,
     refreshCount,
   ]);
   const centralLoad = useCallback(() => getSkillDocument(skill.id), [skill.id]);
@@ -84,15 +93,22 @@ export function useSkillContent(skill: ManagedSkill) {
     comparable && (local || diffRequested),
     diffLoad,
   );
+  const sourceMissing =
+    local &&
+    (recordedSourceMissing ||
+      source.errorKind === "not_found" ||
+      diff.errorKind === "not_found");
+  const showComparison = comparable && !sourceMissing;
   function select(next: SkillContentTab) {
     setTab(next);
     if (next === "source") setSourceRequested(true);
     if (next === "diff") setDiffRequested(true);
   }
   return {
-    tab: comparable ? tab : "central",
+    tab: showComparison ? tab : "central",
     select,
-    comparable,
+    comparable: showComparison,
+    sourceMissing,
     local,
     central,
     source,

@@ -6,10 +6,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import zh from "../i18n/zh.json";
 import type {
   ManagedSkill,
+  SkillFileContent,
   SkillSourceDiffEntry,
   ToolInfo,
 } from "../lib/tauri";
 import { SkillDetailPanel } from "./SkillDetailPanel";
+import { SkillImportProvenance } from "./SkillImportProvenance";
+import { codeEditor, installCodeEditorGeometry } from "../test/codeEditor";
 
 const api = vi.hoisted(() => ({
   document: vi.fn(),
@@ -119,7 +122,17 @@ async function render(
 ) {
   await act(async () => {
     root.render(
-      <SkillDetailPanel skill={nextSkill} onClose={() => {}} {...props} />,
+      <SkillDetailPanel
+        skill={nextSkill}
+        onClose={() => {}}
+        sourceInfo={(sourceMissing) => (
+          <SkillImportProvenance
+            skill={nextSkill}
+            sourceMissing={sourceMissing}
+          />
+        )}
+        {...props}
+      />,
     );
   });
 }
@@ -308,7 +321,7 @@ it("supports keyboard selection and focus for the content tabs", async () => {
   );
   await act(async () =>
     central?.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Home", bubbles: true }),
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
     ),
   );
   expect(document.activeElement?.textContent).toBe("本地");
@@ -317,17 +330,105 @@ it("supports keyboard selection and focus for the content tabs", async () => {
   );
 });
 
-it("keeps the central document usable when the original source is missing", async () => {
-  await render({ ...skill, update_status: "source_missing" });
+it("marks a missing source only in its import record and opens the central copy", async () => {
+  const onRefreshSourceStatus = vi.fn().mockResolvedValue(undefined);
+  await render(
+    { ...skill, version: "1.0.0", update_status: "source_missing" },
+    { onRefreshSourceStatus },
+  );
+  expect(document.querySelector('[aria-label="版本对比概览"]')).toBeNull();
   expect(document.querySelector('[role="tablist"]')).toBeNull();
+  expect(document.body.textContent).toContain("导入来源原来源已移除或不存在");
+  expect(document.body.textContent).toContain(skill.source_ref);
   expect(document.querySelector("article")?.textContent).toBe(
     "Central document",
   );
+  expect(document.body.textContent).not.toContain("来源与中心库内容一致");
+  expect(document.querySelector('[role="alert"]')).toBeNull();
   expect(api.source).not.toHaveBeenCalled();
   expect(api.diff).not.toHaveBeenCalled();
+  await click("刷新内容");
+  expect(onRefreshSourceStatus).toHaveBeenCalledOnce();
 });
 
-it("labels a newer declared version beside its directory and marks absent files", async () => {
+it("returns to the central copy when a local import directory disappears during comparison", async () => {
+  await render();
+  const error = {
+    kind: "not_found",
+    message: "Original source path no longer exists",
+  };
+  await click("本地");
+  api.source.mockRejectedValueOnce(error);
+  api.diff.mockRejectedValueOnce(error);
+  await click("刷新内容");
+  expect(document.querySelector("article")?.textContent).toBe(
+    "Central document",
+  );
+  expect(document.querySelector('[aria-label="版本对比概览"]')).toBeNull();
+  expect(document.body.textContent).toContain("导入来源原来源已移除或不存在");
+  expect(document.body.textContent).not.toContain("暂时无法读取来源版本内容");
+  expect(document.body.textContent).not.toContain(
+    "Original source path no longer exists",
+  );
+
+  await click("刷新内容");
+  expect(document.body.textContent).not.toContain("原来源已移除或不存在");
+  await click("差异");
+  expect(document.body.textContent).toContain("references/changed.md");
+  await click("本地");
+  expect(document.querySelector("article")?.textContent).toBe(
+    "Local source document",
+  );
+});
+
+it("opens nested files on demand and keeps the selected file when an earlier read finishes", async () => {
+  const guide = "references/nested/guide.md";
+  const script = "scripts/run.py";
+  api.files.mockResolvedValueOnce(
+    [guide, script].map((relative_path) => ({ relative_path, size: 32 })),
+  );
+  let finishGuide!: (content: SkillFileContent) => void;
+  api.readFile.mockImplementationOnce(
+    () => new Promise<SkillFileContent>((resolve) => (finishGuide = resolve)),
+  );
+  api.readFile.mockResolvedValueOnce({
+    skill_id: skill.id,
+    relative_path: script,
+    content_kind: "text",
+    content: "print('ready')",
+  });
+  installCodeEditorGeometry();
+  await render();
+  expect(api.readFile).not.toHaveBeenCalled();
+  const select = async (path: string) => {
+    const button = document.querySelector<HTMLButtonElement>(
+      `button[aria-label="${path}"]`,
+    );
+    expect(button).not.toBeNull();
+    await act(async () => button!.click());
+  };
+  await select(guide);
+  expect(document.body.textContent).toContain("加载中");
+  await select(script);
+  await act(async () =>
+    finishGuide({
+      skill_id: skill.id,
+      relative_path: guide,
+      content_kind: "text",
+      content: "# Guide",
+    }),
+  );
+  expect(codeEditor().state.readOnly).toBe(true);
+  expect(codeEditor().state.doc.toString()).toBe("print('ready')");
+  await select(guide);
+  expect(document.querySelector("article h1")?.textContent).toBe("Guide");
+  expect(api.readFile.mock.calls).toEqual([
+    [skill.id, guide],
+    [skill.id, script],
+  ]);
+});
+
+it("shows both declared versions and the newer source before opening the file diff", async () => {
   api.diff.mockResolvedValueOnce({
     central_path: "<workspace>/library/demo",
     source_path: "<workspace>/source/demo",
@@ -337,15 +438,18 @@ it("labels a newer declared version beside its directory and marks absent files"
     entries: [entry("scripts/new.sh", "added"), entry("old.md", "removed")],
   });
   await render();
-  await click("差异");
-  expect(document.body.textContent).toContain("来源的声明版本较新");
-  const newer = [...document.querySelectorAll("span")].find(
+  const overview = document.querySelector('[aria-label="版本对比概览"]');
+  expect(overview?.textContent).toContain("中心库副本v1.0.0");
+  expect(document.body.textContent).not.toContain("原来源已移除或不存在");
+  const newer = [...(overview?.querySelectorAll("span") ?? [])].find(
     (node) => node.textContent === "较新版本",
   );
   expect(newer?.parentElement?.parentElement?.textContent).toContain(
     "<workspace>/source/demo",
   );
   expect(newer?.parentElement?.textContent).toContain("v1.1.0");
+  await click("差异");
+  expect(document.body.textContent).toContain("来源的声明版本较新");
   expect(document.body.textContent).toContain("此侧没有该文件");
 });
 
@@ -395,6 +499,9 @@ it("shows each document's summary, version and extra metadata when switching cop
   });
   await render();
   const metadata = () => document.querySelector('[aria-label="技能信息"]');
+  expect(metadata()?.hasAttribute("open")).toBe(false);
+  await act(async () => metadata()?.querySelector("summary")?.click());
+  expect(metadata()?.hasAttribute("open")).toBe(true);
   expect(metadata()?.textContent).toContain("摘要Central summary");
   expect(metadata()?.textContent).toContain("版本1.0.0");
   expect(metadata()?.textContent).toContain("许可证MIT");

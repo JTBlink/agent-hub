@@ -14,14 +14,14 @@ pub(super) fn local_source_is_discarded(source: &Path) -> bool {
 
 /// A newer library copy is not an incoming update, including for old cached rows.
 pub(super) fn display_update_status(skill: &SkillRecord, version: Option<&str>) -> String {
-    if matches!(skill.source_type.as_str(), "local" | "import")
-        && skill
-            .source_ref
-            .as_deref()
-            .map(Path::new)
-            .map_or(true, local_source_is_discarded)
-    {
-        return "local_only".into();
+    if matches!(skill.source_type.as_str(), "local" | "import") {
+        match skill.source_ref.as_deref().map(Path::new) {
+            None => return "local_only".into(),
+            Some(source) if local_source_is_discarded(source) => {
+                return "source_missing".into();
+            }
+            Some(_) => {}
+        }
     }
     if matches!(
         skill.update_status.as_str(),
@@ -42,6 +42,9 @@ pub(super) fn display_update_status(skill: &SkillRecord, version: Option<&str>) 
                 if let Ok(hash) = installer::hash_local_source(source) {
                     return local_source_status(skill, source, &hash).0.into();
                 }
+            }
+            if skill.update_status == "source_missing" {
+                return "local_only".into();
             }
         }
     }

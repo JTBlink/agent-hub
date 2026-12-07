@@ -1116,12 +1116,12 @@ fn discarded_local_import_sources_remain_usable_and_clear_cached_errors() {
                 .update_skill_check_state("skill-1", None, "error", Some("INVALID_SKILL_SOURCE"))
                 .unwrap();
             let cached = managed_skill_by_id(&repo.store, "skill-1").unwrap();
-            assert_eq!(cached.update_status, "local_only");
+            assert_eq!(cached.update_status, "source_missing");
             assert_eq!(cached.last_check_error, None);
             let checked =
                 check_skill_update_internal_with_remote(&repo.store, "skill-1", true, None)
                     .unwrap();
-            assert_eq!(checked.update_status, "local_only");
+            assert_eq!(checked.update_status, "source_missing");
             assert_eq!(checked.last_check_error, None);
             let stored = repo.store.get_skill_by_id("skill-1").unwrap().unwrap();
             assert_eq!(stored.update_status, "local_only");
@@ -1130,6 +1130,16 @@ fn discarded_local_import_sources_remain_usable_and_clear_cached_errors() {
                 fs::read_to_string(Path::new(&stored.central_path).join("SKILL.md")).unwrap(),
                 body
             );
+            // A failed re-import in an older session may have recorded the
+            // missing status. Returning the original directory makes it usable.
+            repo.store
+                .update_skill_check_state("skill-1", None, "source_missing", Some("missing"))
+                .unwrap();
+            fs::create_dir_all(source).unwrap();
+            fs::write(source.join("SKILL.md"), body).unwrap();
+            let restored = managed_skill_by_id(&repo.store, "skill-1").unwrap();
+            assert_eq!(restored.update_status, "local_only");
+            assert_eq!(restored.last_check_error, None);
             repo.store.delete_skill("skill-1").unwrap();
         }
     }

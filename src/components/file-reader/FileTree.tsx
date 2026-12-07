@@ -1,16 +1,15 @@
 import { ChevronRight } from "lucide-react";
 import { FileTypeIcon } from "../FileTypeIcon";
 import { cn } from "../../utils";
-import type { ReaderFile } from "./types";
 
 interface FileNode {
   name: string;
   path: string;
   children: FileNode[];
-  file?: ReaderFile;
+  isFile?: boolean;
 }
 
-function fileTree(files: readonly ReaderFile[]): FileNode[] {
+function fileTree(files: readonly { path: string }[]): FileNode[] {
   const roots: FileNode[] = [];
   for (const file of files) {
     let siblings = roots;
@@ -22,7 +21,7 @@ function fileTree(files: readonly ReaderFile[]): FileNode[] {
         node = { name, path, children: [] };
         siblings.push(node);
       }
-      if (index === parts.length - 1) node.file = file;
+      if (index === parts.length - 1) node.isFile = true;
       siblings = node.children;
     });
   }
@@ -30,7 +29,7 @@ function fileTree(files: readonly ReaderFile[]): FileNode[] {
     nodes.forEach((node) => sort(node.children));
     return nodes.sort(
       (a, b) =>
-        Number(!!a.file) - Number(!!b.file) || a.name.localeCompare(b.name),
+        Number(!!a.isFile) - Number(!!b.isFile) || a.name.localeCompare(b.name),
     );
   };
   return sort(roots);
@@ -49,7 +48,7 @@ function FileList({
     <ul>
       {nodes.map((node) => (
         <li key={node.path}>
-          {node.file ? (
+          {node.isFile ? (
             <button
               type="button"
               title={node.path}
@@ -98,7 +97,7 @@ export function FileTree({
   selected,
   onSelect,
 }: {
-  files: readonly ReaderFile[];
+  files: readonly { path: string }[];
   selected?: string;
   onSelect: (path: string) => void;
 }) {

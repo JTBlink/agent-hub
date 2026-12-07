@@ -1538,6 +1538,7 @@
     },
     "importProvenance": {
       "title": "匯入來源",
+      "unavailable": "原始來源已移除或不存在",
       "hint": "記錄此技能從哪裡匯入。來源路徑的移動或刪除不影響技能庫副本的使用。"
     },
     "docTabs": {
@@ -1548,6 +1549,7 @@
     },
     "contentComparison": {
       "tabs": "技能內容版本",
+      "overview": "版本對比概覽",
       "refresh": "重新整理內容",
       "retry": "重試",
       "comparing": "正在比較來源與中心…",

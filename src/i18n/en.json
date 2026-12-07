@@ -1590,10 +1590,12 @@
     },
     "importProvenance": {
       "title": "Import origin",
+      "unavailable": "Original source removed or unavailable",
       "hint": "Records where this skill was imported from. Moving or deleting the original path does not affect the library copy."
     },
     "contentComparison": {
       "tabs": "Skill content versions",
+      "overview": "Version comparison overview",
       "refresh": "Refresh content",
       "retry": "Retry",
       "comparing": "Comparing source with central library…",

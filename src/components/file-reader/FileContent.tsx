@@ -23,6 +23,7 @@ export function FileContent({
   actions,
   toolbarContainer,
   localPath,
+  renderMarkdown,
   onPreview,
   defaultSource = false,
   showOpenInVscode = true,
@@ -34,6 +35,7 @@ export function FileContent({
   toolbarContainer?: HTMLElement | null;
   /** Resolved local path supplied by the host for its tooltip and copy action. */
   localPath?: string;
+  renderMarkdown?: (content: string) => ReactNode;
   defaultSource?: boolean;
   /** Open a workspace preview tab while retaining this source editor. */
   onPreview?: () => void;
@@ -187,17 +189,21 @@ export function FileContent({
           aria-label={t("fileReader.preview")}
           className="min-h-0 flex-1 overflow-auto p-5 md:p-8 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
         >
-          <MarkdownContent
-            content={file.content}
-            components={{
-              img: ({ alt }) => <span className="text-muted">{alt}</span>,
-              a: ({ href, children }) => (
-                <MarkdownLink href={href} webOnly>
-                  {children}
-                </MarkdownLink>
-              ),
-            }}
-          />
+          {renderMarkdown ? (
+            renderMarkdown(file.content)
+          ) : (
+            <MarkdownContent
+              content={file.content}
+              components={{
+                img: ({ alt }) => <span className="text-muted">{alt}</span>,
+                a: ({ href, children }) => (
+                  <MarkdownLink href={href} webOnly>
+                    {children}
+                  </MarkdownLink>
+                ),
+              }}
+            />
+          )}
         </div>
       ) : (
         <CodeEditor
