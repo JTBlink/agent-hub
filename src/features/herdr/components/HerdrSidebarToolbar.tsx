@@ -2,7 +2,6 @@ import { Pencil, TerminalSquare } from "lucide-react";
 import { useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import type { CardMenuAction } from "../../../components/CardActionMenu";
-import { cn } from "../../../utils";
 import type { useHerdrSnapshot } from "../hooks/useHerdrSnapshot";
 import {
   DEFAULT_HERDR_SESSION,
@@ -14,9 +13,6 @@ import { HerdrRenameSession } from "./HerdrRenameSession";
 import { HerdrSessionPicker } from "./HerdrSessionPicker";
 import type { HerdrSidebarViewTabs } from "./HerdrSidebarViewTabs";
 import { HerdrSidebarHeader } from "./HerdrSidebarHeader";
-
-const button =
-  "app-button-ghost shrink-0 rounded p-1 focus-visible:ring-2 focus-visible:ring-accent";
 
 export function HerdrSidebarToolbar({
   source,
@@ -80,20 +76,6 @@ export function HerdrSidebarToolbar({
           )}
         </>
       }
-      beforeRefresh={
-        <button
-          type="button"
-          className={cn(button, "ml-auto")}
-          aria-label={t("herdr.openCurrent")}
-          title={t("herdr.openCurrent")}
-          disabled={
-            busy || !canOpen || !canOpenSession || !inventory?.installed
-          }
-          onClick={onOpen}
-        >
-          <TerminalSquare size={15} />
-        </button>
-      }
     >
       {inventory?.installed && (
         <HerdrMaintenance
@@ -104,6 +86,13 @@ export function HerdrSidebarToolbar({
           onSettings={onSettings}
           onSyncLegacy={onSyncLegacy}
           workspaceActions={[
+            {
+              key: "openCurrent",
+              label: t("herdr.openCurrent"),
+              icon: <TerminalSquare size={14} />,
+              disabled: busy || !canOpen || !canOpenSession,
+              onSelect: onOpen,
+            },
             ...(workspaceActions ?? []),
             ...(selected?.backend === "core" && !selected.default
               ? [

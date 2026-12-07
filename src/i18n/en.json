@@ -444,7 +444,7 @@
     "unopenedWorktrees": "Worktrees not open in Herdr ({{count}})",
     "directoryUnknown": "Workspace directory is missing or ambiguous",
     "noMatches": "No matching entries",
-    "noWorkspaces": "No workspaces. Open the current checkout with the terminal button above.",
+    "noWorkspaces": "No workspaces. Use the More menu to open the current checkout.",
     "agents": "Agents",
     "byState": "By state",
     "byWorkspace": "By workspace",

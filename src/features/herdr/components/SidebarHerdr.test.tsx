@@ -429,7 +429,7 @@ it.each([
   },
 );
 
-it("opens the current checkout in the selected running session", async () => {
+it("opens the current checkout in the selected running session from More", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
   const { makeProject } = await import("../../../../tests/fixtures/workspace");
@@ -478,11 +478,8 @@ it("opens the current checkout in the selected running session", async () => {
         .click(),
     );
     expect(api.ensureHerdrWorkspace).not.toHaveBeenCalled();
-    await act(async () =>
-      host
-        .querySelector<HTMLButtonElement>('[aria-label="herdr.openCurrent"]')!
-        .click(),
-    );
+    expect(host.querySelector('[aria-label="herdr.openCurrent"]')).toBeNull();
+    await openCurrentFromMenu(host);
     expect(api.prepareHerdrSession).not.toHaveBeenCalled();
     expect(api.ensureHerdrWorkspace).toHaveBeenCalledWith(
       "review",
@@ -600,11 +597,7 @@ it("does not navigate back when an earlier open-current request finishes after c
         </MemoryRouter>,
       ),
     );
-    await act(async () =>
-      host
-        .querySelector<HTMLButtonElement>('[aria-label="herdr.openCurrent"]')!
-        .click(),
-    );
+    await openCurrentFromMenu(host);
     expect(api.ensureHerdrWorkspace).toHaveBeenCalledWith(
       "default",
       "demo",
@@ -791,10 +784,7 @@ it("installs Core on click, detects it after installation and keeps project foll
       ),
     );
     expect(api.installHerdr).not.toHaveBeenCalled();
-    expect(
-      host.querySelector<HTMLButtonElement>('[aria-label="herdr.openCurrent"]')
-        ?.disabled,
-    ).toBe(true);
+    expect(host.querySelector('[aria-label="herdr.moreActions"]')).toBeNull();
 
     await act(async () => button("herdr.coreInstall")!.click());
     const installing = button("herdr.coreInstalling")!;
@@ -1364,6 +1354,17 @@ const openHerdrMore = (host: HTMLElement) =>
       .querySelector<HTMLButtonElement>('[aria-label="herdr.moreActions"]')
       ?.click(),
   );
+
+async function openCurrentFromMenu(host: HTMLElement) {
+  await openHerdrMore(host);
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>(
+        '[role="menuitem"][title="herdr.openCurrent"]',
+      )!
+      .click(),
+  );
+}
 
 it.each([
   { core: true, installed: true, legacy_tui: false },

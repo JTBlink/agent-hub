@@ -443,7 +443,7 @@
     "unopenedWorktrees": "尚未在 Herdr 開啟的工作樹（{{count}}）",
     "directoryUnknown": "工作空間目錄缺失或存在歧義",
     "noMatches": "沒有符合的內容",
-    "noWorkspaces": "尚無工作空間，可用上方終端按鈕開啟目前專案。",
+    "noWorkspaces": "尚無工作空間，可從「更多」選單開啟目前工作空間。",
     "agents": "Agent",
     "byState": "依狀態",
     "byWorkspace": "依空間",
