@@ -1,6 +1,5 @@
 import { AgentIcon } from "./AgentIcon";
 import { ThemedSelect } from "./ThemedSelect";
-import type { ReactNode } from "react";
 
 export interface AgentSelectChoice {
   id: string;
@@ -14,10 +13,8 @@ export function AgentSelect({
   value,
   onChange,
   label,
-  automaticLabel,
   disabled,
   className,
-  leadingIcon,
   title,
   menuTitle,
 }: {
@@ -25,10 +22,8 @@ export function AgentSelect({
   value: string;
   onChange: (value: string) => void;
   label: string;
-  automaticLabel?: string;
   disabled?: boolean;
   className?: string;
-  leadingIcon?: ReactNode;
   title?: string;
   menuTitle?: string;
 }) {
@@ -48,13 +43,12 @@ export function AgentSelect({
       onChange={(event) => onChange(event.target.value)}
       disabled={disabled}
       className={className}
-      leadingIcon={leadingIcon ?? icon(value)}
+      leadingIcon={icon(value)}
       title={title}
       menuTitle={menuTitle}
       optionIcon={icon}
       fitContent
     >
-      {automaticLabel && <option value="">{automaticLabel}</option>}
       {value && !agents.some((agent) => agent.id === value) && (
         <option value={value} disabled>
           {value}

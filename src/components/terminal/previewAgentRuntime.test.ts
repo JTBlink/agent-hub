@@ -23,6 +23,7 @@ import {
 import type { PreviewAgentRequest } from "../../lib/previewAgentDelivery";
 import type { PaneControl } from "./TerminalPane";
 import { attachHerdrClient } from "../../features/herdr/terminal/herdrClientTabs";
+import { previewFileAgentName } from "./previewAgentFile";
 vi.mock("@app/herdr", async () => ({
   embeddedWorkspaceAgent: (await import("../../features/herdr/deliveryAdapter"))
     .embeddedWorkspaceAgent,
@@ -367,10 +368,13 @@ it("names file panes after the filename and reuses them by the complete file pat
   };
   await runtime.deliver(first, "site");
   expect(tabs).toHaveLength(2);
-  expect(tabs[1].title).toBe("design.html");
+  expect(tabs[1].title).toBe("Codex · design.html");
   expect(startHerdrAgent).toHaveBeenLastCalledWith(
     target("shell"),
-    expect.objectContaining({ pane_label: "Codex · design.html" }),
+    expect.objectContaining({
+      pane_label: "Codex · design.html",
+      tab_label: "Codex · design.html",
+    }),
   );
   expect(tabs[1].previewPageId).toBe("file:/workspace/site/design.html");
   await runtime.deliver(
@@ -398,10 +402,10 @@ it("names file panes after the filename and reuses them by the complete file pat
     "site",
   );
   expect(tabs).toHaveLength(3);
-  expect(tabs[2].title).toBe("design.html");
+  expect(tabs[2].title).toBe("Codex · design.html");
   expect(startHerdrAgent).toHaveBeenCalledTimes(2);
 });
-it("keeps selected Agent kinds in separate tabs and returns to the original context", async () => {
+it("keeps selected Agents for the same file in separate tabs and returns to the original context", async () => {
   runtime = new PreviewAgentRuntime({
     tabs: () => tabs,
     controls: () => controls,
@@ -410,18 +414,39 @@ it("keeps selected Agent kinds in separate tabs and returns to the original cont
       tabs = change(tabs);
     },
   });
-  await runtime.deliver({ ...request(), agentId: "codex" }, "site");
+  const file = "/workspace/site/design.html";
+  const delivery = request();
+  delivery.page.path = file;
+  await runtime.deliver({ ...delivery, agentId: "codex" }, "site");
+  const oldName = await previewFileAgentName(
+    "site",
+    delivery.workspacePath,
+    file,
+  );
+  const live = snapshot(target());
+  live.agents[0].name = oldName;
+  vi.mocked(getHerdrSnapshot).mockResolvedValue(live);
   vi.mocked(startHerdrAgent).mockResolvedValue({
     target: target("claude"),
     warning: null,
   });
-  await runtime.deliver({ ...request(), agentId: "claude" }, "site");
+  await runtime.deliver({ ...delivery, agentId: "claude" }, "site");
   expect(startHerdrAgent).toHaveBeenLastCalledWith(
     target("shell"),
-    expect.objectContaining({ kind: "claude" }),
+    expect.objectContaining({
+      kind: "claude",
+      tab_label: "Claude Code · design.html",
+    }),
   );
-  expect(tabs.map((tab) => tab.agent)).toEqual(["codex", "claude"]);
-  await runtime.deliver({ ...request(), agentId: "codex" }, "site");
+  const names = vi
+    .mocked(startHerdrAgent)
+    .mock.calls.map(([, input]) => input.name);
+  expect(new Set(names).size).toBe(2);
+  expect(tabs.map((tab) => tab.title)).toEqual([
+    "Codex · design.html",
+    "Claude Code · design.html",
+  ]);
+  await runtime.deliver({ ...delivery, agentId: "codex" }, "site");
   expect(startHerdrAgent).toHaveBeenCalledTimes(2);
   expect(runHerdrAction).toHaveBeenLastCalledWith(
     target(),

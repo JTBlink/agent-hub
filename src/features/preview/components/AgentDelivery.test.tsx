@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { embeddedAgentDeliveryAdapter } from "../../../lib/previewAgentDelivery";
 import { previewApi } from "../api";
 import { AgentDelivery } from "./AgentDelivery";
 vi.mock("react-i18next", () => ({
@@ -175,11 +176,15 @@ it("shows all delivery text and screenshots without resolving or sending a targe
 
 it("switches Agent kinds without sending until submit and preserves the selection", async () => {
   const selectable = {
-    ...adapter,
-    listAgents: vi.fn(async () => [
-      { id: "codex", label: "Codex", toolKey: "codex" },
-      { id: "claude", label: "Claude Code", toolKey: "claude_code" },
-    ]),
+    ...embeddedAgentDeliveryAdapter,
+    resolveCurrent,
+    listAgents: vi.fn(async () => ({
+      agents: [
+        { id: "claude", label: "Claude Code", toolKey: "claude_code" },
+        { id: "codex", label: "Codex", toolKey: "codex" },
+      ],
+      defaultAgentId: "codex",
+    })),
   };
   await act(async () =>
     root.render(
@@ -196,13 +201,19 @@ it("switches Agent kinds without sending until submit and preserves the selectio
   );
   const trigger =
     container.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+  expect(trigger.textContent).toContain("Codex");
+  expect(trigger.querySelector("img")).not.toBeNull();
   await act(async () => trigger.click());
-  await act(async () =>
-    Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'))
-      .find((node) => node.textContent?.includes("Claude Code"))!
-      .click(),
+  const options = Array.from(
+    document.querySelectorAll<HTMLElement>('[role="option"]'),
   );
+  expect(options.map((node) => node.textContent?.trim())).toEqual([
+    "Claude Code",
+    "Codex",
+  ]);
+  await act(async () => options[0].click());
   expect(trigger.textContent).toContain("Claude Code");
+  expect(trigger.querySelector("img")).not.toBeNull();
   expect(resolveCurrent).not.toHaveBeenCalled();
   await send();
   expect(resolveCurrent).toHaveBeenCalledWith(

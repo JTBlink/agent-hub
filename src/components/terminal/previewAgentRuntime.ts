@@ -9,7 +9,10 @@ import {
   type HerdrTarget,
   type HerdrSnapshot,
 } from "@app/herdr";
-import { installedTerminalAgents } from "../../lib/terminalAgents";
+import {
+  defaultTerminalAgent,
+  installedTerminalAgents,
+} from "../../lib/terminalAgents";
 import {
   getAgentLaunchSettings,
   getAgentLaunchPlan,
@@ -140,26 +143,53 @@ export class PreviewAgentRuntime {
             session.name === DEFAULT_HERDR_SESSION && session.running,
         )
       ) {
-        const name = await previewFileAgentName(projectId, path, page.path);
+        const choices = installedTerminalAgents(this.options.tools());
+        const eligible = request.agentId
+          ? choices.filter((choice) => choice.id === request.agentId)
+          : choices;
+        const file = page.path;
+        const names = await Promise.all(
+          eligible.map(async (choice) => ({
+            choice,
+            name: await previewFileAgentName(projectId, path, file, choice.id),
+          })),
+        );
+        const legacyName = await previewFileAgentName(projectId, path, file);
         const snapshot = await getHerdrSnapshot(DEFAULT_HERDR_SESSION);
-        const pane = snapshot.agents.find((pane) => pane.name === name);
+        const match = names.find(({ name }) =>
+          snapshot.agents.some((pane) => pane.name === name),
+        );
+        const pane = match
+          ? snapshot.agents.find((pane) => pane.name === match.name)
+          : snapshot.agents.find(
+              (pane) =>
+                pane.name === legacyName &&
+                (!request.agentId ||
+                  choices.find(
+                    ({ id, toolKey }) =>
+                      id === pane.agent || toolKey === pane.agent,
+                  )?.id === request.agentId),
+            );
         if (pane) {
           const workspace = snapshot.workspaces.find(
             (space) => space.workspace_id === pane.workspace_id,
           );
-          const choice = installedTerminalAgents(this.options.tools()).find(
-            (choice) =>
-              choice.id === pane.agent || choice.toolKey === pane.agent,
-          );
+          const choice =
+            match?.choice ??
+            choices.find(
+              ({ id, toolKey }) => id === pane.agent || toolKey === pane.agent,
+            );
           if (
             !choice ||
-            (pane.cwd ?? workspace?.directory) !== path ||
-            (request.agentId && request.agentId !== choice.id)
+            (pane.agent !== choice.id &&
+              pane.agent !== choice.toolKey &&
+              !(choice.id === "claude_teams" && pane.agent === "claude")) ||
+            (pane.cwd ?? workspace?.directory) !== path
           )
             throw Error("PREVIEW_AGENT_PANE_CHANGED");
           return {
             ...createTerminalTab(projectId, undefined, path),
-            title: agentDeliveryTabTitle(page),
+            title: agentDeliveryTabTitle(page, choice.label),
             agent: choice.id,
             previewPageId: pageKey,
             herdrTarget: {
@@ -180,7 +210,6 @@ export class PreviewAgentRuntime {
       .tabs()
       .filter(
         (tab) =>
-          !request.agentId &&
           !page.path &&
           scope(tab) &&
           !tab.previewPageId &&
@@ -220,9 +249,13 @@ export class PreviewAgentRuntime {
           const agent = installedTerminalAgents(this.options.tools()).find(
             (agent) => agent.id === kind || agent.toolKey === kind,
           )?.id;
-          eligible.push({ ...candidate, herdrTarget: target, agent });
+          if (!request.agentId || agent === request.agentId)
+            eligible.push({ ...candidate, herdrTarget: target, agent });
         }
-      } else if (this.options.controls().has(candidate.panes[0]))
+      } else if (
+        (!request.agentId || candidate.agent === request.agentId) &&
+        this.options.controls().has(candidate.panes[0])
+      )
         eligible.push(candidate);
     }
     return eligible.length === 1 ? eligible[0] : undefined;
@@ -237,11 +270,7 @@ export class PreviewAgentRuntime {
     const selected = request.agentId ?? existing?.agent;
     const choice = selected
       ? installed.find((agent) => agent.id === selected)
-      : (installed.find(
-          (agent) =>
-            agent.toolKey === settings.document.default_agent ||
-            agent.id === settings.document.default_agent,
-        ) ?? installed[0]);
+      : defaultTerminalAgent(installed, settings.document.default_agent);
     if (!choice) throw Error("PREVIEW_AGENT_NOT_INSTALLED");
     const launch = await getAgentLaunchPlan(
       choice.id === "claude_teams" ? "claude" : choice.id,
@@ -263,7 +292,7 @@ export class PreviewAgentRuntime {
         session: target?.session ?? DEFAULT_HERDR_SESSION,
         pane: target?.pane_id,
         path: request.workspacePath,
-        title: agentDeliveryTabTitle(request.page),
+        title: agentDeliveryTabTitle(request.page, choice.label),
         prompt: request.prompt,
         launch,
         native,
@@ -316,11 +345,7 @@ export class PreviewAgentRuntime {
     const installed = installedTerminalAgents(this.options.tools());
     const choice = request.agentId
       ? installed.find((agent) => agent.id === request.agentId)
-      : (installed.find(
-          (agent) =>
-            agent.toolKey === settings.document.default_agent ||
-            agent.id === settings.document.default_agent,
-        ) ?? installed[0]);
+      : defaultTerminalAgent(installed, settings.document.default_agent);
     if (!choice) throw Error("PREVIEW_AGENT_NOT_INSTALLED");
     const inventory = await getHerdrInventory();
     await verify();
@@ -329,9 +354,10 @@ export class PreviewAgentRuntime {
       TERMINAL_PANE_LIMIT
     )
       throw Error("PREVIEW_AGENT_LIMIT");
+    const title = agentDeliveryTabTitle(page, choice.label);
     const tab = {
       ...createTerminalTab(projectId, undefined, path),
-      title: agentDeliveryTabTitle(page),
+      title,
       previewPageId: pageKey,
       agent: choice.id,
       previewPending: true,
@@ -359,12 +385,11 @@ export class PreviewAgentRuntime {
           kind: choice.id === "claude_teams" ? "claude" : choice.id,
           ...(choice.id === "claude_teams" ? { teams: true } : {}),
           name: page.path
-            ? await previewFileAgentName(projectId, path, page.path)
+            ? await previewFileAgentName(projectId, path, page.path, choice.id)
             : `page-${tab.id.replaceAll("-", "").slice(0, 16)}`,
           direction: "right",
-          pane_label: `${choice.label} · ${tab.title}`
-            .replace(/\p{Cc}/gu, " ")
-            .slice(0, 80),
+          tab_label: title,
+          pane_label: title,
           prompt,
         });
         this.remember({

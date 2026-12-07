@@ -10,7 +10,7 @@ import {
   useLocation,
 } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { makeProject } from "../../../tests/fixtures/workspace";
+import { makeProject, makeTool } from "../../../tests/fixtures/workspace";
 import { SidebarProjectFiles } from "./SidebarProjectFiles";
 import { WorkspaceFilesProvider } from "./WorkspaceFilesContext";
 import { ProjectWorkspace } from "./ProjectWorkspace";
@@ -114,6 +114,13 @@ vi.mock("../../lib/worktreeApi", async (importOriginal) => ({
   getProjectWorktrees: mocks.list,
   getWorktreeFiles: mocks.files,
   readWorktreeFile: mocks.read,
+}));
+vi.mock("../../lib/tauri", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../lib/tauri")>()),
+  getToolStatus: vi.fn(async () => [makeTool("codex")]),
+  getAgentLaunchSettings: vi.fn(async () => ({
+    document: { default_agent: "codex" },
+  })),
 }));
 vi.mock("../terminal/TerminalWorkspace", () => ({
   TerminalWorkspace: ({
@@ -764,8 +771,9 @@ it("adds a preview after the source tab without navigation, reuses it, and close
       host.querySelector<HTMLButtonElement>(".preview-context-send")?.disabled,
     ).toBe(false);
     expect(
-      host.querySelector('.preview-context-composer [role="combobox"]'),
-    ).not.toBeNull();
+      host.querySelector('.preview-context-composer [role="combobox"]')
+        ?.textContent,
+    ).toContain("Codex");
     expect(host.querySelector(".preview-annotations > footer")).toBeNull();
     expect(host.querySelector("dialog[open]")).toBeNull();
     installCodeEditorGeometry();
