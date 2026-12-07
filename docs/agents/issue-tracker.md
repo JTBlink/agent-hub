@@ -26,6 +26,10 @@
 
 技能要求“publish to the issue tracker”时创建 GitHub Issue；要求“fetch the relevant ticket”时读取对应 Issue。Wayfinding 的 map 使用总览 Issue，子任务使用 sub-issues；研究结论、决策和依赖直接维护在这些 Issue 中。
 
+## 自动化闭环
+
+[Issue 自动化闭环（HTML）](issue-automation-loop.html) 说明如何用 Matt 组织实现与评审、如何衔接 AgentHub 模板，以及合并后要回查哪些证据。
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.**
