@@ -2984,6 +2984,7 @@
     "promptPlaceholder": "描述要交给 Agent 执行的任务"
   },
   "terminal": {
+    "selectedPane": "窗格 {{id}}",
     "openHerdr": "打开 Herdr",
     "markdownName": "文件名（创建到当前工作树根目录）",
     "noNewMatches": "没有匹配的操作",

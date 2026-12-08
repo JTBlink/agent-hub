@@ -2992,6 +2992,7 @@
     "promptPlaceholder": "Describe what the Agent should do"
   },
   "terminal": {
+    "selectedPane": "Pane {{id}}",
     "openHerdr": "Open Herdr",
     "markdownName": "Filename (in the current worktree root)",
     "noNewMatches": "No matching actions",

@@ -95,3 +95,95 @@ fn starts_the_configured_agent_in_the_same_shell_after_an_unfinished_draft_is_cl
     central_repo::set_test_base_dir_override(None);
     result.unwrap();
 }
+
+#[cfg(feature = "herdr")]
+#[test]
+#[ignore = "requires a live Herdr Core; creates and closes an isolated shell"]
+fn reuses_core_shell_after_interactive_input() {
+    use crate::core::herdr::hc::Core;
+    use anyhow::{ensure, Context, Result};
+    use serde_json::json;
+
+    let directory = tempfile::tempdir().unwrap();
+    let core = Core::discover().expect("Herdr Core installed");
+    let address = core
+        .run(
+            directory.path(),
+            &[
+                "/bin/bash".into(),
+                "--noprofile".into(),
+                "--norc".into(),
+                "-i".into(),
+            ],
+            None,
+            json!({}),
+            json!({}),
+        )
+        .unwrap();
+    let result = (|| -> Result<()> {
+        let terminal = core
+            .live_terminal(&address)?
+            .context("Missing test shell")?;
+        let identity = terminal["identity"]
+            .as_str()
+            .context("Missing test identity")?;
+        let manager = TerminalManager::default();
+        let (tx, rx) = mpsc::channel();
+        let viewer = manager.create(
+            "probe",
+            TerminalSpec {
+                project_id: "demo".into(),
+                cwd: directory.path().into(),
+                command: core.attach(&address)?,
+                integration: None,
+                size: TerminalSize { rows: 24, cols: 80 },
+            },
+            move |event| tx.send(event).is_ok(),
+        )?;
+        let wait_for_output = |expected: &str| -> Result<()> {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let mut bytes = Vec::new();
+            while !String::from_utf8_lossy(&bytes).contains(expected) {
+                if let TerminalEvent::Output { seq, data } =
+                    rx.recv_timeout(deadline.saturating_duration_since(Instant::now()))?
+                {
+                    manager.ack("probe", &viewer.id, seq)?;
+                    bytes.extend(STANDARD.decode(data)?);
+                }
+            }
+            Ok(())
+        };
+        wait_for_output("$ ")?;
+        manager.write(
+            "probe",
+            &viewer.id,
+            b"printf 'probe-%s\\n' ready\r".to_vec(),
+        )?;
+        wait_for_output("probe-ready")?;
+        let launched = manager.try_quick_launch(
+            "probe",
+            &viewer.id,
+            serde_json::from_value(json!({
+                "launch": { "kind": "command", "command": "printf 'probe-%s\\n' reused" },
+                "target": {
+                    "session": "default",
+                    "workspace_id": "demo",
+                    "pane_id": format!("hc:{address}"),
+                    "terminal_id": format!("hc:{identity}"),
+                    "revision": 0,
+                    "agent_session": null
+                }
+            }))?,
+        )?;
+        ensure!(
+            launched,
+            "The existing idle Core shell was rejected after input"
+        );
+        wait_for_output("probe-reused")?;
+        manager.close("probe", &viewer.id)?;
+        Ok(())
+    })();
+    let _ = core.call("terminal.kill", json!({"terminal": address}));
+    let _ = core.call("terminal.rm", json!({"terminal": address}));
+    result.unwrap();
+}

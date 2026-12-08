@@ -4,7 +4,7 @@ import {
 } from "../../integrations/herdr/contracts";
 import { useCoreTerminalActions } from "./useCoreTerminalActions";
 import { TerminalTabPanes } from "./TerminalTabPanes";
-import { terminalPaneProps } from "./terminalPaneProps";
+import { selectedTerminalPaneId, terminalPaneProps } from "./terminalPaneProps";
 import { usePreviewAgentTerminal } from "./usePreviewAgentTerminal";
 import {
   splitTerminalPane,
@@ -148,7 +148,7 @@ export function TerminalWorkspace({
     setActiveIds((previous) => ({ ...previous, [scopeKey]: id }));
   };
   const controls = useRef(new Map<string, PaneControl>());
-  const { onCoreReady, refreshCoreTabs } = useCoreTerminalSync(
+  const { onCoreReady, refreshCoreTabs, owned } = useCoreTerminalSync(
     visible,
     scopedTabs,
     setTabs,
@@ -372,6 +372,7 @@ export function TerminalWorkspace({
   };
   const statusBar = (
     <TerminalStatus
+      paneId={selectedTerminalPaneId(active, owned)}
       message={
         bridgeError ||
         herdr.notice ||
