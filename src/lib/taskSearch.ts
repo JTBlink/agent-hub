@@ -9,6 +9,15 @@ export const defaultTaskFilters: TaskFilters = {
 const recentActivity = "updated:>@today-1w";
 const updatedDescending = "sort:updated-desc";
 
+export function toggleTaskLabel(
+  labels: readonly string[],
+  value: string,
+): string[] {
+  return labels.includes(value)
+    ? labels.filter((label) => label !== value)
+    : [...labels, value];
+}
+
 /** The search field is the visible source of truth for every filter. */
 export function serializeTaskFilters(filters: TaskFilters): string {
   const quote = (value: string) =>

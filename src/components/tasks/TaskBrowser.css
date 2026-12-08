@@ -50,8 +50,17 @@
   }
 }
 
+.task-list-compact {
+  display: none;
+}
+
 @container task-list (max-width: 36rem) {
-  .task-list-optional {
+  .task-list-optional,
+  .task-list-id {
     display: none;
+  }
+
+  .task-list-compact {
+    display: inline-flex;
   }
 }

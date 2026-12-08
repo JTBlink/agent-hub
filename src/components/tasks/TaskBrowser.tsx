@@ -29,9 +29,8 @@ const PlatformAccountsDialog = lazy(() =>
     default: module.PlatformAccountsDialog,
   })),
 );
-import { TaskDetails } from "./TaskDetails";
+import { TaskDetails, type TaskLaunchRequest } from "./TaskDetails";
 import type { ReviewAction } from "../../lib/taskReviewActions";
-const TaskStartPanel = lazy(() => import("./TaskStartPanel"));
 import { useRepositoryTasks } from "./useRepositoryTasks";
 import { useIssueCounts } from "./useIssueCounts";
 import {
@@ -111,22 +110,24 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
   const [selection, setSelection] = useState<{
     task: RepositoryTask;
     full: boolean;
+    launchRequest?: TaskLaunchRequest;
   } | null>(null);
   const [taskRefresh, setTaskRefresh] = useState(0);
-  const [startingTask, setStartingTask] = useState<{
-    task: RepositoryTask;
-    action?: ReviewAction;
-  } | null>(null);
   const [launchBusy, setLaunchBusy] = useState(false);
-  const listHidden = !!selection?.full && !startingTask;
-  const startTask = (task: RepositoryTask, action?: ReviewAction) => {
+  const listHidden = !!selection?.full;
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const startTask = (
+    task: RepositoryTask,
+    trigger: HTMLElement,
+    action?: ReviewAction,
+  ) => {
+    returnFocus.current = trigger;
     setSelection((previous) =>
       previous?.task.key === task.key &&
       previous.task.binding_id === task.binding_id
-        ? previous
-        : { task, full: false },
+        ? { ...previous, launchRequest: { action } }
+        : { task, full: false, launchRequest: { action } },
     );
-    setStartingTask({ task, action });
   };
   if (projectScope.workspaceKey !== workspaceKey) {
     setProjectScope({
@@ -134,9 +135,7 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
       projectIds: workspaceId ? [workspaceId] : initial.projectIds,
     });
     setSelection(null);
-    setStartingTask(null);
   }
-  const returnFocus = useRef<HTMLElement | null>(null);
   const refreshBindings = useCallback(
     async (recheckIdentity = false, refreshAccounts = !recheckIdentity) => {
       setDiscovering(true);
@@ -251,7 +250,6 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
     [projectBindings, remoteProvider],
   );
   const changeFilters = (patch: Partial<TaskFilters>) => {
-    setStartingTask(null);
     const next = changeTaskFilters(
       {
         ...defaultTaskFilters,
@@ -267,7 +265,6 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
     setSelection(null);
   };
   const changeProjects = (value: string[]) => {
-    setStartingTask(null);
     setProjectScope({ workspaceKey, projectIds: value });
     setSelection(null);
   };
@@ -283,7 +280,6 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
     );
     setTaskRefresh((value) => value + 1);
   };
-  const closeStart = () => setStartingTask(null);
   const open = (task: RepositoryTask, trigger?: HTMLElement) => {
     if (trigger) returnFocus.current = trigger;
     if (
@@ -291,11 +287,9 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
       selection.task.key === task.key
     )
       return;
-    if (startingTask) setStartingTask({ task });
     setSelection({ task, full: !trigger && !!selection?.full });
   };
   const close = () => {
-    closeStart();
     setSelection(null);
     requestAnimationFrame(
       () => returnFocus.current?.isConnected && returnFocus.current.focus(),
@@ -340,10 +334,7 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
   const sharedToolbar = {
     connections,
     accountRefresh,
-    onConnections: () => {
-      setStartingTask(null);
-      setConnections((value) => !value);
-    },
+    onConnections: () => setConnections((value) => !value),
     onAccounts: () => setAccountsOpen(true),
   };
   const remoteScopeKey = JSON.stringify([
@@ -388,7 +379,6 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
           }}
           onView={(view) => {
             if (launchBusy) return;
-            setStartingTask(null);
             setConnections(view === "connections");
             if (view === "connections") return;
             setSelection(null);
@@ -513,6 +503,8 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
                         loading={loading}
                         projects={projects}
                         selectedTask={selection?.task}
+                        filters={appliedFilters}
+                        onFilters={changeFilters}
                         onOpen={open}
                         onOpenRepository={openRepository}
                         onUpdated={taskUpdated}
@@ -554,31 +546,18 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
                       <TaskDetails
                         key={`${selection.task.binding_id}/${selection.task.key}`}
                         task={selection.task}
-                        full={!!selection.full || !!startingTask}
+                        full={selection.full}
+                        projects={projects}
                         onClose={close}
                         onExpand={() =>
                           setSelection({ ...selection, full: true })
                         }
                         onUpdated={taskUpdated}
-                        onStart={startTask}
                         items={items}
                         onNavigateIssue={open}
-                        onCloseLaunch={startingTask ? closeStart : undefined}
+                        launchRequest={selection.launchRequest}
                         launchBusy={launchBusy}
-                        launchPanel={
-                          startingTask && (
-                            <Suspense fallback={null}>
-                              <TaskStartPanel
-                                key={`${startingTask.task.binding_id}/${startingTask.task.key}/${startingTask.action ?? "start"}`}
-                                task={startingTask.task}
-                                action={startingTask.action}
-                                projects={projects}
-                                onClose={closeStart}
-                                onBusyChange={setLaunchBusy}
-                              />
-                            </Suspense>
-                          )
-                        }
+                        onLaunchBusyChange={setLaunchBusy}
                       />
                     )}
                   </div>

@@ -1,34 +1,28 @@
 /* Use the available task area, including the effect of sidebars and text scaling. */
 .task-details-body {
-  overflow: auto;
+  overflow: hidden auto;
 }
 
 .task-details-launch {
-  border-block-end: 1px solid var(--color-border-subtle);
+  border-block-start: 1px solid var(--color-border-subtle);
 }
 
 @container task-details (min-width: 43rem) {
   .task-details-body {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) clamp(19rem, 36%, 25rem);
     grid-template-rows: minmax(0, 1fr);
     overflow: hidden;
   }
 
-  .task-details-columns {
-    grid-template-columns: minmax(0, 1fr) clamp(19rem, 36%, 25rem);
-  }
-
   .task-details-issue {
-    grid-area: 1 / 1;
-    overflow: auto;
+    overflow: hidden auto;
   }
 
   .task-details-launch {
-    grid-area: 1 / 2;
     display: flex;
     flex-direction: column;
-    border-block-end: 0;
+    border-block-start: 0;
     border-inline-start: 1px solid var(--color-border-subtle);
   }
 

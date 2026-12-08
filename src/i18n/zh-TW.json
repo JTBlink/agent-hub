@@ -3187,7 +3187,8 @@
       }
     },
     "launch": {
-      "title": "開始任務",
+      "title": "Agent 啟動設定",
+      "focus": "移至 Agent 啟動設定",
       "execution": "本機 Herdr 工作階段",
       "managedSession": "AgentHub 專用工作階段（自動建立）",
       "source": "來源工作樹",
@@ -3274,6 +3275,8 @@
     "removeFilter": "移除篩選：{{filter}}",
     "clearFilters": "清除全部篩選",
     "filters": "篩選條件",
+    "filterByAuthor": "依作者篩選：{{author}}",
+    "filterByLabel": "依標籤篩選：{{label}}",
     "title": "任務",
     "platformConnections": "程式碼平台連線",
     "connections": "儲存庫連線",
@@ -3365,6 +3368,7 @@
       "locked": "已鎖定",
       "labels": "標籤",
       "merge": "合併狀態",
+      "pipeline": "流水線",
       "conflicts": "衝突",
       "unknown": "尚未確定",
       "hasConflicts": "存在衝突",

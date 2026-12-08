@@ -10,6 +10,12 @@ export interface TerminalTaskRequest {
   projectId: string;
   context: TerminalTaskContext;
 }
+export function taskReference(
+  task: Pick<RepositoryTask, "kind" | "provider" | "number">,
+): string {
+  return `${task.kind === "review" && task.provider === "gitlab" ? "!" : "#"}${task.number}`;
+}
+
 export function taskContext(
   task: RepositoryTask,
   body: string,
@@ -17,7 +23,7 @@ export function taskContext(
 ): TerminalTaskContext {
   const text = [
     `${task.provider === "github" ? "GitHub" : "GitLab"} · ${task.host}/${task.repository}`,
-    `${task.kind === "issue" ? "Issue" : task.provider === "github" ? "PR" : "MR"} ${task.kind === "review" && task.provider === "gitlab" ? "!" : "#"}${task.number}: ${task.title}`,
+    `${task.kind === "issue" ? "Issue" : task.provider === "github" ? "PR" : "MR"} ${taskReference(task)}: ${task.title}`,
     task.url,
     `State: ${task.state}`,
     ...(task.metadata?.author ? [`Author: ${task.metadata.author}`] : []),

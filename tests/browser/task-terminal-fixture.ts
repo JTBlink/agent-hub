@@ -92,6 +92,8 @@ function task(
       comment_count: 4,
       task_count: review ? null : 5,
       completed_tasks: review ? null : 3,
+      priority: binding.provider === "gitlab" && !review ? "High" : null,
+      severity: binding.provider === "gitlab" && !review ? "S2" : null,
       review: review
         ? makeReviewMetadata({
             source_branch: "feature/parser",
@@ -106,6 +108,15 @@ function task(
             deletions: 8,
             changed_files: 3,
             commits: 2,
+            pipeline:
+              binding.provider === "gitlab"
+                ? {
+                    name: "Build",
+                    status: "failed",
+                    url: "https://gitlab.example.invalid/team/demo/-/pipelines/1",
+                    sha: null,
+                  }
+                : null,
           })
         : null,
     }),

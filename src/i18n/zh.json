@@ -3227,7 +3227,8 @@
       }
     },
     "launch": {
-      "title": "开始任务",
+      "title": "Agent 启动配置",
+      "focus": "定位到 Agent 启动配置",
       "execution": "本机 Herdr 会话",
       "managedSession": "AgentHub 专用会话（自动创建）",
       "source": "来源工作树",
@@ -3314,6 +3315,8 @@
     "removeFilter": "移除筛选：{{filter}}",
     "clearFilters": "清除全部筛选",
     "filters": "筛选条件",
+    "filterByAuthor": "按作者筛选：{{author}}",
+    "filterByLabel": "按标签筛选：{{label}}",
     "title": "任务",
     "platformConnections": "代码平台连接",
     "connections": "仓库连接",
@@ -3405,6 +3408,7 @@
       "locked": "已锁定",
       "labels": "标签",
       "merge": "合并状态",
+      "pipeline": "流水线",
       "conflicts": "冲突",
       "unknown": "尚未确定",
       "hasConflicts": "存在冲突",

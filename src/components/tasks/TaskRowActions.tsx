@@ -4,7 +4,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useTranslation } from "react-i18next";
 import { taskFailure, type RepositoryTask } from "../../lib/taskBrowserApi";
 import { CardActionMenu } from "../CardActionMenu";
-import { TaskStartButton } from "./TaskStartButton";
+import { TaskLaunchSidebarButton } from "./TaskLaunchSidebarButton";
 import { reviewActions, type ReviewAction } from "../../lib/taskReviewActions";
 
 export function TaskRowActions({
@@ -21,7 +21,10 @@ export function TaskRowActions({
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-end gap-1">
-        <TaskStartButton disabled={!canStart} onClick={() => onStart()} />
+        <TaskLaunchSidebarButton
+          disabled={!canStart}
+          onClick={() => onStart()}
+        />
         <CardActionMenu
           label={t("tasks.moreActions")}
           triggerClassName="h-7 w-6"

@@ -1,5 +1,5 @@
 import { useDefaultAgentKey } from "../../hooks/useDefaultAgentKey";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -49,15 +49,15 @@ import { reviewActions, type ReviewAction } from "../../lib/taskReviewActions";
 
 export default function TaskStartPanel({
   task,
+  detail,
   action: initialAction,
   projects,
-  onClose,
   onBusyChange,
 }: {
   task: RepositoryTask;
+  detail: RepositoryTaskDetail | null;
   action?: ReviewAction;
   projects: Project[];
-  onClose: () => void;
   onBusyChange?: (busy: boolean) => void;
 }) {
   const { t } = useTranslation();
@@ -81,8 +81,7 @@ export default function TaskStartPanel({
   const [branch, setBranch] = useState(
     `${task.kind === "review" ? "review" : "issue"}-${task.number}`,
   );
-  const [detail, setDetail] = useState<RepositoryTaskDetail | null>(null);
-  const actions = reviewActions(detail?.summary ?? task);
+  const actions = reviewActions(task);
   const [action, setAction] = useState<ReviewAction | undefined>(
     initialAction ??
       (task.provider === "gitlab" && actions.includes("repair")
@@ -180,46 +179,32 @@ export default function TaskStartPanel({
   });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [setupError, setSetupError] = useState("");
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const [created, setCreated] = useState<ProjectWorktree | null>(null);
   const [result, setResult] = useState<TaskLaunchResult | null>(null);
-  const formRef = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    formRef.current?.focus();
-  }, []);
   useEffect(() => {
     let disposed = false;
-    const requestId = crypto.randomUUID();
-    void Promise.all([
-      api.getRepositoryTaskDetail(task, 1, requestId),
-      api.getToolStatus(),
-      getHerdrInventory(),
-    ])
-      .then(([detail, tools, inventory]) => {
+    void Promise.all([api.getToolStatus(), getHerdrInventory()])
+      .then(([tools, inventory]) => {
         if (disposed) return;
-        setDetail(detail);
         setTools(tools);
         setInventory(inventory);
-        setError("");
+        setSetupError("");
       })
       .catch((error) => {
-        if (!disposed) setError(getErrorMessage(error, errorFallback));
+        if (!disposed) setSetupError(getErrorMessage(error, errorFallback));
       })
       .finally(() => {
         if (!disposed) setLoading(false);
       });
     return () => {
       disposed = true;
-      void api.cancelTaskQuery(requestId).catch(() => {});
     };
-  }, [task, retry, errorFallback]);
-  const openResult = (value: TaskLaunchResult, dismiss = true) => {
-    if (!value.attachment) {
-      if (!value.warning) toast.success(t("agentLaunch.nativeSubmitted"));
-      if (dismiss) onClose();
-      return;
-    }
+  }, [retry, errorFallback]);
+  const openResult = (value: TaskLaunchResult) => {
+    if (!value.attachment) return;
     navigate(worktreeUrl(value.attachment.project_id, value.attachment.path), {
       state: {
         preserveSidebar: true,
@@ -230,11 +215,11 @@ export default function TaskStartPanel({
           : undefined,
       },
     });
-    if (dismiss) onClose();
   };
   const newTree = issueMode === "complete" && createNew && !!source?.head;
   const launchBlocked =
     loading ||
+    !!setupError ||
     !actionAllowed ||
     trees.loading ||
     !detail ||
@@ -253,7 +238,8 @@ export default function TaskStartPanel({
   const submit = async () => {
     if (busy) return;
     if (result) {
-      openResult(result);
+      if (result.native) setResult(null);
+      else openResult(result);
       return;
     }
     if (launchBlocked || !source || !project) return;
@@ -266,13 +252,9 @@ export default function TaskStartPanel({
     const notification = backgroundLaunch
       ? toast.loading(t("tasks.launch.backgroundStarting"))
       : undefined;
-    if (backgroundLaunch) {
-      onClose();
-    } else {
-      setBusy(true);
-      onBusyChange?.(true);
-      setError("");
-    }
+    setBusy(true);
+    setError("");
+    if (!backgroundLaunch) onBusyChange?.(true);
     try {
       let path =
         issueMode === "refine" ? source.path : (created?.path ?? source.path);
@@ -283,7 +265,7 @@ export default function TaskStartPanel({
           branch.trim(),
           destination.trim(),
         );
-        if (!backgroundLaunch) setCreated(tree);
+        setCreated(tree);
         path = tree.path;
         window.dispatchEvent(new Event("project-git-changed"));
         if (backgroundLaunch)
@@ -311,7 +293,7 @@ export default function TaskStartPanel({
               ? "tasks.launch.openWorkspace"
               : "tasks.launch.openStartedTask",
           ),
-          onClick: () => openResult(value, false),
+          onClick: () => openResult(value),
         };
         if (value.warning)
           toast.warning(value.warning, { id: notification, action });
@@ -326,8 +308,9 @@ export default function TaskStartPanel({
             action,
           });
       } else {
-        setResult(value);
-        if (!value.warning) openResult(value);
+        if (value.warning) setResult(value);
+        else if (value.native) toast.success(t("agentLaunch.nativeSubmitted"));
+        else openResult(value);
       }
     } catch (error) {
       const message = getErrorMessage(error, t("common.error"));
@@ -335,18 +318,14 @@ export default function TaskStartPanel({
       else setError(message);
     } finally {
       release();
-      if (!backgroundLaunch) {
-        setBusy(false);
-        onBusyChange?.(false);
-      }
+      setBusy(false);
+      if (!backgroundLaunch) onBusyChange?.(false);
     }
   };
   const locked = busy || !!result;
   const pathLocked = locked || !!created;
   return (
     <form
-      ref={formRef}
-      tabIndex={-1}
       aria-label={t("tasks.launch.title")}
       aria-busy={busy}
       className="task-start-form min-w-0 text-sm"
@@ -492,9 +471,9 @@ export default function TaskStartPanel({
             {t("tasks.launch.worktreeCreated")}: {created.path}
           </p>
         )}
-        {(error || trees.error) && (
+        {(error || setupError || trees.error) && (
           <p role="alert" className="break-words text-xs text-danger">
-            {error || trees.error}
+            {error || setupError || trees.error}
           </p>
         )}
         {result?.warning && (
@@ -551,10 +530,11 @@ export default function TaskStartPanel({
             {t("tasks.launch.reset")}
           </button>
 
-          {error && !detail && (
+          {setupError && (
             <button
               type="button"
               className="app-button-secondary"
+              disabled={loading}
               onClick={() => {
                 setLoading(true);
                 setRetry((value) => value + 1);

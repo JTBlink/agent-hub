@@ -1,4 +1,5 @@
 import { Tag } from "../Tag";
+import { ListChecks, MessageSquare, Milestone } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { RepositoryTask, TaskDevelopment } from "../../lib/taskBrowserApi";
@@ -9,22 +10,62 @@ export function TaskSummaryFacts({ task }: { task: RepositoryTask }) {
   const { t } = useTranslation();
   const metadata = task.metadata;
   if (!metadata) return null;
-  const facts = [metadata.milestone, ...metadata.labels];
+  const checklist = metadata.task_count
+    ? `${metadata.completed_tasks ?? "?"}/${metadata.task_count}`
+    : null;
+  const pipeline = metadata.review?.pipeline;
   return (
     <>
-      {facts.filter(Boolean).map((fact, index) => (
+      {metadata.milestone && (
         <span
-          key={`${fact}:${index}`}
-          title={fact ?? ""}
-          className="max-w-full break-words rounded bg-surface-hover px-1.5 py-px text-xs text-muted"
+          title={t("tasks.facts.milestone")}
+          className="inline-flex min-w-0 items-center gap-1"
         >
-          {fact}
+          <Milestone size={13} className="shrink-0" aria-hidden="true" />
+          <span className="sr-only">{t("tasks.facts.milestone")} </span>
+          <span className="[overflow-wrap:anywhere]">{metadata.milestone}</span>
         </span>
-      ))}
-      {metadata.comment_count != null && (
-        <span className="shrink-0 text-xs" title={t("tasks.discussion")}>
-          ◌ {metadata.comment_count}
+      )}
+      {(["priority", "severity", "issue_type"] as const).map(
+        (key) =>
+          metadata[key] && (
+            <span key={key} className="[overflow-wrap:anywhere]">
+              {t(`tasks.facts.${key === "issue_type" ? "type" : key}`)} ·{" "}
+              {metadata[key]}
+            </span>
+          ),
+      )}
+      {checklist && (
+        <span
+          title={t("tasks.facts.checklist")}
+          className="inline-flex items-center gap-1 tabular-nums"
+        >
+          <ListChecks size={13} aria-hidden="true" />
+          <span className="sr-only">{t("tasks.facts.checklist")} </span>
+          {checklist}
         </span>
+      )}
+      {metadata.comment_count != null && metadata.comment_count > 0 && (
+        <span
+          title={t("tasks.discussion")}
+          className="inline-flex items-center gap-1 tabular-nums"
+        >
+          <MessageSquare size={13} aria-hidden="true" />
+          <span className="sr-only">{t("tasks.discussion")} </span>
+          {metadata.comment_count}
+        </span>
+      )}
+      {pipeline?.status && (
+        <span className="inline-flex items-center gap-1">
+          {t("tasks.facts.pipeline")}
+          <TaskStatusBadge state={pipeline.status} />
+        </span>
+      )}
+      {metadata.review?.has_conflicts && (
+        <TaskStatusBadge
+          state="conflict"
+          label={t("tasks.facts.hasConflicts")}
+        />
       )}
     </>
   );

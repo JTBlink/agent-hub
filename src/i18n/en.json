@@ -3237,7 +3237,8 @@
       }
     },
     "launch": {
-      "title": "Start task",
+      "title": "Agent launch settings",
+      "focus": "Go to Agent launch settings",
       "execution": "Local Herdr session",
       "managedSession": "AgentHub session (created automatically)",
       "source": "Source worktree",
@@ -3324,6 +3325,8 @@
     "removeFilter": "Remove filter: {{filter}}",
     "clearFilters": "Clear all filters",
     "filters": "Filters",
+    "filterByAuthor": "Filter by author: {{author}}",
+    "filterByLabel": "Filter by label: {{label}}",
     "title": "Tasks",
     "platformConnections": "Code platform connections",
     "connections": "Repository connections",
@@ -3415,6 +3418,7 @@
       "locked": "Locked",
       "labels": "Labels",
       "merge": "Merge status",
+      "pipeline": "Pipeline",
       "conflicts": "Conflicts",
       "unknown": "Not determined",
       "hasConflicts": "Has conflicts",

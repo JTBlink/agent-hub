@@ -13,6 +13,7 @@ import {
   defaultTaskStartPreferences,
 } from "../../lib/taskStartPreferences";
 import TaskStartPanel from "./TaskStartPanel";
+import type { RepositoryTask } from "../../lib/taskBrowserApi";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -82,6 +83,9 @@ function Location() {
     </output>
   );
 }
+function taskDetail(task: RepositoryTask, body: string) {
+  return { summary: task, body, comments: [], has_more_comments: false };
+}
 async function submit() {
   await act(async () =>
     host
@@ -103,13 +107,6 @@ it.each(["review", "repair", "ci", "merge", undefined] as const)(
     vi.mocked(invoke).mockImplementation(async (command) => {
       if (command === "get_managed_skills") return [repairSkill];
       if (command === "get_project_skills") return [];
-      if (command === "task_detail")
-        return {
-          summary: task,
-          body: "Current MR requirements",
-          comments: [],
-          has_more_comments: false,
-        };
       if (command === "get_tool_status") return [makeTool("codex")];
       if (command === "herdr_inventory")
         return { installed: true, sessions: [] };
@@ -125,9 +122,9 @@ it.each(["review", "repair", "ci", "merge", undefined] as const)(
         <MemoryRouter>
           <TaskStartPanel
             task={task}
+            detail={taskDetail(task, "Current MR requirements")}
             action={action}
             projects={[project]}
-            onClose={vi.fn()}
           />
         </MemoryRouter>,
       ),
@@ -194,13 +191,6 @@ it.each([
         return [];
       if (command === "read_worktree_file")
         return "<!-- agent-hub-task-workflow: github=example-router -->";
-      if (command === "task_detail")
-        return {
-          summary: task,
-          body: "Acceptance criteria",
-          comments: [],
-          has_more_comments: false,
-        };
       if (command === "get_tool_status")
         return [
           makeTool("codex"),
@@ -237,11 +227,14 @@ it.each([
         return { project_id: project.id, path: source.path, target: agent };
       return undefined;
     });
-    const close = vi.fn();
     await act(async () =>
       root.render(
         <MemoryRouter>
-          <TaskStartPanel task={task} projects={[project]} onClose={close} />
+          <TaskStartPanel
+            task={task}
+            detail={taskDetail(task, "Acceptance criteria")}
+            projects={[project]}
+          />
           <Location />
         </MemoryRouter>,
       ),
@@ -261,7 +254,6 @@ it.each([
     const panel = host.querySelector('form[aria-label="tasks.launch.title"]');
     expect(panel).not.toBeNull();
     expect(host.querySelector("dialog")).toBeNull();
-    if (mode === "complete") expect(document.activeElement).toBe(panel);
     const preview = panel?.querySelector<HTMLTextAreaElement>(
       'textarea[aria-label="herdr.initialTask"]',
     );
@@ -296,7 +288,7 @@ it.each([
     expect(invoke).not.toHaveBeenCalledWith("herdr_open", expect.anything());
     const location = JSON.parse(host.querySelector("output")!.textContent!);
     expect(location.path).toBe("/");
-    expect(close).toHaveBeenCalledOnce();
+    expect(host.querySelector("form")).toBe(panel);
   },
 );
 
@@ -306,13 +298,6 @@ it("reuses a created worktree after preparation failure and blocks duplicate Age
   vi.mocked(invoke).mockImplementation(async (command) => {
     if (command === "get_managed_skills" || command === "get_project_skills")
       return [];
-    if (command === "task_detail")
-      return {
-        summary: task,
-        body: "Acceptance criteria",
-        comments: [],
-        has_more_comments: false,
-      };
     if (command === "get_tool_status") return [makeTool("codex")];
     if (command === "herdr_inventory") return { installed: true, sessions: [] };
     if (command === "create_project_worktree")
@@ -327,11 +312,15 @@ it("reuses a created worktree after preparation failure and blocks duplicate Age
       return { project_id: project.id, path: createdPath, target: agent };
     return undefined;
   });
-  const close = vi.fn();
   await act(async () =>
     root.render(
       <MemoryRouter>
-        <TaskStartPanel task={task} projects={[project]} onClose={close} />
+        <TaskStartPanel
+          task={task}
+          detail={taskDetail(task, "Acceptance criteria")}
+          projects={[project]}
+        />
+        <Location />
       </MemoryRouter>,
     ),
   );
@@ -342,7 +331,7 @@ it("reuses a created worktree after preparation failure and blocks duplicate Age
   expect(host.textContent).toContain("Session not ready");
   await submit();
   expect(host.textContent).toContain("Inspect startup before retrying");
-  expect(close).not.toHaveBeenCalled();
+  expect(JSON.parse(host.querySelector("output")!.textContent!).path).toBe("/");
   await submit();
   expect(
     vi
@@ -354,7 +343,9 @@ it("reuses a created worktree after preparation failure and blocks duplicate Age
       .mocked(invoke)
       .mock.calls.filter(([command]) => command === "herdr_start_agent"),
   ).toHaveLength(1);
-  expect(close).toHaveBeenCalledOnce();
+  expect(JSON.parse(host.querySelector("output")!.textContent!).path).toContain(
+    encodeURIComponent(createdPath),
+  );
 });
 
 it("remembers reusable choices on close while refreshing issue context and Agent identity", async () => {
@@ -369,13 +360,6 @@ it("remembers reusable choices on close while refreshing issue context and Agent
     central_path: "/projects/library/review",
   });
   vi.mocked(invoke).mockImplementation(async (command) => {
-    if (command === "task_detail")
-      return {
-        summary: task,
-        body: `Acceptance ${task.number}`,
-        comments: [],
-        has_more_comments: false,
-      };
     if (command === "get_managed_skills") return [skill];
     if (command === "get_project_skills") return [];
     if (command === "get_tool_status")
@@ -389,7 +373,6 @@ it("remembers reusable choices on close while refreshing issue context and Agent
     if (command === "herdr_open")
       return { project_id: project.id, path: source.path, target: agent };
   });
-  const close = vi.fn();
   const render = () =>
     act(async () =>
       root.render(
@@ -397,8 +380,8 @@ it("remembers reusable choices on close while refreshing issue context and Agent
           <TaskStartPanel
             key={task.number}
             task={task}
+            detail={taskDetail(task, `Acceptance ${task.number}`)}
             projects={[project, { ...project, id: "other" }]}
-            onClose={close}
           />
         </MemoryRouter>,
       ),
@@ -502,13 +485,6 @@ it("blocks a missing saved Skill and lets the user remove it before starting", a
   });
   const task = makeRepositoryTask({ project_id: project.id, kind: "issue" });
   vi.mocked(invoke).mockImplementation(async (command) => {
-    if (command === "task_detail")
-      return {
-        summary: task,
-        body: "Acceptance",
-        comments: [],
-        has_more_comments: false,
-      };
     if (command === "get_managed_skills" || command === "get_project_skills")
       return [];
     if (command === "get_tool_status") return [makeTool("codex")];
@@ -517,7 +493,11 @@ it("blocks a missing saved Skill and lets the user remove it before starting", a
   await act(async () =>
     root.render(
       <MemoryRouter>
-        <TaskStartPanel task={task} projects={[project]} onClose={vi.fn()} />
+        <TaskStartPanel
+          task={task}
+          detail={taskDetail(task, "Acceptance")}
+          projects={[project]}
+        />
       </MemoryRouter>,
     ),
   );

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, ListFilter, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { RepositoryTask, TaskFilters } from "../../lib/taskBrowserApi";
+import { toggleTaskLabel } from "../../lib/taskSearch";
 import { CardActionMenu } from "../CardActionMenu";
 
 type Section = "author" | "labels" | "assignee";
@@ -97,11 +98,10 @@ export function TaskAttributeFilters({
               const select = (value: string, toggle = true) => {
                 if (section === "labels")
                   onChange({
-                    labels: labels.includes(value)
-                      ? toggle
-                        ? labels.filter((label) => label !== value)
-                        : labels
-                      : [...labels, value],
+                    labels:
+                      !toggle && labels.includes(value)
+                        ? labels
+                        : toggleTaskLabel(labels, value),
                   });
                 else if (section === "author" || section === "assignee") {
                   onChange({ [section]: value, personal: "all" });

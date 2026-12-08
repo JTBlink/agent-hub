@@ -3,12 +3,13 @@
 import assert from "node:assert/strict";
 const preview = `${process.env.TASK_PREVIEW_ORIGIN ?? "http://127.0.0.1:1420"}/tests/browser/product-preview.html?view=tasks`;
 async function request(path, body) {
-  return (
-    await fetch(`http://localhost:3456${path}`, {
-      method: body === undefined ? "GET" : "POST",
-      body,
-    })
-  ).json();
+  const response = await fetch(`http://localhost:3456${path}`, {
+    method: body === undefined ? "GET" : "POST",
+    body,
+  });
+  const content = await response.text();
+  if (!response.ok) throw new Error(`${path}: ${response.status} ${content}`);
+  return content ? JSON.parse(content) : null;
 }
 const { targetId } = await request("/new", preview);
 async function evaluate(code) {
@@ -263,7 +264,7 @@ try {
   await evaluate(
     `document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true`,
   );
-  await click("tbody tr td:nth-child(2) > button");
+  await click("tbody [data-task-title]");
   await until(
     `!!document.querySelector('aside textarea[placeholder="添加评论…"]')`,
   );
@@ -280,12 +281,22 @@ try {
     `/screenshot?target=${targetId}&file=/tmp/agent-hub-task-details.png`,
   );
   const taskDetails = 'aside[aria-label="任务详情"]';
-  const startIcon = 'button[aria-label="开始任务"]';
-  const launchForm = 'form[aria-label="开始任务"]';
+  const startIcon = 'button[aria-label="定位到 Agent 启动配置"]';
+  const launchForm = 'form[aria-label="Agent 启动配置"]';
   const taskStart = `${taskDetails} ${launchForm}`;
-  await click(`${taskDetails} ${startIcon}`);
   await until(
     `document.querySelector('${taskStart} button[type="submit"]')?.disabled===false`,
+  );
+  assert.equal(
+    await evaluate(
+      `!!document.querySelector('${taskDetails} button[aria-label="在平台打开"]')`,
+    ),
+    false,
+  );
+  await click(`${taskDetails} ${startIcon}`);
+  assert.equal(
+    await evaluate("document.activeElement?.textContent.trim()"),
+    "Agent 启动配置",
   );
   const launch = await evaluate(
     `(()=>{const form=document.querySelector('${taskStart}');const prompt=form.querySelector('textarea');return {dialog:!!document.querySelector('dialog[open]'),details:!!form.closest('aside').querySelector('article'),previewOpen:prompt.closest('details').open,prompt:prompt.value,worktree:form.querySelector('input[type="checkbox"]').checked}})()`,
@@ -313,7 +324,11 @@ try {
     `/screenshot?target=${targetId}&file=/tmp/agent-hub-task-start.png`,
   );
   await click(`${taskDetails} button[aria-label="返回"]`);
-  await click(`${taskDetails} ${startIcon}`);
+  assert.equal(
+    await evaluate(`!!document.querySelector('${taskDetails}')`),
+    false,
+  );
+  await click("tbody [data-task-title]");
   await until(
     `document.querySelector('${taskStart} textarea')?.value.startsWith('Verify issue acceptance and regressions.')`,
   );
@@ -322,7 +337,6 @@ try {
       `document.querySelector('${taskStart} textarea').value.includes('SKILL.md')`,
     ),
   );
-  await click(`${taskDetails} button[aria-label="返回"]`);
   await click(`${taskDetails} button[aria-label="返回"]`);
   await chooseProvider("GitLab");
   await until(
@@ -376,7 +390,36 @@ try {
   await evaluate(
     `document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true`,
   );
-  await click("tbody tr td:nth-child(2) > button");
+  const gitlabRow = await evaluate(
+    "document.querySelector('tbody tr').innerText",
+  );
+  assert.match(gitlabRow, /优先级 · High/);
+  assert.match(gitlabRow, /严重程度 · S2/);
+  assert.match(gitlabRow, /3\/5/);
+  await click('tbody button[aria-label="按标签筛选：parser"]');
+  await until(
+    `document.querySelector('input[maxlength="256"]').value.includes('label:parser')&&!!document.querySelector('tbody button[aria-label="按标签筛选：parser"][aria-pressed="true"]')`,
+  );
+  await click('tbody button[aria-label="按标签筛选：parser"]');
+  await until(
+    `!document.querySelector('input[maxlength="256"]').value.includes('label:parser')`,
+  );
+  const authorFilter = 'tbody button[aria-label="按作者筛选：demo"]';
+  if (
+    await evaluate(
+      `document.querySelector('${authorFilter}').getAttribute('aria-pressed')==='true'`,
+    )
+  ) {
+    await click(authorFilter);
+    await until(
+      `!document.querySelector('input[maxlength="256"]').value.includes('author:demo')`,
+    );
+  }
+  await click(authorFilter);
+  await until(
+    `document.querySelector('input[maxlength="256"]').value.includes('author:demo')`,
+  );
+  await click("tbody [data-task-title]");
   await until(
     `!!document.querySelector('aside textarea[placeholder="添加评论…"]')`,
   );
@@ -385,6 +428,25 @@ try {
       `!!document.querySelector('aside [title^="gitlab.example.invalid/"]')`,
     ),
   );
+  await until(`!!document.querySelector('${taskStart}')`);
+  await click(`${taskDetails} button[aria-label="返回"]`);
+  await click('[role="radio"][aria-label="MR"]');
+  await until(
+    `[...document.querySelectorAll('tbody tr')].some(row=>row.innerText.includes('流水线')&&row.innerText.includes('失败'))`,
+  );
+  await click('tbody button[aria-label="更多任务操作"]');
+  await clickText('[role="menu"] [role="menuitem"]', "评审改动");
+  await until(`!!document.querySelector('${taskStart}')`);
+  assert.match(
+    await evaluate(`document.querySelector('${taskDetails} h2').innerText`),
+    /!\d+$/,
+  );
+  assert.match(
+    await evaluate(
+      `document.querySelector('${taskStart} [role="combobox"][aria-label="PR / MR 操作"]').innerText`,
+    ),
+    /评审改动/,
+  );
   await evaluate(
     `localStorage.setItem('agent-hub.taskView',JSON.stringify({provider:'all',projectId:'project-0',filters:{kind:'issue',state:'open',personal:'all',text:'is:issue is:open'}}));true`,
   );
@@ -392,7 +454,7 @@ try {
     `(()=>{const f=document.createElement('iframe');f.id='task-preview';f.src='/tests/browser/product-preview.html?view=tasks&theme=light&text-size=xlarge';f.style.cssText='width:760px;height:720px;border:0';document.body.replaceChildren(f);return true})()`,
   );
   await until(
-    `!!document.querySelector('#task-preview')?.contentDocument?.querySelector('tbody tr td:nth-child(2) > button')`,
+    `!!document.querySelector('#task-preview')?.contentDocument?.querySelector('tbody [data-task-title]')`,
   );
   const doc = "document.querySelector('#task-preview').contentDocument";
   await assertToolbarLayout(doc);
@@ -450,7 +512,7 @@ try {
   assert.equal(menu.zoom, "1.2");
   assert.ok(Math.abs(menu.filter - menu.search) < 1, JSON.stringify(menu));
   await evaluate(
-    `${doc}.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));${doc}.querySelector('tbody tr td:nth-child(2) > button').click();true`,
+    `${doc}.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));${doc}.querySelector('tbody [data-task-title]').click();true`,
   );
   await until(`!!${doc}.querySelector('aside[aria-label="任务详情"]')`);
   await evaluate(
@@ -534,6 +596,7 @@ try {
     "Task UI passed: independent platform accounts, token login, site and account switching, filters, GitHub/GitLab menus and details, remembered Skills/template, full prompt, matching sidebar icon size, light theme and 120% text.",
   );
 } catch (error) {
+  console.error(error);
   await request(
     `/screenshot?target=${targetId}&file=/tmp/agent-hub-auth-preview-failure.png`,
   );

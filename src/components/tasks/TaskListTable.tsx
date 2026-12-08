@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Inbox } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { Project, RepositoryTask } from "../../lib/tauri";
+import type { Project, RepositoryTask, TaskFilters } from "../../lib/tauri";
 import { cn } from "../../utils";
 import { TaskListRow } from "./TaskListRow";
 import type { ReviewAction } from "../../lib/taskReviewActions";
@@ -11,6 +11,8 @@ export function TaskListTable({
   loading,
   projects,
   selectedTask,
+  filters,
+  onFilters,
   empty,
   onOpen,
   onOpenRepository,
@@ -21,11 +23,17 @@ export function TaskListTable({
   loading: boolean;
   projects: Project[];
   selectedTask?: Pick<RepositoryTask, "binding_id" | "key">;
+  filters: Pick<TaskFilters, "author" | "labels">;
+  onFilters: (patch: Partial<TaskFilters>) => void;
   empty?: ReactNode;
   onOpen: (task: RepositoryTask, trigger: HTMLElement) => void;
   onOpenRepository: (task: RepositoryTask) => void;
   onUpdated: (task: RepositoryTask) => void;
-  onStart: (task: RepositoryTask, action?: ReviewAction) => void;
+  onStart: (
+    task: RepositoryTask,
+    trigger: HTMLElement,
+    action?: ReviewAction,
+  ) => void;
 }) {
   const { t } = useTranslation();
   const selectedRow = useRef<HTMLTableRowElement>(null);
@@ -45,7 +53,7 @@ export function TaskListTable({
       >
         <thead className="sticky top-0 z-10 bg-bg-secondary text-xs font-medium text-muted">
           <tr>
-            <th scope="col" className="w-[4.5rem] px-2 py-2">
+            <th scope="col" className="task-list-id w-[4.5rem] px-2 py-2">
               ID
             </th>
             <th scope="col" className="px-2 py-2">
@@ -75,6 +83,8 @@ export function TaskListTable({
                 selected={selected}
                 selectedRow={selected ? selectedRow : undefined}
                 items={items}
+                filters={filters}
+                onFilters={onFilters}
                 onOpen={onOpen}
                 onOpenRepository={onOpenRepository}
                 onUpdated={onUpdated}
@@ -98,7 +108,7 @@ function TaskLoadingRows() {
       {["w-3/4", "w-3/5", "w-4/5", "w-2/3", "w-3/4"].map(
         (titleWidth, index) => (
           <tr key={index} className="border-t border-border-subtle">
-            <td className="px-2 py-2 align-top">
+            <td className="task-list-id px-2 py-2 align-top">
               <span className={cn(placeholder, "mt-1 h-4 w-12 rounded-full")} />
             </td>
             <td className="px-2 py-2">

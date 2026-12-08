@@ -1,10 +1,11 @@
 import {
-  useCallback,
+  lazy,
+  Suspense,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
-  type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -12,38 +13,47 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
-  ExternalLink,
   Maximize2,
   RefreshCw,
 } from "lucide-react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import * as api from "../../lib/tauri";
-import type { RepositoryTask, RepositoryTaskDetail } from "../../lib/tauri";
-import { taskContext } from "../../lib/taskContext";
+import type {
+  Project,
+  RepositoryTask,
+  RepositoryTaskDetail,
+} from "../../lib/tauri";
+import type { ReviewAction } from "../../lib/taskReviewActions";
+import { taskContext, taskReference } from "../../lib/taskContext";
 import { MarkdownContent } from "../MarkdownContent";
-import { cn } from "../../utils";
 import { TaskFacts } from "./TaskFacts";
 import { TaskDevelopmentView } from "./TaskDevelopmentView";
 import { TaskCodeChanges } from "./TaskCodeChanges";
 import { TaskStatusBadge } from "./TaskStatusBadge";
 import { TaskIssueStatus } from "./TaskIssueStatus";
 import { TaskCommentComposer } from "./TaskCommentComposer";
-import { TaskStartButton } from "./TaskStartButton";
+import { TaskLaunchSidebarButton } from "./TaskLaunchSidebarButton";
 import { taskTime } from "../../lib/taskTime";
 import "./TaskDetails.css";
+
+const TaskStartPanel = lazy(() => import("./TaskStartPanel"));
+
+export interface TaskLaunchRequest {
+  action?: ReviewAction;
+}
 
 interface Props {
   task: RepositoryTask;
   items: readonly RepositoryTask[];
   full: boolean;
-  launchPanel?: ReactNode;
-  launchBusy?: boolean;
-  onCloseLaunch?: () => void;
+  projects: Project[];
+  launchRequest?: TaskLaunchRequest;
+  launchBusy: boolean;
+  onLaunchBusyChange: (busy: boolean) => void;
   onClose: () => void;
   onExpand: () => void;
   onUpdated: (task: RepositoryTask) => void;
-  onStart: (task: RepositoryTask) => void;
   onNavigateIssue: (task: RepositoryTask) => void;
 }
 function safeLink(href: string) {
@@ -53,13 +63,13 @@ export function TaskDetails({
   task,
   items,
   full,
-  launchPanel,
-  launchBusy = false,
-  onCloseLaunch,
+  projects,
+  launchRequest,
+  launchBusy,
+  onLaunchBusyChange,
   onClose,
   onExpand,
   onUpdated,
-  onStart,
   onNavigateIssue,
 }: Props) {
   const { t } = useTranslation();
@@ -72,27 +82,17 @@ export function TaskDetails({
   const [loading, setLoading] = useState(true);
   const first = useRef<HTMLButtonElement>(null);
   const loadedPage = useRef(0);
-  const startButton = useRef<HTMLButtonElement>(null);
-  const restoreStartFocus = useRef(false);
-  const close = useRef({ onClose, onCloseLaunch, launchBusy });
+  const launchHeading = useRef<HTMLHeadingElement>(null);
+  const launchId = useId();
+  const close = useRef({ onClose, launchBusy });
   useLayoutEffect(() => {
-    close.current = { onClose, onCloseLaunch, launchBusy };
-    if (!onCloseLaunch && restoreStartFocus.current) {
-      restoreStartFocus.current = false;
-      startButton.current?.focus();
-    }
-  }, [onClose, onCloseLaunch, launchBusy]);
-  const back = useCallback(() => {
-    if (close.current.launchBusy) return;
-    if (close.current.onCloseLaunch) {
-      restoreStartFocus.current = true;
-      close.current.onCloseLaunch();
-    } else {
-      close.current.onClose();
-    }
-  }, []);
+    close.current = { onClose, launchBusy };
+  }, [onClose, launchBusy]);
   useEffect(() => {
-    if (!close.current.onCloseLaunch) first.current?.focus();
+    if (launchRequest) launchHeading.current?.focus();
+    else first.current?.focus();
+  }, [launchRequest]);
+  useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (
         event.defaultPrevented ||
@@ -102,12 +102,12 @@ export function TaskDetails({
         return;
       if (event.key === "Escape") {
         event.preventDefault();
-        back();
+        if (!close.current.launchBusy) close.current.onClose();
       }
     };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [back]);
+  }, []);
   useEffect(() => {
     const requestId = crypto.randomUUID();
     let disposed = false;
@@ -162,6 +162,7 @@ export function TaskDetails({
   const previousIssue = issueIndex > 0 ? issues[issueIndex - 1] : undefined;
   const nextIssue = issueIndex >= 0 ? issues[issueIndex + 1] : undefined;
   const current = detail?.summary ?? task;
+  const reference = taskReference(current);
   const context = taskContext(current, detail?.body || "", detail?.development);
   const copy = async () => {
     try {
@@ -203,7 +204,7 @@ export function TaskDetails({
           className="app-button-ghost"
           aria-label={t("common.back")}
           disabled={launchBusy}
-          onClick={back}
+          onClick={onClose}
         >
           <ArrowLeft size={15} />
         </button>
@@ -239,9 +240,7 @@ export function TaskDetails({
           className="min-w-0 flex-1 truncate text-xs"
           title={`${task.host}/${task.repository}`}
         >
-          {task.repository} ·{" "}
-          {task.kind === "review" && task.provider === "gitlab" ? "!" : "#"}
-          {task.number}
+          {task.repository} · {reference}
         </span>
         <button
           type="button"
@@ -277,48 +276,18 @@ export function TaskDetails({
             <Maximize2 size={14} />
           </button>
         )}
-        {safeLink(task.url) && (
-          <button
-            type="button"
-            className="app-button-ghost"
-            aria-label={t("tasks.openRemote")}
-            onClick={() =>
-              void openUrl(task.url).catch((reason) =>
-                setError(api.taskFailure(reason).message),
-              )
-            }
-          >
-            <ExternalLink size={14} />
-          </button>
-        )}
       </div>
       <div className="flex shrink-0 flex-wrap items-start gap-3 border-b border-border-subtle px-4 py-3">
         <h2 className="min-w-0 flex-1 break-words text-xl font-semibold">
           {current.title}{" "}
-          <span className="font-normal text-muted">#{current.number}</span>
+          <span className="font-normal text-muted">{reference}</span>
         </h2>
-        {!launchPanel && (
-          <TaskStartButton
-            ref={startButton}
-            disabled={launchBusy || !detail}
-            onClick={() => onStart(current)}
-          />
-        )}
+        <TaskLaunchSidebarButton
+          controls={launchId}
+          onClick={() => launchHeading.current?.focus()}
+        />
       </div>
-      <div
-        className={cn(
-          "task-details-body min-h-0 flex-1",
-          launchPanel && "task-details-columns",
-        )}
-      >
-        {launchPanel && (
-          <section className="task-details-launch min-w-0 bg-background">
-            <h3 className="shrink-0 border-b border-border-subtle px-3 py-2.5 text-sm font-semibold">
-              {t("tasks.launch.title")}
-            </h3>
-            {launchPanel}
-          </section>
-        )}
+      <div className="task-details-body min-h-0 flex-1">
         <div className="task-details-issue min-w-0 space-y-4 p-4">
           <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
             {current.kind === "issue" ? (
@@ -475,6 +444,36 @@ export function TaskDetails({
             />
           )}
         </div>
+        <section
+          id={launchId}
+          aria-labelledby={`${launchId}-title`}
+          className="task-details-launch min-w-0 bg-background"
+        >
+          <h3
+            ref={launchHeading}
+            id={`${launchId}-title`}
+            tabIndex={-1}
+            className="shrink-0 border-b border-border-subtle px-3 py-2.5 text-sm font-semibold focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-accent"
+          >
+            {t("tasks.launch.title")}
+          </h3>
+          <Suspense
+            fallback={
+              <p role="status" className="p-3 text-xs text-muted">
+                {t("common.loading")}
+              </p>
+            }
+          >
+            <TaskStartPanel
+              key={launchRequest?.action ?? "start"}
+              task={current}
+              detail={detail}
+              action={launchRequest?.action}
+              projects={projects}
+              onBusyChange={onLaunchBusyChange}
+            />
+          </Suspense>
+        </section>
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle p-2">
         <button

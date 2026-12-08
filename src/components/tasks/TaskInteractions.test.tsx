@@ -216,7 +216,7 @@ it.each(["github", "gitlab"] as const)(
 );
 
 it.each(["github", "gitlab"] as const)(
-  "opens the %s issue in the browser and requests its task launch dialog",
+  "opens the %s issue in the browser and can focus its launch settings",
   async (provider) => {
     const task = makeRepositoryTask({ provider });
     vi.mocked(invoke).mockImplementation(async (command) =>
@@ -241,7 +241,7 @@ it.each(["github", "gitlab"] as const)(
     await click("tasks.moreActions");
     await click("tasks.openInBrowser");
     expect(openUrl).toHaveBeenCalledWith(task.url);
-    await click("tasks.launch.title");
+    await click("tasks.launch.focus");
     expect(start).toHaveBeenCalledOnce();
     expect(
       vi

@@ -63,7 +63,8 @@ it("shows an explicit connection action before any repository is bound", async (
   await act(async () => root.unmount());
 });
 
-it("keeps the task list and issue details visible while configuring a launch", async () => {
+it("opens launch settings beside issue details and returns to the preserved task list in one step", async () => {
+  await import("./TaskStartPanel");
   vi.stubGlobal("innerWidth", 1440);
   const binding: TaskBinding = {
     id: "gh",
@@ -87,6 +88,10 @@ it("keeps the task list and issue details visible while configuring a launch", a
     metadata: makeTaskMetadata({
       author: "contributor",
       labels: ["bug", "priority::high", "parser", "needs review"],
+      milestone: "Public beta",
+      created_at: "2025-12-10T12:00:00Z",
+      task_count: 5,
+      completed_tasks: 3,
     }),
     updated_at: new Date(2026, 0, 1, 13, 42, 57).toISOString(),
     assignees: ["demo"],
@@ -168,6 +173,11 @@ it("keeps the task list and issue details visible while configuring a launch", a
   const row = host.querySelector<HTMLTableRowElement>("tbody tr");
   expect(row?.textContent).toContain("contributor");
   expect(row?.textContent).toContain("needs review");
+  expect(row?.textContent).toContain("Public beta");
+  expect(row?.textContent).toContain("3/5");
+  expect(
+    row?.querySelector('time[datetime="2025-12-10T12:00:00Z"]'),
+  ).not.toBeNull();
   expect(row?.cells[0].textContent).toContain(`#${task.number}`);
   expect(row?.cells[1].textContent).toContain("team/demo");
   expect(row?.cells[1].textContent).toContain("tasks.open");
@@ -221,19 +231,24 @@ it("keeps the task list and issue details visible while configuring a launch", a
   );
   const panel = host.querySelector('aside[aria-label="tasks.details"]')!;
   const formSelector = 'form[aria-label="tasks.launch.title"]';
-  expect(panel.querySelector(formSelector)).toBeNull();
-  const startSelector = 'button[aria-label="tasks.launch.title"]';
+  expect(panel.querySelector(formSelector)).not.toBeNull();
+  expect(
+    vi
+      .mocked(invoke)
+      .mock.calls.filter(([command]) => command === "task_detail"),
+  ).toHaveLength(1);
+  expect(
+    panel.querySelector('button[aria-label="tasks.openRemote"]'),
+  ).toBeNull();
+  const startSelector = 'button[aria-label="tasks.launch.focus"]';
   const start = panel.querySelector<HTMLButtonElement>(startSelector)!;
   expect(start.textContent).toBe("");
   expect(start.querySelector("svg")).not.toBeNull();
-  await act(async () => {
-    start.click();
-    await import("./TaskStartPanel");
-  });
-  await vi.waitFor(() =>
-    expect(panel.querySelector(formSelector)).not.toBeNull(),
-  );
-  expect(panel.querySelector(startSelector)).toBeNull();
+  await act(async () => start.click());
+  const heading = panel.querySelector("section[aria-labelledby] > h3");
+  expect(document.activeElement).toBe(heading);
+  expect(heading?.parentElement?.id).toBe(start.getAttribute("aria-controls"));
+  expect(panel.querySelector(startSelector)).toBe(start);
   expect(panel.textContent).not.toContain("common.cancel");
   expect(table?.closest("[hidden]")).toBeNull();
   expect(row?.querySelector('button[aria-label="tasks.preview"]')).toBeNull();
@@ -261,10 +276,10 @@ it("keeps the task list and issue details visible while configuring a launch", a
       new KeyboardEvent("keydown", { key: "Escape", cancelable: true }),
     ),
   );
-  expect(panel.querySelector(formSelector)).toBeNull();
+  expect(host.querySelector('aside[aria-label="tasks.details"]')).toBeNull();
   expect(table?.closest("[hidden]")).toBeNull();
-  expect(document.activeElement).toBe(panel.querySelector(startSelector));
-  expect(panel.textContent).toContain("Review the example requirement.");
+  expect(document.activeElement).toBe(row?.querySelector("[data-task-title]"));
+  await act(async () => open?.click());
   const previousIssue = 'button[aria-label="tasks.previousIssue"]';
   const nextIssue = 'button[aria-label="tasks.nextIssue"]';
   const currentPanel = () =>
@@ -273,7 +288,6 @@ it("keeps the task list and issue details visible while configuring a launch", a
     currentPanel().querySelector<HTMLButtonElement>(selector)!;
   expect(queryButton(previousIssue).disabled).toBe(true);
   expect(queryButton(nextIssue).disabled).toBe(false);
-  await act(async () => queryButton(startSelector).click());
   expect(currentPanel().querySelector(formSelector)).not.toBeNull();
   await act(async () => queryButton(nextIssue).click());
   expect(separator.getAttribute("aria-valuenow")).toBe(String(listWidth + 10));
@@ -308,11 +322,7 @@ it("keeps the task list and issue details visible while configuring a launch", a
   );
   const back = () => queryButton('button[aria-label="common.back"]');
   await act(async () => back().click());
-  expect(currentPanel().querySelector(formSelector)).toBeNull();
-  expect(currentPanel().textContent).toContain(
-    "Confirm the second requirement.",
-  );
-  await act(async () => back().click());
+  expect(currentPanel()).toBeNull();
   expect(host.querySelector("table")).toBe(table);
   expect(scroll?.scrollTop).toBe(80);
   expect(host.textContent).toContain("Second task");
