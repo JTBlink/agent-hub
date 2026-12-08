@@ -16,19 +16,28 @@ export function Settings() {
     typeof state === "object" &&
     "automationSettingsReturn" in state &&
     state.automationSettingsReturn === true;
+  const returnToToolbar =
+    state &&
+    typeof state === "object" &&
+    "terminalToolbarSettingsReturn" in state &&
+    state.terminalToolbarSettingsReturn === true;
   const { tools } = useApp();
   const { panels, diagnostics } = useSettingsPanels(resolveSettingsTab(hash));
   return (
     <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col">
       <header className="workbench-document-header shrink-0 mb-3">
-        {returnToEditor && (
+        {(returnToEditor || returnToToolbar) && (
           <button
             type="button"
             className="app-button-ghost mb-2 text-sm"
             onClick={() => navigate(-1)}
           >
             <ArrowLeft className="h-4 w-4" />
-            {t("automation.backToEditor")}
+            {t(
+              returnToToolbar
+                ? "terminalToolbar.backToToolbar"
+                : "automation.backToEditor",
+            )}
           </button>
         )}
         <h1 className="app-page-title flex items-center gap-2">
