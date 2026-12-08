@@ -127,6 +127,7 @@ export function TerminalWorkspace({
     activeIds,
     setActiveIds,
     ready,
+    initializingCheckout,
     startupReady,
     error: restoreError,
     retry,
@@ -490,13 +491,18 @@ export function TerminalWorkspace({
               </div>
             )}
             {!visibleTabs.length && (
-              <div className="flex flex-1 items-center justify-center text-sm text-muted">
+              <div
+                role="status"
+                className="flex flex-1 items-center justify-center text-sm text-muted"
+              >
                 {t(
                   !ready
                     ? "common.loading"
                     : count >= TERMINAL_PANE_LIMIT
                       ? "worktree.terminalLimit"
-                      : "terminal.chooseProject",
+                      : initializingCheckout
+                        ? "terminal.restoring"
+                        : "terminal.chooseProject",
                 )}
               </div>
             )}

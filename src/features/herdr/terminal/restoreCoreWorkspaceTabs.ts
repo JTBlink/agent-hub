@@ -23,7 +23,9 @@ export async function restoreCoreWorkspaceTabs(
   const session = isHerdrCoreTarget(saved?.target)
     ? saved!.target.session
     : DEFAULT_HERDR_SESSION;
-  const snapshot = await getHerdrSnapshot(session).catch(() => undefined);
+  const snapshot = await getHerdrSnapshot(session, {
+    sharePending: true,
+  }).catch(() => undefined);
   return coreWorkspaceTabs(
     snapshot,
     session,

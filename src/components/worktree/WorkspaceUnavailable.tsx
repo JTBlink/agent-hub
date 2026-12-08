@@ -12,7 +12,6 @@ export function WorkspaceUnavailable({
   onOpenOther,
   opening = false,
   onRemove,
-  checkingRemoval = false,
 }: {
   path: string;
   loading: boolean;
@@ -22,7 +21,6 @@ export function WorkspaceUnavailable({
   onOpenOther?: () => void;
   opening?: boolean;
   onRemove?: () => void;
-  checkingRemoval?: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -109,7 +107,7 @@ export function WorkspaceUnavailable({
             <button
               type="button"
               className="app-button-ghost text-xs"
-              disabled={checkingRemoval || loading}
+              disabled={loading}
               onClick={onRemove}
             >
               <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />

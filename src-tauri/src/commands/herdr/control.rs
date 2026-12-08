@@ -348,12 +348,9 @@ pub async fn herdr_terminal_create(
         } = request;
         let route = SessionRoute::open(&tools, &target.session)?;
         let target = route.native_target(target);
-        let cwd =
-            crate::core::project_worktrees::directory(&store, &project_id, Some(&worktree_path))
-                .map_err(AppError::io)?;
-        let command = route
+        let (cwd, command) = route
             .control
-            .attachment(&store, &project_id, &worktree_path, &target)
+            .prepare_attachment(&store, &project_id, &worktree_path, &target)
             .map_err(AppError::io)?;
         manager
             .create(

@@ -44,8 +44,24 @@ export const syncLegacyHerdrWorkspaces = (session?: string) =>
     attached_tabs: number;
   }>("herdr_sync_legacy_workspaces", { session });
 
-export const getHerdrSnapshot = (session: string) =>
-  invoke<HerdrSnapshot>("herdr_snapshot", { session });
+const pendingSnapshots = new Map<string, Promise<HerdrSnapshot>>();
+
+/** Passive readers can share a request; reads after mutations start a new one. */
+export function getHerdrSnapshot(
+  session: string,
+  { sharePending = false }: { sharePending?: boolean } = {},
+) {
+  const pending = pendingSnapshots.get(session);
+  if (sharePending && pending) return pending;
+  const request = invoke<HerdrSnapshot>("herdr_snapshot", { session }).finally(
+    () => {
+      if (pendingSnapshots.get(session) === request)
+        pendingSnapshots.delete(session);
+    },
+  );
+  pendingSnapshots.set(session, request);
+  return request;
+}
 
 /** Explicit worktree scan; ordinary snapshot polling stays read-only. */
 export const refreshHerdrWorktrees = (session: string) =>

@@ -356,11 +356,26 @@ impl HerdrControl {
         path: &str,
         target: &Target,
     ) -> Result<portable_pty::CommandBuilder> {
-        if let Some(core) = &self.core {
-            return core.attach_target(store, project_id, path, target);
-        }
-        let _guard = MUTATION.lock().unwrap_or_else(|e| e.into_inner());
+        self.prepare_attachment(store, project_id, path, target)
+            .map(|(_, command)| command)
+    }
+
+    pub(crate) fn prepare_attachment(
+        &self,
+        store: &crate::core::skill_store::SkillStore,
+        project_id: &str,
+        path: &str,
+        target: &Target,
+    ) -> Result<(PathBuf, portable_pty::CommandBuilder)> {
+        let _guard = self
+            .core
+            .is_none()
+            .then(|| MUTATION.lock().unwrap_or_else(|e| e.into_inner()));
         let directory = crate::core::project_worktrees::directory(store, project_id, Some(path))?;
+        if let Some(core) = &self.core {
+            let command = core.attach_target(&directory, target)?;
+            return Ok((directory, command));
+        }
         let snapshot = self.snapshot(&target.session)?;
         let workspace = snapshot
             .workspaces
@@ -395,7 +410,7 @@ impl HerdrControl {
         }
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
-        Ok(command)
+        Ok((directory, command))
     }
 }
 fn directory_for(workspace: &Workspace, panes: &[Pane]) -> Result<PathBuf> {

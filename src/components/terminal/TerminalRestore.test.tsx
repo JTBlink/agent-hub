@@ -342,6 +342,52 @@ it("opens a known shared checkout while the next Core snapshot is still pending"
   }
 });
 
+it("shows terminal recovery while an unknown Core checkout is loading", async () => {
+  const other = { ...project, id: "other", path: "<workspace>/other" };
+  const original = vi.mocked(invoke).getMockImplementation()!;
+  const snapshot = {
+    version: "herdr-core",
+    panes: [],
+    tabs: [],
+  };
+  let finish!: (value: typeof snapshot) => void;
+  const pending = new Promise<typeof snapshot>((resolve) => {
+    finish = resolve;
+  });
+  let switching = false;
+  vi.mocked(invoke).mockImplementation(async (command, args) =>
+    command === "herdr_snapshot"
+      ? switching
+        ? pending
+        : snapshot
+      : original(command, args),
+  );
+  await render(worktreeUrl(project.id, project.path), [project, other]);
+  const snapshotsBefore = vi
+    .mocked(invoke)
+    .mock.calls.filter(([command]) => command === "herdr_snapshot").length;
+  switching = true;
+  try {
+    await click(`Open ${other.id}`);
+    expect(host.querySelector("output")?.textContent).toBe(
+      worktreeUrl(other.id, other.path),
+    );
+    expect(host.querySelector('[role="status"]')?.textContent).toBe(
+      i18n.t("terminal.restoring"),
+    );
+    expect(creations()).toHaveLength(1);
+    expect(
+      vi
+        .mocked(invoke)
+        .mock.calls.filter(([command]) => command === "herdr_snapshot"),
+    ).toHaveLength(snapshotsBefore + 1);
+  } finally {
+    await act(async () => finish(snapshot));
+  }
+  expect(creations()).toHaveLength(2);
+  expect(host.textContent).not.toContain(i18n.t("terminal.restoring"));
+});
+
 it("keeps the restored layout in sync as Core closes a split pane and a tab", async () => {
   savedTabs();
   const original = vi.mocked(invoke).getMockImplementation()!;
@@ -1058,7 +1104,9 @@ it("keeps the top toolbar and allows more than two panes in a personal build", a
       ?.getAttribute("aria-disabled"),
   ).toBe("false");
   expect(
-    host.querySelector(`button[aria-label="${i18n.t("terminalToolbar.title")}"]`),
+    host.querySelector(
+      `button[aria-label="${i18n.t("terminalToolbar.title")}"]`,
+    ),
   ).not.toBeNull();
   expect(
     host.querySelector(`[aria-label="${i18n.t("terminal.herdrSidebar")}"]`),

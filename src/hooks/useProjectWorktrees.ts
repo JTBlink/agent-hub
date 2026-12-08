@@ -60,7 +60,13 @@ export function useProjectWorktrees(projectId?: string) {
   );
   useEffect(() => {
     if (!projectId) return;
-    if (!cache.has(projectId)) void refreshProjectWorktrees(projectId);
+    const previous = cache.get(projectId);
+    if (
+      !previous ||
+      previous.error ||
+      previous.worktrees.every((worktree) => !worktree.available)
+    )
+      void refreshProjectWorktrees(projectId);
     const refresh = () => {
       void refreshProjectWorktrees(projectId);
     };

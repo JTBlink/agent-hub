@@ -30,7 +30,7 @@ import { ProjectSkillsPanel, ProjectSkillsToolbar } from "./ProjectSkillsPanel";
 import { WorktreeFilePreview } from "./WorktreeFilePreview";
 import { WorkspaceUnavailable } from "./WorkspaceUnavailable";
 import { MissingProjectDialog } from "./MissingProjectDialog";
-import { useRecentProject } from "../../hooks/useRecentProject";
+import { useMissingProjectRemoval } from "../../hooks/useMissingProjectRemoval";
 import {
   GitEditorTabsContext,
   GitEditorVisibilityContext,
@@ -55,7 +55,7 @@ export function ProjectWorkspace({
   const { openProject, isOpening } = useOpenProject();
   const { t } = useTranslation();
   const previews = useWorktreePreviews();
-  const removal = useRecentProject();
+  const removal = useMissingProjectRemoval();
   const sidebarVisibility = useContext(SidebarVisibilityContext);
   const [gitTabsContainer, setGitTabsContainer] =
     useState<HTMLDivElement | null>(null);
@@ -190,10 +190,9 @@ export function ProjectWorkspace({
             !error &&
             worktrees.length > 0 &&
             worktrees.every((tree) => !tree.available)
-              ? () => void removal.openRecent(project)
+              ? () => removal.confirmRemoval(project)
               : undefined
           }
-          checkingRemoval={removal.checking}
         />
       )}
       <MissingProjectDialog

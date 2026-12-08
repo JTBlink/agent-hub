@@ -115,6 +115,12 @@ export function useTerminalLayout(
   );
   const freePanes =
     TERMINAL_PANE_LIMIT - tabs.reduce((sum, tab) => sum + tab.panes.length, 0);
+  const initializingCheckout =
+    initialize &&
+    !!projectId &&
+    !!path &&
+    !hasVisibleTabs &&
+    !initializedScopes.includes(scopeKey);
   if (
     ready &&
     !scopeChanged &&
@@ -124,15 +130,7 @@ export function useTerminalLayout(
   )
     setInitializedScopes([...initializedScopes, scopeKey]);
   useEffect(() => {
-    if (
-      !ready ||
-      scopeChanged ||
-      !initialize ||
-      !projectId ||
-      !path ||
-      hasVisibleTabs ||
-      initializedScopes.includes(scopeKey)
-    )
+    if (!ready || scopeChanged || !initializingCheckout || !projectId || !path)
       return;
     if (freePanes < 1) return;
     let cancelled = false;
@@ -179,12 +177,10 @@ export function useTerminalLayout(
   }, [
     ready,
     scopeChanged,
-    initialize,
+    initializingCheckout,
     projectId,
     path,
-    initializedScopes,
     scopeKey,
-    hasVisibleTabs,
     freePanes,
     restoreShared,
     coreSnapshot,
@@ -350,6 +346,7 @@ export function useTerminalLayout(
     activeIds,
     setActiveIds,
     ready,
+    initializingCheckout,
     startupReady:
       ready &&
       (!startupDestination ||

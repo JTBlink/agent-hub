@@ -10,7 +10,8 @@ import {
   installApplicationMenu,
 } from "../lib/applicationMenu";
 import { useOpenProject } from "./useOpenProject";
-import { useRecentProject } from "./useRecentProject";
+import { useNavigateWorkspace } from "./useNavigateWorkspace";
+import { refreshProjectWorktrees } from "./useProjectWorktrees";
 import {
   openWorkspaceWindow,
   pickDirectory,
@@ -29,7 +30,7 @@ export function useApplicationMenu(
   const { projects } = useApp();
   const navigate = useNavigate();
   const { openProject } = useOpenProject();
-  const recent = useRecentProject();
+  const navigateWorkspace = useNavigateWorkspace();
   const handlers = {
     navigate: (path: string) => {
       void navigate(path);
@@ -41,7 +42,10 @@ export function useApplicationMenu(
       });
     },
     manageWorkspaces: onManageWorkspaces,
-    openRecent: (project: Project) => void recent.openRecent(project),
+    openRecent: (project: Project) => {
+      navigateWorkspace(project.id, project.path);
+      void refreshProjectWorktrees(project.id);
+    },
     openProject: () => void openProject(),
     newWorkspaceWindow: () => {
       void (async () => {
@@ -125,5 +129,4 @@ export function useApplicationMenu(
       void installed?.close().catch(console.error);
     };
   }, [projects, t, shortcuts]);
-  return recent;
 }

@@ -1,9 +1,9 @@
 import { useContext } from "react";
-import { useLocation, useMatch, useNavigate } from "react-router-dom";
+import { useLocation, useMatch } from "react-router-dom";
 import type { Project } from "../lib/tauri";
-import { touchProjectVisited } from "../lib/tauri";
-import { worktreeDirectoryName, worktreeUrl } from "../lib/worktreeApi";
+import { worktreeDirectoryName } from "../lib/worktreeApi";
 import { useActiveWorkspace } from "./useActiveWorkspace";
+import { useNavigateWorkspace } from "./useNavigateWorkspace";
 import { useProjectWorktrees } from "./useProjectWorktrees";
 import { WorkspaceFilesContext } from "./useWorkspaceFiles";
 import { useHerdrWorkspaceSelection } from "@app/herdr";
@@ -19,7 +19,7 @@ function checkoutLabel(project: Project, path: string) {
 export function useWorkspaceSelection(projects: readonly Project[]) {
   const route = useMatch("/project/:id/*");
   const { search } = useLocation();
-  const navigate = useNavigate();
+  const navigateWorkspace = useNavigateWorkspace();
   const followSelection = useHerdrWorkspaceSelection();
   const workspace = useContext(WorkspaceFilesContext);
   const active = useActiveWorkspace(projects);
@@ -77,11 +77,7 @@ export function useWorkspaceSelection(projects: readonly Project[]) {
     });
   const openWorktree = (projectId: string, worktreePath: string) => {
     workspace?.setCheckout({ projectId, worktreePath });
-    void touchProjectVisited(projectId).catch(() => {});
-    const followHerdr = followSelection();
-    navigate(worktreeUrl(projectId, worktreePath), {
-      state: { preserveSidebar: followHerdr },
-    });
+    navigateWorkspace(projectId, worktreePath, followSelection());
   };
   const select = (nextValue: string) => {
     const option = options.find(

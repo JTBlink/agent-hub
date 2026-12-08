@@ -68,7 +68,9 @@ export function useHerdrSnapshot(active: boolean, pollLocal = true) {
       pending = true;
       setLoading(true);
       try {
-        const value = await api.getHerdrSnapshot(session);
+        const value = await (initial
+          ? api.getHerdrSnapshot(session)
+          : api.getHerdrSnapshot(session, { sharePending: true }));
         if (!stopped && generation.current === token) {
           setData({ session, value });
           setError("");

@@ -644,12 +644,9 @@ impl Core {
 
     pub(super) fn attach_target(
         &self,
-        store: &SkillStore,
-        project: &str,
-        path: &str,
+        expected: &Path,
         target: &Target,
     ) -> Result<portable_pty::CommandBuilder> {
-        let expected = project_worktrees::directory(store, project, Some(path))?;
         let (address, actual, _) = self.verify(target)?;
         ensure!(
             expected == actual,

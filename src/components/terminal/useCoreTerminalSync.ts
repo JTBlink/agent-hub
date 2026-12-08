@@ -63,6 +63,7 @@ export function useCoreTerminalSync(
     (revision: number) => revision + 1,
     0,
   );
+  const requestedRevision = useRef(snapshotRevision);
   const [owned, setOwned] = useState<OwnedPanes>({});
   const latestTabs = useRef(tabs);
   useLayoutEffect(() => {
@@ -116,12 +117,19 @@ export function useCoreTerminalSync(
           ),
         ),
       );
+      // An older read cannot reconcile pane identities observed after it began.
+      const sharePending =
+        requestedRevision.current === snapshotRevision &&
+        ![...observed.values()].some(Boolean);
+      requestedRevision.current = snapshotRevision;
       const updates = await Promise.all(
         currentSessions.map(
           async (session) =>
             [
               session,
-              await getHerdrSnapshot(session).catch(() => undefined),
+              await getHerdrSnapshot(session, { sharePending }).catch(
+                () => undefined,
+              ),
             ] as const,
         ),
       );

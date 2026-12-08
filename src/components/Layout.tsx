@@ -11,7 +11,6 @@ import { SidebarVisibilityContext } from "../hooks/sidebarVisibility";
 import { Sidebar } from "./Sidebar";
 import { StatusBanner } from "./StatusBanner";
 import { CommandPalette } from "./CommandPalette";
-import { MissingProjectDialog } from "./worktree/MissingProjectDialog";
 import { useApp } from "../context/AppContext";
 import { useTranslation } from "react-i18next";
 import { WindowTitleBar } from "./WindowTitleBar";
@@ -108,7 +107,7 @@ export function Layout() {
   const [gitSidebarVisible, setGitSidebarVisible] = useState(true);
   const [commandsOpen, setCommandsOpen] = useState(false);
   const [manageWorkspaces, setManageWorkspaces] = useState(false);
-  const applicationMenu = useApplicationMenu(
+  useApplicationMenu(
     () => setCommandsOpen(true),
     () => setManageWorkspaces(true),
   );
@@ -289,14 +288,6 @@ export function Layout() {
             }}
           />
           <CommandPalette open={commandsOpen} onOpenChange={setCommandsOpen} />
-          <MissingProjectDialog
-            project={applicationMenu?.missingProject ?? null}
-            error={applicationMenu?.removalError ?? ""}
-            onClose={() => applicationMenu?.dismissMissingProject()}
-            onConfirm={async () =>
-              await applicationMenu?.removeMissingProject()
-            }
-          />
         </div>
         {!started && (
           <div

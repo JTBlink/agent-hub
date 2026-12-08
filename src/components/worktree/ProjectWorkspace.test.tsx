@@ -18,7 +18,7 @@ import { ProjectSkills } from "../../views/ProjectSkills";
 import { previewApi } from "../../features/preview/api";
 import { codeEditor, installCodeEditorGeometry } from "../../test/codeEditor";
 import { PREVIEW_OPEN_EVENT } from "../../features/preview/shared/openRequests";
-import { worktreeUrl } from "../../lib/worktreeApi";
+import { awaitsWorkspaceSelection, worktreeUrl } from "../../lib/worktreeApi";
 import { GitFileEditor } from "../git/GitFileEditor";
 import {
   GitEditorTabsContext,
@@ -28,7 +28,10 @@ import {
 function RouteProbe() {
   const location = useLocation();
   return (
-    <output data-route>
+    <output
+      data-route
+      data-manual-selection={awaitsWorkspaceSelection(location)}
+    >
       {location.pathname}
       {location.search}
     </output>
@@ -610,41 +613,90 @@ it("keeps the recovery page interactive when startup restores a deleted project"
   });
 });
 
-it("removes an invalid project only after confirmation and returns to the welcome page", async () => {
+const missingProjectDialog = () =>
+  document.querySelector('[role="alertdialog"]');
+
+async function clickProjectRemovalAction(
+  label: string,
+  container: ParentNode = host,
+) {
+  const button = [
+    ...container.querySelectorAll<HTMLButtonElement>("button"),
+  ].find((item) => item.textContent === label);
+  expect(button, label).toBeDefined();
+  await act(async () => button?.click());
+}
+
+async function renderWithMissingProject() {
   await render();
   mocks.list.mockResolvedValue([
     { path: project.path, is_main: true, available: false },
   ]);
   await act(async () => window.dispatchEvent(new Event("focus")));
-  const remove = () =>
-    [...host.querySelectorAll<HTMLButtonElement>("button")].find((button) =>
-      button.textContent?.includes(
-        "worktree.missingDirectory.removeInvalidProject",
-      ),
-    )!;
-  await act(async () => remove().click());
+}
+
+const openMissingProjectDialog = () =>
+  clickProjectRemovalAction("worktree.missingDirectory.removeInvalidProject");
+
+it("removes an invalid project only after confirmation and returns to the welcome page", async () => {
+  await renderWithMissingProject();
+  await openMissingProjectDialog();
   expect(mocks.remove).not.toHaveBeenCalled();
-  const dialog = document.querySelector('[role="alertdialog"]')!;
-  expect(dialog.textContent).toContain(
+  expect(missingProjectDialog()?.textContent).toContain(
     "worktree.missingDirectory.removeConfirm",
   );
-  const cancel = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
-    (button) => button.textContent === "common.cancel",
-  )!;
-  await act(async () => cancel.click());
+  await clickProjectRemovalAction("common.cancel", missingProjectDialog()!);
   expect(mocks.remove).not.toHaveBeenCalled();
-  await act(async () => remove().click());
-  const confirm = [
-    ...document.querySelectorAll<HTMLButtonElement>(
-      '[role="alertdialog"] button',
-    ),
-  ].find(
-    (button) => button.textContent === "worktree.missingDirectory.removeRecord",
-  )!;
-  await act(async () => confirm.click());
+  await openMissingProjectDialog();
+  await clickProjectRemovalAction(
+    "worktree.missingDirectory.removeRecord",
+    missingProjectDialog()!,
+  );
   expect(mocks.remove).toHaveBeenCalledExactlyOnceWith(project.id);
-  expect(host.querySelector("[data-route]")?.textContent).toBe("/");
+  const route = host.querySelector<HTMLOutputElement>("[data-route]");
+  expect(route?.textContent).toBe("/");
+  expect(route?.dataset.manualSelection).toBe("true");
 });
+
+it.each([
+  {
+    failure: "directory check",
+    fail: () =>
+      mocks.list.mockRejectedValueOnce(new Error("permission denied")),
+    attempts: 0,
+  },
+  {
+    failure: "unregister",
+    fail: () =>
+      mocks.remove.mockRejectedValueOnce(new Error("database unavailable")),
+    attempts: 1,
+  },
+])(
+  "keeps the dialog after a failed $failure and preserves a recovered project",
+  async ({ fail, attempts }) => {
+    await renderWithMissingProject();
+    await openMissingProjectDialog();
+    fail();
+    const confirm = () =>
+      clickProjectRemovalAction(
+        "worktree.missingDirectory.removeRecord",
+        missingProjectDialog()!,
+      );
+    await confirm();
+    expect(
+      missingProjectDialog()?.querySelector('[role="alert"]')?.textContent,
+    ).toBe("worktree.missingDirectory.removeFailed");
+    expect(mocks.remove).toHaveBeenCalledTimes(attempts);
+
+    mocks.list.mockResolvedValue([
+      { path: project.path, is_main: true, available: true },
+    ]);
+    await confirm();
+    expect(missingProjectDialog()).toBeNull();
+    expect(mocks.remove).toHaveBeenCalledTimes(attempts);
+    expect(host.querySelector("[data-route]")?.textContent).toBe("/");
+  },
+);
 
 it("adds a preview after the source tab without navigation, reuses it, and closes its document", async () => {
   mocks.files.mockResolvedValue([

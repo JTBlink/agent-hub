@@ -2992,6 +2992,7 @@
     "tabActions": "終端分頁操作",
     "title": "終端",
     "chooseProject": "選擇專案以開啟終端",
+    "restoring": "正在還原終端…",
     "new": "新增終端",
     "newMenu": "新增分頁",
     "startingAgent": "正在啟動 {{agent}}…",

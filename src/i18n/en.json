@@ -3042,6 +3042,7 @@
     "tabActions": "Terminal tab actions",
     "title": "Terminal",
     "chooseProject": "Choose a project to open a terminal",
+    "restoring": "Restoring terminal…",
     "new": "New terminal",
     "newMenu": "New tab",
     "startingAgent": "Starting {{agent}}…",
