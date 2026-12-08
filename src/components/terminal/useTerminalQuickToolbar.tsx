@@ -241,7 +241,7 @@ export function useTerminalQuickToolbar({
                           : entry.id
                       }
                       type="button"
-                      className={`app-button-ghost flex h-8 shrink-0 items-center justify-center aria-disabled:opacity-50 ${named ? "px-2 text-xs" : agentDriven ? "px-1.5" : "w-8 p-0"}`}
+                      className={`app-button-ghost flex h-8 shrink-0 items-center justify-center aria-disabled:opacity-50 ${named ? "px-2 text-xs" : "w-8 p-0"}`}
                       aria-label={name}
                       title={tooltip}
                       aria-disabled={!!reason}
