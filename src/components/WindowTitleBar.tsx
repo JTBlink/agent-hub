@@ -31,7 +31,10 @@ import {
 } from "../app/product/workbench";
 import { featureModules } from "@app/features";
 import { SidebarVisibilityContext } from "../hooks/sidebarVisibility";
-import { AgentSidebarContext } from "../hooks/useAgentSidebar";
+import {
+  AgentSidebarContext,
+  useAgentContextSource,
+} from "../hooks/useAgentSidebar";
 import { workbenchAgentRequest } from "../lib/agentSidebarContext";
 import "@vscode/codicons/dist/codicon.css";
 
@@ -76,11 +79,14 @@ export function WindowTitleBar({
     "/global-workspace": t("sidebar.globalWorkspace"),
     "/lobster-workspace": t("sidebar.globalWorkspace"),
   };
-  const title =
+  const pageTitle =
     project?.name ??
     pageTitles[pathname] ??
-    pageTitles[`/${pathname.split("/")[1]}`] ??
-    t("app.name");
+    pageTitles[`/${pathname.split("/")[1]}`];
+  const title = pageTitle ?? t("app.name");
+  const readPageContext = () =>
+    workbenchAgentRequest(selectedProject, vscodePath, t, pageTitle);
+  useAgentContextSource(readPageContext, { enabled: !!pageTitle, priority: -1 });
   const shortcut = workbenchShortcutLabel(shortcuts.commands);
 
   const items = {
@@ -265,8 +271,7 @@ export function WindowTitleBar({
                 agentSidebar.show(event.currentTarget);
               else
                 agentSidebar.open(
-                  agentSidebar.readContext(key) ??
-                    workbenchAgentRequest(selectedProject, vscodePath, t),
+                  agentSidebar.readContext(key) ?? readPageContext(),
                   event.currentTarget,
                 );
             }}

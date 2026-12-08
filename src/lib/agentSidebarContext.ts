@@ -42,20 +42,29 @@ export function workbenchAgentRequest(
   project: Project | undefined,
   path: string | undefined,
   t: TFunction,
+  pageTitle?: string,
 ): AgentSidebarRequest {
-  if (!project || !path) return { id: "workbench-agent" };
+  const sections: AgentContextSection[] = [];
+  if (pageTitle) {
+    sections.push({
+      id: "page",
+      title: t("agentSidebar.currentPage"),
+      items: [{ id: "title", text: pageTitle }],
+    });
+  }
+  if (project && path) {
+    sections.push({
+      id: "workspace",
+      title: t("agentSidebar.workspace"),
+      fields: [
+        { label: t("agentSidebar.project"), value: project.name },
+        { label: t("agentSidebar.directory"), value: path },
+      ],
+    });
+  }
   return {
     id: "workbench-agent",
-    workspace: { projectId: project.id, path },
-    sections: [
-      {
-        id: "workspace",
-        title: t("agentSidebar.workspace"),
-        fields: [
-          { label: t("agentSidebar.project"), value: project.name },
-          { label: t("agentSidebar.directory"), value: path },
-        ],
-      },
-    ],
+    workspace: project && path ? { projectId: project.id, path } : undefined,
+    sections,
   };
 }

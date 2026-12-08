@@ -165,7 +165,7 @@ export function UsageDiagnostics({
                   </dt>
                   <dd
                     className="mt-1 font-medium"
-                    title={numbers.format(total.cacheRead)}
+                    title={amount(total.cacheRead)}
                   >
                     {amount(total.cacheRead)}{" "}
                     <span className="text-muted">
@@ -183,7 +183,7 @@ export function UsageDiagnostics({
                   </dt>
                   <dd
                     className="mt-1 font-medium"
-                    title={numbers.format(uncachedInput)}
+                    title={amount(uncachedInput)}
                   >
                     {amount(uncachedInput)}
                   </dd>
@@ -230,7 +230,7 @@ export function UsageDiagnostics({
                           value: amount(sessions),
                         })}
                       </dt>
-                      <dd title={numbers.format(Math.round(average))}>
+                      <dd title={amount(Math.round(average))}>
                         {amount(Math.round(average))}
                       </dd>
                     </div>
@@ -311,7 +311,7 @@ export function UsageDiagnostics({
                     <span className="truncate text-secondary">{title}</span>
                     <span
                       className="tabular-nums"
-                      title={numbers.format(counts.tokens)}
+                      title={amount(counts.tokens)}
                     >
                       {amount(counts.tokens)} {t("traces.tokens")}
                     </span>

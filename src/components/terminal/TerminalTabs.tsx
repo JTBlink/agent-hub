@@ -6,8 +6,8 @@ import { useTranslation } from "react-i18next";
 import type { Project } from "../../lib/tauri";
 import type { TerminalTab } from "../../lib/terminalLayout";
 import { cn } from "../../utils";
-import { herdrAgentLabel, herdrAgents } from "@app/herdr";
-import { terminalTabName } from "../../lib/terminalTabName";
+import { herdrAgents } from "@app/herdr";
+import { terminalTabLabel } from "../../lib/terminalTabName";
 import { TerminalTabButton } from "./TerminalTabButton";
 import { TerminalProgramIcon } from "./TerminalProgramIcon";
 
@@ -173,13 +173,11 @@ export function TerminalTabs({
             }}
           >
             <TerminalTabButton
-              name={
-                terminalTabName(tab) ??
-                (tab.agent && tab.launchSchemeName
-                  ? `${herdrAgentLabel(tab.agent)} · ${tab.launchSchemeName}`
-                  : undefined) ??
-                `${(tab.agent ? herdrAgentLabel(tab.agent) : scoped ? t("terminal.title") : project?.name) || t("terminal.title")} ${index + 1}`
-              }
+              name={terminalTabLabel(
+                tab,
+                index,
+                (scoped ? undefined : project?.name) || t("terminal.title"),
+              )}
               selected={tab.id === activeId}
               icon={activePaneIcon(tab)}
               status={<TabAgentStatus state={status} />}

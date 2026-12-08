@@ -595,6 +595,8 @@
     "previewContent": "发送内容",
     "previewEmpty": "输入请求或获取上下文后可查看发送内容。",
     "workspace": "项目工作区",
+    "currentPage": "当前页面",
+    "activeTerminal": "当前终端",
     "chooseWorkspace": "选择项目工作区",
     "project": "项目",
     "directory": "目录",

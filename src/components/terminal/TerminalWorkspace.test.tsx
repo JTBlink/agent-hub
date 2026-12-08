@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Link, MemoryRouter } from "react-router-dom";
+import { Link, MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
@@ -16,6 +16,11 @@ import { TerminalWorkspace } from "./TerminalWorkspace";
 import { splitTerminalPane } from "../../lib/terminalPaneLayout";
 import { TerminalSessions } from "./TerminalSessions";
 import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
+import {
+  AgentSidebarContext,
+  useAgentSidebarController,
+} from "../../hooks/useAgentSidebar";
+import { agentContextText } from "../../lib/agentSidebarContext";
 import type { TerminalEvent } from "../../lib/terminalApi";
 
 const launchSchemes = vi.hoisted(() => ({
@@ -782,8 +787,14 @@ it("shows and copies the selected pane in the footer and clears it when navigati
 it("switches between peer file and terminal tabs without replacing running panes", async () => {
   const project = makeProject();
   const tabs = [
-    createTerminalTab(project.id, undefined, project.path),
-    createTerminalTab(project.id, undefined, project.path),
+    {
+      ...createTerminalTab(project.id, undefined, project.path),
+      title: "Build",
+    },
+    {
+      ...createTerminalTab(project.id, undefined, project.path),
+      title: "Review",
+    },
   ];
   writeTerminalLayout({ tabs, activeIds: {}, lastActiveId: tabs[0].id });
   vi.mocked(invoke).mockImplementation(async (command) =>
@@ -795,23 +806,37 @@ it("switches between peer file and terminal tabs without replacing running panes
   );
   function Workspace() {
     const [shown, setShown] = useState(true);
+    const [captured, setCaptured] = useState("");
+    const sidebar = useAgentSidebarController();
+    const { key } = useLocation();
     return (
-      <TerminalWorkspace
-        projects={[project]}
-        shown={shown}
-
-        onSelectTerminal={() => setShown(true)}
-        extraTabs={
-          <button
-            role="tab"
-            aria-selected={!shown}
-            onClick={() => setShown(false)}
-          >
-            demo.ts
-          </button>
-        }
-        content={!shown && <output>File preview</output>}
-      />
+      <AgentSidebarContext.Provider value={sidebar}>
+        <TerminalWorkspace
+          projects={[project]}
+          shown={shown}
+          onSelectTerminal={() => setShown(true)}
+          extraTabs={
+            <button
+              role="tab"
+              aria-selected={!shown}
+              onClick={() => setShown(false)}
+            >
+              demo.ts
+            </button>
+          }
+          content={!shown && <output>File preview</output>}
+        />
+        <button
+          type="button"
+          aria-label="Capture context"
+          onClick={() =>
+            setCaptured(
+              agentContextText(sidebar.readContext(key)?.sections ?? []),
+            )
+          }
+        />
+        <div aria-label="Captured context">{captured}</div>
+      </AgentSidebarContext.Provider>
     );
   }
   const host = document.createElement("div");
@@ -835,13 +860,28 @@ it("switches between peer file and terminal tabs without replacing running panes
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     const panels = Array.from(host.querySelectorAll('[role="tabpanel"]'));
+    const capture = host.querySelector<HTMLButtonElement>(
+      '[aria-label="Capture context"]',
+    )!;
+    const captured = host.querySelector('[aria-label="Captured context"]')!;
+    await act(async () => tabButtons[0].click());
+    await act(async () => capture.click());
+    expect(captured.textContent).toContain(
+      "## agentSidebar.currentPage\n- terminal.title",
+    );
+    expect(captured.textContent).toContain("- terminal.title: Build");
+    expect(captured.textContent).toContain(project.path);
     await act(async () => tabButtons[2].click());
     expect(host.querySelector("section")?.hidden).toBe(false);
     expect(host.querySelector("output")?.textContent).toBe("File preview");
     expect(tabButtons[0].getAttribute("aria-selected")).toBe("false");
     expect(tabButtons[1].getAttribute("aria-selected")).toBe("false");
+    await act(async () => capture.click());
+    expect(captured.textContent).toBe("");
     await act(async () => tabButtons[1].click());
     expect(tabButtons[1].getAttribute("aria-selected")).toBe("true");
+    await act(async () => capture.click());
+    expect(captured.textContent).toContain("- terminal.title: Review");
     expect(host.querySelector("output")).toBeNull();
     expect(Array.from(host.querySelectorAll('[role="tabpanel"]'))).toEqual(
       panels,

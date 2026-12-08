@@ -596,6 +596,8 @@
     "previewContent": "Message to send",
     "previewEmpty": "Enter a request or get context to preview the message.",
     "workspace": "Project workspace",
+    "currentPage": "Current page",
+    "activeTerminal": "Active terminal",
     "chooseWorkspace": "Select a project workspace",
     "project": "Project",
     "directory": "Directory",

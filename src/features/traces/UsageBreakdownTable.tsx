@@ -18,8 +18,6 @@ export function UsageBreakdownTable({
   });
   const quantity = (value: number, recorded: number) =>
     recorded ? formatCompactCount(value, numbers) : "—";
-  const exact = (value: number, recorded: number) =>
-    recorded ? numbers.format(value) : undefined;
 
   return (
     <section
@@ -100,7 +98,7 @@ export function UsageBreakdownTable({
                   {amounts.map(([value, recorded], index) => (
                     <td
                       key={index}
-                      title={exact(value, recorded)}
+                      title={recorded ? quantity(value, recorded) : undefined}
                       className="px-2 py-2.5 text-right"
                     >
                       {quantity(value, recorded)}

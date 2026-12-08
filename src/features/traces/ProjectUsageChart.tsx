@@ -134,7 +134,7 @@ export function ProjectUsageChart({
                 <span title={label} className="truncate font-medium">
                   {label}
                 </span>
-                <span title={numbers.format(value)} className="tabular-nums">
+                <span title={amount} className="tabular-nums">
                   {metric === "failures"
                     ? t("traces.usage.projects.failures", {
                         count: value,

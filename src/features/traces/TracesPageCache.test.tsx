@@ -2,6 +2,7 @@
 import { invoke, type Channel } from "@tauri-apps/api/core";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import i18n, { i18nReady } from "../../i18n";
 import { TracesPage } from "./TracesPage";
@@ -28,10 +29,7 @@ it("keeps the chosen history range and previous sessions until refresh completes
     model: null,
     updated_at: updatedAt,
     activity: [
-      [
-        localDay(updatedAt),
-        { messages: 1, tools: 0, errors: 0, tokens: 0 },
-      ],
+      [localDay(updatedAt), { messages: 1, tools: 0, errors: 0, tokens: 0 }],
     ],
   };
   const overview: Overview = {
@@ -50,7 +48,13 @@ it("keeps the chosen history range and previous sessions until refresh completes
   const container = document.createElement("div");
   const root = createRoot(container);
   try {
-    await act(async () => root.render(<TracesPage key="first" />));
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <TracesPage key="first" />
+        </MemoryRouter>,
+      ),
+    );
     const range = [...container.querySelectorAll("button")].find(
       (button) => button.textContent === "90 days",
     );
@@ -59,7 +63,13 @@ it("keeps the chosen history range and previous sessions until refresh completes
       "Previously indexed session",
     );
 
-    await act(async () => root.render(<TracesPage key="returned" />));
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <TracesPage key="returned" />
+        </MemoryRouter>,
+      ),
+    );
     expect(invoke).toHaveBeenCalledTimes(2);
     expect(container.querySelector("tbody")?.textContent ?? "").toContain(
       "Previously indexed session",
@@ -81,7 +91,13 @@ it("keeps the chosen history range and previous sessions until refresh completes
         ],
       }),
     );
-    await act(async () => root.render(<TracesPage key="returned again" />));
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <TracesPage key="returned again" />
+        </MemoryRouter>,
+      ),
+    );
     expect(invoke).toHaveBeenCalledTimes(2);
     expect(container.querySelector("tbody")?.textContent ?? "").toContain(
       "Previously indexed session",

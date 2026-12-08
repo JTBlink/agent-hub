@@ -88,7 +88,7 @@ export function ModelUsage({
               {t(`traces.usage.families.${key}`)}
             </span>
             <span
-              title={numbers.format(usage.tokens)}
+              title={amount(usage.tokens)}
               className="mt-1 block tabular-nums"
             >
               {amount(usage.tokens)} {t("traces.tokens")}
@@ -167,7 +167,7 @@ export function ModelUsage({
                     {amount(group.sessions)}
                   </td>
                   <td
-                    title={numbers.format(group.tokens)}
+                    title={amount(group.tokens)}
                     className="px-2 py-2.5 text-right"
                   >
                     {amount(group.tokens)}

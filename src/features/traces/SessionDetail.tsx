@@ -83,7 +83,7 @@ export function SessionDetail({
     ).map(([label, count]) => [
       label,
       count == null ? null : formatCompactCount(count, numbers),
-      count == null ? undefined : numbers.format(count),
+      count == null ? undefined : formatCompactCount(count, numbers),
     ]),
   ];
   const visible = data?.events

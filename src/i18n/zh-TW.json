@@ -595,6 +595,8 @@
     "previewContent": "傳送內容",
     "previewEmpty": "輸入請求或擷取脈絡後可檢視傳送內容。",
     "workspace": "專案工作區",
+    "currentPage": "目前頁面",
+    "activeTerminal": "目前終端機",
     "chooseWorkspace": "選擇專案工作區",
     "project": "專案",
     "directory": "目錄",

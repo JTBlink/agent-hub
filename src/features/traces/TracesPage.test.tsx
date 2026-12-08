@@ -1,17 +1,45 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import i18n, { i18nReady } from "../../i18n";
 import { TracesPage } from "./TracesPage";
 import { readTrace, readTraces, type Session } from "./api";
 import { localDay } from "./model";
+import {
+  AgentSidebarContext,
+  useAgentSidebarController,
+} from "../../hooks/useAgentSidebar";
+import { agentContextText } from "../../lib/agentSidebarContext";
 
 vi.mock("./api", () => ({
   getCachedTraces: () => undefined,
   readTrace: vi.fn(),
   readTraces: vi.fn(),
 }));
+
+function TracesWorkbench() {
+  const sidebar = useAgentSidebarController();
+  const { key } = useLocation();
+  const [captured, setCaptured] = useState("");
+  return (
+    <AgentSidebarContext.Provider value={sidebar}>
+      <TracesPage />
+      <button
+        type="button"
+        onClick={() =>
+          setCaptured(
+            agentContextText(sidebar.readContext(key)?.sections ?? []),
+          )
+        }
+      >
+        Capture context
+      </button>
+      <output aria-label="Captured context">{captured}</output>
+    </AgentSidebarContext.Provider>
+  );
+}
 
 it("shows the selected session beside its list, filters its events, and restores row focus", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -99,7 +127,23 @@ it("shows the selected session beside its list, filters its events, and restores
     omitted: 0,
   });
   try {
-    await act(async () => root.render(<TracesPage />));
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <TracesWorkbench />
+        </MemoryRouter>,
+      ),
+    );
+    const capture = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "Capture context",
+    )!;
+    const captured = container.querySelector(
+      'output[aria-label="Captured context"]',
+    )!;
+    await act(async () => capture.click());
+    expect(captured.textContent).toContain("Token usage: 1.23M");
+    expect(captured.textContent).toContain("Some history could not be read");
+    expect(captured.textContent).not.toContain("Review activity chart");
     const row = container.querySelector("tbody tr")!;
     expect(container.querySelector("tbody")?.textContent).toContain(
       "Prompt submitted without a reply",
@@ -117,11 +161,11 @@ it("shows the selected session beside its list, filters its events, and restores
         'header button[aria-label="History read status"]',
       ),
     ).not.toBeNull();
-    expect(container.textContent).not.toContain(
+    expect(container.querySelector("main")?.textContent).not.toContain(
       "Some history could not be read",
     );
     expect(row.lastElementChild?.textContent).toBe("1.23M");
-    expect(row.lastElementChild?.getAttribute("title")).toBe("1,234,567");
+    expect(row.lastElementChild?.getAttribute("title")).toBe("1.23M");
     expect(container.textContent).toContain("1 tool result marked failed");
     const rowButton = row.querySelector<HTMLButtonElement>("button")!;
     await act(async () => rowButton.click());
@@ -132,11 +176,12 @@ it("shows the selected session beside its list, filters its events, and restores
     expect(panel.textContent).toContain("Image attachment");
     expect(panel.textContent).toContain("gpt-example · Medium");
     expect(panel.textContent).toContain("Input tokens1.23M");
-    expect(panel.querySelector('dd[title="1,234,500"]')?.textContent).toBe(
-      "1.23M",
-    );
     expect(panel.textContent).toContain("Output tokens67");
     expect(panel.textContent).toContain("Cached input tokens100");
+    await act(async () => capture.click());
+    expect(captured.textContent).toContain("Review activity chart");
+    expect(captured.textContent).toContain("Model: gpt-example · Medium");
+    expect(captured.textContent).not.toContain("Review this chart");
 
     const tools = [...panel.querySelectorAll("button")].find(
       (button) => button.textContent === "Tools",
@@ -174,10 +219,16 @@ it("shows the selected session beside its list, filters its events, and restores
     const tokenChart = container.querySelector(
       'section[aria-label="Token usage per day"]',
     )!;
-    expect(tokenChart.querySelector("p")?.title).toBe("1,234,567");
-    expect(
-      tokenChart.querySelector('button[aria-label*="1,234,567"]'),
-    ).not.toBeNull();
+    const chartSummary = tokenChart.querySelector("p")!;
+    expect(chartSummary.title).toBe("1.23M");
+    const bar = tokenChart.querySelector<HTMLButtonElement>(
+      'button[aria-label*="Codex 1.23M"]',
+    )!;
+    await act(async () =>
+      bar.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })),
+    );
+    expect(bar.title).toContain("Codex 1.23M · Claude Code 0");
+    expect(chartSummary.textContent).toBe(bar.title);
 
     const tabs = [
       ...container.querySelectorAll<HTMLButtonElement>(
@@ -200,7 +251,7 @@ it("shows the selected session beside its list, filters its events, and restores
       "gpt-example",
     );
     expect(
-      providers.querySelector('tbody td[title="1,234,567"]')?.textContent,
+      providers.querySelector('tbody td[title="1.23M"]')?.textContent,
     ).toBe("1.23M");
 
     await act(async () => tabs[2].click());
@@ -238,13 +289,13 @@ it("shows the selected session beside its list, filters its events, and restores
     expect(summary.querySelector('dl dd[title="100"]')?.textContent).toContain(
       "100",
     );
-    expect(summary.querySelector('dl dd[title="1,234,400"]')?.textContent).toBe(
+    expect(summary.querySelector('dl dd[title="1.23M"]')?.textContent).toBe(
       "1.23M",
     );
     const highSession = summary.querySelector<HTMLButtonElement>(
       'section[aria-label="Highest-token sessions"] li button',
     )!;
-    expect(highSession.querySelector('[title="1,234,567"]')).not.toBeNull();
+    expect(highSession.querySelector('[title="1.23M"]')).not.toBeNull();
     await act(async () => highSession.click());
     expect(container.querySelector("aside")?.textContent).toContain(
       "Review this chart",
@@ -311,7 +362,13 @@ it("combines worktree usage, folds projects below 1%, and scopes project diagnos
     unsubscribe: vi.fn(),
   });
   try {
-    await act(async () => root.render(<TracesPage />));
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <TracesPage />
+        </MemoryRouter>,
+      ),
+    );
     const tabs = container.querySelectorAll<HTMLButtonElement>('[role="tab"]');
     await act(async () => tabs[3].click());
     const chart = container.querySelector("section[aria-labelledby]:has(ul)")!;

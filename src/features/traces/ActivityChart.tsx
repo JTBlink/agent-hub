@@ -41,6 +41,12 @@ export function ActivityChart({
           from * millisecondsPerDay,
           to * millisecondsPerDay,
         );
+  const amount = (value: number) => formatCompactCount(value, numbers);
+  const periodLabel = (period: ActivityPeriod) =>
+    [
+      dateRange(period),
+      ...agents.map((agent) => `${agentNames[agent]} ${amount(period[agent])}`),
+    ].join(" · ");
   const [highlight, setHighlight] = useState<number>();
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const maximum = Math.max(
@@ -49,6 +55,7 @@ export function ActivityChart({
   );
   const selected = highlight === undefined ? undefined : periods[highlight];
   const focusDay = highlight !== undefined && selected ? highlight : 0;
+  const selectedLabel = selected ? periodLabel(selected) : undefined;
 
   function moveFocus(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const target = {
@@ -80,22 +87,17 @@ export function ActivityChart({
       </div>
       <p
         className="mt-1 min-h-5 text-xs tabular-nums text-muted"
-        title={
-          selected
-            ? `${agentNames.codex} ${numbers.format(selected.codex)} · ${agentNames.claude} ${numbers.format(selected.claude)}`
-            : numbers.format(total)
-        }
+        title={selectedLabel ?? amount(total)}
       >
-        {selected
-          ? `${dateRange(selected)} · ${agentNames.codex} ${formatCompactCount(selected.codex, numbers)} · ${agentNames.claude} ${formatCompactCount(selected.claude, numbers)}`
-          : t(
-              metric === "sessions"
-                ? "traces.chartSessionCaption"
-                : "traces.chartCaption",
-              {
-                value: formatCompactCount(total, numbers),
-              },
-            )}
+        {selectedLabel ??
+          t(
+            metric === "sessions"
+              ? "traces.chartSessionCaption"
+              : "traces.chartCaption",
+            {
+              value: amount(total),
+            },
+          )}
       </p>
       <div
         className="grid h-36 items-end gap-px border-b border-border sm:h-44 sm:gap-1"
@@ -109,33 +111,36 @@ export function ActivityChart({
           setHighlight(index < 0 ? undefined : index);
         }}
       >
-        {periods.map((period, index) => (
-          <button
-            key={period.from}
-            type="button"
-            ref={(node) => {
-              buttons.current[index] = node;
-            }}
-            tabIndex={index === focusDay ? 0 : -1}
-            aria-label={`${dateRange(period)}, ${agentNames.codex} ${numbers.format(period.codex)}, ${agentNames.claude} ${numbers.format(period.claude)}`}
-            title={`${dateRange(period)} · ${agentNames.codex} ${numbers.format(period.codex)} · ${agentNames.claude} ${numbers.format(period.claude)}`}
-            onFocus={() => setHighlight(index)}
-            onBlur={() => setHighlight(undefined)}
-            onMouseEnter={() => setHighlight(index)}
-            onClick={() => setHighlight(index)}
-            onKeyDown={(event) => moveFocus(event, index)}
-            className={`flex h-full min-w-0 flex-col-reverse justify-start rounded-t-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${highlight === index ? "bg-surface-active" : ""}`}
-          >
-            {agents.map((agent) => (
-              <span
-                key={agent}
-                aria-hidden="true"
-                className={`block w-full ${agentColors[agent]}`}
-                style={{ height: `${(period[agent] / maximum) * 100}%` }}
-              />
-            ))}
-          </button>
-        ))}
+        {periods.map((period, index) => {
+          const description = periodLabel(period);
+          return (
+            <button
+              key={period.from}
+              type="button"
+              ref={(node) => {
+                buttons.current[index] = node;
+              }}
+              tabIndex={index === focusDay ? 0 : -1}
+              aria-label={description}
+              title={description}
+              onFocus={() => setHighlight(index)}
+              onBlur={() => setHighlight(undefined)}
+              onMouseEnter={() => setHighlight(index)}
+              onClick={() => setHighlight(index)}
+              onKeyDown={(event) => moveFocus(event, index)}
+              className={`flex h-full min-w-0 flex-col-reverse justify-start rounded-t-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${highlight === index ? "bg-surface-active" : ""}`}
+            >
+              {agents.map((agent) => (
+                <span
+                  key={agent}
+                  aria-hidden="true"
+                  className={`block w-full ${agentColors[agent]}`}
+                  style={{ height: `${(period[agent] / maximum) * 100}%` }}
+                />
+              ))}
+            </button>
+          );
+        })}
       </div>
       <div
         className="mt-2 flex justify-between gap-2 text-xs text-muted"

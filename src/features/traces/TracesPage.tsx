@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { HelpTooltip } from "../../components/HelpTooltip";
+import { useAgentContextSource } from "../../hooks/useAgentSidebar";
 import {
   SegmentedTabPanel,
   SegmentedTabs,
@@ -39,6 +40,7 @@ import { SessionTable } from "./SessionTable";
 import { UsageBreakdownTable } from "./UsageBreakdownTable";
 import { UsageDiagnostics } from "./UsageDiagnostics";
 import { analyzeUsage } from "./usageModel";
+import { traceContext } from "./traceContext";
 
 const views = ["sessions", "providers", "models", "usage"] as const;
 type View = (typeof views)[number];
@@ -143,6 +145,33 @@ export function TracesPage() {
     },
     { id: "usage", label: t("traces.usage.title") },
   ] as const;
+  useAgentContextSource(
+    () =>
+      data
+        ? traceContext(
+            {
+              days,
+              agent,
+              search,
+              view:
+                tabs.find((tab) => tab.id === view)?.label ??
+                t("traces.sessions"),
+              summary,
+              selected: selectedRow || undefined,
+              historyNotice: loading
+                ? t("traces.loadingMore")
+                : result.status === "failed"
+                  ? t("traces.loadError")
+                  : data.skipped > 0
+                    ? t("traces.skipped", { count: data.skipped })
+                    : "",
+            },
+            i18n.language,
+            t,
+          )
+        : null,
+    { enabled: !!data },
+  );
 
   const openSession = (session: Session, button: HTMLButtonElement) => {
     selection.current = button;
@@ -298,7 +327,11 @@ export function TracesPage() {
                     aria-pressed={metric === key}
                     aria-controls={trendId}
                     onClick={() => setMetric(key)}
-                    title={numbers.format(value)}
+                    title={
+                      key === "tokens"
+                        ? formatCompactCount(value, numbers)
+                        : numbers.format(value)
+                    }
                     className={cn(
                       "relative flex min-w-0 flex-col items-start px-4 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:px-5",
                       key === metric

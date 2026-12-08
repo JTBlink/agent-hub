@@ -4,6 +4,7 @@ import {
   type HerdrTarget,
 } from "../integrations/herdr/contracts";
 import { terminalHerdrSession, type TerminalTab } from "./terminalLayout";
+import { herdrAgentLabel } from "./terminalAgents";
 
 export type CoreTerminalLocator = Pick<HerdrTarget, "pane_id" | "terminal_id"> &
   Partial<Pick<HerdrTarget, "workspace_id">>;
@@ -55,5 +56,19 @@ export function terminalTabName(tab: TerminalTab): string | undefined {
       : session
         ? `herdr-${session}`
         : undefined)
+  );
+}
+
+export function terminalTabLabel(
+  tab: TerminalTab,
+  index: number,
+  fallback: string,
+) {
+  const agent = tab.agent && herdrAgentLabel(tab.agent);
+  return (
+    terminalTabName(tab) ??
+    (agent && tab.launchSchemeName
+      ? `${agent} · ${tab.launchSchemeName}`
+      : `${agent || fallback} ${index + 1}`)
   );
 }

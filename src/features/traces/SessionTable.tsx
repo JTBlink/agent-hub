@@ -150,7 +150,7 @@ export function SessionTable({
                     {formatCompactCount(counts.tools, numbers)}
                   </td>
                   <td
-                    title={numbers.format(counts.tokens)}
+                    title={formatCompactCount(counts.tokens, numbers)}
                     className="truncate pr-4 text-right text-xs tabular-nums"
                   >
                     {formatCompactCount(counts.tokens, numbers)}

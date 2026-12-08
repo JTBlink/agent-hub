@@ -40,7 +40,7 @@ import {
   type TerminalStartupState,
 } from "./useTerminalLayout";
 import { TerminalTabBarActions } from "./TerminalTabBarActions";
-import { hasSharedHerdrTab } from "../../lib/terminalTabName";
+import { hasSharedHerdrTab, terminalTabLabel } from "../../lib/terminalTabName";
 import { useCoreTerminalSync, type CoreSnapshot } from "./useCoreTerminalSync";
 import { TerminalTabs } from "./TerminalTabs";
 import { TerminalToolbar } from "./TerminalToolbar";
@@ -48,7 +48,7 @@ import { useActiveWorkspace } from "../../hooks/useActiveWorkspace";
 import { TerminalStatus } from "./TerminalStatus";
 import { TerminalTaskContextPanel } from "./TerminalTaskContextPanel";
 import { TerminalNewMenu } from "./TerminalNewMenu";
-import { herdrNavigation } from "@app/herdr";
+import { herdrAgents, herdrNavigation } from "@app/herdr";
 import { useTerminalTaskRequest } from "./useTerminalTaskRequest";
 import { useHerdrAttachment } from "@app/herdr";
 import {
@@ -59,6 +59,8 @@ import { setActiveHerdrTerminal } from "../../lib/activeHerdrTerminal";
 import { TerminalWorkspaceTools } from "./TerminalWorkspaceTools";
 import { useDevelopmentTabs } from "./useDevelopmentTabs";
 import { useTerminalTabCreation } from "./useTerminalTabCreation";
+import { useAgentContextSource } from "../../hooks/useAgentSidebar";
+import { workbenchAgentRequest } from "../../lib/agentSidebarContext";
 
 interface Props {
   projects: Project[];
@@ -266,6 +268,48 @@ export function TerminalWorkspace({
       setActiveId,
     );
   const displayedId = active?.id ?? "";
+  useAgentContextSource(
+    () => {
+      const project = projects.find(
+        ({ id }) => id === (active?.projectId ?? scopedProject),
+      );
+      const request = workbenchAgentRequest(
+        project,
+        active?.worktreePath ?? scopedPath ?? project?.path,
+        t,
+        gitPage ? "Git" : t("terminal.title"),
+      );
+      if (!active) return request;
+      const appearance = active.corePaneAppearance?.[active.activePane];
+      const agent = appearance ? appearance.agent : active.agent;
+      const agentLabel =
+        herdrAgents.find(({ id }) => id === agent)?.label ?? agent;
+      const name = terminalTabLabel(
+        active,
+        visibleTabs.indexOf(active),
+        (workspace ? undefined : project?.name) || t("terminal.title"),
+      );
+      return {
+        ...request,
+        id: `terminal:${active.id}:${active.activePane}`,
+        subject: name,
+        sections: [
+          ...(request.sections ?? []),
+          {
+            id: "terminal",
+            title: t("agentSidebar.activeTerminal"),
+            fields: [
+              { label: t("terminal.title"), value: name },
+              ...(agentLabel
+                ? [{ label: t("agentSidebar.agent"), value: agentLabel }]
+                : []),
+            ],
+          },
+        ],
+      };
+    },
+    { enabled: visible },
+  );
   const bounds = new Map(tabs.map((tab) => [tab.id, terminalPaneBounds(tab)]));
   const count = tabs.reduce((sum, tab) => sum + tab.panes.length, 0);
   useLayoutEffect(() => {
