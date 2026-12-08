@@ -15,6 +15,7 @@ pub struct InteractiveAgent {
     scheme_id: Option<String>,
     core_session: Option<String>,
     prompt: Option<String>,
+    shortcut_id: Option<String>,
 }
 
 impl InteractiveAgent {
@@ -76,6 +77,12 @@ impl InteractiveAgent {
         size: TerminalSize,
         display: Option<&TerminalDisplay>,
     ) -> Result<PreparedTerminal> {
+        if let Some(id) = &self.shortcut_id {
+            anyhow::ensure!(
+                self.has_prompt() && crate::core::user_config::terminal_toolbar::identifier(id),
+                "Invalid terminal shortcut identity"
+            );
+        }
         let command = prepare_native_task_scheme(
             &cwd,
             self.agent,
@@ -93,6 +100,7 @@ impl InteractiveAgent {
             Some(self.agent.kind()),
             display,
             self.core_session.as_deref(),
+            self.shortcut_id.as_deref(),
         )
     }
 }

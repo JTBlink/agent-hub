@@ -33,6 +33,7 @@ export type TerminalQuickLaunch =
       scheme_id?: string;
       core_session?: string;
       prompt?: string;
+      shortcut_id?: string;
     }
   | { kind: "command"; command: string };
 

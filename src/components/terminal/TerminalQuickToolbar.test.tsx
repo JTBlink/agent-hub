@@ -132,10 +132,20 @@ it("shows actual scheme names and starts an independently named copy with its se
       shortcutPreview()?.querySelectorAll(".terminal-agent-mark svg"),
     ).toHaveLength(2);
     await act(async () => host.querySelector("dialog summary")!.click());
-    const newTab = button("terminalToolbar.newTab");
-    expect(newTab.getAttribute("aria-checked")).toBe("false");
-    await act(async () => newTab.click());
-    expect(newTab.getAttribute("aria-checked")).toBe("true");
+    const mode = button("terminalToolbar.runMode");
+    expect(mode.textContent).toBe("terminalToolbar.useCurrentPane");
+    await act(async () => mode.click());
+    const modeOptions = [
+      ...host.querySelectorAll<HTMLButtonElement>(
+        '[aria-label="terminalToolbar.runMode"] [role="option"]',
+      ),
+    ];
+    expect(modeOptions.map(({ textContent }) => textContent)).toEqual([
+      "terminalToolbar.useCurrentPane",
+      "terminalToolbar.newTab",
+    ]);
+    await act(async () => modeOptions[1].click());
+    expect(mode.textContent).toBe("terminalToolbar.newTab");
     await act(async () => button("terminalToolbar.duplicate").click());
     await act(async () => button("common.save").click());
 
@@ -170,6 +180,81 @@ it("shows actual scheme names and starts an independently named copy with its se
       { kind: "agent", agent: "codex", scheme_id: "review" },
       "Review",
     );
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("shows a saved fresh-chat mode and clears it when switching to continued conversation", async () => {
+  const entry = {
+    id: "review",
+    action: "agent",
+    agent: "codex",
+    target: "embedded",
+    visible: true,
+    icon: "agent",
+    label: "Review changes",
+    prompt: "Summarize the changes",
+    fresh_context: true,
+  };
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "terminal_toolbar_settings")
+      return {
+        document: { schema_version: 1, show_labels: true, entries: [entry] },
+        revision: "original",
+      };
+    if (command === "save_terminal_toolbar_settings")
+      return { document: args?.document, revision: "saved" };
+  });
+
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const button = (label: string) =>
+    host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <TerminalQuickToolbar
+            tools={[{ key: "codex", installed: true }]}
+            canAdd
+            onLaunch={() => {}}
+          />
+        </MemoryRouter>,
+      ),
+    );
+    await act(async () => button("terminalToolbar.title").click());
+    await act(async () => host.querySelector("dialog summary")!.click());
+    const mode = button("terminalToolbar.runMode");
+    expect(mode.textContent).toBe("terminalToolbar.freshContext");
+    expect(host.textContent).toContain(
+      "terminalToolbar.freshContextRequirement",
+    );
+    await act(async () => mode.click());
+    const options = [
+      ...host.querySelectorAll<HTMLButtonElement>(
+        '[aria-label="terminalToolbar.runMode"] [role="option"]',
+      ),
+    ];
+    expect(options.map(({ textContent }) => textContent)).toEqual([
+      "terminalToolbar.reuseConversation",
+      "terminalToolbar.freshContext",
+      "terminalToolbar.newTab",
+    ]);
+    expect(options[1].getAttribute("aria-selected")).toBe("true");
+    await act(async () => options[0].click());
+    expect(mode.textContent).toBe("terminalToolbar.reuseConversation");
+    await act(async () => button("common.save").click());
+    expect(invoke).toHaveBeenCalledWith("save_terminal_toolbar_settings", {
+      revision: "original",
+      document: expect.objectContaining({
+        entries: [
+          expect.objectContaining({ ...entry, fresh_context: undefined }),
+        ],
+      }),
+    });
   } finally {
     await act(async () => root.unmount());
     host.remove();

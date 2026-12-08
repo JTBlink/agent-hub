@@ -12,12 +12,14 @@ use std::sync::{
 };
 
 pub(crate) const OWNER: &str = "agenthub.desktop-terminal";
+pub(crate) const SHORTCUT: &str = "agenthub.desktop-shortcut";
 
 pub(crate) fn prepare(
     core: Core,
     mut spec: TerminalSpec,
     agent: Option<&str>,
     display: Option<&TerminalDisplay>,
+    shortcut_id: Option<&str>,
 ) -> Result<PreparedTerminal> {
     let cwd = spec
         .cwd
@@ -42,10 +44,14 @@ pub(crate) fn prepare(
     // Match the shared desktop viewer's graphics negotiation for new HC terminals.
     env.entry("TERM_PROGRAM").or_insert_with(|| json!("herdr"));
     let token = uuid::Uuid::new_v4().to_string();
+    let mut labels = json!({(OWNER): token, "agenthub.checkout": cwd, "herdr.seen": "0"});
+    if let Some(id) = shortcut_id {
+        labels[SHORTCUT] = json!(id);
+    }
     let address = core.run_terminal(json!({
         "cwd": cwd, "argv": argv, "env": env,
         "size": spec.size, "display": display,
-        "labels": {(OWNER): token, "agenthub.checkout": cwd, "herdr.seen": "0"},
+        "labels": labels,
         "no_parent": true, "no_notify": true, "rm": true,
     }))?;
     let preserve_on_detach = Arc::new(AtomicBool::new(false));

@@ -50,9 +50,7 @@ export function groupHerdrWorkspaces(spaces: HerdrWorkspace[]) {
   return { roots, children };
 }
 
-export function herdrDirectoryKey(path?: string | null): string | undefined {
-  return path?.replace(/\\/g, "/").replace(/\/+$/, "");
-}
+export { herdrDirectoryKey } from "../../../integrations/herdr/contracts";
 
 export function reconcileHerdrWorkspaceOrder(
   spaces: HerdrWorkspace[],

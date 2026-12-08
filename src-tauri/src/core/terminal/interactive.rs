@@ -8,6 +8,7 @@ pub(crate) fn prepare(
     _agent: Option<&str>,
     _display: Option<&TerminalDisplay>,
     core_session: Option<&str>,
+    _shortcut_id: Option<&str>,
 ) -> Result<PreparedTerminal> {
     #[cfg(feature = "herdr")]
     {
@@ -17,7 +18,7 @@ pub(crate) fn prepare(
             None => hc::Core::discover(),
         };
         if let Some(core) = core {
-            return hc::interactive::prepare(core, spec, _agent, _display);
+            return hc::interactive::prepare(core, spec, _agent, _display, _shortcut_id);
         }
     }
     #[cfg(not(feature = "herdr"))]

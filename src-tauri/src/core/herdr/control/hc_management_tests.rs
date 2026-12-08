@@ -243,6 +243,7 @@ fn creates_renames_moves_and_closes_spaces_in_an_isolated_core() {
                     None,
                     None,
                     None,
+                    Some("cleanup-build-cache"),
                 )
             },
             |_| true,
@@ -256,6 +257,10 @@ fn creates_renames_moves_and_closes_spaces_in_an_isolated_core() {
         .find(|pane| pane.desktop_owned)
         .unwrap();
     assert_eq!(owned.workspace_id, two.target.workspace_id);
+    assert_eq!(
+        owned.desktop_shortcut_id.as_deref(),
+        Some("cleanup-build-cache")
+    );
     let tab_id = owned
         .tab_id
         .strip_prefix("hc:tab/")
@@ -315,6 +320,7 @@ fn creates_shared_tabs_on_a_fresh_core_without_a_desktop_app() {
                         None,
                         None,
                         session,
+                        None,
                     )
                 },
                 |_| true,

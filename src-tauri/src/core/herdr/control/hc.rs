@@ -48,6 +48,7 @@ fn workspace_id(path: &Path) -> String {
 }
 
 fn pane(row: &Value, directory: &Path) -> Option<Pane> {
+    use super::super::hc::interactive::{OWNER, SHORTCUT};
     let address = row["address"]
         .as_str()
         .filter(|address| local_address(address))?;
@@ -103,9 +104,12 @@ fn pane(row: &Value, directory: &Path) -> Option<Pane> {
             .map(str::to_owned),
         pane_title: None,
         display_status,
-        desktop_owned: row["labels"][super::super::hc::interactive::OWNER]
+        desktop_owned: row["labels"][OWNER].is_string(),
+        desktop_shortcut_id: row["labels"][OWNER]
             .as_str()
-            .is_some(),
+            .and_then(|_| row["labels"][SHORTCUT].as_str())
+            .filter(|id| crate::core::user_config::terminal_toolbar::identifier(id))
+            .map(str::to_owned),
         status_ms: row["status_ms"].as_u64(),
         agent_session: app.map(|app| json!({ "app": app, "identity": identity })),
     })

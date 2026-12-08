@@ -2891,8 +2891,12 @@
     "commandTask": "命令任務"
   },
   "terminalToolbar": {
-    "newTab": "每次在新分頁執行",
-    "freshContext": "重用分頁時開始新對話",
+    "runMode": "執行方式",
+    "reuseConversation": "重用分頁，繼續對話",
+    "useCurrentPane": "優先在目前窗格執行",
+    "newTab": "每次新增分頁",
+    "freshContext": "重用分頁，開始新對話",
+    "freshContextRequirement": "自動開始 Codex 新對話需要 Herdr Core。",
     "freshContextNeedsCore": "自動開始新對話需要 Herdr Core。此內嵌工作階段仍可手動開始新對話。",
     "agents": "快速啟動",
     "operations": "終端機操作",

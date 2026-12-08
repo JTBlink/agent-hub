@@ -2931,8 +2931,12 @@
     "commandTask": "命令任务"
   },
   "terminalToolbar": {
-    "newTab": "每次在新标签页运行",
-    "freshContext": "复用标签页时开启新对话",
+    "runMode": "运行方式",
+    "reuseConversation": "复用标签页，继续对话",
+    "useCurrentPane": "优先在当前窗格运行",
+    "newTab": "每次新建标签页",
+    "freshContext": "复用标签页，开启新对话",
+    "freshContextRequirement": "自动开启 Codex 新对话需要 Herdr Core。",
     "freshContextNeedsCore": "自动开启新对话需要 Herdr Core。这个内嵌会话仍可手动开始新对话。",
     "agents": "快捷启动",
     "operations": "终端操作",

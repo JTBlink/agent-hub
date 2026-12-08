@@ -10,7 +10,6 @@ import {
 import { cn } from "../../utils";
 import { SingleChoiceGroup } from "../SingleChoiceGroup";
 import { ThemedSelect } from "../ThemedSelect";
-import { ToggleSwitch } from "../ToggleSwitch";
 import { TerminalShortcutIcon } from "./TerminalShortcutIcon";
 import { toolbarIcons } from "./terminalToolbarIcons";
 
@@ -64,6 +63,13 @@ export function TerminalShortcutFields({
     ...toolbarIcons.map(({ id }) => id),
   ];
   const hasScope = launch && (projects.length > 0 || !!project);
+  const hasPrompt = isAgent && !!entry.prompt?.trim();
+  const canStartFresh = hasPrompt && agentId === "codex";
+  const runMode = entry.new_tab
+    ? "new-tab"
+    : canStartFresh && entry.fresh_context
+      ? "fresh-chat"
+      : "reuse";
   const title = label(entry);
 
   return (
@@ -335,65 +341,80 @@ export function TerminalShortcutFields({
               className="group-open:rotate-180"
             />
           </summary>
-          <div className="grid items-start gap-3 border-t border-border-subtle px-3 py-2.5 text-xs sm:grid-cols-2">
+          <div className="divide-y divide-border-subtle border-t border-border-subtle">
             {hasScope && (
-              <label className="block min-w-0 space-y-1">
-                <span>{t("terminalToolbar.scope")}</span>
-                <ThemedSelect
-                  aria-label={t("terminalToolbar.scope")}
-                  value={project}
-                  onChange={(event) =>
-                    update({ project_id: event.target.value || undefined })
-                  }
-                >
-                  <option value="">{t("terminalToolbar.global")}</option>
-                  {project && !projects.some(({ id }) => id === project) && (
-                    <option value={project} disabled>
-                      {t("terminalToolbar.projectMissing")}
-                    </option>
-                  )}
-                  {[...projects]
-                    .sort(
-                      (left, right) =>
-                        Number(right.id === projectId) -
-                        Number(left.id === projectId),
-                    )
-                    .map(({ id, name }) => (
-                      <option key={id} value={id}>
-                        {name}
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-2.5">
+                <span className="min-w-0 flex-[1_1_8rem] text-sm">
+                  {t("terminalToolbar.scope")}
+                </span>
+                <div className="min-w-0 flex-[2_1_16rem]">
+                  <ThemedSelect
+                    aria-label={t("terminalToolbar.scope")}
+                    value={project}
+                    className="min-h-9"
+                    onChange={(event) =>
+                      update({ project_id: event.target.value || undefined })
+                    }
+                  >
+                    <option value="">{t("terminalToolbar.global")}</option>
+                    {project && !projects.some(({ id }) => id === project) && (
+                      <option value={project} disabled>
+                        {t("terminalToolbar.projectMissing")}
                       </option>
-                    ))}
-                </ThemedSelect>
-              </label>
-            )}
-            <div className="flex min-h-9 items-center justify-between gap-2">
-              <span>{t("terminalToolbar.newTab")}</span>
-              <ToggleSwitch
-                title={t("terminalToolbar.newTab")}
-                checked={!!entry.new_tab}
-                onChange={() =>
-                  update({
-                    new_tab: !entry.new_tab || undefined,
-                    fresh_context: undefined,
-                  })
-                }
-              />
-            </div>
-            {isAgent && entry.agent === "codex" && !!entry.prompt?.trim() && (
-              <div className="flex min-h-9 items-center justify-between gap-2">
-                <span>{t("terminalToolbar.freshContext")}</span>
-                <ToggleSwitch
-                  title={t("terminalToolbar.freshContext")}
-                  checked={!!entry.fresh_context}
-                  onChange={() =>
-                    update({
-                      fresh_context: !entry.fresh_context || undefined,
-                      new_tab: undefined,
-                    })
-                  }
-                />
+                    )}
+                    {[...projects]
+                      .sort(
+                        (left, right) =>
+                          Number(right.id === projectId) -
+                          Number(left.id === projectId),
+                      )
+                      .map(({ id, name }) => (
+                        <option key={id} value={id}>
+                          {name}
+                        </option>
+                      ))}
+                  </ThemedSelect>
+                </div>
               </div>
             )}
+            <div className="flex flex-wrap items-start gap-x-4 gap-y-1.5 px-3 py-2.5">
+              <span className="min-w-0 flex-[1_1_8rem] py-2 text-sm">
+                {t("terminalToolbar.runMode")}
+              </span>
+              <div className="min-w-0 flex-[2_1_16rem]">
+                <ThemedSelect
+                  aria-label={t("terminalToolbar.runMode")}
+                  value={runMode}
+                  className="min-h-9"
+                  fitContent
+                  onChange={({ target: { value } }) =>
+                    update({
+                      new_tab: value === "new-tab" || undefined,
+                      fresh_context: value === "fresh-chat" || undefined,
+                    })
+                  }
+                >
+                  <option value="reuse">
+                    {t(
+                      hasPrompt
+                        ? "terminalToolbar.reuseConversation"
+                        : "terminalToolbar.useCurrentPane",
+                    )}
+                  </option>
+                  {canStartFresh && (
+                    <option value="fresh-chat">
+                      {t("terminalToolbar.freshContext")}
+                    </option>
+                  )}
+                  <option value="new-tab">{t("terminalToolbar.newTab")}</option>
+                </ThemedSelect>
+                {runMode === "fresh-chat" && (
+                  <p className="mt-1.5 text-xs leading-relaxed text-secondary">
+                    {t("terminalToolbar.freshContextRequirement")}
+                  </p>
+                )}
+              </div>
+            </div>
           </div>
         </details>
       )}

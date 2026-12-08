@@ -1112,7 +1112,12 @@ it.each([
       [
         "terminal_create",
         expect.objectContaining({
-          launch: { kind: "agent", agent: "codex", prompt },
+          launch: {
+            kind: "agent",
+            agent: "codex",
+            prompt,
+            ...(!newTab && { shortcut_id: "finish" }),
+          },
         }),
       ],
     ]);
@@ -1169,6 +1174,112 @@ it.each([
     host.remove();
   }
 });
+
+it.each(["idle", "working"])(
+  "reuses the live Core shortcut after restoring the workspace (%s)",
+  async (status) => {
+    const project = { ...makeProject(), path: "/projects/demo" };
+    const shortcut = {
+      id: "build-cleanup",
+      action: "agent",
+      agent: "codex",
+      target: "embedded",
+      label: "Clean build cache",
+      prompt: "Report eligible files",
+      icon: "terminal",
+      visible: true,
+    };
+    const pane = {
+      pane_id: "hc:original",
+      terminal_id: "hc:incarnation",
+      tab_id: "hc:tab/project/original",
+      workspace_id: "hc:space/project",
+      cwd: project.path,
+      revision: 4,
+      agent: "codex",
+      agent_status: status,
+      agent_session: { app: "codex", identity: "incarnation" },
+      desktop_owned: true,
+      desktop_shortcut_id: shortcut.id,
+    };
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === "terminal_list") return [];
+      if (command === "herdr_snapshot")
+        return {
+          version: "herdr-core",
+          workspaces: [],
+          tabs: [
+            {
+              tab_id: pane.tab_id,
+              workspace_id: pane.workspace_id,
+              label: shortcut.label,
+            },
+          ],
+          panes: [pane],
+          agents: [pane],
+        };
+      if (command === "herdr_terminal_create")
+        return { id: "attached", cwd: project.path };
+      if (command === "terminal_toolbar_settings")
+        return {
+          revision: "saved",
+          document: { entries: [shortcut] },
+        };
+    });
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () =>
+        root.render(
+          <MemoryRouter initialEntries={[`/project/${project.id}`]}>
+            <TerminalWorkspace
+              projects={[project]}
+              tools={[makeTool("codex")]}
+            />
+          </MemoryRouter>,
+        ),
+      );
+      await selectHerdrAction(host, shortcut.label);
+      expect(host.querySelectorAll('[role="tab"]')).toHaveLength(1);
+      expect(invoke).not.toHaveBeenCalledWith(
+        "terminal_create",
+        expect.anything(),
+      );
+      const sends = vi
+        .mocked(invoke)
+        .mock.calls.filter(
+          ([command, args]) =>
+            command === "herdr_action" && args?.action === "prompt",
+        );
+      if (status === "idle")
+        expect(sends).toEqual([
+          [
+            "herdr_action",
+            {
+              action: "prompt",
+              text: shortcut.prompt,
+              target: {
+                session: "default",
+                workspace_id: pane.workspace_id,
+                pane_id: pane.pane_id,
+                terminal_id: pane.terminal_id,
+                revision: pane.revision,
+                agent_session: pane.agent_session,
+              },
+            },
+          ],
+        ]);
+      else {
+        expect(sends).toEqual([]);
+        expect(host.textContent).toContain("terminalToolbar.agentNotReady");
+      }
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
+  },
+);
 
 it.each([
   ["Codex", "codex"],

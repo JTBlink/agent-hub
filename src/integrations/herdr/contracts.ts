@@ -39,6 +39,7 @@ export interface HerdrPane {
   pane_title?: string | null;
   display_status?: string | null;
   desktop_owned?: boolean;
+  desktop_shortcut_id?: string;
   status_ms?: number | null;
   agent_session: unknown;
 }
@@ -76,6 +77,10 @@ export function herdrTarget(session: string, pane: HerdrPane): HerdrTarget {
 
 export function isHerdrCoreTarget(target?: HerdrTarget): boolean {
   return target?.pane_id.startsWith("hc:") ?? false;
+}
+
+export function herdrDirectoryKey(path?: string | null): string | undefined {
+  return path?.replace(/\\/g, "/").replace(/\/+$/, "");
 }
 
 export function isHerdrTuiTarget(target?: HerdrTarget): boolean {

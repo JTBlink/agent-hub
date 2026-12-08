@@ -116,7 +116,7 @@ pub async fn terminal_create(
                         size,
                     };
                     if shell {
-                        terminal::interactive::prepare(spec, None, display.as_ref(), None)
+                        terminal::interactive::prepare(spec, None, display.as_ref(), None, None)
                     } else {
                         Ok(spec.into())
                     }

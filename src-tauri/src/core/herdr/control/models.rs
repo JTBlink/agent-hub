@@ -74,6 +74,8 @@ pub struct Pane {
     pub display_status: Option<String>,
     #[serde(default)]
     pub desktop_owned: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desktop_shortcut_id: Option<String>,
     #[serde(default)]
     pub status_ms: Option<u64>,
     #[serde(default)]
