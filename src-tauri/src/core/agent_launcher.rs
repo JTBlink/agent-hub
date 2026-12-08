@@ -52,7 +52,7 @@ impl InteractiveAgent {
             .collect::<Result<_>>()?;
         #[cfg(feature = "herdr")]
         if core {
-            crate::core::herdr::hc::configure_agent(Some(self.agent.kind()), &mut argv, 1);
+            crate::core::herdr::hc::configure_interactive_agent(Some(self.agent.kind()), &mut argv);
         }
         #[cfg(not(feature = "herdr"))]
         let _ = core;

@@ -1,5 +1,5 @@
 //! A desktop-owned Core terminal. An ordinary Herdr attachment remains borrowed.
-use super::{configure_agent, Core};
+use super::{configure_interactive_agent, Core};
 use crate::core::herdr::control::hc_shared_terminal::{self, SharedTerminal};
 use crate::core::terminal::{
     CoreTerminalIdentity, PreparedTerminal, TerminalDisplay, TerminalSpec,
@@ -33,7 +33,7 @@ pub(crate) fn prepare(
                 .context("Terminal arguments must be Unicode")
         })
         .collect::<Result<Vec<_>>>()?;
-    configure_agent(agent, &mut argv, 1);
+    configure_interactive_agent(agent, &mut argv);
     let mut env: Map<String, Value> = spec
         .command
         .iter_extra_env_as_str()
