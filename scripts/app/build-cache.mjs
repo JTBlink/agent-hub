@@ -19,11 +19,11 @@ import {
   runningExecutables,
 } from "./build-cache-activity.mjs";
 import { readLinkedObjects as linkedObjects } from "./build-cache-link-map.mjs";
-import { pruneBuildScripts } from "./build-cache-scripts.mjs";
+import { pruneReferencedUnits } from "./build-cache-references.mjs";
 
 const ROOT = repositoryRoot;
 const cargoHash = "[a-f0-9]{16}";
-const packagePattern = new RegExp(`^agent-hub-(${cargoHash})$`);
+const packagePattern = new RegExp(`^(agent-hub(?:-core)?)-(${cargoHash})$`);
 const unitPattern = new RegExp(`^(${cargoHash})$`);
 const targetPattern = /^(?:test-)?(?:lib|bin|integration-test|example)-(.+)$/;
 const buildScriptPattern = /^(?:run-)?build-script-build-script-build$/;
@@ -98,10 +98,12 @@ function archiveMembers(path) {
   }
 }
 
-function fingerprints(root, pattern, nested = false) {
+function fingerprints(root, pattern, nestedPackage) {
+  const nested = nestedPackage !== undefined;
   return entries(root).flatMap((entry) => {
     const match = entry.isDirectory() && entry.name.match(pattern);
     if (!match) return [];
+    const packageName = nestedPackage ?? match[1];
     const directory = join(root, entry.name);
     const fingerprintDir = nested ? join(directory, "fingerprint") : directory;
     const fingerprintEntries = entries(fingerprintDir);
@@ -123,6 +125,8 @@ function fingerprints(root, pattern, nested = false) {
         ? "build_script_build"
         : stamp.match(targetPattern)?.[1];
       if (!target) return [];
+      const coreLibrary =
+        packageName === "agent-hub-core" && stamp === "lib-agent_hub_core";
       const completed =
         files.has(stamp) && lstatSync(join(fingerprintDir, stamp));
       const name = `${stamp}.json`;
@@ -145,7 +149,7 @@ function fingerprints(root, pattern, nested = false) {
                 : value,
           )
         : undefined;
-      const { profile, deps = [] } = descriptor ?? {};
+      const { profile, path: source, deps = [] } = descriptor ?? {};
       if (
         hasDescriptor &&
         typeof profile !== "bigint" &&
@@ -153,23 +157,32 @@ function fingerprints(root, pattern, nested = false) {
       )
         return [];
       const digest =
-        script && completed?.size === 16
+        (script || coreLibrary) && completed?.size === 16
           ? readFileSync(join(fingerprintDir, stamp), "utf8")
           : undefined;
+      const dependencyName = script ? "build_script_build" : target;
       return [
         {
           directory,
           nested,
-          hash: match[1],
+          hash: match.at(-1),
+          packageName,
           stamp,
           script,
-          digest:
+          coreLibrary,
+          source,
+          soleOwner:
+            stamps.size === 1 && fingerprintEntries.length === files.size,
+          reference:
             digest && /^[a-f0-9]{16}$/.test(digest)
-              ? String(Buffer.from(digest, "hex").readBigUInt64LE())
+              ? `${dependencyName}:${Buffer.from(digest, "hex").readBigUInt64LE()}`
               : undefined,
-          scriptDependencies: deps
-            .filter(([, name]) => name === "build_script_build")
-            .map(([, , , fingerprint]) => String(fingerprint)),
+          dependencies: deps
+            .filter(
+              ([, name]) =>
+                name === "build_script_build" || name === "agent_hub_core",
+            )
+            .map(([, name, , fingerprint]) => `${name}:${fingerprint}`),
           target: target.replaceAll("-", "_"),
           time: completed?.size ? completed.mtimeMs : undefined,
           key: hasDescriptor ? `${stamp}:${profile}` : undefined,
@@ -278,16 +291,18 @@ function pruneProfile(profile, canRemove, remove, readLinkedObjects) {
   );
   const build = join(profile, "build");
   // Newer Cargo layouts store outputs beside the nested unit fingerprint.
-  if (
-    entries(build).some(
-      (entry) => entry.name === "agent-hub" && entry.isDirectory(),
+  for (const entry of entries(build))
+    if (
+      entry.isDirectory() &&
+      ["agent-hub", "agent-hub-core"].includes(entry.name)
     )
-  )
-    allFingerprints.push(
-      ...fingerprints(join(build, "agent-hub"), unitPattern, true),
-    );
+      allFingerprints.push(
+        ...fingerprints(join(build, entry.name), unitPattern, entry.name),
+      );
 
-  const fingerprintsInProfile = allFingerprints.filter(({ script }) => !script);
+  const fingerprintsInProfile = allFingerprints.filter(
+    ({ script, packageName }) => !script && packageName === "agent-hub",
+  );
 
   const records = fingerprintsInProfile.filter(
     ({ time }) => time !== undefined,
@@ -344,6 +359,7 @@ function pruneProfile(profile, canRemove, remove, readLinkedObjects) {
   // A current rlib already contains the exact object list needed by the latest
   // library. Old compiler sessions otherwise leave thousands of loose copies.
   const files = entries(deps);
+  recordCoreOutputs(allFingerprints, deps, files);
   const members = files.some(
     (entry) => entry.name === "libapp_lib.rlib" && entry.isFile(),
   )
@@ -405,8 +421,68 @@ function pruneProfile(profile, canRemove, remove, readLinkedObjects) {
   return allFingerprints;
 }
 
+function recordCoreOutputs(records, deps, files) {
+  const legacy = new Map();
+  const libraryKind = (name) => (name.endsWith(".rlib") ? "build" : "check");
+  for (const record of records) {
+    if (
+      !record.coreLibrary ||
+      !record.reference ||
+      (typeof record.source !== "bigint" && !Number.isInteger(record.source))
+    )
+      continue;
+    const stem = `agent_hub_core-${record.hash}`;
+    if (record.nested) {
+      const out = join(record.directory, "out");
+      const files = new Set(
+        entries(out)
+          .filter((entry) => entry.isFile())
+          .map((entry) => entry.name),
+      );
+      const library = [`lib${stem}.rlib`, `lib${stem}.rmeta`].find((name) =>
+        files.has(name),
+      );
+      if (library && lstatSync(join(out, library)).mtimeMs <= record.time) {
+        record.outputs = [record.directory];
+        record.outputKind = libraryKind(library);
+      }
+    } else if (record.soleOwner) {
+      legacy.set(stem, { record, paths: [], library: undefined });
+    }
+  }
+  for (const entry of files) {
+    const match = entry.name.match(
+      /^(lib)?(agent_hub_core-[a-f0-9]{16})(?:\.(.*))?$/,
+    );
+    const group = match && legacy.get(match[2]);
+    if (!group) continue;
+    const path = join(deps, entry.name);
+    const [, library, stem, suffix = ""] = match;
+    const isLibrary = library && ["rmeta", "rlib"].includes(suffix);
+    // An unexpected entry with this hash makes the legacy unit ambiguous.
+    if (
+      !entry.isFile() ||
+      !(
+        isLibrary ||
+        (!library && (suffix === "d" || suffix.endsWith(".rcgu.o")))
+      )
+    ) {
+      legacy.delete(stem);
+      continue;
+    }
+    if (isLibrary && (!group.library || suffix === "rlib"))
+      group.library = path;
+    group.paths.push(path);
+  }
+  for (const { record, paths, library } of legacy.values())
+    if (library && lstatSync(library).mtimeMs <= record.time) {
+      record.outputs = [record.directory, ...paths];
+      record.outputKind = libraryKind(library);
+    }
+}
+
 function pruneNestedObjects(
-  { directory, stamp, target, hash, time },
+  { directory, stamp, target, hash, time, coreLibrary },
   remove,
   readLinkedObjects,
 ) {
@@ -416,7 +492,8 @@ function pruneNestedObjects(
       .filter((entry) => entry.isFile())
       .map((entry) => entry.name),
   );
-  const stem = stamp.startsWith("test-") ? `${target}-${hash}` : target;
+  const stem =
+    coreLibrary || stamp.startsWith("test-") ? `${target}-${hash}` : target;
   const objects = new Map();
   for (const name of files) {
     if (!name.startsWith(`${stem}.`)) continue;
@@ -429,7 +506,7 @@ function pruneNestedObjects(
 
   // A linked output provides evidence even when reused objects have the same
   // mtimes as older sessions. Preserve ambiguous or unavailable sessions.
-  const archive = `lib${target}.rlib`;
+  const archive = `lib${coreLibrary ? stem : target}.rlib`;
   let references;
   if (files.has(archive) && lstatSync(join(output, archive)).mtimeMs <= time) {
     references = archiveMembers(join(output, archive));
@@ -724,7 +801,24 @@ export function pruneBuildCache({
       }
     }
   }
-  pruneBuildScripts(profiles, canRemove, remove);
+  // A discarded nested unit cannot keep its dependencies alive. Legacy
+  // fingerprints and their outputs are recorded separately.
+  const remainingProfiles = profiles.map((profile) =>
+    profile.filter(
+      ({ nested, directory }) => !nested || !removed.has(directory),
+    ),
+  );
+  const retired = pruneReferencedUnits(remainingProfiles, canRemove, remove);
+  if (!retired) return [];
+  for (const profile of profiles)
+    for (const record of profile)
+      if (
+        record.coreLibrary &&
+        record.nested &&
+        record.outputs &&
+        !retired.has(record)
+      )
+        pruneNestedObjects(record, remove, readLinkedObjects);
   // Plan first: an unreadable archive/fingerprint must not cause a partial
   // cleanup. Never remove an entry updated since the invoking build started.
   const paths = [...removed];

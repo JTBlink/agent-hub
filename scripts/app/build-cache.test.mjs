@@ -81,6 +81,100 @@ function archive(path, name, gnu = false) {
 }
 
 describe("build cache retention", () => {
+  it("retires superseded Core builds and object sessions while keeping Cargo references", () => {
+    const root = fixture();
+    const source = "17254066119338000105";
+    const core = (
+      id,
+      time,
+      { legacy = false, metadataOnly = false, profile = 1, path = source } = {},
+    ) => {
+      const hash = id.repeat(16);
+      const unit = join(root, "debug/build/agent-hub-core", hash);
+      const fingerprintDir = legacy
+        ? join(root, "debug/.fingerprint", `agent-hub-core-${hash}`)
+        : join(unit, "fingerprint");
+      const output = legacy ? join(root, "debug/deps") : join(unit, "out");
+      const marker = join(fingerprintDir, "lib-agent_hub_core");
+      const stamp = Buffer.alloc(8);
+      stamp.writeBigUInt64LE(BigInt(source) + BigInt(id));
+      file(marker, stamp.toString("hex"), time);
+      file(`${marker}.json`, `{"profile":${profile},"path":${path}}`, time);
+      const stem = `agent_hub_core-${hash}`;
+      const member = `${stem}.unit.current.rcgu.o`;
+      const library = join(
+        output,
+        `lib${stem}.${metadataOnly ? "rmeta" : "rlib"}`,
+      );
+      if (metadataOnly) file(library);
+      else archive(library, member);
+      const currentObject = file(join(output, member));
+      const staleObject = file(join(output, `${stem}.unit.old.rcgu.o`));
+      utimesSync(fingerprintDir, time, time);
+      if (!legacy) {
+        utimesSync(output, time, time);
+        utimesSync(unit, time, time);
+      }
+      return { unit, fingerprintDir, library, currentObject, staleObject };
+    };
+    const otherMode = core("0", 25, { profile: 2 });
+    const old = core("1", 20);
+    const referenced = core("2", 21);
+    const latest = core("3", 30);
+    const check = core("4", 40, { metadataOnly: true });
+    const otherSource = core("5", 25, { path: "987654321" });
+    const legacy = core("6", 22, { legacy: true });
+    const active = core("7", 23);
+    const ambiguous = core("9", 24, { legacy: true });
+    const unknownSidecar = file(ambiguous.library.replace(".rlib", ".unknown"));
+    const consumerProfile = "aarch64-apple-darwin/debug";
+    const consumer = join(
+      root,
+      consumerProfile,
+      "build/agent-hub",
+      "8".repeat(16),
+      "fingerprint",
+      "lib-app_lib",
+    );
+    file(consumer, "0123456789abcdef", 35);
+    file(
+      `${consumer}.json`,
+      `{"profile":1,"deps":[[1,"agent_hub_core",false,${BigInt(source) + 2n}]]}`,
+      35,
+    );
+    const liveProcess = file(join(active.unit, "out", "running-tool"));
+    const shared = file(
+      join(root, "debug/deps/libserde-1111111111111111.rlib"),
+    );
+    const options = { targetDir: root, activeExecutables: () => [liveProcess] };
+
+    pruneBuildCache(options);
+    for (const path of [
+      old.unit,
+      legacy.fingerprintDir,
+      legacy.library,
+      legacy.currentObject,
+      legacy.staleObject,
+      latest.staleObject,
+    ])
+      expect(existsSync(path)).toBe(false);
+    for (const path of [
+      otherMode.library,
+      referenced.library,
+      latest.library,
+      latest.currentObject,
+      check.library,
+      otherSource.library,
+      active.library,
+      liveProcess,
+      ambiguous.library,
+      unknownSidecar,
+      shared,
+    ])
+      expect(existsSync(path)).toBe(true);
+    expect(pruneBuildCache(options)).toEqual([]);
+  });
+
   it("prunes superseded project build scripts while keeping referenced and shared caches", () => {
     const root = fixture();
     const compile = "build-script-build-script-build";
@@ -105,6 +199,14 @@ describe("build cache retention", () => {
     const prefix = 16000000000000000000n;
     const oldCompile = unit("1", compile, 10, prefix + 1n);
     const oldRun = unit("2", run, 11, prefix + 2n, prefix + 1n);
+    const oldConsumer = unit("a", "lib-app_lib", 22, prefix + 11n, prefix + 2n);
+    const latestConsumer = unit(
+      "b",
+      "lib-app_lib",
+      35,
+      prefix + 12n,
+      prefix + 6n,
+    );
     const usedCompile = unit("3", compile, 20, prefix + 3n);
     const usedRun = unit("4", run, 21, prefix + 4n, prefix + 3n);
     const latestCompile = unit("5", compile, 30, prefix + 5n);
@@ -125,10 +227,11 @@ describe("build cache retention", () => {
     const options = { targetDir: root };
 
     expect(pruneBuildCache({ ...options, dryRun: true })).toEqual([
+      oldConsumer,
       oldRun,
       oldCompile,
     ]);
-    expect(pruneBuildCache(options)).toEqual([oldRun, oldCompile]);
+    expect(pruneBuildCache(options)).toEqual([oldConsumer, oldRun, oldCompile]);
     for (const path of [
       usedCompile,
       usedRun,
@@ -136,6 +239,7 @@ describe("build cache retention", () => {
       latestRun,
       failedCompile,
       failedRun,
+      latestConsumer,
       consumer,
       shared,
     ])
