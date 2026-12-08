@@ -19,6 +19,7 @@ const ROOT = repositoryRoot;
 const cargoHash = "[a-f0-9]{16}";
 const packagePattern = new RegExp(`^agent-hub-(${cargoHash})$`);
 const unitPattern = new RegExp(`^(${cargoHash})$`);
+const targetPattern = /^(?:test-)?(?:lib|bin|integration-test|example)-(.+)$/;
 const objectPattern = /^(?:app_lib|agent_hub(?:_cli)?)(?:[.-]).*\.rcgu\.o$/;
 
 export { cargoTargetDir };
@@ -95,34 +96,46 @@ function fingerprints(root, pattern, nested = false) {
     if (!match) return [];
     const directory = join(root, entry.name);
     const fingerprintDir = nested ? join(directory, "fingerprint") : directory;
+    const fingerprintEntries = entries(fingerprintDir);
     const files = new Set(
-      entries(fingerprintDir)
+      fingerprintEntries
         .filter((file) => file.isFile())
         .map((file) => file.name),
     );
     const descriptors = [...files].filter((name) => name.endsWith(".json"));
-    // A nested unit owns its output directory. Only remove it when its sole
-    // descriptor identifies a successful application target.
-    if (nested && descriptors.length !== 1) return [];
-    return descriptors.flatMap((name) => {
-      const stamp = name.slice(0, -5);
-      const target = stamp.match(
-        /^(?:test-)?(?:lib|bin|integration-test|example)-(.+)$/,
-      )?.[1];
-      if (!target || !files.has(stamp)) return [];
-      const completed = lstatSync(join(fingerprintDir, stamp));
-      if (completed.size === 0) return [];
-      const { profile } = JSON.parse(
-        readFileSync(join(fingerprintDir, name), "utf8"),
-      );
-      if (!Number.isInteger(profile)) return [];
+    const stamps = new Set(descriptors.map((name) => name.slice(0, -5)));
+    if (nested && files.has("invoked.timestamp"))
+      for (const name of files)
+        if (name.startsWith("output-")) stamps.add(name.slice(7));
+    // A nested unit can be retired as a whole only if it has one owner.
+    if (nested && stamps.size !== 1) return [];
+    return [...stamps].flatMap((stamp) => {
+      const target = stamp.match(targetPattern)?.[1];
+      if (!target) return [];
+      const completed =
+        files.has(stamp) && lstatSync(join(fingerprintDir, stamp));
+      const name = `${stamp}.json`;
+      const hasDescriptor = files.has(name);
+      if (completed?.size && !hasDescriptor) return [];
+      if (
+        !completed?.size &&
+        (!nested ||
+          !files.has("invoked.timestamp") ||
+          fingerprintEntries.length !== files.size)
+      )
+        return [];
+      const profile = hasDescriptor
+        ? JSON.parse(readFileSync(join(fingerprintDir, name), "utf8")).profile
+        : undefined;
+      if (hasDescriptor && !Number.isInteger(profile)) return [];
       return [
         {
           directory,
           hash: match[1],
+          stamp,
           target: target.replaceAll("-", "_"),
-          time: completed.mtimeMs,
-          key: JSON.stringify([stamp, profile]),
+          time: completed?.size ? completed.mtimeMs : undefined,
+          key: hasDescriptor ? JSON.stringify([stamp, profile]) : undefined,
         },
       ];
     });
@@ -131,7 +144,10 @@ function fingerprints(root, pattern, nested = false) {
 
 function pruneProfile(profile, remove) {
   const deps = join(profile, "deps");
-  const records = fingerprints(join(profile, ".fingerprint"), packagePattern);
+  const fingerprintsInProfile = fingerprints(
+    join(profile, ".fingerprint"),
+    packagePattern,
+  );
   const build = join(profile, "build");
   // Newer Cargo layouts store outputs beside the nested unit fingerprint.
   if (
@@ -139,11 +155,30 @@ function pruneProfile(profile, remove) {
       (entry) => entry.name === "agent-hub" && entry.isDirectory(),
     )
   )
-    records.push(...fingerprints(join(build, "agent-hub"), unitPattern, true));
+    fingerprintsInProfile.push(
+      ...fingerprints(join(build, "agent-hub"), unitPattern, true),
+    );
 
+  const records = fingerprintsInProfile.filter(
+    ({ time }) => time !== undefined,
+  );
   const latest = new Map();
-  for (const { key, time } of records)
+  const latestByTarget = new Map();
+  for (const { key, stamp, time } of records) {
     latest.set(key, Math.max(latest.get(key) ?? -Infinity, time));
+    latestByTarget.set(
+      stamp,
+      Math.max(latestByTarget.get(stamp) ?? -Infinity, time),
+    );
+  }
+  for (const { directory, key, stamp, time } of fingerprintsInProfile) {
+    if (time !== undefined) continue;
+    // Cargo can leave objects and a diagnostic log without ever writing a
+    // success stamp. Require a later successful build before retiring them.
+    const replacement = key ? latest.get(key) : latestByTarget.get(stamp);
+    if (replacement !== undefined && modifiedTime(directory) < replacement)
+      remove(directory);
+  }
   const retained = records.filter(({ key, time }) => time === latest.get(key));
   const retainedHashes = new Set(retained.map(({ hash }) => hash));
   const retainedDirectories = new Set(
@@ -242,11 +277,12 @@ function incrementalSessions(directory) {
 
 function pruneIncremental(profile, records, remove) {
   const directory = join(profile, "incremental");
+  // build_script_build is shared by multiple packages and does not identify
+  // which package owns a cache directory.
   const known = new Set([
     "app_lib",
     "agent_hub",
     "agent_hub_cli",
-    "build_script_build",
     ...records.map((r) => r.target),
   ]);
   const groups = new Map();

@@ -197,6 +197,59 @@ describe("build cache retention", () => {
       expect(existsSync(join(build, hash, "out", "libapp_lib.a"))).toBe(true);
   });
 
+  it("reclaims abandoned nested output only after a later successful build of its target", () => {
+    const root = fixture();
+    const build = join(root, "debug/build/agent-hub");
+    const target = "lib-app_lib";
+    const current = "1111111111111111";
+    fingerprint(root, current, 30, { nested: true, target });
+    const artifact = file(join(build, current, "out/libapp_lib.rlib"));
+    const abandoned = (hash, stamp, time, mode) => {
+      const unit = join(build, hash);
+      const directory = join(unit, "fingerprint");
+      if (mode !== undefined) {
+        fingerprint(root, hash, time, { nested: true, target: stamp, mode });
+        file(join(directory, stamp), "", time);
+      }
+      file(join(directory, "invoked.timestamp"), "invoked", time);
+      file(join(directory, `output-${stamp}`), "diagnostics", time);
+      const output = file(join(unit, "out/object.o"), "object", time);
+      for (const path of [directory, dirname(output), unit])
+        utimesSync(path, time, time);
+      return unit;
+    };
+    const old = abandoned("2222222222222222", target, 10);
+    const sameMode = abandoned("3333333333333333", target, 10, 1);
+    const otherMode = abandoned("4444444444444444", target, 10, 2);
+    const unmatched = abandoned("5555555555555555", "bin-agent-hub", 10);
+    const recent = abandoned("6666666666666666", target, 40);
+    const buildScript = abandoned(
+      "7777777777777777",
+      "run-build-script-build-script-build",
+      10,
+    );
+    const modified = abandoned("8888888888888888", target, 10);
+    utimesSync(join(modified, "out/object.o"), 50, 50);
+
+    const options = { targetDir: root, before: 45000 };
+    expect(pruneBuildCache({ ...options, dryRun: true })).toEqual([
+      old,
+      sameMode,
+    ]);
+    expect(existsSync(old)).toBe(true);
+    expect(pruneBuildCache(options)).toEqual([old, sameMode]);
+    for (const path of [
+      artifact,
+      otherMode,
+      unmatched,
+      recent,
+      buildScript,
+      modified,
+    ])
+      expect(existsSync(path)).toBe(true);
+    expect(pruneBuildCache(options)).toEqual([]);
+  });
+
   it("keeps only the newest incremental cache per crate and preserves unrelated directories", () => {
     const root = fixture(),
       base = join(root, "debug/incremental");
@@ -204,6 +257,8 @@ describe("build cache retention", () => {
       ["app_lib-old123", 10],
       ["app_lib-new456", 20],
       ["agent_hub_cli-current123", 5],
+      ["build_script_build-dependency123", 5],
+      ["build_script_build-local456", 20],
     ]) {
       file(join(base, name, "session", "object.o"), "object", time);
       utimesSync(join(base, name, "session"), time, time);
@@ -214,6 +269,10 @@ describe("build cache retention", () => {
     expect(existsSync(join(base, "app_lib-old123"))).toBe(false);
     expect(existsSync(join(base, "app_lib-new456"))).toBe(true);
     expect(existsSync(join(base, "agent_hub_cli-current123"))).toBe(true);
+    expect(existsSync(join(base, "build_script_build-dependency123"))).toBe(
+      true,
+    );
+    expect(existsSync(join(base, "build_script_build-local456"))).toBe(true);
     expect(existsSync(unknown)).toBe(true);
   });
 
