@@ -11,6 +11,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, options?: { count: number }) =>
       `${key}${options ? ` ${options.count}` : ""}`,
+    i18n: { language: "en" },
   }),
 }));
 let root: Root;

@@ -1,4 +1,8 @@
-import { getAutomationOverview, type AutomationOverview } from "./tauri";
+import {
+  getAutomationOverview,
+  onAutomationChanged,
+  type AutomationOverview,
+} from "./tauri";
 import { getErrorMessage } from "./error";
 import {
   clearAutomationOverviewSummary,
@@ -20,8 +24,37 @@ interface Entry {
   snapshot: Snapshot;
   request: Promise<void> | null;
   listeners: Set<() => void>;
+  stopObserving?: () => void;
   updatedAt: number;
   invalidated: boolean;
+}
+
+function observeAutomationChanges(refresh: () => void) {
+  let active = true;
+  let timer: number | undefined;
+  let unlisten: (() => void) | undefined;
+  const invalidate = () => {
+    if (!active || document.visibilityState === "hidden") return;
+    window.clearTimeout(timer);
+    timer = window.setTimeout(refresh, 200);
+  };
+  void onAutomationChanged(invalidate)
+    .then((stop) => {
+      if (active) unlisten = stop;
+      else stop();
+    })
+    .catch(() => {
+      /* Focus and manual refresh remain available. */
+    });
+  window.addEventListener("focus", invalidate);
+  document.addEventListener("visibilitychange", invalidate);
+  return () => {
+    active = false;
+    window.clearTimeout(timer);
+    unlisten?.();
+    window.removeEventListener("focus", invalidate);
+    document.removeEventListener("visibilitychange", invalidate);
+  };
 }
 
 // Full details stay in memory. Persisted summaries are display-only until revalidated.
@@ -59,7 +92,16 @@ function createAutomationOverviewCache() {
     subscribe(locale: string, listener: () => void) {
       const entry = entryFor(locale);
       entry.listeners.add(listener);
-      return () => entry.listeners.delete(listener);
+      entry.stopObserving ??= observeAutomationChanges(() => {
+        void this.load(locale, true, true);
+      });
+      return () => {
+        entry.listeners.delete(listener);
+        if (entry.listeners.size === 0) {
+          entry.stopObserving?.();
+          entry.stopObserving = undefined;
+        }
+      };
     },
     load(locale: string, refresh = false, background = true) {
       const entry = entryFor(locale);
@@ -112,6 +154,8 @@ function createAutomationOverviewCache() {
       // Also prevent a late response from publishing into a discarded entry.
       entries.forEach((entry) => {
         entry.request = null;
+        entry.stopObserving?.();
+        entry.stopObserving = undefined;
       });
       entries.clear();
       clearAutomationOverviewSummary();

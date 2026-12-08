@@ -781,14 +781,6 @@
 .preview-context-composer > textarea:focus-visible {
   outline: none;
 }
-.preview-context-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 36px;
-  padding: 4px 8px 7px;
-  flex-shrink: 0;
-}
 .preview-add-context button {
   width: 26px;
   height: 26px;
@@ -1279,32 +1271,12 @@
   padding: 5px 8px;
   font-size: 11px;
 }
-.preview-delivery-preview {
-  border-top: 1px solid var(--color-border-subtle);
-  font-size: 11px;
-}
-.preview-delivery-preview > summary {
-  cursor: pointer;
-  padding: 8px 10px;
-  color: var(--color-text-secondary);
-}
-.preview-delivery-content {
-  max-height: 260px;
-  overflow: auto;
-  padding: 0 10px 10px;
-}
-.preview-delivery-content pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font: inherit;
-  user-select: text;
-}
-.preview-delivery-content p {
+.preview-context-composer .agent-delivery-content p {
   overflow-wrap: anywhere;
   color: var(--color-text-muted);
   margin-bottom: 8px;
 }
-.preview-delivery-content img {
+.preview-context-composer .agent-delivery-content img {
   max-width: 100%;
   margin-top: 8px;
 }
@@ -1332,9 +1304,6 @@
   font-size: 11px;
 }
 @container (max-width: 350px) {
-  .preview-context-toolbar {
-    flex-wrap: wrap;
-  }
   .preview-context-destination {
     flex-basis: calc(100% - 40px);
   }

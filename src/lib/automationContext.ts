@@ -3,11 +3,11 @@ import { automationLastResult, automationSchedule } from "./automation";
 import { automationPrompts } from "./automationPrompts";
 import type { AutomationTask } from "./tauri";
 
-export function automationContext(
+export function automationContextFields(
   task: AutomationTask,
   projectName: string | null,
   t: TFunction,
-): string {
+) {
   const { definition } = task;
   const project = task.project || projectName;
   const scriptDir = definition?.script_dir;
@@ -50,15 +50,25 @@ export function automationContext(
     ],
     [t("automation.activePromptVariant"), variant],
   ];
+  return fields.flatMap(([label, value]) =>
+    label && value ? [{ label, value }] : [],
+  );
+}
+
+export function automationContext(
+  task: AutomationTask,
+  projectName: string | null,
+  t: TFunction,
+): string {
   const lines = [
     `# ${task.name}`,
     "",
-    ...fields.flatMap(([label, value]) =>
-      value ? [`- ${label}: ${value}`] : [],
+    ...automationContextFields(task, projectName, t).map(
+      ({ label, value }) => `- ${label}: ${value}`,
     ),
   ];
   // A task package provides the full configuration at the copied script directory.
-  if (task.is_package && scriptDir) return lines.join("\n");
+  if (task.is_package && task.definition?.script_dir) return lines.join("\n");
 
   const sections = [
     [t("automation.prompt"), task.prompt],

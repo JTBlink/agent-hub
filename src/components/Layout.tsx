@@ -1,7 +1,14 @@
 import { featureSettingsPath } from "../lib/featureSettingsNavigation";
 import { embeddedAgentDeliveryAdapter } from "../lib/previewAgentDelivery";
 import { PreviewHost } from "../features/preview/PreviewHost";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Loader2 } from "lucide-react";
 import type { TerminalStartupState } from "./terminal/useTerminalLayout";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -35,12 +42,30 @@ import {
   workbenchPath,
 } from "../app/product/workbench";
 import { applyProductTextSize } from "../lib/textScale";
+import {
+  AgentSidebarContext,
+  useAgentSidebarController,
+} from "../hooks/useAgentSidebar";
+import { workbenchAgentRequest } from "../lib/agentSidebarContext";
+
+const AgentSidebar = lazy(() =>
+  import("./AgentSidebar").then(({ AgentSidebar }) => ({
+    default: AgentSidebar,
+  })),
+);
 
 export function Layout() {
   const { layout, appearance, shortcuts } = useWorkbench();
   const { t } = useTranslation();
-  const { appError, refreshAppData, refreshProjects, loading, projects } =
-    useApp();
+  const {
+    appError,
+    refreshAppData,
+    refreshProjects,
+    loading,
+    projects,
+    tools,
+  } = useApp();
+  const agentSidebar = useAgentSidebarController();
   const [started, setStarted] = useState(false);
   const [startup, setStartup] = useState<TerminalStartupState | null>(null);
   const [initialTerminals] = useState(readTerminalLayout);
@@ -171,7 +196,21 @@ export function Layout() {
     };
   }, [navigate, refreshAppData, shortcuts.settings, shortcuts.refresh]);
 
-  return (
+  const readCurrentAgentContext = () => {
+    const source = agentSidebar.readContext(location.key);
+    if (source) return source;
+    const checkout = projectCheckoutRoute(pathname, search);
+    const project = projects.find(
+      ({ id }) => id === (checkout?.projectId ?? currentTerminal?.projectId),
+    );
+    return workbenchAgentRequest(
+      project,
+      checkout ? (checkout.worktreePath ?? project?.path) : workspacePath,
+      t,
+    );
+  };
+
+  const workbench = (
     <SidebarVisibilityContext.Provider
       value={{
         resourcePanelVisible,
@@ -205,7 +244,7 @@ export function Layout() {
             onOpenCommands={() => setCommandsOpen(true)}
             onRefresh={() => void refreshAppData()}
           />
-          <div className="flex min-h-0 flex-1 overflow-hidden">
+          <div className="relative flex min-h-0 flex-1 overflow-hidden">
             <Sidebar />
             <div
               ref={setSidebarContainer}
@@ -275,6 +314,29 @@ export function Layout() {
               onStartupStateChange={setStartup}
               page={started && pathname === "/git" ? <Outlet /> : undefined}
             />
+            {started && agentSidebar.request && (
+              <Suspense fallback={null}>
+                <AgentSidebar
+                  key={agentSidebar.revision}
+                  id={agentSidebar.panelId}
+                  visible={agentSidebar.visible}
+                  request={agentSidebar.request}
+                  projects={projects}
+                  tools={tools}
+                  onClose={agentSidebar.hide}
+                  onBusyChange={agentSidebar.setBusy}
+                  readCurrentContext={readCurrentAgentContext}
+                  onContextChange={agentSidebar.setContext}
+                  onNewRequest={() =>
+                    agentSidebar.open(
+                      readCurrentAgentContext(),
+                      undefined,
+                      true,
+                    )
+                  }
+                />
+              </Suspense>
+            )}
           </div>
           <WorkbenchStatusBar
             branchRef={setBranchContainer}
@@ -320,5 +382,10 @@ export function Layout() {
         )}
       </WorkspaceFilesProvider>
     </SidebarVisibilityContext.Provider>
+  );
+  return (
+    <AgentSidebarContext.Provider value={agentSidebar}>
+      {workbench}
+    </AgentSidebarContext.Provider>
   );
 }

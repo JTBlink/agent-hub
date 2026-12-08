@@ -6,6 +6,7 @@ import { Link, useLocation, useMatch } from "react-router-dom";
 import {
   ChartColumn,
   CircleHelp,
+  PanelRight,
   RefreshCw,
   Search,
   Settings,
@@ -30,6 +31,8 @@ import {
 } from "../app/product/workbench";
 import { featureModules } from "@app/features";
 import { SidebarVisibilityContext } from "../hooks/sidebarVisibility";
+import { AgentSidebarContext } from "../hooks/useAgentSidebar";
+import { workbenchAgentRequest } from "../lib/agentSidebarContext";
 import "@vscode/codicons/dist/codicon.css";
 
 export function WindowTitleBar({
@@ -42,7 +45,8 @@ export function WindowTitleBar({
   const { t } = useTranslation();
   const { layout, shortcuts } = useWorkbench();
   const sidebarVisibility = useContext(SidebarVisibilityContext);
-  const { pathname } = useLocation();
+  const agentSidebar = useContext(AgentSidebarContext);
+  const { pathname, key } = useLocation();
   const projectRoute = useMatch("/project/:id/*");
   const { projects } = useApp();
   const [removeTarget, setRemoveTarget] = useState<Project | null>(null);
@@ -243,6 +247,33 @@ export function WindowTitleBar({
                 : null}
           </Fragment>
         ))}
+        {agentSidebar && (
+          <button
+            type="button"
+            title={t(
+              agentSidebar.visible ? "agentSidebar.hide" : "agentSidebar.show",
+            )}
+            aria-label={t("agentSidebar.toggle")}
+            aria-expanded={agentSidebar.visible}
+            aria-controls={
+              agentSidebar.request ? agentSidebar.panelId : undefined
+            }
+            className={`app-button-ghost shrink-0 rounded p-1${agentSidebar.visible ? " bg-surface-active text-primary" : ""}`}
+            onClick={(event) => {
+              if (agentSidebar.visible) agentSidebar.hide();
+              else if (agentSidebar.request)
+                agentSidebar.show(event.currentTarget);
+              else
+                agentSidebar.open(
+                  agentSidebar.readContext(key) ??
+                    workbenchAgentRequest(selectedProject, vscodePath, t),
+                  event.currentTarget,
+                );
+            }}
+          >
+            <PanelRight size={16} aria-hidden="true" />
+          </button>
+        )}
       </header>
       <RemoveProjectDialog
         project={removeTarget}

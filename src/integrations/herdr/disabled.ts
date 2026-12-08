@@ -3,7 +3,11 @@ import type { SVGProps } from "react";
 import type { AutomationDraft } from "../../lib/tauri";
 import type { TerminalTab } from "../../lib/terminalLayout";
 import type { AgentDeliveryAdapter } from "../../lib/agentDelivery";
-import type { HerdrOpenedWorkspace, HerdrTarget } from "./contracts";
+import type {
+  HerdrNewAgent,
+  HerdrOpenedWorkspace,
+  HerdrTarget,
+} from "./contracts";
 
 export * from "./contracts";
 export * from "../../lib/terminalAgents";
@@ -51,7 +55,9 @@ export const openHerdrWorkspace: (
   ...args: unknown[]
 ) => Promise<HerdrOpenedWorkspace> = unavailable;
 export const startHerdrAgent: (
-  ...args: unknown[]
+  target: HerdrTarget,
+  input: HerdrNewAgent,
+  onCreated?: (target: HerdrTarget) => void,
 ) => Promise<{ target: HerdrTarget; warning: string | null }> = unavailable;
 export function useHerdrShortcut(..._args: unknown[]): {
   busy: boolean;

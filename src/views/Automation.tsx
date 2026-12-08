@@ -1,8 +1,8 @@
 import { AutomationCustomActions } from "../components/AutomationCustomActions";
 import { runAutomationAction } from "../lib/tauri";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { RefreshCw, Plus } from "lucide-react";
+import { RefreshCw, Plus, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useAutomationNextRunRefresh } from "../hooks/useAutomationNextRunRefresh";
 import { useAutomationOverview } from "../hooks/useAutomationOverview";
@@ -46,11 +46,17 @@ import {
 } from "../lib/automation";
 import { cn } from "../utils";
 import { useApp } from "../context/AppContext";
+import {
+  AgentSidebarContext,
+  useAgentContextSource,
+} from "../hooks/useAgentSidebar";
+import { automationDiagnosisRequest } from "../lib/automationDiagnosis";
 
 const EMPTY_TASKS: AutomationTask[] = [];
 
 export function Automation() {
   const { tools } = useApp();
+  const agentSidebar = useContext(AgentSidebarContext);
   const [importing, setImporting] = useState(false);
   const { t, i18n } = useTranslation();
   const [params, setParams] = useSearchParams();
@@ -181,6 +187,9 @@ export function Automation() {
   const selected = restored
     ? undefined
     : data?.tasks.find((task) => task.id === selectedId);
+  useAgentContextSource(() =>
+    selected ? automationDiagnosisRequest(selected, i18n.language, t) : null,
+  );
   const emptyMessage = loading
     ? "common.loading"
     : !data?.tasks.length && (error !== null || !!data?.issues.length)
@@ -372,6 +381,25 @@ export function Automation() {
           actions={
             selected && (
               <>
+                {selected.status === "error" && agentSidebar && (
+                  <button
+                    type="button"
+                    className="app-button-secondary"
+                    aria-controls={
+                      agentSidebar.visible ? agentSidebar.panelId : undefined
+                    }
+                    disabled={agentSidebar.busy}
+                    onClick={(event) =>
+                      agentSidebar.open(
+                        automationDiagnosisRequest(selected, i18n.language, t),
+                        event.currentTarget,
+                      )
+                    }
+                  >
+                    <Sparkles aria-hidden="true" size={15} />
+                    {t("automation.diagnosis.open")}
+                  </button>
+                )}
                 {actions(selected)}
                 <AutomationCustomActions
                   key={selected.id}

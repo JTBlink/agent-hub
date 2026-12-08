@@ -1,0 +1,61 @@
+import type { TFunction } from "i18next";
+import type { Project } from "./tauri";
+
+export interface AgentContextSection {
+  id: string;
+  title: string;
+  fields?: readonly { label: string; value: string }[];
+  items?: readonly { id: string; text: string }[];
+}
+
+export interface AgentSidebarEvidence {
+  sections: readonly AgentContextSection[];
+  attachment?: {
+    label: string;
+    title: string;
+    read: () => Promise<string>;
+  };
+}
+
+export interface AgentSidebarRequest {
+  id: string;
+  subject?: string;
+  instruction?: string;
+  workspace?: { projectId?: string; path: string };
+  sections?: readonly AgentContextSection[];
+  loadContext?: () => Promise<AgentSidebarEvidence>;
+}
+
+export function agentContextText(sections: readonly AgentContextSection[]) {
+  return sections
+    .map(({ title, fields = [], items = [] }) =>
+      [
+        `## ${title}`,
+        ...fields.map(({ label, value }) => `- ${label}: ${value}`),
+        ...items.map(({ text }) => `- ${text}`),
+      ].join("\n"),
+    )
+    .join("\n\n");
+}
+
+export function workbenchAgentRequest(
+  project: Project | undefined,
+  path: string | undefined,
+  t: TFunction,
+): AgentSidebarRequest {
+  if (!project || !path) return { id: "workbench-agent" };
+  return {
+    id: "workbench-agent",
+    workspace: { projectId: project.id, path },
+    sections: [
+      {
+        id: "workspace",
+        title: t("agentSidebar.workspace"),
+        fields: [
+          { label: t("agentSidebar.project"), value: project.name },
+          { label: t("agentSidebar.directory"), value: path },
+        ],
+      },
+    ],
+  };
+}

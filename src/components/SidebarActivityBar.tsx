@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, useId } from "react";
 import {
   useFleetMonitorActivityUrl,
   useFleetMonitorUnread,
@@ -11,6 +11,7 @@ import { activityEntry } from "../app/product/activityEntries";
 import { useSidebarPreferences } from "../app/product/sidebarPreferences";
 import { activeSidebarPanel, type SidebarPanel } from "../lib/sidebarSections";
 import { ActivityBarIcon, type ActivityIcon } from "./ActivityBarIcon";
+import { AutomationActivityBadge } from "./AutomationActivityBadge";
 
 export function SidebarActivityBar({
   panelOpen,
@@ -39,6 +40,7 @@ export function SidebarActivityBar({
   const routePanel = activeSidebarPanel(pathname);
   const fleetUnread = useFleetMonitorUnread();
   const fleetActivityUrl = useFleetMonitorActivityUrl();
+  const automationStatusId = useId();
   const panelActive = routePanel !== null || (panelOpen && manualSelection);
   const itemClass =
     "activity-bar-item relative isolate flex w-full shrink-0 items-center justify-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent";
@@ -50,6 +52,7 @@ export function SidebarActivityBar({
     icon: ActivityIcon;
     update?: boolean;
   }) => {
+    const isAutomation = item.path === workbenchModules.automation.path;
     const ownedPanel =
       item.path === workbenchModules.applications.path
         ? "applications"
@@ -105,11 +108,13 @@ export function SidebarActivityBar({
         }
         title={item.name}
         aria-label={item.name}
+        aria-describedby={isAutomation ? automationStatusId : undefined}
         aria-current={active ? "page" : undefined}
         className={cn(itemClass, active ? activeClass : idleClass)}
       >
         <ActivityBarIcon name={item.icon} />
         <span className="sr-only">{item.name}</span>
+        {isAutomation && <AutomationActivityBadge id={automationStatusId} />}
         {item.path === "/git" && gitChanges && gitChanges.count > 0 && (
           <span
             role="status"

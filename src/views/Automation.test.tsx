@@ -2,11 +2,13 @@
 import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createInstance } from "i18next";
+import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as api from "../lib/tauri";
 import zh from "../i18n/zh.json";
 import {
   MemoryRouter,
+  Link,
   Routes,
   Route,
   useLocation,
@@ -22,14 +24,33 @@ import { getAgentIconSrc } from "../lib/agentIcons";
 import { open } from "@tauri-apps/plugin-dialog";
 import { codeEditor, installCodeEditorGeometry } from "../test/codeEditor";
 import { openDirectoryInVscode, openFileInVscode } from "../lib/openInVscode";
+import {
+  getHerdrInventory,
+  ensureHerdrWorkspace,
+  startHerdrAgent,
+} from "@app/herdr";
+import { AgentSidebar } from "../components/AgentSidebar";
+import { WindowTitleBar } from "../components/WindowTitleBar";
+import {
+  AgentSidebarContext,
+  useAgentContextSource,
+  useAgentSidebarController,
+} from "../hooks/useAgentSidebar";
+import { makeProject } from "../../tests/fixtures/workspace";
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
 vi.mock("../context/AppContext", () => ({
-  useApp: () => ({ tools: localTools }),
+  useApp: () => ({ tools: localTools, projects: visibleProjects }),
 }));
 vi.mock("../lib/openInVscode", () => ({
   openDirectoryInVscode: vi.fn(),
   openFileInVscode: vi.fn(),
+}));
+vi.mock("@app/herdr", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/herdr")>()),
+  getHerdrInventory: vi.fn(),
+  ensureHerdrWorkspace: vi.fn(),
+  startHerdrAgent: vi.fn(),
 }));
 
 vi.mock("../lib/tauri", () => ({
@@ -53,14 +74,15 @@ vi.mock("../lib/tauri", () => ({
   importAutomationPackage: vi.fn(),
   exportAutomationPackage: vi.fn(),
   migrateAutomationPackage: vi.fn(),
-  getSettings: vi.fn(),
-  setSettings: vi.fn(),
+  getSettings: vi.fn().mockResolvedValue(null),
+  setSettings: vi.fn().mockResolvedValue(undefined),
 }));
 const i18n = createInstance();
 await i18n.init({ lng: "zh", resources: { zh: { translation: zh } } });
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: i18n.t.bind(i18n), i18n }),
 }));
+vi.mock("../i18n", () => ({ default: { t: (key: string) => i18n.t(key) } }));
 Object.defineProperties(HTMLDialogElement.prototype, {
   showModal: {
     configurable: true,
@@ -118,6 +140,7 @@ const hermes: api.AutomationTask = {
     enabled: false,
   },
 };
+let visibleProjects: api.Project[] = [];
 let root: Root;
 let container: HTMLDivElement;
 const localTools: api.ToolInfo[] = [
@@ -139,6 +162,12 @@ const localTools: api.ToolInfo[] = [
 }));
 beforeEach(() => {
   automationOverviewCache.clear();
+  visibleProjects = [];
+  vi.mocked(getHerdrInventory)
+    .mockReset()
+    .mockResolvedValue({ installed: false, sessions: [] });
+  vi.mocked(ensureHerdrWorkspace).mockReset();
+  vi.mocked(startHerdrAgent).mockReset();
   localStorage.removeItem("agent-hub:tool-order");
   localStorage.removeItem("agent-hub:lobster-tool-order");
   vi.mocked(api.getToolStatus).mockReset().mockResolvedValue(localTools);
@@ -252,6 +281,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 function CurrentLocation() {
@@ -295,6 +325,216 @@ function button(name: string) {
 async function click(name: string) {
   await act(async () => button(name).click());
 }
+
+function ExampleContextPanel() {
+  useAgentContextSource(() => ({
+    id: "example-panel",
+    sections: [
+      {
+        id: "item",
+        title: "Current selection",
+        fields: [{ label: "ID", value: "example-42" }],
+      },
+    ],
+  }));
+  return null;
+}
+
+function DiagnosisWorkbench() {
+  const sidebar = useAgentSidebarController();
+  const { key } = useLocation();
+  return (
+    <AgentSidebarContext.Provider value={sidebar}>
+      <WindowTitleBar onOpenCommands={vi.fn()} />
+      <Link to="/example">Example</Link>
+      <Routes>
+        <Route path="/automation" element={<Automation />} />
+        <Route path="/example" element={<ExampleContextPanel />} />
+      </Routes>
+      {sidebar.request && (
+        <AgentSidebar
+          key={sidebar.revision}
+          id={sidebar.panelId}
+          visible={sidebar.visible}
+          request={sidebar.request}
+          projects={visibleProjects}
+          tools={localTools}
+          onClose={sidebar.hide}
+          onBusyChange={sidebar.setBusy}
+          onContextChange={sidebar.setContext}
+          readCurrentContext={() => sidebar.readContext(key) ?? { id: "blank" }}
+          onNewRequest={() =>
+            sidebar.open(
+              sidebar.readContext(key) ?? { id: "blank" },
+              undefined,
+              true,
+            )
+          }
+        />
+      )}
+    </AgentSidebarContext.Provider>
+  );
+}
+
+it.each([null, "无法确认投递"])(
+  "sends the active automation context through HC with warning %s",
+  async (warning) => {
+    const submitted = vi.spyOn(toast, "success");
+    const project = makeProject();
+    const task: api.AutomationTask = {
+      ...native,
+      status: "error",
+      project: project.path,
+      last_result: "1",
+    };
+    vi.mocked(api.getProjects).mockResolvedValue([project]);
+    vi.mocked(api.getAutomationOverview).mockResolvedValue({
+      tasks: [task],
+      issues: [],
+      hermes_installed: false,
+    });
+    vi.mocked(api.getAutomationHistory).mockResolvedValue({
+      kind: "executions",
+      limited: false,
+      runs: [
+        {
+          id: "failed-run",
+          started_at: "2026-10-27T01:00:00Z",
+          finished_at: "2026-10-27T01:00:02Z",
+          status: "error",
+          exit_code: 1,
+          has_output: true,
+        },
+      ],
+    });
+    vi.mocked(api.getAutomationOutput).mockResolvedValue({
+      content: "launcher connection failed",
+      truncated: false,
+      available: true,
+      kind: "system",
+    });
+    visibleProjects = [project];
+    const target = {
+      session: "default",
+      workspace_id: "workspace",
+      pane_id: "hc:source",
+      terminal_id: "terminal",
+      revision: 1,
+      agent_session: null,
+    };
+    vi.mocked(getHerdrInventory).mockResolvedValue({
+      installed: true,
+      core_installed: true,
+      sessions: [],
+    });
+    vi.mocked(ensureHerdrWorkspace).mockResolvedValue({
+      project_id: project.id,
+      path: project.path,
+      target,
+    });
+    vi.mocked(startHerdrAgent).mockResolvedValue({
+      target: { ...target, pane_id: "hc:agent" },
+      warning,
+    });
+    await act(async () =>
+      root.render(
+        <MemoryRouter
+          initialEntries={[`/automation?task=${encodeURIComponent(task.id)}`]}
+        >
+          <DiagnosisWorkbench />
+        </MemoryRouter>,
+      ),
+    );
+    expect(api.getAutomationHistory).not.toHaveBeenCalled();
+    expect(button("用 Agent 排查")).toBeDefined();
+    await click("Agent 侧栏");
+    const panel = container.querySelector("aside")!;
+    expect(panel.textContent).toContain("failed-run");
+    expect(panel.textContent).toContain("退出码 1");
+    expect(ensureHerdrWorkspace).not.toHaveBeenCalled();
+    expect(startHerdrAgent).not.toHaveBeenCalled();
+    expect(api.getAutomationOutput).not.toHaveBeenCalled();
+
+    const attach = panel.querySelector<HTMLInputElement>(
+      'input[type="checkbox"]',
+    )!;
+    await act(async () => attach.click());
+    expect(api.getAutomationOutput).toHaveBeenCalledExactlyOnceWith(
+      task.id,
+      "failed-run",
+    );
+    expect(panel.textContent).toContain("launcher connection failed");
+    await click("Agent 侧栏");
+    expect(panel.hidden).toBe(true);
+    await click("Agent 侧栏");
+    expect(panel.hidden).toBe(false);
+    expect(attach.checked).toBe(true);
+    const agent = panel.querySelector<HTMLSelectElement>(
+      'select[aria-label="Agent"]',
+    )!;
+    await act(async () => {
+      agent.value = "claude";
+      agent.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const composer = panel.querySelector("textarea")!;
+    const submittedText = composer.value;
+    const details = panel.querySelector("details")!;
+    const summary = details.querySelector("summary")!;
+    expect(summary.textContent).toBe("查看完整发送内容");
+    expect(details.open).toBe(false);
+    await act(async () => summary.click());
+    expect(details.open).toBe(true);
+    expect(details.textContent).toContain("Claude Code");
+    expect(details.textContent).toContain(project.path);
+    const previewedPrompt = details.querySelector("pre")!.textContent;
+    expect(previewedPrompt).toContain("launcher connection failed");
+    expect(startHerdrAgent).not.toHaveBeenCalled();
+    await click("发送给 Agent");
+    expect(ensureHerdrWorkspace).toHaveBeenCalledExactlyOnceWith(
+      "default",
+      project.id,
+      project.path,
+    );
+    expect(startHerdrAgent).toHaveBeenCalledExactlyOnceWith(
+      target,
+      expect.objectContaining({
+        kind: "claude",
+        direction: "tab",
+        prompt: previewedPrompt,
+      }),
+      expect.any(Function),
+    );
+    expect(button("发送给 Agent").disabled).toBe(true);
+    expect(button("打开终端")).toBeDefined();
+    if (warning) {
+      expect(panel.textContent).toContain(warning);
+      expect(composer.value).toBe(submittedText);
+      expect(attach.checked).toBe(true);
+      expect(submitted).not.toHaveBeenCalled();
+      return;
+    }
+    expect(panel.textContent).toContain("已提交给 Agent");
+    expect(submitted).toHaveBeenCalledExactlyOnceWith("已提交给 Agent");
+    expect(composer.value).toBe("");
+    expect(attach.checked).toBe(false);
+    await input("给 Agent 的请求", "继续核对当前项目");
+    expect(button("发送给 Agent").disabled).toBe(false);
+    await act(async () =>
+      container.querySelector<HTMLAnchorElement>('a[href="/example"]')?.click(),
+    );
+    expect(panel.textContent).toContain("failed-run");
+    await click("获取当前上下文");
+    expect(panel.textContent).toContain("example-42");
+    expect(panel.textContent).not.toContain("failed-run");
+    expect(panel.textContent).not.toContain("launcher connection failed");
+    expect(composer.value).toBe("继续核对当前项目");
+    await click("新请求");
+    const nextPanel = container.querySelector("aside")!;
+    expect(nextPanel.textContent).toContain("example-42");
+    expect(nextPanel.textContent).not.toContain("failed-run");
+    expect(startHerdrAgent).toHaveBeenCalledTimes(1);
+  },
+);
 
 it.each([undefined, "/workspace/task-scripts"])(
   "opens the actual task directory in an independent workspace (%s)",

@@ -2,16 +2,30 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { SidebarActivityBar } from "../../components/SidebarActivityBar";
+import { automationOverviewCache } from "../../lib/automationOverviewCache";
+import * as api from "../../lib/tauri";
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string, options?: { count: number }) =>
+      options ? `${key} ${options.count}` : key,
+    i18n: { language: "en" },
+  }),
+}));
+vi.mock("../../lib/tauri", () => ({
+  getAutomationOverview: vi.fn(async () => ({
+    tasks: [],
+    issues: [],
+    hermes_installed: false,
+  })),
+  onAutomationChanged: vi.fn(async () => () => {}),
 }));
 vi.mock("@app/product", () => ({
   productConfig: {
     sidebar: {
-      primary: ["example"],
+      primary: ["example", "automation"],
       bottom: [],
       defaultPanel: "example",
     },
@@ -31,6 +45,12 @@ vi.mock("@app/features", () => ({
     },
   ],
 }));
+
+afterEach(() => {
+  automationOverviewCache.clear();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 it("dispatches an independently contributed panel without adding a builtin activity entry", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -61,4 +81,80 @@ it("dispatches an independently contributed panel without adding a builtin activ
   expect(select).toHaveBeenCalledWith("example-panel");
   await act(async () => root.unmount());
   host.remove();
+});
+
+it("updates the automation entry when a task fails and clears it after recovery on another page", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.useFakeTimers();
+  const task: api.AutomationTask = {
+    id: "cleanup",
+    name: "Cleanup",
+    identifier: null,
+    bundle_id: null,
+    icon: null,
+    source: "launchd",
+    origin: "agent_hub",
+    can_edit: true,
+    can_run: true,
+    definition: null,
+    revision: null,
+    is_builtin: false,
+    schedule: "Daily",
+    project: null,
+    next_run: null,
+    last_run: null,
+    status: "active",
+    last_result: null,
+    command: null,
+    prompt: null,
+    location: "",
+  };
+  const overview: api.AutomationOverview = {
+    tasks: [task],
+    issues: [{ source: "launchd", message: "A source could not be read" }],
+    hermes_installed: false,
+  };
+  vi.mocked(api.getAutomationOverview)
+    .mockResolvedValueOnce(overview)
+    .mockResolvedValueOnce({
+      ...overview,
+      tasks: [{ ...task, status: "error" }],
+    })
+    .mockResolvedValueOnce(overview);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter initialEntries={["/git"]}>
+          <SidebarActivityBar
+            panelOpen={false}
+            panelId="panel"
+            selectedPanel="example-panel"
+            manualSelection={false}
+            onSelectPanel={vi.fn()}
+            gitSidebarOpen={false}
+            onSelectGit={vi.fn()}
+          />
+        </MemoryRouter>,
+      ),
+    );
+    const link = host.querySelector('a[href="/automation"]')!;
+    const reminder = () => link.querySelector('[role="status"]')?.textContent;
+    expect(reminder() ?? "").toBe("");
+    const change = vi.mocked(api.onAutomationChanged).mock.calls.at(-1)?.[0];
+    expect(change).toBeTypeOf("function");
+    await act(async () => {
+      change?.();
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(reminder()).toBe("automation.abnormalTasks 1");
+    await act(async () => {
+      change?.();
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(reminder() ?? "").toBe("");
+  } finally {
+    await act(async () => root.unmount());
+  }
 });

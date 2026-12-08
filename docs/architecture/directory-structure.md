@@ -2,6 +2,8 @@
 
 仓库只保留一套应用源码、依赖和锁文件，不再使用 `modules/skills/` 嵌套工程。
 
+工作台的场景上下文和发送入口见[工作台 Agent 侧栏](agent-sidebar.md)。
+
 ## SDK 与产品目录
 
 `packages/agent-hub-core/` 维护完整工作台的归档入口、发行 README 和 `package-layout.json`。归档清单定义随包交付的目录与必需构建输入。React、Rust、CLI 和内置资源从各自的权威源码目录打包。公共产品通过 `products/` 中的清单组装。私有产品的清单、品牌和扩展代码由各自仓库维护，构建时按清单提供。

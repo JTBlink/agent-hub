@@ -66,7 +66,7 @@ await i18n.init({
   },
 });
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: i18n.t.bind(i18n) }),
+  useTranslation: () => ({ t: i18n.t.bind(i18n), i18n }),
 }));
 
 let root: Root;

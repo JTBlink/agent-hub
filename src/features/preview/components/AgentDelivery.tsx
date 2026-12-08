@@ -7,6 +7,7 @@ import {
   type AgentDeliveryAdapter,
   type AgentDeliveryChoices,
 } from "../../../lib/agentDelivery";
+import { AgentDeliveryFooter } from "../../../components/AgentDeliveryFooter";
 import { DeliveryCommandPreview } from "./DeliveryCommandPreview";
 import { DeliveryAgentSelect } from "./DeliveryAgentSelect";
 import { previewApi } from "../api";
@@ -161,73 +162,76 @@ export function AgentDelivery({
       }}
     >
       {children}
-      <details
-        className="preview-delivery-preview"
-        onToggle={(event) => setExpanded(event.currentTarget.open)}
-      >
-        <summary>{t("preview.viewDelivery")}</summary>
-        <div className="preview-delivery-content">
-          {page?.path && <p>{page.path}</p>}
-          {adapter && page?.path && (
-            <p>
-              {t("preview.fileAgentHint", {
-                name: destinationTitle,
-              })}
-            </p>
-          )}
-          {expanded &&
-            adapter?.preview &&
-            workspacePath &&
-            page &&
-            (!listAgents || agentId) && (
-              <DeliveryCommandPreview
-                key={JSON.stringify([
-                  scope,
-                  agentId,
-                  text,
-                  images.map((image) => image.length),
-                ])}
-                adapter={adapter}
-                workspacePath={workspacePath}
-                page={page}
-                agentId={agentId}
-                text={text}
-                images={attachments}
-                preparePrompt={async () => {
-                  await verifyCurrent();
-                  const packet = await preparePacket();
-                  await verifyCurrent();
-                  return packet?.prompt ?? text;
-                }}
-              />
+      <AgentDeliveryFooter
+        previewLabel={t("preview.viewDelivery")}
+        onPreviewToggle={setExpanded}
+        preview={
+          <>
+            {page?.path && <p>{page.path}</p>}
+            {adapter && page?.path && (
+              <p>
+                {t("preview.fileAgentHint", {
+                  name: destinationTitle,
+                })}
+              </p>
             )}
-          <pre>{text}</pre>
-          {images.map((data, index) => (
-            <img
-              key={index}
-              src={`data:image/png;base64,${data}`}
-              alt={t("preview.deliveryImage", { number: index + 1 })}
-            />
-          ))}
-        </div>
-      </details>
-      {error && (
-        <p role="alert" className="preview-context-error">
-          {error}
-          <span>{t("preview.deliveryFailed")}</span>
-        </p>
-      )}
-      {loaded?.error !== undefined && (
-        <p role="alert" className="preview-context-error">
-          {previewError(loaded.error, t)}
-        </p>
-      )}
-      {loaded?.choices && !agents.length && (
-        <p className="preview-context-error">
-          {t("preview.agentNotInstalled")}
-        </p>
-      )}
-      <div className="preview-context-toolbar">
+            {expanded &&
+              adapter?.preview &&
+              workspacePath &&
+              page &&
+              (!listAgents || agentId) && (
+                <DeliveryCommandPreview
+                  key={JSON.stringify([
+                    scope,
+                    agentId,
+                    text,
+                    images.map((image) => image.length),
+                  ])}
+                  adapter={adapter}
+                  workspacePath={workspacePath}
+                  page={page}
+                  agentId={agentId}
+                  text={text}
+                  images={attachments}
+                  preparePrompt={async () => {
+                    await verifyCurrent();
+                    const packet = await preparePacket();
+                    await verifyCurrent();
+                    return packet?.prompt ?? text;
+                  }}
+                />
+              )}
+            <pre>{text}</pre>
+            {images.map((data, index) => (
+              <img
+                key={index}
+                src={`data:image/png;base64,${data}`}
+                alt={t("preview.deliveryImage", { number: index + 1 })}
+              />
+            ))}
+          </>
+        }
+        feedback={
+          <>
+            {error && (
+              <p role="alert" className="preview-context-error">
+                {error}
+                <span>{t("preview.deliveryFailed")}</span>
+              </p>
+            )}
+            {loaded?.error !== undefined && (
+              <p role="alert" className="preview-context-error">
+                {previewError(loaded.error, t)}
+              </p>
+            )}
+            {loaded?.choices && !agents.length && (
+              <p className="preview-context-error">
+                {t("preview.agentNotInstalled")}
+              </p>
+            )}
+          </>
+        }
+      >
         {actions}
         <span
           className="preview-context-destination"
@@ -264,7 +268,7 @@ export function AgentDelivery({
           )}
           {label}
         </button>
-      </div>
+      </AgentDeliveryFooter>
     </form>
   );
 }
