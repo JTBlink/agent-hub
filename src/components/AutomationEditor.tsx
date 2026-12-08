@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { AutomationTaskContent } from "./AutomationTaskContent";
 import { AutomationAgentField } from "./AutomationAgentField";
 import { automationPromptFile, automationAgentConfig } from "../lib/automation";
+import { LEGACY_DEFAULT_AUTOMATION_AGENT } from "../lib/automationAgents";
 import {
   automationPrompts,
   invalidAutomationVariables,
@@ -164,6 +165,12 @@ export function AutomationEditor({
     ? externalAutomationScriptDirectory(draft.content, draft.workdir)
     : (draft.script_dir ?? task?.definition?.workdir ?? null);
   const herdrConfig = automationAgentConfig(draft);
+  const savedAgentConfig =
+    task?.definition && automationAgentConfig(task.definition);
+  const savedLegacyConfig =
+    savedAgentConfig?.agent === LEGACY_DEFAULT_AUTOMATION_AGENT
+      ? savedAgentConfig.file.content
+      : undefined;
   const promptFile = automationPromptFile(draft);
   const prompts = automationPrompts(
     draft,
@@ -321,6 +328,7 @@ export function AutomationEditor({
                 draft={draft}
                 disabled={busy || externalNative}
                 providerLocked={!!task}
+                savedLegacyConfig={savedLegacyConfig}
                 onLaunchValidityChange={setLaunchValid}
                 onOpenAgentSettings={openAgentSettings}
                 onPendingChange={setSelectingAgent}

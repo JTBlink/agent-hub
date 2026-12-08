@@ -954,6 +954,7 @@
     "inactivePromptHelp": "Select an agent to run a prompt in the project workspace, or leave it unset to run only the command.",
     "hermesCommand": "Managed by the native Hermes task",
     "agentUnavailable": "Not installed or enabled",
+    "legacyDefaultAgentUnavailable": "Could not resolve the default Agent",
     "backupSourceHelp": "Saved automation configurations. Select one to edit it, then save as a new paused copy.",
     "scriptFilesSaveHint": "Changes stay in the task draft and are written when you save the automation.",
     "importPackage": "Import task",
