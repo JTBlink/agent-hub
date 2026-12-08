@@ -3440,6 +3440,8 @@
     "providerMismatchSelection": "当前选择中未匹配到 {{selected}} 仓库，请切换平台或调整项目选择。",
     "selectedProjects": "已选 {{count}} 个项目",
     "loadedProjectTasks": "当前已加载任务：{{count}}",
+    "createdAgeLabel": "已创建",
+    "createdAge": "{{count}}天",
     "empty": "列表为空",
     "task": "任务",
     "assignee": "负责人",

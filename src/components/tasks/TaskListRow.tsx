@@ -5,7 +5,7 @@ import { taskPlatforms } from "@app/platforms";
 import type { Project, RepositoryTask, TaskFilters } from "../../lib/tauri";
 import type { ReviewAction } from "../../lib/taskReviewActions";
 import { taskReference } from "../../lib/taskContext";
-import { taskTime } from "../../lib/taskTime";
+import { taskAgeInDays, taskTime } from "../../lib/taskTime";
 import { toggleTaskLabel } from "../../lib/taskSearch";
 import { cn } from "../../utils";
 import { RepositoryPlatformIcon } from "../RepositoryPlatformIcon";
@@ -156,6 +156,7 @@ function TaskRowContext({
   const platform = taskPlatforms.find(({ id }) => id === task.provider);
   const author = task.metadata?.author;
   const created = task.metadata?.created_at;
+  const ageInDays = taskAgeInDays(created);
   const assignees = task.assignees.join(", ");
   return (
     <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted">
@@ -202,15 +203,15 @@ function TaskRowContext({
           {author}
         </button>
       )}
-      {created && (
+      {created && ageInDays !== null && (
         <time
           dateTime={created}
-          title={t("tasks.facts.created")}
-          className="inline-flex items-center gap-1 tabular-nums"
+          title={`${t("tasks.createdAgeLabel")} · ${taskTime(created, false)}`}
+          className="inline-flex items-center gap-1 whitespace-nowrap tabular-nums"
         >
           <CalendarDays size={13} aria-hidden="true" />
-          <span className="sr-only">{t("tasks.facts.created")} </span>
-          {taskTime(created, false)}
+          <span className="sr-only">{t("tasks.createdAgeLabel")} </span>
+          {t("tasks.createdAge", { count: ageInDays })}
         </time>
       )}
       {assignees && (

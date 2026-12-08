@@ -3400,6 +3400,8 @@
     "providerMismatchSelection": "目前選擇中未匹配到 {{selected}} 倉庫，請切換平台或調整專案選擇。",
     "selectedProjects": "已選 {{count}} 個專案",
     "loadedProjectTasks": "目前已載入任務：{{count}}",
+    "createdAgeLabel": "已建立",
+    "createdAge": "{{count}}天",
     "empty": "清單為空",
     "task": "任務",
     "assignee": "負責人",

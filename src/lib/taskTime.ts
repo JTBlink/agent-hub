@@ -11,3 +11,10 @@ export function taskTime(value?: string | null, includeTime = true): string {
       : {}),
   });
 }
+
+export function taskAgeInDays(value?: string | null): number | null {
+  if (!value) return null;
+  const elapsed = Date.now() - Date.parse(value);
+  if (!Number.isFinite(elapsed)) return null;
+  return Math.max(0, Math.floor(elapsed / 86_400_000));
+}

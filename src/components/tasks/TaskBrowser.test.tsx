@@ -185,9 +185,12 @@ it("opens launch settings beside issue details and returns to the preserved task
   expect(row?.textContent).toContain("needs review");
   expect(row?.textContent).toContain("Public beta");
   expect(row?.textContent).toContain("3/5");
-  expect(
-    row?.querySelector('time[datetime="2025-12-10T12:00:00Z"]'),
-  ).not.toBeNull();
+  const created = row?.querySelector('time[datetime="2025-12-10T12:00:00Z"]');
+  const createdDate = new Date("2025-12-10T12:00:00Z").toLocaleDateString();
+  expect(created?.getAttribute("title")).toBe(
+    `tasks.createdAgeLabel · ${createdDate}`,
+  );
+  expect(created?.textContent).toBe("tasks.createdAgeLabel tasks.createdAge");
   expect(row?.cells[0].textContent).toContain(`#${task.number}`);
   expect(row?.cells[1].textContent).toContain("team/demo");
   expect(row?.cells[1].textContent).toContain("tasks.open");
