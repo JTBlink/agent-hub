@@ -411,7 +411,8 @@ fn renders_attachment_labels_and_redacted_tool_payloads() {
         &json!({"type":"response_item", "payload":{"type":"message","role":"user","content":[
             {"type":"input_text","text":"<image name=[Image #1] path=\"/tmp/attachment.png\">"},
             {"type":"input_image","image_url":"data:image/png;base64,encoded-flight-data"},
-            {"type":"input_text","text":"[Image #1] Check the activity chart\n  aligned sample"}
+            {"type":"input_text","text":"</image>"},
+            {"type":"input_text","text":"Check the activity chart\n  aligned sample"}
         ]}}),
     );
     append(
@@ -453,6 +454,45 @@ fn renders_attachment_labels_and_redacted_tool_payloads() {
     assert_eq!(
         detail.events[3].text.as_deref(),
         Some("Compare chart totals")
+    );
+}
+
+#[test]
+fn refresh_rebuilds_cached_image_titles_from_the_first_text_prompt() {
+    let folder = tempdir().unwrap();
+    let path = folder.path().join("rollout.jsonl");
+    let cache_path = folder.path().join("cache/index.json");
+    let roots = [(Agent::Codex, folder.path().to_owned())];
+    append(
+        &path,
+        &json!({"type":"response_item","payload":{"type":"message","role":"user","content":[
+            {"type":"input_text","text":"<image name=[Image #1] path=\"/tmp/attachment.png\">"},
+            {"type":"input_image","image_url":"data:image/png;base64,encoded-image"},
+            {"type":"input_text","text":"</image>"}
+        ]}}),
+    );
+    let overview = Index::default().refresh(&roots);
+    assert_eq!(overview.sessions[0].title, None);
+
+    append(
+        &path,
+        &json!({"type":"response_item","payload":{"type":"message","role":"user","content":[
+            {"type":"input_text","text":"Review this image"}
+        ]}}),
+    );
+    Index::open(cache_path.clone()).refresh(&roots);
+    let mut entries = cache::load(&cache_path);
+    let entry = entries.values_mut().next().unwrap();
+    entry.summary_version = 8;
+    entry.session.title = Some("</image>".into());
+    cache::save(&cache_path, &entries).unwrap();
+
+    let overview = Index::open(cache_path).refresh_with(&roots, |partial, _| {
+        assert_ne!(partial.sessions[0].title.as_deref(), Some("</image>"));
+    });
+    assert_eq!(
+        overview.sessions[0].title.as_deref(),
+        Some("Review this image")
     );
 }
 

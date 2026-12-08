@@ -23,10 +23,16 @@ pub(super) fn cleaned(value: &str, limit: usize) -> Option<String> {
 /// Strip the attachment envelope Codex inserts before the visible prompt.
 pub(super) fn prompt_line(mut line: &str) -> &str {
     line = line.trim();
-    while line.starts_with("<image name=") {
-        line = line
-            .split_once("\">")
-            .map_or("", |(_, rest)| rest.trim_start());
+    loop {
+        if line.starts_with("<image name=") {
+            line = line
+                .split_once("\">")
+                .map_or("", |(_, rest)| rest.trim_start());
+        } else if let Some(rest) = line.strip_prefix("</image>") {
+            line = rest.trim_start();
+        } else {
+            break;
+        }
     }
     if let Some((number, rest)) = line
         .strip_prefix("[Image #")

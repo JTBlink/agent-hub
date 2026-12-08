@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::{claude_usage::ClaudeUsage, FileStamp, RecentEvents, Session};
 use crate::core::path_guard::is_link_or_reparse_point;
 
-pub(super) const SUMMARY_VERSION: u8 = 8;
+pub(super) const SUMMARY_VERSION: u8 = 9;
 pub(super) const CLAUDE_REQUESTS_VERSION: u8 = 4;
 const MAX_CACHE_BYTES: u64 = 32 * 1024 * 1024;
 

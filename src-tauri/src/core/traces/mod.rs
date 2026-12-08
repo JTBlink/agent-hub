@@ -440,7 +440,10 @@ impl Index {
             session
                 .daily_token_usage
                 .retain(|(day, _)| *day >= oldest_day);
-            if entry.recent.is_none() || session.totals.is_none() {
+            if entry.recent.is_none()
+                || session.totals.is_none()
+                || (source.agent == Agent::Codex && entry.summary_version < cache::SUMMARY_VERSION)
+            {
                 session.title = session
                     .title
                     .as_deref()
