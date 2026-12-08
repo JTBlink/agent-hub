@@ -74,48 +74,6 @@ export const toolbarTextLimit = 8192;
 export const isToolbarLaunch = ({ action }: ToolbarEntry) =>
   action === "agent" || action === "command";
 
-export function terminalToolbarPresets(
-  agents: readonly { id: string }[],
-  localized: {
-    finishLabel: string;
-    finishPrompt: string;
-    cacheLabel: string;
-    cachePrompt: string;
-  },
-): ToolbarEntry[] {
-  const agent =
-    agents.find(({ id }) => id === "codex")?.id ?? agents[0]?.id ?? "codex";
-  const preset = (
-    id: string,
-    icon: string,
-    label: string,
-    prompt: string,
-  ): ToolbarEntry => ({
-    id,
-    icon,
-    label,
-    prompt,
-    action: "agent",
-    agent,
-    target: "embedded",
-    visible: true,
-  });
-  return [
-    preset(
-      "preset-worktree-finish",
-      "merge",
-      localized.finishLabel,
-      localized.finishPrompt,
-    ),
-    preset(
-      "preset-build-cache",
-      "cleanup",
-      localized.cacheLabel,
-      localized.cachePrompt,
-    ),
-  ];
-}
-
 export function defaultTerminalToolbar(
   installed: readonly { id: string }[],
   includeSidebar: boolean,
