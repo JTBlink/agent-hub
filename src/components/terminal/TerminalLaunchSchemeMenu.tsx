@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
+import { HerdrIcon } from "@app/herdr";
 import { navigateMenu } from "../../lib/menuNavigation";
 import { getAppScale } from "../../lib/textScale";
 import type { AgentLaunchSchemes } from "../../lib/agentLaunchConfig";
@@ -13,6 +14,7 @@ export function TerminalLaunchSchemeMenu({
   config,
   focusFirst,
   onSelect,
+  onHerdr,
   onBack,
   disabled,
 }: {
@@ -24,6 +26,7 @@ export function TerminalLaunchSchemeMenu({
   focusFirst: boolean;
   onSelect: (id: string) => void;
   onBack: () => void;
+  onHerdr?: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
@@ -88,7 +91,7 @@ export function TerminalLaunchSchemeMenu({
               aria-checked={group.id === config.default_id}
               disabled={disabled || !group.instruction.trim()}
               title={`${t("terminal.new")} · ${label} · ${group.name}`}
-              className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-secondary outline-none hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
+              className={`flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md py-1.5 pl-2 text-left text-sm text-secondary outline-none hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 ${onHerdr ? "pr-11" : "pr-2"}`}
               onClick={() => onSelect(group.id)}
             >
               <span className="min-w-0 flex-1 truncate">{group.name}</span>
@@ -100,6 +103,19 @@ export function TerminalLaunchSchemeMenu({
                 />
               )}
             </button>
+            {onHerdr && (
+              <button
+                type="button"
+                role="menuitem"
+                aria-label={`${t("terminal.openHerdr")} ${label} · ${group.name}`}
+                title={`${t("terminal.openHerdr")} ${label} · ${group.name}`}
+                disabled={disabled || !group.instruction.trim()}
+                className="app-button-ghost absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2 p-0 text-muted hover:text-accent focus-visible:ring-2 focus-visible:ring-accent"
+                onClick={() => onHerdr(group.id)}
+              >
+                <HerdrIcon className="h-4 w-4" />
+              </button>
+            )}
           </div>
         ))}
       </div>

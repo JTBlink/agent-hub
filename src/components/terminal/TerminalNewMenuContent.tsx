@@ -27,6 +27,7 @@ export function TerminalNewMenuContent({
   tools,
   terminalDisabled,
   onNew,
+  onHerdr,
   onNewMarkdown,
   onHerdrSettings,
   close,
@@ -34,6 +35,7 @@ export function TerminalNewMenuContent({
   tools: readonly Pick<ToolInfo, "key" | "installed">[];
   terminalDisabled: boolean;
   onNew: (agent?: HerdrAgent, schemeId?: string, schemeName?: string) => void;
+  onHerdr?: (agent: HerdrAgent, schemeId: string, schemeName?: string) => void;
   onNewMarkdown?: () => void;
   onHerdrSettings?: () => void;
   close: () => void;
@@ -188,6 +190,7 @@ export function TerminalNewMenuContent({
           defaultAgent={defaultAgent?.id}
           disabled={terminalDisabled}
           onNew={onNew}
+          onHerdr={onHerdr}
           close={close}
         />
         {!launch.snapshot && agents.length > 0 && (

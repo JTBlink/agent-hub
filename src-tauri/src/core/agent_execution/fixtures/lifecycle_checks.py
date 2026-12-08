@@ -300,10 +300,18 @@ class HerdrChecks(unittest.TestCase):
     def test_only_codex_receives_the_unattended_update_override(self):
         for kind in ['codex', 'claude']:
             with self.subTest(kind=kind):
-                STATE.unlink(missing_ok=True); self.calls = []
-                self.assertEqual(self.execute(config={'runner': {'kind': kind, 'session': 'default', 'title': 'Test'}, 'launch': {'arguments': []}, 'execution': {'wait_timeout_seconds': 1800}}), 0)
-                start = next(args for args, _ in self.calls if 'start' in args)
-                self.assertEqual('check_for_update_on_startup=false' in start, kind == 'codex')
+                STATE.unlink(missing_ok=True)
+                self.calls = []
+                self.config_calls = []
+                config = {'runner': {'kind': kind, 'session': 'default', 'title': 'Test'},
+                          'launch': {'arguments': []}, 'execution': {'wait_timeout_seconds': 1800}}
+                launch = {'kind': kind, 'program': kind, 'arguments': ['--native-profile']}
+                self.assertEqual(self.execute(config=config, launch=launch), 0)
+                start = next(args for args, _ in self.config_calls
+                             if args[1:5] == ['--json', 'agents', 'launch', 'start'])
+                expected = ['-c', 'check_for_update_on_startup=false'] if kind == 'codex' else []
+                self.assertEqual(json.loads(start[start.index('--arguments-json') + 1]),
+                                 [*expected, '--native-profile'])
 
     def test_unavailable_server_does_not_mean_previous_pane_was_closed(self):
         self.save_previous()
@@ -489,7 +497,7 @@ class HerdrChecks(unittest.TestCase):
 
     def test_selected_scheme_is_resolved_and_passed_to_the_herdr_start(self):
         config = {'runner': {'kind': 'codex', 'session': 'default', 'title': 'Review'},
-                  'launch': {'arguments': [], 'scheme_id': 'custom'},
+                  'launch': {'arguments': ['--task-profile'], 'scheme_id': 'custom'},
                   'execution': {'wait_timeout_seconds': 1800}}
         self.assertEqual(self.execute(config=config, launch={'kind': 'codex', 'program': 'codex-yolo', 'arguments': ['--search'], 'fingerprint': 'a' * 64}), 0)
         resolve = next(args for args, _ in self.config_calls if args[1:5] == ['--json', 'agents', 'launch', 'resolve'])
@@ -497,15 +505,17 @@ class HerdrChecks(unittest.TestCase):
         start = next(args for args, _ in self.config_calls if args[1:5] == ['--json', 'agents', 'launch', 'start'])
         self.assertEqual(start[start.index('--scheme') + 1], 'custom')
         self.assertEqual(start[start.index('--expected-plan') + 1], 'a' * 64)
+        self.assertEqual(json.loads(start[start.index('--arguments-json') + 1]), ['--search', '--task-profile'])
 
     def test_selected_scheme_is_preserved_by_the_native_terminal_fallback(self):
         config = {'runner': {'kind': 'codex', 'session': 'default', 'title': 'Review'},
-                  'launch': {'arguments': [], 'scheme_id': 'custom'},
+                  'launch': {'arguments': ['--task-profile'], 'scheme_id': 'custom'},
                   'execution': {'wait_timeout_seconds': 1800}}
-        self.assertEqual(self.execute(config=config, herdr_missing=True, launch={'kind': 'codex', 'program': 'codex-yolo', 'arguments': [], 'fingerprint': 'b' * 64}), 0)
+        self.assertEqual(self.execute(config=config, herdr_missing=True, launch={'kind': 'codex', 'program': 'codex-yolo', 'arguments': ['--search'], 'fingerprint': 'b' * 64}), 0)
         terminal = next(args for args, _ in self.config_calls if args[1:5] == ['--json', 'agents', 'launch', 'terminal'])
         self.assertEqual(terminal[terminal.index('--scheme') + 1], 'custom')
         self.assertEqual(terminal[terminal.index('--expected-plan') + 1], 'b' * 64)
+        self.assertEqual(json.loads(terminal[terminal.index('--arguments-json') + 1]), ['--search', '--task-profile'])
 
     def test_invalid_arguments_never_create_a_session(self):
         for value in [['--model', 7], 'nul\0value']:

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useId } from "react";
 import { Check, ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { HerdrIcon } from "@app/herdr";
 import { AgentIcon } from "../AgentIcon";
 import type {
   HerdrAgent,
@@ -17,12 +18,14 @@ export function TerminalAgentLaunchRows({
   defaultAgent,
   disabled,
   onNew,
+  onHerdr,
   close,
 }: {
   rows: AgentLaunchRow[];
   defaultAgent?: HerdrAgent;
   disabled: boolean;
   onNew: (agent?: HerdrAgent, schemeId?: string, schemeName?: string) => void;
+  onHerdr?: (agent: HerdrAgent, schemeId: string, schemeName?: string) => void;
   close: () => void;
 }) {
   const { t } = useTranslation();
@@ -31,6 +34,7 @@ export function TerminalAgentLaunchRows({
     id: HerdrAgent;
     anchor: HTMLElement;
     focus: boolean;
+    herdr: boolean;
   } | null>(null);
   const leave = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancelLeave = () => {
@@ -42,28 +46,39 @@ export function TerminalAgentLaunchRows({
     },
     [],
   );
-  const launch = (row: AgentLaunchRow, id: string) => {
+  const launch = (
+    row: AgentLaunchRow,
+    id: string,
+    start: (
+      agent: HerdrAgent,
+      schemeId: string,
+      schemeName?: string,
+    ) => void = onNew,
+  ) => {
     if (disabled) return;
     close();
     const name =
       row.schemes.items.length > 1
         ? row.schemes.items.find((item) => item.id === id)?.name
         : undefined;
-    onNew(row.id, id, ...(name ? [name] : []));
+    start(row.id, id, ...(name ? [name] : []));
   };
   const open = (
     row: AgentLaunchRow,
     target: HTMLElement,
     focus: boolean,
     executeSingle: boolean,
+    herdr = false,
   ) => {
     cancelLeave();
     if (disabled) return;
-    if (row.schemes.items.length > 1)
-      setPanel({ id: row.id, anchor: target, focus });
-    else {
+    if (row.schemes.items.length > 1) {
+      if (!focus && !herdr && panel?.id === row.id && panel.herdr) return;
+      setPanel({ id: row.id, anchor: target, focus, herdr });
+    } else {
       setPanel(null);
-      if (executeSingle) launch(row, row.schemes.items[0].id);
+      if (executeSingle)
+        launch(row, row.schemes.items[0].id, herdr ? onHerdr : onNew);
     }
   };
   const selected = rows.find((row) => row.id === panel?.id);
@@ -95,11 +110,15 @@ export function TerminalAgentLaunchRows({
               aria-label={`${t("terminal.new")} ${row.label}`}
               aria-haspopup={multiple ? "menu" : undefined}
               aria-controls={
-                multiple && panel?.id === row.id ? submenuId : undefined
+                multiple && panel?.id === row.id && !panel.herdr
+                  ? submenuId
+                  : undefined
               }
-              aria-expanded={multiple ? panel?.id === row.id : undefined}
+              aria-expanded={
+                multiple ? panel?.id === row.id && !panel.herdr : undefined
+              }
               disabled={disabled}
-              className={`flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md py-1.5 pl-2 text-left text-sm text-secondary outline-none hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 ${panel?.id === row.id ? "bg-surface-active" : ""} ${multiple ? "pr-7" : "pr-2"}`}
+              className={`flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md py-1.5 pl-2 text-left text-sm text-secondary outline-none hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 ${panel?.id === row.id ? "bg-surface-active" : ""} ${onHerdr ? (multiple ? "pr-16" : "pr-11") : multiple ? "pr-7" : "pr-2"}`}
               onMouseEnter={(event) =>
                 open(row, event.currentTarget, false, false)
               }
@@ -130,6 +149,39 @@ export function TerminalAgentLaunchRows({
                 </>
               )}
             </button>
+            {onHerdr && (
+              <button
+                type="button"
+                role="menuitem"
+                aria-label={`${t("terminal.openHerdr")} ${row.label}`}
+                title={`${t("terminal.openHerdr")} ${row.label}`}
+                aria-haspopup={multiple ? "menu" : undefined}
+                aria-controls={
+                  multiple && panel?.id === row.id && panel.herdr
+                    ? submenuId
+                    : undefined
+                }
+                aria-expanded={
+                  multiple ? panel?.id === row.id && panel.herdr : undefined
+                }
+                disabled={disabled}
+                className={`app-button-ghost absolute top-1/2 h-8 w-8 -translate-y-1/2 p-0 text-muted hover:text-accent focus-visible:ring-2 focus-visible:ring-accent ${multiple ? "right-6" : "right-1"}`}
+                onMouseEnter={(event) =>
+                  open(row, event.currentTarget, false, false, true)
+                }
+                onClick={(event) =>
+                  open(row, event.currentTarget, true, true, true)
+                }
+                onKeyDown={(event) => {
+                  if (event.key === "ArrowRight" && multiple) {
+                    event.preventDefault();
+                    open(row, event.currentTarget, true, false, true);
+                  }
+                }}
+              >
+                <HerdrIcon className="h-4 w-4" />
+              </button>
+            )}
           </div>
         );
       })}
@@ -147,6 +199,7 @@ export function TerminalAgentLaunchRows({
             panel.anchor.focus();
           }}
           onSelect={(id) => launch(selected, id)}
+          onHerdr={onHerdr ? (id) => launch(selected, id, onHerdr) : undefined}
         />
       )}
     </div>

@@ -10,12 +10,14 @@ export function TerminalNewMenu({
   disabled,
   tools,
   onNew,
+  onHerdr,
   onNewMarkdown,
   onHerdrSettings,
 }: {
   disabled: boolean;
   tools: readonly Pick<ToolInfo, "key" | "installed">[];
   onNew: (agent?: HerdrAgent, schemeId?: string, schemeName?: string) => void;
+  onHerdr?: (agent: HerdrAgent, schemeId: string, schemeName?: string) => void;
   onNewMarkdown?: () => void;
   onHerdrSettings?: () => void;
 }) {
@@ -27,6 +29,7 @@ export function TerminalNewMenu({
           tools={tools}
           terminalDisabled={disabled}
           onNew={onNew}
+          onHerdr={onHerdr}
           onNewMarkdown={onNewMarkdown}
           onHerdrSettings={onHerdrSettings}
           close={close}

@@ -159,6 +159,7 @@ export function Fixture() {
             { key: "claude_code", installed: true },
           ]}
           onNew={(agent, scheme) => launch(agent, scheme)}
+          onHerdr={(agent, scheme) => launch(agent, scheme, "herdr")}
           onHerdrSettings={() => setSelection("Herdr settings")}
         />
         <output

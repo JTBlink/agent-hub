@@ -475,6 +475,12 @@ export function TerminalWorkspace({
               tools={tools}
               disabled={!canAdd}
               onNew={add}
+              onHerdr={
+                herdrEnabled
+                  ? (agent, schemeId, schemeName) =>
+                      add(agent, schemeId, schemeName, true)
+                  : undefined
+              }
               onNewMarkdown={onNewMarkdown}
               onHerdrSettings={
                 herdrEnabled
