@@ -1175,7 +1175,7 @@ it.each([
   }
 });
 
-it.each(["idle", "working"])(
+it.each(["idle", "working", "done", "idle-to-done"])(
   "reuses the live Core shortcut after restoring the workspace (%s)",
   async (status) => {
     const project = { ...makeProject(), path: "/projects/demo" };
@@ -1197,7 +1197,7 @@ it.each(["idle", "working"])(
       cwd: project.path,
       revision: 4,
       agent: "codex",
-      agent_status: status,
+      agent_status: status === "idle-to-done" ? "idle" : status,
       agent_session: { app: "codex", identity: "incarnation" },
       desktop_owned: true,
       desktop_shortcut_id: shortcut.id,
@@ -1220,6 +1220,8 @@ it.each(["idle", "working"])(
         };
       if (command === "herdr_terminal_create")
         return { id: "attached", cwd: project.path };
+      if (command === "herdr_action" && status === "idle-to-done")
+        throw { kind: "io", message: "t17 is done, not idle" };
       if (command === "terminal_toolbar_settings")
         return {
           revision: "saved",
@@ -1252,7 +1254,7 @@ it.each(["idle", "working"])(
           ([command, args]) =>
             command === "herdr_action" && args?.action === "prompt",
         );
-      if (status === "idle")
+      if (status === "idle" || status === "idle-to-done")
         expect(sends).toEqual([
           [
             "herdr_action",
@@ -1272,7 +1274,12 @@ it.each(["idle", "working"])(
         ]);
       else {
         expect(sends).toEqual([]);
+      }
+      if (status === "working")
         expect(host.textContent).toContain("terminalToolbar.agentNotReady");
+      if (status === "done" || status === "idle-to-done") {
+        expect(host.textContent).toContain("terminalToolbar.agentFinished");
+        expect(host.textContent).not.toContain("is done, not idle");
       }
     } finally {
       await act(async () => root.unmount());

@@ -104,7 +104,7 @@ export function useTerminalTabCreation({
     );
     const expectedAgent =
       launch.agent === "claude_teams" ? "claude" : launch.agent;
-    const send = async (session: string, agent?: HerdrPane) => {
+    const send = async (session: string, core: boolean, agent?: HerdrPane) => {
       if (
         !agent?.agent_session ||
         agent.agent !== expectedAgent ||
@@ -113,11 +113,22 @@ export function useTerminalTabCreation({
         onError(t("terminalToolbar.agentNotReady"));
         return;
       }
-      await runHerdrAction(
-        herdrTarget(session, agent),
-        entry.fresh_context ? "fresh_codex_prompt" : "prompt",
-        prompt,
-      );
+      if (core && agent.agent_status === "done") {
+        onError(t("terminalToolbar.agentFinished"));
+        return;
+      }
+      try {
+        await runHerdrAction(
+          herdrTarget(session, agent),
+          entry.fresh_context ? "fresh_codex_prompt" : "prompt",
+          prompt,
+        );
+      } catch (error) {
+        // Core can mark the turn done between the snapshot and the guarded send.
+        if (core && /^\S+ is done, not idle$/.test(getErrorMessage(error, "")))
+          onError(t("terminalToolbar.agentFinished"));
+        else throw error;
+      }
     };
     if (existing) {
       reveal(existing);
@@ -130,6 +141,7 @@ export function useTerminalTabCreation({
         if (controls.current.get(pane) === control)
           await send(
             identity.session,
+            snapshot.version === "herdr-core",
             snapshot.agents.find((item) => sameHerdrPane(identity, item)),
           );
       } else if (entry.fresh_context) {
@@ -163,7 +175,7 @@ export function useTerminalTabCreation({
         }),
     );
     if (restored) reveal(restored);
-    if (matches.length === 1 && restored) await send(session, match);
+    if (matches.length === 1 && restored) await send(session, true, match);
     else onError(t("terminalToolbar.agentNotReady"));
     return true;
   };
