@@ -276,6 +276,17 @@ pub(crate) fn configure_agent(kind: Option<&str>, args: &mut Vec<String>, initia
     }
 }
 
+/// Desktop launch schemes can point to wrappers with their own argument contract.
+pub(crate) fn configure_interactive_agent(kind: Option<&str>, argv: &mut Vec<String>) {
+    let executable = argv
+        .first()
+        .and_then(|program| Path::new(program).file_name())
+        .and_then(|name| name.to_str());
+    if matches!(executable, Some("codex" | "codex.exe")) {
+        configure_agent(kind, argv, 1);
+    }
+}
+
 pub(super) fn probe_version(executable: &Path) -> Result<semver::Version> {
     let mut command = control_command(executable, None);
     command.arg("--version");
@@ -322,3 +333,6 @@ pub(super) fn clear_context(mut remove: impl FnMut(&str)) {
         remove(key);
     }
 }
+
+#[cfg(test)]
+mod tests;
