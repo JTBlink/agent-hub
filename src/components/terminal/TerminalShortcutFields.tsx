@@ -60,6 +60,12 @@ export function TerminalShortcutFields({
   const canSelectAgent =
     agents.length > 1 || (agents.length === 1 && !selectedAgent);
   const canSelectScheme = !!entry.scheme_id || (schemes?.items.length ?? 0) > 1;
+  const iconChoices = [
+    ...(isAgent ? ["agent"] : []),
+    ...toolbarIcons.map(({ id }) => id),
+  ];
+  const hasScope = launch && (projects.length > 0 || !!project);
+  const hasCoreOption = isAgent && (herdrEnabled || entry.target === "herdr");
   const title = label(entry);
 
   return (
@@ -69,7 +75,7 @@ export function TerminalShortcutFields({
     >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border-subtle pb-2">
         <h3 className="flex min-w-0 flex-1 items-center gap-2 text-base font-semibold">
-          <TerminalShortcutIcon entry={entry} />
+          <TerminalShortcutIcon entry={entry} markAgent />
           <span className="truncate" title={title}>
             {title}
           </span>
@@ -100,7 +106,14 @@ export function TerminalShortcutFields({
           {t("terminalToolbar.invalidCommand")}
         </p>
       )}
-      <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+      <div
+        className={cn(
+          "grid items-start gap-3",
+          launch
+            ? "sm:grid-cols-[minmax(0,1fr)_minmax(8rem,10rem)_auto]"
+            : "sm:grid-cols-[minmax(0,1fr)_minmax(8rem,10rem)]",
+        )}
+      >
         <label className="block min-w-0 space-y-1 text-sm">
           <span>{t("terminalToolbar.name")}</span>
           <input
@@ -116,6 +129,32 @@ export function TerminalShortcutFields({
             onChange={(event) => update({ label: event.target.value })}
           />
         </label>
+        <div className="min-w-0 space-y-1 text-sm">
+          <div>{t("terminalToolbar.icon")}</div>
+          <ThemedSelect
+            aria-label={t("terminalToolbar.icon")}
+            value={entry.icon}
+            className="min-h-9 w-full gap-2"
+            fitContent
+            singleLineOptions
+            leadingIcon={<TerminalShortcutIcon entry={entry} />}
+            optionIcon={(icon) => (
+              <TerminalShortcutIcon entry={{ ...entry, icon }} />
+            )}
+            onChange={(event) => update({ icon: event.target.value })}
+          >
+            {!iconChoices.includes(entry.icon) && (
+              <option value={entry.icon} disabled>
+                {t("terminalToolbar.icon")}
+              </option>
+            )}
+            {iconChoices.map((icon) => (
+              <option key={icon} value={icon}>
+                {t(`terminalToolbar.icons.${icon}`)}
+              </option>
+            ))}
+          </ThemedSelect>
+        </div>
         {launch && (
           <div className="space-y-1 text-sm">
             <div>{t("terminalToolbar.type")}</div>
@@ -232,14 +271,11 @@ export function TerminalShortcutFields({
               </div>
               <ThemedSelect
                 aria-label={t("terminalToolbar.scheme")}
-                value={entry.scheme_id ?? ""}
+                value={entry.scheme_id ?? schemes?.default_id ?? ""}
                 className="min-h-9 w-full"
                 disabled={!schemes}
-                onChange={(event) =>
-                  update({ scheme_id: event.target.value || undefined })
-                }
+                onChange={(event) => update({ scheme_id: event.target.value })}
               >
-                <option value="">{t("terminalToolbar.followDefault")}</option>
                 {entry.scheme_id &&
                   !schemes?.items.some(({ id }) => id === entry.scheme_id) && (
                     <option value={entry.scheme_id} disabled>
@@ -286,88 +322,64 @@ export function TerminalShortcutFields({
           />
         </label>
       )}
-      <details className="group rounded-lg border border-border-subtle bg-bg-secondary">
-        <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 text-sm outline-none hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-accent">
-          {t("terminalToolbar.advanced")}
-          <ChevronDown
-            size={15}
-            aria-hidden="true"
-            className="group-open:rotate-180"
-          />
-        </summary>
-        <div className="grid items-start gap-3 border-t border-border-subtle px-3 py-2.5 text-xs sm:grid-cols-2">
-          {launch && (projects.length > 0 || project) && (
-            <label className="block min-w-0 space-y-1">
-              <span>{t("terminalToolbar.scope")}</span>
-              <ThemedSelect
-                aria-label={t("terminalToolbar.scope")}
-                value={project}
-                onChange={(event) =>
-                  update({ project_id: event.target.value || undefined })
-                }
-              >
-                <option value="">{t("terminalToolbar.global")}</option>
-                {project && !projects.some(({ id }) => id === project) && (
-                  <option value={project} disabled>
-                    {t("terminalToolbar.projectMissing")}
-                  </option>
-                )}
-                {[...projects]
-                  .sort(
-                    (left, right) =>
-                      Number(right.id === projectId) -
-                      Number(left.id === projectId),
-                  )
-                  .map(({ id, name }) => (
-                    <option key={id} value={id}>
-                      {name}
-                    </option>
-                  ))}
-              </ThemedSelect>
-            </label>
-          )}
-          {isAgent && (herdrEnabled || entry.target === "herdr") && (
-            <label className="flex min-h-9 items-center justify-between gap-2">
-              <span>{t("terminalToolbar.requireCore")}</span>
-              <ToggleSwitch
-                title={t("terminalToolbar.requireCore")}
-                checked={entry.target === "herdr"}
-                onChange={() =>
-                  update({
-                    target: entry.target === "herdr" ? "embedded" : "herdr",
-                  })
-                }
-              />
-            </label>
-          )}
-          <fieldset className="min-w-0 sm:col-span-2">
-            <legend className="mb-1">{t("terminalToolbar.icon")}</legend>
-            <div className="flex flex-wrap gap-1">
-              {[
-                ...(isAgent ? ["agent"] : []),
-                ...toolbarIcons.map(({ id }) => id),
-              ].map((icon) => (
-                <button
-                  type="button"
-                  key={icon}
-                  title={t(`terminalToolbar.icons.${icon}`)}
-                  aria-label={t(`terminalToolbar.icons.${icon}`)}
-                  aria-pressed={entry.icon === icon}
-                  onClick={() => update({ icon })}
-                  className={cn(
-                    "app-button-ghost flex size-8 shrink-0 items-center justify-center border",
-                    entry.icon === icon
-                      ? "border-accent bg-accent-bg"
-                      : "border-border-subtle",
-                  )}
+      {(hasScope || hasCoreOption) && (
+        <details className="group rounded-lg border border-border-subtle bg-bg-secondary">
+          <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 text-sm outline-none hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-accent">
+            {t("terminalToolbar.advanced")}
+            <ChevronDown
+              size={15}
+              aria-hidden="true"
+              className="group-open:rotate-180"
+            />
+          </summary>
+          <div className="grid items-start gap-3 border-t border-border-subtle px-3 py-2.5 text-xs sm:grid-cols-2">
+            {hasScope && (
+              <label className="block min-w-0 space-y-1">
+                <span>{t("terminalToolbar.scope")}</span>
+                <ThemedSelect
+                  aria-label={t("terminalToolbar.scope")}
+                  value={project}
+                  onChange={(event) =>
+                    update({ project_id: event.target.value || undefined })
+                  }
                 >
-                  <TerminalShortcutIcon entry={{ ...entry, icon }} />
-                </button>
-              ))}
-            </div>
-          </fieldset>
-        </div>
-      </details>
+                  <option value="">{t("terminalToolbar.global")}</option>
+                  {project && !projects.some(({ id }) => id === project) && (
+                    <option value={project} disabled>
+                      {t("terminalToolbar.projectMissing")}
+                    </option>
+                  )}
+                  {[...projects]
+                    .sort(
+                      (left, right) =>
+                        Number(right.id === projectId) -
+                        Number(left.id === projectId),
+                    )
+                    .map(({ id, name }) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                </ThemedSelect>
+              </label>
+            )}
+            {hasCoreOption && (
+              <label className="flex min-h-9 items-center justify-between gap-2">
+                <span>{t("terminalToolbar.requireCore")}</span>
+                <ToggleSwitch
+                  title={t("terminalToolbar.requireCore")}
+                  checked={entry.target === "herdr"}
+                  onChange={() =>
+                    update({
+                      target: entry.target === "herdr" ? "embedded" : "herdr",
+                    })
+                  }
+                />
+              </label>
+            )}
+          </div>
+        </details>
+      )}
     </section>
   );
 }

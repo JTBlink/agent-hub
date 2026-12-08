@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { Link, MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import type { AgentLaunchSchemes } from "../../lib/agentLaunchConfig";
 import type { Project } from "../../lib/tauri";
 import { makeProject, makeTool } from "../../../tests/fixtures/workspace";
@@ -44,7 +45,7 @@ vi.mock("../../hooks/useAgentLaunchSettings", () => ({
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, args?: { id?: string }) =>
-      key === "terminal.selectedPane" ? `Pane ${args?.id}` : key,
+      key === "terminal.copyPaneId" ? `Copy terminal ID ${args?.id}` : key,
   }),
 }));
 vi.mock("../../hooks/useDefaultAgentKey", () => ({
@@ -69,7 +70,9 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(async () => undefined),
   Channel: class {},
 }));
-vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
+vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
+  writeText: vi.fn(async () => {}),
+}));
 beforeEach(() => {
   localStorage.clear();
   launchSchemes.value = {};
@@ -721,7 +724,7 @@ it("closes old tabs and splits when switching worktrees and preserves the curren
   host.remove();
 });
 
-it("shows the selected pane in the footer and clears it when navigating away", async () => {
+it("shows and copies the selected pane in the footer and clears it when navigating away", async () => {
   const project = makeProject();
   const tab = createTerminalTab(project.id, undefined, project.path);
   const split = splitTerminalPane(tab, "right-pane", "horizontal");
@@ -761,7 +764,11 @@ it("shows the selected pane in the footer and clears it when navigating away", a
         `[data-terminal-pane="${pane}"] [aria-label="Shell input"]`,
       )!;
       await act(async () => input.focus());
-      expect(statusContainer.textContent).toContain(`Pane ${pane}`);
+      expect(statusContainer.textContent).toBe(pane);
+      const copy = statusContainer.querySelector<HTMLButtonElement>("button")!;
+      expect(copy.title).toBe(`Copy terminal ID ${pane}`);
+      await act(async () => copy.click());
+      expect(writeText).toHaveBeenLastCalledWith(pane);
     }
     await act(async () => host.querySelector<HTMLAnchorElement>("a")!.click());
     expect(statusContainer.childElementCount).toBe(0);

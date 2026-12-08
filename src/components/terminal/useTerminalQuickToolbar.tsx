@@ -225,6 +225,14 @@ export function useTerminalQuickToolbar({
                     .filter(Boolean)
                     .join(" · ");
                   const named = !!(entry.command || entry.prompt);
+                  const agentDriven = entry.action === "agent";
+                  const tooltip = [
+                    name,
+                    agentDriven && t("terminalToolbar.agentDriven"),
+                    reason,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
                   return (
                     <button
                       key={
@@ -233,9 +241,9 @@ export function useTerminalQuickToolbar({
                           : entry.id
                       }
                       type="button"
-                      className={`app-button-ghost flex h-8 shrink-0 items-center justify-center aria-disabled:opacity-50 ${named ? "px-2 text-xs" : "w-8 p-0"}`}
+                      className={`app-button-ghost flex h-8 shrink-0 items-center justify-center aria-disabled:opacity-50 ${named ? "px-2 text-xs" : agentDriven ? "px-1.5" : "w-8 p-0"}`}
                       aria-label={name}
-                      title={reason ? `${name} · ${reason}` : name}
+                      title={tooltip}
                       aria-disabled={!!reason}
                       aria-pressed={
                         entry.action === "sidebar"
@@ -259,7 +267,7 @@ export function useTerminalQuickToolbar({
                           className="shrink-0"
                         />
                       ) : (
-                        <TerminalShortcutIcon entry={entry} />
+                        <TerminalShortcutIcon entry={entry} markAgent />
                       )}
                       {named && (
                         <span className="max-w-32 truncate">

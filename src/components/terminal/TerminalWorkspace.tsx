@@ -374,11 +374,7 @@ export function TerminalWorkspace({
     <TerminalStatus
       paneId={selectedTerminalPaneId(active, owned)}
       message={
-        bridgeError ||
-        herdr.notice ||
-        projects.find(
-          (project) => project.id === (active?.projectId ?? scopedProject),
-        )?.name ||
+        projects.find((project) => project.id === scopedProject)?.name ||
         t("terminal.title")
       }
       error={!!bridgeError}

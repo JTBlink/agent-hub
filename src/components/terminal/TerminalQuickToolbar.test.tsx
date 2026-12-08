@@ -55,7 +55,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("saves an independently named copy and starts its selected scheme", async () => {
+it("shows actual scheme names and starts an independently named copy with its selected scheme", async () => {
   const settings: ToolbarPreferences = {
     schema_version: 1,
     show_labels: true,
@@ -65,7 +65,6 @@ it("saves an independently named copy and starts its selected scheme", async () 
         action: "agent",
         agent: "codex",
         target: "embedded",
-        scheme_id: "review",
         visible: true,
         icon: "code",
         label: "Audit",
@@ -105,14 +104,30 @@ it("saves an independently named copy and starts its selected scheme", async () 
       ),
     );
     await act(async () => button("terminalToolbar.title").click());
+    const scheme = button("terminalToolbar.scheme");
+    expect(scheme.textContent).toBe("Default");
+    await act(async () => scheme.click());
+    const options = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="option"]'),
+    ];
+    expect(options.map(({ textContent }) => textContent)).toEqual([
+      "Default",
+      "Review",
+    ]);
+    await act(async () => options[1].click());
+    await act(async () => button("terminalToolbar.icon").click());
+    const folder = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+      .find(({ textContent }) => textContent === "terminalToolbar.icons.folder")!;
+    await act(async () => folder.click());
     await act(async () => button("terminalToolbar.duplicate").click());
     await act(async () => button("common.save").click());
 
     expect(snapshot.document.entries).toMatchObject([
-      { id: "review", label: "Audit", scheme_id: "review" },
-      { label: "terminalToolbar.copyName Audit", scheme_id: "review" },
+      { id: "review", label: "Audit", scheme_id: "review", icon: "folder" },
+      { label: "terminalToolbar.copyName Audit", scheme_id: "review", icon: "folder" },
     ]);
     expect(snapshot.document.entries[1].id).not.toBe("review");
+    expect(button("Audit · Review").textContent).toContain("AI");
     await act(async () =>
       button("terminalToolbar.copyName Audit · Review").click(),
     );
