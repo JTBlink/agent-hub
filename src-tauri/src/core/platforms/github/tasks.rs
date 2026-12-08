@@ -1,4 +1,4 @@
-use crate::core::task_browser::{Binding, Filters, TaskKind, PAGE_SIZE};
+use crate::core::task_browser::{Binding, Filters, IssueCounts, TaskKind, PAGE_SIZE};
 fn encode(value: &str) -> String {
     urlencoding::encode(value).into_owned()
 }
@@ -8,6 +8,21 @@ pub(crate) fn query(
     page: u32,
     author: Option<&str>,
     assignee: Option<&str>,
+    username: &str,
+) -> String {
+    let query = search_query(binding, filters, author, assignee, username);
+    format!(
+        "search/issues?q={}&sort=updated&order=desc&per_page={PAGE_SIZE}&page={page}",
+        encode(&query)
+    )
+}
+
+fn search_query(
+    binding: &Binding,
+    filters: &Filters,
+    author: Option<&str>,
+    assignee: Option<&str>,
+    username: &str,
 ) -> String {
     let kind = if filters.kind == TaskKind::Issue {
         "issue"
@@ -22,13 +37,21 @@ pub(crate) fn query(
         "all" => {}
         state => query.push_str(&format!(" state:{state}")),
     }
-    for (key, value) in [("author", author), ("assignee", assignee)] {
+    let mentions = (filters.personal == "mentioned").then_some(username);
+    for (key, value) in [
+        ("author", author),
+        ("assignee", assignee),
+        ("mentions", mentions),
+    ] {
         if let Some(value) = value {
             query.push_str(&format!(
                 " {key}:{}",
                 serde_json::to_string(value).unwrap_or_default()
             ));
         }
+    }
+    if let Some(updated_after) = filters.updated_after() {
+        query.push_str(&format!(" updated:>={updated_after}"));
     }
     for label in &filters.labels {
         query.push_str(&format!(
@@ -42,10 +65,31 @@ pub(crate) fn query(
             serde_json::to_string(filters.text.trim()).unwrap_or_default()
         ));
     }
-    format!(
-        "search/issues?q={}&sort=updated&order=desc&per_page={PAGE_SIZE}&page={page}",
-        encode(&query)
-    )
+    query
+}
+
+pub(crate) fn issue_counts(
+    binding: &Binding,
+    filters: &Filters,
+    author: Option<&str>,
+    assignee: Option<&str>,
+    username: &str,
+    mut read: impl FnMut(String) -> Result<Value, TaskFailure>,
+) -> Result<IssueCounts, TaskFailure> {
+    let mut filters = filters.clone();
+    let mut count = |state: &str| {
+        filters.state = state.into();
+        let query = search_query(binding, &filters, author, assignee, username);
+        let result = read(format!("search/issues?q={}&per_page=1", encode(&query)))?;
+        result["total_count"]
+            .as_u64()
+            .filter(|_| result["incomplete_results"].as_bool() == Some(false))
+            .ok_or_else(|| TaskFailure::new("invalid_response", "GitHub issue count is incomplete"))
+    };
+    Ok(IssueCounts {
+        open: count("open")?,
+        closed: count("closed")?,
+    })
 }
 
 use crate::core::task_browser::development::{array, link, optional, review};

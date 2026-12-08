@@ -1,13 +1,32 @@
-use crate::core::task_browser::{Binding, Filters, TaskKind, PAGE_SIZE};
+use crate::core::task_browser::{Binding, Filters, IssueCounts, TaskKind, PAGE_SIZE};
+mod mentions;
+
 fn encode(value: &str) -> String {
     urlencoding::encode(value).into_owned()
 }
-pub(crate) fn query(
+pub(crate) fn list(
     binding: &Binding,
     filters: &Filters,
     page: u32,
     author: Option<&str>,
     assignee: Option<&str>,
+    mut read: impl FnMut(String) -> Result<Value, TaskFailure>,
+) -> Result<(Value, Option<bool>), TaskFailure> {
+    if filters.personal == "mentioned" {
+        let (items, has_more) = mentioned_page(binding, filters, author, assignee, page, read)?;
+        return Ok((items, Some(has_more)));
+    }
+    let endpoint = list_endpoint(binding, filters, author, assignee, page, PAGE_SIZE);
+    Ok((read(endpoint)?, None))
+}
+
+fn list_endpoint(
+    binding: &Binding,
+    filters: &Filters,
+    author: Option<&str>,
+    assignee: Option<&str>,
+    page: u32,
+    page_size: usize,
 ) -> String {
     let resource = if filters.kind == TaskKind::Issue {
         "issues"
@@ -18,20 +37,102 @@ pub(crate) fn query(
         "open" | "draft" => "opened",
         state => state,
     };
-    let mut endpoint = format!("projects/{}/{resource}?scope=all&state={state}&search={}&order_by=updated_at&sort=desc&per_page={PAGE_SIZE}&page={page}", encode(&binding.repository), encode(&filters.text));
+    let params = filter_params(filters, author, assignee);
+    let mut endpoint = format!("projects/{}/{resource}?state={state}&order_by=updated_at&sort=desc&per_page={page_size}&page={page}&{params}", encode(&binding.repository));
     if filters.state == "draft" {
         endpoint.push_str("&wip=yes");
     }
+    endpoint
+}
+
+fn filter_params(filters: &Filters, author: Option<&str>, assignee: Option<&str>) -> String {
+    let mut params = format!("scope=all&search={}", encode(&filters.text));
     if let Some(author) = author {
-        endpoint.push_str(&format!("&author_username={}", encode(author)));
+        params.push_str(&format!("&author_username={}", encode(author)));
     }
     if let Some(assignee) = assignee {
-        endpoint.push_str(&format!("&assignee_username%5B%5D={}", encode(assignee)));
+        params.push_str(&format!("&assignee_username%5B%5D={}", encode(assignee)));
     }
     if !filters.labels.is_empty() {
-        endpoint.push_str(&format!("&labels={}", encode(&filters.labels.join(","))));
+        params.push_str(&format!("&labels={}", encode(&filters.labels.join(","))));
     }
-    endpoint
+    if let Some(updated_after) = filters.updated_after() {
+        params.push_str(&format!("&updated_after={}", encode(&updated_after)));
+    }
+    params
+}
+
+pub(crate) fn issue_counts(
+    binding: &Binding,
+    filters: &Filters,
+    author: Option<&str>,
+    assignee: Option<&str>,
+    mut read: impl FnMut(String) -> Result<Value, TaskFailure>,
+) -> Result<IssueCounts, TaskFailure> {
+    let endpoint = format!(
+        "projects/{}/issues_statistics?{}",
+        encode(&binding.repository),
+        filter_params(filters, author, assignee)
+    );
+    if filters.personal != "mentioned" {
+        return read_issue_counts(read(endpoint)?);
+    }
+
+    let iids = mentions::project_iids(binding, TaskKind::Issue, &mut read)?;
+    let mut counts = IssueCounts::default();
+    for query in mentions::queries(&endpoint, &iids) {
+        let result = read_issue_counts(read(query)?)?;
+        counts.open += result.open;
+        counts.closed += result.closed;
+    }
+    Ok(counts)
+}
+
+fn read_issue_counts(response: Value) -> Result<IssueCounts, TaskFailure> {
+    let counts = &response["statistics"]["counts"];
+    match (counts["opened"].as_u64(), counts["closed"].as_u64()) {
+        (Some(open), Some(closed)) => Ok(IssueCounts { open, closed }),
+        _ => Err(TaskFailure::new(
+            "invalid_response",
+            "Invalid GitLab issue counts",
+        )),
+    }
+}
+
+fn mentioned_page(
+    binding: &Binding,
+    filters: &Filters,
+    author: Option<&str>,
+    assignee: Option<&str>,
+    page: u32,
+    mut read: impl FnMut(String) -> Result<Value, TaskFailure>,
+) -> Result<(Value, bool), TaskFailure> {
+    let iids = mentions::project_iids(binding, filters.kind, &mut read)?;
+    let endpoint = list_endpoint(binding, filters, author, assignee, 1, mentions::BATCH_SIZE);
+    let mut items = Vec::new();
+    for query in mentions::queries(&endpoint, &iids) {
+        match read(query)? {
+            Value::Array(mut batch) => items.append(&mut batch),
+            _ => {
+                return Err(TaskFailure::new(
+                    "invalid_response",
+                    "Invalid GitLab task list",
+                ))
+            }
+        }
+    }
+    items.sort_by(|first, second| {
+        second["updated_at"]
+            .as_str()
+            .cmp(&first["updated_at"].as_str())
+            .then_with(|| second["iid"].as_u64().cmp(&first["iid"].as_u64()))
+    });
+    let offset = (page as usize - 1) * PAGE_SIZE;
+    let has_more = items.len() > offset + PAGE_SIZE;
+    Ok((
+        Value::Array(items.into_iter().skip(offset).take(PAGE_SIZE).collect()),
+        has_more,
+    ))
 }
 
 use crate::core::task_browser::development::{array, link, optional, review};

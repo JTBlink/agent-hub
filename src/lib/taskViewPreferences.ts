@@ -63,7 +63,10 @@ export function readTaskViewPreferences(): TaskViewPreferences {
             : "",
         personal:
           "personal" in filter &&
-          (filter.personal === "created" || filter.personal === "assigned")
+          (filter.personal === "created" ||
+            filter.personal === "assigned" ||
+            filter.personal === "mentioned" ||
+            filter.personal === "recent")
             ? filter.personal
             : "all",
         author:

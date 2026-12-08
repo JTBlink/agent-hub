@@ -6,21 +6,25 @@ export const defaultTaskFilters: TaskFilters = {
   text: "",
   personal: "all",
 };
+const recentActivity = "updated:>@today-1w";
+const updatedDescending = "sort:updated-desc";
 
 /** The search field is the visible source of truth for every filter. */
 export function serializeTaskFilters(filters: TaskFilters): string {
   const quote = (value: string) =>
     /[\s"\\]/.test(value) ? JSON.stringify(value) : value;
-  const parts = [
-    filters.kind === "issue" ? "is:issue" : "is:pr",
-    filters.state === "all" ? "state:all" : `is:${filters.state}`,
-  ];
+  const parts = [filters.kind === "issue" ? "is:issue" : "is:pr"];
+  if (filters.state !== "all") parts.push(`is:${filters.state}`);
+  else if (filters.personal !== "recent") parts.push("state:all");
   const author =
     filters.author || (filters.personal === "created" ? "@me" : "");
   const assignee =
     filters.assignee || (filters.personal === "assigned" ? "@me" : "");
   if (author) parts.push(`author:${quote(author)}`);
   if (assignee) parts.push(`assignee:${quote(assignee)}`);
+  if (filters.personal === "mentioned") parts.push("mentions:@me");
+  if (filters.personal === "recent")
+    parts.push(recentActivity, updatedDescending);
   for (const label of filters.labels ?? []) parts.push(`label:${quote(label)}`);
   if (filters.text.trim()) parts.push(filters.text.trim());
   return parts.join(" ");
@@ -71,6 +75,13 @@ export function taskSearchFilters(filters: TaskFilters): TaskFilters {
       ["pr", "mr", "pull-request"].includes(normalized)
     ) {
       result.kind = "review";
+    } else if (key === "mentions" && normalized === "@me") {
+      result.personal = "mentioned";
+    } else if (token.toLowerCase() === recentActivity) {
+      result.personal = "recent";
+    } else if (token.toLowerCase() === updatedDescending) {
+      // The platform adapters already sort by descending update time.
+      continue;
     } else if (key === "author" || key === "assignee") {
       result[key] = value;
       if (

@@ -43,6 +43,22 @@ impl Default for Filters {
         }
     }
 }
+impl Filters {
+    #[cfg(any(feature = "github", feature = "gitlab"))]
+    pub(crate) fn updated_after(&self) -> Option<String> {
+        (self.personal == "recent").then(|| {
+            let date = chrono::Utc::now().date_naive() - chrono::Days::new(7);
+            format!("{date}T00:00:00Z")
+        })
+    }
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct IssueCounts {
+    pub open: u64,
+    pub closed: u64,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct TaskSummary {
     pub key: String,

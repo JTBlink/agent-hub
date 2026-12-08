@@ -100,6 +100,28 @@ pub async fn task_list(
     result?
 }
 #[tauri::command]
+pub async fn task_issue_counts(
+    window: Webview,
+    store: State<'_, Arc<SkillStore>>,
+    registry: State<'_, Arc<InstallCancelRegistry>>,
+    binding_id: String,
+    filters: Filters,
+    request_id: String,
+) -> Result<task_browser::IssueCounts, TaskFailure> {
+    let key = request_key(&window, &request_id)?;
+    let registry = registry.inner().clone();
+    let cancel = registry.register(&key);
+    let store = store.inner().clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let (binding, client) = client(&store, &binding_id)?;
+        client.issue_counts(&binding, &filters, &cancel)
+    })
+    .await
+    .map_err(|error| TaskFailure::new("internal", error.to_string()));
+    registry.remove(&key);
+    result?
+}
+#[tauri::command]
 pub async fn task_schedules(
     window: Webview,
     store: State<'_, Arc<SkillStore>>,

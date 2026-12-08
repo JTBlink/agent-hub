@@ -13,7 +13,7 @@ export interface TaskFilters {
   kind: TaskKind;
   state: "open" | "closed" | "merged" | "draft" | "all";
   text: string;
-  personal: "all" | "assigned" | "created";
+  personal: "all" | "assigned" | "created" | "mentioned" | "recent";
   author?: string;
   assignee?: string;
   labels?: string[];
@@ -161,6 +161,16 @@ export const getRepositoryTasks = (
     page,
     requestId,
   });
+export interface IssueCounts {
+  open: number;
+  closed: number;
+}
+export const getRepositoryIssueCounts = (
+  bindingId: string,
+  filters: TaskFilters,
+  requestId: string,
+) =>
+  invoke<IssueCounts>("task_issue_counts", { bindingId, filters, requestId });
 export const getRepositoryTaskDetail = (
   task: RepositoryTask,
   commentsPage: number,

@@ -44,7 +44,7 @@ async function assertToolbarLayout(doc = "document") {
       const sameRow=nodes=>nodes.every(node=>Math.abs(center(node)-center(nodes[0]))<1);
       const separated=nodes=>nodes.slice(1).every((node,index)=>nodes[index].getBoundingClientRect().right<=node.getBoundingClientRect().left);
       const scope=[select('平台'),control('[role="radiogroup"]','任务类型'),select('项目'),control('button','登录账号')];
-      const filters=[select('远端状态'),select('个人筛选'),control('button','筛选条件'),d.querySelector('input[maxlength="256"]')];
+      const filters=[control('[role="radiogroup"]','远端状态'),select('个人筛选'),control('button','筛选条件'),d.querySelector('input[maxlength="256"]')];
       return {scope:sameRow(scope)&&separated(scope),filters:sameRow(filters)&&separated(filters),ordered:center(scope[0])<center(filters[0]),fits:list.scrollWidth<=list.clientWidth&&scope.at(-1).getBoundingClientRect().right<=d.defaultView.innerWidth,context:row.cells[0].textContent.startsWith('#')&&!!row.cells[1].querySelector('button[aria-label^="在 "]')&&row.cells[1].textContent.includes('未关闭')};
     })()`,
   );
@@ -225,10 +225,30 @@ try {
     `/screenshot?target=${targetId}&file=/tmp/agent-hub-sidebar.png`,
   );
   await assertToolbarLayout();
-  await click('[role="combobox"][aria-label="远端状态"]');
-  await clickText('[role="option"]', "已关闭");
+  const stateGroup = '[role="radiogroup"][aria-label="远端状态"]';
+  await until(
+    `document.querySelector('${stateGroup}').textContent.includes('未关闭 (3)') && document.querySelector('${stateGroup}').textContent.includes('已关闭 (1)')`,
+  );
+  await clickText(`${stateGroup} [role="radio"]`, "已关闭 (1)");
   await until(
     `document.querySelector('input[maxlength="256"]').value.includes('is:closed')&&document.querySelectorAll('tbody tr').length===1`,
+  );
+  const quickFilter = '[role="combobox"][aria-label="个人筛选"]';
+  await click(quickFilter);
+  assert.deepEqual(
+    await evaluate(
+      `[...document.querySelectorAll('[role="option"]')].map(n=>n.textContent.trim())`,
+    ),
+    ["全部任务", "指派给我", "我创建的", "提及我", "最近活动"],
+  );
+  await clickText('[role="option"]', "提及我");
+  await until(
+    `document.querySelector('input[maxlength="256"]').value==='is:issue is:closed mentions:@me'`,
+  );
+  await click(quickFilter);
+  await clickText('[role="option"]', "最近活动");
+  await until(
+    `document.querySelector('input[maxlength="256"]').value==='is:issue updated:>@today-1w sort:updated-desc'`,
   );
   await evaluate(
     `(()=>{const n=document.querySelector('input[maxlength="256"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(n,'is:issue is:open author:demo label:"needs review"');n.dispatchEvent(new Event('input',{bubbles:true}));return true})()`,

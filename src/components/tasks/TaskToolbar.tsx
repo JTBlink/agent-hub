@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
 import type {
+  IssueCounts,
   Project,
   RepositoryTask,
   TaskBinding,
@@ -22,6 +23,7 @@ interface Props extends TaskScopeToolbarProps {
   incompatibleProjectIds: ReadonlySet<string>;
   bindings: TaskBinding[];
   filters: TaskFilters;
+  issueCounts?: IssueCounts;
   reviewLabel: string;
   items: RepositoryTask[];
   search: string;
@@ -40,6 +42,7 @@ export function TaskToolbar({
   incompatibleProjectIds,
   bindings,
   filters,
+  issueCounts,
   reviewLabel,
   items,
   search,
@@ -116,6 +119,7 @@ export function TaskToolbar({
       {notice}
       <TaskQueryToolbar
         filters={filters}
+        issueCounts={issueCounts}
         items={items}
         search={search}
         loadingMessage={loadingMessage}

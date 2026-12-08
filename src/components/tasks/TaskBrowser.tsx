@@ -33,6 +33,7 @@ import { TaskDetails } from "./TaskDetails";
 import type { ReviewAction } from "../../lib/taskReviewActions";
 const TaskStartPanel = lazy(() => import("./TaskStartPanel"));
 import { useRepositoryTasks } from "./useRepositoryTasks";
+import { useIssueCounts } from "./useIssueCounts";
 import {
   readTaskViewPreferences,
   saveTaskViewPreferences,
@@ -234,6 +235,13 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
     taskRefresh,
     remoteAccountRevision,
   );
+  const issueCounts = useIssueCounts(
+    selectedBindings,
+    appliedFilters,
+    taskRefresh,
+    remoteAccountRevision,
+    !connections && remoteView === null,
+  );
   const remoteBindings = useMemo(
     () =>
       projectBindings.filter(
@@ -429,6 +437,7 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
                         : [],
                     )}
                     filters={appliedFilters}
+                    issueCounts={issueCounts}
                     items={items}
                     search={search}
                     loading={loading}

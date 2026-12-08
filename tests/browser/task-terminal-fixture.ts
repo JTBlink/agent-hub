@@ -301,7 +301,7 @@ export function taskTerminalFixture(
   }
   if (command === "herdr_inventory")
     return { handled: true, value: { installed: true, sessions: [] } };
-  if (command === "task_list") {
+  if (command === "task_list" || command === "task_issue_counts") {
     const binding =
       bindings.find(
         (binding) => "bindingId" in args && binding.id === args.bindingId,
@@ -321,10 +321,13 @@ export function taskTerminalFixture(
     const items = Array.from({ length: 4 }, (_, index) =>
       task(binding, index + 1, review),
     ).filter((item) => {
-      const state = "state" in filters ? filters.state : "all";
+      const state =
+        command === "task_list" && "state" in filters ? filters.state : "all";
       if (state === "open" && item.state !== "open") return false;
       if (state === "closed" && item.state !== "closed") return false;
       if (state === "merged" || state === "draft") return false;
+      if ("personal" in filters && filters.personal === "mentioned")
+        if (item.number % 2 !== 0) return false;
       if (
         "labels" in filters &&
         Array.isArray(filters.labels) &&
@@ -349,6 +352,14 @@ export function taskTerminalFixture(
         item.title.toLowerCase().includes(filters.text.toLowerCase())
       );
     });
+    if (command === "task_issue_counts")
+      return {
+        handled: true,
+        value: {
+          open: items.filter((item) => item.state === "open").length,
+          closed: items.filter((item) => item.state === "closed").length,
+        },
+      };
     return {
       handled: true,
       value: {

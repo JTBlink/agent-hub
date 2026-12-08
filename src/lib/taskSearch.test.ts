@@ -50,6 +50,26 @@ it("combines scope, state, author, assignee, quoted labels and remaining text", 
   });
 });
 
+it.each([
+  ["is:issue state:open assignee:@me", { state: "open", assignee: "@me" }],
+  ["is:issue state:open author:@me", { state: "open", author: "@me" }],
+  [
+    "is:issue state:open mentions:@me",
+    { state: "open", personal: "mentioned" },
+  ],
+  [
+    "is:issue updated:>@today-1w sort:updated-desc",
+    { state: "all", personal: "recent" },
+  ],
+] as const)("applies the quick filter %s from search", (text, expected) => {
+  const base = { ...defaults, state: "all" } as const;
+  const filters = taskSearchFilters({ ...base, text });
+  expect(filters).toMatchObject({ kind: "issue", text: "", ...expected });
+  expect(
+    taskSearchFilters({ ...base, text: serializeTaskFilters(filters) }),
+  ).toEqual(filters);
+});
+
 it.each(["is:pr is:merged", "is:mr state:merged", "is:draft"])(
   "uses the review endpoint for %s",
   (text) => {

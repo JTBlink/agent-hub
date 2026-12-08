@@ -3271,6 +3271,8 @@
     "everyone": "全部任務",
     "assigned": "指派給我",
     "created": "我建立的",
+    "mentioned": "提及我",
+    "recentActivity": "最近活動",
     "search": "搜尋任務，支援 is:closed、author:@me、label:\"標籤\"",
     "refreshIdentity": "重新讀取登入身分",
     "checkingIdentity": "讀取身分中",

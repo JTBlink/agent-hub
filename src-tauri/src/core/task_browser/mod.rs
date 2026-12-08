@@ -231,9 +231,9 @@ impl<R: CliReader> TaskClient<R> {
     ) -> std::result::Result<TaskPage, TaskFailure> {
         query::validate(binding, filters, page)?;
         let username = self.identity(binding, cancel)?;
-        let endpoint = query::endpoint(binding, filters, page, &username);
-        let response = self.api(binding, endpoint, cancel)?;
-        adapter::page(binding, filters.kind, &username, page, response)
+        query::list(binding, filters, page, &username, |endpoint| {
+            self.api(binding, endpoint, cancel)
+        })
     }
     /// Read only the CLI-owned login name, sharing the task query's scoped cache.
     pub fn identity(

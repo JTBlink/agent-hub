@@ -3321,6 +3321,8 @@
     "everyone": "All tasks",
     "assigned": "Assigned to me",
     "created": "Created by me",
+    "mentioned": "Mentioned",
+    "recentActivity": "Recent activity",
     "search": "Search tasks: is:closed, author:@me, label:\"name\"",
     "refreshIdentity": "Recheck login identity",
     "checkingIdentity": "Checking identity",

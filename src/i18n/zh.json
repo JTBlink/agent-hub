@@ -3311,6 +3311,8 @@
     "everyone": "全部任务",
     "assigned": "指派给我",
     "created": "我创建的",
+    "mentioned": "提及我",
+    "recentActivity": "最近活动",
     "search": "搜索任务，支持 is:closed、author:@me、label:\"标签\"",
     "refreshIdentity": "重新读取登录身份",
     "checkingIdentity": "读取身份中",
