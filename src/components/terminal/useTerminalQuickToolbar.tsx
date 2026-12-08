@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Rows2, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { herdrEnabled } from "@app/herdr";
@@ -6,6 +7,7 @@ import { queuePreviewWeb } from "../../features/preview/shared/openRequests";
 import { useAgentLaunchSettings } from "../../hooks/useAgentLaunchSettings";
 import { useTerminalToolbarSettings } from "../../hooks/useTerminalToolbarSettings";
 import { selectedLaunchScheme } from "../../lib/agentLaunchConfig";
+import { createEditorResume } from "../../lib/editorResume";
 import { herdrAgents, installedTerminalAgents } from "../../lib/terminalAgents";
 import type { TerminalQuickLaunch } from "../../lib/terminalApi";
 import {
@@ -14,10 +16,17 @@ import {
   terminalLaunchFor,
   toolbarActions,
   type ToolbarEntry,
+  type ToolbarPreferences,
 } from "../../lib/terminalToolbar";
 import type { TerminalAction } from "./TerminalActionBar";
 import { TerminalShortcutIcon } from "./TerminalShortcutIcon";
 import { TerminalToolbarEditor } from "./TerminalToolbarEditor";
+
+const toolbarDraft = createEditorResume<{
+  draft: ToolbarPreferences;
+  revision: string;
+  selectedId?: string;
+}>("terminalToolbarResume");
 
 export type PinnedTerminalActions = {
   actions: readonly TerminalAction[];
@@ -46,9 +55,22 @@ export function useTerminalQuickToolbar({
   ) => void;
 }) {
   const { t } = useTranslation();
+  const location = useLocation();
+  const navigate = useNavigate();
   const launch = useAgentLaunchSettings();
   const settings = useTerminalToolbarSettings();
   const [editing, setEditing] = useState<string>();
+  const resume = toolbarDraft.read(location.state);
+  const editRevision = resume?.revision ?? editing;
+  const closeEditor = () => {
+    toolbarDraft.forget(location.state);
+    setEditing(undefined);
+    if (resume)
+      navigate(location, {
+        replace: true,
+        state: { ...location.state, terminalToolbarResume: undefined },
+      });
+  };
   const agents = installedTerminalAgents(tools);
   const defaults = defaultTerminalToolbar(agents, herdrEnabled);
   const document = settings.snapshot?.document;
@@ -276,23 +298,39 @@ export function useTerminalQuickToolbar({
       </nav>
     );
   };
-  const editor = editing && (
+  const editor = editRevision && (
     <TerminalToolbarEditor
-      preferences={preferences}
+      preferences={resume?.draft ?? preferences}
       defaults={defaults}
       choices={choices}
       projects={projects}
       projectId={projectId}
-      revision={editing}
+      revision={editRevision}
+      selectedId={resume?.selectedId}
       savedRevision={settings.snapshot?.revision}
       launch={launch}
       label={label}
       onSave={async (draft, revision) => {
         await settings.save(draft, revision);
-        setEditing(undefined);
+        closeEditor();
       }}
       onSynced={settings.reload}
-      onClose={() => setEditing(undefined)}
+      onClose={closeEditor}
+      onManage={(agentKey, draft, selectedId) => {
+        const id = toolbarDraft.remember({
+          draft,
+          revision: editRevision,
+          selectedId,
+        });
+        setEditing(undefined);
+        navigate(location, {
+          replace: true,
+          state: { ...location.state, terminalToolbarResume: id },
+        });
+        navigate(`/settings?agent=${encodeURIComponent(agentKey)}#agents`, {
+          state: { terminalToolbarSettingsReturn: true },
+        });
+      }}
     />
   );
   return { render, editor };

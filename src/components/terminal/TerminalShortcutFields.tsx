@@ -1,16 +1,18 @@
+import { useEffect, useRef } from "react";
 import { ChevronDown, Copy, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { herdrEnabled } from "@app/herdr";
 import type { AgentLaunchSchemes } from "../../lib/agentLaunchConfig";
-import { herdrAgents } from "../../lib/terminalAgents";
 import {
   isToolbarLaunch,
   toolbarIcons,
   toolbarTextLimit,
   type ToolbarEntry,
 } from "../../lib/terminalToolbar";
+import { cn } from "../../utils";
 import { SingleChoiceGroup } from "../SingleChoiceGroup";
 import { ThemedSelect } from "../ThemedSelect";
+import { ToggleSwitch } from "../ToggleSwitch";
 import { TerminalShortcutIcon } from "./TerminalShortcutIcon";
 
 export function TerminalShortcutFields({
@@ -20,6 +22,8 @@ export function TerminalShortcutFields({
   projectId,
   schemes,
   label,
+  focusName,
+  invalid,
   update,
   duplicate,
   remove,
@@ -31,12 +35,18 @@ export function TerminalShortcutFields({
   projectId?: string;
   schemes?: AgentLaunchSchemes;
   label: (entry: ToolbarEntry) => string;
+  focusName: boolean;
+  invalid: boolean;
   update: (changes: Partial<ToolbarEntry>) => void;
   duplicate?: () => void;
   remove: () => void;
   manage: () => void;
 }) {
   const { t } = useTranslation();
+  const name = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (focusName) name.current?.focus({ preventScroll: true });
+  }, [focusName]);
   const isAgent = entry.action === "agent";
   const isCommand = entry.action === "command";
   const launch = isToolbarLaunch(entry);
@@ -47,16 +57,54 @@ export function TerminalShortcutFields({
   const bodyLabel = t(
     isCommand ? "terminalToolbar.commandBody" : "terminalToolbar.prompt",
   );
+  const canSelectAgent =
+    agents.length > 1 || (agents.length === 1 && !selectedAgent);
+  const canSelectScheme = !!entry.scheme_id || (schemes?.items.length ?? 0) > 1;
+  const title = label(entry);
+
   return (
     <section
-      className="min-w-0 space-y-4 md:border-l md:border-border-subtle md:pl-5"
+      className="min-w-0 space-y-3"
       aria-label={t("terminalToolbar.details")}
     >
-      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
-        <label className="block space-y-1.5 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border-subtle pb-2">
+        <h3 className="flex min-w-0 flex-1 items-center gap-2 text-base font-semibold">
+          <TerminalShortcutIcon entry={entry} />
+          <span className="truncate" title={title}>
+            {title}
+          </span>
+        </h3>
+        <div className="flex shrink-0 gap-1">
+          {duplicate && (
+            <button
+              type="button"
+              className="app-button-ghost min-h-8 text-xs"
+              onClick={duplicate}
+            >
+              <Copy size={14} aria-hidden="true" />
+              {t("terminalToolbar.duplicate")}
+            </button>
+          )}
+          <button
+            type="button"
+            className="app-button-ghost min-h-8 text-xs text-danger"
+            onClick={remove}
+          >
+            <Trash2 size={14} aria-hidden="true" />
+            {t("terminalToolbar.remove")}
+          </button>
+        </div>
+      </div>
+      {invalid && (
+        <p role="alert" className="text-sm text-danger">
+          {t("terminalToolbar.invalidCommand")}
+        </p>
+      )}
+      <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <label className="block min-w-0 space-y-1 text-sm">
           <span>{t("terminalToolbar.name")}</span>
           <input
-            data-initial-focus
+            ref={name}
             value={entry.label}
             placeholder={
               isCommand
@@ -64,12 +112,12 @@ export function TerminalShortcutFields({
                 : label({ ...entry, label: "" })
             }
             maxLength={80}
-            className="app-input w-full"
+            className="app-input min-h-9 w-full"
             onChange={(event) => update({ label: event.target.value })}
           />
         </label>
         {launch && (
-          <div className="space-y-1.5 text-sm">
+          <div className="space-y-1 text-sm">
             <div>{t("terminalToolbar.type")}</div>
             <div className="w-fit rounded-md border border-border-subtle bg-bg-secondary p-0.5">
               <SingleChoiceGroup
@@ -111,36 +159,108 @@ export function TerminalShortcutFields({
         )}
       </div>
       {isAgent && (
-        <label className="block space-y-1.5 text-sm">
-          <span>{t("terminalToolbar.agent")}</span>
-          <ThemedSelect
-            aria-label={t("terminalToolbar.agent")}
-            value={agentId}
-            onChange={(event) =>
-              update({ agent: event.target.value, scheme_id: undefined })
-            }
-            optionIcon={(id) => {
-              const option = agents.find(({ agent }) => agent === id);
-              return option && <TerminalShortcutIcon entry={option} />;
-            }}
-          >
-            {!selectedAgent && (
-              <option value={agentId} disabled>
-                {herdrAgents.find(({ id }) => id === agentId)?.label ??
-                  t("terminalToolbar.missingAgent")}
-              </option>
+        <div
+          className={cn(
+            "grid items-end gap-3",
+            canSelectScheme && "sm:grid-cols-2",
+          )}
+        >
+          <div className="min-w-0 space-y-1 text-sm">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+              <span>{t("terminalToolbar.agent")}</span>
+              {!!agentId && !canSelectScheme && (
+                <button
+                  type="button"
+                  className="app-button-ghost min-h-7 text-xs text-accent"
+                  onClick={manage}
+                >
+                  {t("terminalToolbar.manageSchemes")}
+                </button>
+              )}
+            </div>
+            {canSelectAgent ? (
+              <ThemedSelect
+                aria-label={t("terminalToolbar.agent")}
+                value={agentId}
+                className="min-h-9 w-full"
+                onChange={(event) =>
+                  update({ agent: event.target.value, scheme_id: undefined })
+                }
+                leadingIcon={
+                  selectedAgent && (
+                    <TerminalShortcutIcon entry={selectedAgent} />
+                  )
+                }
+                optionIcon={(id) => {
+                  const option = agents.find(({ agent }) => agent === id);
+                  return option && <TerminalShortcutIcon entry={option} />;
+                }}
+              >
+                {!selectedAgent && (
+                  <option value={agentId} disabled>
+                    {t("terminalToolbar.missingAgent")}
+                  </option>
+                )}
+                {agents.map((option) => (
+                  <option key={option.id} value={option.agent}>
+                    {label(option)}
+                  </option>
+                ))}
+              </ThemedSelect>
+            ) : (
+              <div className="flex min-h-9 items-center gap-2 rounded-md border border-border-subtle bg-bg-secondary px-3 text-secondary">
+                <TerminalShortcutIcon entry={{ ...entry, icon: "agent" }} />
+                {selectedAgent
+                  ? label(selectedAgent)
+                  : t("terminalToolbar.missingAgent")}
+              </div>
             )}
-            {agents.map((option) => (
-              <option key={option.id} value={option.agent}>
-                {label(option)}
-              </option>
-            ))}
-          </ThemedSelect>
-        </label>
+          </div>
+          {canSelectScheme && (
+            <div className="min-w-0 space-y-1 text-sm">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                <span>{t("terminalToolbar.scheme")}</span>
+                {!!agentId && (
+                  <button
+                    type="button"
+                    className="app-button-ghost min-h-7 text-xs text-accent"
+                    onClick={manage}
+                  >
+                    {t("terminalToolbar.manageSchemes")}
+                  </button>
+                )}
+              </div>
+              <ThemedSelect
+                aria-label={t("terminalToolbar.scheme")}
+                value={entry.scheme_id ?? ""}
+                className="min-h-9 w-full"
+                disabled={!schemes}
+                onChange={(event) =>
+                  update({ scheme_id: event.target.value || undefined })
+                }
+              >
+                <option value="">{t("terminalToolbar.followDefault")}</option>
+                {entry.scheme_id &&
+                  !schemes?.items.some(({ id }) => id === entry.scheme_id) && (
+                    <option value={entry.scheme_id} disabled>
+                      {t("terminalToolbar.missingScheme", {
+                        id: entry.scheme_id,
+                      })}
+                    </option>
+                  )}
+                {schemes?.items.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </ThemedSelect>
+            </div>
+          )}
+        </div>
       )}
       {launch && (
-        <label className="block overflow-hidden rounded-lg border border-border bg-bg-secondary text-sm">
-          <span className="block border-b border-border-subtle px-3 py-2 font-medium">
+        <label className="block overflow-hidden rounded-lg border border-border-subtle bg-bg-secondary text-sm focus-within:border-accent-border">
+          <span className="block border-b border-border-subtle px-3 py-1.5 font-medium">
             {bodyLabel}
           </span>
           <textarea
@@ -159,22 +279,25 @@ export function TerminalShortcutFields({
                 ? "terminalToolbar.commandPlaceholder"
                 : "terminalToolbar.promptPlaceholder",
             )}
-            className={`block min-h-32 w-full resize-y bg-surface px-3 py-2.5 leading-relaxed text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${isCommand ? "font-mono" : ""}`}
+            className={cn(
+              "block h-32 min-h-24 w-full resize-y bg-surface px-3 py-2.5 leading-relaxed text-primary outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent lg:h-44",
+              isCommand && "font-mono",
+            )}
           />
         </label>
       )}
-      <details className="group border-t border-border-subtle py-2">
-        <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded p-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+      <details className="group rounded-lg border border-border-subtle bg-bg-secondary">
+        <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 text-sm outline-none hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-accent">
           {t("terminalToolbar.advanced")}
           <ChevronDown
-            size={14}
+            size={15}
             aria-hidden="true"
             className="group-open:rotate-180"
           />
         </summary>
-        <div className="mt-3 space-y-3 text-xs">
-          {launch && (
-            <label className="block space-y-1">
+        <div className="grid items-start gap-3 border-t border-border-subtle px-3 py-2.5 text-xs sm:grid-cols-2">
+          {launch && (projects.length > 0 || project) && (
+            <label className="block min-w-0 space-y-1">
               <span>{t("terminalToolbar.scope")}</span>
               <ThemedSelect
                 aria-label={t("terminalToolbar.scope")}
@@ -203,76 +326,21 @@ export function TerminalShortcutFields({
               </ThemedSelect>
             </label>
           )}
-          {isAgent && (
-            <>
-              <label className="block space-y-1">
-                <span>{t("terminalToolbar.location")}</span>
-                <ThemedSelect
-                  aria-label={t("terminalToolbar.location")}
-                  value={entry.target ?? "embedded"}
-                  onChange={(event) =>
-                    update({
-                      target:
-                        event.target.value === "herdr" ? "herdr" : "embedded",
-                    })
-                  }
-                >
-                  <option value="embedded">
-                    {t(
-                      herdrEnabled
-                        ? "terminalToolbar.preferCore"
-                        : "terminalToolbar.embedded",
-                    )}
-                  </option>
-                  {(herdrEnabled || entry.target === "herdr") && (
-                    <option value="herdr" disabled={!herdrEnabled}>
-                      {t("terminalToolbar.requireCore")}
-                    </option>
-                  )}
-                </ThemedSelect>
-              </label>
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span>{t("terminalToolbar.scheme")}</span>
-                  {!!agentId && (
-                    <button
-                      type="button"
-                      className="app-button-ghost text-accent"
-                      onClick={manage}
-                    >
-                      {t("terminalToolbar.manageSchemes")}
-                    </button>
-                  )}
-                </div>
-                <ThemedSelect
-                  aria-label={t("terminalToolbar.scheme")}
-                  value={entry.scheme_id ?? ""}
-                  disabled={!schemes}
-                  onChange={(event) =>
-                    update({ scheme_id: event.target.value || undefined })
-                  }
-                >
-                  <option value="">{t("terminalToolbar.followDefault")}</option>
-                  {entry.scheme_id &&
-                    !schemes?.items.some(
-                      ({ id }) => id === entry.scheme_id,
-                    ) && (
-                      <option value={entry.scheme_id} disabled>
-                        {t("terminalToolbar.missingScheme", {
-                          id: entry.scheme_id,
-                        })}
-                      </option>
-                    )}
-                  {schemes?.items.map(({ id, name }) => (
-                    <option key={id} value={id}>
-                      {name}
-                    </option>
-                  ))}
-                </ThemedSelect>
-              </div>
-            </>
+          {isAgent && (herdrEnabled || entry.target === "herdr") && (
+            <label className="flex min-h-9 items-center justify-between gap-2">
+              <span>{t("terminalToolbar.requireCore")}</span>
+              <ToggleSwitch
+                title={t("terminalToolbar.requireCore")}
+                checked={entry.target === "herdr"}
+                onChange={() =>
+                  update({
+                    target: entry.target === "herdr" ? "embedded" : "herdr",
+                  })
+                }
+              />
+            </label>
           )}
-          <fieldset>
+          <fieldset className="min-w-0 sm:col-span-2">
             <legend className="mb-1">{t("terminalToolbar.icon")}</legend>
             <div className="flex flex-wrap gap-1">
               {[
@@ -286,7 +354,12 @@ export function TerminalShortcutFields({
                   aria-label={t(`terminalToolbar.icons.${icon}`)}
                   aria-pressed={entry.icon === icon}
                   onClick={() => update({ icon })}
-                  className={`app-button-ghost flex size-7 shrink-0 items-center justify-center border ${entry.icon === icon ? "border-accent bg-accent-bg" : "border-border-subtle"}`}
+                  className={cn(
+                    "app-button-ghost flex size-8 shrink-0 items-center justify-center border",
+                    entry.icon === icon
+                      ? "border-accent bg-accent-bg"
+                      : "border-border-subtle",
+                  )}
                 >
                   <TerminalShortcutIcon entry={{ ...entry, icon }} />
                 </button>
@@ -295,26 +368,6 @@ export function TerminalShortcutFields({
           </fieldset>
         </div>
       </details>
-      <div className="flex flex-wrap gap-2">
-        {duplicate && (
-          <button
-            type="button"
-            className="app-button-ghost text-xs"
-            onClick={duplicate}
-          >
-            <Copy size={14} aria-hidden="true" />
-            {t("terminalToolbar.duplicate")}
-          </button>
-        )}
-        <button
-          type="button"
-          className="app-button-ghost text-xs text-danger"
-          onClick={remove}
-        >
-          <Trash2 size={14} aria-hidden="true" />
-          {t("terminalToolbar.remove")}
-        </button>
-      </div>
     </section>
   );
 }

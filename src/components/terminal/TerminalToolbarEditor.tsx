@@ -1,17 +1,10 @@
-import { useState } from "react";
-import {
-  ArrowDown,
-  ArrowUp,
-  ChevronLeft,
-  ChevronRight,
-  GripVertical,
-  Plus,
-  Search,
-} from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { ArrowLeft, Cloud } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { productConfig } from "@app/product";
 import { agentLaunchSchemes } from "../../lib/agentLaunchConfig";
 import { getErrorMessage } from "../../lib/error";
+import { cn } from "../../utils";
 import { herdrAgents } from "../../lib/terminalAgents";
 import {
   toolbarEntryLimit,
@@ -20,19 +13,11 @@ import {
   type ToolbarPreferences,
 } from "../../lib/terminalToolbar";
 import { AppDialog } from "../AppDialog";
-import { ThemedSelect } from "../ThemedSelect";
-import { ToggleSwitch } from "../ToggleSwitch";
 import type { useAgentLaunchSettings } from "../../hooks/useAgentLaunchSettings";
-import { AgentLaunchEditor } from "../settings/AgentLaunchEditor";
 import { AgentLaunchBackup } from "../settings/AgentLaunchBackup";
-import { TerminalShortcutIcon } from "./TerminalShortcutIcon";
-
 import { TerminalShortcutFields } from "./TerminalShortcutFields";
+import { TerminalToolbarList } from "./TerminalToolbarList";
 
-const iconButton =
-  "app-button-ghost flex size-7 shrink-0 items-center justify-center";
-
-const entriesPerPage = 5;
 const productFeatures: readonly string[] = productConfig.features;
 const cloudSyncEnabled = productFeatures.includes("cloud-sync");
 
@@ -44,10 +29,6 @@ function groupEntries(preferences: ToolbarPreferences): ToolbarPreferences {
       ...preferences.entries.filter((entry) => !isToolbarLaunch(entry)),
     ],
   };
-}
-
-function sameGroup(left: ToolbarEntry, right?: ToolbarEntry) {
-  return !!right && isToolbarLaunch(left) === isToolbarLaunch(right);
 }
 
 export function TerminalToolbarEditor({
@@ -63,6 +44,8 @@ export function TerminalToolbarEditor({
   onClose,
   onSave,
   onSynced,
+  selectedId,
+  onManage,
 }: {
   preferences: ToolbarPreferences;
   defaults: ToolbarPreferences;
@@ -76,86 +59,122 @@ export function TerminalToolbarEditor({
   onClose: () => void;
   onSave: (draft: ToolbarPreferences, revision: string) => Promise<void>;
   onSynced: () => Promise<void>;
+  selectedId?: string;
+  onManage: (
+    agentKey: string,
+    draft: ToolbarPreferences,
+    selectedId?: string,
+  ) => void;
 }) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState(() => groupEntries(preferences));
-  const [selected, setSelected] = useState(preferences.entries[0]?.id);
-  const [page, setPage] = useState(0);
+  const [selected, setSelected] = useState<string | undefined>(
+    () => selectedId ?? draft.entries[0]?.id,
+  );
   const [query, setQuery] = useState("");
-  const [dragging, setDragging] = useState<string>();
-  const [manageAgent, setManageAgent] = useState(false);
+  const [focusName, setFocusName] = useState(false);
+  const [showDetails, setShowDetails] = useState(!!selectedId);
+  const listPane = useRef<HTMLFieldSetElement>(null);
+  const backButton = useRef<HTMLButtonElement>(null);
+  const returnToList = useRef(false);
+  const [showBackup, setShowBackup] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const lastPage = Math.max(
-    0,
-    Math.ceil(draft.entries.length / entriesPerPage) - 1,
-  );
-  const currentPage = Math.min(page, lastPage);
-  const start = currentPage * entriesPerPage;
-  const operationStart = draft.entries.findIndex(
-    (entry) => !isToolbarLaunch(entry),
-  );
+  const [invalidEntry, setInvalidEntry] = useState<string>();
   const active = draft.entries.find((entry) => entry.id === selected);
   const agent = herdrAgents.find(({ id }) => id === active?.agent);
-  const schemes =
-    agent && launch.snapshot
+  const full = draft.entries.length >= toolbarEntryLimit;
+  useLayoutEffect(() => {
+    if (showDetails) {
+      const back = backButton.current;
+      if (!focusName && back?.getClientRects().length)
+        back.focus({ preventScroll: true });
+    } else if (returnToList.current) {
+      returnToList.current = false;
+      listPane.current
+        ?.querySelector<HTMLElement>("[data-initial-focus]")
+        ?.focus();
+    }
+  }, [showDetails, focusName]);
+
+  const schemesFor = (entry: ToolbarEntry | undefined) => {
+    const choice = herdrAgents.find(({ id }) => id === entry?.agent);
+    return choice && launch.snapshot
       ? agentLaunchSchemes(
           launch.snapshot,
-          agent.toolKey,
+          choice.toolKey,
           t("agentLaunch.schemes.automatic"),
         )
       : undefined;
-  const candidates = choices.filter(
-    (entry) =>
-      (entry.agent ||
-        !draft.entries.some(({ action }) => action === entry.action)) &&
-      label(entry)
-        .toLocaleLowerCase()
-        .includes(query.trim().toLocaleLowerCase()),
-  );
-  const agentChoices = candidates.filter((entry) => entry.agent);
-  const actionChoices = candidates.filter((entry) => !entry.agent);
-  const full = draft.entries.length >= toolbarEntryLimit;
-  const update = (id: string, changes: Partial<ToolbarEntry>) =>
+  };
+  const detail = (entry: ToolbarEntry) => {
+    const choice = herdrAgents.find(({ id }) => id === entry.agent);
+    let kind =
+      entry.action === "command" ? t("terminalToolbar.commandBody") : undefined;
+    if (entry.action === "agent") {
+      const scheme = entry.scheme_id
+        ? (schemesFor(entry)?.items.find(({ id }) => id === entry.scheme_id)
+            ?.name ??
+          t("terminalToolbar.missingScheme", { id: entry.scheme_id }))
+        : t("terminalToolbar.followDefault");
+      kind = [
+        entry.label && entry.label !== choice?.label && choice?.label,
+        scheme,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    }
+    const project =
+      entry.project_id &&
+      (projects.find(({ id }) => id === entry.project_id)?.name ??
+        t("terminalToolbar.projectMissing"));
+    return [kind, project].filter(Boolean).join(" · ");
+  };
+  const select = (id: string | undefined, editName = false) => {
+    setSelected(id);
+    setFocusName(editName);
+    setShowDetails(!!id);
+  };
+  const update = (id: string, changes: Partial<ToolbarEntry>) => {
+    if (invalidEntry === id) setInvalidEntry(undefined);
     setDraft((previous) => ({
       ...previous,
       entries: previous.entries.map((entry) =>
         entry.id === id ? { ...entry, ...changes } : entry,
       ),
     }));
-  const move = (id: string, to: number) => {
-    const from = draft.entries.findIndex((entry) => entry.id === id);
-    if (
-      from < 0 ||
-      from === to ||
-      !sameGroup(draft.entries[from], draft.entries[to])
-    )
-      return;
-    const entries = [...draft.entries];
-    const [entry] = entries.splice(from, 1);
-    entries.splice(to, 0, entry);
-    setDraft({ ...draft, entries });
-    setPage(Math.floor(to / entriesPerPage));
+  };
+  const move = (fromId: string, toId: string) => {
+    setDraft((previous) => {
+      const entries = [...previous.entries];
+      const from = entries.findIndex(({ id }) => id === fromId);
+      const to = entries.findIndex(({ id }) => id === toId);
+      if (
+        from < 0 ||
+        to < 0 ||
+        from === to ||
+        isToolbarLaunch(entries[from]) !== isToolbarLaunch(entries[to])
+      )
+        return previous;
+      const [entry] = entries.splice(from, 1);
+      entries.splice(to, 0, entry);
+      return { ...previous, entries };
+    });
   };
   const add = (source: ToolbarEntry, copy = false) => {
     if (full) return;
-    const id = crypto.randomUUID();
-    const entry = { ...source, id };
+    const entry = { ...source, id: crypto.randomUUID() };
     if (copy)
       entry.label = t("terminalToolbar.copyName", {
         name: label(source),
       }).slice(0, 80);
-    const next = groupEntries({ ...draft, entries: [...draft.entries, entry] });
-    setDraft(next);
-    setPage(
-      Math.floor(
-        next.entries.findIndex((item) => item.id === id) / entriesPerPage,
-      ),
-    );
-    setSelected(id);
+    setDraft(groupEntries({ ...draft, entries: [...draft.entries, entry] }));
+    setQuery("");
+    select(entry.id, true);
   };
   const save = async () => {
     if (saving) return;
+    setError("");
     const invalid = draft.entries.find(
       (entry) =>
         (entry.action === "command" &&
@@ -164,12 +183,12 @@ export function TerminalToolbarEditor({
           (!entry.agent || (entry.prompt?.trim() && !entry.label.trim()))),
     );
     if (invalid) {
-      setSelected(invalid.id);
-      setError(t("terminalToolbar.invalidCommand"));
+      setInvalidEntry(invalid.id);
+      setQuery("");
+      select(invalid.id, true);
       return;
     }
     setSaving(true);
-    setError("");
     try {
       await onSave(
         {
@@ -193,7 +212,7 @@ export function TerminalToolbarEditor({
       title={t("terminalToolbar.title")}
       busy={saving}
       onClose={onClose}
-      className="[&[open]]:flex flex-col h-[min(42rem,calc(100dvh/var(--app-scale)-2rem))] !max-h-[calc(100dvh/var(--app-scale)-2rem)] !max-w-4xl overflow-hidden !p-0 [&>div:first-child]:mb-0 [&>div:first-child]:shrink-0 [&>div:first-child]:px-5 [&>div:first-child]:pt-4"
+      className="[&[open]]:flex !inset-0 !m-auto !transform-none flex-col h-[min(48rem,calc(100dvh/var(--app-scale)-2rem))] !max-h-[calc(100dvh/var(--app-scale)-2rem)] !max-w-6xl overflow-hidden !p-0 [&>div:first-child]:mb-0 [&>div:first-child]:shrink-0 [&>div:first-child]:border-b [&>div:first-child]:border-border-subtle [&>div:first-child]:px-4 [&>div:first-child]:py-2.5 sm:[&>div:first-child]:px-5"
     >
       <form
         className="flex min-h-0 min-w-0 flex-1 flex-col"
@@ -209,253 +228,63 @@ export function TerminalToolbarEditor({
           }
         }}
       >
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">
-          <fieldset disabled={saving} className="min-w-0">
-            <p className="mb-4 text-sm text-muted">
-              {t("terminalToolbar.help")}
-            </p>
-            <div
-              className="mb-4 flex min-h-10 items-center gap-3 overflow-x-auto rounded-md border border-border-subtle bg-bg-secondary px-3 py-2 text-xs"
-              aria-label={t("terminalToolbar.preview")}
+        <div className="grid min-h-0 flex-1 grid-rows-1 md:grid-cols-[minmax(15rem,0.8fr)_minmax(0,1.4fr)]">
+          <fieldset
+            ref={listPane}
+            disabled={saving}
+            className={cn(
+              "min-h-0 min-w-0 border-border-subtle md:border-r",
+              showDetails && "hidden md:block",
+            )}
+          >
+            <TerminalToolbarList
+              entries={draft.entries}
+              choices={choices}
+              selected={selected}
+              query={query}
+              full={full}
+              label={label}
+              detail={detail}
+              onQuery={setQuery}
+              onSelect={select}
+              onAdd={add}
+              onMove={move}
+              onToggle={(entry) =>
+                update(entry.id, { visible: !entry.visible })
+              }
+            />
+          </fieldset>
+          <div
+            key={active?.id}
+            className={cn(
+              "min-h-0 min-w-0 overflow-y-auto overscroll-contain px-4 py-3 sm:px-6 sm:py-4",
+              !showDetails && "hidden md:block",
+            )}
+          >
+            <button
+              ref={backButton}
+              type="button"
+              disabled={saving}
+              className="app-button-ghost mb-2 min-h-9 text-sm md:hidden"
+              onClick={() => {
+                returnToList.current = true;
+                setShowDetails(false);
+              }}
             >
-              <span className="shrink-0 text-muted">
-                {t("terminalToolbar.preview")}
-              </span>
-              {draft.entries
-                .filter(
-                  ({ visible, project_id }) =>
-                    visible && (!project_id || project_id === projectId),
-                )
-                .map((entry) => (
-                  <span
-                    key={entry.id}
-                    title={label(entry)}
-                    className="inline-flex shrink-0 items-center gap-1.5"
-                  >
-                    <TerminalShortcutIcon entry={entry} />
-                  </span>
-                ))}
-            </div>
-            <div className="grid gap-5 md:grid-cols-[minmax(12rem,0.8fr)_minmax(0,1.2fr)]">
-              <section className="min-w-0">
-                <h3 className="mb-2 text-sm font-medium">
-                  {t("terminalToolbar.entries")}
-                </h3>
-                <ul className="space-y-1 px-1">
-                  {draft.entries
-                    .slice(start, start + entriesPerPage)
-                    .map((entry, offset) => {
-                      const index = start + offset;
-                      return (
-                        <li
-                          key={entry.id}
-                          className={`flex items-center gap-1 rounded-md border px-1 py-0.5 ${selected === entry.id ? "border-accent-border bg-accent-bg" : "border-transparent"} ${operationStart > 0 && index === operationStart ? "!mt-2 border-t-border-subtle" : ""}`}
-                          draggable={!saving}
-                          onDragStart={(event) => {
-                            event.dataTransfer.setData("text/plain", entry.id);
-                            setDragging(entry.id);
-                          }}
-                          onDragOver={(event) => {
-                            if (dragging) event.preventDefault();
-                          }}
-                          onDrop={(event) => {
-                            event.preventDefault();
-                            if (dragging) move(dragging, index);
-                            setDragging(undefined);
-                          }}
-                          onDragEnd={() => setDragging(undefined)}
-                        >
-                          <GripVertical
-                            size={14}
-                            className="shrink-0 cursor-grab text-muted"
-                            aria-hidden="true"
-                          />
-                          <button
-                            type="button"
-                            aria-pressed={selected === entry.id}
-                            onClick={() => setSelected(entry.id)}
-                            className="app-button-ghost flex min-w-0 flex-1 items-center justify-start gap-2 text-left text-xs"
-                          >
-                            <TerminalShortcutIcon entry={entry} />
-                            <span className="truncate">{label(entry)}</span>
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={t("terminalToolbar.up", {
-                              name: label(entry),
-                            })}
-                            className={iconButton}
-                            disabled={
-                              !sameGroup(entry, draft.entries[index - 1])
-                            }
-                            onClick={() => move(entry.id, index - 1)}
-                          >
-                            <ArrowUp size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={t("terminalToolbar.down", {
-                              name: label(entry),
-                            })}
-                            className={iconButton}
-                            disabled={
-                              !sameGroup(entry, draft.entries[index + 1])
-                            }
-                            onClick={() => move(entry.id, index + 1)}
-                          >
-                            <ArrowDown size={13} />
-                          </button>
-                          <ToggleSwitch
-                            title={t("terminalToolbar.show", {
-                              name: label(entry),
-                            })}
-                            checked={entry.visible}
-                            onChange={() =>
-                              update(entry.id, { visible: !entry.visible })
-                            }
-                          />
-                        </li>
-                      );
-                    })}
-                </ul>
-                {lastPage > 0 && (
-                  <div className="mt-1 flex items-center justify-end gap-1 text-xs text-muted">
-                    <button
-                      type="button"
-                      className={iconButton}
-                      aria-label={t("terminalToolbar.previous")}
-                      disabled={currentPage === 0}
-                      onClick={() => setPage(currentPage - 1)}
-                    >
-                      <ChevronLeft size={14} aria-hidden="true" />
-                    </button>
-                    <span aria-live="polite">
-                      {currentPage + 1} / {lastPage + 1}
-                    </span>
-                    <button
-                      type="button"
-                      className={iconButton}
-                      aria-label={t("terminalToolbar.next")}
-                      disabled={currentPage === lastPage}
-                      onClick={() => setPage(currentPage + 1)}
-                    >
-                      <ChevronRight size={14} aria-hidden="true" />
-                    </button>
-                  </div>
-                )}
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    className="app-button-secondary text-xs"
-                    disabled={full}
-                    onClick={() =>
-                      add({
-                        id: "",
-                        action: "command",
-                        label: "",
-                        icon: "terminal",
-                        command: "",
-                        visible: true,
-                      })
-                    }
-                  >
-                    <Plus size={14} aria-hidden="true" />
-                    {t("terminalToolbar.addCommand")}
-                  </button>
-                </div>
-                <h3 className="mb-2 mt-4 text-sm font-medium">
-                  {t("terminalToolbar.add")}
-                </h3>
-                <label className="flex items-center gap-2 rounded-md border border-border px-2 py-1.5 text-muted">
-                  <Search size={14} aria-hidden="true" />
-                  <input
-                    data-initial-focus={active ? undefined : true}
-                    type="search"
-                    className="min-w-0 flex-1 bg-transparent text-xs text-primary"
-                    aria-label={t("terminalToolbar.search")}
-                    placeholder={t("terminalToolbar.search")}
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                  />
-                </label>
-                {agentChoices.length > 0 && (
-                  <div className="mt-2">
-                    <ThemedSelect
-                      aria-label={t("terminalToolbar.addAgent")}
-                      value=""
-                      disabled={full}
-                      onChange={(event) => {
-                        const entry = agentChoices.find(
-                          ({ id }) => id === event.target.value,
-                        );
-                        if (entry) add(entry);
-                      }}
-                      optionIcon={(id) => {
-                        const entry = agentChoices.find(
-                          (choice) => choice.id === id,
-                        );
-                        return entry ? (
-                          <TerminalShortcutIcon entry={entry} />
-                        ) : null;
-                      }}
-                    >
-                      <option value="" disabled>
-                        {t("terminalToolbar.addAgent")}
-                      </option>
-                      {agentChoices.map((entry) => (
-                        <option key={entry.id} value={entry.id}>
-                          {label(entry)}
-                        </option>
-                      ))}
-                    </ThemedSelect>
-                  </div>
-                )}
-                {actionChoices.length > 0 && (
-                  <section className="mt-3">
-                    <h4 className="mb-1.5 text-xs text-muted">
-                      {t("terminalToolbar.operations")}
-                    </h4>
-                    <div className="flex flex-wrap gap-1.5">
-                      {actionChoices.map((entry) => (
-                        <button
-                          key={entry.id}
-                          type="button"
-                          disabled={full}
-                          className="app-button-secondary inline-flex items-center gap-1.5 text-xs"
-                          onClick={() => add(entry)}
-                          aria-label={t("terminalToolbar.addEntry", {
-                            name: label(entry),
-                          })}
-                        >
-                          <TerminalShortcutIcon entry={entry} />
-                          {label(entry)}
-                          <Plus size={12} aria-hidden="true" />
-                        </button>
-                      ))}
-                    </div>
-                  </section>
-                )}
-                <div className="mt-2">
-                  {(!candidates.length || full) && (
-                    <p className="text-xs text-muted">
-                      {t(
-                        full
-                          ? "terminalToolbar.limit"
-                          : "terminalToolbar.noMatches",
-                      )}
-                    </p>
-                  )}
-                </div>
-              </section>
-              {active && (
+              <ArrowLeft size={16} aria-hidden="true" />
+              {t("terminalToolbar.backToEntries")}
+            </button>
+            <fieldset disabled={saving} className="min-w-0">
+              {active ? (
                 <TerminalShortcutFields
-                  key={active.id}
                   entry={active}
                   agents={choices.filter(({ agent }) => !!agent)}
                   projects={projects}
                   projectId={projectId}
-                  schemes={schemes}
+                  schemes={schemesFor(active)}
                   label={label}
+                  focusName={focusName}
+                  invalid={invalidEntry === active.id}
                   update={(changes) => update(active.id, changes)}
                   duplicate={
                     !full && isToolbarLaunch(active)
@@ -463,95 +292,100 @@ export function TerminalToolbarEditor({
                       : undefined
                   }
                   remove={() => {
+                    const index = draft.entries.indexOf(active);
                     const entries = draft.entries.filter(
                       ({ id }) => id !== active.id,
                     );
                     setDraft({ ...draft, entries });
-                    setSelected(
-                      entries[
-                        Math.min(
-                          draft.entries.indexOf(active),
-                          entries.length - 1,
-                        )
-                      ]?.id,
-                    );
+                    select(entries[Math.min(index, entries.length - 1)]?.id);
                   }}
-                  manage={() => setManageAgent(true)}
+                  manage={() => {
+                    if (agent) onManage(agent.toolKey, draft, active.id);
+                  }}
                 />
+              ) : (
+                <p className="py-5 text-sm text-secondary">
+                  {t("terminalToolbar.noEntries")}
+                </p>
+              )}
+            </fieldset>
+          </div>
+        </div>
+        {cloudSyncEnabled && showBackup && (
+          <div className="shrink-0 border-t border-border-subtle px-4 pt-3 sm:px-5">
+            <AgentLaunchBackup
+              revision={savedRevision}
+              onSynced={onSynced}
+              commitMessage={t("terminalToolbar.backupCommit")}
+            />
+          </div>
+        )}
+        <div className="shrink-0 border-t border-border-subtle bg-surface px-4 py-2.5 sm:px-5">
+          {error && (
+            <p role="alert" className="mb-2 text-sm text-danger">
+              {error}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1">
+              <button
+                type="button"
+                disabled={saving}
+                className="app-button-ghost text-xs"
+                onClick={() => {
+                  const initial = groupEntries(defaults);
+                  setDraft(initial);
+                  setInvalidEntry(undefined);
+                  setQuery("");
+                  select(initial.entries[0]?.id);
+                }}
+              >
+                {t("terminalToolbar.reset")}
+              </button>
+              {cloudSyncEnabled && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  aria-expanded={showBackup}
+                  className="app-button-ghost text-xs"
+                  onClick={() => setShowBackup(!showBackup)}
+                >
+                  <Cloud size={15} aria-hidden="true" />
+                  {t("terminalToolbar.backup")}
+                </button>
               )}
             </div>
-            {cloudSyncEnabled && (
-              <div className="mt-4">
-                <p className="mb-2 text-xs text-muted">
-                  {t("terminalToolbar.backupHint")}
-                </p>
-                <AgentLaunchBackup
-                  revision={savedRevision}
-                  onSynced={onSynced}
-                  commitMessage={t("terminalToolbar.backupCommit")}
-                />
-              </div>
-            )}
-            {error && (
-              <p role="alert" className="mt-3 text-xs text-danger">
-                {error}
-              </p>
-            )}
-          </fieldset>
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border-subtle bg-surface px-5 py-3">
-          <button
-            type="button"
-            disabled={saving}
-            className="app-button-ghost mr-auto text-xs"
-            onClick={() => {
-              setPage(0);
-              setDraft(groupEntries(defaults));
-              setSelected(defaults.entries[0]?.id);
-            }}
-          >
-            {t("terminalToolbar.reset")}
-          </button>
-          <button
-            type="button"
-            disabled={saving}
-            className="app-button-secondary"
-            onClick={onClose}
-          >
-            {t("common.cancel")}
-          </button>
-          <button
-            type="button"
-            disabled={saving}
-            className="app-button-primary"
-            aria-label={t("common.save")}
-            aria-keyshortcuts="Meta+Enter Control+Enter"
-            onClick={() => void save()}
-          >
-            {t("common.save")}
-            <kbd aria-hidden="true" className="text-xs opacity-70">
-              {/Mac|iPhone|iPad/.test(navigator.platform)
-                ? "⌘ Enter"
-                : "Ctrl+Enter"}
-            </kbd>
-          </button>
+            <div className="ml-auto flex items-center gap-2">
+              <button
+                type="button"
+                disabled={saving}
+                className="app-button-secondary"
+                onClick={onClose}
+              >
+                {t("common.cancel")}
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                className="app-button-primary"
+                aria-label={t("common.save")}
+                aria-keyshortcuts="Meta+Enter Control+Enter"
+                onClick={() => void save()}
+              >
+                {t("common.save")}
+                <kbd
+                  aria-hidden="true"
+                  className="hidden text-xs opacity-70 sm:inline"
+                >
+                  {/Mac|iPhone|iPad/.test(navigator.platform)
+                    ? "⌘ Enter"
+                    : "Ctrl+Enter"}
+                </kbd>
+              </button>
+            </div>
+          </div>
         </div>
       </form>
-      {manageAgent && agent && (
-        <AppDialog
-          title={t("terminalToolbar.manageSchemes")}
-          onClose={() => setManageAgent(false)}
-          busy={launch.busy}
-          className="!inset-0 !m-auto h-fit !max-w-xl !transform-none"
-        >
-          <AgentLaunchEditor
-            agentKey={agent.toolKey}
-            agentName={agent.label}
-            controller={launch}
-            saveOnUnmount
-          />
-        </AppDialog>
-      )}
     </AppDialog>
   );
 }
