@@ -30,6 +30,7 @@ it("tracks settings installation changes and shares Claude installation with Tea
   document.body.append(host);
   const root = createRoot(host);
   const onNew = vi.fn();
+  const onHerdr = vi.fn();
   const labels = () =>
     [
       ...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"]'),
@@ -48,6 +49,7 @@ it("tracks settings installation changes and shares Claude installation with Tea
               { key: "cursor", installed: true },
             ]}
             onNew={onNew}
+            onHerdr={codexInstalled ? onHerdr : undefined}
           />
         </MemoryRouter>,
       ),
@@ -90,8 +92,11 @@ it("tracks settings installation changes and shares Claude installation with Tea
       "terminal.newBrowser",
       "terminal.newMobile",
       "Codex",
+      "",
       "OpenCode",
+      "",
       "Hermes Agent",
+      "",
       "terminal.agentSettings",
     ]);
     expect(
@@ -104,6 +109,11 @@ it("tracks settings installation changes and shares Claude installation with Tea
     )) {
       expect(image.src).toMatch(/^data:image\//);
     }
+    const codexHerdr = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="terminal.openHerdr Codex"]',
+    )!;
+    await act(async () => codexHerdr.click());
+    expect(onHerdr).toHaveBeenCalledExactlyOnceWith("codex", "default");
   } finally {
     await act(async () => root.unmount());
     host.remove();

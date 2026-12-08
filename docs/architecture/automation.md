@@ -134,7 +134,7 @@ Agent 模板通过薄入口调用 `core/agent_execution` 与 `core/herdr` 的共
 
 本地 `.herdr-run.json` 在布局创建及提示词投递之前记录状态。上次仍在工作时直接跳过当前触发，返回成功并记录跳过原因，不排队、不新建布局、不读取历史或重复投递，保留本地状态；即使上次记录已完成，也重新核对 Agent 的当前状态。等待确认、状态不明或投递结果不确定时不重复投递；用户在 Herdr 确认后可处理该本地状态。它不属于声明文件，不进入任务定义备份。运行记录保存面板标识和可读取的终端输出；Herdr 就绪不等同于任务验证成功。
 
-启动状态单独记录 `phase=starting` 与 `prompt_attempted=false`；提示词提交前先持久化 `prompt_attempted=true`。启动器退出但面板仍在时，只有明确未投递提示词或上一轮已完成，且前台仅有该项目的 shell 进程时才在原面板恢复；忙碌面板跳过，已尝试投递但结果不明的旧状态继续保留。Codex 任务通过单次启动参数 `-c check_for_update_on_startup=false` 关闭交互更新检查，不改全局配置；额外参数仍追加在默认参数之后。
+启动状态单独记录 `phase=starting` 与 `prompt_attempted=false`；提示词提交前先持久化 `prompt_attempted=true`。启动器退出但面板仍在时，只有明确未投递提示词或上一轮已完成，且前台仅有该项目的 shell 进程时才在原面板恢复；忙碌面板跳过，已尝试投递但结果不明的旧状态继续保留。启动文件名为 `codex` 或 `codex.exe` 的 Codex 可执行程序时，通过单次启动参数 `-c check_for_update_on_startup=false` 关闭交互更新检查。Herdr Core 也只为原生 Codex 添加 `--no-daemon`。使用其他名称的自定义启动程序接收启动方案参数和任务参数。提示词按对应后端的方式交付。
 
 标签页、会话复用与关闭后恢复遵循[受管理的 Agent 执行](agent-launch.md#受管理的-agent-执行)。默认每轮更换 Agent，可按任务配置复用空闲会话。
 

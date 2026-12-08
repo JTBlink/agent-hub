@@ -171,7 +171,7 @@ impl Core {
     ) -> Result<Vec<String>> {
         let program = crate::core::tool_detection::resolve_program(&launch.program, cwd)
             .context("Configured Agent executable is unavailable")?;
-        configure_agent(launch.kind.as_deref(), &mut launch.arguments, 0);
+        configure_launch_agent(&mut launch);
         let mut argv = vec![program
             .to_str()
             .context("Agent executable path must be Unicode")?
@@ -270,20 +270,33 @@ impl Core {
     }
 }
 
-pub(crate) fn configure_agent(kind: Option<&str>, args: &mut Vec<String>, initial_argument: usize) {
-    if kind == Some("codex") && !args.iter().any(|arg| arg == "--no-daemon") {
+fn native_codex(kind: Option<&str>, program: &Path) -> bool {
+    kind == Some("codex")
+        && matches!(
+            program.file_name().and_then(|name| name.to_str()),
+            Some("codex" | "codex.exe")
+        )
+}
+
+fn keep_codex_in_foreground(args: &mut Vec<String>, initial_argument: usize) {
+    if !args.iter().any(|arg| arg == "--no-daemon") {
         args.insert(initial_argument, "--no-daemon".into());
     }
 }
 
-/// Desktop launch schemes can point to wrappers with their own argument contract.
+/// A custom executable owns its argument contract in every launch scene.
+pub(crate) fn configure_launch_agent(launch: &mut crate::core::agent_launch_config::Launch) {
+    if native_codex(launch.kind.as_deref(), Path::new(&launch.program)) {
+        keep_codex_in_foreground(&mut launch.arguments, 0);
+    }
+}
+
 pub(crate) fn configure_interactive_agent(kind: Option<&str>, argv: &mut Vec<String>) {
-    let executable = argv
+    if argv
         .first()
-        .and_then(|program| Path::new(program).file_name())
-        .and_then(|name| name.to_str());
-    if matches!(executable, Some("codex" | "codex.exe")) {
-        configure_agent(kind, argv, 1);
+        .is_some_and(|program| native_codex(kind, Path::new(program)))
+    {
+        keep_codex_in_foreground(argv, 1);
     }
 }
 

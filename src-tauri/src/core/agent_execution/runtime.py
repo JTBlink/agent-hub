@@ -238,12 +238,13 @@ def main(prompt_context=""):
         extra = list(resolved["arguments"])
     else:
         raise HerdrError("未找到 AgentHub CLI；请更新应用后重试。")
+    native_codex = kind == "codex" and Path(resolved["program"]).name in ("codex", "codex.exe")
     core_arguments = [*extra, *task_arguments]
-    if kind == "codex" and "check_for_update_on_startup=false" not in core_arguments:
+    if native_codex and "check_for_update_on_startup=false" not in core_arguments:
         core_arguments.extend(["-c", "check_for_update_on_startup=false"])
     extra.extend(task_arguments)
     # Keep the unattended updater guard even when a task replaces all arguments.
-    if kind == "codex" and "check_for_update_on_startup=false" not in extra:
+    if native_codex and "check_for_update_on_startup=false" not in extra:
         extra = ["-c", "check_for_update_on_startup=false", *extra]
     prompt_path = Path(REQUEST["prompt_file"])
     prompt = read_bundle(prompt_path).strip()

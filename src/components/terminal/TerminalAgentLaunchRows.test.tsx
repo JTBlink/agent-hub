@@ -9,12 +9,13 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-it("opens the scheme submenu and launches through its single entry", async () => {
+it("opens the scheme submenu and launches at the chosen destination", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
   const launch = vi.fn();
+  const launchHerdr = vi.fn();
   function Fixture() {
     return (
       <CardActionMenu
@@ -43,6 +44,7 @@ it("opens the scheme submenu and launches through its single entry", async () =>
             disabled={false}
             close={close}
             onNew={launch}
+            onHerdr={launchHerdr}
           />
         )}
       />
@@ -68,10 +70,10 @@ it("opens the scheme submenu and launches through its single entry", async () =>
     await act(async () => root.render(<Fixture />));
     await mouse(labelled("新建标签"));
     const codex = labelled("terminal.new Codex");
-    expect(labelled("terminal.openHerdr Codex")).toBeNull();
+    expect(labelled("terminal.openHerdr Codex")).toBeTruthy();
     await mouse(codex);
     expect(custom()).toBeTruthy();
-    expect(labelled("terminal.openHerdr Codex · 用户自建")).toBeNull();
+    expect(labelled("terminal.openHerdr Codex · 用户自建")).toBeTruthy();
     await act(async () =>
       custom().dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
@@ -86,6 +88,31 @@ it("opens the scheme submenu and launches through its single entry", async () =>
       "custom",
       "用户自建",
     );
+    expect(launchHerdr).not.toHaveBeenCalled();
+    await mouse(labelled("新建标签"));
+    const herdr = labelled("terminal.openHerdr Codex");
+    await act(async () =>
+      herdr.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+      ),
+    );
+    const firstHerdrScheme = labelled("terminal.openHerdr Codex · Automatic");
+    expect(document.activeElement).toBe(firstHerdrScheme);
+    await act(async () =>
+      firstHerdrScheme.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      ),
+    );
+    expect(document.activeElement).toBe(herdr);
+    await mouse(herdr);
+    expect(custom()).toBeTruthy();
+    await mouse(labelled("terminal.openHerdr Codex · 用户自建"));
+    expect(launchHerdr).toHaveBeenCalledExactlyOnceWith(
+      "codex",
+      "custom",
+      "用户自建",
+    );
+    expect(launch).toHaveBeenCalledTimes(1);
   } finally {
     await act(async () => root.unmount());
     host.remove();

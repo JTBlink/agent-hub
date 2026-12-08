@@ -538,7 +538,7 @@ pub(crate) fn agent_argv(selection: &AgentSelection) -> Result<Vec<String>> {
                 .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_')),
         "Choose an Agent launch scheme with a program name available on the remote machine"
     );
-    crate::core::herdr::hc::configure_agent(launch.kind.as_deref(), &mut launch.arguments, 0);
+    crate::core::herdr::hc::configure_launch_agent(&mut launch);
     let mut argv = vec![launch.program.clone()];
     argv.extend(crate::core::agent_launcher::initial_task_arguments(
         &launch,
