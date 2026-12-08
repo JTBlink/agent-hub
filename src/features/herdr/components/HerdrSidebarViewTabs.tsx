@@ -1,9 +1,4 @@
-import {
-  Check,
-  CircleAlert,
-  ListTodo,
-  PanelsTopLeft,
-} from "lucide-react";
+import { Check, CircleAlert, ListTodo, PanelsTopLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../../../utils";
 

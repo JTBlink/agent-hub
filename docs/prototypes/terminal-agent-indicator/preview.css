@@ -2,19 +2,43 @@
 @tailwind base;
 @tailwind utilities;
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
 body {
   margin: 0;
   background: #111a22;
   color: #dbe6eb;
-  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif;
+  font:
+    13px/1.45 -apple-system,
+    BlinkMacSystemFont,
+    "PingFang SC",
+    system-ui,
+    sans-serif;
 }
 
-main { max-width: 1050px; margin: auto; padding: 32px 24px; }
-.preview-header { display: flex; justify-content: space-between; align-items: end; gap: 16px; margin-bottom: 24px; }
-.preview-header h1 { margin: 0 0 6px; font-size: 25px; letter-spacing: -.025em; }
-.preview-header p { margin: 0; color: #a7bbc7; }
+main {
+  max-width: 1050px;
+  margin: auto;
+  padding: 32px 24px;
+}
+.preview-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.preview-header h1 {
+  margin: 0 0 6px;
+  font-size: 25px;
+  letter-spacing: -0.025em;
+}
+.preview-header p {
+  margin: 0;
+  color: #a7bbc7;
+}
 
 .surface-switch {
   display: inline-flex;
@@ -37,12 +61,28 @@ main { max-width: 1050px; margin: auto; padding: 32px 24px; }
   cursor: pointer;
 }
 
-.surface-switch button[aria-pressed="true"] { background: #304553; color: #eef6f8; }
-.surface-switch button:focus-visible { outline: 2px solid #8bc9b9; outline-offset: 3px; }
+.surface-switch button[aria-pressed="true"] {
+  background: #304553;
+  color: #eef6f8;
+}
+.surface-switch button:focus-visible {
+  outline: 2px solid #8bc9b9;
+  outline-offset: 3px;
+}
 
-.theme-previews { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.theme-previews section { min-width: 0; }
-.theme-previews h2 { margin: 0 0 7px; color: #a7bbc7; font-size: 12px; }
+.theme-previews {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.theme-previews section {
+  min-width: 0;
+}
+.theme-previews h2 {
+  margin: 0 0 7px;
+  color: #a7bbc7;
+  font-size: 12px;
+}
 
 .sample {
   min-width: 0;
@@ -53,18 +93,62 @@ main { max-width: 1050px; margin: auto; padding: 32px 24px; }
   color: var(--color-text-secondary);
 }
 
-.sample-toolbar, .sample-operations { display: flex; align-items: center; gap: 2px; white-space: nowrap; }
-.sample-toolbar { overflow-x: auto; scrollbar-width: thin; }
-.sample-operations { margin-left: 2px; padding-left: 7px; border-left: 1px solid var(--color-border-subtle); gap: 8px; }
-.sample-action { display: flex; align-items: center; gap: 5px; flex: 0 0 auto; min-width: 28px; min-height: 32px; padding: 0 4px; font-size: 12px; }
-.sample-glyph { display: inline-grid; place-items: center; flex-shrink: 0; }
-.sample-list .sample-action { min-height: 42px; gap: 8px; }
-.sample-list .sample-glyph { width: 22px; }
-.sample-list .sample-action + .sample-action { border-top: 1px solid var(--color-border-subtle); }
-.sample-action small { display: block; color: var(--color-text-muted); }
+.sample-toolbar,
+.sample-operations {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+.sample-toolbar {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.sample-operations {
+  margin-left: 2px;
+  padding-left: 7px;
+  border-left: 1px solid var(--color-border-subtle);
+  gap: 8px;
+}
+.sample-action {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  min-width: 28px;
+  min-height: 32px;
+  padding: 0 4px;
+  font-size: 12px;
+}
+.sample-glyph {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.sample-list .sample-action {
+  min-height: 42px;
+  gap: 8px;
+}
+.sample-list .sample-glyph {
+  width: 22px;
+}
+.sample-list .sample-action + .sample-action {
+  border-top: 1px solid var(--color-border-subtle);
+}
+.sample-action small {
+  display: block;
+  color: var(--color-text-muted);
+}
 
 @media (max-width: 760px) {
-  main { padding: 24px 12px; }
-  .preview-header { align-items: start; flex-direction: column; }
-  .theme-previews { grid-template-columns: minmax(0, 1fr); }
+  main {
+    padding: 24px 12px;
+  }
+  .preview-header {
+    align-items: start;
+    flex-direction: column;
+  }
+  .theme-previews {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
