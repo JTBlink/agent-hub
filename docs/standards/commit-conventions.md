@@ -10,9 +10,15 @@
 | 并行开发、审查或集成验证 | 仓库同级的 `agent-hub-worktrees/<任务>` | 开发使用任务分支；只验证指定提交时可使用 detached HEAD            |
 | 桌面发布                 | 仓库同级的 `agent-hub-release`          | 按[发布检出规则](../release/release-flow.md#发布检出清理规则)管理 |
 
-从主检出创建任务目录。`<任务>` 使用能辨认的简短小写英文名，有 Issue 时加编号，例如 `241-task-toolbar`。任务分支可使用同一标识，例如 `fix/241-task-toolbar`。仅用于集成验证的目录可加 `integration-` 前缀。由工具分配路径时，在任务交付记录中登记实际路径、用途、分支或提交 SHA。
+从主检出创建任务目录，目录名统一用小写字母、数字和连字符：
 
-盘点以 `git worktree list --porcelain` 为准，逐个核对目录、用途、任务、分支或 HEAD SHA、工作区状态和占用。旧目录按实况登记，在任务完成后按[收尾规则](#主线提交与分支收尾)处理。在用目录等原任务交接或释放后再处理。
+- 有单一 Issue 时用 `work-issue-<编号>`，例如 `work-issue-270`。
+- 没有单一 Issue 时用 `work-<任务名>`，例如 `work-agent-instruction-audit`。
+- 同一任务确需多个检出时，在目录名末尾加用途，例如 `work-issue-270-integration`。
+
+任务分支沿用现有命名。由工具分配路径时，在任务交付记录中登记实际路径、用途、分支或提交 SHA。
+
+盘点以 `git worktree list --porcelain` 为准，逐个核对目录、用途、任务、分支或 HEAD SHA、工作区状态和占用。仍需保留的旧目录在释放后可通过 `git worktree move` 改名，随后核对新路径、分支和 HEAD SHA。已完成的任务按[收尾规则](#主线提交与分支收尾)处理。
 
 ## 主线提交与分支收尾
 
