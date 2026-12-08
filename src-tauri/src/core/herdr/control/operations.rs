@@ -174,6 +174,9 @@ impl HerdrControl {
                     5,
                 )?;
             }
+            Action::FreshCodexPrompt => {
+                bail!("Starting a fresh Codex conversation requires Herdr Core")
+            }
             Action::RenameTab => bail!("Shared tab renaming requires Herdr Core"),
             Action::MarkSeen => bail!("Shared seen status requires Herdr Core"),
             Action::Zoom => {

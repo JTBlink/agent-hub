@@ -1045,7 +1045,18 @@ it("uses the same Core-first launch request for the toolbar and the new-tab menu
   }
 });
 
-it("sends the current shortcut prompt to its existing Agent tab without opening another tab", async () => {
+it.each([
+  { behavior: "sends the prompt to its existing Agent tab" },
+  {
+    newTab: true,
+    behavior: "opens a new Agent tab and leaves the original alone",
+  },
+  {
+    freshContext: true,
+    behavior:
+      "does not send a fresh-chat prompt to the existing embedded conversation",
+  },
+])("$behavior", async ({ newTab, freshContext }) => {
   const project = makeProject();
   const prompt = "Merge the worktree and clean up merged branches";
   let created = 0;
@@ -1072,6 +1083,8 @@ it("sends the current shortcut prompt to its existing Agent tab without opening 
               icon: "merge",
               visible: true,
               project_id: project.id,
+              new_tab: newTab,
+              fresh_context: freshContext,
             },
           ],
         },
@@ -1104,12 +1117,50 @@ it("sends the current shortcut prompt to its existing Agent tab without opening 
       ],
     ]);
     const beforeRepeat = created;
+    const firstTab = host.querySelector('[role="tab"][aria-selected="true"]');
+    const tabCount = host.querySelectorAll('[role="tab"]').length;
     await selectHerdrAction(host, "Finish worktree");
-    expect(created).toBe(beforeRepeat);
-    expect(invoke).toHaveBeenCalledWith("terminal_agent_prompt", {
-      id: `pty-${beforeRepeat}`,
-      prompt,
-    });
+    if (newTab) {
+      expect(created).toBe(beforeRepeat + 1);
+      expect(host.querySelectorAll('[role="tab"]')).toHaveLength(tabCount + 1);
+      expect(host.contains(firstTab)).toBe(true);
+      expect(firstTab?.getAttribute("aria-selected")).toBe("false");
+      expect(invoke).not.toHaveBeenCalledWith(
+        "terminal_agent_prompt",
+        expect.anything(),
+      );
+      expect(
+        vi
+          .mocked(invoke)
+          .mock.calls.filter(
+            ([command, args]) => command === "terminal_create" && args?.launch,
+          ),
+      ).toEqual([
+        launches[0],
+        [
+          "terminal_create",
+          expect.objectContaining({
+            launch: { kind: "agent", agent: "codex", prompt },
+          }),
+        ],
+      ]);
+    } else if (freshContext) {
+      expect(created).toBe(beforeRepeat);
+      expect(host.querySelectorAll('[role="tab"]')).toHaveLength(tabCount);
+      expect(invoke).not.toHaveBeenCalledWith(
+        "terminal_agent_prompt",
+        expect.anything(),
+      );
+      expect(host.textContent).toContain(
+        "terminalToolbar.freshContextNeedsCore",
+      );
+    } else {
+      expect(created).toBe(beforeRepeat);
+      expect(invoke).toHaveBeenCalledWith("terminal_agent_prompt", {
+        id: `pty-${beforeRepeat}`,
+        prompt,
+      });
+    }
     expect(localStorage.getItem("agent-hub:terminal-layout")).not.toContain(
       prompt,
     );

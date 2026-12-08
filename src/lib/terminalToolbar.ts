@@ -15,6 +15,8 @@ export interface ToolbarEntry {
   command?: string;
   prompt?: string;
   project_id?: string;
+  new_tab?: boolean;
+  fresh_context?: boolean;
 }
 
 export interface ToolbarPreferences {

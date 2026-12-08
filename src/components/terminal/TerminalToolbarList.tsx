@@ -81,6 +81,8 @@ export function TerminalToolbarList({
           title={full ? t("terminalToolbar.limit") : undefined}
           value=""
           disabled={full}
+          fitContent
+          singleLineOptions
           leadingIcon={<Plus size={15} aria-hidden="true" />}
           className="min-h-9 gap-1.5 border-accent-border bg-accent-bg px-2.5 text-xs font-medium text-primary"
           onChange={(event) => {

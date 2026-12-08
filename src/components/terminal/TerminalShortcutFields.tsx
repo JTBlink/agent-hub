@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 import { ChevronDown, Copy, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { herdrEnabled } from "@app/herdr";
 import type { AgentLaunchSchemes } from "../../lib/agentLaunchConfig";
 import {
   isToolbarLaunch,
@@ -65,7 +64,6 @@ export function TerminalShortcutFields({
     ...toolbarIcons.map(({ id }) => id),
   ];
   const hasScope = launch && (projects.length > 0 || !!project);
-  const hasCoreOption = isAgent && (herdrEnabled || entry.target === "herdr");
   const title = label(entry);
 
   return (
@@ -189,6 +187,7 @@ export function TerminalShortcutFields({
                           target: undefined,
                           scheme_id: undefined,
                           prompt: undefined,
+                          fresh_context: undefined,
                         },
                   );
                 }}
@@ -223,7 +222,11 @@ export function TerminalShortcutFields({
                 value={agentId}
                 className="min-h-9 w-full"
                 onChange={(event) =>
-                  update({ agent: event.target.value, scheme_id: undefined })
+                  update({
+                    agent: event.target.value,
+                    scheme_id: undefined,
+                    fresh_context: undefined,
+                  })
                 }
                 leadingIcon={
                   selectedAgent && (
@@ -322,7 +325,7 @@ export function TerminalShortcutFields({
           />
         </label>
       )}
-      {(hasScope || hasCoreOption) && (
+      {launch && (
         <details className="group rounded-lg border border-border-subtle bg-bg-secondary">
           <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 text-sm outline-none hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-accent">
             {t("terminalToolbar.advanced")}
@@ -363,19 +366,33 @@ export function TerminalShortcutFields({
                 </ThemedSelect>
               </label>
             )}
-            {hasCoreOption && (
-              <label className="flex min-h-9 items-center justify-between gap-2">
-                <span>{t("terminalToolbar.requireCore")}</span>
+            <div className="flex min-h-9 items-center justify-between gap-2">
+              <span>{t("terminalToolbar.newTab")}</span>
+              <ToggleSwitch
+                title={t("terminalToolbar.newTab")}
+                checked={!!entry.new_tab}
+                onChange={() =>
+                  update({
+                    new_tab: !entry.new_tab || undefined,
+                    fresh_context: undefined,
+                  })
+                }
+              />
+            </div>
+            {isAgent && entry.agent === "codex" && !!entry.prompt?.trim() && (
+              <div className="flex min-h-9 items-center justify-between gap-2">
+                <span>{t("terminalToolbar.freshContext")}</span>
                 <ToggleSwitch
-                  title={t("terminalToolbar.requireCore")}
-                  checked={entry.target === "herdr"}
+                  title={t("terminalToolbar.freshContext")}
+                  checked={!!entry.fresh_context}
                   onChange={() =>
                     update({
-                      target: entry.target === "herdr" ? "embedded" : "herdr",
+                      fresh_context: !entry.fresh_context || undefined,
+                      new_tab: undefined,
                     })
                   }
                 />
-              </label>
+              </div>
             )}
           </div>
         </details>

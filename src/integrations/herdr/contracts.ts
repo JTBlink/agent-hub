@@ -107,6 +107,7 @@ export type HerdrAction =
   | "read"
   | "mark_seen"
   | "prompt"
+  | "fresh_codex_prompt"
   | "interrupt"
   | "new_tab"
   | "rename_tab"

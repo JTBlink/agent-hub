@@ -91,7 +91,7 @@ export function useTerminalTabCreation({
     if (entry.project_id && entry.project_id !== target) return;
     onError("");
     const prompt = launch.kind === "agent" ? launch.prompt : undefined;
-    if (prompt && launch.kind === "agent") {
+    if (!entry.new_tab && prompt && launch.kind === "agent") {
       const existing = tabs.current.find(
         (tab) =>
           tab.quickEntryId === entry.id &&
@@ -125,9 +125,11 @@ export function useTerminalTabCreation({
             }
             await runHerdrAction(
               herdrTarget(identity.session, agent),
-              "prompt",
+              entry.fresh_context ? "fresh_codex_prompt" : "prompt",
               prompt,
             );
+          } else if (entry.fresh_context) {
+            onError(t("terminalToolbar.freshContextNeedsCore"));
           } else {
             await submitTerminalAgentPrompt(control.sessionId, prompt);
           }
@@ -139,8 +141,8 @@ export function useTerminalTabCreation({
         return;
       }
     }
-    // A prompt shortcut needs a directly owned Agent so subsequent clicks can address it.
-    const pane = prompt ? undefined : activeTarget.current;
+    // Prompt shortcuts start in a directly owned Agent tab.
+    const pane = prompt || entry.new_tab ? undefined : activeTarget.current;
     if (pane?.tryQuickLaunch) {
       launching.current = true;
       try {

@@ -41,6 +41,10 @@ CLI `shortcuts list|show|add|update|move|delete` 同步读写同一配置，并�
 
 点击普通 Agent 启动入口或 Shell 命令时，优先通过 `terminal_quick_launch_in_pane` 在当前可见终端里选中的空闲 Shell 窗格中执行。内嵌 PTY 在入队时校验提示符、输入修订和前台所有权，HC 校验终端身份及前台 Shell 后协调输入。当前页面未显示终端、窗格忙碌或指令需要多行参数时，新建终端标签。提示词快捷指令首次创建受管 Agent 标签，之后同一快捷入口在相同项目与 worktree 内复用该标签，验证会话后发送当前提示词。发送结果未知时显示错误，保留原会话供检查。
 
+快捷指令的高级设置可启用「每次在新标签页运行」，CLI 对应 `shortcuts update <ID> --new-tab true`。启用后，桌面每次为该指令创建并选中新标签，旧标签和输出可继续查看。达到终端上限时沿用现有的人工关闭流程。
+
+Codex 提示词可配置「复用标签页时开启新对话」，CLI 对应 `shortcuts update <ID> --fresh-context true`。在 Herdr Core 中，对已核验为空闲的 Codex 使用 `/clear`，确认新对话标题后再发送提示词。使用内嵌终端时仍可启动新 Agent。对于已打开的内嵌会话，暂由用户手动开启新对话。
+
 Herdr 原生 `agent start` 只能选择预设可执行文件。指令使用原生可执行文件时传递 argv；自定义路径时，模块确认空闲 Shell、按 Shell 规则引用 argv，再通过 `pane run` 发起，核实兼容的 Agent 身份后命名并等待就绪。未兼容的桌面宿主可以管理启动指令，但不伪装成可由 Herdr 管理的 CLI。
 
 发起失败与发起结果不明均返回错误或带警告的检查目标，不自动重复执行。场景适配器保留新建窗格；提示词投递前保存状态，投递超时不重发。关闭前端终端只断开客户端，不停止后台 Agent。

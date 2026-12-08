@@ -126,6 +126,12 @@ struct Edit {
     /// 设置工具栏可见性。
     #[arg(long)]
     visible: Option<bool>,
+    /// 每次在新终端标签中运行。仅影响桌面执行。
+    #[arg(long)]
+    new_tab: Option<bool>,
+    /// 在已有 Codex 标签页开启新对话后再发送提示词。
+    #[arg(long)]
+    fresh_context: Option<bool>,
 }
 
 fn text_from(value: &Option<String>, file: Option<&Path>) -> Result<Option<String>> {
@@ -205,6 +211,25 @@ fn apply_edit(entry: &mut Entry, edit: &Edit) -> Result<()> {
     if let Some(visible) = edit.visible {
         entry.visible = visible;
     }
+    if let Some(new_tab) = edit.new_tab {
+        entry.new_tab = new_tab;
+        if new_tab {
+            entry.fresh_context = false;
+        }
+    }
+    if entry.agent.as_deref() != Some("codex") {
+        entry.fresh_context = false;
+    }
+    if let Some(fresh_context) = edit.fresh_context {
+        if fresh_context {
+            ensure!(
+                entry.agent.as_deref() == Some("codex") && edit.new_tab != Some(true),
+                "新对话选项需要复用 Codex 标签页"
+            );
+            entry.new_tab = false;
+        }
+        entry.fresh_context = fresh_context;
+    }
     if let Some(icon) = &edit.icon {
         entry.icon = icon.clone();
     }
@@ -279,6 +304,8 @@ pub fn run(args: &ShortcutArgs, json_output: bool, isolated: bool) -> Result<()>
                 command: None,
                 prompt: None,
                 project_id: None,
+                new_tab: false,
+                fresh_context: false,
             };
             ensure!(!entry.label.is_empty(), "请填写快捷指令名称");
             apply_edit(&mut entry, edit)?;

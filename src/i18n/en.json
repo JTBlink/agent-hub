@@ -2941,6 +2941,9 @@
     "commandTask": "Command task"
   },
   "terminalToolbar": {
+    "newTab": "Always run in a new tab",
+    "freshContext": "Start a new chat when reusing the tab",
+    "freshContextNeedsCore": "Starting a new chat automatically requires Herdr Core. You can start a new chat manually in this embedded session.",
     "agents": "Quick launch",
     "operations": "Terminal actions",
     "manageSchemes": "Manage launch schemes",
@@ -2962,7 +2965,6 @@
     "details": "Shortcut settings",
     "name": "Display name",
     "icon": "Icon",
-    "requireCore": "Require HC",
     "scheme": "Launch scheme",
     "missingScheme": "Launch scheme unavailable ({{id}})",
     "missingAgent": "Agent unavailable on this device",

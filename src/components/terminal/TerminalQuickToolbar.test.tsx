@@ -122,18 +122,37 @@ it("shows actual scheme names and starts an independently named copy with its se
     ]);
     await act(async () => options[1].click());
     await act(async () => button("terminalToolbar.icon").click());
-    const folder = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
-      .find(({ textContent }) => textContent === "terminalToolbar.icons.folder")!;
+    const folder = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="option"]'),
+    ].find(
+      ({ textContent }) => textContent === "terminalToolbar.icons.folder",
+    )!;
     await act(async () => folder.click());
     expect(
       shortcutPreview()?.querySelectorAll(".terminal-agent-mark svg"),
     ).toHaveLength(2);
+    await act(async () => host.querySelector("dialog summary")!.click());
+    const newTab = button("terminalToolbar.newTab");
+    expect(newTab.getAttribute("aria-checked")).toBe("false");
+    await act(async () => newTab.click());
+    expect(newTab.getAttribute("aria-checked")).toBe("true");
     await act(async () => button("terminalToolbar.duplicate").click());
     await act(async () => button("common.save").click());
 
     expect(snapshot.document.entries).toMatchObject([
-      { id: "review", label: "Audit", scheme_id: "review", icon: "folder" },
-      { label: "terminalToolbar.copyName Audit", scheme_id: "review", icon: "folder" },
+      {
+        id: "review",
+        label: "Audit",
+        scheme_id: "review",
+        icon: "folder",
+        new_tab: true,
+      },
+      {
+        label: "terminalToolbar.copyName Audit",
+        scheme_id: "review",
+        icon: "folder",
+        new_tab: true,
+      },
     ]);
     expect(snapshot.document.entries[1].id).not.toBe("review");
     expect(
@@ -146,6 +165,7 @@ it("shows actual scheme names and starts an independently named copy with its se
       expect.objectContaining({
         label: "terminalToolbar.copyName Audit",
         scheme_id: "review",
+        new_tab: true,
       }),
       { kind: "agent", agent: "codex", scheme_id: "review" },
       "Review",

@@ -2931,6 +2931,9 @@
     "commandTask": "命令任务"
   },
   "terminalToolbar": {
+    "newTab": "每次在新标签页运行",
+    "freshContext": "复用标签页时开启新对话",
+    "freshContextNeedsCore": "自动开启新对话需要 Herdr Core。这个内嵌会话仍可手动开始新对话。",
     "agents": "快捷启动",
     "operations": "终端操作",
     "manageSchemes": "管理启动方案",
@@ -2952,7 +2955,6 @@
     "details": "快捷入口设置",
     "name": "显示名称",
     "icon": "工具栏图标",
-    "requireCore": "仅使用 HC",
     "scheme": "启动方案",
     "missingScheme": "启动方案不可用（{{id}}）",
     "missingAgent": "此设备上无法使用该 Agent",

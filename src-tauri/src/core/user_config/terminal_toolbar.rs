@@ -41,6 +41,10 @@ pub struct Entry {
     pub prompt: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub project_id: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub new_tab: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fresh_context: bool,
 }
 
 #[derive(Serialize)]
@@ -127,6 +131,8 @@ fn validate(document: &Toolbar) -> Result<()> {
                     && matches!(entry.target.as_deref(), Some("embedded" | "herdr"))
                     && entry.scheme_id.as_deref().map_or(true, identifier)
                     && entry.command.is_none()
+                    && (!entry.fresh_context
+                        || (entry.agent.as_deref() == Some("codex") && !entry.new_tab))
                     && (entry.prompt.is_none() || !entry.label.trim().is_empty()),
                 "Invalid toolbar launch reference"
             );
@@ -135,14 +141,15 @@ fn validate(document: &Toolbar) -> Result<()> {
                 entry.agent.is_none()
                     && entry.target.is_none()
                     && entry.scheme_id.is_none()
-                    && entry.prompt.is_none(),
+                    && entry.prompt.is_none()
+                    && !entry.fresh_context,
                 "Toolbar action has unexpected launch settings"
             );
             ensure!(
                 if entry.action == "command" {
                     entry.command.is_some() && !entry.label.trim().is_empty()
                 } else {
-                    entry.command.is_none() && entry.project_id.is_none()
+                    entry.command.is_none() && entry.project_id.is_none() && !entry.new_tab
                 },
                 "Invalid terminal quick command"
             );

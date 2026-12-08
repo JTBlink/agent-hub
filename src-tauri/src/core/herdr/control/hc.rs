@@ -24,6 +24,9 @@ const PREFIX: &str = "hc:";
 const CHECKOUT: &str = "agenthub.checkout";
 const SEEN: &str = "herdr.seen";
 
+#[path = "hc_codex_context.rs"]
+mod codex_context;
+
 pub(super) fn checkout(path: &str) -> Option<PathBuf> {
     let path = Path::new(path).canonicalize().ok()?;
     if !path.is_dir() {
@@ -690,6 +693,7 @@ impl Core {
                     json!({"terminal": address, "text": text, "if": "idle", "wait": false}),
                 )?;
             }
+            Action::FreshCodexPrompt => self.fresh_codex_prompt(target, &address, &pane, text)?,
             Action::Interrupt => {
                 ensure!(
                     pane.agent_session.is_some()

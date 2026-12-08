@@ -84,11 +84,40 @@ fn manages_shortcuts_and_runs_the_saved_shell_command_in_the_current_directory()
             "Report findings",
             "--visible",
             "false",
+            "--new-tab",
+            "true",
         ],
     );
     let review = json(cwd, &["--json", "shortcuts", "show", "review"]);
     assert_eq!(review["prompt"], "Report findings");
     assert_eq!(review["visible"], false);
+    assert_eq!(review["new_tab"], true);
+    let review = json(
+        cwd,
+        &[
+            "--json",
+            "shortcuts",
+            "update",
+            "review",
+            "--fresh-context",
+            "true",
+        ],
+    );
+    assert_eq!(review["fresh_context"], true);
+    assert!(review.get("new_tab").is_none());
+    json(
+        cwd,
+        &[
+            "--json",
+            "shortcuts",
+            "update",
+            "review",
+            "--new-tab",
+            "false",
+        ],
+    );
+    let review = json(cwd, &["--json", "shortcuts", "show", "review"]);
+    assert!(review.get("new_tab").is_none());
     let run = cli(cwd, &["shortcuts", "run", "shell-check", "--here"]);
     assert!(
         run.status.success(),

@@ -128,6 +128,7 @@ pub enum Action {
     Read,
     MarkSeen,
     Prompt,
+    FreshCodexPrompt,
     Interrupt,
     NewTab,
     RenameTab,
