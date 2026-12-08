@@ -91,6 +91,8 @@
 
 在本仓库开发、调整 UI 或审查时，使用 [agent-hub-dev](.agents/skills/agent-hub-dev/SKILL.md)。工程技能共享的任务、标签与领域文档规则见 `docs/agents/`。领域上下文、架构文档和有效 ADR 保留原位。
 
+每次修改 `agent-hub-cli` 的命令、参数、输出或行为，都要在同一次交付中同步更新 `agent-hub-skills` 的 `agent-hub-cli` Skill 和相关参考，提高 Skill 版本，并用实际 CLI 核对示例。交付时自动更新已安装的全局 `agent-hub-cli` Skill，并读回实际部署的版本。通过 `git config --local --get agenthub.skillsPath` 定位 Skill 仓库，修改前核实其 `origin` 为 `JTBlink/agent-hub-skills`。本机检出路径只保存在本地 Git 配置。
+
 ### Version release
 
 准备、发布或续发桌面版和 SDK 时，使用 [agent-hub-release](.agents/skills/agent-hub-release/SKILL.md)。单独维护 GitHub Actions 时，使用全局 `github-cli` Skill，并读取 [CI/CD 配置](docs/release/ci-cd.md)。

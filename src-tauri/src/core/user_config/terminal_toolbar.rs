@@ -1,6 +1,6 @@
 use super::{checked, ensure_root, ready};
 use crate::core::{cloud_sync, repo_lock::RepoLock};
-use anyhow::{ensure, Context, Result};
+use anyhow::{bail, ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -18,33 +18,72 @@ pub struct Toolbar {
     pub schema_version: u32,
     pub show_labels: bool,
     pub entries: Vec<Entry>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub inherit_defaults: bool,
 }
 
 #[derive(Deserialize, Serialize)]
 pub struct Entry {
-    id: String,
-    action: String,
-    label: String,
-    icon: String,
-    visible: bool,
+    pub id: String,
+    pub action: String,
+    pub label: String,
+    pub icon: String,
+    pub visible: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    agent: Option<String>,
+    pub agent: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    target: Option<String>,
+    pub target: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    scheme_id: Option<String>,
+    pub scheme_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    command: Option<String>,
+    pub command: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    prompt: Option<String>,
+    pub prompt: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    project_id: Option<String>,
+    pub project_id: Option<String>,
 }
 
 #[derive(Serialize)]
 pub struct Snapshot {
-    document: Option<Toolbar>,
-    revision: String,
+    pub document: Option<Toolbar>,
+    pub revision: String,
+}
+
+pub mod execution;
+
+impl Toolbar {
+    pub fn empty() -> Self {
+        Self {
+            schema_version: 1,
+            show_labels: true,
+            entries: Vec::new(),
+            inherit_defaults: true,
+        }
+    }
+
+    pub fn shortcut_index(&self, reference: &str) -> Result<usize> {
+        if let Some(index) = self
+            .entries
+            .iter()
+            .position(|entry| entry.id == reference && entry.is_launch())
+        {
+            return Ok(index);
+        }
+        let mut matches = self.entries.iter().enumerate().filter(|(_, entry)| {
+            entry.is_launch() && !entry.label.is_empty() && entry.label == reference
+        });
+        let (index, _) = matches.next().context("找不到快捷指令")?;
+        if matches.next().is_some() {
+            bail!("快捷指令名称重复，请指定 ID");
+        }
+        Ok(index)
+    }
+}
+
+impl Entry {
+    pub fn is_launch(&self) -> bool {
+        matches!(self.action.as_str(), "agent" | "command")
+    }
 }
 
 fn identifier(value: &str) -> bool {

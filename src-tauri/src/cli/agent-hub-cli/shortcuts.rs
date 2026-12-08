@@ -1,0 +1,324 @@
+use crate::core::{
+    app_state,
+    user_config::terminal_toolbar::{self as toolbar, execution, Entry, Toolbar},
+};
+use anyhow::{bail, ensure, Context, Result};
+use clap::{Args, Subcommand, ValueEnum};
+use serde_json::json;
+use std::{
+    io::Read,
+    path::{Path, PathBuf},
+};
+
+#[derive(Args, Debug)]
+pub struct ShortcutArgs {
+    #[command(subcommand)]
+    command: ShortcutCommand,
+}
+
+#[derive(Subcommand, Debug)]
+enum ShortcutCommand {
+    /// 列出已保存的快捷指令。
+    List {
+        /// 按项目 ID 或名称筛选，同时显示全局指令。
+        #[arg(long)]
+        project: Option<String>,
+    },
+    /// 查看指令及完整内容，支持 ID 或准确名称。
+    Show { reference: String },
+    /// 新建 Shell 命令或 Agent 指令。
+    Add {
+        #[arg(long)]
+        id: Option<String>,
+        #[arg(long)]
+        name: String,
+        #[command(flatten)]
+        edit: Edit,
+    },
+    /// 更新指令，保留稳定 ID。
+    Update {
+        reference: String,
+        #[arg(long)]
+        name: Option<String>,
+        #[command(flatten)]
+        edit: Edit,
+    },
+    /// 将入口移动到另一条指令之前。
+    Move {
+        reference: String,
+        #[arg(long)]
+        before: String,
+    },
+    /// 删除一条已保存的指令。
+    Delete { reference: String },
+    /// 在桌面工作区运行指令，或在当前终端前台执行。
+    Run {
+        reference: String,
+        /// 已登记项目的 ID 或准确名称，默认按当前目录查找。
+        #[arg(long)]
+        project: Option<String>,
+        /// 显式指定该项目的工作树。
+        #[arg(long)]
+        worktree: Option<PathBuf>,
+        /// 在当前终端执行并透传退出码。
+        #[arg(long)]
+        here: bool,
+    },
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum Agent {
+    Codex,
+    Claude,
+    ClaudeTeams,
+    Opencode,
+    Hermes,
+}
+
+impl Agent {
+    fn id(self) -> &'static str {
+        match self {
+            Self::Codex => "codex",
+            Self::Claude => "claude",
+            Self::ClaudeTeams => "claude_teams",
+            Self::Opencode => "opencode",
+            Self::Hermes => "hermes",
+        }
+    }
+}
+
+#[derive(Args, Debug)]
+struct Edit {
+    /// 要运行的 Shell 命令。
+    #[arg(long, allow_hyphen_values = true, conflicts_with_all = ["command_file", "agent", "prompt", "prompt_file", "scheme", "require_core", "embedded", "clear_prompt", "default_scheme"])]
+    command: Option<String>,
+    /// 从文件读取 Shell 命令；用 - 读取标准输入。
+    #[arg(long, conflicts_with_all = ["agent", "prompt", "prompt_file", "scheme", "require_core", "embedded", "clear_prompt", "default_scheme"])]
+    command_file: Option<PathBuf>,
+    /// 启动哪个 Agent。
+    #[arg(long, value_enum)]
+    agent: Option<Agent>,
+    /// 启动或发送给 Agent 的提示词。
+    #[arg(long, allow_hyphen_values = true, conflicts_with_all = ["prompt_file", "clear_prompt"])]
+    prompt: Option<String>,
+    /// 从文件读取提示词；用 - 读取标准输入。
+    #[arg(long, conflicts_with = "clear_prompt")]
+    prompt_file: Option<PathBuf>,
+    #[arg(long)]
+    clear_prompt: bool,
+    /// 固定启动方案 ID。
+    #[arg(long, conflicts_with = "default_scheme")]
+    scheme: Option<String>,
+    #[arg(long)]
+    default_scheme: bool,
+    #[arg(long, conflicts_with = "embedded")]
+    require_core: bool,
+    /// 使用默认终端后端。
+    #[arg(long)]
+    embedded: bool,
+    /// 仅在该项目显示并运行。
+    #[arg(long, conflicts_with = "global")]
+    project: Option<String>,
+    #[arg(long)]
+    global: bool,
+    #[arg(long)]
+    icon: Option<String>,
+    /// 设置工具栏可见性。
+    #[arg(long)]
+    visible: Option<bool>,
+}
+
+fn text_from(value: &Option<String>, file: Option<&Path>) -> Result<Option<String>> {
+    let Some(file) = file else {
+        return Ok(value.clone());
+    };
+    let source: Box<dyn Read> = if file == Path::new("-") {
+        Box::new(std::io::stdin())
+    } else {
+        Box::new(std::fs::File::open(file)?)
+    };
+    let mut content = String::new();
+    source.take(32769).read_to_string(&mut content)?;
+    ensure!(content.len() <= 32768, "快捷指令内容过长");
+    Ok(Some(content))
+}
+
+fn project_id(reference: &str) -> Result<String> {
+    let store = app_state::initialize_cli_store()?;
+    Ok(execution::find_project(&store, reference)?.id)
+}
+
+fn apply_edit(entry: &mut Entry, edit: &Edit) -> Result<()> {
+    if let Some(command) = text_from(&edit.command, edit.command_file.as_deref())? {
+        if entry.action != "command" {
+            entry.icon = "terminal".into();
+        }
+        entry.action = "command".into();
+        entry.command = Some(command);
+        entry.agent = None;
+        entry.target = None;
+        entry.prompt = None;
+        entry.scheme_id = None;
+    } else {
+        if let Some(agent) = edit.agent {
+            if entry.action != "agent" {
+                entry.icon = "agent".into();
+                entry.action = "agent".into();
+                entry.command = None;
+            }
+            if entry.agent.as_deref() != Some(agent.id()) {
+                entry.scheme_id = None;
+            }
+            entry.agent = Some(agent.id().into());
+        }
+        let prompt = text_from(&edit.prompt, edit.prompt_file.as_deref())?;
+        if entry.action == "agent" {
+            if prompt.is_some() || edit.clear_prompt {
+                entry.prompt = prompt;
+            }
+            if edit.scheme.is_some() || edit.default_scheme {
+                entry.scheme_id = edit.scheme.clone();
+            }
+            if edit.require_core {
+                entry.target = Some("herdr".into());
+            } else if edit.embedded || entry.target.is_none() {
+                entry.target = Some("embedded".into());
+            }
+        } else {
+            ensure!(
+                prompt.is_none()
+                    && !edit.clear_prompt
+                    && edit.scheme.is_none()
+                    && !edit.default_scheme
+                    && !edit.require_core
+                    && !edit.embedded,
+                "Agent 选项需要指定 --agent"
+            );
+        }
+    }
+    ensure!(entry.is_launch(), "请指定 --command 或 --agent");
+    if let Some(project) = &edit.project {
+        entry.project_id = Some(project_id(project)?);
+    } else if edit.global {
+        entry.project_id = None;
+    }
+    if let Some(visible) = edit.visible {
+        entry.visible = visible;
+    }
+    if let Some(icon) = &edit.icon {
+        entry.icon = icon.clone();
+    }
+    Ok(())
+}
+
+pub fn run(args: &ShortcutArgs, json_output: bool, isolated: bool) -> Result<()> {
+    if let ShortcutCommand::Run {
+        reference,
+        project,
+        worktree,
+        here,
+    } = &args.command
+    {
+        let request = execution::RunRequest {
+            reference: reference.clone(),
+            project: project.clone(),
+            worktree: worktree.clone(),
+            current_dir: std::env::current_dir()?,
+        };
+        if *here {
+            ensure!(!json_output, "前台执行不支持 --json");
+            let store = app_state::initialize_cli_store()?;
+            let execution = execution::resolve(&store, request, false)?;
+            let status = execution.run_here()?;
+            if !status.success() {
+                std::process::exit(status.code().unwrap_or(1));
+            }
+            return Ok(());
+        }
+        ensure!(
+            !isolated,
+            "桌面执行不支持 --skills-root，隔离环境可使用 --here"
+        );
+        let value =
+            super::preview_cli::request(json!({"kind": "run_shortcut", "request": request}))
+                .context("快捷指令请求未完成。请确认桌面应用正在运行；结果不明时先检查界面")?;
+        super::print_json(&value, json_output);
+        return Ok(());
+    }
+
+    let snapshot = toolbar::load()?;
+    let mut document = snapshot.document.unwrap_or_else(Toolbar::empty);
+    let result = match &args.command {
+        ShortcutCommand::List { project } => {
+            let project = project.as_deref().map(project_id).transpose()?;
+            let entries: Vec<_> = document.entries.iter().filter(|entry| entry.is_launch() && (
+                project.is_none() || entry.project_id.is_none() || entry.project_id == project
+            )).map(|entry| json!({"id":entry.id,"name":entry.label,"kind":entry.action,"agent":entry.agent,"project_id":entry.project_id,"visible":entry.visible})).collect();
+            super::print_json(&entries, json_output);
+            return Ok(());
+        }
+        ShortcutCommand::Show { reference } => {
+            super::print_json(
+                &document.entries[document.shortcut_index(reference)?],
+                json_output,
+            );
+            return Ok(());
+        }
+        ShortcutCommand::Add { id, name, edit } => {
+            let mut entry = Entry {
+                id: id
+                    .clone()
+                    .unwrap_or_else(|| uuid::Uuid::new_v4().to_string()),
+                label: name.trim().into(),
+                action: String::new(),
+                icon: "terminal".into(),
+                visible: true,
+                agent: None,
+                target: None,
+                scheme_id: None,
+                command: None,
+                prompt: None,
+                project_id: None,
+            };
+            ensure!(!entry.label.is_empty(), "请填写快捷指令名称");
+            apply_edit(&mut entry, edit)?;
+            let output = serde_json::to_value(&entry)?;
+            document.entries.push(entry);
+            output
+        }
+        ShortcutCommand::Update {
+            reference,
+            name,
+            edit,
+        } => {
+            let index = document.shortcut_index(reference)?;
+            let entry = &mut document.entries[index];
+            if let Some(name) = name {
+                ensure!(!name.trim().is_empty(), "请填写快捷指令名称");
+                entry.label = name.trim().into();
+            }
+            apply_edit(entry, edit)?;
+            serde_json::to_value(&*entry)?
+        }
+        ShortcutCommand::Move { reference, before } => {
+            let from = document.shortcut_index(reference)?;
+            let to = document.shortcut_index(before)?;
+            if from == to {
+                bail!("请选择另一条指令作为排序位置");
+            }
+            let entry = document.entries.remove(from);
+            let output =
+                json!({"id": entry.id, "before": document.entries[to - usize::from(from < to)].id});
+            document.entries.insert(to - usize::from(from < to), entry);
+            output
+        }
+        ShortcutCommand::Delete { reference } => {
+            let entry = document.entries.remove(document.shortcut_index(reference)?);
+            json!({"deleted":entry.id})
+        }
+        ShortcutCommand::Run { .. } => unreachable!(),
+    };
+    toolbar::save(document, &snapshot.revision)?;
+    super::print_json(&result, json_output);
+    Ok(())
+}

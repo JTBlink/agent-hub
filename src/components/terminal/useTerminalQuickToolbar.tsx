@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Rows2, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { DEFAULT_HERDR_SESSION, herdrEnabled } from "@app/herdr";
+import { herdrEnabled } from "@app/herdr";
 import { queuePreviewWeb } from "../../features/preview/shared/openRequests";
 import { useAgentLaunchSettings } from "../../hooks/useAgentLaunchSettings";
 import { useTerminalToolbarSettings } from "../../hooks/useTerminalToolbarSettings";
@@ -11,6 +11,7 @@ import type { TerminalQuickLaunch } from "../../lib/terminalApi";
 import {
   defaultTerminalToolbar,
   isToolbarLaunch,
+  terminalLaunchFor,
   toolbarActions,
   type ToolbarEntry,
 } from "../../lib/terminalToolbar";
@@ -50,7 +51,19 @@ export function useTerminalQuickToolbar({
   const [editing, setEditing] = useState<string>();
   const agents = installedTerminalAgents(tools);
   const defaults = defaultTerminalToolbar(agents, herdrEnabled);
-  const preferences = settings.snapshot?.document ?? defaults;
+  const document = settings.snapshot?.document;
+  const preferences = document?.inherit_defaults
+    ? {
+        ...defaults,
+        show_labels: document.show_labels,
+        entries: [
+          ...defaults.entries.filter(
+            ({ id }) => !document.entries.some((entry) => entry.id === id),
+          ),
+          ...document.entries,
+        ],
+      }
+    : (document ?? defaults);
   const choices: ToolbarEntry[] = [
     ...agents.map(({ id }): ToolbarEntry => ({
       id,
@@ -113,8 +126,13 @@ export function useTerminalQuickToolbar({
   };
   const run = (entry: ToolbarEntry, paneActions?: PinnedTerminalActions) => {
     if (unavailable(entry, paneActions)) return;
-    if (entry.action === "command" && entry.command) {
-      onLaunch(entry, { kind: "command", command: entry.command });
+    const request = terminalLaunchFor(entry);
+    if (request) {
+      onLaunch(
+        entry,
+        request,
+        entry.scheme_id ? scheme(entry)?.name : undefined,
+      );
       return;
     }
     if (entry.action === "browser") {
@@ -126,33 +144,20 @@ export function useTerminalQuickToolbar({
       paneActions?.run(action);
       return;
     }
-    const agent = agents.find(({ id }) => id === entry.agent);
-    if (!agent) return;
-    const schemeName = entry.scheme_id ? scheme(entry)?.name : undefined;
-    onLaunch(
-      entry,
-      {
-        kind: "agent",
-        agent: agent.id,
-        ...(entry.scheme_id ? { scheme_id: entry.scheme_id } : {}),
-        ...(entry.prompt ? { prompt: entry.prompt } : {}),
-        ...(entry.target === "herdr"
-          ? { core_session: DEFAULT_HERDR_SESSION }
-          : {}),
-      },
-      schemeName,
-    );
   };
   const render = (
     paneActions?: PinnedTerminalActions & { controls: ReactNode },
   ) => {
     const splitDown = paneActions?.actions.includes("split_down");
+    const pinnedSidebar = document?.entries.some(
+      ({ action }) => action === "sidebar",
+    );
     const entries = preferences.entries.filter(
       ({ visible, action, project_id }) =>
         visible &&
         (!project_id || project_id === projectId) &&
         (action !== "sidebar" ||
-          settings.snapshot?.document ||
+          pinnedSidebar ||
           paneActions?.actions.includes("sidebar")),
     );
     const splitRightIndex = entries.findIndex(
