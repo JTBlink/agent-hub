@@ -1,6 +1,8 @@
 import { useRef } from "react";
 import { cachedProjectWorktrees } from "../../../hooks/useProjectWorktrees";
 import {
+  HERDR_AGENT_DONE,
+  HERDR_MARK_SEEN,
   isHerdrCoreTarget,
   sameHerdrPane,
 } from "../../../integrations/herdr/contracts";
@@ -39,7 +41,7 @@ export function useHerdrAgentSelection({
     const markSelectedSeen = async (opened: Opened) => {
       if (
         !coreSession ||
-        (agent.display_status ?? agent.agent_status) !== "done" ||
+        (agent.display_status ?? agent.agent_status) !== HERDR_AGENT_DONE ||
         !sameHerdrPane(opened.target, target)
       )
         return;
@@ -52,7 +54,7 @@ export function useHerdrAgentSelection({
       if (markingSeen.current.has(key)) return;
       markingSeen.current.add(key);
       try {
-        await api.runHerdrAction(target, "mark_seen");
+        await api.runHerdrAction(target, HERDR_MARK_SEEN);
         onSeen();
       } catch (cause) {
         onError(cause);

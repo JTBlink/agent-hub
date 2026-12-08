@@ -1,4 +1,9 @@
 /** Shared wire contracts for optional workspace integrations and saved layouts. */
+export const HERDR_CORE_VERSION = "herdr-core";
+export const HERDR_AGENT_IDLE = "idle";
+export const HERDR_AGENT_DONE = "done";
+export const HERDR_MARK_SEEN = "mark_seen";
+
 export interface HerdrSessionInfo {
   name: string;
   running: boolean;
@@ -110,7 +115,7 @@ export interface HerdrOpenedWorkspace {
 }
 export type HerdrAction =
   | "read"
-  | "mark_seen"
+  | typeof HERDR_MARK_SEEN
   | "prompt"
   | "fresh_codex_prompt"
   | "interrupt"

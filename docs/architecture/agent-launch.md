@@ -41,7 +41,7 @@ CLI `shortcuts list|show|add|update|move|delete` 同步读写同一配置，并�
 
 点击普通 Agent 启动入口或 Shell 命令时，优先通过 `terminal_quick_launch_in_pane` 在当前可见终端里选中的空闲 Shell 窗格中执行。内嵌 PTY 在入队时校验提示符、输入修订和前台所有权，HC 校验终端身份及前台 Shell 后协调输入。当前页面未显示终端、窗格忙碌或指令需要多行参数时，新建终端标签。提示词快捷指令首次创建受管 Agent 标签，之后同一快捷入口在相同项目与 worktree 内复用该标签，验证会话后发送当前提示词。发送结果未知时显示错误，保留原会话供检查。
 
-快捷指令的「高级 → 运行方式」默认复用标签页继续对话，普通 Agent 启动和 Shell 命令默认优先使用当前窗格。Herdr Core 保留快捷指令 ID，桌面重新挂接后按快捷指令、worktree 和 Agent 身份复用原终端，提示词不会写入布局。选择「每次新建标签页」时，桌面每次创建并选中新标签，旧标签和输出可继续查看。CLI 对应 `shortcuts update <ID> --new-tab true`。达到终端上限时沿用现有的人工关闭流程。
+快捷指令的「高级 → 运行方式」默认复用标签页继续对话，普通 Agent 启动和 Shell 命令默认优先使用当前窗格。Herdr Core 保留快捷指令 ID，桌面重新挂接后按快捷指令、worktree 和 Agent 身份复用原终端，提示词不会写入布局。打开已完成会话时标记已读，再核对同一轮次的 Core 原始状态。已空闲时自动投递，仍已完成时可在原标签页手动继续。选择「每次新建标签页」时，桌面每次创建并选中新标签，旧标签和输出可继续查看。CLI 对应 `shortcuts update <ID> --new-tab true`。达到终端上限时沿用现有的人工关闭流程。
 
 Codex 提示词还可选择「复用标签页，开启新对话」，CLI 对应 `shortcuts update <ID> --fresh-context true`。在 Herdr Core 中，对已核验为空闲的 Codex 使用 `/clear`，确认新对话标题后再发送提示词。使用内嵌终端时仍可启动新 Agent。对于已打开的内嵌会话，暂由用户手动开启新对话。
 

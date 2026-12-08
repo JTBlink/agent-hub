@@ -2967,7 +2967,7 @@
     "projectMissing": "專案無法使用",
     "invalidCommand": "請填寫快捷指令的名稱與內容。Agent 指令也需要選擇 Agent。",
     "agentNotReady": "已有 Agent 分頁。請在 Agent 就緒後再次傳送。",
-    "agentFinished": "上一輪任務已結束，原分頁暫時無法接收指令。可在快捷指令設定中選擇「每次新增分頁」後重試。",
+    "agentFinished": "已開啟原分頁，可在輸入框繼續對話。若要自動傳送，請將快捷指令設為「每次新增分頁」。",
     "commandPlaceholder": "例如 git worktree prune --dry-run",
     "promptPlaceholder": "描述要交給 Agent 執行的工作"
   },

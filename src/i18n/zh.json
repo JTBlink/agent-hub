@@ -3007,7 +3007,7 @@
     "projectMissing": "项目不可用",
     "invalidCommand": "请填写快捷指令的名称和内容。Agent 指令还需要选择 Agent。",
     "agentNotReady": "已有 Agent 标签。请在 Agent 就绪后再次发送。",
-    "agentFinished": "上一轮任务已结束，原标签页暂时无法接收指令。可在快捷指令设置中选择「每次新建标签页」后重试。",
+    "agentFinished": "已打开原标签页，可在输入框继续对话。如需自动发送，请将快捷指令设为「每次新建标签页」。",
     "commandPlaceholder": "例如 git worktree prune --dry-run",
     "promptPlaceholder": "描述要交给 Agent 执行的任务"
   },

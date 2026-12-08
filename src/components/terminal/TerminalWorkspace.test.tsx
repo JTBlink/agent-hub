@@ -1175,7 +1175,15 @@ it.each([
   }
 });
 
-it.each(["idle", "working", "done", "idle-to-done"])(
+it.each([
+  "idle",
+  "idle-unseen",
+  "working",
+  "done",
+  "done-to-idle",
+  "done-to-next-turn",
+  "idle-to-done",
+])(
   "reuses the live Core shortcut after restoring the workspace (%s)",
   async (status) => {
     const project = { ...makeProject(), path: "/projects/demo" };
@@ -1197,14 +1205,29 @@ it.each(["idle", "working", "done", "idle-to-done"])(
       cwd: project.path,
       revision: 4,
       agent: "codex",
-      agent_status: status === "idle-to-done" ? "idle" : status,
+      agent_status: status.startsWith("done")
+        ? "done"
+        : status.startsWith("idle")
+          ? "idle"
+          : status,
+      display_status: status === "idle-unseen" ? "done" : undefined,
       agent_session: { app: "codex", identity: "incarnation" },
       desktop_owned: true,
       desktop_shortcut_id: shortcut.id,
     };
-    vi.mocked(invoke).mockImplementation(async (command) => {
+    let markedSeen = false;
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === "terminal_list") return [];
-      if (command === "herdr_snapshot")
+      if (command === "herdr_snapshot") {
+        const currentPane =
+          markedSeen && status.startsWith("done-to")
+            ? {
+                ...pane,
+                agent_status: "idle",
+                revision:
+                  pane.revision + (status === "done-to-next-turn" ? 1 : 0),
+              }
+            : pane;
         return {
           version: "herdr-core",
           workspaces: [],
@@ -1215,11 +1238,16 @@ it.each(["idle", "working", "done", "idle-to-done"])(
               label: shortcut.label,
             },
           ],
-          panes: [pane],
-          agents: [pane],
+          panes: [currentPane],
+          agents: [currentPane],
         };
+      }
       if (command === "herdr_terminal_create")
         return { id: "attached", cwd: project.path };
+      if (command === "herdr_action" && args?.action === "mark_seen") {
+        markedSeen = true;
+        return {};
+      }
       if (command === "herdr_action" && status === "idle-to-done")
         throw { kind: "io", message: "t17 is done, not idle" };
       if (command === "terminal_toolbar_settings")
@@ -1254,7 +1282,12 @@ it.each(["idle", "working", "done", "idle-to-done"])(
           ([command, args]) =>
             command === "herdr_action" && args?.action === "prompt",
         );
-      if (status === "idle" || status === "idle-to-done")
+      expect(markedSeen).toBe(
+        status.startsWith("done") || status === "idle-unseen",
+      );
+      if (
+        ["idle", "idle-unseen", "idle-to-done", "done-to-idle"].includes(status)
+      )
         expect(sends).toEqual([
           [
             "herdr_action",
@@ -1275,7 +1308,7 @@ it.each(["idle", "working", "done", "idle-to-done"])(
       else {
         expect(sends).toEqual([]);
       }
-      if (status === "working")
+      if (status === "working" || status === "done-to-next-turn")
         expect(host.textContent).toContain("terminalToolbar.agentNotReady");
       if (status === "done" || status === "idle-to-done") {
         expect(host.textContent).toContain("terminalToolbar.agentFinished");

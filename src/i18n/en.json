@@ -3017,7 +3017,7 @@
     "projectMissing": "Project unavailable",
     "invalidCommand": "Enter a shortcut name and body. For an Agent shortcut, select an Agent.",
     "agentNotReady": "The Agent tab is open. Send again when the Agent is ready.",
-    "agentFinished": "The previous task finished and its tab is temporarily unavailable for new prompts. Set this shortcut to open a new tab each time, then try again.",
+    "agentFinished": "The original tab is open. Continue in its input field, or set the shortcut to open a new tab each time for automatic delivery.",
     "commandPlaceholder": "For example, git worktree prune --dry-run",
     "promptPlaceholder": "Describe what the Agent should do"
   },
