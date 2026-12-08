@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>终端首次打开 · #238 流程原型</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font:
+          16px/1.55 system-ui,
+          sans-serif;
+        --surface: light-dark(#fff, #202e3a);
+        --border: light-dark(#c6cfdb, #617486);
+        --accent: light-dark(#165779, #85bddf);
+        background: light-dark(#f3f6f9, #18232d);
+        color: light-dark(#18232d, #ecf3f9);
+      }
+      body {
+        margin: 0;
+      }
+      main {
+        max-width: 45rem;
+        margin: auto;
+        padding: clamp(1rem, 4vw, 2.5rem);
+      }
+      h1 {
+        margin: 0;
+        font-size: clamp(1.5rem, 5vw, 2.1rem);
+      }
+      h2 {
+        margin: 0.25rem 0;
+        font-size: 1.12rem;
+      }
+      label {
+        display: block;
+        font-weight: 650;
+      }
+      select,
+      button {
+        font: inherit;
+        color: inherit;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 0.4rem;
+        min-height: 2.75rem;
+        padding: 0.34rem 0.7rem;
+      }
+      select {
+        max-width: 100%;
+      }
+      button {
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+      }
+      a {
+        color: var(--accent);
+      }
+      section {
+        background: var(--surface);
+        margin-block: 1rem;
+        padding: 1rem;
+        border: 1px solid var(--border);
+        border-radius: 0.6rem;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 0.35rem 0.9rem;
+        margin: 0.65rem 0 0;
+      }
+      dt {
+        font-weight: 600;
+      }
+      dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      #step {
+        min-width: min(16rem, 100%);
+        border-color: var(--accent);
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+      }
+      footer {
+        font-size: 0.875rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>终端首次打开</h1>
+      <p>
+        打开终端时该选择哪个项目，何时应该新建
+        Shell？逐步运行场景，观察目标、会话和创建次数。此原型使用演示数据模拟待确认的规则。
+      </p>
+      <label for="scenario">演示场景</label>
+      <select id="scenario"></select>
+      <p id="description"></p>
+      <div class="actions">
+        <button id="step" type="button"></button>
+        <button id="reset" type="button">重置场景</button>
+      </div>
+      <section aria-labelledby="state-title" aria-live="polite">
+        <h2 id="state-title">当前状态</h2>
+        <dl>
+          <dt>页面</dt>
+          <dd id="page"></dd>
+          <dt>项目列表</dt>
+          <dd id="projects"></dd>
+          <dt>待打开任务</dt>
+          <dd id="pending"></dd>
+          <dt>目标目录</dt>
+          <dd id="target"></dd>
+          <dt>当前 Shell</dt>
+          <dd id="shell"></dd>
+          <dt>本次创建次数</dt>
+          <dd id="created"></dd>
+          <dt>反馈</dt>
+          <dd id="status"></dd>
+        </dl>
+      </section>
+      <h2>自由操作</h2>
+      <div id="actions" class="actions"></div>
+      <footer>
+        <p>
+          流程原型 v1.0 · GitHub #238 · <a href="README.md">运行与验收说明</a>
+        </p>
+      </footer>
+    </main>
+
+    <script>
+      const projects = [
+        { name: "Aurora", visited: null },
+        { name: "Beacon", visited: 20 },
+        { name: "Cedar", visited: 10 },
+      ];
+      const noVisits = projects.map((project) => ({
+        ...project,
+        visited: null,
+      }));
+      const tiedVisits = projects.map((project) => ({
+        ...project,
+        visited: 20,
+      }));
+      const existing = { target: "Beacon", id: "Shell #原有" };
+      const actions = {
+        enter: "打开终端",
+        load: "项目列表返回",
+        leave: "切到任务页",
+        task: "从 Cedar 的任务打开终端",
+        close: "关闭最后一个 Shell",
+        repair: "修复目录并重试",
+      };
+      const scenarios = [
+        {
+          title: "异步加载与后台保护",
+          description:
+            "先打开终端，再在列表返回前离开。返回时应只为最近访问的 Beacon 创建一次 Shell。",
+          steps: ["enter", "leave", "load", "enter", "enter"],
+        },
+        {
+          title: "无访问记录",
+          description: "三个项目都没有访问记录，应打开列表首项 Aurora。",
+          input: { source: noVisits },
+          steps: ["load", "enter"],
+        },
+        {
+          title: "访问时间相同",
+          description: "三个项目的访问时间相同，应按列表顺序打开 Aurora。",
+          input: { source: tiedVisits },
+          steps: ["load", "enter"],
+        },
+        {
+          title: "保留会话与主动关闭",
+          description:
+            "切页后复用 Beacon 的原有 Shell。主动关闭后再切回，页面应保持空白。",
+          input: { existing },
+          steps: ["load", "enter", "leave", "enter", "close", "leave", "enter"],
+        },
+        {
+          title: "任务优先",
+          description:
+            "列表加载前从 Cedar 的任务进入。列表返回时应只打开任务工作树，即使已登记的 Beacon 更近期。",
+          input: { workspace: "Aurora / worktree-demo" },
+          steps: ["task", "load", "leave", "enter"],
+        },
+        {
+          title: "保留当前工作树",
+          description:
+            "当前是 Aurora 的工作树，应在该目录打开 Shell。Beacon 的访问时间更近。",
+          input: { workspace: "Aurora / worktree-demo" },
+          steps: ["load", "enter"],
+        },
+        {
+          title: "没有项目",
+          description: "列表确认无项目时，保持选择项目入口，创建次数为零。",
+          input: { source: [] },
+          steps: ["load", "enter"],
+        },
+        {
+          title: "目录失效与重试",
+          description:
+            "最近项目 Beacon 的目录失效。提示重试，目录恢复后仍在 Beacon 创建 Shell。",
+          input: { invalid: "Beacon" },
+          steps: ["load", "enter", "repair"],
+        },
+      ];
+
+      function initialState(input = {}) {
+        return {
+          page: "任务",
+          ready: false,
+          source: projects,
+          workspace: "",
+          pending: "",
+          target: "",
+          shell: null,
+          created: 0,
+          dismissed: [],
+          feedback: "",
+          ...input,
+        };
+      }
+
+      function update(previous, action) {
+        const state = { ...previous };
+        if (action === "leave") {
+          state.page = "任务";
+          state.pending = "";
+        } else if (action === "enter") {
+          state.page = "终端";
+        } else if (action === "load") {
+          state.ready = true;
+        } else if (action === "task") {
+          state.page = "终端";
+          state.pending = "Cedar / task-worktree";
+        } else if (action === "close" && state.page === "终端" && state.shell) {
+          state.dismissed = [...state.dismissed, state.shell.target];
+          state.shell = null;
+        } else if (action === "repair" && state.page === "终端") {
+          state.invalid = "";
+        }
+        if (state.page !== "终端") {
+          state.feedback = "等待进入终端";
+          return state;
+        }
+        if (!state.ready) {
+          state.feedback = "等待项目列表";
+          return state;
+        }
+        const recent = state.source.reduce(
+          (first, project) =>
+            !first || (project.visited ?? 0) > (first.visited ?? 0)
+              ? project
+              : first,
+          null,
+        );
+        const requested = state.pending;
+        const target = requested || state.workspace || recent?.name || "";
+        state.target = target;
+        if (!target) {
+          state.feedback = "请选择或登记项目";
+          return state;
+        }
+        if (requested) {
+          state.workspace = target;
+          state.pending = "";
+        }
+        if (state.invalid === target) {
+          state.feedback = "目录不可用，可修复后重试";
+        } else if (state.shell?.target === target) {
+          state.feedback = "沿用当前 Shell";
+        } else if (state.existing?.target === target) {
+          state.shell = state.existing;
+          state.existing = null;
+          state.feedback = "复用原有会话";
+        } else if (state.dismissed.includes(target) && !requested) {
+          state.feedback = "最后一个 Shell 已关闭，可手动新建";
+        } else {
+          state.created += 1;
+          state.shell = { target, id: "Shell #" + state.created };
+          state.feedback = "已打开目标目录的 Shell";
+        }
+        return state;
+      }
+
+      const byId = (id) => document.getElementById(id);
+      const picker = byId("scenario");
+      for (const [index, scenario] of scenarios.entries()) {
+        picker.add(new Option(scenario.title, String(index)));
+      }
+
+      let state;
+      let step;
+      const current = () => scenarios[Number(picker.value)];
+      const next = byId("step");
+
+      function render() {
+        byId("page").textContent = state.page;
+        byId("projects").textContent = state.ready
+          ? state.source
+              .map(({ name, visited }) => name + " " + (visited ?? "无记录"))
+              .join(" · ") || "无项目"
+          : "加载中";
+        byId("target").textContent = state.target || "—";
+        byId("pending").textContent = state.pending || "—";
+        byId("shell").textContent = state.shell
+          ? state.shell.id + " · " + state.shell.target
+          : "—";
+        byId("created").textContent = state.created;
+        byId("status").textContent = state.feedback || "等待操作";
+        const action = current().steps[step];
+        next.disabled = !action;
+        next.textContent = action
+          ? step + 1 + "/" + current().steps.length + " " + actions[action]
+          : "场景已完成";
+      }
+
+      function reset() {
+        state = initialState(current().input);
+        step = 0;
+        byId("description").textContent = current().description;
+        render();
+      }
+
+      for (const [action, label] of Object.entries(actions)) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = label;
+        button.dataset.action = action;
+        button.addEventListener("click", () => {
+          state = update(state, action);
+          render();
+        });
+        byId("actions").append(button);
+      }
+      picker.addEventListener("change", reset);
+      byId("reset").addEventListener("click", reset);
+      next.addEventListener("click", () => {
+        const action = current().steps[step];
+        if (!action) return;
+        state = update(state, action);
+        step += 1;
+        render();
+      });
+      reset();
+    </script>
+  </body>
+</html>

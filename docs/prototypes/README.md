@@ -13,15 +13,16 @@
 
 目录页由 `catalog.html`、样式和 [catalog.json](catalog.json) 生成。原型名称、实现状态、当前实现说明（`implementation`）、入口及旧网址集中维护在清单中，终端和目录页按清单顺序展示。修改清单后运行 `./prototype.sh --no-open` 更新目录页。开发时需要热更新可显式传入 `--port 4176`。
 
-| 名称              | 目录                                           | 用途                                  |
-| ----------------- | ---------------------------------------------- | ------------------------------------- |
-| `remote-machines` | [remote-machines/](remote-machines/README.md)  | 本机与远程应用管理、直接与 Agent 安装 |
-| `git-folder-menu` | [git-folder-menu/](git-folder-menu/index.html) | Git 文件夹右键动作与批量范围          |
-| `subagents`       | [subagents/](subagents/index.html)             | Subagent 契约库与原生入口部署         |
-| `feature-flags`   | [feature-flags/](feature-flags/README.md)      | 侧边栏入口、实验开关与实时预览        |
-| `ai-native`       | [ai-native/](ai-native/README.md)              | 实验性入口与场景流程编排（单文件）    |
-| `preview`         | [preview/](preview/README.md)                  | 网页、HTML 与 Markdown 预览和检查     |
-| `agent-settings`  | [agent-settings/](agent-settings/index.html)   | Agent 多组启动方案与自定义命令        |
+| 名称                   | 目录                                                    | 用途                                  |
+| ---------------------- | ------------------------------------------------------- | ------------------------------------- |
+| `terminal-first-entry` | [terminal-first-entry/](terminal-first-entry/README.md) | 首次进入终端、目标选择与 Shell 创建   |
+| `remote-machines`      | [remote-machines/](remote-machines/README.md)           | 本机与远程应用管理、直接与 Agent 安装 |
+| `git-folder-menu`      | [git-folder-menu/](git-folder-menu/index.html)          | Git 文件夹右键动作与批量范围          |
+| `subagents`            | [subagents/](subagents/index.html)                      | Subagent 契约库与原生入口部署         |
+| `feature-flags`        | [feature-flags/](feature-flags/README.md)               | 侧边栏入口、实验开关与实时预览        |
+| `ai-native`            | [ai-native/](ai-native/README.md)                       | 实验性入口与场景流程编排（单文件）    |
+| `preview`              | [preview/](preview/README.md)                           | 网页、HTML 与 Markdown 预览和检查     |
+| `agent-settings`       | [agent-settings/](agent-settings/index.html)            | Agent 多组启动方案与自定义命令        |
 
 仍在清单中登记的旧网址由 Vite 开发服务跳转，并保留查询参数。
 
