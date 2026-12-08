@@ -5,6 +5,10 @@ src-tauri/gen/
 package-lock.json
 docs/reference/skills-manager/
 
+# Archify input uses its own directives and tables. The HTML is generated.
+/docs/agents/issue-automation/guide.archify.md
+/docs/agents/issue-automation/index.html
+
 src/generated/help/
 public/help-assets/
 docs-site/.generated/

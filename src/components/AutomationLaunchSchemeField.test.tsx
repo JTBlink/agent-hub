@@ -7,16 +7,15 @@ import type { AgentLaunchSnapshot } from "../lib/agentLaunchConfig";
 import type { AutomationDraft } from "../lib/tauri";
 const navigate = vi.hoisted(() => vi.fn());
 vi.mock("react-router-dom", () => ({ useNavigate: () => navigate }));
-const shared = vi.hoisted((): { snapshot: AgentLaunchSnapshot | null } => ({
+const shared: { snapshot: AgentLaunchSnapshot | null } = {
   snapshot: null,
-}));
-vi.mock("../hooks/useAgentLaunchSettings", () => ({
-  useAgentLaunchSettings: () => ({
-    snapshot: shared.snapshot,
-    error: "",
-    busy: false,
-  }),
-}));
+};
+const launch = () => ({
+  snapshot: shared.snapshot,
+  error: "",
+  busy: false,
+  reload: async () => {},
+});
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
@@ -62,6 +61,7 @@ it("saves only a scheme reference, reads edited commands dynamically and reports
     ],
   };
   const validity = vi.fn();
+  let savedLegacyConfig: string | undefined;
   const change = vi.fn((patch: Partial<AutomationDraft>) => {
     draft = { ...draft, ...patch };
   });
@@ -69,6 +69,8 @@ it("saves only a scheme reference, reads edited commands dynamically and reports
     root.render(
       <AutomationLaunchSchemeField
         draft={draft}
+        launch={launch()}
+        savedLegacyConfig={savedLegacyConfig}
         agentKey="codex"
         disabled={false}
         onChange={change}
@@ -116,6 +118,12 @@ it("saves only a scheme reference, reads edited commands dynamically and reports
     expect(host.querySelector('[role="alert"]')?.textContent).toBe(
       "agentLaunch.schemes.unavailable",
     );
+    const config = JSON.parse(draft.files![0].content);
+    config.runner.kind = "default";
+    savedLegacyConfig = JSON.stringify(config);
+    draft.files![0].content = savedLegacyConfig;
+    await act(render);
+    expect(validity).toHaveBeenLastCalledWith(false);
   } finally {
     await act(async () => root.unmount());
     host.remove();
@@ -155,6 +163,7 @@ it("opens the shared Agent settings directly instead of an inline manager", asyn
     root.render(
       <AutomationLaunchSchemeField
         draft={draft}
+        launch={launch()}
         agentKey={agentKey}
         disabled={false}
         onChange={() => {}}

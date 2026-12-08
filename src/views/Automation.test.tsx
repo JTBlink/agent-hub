@@ -1726,11 +1726,22 @@ it("shows the resolved concrete Agent for a legacy default task without offering
 });
 
 it.each([
-  { selection: null, expected: "default" },
-  { selection: "claude", expected: "claude" },
+  { selection: null, expected: "default", unavailable: false },
+  { selection: null, expected: "default", unavailable: true },
+  { selection: "claude", expected: "claude", unavailable: false },
+  { selection: "claude", expected: "claude", unavailable: true },
+  { selection: "", expected: undefined, unavailable: true },
 ])(
-  "saves a legacy default task as $expected after selecting $selection",
-  async ({ selection, expected }) => {
+  "saves a legacy default task as $expected after selecting $selection (settings unavailable: $unavailable)",
+  async ({ selection, expected, unavailable }) => {
+    let rejectSettings!: (error: Error) => void;
+    if (unavailable) {
+      vi.mocked(api.getAgentLaunchSettings).mockReturnValue(
+        new Promise((_, reject) => {
+          rejectSettings = reject;
+        }),
+      );
+    }
     const task: api.AutomationTask = {
       ...native,
       id: "agent-hub:default-agent-save",
@@ -1762,7 +1773,17 @@ it.each([
     });
     await render("/automation?task=" + encodeURIComponent(task.id));
     await click("编辑自动化");
-    if (selection) {
+    if (unavailable) {
+      expect(button("智能体（可选）").textContent).toContain("加载中");
+      await act(async () => rejectSettings(new Error("Settings unavailable")));
+      expect(button("智能体（可选）").textContent).toContain(
+        "无法解析默认 Agent",
+      );
+    }
+    if (selection === null) {
+      await input("名称", "更新后的巡检名称");
+    }
+    if (selection !== null) {
       await act(async () =>
         container
           .querySelector<HTMLButtonElement>(
@@ -1771,27 +1792,35 @@ it.each([
           .click(),
       );
       await act(async () => {
+        expect(
+          document.querySelector('[role="listbox"]')?.textContent,
+        ).not.toContain("无法解析默认 Agent");
         const option = [
           ...document.querySelectorAll<HTMLButtonElement>(
             '[role="listbox"] [role="option"]',
           ),
-        ].find((node) => node.textContent?.includes("Claude Code"))!;
+        ].find((node) =>
+          node.textContent?.includes(
+            selection === "" ? "不使用智能体" : "Claude Code",
+          ),
+        )!;
         option.click();
       });
     }
-    await act(async () =>
-      container
-        .querySelector("form")!
-        .dispatchEvent(
-          new Event("submit", { bubbles: true, cancelable: true }),
-        ),
-    );
+    if (selection === "") await input("执行命令", "printf test");
+    await click("保存");
     const saved = vi.mocked(api.saveAutomation).mock.calls[0][2];
-    expect(
-      JSON.parse(
-        saved.files!.find((file) => file.path.endsWith("agent.json"))!.content,
-      ).runner.kind,
-    ).toBe(expected);
+    const config = saved.files?.find((file) =>
+      file.path.endsWith("agent.json"),
+    );
+    expect(config && JSON.parse(config.content).runner.kind).toBe(expected);
+    if (selection === null) {
+      expect(saved.name).toBe("更新后的巡检名称");
+      expect(config?.content).toBe(
+        task.definition?.files?.find((file) => file.path.endsWith("agent.json"))
+          ?.content,
+      );
+    }
   },
 );
 

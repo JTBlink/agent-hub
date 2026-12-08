@@ -952,6 +952,7 @@
     "inactivePromptHelp": "选择智能体后会在项目工作区执行提示词；不选择时仅执行命令。",
     "hermesCommand": "由 Hermes 原生任务执行",
     "agentUnavailable": "未安装或未启用",
+    "legacyDefaultAgentUnavailable": "无法解析默认 Agent",
     "backupSourceHelp": "这里保存的是自动化任务配置。选择后可编辑，保存时新建默认暂停的副本。",
     "scriptFilesSaveHint": "更改保留在任务草稿中，保存自动化任务后写入文件。",
     "importPackage": "导入任务",

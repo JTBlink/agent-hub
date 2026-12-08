@@ -14,6 +14,8 @@
 
 旧任务或模板中的 `runner.kind: default` 继续兼容全局默认配置，编辑器显示当前解析出的具体 Agent；只查看或保存其他字段时保留原配置，切换为具体 Agent 后才固定为对应类型。未安装或未启用的既有 Agent 显示为不可用，不静默切换其他 Agent。
 
+默认 Agent 无法解析时，编辑器显示提示。已有任务仍可保存其他字段并保留原配置，也可选用具体 Agent 并沿用它的默认启动方案。
+
 ## Herdr 模块
 
 任务入口复用 公开内容仓库的 [任务入口](https://github.com/JTBlink/agent-hub-skills/blob/main/automations/_shared/agent-entry.py) 薄适配器，通过 `agents launch execute` 调用 `core/agent_execution`。Herdr 专有行为维护于 `core/herdr`，状态事务维护于 `core/state_store`；公共实现随匹配 CLI 管理为单份版本资源，任务不携带 `herdr_agent.py` 或存储实现副本，无需运行桌面进程。业务筛选与结果校验仍由任务自己的脚本负责。

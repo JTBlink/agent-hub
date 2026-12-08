@@ -3,6 +3,8 @@ import { automationAgentConfig } from "./automation";
 import { herdrAgents } from "./terminalAgents";
 import { orderedWorkspaceAgents } from "./workspaceAgents";
 
+export const LEGACY_DEFAULT_AUTOMATION_AGENT = "default";
+
 /** Map application adapter keys to the installed Herdr CLI's agent-kind vocabulary. */
 const HERDR_KINDS: Record<string, string> = {
   claude_code: "claude",
@@ -41,7 +43,8 @@ export function resolveAutomationAgent(
   configuredAgent: string | undefined,
   defaultAgent: string,
 ) {
-  if (configuredAgent !== "default") return configuredAgent ?? "";
+  if (configuredAgent !== LEGACY_DEFAULT_AUTOMATION_AGENT)
+    return configuredAgent ?? "";
   return HERDR_KINDS[defaultAgent] ?? defaultAgent;
 }
 
