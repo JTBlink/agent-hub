@@ -1,5 +1,8 @@
 import { expect, it, vi } from "vitest";
-import { cargoBuildActive } from "./build-cache-activity.mjs";
+import {
+  cargoBuildActive,
+  runningExecutables,
+} from "./build-cache-activity.mjs";
 
 it.each([
   ["darwin", "/opt/rust/bin/cargo\n/usr/bin/node\n", true],
@@ -21,4 +24,34 @@ it("refuses cleanup when process inspection fails", () => {
   expect(() =>
     cargoBuildActive({ runner: () => ({ error: Error("missing ps") }) }),
   ).toThrow("Cannot verify");
+});
+
+it.each([
+  [
+    "darwin",
+    "/workspace/Agent Hub.app/Contents/MacOS/agent-hub\nnode\n",
+    "/workspace/Agent Hub.app/Contents/MacOS/agent-hub",
+  ],
+  [
+    "win32",
+    "C:\\build cache\\agent-hub.exe\r\n\r\n",
+    "C:\\build cache\\agent-hub.exe",
+  ],
+])(
+  "reads running executable paths with spaces on %s",
+  (platform, stdout, expected) => {
+    const runner = () => ({ status: 0, stdout });
+    expect(runningExecutables({ platform, runner })).toEqual([expected]);
+  },
+);
+
+it("reads Linux executable paths and tolerates a process exiting during inspection", () => {
+  const runner = () => ({ status: 0, stdout: " 123\n 456\n" });
+  const readlink = (path) => {
+    if (path === "/proc/123/exe") return "/workspace/debug/agent-hub";
+    throw Object.assign(new Error("process exited"), { code: "ENOENT" });
+  };
+  expect(runningExecutables({ platform: "linux", runner, readlink })).toEqual([
+    "/workspace/debug/agent-hub",
+  ]);
 });

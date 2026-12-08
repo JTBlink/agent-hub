@@ -8,12 +8,17 @@ import {
   readdirSync,
   readFileSync,
   readSync,
+  realpathSync,
   rmSync,
 } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { rcompare } from "semver";
-import { cargoBuildActive } from "./build-cache-activity.mjs";
+import {
+  cargoBuildActive,
+  runningExecutables,
+} from "./build-cache-activity.mjs";
+import { readLinkedObjects as linkedObjects } from "./build-cache-link-map.mjs";
 
 const ROOT = repositoryRoot;
 const cargoHash = "[a-f0-9]{16}";
@@ -42,7 +47,8 @@ function updatedSince(path, before) {
 
 /** Read ar member names without loading the (potentially very large) library. */
 function archiveMembers(path) {
-  if (!existsSync(path)) return null;
+  const stat = lstatSync(path, { throwIfNoEntry: false });
+  if (!stat?.isFile()) return null;
   const fd = openSync(path, "r");
   const read = (length, position) => {
     const buffer = Buffer.alloc(length);
@@ -53,7 +59,7 @@ function archiveMembers(path) {
   const names = new Set();
   try {
     if (read(8, 0) !== "!<arch>\n") throw new Error("Invalid ar header");
-    const length = lstatSync(path).size;
+    const length = stat.size;
     let strings = "";
     for (let offset = 8; offset < length;) {
       const header = read(60, offset);
@@ -104,7 +110,7 @@ function fingerprints(root, pattern, nested = false) {
     );
     const descriptors = [...files].filter((name) => name.endsWith(".json"));
     const stamps = new Set(descriptors.map((name) => name.slice(0, -5)));
-    if (nested && files.has("invoked.timestamp"))
+    if (files.has("invoked.timestamp"))
       for (const name of files)
         if (name.startsWith("output-")) stamps.add(name.slice(7));
     // A nested unit can be retired as a whole only if it has one owner.
@@ -119,7 +125,7 @@ function fingerprints(root, pattern, nested = false) {
       if (completed?.size && !hasDescriptor) return [];
       if (
         !completed?.size &&
-        (!nested ||
+        (stamps.size !== 1 ||
           !files.has("invoked.timestamp") ||
           fingerprintEntries.length !== files.size)
       )
@@ -131,6 +137,7 @@ function fingerprints(root, pattern, nested = false) {
       return [
         {
           directory,
+          nested,
           hash: match[1],
           stamp,
           target: target.replaceAll("-", "_"),
@@ -142,7 +149,98 @@ function fingerprints(root, pattern, nested = false) {
   });
 }
 
-function pruneProfile(profile, remove) {
+function pruneLegacyExamples(
+  profile,
+  fingerprints,
+  retained,
+  canRemove,
+  remove,
+) {
+  const directory = join(profile, "examples");
+  const legacy = new Map(
+    fingerprints
+      .filter(({ nested, stamp }) => !nested && stamp.startsWith("example-"))
+      .map((record) => [record.hash, record]),
+  );
+  const replacements = new Map();
+  const retainedExamples = new Set();
+  for (const { nested, directory, stamp, target, hash, time } of retained) {
+    if (!stamp.startsWith("example-")) continue;
+    retainedExamples.add(`${target}-${hash}`);
+    if (!nested) continue;
+    const output = join(directory, "out");
+    for (const entry of entries(output)) {
+      if (!entry.isFile() || lstatSync(join(output, entry.name)).mtimeMs > time)
+        continue;
+      const kind =
+        entry.name === target || entry.name === `${target}.exe`
+          ? "build"
+          : entry.name === `lib${target}-${hash}.rmeta`
+            ? "check"
+            : undefined;
+      if (!kind) continue;
+      const key = `${target}:${kind}`;
+      replacements.set(key, Math.max(replacements.get(key) ?? -Infinity, time));
+    }
+  }
+
+  const groups = new Map();
+  for (const entry of entries(directory)) {
+    if (!entry.isFile()) continue;
+    const match = entry.name.match(/^(.+)-([a-f0-9]{16})(.*)$/);
+    if (!match) continue;
+    const [, stem, hash, suffix] = match;
+    const target =
+      suffix === ".rmeta" && stem.startsWith("lib") ? stem.slice(3) : stem;
+    const key = `${target}-${hash}`;
+    if (retainedExamples.has(key)) continue;
+    const group = groups.get(key) ?? {
+      target,
+      hash,
+      suffixes: new Set(),
+      paths: [],
+    };
+    group.suffixes.add(suffix);
+    group.paths.push(join(directory, entry.name));
+    groups.set(key, group);
+  }
+
+  const blocked = new Set();
+  const latest = new Map(retained.map(({ key, time }) => [key, time]));
+  for (const { target, hash, suffixes, paths } of groups.values()) {
+    const record = legacy.get(hash);
+    const kind = suffixes.has("") || suffixes.has(".exe") ? "build" : "check";
+    // Without a legacy fingerprint, require a dep-info file and a recognizable
+    // output of the same kind as the successful nested unit.
+    const replacement = record
+      ? record.time === undefined || record.target !== target
+        ? undefined
+        : latest.get(record.key)
+      : suffixes.has(".d") && (kind === "build" || suffixes.has(".rmeta"))
+        ? replacements.get(`${target}:${kind}`)
+        : undefined;
+    const recognized = [...suffixes].every(
+      (suffix) =>
+        ["", ".exe", ".d", ".rmeta", ".pdb"].includes(suffix) ||
+        suffix.endsWith(".rcgu.o"),
+    );
+    if (replacement === undefined || (record && record.time >= replacement))
+      continue;
+    if (
+      !recognized ||
+      paths.some(
+        (path) => !canRemove(path) || modifiedTime(path) >= replacement,
+      )
+    ) {
+      if (record) blocked.add(record.directory);
+      continue;
+    }
+    for (const path of paths) remove(path);
+  }
+  return blocked;
+}
+
+function pruneProfile(profile, canRemove, remove, readLinkedObjects) {
   const deps = join(profile, "deps");
   const fingerprintsInProfile = fingerprints(
     join(profile, ".fingerprint"),
@@ -171,15 +269,14 @@ function pruneProfile(profile, remove) {
       Math.max(latestByTarget.get(stamp) ?? -Infinity, time),
     );
   }
-  for (const { directory, key, stamp, time } of fingerprintsInProfile) {
-    if (time !== undefined) continue;
-    // Cargo can leave objects and a diagnostic log without ever writing a
-    // success stamp. Require a later successful build before retiring them.
-    const replacement = key ? latest.get(key) : latestByTarget.get(stamp);
-    if (replacement !== undefined && modifiedTime(directory) < replacement)
-      remove(directory);
-  }
   const retained = records.filter(({ key, time }) => time === latest.get(key));
+  const protectedExamples = pruneLegacyExamples(
+    profile,
+    fingerprintsInProfile,
+    retained,
+    canRemove,
+    remove,
+  );
   const retainedHashes = new Set(retained.map(({ hash }) => hash));
   const retainedDirectories = new Set(
     retained.map(({ directory }) => directory),
@@ -190,15 +287,36 @@ function pruneProfile(profile, remove) {
       .map(({ hash }) => hash),
   );
   const targets = new Map();
-  for (const record of records) {
-    const names = targets.get(record.hash) ?? new Set();
-    names.add(record.target).add(`lib${record.target}`);
-    targets.set(record.hash, names);
+  const legacyFailures = new Map();
+  for (const {
+    directory,
+    hash,
+    key,
+    nested,
+    stamp,
+    target,
+    time,
+  } of fingerprintsInProfile) {
+    if (time === undefined) {
+      // Require a later success before retiring a unit that never completed.
+      const replacement = key ? latest.get(key) : latestByTarget.get(stamp);
+      if (replacement === undefined || modifiedTime(directory) >= replacement)
+        continue;
+      if (!remove(directory) || nested || retainedHashes.has(hash)) continue;
+      legacyFailures.set(hash, replacement);
+    }
+    const names = targets.get(hash) ?? new Set();
+    names.add(target).add(`lib${target}`);
+    targets.set(hash, names);
   }
   // A current rlib already contains the exact object list needed by the latest
   // library. Old compiler sessions otherwise leave thousands of loose copies.
-  const members = archiveMembers(join(deps, "libapp_lib.rlib"));
   const files = entries(deps);
+  const members = files.some(
+    (entry) => entry.name === "libapp_lib.rlib" && entry.isFile(),
+  )
+    ? archiveMembers(join(deps, "libapp_lib.rlib"))
+    : null;
   const sessions = new Map();
   const objectSessions = new Map();
   for (const entry of files) {
@@ -230,7 +348,9 @@ function pruneProfile(profile, remove) {
         ? artifact[2]
         : undefined;
     const object = objectSessions.get(entry.name);
-    if (hash && obsolete.has(hash)) remove(path);
+    if (hash && legacyFailures.has(hash)) {
+      if (modifiedTime(path) < legacyFailures.get(hash)) remove(path);
+    } else if (hash && obsolete.has(hash)) remove(path);
     else if (object && sessions.get(object.key).session !== object.session)
       remove(path);
     else if (
@@ -242,8 +362,58 @@ function pruneProfile(profile, remove) {
     }
   }
   for (const { directory } of records)
-    if (!retainedDirectories.has(directory)) remove(directory);
+    if (
+      !retainedDirectories.has(directory) &&
+      !protectedExamples.has(directory)
+    )
+      remove(directory);
+  for (const record of retained)
+    if (record.nested) pruneNestedObjects(record, remove, readLinkedObjects);
   pruneIncremental(profile, records, remove);
+}
+
+function pruneNestedObjects(
+  { directory, stamp, target, hash, time },
+  remove,
+  readLinkedObjects,
+) {
+  const output = join(directory, "out");
+  const files = new Set(
+    entries(output)
+      .filter((entry) => entry.isFile())
+      .map((entry) => entry.name),
+  );
+  const stem = stamp.startsWith("test-") ? `${target}-${hash}` : target;
+  const objects = new Map();
+  for (const name of files) {
+    if (!name.startsWith(`${stem}.`)) continue;
+    const match = name
+      .slice(stem.length)
+      .match(/^\.[a-z0-9]+\.([a-z0-9]+)\.rcgu\.o$/);
+    if (match) objects.set(name, match[1]);
+  }
+  if (new Set(objects.values()).size < 2) return;
+
+  // A linked output provides evidence even when reused objects have the same
+  // mtimes as older sessions. Preserve ambiguous or unavailable sessions.
+  const archive = `lib${target}.rlib`;
+  let references;
+  if (files.has(archive) && lstatSync(join(output, archive)).mtimeMs <= time) {
+    references = archiveMembers(join(output, archive));
+  } else if (files.has(stem) && lstatSync(join(output, stem)).mtimeMs <= time) {
+    const canonicalOutput = realpathSync(output);
+    references = readLinkedObjects(join(output, stem))
+      .filter((path) => [output, canonicalOutput].includes(dirname(path)))
+      .map((path) => basename(path));
+  }
+  const retained = new Set();
+  for (const reference of references ?? []) {
+    const session = objects.get(reference);
+    if (session) retained.add(session);
+  }
+  if (!retained.size) return;
+  for (const [name, session] of objects)
+    if (!retained.has(session)) remove(join(output, name));
 }
 
 function modifiedTime(path) {
@@ -438,6 +608,20 @@ function bundleHasRetainedFiles(directory, removed) {
   });
 }
 
+function activeArtifactPaths(executables) {
+  const paths = new Set();
+  for (let path of executables) {
+    if (process.platform === "win32") path = path.toLowerCase();
+    while (!paths.has(path)) {
+      paths.add(path);
+      const parent = dirname(path);
+      if (parent === path) break;
+      path = parent;
+    }
+  }
+  return paths;
+}
+
 /** Keep the latest artifacts per target/profile/mode, retiring historical feature variants. */
 export function pruneBuildCache({
   targetDir = cargoTargetDir(),
@@ -446,16 +630,32 @@ export function pruneBuildCache({
   latestReleaseOnly = false,
   before = Date.now(),
   isBuildActive = cargoBuildActive,
+  activeExecutables = runningExecutables,
+  readLinkedObjects = linkedObjects,
 } = {}) {
   if (!dryRun && isBuildActive()) return [];
-  if (existsSync(targetDir) && lstatSync(targetDir).isSymbolicLink()) return [];
+  if (!lstatSync(targetDir, { throwIfNoEntry: false })?.isDirectory())
+    return [];
+  const variants = productVariants(targetDir, productId);
+  const cacheRoot = variants.length ? dirname(targetDir) : targetDir;
+  const realCacheRoot = realpathSync(cacheRoot);
+  const isProtected = (paths, path) => {
+    const canonical = resolve(realCacheRoot, relative(cacheRoot, path));
+    return [resolve(path), canonical].some((candidate) =>
+      paths.has(
+        process.platform === "win32" ? candidate.toLowerCase() : candidate,
+      ),
+    );
+  };
+  const protectedPaths = activeArtifactPaths(activeExecutables());
+  const canRemove = (path) =>
+    !isProtected(protectedPaths, path) && !updatedSince(path, before);
   const removed = new Set();
   const remove = (path) => {
-    if (updatedSince(path, before)) return false;
+    if (!canRemove(path)) return false;
     removed.add(path);
     return true;
   };
-  const variants = productVariants(targetDir, productId);
   if (latestReleaseOnly)
     pruneOldReleaseBundles([targetDir, ...variants], remove);
   const architectures = [undefined];
@@ -470,7 +670,7 @@ export function pruneBuildCache({
     for (const name of ["debug", "release"]) {
       const profile = matchingProfile(targetDir, architecture, name);
       if (!profile) continue;
-      pruneProfile(profile, remove);
+      pruneProfile(profile, canRemove, remove, readLinkedObjects);
       const hasDesktop = entries(profile).some(
         (entry) => entry.isFile() && /^agent-hub(?:\.exe)?$/.test(entry.name),
       );
@@ -492,6 +692,10 @@ export function pruneBuildCache({
   // cleanup. Never remove an entry updated since the invoking build started.
   const paths = [...removed].filter((path) => !updatedSince(path, before));
   if (!dryRun && isBuildActive()) return [];
+  if (!dryRun && paths.length) {
+    const currentPaths = activeArtifactPaths(activeExecutables());
+    if (paths.some((path) => isProtected(currentPaths, path))) return [];
+  }
   if (!dryRun)
     for (const path of paths) rmSync(path, { recursive: true, force: true });
   return paths;

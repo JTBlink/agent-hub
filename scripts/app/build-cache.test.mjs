@@ -14,7 +14,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cargoTargetDir, pruneBuildCache as prune } from "./build-cache.mjs";
 
 const pruneBuildCache = (options) =>
-  prune({ isBuildActive: () => false, ...options });
+  prune({
+    isBuildActive: () => false,
+    activeExecutables: () => [],
+    ...options,
+  });
 
 const roots = [];
 afterEach(() =>
@@ -197,6 +201,66 @@ describe("build cache retention", () => {
       expect(existsSync(join(build, hash, "out", "libapp_lib.a"))).toBe(true);
   });
 
+  it("uses the successful nested archive to retire historical objects", () => {
+    const root = fixture();
+    const hash = "1111111111111111";
+    fingerprint(root, hash, 30, { nested: true });
+    const out = join(root, "debug/build/agent-hub", hash, "out");
+    const currentName = "app_lib.unit1.current.rcgu.o";
+    const artifact = join(out, "libapp_lib.rlib");
+    archive(artifact, currentName);
+    const current = file(join(out, currentName), "reused", 5);
+    const old = file(join(out, "app_lib.unit1.old.rcgu.o"), "old", 20);
+    const active = file(join(out, "app_lib.unit1.active.rcgu.o"), "active", 50);
+    const shared = file(
+      join(root, "debug/build/serde", hash, "out", currentName),
+    );
+    const options = { targetDir: root, before: 40000 };
+
+    expect(pruneBuildCache({ ...options, dryRun: true })).toEqual([old]);
+    expect(pruneBuildCache(options)).toEqual([old]);
+    for (const path of [artifact, current, active, shared])
+      expect(existsSync(path)).toBe(true);
+    expect(pruneBuildCache(options)).toEqual([]);
+  });
+
+  it("uses linked objects to retain the successful nested session despite reused timestamps", () => {
+    const root = fixture();
+    const hash = "1111111111111111";
+    const target = "test-integration-test-library_probe";
+    fingerprint(root, hash, 30, { nested: true, target });
+    const out = join(root, "debug/build/agent-hub", hash, "out");
+    const prefix = `library_probe-${hash}`;
+    const binary = file(join(out, prefix), "latest", 29);
+    const current = file(
+      join(out, `${prefix}.unit1.current.rcgu.o`),
+      "reused",
+      5,
+    );
+    const currentWithoutSymbols = file(
+      join(out, `${prefix}.unit2.current.rcgu.o`),
+      "reused",
+      5,
+    );
+    const old = file(join(out, `${prefix}.unit1.old.rcgu.o`), "old", 20);
+    const failed = file(
+      join(out, `${prefix}.unit1.failed.rcgu.o`),
+      "failed",
+      35,
+    );
+    const readLinkedObjects = (path) => (path === binary ? [current] : []);
+
+    expect(
+      pruneBuildCache({ targetDir: root, readLinkedObjects: () => [] }),
+    ).toEqual([]);
+    expect(pruneBuildCache({ targetDir: root, readLinkedObjects })).toEqual([
+      failed,
+      old,
+    ]);
+    for (const path of [binary, current, currentWithoutSymbols])
+      expect(existsSync(path)).toBe(true);
+  });
+
   it("reclaims abandoned nested output only after a later successful build of its target", () => {
     const root = fixture();
     const build = join(root, "debug/build/agent-hub");
@@ -248,6 +312,29 @@ describe("build cache retention", () => {
     ])
       expect(existsSync(path)).toBe(true);
     expect(pruneBuildCache(options)).toEqual([]);
+  });
+
+  it("reclaims replaced legacy failures and their hashed output while preserving shared dependencies", () => {
+    const root = fixture();
+    const target = "lib-app_lib";
+    const hash = "1111111111111111";
+    const directory = join(root, "debug/.fingerprint", `agent-hub-${hash}`);
+    file(join(directory, "invoked.timestamp"), "invoked", 10);
+    file(join(directory, `output-${target}`), "diagnostics", 10);
+    utimesSync(directory, 10, 10);
+    const deps = join(root, "debug/deps");
+    const old = file(join(deps, `app_lib-${hash}.d`), "dependency info", 12);
+    const shared = file(join(deps, `libserde-${hash}.rlib`));
+    const recent = file(join(deps, `libapp_lib-${hash}.rmeta`), "recent", 35);
+    const options = { targetDir: root };
+    expect(pruneBuildCache(options)).toEqual([]);
+
+    fingerprint(root, "2222222222222222", 30, { target, nested: true });
+    expect(pruneBuildCache(options)).toEqual(
+      expect.arrayContaining([directory, old]),
+    );
+    for (const path of [directory, old]) expect(existsSync(path)).toBe(false);
+    for (const path of [recent, shared]) expect(existsSync(path)).toBe(true);
   });
 
   it("keeps only the newest incremental cache per crate and preserves unrelated directories", () => {
@@ -306,6 +393,66 @@ describe("build cache retention", () => {
     expect(existsSync(outdated)).toBe(false);
     expect(existsSync(latest)).toBe(true);
     expect(existsSync(unrelated)).toBe(true);
+  });
+
+  it("reclaims legacy example outputs after a verified Cargo layout change", () => {
+    const root = fixture();
+    const profile = join(root, "debug");
+    const examples = join(profile, "examples");
+    const target = "example-terminal_benchmark";
+    const current = "1111111111111111";
+    const check = "2222222222222222";
+    const build = join(profile, "build/agent-hub");
+    fingerprint(root, current, 30, { target, nested: true });
+    const latest = file(join(build, current, "out/terminal_benchmark"));
+    const legacy = (hash, output, time = 10) => {
+      const stem = `terminal_benchmark-${hash}`;
+      return [
+        file(join(examples, `${stem}.d`), "dep-info", time),
+        ...output(stem),
+      ];
+    };
+    const oldBuild = legacy("3333333333333333", (stem) => [
+      file(join(examples, stem)),
+      file(join(examples, `${stem}.unit.session.rcgu.o`)),
+    ]);
+    const currentExport = legacy(current, (stem) => [
+      file(join(examples, stem)),
+    ]);
+    const metadata = (stem) => [file(join(examples, `lib${stem}.rmeta`), "")];
+    const oldCheck = legacy("4444444444444444", metadata);
+    const running = legacy("5555555555555555", (stem) => [
+      file(join(examples, stem)),
+    ]);
+    const newer = legacy("6666666666666666", (stem) => [
+      file(join(examples, stem), "newer", 40),
+    ]);
+    const unrelated = file(join(examples, "other_example-3333333333333333"));
+    const published = file(join(examples, "terminal_benchmark"));
+    const options = { targetDir: root, activeExecutables: () => [running[1]] };
+
+    expect(pruneBuildCache(options)).toEqual(expect.arrayContaining(oldBuild));
+    for (const path of oldBuild) expect(existsSync(path)).toBe(false);
+    for (const path of [
+      latest,
+      published,
+      unrelated,
+      ...currentExport,
+      ...oldCheck,
+      ...running,
+      ...newer,
+    ])
+      expect(existsSync(path)).toBe(true);
+
+    fingerprint(root, check, 30, { target, nested: true, mode: 2 });
+    const latestCheck = file(
+      join(build, check, `out/libterminal_benchmark-${check}.rmeta`),
+      "",
+    );
+    expect(pruneBuildCache(options)).toEqual(expect.arrayContaining(oldCheck));
+    for (const path of oldCheck) expect(existsSync(path)).toBe(false);
+    expect(existsSync(latestCheck)).toBe(true);
+    expect(pruneBuildCache(options)).toEqual([]);
   });
 
   it("keeps only the latest completed incremental session and removes abandoned working sessions", () => {
@@ -436,6 +583,32 @@ describe("build cache retention", () => {
       expect(existsSync(path)).toBe(true);
   });
 
+  it("keeps a running desktop bundle and its product profile until it exits", () => {
+    const root = join(fixture(), "target-products");
+    const previous = join(root, "personal-111111111111");
+    const current = join(root, "personal-222222222222");
+    file(join(previous, "CACHEDIR.TAG"));
+    file(join(current, "debug/agent-hub"));
+    const app = "debug/bundle/macos/AgentHub.app";
+    const executable = "Contents/MacOS/agent-hub";
+    const running = file(join(previous, app, executable));
+    file(join(current, app, executable));
+    utimesSync(join(previous, app), 10, 10);
+    utimesSync(join(current, app), 20, 20);
+    const options = {
+      targetDir: current,
+      productId: "personal",
+      before: Date.now() + 1000,
+    };
+
+    expect(
+      pruneBuildCache({ ...options, activeExecutables: () => [running] }),
+    ).toEqual([]);
+    expect(existsSync(running)).toBe(true);
+    pruneBuildCache(options);
+    expect(existsSync(running)).toBe(false);
+  });
+
   it("preserves a unique or higher-version installer across product configurations", () => {
     const root = join(fixture(), "target-products");
     const previous = join(root, "personal-111111111111");
@@ -555,7 +728,7 @@ describe("build cache retention", () => {
     expect(existsSync(newer)).toBe(true);
   });
 
-  it("does not follow target, profile or nested build directory symlinks", () => {
+  it("does not follow symlinks into target, profile, nested build or deps directories", () => {
     const root = fixture(),
       external = fixture();
     const old = file(
@@ -574,7 +747,9 @@ describe("build cache retention", () => {
       join(external, "debug/build/agent-hub", oldHash, "out/object.o"),
     );
     mkdirSync(join(root, "debug"));
+    file(join(external, "debug/deps/libapp_lib.rlib"), "unreadable archive");
     symlinkSync(join(external, "debug/build"), join(root, "debug/build"), kind);
+    symlinkSync(join(external, "debug/deps"), join(root, "debug/deps"), kind);
     symlinkSync(external, join(root, "target"), kind);
     expect(pruneBuildCache({ targetDir: join(root, "target") })).toEqual([]);
     symlinkSync(join(external, "release"), join(root, "release"), kind);
