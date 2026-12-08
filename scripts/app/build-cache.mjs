@@ -19,12 +19,14 @@ import {
   runningExecutables,
 } from "./build-cache-activity.mjs";
 import { readLinkedObjects as linkedObjects } from "./build-cache-link-map.mjs";
+import { pruneBuildScripts } from "./build-cache-scripts.mjs";
 
 const ROOT = repositoryRoot;
 const cargoHash = "[a-f0-9]{16}";
 const packagePattern = new RegExp(`^agent-hub-(${cargoHash})$`);
 const unitPattern = new RegExp(`^(${cargoHash})$`);
 const targetPattern = /^(?:test-)?(?:lib|bin|integration-test|example)-(.+)$/;
+const buildScriptPattern = /^(?:run-)?build-script-build-script-build$/;
 const objectPattern = /^(?:app_lib|agent_hub(?:_cli)?)(?:[.-]).*\.rcgu\.o$/;
 
 export { cargoTargetDir };
@@ -116,7 +118,10 @@ function fingerprints(root, pattern, nested = false) {
     // A nested unit can be retired as a whole only if it has one owner.
     if (nested && stamps.size !== 1) return [];
     return [...stamps].flatMap((stamp) => {
-      const target = stamp.match(targetPattern)?.[1];
+      const script = buildScriptPattern.test(stamp);
+      const target = script
+        ? "build_script_build"
+        : stamp.match(targetPattern)?.[1];
       if (!target) return [];
       const completed =
         files.has(stamp) && lstatSync(join(fingerprintDir, stamp));
@@ -125,24 +130,49 @@ function fingerprints(root, pattern, nested = false) {
       if (completed?.size && !hasDescriptor) return [];
       if (
         !completed?.size &&
+        !(script && hasDescriptor) &&
         (stamps.size !== 1 ||
           !files.has("invoked.timestamp") ||
           fingerprintEntries.length !== files.size)
       )
         return [];
-      const profile = hasDescriptor
-        ? JSON.parse(readFileSync(join(fingerprintDir, name), "utf8")).profile
+      const descriptor = hasDescriptor
+        ? JSON.parse(
+            readFileSync(join(fingerprintDir, name), "utf8"),
+            (_, value, context) =>
+              Number.isInteger(value) && !Number.isSafeInteger(value)
+                ? BigInt(context.source)
+                : value,
+          )
         : undefined;
-      if (hasDescriptor && !Number.isInteger(profile)) return [];
+      const { profile, deps = [] } = descriptor ?? {};
+      if (
+        hasDescriptor &&
+        typeof profile !== "bigint" &&
+        !Number.isInteger(profile)
+      )
+        return [];
+      const digest =
+        script && completed?.size === 16
+          ? readFileSync(join(fingerprintDir, stamp), "utf8")
+          : undefined;
       return [
         {
           directory,
           nested,
           hash: match[1],
           stamp,
+          script,
+          digest:
+            digest && /^[a-f0-9]{16}$/.test(digest)
+              ? String(Buffer.from(digest, "hex").readBigUInt64LE())
+              : undefined,
+          scriptDependencies: deps
+            .filter(([, name]) => name === "build_script_build")
+            .map(([, , , fingerprint]) => String(fingerprint)),
           target: target.replaceAll("-", "_"),
           time: completed?.size ? completed.mtimeMs : undefined,
-          key: hasDescriptor ? JSON.stringify([stamp, profile]) : undefined,
+          key: hasDescriptor ? `${stamp}:${profile}` : undefined,
         },
       ];
     });
@@ -242,7 +272,7 @@ function pruneLegacyExamples(
 
 function pruneProfile(profile, canRemove, remove, readLinkedObjects) {
   const deps = join(profile, "deps");
-  const fingerprintsInProfile = fingerprints(
+  const allFingerprints = fingerprints(
     join(profile, ".fingerprint"),
     packagePattern,
   );
@@ -253,9 +283,11 @@ function pruneProfile(profile, canRemove, remove, readLinkedObjects) {
       (entry) => entry.name === "agent-hub" && entry.isDirectory(),
     )
   )
-    fingerprintsInProfile.push(
+    allFingerprints.push(
       ...fingerprints(join(build, "agent-hub"), unitPattern, true),
     );
+
+  const fingerprintsInProfile = allFingerprints.filter(({ script }) => !script);
 
   const records = fingerprintsInProfile.filter(
     ({ time }) => time !== undefined,
@@ -370,6 +402,7 @@ function pruneProfile(profile, canRemove, remove, readLinkedObjects) {
   for (const record of retained)
     if (record.nested) pruneNestedObjects(record, remove, readLinkedObjects);
   pruneIncremental(profile, records, remove);
+  return allFingerprints;
 }
 
 function pruneNestedObjects(
@@ -659,6 +692,7 @@ export function pruneBuildCache({
   if (latestReleaseOnly)
     pruneOldReleaseBundles([targetDir, ...variants], remove);
   const architectures = [undefined];
+  const profiles = [];
   for (const entry of entries(targetDir))
     if (
       entry.isDirectory() &&
@@ -670,7 +704,9 @@ export function pruneBuildCache({
     for (const name of ["debug", "release"]) {
       const profile = matchingProfile(targetDir, architecture, name);
       if (!profile) continue;
-      pruneProfile(profile, canRemove, remove, readLinkedObjects);
+      profiles.push(
+        pruneProfile(profile, canRemove, remove, readLinkedObjects),
+      );
       const hasDesktop = entries(profile).some(
         (entry) => entry.isFile() && /^agent-hub(?:\.exe)?$/.test(entry.name),
       );
@@ -688,9 +724,11 @@ export function pruneBuildCache({
       }
     }
   }
+  pruneBuildScripts(profiles, canRemove, remove);
   // Plan first: an unreadable archive/fingerprint must not cause a partial
   // cleanup. Never remove an entry updated since the invoking build started.
-  const paths = [...removed].filter((path) => !updatedSince(path, before));
+  const paths = [...removed];
+  if (paths.some((path) => updatedSince(path, before))) return [];
   if (!dryRun && isBuildActive()) return [];
   if (!dryRun && paths.length) {
     const currentPaths = activeArtifactPaths(activeExecutables());

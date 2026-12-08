@@ -81,6 +81,68 @@ function archive(path, name, gnu = false) {
 }
 
 describe("build cache retention", () => {
+  it("prunes superseded project build scripts while keeping referenced and shared caches", () => {
+    const root = fixture();
+    const compile = "build-script-build-script-build";
+    const run = `run-${compile}`;
+    const digest = (value) => {
+      const bytes = Buffer.alloc(8);
+      bytes.writeBigUInt64LE(value);
+      return bytes.toString("hex");
+    };
+    const unit = (hash, stamp, time, value, dependency, profile = "debug") => {
+      const path = join(root, profile, "build/agent-hub", hash.repeat(16));
+      const marker = join(path, "fingerprint", stamp);
+      file(marker, value === undefined ? "" : digest(value), time);
+      const deps = dependency
+        ? `[[1,"build_script_build",false,${dependency}]]`
+        : "[]";
+      file(`${marker}.json`, `{"profile":1,"deps":${deps}}`, time);
+      for (const directory of [dirname(marker), path])
+        utimesSync(directory, time, time);
+      return path;
+    };
+    const prefix = 16000000000000000000n;
+    const oldCompile = unit("1", compile, 10, prefix + 1n);
+    const oldRun = unit("2", run, 11, prefix + 2n, prefix + 1n);
+    const usedCompile = unit("3", compile, 20, prefix + 3n);
+    const usedRun = unit("4", run, 21, prefix + 4n, prefix + 3n);
+    const latestCompile = unit("5", compile, 30, prefix + 5n);
+    const latestRun = unit("6", run, 31, prefix + 6n, prefix + 5n);
+    const failedCompile = unit("8", compile, 12, prefix + 8n);
+    const failedRun = unit("9", run, 13, undefined, prefix + 8n);
+    const consumer = unit(
+      "7",
+      "lib-app_lib",
+      32,
+      prefix + 7n,
+      prefix + 4n,
+      "aarch64-apple-darwin/debug",
+    );
+    const shared = file(
+      join(root, "debug/build/serde/8888888888888888/out/cache"),
+    );
+    const options = { targetDir: root };
+
+    expect(pruneBuildCache({ ...options, dryRun: true })).toEqual([
+      oldRun,
+      oldCompile,
+    ]);
+    expect(pruneBuildCache(options)).toEqual([oldRun, oldCompile]);
+    for (const path of [
+      usedCompile,
+      usedRun,
+      latestCompile,
+      latestRun,
+      failedCompile,
+      failedRun,
+      consumer,
+      shared,
+    ])
+      expect(existsSync(path)).toBe(true);
+    expect(pruneBuildCache(options)).toEqual([]);
+  });
+
   it.each([false, true])(
     "prunes historical objects while preserving current archive members (GNU=%s)",
     (gnu) => {
