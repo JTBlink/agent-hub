@@ -8,6 +8,7 @@ import { useDefaultAgentKey } from "./useDefaultAgentKey";
 import type { ActiveCheckout } from "./useWorkspaceFiles";
 import {
   agentContextText,
+  type AgentContextSection,
   type AgentSidebarEvidence,
   type AgentSidebarRequest,
 } from "../lib/agentSidebarContext";
@@ -29,6 +30,12 @@ import { herdrDirectoryKey } from "../integrations/herdr/contracts";
 
 const PROMPT_LIMIT = 32 * 1024;
 
+export interface AgentSidebarNote {
+  id: string;
+  title: string;
+  text: string;
+}
+
 export function useAgentSidebarComposer(
   request: AgentSidebarRequest,
   projects: readonly Project[],
@@ -44,6 +51,7 @@ export function useAgentSidebarComposer(
     useState<ActiveCheckout | null>();
   const [agent, setAgent] = useState<HerdrAgent>();
   const [instruction, setInstruction] = useState(request.instruction ?? "");
+  const [notes, setNotes] = useState<AgentSidebarNote[]>([]);
   const [evidence, setEvidence] = useState<AgentSidebarEvidence>();
   const [removedSections, setRemovedSections] = useState<readonly string[]>([]);
   const [attachmentRemoved, setAttachmentRemoved] = useState(false);
@@ -160,9 +168,16 @@ export function useAgentSidebarComposer(
     defaultTerminalAgent(agents, defaultAgent);
   const onAgentChange = (value: string) =>
     setAgent(agents.find(({ id }) => id === value)?.id);
-  const sections = (evidence?.sections ?? request.sections ?? []).filter(
-    ({ id }) => !removedSections.includes(id),
-  );
+  const sections: AgentContextSection[] = [
+    ...(evidence?.sections ?? request.sections ?? []).filter(
+      ({ id }) => !removedSections.includes(id),
+    ),
+    ...notes.map(({ id, title, text }) => ({
+      id,
+      title,
+      items: [{ id, text }],
+    })),
+  ];
   const attachment = attachmentRemoved ? undefined : evidence?.attachment;
   const prompt = [
     instruction.trim(),
@@ -224,6 +239,7 @@ export function useAgentSidebarComposer(
   };
   const clearAttachedContext = () => {
     resetContextEvidence();
+    setNotes([]);
     onContextChange({
       ...request,
       subject: undefined,
@@ -235,7 +251,18 @@ export function useAgentSidebarComposer(
     if (!locked) clearAttachedContext();
   };
   const removeSection = (id: string) => {
-    if (!locked) setRemovedSections((current) => [...current, id]);
+    if (locked) return;
+    if (notes.some((note) => note.id === id))
+      setNotes((current) => current.filter((note) => note.id !== id));
+    else setRemovedSections((current) => [...current, id]);
+  };
+  const saveNote = (note: AgentSidebarNote) => {
+    if (locked) return;
+    setNotes((current) =>
+      current.some(({ id }) => id === note.id)
+        ? current.map((item) => (item.id === note.id ? note : item))
+        : [...current, note],
+    );
   };
   const removeAttachment = () => {
     if (locked) return;
@@ -319,6 +346,8 @@ export function useAgentSidebarComposer(
     instruction,
     setInstruction,
     sections,
+    notes,
+    saveNote,
     prompt,
     contextLoading,
     contextError,

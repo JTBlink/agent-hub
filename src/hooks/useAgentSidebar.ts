@@ -29,6 +29,15 @@ interface AgentSidebarController {
   revision: number;
   visible: boolean;
   busy: boolean;
+  taskLaunchAvailable: boolean;
+  taskLaunchSelected: boolean;
+  taskLaunchVisible: boolean;
+  taskLaunchId: string;
+  taskLaunchContainer: HTMLDivElement | null;
+  setTaskLaunchContainer: (container: HTMLDivElement | null) => void;
+  openTaskLaunch: (trigger: HTMLElement) => void;
+  resumeTaskLaunch: () => void;
+  dismissTaskLaunch: () => void;
   setBusy: (busy: boolean) => void;
   setContext: (request: AgentSidebarRequest) => void;
   open: (
@@ -50,10 +59,25 @@ export const AgentSidebarContext = createContext<AgentSidebarController | null>(
 export function useAgentSidebarController(): AgentSidebarController {
   const { key: route } = useLocation();
   const panelId = useId();
+  const taskLaunchId = `${panelId}-task-launch`;
   const [request, setRequest] = useState<AgentSidebarRequest | null>(null);
   const [revision, setRevision] = useState(0);
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<"composer" | "taskLaunch">("composer");
+  const [taskLaunchRoute, setTaskLaunchRoute] = useState<string | null>(null);
+  const [taskLaunchContainer, setTaskLaunchContainer] =
+    useState<HTMLDivElement | null>(null);
+  const taskLaunchAvailable = taskLaunchRoute === route;
+  const taskLaunchSelected = taskLaunchAvailable && mode === "taskLaunch";
+  const taskLaunchVisible = visible && taskLaunchSelected;
+  const dismissTaskLaunch = useCallback(() => setTaskLaunchRoute(null), []);
+  if (!taskLaunchAvailable && mode === "taskLaunch") {
+    setMode("composer");
+    setVisible(false);
+  }
+  if (taskLaunchRoute !== null && !taskLaunchAvailable)
+    setTaskLaunchRoute(null);
   const trigger = useRef<HTMLElement>(null);
   const [sources, setSources] = useState<ContextSource[]>([]);
   const registerContext = useCallback((source: ContextSource) => {
@@ -69,6 +93,27 @@ export function useAgentSidebarController(): AgentSidebarController {
     revision,
     visible,
     busy,
+    taskLaunchAvailable,
+    taskLaunchSelected,
+    taskLaunchVisible,
+    taskLaunchId,
+    taskLaunchContainer,
+    setTaskLaunchContainer,
+    openTaskLaunch(element) {
+      if (busy) return;
+      trigger.current = element;
+      if (taskLaunchVisible)
+        document.getElementById(`${taskLaunchId}-title`)?.focus();
+      setTaskLaunchRoute(route);
+      setMode("taskLaunch");
+      setVisible(true);
+    },
+    resumeTaskLaunch() {
+      if (busy || !taskLaunchAvailable) return;
+      setMode("taskLaunch");
+      setVisible(true);
+    },
+    dismissTaskLaunch,
     setBusy,
     setContext: setRequest,
     registerContext,
@@ -91,7 +136,9 @@ export function useAgentSidebarController(): AgentSidebarController {
       if (replace || request?.id !== next.id) {
         setRequest(next);
         setRevision((value) => value + 1);
-      } else if (visible) document.getElementById(`${panelId}-title`)?.focus();
+      } else if (visible && !taskLaunchSelected)
+        document.getElementById(`${panelId}-title`)?.focus();
+      setMode("composer");
       setVisible(true);
     },
     show(element) {
@@ -99,6 +146,7 @@ export function useAgentSidebarController(): AgentSidebarController {
       setVisible(true);
     },
     hide() {
+      if (taskLaunchVisible && busy) return;
       setVisible(false);
       trigger.current?.focus();
       trigger.current = null;

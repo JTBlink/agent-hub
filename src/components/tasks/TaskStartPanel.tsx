@@ -46,6 +46,9 @@ import { TaskSkillPicker } from "./TaskSkillPicker";
 import { TaskIssueModeSelect } from "./TaskIssueModeSelect";
 import { TaskPromptPanel } from "./TaskPromptPanel";
 import { reviewActions, type ReviewAction } from "../../lib/taskReviewActions";
+import { agentPageRequest } from "../../lib/agentSidebarContext";
+import { AgentContextCard } from "../AgentContextCard";
+import { taskAgentContext } from "./taskPageContext";
 
 export default function TaskStartPanel({
   task,
@@ -324,17 +327,22 @@ export default function TaskStartPanel({
   };
   const locked = busy || !!result;
   const pathLocked = locked || !!created;
+  const context = agentPageRequest(taskAgentContext(t, task, project))
+    .sections?.[0];
   return (
     <form
       aria-label={t("tasks.launch.title")}
       aria-busy={busy}
-      className="task-start-form min-w-0 text-sm"
+      className="flex min-h-0 min-w-0 flex-1 flex-col text-sm"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
       }}
     >
-      <div className="task-start-fields space-y-3 p-3">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+        {context && (
+          <AgentContextCard title={context.title} fields={context.fields} />
+        )}
         {task.kind === "issue" && (
           <TaskIssueModeSelect
             value={issueMode}
@@ -443,7 +451,7 @@ export default function TaskStartPanel({
           }
         />
       </div>
-      <div className="task-start-footer space-y-2 border-t border-border-subtle p-3">
+      <div className="max-h-[50%] shrink-0 space-y-2 overflow-y-auto border-t border-border-subtle p-3">
         {settings.saveFailed && (
           <p role="alert" className="text-xs text-danger">
             {t("tasks.launch.saveFailed")}

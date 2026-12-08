@@ -1,5 +1,8 @@
 import { taskPageContext } from "./taskPageContext";
-import { useAgentPageContext } from "../../hooks/useAgentSidebar";
+import {
+  AgentSidebarContext,
+  useAgentPageContext,
+} from "../../hooks/useAgentSidebar";
 import {
   useCallback,
   useContext,
@@ -54,6 +57,7 @@ import { taskPlatforms } from "@app/platforms";
 
 export function TaskBrowser({ projects }: { projects: Project[] }) {
   const { t } = useTranslation();
+  const agentSidebar = useContext(AgentSidebarContext);
   const [bindings, setBindings] = useState<api.TaskBinding[]>([]);
   const [connections, setConnections] = useState(false);
   const [accountsOpen, setAccountsOpen] = useState(false);
@@ -102,7 +106,7 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
     launchRequest?: TaskLaunchRequest;
   } | null>(null);
   const [taskRefresh, setTaskRefresh] = useState(0);
-  const [launchBusy, setLaunchBusy] = useState(false);
+  const launchBusy = !!agentSidebar?.taskLaunchVisible && agentSidebar.busy;
   const listHidden = !!selection?.full;
   const returnFocus = useRef<HTMLElement | null>(null);
   const startTask = (
@@ -110,14 +114,24 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
     trigger: HTMLElement,
     action?: ReviewAction,
   ) => {
+    if (agentSidebar?.busy) return;
     returnFocus.current = trigger;
     setSelection((previous) =>
       previous?.task.key === task.key &&
       previous.task.binding_id === task.binding_id
-        ? { ...previous, launchRequest: { action } }
+        ? {
+            ...previous,
+            launchRequest: action ? { action } : previous.launchRequest,
+          }
         : { task, full: false, launchRequest: { action } },
     );
+    agentSidebar?.openTaskLaunch(trigger);
   };
+  const dismissTaskLaunch = agentSidebar?.dismissTaskLaunch;
+  const hasVisibleTask = !!selection && !connections && !remoteView;
+  useEffect(() => {
+    if (!hasVisibleTask) dismissTaskLaunch?.();
+  }, [dismissTaskLaunch, hasVisibleTask]);
   if (projectScope.workspaceKey !== workspaceKey) {
     setProjectScope({
       workspaceKey,
@@ -561,7 +575,6 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
                         onNavigateIssue={open}
                         launchRequest={selection.launchRequest}
                         launchBusy={launchBusy}
-                        onLaunchBusyChange={setLaunchBusy}
                       />
                     )}
                   </div>

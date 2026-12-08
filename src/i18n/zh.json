@@ -578,6 +578,13 @@
     "failed": "无法加载应用菜单，请重新启动应用。"
   },
   "agentSidebar": {
+    "mode": "Agent 侧栏模式",
+    "composer": "自由指令",
+    "taskLaunch": "任务启动",
+    "addContextCard": "添加自定义卡片",
+    "editContextCard": "编辑卡片 {{title}}",
+    "cardTitle": "卡片标题",
+    "cardContent": "卡片内容",
     "view": "视图",
     "item": "当前对象",
     "visibleItems": "可见条目",
@@ -3312,7 +3319,7 @@
     },
     "launch": {
       "title": "Agent 启动配置",
-      "focus": "定位到 Agent 启动配置",
+      "focus": "配置 Agent",
       "execution": "本机 Herdr 会话",
       "managedSession": "AgentHub 专用会话（自动创建）",
       "source": "来源工作树",

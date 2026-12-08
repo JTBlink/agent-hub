@@ -418,6 +418,58 @@ it("captures the visible automation overview without opening a workspace or read
   expect(api.getAutomationHistory).not.toHaveBeenCalled();
 });
 
+it("preserves the Agent draft and custom cards when reopening or recapturing page context", async () => {
+  await act(async () =>
+    root.render(
+      <MemoryRouter initialEntries={["/example"]}>
+        <DiagnosisWorkbench />
+      </MemoryRouter>,
+    ),
+  );
+  await click("Agent 侧栏");
+  const panel = container.querySelector("aside")!;
+  await input("给 Agent 的请求", "核对当前选择");
+  await click("添加自定义卡片");
+  const editor = button("保存").closest("form")!;
+  const title = editor.querySelector("input")!;
+  const content = editor.querySelector("textarea")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(title, "验收说明");
+    title.dispatchEvent(new Event("input", { bubbles: true }));
+    Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value",
+    )!.set!.call(content, "保留当前选择");
+    content.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () =>
+    panel
+      .querySelector<HTMLButtonElement>('button[aria-label="关闭"]')!
+      .click(),
+  );
+  expect(panel.closest("[hidden]")).not.toBeNull();
+  await click("Agent 侧栏");
+  expect(panel.closest("[hidden]")).toBeNull();
+  expect(editor.querySelector("textarea")?.value).toBe("保留当前选择");
+  await click("保存");
+  await click("获取当前上下文");
+  const preview = panel.querySelector('[aria-label="发送内容"]');
+  expect(preview?.textContent).toContain("核对当前选择");
+  expect(preview?.textContent).toContain("Current selection");
+  expect(preview?.textContent).toContain("保留当前选择");
+  await act(async () =>
+    panel
+      .querySelector<HTMLButtonElement>(
+        'section button[aria-label="移除卡片 验收说明"]',
+      )!
+      .click(),
+  );
+  expect(preview?.textContent).not.toContain("保留当前选择");
+});
+
 it("captures the execution list and then the selected run with opt-in output", async () => {
   const run = {
     started_at: "2026-10-27T01:00:00Z",

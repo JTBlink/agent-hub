@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import {
   FolderOpen,
   Plus,
@@ -11,7 +11,10 @@ import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import type { AgentSidebarRequest } from "../lib/agentSidebarContext";
 import { AgentSidebarContext } from "../hooks/useAgentSidebar";
-import { useAgentSidebarComposer } from "../hooks/useAgentSidebarComposer";
+import {
+  useAgentSidebarComposer,
+  type AgentSidebarNote,
+} from "../hooks/useAgentSidebarComposer";
 import type { Project, ToolInfo } from "../lib/tauri";
 import { worktreeDirectoryName } from "../lib/worktreeApi";
 import { formatPosixArgv } from "../lib/shellCommand";
@@ -21,7 +24,9 @@ import { AgentContextCard } from "./AgentContextCard";
 import { AgentContextChip } from "./AgentContextChip";
 import { CopyTextButton } from "./CopyTextButton";
 import { HelpTooltip } from "./HelpTooltip";
-import { ResizableSidebar } from "./ResizableSidebar";
+import { AgentSidebarFrame } from "./AgentSidebarFrame";
+import { AgentSidebarModeSwitch } from "./AgentSidebarModeSwitch";
+import { AgentSidebarNoteEditor } from "./AgentSidebarNoteEditor";
 import { ThemedSelect } from "./ThemedSelect";
 
 export function AgentSidebar({
@@ -51,6 +56,7 @@ export function AgentSidebar({
   const canCaptureContext = sidebar?.hasContextSource(key) ?? false;
   const heading = useRef<HTMLHeadingElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
+  const [editingNote, setEditingNote] = useState<AgentSidebarNote>();
   useEffect(() => {
     if (visible) heading.current?.focus();
   }, [visible]);
@@ -64,6 +70,8 @@ export function AgentSidebar({
     instruction,
     setInstruction,
     sections,
+    notes,
+    saveNote,
     prompt,
     contextLoading,
     contextError,
@@ -103,6 +111,7 @@ export function AgentSidebar({
   const terminalLabel = t("agentSidebar.openTerminal");
   const removeContextSection = (sectionId: string) => {
     removeSection(sectionId);
+    if (editingNote?.id === sectionId) setEditingNote(undefined);
     composer.current?.focus();
   };
   const removeContextAttachment = () => {
@@ -150,35 +159,62 @@ export function AgentSidebar({
           <X size={15} aria-hidden="true" />
         </button>
       </header>
+      {sidebar?.taskLaunchAvailable && (
+        <AgentSidebarModeSwitch
+          mode="composer"
+          disabled={busy}
+          onTaskLaunch={sidebar.resumeTaskLaunch}
+        />
+      )}
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
-        {sections.map((section) => (
-          <AgentContextCard
-            key={section.id}
-            title={section.title}
+        {sections.map((section) => {
+          const note = notes.find(({ id }) => id === section.id);
+          return (
+            <AgentContextCard
+              key={section.id}
+              title={section.title}
+              fields={section.fields}
+              disabled={locked}
+              onRemove={() => removeContextSection(section.id)}
+              onEdit={note && (() => setEditingNote(note))}
+            >
+              {section.items?.length ? (
+                <ul className="list-disc space-y-1 pl-4">
+                  {section.items.map(({ id, text }) => (
+                    <li key={id} className="whitespace-pre-wrap">
+                      {text}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </AgentContextCard>
+          );
+        })}
+        {editingNote ? (
+          <AgentSidebarNoteEditor
+            key={editingNote.id}
+            note={editingNote}
             disabled={locked}
-            onRemove={() => removeContextSection(section.id)}
+            onCancel={() => setEditingNote(undefined)}
+            onSave={(note) => {
+              saveNote(note);
+              setEditingNote(undefined);
+              composer.current?.focus();
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            className="app-button-secondary text-xs"
+            disabled={locked}
+            onClick={() =>
+              setEditingNote({ id: crypto.randomUUID(), title: "", text: "" })
+            }
           >
-            {section.fields?.length ? (
-              <dl className="space-y-1">
-                {section.fields.map(({ label, value }) => (
-                  <div key={label} className="flex flex-wrap gap-x-2">
-                    <dt className="text-muted">{label}</dt>
-                    <dd className="min-w-0 flex-1 whitespace-pre-wrap">
-                      {value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            ) : null}
-            {section.items?.length ? (
-              <ul className="list-disc space-y-1 pl-4">
-                {section.items.map(({ id, text }) => (
-                  <li key={id}>{text}</li>
-                ))}
-              </ul>
-            ) : null}
-          </AgentContextCard>
-        ))}
+            <Plus size={14} aria-hidden="true" />
+            {t("agentSidebar.addContextCard")}
+          </button>
+        )}
         {contextLoading && (
           <p role="status" className="text-xs text-muted">
             {t("common.loading")}
@@ -267,7 +303,7 @@ export function AgentSidebar({
         aria-busy={busy}
         onSubmit={(event) => {
           event.preventDefault();
-          void submit();
+          if (!editingNote) void submit();
         }}
       >
         <div className="rounded-md border border-border bg-background focus-within:border-accent-border">
@@ -298,6 +334,7 @@ export function AgentSidebar({
                 disabled={locked}
                 onClick={() => {
                   clearContext();
+                  setEditingNote(undefined);
                   composer.current?.focus();
                 }}
               >
@@ -406,7 +443,7 @@ export function AgentSidebar({
               <button
                 type="submit"
                 className="app-button-primary h-7 shrink-0 px-2 py-0 text-xs"
-                disabled={!canSend}
+                disabled={!canSend || !!editingNote}
               >
                 <Send size={14} aria-hidden="true" />
                 {t(busy ? "agentSidebar.sending" : "agentSidebar.send")}
@@ -439,19 +476,8 @@ export function AgentSidebar({
     </aside>
   );
   return (
-    <ResizableSidebar
-      id={id}
-      storageKey="agent-hub:agent-sidebar-width"
-      label={sidebarLabel}
-      side="right"
-      defaultWidth={400}
-      minWidth={300}
-      maxWidth={720}
-      constrainToParent
-      hidden={!visible}
-      className="z-40 mr-1 max-[900px]:absolute max-[900px]:inset-y-0 max-[900px]:right-0"
-    >
+    <AgentSidebarFrame id={id} hidden={!visible}>
       {panel}
-    </ResizableSidebar>
+    </AgentSidebarFrame>
   );
 }

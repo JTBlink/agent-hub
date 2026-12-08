@@ -11,6 +11,34 @@ import { makeTaskMetadata } from "../../../tests/fixtures/repositoryTask";
 import type { RepositoryTask, TaskBinding } from "../../lib/tauri";
 import { TaskBrowser } from "./TaskBrowser";
 import { WorkspaceFilesContext } from "../../hooks/useWorkspaceFiles";
+import {
+  AgentSidebarContext,
+  useAgentSidebarController,
+} from "../../hooks/useAgentSidebar";
+import { TaskLaunchSidebarSlot } from "../AgentSidebarFrame";
+
+const sidebarTestProjects = [makeProject()];
+
+function TaskBrowserWithAgentSidebar() {
+  const sidebar = useAgentSidebarController();
+  return (
+    <AgentSidebarContext.Provider value={sidebar}>
+      <button
+        type="button"
+        aria-label="Reopen Agent sidebar"
+        onClick={(event) => sidebar.show(event.currentTarget)}
+      />
+      <TaskBrowser projects={sidebarTestProjects} />
+      {sidebar.taskLaunchAvailable && (
+        <TaskLaunchSidebarSlot
+          id={sidebar.taskLaunchId}
+          onContainer={sidebar.setTaskLaunchContainer}
+          hidden={!sidebar.taskLaunchVisible}
+        />
+      )}
+    </AgentSidebarContext.Provider>
+  );
+}
 async function chooseProvider(host: HTMLElement, label: string) {
   await act(async () =>
     host
@@ -73,7 +101,7 @@ it("offers connections in the sidebar and empty state without a duplicate toolba
   await act(async () => root.unmount());
 });
 
-it("opens launch settings beside issue details and returns to the preserved task list in one step", async () => {
+it("configures tasks in the Agent sidebar and follows the active issue", async () => {
   await import("./TaskStartPanel");
   vi.stubGlobal("innerWidth", 1440);
   const binding: TaskBinding = {
@@ -175,7 +203,7 @@ it("opens launch settings beside issue details and returns to the preserved task
   await act(async () =>
     root.render(
       <MemoryRouter>
-        <TaskBrowser projects={[]} />
+        <TaskBrowserWithAgentSidebar />
       </MemoryRouter>,
     ),
   );
@@ -275,7 +303,7 @@ it("opens launch settings beside issue details and returns to the preserved task
   );
   const panel = host.querySelector('aside[aria-label="tasks.details"]')!;
   const formSelector = 'form[aria-label="tasks.launch.title"]';
-  expect(panel.querySelector(formSelector)).not.toBeNull();
+  expect(host.querySelector(formSelector)).toBeNull();
   expect(
     vi
       .mocked(invoke)
@@ -286,12 +314,23 @@ it("opens launch settings beside issue details and returns to the preserved task
   ).toBeNull();
   const startSelector = 'button[aria-label="tasks.launch.focus"]';
   const start = panel.querySelector<HTMLButtonElement>(startSelector)!;
-  expect(start.textContent).toBe("");
+  expect(start.textContent).toBe("tasks.launch.focus");
+  expect(row?.querySelector(startSelector)?.textContent).toBe("");
   expect(start.querySelector("svg")).not.toBeNull();
   await act(async () => start.click());
-  const heading = panel.querySelector("section[aria-labelledby] > h3");
+  const launchPanel = () => host.querySelector(formSelector)?.closest("aside");
+  const heading = launchPanel()?.querySelector("header > h2");
+  expect(launchPanel()?.textContent).toContain("Example task");
+  expect(launchPanel()?.textContent).toContain(
+    "github.example.invalid/team/demo",
+  );
+  expect(panel.querySelector(formSelector)).toBeNull();
   expect(document.activeElement).toBe(heading);
-  expect(heading?.parentElement?.id).toBe(start.getAttribute("aria-controls"));
+  expect(
+    document
+      .getElementById(start.getAttribute("aria-controls")!)
+      ?.contains(heading!),
+  ).toBe(true);
   expect(panel.querySelector(startSelector)).toBe(start);
   expect(panel.textContent).not.toContain("common.cancel");
   expect(table?.closest("[hidden]")).toBeNull();
@@ -315,15 +354,39 @@ it("opens launch settings beside issue details and returns to the preserved task
     "herdr_start_agent",
     expect.anything(),
   );
+  const escape = async () =>
+    act(async () =>
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", cancelable: true }),
+      ),
+    );
+  const modeSelector = 'button[aria-label="tasks.launch.issueMode"]';
   await act(async () =>
-    window.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", cancelable: true }),
-    ),
+    launchPanel()?.querySelector<HTMLButtonElement>(modeSelector)?.click(),
   );
+  const refineOption = [
+    ...document.querySelectorAll<HTMLButtonElement>('[role="option"]'),
+  ].find((option) => option.textContent === "tasks.launch.refineIssue")!;
+  await act(async () => refineOption.click());
+  await escape();
+  expect(host.querySelector('aside[aria-label="tasks.details"]')).toBe(panel);
+  expect(document.activeElement).toBe(start);
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>('[aria-label="Reopen Agent sidebar"]')!
+      .click(),
+  );
+  expect(launchPanel()?.querySelector(modeSelector)?.textContent).toContain(
+    "tasks.launch.refineIssue",
+  );
+  await escape();
+  await escape();
   expect(host.querySelector('aside[aria-label="tasks.details"]')).toBeNull();
   expect(table?.closest("[hidden]")).toBeNull();
   expect(document.activeElement).toBe(row?.querySelector("[data-task-title]"));
-  await act(async () => open?.click());
+  await act(async () =>
+    row?.querySelector<HTMLButtonElement>(startSelector)?.click(),
+  );
   const previousIssue = 'button[aria-label="tasks.previousIssue"]';
   const nextIssue = 'button[aria-label="tasks.nextIssue"]';
   const currentPanel = () =>
@@ -332,16 +395,15 @@ it("opens launch settings beside issue details and returns to the preserved task
     currentPanel().querySelector<HTMLButtonElement>(selector)!;
   expect(queryButton(previousIssue).disabled).toBe(true);
   expect(queryButton(nextIssue).disabled).toBe(false);
-  expect(currentPanel().querySelector(formSelector)).not.toBeNull();
+  expect(launchPanel()?.textContent).toContain("Example task");
   await act(async () => queryButton(nextIssue).click());
   expect(separator.getAttribute("aria-valuenow")).toBe(String(listWidth + 10));
   expect(currentPanel().textContent).toContain(
     "Confirm the second requirement.",
   );
   expect(
-    currentPanel().querySelector<HTMLTextAreaElement>(
-      `${formSelector} textarea[readonly]`,
-    )?.value,
+    launchPanel()?.querySelector<HTMLTextAreaElement>("textarea[readonly]")
+      ?.value,
   ).toContain("Confirm the second requirement.");
   expect(table?.querySelector('[aria-current="true"]')?.textContent).toBe(
     "Second task",
@@ -357,7 +419,7 @@ it("opens launch settings beside issue details and returns to the preserved task
   await act(async () =>
     secondRow?.querySelector<HTMLElement>("td:nth-child(2)")?.click(),
   );
-  expect(currentPanel().querySelector(formSelector)).not.toBeNull();
+  expect(launchPanel()?.textContent).toContain("Second task");
   expect(currentPanel().textContent).toContain(
     "Confirm the second requirement.",
   );
@@ -367,6 +429,7 @@ it("opens launch settings beside issue details and returns to the preserved task
   const back = () => queryButton('button[aria-label="common.back"]');
   await act(async () => back().click());
   expect(currentPanel()).toBeNull();
+  expect(launchPanel()).toBeUndefined();
   expect(host.querySelector("table")).toBe(table);
   expect(scroll?.scrollTop).toBe(80);
   expect(host.textContent).toContain("Second task");

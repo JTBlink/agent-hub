@@ -1,12 +1,11 @@
 import {
-  lazy,
-  Suspense,
+  useContext,
   useEffect,
-  useId,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
@@ -35,9 +34,10 @@ import { TaskIssueStatus } from "./TaskIssueStatus";
 import { TaskCommentComposer } from "./TaskCommentComposer";
 import { TaskLaunchSidebarButton } from "./TaskLaunchSidebarButton";
 import { taskTime } from "../../lib/taskTime";
-import "./TaskDetails.css";
-
-const TaskStartPanel = lazy(() => import("./TaskStartPanel"));
+import { AgentSidebarContext } from "../../hooks/useAgentSidebar";
+import { agentPageRequest } from "../../lib/agentSidebarContext";
+import { TaskLaunchSidebar } from "./TaskLaunchSidebar";
+import { taskAgentContext } from "./taskPageContext";
 
 export interface TaskLaunchRequest {
   action?: ReviewAction;
@@ -50,7 +50,6 @@ interface Props {
   projects: Project[];
   launchRequest?: TaskLaunchRequest;
   launchBusy: boolean;
-  onLaunchBusyChange: (busy: boolean) => void;
   onClose: () => void;
   onExpand: () => void;
   onUpdated: (task: RepositoryTask) => void;
@@ -66,13 +65,14 @@ export function TaskDetails({
   projects,
   launchRequest,
   launchBusy,
-  onLaunchBusyChange,
   onClose,
   onExpand,
   onUpdated,
   onNavigateIssue,
 }: Props) {
   const { t } = useTranslation();
+  const sidebar = useContext(AgentSidebarContext);
+  const launchContainer = sidebar?.taskLaunchContainer;
   const [detail, setDetail] = useState<RepositoryTaskDetail | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -82,16 +82,11 @@ export function TaskDetails({
   const [loading, setLoading] = useState(true);
   const first = useRef<HTMLButtonElement>(null);
   const loadedPage = useRef(0);
-  const launchHeading = useRef<HTMLHeadingElement>(null);
-  const launchId = useId();
-  const close = useRef({ onClose, launchBusy });
+  const close = useRef({ onClose, launchBusy, sidebar });
   useLayoutEffect(() => {
-    close.current = { onClose, launchBusy };
-  }, [onClose, launchBusy]);
-  useEffect(() => {
-    if (launchRequest) launchHeading.current?.focus();
-    else first.current?.focus();
-  }, [launchRequest]);
+    close.current = { onClose, launchBusy, sidebar };
+  }, [onClose, launchBusy, sidebar]);
+  useLayoutEffect(() => first.current?.focus(), []);
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (
@@ -102,7 +97,18 @@ export function TaskDetails({
         return;
       if (event.key === "Escape") {
         event.preventDefault();
-        if (!close.current.launchBusy) close.current.onClose();
+        const current = close.current;
+        if (current.launchBusy) return;
+        if (
+          current.sidebar?.taskLaunchVisible ||
+          (current.sidebar?.visible &&
+            event.target instanceof Node &&
+            document
+              .getElementById(current.sidebar.panelId)
+              ?.contains(event.target))
+        )
+          current.sidebar.hide();
+        else current.onClose();
       }
     };
     window.addEventListener("keydown", escape);
@@ -195,7 +201,7 @@ export function TaskDetails({
   return (
     <aside
       aria-label={t("tasks.details")}
-      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface [container:task-details/inline-size]"
+      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface"
     >
       <div className="flex flex-wrap items-center gap-1 border-b border-border-subtle p-2">
         <button
@@ -282,13 +288,19 @@ export function TaskDetails({
           {current.title}{" "}
           <span className="font-normal text-muted">{reference}</span>
         </h2>
-        <TaskLaunchSidebarButton
-          controls={launchId}
-          onClick={() => launchHeading.current?.focus()}
-        />
+        {sidebar && (
+          <TaskLaunchSidebarButton
+            controls={
+              sidebar.taskLaunchAvailable ? sidebar.taskLaunchId : undefined
+            }
+            disabled={sidebar.busy}
+            showLabel
+            onClick={(event) => sidebar.openTaskLaunch(event.currentTarget)}
+          />
+        )}
       </div>
-      <div className="task-details-body min-h-0 flex-1">
-        <div className="task-details-issue min-w-0 space-y-4 p-4">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="min-w-0 space-y-4 p-4">
           <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
             {current.kind === "issue" ? (
               <TaskIssueStatus
@@ -444,37 +456,35 @@ export function TaskDetails({
             />
           )}
         </div>
-        <section
-          id={launchId}
-          aria-labelledby={`${launchId}-title`}
-          className="task-details-launch min-w-0 bg-background"
-        >
-          <h3
-            ref={launchHeading}
-            id={`${launchId}-title`}
-            tabIndex={-1}
-            className="shrink-0 border-b border-border-subtle px-3 py-2.5 text-sm font-semibold focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-accent"
-          >
-            {t("tasks.launch.title")}
-          </h3>
-          <Suspense
-            fallback={
-              <p role="status" className="p-3 text-xs text-muted">
-                {t("common.loading")}
-              </p>
-            }
-          >
-            <TaskStartPanel
-              key={launchRequest?.action ?? "start"}
-              task={current}
-              detail={detail}
-              action={launchRequest?.action}
-              projects={projects}
-              onBusyChange={onLaunchBusyChange}
-            />
-          </Suspense>
-        </section>
       </div>
+      {sidebar?.taskLaunchAvailable &&
+        launchContainer &&
+        createPortal(
+          <TaskLaunchSidebar
+            id={sidebar.taskLaunchId}
+            task={current}
+            detail={detail}
+            projects={projects}
+            action={launchRequest?.action}
+            busy={launchBusy}
+            visible={sidebar.taskLaunchVisible}
+            onClose={sidebar.hide}
+            onComposer={() =>
+              sidebar.open(
+                sidebar.request ??
+                  agentPageRequest(
+                    taskAgentContext(
+                      t,
+                      current,
+                      projects.find(({ id }) => id === current.project_id),
+                    ),
+                  ),
+              )
+            }
+            onBusyChange={sidebar.setBusy}
+          />,
+          launchContainer,
+        )}
       <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle p-2">
         <button
           type="button"

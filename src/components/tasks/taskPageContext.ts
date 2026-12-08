@@ -12,6 +12,33 @@ const viewLabels = {
   review: "tasks.title",
 } as const;
 
+export function taskAgentContext(
+  t: TFunction,
+  task: RepositoryTask,
+  project?: Project,
+): AgentPageContext {
+  return {
+    id: `tasks:${task.binding_id}:${task.key}`,
+    title: `${taskReference(task)} ${task.title}`,
+    workspace: project && { projectId: project.id, path: project.path },
+    fields: [
+      {
+        label: t("tasks.provider"),
+        value: taskPlatforms.find(({ id }) => id === task.provider)?.label,
+      },
+      {
+        label: t("tasks.repository"),
+        value: `${task.host}/${task.repository}`,
+      },
+      {
+        label: t("tasks.state"),
+        value: t(`tasks.values.${task.state}`, { defaultValue: task.state }),
+      },
+      { label: t("tasks.assignee"), value: task.assignees.join(", ") },
+    ],
+  };
+}
+
 export function taskPageContext(
   t: TFunction,
   {
@@ -32,35 +59,12 @@ export function taskPageContext(
     visibleItems?: number;
   },
 ): AgentPageContext {
-  const platform = taskPlatforms.find(
-    ({ id }) => id === (task?.provider ?? provider),
-  );
+  if (task) return taskAgentContext(t, task, taskProject);
+  const platform = taskPlatforms.find(({ id }) => id === provider);
   const platformField = {
     label: t("tasks.provider"),
     value: platform?.label ?? t("tasks.allProviders"),
   };
-  if (task) {
-    return {
-      id: `tasks:${task.binding_id}:${task.key}`,
-      title: `${taskReference(task)} ${task.title}`,
-      workspace: taskProject && {
-        projectId: taskProject.id,
-        path: taskProject.path,
-      },
-      fields: [
-        platformField,
-        {
-          label: t("tasks.repository"),
-          value: `${task.host}/${task.repository}`,
-        },
-        {
-          label: t("tasks.state"),
-          value: t(`tasks.values.${task.state}`, { defaultValue: task.state }),
-        },
-        { label: t("tasks.assignee"), value: task.assignees.join(", ") },
-      ],
-    };
-  }
   return {
     id: `tasks:${view}`,
     title: view === "review" ? "PR / MR" : t(viewLabels[view]),

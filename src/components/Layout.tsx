@@ -47,6 +47,7 @@ import {
   useAgentSidebarController,
 } from "../hooks/useAgentSidebar";
 import { workbenchAgentRequest } from "../lib/agentSidebarContext";
+import { TaskLaunchSidebarSlot } from "./AgentSidebarFrame";
 
 const AgentSidebar = lazy(() =>
   import("./AgentSidebar").then(({ AgentSidebar }) => ({
@@ -319,7 +320,9 @@ export function Layout() {
                 <AgentSidebar
                   key={agentSidebar.revision}
                   id={agentSidebar.panelId}
-                  visible={agentSidebar.visible}
+                  visible={
+                    agentSidebar.visible && !agentSidebar.taskLaunchVisible
+                  }
                   request={agentSidebar.request}
                   projects={projects}
                   tools={tools}
@@ -335,6 +338,13 @@ export function Layout() {
                   }
                 />
               </Suspense>
+            )}
+            {started && agentSidebar.taskLaunchAvailable && (
+              <TaskLaunchSidebarSlot
+                id={agentSidebar.taskLaunchId}
+                onContainer={agentSidebar.setTaskLaunchContainer}
+                hidden={!agentSidebar.taskLaunchVisible}
+              />
             )}
           </div>
           <WorkbenchStatusBar

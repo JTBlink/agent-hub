@@ -266,12 +266,17 @@ export function WindowTitleBar({
             aria-label={t("agentSidebar.toggle")}
             aria-expanded={agentSidebar.visible}
             aria-controls={
-              agentSidebar.request ? agentSidebar.panelId : undefined
+              agentSidebar.taskLaunchSelected
+                ? agentSidebar.taskLaunchId
+                : agentSidebar.request
+                  ? agentSidebar.panelId
+                  : undefined
             }
+            disabled={agentSidebar.taskLaunchVisible && agentSidebar.busy}
             className={`app-button-ghost shrink-0 rounded p-1${agentSidebar.visible ? " bg-surface-active text-primary" : ""}`}
             onClick={(event) => {
               if (agentSidebar.visible) agentSidebar.hide();
-              else if (agentSidebar.request)
+              else if (agentSidebar.taskLaunchSelected || agentSidebar.request)
                 agentSidebar.show(event.currentTarget);
               else
                 agentSidebar.open(

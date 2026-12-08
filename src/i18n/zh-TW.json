@@ -578,6 +578,13 @@
     "failed": "無法載入應用程式選單，請重新啟動應用程式。"
   },
   "agentSidebar": {
+    "mode": "Agent 側欄模式",
+    "composer": "自由指令",
+    "taskLaunch": "啟動任務",
+    "addContextCard": "新增自訂卡片",
+    "editContextCard": "編輯卡片 {{title}}",
+    "cardTitle": "卡片標題",
+    "cardContent": "卡片內容",
     "view": "檢視",
     "item": "目前物件",
     "visibleItems": "可見項目",
@@ -3272,7 +3279,7 @@
     },
     "launch": {
       "title": "Agent 啟動設定",
-      "focus": "移至 Agent 啟動設定",
+      "focus": "設定 Agent",
       "execution": "本機 Herdr 工作階段",
       "managedSession": "AgentHub 專用工作階段（自動建立）",
       "source": "來源工作樹",
