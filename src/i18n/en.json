@@ -579,6 +579,13 @@
     "failed": "Unable to load the application menu. Please restart the app."
   },
   "agentSidebar": {
+    "view": "View",
+    "item": "Item",
+    "visibleItems": "Visible items",
+    "website": "Website",
+    "system": "Operating system",
+    "connected": "Connected",
+    "disconnected": "Disconnected",
     "title": "Agent",
     "toggle": "Agent sidebar",
     "show": "Show Agent sidebar",

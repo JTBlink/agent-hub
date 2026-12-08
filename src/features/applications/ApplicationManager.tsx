@@ -1,3 +1,4 @@
+import { useAgentPageContext } from "../../hooks/useAgentSidebar";
 import {
   useContext,
   useId,
@@ -188,6 +189,29 @@ export function ApplicationManager({
             ? "applications.configuration"
             : "applications.title",
         );
+
+  useAgentPageContext(() => ({
+    id: `applications:${session ?? "default"}:${section}:${machineId ?? ""}`,
+    title: t("applications.title"),
+    fields: [
+      { label: t("agentSidebar.view"), value: pageName },
+      {
+        label: t("agentSidebar.visibleItems"),
+        value: isOverview && overview ? scoped.length : undefined,
+      },
+      {
+        label: t("applications.status"),
+        value:
+          machine && section === "machine"
+            ? t(
+                machine.target.online
+                  ? "fleetMonitor.online"
+                  : "fleetMonitor.offline",
+              )
+            : undefined,
+      },
+    ],
+  }));
 
   function selectMachine(id: string) {
     if (section !== "machine" || id !== machineId) {

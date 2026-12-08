@@ -68,6 +68,7 @@ export function WindowTitleBar({
     [applicationExecutionsPath]: t("applications.history"),
     "/git": "Git",
     "/ports": t("ports.title"),
+    "/preview": t("preview.title"),
     "/my-skills": t("sidebar.mySkills"),
     "/discover": t("discovery.title"),
     "/install": t("discovery.title"),
@@ -86,7 +87,10 @@ export function WindowTitleBar({
   const title = pageTitle ?? t("app.name");
   const readPageContext = () =>
     workbenchAgentRequest(selectedProject, vscodePath, t, pageTitle);
-  useAgentContextSource(readPageContext, { enabled: !!pageTitle, priority: -1 });
+  useAgentContextSource(readPageContext, {
+    enabled: !!pageTitle,
+    priority: -2,
+  });
   const shortcut = workbenchShortcutLabel(shortcuts.commands);
 
   const items = {

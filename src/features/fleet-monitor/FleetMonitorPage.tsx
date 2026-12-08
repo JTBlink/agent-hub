@@ -1,3 +1,4 @@
+import { useAgentPageContext } from "../../hooks/useAgentSidebar";
 import { useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, Bell, RefreshCw } from "lucide-react";
@@ -116,6 +117,47 @@ export function FleetMonitorPage({
       .length,
     attention: machines.filter(({ id }) => activeAlarms.has(id)).length,
   };
+  useAgentPageContext(() => ({
+    id: `fleet:${source}:${showAlerts ? "alerts" : (selected?.id ?? "overview")}`,
+    title: t("fleetMonitor.title"),
+    fields: showAlerts
+      ? [
+          { label: t("fleetMonitor.alerts"), value: snapshot && alarms.length },
+          {
+            label: t("fleetMonitor.attention"),
+            value: snapshot && counts.attention,
+          },
+        ]
+      : selected
+        ? [
+            {
+              label: t("agentSidebar.item"),
+              value: machineName(selected, localName),
+            },
+            {
+              label: t("fleetMonitor.status"),
+              value: connectionLabels[selected.connection],
+            },
+            {
+              label: t("agentSidebar.system"),
+              value: [selected.os, selected.arch].filter(Boolean).join(" · "),
+            },
+          ]
+        : [
+            {
+              label: t("fleetMonitor.online"),
+              value: snapshot && counts.online,
+            },
+            {
+              label: t("fleetMonitor.offline"),
+              value: snapshot && counts.offline,
+            },
+            {
+              label: t("fleetMonitor.attention"),
+              value: snapshot && counts.attention,
+            },
+          ],
+  }));
   const visible = machines
     .filter((machine) =>
       [machineName(machine, localName), machine.os, machine.arch]

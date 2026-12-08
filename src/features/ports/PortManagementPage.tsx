@@ -1,3 +1,4 @@
+import { useAgentPageContext } from "../../hooks/useAgentSidebar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Plug, RefreshCw, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -61,6 +62,17 @@ export default function PortManagementPage() {
       t(`ports.${addressScope(row.address)}`),
     ].some((value) => value?.toLowerCase().includes(search)),
   );
+  useAgentPageContext(() => ({
+    id: "local-ports",
+    title: t("ports.title"),
+    fields: [
+      {
+        label: t("agentSidebar.visibleItems"),
+        value: !loading && !error ? rows.length : undefined,
+      },
+    ],
+    // Only the visible port summary is attached. Process arguments and addresses stay in this page.
+  }));
   const targetPorts = target
     ? ports.filter(
         (row) => row.pid === target.pid && row.started === target.started,

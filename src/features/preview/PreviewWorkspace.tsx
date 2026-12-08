@@ -1,3 +1,4 @@
+import { useAgentPageContext } from "../../hooks/useAgentSidebar";
 import { PreviewPageSurface } from "./components/PreviewPageSurface";
 import { createPortal } from "react-dom";
 import { PreviewTabs, PreviewNewTab } from "./components/PreviewTabs";
@@ -35,6 +36,18 @@ import { BrowserSettings } from "./components/BrowserSettings";
 import "./preview.css";
 import { usePreviewMarkup } from "./markup/usePreviewMarkup";
 import { ScreenshotMarkup } from "./markup/ScreenshotMarkup";
+
+function previewSite(address: string | undefined) {
+  if (!address) return undefined;
+  try {
+    const url = new URL(address);
+    return url.protocol === "http:" || url.protocol === "https:"
+      ? url.origin
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export interface PreviewWorkspaceHandle {
   requestClose: () => boolean;
@@ -78,6 +91,27 @@ export function PreviewWorkspace({
   const [findOpen, setFindOpen] = useState(false);
   const { find, setFind, findResult, findPage } = usePageFind(model);
   const active = model.active;
+  useAgentPageContext(
+    () => {
+      const site = previewSite(active?.address);
+      const pageTitle = active?.title;
+      return {
+        id: `preview:${active?.id ?? "overview"}`,
+        title: t("preview.title"),
+        fields: [
+          {
+            label: t("preview.currentTab"),
+            value:
+              pageTitle === active?.address
+                ? site
+                : (previewSite(pageTitle) ?? pageTitle),
+          },
+          { label: t("agentSidebar.website"), value: site },
+        ],
+      };
+    },
+    { enabled: shown, priority: embedded ? 1 : 0 },
+  );
   const sourcePath = model.document?.path;
   const sourceAddress =
     showSourcePath && sourcePath

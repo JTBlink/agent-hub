@@ -1,3 +1,4 @@
+import { useAgentPageContext } from "../../hooks/useAgentSidebar";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useMatch, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -88,6 +89,19 @@ export function WorkspaceSearch({
     errors: string[];
   }>();
   const search = useWorktreeSearch(project?.id, path, options, active);
+  useAgentPageContext(
+    () => ({
+      id: `workspace-search:${scope}`,
+      title: t("workspaceSearch.title"),
+      workspace: project && path ? { projectId: project.id, path } : undefined,
+      fields: [
+        { label: t("agentSidebar.project"), value: project?.name },
+        { label: t("agentSidebar.directory"), value: path },
+        { label: t("agentSidebar.visibleItems"), value: search.data?.count },
+      ],
+    }),
+    { enabled: active, priority: 1 },
+  );
   const panel = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (active)

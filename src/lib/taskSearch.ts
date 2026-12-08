@@ -1,4 +1,19 @@
-import type { TaskFilters } from "./taskBrowserApi";
+import type { TaskBinding, TaskFilters, TaskProvider } from "./taskBrowserApi";
+
+export function incompatibleTaskProjects(
+  bindings: TaskBinding[],
+  provider: TaskProvider | "all",
+) {
+  const incompatible = new Set<string>();
+  if (provider !== "all") {
+    for (const binding of bindings) incompatible.add(binding.project_id);
+    for (const binding of bindings) {
+      if (binding.provider === provider)
+        incompatible.delete(binding.project_id);
+    }
+  }
+  return incompatible;
+}
 
 export const defaultTaskFilters: TaskFilters = {
   kind: "issue",

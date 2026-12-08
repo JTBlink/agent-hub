@@ -1,3 +1,4 @@
+import { useAgentPageContext } from "../hooks/useAgentSidebar";
 import { Tag } from "../components/Tag";
 import {
   canApplySkillSource,
@@ -328,6 +329,16 @@ export function MySkills() {
     () => skills.find((skill) => skill.id === detailSkillId) || null,
     [detailSkillId, skills],
   );
+
+  useAgentPageContext(() => ({
+    id: `skill-library:${selectedSkill?.id ?? viewedSkillGroup?.id ?? "overview"}`,
+    title: t("sidebar.mySkills"),
+    fields: [
+      { label: t("agentSidebar.view"), value: viewedSkillGroup?.name },
+      { label: t("agentSidebar.item"), value: selectedSkill?.name },
+      { label: t("agentSidebar.visibleItems"), value: filtered.length },
+    ],
+  }));
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),

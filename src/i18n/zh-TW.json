@@ -578,6 +578,13 @@
     "failed": "無法載入應用程式選單，請重新啟動應用程式。"
   },
   "agentSidebar": {
+    "view": "檢視",
+    "item": "目前物件",
+    "visibleItems": "可見項目",
+    "website": "網站",
+    "system": "作業系統",
+    "connected": "已連線",
+    "disconnected": "未連線",
     "title": "Agent",
     "toggle": "Agent 側欄",
     "show": "顯示 Agent 側欄",

@@ -1,3 +1,4 @@
+import { useAgentPageContext } from "../hooks/useAgentSidebar";
 import {
   GithubBackupConnect,
   GithubBackupRemoteActions,
@@ -100,6 +101,23 @@ export function Backup() {
   const [authMethod, setAuthMethod] = useState("");
   const [reconnectMode, setReconnectMode] = useState(false);
   const [backupErrorRaw, setBackupErrorRaw] = useState("");
+
+  useAgentPageContext(() => ({
+    id: "backup",
+    title: t("sidebar.backup"),
+    fields: [
+      {
+        label: t("backup.connection"),
+        value: remoteConfig
+          ? t("agentSidebar.connected")
+          : t("agentSidebar.disconnected"),
+      },
+      {
+        label: t("agentSidebar.visibleItems"),
+        value: versionsLoading ? undefined : versions.length,
+      },
+    ],
+  }));
 
   const mapGitError = useCallback(
     (error: unknown) => mapGitErrorMessage(error, t),

@@ -1,3 +1,5 @@
+import { taskPageContext } from "./taskPageContext";
+import { useAgentPageContext } from "../../hooks/useAgentSidebar";
 import {
   useCallback,
   useContext,
@@ -42,27 +44,13 @@ import { cn } from "../../utils";
 import {
   changeTaskFilters,
   defaultTaskFilters,
+  incompatibleTaskProjects,
   serializeTaskFilters,
   taskSearchFilters,
 } from "../../lib/taskSearch";
 import { useActiveWorkspace } from "../../hooks/useActiveWorkspace";
 import { WorkspaceFilesContext } from "../../hooks/useWorkspaceFiles";
 import { taskPlatforms } from "@app/platforms";
-
-function incompatibleTaskProjects(
-  bindings: api.TaskBinding[],
-  provider: api.TaskProvider | "all",
-) {
-  const incompatible = new Set<string>();
-  if (provider !== "all") {
-    for (const binding of bindings) incompatible.add(binding.project_id);
-    for (const binding of bindings) {
-      if (binding.provider === provider)
-        incompatible.delete(binding.project_id);
-    }
-  }
-  return incompatible;
-}
 
 export function TaskBrowser({ projects }: { projects: Project[] }) {
   const { t } = useTranslation();
@@ -323,6 +311,17 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
         />
       )}
     </div>
+  );
+  useAgentPageContext(() =>
+    taskPageContext(t, {
+      task: !connections && !remoteView ? selection?.task : undefined,
+      provider: remoteView ? remoteProvider : provider,
+      view: connections ? "connections" : (remoteView ?? appliedFilters.kind),
+      projects: selectedProjects,
+      taskProject: projects.find(({ id }) => id === selection?.task.project_id),
+      allProjects: activeProjectIds.length === 0,
+      visibleItems: loading ? undefined : items.length,
+    }),
   );
   const reviewLabel =
     provider === "gitlab" ? "MR" : provider === "github" ? "PR" : "PR / MR";

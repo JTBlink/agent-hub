@@ -26,6 +26,40 @@ export interface AgentSidebarRequest {
   loadContext?: () => Promise<AgentSidebarEvidence>;
 }
 
+export interface AgentPageContext {
+  id: string;
+  title: string;
+  fields?: readonly {
+    label: string;
+    value: string | number | null | undefined;
+  }[];
+  workspace?: AgentSidebarRequest["workspace"];
+}
+
+export function agentPageRequest({
+  id,
+  title,
+  fields = [],
+  workspace,
+}: AgentPageContext): AgentSidebarRequest {
+  return {
+    id,
+    subject: title,
+    workspace,
+    sections: [
+      {
+        id,
+        title,
+        fields: fields.flatMap(({ label, value }) =>
+          value == null || value === ""
+            ? []
+            : [{ label, value: String(value) }],
+        ),
+      },
+    ],
+  };
+}
+
 export function agentContextText(sections: readonly AgentContextSection[]) {
   return sections
     .map(({ title, fields = [], items = [] }) =>

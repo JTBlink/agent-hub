@@ -1,3 +1,4 @@
+import { useAgentPageContext } from "../hooks/useAgentSidebar";
 import { Box, CalendarClock, GitBranch, Star, UploadCloud } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
@@ -41,6 +42,22 @@ export function Discover() {
         (params.get("automationSource") ??
           (kind === "automations" ? params.get("source") : null)),
     ) ?? "recommended";
+  useAgentPageContext(() => ({
+    id: `discover:${kind}`,
+    title: t("discovery.title"),
+    fields: [
+      {
+        label: t("agentSidebar.view"),
+        value: t(
+          kind === "skills" ? "sidebar.mySkills" : "discovery.automations",
+        ),
+      },
+      {
+        label: t("discovery.sources"),
+        value: t(sourceLabels[kind === "skills" ? skillsSource : tasksSource]),
+      },
+    ],
+  }));
   const selectKind = (value: typeof kind) =>
     setParams((previous) => {
       const next = new URLSearchParams(previous);

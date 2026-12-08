@@ -1,3 +1,4 @@
+import { useAgentPageContext } from "../hooks/useAgentSidebar";
 import { enabledInstalledAgents } from "../lib/agentAvailability";
 import { useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -26,6 +27,24 @@ export function Dashboard() {
     closeSkillDetail,
   } = useApp();
   const enabledAgents = useMemo(() => enabledInstalledAgents(tools), [tools]);
+  useAgentPageContext(() => ({
+    id: "dashboard",
+    title: t("sidebar.dashboard"),
+    fields: [
+      {
+        label: t("sidebar.projects"),
+        value: loading ? undefined : projects.length,
+      },
+      {
+        label: t("sidebar.mySkills"),
+        value: loading ? undefined : managedSkills.length,
+      },
+      {
+        label: t("common.agents"),
+        value: loading ? undefined : enabledAgents.length,
+      },
+    ],
+  }));
   const recentSkills = useMemo(
     () =>
       [...managedSkills]

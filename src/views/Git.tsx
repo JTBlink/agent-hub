@@ -1,3 +1,4 @@
+import { useAgentPageContext } from "../hooks/useAgentSidebar";
 import { isPreviewableImage } from "../features/image-preview";
 import { toast } from "sonner";
 import { useLocation } from "react-router-dom";
@@ -176,6 +177,21 @@ export function Git() {
     status?.branch ??
     status?.head?.slice(0, 8) ??
     t(status ? "git.unborn" : "common.loading");
+  useAgentPageContext(() => ({
+    id: `git:${scope}`,
+    title: "Git",
+    workspace:
+      project && root ? { projectId: project.id, path: root } : undefined,
+    fields: [
+      { label: t("agentSidebar.project"), value: project?.name },
+      { label: t("agentSidebar.directory"), value: root },
+      { label: t("settings.gitBranch"), value: status?.branch },
+      { label: t("git.stagedChanges"), value: status && stagedFiles.length },
+      { label: t("git.changes"), value: status && unstagedFiles.length },
+      { label: t("git.file"), value: selection?.path ?? editors.historyPath },
+    ],
+  }));
+
   async function runAction(
     action: () => Promise<void>,
     type: "stage" | "commit" | "sync" | "tag" | GitRepositoryAction = "stage",

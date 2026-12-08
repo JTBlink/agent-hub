@@ -21,6 +21,7 @@ import { SidebarSkillGroups } from "./SidebarSkillGroups";
 import { SidebarProjectFiles } from "./worktree/SidebarProjectFiles";
 import { activeSidebarPanel, type SidebarPanel } from "../lib/sidebarSections";
 import { projectWorkspaceRoute, worktreeUrl } from "../lib/worktreeApi";
+import { useAgentPageContext } from "../hooks/useAgentSidebar";
 import { WorkspaceSearch } from "./search/WorkspaceSearch";
 import { SidebarActivityBar } from "./SidebarActivityBar";
 import { useActiveWorkspace } from "../hooks/useActiveWorkspace";
@@ -161,6 +162,27 @@ export function Sidebar() {
   useEffect(() => {
     setResourcePanelVisible?.(panelVisible);
   }, [setResourcePanelVisible, panelVisible]);
+  useAgentPageContext(
+    () => ({
+      id: `navigation:${selectedPanel}:${activeProject?.id ?? ""}`,
+      title: panelTitle,
+      workspace:
+        activeProject && activePath
+          ? { projectId: activeProject.id, path: activePath }
+          : undefined,
+      fields: [
+        { label: t("agentSidebar.project"), value: activeProject?.name },
+        { label: t("agentSidebar.directory"), value: activePath },
+      ],
+    }),
+    {
+      enabled:
+        panelVisible &&
+        (panelSelection.manual || !!selectedFeature) &&
+        (showWorkspaceSections || Boolean(selectedFeature?.sidebar.workspace)),
+      priority: -1,
+    },
+  );
   const togglePanel = () => {
     const next = !panelOpen;
     setPanelOpen(next);

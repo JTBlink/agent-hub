@@ -1,3 +1,4 @@
+import { useAgentPageContext } from "../../hooks/useAgentSidebar";
 import { useContext, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
@@ -26,6 +27,13 @@ export function SettingsTabs({
   const visibleTabs = visibleSettingsTabs(children);
   const requested = resolveSettingsTab(hash);
   const active = visibleTabs.includes(requested) ? requested : "agents";
+  useAgentPageContext(() => ({
+    id: `settings:${active}`,
+    title: t("settings.title"),
+    fields: [
+      { label: t("agentSidebar.view"), value: t(`settings.tabs.${active}`) },
+    ],
+  }));
   const sidebar = (
     <ResizableSidebar
       storageKey="agent-hub:settings-sidebar-width"

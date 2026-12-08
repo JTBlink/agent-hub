@@ -8,12 +8,22 @@ import {
   useState,
 } from "react";
 import { useLocation } from "react-router-dom";
-import type { AgentSidebarRequest } from "../lib/agentSidebarContext";
+import {
+  agentPageRequest,
+  type AgentPageContext,
+  type AgentSidebarRequest,
+} from "../lib/agentSidebarContext";
 
 type ReadContext = () => AgentSidebarRequest | null;
 type ContextSource = { route: string; priority: number; read: ReadContext };
 
+interface ContextSourceOptions {
+  enabled?: boolean;
+  priority?: number;
+}
+
 interface AgentSidebarController {
+  route: string;
   panelId: string;
   request: AgentSidebarRequest | null;
   revision: number;
@@ -38,6 +48,7 @@ export const AgentSidebarContext = createContext<AgentSidebarController | null>(
 );
 
 export function useAgentSidebarController(): AgentSidebarController {
+  const { key: route } = useLocation();
   const panelId = useId();
   const [request, setRequest] = useState<AgentSidebarRequest | null>(null);
   const [revision, setRevision] = useState(0);
@@ -52,6 +63,7 @@ export function useAgentSidebarController(): AgentSidebarController {
     };
   }, []);
   return {
+    route,
     panelId,
     request,
     revision,
@@ -97,22 +109,28 @@ export function useAgentSidebarController(): AgentSidebarController {
 /** Register the active panel's selection for on-demand reading. */
 export function useAgentContextSource(
   read: ReadContext,
-  {
-    enabled = true,
-    priority = 0,
-  }: { enabled?: boolean; priority?: number } = {},
+  { enabled = true, priority = 0 }: ContextSourceOptions = {},
 ) {
-  const register = useContext(AgentSidebarContext)?.registerContext;
-  const route = useLocation().key;
+  const sidebar = useContext(AgentSidebarContext);
+  const register = sidebar?.registerContext;
+  const route = sidebar?.route;
   const current = useRef(read);
   useLayoutEffect(() => {
     current.current = read;
   }, [read]);
   useLayoutEffect(
     () =>
-      enabled
+      enabled && route !== undefined
         ? register?.({ route, priority, read: () => current.current() })
         : undefined,
     [enabled, register, route, priority],
   );
+}
+
+/** Adapt a visible page's own fields to the shared request contract on demand. */
+export function useAgentPageContext(
+  read: () => AgentPageContext,
+  options?: ContextSourceOptions,
+) {
+  useAgentContextSource(() => agentPageRequest(read()), options);
 }

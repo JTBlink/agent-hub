@@ -578,6 +578,13 @@
     "failed": "无法加载应用菜单，请重新启动应用。"
   },
   "agentSidebar": {
+    "view": "视图",
+    "item": "当前对象",
+    "visibleItems": "可见条目",
+    "website": "网站",
+    "system": "操作系统",
+    "connected": "已连接",
+    "disconnected": "未连接",
     "title": "Agent",
     "toggle": "Agent 侧栏",
     "show": "显示 Agent 侧栏",
