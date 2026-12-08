@@ -76,7 +76,7 @@ fn native_fallback_records_before_open_and_claims_the_command_only_once() {
         let session = manager
             .create_with(
                 "main",
-                || embedded_spec(&id, size),
+                || embedded_spec(&id, size, &mut None),
                 move |event| {
                     if let crate::core::terminal::TerminalEvent::Exit { code } = event {
                         finish_embedded(&owned, code as i32).unwrap();
@@ -94,7 +94,7 @@ fn native_fallback_records_before_open_and_claims_the_command_only_once() {
             0
         );
         assert_eq!(status(&id).unwrap().exit_code, Some(0));
-        assert!(embedded_spec(&id, size).is_err());
+        assert!(embedded_spec(&id, size, &mut None).is_err());
         assert_eq!(
             fs::read_to_string(root.path().join("argv.txt")).unwrap(),
             "--search\n--\nEmbedded task\n"

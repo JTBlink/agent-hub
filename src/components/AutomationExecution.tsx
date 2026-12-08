@@ -1,15 +1,68 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, ChevronRight, History } from "lucide-react";
+import {
+  ArrowLeft,
+  Bot,
+  BotMessageSquare,
+  ChevronRight,
+  CircleSlash,
+  History,
+  Minus,
+  ScanSearch,
+  type LucideIcon,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   getAutomationHistory,
   type AutomationHistory,
+  type AutomationRun,
   type AutomationTask,
 } from "../lib/tauri";
 import { getErrorMessage } from "../lib/error";
 import { automationTime } from "../lib/automation";
+import { automationExecutionRequest } from "../lib/automationContext";
+import { useAgentContextSource } from "../hooks/useAgentSidebar";
 import { AutomationStatusBadge } from "./AutomationStatusBadge";
 import { AutomationRunOutputPanel } from "./AutomationRunOutput";
+
+const agentActivityIcons: Record<
+  NonNullable<AutomationRun["agent_activity"]> | "unknown",
+  { Icon: LucideIcon; color: string; hint?: string }
+> = {
+  triggered: { Icon: Bot, color: "text-accent" },
+  check_only: { Icon: ScanSearch, color: "text-muted", hint: "checkOnlyHint" },
+  not_triggered: { Icon: CircleSlash, color: "text-muted" },
+  unconfirmed: {
+    Icon: BotMessageSquare,
+    color: "text-warning",
+    hint: "unconfirmedHint",
+  },
+  unknown: { Icon: Minus, color: "text-muted" },
+};
+
+function AgentActivity({
+  activity,
+}: {
+  activity: AutomationRun["agent_activity"];
+}) {
+  const { t } = useTranslation();
+  const status = activity ?? "unknown";
+  const { Icon, color, hint } = agentActivityIcons[status];
+  const label = t(`automation.history.agentActivity.${status}`);
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={
+        hint
+          ? `${label} · ${t(`automation.history.agentActivity.${hint}`)}`
+          : label
+      }
+      className={`inline-flex h-5 w-5 items-center justify-center align-middle ${color}`}
+    >
+      <Icon size={16} aria-hidden="true" />
+    </span>
+  );
+}
 
 export function AutomationExecution({
   task,
@@ -50,6 +103,15 @@ export function AutomationExecution({
   const time = (value: string | null) =>
     value ? (saved ? value : automationTime(value, i18n.language)) : "—";
   const selected = history?.runs.find((run) => run.id === selectedId);
+  const canCaptureHistory =
+    !!history?.runs.length && (!selectedId || !!selected);
+  useAgentContextSource(
+    () =>
+      history && canCaptureHistory
+        ? automationExecutionRequest(task, history, selected, i18n.language, t)
+        : null,
+    { enabled: canCaptureHistory, priority: 1 },
+  );
   const runStatus =
     selected &&
     (saved ? (
@@ -118,7 +180,7 @@ export function AutomationExecution({
       ) : selectedId ? (
         selected ? (
           <>
-            <dl className="grid grid-cols-2 gap-5 rounded-lg border border-border-subtle bg-surface px-5 py-4 text-sm lg:grid-cols-4">
+            <dl className="grid grid-cols-2 gap-5 rounded-lg border border-border-subtle bg-surface px-5 py-4 text-sm lg:grid-cols-5">
               <div>
                 <dt className="text-xs text-muted">
                   {t("automation.columns.status")}
@@ -145,6 +207,14 @@ export function AutomationExecution({
                     </dt>
                     <dd className="mt-2 text-secondary">
                       {time(selected.finished_at)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted">
+                      {t("automation.history.agentActivity.label")}
+                    </dt>
+                    <dd className="mt-2">
+                      <AgentActivity activity={selected.agent_activity} />
                     </dd>
                   </div>
                   <div>
@@ -184,7 +254,9 @@ export function AutomationExecution({
         </p>
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border-subtle bg-surface">
-          <table className="w-full min-w-[520px] text-left text-xs">
+          <table
+            className={`w-full text-left text-xs ${saved ? "min-w-[520px]" : "min-w-[580px]"}`}
+          >
             <caption className="sr-only">
               {t("automation.history.title")}
             </caption>
@@ -192,7 +264,13 @@ export function AutomationExecution({
               <tr>
                 {(saved
                   ? ["savedAt", "status"]
-                  : ["startedAt", "finishedAt", "status", "exitCode"]
+                  : [
+                      "startedAt",
+                      "finishedAt",
+                      "status",
+                      "agentActivity.label",
+                      "exitCode",
+                    ]
                 ).map((key) => (
                   <th key={key} scope="col" className="px-5 py-3 font-medium">
                     {t(
@@ -248,9 +326,14 @@ export function AutomationExecution({
                     )}
                   </td>
                   {!saved && (
-                    <td className="px-5 py-4 text-muted">
-                      {run.exit_code ?? "—"}
-                    </td>
+                    <>
+                      <td className="whitespace-nowrap px-5 py-4">
+                        <AgentActivity activity={run.agent_activity} />
+                      </td>
+                      <td className="px-5 py-4 text-muted">
+                        {run.exit_code ?? "—"}
+                      </td>
+                    </>
                   )}
                   <td className="pr-4">
                     <button

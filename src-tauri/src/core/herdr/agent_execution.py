@@ -53,9 +53,11 @@ def confirm_pending_input(invoke, state):
 def submit_prompt(invoke, state, prompt):
     state["delivery"] = {"digest": prompt_digest(prompt), "enter_attempted": False}
     save_state(state)
+    record_agent_activity("agent-attempted")
     try:
         invoke(["agent", "prompt", state.get("agent_name") or state["pane"], prompt,
                 "--wait", "--until", "working", "--until", "blocked", "--until", "done", "--timeout", "7000"])
+        record_agent_activity("agent-triggered")
         return True
     except HerdrError as error:
         if error.code not in ("agent_prompt_stalled", "timeout"):
@@ -68,6 +70,7 @@ def submit_prompt(invoke, state, prompt):
                 verify_agent_identity(agent, state, Path(state["cwd"]))
                 if agent.get("agent_status") in ("working", "blocked") or (
                         (agent.get("completion_seq") or 0) > state.get("completion_seq", 0)):
+                    record_agent_activity("agent-triggered")
                     return True
                 time.sleep(1)
         if error.code == "timeout":

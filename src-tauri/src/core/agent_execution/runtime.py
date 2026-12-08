@@ -17,6 +17,19 @@ STATE_DIR = Path(REQUEST.get("state_directory", ".")).resolve()
 STATE = STATE_DIR / ".herdr-run.json"
 
 
+def record_agent_activity(name):
+    directory = os.environ.get("AGENT_HUB_AUTOMATION_RUN_DIR")
+    if directory:
+        record = Path(directory)
+        if record.is_absolute() and (record / "agent-tracking").is_file():
+            try:
+                (record / name).touch(exist_ok=False)
+            except FileExistsError:
+                pass
+            except OSError as error:
+                print(f"Cannot record automation Agent activity: {error}", file=sys.stderr)
+
+
 class HerdrError(RuntimeError):
     def __init__(self, message, code="unknown"):
         super().__init__(message)
@@ -280,6 +293,7 @@ def main(prompt_context=""):
     backend = runpy.run_path(backend_path, init_globals={
         'HerdrError': HerdrError, 'command': command, 'save_state': save_state,
         'HERE': HERE, 'STATE': STATE, 'STATE_DIR': STATE_DIR,
+        'record_agent_activity': record_agent_activity,
     })
     return backend['run'](binary, config, session, kind, extra, prompt, cwd, bridge,
                           title,

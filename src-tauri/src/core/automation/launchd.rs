@@ -1,6 +1,6 @@
-use super::AutomationTask;
 #[cfg(target_os = "macos")]
-use super::{process::read_command, AutomationOverview};
+use super::process::read_command;
+use super::{AutomationOverview, AutomationTask};
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -42,7 +42,7 @@ pub(super) fn collect(report: &mut AutomationOverview, locale: &str) {
             Ok(entries) => entries,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
             Err(error) => {
-                report.issue("launchd", format!("{}: {error}", directory.display()));
+                read_issue(report, &directory, &error, Some(&error));
                 continue;
             }
         };
@@ -58,12 +58,15 @@ pub(super) fn collect(report: &mut AutomationOverview, locale: &str) {
             if path.extension().map_or(true, |ext| ext != "plist") {
                 continue;
             }
-            match plist::Value::from_file(&path)
-                .map_err(|e| e.to_string())
-                .and_then(|value| {
-                    // Convert through Serde so XML and binary property lists share one parser.
-                    serde_json::to_value(value).map_err(|e| e.to_string())
-                }) {
+            let plist = match plist::Value::from_file(&path) {
+                Ok(plist) => plist,
+                Err(error) => {
+                    read_issue(report, &path, &error, error.as_io());
+                    continue;
+                }
+            };
+            // Convert through Serde so XML and binary property lists share one parser.
+            match serde_json::to_value(plist) {
                 Ok(value) => {
                     if let Some(mut task) = parse(
                         &value,
@@ -102,6 +105,21 @@ pub(super) fn collect(report: &mut AutomationOverview, locale: &str) {
                 }
                 Err(error) => report.issue("launchd", format!("{}: {error}", path.display())),
             }
+        }
+    }
+}
+
+fn read_issue(
+    report: &mut AutomationOverview,
+    path: &std::path::Path,
+    error: &impl std::fmt::Display,
+    io_error: Option<&std::io::Error>,
+) {
+    report.issue("launchd", format!("{}: {error}", path.display()));
+    if io_error.is_some_and(|error| error.kind() == std::io::ErrorKind::PermissionDenied) {
+        if let Some(issue) = report.issues.last_mut() {
+            issue.permission_path =
+                Some(crate::core::log_sanitize::sanitize(&path.to_string_lossy()));
         }
     }
 }

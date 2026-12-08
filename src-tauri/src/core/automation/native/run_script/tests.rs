@@ -25,7 +25,10 @@ fn archives_legacy_output_and_preserves_independent_run_results() {
         schedule: Schedule::Manual,
         enabled: true,
     };
-    for content in ["printf 'first run'", "printf 'second run'; exit 3"] {
+    for content in [
+        "test -f \"$AGENT_HUB_AUTOMATION_RUN_DIR/agent-tracking\" || exit 9\nprintf 'first run'",
+        "printf 'second run'; exit 3",
+    ] {
         draft.content = content.into();
         let wrapper = super::super::render::scripts(
             &dir,

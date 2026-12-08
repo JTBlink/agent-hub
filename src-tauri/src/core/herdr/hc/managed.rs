@@ -1,5 +1,6 @@
 //! CLI bridge for managed tasks. The persisted execution policy lives in agent_execution.
 use super::Core;
+use crate::core::automation::agent_activity;
 use crate::core::herdr::control::hc_shared_terminal;
 use anyhow::{bail, ensure, Context, Result};
 use serde::Deserialize;
@@ -169,6 +170,8 @@ pub fn execute(request: Request) -> Result<Value> {
             let cwd = cwd.canonicalize()?;
             let tab_id = managed_tab_id(config_file.as_deref())?;
             let argv = Core::agent_argv(&cwd, launch, Some(&prompt))?;
+            let run_directory = agent_activity::run_directory();
+            agent_activity::record(run_directory.as_deref(), false);
             let address = core.run(
                 &cwd,
                 &argv,
@@ -178,6 +181,7 @@ pub fn execute(request: Request) -> Result<Value> {
                 }),
                 json!({}),
             )?;
+            agent_activity::record(run_directory.as_deref(), true);
             // A missing tab must not turn an accepted launch into a retry.
             let workspace_id = match publish_terminal(
                 &core,
@@ -283,10 +287,16 @@ pub fn execute(request: Request) -> Result<Value> {
             {
                 bail!("Agent identity, working directory or foreground status changed; no continuation was sent");
             }
-            core.call(
+            let run_directory = agent_activity::run_directory();
+            agent_activity::record(run_directory.as_deref(), false);
+            let result = core.call(
                 "terminal.send",
                 json!({"terminal": terminal, "if": "idle", "text": prompt, "wait": false}),
-            )
+            )?;
+            if result["started"] == true {
+                agent_activity::record(run_directory.as_deref(), true);
+            }
+            Ok(result)
         }
     }
 }

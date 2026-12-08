@@ -169,6 +169,17 @@ class HerdrChecks(unittest.TestCase):
         self.assertTrue(all(not options.get('shell') for _, options in self.calls))
         self.assertEqual(json.loads(STATE.read_text())['phase'], 'completed')
 
+    def test_execution_records_prompt_delivery_but_reconcile_does_not(self):
+        for mode in ('execute', 'reconcile'):
+            record = STATE.parent / mode
+            record.mkdir()
+            (record / 'agent-tracking').touch()
+            with patch.dict('os.environ', AGENT_HUB_AUTOMATION_RUN_DIR=str(record)):
+                self.assertEqual(self.execute(reconcile_only=mode == 'reconcile'), 0)
+            expected = mode == 'execute'
+            self.assertEqual((record / 'agent-attempted').exists(), expected)
+            self.assertEqual((record / 'agent-triggered').exists(), expected)
+
     def test_missing_cli_or_inactive_session_never_launches(self):
         self.assertIsInstance(self.execute(missing=True), str)
         self.assertFalse(self.calls)
@@ -544,11 +555,12 @@ class HerdrChecks(unittest.TestCase):
         prompt = 'Call the review skill\nComplete the assigned action'
         for variant in ['matching', 'other_input', 'word_boundary', 'blocked', 'missing_session', 'different_session', 'uncertain_key']:
             with self.subTest(variant=variant):
-                saved, calls = [], []
+                saved, calls, activity = [], [], []
                 state = dict(pane='w-test:p-test', agent_name=OLD_NAME, cwd=str(PROJECT), completion_seq=1)
                 backend = runpy.run_path(str(SCRIPT.parent / 'herdr_backend.py'), init_globals={
                     'HERE': HERE, 'HerdrError': DeliveryError,
                     'save_state': lambda value: saved.append(json.loads(json.dumps(value))),
+                    'record_agent_activity': activity.append,
                 })
                 idle = dict(agent='claude', agent_status='idle', name=OLD_NAME, cwd=str(PROJECT),
                             completion_seq=1, agent_session=dict(value='original'))
@@ -580,6 +592,7 @@ class HerdrChecks(unittest.TestCase):
                     with self.assertRaises(DeliveryError): backend['submit_prompt'](invoke, state, prompt)
                 else:
                     self.assertEqual(backend['submit_prompt'](invoke, state, prompt), variant == 'matching')
+                self.assertEqual(activity, ['agent-attempted', 'agent-triggered'] if variant == 'matching' else ['agent-attempted'])
                 self.assertEqual(sum(args[1] == 'prompt' for args in calls), 1)
                 self.assertEqual(sum(args[1] == 'send-keys' for args in calls), int(variant in ('matching', 'uncertain_key')))
                 if variant in ('matching', 'uncertain_key'):

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { invoke } from "@tauri-apps/api/core";
 import {
   Link,
   MemoryRouter,
@@ -17,6 +18,7 @@ import {
 } from "../hooks/gitEditorVisibility";
 import { Git } from "./Git";
 import { WorkspaceFilesProvider } from "../components/worktree/WorkspaceFilesContext";
+import { WorktreeCheckoutSwitcher } from "../components/worktree/WorktreeCheckoutSwitcher";
 import {
   useWorkspaceFiles,
   WorkspaceFilesContext,
@@ -34,6 +36,7 @@ import {
   getProjectGitGraph,
   type GitStatus,
 } from "../lib/gitApi";
+import { getProjectGitStatus as readGitStatus } from "../lib/projectGitStatus";
 import { makeProject } from "../../tests/fixtures/workspace";
 import { installCodeEditorGeometry } from "../test/codeEditor";
 
@@ -92,8 +95,9 @@ vi.mock("../context/AppContext", () => ({
         ],
   }),
 }));
-vi.mock("../hooks/useProjectWorktrees", () => ({
-  useProjectWorktrees: () => ({ worktrees: [] }),
+vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tauri-apps/api/core")>()),
+  invoke: vi.fn(),
 }));
 vi.mock("../lib/gitApi", () => ({
   getProjectGitRemotes: vi.fn().mockResolvedValue([]),
@@ -231,6 +235,96 @@ it("opens source control for the newly navigated project without waiting for the
     await act(async () => root.unmount());
     vi.unstubAllGlobals();
     localStorage.clear();
+  }
+});
+
+it("keeps source control open and reads fresh changes when switching worktrees from the title bar", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const main = "<workspace>/demo";
+  const topic = "<workspace>/demo-topic";
+  let mainFile = "original.ts";
+  const status: GitStatus = {
+    branch: "main",
+    head: null,
+    upstream: null,
+    ahead: 0,
+    behind: 0,
+    state: "Clean",
+    files: [],
+    commits: [],
+    truncated: false,
+  };
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "get_project_worktrees")
+      return [main, topic].map((path) => ({
+        path,
+        branch: path === main ? "main" : "topic",
+        head: "abcdef",
+        is_main: path === main,
+        locked: false,
+        available: true,
+      }));
+    if (command === "get_project_git_status")
+      return {
+        ...status,
+        files: [
+          {
+            path: args?.worktreePath === main ? mainFile : "topic.ts",
+            old_path: null,
+            status: "modified",
+            staged: false,
+            unstaged: true,
+            conflicted: false,
+          },
+        ],
+      };
+    return null;
+  });
+  vi.mocked(getProjectGitStatus).mockImplementation(readGitStatus);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  document.body.append(host);
+  const choose = async (label: string) => {
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('[role="combobox"]')!.click(),
+    );
+    const option = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="option"]'),
+    ].find((item) => item.textContent?.includes(label));
+    await act(async () => option!.click());
+  };
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter initialEntries={["/git"]}>
+          <WorkspaceFilesProvider>
+            <WorktreeCheckoutSwitcher />
+            <Routes>
+              <Route path="/git" element={<Git />} />
+              <Route
+                path="/project/:id"
+                element={<div>Project workspace</div>}
+              />
+            </Routes>
+          </WorkspaceFilesProvider>
+        </MemoryRouter>,
+      ),
+    );
+    expect(host.textContent).toContain("original.ts");
+    await choose("demo-topic");
+    expect(host.textContent).toContain("topic.ts");
+    expect(host.textContent).not.toContain("original.ts");
+
+    mainFile = "updated.ts";
+    await choose("worktree.main");
+    expect(host.textContent).toContain("updated.ts");
+    expect(host.textContent).not.toContain("topic.ts");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.mocked(invoke).mockReset();
+    vi.mocked(getProjectGitStatus).mockReset();
+    vi.unstubAllGlobals();
   }
 });
 

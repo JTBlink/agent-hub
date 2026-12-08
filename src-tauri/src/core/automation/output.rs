@@ -144,6 +144,14 @@ fn latest_native(dir: &Path) -> Result<AutomationRunOutput, String> {
     Ok(result)
 }
 pub(super) fn read_output(root: &Path, path: &Path) -> Result<AutomationRunOutput, String> {
+    read_tail(root, path, OUTPUT_LIMIT)
+}
+
+pub(super) fn read_tail(
+    root: &Path,
+    path: &Path,
+    limit: u64,
+) -> Result<AutomationRunOutput, String> {
     checked(root, path)?;
     if !fs::metadata(path).map_err(|e| e.to_string())?.is_file() {
         return Err("Execution output is not a regular file".into());
@@ -156,12 +164,12 @@ pub(super) fn read_output(root: &Path, path: &Path) -> Result<AutomationRunOutpu
     let mut bom = [0; 2];
     let read = file.read(&mut bom).map_err(|e| e.to_string())?;
     let utf16 = read == 2 && (bom == [0xff, 0xfe] || bom == [0xfe, 0xff]);
-    let offset = meta.len().saturating_sub(OUTPUT_LIMIT);
+    let offset = meta.len().saturating_sub(limit);
     let offset = if utf16 { offset + offset % 2 } else { offset };
     file.seek(SeekFrom::Start(offset))
         .map_err(|e| e.to_string())?;
     let mut bytes = vec![];
-    file.take(OUTPUT_LIMIT)
+    file.take(limit)
         .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
     let content = if utf16 {

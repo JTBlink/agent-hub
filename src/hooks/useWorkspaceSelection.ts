@@ -1,6 +1,7 @@
 import { useContext } from "react";
 import { useLocation, useMatch } from "react-router-dom";
-import type { Project } from "../lib/tauri";
+import { touchProjectVisited, type Project } from "../lib/tauri";
+import { invalidateProjectGitStatus } from "../lib/projectGitStatus";
 import { worktreeDirectoryName } from "../lib/worktreeApi";
 import { useActiveWorkspace } from "./useActiveWorkspace";
 import { useNavigateWorkspace } from "./useNavigateWorkspace";
@@ -16,9 +17,12 @@ function checkoutLabel(project: Project, path: string) {
 }
 
 /** Project and directory selection share routing; branch changes keep the directory. */
-export function useWorkspaceSelection(projects: readonly Project[]) {
+export function useWorkspaceSelection(
+  projects: readonly Project[],
+  { keepSourceControl = false } = {},
+) {
   const route = useMatch("/project/:id/*");
-  const { search } = useLocation();
+  const { pathname, search } = useLocation();
   const navigateWorkspace = useNavigateWorkspace();
   const followSelection = useHerdrWorkspaceSelection();
   const workspace = useContext(WorkspaceFilesContext);
@@ -76,8 +80,19 @@ export function useWorkspaceSelection(projects: readonly Project[]) {
       worktreePath: path,
     });
   const openWorktree = (projectId: string, worktreePath: string) => {
+    invalidateProjectGitStatus(projectId, worktreePath);
     workspace?.setCheckout({ projectId, worktreePath });
-    navigateWorkspace(projectId, worktreePath, followSelection());
+    const followsHerdr = followSelection();
+    if (
+      keepSourceControl &&
+      pathname === "/git" &&
+      workspace &&
+      !followsHerdr
+    ) {
+      void touchProjectVisited(projectId).catch(() => {});
+      return;
+    }
+    navigateWorkspace(projectId, worktreePath, followsHerdr);
   };
   const select = (nextValue: string) => {
     const option = options.find(

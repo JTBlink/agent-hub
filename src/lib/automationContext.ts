@@ -1,23 +1,85 @@
 import type { TFunction } from "i18next";
-import type { AgentSidebarRequest } from "./agentSidebarContext";
-import { automationLastResult, automationSchedule } from "./automation";
+import type {
+  AgentContextSection,
+  AgentSidebarRequest,
+} from "./agentSidebarContext";
+import {
+  automationLastResult,
+  automationSchedule,
+  automationTime,
+} from "./automation";
 import { automationPrompts } from "./automationPrompts";
-import { getAutomationWorkspacePath, type AutomationTask } from "./tauri";
+import {
+  getAutomationOutput,
+  getAutomationWorkspacePath,
+  type AutomationHistory,
+  type AutomationOverview,
+  type AutomationRun,
+  type AutomationTask,
+} from "./tauri";
 
-export function automationOverviewRequest(t: TFunction): AgentSidebarRequest {
+const CONTEXT_ITEM_LIMIT = 5;
+const OUTPUT_TAIL_LENGTH = 4_000;
+
+export function automationOverviewRequest(
+  options: {
+    tasks: readonly AutomationTask[];
+    issues: AutomationOverview["issues"];
+    error: string | null;
+    showPermissionHints: boolean;
+  },
+  t: TFunction,
+): AgentSidebarRequest {
   const title = t("automation.title");
+  const { tasks, issues, error, showPermissionHints } = options;
+  const overview: AgentContextSection = {
+    id: "automation-overview",
+    title,
+    items: [
+      {
+        id: "visible-count",
+        text: t("automation.shownCount", { count: tasks.length }),
+      },
+      ...tasks.slice(0, CONTEXT_ITEM_LIMIT).map((task) => ({
+        id: task.id,
+        text: [task.name, task.id, t(`automation.states.${task.status}`)].join(
+          " · ",
+        ),
+      })),
+    ],
+  };
+  const sections = [overview];
+  const warnings = issues.filter(
+    (issue) => showPermissionHints || !issue.permission_path,
+  );
+  if (error || warnings.length) {
+    sections.push({
+      id: "automation-read-feedback",
+      title: t(error ? "automation.loadFailed" : "automation.partialFailure"),
+      items: [
+        ...(error ? [{ id: "load-error", text: error }] : []),
+        ...warnings.slice(0, CONTEXT_ITEM_LIMIT).map((issue, index) => ({
+          id: `read-issue-${index}`,
+          text: issue.permission_path
+            ? `${t("automation.permissions.title")} · ${issue.permission_path}`
+            : `${t(`automation.sources.${issue.source}`)} · ${issue.message}`,
+        })),
+      ],
+    });
+  }
   return {
     id: "automation-overview",
     subject: title,
+    sections,
     async loadContext() {
       const value = await getAutomationWorkspacePath();
       return {
         sections: [
           {
-            id: "automation-overview",
-            title,
+            ...overview,
             fields: [{ label: t("automation.workspaceDirectory"), value }],
           },
+          ...sections.slice(1),
         ],
       };
     },
@@ -74,6 +136,95 @@ export function automationContextFields(
   return fields.flatMap(([label, value]) =>
     label && value ? [{ label, value }] : [],
   );
+}
+
+export async function automationRunOutputTail(taskId: string, runId: string) {
+  const output = await getAutomationOutput(taskId, runId);
+  if (!output.available) return "";
+  return Array.from(output.content.trim()).slice(-OUTPUT_TAIL_LENGTH).join("");
+}
+
+export function automationExecutionRequest(
+  task: AutomationTask,
+  history: AutomationHistory,
+  selected: AutomationRun | undefined,
+  locale: string,
+  t: TFunction,
+): AgentSidebarRequest {
+  const saved = history.kind === "hermes_outputs";
+  const title = t(
+    saved ? "automation.history.savedResults" : "automation.history.title",
+  );
+  const time = (value: string | null) =>
+    value ? (saved ? value : automationTime(value, locale)) : null;
+  const status = (run: AutomationRun) =>
+    t(saved ? "automation.history.saved" : `automation.states.${run.status}`);
+  const path = task.project || task.definition?.workdir;
+  const sections: AgentContextSection[] = [
+    {
+      id: "automation-task",
+      title: task.name,
+      fields: automationContextFields(task, null, t),
+    },
+  ];
+  if (selected) {
+    const fields = [
+      [t("automation.history.runId"), selected.id],
+      [t("automation.columns.status"), status(selected)],
+      ...(saved
+        ? [
+            [
+              t("automation.history.savedAt"),
+              time(selected.finished_at ?? selected.started_at),
+            ],
+          ]
+        : [
+            [t("automation.history.startedAt"), time(selected.started_at)],
+            [t("automation.history.finishedAt"), time(selected.finished_at)],
+            [t("automation.history.exitCode"), selected.exit_code?.toString()],
+            [
+              t("automation.history.agentActivity.label"),
+              t(
+                `automation.history.agentActivity.${selected.agent_activity ?? "unknown"}`,
+              ),
+            ],
+          ]),
+    ];
+    sections.push({
+      id: "automation-execution",
+      title,
+      fields: fields.flatMap(([label, value]) =>
+        label && value ? [{ label, value }] : [],
+      ),
+    });
+  } else {
+    sections.push({
+      id: "automation-history",
+      title,
+      items: history.runs.slice(0, CONTEXT_ITEM_LIMIT).map((run) => ({
+        id: run.id,
+        text: [time(run.started_at ?? run.finished_at), run.id, status(run)]
+          .filter(Boolean)
+          .join(" · "),
+      })),
+    });
+  }
+  return {
+    id: `automation-execution:${task.id}:${selected?.id ?? ""}`,
+    subject: `${task.name} · ${time(selected?.started_at ?? selected?.finished_at ?? null) ?? title}`,
+    workspace: path ? { path } : undefined,
+    sections,
+    loadContext: selected?.has_output
+      ? async () => ({
+          sections,
+          attachment: {
+            label: t("automation.history.includeOutputTail"),
+            title: t("automation.history.outputTail"),
+            read: () => automationRunOutputTail(task.id, selected.id),
+          },
+        })
+      : undefined,
+  };
 }
 
 export function automationContext(

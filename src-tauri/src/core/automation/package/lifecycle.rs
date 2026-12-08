@@ -3,6 +3,36 @@ use super::super::Provider;
 use super::*;
 use std::fs;
 
+pub(in crate::core::automation) fn upgrade_native_runners(state: &Path) {
+    use super::super::native;
+    for record in discover(state).0 {
+        if record.draft.provider != Provider::System || !native::needs_upgrade(state, &record) {
+            continue;
+        }
+        let Ok(_lock) = lock(state, &record.id) else {
+            continue;
+        };
+        let Some(path) = directory(&record) else {
+            continue;
+        };
+        let Ok(current) = read(&path) else {
+            continue;
+        };
+        if current.id != record.id
+            || current.draft.provider != Provider::System
+            || !receipt(&current)
+                .is_ok_and(|r| r.state == "ready" && !r.removal_pending && !r.archived)
+            || !path.join(".local/ready").is_file()
+            || native::state(&current) != Some(false)
+        {
+            continue;
+        }
+        if let Err(error) = native::refresh_runner(state, &current) {
+            log::warn!("Cannot upgrade automation package runner: {error}");
+        }
+    }
+}
+
 pub(super) fn notify() {
     #[cfg(not(test))]
     crate::core::cloud_sync::notify_central_change();

@@ -1,7 +1,7 @@
 //! Standalone current-user runners persist bounded history without a running UI.
 use super::render::{ps, shell};
 use std::path::Path;
-pub(super) const VERSION: &str = "AgentHub workspace scripts v7";
+pub(super) const VERSION: &str = "AgentHub workspace scripts v8";
 
 pub(super) fn shell_script(
     dir: &Path,
@@ -31,6 +31,7 @@ fi
 run=$(date -u '+%Y%m%dT%H%M%SZ')-$$
 record="$base/runs/$run"
 mkdir "$record" || exit 1
+: >"$record/agent-tracking" && export AGENT_HUB_AUTOMATION_RUN_DIR="$record"
 exec >"$record/output.log" 2>&1
 rm -f "$base/exit" "$base/finished"
 date -u '+%Y-%m-%dT%H:%M:%SZ' >"$record/started"
@@ -126,6 +127,8 @@ if (!(Test-Path -LiteralPath (Join-Path $base 'current-run')) -and (Test-Path -L
 $run = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffffffZ') + '-' + $PID
 $record = Join-Path $runs $run
 [IO.Directory]::CreateDirectory($record) | Out-Null
+[IO.File]::WriteAllText((Join-Path $record 'agent-tracking'), '')
+$env:AGENT_HUB_AUTOMATION_RUN_DIR = $record
 $log = Join-Path $record 'output.log'
 foreach ($file in @('exit','finished')) {{ Remove-Item -LiteralPath (Join-Path $base $file) -ErrorAction SilentlyContinue }}
 [IO.File]::WriteAllText((Join-Path $record 'started'), [DateTime]::UtcNow.ToString('o'))

@@ -25,7 +25,7 @@ pub use exchange::{
 #[cfg(any(feature = "cloud-sync", test))]
 pub(crate) use exchange::{read_backup_directory, write_backup_directory};
 pub(crate) use layout::{manifest_directory, manifest_path};
-pub(super) use lifecycle::{prepare_at, remove};
+pub(super) use lifecycle::{prepare_at, remove, upgrade_native_runners};
 pub use migration::migrate;
 pub(super) use storage::fingerprint as storage_fingerprint;
 pub(super) use storage::{discover, read, regular_directory, write_receipt};

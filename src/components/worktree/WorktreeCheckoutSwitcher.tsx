@@ -13,7 +13,9 @@ import { CreateWorktreeDialog } from "./CreateWorktreeDialog";
 export function WorktreeCheckoutSwitcher() {
   const { t } = useTranslation();
   const { projects } = useApp();
-  const selection = useWorkspaceSelection(projects);
+  const selection = useWorkspaceSelection(projects, {
+    keepSourceControl: true,
+  });
   const selectedProject = selection.project;
   const [creatingFor, setCreatingFor] = useState<string>();
   return (

@@ -15,7 +15,8 @@ mod hermes;
 mod history;
 pub mod libraries;
 pub(crate) use events::start as start_change_events;
-pub use history::{history, run_output, AutomationHistory, AutomationRun};
+pub(crate) use history::agent_activity;
+pub use history::{desktop_history, history, run_output, AutomationHistory, AutomationRun};
 mod output;
 pub use output::{output, AutomationRunOutput};
 #[cfg(target_os = "macos")]
@@ -129,6 +130,8 @@ impl AutomationTask {
 pub struct SourceIssue {
     pub source: String,
     pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub permission_path: Option<String>,
 }
 
 #[derive(Default, Debug, Serialize)]
@@ -150,12 +153,21 @@ impl AutomationOverview {
         self.issues.push(SourceIssue {
             source: source.into(),
             message: super::log_sanitize::sanitize(&message),
+            permission_path: None,
         });
     }
 }
 
 /// Query each source independently; no scheduler, task or configuration is modified.
 pub fn overview(locale: Option<&str>) -> AutomationOverview {
+    let mut report = desktop_overview(locale);
+    for issue in &mut report.issues {
+        issue.permission_path = None;
+    }
+    report
+}
+
+pub(crate) fn desktop_overview(locale: Option<&str>) -> AutomationOverview {
     #[cfg(not(target_os = "macos"))]
     let _ = locale;
     let mut report = AutomationOverview {

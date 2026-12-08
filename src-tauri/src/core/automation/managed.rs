@@ -493,6 +493,7 @@ fn finish_removal(
 /// Migrate idle owned runners; active jobs are retried on their completion event.
 pub(crate) fn upgrade_runners() {
     let root = store::root();
+    super::package::upgrade_native_runners(&root);
     if !root.join("tasks.json").is_file() {
         return;
     }

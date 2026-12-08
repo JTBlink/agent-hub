@@ -382,7 +382,19 @@ function DiagnosisWorkbench() {
   );
 }
 
-it("uses the automation directory as overview context without opening a workspace or reading task history", async () => {
+it("captures the visible automation overview without opening a workspace or reading task history", async () => {
+  const restrictedPath = "/Library/LaunchAgents/org.example.agent.plist";
+  vi.mocked(api.getAutomationOverview).mockResolvedValue({
+    tasks: [{ ...native, origin: "agent_hub" }, hermes],
+    issues: [
+      {
+        source: "launchd",
+        message: "Permission denied",
+        permission_path: restrictedPath,
+      },
+    ],
+    hermes_installed: true,
+  });
   await act(async () =>
     root.render(
       <MemoryRouter initialEntries={["/automation"]}>
@@ -395,8 +407,78 @@ it("uses the automation directory as overview context without opening a workspac
   expect(button("获取当前上下文")).toBeDefined();
   expect(panel.textContent).toContain("自动化目录");
   expect(panel.textContent).toContain("/workspace/automations");
+  expect(panel.textContent).toContain(native.name);
+  expect(panel.textContent).not.toContain(hermes.name);
+  expect(panel.textContent).toContain(restrictedPath);
+  await click("显示权限提示");
+  await click("获取当前上下文");
+  expect(panel.textContent).not.toContain(restrictedPath);
+  localStorage.removeItem("agent-hub:automation-permission-hints");
   expect(api.openAutomationWorkspace).not.toHaveBeenCalled();
   expect(api.getAutomationHistory).not.toHaveBeenCalled();
+});
+
+it("captures the execution list and then the selected run with opt-in output", async () => {
+  const run = {
+    started_at: "2026-10-27T01:00:00Z",
+    finished_at: "2026-10-27T01:00:02Z",
+    status: "completed" as const,
+    exit_code: 0,
+    has_output: true,
+  };
+  vi.mocked(api.getAutomationHistory).mockResolvedValue({
+    kind: "executions",
+    limited: false,
+    runs: [
+      { ...run, id: "other-run", status: "error" },
+      { ...run, id: "selected-run", agent_activity: "check_only" },
+    ],
+  });
+  vi.mocked(api.getAutomationOutput).mockResolvedValue({
+    content: "old output\n" + "a".repeat(4_000) + "\nselected output",
+    truncated: false,
+    available: true,
+    kind: "system",
+  });
+  await act(async () =>
+    root.render(
+      <MemoryRouter
+        initialEntries={[`/automation?task=${encodeURIComponent(native.id)}`]}
+      >
+        <DiagnosisWorkbench />
+      </MemoryRouter>,
+    ),
+  );
+  await click("执行");
+  await click("Agent 侧栏");
+  const panel = container.querySelector("aside")!;
+  expect(panel.textContent).toContain("other-run");
+  expect(panel.textContent).toContain("selected-run");
+  expect(panel.querySelector('input[type="checkbox"]')).toBeNull();
+
+  await input("给 Agent 的请求", "核对这次执行");
+  await act(async () =>
+    container
+      .querySelector<HTMLButtonElement>('[data-run-id="selected-run"]')!
+      .click(),
+  );
+  await click("获取当前上下文");
+  expect(panel.querySelector("textarea")?.value).toBe("核对这次执行");
+  expect(panel.textContent).toContain("selected-run");
+  expect(panel.textContent).toContain("仅检查");
+  expect(panel.textContent).not.toContain("other-run");
+  expect(panel.textContent).not.toContain("selected output");
+
+  await act(async () =>
+    panel.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(),
+  );
+  expect(api.getAutomationOutput).toHaveBeenLastCalledWith(
+    native.id,
+    "selected-run",
+  );
+  expect(panel.textContent).toContain("selected output");
+  expect(panel.textContent).not.toContain("old output");
+  expect(startHerdrAgent).not.toHaveBeenCalled();
 });
 
 it("widens the Agent sidebar when dragging its left edge and saves the width", async () => {
@@ -533,6 +615,7 @@ it.each([null, "无法确认投递", "AGENT_LAUNCH_SETTINGS_RECOVERY_BUSY"])(
           status: "error",
           exit_code: 1,
           has_output: true,
+          agent_activity: "not_triggered",
         },
       ],
     });
@@ -1096,6 +1179,45 @@ it("shows source failures alongside available tasks and refreshes the catalog", 
   await click("刷新");
   expect(container.querySelector('[role="alert"]')).toBeNull();
   expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
+});
+
+it("lets users hide launchd permission guidance without hiding other failures", async () => {
+  const path = "/Library/LaunchAgents/org.example.agent.plist";
+  vi.mocked(api.getAutomationOverview).mockResolvedValue({
+    tasks: [native],
+    issues: [
+      {
+        source: "launchd",
+        message: "Permission denied",
+        permission_path: path,
+      },
+      { source: "hermes", message: "invalid JSON" },
+    ],
+    hermes_installed: true,
+  });
+  await render();
+  await select("任务创建者", "all");
+  try {
+    expect(container.textContent).toContain(path);
+    expect(container.textContent).toContain("联系管理员");
+    await click("显示权限提示");
+    expect(button("显示权限提示").getAttribute("aria-checked")).toBe("false");
+    expect(container.textContent).not.toContain(path);
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      "invalid JSON",
+    );
+    expect(container.querySelector("tbody")?.textContent).toContain(
+      native.name,
+    );
+
+    await click(native.name);
+    expect(button("显示权限提示").getAttribute("aria-checked")).toBe("false");
+    expect(container.textContent).not.toContain(path);
+    await click("显示权限提示");
+    expect(container.textContent).toContain(path);
+  } finally {
+    localStorage.removeItem("agent-hub:automation-permission-hints");
+  }
 });
 
 it("opens Orca-style prompt and schedule details with unknown execution data", async () => {
@@ -2494,8 +2616,11 @@ it("keeps separate saved run outputs when switching between execution records", 
     kind: "executions",
     limited: false,
     runs: [
-      { ...run, id: "new" },
+      { ...run, id: "new", agent_activity: "triggered" },
       { ...run, id: "old", exit_code: 7, status: "error" },
+      { ...run, id: "check", agent_activity: "check_only" },
+      { ...run, id: "skipped", agent_activity: "not_triggered" },
+      { ...run, id: "pending", agent_activity: "unconfirmed" },
     ],
   });
   vi.mocked(api.getAutomationOutput).mockImplementation(async (_task, id) => ({
@@ -2506,7 +2631,26 @@ it("keeps separate saved run outputs when switching between execution records", 
   }));
   await render("/automation?task=hermes%3Aaudit");
   await click("执行");
-  expect(container.querySelectorAll("button[data-run-id]")).toHaveLength(2);
+  expect(container.querySelectorAll("button[data-run-id]")).toHaveLength(5);
+  expect(container.querySelector("thead")?.textContent).toContain("Agent 触发");
+  const icons = [...container.querySelectorAll('tbody [role="img"]')];
+  expect(icons.map((icon) => icon.getAttribute("aria-label"))).toEqual([
+    "已触发",
+    "无记录",
+    "仅检查",
+    "未触发",
+    "触发未确认",
+  ]);
+  expect(
+    icons.every((icon) => icon.querySelector("svg") && !icon.textContent),
+  ).toBe(true);
+  expect(icons[0].querySelector("svg.lucide-bot")).not.toBeNull();
+  expect(icons[2].querySelector("svg.lucide-scan-search")).not.toBeNull();
+  expect(icons[2].getAttribute("title")).toContain("本轮仅巡检");
+  expect(
+    icons[4].querySelector("svg.lucide-bot-message-square"),
+  ).not.toBeNull();
+  expect(icons[4].getAttribute("title")).toContain("尚无 Agent 开始执行的回执");
   await act(async () =>
     container
       .querySelector<HTMLElement>("tbody tr:nth-child(2) td:nth-child(2)")!
@@ -2520,6 +2664,11 @@ it("keeps separate saved run outputs when switching between execution records", 
       .click(),
   );
   expect(container.textContent).toContain("new output");
+  expect(
+    container.querySelector(
+      'section[aria-label="执行记录"] dl [role="img"][aria-label="已触发"]',
+    ),
+  ).not.toBeNull();
   await click("返回执行记录");
   await act(async () =>
     container
@@ -2549,6 +2698,9 @@ it("labels Hermes result files as saved output instead of inventing execution st
   await render("/automation?task=hermes%3Aaudit");
   await click("执行");
   expect(container.textContent).toContain("文件存在不代表执行成功");
+  expect(container.querySelector("thead")?.textContent).not.toContain(
+    "Agent 触发",
+  );
   await act(async () =>
     container.querySelector<HTMLButtonElement>("button[data-run-id]")!.click(),
   );

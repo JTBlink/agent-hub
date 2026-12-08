@@ -67,9 +67,10 @@ pub async fn terminal_automation_create(
     let manager = manager.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let launch_id = id.clone();
+        let mut automation_run = None;
         let result = manager.create_with(
             &owner,
-            || external_terminal::embedded_spec(&id, size),
+            || external_terminal::embedded_spec(&id, size, &mut automation_run),
             move |event| {
                 if let TerminalEvent::Exit { code } = &event {
                     if let Err(error) = external_terminal::finish_embedded(
@@ -82,7 +83,9 @@ pub async fn terminal_automation_create(
                 events.send(event).is_ok()
             },
         );
-        if result.is_err() {
+        if result.is_ok() {
+            crate::core::automation::agent_activity::record(automation_run.as_deref(), true);
+        } else {
             if let Err(error) = external_terminal::reject_unclaimed_embedded(&id) {
                 log::warn!("Cannot record rejected embedded Agent launch: {error}");
             }

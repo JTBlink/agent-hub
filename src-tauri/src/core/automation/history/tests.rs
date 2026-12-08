@@ -1,6 +1,36 @@
 use super::*;
 
 #[test]
+fn agent_activity_uses_run_receipts_and_explicit_legacy_summary() {
+    use agent_activity::Activity::*;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    assert_eq!(agent_activity::read(path, path, Some(0)), None);
+    fs::write(path.join("agent-tracking"), "").unwrap();
+    assert_eq!(agent_activity::read(path, path, None), None);
+    assert_eq!(
+        agent_activity::read(path, path, Some(0)),
+        Some(NotTriggered)
+    );
+    for (dispatched, advanced, expected) in
+        [(0, 0, CheckOnly), (1, 0, Unconfirmed), (0, 1, Unconfirmed)]
+    {
+        fs::write(
+            path.join("output.log"),
+            format!("本轮派发 {dispatched}/1 个 MR；另完成 {advanced} 个会话恢复或收尾动作；保留 1/10 个 Agent。\n"),
+        )
+        .unwrap();
+        assert_eq!(agent_activity::read(path, path, Some(0)), Some(expected));
+    }
+    agent_activity::record(Some(path), false);
+    assert_eq!(agent_activity::read(path, path, None), Some(Unconfirmed));
+    agent_activity::record(Some(path), true);
+    // A later attempt or controller exit failure does not erase confirmed delivery.
+    agent_activity::record(Some(path), false);
+    assert_eq!(agent_activity::read(path, path, Some(1)), Some(Triggered));
+}
+
+#[test]
 fn completed_history_does_not_query_a_scheduler() {
     let dir = tempfile::tempdir().unwrap();
     let run = dir.path().join("runs/finished");

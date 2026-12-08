@@ -3,6 +3,8 @@ use super::{hermes_manage, managed, native, output, store};
 use serde::Serialize;
 use std::{fs, io::Read, path::Path};
 
+pub(crate) mod agent_activity;
+
 #[derive(Debug, Clone, Serialize)]
 pub struct AutomationRun {
     pub id: String,
@@ -11,6 +13,8 @@ pub struct AutomationRun {
     pub status: String,
     pub exit_code: Option<i32>,
     pub has_output: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_activity: Option<agent_activity::Activity>,
 }
 #[derive(Debug, Serialize)]
 pub struct AutomationHistory {
@@ -62,6 +66,7 @@ fn native_run(root: &Path, path: &Path, id: &str) -> Result<Option<AutomationRun
         .into(),
         exit_code,
         has_output: path.join("output.log").is_file(),
+        agent_activity: None,
     }))
 }
 fn native_history(dir: &Path, running: impl FnOnce() -> bool) -> Result<AutomationHistory, String> {
@@ -146,6 +151,7 @@ fn for_task(task: &super::AutomationTask) -> Result<AutomationHistory, String> {
                     status: "unknown".into(),
                     exit_code: None,
                     has_output: true,
+                    agent_activity: None,
                 })
             })
             .collect();
@@ -165,8 +171,23 @@ fn for_task(task: &super::AutomationTask) -> Result<AutomationHistory, String> {
     }
 }
 pub fn history(id: &str) -> Result<AutomationHistory, String> {
+    load(id, false)
+}
+
+pub fn desktop_history(id: &str) -> Result<AutomationHistory, String> {
+    load(id, true)
+}
+
+fn load(id: &str, include_activity: bool) -> Result<AutomationHistory, String> {
     if let Some((record, dir)) = output::native_task_at(&store::root(), id)? {
-        return native_history(&dir, || native::is_running(&record));
+        let mut report = native_history(&dir, || native::is_running(&record))?;
+        if include_activity {
+            for run in &mut report.runs {
+                let path = run_directory(&dir, &run.id);
+                run.agent_activity = agent_activity::read(&dir, &path, run.exit_code);
+            }
+        }
+        return Ok(report);
     }
     let mut report = for_task(&managed::find(id)?)?;
     if let Ok(record) = super::package::find(&store::root(), id) {
@@ -235,14 +256,18 @@ pub fn run_output(id: &str, run_id: &str) -> Result<output::AutomationRunOutput,
 }
 
 fn native_output(root: &Path, run_id: &str) -> Result<output::AutomationRunOutput, String> {
-    let path = if run_id == "legacy" && !root.join("runs/legacy").exists() {
-        root.join("output.log")
-    } else {
-        root.join("runs").join(run_id).join("output.log")
-    };
+    let path = run_directory(root, run_id).join("output.log");
     let mut result = output::read_output(root, &path)?;
     result.kind = "system".into();
     Ok(result)
+}
+
+fn run_directory(root: &Path, run_id: &str) -> std::path::PathBuf {
+    if run_id == "legacy" && !root.join("runs/legacy").exists() {
+        root.to_path_buf()
+    } else {
+        root.join("runs").join(run_id)
+    }
 }
 
 #[cfg(test)]

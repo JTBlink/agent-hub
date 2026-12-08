@@ -64,7 +64,7 @@ pub async fn get_automation_overview(
 ) -> Result<AutomationOverview, AppError> {
     // Script reconciliation belongs to the change watcher and explicit writes.
     // Opening a view must not acquire the mutation lock or wait for synchronization.
-    tauri::async_runtime::spawn_blocking(move || automation::overview(locale.as_deref()))
+    tauri::async_runtime::spawn_blocking(move || automation::desktop_overview(locale.as_deref()))
         .await
         .map_err(Into::into)
 }
@@ -147,7 +147,7 @@ pub async fn get_automation_output(
 #[tauri::command]
 pub async fn get_automation_history(id: String) -> Result<automation::AutomationHistory, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
-        automation::history(&id).map_err(AppError::invalid_input)
+        automation::desktop_history(&id).map_err(AppError::invalid_input)
     })
     .await?
 }

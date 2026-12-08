@@ -100,7 +100,11 @@ export interface AutomationTask {
 }
 export interface AutomationOverview {
   tasks: AutomationTask[];
-  issues: { source: AutomationSource | "agent_hub"; message: string }[];
+  issues: {
+    source: AutomationSource | "agent_hub";
+    message: string;
+    permission_path?: string;
+  }[];
   hermes_installed: boolean;
 }
 export const getAutomationOverview = (locale?: string) =>
@@ -123,6 +127,7 @@ export interface AutomationRun {
   status: "running" | "completed" | "error" | "unknown";
   exit_code: number | null;
   has_output: boolean;
+  agent_activity?: "triggered" | "check_only" | "not_triggered" | "unconfirmed";
 }
 export interface AutomationHistory {
   runs: AutomationRun[];

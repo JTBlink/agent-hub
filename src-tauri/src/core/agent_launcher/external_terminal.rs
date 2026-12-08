@@ -2,7 +2,9 @@
 //! One private request per launch; uncertain opens are never automatically repeated.
 #[cfg(target_os = "macos")]
 use crate::core::terminal::launch_command;
-use crate::core::{agent_launch_config::Launch, central_repo, cli_bridge};
+use crate::core::{
+    agent_launch_config::Launch, automation::agent_activity, central_repo, cli_bridge,
+};
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -16,6 +18,8 @@ use std::{
 struct Request {
     launch: StoredLaunch,
     cwd: PathBuf,
+    #[serde(default)]
+    automation_run: Option<PathBuf>,
 }
 #[derive(Serialize, Deserialize)]
 struct StoredLaunch {
@@ -79,6 +83,7 @@ pub(crate) fn submit(
     }
     let cwd = cwd.canonicalize()?;
     ensure!(cwd.is_dir(), "Choose a project directory");
+    let automation_run = agent_activity::run_directory();
     fs::write(directory.join("request.json"), {
         let bytes = serde_json::to_vec(&Request {
             launch: StoredLaunch {
@@ -86,6 +91,7 @@ pub(crate) fn submit(
                 arguments,
             },
             cwd,
+            automation_run: automation_run.clone(),
         })?;
         ensure!(
             bytes.len() <= 256 * 1024,
@@ -101,6 +107,7 @@ pub(crate) fn submit(
     };
     write_receipt(&directory, &receipt)?;
     on_submitted(&receipt)?;
+    agent_activity::record(automation_run.as_deref(), false);
     Ok(receipt)
 }
 
@@ -193,7 +200,11 @@ pub fn run(id: &str) -> Result<i32> {
     for name in crate::core::agent_runtime::INHERITED_CONTEXT {
         command.env_remove(name);
     }
-    let result = command.status();
+    command.env_remove(agent_activity::RUN_DIRECTORY);
+    let result = command.spawn().and_then(|mut child| {
+        agent_activity::record(request.automation_run.as_deref(), true);
+        child.wait()
+    });
     let code = result
         .as_ref()
         .ok()
@@ -236,6 +247,7 @@ fn finish(directory: &Path, receipt: &mut Receipt, code: i32) -> Result<()> {
 pub(crate) fn embedded_spec(
     id: &str,
     size: crate::core::terminal::TerminalSize,
+    automation_run: &mut Option<PathBuf>,
 ) -> Result<crate::core::terminal::TerminalSpec> {
     ensure!(
         status(id)?.backend == "embedded_terminal",
@@ -255,6 +267,7 @@ pub(crate) fn embedded_spec(
             return Err(error);
         }
     };
+    *automation_run = request.automation_run;
     Ok(crate::core::terminal::TerminalSpec {
         project_id: AUTOMATION_TERMINAL_PROJECT.into(),
         cwd: request.cwd,

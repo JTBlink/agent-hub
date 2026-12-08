@@ -3,30 +3,24 @@ import type {
   AgentContextSection,
   AgentSidebarRequest,
 } from "./agentSidebarContext";
-import { automationContextFields } from "./automationContext";
+import {
+  automationContextFields,
+  automationRunOutputTail,
+} from "./automationContext";
 import { automationTime } from "./automation";
 import {
   getAutomationHistory,
-  getAutomationOutput,
   type AutomationRun,
   type AutomationTask,
 } from "./tauri";
 
 const RUN_LIMIT = 5;
-const OUTPUT_TAIL_LENGTH = 4_000;
 
 export async function automationFailures(taskId: string) {
   const history = await getAutomationHistory(taskId);
   return history.kind === "executions"
     ? history.runs.filter((run) => run.status === "error").slice(0, RUN_LIMIT)
     : [];
-}
-
-export async function automationFailureOutput(taskId: string, runId: string) {
-  const output = await getAutomationOutput(taskId, runId);
-  if (!output.available) return "";
-  const characters = Array.from(output.content.trim());
-  return characters.slice(-OUTPUT_TAIL_LENGTH).join("");
 }
 
 function automationFailureSection(
@@ -41,6 +35,9 @@ function automationFailureSection(
       run.id,
       run.exit_code !== null
         ? `${t("automation.history.exitCode")} ${run.exit_code}`
+        : null,
+      run.agent_activity
+        ? t(`automation.history.agentActivity.${run.agent_activity}`)
         : null,
     ];
     return { id: run.id, text: fields.filter(Boolean).join(" · ") };
@@ -81,7 +78,7 @@ export function automationDiagnosisRequest(
           ? {
               label: t("automation.diagnosis.includeOutput"),
               title: t("automation.diagnosis.outputTail"),
-              read: () => automationFailureOutput(task.id, latest.id),
+              read: () => automationRunOutputTail(task.id, latest.id),
             }
           : undefined,
       };
