@@ -1,7 +1,11 @@
 import { I18nextProvider } from "react-i18next";
 import { MachineManagerPanel } from "../../../src/features/herdr/remote/MachineManagerPanel";
 import type { Machine } from "../../../src/features/herdr/remote/api";
-import { demoMachineI18n, demoRemoteMachines, demoSession } from "./machineDemo";
+import {
+  demoMachineI18n,
+  demoRemoteMachines,
+  demoSession,
+} from "./machineDemo";
 
 export function DemoHerdrMachineManagement({
   machines,

@@ -196,23 +196,29 @@ it("uses the scalable app icon in the title bar", async () => {
   expect(icon?.className).toContain("h-5");
 });
 
-it("opens commands from the title bar, focuses search and restores focus on Escape", async () => {
+it("opens commands from the title bar, cycles focus and restores it on Escape", async () => {
   await render();
   search().focus();
   await act(async () => search().click());
   await settleFocus();
   expect(container.querySelector('[role="dialog"]')).not.toBeNull();
-  expect(document.activeElement).toBe(container.querySelector("input"));
-  await act(async () =>
-    document.activeElement?.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key: "Tab",
-        bubbles: true,
-        cancelable: true,
-      }),
-    ),
+  const input = container.querySelector("input");
+  const selectedTab = container.querySelector(
+    '[role="tab"][aria-selected="true"]',
   );
-  expect(document.activeElement).toBe(container.querySelector("input"));
+  expect(document.activeElement).toBe(input);
+  for (const nextFocus of [selectedTab, input]) {
+    await act(async () =>
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Tab",
+          bubbles: true,
+          cancelable: true,
+        }),
+      ),
+    );
+    expect(document.activeElement).toBe(nextFocus);
+  }
   await act(async () =>
     window.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),

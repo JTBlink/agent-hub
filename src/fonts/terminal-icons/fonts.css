@@ -2,7 +2,7 @@
    bytes so offline/custom-protocol builds never fetch a separate icon asset. */
 @font-face {
   font-family: "AgentHub Terminal";
-  src: url("./assets/AgentHubTerminal-Medium.woff2?inline&revision=fee1b040244e9759")
+  src: url("./assets/AgentHubTerminal-Medium.woff2?inline&revision=34f5719665a74bd0")
     format("woff2");
   font-weight: 500;
   font-style: normal;
@@ -10,7 +10,7 @@
 }
 @font-face {
   font-family: "AgentHub Terminal";
-  src: url("./assets/AgentHubTerminal-Bold.woff2?inline&revision=fee1b040244e9759")
+  src: url("./assets/AgentHubTerminal-Bold.woff2?inline&revision=34f5719665a74bd0")
     format("woff2");
   font-weight: 700;
   font-style: normal;
@@ -18,7 +18,7 @@
 }
 @font-face {
   font-family: "AgentHub Terminal";
-  src: url("./assets/AgentHubTerminal-MediumItalic.woff2?inline&revision=fee1b040244e9759")
+  src: url("./assets/AgentHubTerminal-MediumItalic.woff2?inline&revision=34f5719665a74bd0")
     format("woff2");
   font-weight: 500;
   font-style: italic;
@@ -26,7 +26,7 @@
 }
 @font-face {
   font-family: "AgentHub Terminal";
-  src: url("./assets/AgentHubTerminal-BoldItalic.woff2?inline&revision=fee1b040244e9759")
+  src: url("./assets/AgentHubTerminal-BoldItalic.woff2?inline&revision=34f5719665a74bd0")
     format("woff2");
   font-weight: 700;
   font-style: italic;

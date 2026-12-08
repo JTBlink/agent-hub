@@ -47,6 +47,8 @@ if (typeof viewer?.showModal === "function") {
       original.href = trigger.href;
       image.alt = trigger.querySelector("img").alt;
       image.src = trigger.href;
+      // Modal close restores the element focused when the dialog opens.
+      trigger.focus({ preventScroll: true });
       viewer.showModal();
     });
   }

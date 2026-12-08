@@ -73,7 +73,7 @@ const render = (second: boolean, visible = true) => {
     </div>,
   );
 };
-async function snapshot(terminal: Terminal): Promise<string> {
+async function captureTerminal(terminal: Terminal): Promise<HTMLCanvasElement> {
   return new Promise((resolve) => {
     const subscription = terminal.onRender(() => {
       subscription.dispose();
@@ -84,10 +84,167 @@ async function snapshot(terminal: Terminal): Promise<string> {
       canvas.width = source.width;
       canvas.height = source.height;
       canvas.getContext("2d")!.drawImage(source, 0, 0);
-      resolve(canvas.toDataURL());
+      resolve(canvas);
     });
     terminal.refresh(0, terminal.rows - 1);
   });
+}
+
+const boxTopRow = 1;
+const boxLines = ["┌──────────┐", "│          │", "└──────────┘"];
+const graphTopRow = boxTopRow + boxLines.length;
+const graphLines = [
+  "\uf5d6\uf5d0\uf5d7",
+  "\uf5d1 \uf5fb",
+  "\uf5d8\uf5d0\uf5d9",
+];
+const highlight = (lines: string[]) =>
+  `\x1b[38;2;255;0;255m${lines.join("\r\n")}\x1b[0m`;
+const fixtureBorders = highlight([...boxLines, ...graphLines]);
+
+function measureStrokes(
+  terminal: Terminal,
+  canvas: HTMLCanvasElement,
+  firstRow: number,
+  lines: string[],
+) {
+  const cellWidth = canvas.width / terminal.cols;
+  const cellHeight = canvas.height / terminal.rows;
+  const width = Math.ceil(lines[0].length * cellWidth);
+  const top = Math.floor(firstRow * cellHeight);
+  const height = Math.ceil((firstRow + lines.length) * cellHeight) - top;
+  const { data } = canvas.getContext("2d")!.getImageData(0, top, width, height);
+  const ink = (x: number, y: number) => {
+    const offset = (y * width + x) * 4;
+    const green = data[offset + 1];
+    return data[offset] - green > 45 && data[offset + 2] - green > 45;
+  };
+  return { ink, cellWidth, cellHeight, width, height };
+}
+
+function findStroke(start: number, end: number, pixel: (n: number) => boolean) {
+  for (let point = Math.floor(start); point < Math.ceil(end); point++) {
+    if (pixel(point)) return point;
+  }
+  return undefined;
+}
+
+function hasContinuousBox(terminal: Terminal, canvas: HTMLCanvasElement) {
+  const { ink, cellWidth, cellHeight, width, height } = measureStrokes(
+    terminal,
+    canvas,
+    boxTopRow,
+    boxLines,
+  );
+  // Locate the magenta strokes at their midpoints, then sample each edge
+  // through its intersections with the adjoining edges.
+  const horizontalMidpoint = Math.floor(width / 2);
+  const verticalMidpoint = Math.floor(height / 2);
+  const left = findStroke(0, Math.ceil(cellWidth), (x) =>
+    ink(x, verticalMidpoint),
+  );
+  const right = findStroke(width - Math.ceil(cellWidth), width, (x) =>
+    ink(x, verticalMidpoint),
+  );
+  const topEdge = findStroke(0, Math.ceil(cellHeight), (y) =>
+    ink(horizontalMidpoint, y),
+  );
+  const bottom = findStroke(height - Math.ceil(cellHeight), height, (y) =>
+    ink(horizontalMidpoint, y),
+  );
+  if (
+    left === undefined ||
+    right === undefined ||
+    topEdge === undefined ||
+    bottom === undefined
+  )
+    return false;
+
+  return (
+    [topEdge, bottom].every(
+      (y) => findStroke(left, right + 1, (x) => !ink(x, y)) === undefined,
+    ) &&
+    [left, right].every(
+      (x) => findStroke(topEdge, bottom + 1, (y) => !ink(x, y)) === undefined,
+    )
+  );
+}
+
+function hasConnectedInk(
+  width: number,
+  height: number,
+  ink: (x: number, y: number) => boolean,
+) {
+  const unvisited = new Set<number>();
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (ink(x, y)) unvisited.add(y * width + x);
+    }
+  }
+  const first = unvisited.values().next().value;
+  if (first === undefined) return false;
+  unvisited.delete(first);
+  const queue = [first];
+  for (const point of queue) {
+    const x = point % width;
+    const y = Math.floor(point / width);
+    for (let row = y - 1; row <= y + 1; row++) {
+      // Include diagonals because curved strokes cross anti-aliased corners.
+      for (
+        let col = Math.max(0, x - 1);
+        col <= Math.min(width - 1, x + 1);
+        col++
+      ) {
+        const neighbor = row * width + col;
+        if (unvisited.delete(neighbor)) queue.push(neighbor);
+      }
+    }
+  }
+  return unvisited.size === 0;
+}
+
+function branchGraphJoinsAcrossCells(
+  terminal: Terminal,
+  canvas: HTMLCanvasElement,
+) {
+  const { ink, cellWidth, cellHeight } = measureStrokes(
+    terminal,
+    canvas,
+    graphTopRow,
+    graphLines,
+  );
+  const joins = [1, 2].every((boundary) => {
+    const x = Math.round(boundary * cellWidth);
+    const y = Math.round(boundary * cellHeight);
+    return [0, 2].every(
+      (index) =>
+        findStroke(
+          index * cellHeight,
+          (index + 1) * cellHeight,
+          (row) => ink(x - 1, row) && ink(x, row),
+        ) !== undefined &&
+        findStroke(
+          index * cellWidth,
+          (index + 1) * cellWidth,
+          (col) => ink(col, y - 1) && ink(col, y),
+        ) !== undefined,
+    );
+  });
+  return (
+    joins &&
+    graphLines.every((line, row) =>
+      [...line].every((glyph, column) => {
+        if (glyph === " ") return true;
+        const left = Math.round(column * cellWidth);
+        const top = Math.round(row * cellHeight);
+        return hasConnectedInk(
+          Math.round((column + 1) * cellWidth) - left,
+          Math.round((row + 1) * cellHeight) - top,
+          (x, y) => ink(left + x, top + y),
+        );
+      }),
+    )
+  );
 }
 const write = (terminal: Terminal, data: string) =>
   new Promise<void>((resolve) => terminal.write(data, resolve));
@@ -441,6 +598,10 @@ Object.assign(window, {
       "\uea80",
       "\ueb37",
       "\ueac5",
+      "\uf5d0", // Git graph line
+      "\uf5dc", // Git graph junction
+      "\uf5ef", // Git graph commit
+      "\uf60d", // Git graph four-way commit
       "\udb80\udc01",
     ];
     const iconsReady = (
@@ -509,23 +670,24 @@ Object.assign(window, {
     const mediumTextReady = await usesMediumText(first);
     await write(
       first,
-      "\x1b[?25l\x1b[31mABCDEFGHIJKLMNOPQRSTUVWXYZ\x1b[0m\r\n╭── pane ──╮\r\n│ stable   │\r\n╰──────────╯\r\n JSON    folder    markdown\r\n new file    new folder    refresh    collapse\r\n files    search    Git    review    settings\r\n\x1b[1m \x1b[0m  \x1b[3m \x1b[0m  \x1b[1;3m \x1b[0m",
+      `\x1b[?25l\x1b[31mABCDEFGHIJKLMNOPQRSTUVWXYZ\x1b[0m\r\n${fixtureBorders}\r\n╭── pane ──╮\r\n│ stable   │\r\n╰──────────╯\r\n JSON    folder    markdown\r\n new file    new folder    refresh    collapse\r\n files    search    Git    review    settings\r\n\x1b[1m \x1b[0m  \x1b[3m \x1b[0m  \x1b[1;3m \x1b[0m`,
     );
     // Reserve both pane widths from the start, so only cache changes are tested.
     first.element!.parentElement!.parentElement!.style.width = "500px";
     first.element!.parentElement!.parentElement!.style.flex = "none";
     await pause();
-    const before = await snapshot(first);
+    const before = (await captureTerminal(first)).toDataURL();
     document.documentElement.dataset.stage = "second";
     render(true);
     while (created < 2) await pause();
     await write(
       terminals[1],
-      "\x1b[?25l\x1b[32mZYXWVUTSRQPONMLKJIHGFEDCBA\x1b[0m\r\n╭── other ─╮",
+      `\x1b[?25l\x1b[32mZYXWVUTSRQPONMLKJIHGFEDCBA\x1b[0m\r\n${fixtureBorders}`,
     );
-    await pause();
-    const after = await snapshot(first);
-    const cacheStable = before === after;
+    await captureTerminal(terminals[1]);
+    const cacheStable = before === (await captureTerminal(first)).toDataURL();
+    let splitBordersContinuous = true;
+    let branchGraphConnected = true;
     let gridFits = true;
     let noOuterInsets = true;
     let textGridCorrect = true;
@@ -535,6 +697,11 @@ Object.assign(window, {
       document.documentElement.style.setProperty("--app-scale", String(scale));
       await pause();
       for (const terminal of terminals) {
+        const canvas = await captureTerminal(terminal);
+        splitBordersContinuous =
+          hasContinuousBox(terminal, canvas) && splitBordersContinuous;
+        branchGraphConnected =
+          branchGraphJoinsAcrossCells(terminal, canvas) && branchGraphConnected;
         const screen = terminal
           .element!.querySelector(".xterm-screen")!
           .getBoundingClientRect();
@@ -620,6 +787,8 @@ Object.assign(window, {
       textGridCorrect,
       coldFontsRecovered: await coldFontsRecover(),
       cacheStable,
+      splitBordersContinuous,
+      branchGraphConnected,
       iconsReady,
       iconPixelsCorrect,
       iconAspectsCorrect: iconAspectsCorrect(first.options.fontFamily!),

@@ -20,6 +20,12 @@ own complete font family through `src/fonts/index.ts`.
 checked-in WOFF2 faces. Each face combines the real JetBrains Mono text style
 with **all** private-use Nerd Fonts symbols. Icons scale uniformly into one text cell, retain their original aspect ratio,
 and center against the text cap-height; text outlines, advance widths, ascent and descent remain unchanged.
+Each face also includes the U+F5D0–U+F60D branch drawing glyphs used by Git TUIs
+in Herdr Core terminals. The generator draws these glyphs at cell boundaries
+so adjoining graph lines can meet.
+[Branch drawing character definitions](https://github.com/kovidgoyal/kitty/pull/7681)
+[Additional branch drawing characters](https://github.com/kovidgoyal/kitty/pull/7805)
+
 The editor keeps the separate original fonts above. The terminal does not rely
 on private-use fallback between families. CSS embeds the four faces as data
 URLs, including in production builds; no additional font URL is fetched. Regeneration writes a content revision into
@@ -38,9 +44,9 @@ python3 -m venv /tmp/terminal-font-tools
 ```
 
 Generated files are checked in; app builds need no Python or network access.
-The check verifies every source private-use mapping, one-cell icon advances,
+The check verifies every source private-use mapping, generated branch glyphs, one-cell icon advances,
 original icon aspect ratios, and unchanged text outlines/metrics in every style. Browser regressions verify
-non-missing icon pixels, Medium/Italic text and actual terminal cell widths:
+non-missing icon pixels, intact split borders, Medium/Italic text and actual terminal cell widths:
 `node tests/browser/terminal-rendering.mjs` (CDP proxy) and, on macOS,
 `swift tests/browser/terminal-rendering-webkit.swift`. Both require Vite on
 `:1420`. The native test also covers fonts arriving after xterm has measured
