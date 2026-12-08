@@ -168,6 +168,9 @@ export function TerminalTabPanes({
                 nativeAgent={tab.nativeAgent}
                 agentCoreSession={tab.agentCoreSession}
                 launchSchemeId={tab.launchSchemeId}
+                quickLaunch={
+                  pane === tab.panes[0] ? tab.quickLaunch : undefined
+                }
                 development={
                   pane === tab.panes[0] ? tab.development : undefined
                 }

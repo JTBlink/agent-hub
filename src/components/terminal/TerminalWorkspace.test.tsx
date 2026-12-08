@@ -12,6 +12,7 @@ import {
   writeTerminalLayout,
 } from "../../lib/terminalLayout";
 import { TerminalWorkspace } from "./TerminalWorkspace";
+import { splitTerminalPane } from "../../lib/terminalPaneLayout";
 import { TerminalSessions } from "./TerminalSessions";
 import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
 import type { TerminalEvent } from "../../lib/terminalApi";
@@ -244,7 +245,7 @@ it.each([
           .mock.calls.filter(([command]) => command === "terminal_create"),
       ).toHaveLength(0);
       expect(
-        host.querySelector('[aria-label="terminalToolbar.title"]'),
+        host.querySelector('button[aria-label="terminalToolbar.title"]'),
       ).not.toBeNull();
       expect(
         host.querySelector('[aria-label="herdr.stopCoreTerminal"]'),
@@ -299,7 +300,7 @@ it.each([
         host.querySelector('[aria-label="terminal.herdrSidebar"]'),
       ).toBeNull();
       expect(
-        host.querySelector('[aria-label="terminalToolbar.customize"]'),
+        host.querySelector('[aria-label="terminalToolbar.title"]'),
       ).not.toBeNull();
     } finally {
       await act(async () => root.unmount());
@@ -851,6 +852,93 @@ async function selectHerdrAction(host: HTMLElement, label: string) {
   await act(async () => action.click());
 }
 
+it("starts the pinned Agent in the focused shell and opens a tab from the editor or a busy shell", async () => {
+  const project = makeProject();
+  const originalTab = createTerminalTab(project.id, undefined, project.path);
+  const tab = splitTerminalPane(originalTab, "focused-pane", "horizontal");
+  writeTerminalLayout({ tabs: [tab], activeIds: {}, lastActiveId: tab.id });
+  launchSchemes.value.codex = {
+    default_id: "default",
+    items: [{ id: "default", name: "Default", instruction: "codex" }],
+  };
+  let launches = 0;
+  let reusable = true;
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "terminal_list") return [];
+    if (command === "terminal_create")
+      return { id: `pty-${++launches}`, cwd: project.path };
+    if (command === "terminal_quick_launch_in_pane") return reusable;
+  });
+  function Workspace() {
+    const [shown, setShown] = useState(true);
+    return (
+      <TerminalWorkspace
+        projects={[project]}
+        tools={[makeTool("codex")]}
+        shown={shown}
+        onSelectTerminal={() => setShown(true)}
+        extraTabs={<button onClick={() => setShown(false)}>Open editor</button>}
+        content={!shown && <textarea aria-label="Editor" />}
+      />
+    );
+  }
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter initialEntries={[`/project/${project.id}`]}>
+          <Workspace />
+        </MemoryRouter>,
+      ),
+    );
+    const shell = host.querySelector<HTMLTextAreaElement>(
+      `[data-terminal-pane="${originalTab.activePane}"] [aria-label="Shell input"]`,
+    )!;
+    await act(async () => shell.focus());
+    const shortcut = host.querySelector<HTMLButtonElement>(
+      '[aria-label="Codex"]',
+    )!;
+    const pointer = new MouseEvent("pointerdown", {
+      bubbles: true,
+      cancelable: true,
+    });
+    expect(shortcut.dispatchEvent(pointer)).toBe(false);
+    await selectHerdrAction(host, "Codex");
+    expect(invoke).toHaveBeenCalledWith("terminal_quick_launch_in_pane", {
+      id: "pty-1",
+      request: { launch: { kind: "agent", agent: "codex" } },
+    });
+    expect(launches).toBe(2);
+    expect(document.activeElement).toBe(shell);
+
+    reusable = false;
+    await selectHerdrAction(host, "Codex");
+    expect(launches).toBe(3);
+    expect(shell.isConnected).toBe(true);
+
+    const edit = [...host.querySelectorAll("button")].find(
+      (button) => button.textContent === "Open editor",
+    )!;
+    await act(async () => edit.click());
+    host.querySelector<HTMLTextAreaElement>('[aria-label="Editor"]')!.focus();
+    await selectHerdrAction(host, "Codex");
+    expect(launches).toBe(4);
+    expect(
+      vi
+        .mocked(invoke)
+        .mock.calls.filter(
+          ([command]) => command === "terminal_quick_launch_in_pane",
+        ),
+    ).toHaveLength(2);
+    expect(host.querySelector('[aria-label="Editor"]')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
 it("uses the same Core-first launch request for the toolbar and the new-tab menu", async () => {
   const project = { ...makeProject(), path: "/projects/demo" };
   const topic = "<workspace>/topic";
@@ -921,6 +1009,80 @@ it("uses the same Core-first launch request for the toolbar and the new-tab menu
         path: topic,
         launch: { kind: "agent", agent: "codex", scheme_id: "custom" },
       })),
+    );
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("sends the current shortcut prompt to its existing Agent tab without opening another tab", async () => {
+  const project = makeProject();
+  const prompt = "Merge the worktree and clean up merged branches";
+  let created = 0;
+  launchSchemes.value.codex = {
+    default_id: "default",
+    items: [{ id: "default", name: "Default", instruction: "codex" }],
+  };
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "terminal_list") return [];
+    if (command === "terminal_create")
+      return { id: `pty-${++created}`, cwd: project.path };
+    if (command === "terminal_toolbar_settings") {
+      return {
+        revision: "saved",
+        document: {
+          entries: [
+            {
+              id: "finish",
+              action: "agent",
+              agent: "codex",
+              target: "embedded",
+              label: "Finish worktree",
+              prompt,
+              icon: "merge",
+              visible: true,
+              project_id: project.id,
+            },
+          ],
+        },
+      };
+    }
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter initialEntries={[`/project/${project.id}`]}>
+          <TerminalWorkspace projects={[project]} tools={[makeTool("codex")]} />
+        </MemoryRouter>,
+      ),
+    );
+    await selectHerdrAction(host, "Finish worktree");
+    const launches = vi
+      .mocked(invoke)
+      .mock.calls.filter(
+        ([command, args]) => command === "terminal_create" && args?.launch,
+      );
+    expect(launches).toEqual([
+      [
+        "terminal_create",
+        expect.objectContaining({
+          launch: { kind: "agent", agent: "codex", prompt },
+        }),
+      ],
+    ]);
+    const beforeRepeat = created;
+    await selectHerdrAction(host, "Finish worktree");
+    expect(created).toBe(beforeRepeat);
+    expect(invoke).toHaveBeenCalledWith("terminal_agent_prompt", {
+      id: `pty-${beforeRepeat}`,
+      prompt,
+    });
+    expect(localStorage.getItem("agent-hub:terminal-layout")).not.toContain(
+      prompt,
     );
   } finally {
     await act(async () => root.unmount());

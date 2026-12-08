@@ -7,6 +7,7 @@ import {
 import { parseHerdrNavigation as herdrNavigation } from "../integrations/herdr/contracts";
 import type { DevelopmentTerminal } from "./developmentPreview";
 import type { TerminalTaskContext } from "./taskContext";
+import type { TerminalQuickLaunch } from "./terminalApi";
 import type { HerdrAgent } from "@app/herdr";
 import {
   DEFAULT_HERDR_SESSION,
@@ -51,6 +52,8 @@ export interface TerminalTab {
   agentCoreSession?: string;
   launchSchemeId?: string;
   launchSchemeName?: string;
+  quickLaunch?: TerminalQuickLaunch;
+  quickEntryId?: string;
   scriptPath?: string;
   development?: DevelopmentTerminal;
   /** Runtime-only log visibility; hiding a service never closes its PTY. */

@@ -31,7 +31,6 @@ import { herdrEnabled, useHerdrShortcut } from "@app/herdr";
 import { cn } from "../../utils";
 import { projectWorkspaceRoute, worktreeUrl } from "../../lib/worktreeApi";
 import {
-  createTerminalTab as createTab,
   terminalScopeKey,
   TERMINAL_PANE_LIMIT,
   type TerminalTab as Tab,
@@ -49,8 +48,7 @@ import { useActiveWorkspace } from "../../hooks/useActiveWorkspace";
 import { TerminalStatus } from "./TerminalStatus";
 import { TerminalTaskContextPanel } from "./TerminalTaskContextPanel";
 import { TerminalNewMenu } from "./TerminalNewMenu";
-import type { HerdrAgent } from "@app/herdr";
-import { DEFAULT_HERDR_SESSION, herdrNavigation } from "@app/herdr";
+import { herdrNavigation } from "@app/herdr";
 import { useTerminalTaskRequest } from "./useTerminalTaskRequest";
 import { useHerdrAttachment } from "@app/herdr";
 import {
@@ -60,6 +58,7 @@ import {
 import { setActiveHerdrTerminal } from "../../lib/activeHerdrTerminal";
 import { TerminalWorkspaceTools } from "./TerminalWorkspaceTools";
 import { useDevelopmentTabs } from "./useDevelopmentTabs";
+import { useTerminalTabCreation } from "./useTerminalTabCreation";
 
 interface Props {
   projects: Project[];
@@ -298,33 +297,24 @@ export function TerminalWorkspace({
     tabs,
     refreshCoreTabs,
   );
-  const canAdd =
-    ready && !!(scopedProject || selected) && count < TERMINAL_PANE_LIMIT;
-  const add = (
-    agent?: HerdrAgent,
-    schemeId?: string,
-    schemeName?: string,
-    requireCore = false,
-  ) => {
-    if (!canAdd) return;
-    onSelectTerminal?.();
-    initialized.current = true;
-    const target = scopedProject || selected;
-    const tab = createTab(
-      target,
-      undefined,
-      scopedPath ?? projects.find((project) => project.id === target)?.path,
-    );
-    tab.agent = agent;
-    if (agent)
-      tab.agentCoreSession =
-        (coreActive ? activeHerdrTarget?.session : undefined) ??
-        (requireCore ? DEFAULT_HERDR_SESSION : undefined);
-    tab.launchSchemeId = schemeId;
-    tab.launchSchemeName = schemeName;
-    setTabs((previous) => [...previous, tab]);
-    setActiveId(tab.id);
-  };
+  const launchProject = scopedProject || selected;
+  const canAdd = ready && !!launchProject && count < TERMINAL_PANE_LIMIT;
+  const { add, quickLaunch, hasFocusedPane } = useTerminalTabCreation({
+    target: launchProject,
+    path:
+      scopedPath ??
+      projects.find((project) => project.id === launchProject)?.path,
+    coreSession: coreActive ? activeHerdrTarget?.session : undefined,
+    canAdd,
+    activeTarget,
+    tabs: tabsRef,
+    controls,
+    initialized,
+    onSelectTerminal,
+    setTabs,
+    setActiveId,
+    onError: setBridgeError,
+  });
   const canSplit = (tab: Tab) =>
     ready &&
     !tab.agent &&
@@ -477,104 +467,108 @@ export function TerminalWorkspace({
           </TerminalTabBarActions>
         </TerminalToolbar>
       )}
-      {content}
-      <div
-        hidden={!shown}
-        className={shown ? "relative flex min-h-0 min-w-0 flex-1" : "hidden"}
-      >
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          {restoreError && (
-            <div
-              role="alert"
-              className="flex items-center gap-2 px-2 py-1 text-xs text-danger"
-            >
-              <span className="min-w-0 flex-1">{restoreError}</span>
-              <button
-                type="button"
-                className="app-button-ghost"
-                onClick={retry}
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {content}
+          <div
+            hidden={!shown}
+            className={
+              shown ? "relative flex min-h-0 min-w-0 flex-1 flex-col" : "hidden"
+            }
+          >
+            {restoreError && (
+              <div
+                role="alert"
+                className="flex items-center gap-2 px-2 py-1 text-xs text-danger"
               >
-                {t("common.retry")}
-              </button>
-            </div>
-          )}
-          {!visibleTabs.length && (
-            <div className="flex flex-1 items-center justify-center text-sm text-muted">
-              {t(
-                !ready
-                  ? "common.loading"
-                  : count >= TERMINAL_PANE_LIMIT
-                    ? "worktree.terminalLimit"
-                    : "terminal.chooseProject",
-              )}
-            </div>
-          )}
-          {tabs.map((tab) => (
-            <div
-              key={tab.id}
-              role="tabpanel"
-              aria-label={
-                projects.find((project) => project.id === tab.projectId)
-                  ?.name || t("terminal.title")
-              }
-              hidden={tab.id !== displayedId || !scopedTabs.includes(tab)}
-              className={cn(
-                tab.id === displayedId && scopedTabs.includes(tab)
-                  ? "flex"
-                  : "hidden",
-                "relative min-h-0 flex-1",
-              )}
-            >
-              <TerminalTabPanes
-                tab={tab}
-                bounds={bounds.get(tab.id)}
-                zoomedPane={zoomedPane}
-                visible={visible && displayedId === tab.id}
-                controls={controls}
-                activeTarget={activeTarget}
-                setTabs={setTabs}
-                close={(item, pane) =>
-                  item.development ? hideService(item) : close(item, pane)
+                <span className="min-w-0 flex-1">{restoreError}</span>
+                <button
+                  type="button"
+                  className="app-button-ghost"
+                  onClick={retry}
+                >
+                  {t("common.retry")}
+                </button>
+              </div>
+            )}
+            {!visibleTabs.length && (
+              <div className="flex flex-1 items-center justify-center text-sm text-muted">
+                {t(
+                  !ready
+                    ? "common.loading"
+                    : count >= TERMINAL_PANE_LIMIT
+                      ? "worktree.terminalLimit"
+                      : "terminal.chooseProject",
+                )}
+              </div>
+            )}
+            {tabs.map((tab) => (
+              <div
+                key={tab.id}
+                role="tabpanel"
+                aria-label={
+                  projects.find((project) => project.id === tab.projectId)
+                    ?.name || t("terminal.title")
                 }
-                split={split}
-                canSplit={canSplit(tab)}
-                toggleZoom={toggleZoom}
-                paneProps={terminalPaneProps}
-                onCoreReady={onCoreReady}
-                onHerdrActivity={(pane, running) =>
-                  setInlineHerdrPanes((previous) =>
-                    running === previous.includes(pane)
-                      ? previous
-                      : running
-                        ? [...previous, pane]
-                        : previous.filter((id) => id !== pane),
-                  )
+                hidden={tab.id !== displayedId || !scopedTabs.includes(tab)}
+                className={cn(
+                  tab.id === displayedId && scopedTabs.includes(tab)
+                    ? "flex"
+                    : "hidden",
+                  "relative min-h-0 flex-1",
+                )}
+              >
+                <TerminalTabPanes
+                  tab={tab}
+                  bounds={bounds.get(tab.id)}
+                  zoomedPane={zoomedPane}
+                  visible={visible && displayedId === tab.id}
+                  controls={controls}
+                  activeTarget={activeTarget}
+                  setTabs={setTabs}
+                  close={(item, pane) =>
+                    item.development ? hideService(item) : close(item, pane)
+                  }
+                  split={split}
+                  canSplit={canSplit(tab)}
+                  toggleZoom={toggleZoom}
+                  paneProps={terminalPaneProps}
+                  onCoreReady={onCoreReady}
+                  onHerdrActivity={(pane, running) =>
+                    setInlineHerdrPanes((previous) =>
+                      running === previous.includes(pane)
+                        ? previous
+                        : running
+                          ? [...previous, pane]
+                          : previous.filter((id) => id !== pane),
+                    )
+                  }
+                />
+              </div>
+            ))}
+            {contextVisible && active?.context && (
+              <TerminalTaskContextPanel
+                context={active.context}
+                onClose={() => setContextVisible(false)}
+                onDismiss={() => {
+                  setContextVisible(false);
+                  controls.current.get(active.activePane)?.focus();
+                }}
+                onError={(error) =>
+                  setBridgeError(getErrorMessage(error, t("common.error")))
                 }
               />
-            </div>
-          ))}
-          {contextVisible && active?.context && (
-            <TerminalTaskContextPanel
-              context={active.context}
-              onClose={() => setContextVisible(false)}
-              onDismiss={() => {
-                setContextVisible(false);
-                controls.current.get(active.activePane)?.focus();
-              }}
-              onError={(error) =>
-                setBridgeError(getErrorMessage(error, t("common.error")))
-              }
-            />
-          )}
-          {statusContainer
-            ? visible && createPortal(statusBar, statusContainer)
-            : visible && (bridgeError || herdr.notice) && statusBar}
+            )}
+            {statusContainer
+              ? visible && createPortal(statusBar, statusContainer)
+              : visible && (bridgeError || herdr.notice) && statusBar}
+          </div>
         </div>
-        {visible && (
+        {panelVisible && (
           <TerminalWorkspaceTools
-            active={active}
-            target={activeHerdrTarget}
-            core={coreActive}
+            active={visible ? active : undefined}
+            target={visible ? activeHerdrTarget : undefined}
+            core={visible && coreActive}
             inline={!!active && inlineHerdrPanes.includes(active.activePane)}
             current={() => activeTarget.current}
             onNew={(tab) => void coreActions.run(tab)}
@@ -589,8 +583,11 @@ export function TerminalWorkspace({
             canSplit={canSplit}
             toolbar={{
               tools,
-              canAdd,
-              onNew: add,
+              projects,
+              projectId: launchProject,
+              canAdd: canAdd || (ready && !!active),
+              onLaunch: quickLaunch,
+              hasFocusedPane,
             }}
           />
         )}

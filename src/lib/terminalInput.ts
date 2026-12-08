@@ -40,6 +40,7 @@ export function createTerminalInputQueue(
     }
   };
   return {
+    canLaunch: () => !disposed && queued === 0,
     enqueue(data: string) {
       if (disposed || !data) return;
       if (queued + data.length > INPUT_LIMIT) {

@@ -63,6 +63,17 @@ export interface HerdrTarget {
   revision: number;
   agent_session: unknown;
 }
+export function herdrTarget(session: string, pane: HerdrPane): HerdrTarget {
+  return {
+    session,
+    workspace_id: pane.workspace_id,
+    pane_id: pane.pane_id,
+    terminal_id: pane.terminal_id,
+    revision: pane.revision,
+    agent_session: pane.agent_session,
+  };
+}
+
 export function isHerdrCoreTarget(target?: HerdrTarget): boolean {
   return target?.pane_id.startsWith("hc:") ?? false;
 }

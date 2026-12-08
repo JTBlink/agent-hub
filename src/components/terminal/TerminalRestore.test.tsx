@@ -1058,7 +1058,7 @@ it("keeps the top toolbar and allows more than two panes in a personal build", a
       ?.getAttribute("aria-disabled"),
   ).toBe("false");
   expect(
-    host.querySelector(`[aria-label="${i18n.t("terminalToolbar.customize")}"]`),
+    host.querySelector(`button[aria-label="${i18n.t("terminalToolbar.title")}"]`),
   ).not.toBeNull();
   expect(
     host.querySelector(`[aria-label="${i18n.t("terminal.herdrSidebar")}"]`),

@@ -33,6 +33,12 @@ pub struct Entry {
     target: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     scheme_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    command: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prompt: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    project_id: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -67,17 +73,39 @@ fn validate(document: &Toolbar) -> Result<()> {
             entry.label.chars().count() <= 80 && !entry.label.chars().any(char::is_control),
             "Invalid toolbar label"
         );
+        let valid_text = |value: &str| {
+            !value.trim().is_empty() && value.chars().count() <= 8192 && !value.contains('\0')
+        };
+        ensure!(
+            entry.project_id.as_deref().map_or(true, identifier)
+                && entry.command.as_deref().map_or(true, valid_text)
+                && entry.prompt.as_deref().map_or(true, valid_text),
+            "Invalid quick command text or project"
+        );
         if entry.action == "agent" {
             ensure!(
                 entry.agent.as_deref().is_some_and(identifier)
                     && matches!(entry.target.as_deref(), Some("embedded" | "herdr"))
-                    && entry.scheme_id.as_deref().map_or(true, identifier),
+                    && entry.scheme_id.as_deref().map_or(true, identifier)
+                    && entry.command.is_none()
+                    && (entry.prompt.is_none() || !entry.label.trim().is_empty()),
                 "Invalid toolbar launch reference"
             );
         } else {
             ensure!(
-                entry.agent.is_none() && entry.target.is_none() && entry.scheme_id.is_none(),
+                entry.agent.is_none()
+                    && entry.target.is_none()
+                    && entry.scheme_id.is_none()
+                    && entry.prompt.is_none(),
                 "Toolbar action has unexpected launch settings"
+            );
+            ensure!(
+                if entry.action == "command" {
+                    entry.command.is_some() && !entry.label.trim().is_empty()
+                } else {
+                    entry.command.is_none() && entry.project_id.is_none()
+                },
+                "Invalid terminal quick command"
             );
         }
     }

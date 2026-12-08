@@ -5,7 +5,6 @@ export const DEFAULT_HERDR_SESSION = "default";
 
 import type {
   HerdrSessionInfo,
-  HerdrPane,
   HerdrSnapshot,
   HerdrTarget,
   HerdrOpenedWorkspace,
@@ -98,16 +97,7 @@ export const startHerdrAgent = (
     },
   );
 };
-export function herdrTarget(session: string, pane: HerdrPane): HerdrTarget {
-  return {
-    session,
-    workspace_id: pane.workspace_id,
-    pane_id: pane.pane_id,
-    terminal_id: pane.terminal_id,
-    revision: pane.revision,
-    agent_session: pane.agent_session,
-  };
-}
+export { herdrTarget } from "../../../integrations/herdr/contracts";
 
 export { parseHerdrNavigation as herdrNavigation } from "../../../integrations/herdr/contracts";
 

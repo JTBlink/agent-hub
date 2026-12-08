@@ -41,6 +41,10 @@ export interface PaneControl {
   focus: () => void;
   inputRevision: () => number;
   ownsFocus: (target: EventTarget | null) => boolean;
+  tryQuickLaunch?: (
+    launch: api.TerminalQuickLaunch,
+    projectId: string | undefined,
+  ) => Promise<boolean>;
   clear?: () => void;
   read?: () => string;
   paste?: () => void;
@@ -62,6 +66,7 @@ interface Props {
   nativeAgent?: boolean;
   agentCoreSession?: string;
   launchSchemeId?: string;
+  quickLaunch?: api.TerminalQuickLaunch;
   scriptPath?: string;
   development?: DevelopmentTerminal;
   nativeTask?: import("../../lib/terminalLayout").TerminalTab["nativeTask"];
@@ -84,6 +89,7 @@ export function TerminalPane({
   nativeAgent,
   agentCoreSession,
   launchSchemeId,
+  quickLaunch,
   scriptPath,
   development,
   nativeTask,
@@ -369,6 +375,7 @@ export function TerminalPane({
               launchSchemeId,
               terminalDisplay(terminal.options.theme ?? {}),
               agentCoreSession,
+              quickLaunch,
             );
         return session
           .then((session) => {
@@ -400,6 +407,15 @@ export function TerminalPane({
               inputRevision: () => revision,
               ownsFocus: (target) =>
                 target instanceof Node && node.contains(target),
+              tryQuickLaunch: (request, projectId) =>
+                inputQueue.canLaunch()
+                  ? api.quickLaunchInPane(
+                      session.id,
+                      request,
+                      projectId,
+                      attachmentKey ? launch.current.herdrTarget : undefined,
+                    )
+                  : Promise.resolve(false),
               clear: () => {
                 graphics.clear();
                 terminal.clear();
@@ -466,6 +482,7 @@ export function TerminalPane({
     nativeAgent,
     agentCoreSession,
     launchSchemeId,
+    quickLaunch,
     attachmentKey,
     scriptPath,
     development,

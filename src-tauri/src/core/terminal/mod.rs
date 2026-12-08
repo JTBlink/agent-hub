@@ -11,6 +11,8 @@ mod shell;
 use anyhow::{bail, Result};
 use portable_pty::{CommandBuilder, PtySize};
 use serde::{Deserialize, Serialize};
+pub(crate) use session::quick_launch::prepare_command as prepare_quick_command;
+pub use session::quick_launch::QuickLaunchRequest;
 use session::Session;
 pub use shell::{prepare_shell, LaunchState, ShellIntegration};
 use std::{
@@ -204,6 +206,14 @@ impl TerminalManager {
     }
     pub fn launch_state(&self, owner: &str, id: &str) -> Result<LaunchState> {
         Ok(self.session(owner, id)?.launch_state())
+    }
+    pub fn try_quick_launch(
+        &self,
+        owner: &str,
+        id: &str,
+        request: QuickLaunchRequest,
+    ) -> Result<bool> {
+        self.session(owner, id)?.try_quick_launch(request)
     }
     pub fn list(&self, owner: &str) -> Result<Vec<TerminalSession>> {
         Ok(self

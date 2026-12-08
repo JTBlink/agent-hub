@@ -26,6 +26,16 @@ export type TerminalEvent =
   | { kind: "exit"; code: number }
   | { kind: "error"; message: string };
 
+export type TerminalQuickLaunch =
+  | {
+      kind: "agent";
+      agent: HerdrAgent;
+      scheme_id?: string;
+      core_session?: string;
+      prompt?: string;
+    }
+  | { kind: "command"; command: string };
+
 const closingTerminals = new Set<Promise<void>>();
 
 export async function createTerminal(
@@ -42,6 +52,7 @@ export async function createTerminal(
   schemeId?: string,
   display?: TerminalDisplay,
   agentCoreSession?: string,
+  quickLaunch?: TerminalQuickLaunch,
 ) {
   // A tab can be closed and replaced before its PTY close IPC has completed.
   await Promise.all(closingTerminals);
@@ -61,29 +72,31 @@ export async function createTerminal(
     size,
     events,
     ...(display ? { display } : {}),
-    ...(agent && (nativeAgent || nativePrompt !== undefined)
-      ? {
-          launch: {
-            kind: "native_agent",
-            agent,
-            prompt: nativePrompt ?? "",
-            ...(schemeId ? { scheme_id: schemeId } : {}),
-          },
-        }
-      : agent
+    ...(quickLaunch
+      ? { launch: quickLaunch }
+      : agent && (nativeAgent || nativePrompt !== undefined)
         ? {
             launch: {
-              kind: "agent",
+              kind: "native_agent",
               agent,
-              ...(agentCoreSession ? { core_session: agentCoreSession } : {}),
+              prompt: nativePrompt ?? "",
               ...(schemeId ? { scheme_id: schemeId } : {}),
             },
           }
-        : scriptPath
-          ? { launch: { kind: "script", path: scriptPath } }
-          : development
-            ? { launch: { kind: "development", launch: development } }
-            : {}),
+        : agent
+          ? {
+              launch: {
+                kind: "agent",
+                agent,
+                ...(agentCoreSession ? { core_session: agentCoreSession } : {}),
+                ...(schemeId ? { scheme_id: schemeId } : {}),
+              },
+            }
+          : scriptPath
+            ? { launch: { kind: "script", path: scriptPath } }
+            : development
+              ? { launch: { kind: "development", launch: development } }
+              : {}),
   });
 }
 export const writeTerminal = (id: string, data: string) =>
@@ -94,6 +107,20 @@ export const readTerminalClipboard = () =>
   invoke<TerminalClipboard>("terminal_read_clipboard");
 export const submitTerminalAgentPrompt = (id: string, prompt: string) =>
   invoke<void>("terminal_agent_prompt", { id, prompt });
+export const quickLaunchInPane = (
+  id: string,
+  launch: TerminalQuickLaunch,
+  projectId: string | undefined,
+  target: HerdrTarget | undefined,
+) =>
+  invoke<boolean>("terminal_quick_launch_in_pane", {
+    id,
+    request: {
+      launch,
+      project_id: projectId,
+      target,
+    },
+  });
 export const resizeTerminal = (id: string, size: TerminalSize) =>
   invoke<void>("terminal_resize", { id, size });
 export const ackTerminal = (id: string, seq: number) =>

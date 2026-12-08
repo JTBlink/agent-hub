@@ -1,0 +1,320 @@
+import { ChevronDown, Copy, Trash2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { herdrEnabled } from "@app/herdr";
+import type { AgentLaunchSchemes } from "../../lib/agentLaunchConfig";
+import { herdrAgents } from "../../lib/terminalAgents";
+import {
+  isToolbarLaunch,
+  toolbarIcons,
+  toolbarTextLimit,
+  type ToolbarEntry,
+} from "../../lib/terminalToolbar";
+import { SingleChoiceGroup } from "../SingleChoiceGroup";
+import { ThemedSelect } from "../ThemedSelect";
+import { TerminalShortcutIcon } from "./TerminalShortcutIcon";
+
+export function TerminalShortcutFields({
+  entry,
+  agents,
+  projects,
+  projectId,
+  schemes,
+  label,
+  update,
+  duplicate,
+  remove,
+  manage,
+}: {
+  entry: ToolbarEntry;
+  agents: ToolbarEntry[];
+  projects: readonly { id: string; name: string }[];
+  projectId?: string;
+  schemes?: AgentLaunchSchemes;
+  label: (entry: ToolbarEntry) => string;
+  update: (changes: Partial<ToolbarEntry>) => void;
+  duplicate?: () => void;
+  remove: () => void;
+  manage: () => void;
+}) {
+  const { t } = useTranslation();
+  const isAgent = entry.action === "agent";
+  const isCommand = entry.action === "command";
+  const launch = isToolbarLaunch(entry);
+  const agentId = entry.agent ?? "";
+  const selectedAgent = agents.find(({ agent }) => agent === agentId);
+  const project = entry.project_id ?? "";
+  const text = isCommand ? entry.command : entry.prompt;
+  const bodyLabel = t(
+    isCommand ? "terminalToolbar.commandBody" : "terminalToolbar.prompt",
+  );
+  return (
+    <section
+      className="min-w-0 space-y-4 md:border-l md:border-border-subtle md:pl-5"
+      aria-label={t("terminalToolbar.details")}
+    >
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
+        <label className="block space-y-1.5 text-sm">
+          <span>{t("terminalToolbar.name")}</span>
+          <input
+            data-initial-focus
+            value={entry.label}
+            placeholder={
+              isCommand
+                ? t("terminalToolbar.commandBody")
+                : label({ ...entry, label: "" })
+            }
+            maxLength={80}
+            className="app-input w-full"
+            onChange={(event) => update({ label: event.target.value })}
+          />
+        </label>
+        {launch && (
+          <div className="space-y-1.5 text-sm">
+            <div>{t("terminalToolbar.type")}</div>
+            <div className="w-fit rounded-md border border-border-subtle bg-bg-secondary p-0.5">
+              <SingleChoiceGroup
+                label={t("terminalToolbar.type")}
+                value={isCommand ? "command" : "agent"}
+                options={[
+                  {
+                    value: "command",
+                    label: t("terminalToolbar.shellCommand"),
+                  },
+                  { value: "agent", label: t("terminalToolbar.agent") },
+                ]}
+                onChange={(action) => {
+                  if (action === entry.action) return;
+                  update(
+                    action === "agent"
+                      ? {
+                          action,
+                          icon: "agent",
+                          agent: agents[0]?.agent,
+                          target: "embedded",
+                          prompt: text,
+                          command: undefined,
+                        }
+                      : {
+                          action,
+                          icon: "terminal",
+                          command: text,
+                          agent: undefined,
+                          target: undefined,
+                          scheme_id: undefined,
+                          prompt: undefined,
+                        },
+                  );
+                }}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+      {isAgent && (
+        <label className="block space-y-1.5 text-sm">
+          <span>{t("terminalToolbar.agent")}</span>
+          <ThemedSelect
+            aria-label={t("terminalToolbar.agent")}
+            value={agentId}
+            onChange={(event) =>
+              update({ agent: event.target.value, scheme_id: undefined })
+            }
+            optionIcon={(id) => {
+              const option = agents.find(({ agent }) => agent === id);
+              return option && <TerminalShortcutIcon entry={option} />;
+            }}
+          >
+            {!selectedAgent && (
+              <option value={agentId} disabled>
+                {herdrAgents.find(({ id }) => id === agentId)?.label ??
+                  t("terminalToolbar.missingAgent")}
+              </option>
+            )}
+            {agents.map((option) => (
+              <option key={option.id} value={option.agent}>
+                {label(option)}
+              </option>
+            ))}
+          </ThemedSelect>
+        </label>
+      )}
+      {launch && (
+        <label className="block overflow-hidden rounded-lg border border-border bg-bg-secondary text-sm">
+          <span className="block border-b border-border-subtle px-3 py-2 font-medium">
+            {bodyLabel}
+          </span>
+          <textarea
+            aria-label={bodyLabel}
+            value={text ?? ""}
+            maxLength={toolbarTextLimit}
+            onChange={(event) =>
+              update(
+                isCommand
+                  ? { command: event.target.value }
+                  : { prompt: event.target.value },
+              )
+            }
+            placeholder={t(
+              isCommand
+                ? "terminalToolbar.commandPlaceholder"
+                : "terminalToolbar.promptPlaceholder",
+            )}
+            className={`block min-h-32 w-full resize-y bg-surface px-3 py-2.5 leading-relaxed text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${isCommand ? "font-mono" : ""}`}
+          />
+        </label>
+      )}
+      <details className="group border-t border-border-subtle py-2">
+        <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded p-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+          {t("terminalToolbar.advanced")}
+          <ChevronDown
+            size={14}
+            aria-hidden="true"
+            className="group-open:rotate-180"
+          />
+        </summary>
+        <div className="mt-3 space-y-3 text-xs">
+          {launch && (
+            <label className="block space-y-1">
+              <span>{t("terminalToolbar.scope")}</span>
+              <ThemedSelect
+                aria-label={t("terminalToolbar.scope")}
+                value={project}
+                onChange={(event) =>
+                  update({ project_id: event.target.value || undefined })
+                }
+              >
+                <option value="">{t("terminalToolbar.global")}</option>
+                {project && !projects.some(({ id }) => id === project) && (
+                  <option value={project} disabled>
+                    {t("terminalToolbar.projectMissing")}
+                  </option>
+                )}
+                {[...projects]
+                  .sort(
+                    (left, right) =>
+                      Number(right.id === projectId) -
+                      Number(left.id === projectId),
+                  )
+                  .map(({ id, name }) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+              </ThemedSelect>
+            </label>
+          )}
+          {isAgent && (
+            <>
+              <label className="block space-y-1">
+                <span>{t("terminalToolbar.location")}</span>
+                <ThemedSelect
+                  aria-label={t("terminalToolbar.location")}
+                  value={entry.target ?? "embedded"}
+                  onChange={(event) =>
+                    update({
+                      target:
+                        event.target.value === "herdr" ? "herdr" : "embedded",
+                    })
+                  }
+                >
+                  <option value="embedded">
+                    {t(
+                      herdrEnabled
+                        ? "terminalToolbar.preferCore"
+                        : "terminalToolbar.embedded",
+                    )}
+                  </option>
+                  {(herdrEnabled || entry.target === "herdr") && (
+                    <option value="herdr" disabled={!herdrEnabled}>
+                      {t("terminalToolbar.requireCore")}
+                    </option>
+                  )}
+                </ThemedSelect>
+              </label>
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>{t("terminalToolbar.scheme")}</span>
+                  {!!agentId && (
+                    <button
+                      type="button"
+                      className="app-button-ghost text-accent"
+                      onClick={manage}
+                    >
+                      {t("terminalToolbar.manageSchemes")}
+                    </button>
+                  )}
+                </div>
+                <ThemedSelect
+                  aria-label={t("terminalToolbar.scheme")}
+                  value={entry.scheme_id ?? ""}
+                  disabled={!schemes}
+                  onChange={(event) =>
+                    update({ scheme_id: event.target.value || undefined })
+                  }
+                >
+                  <option value="">{t("terminalToolbar.followDefault")}</option>
+                  {entry.scheme_id &&
+                    !schemes?.items.some(
+                      ({ id }) => id === entry.scheme_id,
+                    ) && (
+                      <option value={entry.scheme_id} disabled>
+                        {t("terminalToolbar.missingScheme", {
+                          id: entry.scheme_id,
+                        })}
+                      </option>
+                    )}
+                  {schemes?.items.map(({ id, name }) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </ThemedSelect>
+              </div>
+            </>
+          )}
+          <fieldset>
+            <legend className="mb-1">{t("terminalToolbar.icon")}</legend>
+            <div className="flex flex-wrap gap-1">
+              {[
+                ...(isAgent ? ["agent"] : []),
+                ...toolbarIcons.map(({ id }) => id),
+              ].map((icon) => (
+                <button
+                  type="button"
+                  key={icon}
+                  title={t(`terminalToolbar.icons.${icon}`)}
+                  aria-label={t(`terminalToolbar.icons.${icon}`)}
+                  aria-pressed={entry.icon === icon}
+                  onClick={() => update({ icon })}
+                  className={`app-button-ghost flex size-7 shrink-0 items-center justify-center border ${entry.icon === icon ? "border-accent bg-accent-bg" : "border-border-subtle"}`}
+                >
+                  <TerminalShortcutIcon entry={{ ...entry, icon }} />
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        </div>
+      </details>
+      <div className="flex flex-wrap gap-2">
+        {duplicate && (
+          <button
+            type="button"
+            className="app-button-ghost text-xs"
+            onClick={duplicate}
+          >
+            <Copy size={14} aria-hidden="true" />
+            {t("terminalToolbar.duplicate")}
+          </button>
+        )}
+        <button
+          type="button"
+          className="app-button-ghost text-xs text-danger"
+          onClick={remove}
+        >
+          <Trash2 size={14} aria-hidden="true" />
+          {t("terminalToolbar.remove")}
+        </button>
+      </div>
+    </section>
+  );
+}

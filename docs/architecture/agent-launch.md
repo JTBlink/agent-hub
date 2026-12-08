@@ -35,6 +35,10 @@ v1 `instructions` 在读取时无损转换为每个 Agent 的 `default` 方案�
 
 本地交互入口通过 `terminal_create` 提交 Agent、工作树和可选方案 ID。`core::agent_launcher::InteractiveAgent::prepare` 解析指令并交由共享终端启动器处理。安装 HC 时通过 `hc connect` 调用 `terminal.run`，发布共享标签并挂接查看器。未安装 HC 时，自动模式使用内嵌 PTY。显式 HC 会话先核验会话身份，再执行同一启动流程。
 
+底部工具栏保存普通 Agent 启动入口、Shell 命令和 Agent 提示词。快捷指令可以只在指定项目中显示，并随 `user-config/terminal-toolbar.json` 自动备份和同步。启动参数和指令只属于本次运行，终端布局恢复不重新执行。
+
+点击普通 Agent 启动入口或 Shell 命令时，优先通过 `terminal_quick_launch_in_pane` 在聚焦的空闲 Shell 中执行。内嵌 PTY 在入队时校验提示符、输入修订和前台所有权，HC 校验终端身份及前台 Shell 后协调输入。焦点在终端外、窗格忙碌或指令需要多行参数时，新建终端标签。提示词快捷指令首次创建受管 Agent 标签，之后同一快捷入口在相同项目与 worktree 内复用该标签，验证会话后发送当前提示词。发送结果未知时显示错误，保留原会话供检查。
+
 Herdr 原生 `agent start` 只能选择预设可执行文件。指令使用原生可执行文件时传递 argv；自定义路径时，模块确认空闲 Shell、按 Shell 规则引用 argv，再通过 `pane run` 发起，核实兼容的 Agent 身份后命名并等待就绪。未兼容的桌面宿主可以管理启动指令，但不伪装成可由 Herdr 管理的 CLI。
 
 发起失败与发起结果不明均返回错误或带警告的检查目标，不自动重复执行。场景适配器保留新建窗格；提示词投递前保存状态，投递超时不重发。关闭前端终端只断开客户端，不停止后台 Agent。
