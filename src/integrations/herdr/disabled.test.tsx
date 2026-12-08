@@ -7,7 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { SidebarActivityBar } from "../../components/SidebarActivityBar";
 import { TerminalPanelTools } from "../../components/terminal/TerminalPanelTools";
 import { launchTaskAgent } from "../../lib/taskLaunch";
-import { getHerdrInventory } from "./disabled";
+import { getHerdrInventory, startHerdrAgent } from "./disabled";
 import {
   readTerminalLayout,
   writeTerminalLayout,
@@ -134,6 +134,7 @@ const input = {
   session: "old-session",
   kind: "codex",
   name: "task",
+  tabLabel: "Task",
   prompt: "Fix issue",
 };
 it("starts tasks through the native backend with one request", async () => {
@@ -160,4 +161,29 @@ it("does not retry through a removed integration if native launch gives no recei
   vi.mocked(invoke).mockResolvedValueOnce(null);
   await expect(launchTaskAgent(input)).rejects.toThrow("receipt");
   expect(invoke).toHaveBeenCalledTimes(1);
+});
+
+it("rejects a direct Herdr launch without invoking IPC or reporting a created pane", async () => {
+  const onCreated = vi.fn();
+  await expect(
+    startHerdrAgent(
+      {
+        session: "default",
+        workspace_id: "workspace",
+        pane_id: "pane",
+        terminal_id: "terminal",
+        revision: 0,
+        agent_session: null,
+      },
+      {
+        kind: input.kind,
+        name: input.name,
+        direction: "right",
+        prompt: input.prompt,
+      },
+      onCreated,
+    ),
+  ).rejects.toThrow("does not include the Herdr integration");
+  expect(onCreated).not.toHaveBeenCalled();
+  expect(invoke).not.toHaveBeenCalled();
 });

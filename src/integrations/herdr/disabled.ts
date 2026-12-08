@@ -4,10 +4,9 @@ import type { AutomationDraft } from "../../lib/tauri";
 import type { TerminalTab } from "../../lib/terminalLayout";
 import type { AgentDeliveryAdapter } from "../../lib/agentDelivery";
 import type {
-  HerdrNewAgent,
   HerdrOpenedWorkspace,
-  HerdrStartedAgent,
   HerdrTarget,
+  StartHerdrAgent,
 } from "./contracts";
 
 export * from "./contracts";
@@ -55,11 +54,7 @@ export const ensureHerdrWorkspace: (
 export const openHerdrWorkspace: (
   ...args: unknown[]
 ) => Promise<HerdrOpenedWorkspace> = unavailable;
-export const startHerdrAgent: (
-  target: HerdrTarget,
-  input: HerdrNewAgent,
-  onCreated?: (target: HerdrTarget) => void,
-) => Promise<HerdrStartedAgent> = unavailable;
+export const startHerdrAgent: StartHerdrAgent = unavailable;
 export function useHerdrShortcut(..._args: unknown[]): {
   busy: boolean;
   notice: string;

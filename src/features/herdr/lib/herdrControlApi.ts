@@ -10,8 +10,8 @@ import type {
   HerdrOpenedWorkspace,
   HerdrAction,
   HerdrActionResult,
-  HerdrNewAgent,
   HerdrStartedAgent,
+  StartHerdrAgent,
 } from "../../../integrations/herdr/contracts";
 export type {
   HerdrSessionInfo,
@@ -99,11 +99,7 @@ export const runHerdrAction = (
   action: HerdrAction,
   text?: string,
 ) => invoke<HerdrActionResult>("herdr_action", { target, action, text });
-export const startHerdrAgent = (
-  target: HerdrTarget,
-  input: HerdrNewAgent,
-  onCreated?: (target: HerdrTarget) => void,
-) => {
+export const startHerdrAgent: StartHerdrAgent = (target, input, onCreated) => {
   const created = new Channel<HerdrTarget>(onCreated);
   return invoke<HerdrStartedAgent>("herdr_start_agent", {
     target,

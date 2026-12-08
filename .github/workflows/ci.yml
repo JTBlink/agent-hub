@@ -64,7 +64,9 @@ jobs:
         run: npm run test
 
       - name: Build frontend
-        run: npm run build
+        run: |
+          npm run build
+          npm run build -- --product personal
 
       - name: Check Rust formatting
         run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check

@@ -147,6 +147,12 @@ export interface HerdrStartedAgent {
   launch_command?: { argv: string[]; prompt_omitted: boolean };
 }
 
+export type StartHerdrAgent = (
+  target: HerdrTarget,
+  input: HerdrNewAgent,
+  onCreated?: (target: HerdrTarget) => void,
+) => Promise<HerdrStartedAgent>;
+
 export interface HerdrNavigationRequest extends HerdrOpenedWorkspace {
   warning?: string;
   workspaceTabs?: HerdrOpenedWorkspace[];

@@ -137,6 +137,7 @@ jobs:
           npm run lint
           npm run test
           npm run build
+          npm run build -- --product personal
 
       - name: Verify Rust
         run: |
