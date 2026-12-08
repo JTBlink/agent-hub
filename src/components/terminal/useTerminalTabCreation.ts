@@ -140,12 +140,12 @@ export function useTerminalTabCreation({
       }
     }
     // A prompt shortcut needs a directly owned Agent so subsequent clicks can address it.
-    const pane = prompt ? undefined : focusedPane();
+    const pane = prompt ? undefined : activeTarget.current;
     if (pane?.tryQuickLaunch) {
       launching.current = true;
       try {
         if (await pane.tryQuickLaunch(launch, entry.project_id)) return;
-        if (focusedPane() !== pane) return;
+        if (activeTarget.current !== pane) return;
       } catch (error) {
         onError(getErrorMessage(error, t("common.error")));
         return;
