@@ -98,6 +98,25 @@ function archiveMembers(path) {
   }
 }
 
+function hasCoreScriptOutput(directory, stamp, time) {
+  const run = stamp.startsWith("run-");
+  if (
+    run &&
+    !lstatSync(join(directory, "out"), { throwIfNoEntry: false })?.isDirectory()
+  )
+    return false;
+  const output = join(directory, run ? "run" : "out");
+  const names = run
+    ? ["root-output"]
+    : ["build_script_build", "build_script_build.exe"];
+  return entries(output).some(
+    (entry) =>
+      entry.isFile() &&
+      names.includes(entry.name) &&
+      lstatSync(join(output, entry.name)).mtimeMs <= time,
+  );
+}
+
 function fingerprints(root, pattern, nestedPackage) {
   const nested = nestedPackage !== undefined;
   return entries(root).flatMap((entry) => {
@@ -161,6 +180,8 @@ function fingerprints(root, pattern, nestedPackage) {
           ? readFileSync(join(fingerprintDir, stamp), "utf8")
           : undefined;
       const dependencyName = script ? "build_script_build" : target;
+      const soleOwner =
+        stamps.size === 1 && fingerprintEntries.length === files.size;
       return [
         {
           directory,
@@ -171,8 +192,14 @@ function fingerprints(root, pattern, nestedPackage) {
           script,
           coreLibrary,
           source,
-          soleOwner:
-            stamps.size === 1 && fingerprintEntries.length === files.size,
+          soleOwner,
+          coreScriptOutput:
+            nested &&
+            soleOwner &&
+            script &&
+            packageName === "agent-hub-core" &&
+            completed?.size > 0 &&
+            hasCoreScriptOutput(directory, stamp, completed.mtimeMs),
           reference:
             digest && /^[a-f0-9]{16}$/.test(digest)
               ? `${dependencyName}:${Buffer.from(digest, "hex").readBigUInt64LE()}`
@@ -822,12 +849,15 @@ export function pruneBuildCache({
   // Plan first: an unreadable archive/fingerprint must not cause a partial
   // cleanup. Never remove an entry updated since the invoking build started.
   const paths = [...removed];
-  if (paths.some((path) => updatedSince(path, before))) return [];
-  if (!dryRun && isBuildActive()) return [];
-  if (!dryRun && paths.length) {
-    const currentPaths = activeArtifactPaths(activeExecutables());
-    if (paths.some((path) => isProtected(currentPaths, path))) return [];
-  }
+  const currentPaths =
+    !dryRun && paths.length ? activeArtifactPaths(activeExecutables()) : null;
+  const updated = paths.some((path) => updatedSince(path, before));
+  if (
+    (!dryRun && isBuildActive()) ||
+    updated ||
+    (currentPaths && paths.some((path) => isProtected(currentPaths, path)))
+  )
+    return [];
   if (!dryRun)
     for (const path of paths) rmSync(path, { recursive: true, force: true });
   return paths;
@@ -835,15 +865,19 @@ export function pruneBuildCache({
 
 export function cleanupBuildCache(options) {
   try {
-    if (!options?.dryRun && (options?.isBuildActive ?? cargoBuildActive)()) {
-      (options?.reportToStderr ? console.error : console.log)(
-        "构建缓存：检测到 Cargo 编译仍在运行，本次跳过清理；空闲后运行 npm run app:prune。",
-      );
-      return 0;
-    }
-    const paths = pruneBuildCache(options);
+    let deferred = false;
+    const isBuildActive = options?.isBuildActive ?? cargoBuildActive;
+    const paths = pruneBuildCache({
+      ...options,
+      isBuildActive: () => {
+        deferred = isBuildActive();
+        return deferred;
+      },
+    });
     (options?.reportToStderr ? console.error : console.log)(
-      `构建缓存：${options?.dryRun ? "可清理" : "已清理"} ${paths.length} 项历史产物，保留最新构建和共享依赖。`,
+      deferred
+        ? "构建缓存：检测到 Cargo 编译仍在运行，本次跳过清理；空闲后运行 npm run app:prune。"
+        : `构建缓存：${options?.dryRun ? "可清理" : "已清理"} ${paths.length} 项历史产物，保留最新构建和共享依赖。`,
     );
     return 0;
   } catch (error) {

@@ -10,8 +10,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { cargoTargetDir, pruneBuildCache as prune } from "./build-cache.mjs";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  cargoTargetDir,
+  cleanupBuildCache,
+  pruneBuildCache as prune,
+} from "./build-cache.mjs";
 
 const pruneBuildCache = (options) =>
   prune({
@@ -242,6 +246,82 @@ describe("build cache retention", () => {
       latestConsumer,
       consumer,
       shared,
+    ])
+      expect(existsSync(path)).toBe(true);
+    expect(pruneBuildCache(options)).toEqual([]);
+  });
+
+  it("retires unreferenced Core scripts only when replaced by the same source", () => {
+    const root = fixture();
+    const compile = "build-script-build-script-build";
+    const script = (id, time, { source, dependency, output = true }) => {
+      const hash = id.toString(16).repeat(16);
+      const unit = join(root, "debug/build/agent-hub-core", hash);
+      const stamp = dependency ? `run-${compile}` : compile;
+      const marker = join(unit, "fingerprint", stamp);
+      file(marker, `${id.toString(16).padStart(2, "0")}00000000000000`, time);
+      file(
+        `${marker}.json`,
+        JSON.stringify({
+          profile: dependency ? 0 : 1,
+          path: source ?? 0,
+          deps: dependency
+            ? [[1, "build_script_build", false, dependency]]
+            : [],
+        }),
+        time,
+      );
+      if (output) {
+        if (dependency) mkdirSync(join(unit, "out"));
+        file(
+          join(unit, dependency ? "run/root-output" : "out/build_script_build"),
+          "artifact",
+          time,
+        );
+      }
+      utimesSync(dirname(marker), time, time);
+      utimesSync(unit, time, time);
+      return unit;
+    };
+    const oldCompile = script(1, 10, { source: 123 });
+    const oldRun = script(2, 11, { dependency: 1 });
+    const currentCompile = script(3, 20, { source: 123 });
+    const currentRun = script(4, 21, { dependency: 3 });
+    const otherCompile = script(5, 12, { source: 456 });
+    const otherRun = script(6, 13, { dependency: 5 });
+    const usedCompile = script(7, 14, { source: 123 });
+    const usedRun = script(8, 15, { dependency: 7 });
+    const ambiguousRun = script(9, 16, { dependency: 99 });
+    const missingOutput = script(10, 30, { source: 123, output: false });
+    const consumer = join(
+      root,
+      "aarch64-apple-darwin/debug/build/agent-hub-core",
+      "b".repeat(16),
+      "fingerprint/lib-agent_hub_core",
+    );
+    file(consumer, "0123456789abcdef", 17);
+    file(
+      `${consumer}.json`,
+      '{"profile":1,"deps":[[1,"build_script_build",false,8]]}',
+      17,
+    );
+
+    const options = { targetDir: root };
+    expect(pruneBuildCache({ ...options, dryRun: true })).toEqual([
+      oldRun,
+      oldCompile,
+    ]);
+    expect(pruneBuildCache(options)).toEqual([oldRun, oldCompile]);
+    for (const path of [
+      currentCompile,
+      currentRun,
+      otherCompile,
+      otherRun,
+      usedCompile,
+      usedRun,
+      ambiguousRun,
+      missingOutput,
+      consumer,
     ])
       expect(existsSync(path)).toBe(true);
     expect(pruneBuildCache(options)).toEqual([]);
@@ -682,6 +762,38 @@ describe("build cache retention", () => {
       expect(existsSync(old)).toBe(true);
     },
   );
+
+  it("reports a deferred cleanup if Cargo starts during candidate scanning", () => {
+    const root = fixture();
+    const old = file(
+      join(root, "release/bundle/dmg/AgentHub_0.1.8_aarch64.dmg"),
+    );
+    file(
+      join(root, "release/bundle/dmg/AgentHub_0.1.9_aarch64.dmg"),
+      "new",
+      20,
+    );
+    let building = false;
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      expect(
+        cleanupBuildCache({
+          targetDir: root,
+          isBuildActive: () => building,
+          activeExecutables: () => {
+            building = true;
+            return [];
+          },
+        }),
+      ).toBe(0);
+      expect(log).toHaveBeenCalledWith(expect.stringContaining("本次跳过清理"));
+      expect(existsSync(old)).toBe(true);
+    } finally {
+      log.mockRestore();
+    }
+    expect(pruneBuildCache({ targetDir: root })).toEqual([old]);
+    expect(pruneBuildCache({ targetDir: root })).toEqual([]);
+  });
 
   it("removes old installers and their signatures without mixing architectures or formats", () => {
     const root = fixture(),
