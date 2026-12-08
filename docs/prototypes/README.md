@@ -16,6 +16,7 @@
 | 名称                   | 目录                                                    | 用途                                  |
 | ---------------------- | ------------------------------------------------------- | ------------------------------------- |
 | `terminal-first-entry` | [terminal-first-entry/](terminal-first-entry/README.md) | 首次进入终端、目标选择与 Shell 创建   |
+| `terminal-agent-indicator` | [terminal-agent-indicator/](terminal-agent-indicator/README.md) | 终端快捷工具栏的 AI 标识对比 |
 | `remote-machines`      | [remote-machines/](remote-machines/README.md)           | 本机与远程应用管理、直接与 Agent 安装 |
 | `git-folder-menu`      | [git-folder-menu/](git-folder-menu/index.html)          | Git 文件夹右键动作与批量范围          |
 | `subagents`            | [subagents/](subagents/index.html)                      | Subagent 契约库与原生入口部署         |
