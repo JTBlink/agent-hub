@@ -12,3 +12,16 @@ export function terminalPaneProps(tab: TerminalTab, pane: string) {
       : undefined,
   };
 }
+
+export function selectedTerminalPaneId(
+  tab: TerminalTab | undefined,
+  owned: Readonly<Record<string, { pane_id: string }>>,
+) {
+  if (!tab) return;
+  const pane = tab.activePane;
+  return (
+    terminalPaneProps(tab, pane).herdrTarget?.pane_id ??
+    owned[pane]?.pane_id ??
+    pane
+  );
+}

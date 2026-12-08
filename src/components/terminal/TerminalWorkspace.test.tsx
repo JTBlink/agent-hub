@@ -42,7 +42,10 @@ vi.mock("../../hooks/useAgentLaunchSettings", () => ({
   }),
 }));
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string, args?: { id?: string }) =>
+      key === "terminal.selectedPane" ? `Pane ${args?.id}` : key,
+  }),
 }));
 vi.mock("../../hooks/useDefaultAgentKey", () => ({
   useDefaultAgentKey: () => "",
@@ -718,7 +721,18 @@ it("closes old tabs and splits when switching worktrees and preserves the curren
   host.remove();
 });
 
-it("moves terminal status into the window footer and clears it when navigating away", async () => {
+it("shows the selected pane in the footer and clears it when navigating away", async () => {
+  const project = makeProject();
+  const tab = createTerminalTab(project.id, undefined, project.path);
+  const split = splitTerminalPane(tab, "right-pane", "horizontal");
+  writeTerminalLayout({ tabs: [split], activeIds: {}, lastActiveId: split.id });
+  vi.mocked(invoke).mockImplementation(async (command) =>
+    command === "terminal_list"
+      ? []
+      : command === "terminal_create"
+        ? { id: crypto.randomUUID(), cwd: project.path }
+        : undefined,
+  );
   const host = document.createElement("div");
   const statusContainer = document.createElement("div");
   document.body.append(host, statusContainer);
@@ -735,13 +749,20 @@ it("moves terminal status into the window footer and clears it when navigating a
             }}
           >
             <Link to="/settings">Settings</Link>
-            <TerminalWorkspace projects={[makeProject()]} />
+            <TerminalWorkspace projects={[project]} />
           </SidebarVisibilityContext.Provider>
         </MemoryRouter>,
       ),
     );
     expect(statusContainer.querySelector('[role="status"]')).not.toBeNull();
     expect(host.querySelector('[role="status"]')).toBeNull();
+    for (const pane of ["right-pane", tab.activePane]) {
+      const input = host.querySelector<HTMLTextAreaElement>(
+        `[data-terminal-pane="${pane}"] [aria-label="Shell input"]`,
+      )!;
+      await act(async () => input.focus());
+      expect(statusContainer.textContent).toContain(`Pane ${pane}`);
+    }
     await act(async () => host.querySelector<HTMLAnchorElement>("a")!.click());
     expect(statusContainer.childElementCount).toBe(0);
   } finally {

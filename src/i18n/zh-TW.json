@@ -2952,6 +2952,7 @@
     "promptPlaceholder": "描述要交給 Agent 執行的工作"
   },
   "terminal": {
+    "selectedPane": "窗格 {{id}}",
     "openHerdr": "開啟 Herdr",
     "markdownName": "檔案名稱（建立於目前工作樹根目錄）",
     "noNewMatches": "沒有符合的操作",

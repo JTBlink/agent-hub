@@ -335,5 +335,5 @@ export function useCoreTerminalSync(
     coreSnapshot,
     snapshotRevision,
   ]);
-  return { onCoreReady, refreshCoreTabs };
+  return { onCoreReady, refreshCoreTabs, owned };
 }

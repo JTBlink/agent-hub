@@ -96,9 +96,8 @@ impl Session {
         }
         #[cfg(feature = "herdr")]
         if self.core_viewer {
-            if state.revision > 0 && !state.ready {
-                return Ok(false);
-            }
+            // Attached viewers do not receive AgentHub's native shell markers.
+            // Core checks the foreground shell and coordinates drafts before sending.
             let target = self
                 .snapshot
                 .core_terminal
