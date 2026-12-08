@@ -2994,7 +2994,6 @@
     "addCommand": "New quick command",
     "previous": "Previous page",
     "next": "Next page",
-    "preset": "Add preset",
     "type": "Action",
     "shellCommand": "Terminal",
     "commandBody": "Terminal command",
@@ -3006,12 +3005,8 @@
     "projectMissing": "Project unavailable",
     "invalidCommand": "Enter a shortcut name and body. For an Agent shortcut, select an Agent.",
     "agentNotReady": "The Agent tab is open. Send again when the Agent is ready.",
-    "finishWorktree": "Merge and clean up worktree",
-    "finishWorktreePrompt": "Finish the current Git worktree automatically. Verify the source, the repository’s default branch, and the destination worktree. Stop and report uncommitted changes, conflicts, ambiguous targets, or other blockers. Verify the commits, merge the source into the local default branch, and verify the result. After a successful merge, remove clean, unlocked, merged secondary worktrees involved in this run. Then safely delete obsolete merged local branches from this run that are no longer checked out. Limit cleanup to this work and preserve default and protected branches and remote refs. Execute in order and report the merge and cleanup results.",
     "commandPlaceholder": "For example, git worktree prune --dry-run",
-    "promptPlaceholder": "Describe what the Agent should do",
-    "cleanupBuilds": "Clean build caches",
-    "cleanupBuildsPrompt": "Clean build caches owned by the current repository, then review its cleanup script. Read the repository’s rules and identify its existing cleanup command, build outputs, active jobs, and latest successful artifacts. Preview candidates through the existing dry-run entry point, then automatically remove rebuildable stale caches and outputs. Keep only the latest successful usable build for each target. Preserve outputs used by active jobs, shared dependencies, and global caches. Measure usage before and after. If the run reveals missed artifacts, incorrect decisions, or a measurable performance problem, improve the existing repository script and validate it with an isolated or dry-run check. Report recovered space, retained builds, script changes, and verification."
+    "promptPlaceholder": "Describe what the Agent should do"
   },
   "terminal": {
     "openHerdr": "Open Herdr",

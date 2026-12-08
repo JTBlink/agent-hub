@@ -54,7 +54,6 @@ export function TerminalToolbarEditor({
   preferences,
   defaults,
   choices,
-  presets,
   projects,
   projectId,
   revision,
@@ -68,7 +67,6 @@ export function TerminalToolbarEditor({
   preferences: ToolbarPreferences;
   defaults: ToolbarPreferences;
   choices: ToolbarEntry[];
-  presets: ToolbarEntry[];
   projects: readonly { id: string; name: string }[];
   projectId?: string;
   revision: string;
@@ -364,28 +362,6 @@ export function TerminalToolbarEditor({
                     <Plus size={14} aria-hidden="true" />
                     {t("terminalToolbar.addCommand")}
                   </button>
-                  {presets
-                    .filter(
-                      (preset) =>
-                        !draft.entries.some(
-                          (entry) =>
-                            entry.id === preset.id ||
-                            entry.prompt === preset.prompt,
-                        ),
-                    )
-                    .map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        className="app-button-ghost text-xs"
-                        disabled={full}
-                        title={t("terminalToolbar.preset")}
-                        onClick={() => add(preset)}
-                      >
-                        <TerminalShortcutIcon entry={preset} />
-                        {label(preset)}
-                      </button>
-                    ))}
                 </div>
                 <h3 className="mb-2 mt-4 text-sm font-medium">
                   {t("terminalToolbar.add")}

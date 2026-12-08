@@ -12,7 +12,6 @@ import {
   defaultTerminalToolbar,
   isToolbarLaunch,
   toolbarActions,
-  terminalToolbarPresets,
   type ToolbarEntry,
 } from "../../lib/terminalToolbar";
 import type { TerminalAction } from "./TerminalActionBar";
@@ -51,13 +50,6 @@ export function useTerminalQuickToolbar({
   const [editing, setEditing] = useState<string>();
   const agents = installedTerminalAgents(tools);
   const defaults = defaultTerminalToolbar(agents, herdrEnabled);
-  const presets = terminalToolbarPresets(agents, {
-    finishLabel: t("terminalToolbar.finishWorktree"),
-    finishPrompt: t("terminalToolbar.finishWorktreePrompt"),
-    cacheLabel: t("terminalToolbar.cleanupBuilds"),
-    cachePrompt: t("terminalToolbar.cleanupBuildsPrompt"),
-  });
-  if (agents.length) defaults.entries.push(...presets);
   const preferences = settings.snapshot?.document ?? defaults;
   const choices: ToolbarEntry[] = [
     ...agents.map(({ id }): ToolbarEntry => ({
@@ -284,7 +276,6 @@ export function useTerminalQuickToolbar({
       preferences={preferences}
       defaults={defaults}
       choices={choices}
-      presets={presets}
       projects={projects}
       projectId={projectId}
       revision={editing}
