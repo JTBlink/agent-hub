@@ -7,6 +7,7 @@ export interface TaskStartPreferences {
   agentKind: string;
   skills: TaskSkill[];
   promptTemplate: string | null;
+  refinementPromptTemplate: string | null;
 }
 
 export const defaultTaskStartPreferences: TaskStartPreferences = {
@@ -16,6 +17,7 @@ export const defaultTaskStartPreferences: TaskStartPreferences = {
   agentKind: "",
   skills: [],
   promptTemplate: null,
+  refinementPromptTemplate: null,
 };
 const key = (projectId: string) =>
   `agent-hub.taskStart:${encodeURIComponent(projectId)}`;
@@ -49,6 +51,10 @@ export function readTaskStartPreferences(
       agentKind: typeof value.agentKind === "string" ? value.agentKind : "",
       promptTemplate:
         typeof value.promptTemplate === "string" ? value.promptTemplate : null,
+      refinementPromptTemplate:
+        typeof value.refinementPromptTemplate === "string"
+          ? value.refinementPromptTemplate
+          : null,
       skills: Array.isArray(value.skills)
         ? value.skills.filter(skill).slice(0, 100)
         : [],
@@ -69,6 +75,7 @@ export function saveTaskStartPreferences(
       createNew,
       agentKind,
       promptTemplate,
+      refinementPromptTemplate,
       skills,
     } = preferences;
     localStorage.setItem(
@@ -80,6 +87,7 @@ export function saveTaskStartPreferences(
         createNew,
         agentKind,
         promptTemplate,
+        refinementPromptTemplate,
         skills: skills.map(({ id, name, entryPath, source }) => ({
           id,
           name,

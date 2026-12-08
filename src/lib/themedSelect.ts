@@ -11,12 +11,14 @@ export interface SelectOption {
   value: string;
   label: string;
   disabled: boolean;
+  hidden?: boolean;
   title?: string;
 }
 export function filterSelectOptions(options: SelectOption[], query: string) {
   const normalized = query.trim().toLocaleLowerCase();
-  return options.filter((option) =>
-    option.label.toLocaleLowerCase().includes(normalized),
+  return options.filter(
+    (option) =>
+      !option.hidden && option.label.toLocaleLowerCase().includes(normalized),
   );
 }
 export function optionsFrom(children: ReactNode): SelectOption[] {
@@ -35,6 +37,7 @@ export function optionsFrom(children: ReactNode): SelectOption[] {
         value: String(child.props.value ?? label),
         label,
         disabled: !!child.props.disabled,
+        hidden: child.props.hidden,
         title: child.props.title,
       },
     ];

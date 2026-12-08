@@ -13,10 +13,21 @@ import type {
 import { herdrEnabled, getHerdrInventory } from "@app/herdr";
 import { automationAgentOptions } from "../../lib/automationAgents";
 import { taskContext } from "../../lib/taskContext";
-import { composeTaskPrompt } from "../../lib/taskPrompt";
+import {
+  taskAgentName,
+  taskLabelPrefix,
+  taskRunPrefix,
+  taskTabLabel,
+  type IssueLaunchMode,
+} from "../../lib/taskPrompt";
 import { useTaskStartPreferences } from "../../hooks/useTaskStartPreferences";
+import { useTaskStartPrompt } from "../../hooks/useTaskStartPrompt";
 import { useTaskStartSkills } from "../../hooks/useTaskStartSkills";
-import { launchTaskAgent, type TaskLaunchResult } from "../../lib/taskLaunch";
+import {
+  launchTaskAgent,
+  reserveTaskLaunch,
+  type TaskLaunchResult,
+} from "../../lib/taskLaunch";
 import {
   useProjectWorktrees,
   refreshProjectWorktrees,
@@ -32,6 +43,7 @@ import { AgentSelect, type AgentSelectChoice } from "../AgentSelect";
 import { ThemedSelect } from "../ThemedSelect";
 import { TaskStartAdvancedOptions } from "./TaskStartAdvancedOptions";
 import { TaskSkillPicker } from "./TaskSkillPicker";
+import { TaskIssueModeSelect } from "./TaskIssueModeSelect";
 import { TaskPromptPanel } from "./TaskPromptPanel";
 import { reviewActions, type ReviewAction } from "../../lib/taskReviewActions";
 
@@ -138,42 +150,40 @@ export default function TaskStartPanel({
     selectedSkills.some(
       (skill) => !skills.options.some((option) => option.id === skill.id),
     );
-  const [name, setName] = useState(
-    () => `task-${task.number}-${crypto.randomUUID().slice(0, 6)}`,
-  );
-  const template =
-    preferences.promptTemplate ??
-    (action ? "" : t("tasks.launch.promptInstruction"));
-  const prompt = composeTaskPrompt(
-    [
-      template,
-      ...(action
-        ? [
-            t("tasks.reviewActions.instructions"),
-            t(`tasks.reviewActions.prompt.${mrRepair ? "mrRepair" : action}`),
-            ...(mrRepair && repairSkill
-              ? [`$${repairSkill.name} ${JSON.stringify(task.url)} --repair`]
-              : []),
-          ]
-        : []),
-    ].join("\n\n"),
+  const [issueMode, setIssueMode] = useState<IssueLaunchMode>("complete");
+  const templateKey =
+    issueMode === "refine" ? "refinementPromptTemplate" : "promptTemplate";
+  const [name, setName] = useState(() => taskAgentName(task));
+  const backgroundLaunch =
+    !!inventory &&
+    "core_installed" in inventory &&
+    inventory.core_installed === true;
+  const {
+    prompt,
+    template,
+    useGoal,
+    workflowLoading,
+    workflowSkill,
+    promptTooLong,
+  } = useTaskStartPrompt({
+    task,
+    detail,
+    sourcePath: source?.available ? source.path : undefined,
+    templateOverride: preferences[templateKey],
+    issueMode,
+    action,
+    mrRepair,
+    repairSkill,
     selectedSkills,
-    detail
-      ? taskContext(detail.summary, detail.body, detail.development).text
-      : "",
-    {
-      skills: t("tasks.launch.promptSkills"),
-      skillInstructions: t("tasks.launch.promptSkillInstructions"),
-      task: t("tasks.launch.promptTask"),
-    },
-  );
+    skillOptions: skills.options,
+    interactiveCodex: kind === "codex" && backgroundLaunch,
+  });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const [created, setCreated] = useState<ProjectWorktree | null>(null);
   const [result, setResult] = useState<TaskLaunchResult | null>(null);
-  const pending = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => {
     formRef.current?.focus();
@@ -204,10 +214,10 @@ export default function TaskStartPanel({
       void api.cancelTaskQuery(requestId).catch(() => {});
     };
   }, [task, retry, errorFallback]);
-  const openResult = (value: TaskLaunchResult) => {
+  const openResult = (value: TaskLaunchResult, dismiss = true) => {
     if (!value.attachment) {
       if (!value.warning) toast.success(t("agentLaunch.nativeSubmitted"));
-      onClose();
+      if (dismiss) onClose();
       return;
     }
     navigate(worktreeUrl(value.attachment.project_id, value.attachment.path), {
@@ -220,10 +230,9 @@ export default function TaskStartPanel({
           : undefined,
       },
     });
-    onClose();
+    if (dismiss) onClose();
   };
-  const newTree = createNew && !!source?.head;
-  const promptTooLong = new TextEncoder().encode(prompt).length > 32768;
+  const newTree = issueMode === "complete" && createNew && !!source?.head;
   const launchBlocked =
     loading ||
     !actionAllowed ||
@@ -233,26 +242,40 @@ export default function TaskStartPanel({
     !kindAvailable ||
     !sessionAvailable ||
     missingSkills ||
-    ((mrRepair || selectedSkills.length > 0) && skills.loading) ||
+    workflowLoading ||
+    ((mrRepair || workflowSkill || selectedSkills.length > 0) &&
+      skills.loading) ||
     !source?.available ||
     !prompt.trim() ||
     promptTooLong ||
     !/^[a-z][a-z0-9_-]{0,31}$/.test(name) ||
     (newTree && (!branch.trim() || !destination.trim()));
   const submit = async () => {
-    if (busy || pending.current) return;
+    if (busy) return;
     if (result) {
       openResult(result);
       return;
     }
     if (launchBlocked || !source || !project) return;
     if (!settings.flush()) toast.error(t("tasks.launch.saveFailed"));
-    pending.current = true;
-    setBusy(true);
-    onBusyChange?.(true);
-    setError("");
+    const release = reserveTaskLaunch(task.key);
+    if (!release) {
+      setError(t("tasks.launch.alreadyStarting"));
+      return;
+    }
+    const notification = backgroundLaunch
+      ? toast.loading(t("tasks.launch.backgroundStarting"))
+      : undefined;
+    if (backgroundLaunch) {
+      onClose();
+    } else {
+      setBusy(true);
+      onBusyChange?.(true);
+      setError("");
+    }
     try {
-      let path = created?.path ?? source.path;
+      let path =
+        issueMode === "refine" ? source.path : (created?.path ?? source.path);
       if (newTree && !created) {
         const tree = await createProjectWorktree(
           projectId,
@@ -260,10 +283,12 @@ export default function TaskStartPanel({
           branch.trim(),
           destination.trim(),
         );
-        setCreated(tree);
+        if (!backgroundLaunch) setCreated(tree);
         path = tree.path;
         window.dispatchEvent(new Event("project-git-changed"));
-        await refreshProjectWorktrees(projectId);
+        if (backgroundLaunch)
+          void refreshProjectWorktrees(projectId).catch(() => {});
+        else await refreshProjectWorktrees(projectId);
       }
       const value = await launchTaskAgent({
         projectId,
@@ -271,16 +296,49 @@ export default function TaskStartPanel({
         session,
         kind,
         name,
+        tabLabel: taskTabLabel(task),
+        scope: {
+          runPrefix: taskRunPrefix(task),
+          legacyPrefix: taskLabelPrefix(task),
+          worktrees: [...trees.worktrees.map((tree) => tree.path), path],
+        },
         prompt,
       });
-      setResult(value);
-      if (!value.warning) openResult(value);
+      if (backgroundLaunch) {
+        const action = {
+          label: t(
+            value.warning
+              ? "tasks.launch.openWorkspace"
+              : "tasks.launch.openStartedTask",
+          ),
+          onClick: () => openResult(value, false),
+        };
+        if (value.warning)
+          toast.warning(value.warning, { id: notification, action });
+        else if (value.alreadyRunning)
+          toast.info(t("tasks.launch.alreadyRunning"), {
+            id: notification,
+            action,
+          });
+        else
+          toast.success(t("tasks.launch.backgroundStarted"), {
+            id: notification,
+            action,
+          });
+      } else {
+        setResult(value);
+        if (!value.warning) openResult(value);
+      }
     } catch (error) {
-      setError(getErrorMessage(error, t("common.error")));
+      const message = getErrorMessage(error, t("common.error"));
+      if (backgroundLaunch) toast.error(message, { id: notification });
+      else setError(message);
     } finally {
-      pending.current = false;
-      setBusy(false);
-      onBusyChange?.(false);
+      release();
+      if (!backgroundLaunch) {
+        setBusy(false);
+        onBusyChange?.(false);
+      }
     }
   };
   const locked = busy || !!result;
@@ -298,6 +356,13 @@ export default function TaskStartPanel({
       }}
     >
       <div className="task-start-fields space-y-3 p-3">
+        {task.kind === "issue" && (
+          <TaskIssueModeSelect
+            value={issueMode}
+            disabled={locked}
+            onChange={setIssueMode}
+          />
+        )}
         {task.kind === "review" && (
           <label className="block space-y-1">
             <span>{t("tasks.reviewActions.operation")}</span>
@@ -351,7 +416,7 @@ export default function TaskStartPanel({
           <input
             type="checkbox"
             checked={newTree}
-            disabled={pathLocked || !source?.head}
+            disabled={issueMode === "refine" || pathLocked || !source?.head}
             onChange={(event) =>
               settings.update({ createNew: event.target.checked })
             }
@@ -395,7 +460,7 @@ export default function TaskStartPanel({
           template={template}
           disabled={locked}
           onTemplateChange={(promptTemplate) =>
-            settings.update({ promptTemplate })
+            settings.update({ [templateKey]: promptTemplate })
           }
         />
       </div>
@@ -415,7 +480,11 @@ export default function TaskStartPanel({
         )}
         {promptTooLong && (
           <p role="alert" className="text-xs text-danger">
-            {t("tasks.launch.promptTooLong")}
+            {t(
+              useGoal
+                ? "tasks.launch.promptGoalTooLong"
+                : "tasks.launch.promptTooLong",
+            )}
           </p>
         )}
         {created && !result && (

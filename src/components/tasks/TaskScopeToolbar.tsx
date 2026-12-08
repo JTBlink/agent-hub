@@ -6,13 +6,17 @@ import type { TaskViewPreferences } from "../../lib/taskViewPreferences";
 import { WorkspaceToolbar } from "../WorkspaceToolbar";
 import { ThemedSelect } from "../ThemedSelect";
 import { RepositoryPlatformIcon } from "../RepositoryPlatformIcon";
-import { PlatformAccountButton } from "../accounts/PlatformAccountButton";
+import {
+  PlatformAccountButton,
+  type PlatformIdentity,
+} from "../accounts/PlatformAccountButton";
 import { cn } from "../../utils";
 import { taskPlatforms } from "@app/platforms";
 
 export interface TaskScopeToolbarProps {
   provider: TaskViewPreferences["provider"];
-  identities: string[];
+  identities?: string[];
+  taskIdentities?: PlatformIdentity[];
   loading: boolean;
   connections: boolean;
   accountRefresh: number;
@@ -29,6 +33,7 @@ export interface TaskScopeToolbarProps {
 export function TaskScopeToolbar({
   provider,
   identities,
+  taskIdentities,
   loading,
   connections,
   accountRefresh,
@@ -40,9 +45,11 @@ export function TaskScopeToolbar({
   onConnections,
   onAccounts,
   onOpenRepository,
-}: TaskScopeToolbarProps) {
+  compact,
+  discovering,
+}: TaskScopeToolbarProps & { compact?: boolean; discovering?: boolean }) {
   const { t } = useTranslation();
-  const context = identities.join(" · ");
+  const context = identities?.join(" · ");
   const providerIcon = (id: string) =>
     id === "all" ? (
       <Layers size={16} aria-hidden="true" />
@@ -56,6 +63,8 @@ export function TaskScopeToolbar({
     );
   return (
     <WorkspaceToolbar
+      compact={compact}
+      className={compact ? "task-toolbar-row" : undefined}
       context={
         context ? (
           <span
@@ -86,6 +95,8 @@ export function TaskScopeToolbar({
           <PlatformAccountButton
             provider={provider}
             refreshKey={accountRefresh}
+            taskIdentities={taskIdentities}
+            compact={compact}
             onClick={onAccounts}
           />
           <button
@@ -105,30 +116,36 @@ export function TaskScopeToolbar({
       }
     >
       {leading}
-      <ThemedSelect
-        aria-label={t("tasks.provider")}
-        className="h-7 w-36 gap-2 py-0 text-xs"
-        value={provider}
-        leadingIcon={providerIcon(provider)}
-        optionIcon={providerIcon}
-        onChange={(event) => {
-          const value = event.target.value;
-          if (value === "all") onProvider("all");
-          else {
-            const platform = taskPlatforms.find(
-              (platform) => platform.id === value,
-            );
-            if (platform) onProvider(platform.id);
-          }
-        }}
-      >
-        <option value="all">{t("tasks.allProviders")}</option>
-        {taskPlatforms.map((platform) => (
-          <option value={platform.id} key={platform.id}>
-            {platform.label}
-          </option>
-        ))}
-      </ThemedSelect>
+      <div className={compact ? "w-28 min-w-[5.5rem] shrink" : "w-36"}>
+        <ThemedSelect
+          aria-label={t("tasks.provider")}
+          className={cn(
+            "h-7 w-full gap-2 py-0 text-xs",
+            compact && "gap-1.5 border-transparent px-2",
+          )}
+          disabled={discovering}
+          value={provider}
+          leadingIcon={providerIcon(provider)}
+          optionIcon={providerIcon}
+          onChange={(event) => {
+            const value = event.target.value;
+            if (value === "all") onProvider("all");
+            else {
+              const platform = taskPlatforms.find(
+                (platform) => platform.id === value,
+              );
+              if (platform) onProvider(platform.id);
+            }
+          }}
+        >
+          <option value="all">{t("tasks.allProviders")}</option>
+          {taskPlatforms.map((platform) => (
+            <option value={platform.id} key={platform.id}>
+              {platform.label}
+            </option>
+          ))}
+        </ThemedSelect>
+      </div>
       {children}
       {repository && onOpenRepository && (
         <button

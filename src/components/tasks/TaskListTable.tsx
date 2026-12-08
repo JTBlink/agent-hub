@@ -1,26 +1,13 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import {
-  CircleCheck,
-  CircleDot,
-  GitMerge,
-  GitPullRequest,
-  Github,
-  Gitlab,
-  Inbox,
-} from "lucide-react";
+import { Inbox } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Project, RepositoryTask } from "../../lib/tauri";
 import { cn } from "../../utils";
-import { taskTime } from "../../lib/taskTime";
-import { TaskSummaryFacts } from "./TaskFacts";
-import { TaskStatusBadge } from "./TaskStatusBadge";
-import { TaskIssueStatus } from "./TaskIssueStatus";
-import { TaskRowActions } from "./TaskRowActions";
+import { TaskListRow } from "./TaskListRow";
 import type { ReviewAction } from "../../lib/taskReviewActions";
 
 export function TaskListTable({
   items,
-  compact = false,
   loading,
   projects,
   selectedTask,
@@ -31,7 +18,6 @@ export function TaskListTable({
   onStart,
 }: {
   items: RepositoryTask[];
-  compact?: boolean;
   loading: boolean;
   projects: Project[];
   selectedTask?: Pick<RepositoryTask, "binding_id" | "key">;
@@ -52,204 +38,56 @@ export function TaskListTable({
     });
   }, [selectedBinding, selectedKey]);
   return (
-    <table
-      aria-busy={loading}
-      className={cn(
-        "w-full table-fixed text-left text-xs",
-        compact ? "task-list-compact" : "min-w-[720px]",
-      )}
-    >
-      <thead className="sticky top-0 z-10 bg-bg-secondary text-xs font-medium text-muted">
-        <tr>
-          <th scope="col" className="task-list-optional w-[100px] px-4 py-2.5">
-            ID
-          </th>
-          <th scope="col" className="px-3 py-2.5">
-            {t("tasks.titleContext")}
-          </th>
-          <th scope="col" className="task-list-optional w-[104px] px-3 py-2.5">
-            {t("tasks.assignee")}
-          </th>
-          <th scope="col" className="task-list-optional w-[104px] px-3 py-2.5">
-            {t("tasks.state")}
-          </th>
-          <th scope="col" className="task-list-optional w-[160px] px-3 py-2.5">
-            {t("tasks.updated")}
-          </th>
-          <th scope="col" className="w-[4.5rem]">
-            <span className="sr-only">{t("tasks.moreActions")}</span>
-          </th>
-        </tr>
-      </thead>
-      {loading && !items.length && <TaskLoadingRows />}
-      <tbody>
-        {items.map((task) => {
-          const state = task.state.toLowerCase();
-          const isOpen = state === "open" || state === "opened";
-          const isMerged = state === "merged";
-          const Icon = isMerged
-            ? GitMerge
-            : task.kind === "review"
-              ? GitPullRequest
-              : isOpen
-                ? CircleDot
-                : CircleCheck;
-          const stateLabel = isOpen
-            ? t("tasks.open")
-            : isMerged
-              ? t("tasks.merged")
-              : state === "closed"
-                ? t("tasks.closed")
-                : task.state;
-          const project = projects.find(
-            (project) => project.id === task.project_id,
-          );
-          const selected =
-            task.key === selectedKey && task.binding_id === selectedBinding;
-          const reference = `${task.kind === "review" && task.provider === "gitlab" ? "!" : "#"}${task.number}`;
-          return (
-            <tr
-              key={`${task.binding_id}/${task.key}`}
-              ref={selected ? selectedRow : undefined}
-              className={cn(
-                "group cursor-pointer border-t border-border-subtle transition-colors hover:bg-surface-hover",
-                selected && "bg-surface-active",
-              )}
-              onClick={(event) => {
-                const { target, currentTarget } = event;
-                if (
-                  !(target instanceof Element) ||
-                  !currentTarget.contains(target) ||
-                  target.closest("button, a, input, select, textarea")
-                )
-                  return;
-                const trigger =
-                  currentTarget.querySelector<HTMLButtonElement>(
-                    "[data-task-title]",
-                  );
-                if (trigger) onOpen(task, trigger);
-              }}
-            >
-              <td className="task-list-optional px-4 py-3 align-top">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle px-2 py-0.5 text-xs tabular-nums text-secondary">
-                  <Icon
-                    size={12}
-                    aria-hidden="true"
-                    className={cn(
-                      isOpen
-                        ? "text-[var(--color-brand-teal)]"
-                        : isMerged
-                          ? "text-[var(--color-brand-violet)]"
-                          : "text-muted",
-                    )}
-                  />
-                  {reference}
-                </span>
-              </td>
-              <td
-                className={cn(
-                  "min-w-0 border-s-2 px-3 py-3",
-                  selected ? "border-accent" : "border-transparent",
-                )}
-              >
-                <button
-                  type="button"
-                  title={task.title}
-                  className="block w-full truncate rounded text-left text-sm font-medium text-secondary outline-none hover:text-accent-light focus-visible:ring-2 focus-visible:ring-accent"
-                  data-task-title
-                  aria-current={selected ? true : undefined}
-                  onClick={(event) => onOpen(task, event.currentTarget)}
-                >
-                  {task.title}
-                </button>
-                {compact && (
-                  <p
-                    className="mt-0.5 truncate text-muted"
-                    title={task.repository}
-                  >
-                    {reference} · {task.repository}
-                  </p>
-                )}
-                <div
-                  className={cn(
-                    "mt-1.5 flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted",
-                    compact && "hidden",
-                  )}
-                >
-                  {task.metadata?.author && <span>{task.metadata.author}</span>}
-                  <button
-                    type="button"
-                    title={`${task.host}/${task.repository}`}
-                    aria-label={t("tasks.openRepository", {
-                      provider:
-                        task.provider === "github" ? "GitHub" : "GitLab",
-                      repository: task.repository,
-                    })}
-                    className="inline-flex min-w-0 items-center gap-1 rounded text-left outline-none hover:text-accent-light focus-visible:ring-2 focus-visible:ring-accent"
-                    onClick={() => onOpenRepository(task)}
-                  >
-                    {task.provider === "github" ? (
-                      <Github size={12} className="shrink-0" />
-                    ) : (
-                      <Gitlab size={12} className="shrink-0" />
-                    )}
-                    <span className="break-all">
-                      {project?.name ? `${project.name} / ` : ""}
-                      {task.repository}
-                    </span>
-                  </button>
-                  <TaskSummaryFacts task={task} />
-                </div>
-              </td>
-              <td
-                title={task.assignees.join(", ")}
-                className="task-list-optional break-words px-3 py-3 align-top leading-6 text-muted"
-              >
-                {task.assignees.join(", ") || "—"}
-              </td>
-              <td className="task-list-optional px-3 py-3 align-top leading-6">
-                {task.kind === "issue" ? (
-                  <TaskIssueStatus
-                    task={task}
-                    items={items}
-                    onUpdated={onUpdated}
-                  />
-                ) : (
-                  <TaskStatusBadge
-                    state={task.state}
-                    label={
-                      isOpen && task.metadata?.review?.draft
-                        ? t("tasks.facts.draft")
-                        : stateLabel
-                    }
-                  />
-                )}
-              </td>
-              <td className="task-list-optional whitespace-nowrap px-3 py-3 align-top tabular-nums leading-6 text-muted">
-                {taskTime(task.updated_at)}
-              </td>
-              <td className="px-1 py-3 align-top">
-                <TaskRowActions
-                  task={task}
-                  canStart={!!project}
-                  onStart={(action) => onStart(task, action)}
-                />
-              </td>
-            </tr>
-          );
-        })}
-        {!loading && !items.length && empty && (
+    <>
+      <table
+        aria-busy={loading}
+        className="w-full table-fixed text-left text-xs"
+      >
+        <thead className="sticky top-0 z-10 bg-bg-secondary text-xs font-medium text-muted">
           <tr>
-            <td
-              colSpan={compact ? 2 : 6}
-              className="px-6 py-16 text-center text-sm text-muted"
-            >
-              {empty}
-            </td>
+            <th scope="col" className="w-[4.5rem] px-2 py-2">
+              ID
+            </th>
+            <th scope="col" className="px-2 py-2">
+              {t("tasks.titleContext")}
+            </th>
+            <th scope="col" className="task-list-optional w-[7rem] px-2 py-2">
+              {t("tasks.assignee")}
+            </th>
+            <th scope="col" className="task-list-optional w-36 px-2 py-2">
+              {t("tasks.updated")}
+            </th>
+            <th scope="col" className="w-16">
+              <span className="sr-only">{t("tasks.moreActions")}</span>
+            </th>
           </tr>
-        )}
-      </tbody>
-    </table>
+        </thead>
+        {loading && !items.length && <TaskLoadingRows />}
+        <tbody>
+          {items.map((task) => {
+            const selected =
+              task.key === selectedKey && task.binding_id === selectedBinding;
+            return (
+              <TaskListRow
+                key={`${task.binding_id}/${task.key}`}
+                task={task}
+                project={projects.find(({ id }) => id === task.project_id)}
+                selected={selected}
+                selectedRow={selected ? selectedRow : undefined}
+                items={items}
+                onOpen={onOpen}
+                onOpenRepository={onOpenRepository}
+                onUpdated={onUpdated}
+                onStart={onStart}
+              />
+            );
+          })}
+        </tbody>
+      </table>
+      {!loading && !items.length && empty && (
+        <div className="px-6 py-12 text-center text-sm text-muted">{empty}</div>
+      )}
+    </>
   );
 }
 
@@ -260,20 +98,17 @@ function TaskLoadingRows() {
       {["w-3/4", "w-3/5", "w-4/5", "w-2/3", "w-3/4"].map(
         (titleWidth, index) => (
           <tr key={index} className="border-t border-border-subtle">
-            <td className="task-list-optional px-4 py-3 align-top">
+            <td className="px-2 py-2 align-top">
               <span className={cn(placeholder, "mt-1 h-4 w-12 rounded-full")} />
             </td>
-            <td className="px-3 py-3">
+            <td className="px-2 py-2">
               <span className={cn(placeholder, "my-1", titleWidth)} />
               <span className={cn(placeholder, "mt-2.5 w-2/5")} />
             </td>
-            <td className="task-list-optional px-3 py-3 align-top">
+            <td className="task-list-optional px-2 py-2 align-top">
               <span className={cn(placeholder, "mt-1 w-10")} />
             </td>
-            <td className="task-list-optional px-3 py-3 align-top">
-              <span className={cn(placeholder, "mt-1 w-12")} />
-            </td>
-            <td className="task-list-optional px-3 py-3 align-top">
+            <td className="task-list-optional px-2 py-2 align-top">
               <span className={cn(placeholder, "mt-1 w-24")} />
             </td>
             <td />

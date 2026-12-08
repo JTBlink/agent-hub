@@ -103,8 +103,10 @@ export function changeTaskFilters(
   )
     next.state = "open";
   if (patch.personal && !("author" in patch) && !("assignee" in patch)) {
-    next.assignee = undefined;
-    next.author = undefined;
+    if (patch.personal === "assigned" || next.assignee === "@me")
+      next.assignee = undefined;
+    if (patch.personal === "created" || next.author === "@me")
+      next.author = undefined;
   }
   if (
     ("author" in patch || "assignee" in patch) &&

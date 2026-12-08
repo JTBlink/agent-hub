@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { RepositoryTask, TaskFilters } from "../../lib/taskBrowserApi";
 import { CardActionMenu } from "../CardActionMenu";
 
-type Section = "state" | "author" | "labels" | "assignee";
+type Section = "author" | "labels" | "assignee";
 
 export function TaskAttributeFilters({
   filters,
@@ -26,28 +26,12 @@ export function TaskAttributeFilters({
         ?.focus();
   }, [section]);
   const names = {
-    state: t("tasks.state"),
     author: t("tasks.facts.author"),
     labels: t("tasks.facts.labels"),
     assignee: t("tasks.assignee"),
   };
-  const states: TaskFilters["state"][] = [
-    "open",
-    "closed",
-    ...(filters.kind === "review" ? ["merged" as const, "draft" as const] : []),
-    "all",
-  ];
-  const stateLabel = (state: string) =>
-    t(
-      state === "draft"
-        ? "tasks.facts.draft"
-        : state === "all"
-          ? "tasks.allStates"
-          : `tasks.${state}`,
-    );
   const labels = filters.labels ?? [];
   const active =
-    Number(filters.state !== "open") +
     Number(!!filters.author) +
     Number(!!filters.assignee) +
     Number(labels.length > 0);
@@ -71,11 +55,10 @@ export function TaskAttributeFilters({
     <CardActionMenu
       label={t("tasks.filters")}
       align="start"
-      triggerClassName="app-button-secondary h-7 w-auto px-2 text-xs"
+      triggerClassName="app-button-ghost h-7 w-auto shrink-0 px-1.5 text-xs"
       triggerIcon={
         <>
           <ListFilter size={14} />
-          <span>{t("tasks.filters")}</span>
           {active > 0 && <span>{active}</span>}
         </>
       }
@@ -86,7 +69,7 @@ export function TaskAttributeFilters({
         }
       }}
       actions={[
-        ...(["state", "author", "labels", "assignee"] as const).map((key) => ({
+        ...(["author", "labels", "assignee"] as const).map((key) => ({
           key,
           label: names[key],
           keepOpen: true,
@@ -156,93 +139,69 @@ export function TaskAttributeFilters({
                       <X size={13} />
                     </button>
                   </div>
-                  {section === "state" ? (
-                    <div className="flex flex-col gap-1">
-                      {states.map((state) => (
+                  <form
+                    className="flex min-w-0 gap-1 p-1"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (input.trim()) select(input.trim(), false);
+                    }}
+                  >
+                    <input
+                      aria-label={names[section]}
+                      className="app-input h-7 min-w-0 flex-1 text-xs"
+                      maxLength={256}
+                      placeholder={t("tasks.filterValue")}
+                      value={input}
+                      onChange={(event) => setInput(event.target.value)}
+                    />
+                    <button
+                      type="submit"
+                      className="app-button-secondary h-7 shrink-0 text-xs"
+                      disabled={!input.trim()}
+                    >
+                      {t("tasks.applyFilter")}
+                    </button>
+                  </form>
+                  <div className="flex max-h-60 flex-col gap-1 overflow-y-auto p-1">
+                    {options
+                      .filter((value) =>
+                        value.toLowerCase().includes(input.toLowerCase()),
+                      )
+                      .map((value) => (
                         <button
-                          key={state}
                           type="button"
-                          aria-pressed={filters.state === state}
-                          className="app-button-ghost justify-between text-xs"
-                          onClick={() => {
-                            onChange({ state });
-                            close();
-                          }}
+                          key={value}
+                          aria-pressed={
+                            section === "labels"
+                              ? labels.includes(value)
+                              : filters[section] === value
+                          }
+                          className="app-button-ghost justify-between text-left text-xs"
+                          onClick={() => select(value)}
                         >
-                          {stateLabel(state)}
-                          {filters.state === state && <Check size={13} />}
+                          <span className="min-w-0 break-words">{value}</span>
+                          {(section === "labels"
+                            ? labels.includes(value)
+                            : filters[section] === value) && (
+                            <Check size={13} className="shrink-0" />
+                          )}
                         </button>
                       ))}
-                    </div>
-                  ) : (
-                    <>
-                      <form
-                        className="flex min-w-0 gap-1 p-1"
-                        onSubmit={(event) => {
-                          event.preventDefault();
-                          if (input.trim()) select(input.trim(), false);
-                        }}
-                      >
-                        <input
-                          aria-label={names[section]}
-                          className="app-input h-7 min-w-0 flex-1 text-xs"
-                          maxLength={256}
-                          placeholder={t("tasks.filterValue")}
-                          value={input}
-                          onChange={(event) => setInput(event.target.value)}
-                        />
-                        <button
-                          type="submit"
-                          className="app-button-secondary h-7 shrink-0 text-xs"
-                          disabled={!input.trim()}
-                        >
-                          {t("tasks.applyFilter")}
-                        </button>
-                      </form>
-                      <div className="flex max-h-60 flex-col gap-1 overflow-y-auto p-1">
-                        {options
-                          .filter((value) =>
-                            value.toLowerCase().includes(input.toLowerCase()),
-                          )
-                          .map((value) => (
-                            <button
-                              type="button"
-                              key={value}
-                              aria-pressed={
-                                section === "labels"
-                                  ? labels.includes(value)
-                                  : filters[section] === value
-                              }
-                              className="app-button-ghost justify-between text-left text-xs"
-                              onClick={() => select(value)}
-                            >
-                              <span className="min-w-0 break-words">
-                                {value}
-                              </span>
-                              {(section === "labels"
-                                ? labels.includes(value)
-                                : filters[section] === value) && (
-                                <Check size={13} className="shrink-0" />
-                              )}
-                            </button>
-                          ))}
-                      </div>
-                      <button
-                        type="button"
-                        className="app-button-ghost w-full text-xs"
-                        onClick={() => {
-                          onChange(
-                            section === "labels"
-                              ? { labels: [] }
-                              : { [section]: "", personal: "all" },
-                          );
-                          close();
-                        }}
-                      >
-                        {t("tasks.clearFilters")}
-                      </button>
-                    </>
-                  )}
+                  </div>
+                  <button
+                    type="button"
+                    className="app-button-ghost w-full text-xs"
+                    onClick={() => {
+                      onChange(
+                        section === "labels"
+                          ? { labels: [] }
+                          : { [section]: "", personal: "all" },
+                      );
+                      close();
+                    }}
+                  >
+                    {t("tasks.clearFilters")}
+                  </button>
                 </div>
               );
             }

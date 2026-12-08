@@ -4,21 +4,41 @@ import { taskPlatforms } from "@app/platforms";
 import type { TaskProvider } from "../../lib/tauri";
 import { RepositoryPlatformIcon } from "../RepositoryPlatformIcon";
 import { usePlatformAccounts } from "./usePlatformAccounts";
+import { cn } from "../../utils";
+
+export type PlatformIdentity = {
+  provider: TaskProvider;
+  host: string;
+  username: string;
+};
+
+const identityKey = ({ provider, host, username }: PlatformIdentity) =>
+  JSON.stringify([provider, host, username]);
 
 /** Reusable account-management entry with current CLI identities. */
 export function PlatformAccountButton({
   provider,
   refreshKey,
+  taskIdentities = [],
+  compact,
   onClick,
 }: {
   provider: TaskProvider | "all";
   refreshKey: number;
+  taskIdentities?: PlatformIdentity[];
+  compact?: boolean;
   onClick: () => void;
 }) {
   const { t } = useTranslation();
-  const accounts = usePlatformAccounts(refreshKey).accounts.filter(
-    (account) => provider === "all" || account.provider === provider,
-  );
+  const { accounts: detected } = usePlatformAccounts(refreshKey);
+  const accounts = [
+    ...new Map(
+      [...detected, ...taskIdentities].map((account) => [
+        identityKey(account),
+        account,
+      ]),
+    ).values(),
+  ].filter((account) => provider === "all" || account.provider === provider);
   const description = accounts
     .map(
       (account) =>
@@ -28,7 +48,12 @@ export function PlatformAccountButton({
   return (
     <button
       type="button"
-      className="app-button-ghost h-7 min-w-0 max-w-[20vw] gap-1.5 px-2"
+      className={cn(
+        "app-button-ghost h-7 min-w-0 gap-1.5",
+        compact
+          ? "max-w-[clamp(5.5rem,18cqw,15rem)] px-1"
+          : "max-w-[20vw] px-2",
+      )}
       title={
         description
           ? `${t("tasks.accounts")}\n${description}`
@@ -43,11 +68,7 @@ export function PlatformAccountButton({
         <>
           {accounts.slice(0, 2).map((account) => (
             <span
-              key={JSON.stringify([
-                account.provider,
-                account.host,
-                account.username,
-              ])}
+              key={identityKey(account)}
               className="inline-flex min-w-0 items-center gap-1.5"
             >
               <RepositoryPlatformIcon
@@ -66,7 +87,7 @@ export function PlatformAccountButton({
       ) : (
         <>
           <UserRound size={15} className="shrink-0" aria-hidden="true" />
-          <span className="truncate">{t("tasks.accounts")}</span>
+          {!compact && <span className="truncate">{t("tasks.accounts")}</span>}
         </>
       )}
     </button>

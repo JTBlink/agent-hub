@@ -158,12 +158,16 @@ it.each([
   ["github", "GitHub", "GitLab"],
   ["gitlab", "GitLab", "GitHub"],
 ] as const)(
-  "reports a platform mismatch for a %s project and recovers when switching back",
+  "reports a restored %s project mismatch and recovers when switching back",
   async (provider, current, selected) => {
     const binding = { ...bindings[0], provider };
     localStorage.setItem(
       "agent-hub.taskView",
-      JSON.stringify({ provider, projectId: binding.project_id, filters: {} }),
+      JSON.stringify({
+        provider: provider === "github" ? "gitlab" : "github",
+        projectId: binding.project_id,
+        filters: {},
+      }),
     );
     vi.mocked(invoke).mockImplementation(async (command) => {
       if (command === "task_bindings") return [binding];
@@ -180,8 +184,6 @@ it.each([
           </MemoryRouter>,
         ),
       );
-      vi.mocked(invoke).mockClear();
-      await chooseProvider(host, selected);
       expect(host.querySelector('[role="alert"]')?.textContent).toBe(
         `tasks.providerMismatch: Project 0: ${current} / ${selected}`,
       );
@@ -201,6 +203,18 @@ it.each([
         host.querySelector('[role="combobox"][aria-label="tasks.project"]')
           ?.textContent,
       ).toBe("Project 0");
+      await act(async () =>
+        host
+          .querySelector<HTMLButtonElement>(
+            '[role="combobox"][aria-label="tasks.project"]',
+          )!
+          .click(),
+      );
+      expect(
+        [...document.querySelectorAll('[role="option"]')].map(
+          (option) => option.textContent,
+        ),
+      ).not.toContain("Project 0");
       await chooseProvider(host, current);
       expect(host.querySelector('[role="alert"]')).toBeNull();
       expect(host.textContent).toContain("tasks.empty");
@@ -263,7 +277,7 @@ it("loads the matching source when a project has repositories on both platforms"
   }
 });
 
-it("merges selected projects, restores them, and isolates platform mismatches", async () => {
+it("merges selected projects, restores them, and removes only incompatible choices on platform switch", async () => {
   const selectedBindings: TaskBinding[] = [
     bindings[0],
     { ...bindings[1], provider: "gitlab" },
@@ -389,11 +403,11 @@ it("merges selected projects, restores them, and isolates platform mismatches", 
     expect(host.textContent).not.toContain("tasks.providerMismatch");
     expect(host.textContent).toContain("Task project-2");
     expect(host.textContent).not.toContain("Task project-0");
+    expect(selectedProjects()).toBeNull();
+    expect(menu().textContent).toBe("Project 2");
     expect(
-      selectedProjects()!.querySelectorAll(
-        '[title="tasks.loadedProjectTasks: 1"]',
-      ).length,
-    ).toBe(1);
+      JSON.parse(localStorage.getItem("agent-hub.taskView")!).projectIds,
+    ).toEqual(["project-2"]);
     expect(
       vi
         .mocked(invoke)
@@ -401,7 +415,7 @@ it("merges selected projects, restores them, and isolates platform mismatches", 
         .map(([, args]) => args),
     ).toEqual([expect.objectContaining({ bindingId: "binding-2" })]);
     await act(async () => menu().click());
-    await act(async () => option("Project 0").click());
+    expect(option("Project 0")).toBeUndefined();
     expect(menu().textContent).toBe("Project 2");
     expect(selectedProjects()).toBeNull();
     expect(

@@ -1,6 +1,7 @@
 // Synthetic task UI: run Vite on :1420 and the shared web-access proxy on :3456.
-// Run: node tests/browser/task-panel.mjs. No real platform or Herdr writes occur.
+// Run: node tests/browser/task-panel.mjs. Set TASK_PREVIEW_ORIGIN to use a different Vite port.
 import assert from "node:assert/strict";
+const preview = `${process.env.TASK_PREVIEW_ORIGIN ?? "http://127.0.0.1:1420"}/tests/browser/product-preview.html?view=tasks`;
 async function request(path, body) {
   return (
     await fetch(`http://localhost:3456${path}`, {
@@ -9,10 +10,7 @@ async function request(path, body) {
     })
   ).json();
 }
-const { targetId } = await request(
-  "/new",
-  "http://127.0.0.1:1420/tests/browser/product-preview.html?view=tasks",
-);
+const { targetId } = await request("/new", preview);
 async function evaluate(code) {
   const result = await request(`/eval?target=${targetId}`, code);
   if (result.error) throw new Error(JSON.stringify(result));
@@ -35,6 +33,29 @@ const chooseProvider = async (label) => {
   await click('[role="combobox"][aria-label="平台"]');
   await clickText('[role="option"]', label);
 };
+async function assertToolbarLayout(doc = "document") {
+  const layout = await evaluate(
+    `(()=>{const d=${doc};
+      const control=(selector,label)=>d.querySelector(selector+'[aria-label="'+label+'"]');
+      const select=label=>control('[role="combobox"]',label);
+      const row=[...d.querySelectorAll('tbody tr')].find(row=>row.querySelector('[data-task-title]'));
+      const list=row.closest('table').parentElement;
+      const center=node=>{const r=node.getBoundingClientRect();return (r.top+r.bottom)/2};
+      const sameRow=nodes=>nodes.every(node=>Math.abs(center(node)-center(nodes[0]))<1);
+      const separated=nodes=>nodes.slice(1).every((node,index)=>nodes[index].getBoundingClientRect().right<=node.getBoundingClientRect().left);
+      const scope=[select('平台'),control('[role="radiogroup"]','任务类型'),select('项目'),control('button','登录账号')];
+      const filters=[select('远端状态'),select('个人筛选'),control('button','筛选条件'),d.querySelector('input[maxlength="256"]')];
+      return {scope:sameRow(scope)&&separated(scope),filters:sameRow(filters)&&separated(filters),ordered:center(scope[0])<center(filters[0]),fits:list.scrollWidth<=list.clientWidth&&scope.at(-1).getBoundingClientRect().right<=d.defaultView.innerWidth,context:row.cells[0].textContent.startsWith('#')&&!!row.cells[1].querySelector('button[aria-label^="在 "]')&&row.cells[1].textContent.includes('未关闭')};
+    })()`,
+  );
+  assert.deepEqual(layout, {
+    scope: true,
+    filters: true,
+    ordered: true,
+    fits: true,
+    context: true,
+  });
+}
 let savedTaskView;
 const savedStarts = new Map();
 try {
@@ -53,10 +74,7 @@ try {
   await evaluate(
     `localStorage.setItem('agent-hub.taskView',JSON.stringify({provider:'github',projectId:'project-0',filters:{kind:'issue',state:'open',personal:'all',text:'is:issue is:open'}}));true`,
   );
-  await request(
-    `/navigate?target=${targetId}`,
-    "http://127.0.0.1:1420/tests/browser/product-preview.html?view=tasks",
-  );
+  await request(`/navigate?target=${targetId}`, preview);
   await until(
     `document.querySelector('[role="combobox"][aria-label="平台"]')?.textContent.includes('GitHub')&&document.querySelectorAll('tbody tr').length===3`,
   );
@@ -206,16 +224,9 @@ try {
   await request(
     `/screenshot?target=${targetId}&file=/tmp/agent-hub-sidebar.png`,
   );
-  const layout = await evaluate(
-    `(()=>{const f=document.querySelector('button[aria-label="筛选条件"]').getBoundingClientRect(),s=document.querySelector('input[maxlength="256"]').getBoundingClientRect();return {filter:(f.top+f.bottom)/2,search:(s.top+s.bottom)/2,query:document.querySelector('input[maxlength="256"]').value}})()`,
-  );
-  assert.ok(
-    Math.abs(layout.filter - layout.search) < 1,
-    JSON.stringify(layout),
-  );
-  await click('button[aria-label="筛选条件"]');
-  await clickText('[role="menuitem"]', "远端状态");
-  await clickText('[role="dialog"] button', "已关闭");
+  await assertToolbarLayout();
+  await click('[role="combobox"][aria-label="远端状态"]');
+  await clickText('[role="option"]', "已关闭");
   await until(
     `document.querySelector('input[maxlength="256"]').value.includes('is:closed')&&document.querySelectorAll('tbody tr').length===1`,
   );
@@ -223,11 +234,11 @@ try {
     `(()=>{const n=document.querySelector('input[maxlength="256"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(n,'is:issue is:open author:demo label:"needs review"');n.dispatchEvent(new Event('input',{bubbles:true}));return true})()`,
   );
   await until(`document.querySelectorAll('tbody tr').length===3`);
-  await click('tbody tr button[aria-label^="修改议题"]');
+  await click('tbody tr button[aria-label^="修改任务"]');
   const githubActions = await evaluate(
     `document.querySelector('[role="menu"]').innerText`,
   );
-  for (const action of ["关闭为已完成", "关闭为不计划处理", "作为重复议题关闭"])
+  for (const action of ["关闭为已完成", "关闭为不计划处理", "作为重复任务关闭"])
     assert.ok(githubActions.includes(action), githubActions);
   await evaluate(
     `document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true`,
@@ -295,126 +306,45 @@ try {
   await click(`${taskDetails} button[aria-label="返回"]`);
   await chooseProvider("GitLab");
   await until(
-    `document.querySelector('[role="alert"]')?.textContent.includes('demo-web')`,
+    `document.querySelector('[role="combobox"][aria-label="项目"]')?.textContent.includes('全部项目') && !!document.querySelector('tbody tr button[aria-label^="在 GitLab"]')`,
   );
-  assert.ok(
-    await evaluate(
-      `document.querySelector('[role="alert"]').textContent.includes('GitHub')`,
-    ),
-  );
-  assert.equal(
-    await evaluate(`document.body.innerText.includes('未找到可自动识别')`),
-    false,
-  );
-  const reminder = await evaluate(
-    `(()=>{const n=document.querySelector('[role="alert"]'),f=document.querySelector('button[aria-label="筛选条件"]'),p=document.querySelector('[role="combobox"][aria-label="项目"]');return {top:n.getBoundingClientRect().top,bottom:n.getBoundingClientRect().bottom,filterTop:f.getBoundingClientRect().top,projectBottom:p.getBoundingClientRect().bottom,color:getComputedStyle(n).color,warning:getComputedStyle(document.documentElement).getPropertyValue('--color-warning')}})()`,
-  );
-  assert.ok(
-    reminder.top >= reminder.projectBottom &&
-      reminder.bottom <= reminder.filterTop,
-    JSON.stringify(reminder),
-  );
-  await request(
-    `/screenshot?target=${targetId}&file=/tmp/agent-hub-task-reminder-dark.png`,
-  );
-  await click('button[role="combobox"][aria-label="项目"]');
-  await clickText('[role="option"]', "demo-api");
-  await until(
-    `!!document.querySelector('tbody tr button[aria-label^="在 GitLab"]')`,
-  );
-  assert.equal(
-    await evaluate(`!!document.querySelector('[role="alert"]')`),
-    false,
-  );
-  assert.deepEqual(
-    await evaluate(
-      `JSON.parse(localStorage.getItem('agent-hub.taskView')).projectIds`,
-    ),
-    ["project-0", "project-1"],
-  );
-  assert.equal(
-    await evaluate(
-      `document.querySelector('[role="combobox"][aria-label="项目"] [aria-label="已选 2 个项目"]')?.textContent.trim()`,
-    ),
-    "2",
-  );
-  const countLayout = await evaluate(
-    `(()=>{const p=document.querySelector('[role="combobox"][aria-label="项目"]'),b=p.querySelector('[aria-label="已选 2 个项目"]'),r=b.getBoundingClientRect(),v=p.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width,parentLeft:v.left,parentRight:v.right,fullNames:p.title}})()`,
-  );
-  assert.ok(
-    countLayout.width > 0 &&
-      countLayout.left >= countLayout.parentLeft &&
-      countLayout.right <= countLayout.parentRight,
-    JSON.stringify(countLayout),
-  );
-  assert.equal(countLayout.fullNames, "demo-web, demo-api");
-  const selectedRow = await evaluate(
-    `(()=>{const list=document.querySelector('ul[aria-label="已选 2 个项目"]'),r=list.getBoundingClientRect(),p=document.querySelector('[role="combobox"][aria-label="项目"]').getBoundingClientRect(),f=document.querySelector('button[aria-label="筛选条件"]').getBoundingClientRect();return {names:[...list.querySelectorAll('li > span:not([role]):first-of-type')].map(n=>n.textContent),text:list.innerText,top:r.top,bottom:r.bottom,projectBottom:p.bottom,filterTop:f.top}})()`,
-  );
-  assert.ok(
-    selectedRow.text.includes("demo-web") &&
-      selectedRow.text.includes("demo-api") &&
-      selectedRow.text.includes("3"),
-    JSON.stringify(selectedRow),
-  );
-  assert.ok(
-    selectedRow.top >= selectedRow.projectBottom &&
-      selectedRow.bottom <= selectedRow.filterTop,
-    JSON.stringify(selectedRow),
-  );
-  assert.equal(
-    await evaluate(
-      `document.querySelectorAll('[role="option"][aria-selected="true"]').length`,
-    ),
-    2,
-  );
-  assert.deepEqual(
-    await evaluate(
-      `Array.from(document.querySelectorAll('[role="option"] [role="img"]')).map(node=>node.getAttribute('aria-label'))`,
-    ),
-    ["GitHub", "GitLab"],
-  );
-  await evaluate(
-    `document.querySelector('[role="combobox"][aria-label="项目"]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true`,
-  );
-  await request(
-    `/screenshot?target=${targetId}&file=/tmp/agent-hub-task-repository-chips-dark.png`,
-  );
-  await click('[role="combobox"][aria-label="项目"]');
-  await request(
-    `/screenshot?target=${targetId}&file=/tmp/agent-hub-task-projects-dark.png`,
-  );
-  await clickText('[role="option"]', "demo-web");
-  await until(`!document.querySelector('[role="alert"]')`);
-  assert.equal(
-    await evaluate(
-      `document.querySelector('[role="option"][aria-selected="true"]').textContent.trim()`,
-    ),
-    "demo-api",
-  );
-  assert.equal(
-    await evaluate(
-      `document.querySelector('[role="option"][aria-selected="true"]').disabled`,
-    ),
-    true,
-  );
-  await clickText('[role="option"]', "全部项目");
   assert.deepEqual(
     await evaluate(
       `JSON.parse(localStorage.getItem('agent-hub.taskView')).projectIds`,
     ),
     [],
   );
-  await evaluate(
-    `document.querySelector('[role="combobox"][aria-label="项目"]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true`,
+  await click('[role="combobox"][aria-label="项目"]');
+  assert.ok(
+    await evaluate(
+      `![...document.querySelectorAll('[role="option"]')].some(option => option.textContent.trim() === 'demo-web')`,
+    ),
   );
-  await click('button[role="combobox"][aria-label="项目"]');
-  await clickText('[role="option"]', "全部项目");
+  await clickText('[role="option"]', "demo-api");
+  await click('[role="combobox"][aria-label="项目"]');
+  await chooseProvider("全部平台");
+  await click('[role="combobox"][aria-label="项目"]');
+  await clickText('[role="option"]', "demo-web");
+  await until(`!!document.querySelector('ul[aria-label="已选 2 个项目"]')`);
+  const selectedProjects = await evaluate(
+    `(()=>{const p=document.querySelector('[role="combobox"][aria-label="项目"]'),list=document.querySelector('ul[aria-label="已选 2 个项目"]');return {title:p.title, sameRow:list.closest('header') === p.closest('header'), names:[...list.children].map(item=>item.innerText)}})()`,
+  );
+  assert.equal(selectedProjects.title, "demo-web, demo-api");
+  assert.equal(selectedProjects.sameRow, true);
+  assert.ok(selectedProjects.names.some((name) => name.includes("demo-web")));
+  assert.ok(selectedProjects.names.some((name) => name.includes("demo-api")));
+  await click('[role="combobox"][aria-label="项目"]');
   await chooseProvider("GitLab");
   await until(
-    `!!document.querySelector('tbody tr button[aria-label^="在 GitLab"]')`,
+    `document.querySelector('[role="combobox"][aria-label="项目"]')?.textContent.trim() === 'demo-api' && !!document.querySelector('tbody tr button[aria-label^="在 GitLab"]')`,
   );
-  await click('tbody tr button[aria-label^="修改议题"]');
+  assert.deepEqual(
+    await evaluate(
+      `JSON.parse(localStorage.getItem('agent-hub.taskView')).projectIds`,
+    ),
+    ["project-1"],
+  );
+  await click('tbody tr button[aria-label^="修改任务"]');
   const gitlabActions = await evaluate(
     `document.querySelector('[role="menu"]').innerText`,
   );
@@ -436,7 +366,7 @@ try {
     ),
   );
   await evaluate(
-    `localStorage.setItem('agent-hub.taskView',JSON.stringify({provider:'github',projectId:'project-0',filters:{kind:'issue',state:'open',personal:'all',text:'is:issue is:open'}}));true`,
+    `localStorage.setItem('agent-hub.taskView',JSON.stringify({provider:'all',projectId:'project-0',filters:{kind:'issue',state:'open',personal:'all',text:'is:issue is:open'}}));true`,
   );
   await evaluate(
     `(()=>{const f=document.createElement('iframe');f.id='task-preview';f.src='/tests/browser/product-preview.html?view=tasks&theme=light&text-size=xlarge';f.style.cssText='width:760px;height:720px;border:0';document.body.replaceChildren(f);return true})()`,
@@ -445,6 +375,7 @@ try {
     `!!document.querySelector('#task-preview')?.contentDocument?.querySelector('tbody tr td:nth-child(2) > button')`,
   );
   const doc = "document.querySelector('#task-preview').contentDocument";
+  await assertToolbarLayout(doc);
   await evaluate(
     `${doc}.querySelector('[role="combobox"][aria-label="项目"]').click();true`,
   );
@@ -465,6 +396,19 @@ try {
   );
   await until(
     `!!${doc}.querySelector('[role="combobox"] [aria-label="已选 2 个项目"]')`,
+  );
+  await assertToolbarLayout(doc);
+  assert.ok(
+    await evaluate(
+      `(()=>{const p=${doc}.querySelector('[role="combobox"][aria-label="项目"]'),b=p.querySelector('[aria-label="已选 2 个项目"]');const trigger=p.getBoundingClientRect(),badge=b.getBoundingClientRect();return badge.width>0&&badge.left>=trigger.left&&badge.right<=trigger.right})()`,
+    ),
+  );
+  await evaluate(
+    `(()=>{const frame=document.querySelector('#task-preview');frame.style.width='746px';for(const name of frame.contentDocument.querySelectorAll('button[aria-label="登录账号"] .truncate'))name.textContent='@demo-engineering-account';return true})()`,
+  );
+  await assertToolbarLayout(doc);
+  await evaluate(
+    `document.querySelector('#task-preview').style.width='760px';true`,
   );
   await request(
     `/screenshot?target=${targetId}&file=/tmp/agent-hub-task-projects-light.png`,

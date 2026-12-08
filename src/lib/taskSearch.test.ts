@@ -105,7 +105,7 @@ it("does not discard an explicitly selected account when leaving a personal pres
       { personal: "assigned" },
     ),
   ).toMatchObject({
-    author: undefined,
+    author: "contributor",
     assignee: undefined,
     personal: "assigned",
   });

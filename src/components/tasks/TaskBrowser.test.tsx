@@ -161,16 +161,16 @@ it("keeps the task list and issue details visible while configuring a launch", a
     ),
   );
   expect(host.textContent).toContain("Example task");
-  const updated = host.querySelector("tbody tr td:nth-child(5)")?.textContent;
+  const updated = host.querySelector("tbody tr td:nth-child(4)")?.textContent;
   expect(updated).toContain(new Date(task.updated_at).toLocaleDateString());
   expect(updated).toContain("13:42");
   expect(updated).not.toContain("13:42:57");
-  const row = host.querySelector("tbody tr");
+  const row = host.querySelector<HTMLTableRowElement>("tbody tr");
   expect(row?.textContent).toContain("contributor");
   expect(row?.textContent).toContain("needs review");
-  expect(row?.querySelector("td:nth-child(4)")?.textContent).toContain(
-    "tasks.open",
-  );
+  expect(row?.cells[0].textContent).toContain(`#${task.number}`);
+  expect(row?.cells[1].textContent).toContain("team/demo");
+  expect(row?.cells[1].textContent).toContain("tasks.open");
   await act(async () =>
     row
       ?.querySelector<HTMLButtonElement>(
@@ -199,6 +199,16 @@ it("keeps the task list and issue details visible while configuring a launch", a
   expect(
     host.querySelector('aside[aria-label="tasks.details"]')?.textContent,
   ).toContain("Review the example requirement.");
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        '[role="radio"][aria-label="tasks.issues"]',
+      )!
+      .click(),
+  );
+  expect(row?.querySelector('[aria-current="true"]')?.textContent).toBe(
+    "Example task",
+  );
   const copy = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
     (button) => button.getAttribute("aria-label") === "tasks.copy",
   );
@@ -471,7 +481,7 @@ it("offers repository setup when the selected platform has no discovered source"
   await act(async () => root.unmount());
 });
 
-it("switches platform and kind filters, retains the project scope, and opens the selected repository", async () => {
+it("switches project, type, state and personal filters from the toolbar and persists them", async () => {
   vi.mocked(invoke).mockImplementation(async (command) => {
     if (command === "task_bindings") return scopedBindings;
     if (command === "task_list")
@@ -519,51 +529,39 @@ it("switches platform and kind filters, retains the project scope, and opens the
   await choose("tasks.project", "Project 0");
   expect(projectMenu().textContent).toBe("Project 0");
   await chooseProvider(host, "GitLab");
-  expect(projectMenu().textContent).toBe("Project 0");
-  expect(host.querySelector('[role="alert"]')?.textContent).toBe(
-    "tasks.providerMismatch",
-  );
-  expect(host.textContent).not.toContain("tasks.notConnected");
+  expect(projectMenu().textContent).toBe("tasks.allProjects");
   await act(async () => projectMenu().click());
   expect(
     [...document.querySelectorAll('[role="option"]')].map(
       (option) => option.textContent,
     ),
-  ).toEqual(["tasks.allProjects", "Project 0", "Project 1"]);
-  await act(async () =>
-    document.querySelectorAll<HTMLButtonElement>('[role="option"]')[2].click(),
-  );
-  await act(async () =>
-    document.querySelectorAll<HTMLButtonElement>('[role="option"]')[1].click(),
-  );
+  ).toEqual(["tasks.allProjects", "Project 1"]);
+  await act(async () => projectMenu().click());
+  await choose("tasks.project", "Project 1");
+  await act(async () => projectMenu().click());
+  expect(radio("MR").closest("header")?.contains(projectMenu())).toBe(true);
   await act(async () => radio("MR").click());
-  const pickFilter = async (section: string, value: string) => {
-    await act(async () =>
-      host
-        .querySelector<HTMLButtonElement>('button[aria-label="tasks.filters"]')!
-        .click(),
-    );
-    await act(async () =>
-      [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
-        .find((button) => button.textContent === section)!
-        .click(),
-    );
-    await act(async () =>
-      [
-        ...document.querySelectorAll<HTMLButtonElement>(
-          '[role="dialog"] button',
-        ),
-      ]
-        .find((button) => button.textContent === value)!
-        .click(),
-    );
-  };
-  await pickFilter("tasks.state", "tasks.closed");
-  await pickFilter("tasks.assignee", "@me");
+  await choose("tasks.state", "tasks.closed");
+  vi.useFakeTimers();
+  try {
+    const searchInput = host.querySelector<HTMLInputElement>(
+      'input[aria-label="tasks.search"]',
+    )!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set?.call(searchInput, "is:pr is:closed author:contributor");
+      searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await choose("tasks.personal", "tasks.assigned");
+  } finally {
+    vi.useRealTimers();
+  }
   expect(
     host.querySelector<HTMLInputElement>('input[aria-label="tasks.search"]')
       ?.value,
-  ).toBe("is:pr is:closed assignee:@me");
+  ).toBe("is:pr is:closed author:contributor assignee:@me");
   expect(vi.mocked(invoke)).toHaveBeenLastCalledWith(
     "task_list",
     expect.objectContaining({
@@ -572,6 +570,7 @@ it("switches platform and kind filters, retains the project scope, and opens the
         kind: "review",
         state: "closed",
         personal: "all",
+        author: "contributor",
         assignee: "@me",
         text: "",
       },
@@ -584,7 +583,7 @@ it("switches platform and kind filters, retains the project scope, and opens the
       filters: {
         kind: "review",
         assignee: "@me",
-        text: "is:pr is:closed assignee:@me",
+        text: "is:pr is:closed author:contributor assignee:@me",
       },
     },
   );
@@ -1380,7 +1379,7 @@ it("filters real runner inventories by platform and retains task search when ret
   expect(host.querySelector("tbody")?.textContent).not.toContain(
     "Refreshed runner",
   );
-  await chooseView("tasks.issues");
+  await chooseView("tasks.taskList");
   expect(input().value).toBe("assignee:@me");
   await act(async () => root.unmount());
   host.remove();

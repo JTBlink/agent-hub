@@ -1,22 +1,16 @@
-import {
-  CalendarClock,
-  CircleDot,
-  GitPullRequest,
-  Server,
-  Settings2,
-} from "lucide-react";
+import { CalendarClock, CircleDot, Server, Settings2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ResizableSidebar } from "../ResizableSidebar";
 import type { Project, TaskBinding } from "../../lib/tauri";
 import { TaskProjectSelect } from "./TaskProjectSelect";
 import { SingleChoiceGroup } from "../SingleChoiceGroup";
+import { cn } from "../../utils";
 
 export type TaskWorkspaceView =
-  "issue" | "review" | "runner" | "schedules" | "connections";
+  "tasks" | "runner" | "schedules" | "connections";
 
 export function TaskWorkspaceSidebar({
   view,
-  reviewLabel,
   projects,
   bindings,
   projectIds,
@@ -24,7 +18,6 @@ export function TaskWorkspaceSidebar({
   onView,
 }: {
   view: TaskWorkspaceView;
-  reviewLabel: string;
   projects: Project[];
   bindings: TaskBinding[];
   projectIds: string[];
@@ -33,8 +26,7 @@ export function TaskWorkspaceSidebar({
 }) {
   const { t } = useTranslation();
   const entries = [
-    { key: "issue", label: t("tasks.issues"), icon: CircleDot },
-    { key: "review", label: reviewLabel, icon: GitPullRequest },
+    { key: "tasks", label: t("tasks.taskList"), icon: CircleDot },
     { key: "runner", label: t("runners.title"), icon: Server },
     { key: "schedules", label: t("schedules.title"), icon: CalendarClock },
     {
@@ -51,17 +43,22 @@ export function TaskWorkspaceSidebar({
       minWidth={146}
       maxWidth={360}
       constrainToParent
-      className="flex min-h-0 flex-col border-r border-border-subtle pr-3"
+      className={cn(
+        "flex min-h-0 flex-col border-r border-border-subtle pr-3",
+        view === "tasks" && "task-workspace-navigation",
+      )}
     >
       <header className="app-sidebar-header pb-2">
         <h2 className="text-sm font-medium">{t("tasks.title")}</h2>
       </header>
       <div className="flex min-h-0 flex-col gap-3 overflow-y-auto pt-2">
-        <TaskProjectSelect
-          {...{ projectIds, projects, bindings, onProjects }}
-        />
+        {(view === "runner" || view === "schedules") && (
+          <TaskProjectSelect
+            {...{ projectIds, projects, bindings, onProjects }}
+          />
+        )}
         <SingleChoiceGroup
-          label={t("tasks.kind")}
+          label={t("tasks.title")}
           value={view}
           onChange={onView}
           vertical

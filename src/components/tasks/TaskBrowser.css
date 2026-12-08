@@ -26,6 +26,32 @@
   }
 }
 
-.task-list-compact .task-list-optional {
-  display: none;
+@container task-area (max-width: 48rem) {
+  .task-workspace-navigation {
+    width: 2.5rem !important;
+    padding-inline-end: 0.5rem;
+  }
+
+  .task-workspace-navigation > :is(header, .sidebar-resize-handle) {
+    display: none;
+  }
+
+  .task-workspace-navigation [role="radio"] {
+    justify-content: center;
+    gap: 0;
+    padding-inline: 0;
+    font-size: 0;
+  }
+}
+
+@container task-workspace (max-width: 30rem) {
+  .task-toolbar-row {
+    flex-wrap: wrap;
+  }
+}
+
+@container task-list (max-width: 36rem) {
+  .task-list-optional {
+    display: none;
+  }
 }

@@ -1,4 +1,6 @@
-import type { ManagedSkill, ProjectSkill } from "./tauri";
+import type { ManagedSkill, ProjectSkill, RepositoryTask } from "./tauri";
+
+export type IssueLaunchMode = "complete" | "refine";
 
 export interface TaskSkill {
   id: string;
@@ -69,4 +71,63 @@ export function composeTaskPrompt(
   ]
     .filter(Boolean)
     .join("\n\n");
+}
+
+/** The target checkout can declare its own default GitHub workflow Skill. */
+export function taskWorkflowSkill(instructions: string): string | undefined {
+  return /^<!-- agent-hub-task-workflow: github=([a-z0-9]+(?:[-_][a-z0-9]+)*) -->$/m.exec(
+    instructions,
+  )?.[1];
+}
+
+type TaskLabel = Pick<
+  RepositoryTask,
+  "kind" | "provider" | "number" | "title" | "repository" | "host"
+>;
+
+export function taskLabelPrefix(task: TaskLabel): string {
+  const kind =
+    task.kind === "issue" ? "issue" : task.provider === "github" ? "pr" : "mr";
+  return `${kind}-${task.number}`;
+}
+
+/** A repository key within the existing Herdr name, independent of the tab heading. */
+export function taskRunPrefix(task: TaskLabel): string {
+  let hash = 2166136261;
+  for (const character of JSON.stringify([
+    task.provider,
+    task.host,
+    task.repository,
+  ])) {
+    hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
+  }
+  return `${taskLabelPrefix(task)}-${(hash >>> 0).toString(36)}`;
+}
+
+export function taskAgentName(task: TaskLabel): string {
+  const prefix = taskRunPrefix(task);
+  const suffix = crypto.randomUUID().slice(0, 6);
+  const slug = task.title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+/, "")
+    .slice(0, Math.max(0, 32 - prefix.length - suffix.length - 2))
+    .replace(/-+$/, "");
+  return [prefix, slug, suffix].filter(Boolean).join("-");
+}
+
+export function taskTabLabel(task: TaskLabel): string {
+  const title = [...task.title]
+    .map((character) => {
+      const code = character.charCodeAt(0);
+      return code < 32 || (code >= 127 && code <= 159) ? " " : character;
+    })
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
+  const prefix = taskLabelPrefix(task);
+  const label = [...(title ? `${prefix} · ${title}` : prefix)];
+  return label.length <= 80
+    ? label.join("")
+    : `${label.slice(0, 79).join("").trimEnd()}…`;
 }

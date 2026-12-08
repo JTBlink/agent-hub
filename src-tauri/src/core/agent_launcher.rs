@@ -74,4 +74,5 @@ pub fn terminal_command(launch: &Launch, cwd: &Path) -> Result<portable_pty::Com
 pub mod external_terminal;
 #[cfg(feature = "herdr")]
 pub(crate) use native_prompt::arguments as initial_task_arguments;
+pub(crate) use native_prompt::is_codex_goal;
 mod native_prompt;

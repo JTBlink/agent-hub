@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { Project, TaskBinding } from "../../lib/tauri";
 import { RepositoryPlatformIcon } from "../RepositoryPlatformIcon";
 import { ThemedSelect } from "../ThemedSelect";
+import { cn } from "../../utils";
 
 export function TaskProjectIcon({
   bindings,
@@ -23,13 +24,17 @@ export function TaskProjectIcon({
 }
 
 export function TaskProjectSelect({
+  compact,
   projectIds,
   projects,
+  incompatibleProjectIds,
   bindings,
   onProjects,
 }: {
+  compact?: boolean;
   projectIds: string[];
   projects: Project[];
+  incompatibleProjectIds?: ReadonlySet<string>;
   bindings: TaskBinding[];
   onProjects: (ids: string[]) => void;
 }) {
@@ -40,7 +45,10 @@ export function TaskProjectSelect({
   return (
     <ThemedSelect
       aria-label={t("tasks.project")}
-      className="h-7 w-full gap-2 py-0 text-xs"
+      className={cn(
+        "h-7 w-full gap-2 py-0 text-xs",
+        compact && "gap-1.5 border-transparent px-2",
+      )}
       leadingIcon={
         projectIds.length === 1 ? (
           projectIcon(projectIds[0])
@@ -82,6 +90,7 @@ export function TaskProjectSelect({
         <option
           value={project.id}
           key={project.id}
+          hidden={incompatibleProjectIds?.has(project.id)}
           disabled={projectIds.length === 1 && projectIds[0] === project.id}
         >
           {project.name}

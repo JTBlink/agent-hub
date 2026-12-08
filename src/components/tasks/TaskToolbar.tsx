@@ -1,4 +1,3 @@
-import { Search, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
 import type {
@@ -7,7 +6,7 @@ import type {
   TaskBinding,
   TaskFilters,
 } from "../../lib/tauri";
-import { TaskAttributeFilters } from "./TaskAttributeFilters";
+import { TaskQueryToolbar } from "./TaskQueryToolbar";
 import { TaskFilterGroup } from "./TaskFilterGroup";
 import { TaskSelectedProjects } from "./TaskSelectedProjects";
 
@@ -20,13 +19,15 @@ import { TaskProjectIcon, TaskProjectSelect } from "./TaskProjectSelect";
 interface Props extends TaskScopeToolbarProps {
   projectIds: string[];
   projects: Project[];
+  incompatibleProjectIds: ReadonlySet<string>;
   bindings: TaskBinding[];
   filters: TaskFilters;
+  reviewLabel: string;
   items: RepositoryTask[];
   search: string;
+  discovering: boolean;
   loadingMore?: boolean;
   notice?: ReactNode;
-  scopeInSidebar?: boolean;
   onProjects: (value: string[]) => void;
   onFilters: (patch: Partial<TaskFilters>) => void;
   onSearch: (value: string) => void;
@@ -36,26 +37,19 @@ export function TaskToolbar({
   provider,
   projectIds,
   projects,
+  incompatibleProjectIds,
   bindings,
-  identities,
   filters,
+  reviewLabel,
   items,
   search,
   loading,
   loadingMore,
-  connections,
-  accountRefresh,
-  leading,
   notice,
-  scopeInSidebar = false,
-  onProvider,
   onProjects,
   onFilters,
   onSearch,
-  onRefresh,
-  onConnections,
-  onAccounts,
-  onOpenRepository,
+  ...scope
 }: Props) {
   const { t } = useTranslation();
   const loadingMessage = loading
@@ -67,123 +61,67 @@ export function TaskToolbar({
             : "tasks.loadingList",
       )
     : "";
-  const scopedBindings = bindings.filter(
-    (binding) => provider === "all" || binding.provider === provider,
-  );
-  const repository = scopedBindings.filter((binding) =>
-    projectIds.includes(binding.project_id),
+  const repositories = bindings.filter(
+    (binding) =>
+      (provider === "all" || binding.provider === provider) &&
+      projectIds.includes(binding.project_id),
   );
   const selectedProjects = projects.filter((project) =>
     projectIds.includes(project.id),
   );
-  const projectIcon = (id: string) => (
-    <TaskProjectIcon bindings={bindings} id={id} />
-  );
   return (
     <div className="shrink-0">
-      {!leading && <h1 className="sr-only">{t("tasks.title")}</h1>}
+      <h1 className="sr-only">{t("tasks.title")}</h1>
       <TaskScopeToolbar
+        compact
+        {...scope}
         provider={provider}
-        identities={identities}
         loading={loading}
-        connections={connections}
-        accountRefresh={accountRefresh}
-        leading={leading}
-        repository={repository.length === 1 ? repository[0] : undefined}
-        onProvider={onProvider}
-        onRefresh={onRefresh}
-        onConnections={onConnections}
-        onAccounts={onAccounts}
-        onOpenRepository={onOpenRepository}
+        repository={repositories.length === 1 ? repositories[0] : undefined}
       >
-        {!scopeInSidebar && (
-          <>
-            <TaskFilterGroup
-              label={t("tasks.kind")}
-              value={filters.kind}
-              onChange={(kind) => onFilters({ kind })}
-              options={[
-                {
-                  value: "issue",
-                  label: t("tasks.issues"),
-                },
-                {
-                  value: "review",
-                  label:
-                    provider === "gitlab"
-                      ? "MR"
-                      : provider === "github"
-                        ? "PR"
-                        : "PR / MR",
-                },
-              ]}
+        <TaskFilterGroup
+          label={t("tasks.kind")}
+          value={filters.kind}
+          onChange={(kind) => {
+            if (kind !== filters.kind) onFilters({ kind });
+          }}
+          options={[
+            { value: "issue", label: t("tasks.issues") },
+            { value: "review", label: reviewLabel },
+          ]}
+        />
+        <div className="w-40 min-w-[5.5rem] shrink">
+          <TaskProjectSelect
+            compact
+            projectIds={projectIds}
+            projects={projects}
+            incompatibleProjectIds={incompatibleProjectIds}
+            bindings={bindings}
+            onProjects={onProjects}
+          />
+        </div>
+        {selectedProjects.length > 1 && (
+          <div className="min-w-8 flex-1">
+            <TaskSelectedProjects
+              compact
+              projects={selectedProjects}
+              projectIcon={(id) => (
+                <TaskProjectIcon bindings={bindings} id={id} />
+              )}
+              tasks={items}
             />
-            <div className="w-[180px] min-w-[100px] shrink">
-              <TaskProjectSelect
-                projectIds={projectIds}
-                projects={projects}
-                bindings={bindings}
-                onProjects={onProjects}
-              />
-            </div>
-          </>
+          </div>
         )}
       </TaskScopeToolbar>
-      {!scopeInSidebar && selectedProjects.length > 1 && (
-        <TaskSelectedProjects
-          projects={selectedProjects}
-          projectIcon={projectIcon}
-          tasks={items}
-        />
-      )}
       {notice}
-      <div className="flex min-w-0 items-center gap-2 pb-2">
-        <TaskAttributeFilters
-          filters={filters}
-          items={items}
-          onChange={onFilters}
-        />
-        <div className="relative min-w-0 flex-1">
-          <Search
-            size={14}
-            aria-hidden="true"
-            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"
-          />
-          <input
-            aria-label={t("tasks.search")}
-            className="app-input h-7 w-full pl-8 pr-8 text-xs"
-            value={search}
-            placeholder={t("tasks.search")}
-            maxLength={256}
-            onChange={(event) => onSearch(event.target.value)}
-          />
-          <button
-            type="button"
-            className="absolute right-1 top-1/2 -translate-y-1/2 app-button-ghost h-6 w-6 p-0"
-            aria-label={t("tasks.clearFilters")}
-            onClick={() =>
-              onFilters({
-                state: "open",
-                author: "",
-                assignee: "",
-                labels: [],
-                personal: "all",
-                text: "",
-              })
-            }
-          >
-            <X size={13} />
-          </button>
-        </div>
-        <span
-          role="status"
-          className={
-            loadingMessage ? "shrink-0 text-xs text-secondary" : "sr-only"
-          }
-        >
-          {loadingMessage}
-        </span>
-      </div>
+      <TaskQueryToolbar
+        filters={filters}
+        items={items}
+        search={search}
+        loadingMessage={loadingMessage}
+        onFilters={onFilters}
+        onSearch={onSearch}
+      />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { launchTaskAgent } from "./taskLaunch";
+import { launchTaskAgent, reserveTaskLaunch } from "./taskLaunch";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), Channel: class {} }));
 beforeEach(() => vi.mocked(invoke).mockReset());
 const target = {
@@ -17,7 +17,8 @@ const input = {
   path: workspace.path,
   session: target.session,
   kind: "codex",
-  name: "task-7",
+  name: "issue-7-key-abcdef",
+  tabLabel: "issue-7 · Example issue",
   prompt: "Complete the task",
 };
 
@@ -39,16 +40,58 @@ it("uses the explicitly selected session and returns an inspection target on unc
   expect(invoke).toHaveBeenCalledTimes(3);
 });
 
-it("preserves the newly created Agent target when final focus fails", async () => {
+it("uses the exact returned target without an additional workspace lookup", async () => {
   const agent = { ...target, pane_id: "w1:p2" };
   vi.mocked(invoke)
     .mockResolvedValueOnce(null)
     .mockResolvedValueOnce(workspace)
-    .mockResolvedValueOnce({ target: agent, warning: null })
-    .mockRejectedValueOnce(new Error("Focus failed"));
+    .mockResolvedValueOnce({ target: agent, warning: null });
   const result = await launchTaskAgent(input);
-  expect(result.attachment?.target).toEqual(agent);
-  expect(result.warning).toContain("Focus failed");
+  expect(result).toEqual({
+    attachment: { ...workspace, target: agent },
+    warning: null,
+  });
+  expect(invoke).toHaveBeenCalledTimes(3);
+});
+
+it("marks a live Core task and does not send a second command", async () => {
+  const core = { ...target, pane_id: "hc:retained", workspace_id: "hc:space" };
+  const existing = {
+    ...core,
+    pane_id: "hc:working",
+    cwd: workspace.path,
+    name: "issue-7-abcdee",
+    revision: 1,
+    agent_status: "working",
+  };
+  vi.mocked(invoke)
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce({ ...workspace, target: core })
+    .mockResolvedValueOnce({ agents: [existing] });
+  const result = await launchTaskAgent({
+    ...input,
+    scope: {
+      runPrefix: "issue-7-key",
+      legacyPrefix: "issue-7",
+      worktrees: [workspace.path],
+    },
+  });
+  expect(result.alreadyRunning).toBe(true);
+  expect(result.attachment?.target.pane_id).toBe(existing.pane_id);
+  expect(invoke).not.toHaveBeenCalledWith(
+    "herdr_start_agent",
+    expect.anything(),
+  );
+});
+
+it("holds the launch reservation while the first background job is pending", () => {
+  const finish = reserveTaskLaunch("example/issue/7");
+  expect(finish).toBeDefined();
+  expect(reserveTaskLaunch("example/issue/7")).toBeUndefined();
+  finish?.();
+  const retry = reserveTaskLaunch("example/issue/7");
+  expect(retry).toBeDefined();
+  retry?.();
 });
 
 it("uses the native terminal when Herdr is absent without creating a Herdr workspace", async () => {

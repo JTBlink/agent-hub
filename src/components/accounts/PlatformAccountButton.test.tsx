@@ -79,6 +79,39 @@ it("shows active identities with platform icons, deduplicates contexts, and filt
   await act(async () => host.querySelector("button")!.click());
   expect(open).toHaveBeenCalledOnce();
 });
+it("shows the same task and account identity once and lists additional task identities in the tooltip", async () => {
+  const identity = {
+    provider: "github" as const,
+    host: "github.com",
+    username: "github-demo",
+  };
+  await act(async () =>
+    root.render(
+      <PlatformAccountButton
+        provider="github"
+        refreshKey={0}
+        compact
+        taskIdentities={[
+          identity,
+          identity,
+          {
+            ...identity,
+            host: "git.example.invalid",
+            username: "project-account",
+          },
+        ]}
+        onClick={() => {}}
+      />,
+    ),
+  );
+  const button = host.querySelector("button")!;
+  expect(button.textContent).toBe("@github-demo@project-account");
+  expect(button.title.split("\n")).toEqual([
+    "tasks.accounts",
+    "GitHub · github.com · @github-demo",
+    "GitHub · git.example.invalid · @project-account",
+  ]);
+});
 it("rechecks identities after refresh and restores the sign-in entry when login is no longer valid", async () => {
   await act(async () =>
     root.render(

@@ -35,7 +35,7 @@ export function SingleChoiceGroup<T extends string>({
           aria-label={option.label}
           aria-checked={value === option.value}
           tabIndex={value === option.value ? 0 : -1}
-          title={compact ? option.label : undefined}
+          title={compact || vertical ? option.label : undefined}
           onClick={() => onChange(option.value)}
           onKeyDown={(event) => {
             const next =

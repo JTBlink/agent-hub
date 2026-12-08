@@ -23,7 +23,7 @@ export function TaskListPane({
       inert={inert}
       className="task-workspace-list min-w-0 flex-1"
     >
-      <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-border-subtle [color-scheme:var(--color-scheme)]">
+      <div className="min-h-0 min-w-0 flex-1 overflow-auto [color-scheme:var(--color-scheme)] [container:task-list/inline-size]">
         {children}
       </div>
     </ResizableSidebar>

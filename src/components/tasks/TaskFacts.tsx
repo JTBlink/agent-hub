@@ -9,11 +9,7 @@ export function TaskSummaryFacts({ task }: { task: RepositoryTask }) {
   const { t } = useTranslation();
   const metadata = task.metadata;
   if (!metadata) return null;
-  const facts = [
-    metadata.review?.draft ? t("tasks.facts.draft") : null,
-    metadata.milestone,
-    ...metadata.labels,
-  ];
+  const facts = [metadata.milestone, ...metadata.labels];
   return (
     <>
       {facts.filter(Boolean).map((fact, index) => (

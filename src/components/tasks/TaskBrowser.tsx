@@ -48,6 +48,22 @@ import {
 import { useActiveWorkspace } from "../../hooks/useActiveWorkspace";
 import { WorkspaceFilesContext } from "../../hooks/useWorkspaceFiles";
 import { taskPlatforms } from "@app/platforms";
+
+function incompatibleTaskProjects(
+  bindings: api.TaskBinding[],
+  provider: api.TaskProvider | "all",
+) {
+  const incompatible = new Set<string>();
+  if (provider !== "all") {
+    for (const binding of bindings) incompatible.add(binding.project_id);
+    for (const binding of bindings) {
+      if (binding.provider === provider)
+        incompatible.delete(binding.project_id);
+    }
+  }
+  return incompatible;
+}
+
 export function TaskBrowser({ projects }: { projects: Project[] }) {
   const { t } = useTranslation();
   const [bindings, setBindings] = useState<api.TaskBinding[]>([]);
@@ -203,19 +219,15 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
       ),
     [projectBindings, provider],
   );
-  const mismatchedProjects =
-    provider === "all" || !activeProjectIds.length
-      ? []
-      : projects.filter((project) => {
-          if (!activeProjectIds.includes(project.id)) return false;
-          const repositories = projectBindings.filter(
-            (binding) => binding.project_id === project.id,
-          );
-          return (
-            repositories.length > 0 &&
-            repositories.every((binding) => binding.provider !== provider)
-          );
-        });
+  const incompatible = incompatibleTaskProjects(bindings, provider);
+  const mismatchedProjects = projects.filter(
+    (project) =>
+      activeProjectIds.includes(project.id) && incompatible.has(project.id),
+  );
+  const taskProjects = projects.filter(
+    (project) =>
+      !incompatible.has(project.id) || activeProjectIds.includes(project.id),
+  );
   const { sources, items, load, discoveringSources } = useRepositoryTasks(
     selectedBindings,
     appliedFilters,
@@ -250,6 +262,12 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
     setStartingTask(null);
     setProjectScope({ workspaceKey, projectIds: value });
     setSelection(null);
+  };
+  const changeProvider = (value: typeof provider) => {
+    if (value === provider) return;
+    const excluded = incompatibleTaskProjects(bindings, value);
+    changeProjects(activeProjectIds.filter((id) => !excluded.has(id)));
+    setProvider(value);
   };
   const taskUpdated = (task: RepositoryTask) => {
     setSelection((previous) =>
@@ -292,14 +310,13 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
     (project) =>
       !activeProjectIds.length || activeProjectIds.includes(project.id),
   );
-  const projectTitle = (label: string, tasks?: readonly RepositoryTask[]) => (
+  const projectTitle = (label: string) => (
     <div className="flex min-w-0 max-w-[45%] items-center gap-3">
       <h1 className="shrink-0 text-lg font-semibold">{label}</h1>
       {selectedProjects.length > 0 && (
         <TaskSelectedProjects
           compact
           projects={selectedProjects}
-          tasks={tasks}
           projectIcon={(id) => <TaskProjectIcon bindings={bindings} id={id} />}
         />
       )}
@@ -352,12 +369,9 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
   );
   return (
     <PlatformAccountsProvider refreshKey={accountRefresh}>
-      <div className="flex min-h-0 min-w-0 flex-1 gap-3">
+      <div className="flex min-h-0 min-w-0 flex-1 gap-3 [container:task-area/inline-size]">
         <TaskWorkspaceSidebar
-          view={
-            connections ? "connections" : (remoteView ?? appliedFilters.kind)
-          }
-          reviewLabel={reviewLabel}
+          view={connections ? "connections" : (remoteView ?? "tasks")}
           projects={projects}
           bindings={bindings}
           projectIds={activeProjectIds}
@@ -375,7 +389,6 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
               return;
             }
             setRemoteView(null);
-            if (view !== appliedFilters.kind) changeFilters({ kind: view });
           }}
         />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col [container:task-workspace/inline-size]">
@@ -396,28 +409,25 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
               {!remoteView && (
                 <div inert={launchBusy}>
                   <TaskToolbar
-                    scopeInSidebar
-                    leading={projectTitle(
-                      appliedFilters.kind === "review"
-                        ? reviewLabel
-                        : t("tasks.issues"),
-                      items,
-                    )}
                     {...sharedToolbar}
                     provider={provider}
+                    discovering={discovering}
                     projectIds={activeProjectIds}
-                    projects={projects}
+                    projects={taskProjects}
+                    incompatibleProjectIds={incompatible}
                     bindings={bindings}
-                    identities={[
-                      ...new Set(
-                        sources
-                          .filter((source) => source.identity)
-                          .map(
-                            (source) =>
-                              `${source.binding.host} · ${source.identity}`,
-                          ),
-                      ),
-                    ]}
+                    reviewLabel={reviewLabel}
+                    taskIdentities={sources.flatMap(({ binding, identity }) =>
+                      identity
+                        ? [
+                            {
+                              provider: binding.provider,
+                              host: binding.host,
+                              username: identity,
+                            },
+                          ]
+                        : [],
+                    )}
                     filters={appliedFilters}
                     items={items}
                     search={search}
@@ -448,11 +458,7 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
                         </p>
                       )
                     }
-                    onProvider={(value) => {
-                      setStartingTask(null);
-                      setProvider(value);
-                      setSelection(null);
-                    }}
+                    onProvider={changeProvider}
                     onProjects={changeProjects}
                     onFilters={changeFilters}
                     onSearch={setSearch}
@@ -495,7 +501,6 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
                     <TaskListPane hidden={listHidden} inert={launchBusy}>
                       <TaskListTable
                         items={items}
-                        compact={!!selection && !listHidden}
                         loading={loading}
                         projects={projects}
                         selectedTask={selection?.task}

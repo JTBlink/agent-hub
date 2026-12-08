@@ -72,6 +72,18 @@ impl Core {
         }
     }
 
+    pub(crate) fn wait_for_terminal(&self, address: &str) -> Result<()> {
+        ensure!(
+            local_address(address),
+            "Invalid local Herdr Core terminal address"
+        );
+        let mut command = control_command(&self.executable, self.session.as_deref());
+        command.args(["wait", address, "--json", "--timeout", "10"]);
+        crate::core::cli_process::capture_prepared(command, "Herdr Core wait", 12, None)
+            .map_err(anyhow::Error::msg)?;
+        Ok(())
+    }
+
     pub(crate) fn stop_terminal(&self, address: &str) -> Result<()> {
         match self.call("terminal.kill", json!({"terminal": address})) {
             Ok(_) => Ok(()),

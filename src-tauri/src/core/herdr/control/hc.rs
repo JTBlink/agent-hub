@@ -4,8 +4,8 @@ use super::hc_layout::{
 };
 use super::hc_shared_terminal::{publish_at, Placement};
 use super::{
-    bindings, snapshot, Action, ActionResult, Layout, NewAgent, OpenedWorkspace, Pane, SessionInfo,
-    Snapshot, StartedAgent, Tab, Target, Workspace,
+    bindings, snapshot, Action, ActionResult, Layout, OpenedWorkspace, Pane, SessionInfo, Snapshot,
+    Tab, Target, Workspace,
 };
 use crate::core::{
     herdr::hc::{local_address, Core},
@@ -750,37 +750,10 @@ impl Core {
             target: next,
         })
     }
-
-    pub(super) fn start_agent(
-        &self,
-        target: &Target,
-        input: NewAgent,
-        created: impl FnOnce(&Target) -> Result<()>,
-    ) -> Result<StartedAgent> {
-        let (_, directory, _) = self.verify(target)?;
-        let launch = crate::core::agent_launch_config::resolve_scheme(
-            &input.kind,
-            input.scheme_id.as_deref(),
-        )?;
-        let argv = Self::agent_argv(&directory, launch, Some(&input.prompt))?;
-        let env = if input.teams {
-            ensure!(input.kind == "claude", "Agent Teams requires Claude");
-            json!({"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"})
-        } else {
-            json!({})
-        };
-        let target = self.launch_at(
-            &directory,
-            &argv,
-            Some(&input.name),
-            input.tab_label.as_deref(),
-            env,
-            Placement::Checkout,
-        )?;
-        let warning = created(&target).err().map(|error| error.to_string());
-        Ok(StartedAgent { target, warning })
-    }
 }
+
+#[path = "hc_agent_start.rs"]
+mod agent_start;
 
 #[cfg(test)]
 #[path = "hc_tests.rs"]
