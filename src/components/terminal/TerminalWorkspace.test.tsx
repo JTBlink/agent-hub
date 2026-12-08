@@ -852,10 +852,10 @@ async function selectHerdrAction(host: HTMLElement, label: string) {
   await act(async () => action.click());
 }
 
-it("starts the pinned Agent in the focused shell and opens a tab from the editor or a busy shell", async () => {
+it("starts the pinned Agent in the selected split after focus moves to the toolbar", async () => {
   const project = makeProject();
   const originalTab = createTerminalTab(project.id, undefined, project.path);
-  const tab = splitTerminalPane(originalTab, "focused-pane", "horizontal");
+  const tab = splitTerminalPane(originalTab, "right-pane", "horizontal");
   writeTerminalLayout({ tabs: [tab], activeIds: {}, lastActiveId: tab.id });
   launchSchemes.value.codex = {
     default_id: "default",
@@ -894,7 +894,7 @@ it("starts the pinned Agent in the focused shell and opens a tab from the editor
       ),
     );
     const shell = host.querySelector<HTMLTextAreaElement>(
-      `[data-terminal-pane="${originalTab.activePane}"] [aria-label="Shell input"]`,
+      '[data-terminal-pane="right-pane"] [aria-label="Shell input"]',
     )!;
     await act(async () => shell.focus());
     const shortcut = host.querySelector<HTMLButtonElement>(
@@ -905,13 +905,14 @@ it("starts the pinned Agent in the focused shell and opens a tab from the editor
       cancelable: true,
     });
     expect(shortcut.dispatchEvent(pointer)).toBe(false);
+    shortcut.focus();
+    expect(document.activeElement).toBe(shortcut);
     await selectHerdrAction(host, "Codex");
     expect(invoke).toHaveBeenCalledWith("terminal_quick_launch_in_pane", {
-      id: "pty-1",
+      id: "pty-2",
       request: { launch: { kind: "agent", agent: "codex" } },
     });
     expect(launches).toBe(2);
-    expect(document.activeElement).toBe(shell);
 
     reusable = false;
     await selectHerdrAction(host, "Codex");
