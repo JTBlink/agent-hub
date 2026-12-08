@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { createServer } from "vite";
+import { build, createServer } from "vite";
 import { EventEmitter } from "node:events";
 import { afterEach, expect, it, vi } from "vitest";
 import { loadProduct, prepareProduct } from "./config.mjs";
@@ -42,6 +42,35 @@ function fixture() {
   directories.push(loadProduct(path).generatedDir);
   return { root, path };
 }
+
+it.each(["docs/prototypes", "tests/fixtures", "src/test"])(
+  "rejects product chunks that load %s through a lazy alias",
+  async (directory) => {
+    const { root } = fixture();
+    vi.stubEnv("AGENT_HUB_PRODUCT_HASH", "development");
+    vi.stubEnv("AGENT_HUB_PRODUCT_TS", join(root, "generated/product.ts"));
+    mkdirSync(join(root, directory), { recursive: true });
+    const modulePath = join(root, directory, "demo.js");
+    writeFileSync(modulePath, 'export default "demo";\n');
+    writeFileSync(
+      join(root, "index.html"),
+      '<script type="module">import("@probe").then(({ default: demo }) => console.log(demo));</script>',
+    );
+    const { plugins } = productViteConfig(root);
+    await expect(
+      build({
+        root,
+        plugins,
+        configFile: false,
+        logLevel: "silent",
+        resolve: { alias: { "@probe": modulePath } },
+        build: { write: false },
+      }),
+    ).rejects.toThrow(
+      `Non-production module entered the product bundle: ${directory}/demo.js`,
+    );
+  },
+);
 
 it("publishes layout edits without a reload and retains the last valid preview", () => {
   const { root, path } = fixture();

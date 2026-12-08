@@ -196,6 +196,13 @@ export function productViteConfig(root) {
             .map((id) => relative(root, id.split("?")[0]).replaceAll("\\", "/"))
             .filter((id) => !id.startsWith("../") && !id.includes("\0"))
             .sort();
+          const nonProductModule = modules.find((id) =>
+            /^(docs\/prototypes|tests\/fixtures|src\/test)\//.test(id),
+          );
+          if (nonProductModule)
+            this.error(
+              `Non-production module entered the product bundle: ${nonProductModule}`,
+            );
           if (
             !herdr &&
             modules.some((id) => id.startsWith("src/features/herdr/"))
