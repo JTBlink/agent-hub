@@ -2,7 +2,7 @@ import type { TFunction } from "i18next";
 import { taskPlatforms } from "@app/platforms";
 import type { AgentPageContext } from "../../lib/agentSidebarContext";
 import type { Project, RepositoryTask, TaskProvider } from "../../lib/tauri";
-import { taskReference } from "../../lib/taskContext";
+import { taskDisplayTitle } from "../../lib/taskContext";
 
 const viewLabels = {
   connections: "tasks.platformConnections",
@@ -19,7 +19,7 @@ export function taskAgentContext(
 ): AgentPageContext {
   return {
     id: `tasks:${task.binding_id}:${task.key}`,
-    title: `${taskReference(task)} ${task.title}`,
+    title: taskDisplayTitle(task),
     workspace: project && { projectId: project.id, path: project.path },
     fields: [
       {

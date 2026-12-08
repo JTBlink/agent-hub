@@ -290,6 +290,7 @@ export function TaskDetails({
         </h2>
         {sidebar && (
           <TaskLaunchSidebarButton
+            task={current}
             controls={
               sidebar.taskLaunchAvailable ? sidebar.taskLaunchId : undefined
             }

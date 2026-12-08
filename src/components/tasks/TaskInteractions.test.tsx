@@ -215,10 +215,15 @@ it.each(["github", "gitlab"] as const)(
   },
 );
 
-it.each(["github", "gitlab"] as const)(
-  "opens the %s issue in the browser and can focus its launch settings",
-  async (provider) => {
-    const task = makeRepositoryTask({ provider });
+it.each([
+  ["github", "issue", "tasks.launch.handleIssue"],
+  ["gitlab", "issue", "tasks.launch.handleIssue"],
+  ["github", "review", "tasks.launch.handlePullRequest"],
+  ["gitlab", "review", "tasks.launch.handleMergeRequest"],
+] as const)(
+  "opens the %s %s in the browser and can focus its launch settings",
+  async (provider, kind, startLabel) => {
+    const task = makeRepositoryTask({ provider, kind });
     vi.mocked(invoke).mockImplementation(async (command) =>
       command === "task_detail"
         ? {
@@ -230,18 +235,11 @@ it.each(["github", "gitlab"] as const)(
         : undefined,
     );
     const start = vi.fn();
-    await render(
-      <TaskRowActions
-        task={task}
-        canStart
-
-        onStart={start}
-      />,
-    );
+    await render(<TaskRowActions task={task} canStart onStart={start} />);
     await click("tasks.moreActions");
     await click("tasks.openInBrowser");
     expect(openUrl).toHaveBeenCalledWith(task.url);
-    await click("tasks.launch.focus");
+    await click(startLabel);
     expect(start).toHaveBeenCalledOnce();
     expect(
       vi

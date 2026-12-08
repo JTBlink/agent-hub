@@ -312,15 +312,15 @@ it("configures tasks in the Agent sidebar and follows the active issue", async (
   expect(
     panel.querySelector('button[aria-label="tasks.openRemote"]'),
   ).toBeNull();
-  const startSelector = 'button[aria-label="tasks.launch.focus"]';
+  const startSelector = 'button[aria-label="tasks.launch.handleIssue"]';
   const start = panel.querySelector<HTMLButtonElement>(startSelector)!;
-  expect(start.textContent).toBe("tasks.launch.focus");
+  expect(start.textContent).toBe("tasks.launch.handleIssue");
   expect(row?.querySelector(startSelector)?.textContent).toBe("");
   expect(start.querySelector("svg")).not.toBeNull();
   await act(async () => start.click());
   const launchPanel = () => host.querySelector(formSelector)?.closest("aside");
   const heading = launchPanel()?.querySelector("header > h2");
-  expect(launchPanel()?.textContent).toContain("Example task");
+  expect(heading?.textContent).toBe("#7 Example task");
   expect(launchPanel()?.textContent).toContain(
     "github.example.invalid/team/demo",
   );
@@ -397,6 +397,9 @@ it("configures tasks in the Agent sidebar and follows the active issue", async (
   expect(queryButton(nextIssue).disabled).toBe(false);
   expect(launchPanel()?.textContent).toContain("Example task");
   await act(async () => queryButton(nextIssue).click());
+  expect(launchPanel()?.querySelector("header > h2")?.textContent).toBe(
+    "#8 Second task",
+  );
   expect(separator.getAttribute("aria-valuenow")).toBe(String(listWidth + 10));
   expect(currentPanel().textContent).toContain(
     "Confirm the second requirement.",
@@ -410,6 +413,9 @@ it("configures tasks in the Agent sidebar and follows the active issue", async (
   );
   expect(queryButton(nextIssue).disabled).toBe(true);
   await act(async () => queryButton(previousIssue).click());
+  expect(launchPanel()?.querySelector("header > h2")?.textContent).toBe(
+    "#7 Example task",
+  );
   expect(currentPanel().textContent).toContain(
     "Review the example requirement.",
   );

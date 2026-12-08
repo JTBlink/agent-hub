@@ -3279,7 +3279,9 @@
     },
     "launch": {
       "title": "Agent 啟動設定",
-      "focus": "設定 Agent",
+      "handleIssue": "處理 Issue",
+      "handlePullRequest": "處理 PR",
+      "handleMergeRequest": "處理 MR",
       "execution": "本機 Herdr 工作階段",
       "managedSession": "AgentHub 專用工作階段（自動建立）",
       "source": "來源工作樹",

@@ -3319,7 +3319,9 @@
     },
     "launch": {
       "title": "Agent 启动配置",
-      "focus": "配置 Agent",
+      "handleIssue": "处理 Issue",
+      "handlePullRequest": "处理 PR",
+      "handleMergeRequest": "处理 MR",
       "execution": "本机 Herdr 会话",
       "managedSession": "AgentHub 专用会话（自动创建）",
       "source": "来源工作树",

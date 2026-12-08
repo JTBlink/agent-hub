@@ -7,6 +7,7 @@ import type {
   RepositoryTaskDetail,
 } from "../../lib/tauri";
 import type { ReviewAction } from "../../lib/taskReviewActions";
+import { taskDisplayTitle } from "../../lib/taskContext";
 import { AgentSidebarModeSwitch } from "../AgentSidebarModeSwitch";
 
 const TaskStartPanel = lazy(() => import("./TaskStartPanel"));
@@ -35,6 +36,7 @@ export function TaskLaunchSidebar({
   onBusyChange: (busy: boolean) => void;
 }) {
   const { t } = useTranslation();
+  const title = taskDisplayTitle(task);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (visible) heading.current?.focus();
@@ -44,18 +46,19 @@ export function TaskLaunchSidebar({
       aria-labelledby={`${id}-title`}
       className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-border-subtle bg-bg-secondary max-[900px]:shadow-xl"
     >
-      <header className="app-sidebar-header flex shrink-0 items-center gap-2 px-3 py-2 focus-within:bg-surface-active">
+      <header className="app-sidebar-header flex shrink-0 items-center gap-2 px-3 py-2">
         <h2
           id={`${id}-title`}
           ref={heading}
           tabIndex={-1}
-          className="min-w-0 flex-1 text-sm font-semibold focus:outline focus:outline-accent"
+          title={title}
+          className="min-w-0 flex-1 truncate text-sm font-semibold outline-none"
         >
-          {t("tasks.launch.title")}
+          {title}
         </h2>
         <button
           type="button"
-          className="app-button-ghost h-7 w-7 justify-center p-0"
+          className="app-button-ghost h-7 w-7 shrink-0 justify-center p-0"
           aria-label={t("common.close")}
           disabled={busy}
           onClick={onClose}

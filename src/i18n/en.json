@@ -3330,7 +3330,9 @@
     },
     "launch": {
       "title": "Agent launch settings",
-      "focus": "Configure Agent",
+      "handleIssue": "Work on issue",
+      "handlePullRequest": "Work on PR",
+      "handleMergeRequest": "Work on MR",
       "execution": "Local Herdr session",
       "managedSession": "AgentHub session (created automatically)",
       "source": "Source worktree",

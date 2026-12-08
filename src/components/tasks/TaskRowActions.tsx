@@ -22,6 +22,7 @@ export function TaskRowActions({
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-end gap-1">
         <TaskLaunchSidebarButton
+          task={task}
           disabled={!canStart}
           onClick={() => onStart()}
         />

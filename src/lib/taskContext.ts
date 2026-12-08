@@ -16,6 +16,10 @@ export function taskReference(
   return `${task.kind === "review" && task.provider === "gitlab" ? "!" : "#"}${task.number}`;
 }
 
+export function taskDisplayTitle(task: RepositoryTask): string {
+  return `${taskReference(task)} ${task.title}`;
+}
+
 export function taskContext(
   task: RepositoryTask,
   body: string,

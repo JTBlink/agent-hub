@@ -341,7 +341,11 @@ export default function TaskStartPanel({
     >
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
         {context && (
-          <AgentContextCard title={context.title} fields={context.fields} />
+          <AgentContextCard
+            title={context.title}
+            showTitle={false}
+            fields={context.fields}
+          />
         )}
         {task.kind === "issue" && (
           <TaskIssueModeSelect
