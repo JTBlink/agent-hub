@@ -14,9 +14,61 @@ pub struct InteractiveAgent {
     agent: TerminalAgent,
     scheme_id: Option<String>,
     core_session: Option<String>,
+    prompt: Option<String>,
 }
 
 impl InteractiveAgent {
+    pub(crate) fn has_prompt(&self) -> bool {
+        self.prompt.as_ref().is_some_and(|text| !text.is_empty())
+    }
+
+    #[cfg(unix)]
+    pub(crate) fn requires_core(&self) -> bool {
+        self.core_session.is_some()
+    }
+
+    #[cfg(unix)]
+    pub(crate) fn shell_command(
+        &self,
+        cwd: &Path,
+        shell: &str,
+        core: bool,
+    ) -> Result<Option<String>> {
+        let command = prepare_native_task_scheme(
+            cwd,
+            self.agent,
+            self.prompt.as_deref(),
+            self.scheme_id.as_deref(),
+        )?;
+        let mut argv: Vec<_> = command
+            .get_argv()
+            .iter()
+            .map(|argument| {
+                argument
+                    .to_str()
+                    .map(str::to_owned)
+                    .context("Invalid launch argument")
+            })
+            .collect::<Result<_>>()?;
+        #[cfg(feature = "herdr")]
+        if core {
+            crate::core::herdr::hc::configure_agent(Some(self.agent.kind()), &mut argv, 1);
+        }
+        #[cfg(not(feature = "herdr"))]
+        let _ = core;
+        let mut args = Vec::new();
+        for name in crate::core::agent_runtime::INHERITED_CONTEXT {
+            args.extend(["-u".to_owned(), (*name).to_owned()]);
+        }
+        args.extend(
+            command
+                .iter_extra_env_as_str()
+                .map(|(key, value)| format!("{key}={value}")),
+        );
+        args.extend(argv);
+        terminal::launch_command::render_for_input(shell, "env", &args)
+    }
+
     pub(crate) fn prepare(
         self,
         project_id: String,
@@ -24,8 +76,12 @@ impl InteractiveAgent {
         size: TerminalSize,
         display: Option<&TerminalDisplay>,
     ) -> Result<PreparedTerminal> {
-        let command =
-            prepare_native_task_scheme(&cwd, self.agent, None, self.scheme_id.as_deref())?;
+        let command = prepare_native_task_scheme(
+            &cwd,
+            self.agent,
+            self.prompt.as_deref(),
+            self.scheme_id.as_deref(),
+        )?;
         terminal::interactive::prepare(
             TerminalSpec {
                 project_id,

@@ -55,7 +55,7 @@ beforeEach(() => {
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === "terminal_list") return [];
     if (command === "agent_launch_settings")
-      return { document: { default_agent: "codex" } };
+      return { defaults: {}, document: { default_agent: "codex" } };
     if (command === "herdr_inventory")
       return {
         installed: true,

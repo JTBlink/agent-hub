@@ -72,6 +72,69 @@ impl Core {
         }
     }
 
+    #[cfg(unix)]
+    pub(crate) fn try_run_in_shell(
+        &self,
+        pane: &str,
+        terminal_id: &str,
+        prepare: impl FnOnce(&Path, &str) -> Result<Option<String>>,
+        is_current: impl FnOnce() -> bool,
+    ) -> Result<bool> {
+        let Some(address) = pane
+            .strip_prefix(sessions::PREFIX)
+            .filter(|value| local_address(value))
+        else {
+            return Ok(false);
+        };
+        let Some(identity) = terminal_id
+            .strip_prefix(sessions::PREFIX)
+            .filter(|id| !id.is_empty())
+        else {
+            return Ok(false);
+        };
+        let Some(row) = self.live_terminal(address)? else {
+            return Ok(false);
+        };
+        let foreground = &row["foreground"];
+        if row["identity"].as_str() != Some(identity)
+            || !row["pid"].is_number()
+            || row["pid"] != foreground["pid"]
+        {
+            return Ok(false);
+        }
+        let (Some(shell @ ("sh" | "bash" | "zsh" | "dash")), Some(cwd)) =
+            (foreground["name"].as_str(), foreground["cwd"].as_str())
+        else {
+            return Ok(false);
+        };
+        let Some(argv) = foreground["argv"]
+            .as_array()
+            .filter(|argv| !argv.is_empty())
+        else {
+            return Ok(false);
+        };
+        let mut args = argv.iter().skip(1);
+        while let Some(arg) = args.next() {
+            match arg.as_str() {
+                Some("-i" | "-l" | "-il" | "-li" | "--login" | "--norc" | "--noprofile") => {}
+                Some("--rcfile") if shell == "bash" && args.next().is_some() => {}
+                _ => return Ok(false),
+            }
+        }
+        let Some(command) = prepare(Path::new(cwd), shell)? else {
+            return Ok(false);
+        };
+        if !is_current() {
+            return Ok(false);
+        }
+        // Core coordinates the submission with its attached viewers and their drafts.
+        self.call(
+            "terminal.send",
+            json!({"terminal": address, "text": command, "wait": false}),
+        )?;
+        Ok(true)
+    }
+
     pub(crate) fn wait_for_terminal(&self, address: &str) -> Result<()> {
         ensure!(
             local_address(address),
@@ -207,11 +270,7 @@ impl Core {
     }
 }
 
-pub(in crate::core::herdr) fn configure_agent(
-    kind: Option<&str>,
-    args: &mut Vec<String>,
-    initial_argument: usize,
-) {
+pub(crate) fn configure_agent(kind: Option<&str>, args: &mut Vec<String>, initial_argument: usize) {
     if kind == Some("codex") && !args.iter().any(|arg| arg == "--no-daemon") {
         args.insert(initial_argument, "--no-daemon".into());
     }

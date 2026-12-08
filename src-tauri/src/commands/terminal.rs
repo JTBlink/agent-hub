@@ -37,6 +37,9 @@ pub enum TerminalLaunch {
     Script {
         path: String,
     },
+    Command {
+        command: String,
+    },
     Development {
         launch: crate::core::preview::development::DevelopmentLaunch,
     },
@@ -57,7 +60,8 @@ pub async fn terminal_create(
     let manager = window.state::<Arc<TerminalManager>>().inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let output = events.clone();
-        let native_agent = matches!(&launch, Some(TerminalLaunch::NativeAgent { .. }));
+        let owned_agent = matches!(&launch, Some(TerminalLaunch::NativeAgent { .. }))
+            || matches!(&launch, Some(TerminalLaunch::Agent(agent)) if agent.has_prompt());
         let session = manager
             .create_prepared(
                 &owner,
@@ -95,6 +99,9 @@ pub async fn terminal_create(
                         Some(TerminalLaunch::Script { path }) => {
                             (terminal::prepare_script(&cwd, &path)?, None)
                         }
+                        Some(TerminalLaunch::Command { command }) => {
+                            (terminal::prepare_quick_command(&command)?, None)
+                        }
                         None => {
                             let (command, integration) = terminal::prepare_shell(None, None)?;
                             (command, Some(integration))
@@ -116,7 +123,7 @@ pub async fn terminal_create(
                 move |event| output.send(event).is_ok(),
             )
             .map_err(AppError::io)?;
-        if native_agent {
+        if owned_agent && session.core_terminal.is_none() {
             manager
                 .mark_native_agent(&owner, &session.id)
                 .map_err(AppError::io)?;
@@ -224,6 +231,22 @@ pub fn terminal_launch_state(
     manager
         .launch_state(&owner(&window)?, &id)
         .map_err(AppError::io)
+}
+#[tauri::command]
+pub async fn terminal_quick_launch_in_pane(
+    window: Webview,
+    manager: State<'_, Arc<TerminalManager>>,
+    id: String,
+    request: terminal::QuickLaunchRequest,
+) -> Result<bool, AppError> {
+    let owner = owner(&window)?;
+    let manager = manager.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        manager
+            .try_quick_launch(&owner, &id, request)
+            .map_err(AppError::io)
+    })
+    .await?
 }
 #[tauri::command]
 pub async fn terminal_project_directory(

@@ -87,7 +87,7 @@ it("saves an independently named copy and starts its selected scheme", async () 
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
-  const onNew = vi.fn();
+  const onLaunch = vi.fn();
   const button = (name: string) =>
     [...host.querySelectorAll("button")].find(
       (item) => (item.getAttribute("aria-label") ?? item.textContent) === name,
@@ -99,12 +99,12 @@ it("saves an independently named copy and starts its selected scheme", async () 
           <TerminalQuickToolbar
             tools={[{ key: "codex", installed: true }]}
             canAdd
-            onNew={onNew}
+            onLaunch={onLaunch}
           />
         </MemoryRouter>,
       ),
     );
-    await act(async () => button("terminalToolbar.customize").click());
+    await act(async () => button("terminalToolbar.title").click());
     await act(async () => button("terminalToolbar.duplicate").click());
     await act(async () => button("common.save").click());
 
@@ -116,11 +116,13 @@ it("saves an independently named copy and starts its selected scheme", async () 
     await act(async () =>
       button("terminalToolbar.copyName Audit · Review").click(),
     );
-    expect(onNew).toHaveBeenCalledExactlyOnceWith(
-      "codex",
-      "review",
+    expect(onLaunch).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        label: "terminalToolbar.copyName Audit",
+        scheme_id: "review",
+      }),
+      { kind: "agent", agent: "codex", scheme_id: "review" },
       "Review",
-      false,
     );
   } finally {
     await act(async () => root.unmount());

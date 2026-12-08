@@ -16,6 +16,8 @@ use std::{
 
 const OUTPUT_CHUNK: usize = 16 * 1024;
 const OUTPUT_BUDGET: usize = 256 * 1024;
+#[path = "quick_launch.rs"]
+pub(super) mod quick_launch;
 #[derive(Default)]
 struct Flow {
     frames: VecDeque<(u64, usize)>,

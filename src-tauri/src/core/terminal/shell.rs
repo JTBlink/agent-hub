@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 pub struct ShellIntegration {
     _files: Option<tempfile::TempDir>,
     nonce: String,
+    #[cfg(unix)]
+    pub(super) kind: String,
 }
 #[derive(Clone, Default, Serialize)]
 pub struct LaunchState {
@@ -167,6 +169,8 @@ pub fn prepare_shell(
         ShellIntegration {
             _files: files,
             nonce,
+            #[cfg(unix)]
+            kind,
         },
     ))
 }

@@ -87,7 +87,7 @@ export function TerminalActionBar({
       }
       className={
         renderToolbar
-          ? "flex shrink-0 flex-col items-start gap-0.5"
+          ? "flex shrink-0 items-center gap-0.5"
           : "flex shrink-0 items-center gap-1 overflow-x-auto bg-bg-secondary px-1"
       }
     >
@@ -108,7 +108,9 @@ export function TerminalActionBar({
           <button
             type="button"
             key={action}
-            className={`app-button-ghost flex h-7 w-7 shrink-0 items-center justify-center rounded ${
+            className={`app-button-ghost flex shrink-0 items-center justify-center rounded ${
+              renderToolbar ? "size-8" : "size-7"
+            } ${
               !renderToolbar &&
               (action === "copy" || action === "zoom" || action === "sidebar")
                 ? "ml-1 border-l border-border-subtle pl-2"
@@ -237,7 +239,7 @@ export function LocalTerminalTools({
         {onStop && (
           <button
             type="button"
-            className="app-button-ghost flex h-7 w-7 shrink-0 items-center justify-center rounded"
+            className={`app-button-ghost flex shrink-0 items-center justify-center rounded ${renderToolbar ? "size-8" : "size-7"}`}
             aria-label={stop}
             title={stop}
             onClick={() => setStopping(current())}

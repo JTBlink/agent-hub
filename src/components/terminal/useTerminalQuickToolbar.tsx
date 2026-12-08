@@ -1,19 +1,18 @@
 import { useState, type ReactNode } from "react";
 import { Rows2, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { herdrEnabled } from "@app/herdr";
+import { DEFAULT_HERDR_SESSION, herdrEnabled } from "@app/herdr";
 import { queuePreviewWeb } from "../../features/preview/shared/openRequests";
 import { useAgentLaunchSettings } from "../../hooks/useAgentLaunchSettings";
 import { useTerminalToolbarSettings } from "../../hooks/useTerminalToolbarSettings";
 import { selectedLaunchScheme } from "../../lib/agentLaunchConfig";
-import {
-  herdrAgents,
-  installedTerminalAgents,
-  type HerdrAgent,
-} from "../../lib/terminalAgents";
+import { herdrAgents, installedTerminalAgents } from "../../lib/terminalAgents";
+import type { TerminalQuickLaunch } from "../../lib/terminalApi";
 import {
   defaultTerminalToolbar,
+  isToolbarLaunch,
   toolbarActions,
+  terminalToolbarPresets,
   type ToolbarEntry,
 } from "../../lib/terminalToolbar";
 import type { TerminalAction } from "./TerminalActionBar";
@@ -29,16 +28,21 @@ export type PinnedTerminalActions = {
 
 export function useTerminalQuickToolbar({
   tools,
+  projects = [],
+  projectId,
   canAdd,
-  onNew,
+  onLaunch,
+  hasFocusedPane,
 }: {
   tools: readonly { key: string; installed: boolean }[];
+  projects?: readonly { id: string; name: string }[];
+  projectId?: string;
   canAdd: boolean;
-  onNew: (
-    agent: HerdrAgent,
-    schemeId?: string,
+  hasFocusedPane?: () => boolean;
+  onLaunch: (
+    entry: ToolbarEntry,
+    launch: TerminalQuickLaunch,
     schemeName?: string,
-    requireCore?: boolean,
   ) => void;
 }) {
   const { t } = useTranslation();
@@ -47,6 +51,13 @@ export function useTerminalQuickToolbar({
   const [editing, setEditing] = useState<string>();
   const agents = installedTerminalAgents(tools);
   const defaults = defaultTerminalToolbar(agents, herdrEnabled);
+  const presets = terminalToolbarPresets(agents, {
+    finishLabel: t("terminalToolbar.finishWorktree"),
+    finishPrompt: t("terminalToolbar.finishWorktreePrompt"),
+    cacheLabel: t("terminalToolbar.cleanupBuilds"),
+    cachePrompt: t("terminalToolbar.cleanupBuildsPrompt"),
+  });
+  if (agents.length) defaults.entries.push(...presets);
   const preferences = settings.snapshot?.document ?? defaults;
   const choices: ToolbarEntry[] = [
     ...agents.map(({ id }): ToolbarEntry => ({
@@ -88,6 +99,8 @@ export function useTerminalQuickToolbar({
     entry: ToolbarEntry,
     paneActions?: PinnedTerminalActions,
   ) => {
+    if (entry.action === "command")
+      return entry.command && canAdd ? "" : t("terminalToolbar.unavailable");
     if (entry.action === "agent") {
       if (!agents.some(({ id }) => id === entry.agent))
         return t("terminalToolbar.missingAgent");
@@ -108,6 +121,10 @@ export function useTerminalQuickToolbar({
   };
   const run = (entry: ToolbarEntry, paneActions?: PinnedTerminalActions) => {
     if (unavailable(entry, paneActions)) return;
+    if (entry.action === "command" && entry.command) {
+      onLaunch(entry, { kind: "command", command: entry.command });
+      return;
+    }
     if (entry.action === "browser") {
       queuePreviewWeb("about:blank");
       return;
@@ -120,15 +137,28 @@ export function useTerminalQuickToolbar({
     const agent = agents.find(({ id }) => id === entry.agent);
     if (!agent) return;
     const schemeName = entry.scheme_id ? scheme(entry)?.name : undefined;
-    onNew(agent.id, entry.scheme_id, schemeName, entry.target === "herdr");
+    onLaunch(
+      entry,
+      {
+        kind: "agent",
+        agent: agent.id,
+        ...(entry.scheme_id ? { scheme_id: entry.scheme_id } : {}),
+        ...(entry.prompt ? { prompt: entry.prompt } : {}),
+        ...(entry.target === "herdr"
+          ? { core_session: DEFAULT_HERDR_SESSION }
+          : {}),
+      },
+      schemeName,
+    );
   };
   const render = (
     paneActions?: PinnedTerminalActions & { controls: ReactNode },
   ) => {
     const splitDown = paneActions?.actions.includes("split_down");
     const entries = preferences.entries.filter(
-      ({ visible, action }) =>
+      ({ visible, action, project_id }) =>
         visible &&
+        (!project_id || project_id === projectId) &&
         (action !== "sidebar" ||
           settings.snapshot?.document ||
           paneActions?.actions.includes("sidebar")),
@@ -147,12 +177,12 @@ export function useTerminalQuickToolbar({
     return (
       <nav
         aria-label={t("terminalToolbar.title")}
-        className="flex min-h-0 w-9 shrink-0 flex-col items-stretch bg-bg-secondary p-1"
+        className="flex min-w-0 shrink-0 items-center gap-2 border-t border-border-subtle bg-bg-secondary px-2 py-1"
       >
-        <div className="scrollbar-hide flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+        <div className="scrollbar-hide flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
           {[true, false].map((agentGroup) => {
             const groupEntries = entries.filter(
-              ({ action }) => (action === "agent") === agentGroup,
+              (entry) => isToolbarLaunch(entry) === agentGroup,
             );
             if (!groupEntries.length) return null;
             const group = t(
@@ -165,7 +195,7 @@ export function useTerminalQuickToolbar({
                 key={String(agentGroup)}
                 role="group"
                 aria-label={group}
-                className="flex shrink-0 flex-col gap-0.5"
+                className="flex shrink-0 items-center gap-0.5"
               >
                 {groupEntries.map((entry) => {
                   const reason = unavailable(entry, paneActions);
@@ -175,6 +205,7 @@ export function useTerminalQuickToolbar({
                   const name = [label(entry), schemeName]
                     .filter(Boolean)
                     .join(" · ");
+                  const named = !!(entry.command || entry.prompt);
                   return (
                     <button
                       key={
@@ -183,7 +214,7 @@ export function useTerminalQuickToolbar({
                           : entry.id
                       }
                       type="button"
-                      className="app-button-ghost flex h-7 items-center justify-center p-0 aria-disabled:opacity-50"
+                      className={`app-button-ghost flex h-8 shrink-0 items-center justify-center aria-disabled:opacity-50 ${named ? "px-2 text-xs" : "w-8 p-0"}`}
                       aria-label={name}
                       title={reason ? `${name} · ${reason}` : name}
                       aria-disabled={!!reason}
@@ -192,6 +223,14 @@ export function useTerminalQuickToolbar({
                           ? paneActions?.sidebarOpen
                           : undefined
                       }
+                      onPointerDown={(event) => {
+                        if (
+                          event.button === 0 &&
+                          isToolbarLaunch(entry) &&
+                          hasFocusedPane?.()
+                        )
+                          event.preventDefault();
+                      }}
                       onClick={() => run(entry, paneActions)}
                     >
                       {entry.action === "split_down" ? (
@@ -203,6 +242,11 @@ export function useTerminalQuickToolbar({
                       ) : (
                         <TerminalShortcutIcon entry={entry} />
                       )}
+                      {named && (
+                        <span className="max-w-32 truncate">
+                          {label(entry)}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -213,7 +257,7 @@ export function useTerminalQuickToolbar({
         </div>
         {settings.error && (
           <span
-            className="max-w-36 truncate text-xs text-danger"
+            className="max-w-36 min-w-0 truncate text-xs text-danger"
             role="alert"
             title={settings.error}
           >
@@ -222,9 +266,9 @@ export function useTerminalQuickToolbar({
         )}
         <button
           type="button"
-          className="app-button-ghost mt-1 flex h-7 shrink-0 items-center justify-center p-0"
-          title={t("terminalToolbar.customize")}
-          aria-label={t("terminalToolbar.customize")}
+          className="app-button-ghost flex size-8 shrink-0 items-center justify-center p-0"
+          title={t("terminalToolbar.title")}
+          aria-label={t("terminalToolbar.title")}
           onClick={() => {
             if (settings.snapshot) setEditing(settings.snapshot.revision);
             else void settings.reload();
@@ -240,6 +284,9 @@ export function useTerminalQuickToolbar({
       preferences={preferences}
       defaults={defaults}
       choices={choices}
+      presets={presets}
+      projects={projects}
+      projectId={projectId}
       revision={editing}
       savedRevision={settings.snapshot?.revision}
       launch={launch}

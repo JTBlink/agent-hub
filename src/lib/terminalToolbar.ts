@@ -3,9 +3,11 @@ import {
   ClipboardPaste,
   Code2,
   Columns2,
+  GitMerge,
   Globe,
   PanelLeft,
   Terminal,
+  Trash2,
   Zap,
 } from "lucide-react";
 
@@ -18,6 +20,9 @@ export interface ToolbarEntry {
   agent?: string;
   target?: "embedded" | "herdr";
   scheme_id?: string;
+  command?: string;
+  prompt?: string;
+  project_id?: string;
 }
 
 export interface ToolbarPreferences {
@@ -58,9 +63,58 @@ export const toolbarIcons = [
   { id: "browser", Icon: Globe },
   { id: "panels", Icon: PanelLeft },
   { id: "spark", Icon: Zap },
+  { id: "merge", Icon: GitMerge },
+  { id: "cleanup", Icon: Trash2 },
 ];
 
 export const toolbarEntryLimit = 64;
+export const toolbarTextLimit = 8192;
+
+/** Both Agent launchers and saved commands belong before pane actions. */
+export const isToolbarLaunch = ({ action }: ToolbarEntry) =>
+  action === "agent" || action === "command";
+
+export function terminalToolbarPresets(
+  agents: readonly { id: string }[],
+  localized: {
+    finishLabel: string;
+    finishPrompt: string;
+    cacheLabel: string;
+    cachePrompt: string;
+  },
+): ToolbarEntry[] {
+  const agent =
+    agents.find(({ id }) => id === "codex")?.id ?? agents[0]?.id ?? "codex";
+  const preset = (
+    id: string,
+    icon: string,
+    label: string,
+    prompt: string,
+  ): ToolbarEntry => ({
+    id,
+    icon,
+    label,
+    prompt,
+    action: "agent",
+    agent,
+    target: "embedded",
+    visible: true,
+  });
+  return [
+    preset(
+      "preset-worktree-finish",
+      "merge",
+      localized.finishLabel,
+      localized.finishPrompt,
+    ),
+    preset(
+      "preset-build-cache",
+      "cleanup",
+      localized.cacheLabel,
+      localized.cachePrompt,
+    ),
+  ];
+}
 
 export function defaultTerminalToolbar(
   installed: readonly { id: string }[],
