@@ -79,6 +79,8 @@
 
 完整的 Git 提交标题、正文、提交前检查和双轴审查要求见 [Git 提交规范](docs/standards/commit-conventions.md)。需求状态、验证结果和版本里程碑必须及时回写对应 GitHub Issue。
 
+收尾 worktree、合入本地主线或清理来源分支时，按[主线提交与分支收尾](docs/standards/commit-conventions.md#主线提交与分支收尾)执行。
+
 每次提交前都必须检查本次变更是否影响用户可见行为、发布流程或兼容性；如有影响，及时在根目录 `CHANGELOG.md` 的 `Unreleased` 或对应版本章节中补充记录。
 
 ## 定时任务记录规范
