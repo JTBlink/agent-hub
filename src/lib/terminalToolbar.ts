@@ -2,30 +2,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { DEFAULT_HERDR_SESSION } from "@app/herdr";
 import type { TerminalQuickLaunch } from "./terminalApi";
 import { herdrAgents } from "./terminalAgents";
-import {
-  ClipboardPaste,
-  Code2,
-  Columns2,
-  Download,
-  FileText,
-  FolderOpen,
-  GitBranch,
-  GitCommitHorizontal,
-  GitMerge,
-  Globe,
-  Package,
-  PanelLeft,
-  Play,
-  RefreshCw,
-  Search,
-  Settings,
-  Square,
-  Terminal,
-  TestTube,
-  Trash2,
-  Wrench,
-  Zap,
-} from "lucide-react";
 
 export interface ToolbarEntry {
   id: string;
@@ -71,31 +47,6 @@ export const toolbarActions = [
   { action: "browser", icon: "browser", key: "terminal.newBrowser" },
   { action: "sidebar", icon: "panels", key: "terminal.herdrSidebar" },
 ] as const;
-
-export const toolbarIcons = [
-  { id: "terminal", Icon: Terminal },
-  { id: "code", Icon: Code2 },
-  { id: "split", Icon: Columns2 },
-  { id: "paste", Icon: ClipboardPaste },
-  { id: "browser", Icon: Globe },
-  { id: "panels", Icon: PanelLeft },
-  { id: "spark", Icon: Zap },
-  { id: "merge", Icon: GitMerge },
-  { id: "cleanup", Icon: Trash2 },
-  { id: "folder", Icon: FolderOpen },
-  { id: "file", Icon: FileText },
-  { id: "branch", Icon: GitBranch },
-  { id: "commit", Icon: GitCommitHorizontal },
-  { id: "search", Icon: Search },
-  { id: "settings", Icon: Settings },
-  { id: "play", Icon: Play },
-  { id: "stop", Icon: Square },
-  { id: "tools", Icon: Wrench },
-  { id: "package", Icon: Package },
-  { id: "download", Icon: Download },
-  { id: "refresh", Icon: RefreshCw },
-  { id: "test", Icon: TestTube },
-];
 
 export const toolbarEntryLimit = 64;
 export const toolbarTextLimit = 8192;

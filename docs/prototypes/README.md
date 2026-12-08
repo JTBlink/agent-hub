@@ -15,6 +15,7 @@
 
 | 名称              | 目录                                           | 用途                                  |
 | ----------------- | ---------------------------------------------- | ------------------------------------- |
+| `terminal-agent-indicator` | [terminal-agent-indicator/](terminal-agent-indicator/README.md) | 终端快捷工具栏的双色星芒标记预览 |
 | `remote-machines` | [remote-machines/](remote-machines/README.md)  | 本机与远程应用管理、直接与 Agent 安装 |
 | `git-folder-menu` | [git-folder-menu/](git-folder-menu/index.html) | Git 文件夹右键动作与批量范围          |
 | `subagents`       | [subagents/](subagents/index.html)             | Subagent 契约库与原生入口部署         |

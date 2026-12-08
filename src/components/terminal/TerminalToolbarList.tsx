@@ -227,7 +227,9 @@ export function TerminalToolbarList({
                         title={[title, subtitle].filter(Boolean).join(" · ")}
                         className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-sm py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
                       >
-                        <TerminalShortcutIcon entry={item} markAgent />
+                        <span className="inline-flex size-[22px] shrink-0 items-center justify-center">
+                          <TerminalShortcutIcon entry={item} markAgent />
+                        </span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium text-primary">
                             {title}

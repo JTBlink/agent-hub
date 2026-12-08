@@ -27,6 +27,15 @@
     "implementation": "项目终端已接入右侧图标工具栏、多启动入口、自定义图标、顺序、显隐及统一备份与云同步。此原型仍使用演示数据。"
   },
   {
+    "id": "terminal-agent-indicator",
+    "title": "工具栏 AI 标识预览",
+    "description": "在深浅主题中查看双色星芒在终端工具栏和设置列表中的效果。",
+    "status": "已有实现",
+    "path": "/docs/prototypes/terminal-agent-indicator/",
+    "source": "docs/prototypes/terminal-agent-indicator/",
+    "implementation": "复用正式快捷图标组件，使用演示数据预览选定的双色星芒标记。"
+  },
+  {
     "id": "git-folder-menu",
     "title": "Git 文件夹右键菜单",
     "description": "暂存、取消暂存、放弃、忽略和查看文件夹更改的交互演示。",

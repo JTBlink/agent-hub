@@ -5,7 +5,6 @@ import { herdrEnabled } from "@app/herdr";
 import type { AgentLaunchSchemes } from "../../lib/agentLaunchConfig";
 import {
   isToolbarLaunch,
-  toolbarIcons,
   toolbarTextLimit,
   type ToolbarEntry,
 } from "../../lib/terminalToolbar";
@@ -14,6 +13,7 @@ import { SingleChoiceGroup } from "../SingleChoiceGroup";
 import { ThemedSelect } from "../ThemedSelect";
 import { ToggleSwitch } from "../ToggleSwitch";
 import { TerminalShortcutIcon } from "./TerminalShortcutIcon";
+import { toolbarIcons } from "./terminalToolbarIcons";
 
 export function TerminalShortcutFields({
   entry,
