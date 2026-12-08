@@ -26,6 +26,12 @@ npm run app:dev
 
 产物目录、可覆盖范围和操作命令见[编译、打包与安装](../build-and-install.md#cli-自动更新)。
 
+## CLI 文档与技能同步
+
+修改 CLI 的命令、参数、输出或行为时，在同一次交付中更新公开内容仓库的 `agent-hub-cli` Skill 与受影响的参考，提高 Skill 版本。用实际 CLI 验证示例，更新本机已安装的全局 Skill 并读回版本。
+
+先从 `git config --local --get agenthub.skillsPath` 读取检出位置，核对其 `origin` 为 `JTBlink/agent-hub-skills` 并读取该仓库的 `AGENTS.md`。缺少配置时可核对同级检出，用 `git config --local agenthub.skillsPath "<skills-checkout>"` 登记路径。默认内容随应用更新时走[快照更新流程](../product-development.md#更新内置-skills-与自动化任务)。
+
 ## 构建产物保留规范
 
 - **每个目标只保留一份最新可用产物。** 按产品的独立构建目录、架构、debug/release 和编译／检查／测试模式分别保留最近一次成功构建。旧 feature、rustflags 或 Cargo 配置不得各留一份历史副本。相同版本重编也按此规则淘汰旧产物。
@@ -35,7 +41,7 @@ npm run app:dev
 - Cargo 嵌套输出的同一构建单元内，按成功构建的 Rust 归档成员或 Mach-O 链接调试信息识别当前对象文件会话。缺少可核实的引用时保留对象文件。清理前检查运行中的可执行文件，保留包含它们的构建产物。
 - 项目自身在 Cargo 嵌套目录中的构建脚本保留每种编译配置的最新成功产物，并通过 fingerprint 依赖保留仍被其他目标或架构引用的脚本和生成文件。同一轮清理以仍保留的嵌套构建单元追踪引用，回收只被已淘汰单元引用的过时依赖。
 - 清理覆盖桌面 crate 和第一方 `agent-hub-core` 库。同一来源的 Core 产物按编译模式比较，识别旧版与嵌套 Cargo 布局，以成功 fingerprint 和实际库输出确认替代关系。跨架构检查保留产物的 fingerprint 依赖，保留仍被引用的旧库及其生成文件。Core 对象文件按成功归档记录的编译会话清理，保留来源或引用无法核实的缓存。
-- 清理嵌套的 Core 构建脚本时，用已完成的 fingerprint 和实际输出确认成功。编译阶段按 Cargo 记录的来源和编译配置比较，运行阶段沿 fingerprint 依赖核对对应的编译脚本。保留无法确认来源、成功输出或唯一归属的单元。
+- 嵌套 Core 构建脚本的运行单元沿 fingerprint 依赖归属到编译脚本，归属不明时保留。
 - 旧 Cargo 布局的 `examples/` 产物按成功 fingerprint 淘汰。旧记录已缺失时，只有在新版布局已有同目标、同构建类型的成功输出且旧文件带有依赖信息时，才回收旧的哈希产物。运行中的示例及同批文件继续保留。
 - 每次编译结束后清理过时产物。打包、CLI 构建／安装与综合检查入口成功后自动调用 `scripts/app/build-cache.mjs`。直接调用 Cargo、自动清理未完成或编译失败时，在编译进程退出后执行 `npm run app:prune`。
 - 每次提交前，在本次验证完成后执行 `npm run app:prune`，包括未重新编译的提交。检测到 Cargo／Rust 仍在编译时，等编译结束后补跑，再提交。进程检查不可用时停止清理并报告。
@@ -49,7 +55,7 @@ npm run app:dev
 
 ```bash
 npm run version:check
-npm run tasks:check
+npm run docs:check
 npm run format:check
 npm run lint
 npm test
@@ -63,4 +69,4 @@ Rust 单元测试使用临时目录；需要网络仓库的 tag 测试默认忽�
 
 本地默认数据位于 `~/.agent-hub`，不自动迁移其他应用数据。不要把运行数据、截图中的个人信息或访问令牌提交到仓库。
 
-前端、桌面端和 CLI 共用根版本；使用 `npm run version:set -- <version>` 更新。提交遵循[提交规范](commit-conventions.md)，任务状态和里程碑回写 GitHub Issues。普通开发不创建 tag 或发布 Release。
+桌面版以根 `VERSION` 为准。用 `npm run version:set -- <version>` 更新，或用 `npm run version:sync` 同步现有版本。CI 的版本检查验证各清单和锁文件。SDK 独立选版，见 [SDK 发布规范](../sdk-release.md)。

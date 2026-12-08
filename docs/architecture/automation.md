@@ -136,9 +136,9 @@ Agent 模板通过薄入口调用 `core/agent_execution` 与 `core/herdr` 的共
 
 启动状态单独记录 `phase=starting` 与 `prompt_attempted=false`；提示词提交前先持久化 `prompt_attempted=true`。启动器退出但面板仍在时，只有明确未投递提示词或上一轮已完成，且前台仅有该项目的 shell 进程时才在原面板恢复；忙碌面板跳过，已尝试投递但结果不明的旧状态继续保留。Codex 任务通过单次启动参数 `-c check_for_update_on_startup=false` 关闭交互更新检查，不改全局配置；额外参数仍追加在默认参数之后。
 
-每个任务复用固定标签页。上一轮完成后核对 Agent 名称及项目目录，在原标签页创建新面板，再次核对旧 Agent 已就绪才关闭旧面板，最后启动全新 Agent；保留侧边工具，不累积对话上下文。若旧 Agent 不存在，继续检查旧面板；只有明确 `pane_not_found` 时才自动重建任务标签页，连接失败或面板被其他进程占用不等同于用户关闭。
+标签页、会话复用与关闭后恢复遵循[受管理的 Agent 执行](agent-launch.md#受管理的-agent-执行)。默认每轮更换 Agent，可按任务配置复用空闲会话。
 
-提示词不使用 CLI 的 5 秒活动门槛作为任务终态：只提交一次，然后在执行进程内观察状态和完成序号，直到有活动后的就绪状态或明确的新完成序号。`unknown` 保持进行中，旧版 `agent_prompt_stalled` 也只继续观察，不重发；整个等待期间原生包装器保持运行，已有开始／结束标记驱动界面状态更新。最多等待 30 分钟，超时保留会话。
+执行进程观察活动和完成序号来核验结果。`unknown` 和旧版 `agent_prompt_stalled` 继续等待，避免重复投递。原生包装器在等待期间保留运行和开始／结束记录。等待期限由任务的 [`execution.wait_timeout_seconds`](../product/automation-authoring.md#herdr-模块) 决定，超时保留会话。
 
 内置每小时维护（:15，只读）、PR / MR 代码审查（:30，评论反馈与自动请求更改）和 Issue 自动处理（:45）模板；Issue 模板仅授权明确候选的分支实现、验证及草稿交付，不自动合并或发布。每小时日程以固定本地分钟执行：launchd 使用仅含 Minute 的日历，systemd 使用每小时 OnCalendar，Windows 使用下一次目标分钟开始的一小时重复触发。
 

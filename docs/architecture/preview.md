@@ -176,7 +176,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --test native_preview_runtime --
 
 原生资料使用独立目录及 WebKit 数据存储标识。macOS 14 及以上使用持久配置；更早系统保留临时资料模式。Windows/Linux 已接入查询、截图、UA 和主题适配，Cookie 导入仍返回明确的不支持状态。三平台运行结果由手动 `Native Preview` GitHub Actions 验证，Linux 使用 Xvfb；未通过云端运行前不能宣称平台验收完成。原生未提供 CDP，现有外部 CLI broker 仍只管理 Chromium 页面；Tauri 内的原生自动化接口与 CLI 接入范围必须区分。
 
-NativeSurface 按实际视口坐标更新子视图，切换标签、隐藏页面或打开菜单／模态框时隐藏子视图，关闭及异步创建取消时回收。权限从窗口级收紧为 main WebView 级；应用 command handler 拒绝所有非 main WebView，网页不能借同窗口继承文件、Shell 或业务 IPC。Native 命令再次校验调用者、目标归属、URL 与有限布局范围。跨平台 UI 尚需 Windows/Linux 原生验收，不能由 macOS 的验证推出等价行为。
+NativeSurface 按实际视口坐标更新子视图，切换标签、隐藏页面或打开菜单／模态框时隐藏子视图，关闭及异步创建取消时回收。应用命令只接受[可信工作区 WebView](app-composition.md#rust-桌面宿主)，同窗口的预览网页仍无文件、Shell 或业务 IPC 权限。Native 命令再次校验调用者、目标归属、URL 与有限布局范围。Windows/Linux 的界面行为需各自原生验收。
 
 ## Chromium 帧接收与缓存
 

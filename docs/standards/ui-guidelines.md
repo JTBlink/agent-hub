@@ -4,7 +4,7 @@
 
 ## 原型位置
 
-原型属于需求资料，统一遵循根目录 AGENTS.md 的“需求原型”规则，存放在 `docs/prototypes/<名称>/`；原型代码不混入 `src/` 或 `tests/browser/`。
+按[原型目录](../prototypes/README.md)存放和登记需求原型。
 
 ## 品牌、主题与样式
 

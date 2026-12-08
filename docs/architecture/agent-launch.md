@@ -35,13 +35,13 @@ v1 `instructions` 在读取时无损转换为每个 Agent 的 `default` 方案�
 
 本地交互入口通过 `terminal_create` 提交 Agent、工作树和可选方案 ID。`core::agent_launcher::InteractiveAgent::prepare` 解析指令并交由共享终端启动器处理。安装 HC 时通过 `hc connect` 调用 `terminal.run`，发布共享标签并挂接查看器。未安装 HC 时，自动模式使用内嵌 PTY。显式 HC 会话先核验会话身份，再执行同一启动流程。
 
-底部工具栏保存普通 Agent 启动入口、Shell 命令和 Agent 提示词。快捷指令可以只在指定项目中显示，并随 `user-config/terminal-toolbar.json` 自动备份和同步。启动参数和指令只属于本次运行，终端布局恢复不重新执行。
+底部工具栏保存普通 Agent 启动入口、Shell 命令和 Agent 提示词。快捷指令可以只在指定项目中显示，并随 `user-config/terminal-toolbar.json` 自动备份和同步。本次运行的参数与提示词不写入终端布局，恢复时不重放。
 
 CLI `shortcuts list|show|add|update|move|delete` 同步读写同一配置，并沿用保存修订保护。`shortcuts run <ID 或名称>` 从当前目录匹配已登记的项目和 worktree，也可显式指定 `--project` 和 `--worktree`。默认通过桌面控制通道交给主工作区，沿用快捷工具栏的窗格和 Agent 会话复用逻辑。返回 `requested` 表示桌面已收件。`--here` 在当前终端前台执行并透传退出码，仅使用 HC 的指令走桌面入口。
 
 点击普通 Agent 启动入口或 Shell 命令时，优先通过 `terminal_quick_launch_in_pane` 在当前可见终端里选中的空闲 Shell 窗格中执行。内嵌 PTY 在入队时校验提示符、输入修订和前台所有权，HC 校验终端身份及前台 Shell 后协调输入。当前页面未显示终端、窗格忙碌或指令需要多行参数时，新建终端标签。提示词快捷指令首次创建受管 Agent 标签，之后同一快捷入口在相同项目与 worktree 内复用该标签，验证会话后发送当前提示词。发送结果未知时显示错误，保留原会话供检查。
 
-快捷指令的「高级 → 运行方式」默认复用标签页继续对话，普通 Agent 启动和 Shell 命令默认优先使用当前窗格。Herdr Core 保留快捷指令 ID，桌面重新挂接后按快捷指令、worktree 和 Agent 身份复用原终端，提示词不会写入布局。打开已完成会话时标记已读，再核对同一轮次的 Core 原始状态。已空闲时自动投递，仍已完成时可在原标签页手动继续。选择「每次新建标签页」时，桌面每次创建并选中新标签，旧标签和输出可继续查看。CLI 对应 `shortcuts update <ID> --new-tab true`。达到终端上限时沿用现有的人工关闭流程。
+Herdr Core 保留快捷指令 ID，桌面重新挂接后按快捷指令、worktree 和 Agent 身份复用原终端。打开已完成会话时共享已读动作，再核对原终端、Agent 和轮次。Core 确认空闲时投递，仍已完成时在原标签页提示手动继续。「每次新建标签页」对应 `shortcuts update <ID> --new-tab true`，新标签获得焦点，旧标签与输出保留，达到终端上限时由用户关闭标签。
 
 Codex 提示词还可选择「复用标签页，开启新对话」，CLI 对应 `shortcuts update <ID> --fresh-context true`。在 Herdr Core 中，对已核验为空闲的 Codex 使用 `/clear`，确认新对话标题后再发送提示词。使用内嵌终端时仍可启动新 Agent。对于已打开的内嵌会话，暂由用户手动开启新对话。
 

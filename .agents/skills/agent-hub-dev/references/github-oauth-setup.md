@@ -85,15 +85,15 @@ Rust 回归测试 `device_flow_and_frontend_settings_use_the_same_oauth_app` 检
 ```bash
 npm run build
 npm run lint
-npm test -- --run
+npm test
 cargo test --manifest-path src-tauri/Cargo.toml
 cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-npm run tasks:check
+npm run docs:check
 git diff --check
 ```
 
-更新 CHANGELOG 与 [B15 任务记录](https://github.com/JTBlink/agent-hub/issues/173)，同步 Issue 状态与里程碑并进行 Standards / Spec 审查。提交前检查新增内容是否包含个人身份信息或凭证，采用 [中文提交规范](../../../../docs/standards/commit-conventions.md) 生成本地提交。
+按[交付规范](../../../../docs/standards/delivery.md)记录对当前 Issue 的影响和验证，遵循[隐私规范](../../../../docs/standards/coding-standards.md#隐私与示例数据)。
 
 ## 本地凭据缓存与 macOS 授权
 
