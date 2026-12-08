@@ -1,7 +1,9 @@
-import { Terminal } from "lucide-react";
+import { Sparkle, Terminal } from "lucide-react";
 import { herdrAgents } from "../../lib/terminalAgents";
-import { toolbarIcons, type ToolbarEntry } from "../../lib/terminalToolbar";
+import type { ToolbarEntry } from "../../lib/terminalToolbar";
 import { AgentIcon } from "../AgentIcon";
+import "./terminalShortcutIcon.css";
+import { toolbarIcons } from "./terminalToolbarIcons";
 
 export function TerminalShortcutIcon({
   entry,
@@ -16,23 +18,22 @@ export function TerminalShortcutIcon({
       : undefined;
   const Icon =
     toolbarIcons.find((item) => item.id === entry.icon)?.Icon ?? Terminal;
+  const marked = markAgent && entry.action === "agent" && !agent;
   const icon = agent ? (
     <AgentIcon
       agentKey={agent.toolKey}
       className="size-4 !border-0 !bg-transparent"
     />
   ) : (
-    <Icon size={15} aria-hidden="true" className="shrink-0" />
+    <Icon size={marked ? 16 : 15} aria-hidden="true" className="shrink-0" />
   );
-  if (!markAgent || entry.action !== "agent" || agent) return icon;
+  if (!marked) return icon;
   return (
-    <span
-      className="relative inline-flex size-5 shrink-0 items-end"
-      aria-hidden="true"
-    >
+    <span className="terminal-agent-icon" aria-hidden="true">
       {icon}
-      <span className="absolute right-0 top-0 rounded-sm bg-bg-secondary/90 px-0.5 text-[8px] font-semibold leading-[10px] text-accent ring-1 ring-bg-secondary">
-        AI
+      <span className="terminal-agent-mark">
+        <Sparkle size={10} fill="currentColor" strokeWidth={1.2} />
+        <Sparkle size={5} fill="currentColor" strokeWidth={1.5} />
       </span>
     </span>
   );

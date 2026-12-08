@@ -103,8 +103,13 @@ it("shows actual scheme names and starts an independently named copy with its se
         </MemoryRouter>,
       ),
     );
-    expect(button("Audit").textContent).not.toContain("AI");
+    expect(button("Audit").querySelector(".terminal-agent-icon")).toBeNull();
     await act(async () => button("terminalToolbar.title").click());
+    const shortcutPreview = () =>
+      host.querySelector(
+        'dialog li button[aria-pressed="true"] .terminal-agent-icon',
+      );
+    expect(shortcutPreview()).toBeNull();
     const scheme = button("terminalToolbar.scheme");
     expect(scheme.textContent).toBe("Default");
     await act(async () => scheme.click());
@@ -120,6 +125,9 @@ it("shows actual scheme names and starts an independently named copy with its se
     const folder = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
       .find(({ textContent }) => textContent === "terminalToolbar.icons.folder")!;
     await act(async () => folder.click());
+    expect(
+      shortcutPreview()?.querySelectorAll(".terminal-agent-mark svg"),
+    ).toHaveLength(2);
     await act(async () => button("terminalToolbar.duplicate").click());
     await act(async () => button("common.save").click());
 
@@ -128,7 +136,9 @@ it("shows actual scheme names and starts an independently named copy with its se
       { label: "terminalToolbar.copyName Audit", scheme_id: "review", icon: "folder" },
     ]);
     expect(snapshot.document.entries[1].id).not.toBe("review");
-    expect(button("Audit · Review").textContent).toContain("AI");
+    expect(
+      button("Audit · Review").querySelectorAll(".terminal-agent-mark svg"),
+    ).toHaveLength(2);
     await act(async () =>
       button("terminalToolbar.copyName Audit · Review").click(),
     );
@@ -176,6 +186,8 @@ it("searches the full saved list and adds a command from the same editor", async
         </MemoryRouter>,
       ),
     );
+    const command = host.querySelector('button[aria-label="Task 7"]')!;
+    expect(command.querySelector(".terminal-agent-icon")).toBeNull();
     await act(async () =>
       host
         .querySelector<HTMLButtonElement>(
