@@ -66,7 +66,7 @@ it("shows actual scheme names and starts an independently named copy with its se
         agent: "codex",
         target: "embedded",
         visible: true,
-        icon: "code",
+        icon: "agent",
         label: "Audit",
       },
     ],
@@ -103,6 +103,7 @@ it("shows actual scheme names and starts an independently named copy with its se
         </MemoryRouter>,
       ),
     );
+    expect(button("Audit").textContent).not.toContain("AI");
     await act(async () => button("terminalToolbar.title").click());
     const scheme = button("terminalToolbar.scheme");
     expect(scheme.textContent).toBe("Default");
