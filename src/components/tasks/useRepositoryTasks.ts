@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as api from "../../lib/tauri";
+import { sortTasks, type TaskSort } from "../../lib/taskSort";
 export interface TaskSource {
   binding: api.TaskBinding;
   items: api.RepositoryTask[];
@@ -17,6 +18,7 @@ export function useRepositoryTasks(
   filters: api.TaskFilters,
   refreshKey: number,
   accountRevision: number,
+  sort: TaskSort,
 ) {
   // The search field accepts multiple spellings of the same filters.
   const filterKey = JSON.stringify(filters);
@@ -140,12 +142,8 @@ export function useRepositoryTasks(
   }, [accountRevision, bindings, load, refreshKey, scopeKey]);
   const items = useMemo(
     () =>
-      sources
-        .flatMap((source) => source.items)
-        .sort((first, second) =>
-          second.updated_at.localeCompare(first.updated_at),
-        ),
-    [sources],
+      sortTasks(sources.flatMap((source) => source.items), sort),
+    [sources, sort],
   );
   return { sources, items, load, discoveringSources };
 }

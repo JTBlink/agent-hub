@@ -44,7 +44,7 @@
   }
 }
 
-@container task-workspace (max-width: 30rem) {
+@container task-workspace (max-width: 38rem) {
   .task-toolbar-row {
     flex-wrap: wrap;
   }

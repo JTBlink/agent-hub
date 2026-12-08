@@ -25,6 +25,7 @@ export interface CardAction {
   disabled?: boolean;
   keepOpen?: boolean;
   separatorBefore?: boolean;
+  headingBefore?: string;
 }
 
 export interface CardSubmenuAction extends Omit<

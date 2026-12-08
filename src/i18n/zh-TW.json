@@ -3393,6 +3393,18 @@
     "recentActivity": "最近活動",
     "search": "搜尋任務，支援 is:closed、author:@me、label:\"標籤\"",
     "refreshIdentity": "重新讀取登入身分",
+    "sort": {
+      "menu": "任務排序",
+      "by": "排序已載入的任務",
+      "order": "排序方向",
+      "created": "建立時間",
+      "updated": "更新時間",
+      "comments": "留言數",
+      "asc": "最早優先",
+      "desc": "最新優先",
+      "comments_asc": "最少優先",
+      "comments_desc": "最多優先"
+    },
     "checkingIdentity": "讀取身分中",
     "limited": "平台搜尋結果達到上限或不完整，請縮小篩選範圍。",
     "notConnected": "未找到可自動識別的任務儲存庫。請新增本機專案，或在「儲存庫連線」中選擇遠端；此狀態不表示 CLI 未登入。",

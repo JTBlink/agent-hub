@@ -3433,6 +3433,18 @@
     "recentActivity": "最近活动",
     "search": "搜索任务，支持 is:closed、author:@me、label:\"标签\"",
     "refreshIdentity": "重新读取登录身份",
+    "sort": {
+      "menu": "任务排序",
+      "by": "排序已加载的任务",
+      "order": "排序方向",
+      "created": "创建时间",
+      "updated": "更新时间",
+      "comments": "评论数",
+      "asc": "最早优先",
+      "desc": "最新优先",
+      "comments_asc": "最少优先",
+      "comments_desc": "最多优先"
+    },
     "checkingIdentity": "读取身份中",
     "limited": "平台搜索结果达到上限或不完整，请缩小筛选范围。",
     "notConnected": "未找到可自动识别的任务仓库。请添加本地项目，或在“仓库连接”中选择远端；此状态不表示 CLI 未登录。",

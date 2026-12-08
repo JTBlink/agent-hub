@@ -1,10 +1,12 @@
 import type { TaskFilters, TaskProvider } from "./taskBrowserApi";
 import { taskPlatforms } from "@app/platforms";
+import { defaultTaskSort, taskSortFields, type TaskSort } from "./taskSort";
 export interface TaskViewPreferences {
   provider: "all" | TaskProvider;
   /** Empty selection includes every registered project. */
   projectIds: string[];
   filters: TaskFilters;
+  sort: TaskSort;
 }
 const KEY = "agent-hub.taskView";
 export function readTaskViewPreferences(): TaskViewPreferences {
@@ -12,6 +14,7 @@ export function readTaskViewPreferences(): TaskViewPreferences {
     provider: "all",
     projectIds: [],
     filters: { kind: "issue", state: "open", text: "", personal: "all" },
+    sort: defaultTaskSort,
   };
   try {
     const value: unknown = JSON.parse(localStorage.getItem(KEY) || "null");
@@ -24,6 +27,7 @@ export function readTaskViewPreferences(): TaskViewPreferences {
     )
       return defaults;
     const filter = value.filters;
+    const sort = "sort" in value ? value.sort : null;
     return {
       provider:
         "provider" in value &&
@@ -84,6 +88,19 @@ export function readTaskViewPreferences(): TaskViewPreferences {
                 .slice(0, 20)
             : undefined,
       },
+      sort:
+        typeof sort === "object" && sort !== null
+          ? {
+              field:
+                taskSortFields.find(
+                  (field) => "field" in sort && sort.field === field,
+                ) ?? defaultTaskSort.field,
+              direction:
+                "direction" in sort && sort.direction === "asc"
+                  ? "asc"
+                  : "desc",
+            }
+          : defaultTaskSort,
     };
   } catch {
     return defaults;

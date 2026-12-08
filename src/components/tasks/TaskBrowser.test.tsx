@@ -112,6 +112,10 @@ it("opens launch settings beside issue details and returns to the preserved task
     key: "second",
     number: 8,
     title: "Second task",
+    metadata: makeTaskMetadata({
+      created_at: "2025-12-15T12:00:00Z",
+      comment_count: 0,
+    }),
     updated_at: new Date(2026, 0, 1, 10, 0, 0).toISOString(),
     url: "https://github.example.invalid/team/demo/issues/8",
   };
@@ -208,8 +212,35 @@ it("opens launch settings beside issue details and returns to the preserved task
   const more = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
     (button) => button.textContent === "tasks.loadMore",
   );
+  const sortTrigger = host.querySelector<HTMLButtonElement>(
+    'button[aria-label="tasks.sort.menu"]',
+  )!;
+  const chooseSort = async (label: string) => {
+    await act(async () => sortTrigger.click());
+    const option = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'),
+    ].find((button) => button.textContent === label)!;
+    await act(async () => option.click());
+  };
+  await chooseSort("tasks.sort.asc");
+  expect(document.activeElement).toBe(sortTrigger);
   await act(async () => more?.click());
-  expect(host.textContent).toContain("Second task");
+  expect(host.querySelector("tbody tr")?.textContent).toContain("Second task");
+  await chooseSort("tasks.sort.desc");
+  expect(host.querySelector("tbody tr")?.textContent).toContain("Example task");
+  await chooseSort("tasks.sort.created");
+  expect(host.querySelector("tbody tr")?.textContent).toContain("Second task");
+  await chooseSort("tasks.sort.comments");
+  await chooseSort("tasks.sort.comments_asc");
+  expect(host.querySelector("tbody tr")?.textContent).toContain("Second task");
+  expect(host.querySelector("tbody tr:last-child")?.textContent).toContain(
+    "Example task",
+  );
+  await chooseSort("tasks.sort.updated");
+  await chooseSort("tasks.sort.desc");
+  expect(
+    vi.mocked(invoke).mock.calls.filter(([command]) => command === "task_list"),
+  ).toHaveLength(3);
   const table = host.querySelector("table");
   const scroll = table?.parentElement;
   if (scroll) scroll.scrollTop = 80;

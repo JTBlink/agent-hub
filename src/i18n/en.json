@@ -3444,6 +3444,18 @@
     "recentActivity": "Recent activity",
     "search": "Search tasks: is:closed, author:@me, label:\"name\"",
     "refreshIdentity": "Recheck login identity",
+    "sort": {
+      "menu": "Sort tasks",
+      "by": "Sort loaded tasks by",
+      "order": "Order",
+      "created": "Created on",
+      "updated": "Last updated",
+      "comments": "Total comments",
+      "asc": "Oldest first",
+      "desc": "Newest first",
+      "comments_asc": "Fewest first",
+      "comments_desc": "Most first"
+    },
     "checkingIdentity": "Checking identity",
     "limited": "Platform search results are capped or incomplete. Narrow your filters.",
     "notConnected": "No task repositories could be detected. Add a local project or select a remote in Repository connections. This does not indicate that the CLI is signed out.",

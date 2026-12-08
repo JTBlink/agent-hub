@@ -94,6 +94,7 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
   });
   const projectIds = projectScope.projectIds;
   const [filters, setFilters] = useState<TaskFilters>(initial.filters);
+  const [sort, setSort] = useState(initial.sort);
   const [search, setSearch] = useState(initial.filters.text);
   const [selection, setSelection] = useState<{
     task: RepositoryTask;
@@ -189,8 +190,9 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
       provider,
       projectIds: activeProjectIds,
       filters: { ...appliedFilters, text: filters.text },
+      sort,
     });
-  }, [provider, activeProjectIds, filters.text, appliedFilters]);
+  }, [provider, activeProjectIds, filters.text, appliedFilters, sort]);
   const projectBindings = useMemo(
     () =>
       bindings.filter(
@@ -221,6 +223,7 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
     appliedFilters,
     taskRefresh,
     remoteAccountRevision,
+    sort,
   );
   const issueCounts = useIssueCounts(
     selectedBindings,
@@ -425,6 +428,8 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
                         : [],
                     )}
                     filters={appliedFilters}
+                    sort={sort}
+                    onSort={setSort}
                     issueCounts={issueCounts}
                     items={items}
                     search={search}

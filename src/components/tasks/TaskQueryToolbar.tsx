@@ -4,6 +4,7 @@ import type { IssueCounts, RepositoryTask, TaskFilters } from "../../lib/tauri";
 import { ThemedSelect } from "../ThemedSelect";
 import { TaskAttributeFilters } from "./TaskAttributeFilters";
 import { TaskFilterGroup } from "./TaskFilterGroup";
+import { TaskSortMenu, type TaskSortProps } from "./TaskSortMenu";
 
 const personalOptions = [
   { value: "all", label: "tasks.everyone", icon: undefined },
@@ -24,7 +25,9 @@ export function TaskQueryToolbar({
   loadingMessage,
   onFilters,
   onSearch,
-}: {
+  sort,
+  onSort,
+}: TaskSortProps & {
   filters: TaskFilters;
   issueCounts?: IssueCounts;
   items: RepositoryTask[];
@@ -135,6 +138,7 @@ export function TaskQueryToolbar({
         onSearch={onSearch}
         onFilters={onFilters}
       />
+      <TaskSortMenu sort={sort} onSort={onSort} />
       <span role="status" className="sr-only">
         {loadingMessage}
       </span>

@@ -153,11 +153,10 @@ it("retains new filters in view preferences while accepting older saved preferen
       assignee: "reviewer",
       labels: ["bug"],
     };
-    saveTaskViewPreferences({ provider: "all", projectIds: [], filters });
+    saveTaskViewPreferences({ ...readTaskViewPreferences(), filters });
     expect(readTaskViewPreferences().filters).toEqual(filters);
     saveTaskViewPreferences({
-      provider: "all",
-      projectIds: [],
+      ...readTaskViewPreferences(),
       filters: defaults,
     });
     expect(readTaskViewPreferences().filters).toMatchObject(defaults);

@@ -25,6 +25,14 @@ export function CardActionMenuItems({
       {action.separatorBefore && (
         <div role="separator" className="my-1 border-t border-border-subtle" />
       )}
+      {action.headingBefore && (
+        <div
+          role="presentation"
+          className="px-2 py-1 text-xs font-medium text-muted"
+        >
+          {action.headingBefore}
+        </div>
+      )}
       <CardActionMenuItem
         action={action}
         close={close}

@@ -38,3 +38,12 @@ it("round-trips multiple projects and the all-project scope", () => {
     expect(readTaskViewPreferences().projectIds).toEqual(projectIds);
   }
 });
+
+it("restores a saved sort and uses the previous order for legacy preferences", () => {
+  localStorage.setItem("agent-hub.taskView", JSON.stringify({ filters: {} }));
+  const preferences = readTaskViewPreferences();
+  expect(preferences.sort).toEqual({ field: "updated", direction: "desc" });
+  const sort = { field: "comments", direction: "asc" } as const;
+  saveTaskViewPreferences({ ...preferences, sort });
+  expect(readTaskViewPreferences().sort).toEqual(sort);
+});
