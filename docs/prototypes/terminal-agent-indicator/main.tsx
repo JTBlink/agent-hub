@@ -56,7 +56,9 @@ function Sample({ surface, dark }: { surface: Surface; dark: boolean }) {
               <span>
                 {item.label}
                 {surface === "list" && (
-                  <small>{item.action === "agent" ? "Codex" : "终端命令"}</small>
+                  <small>
+                    {item.action === "agent" ? "Codex" : "终端命令"}
+                  </small>
                 )}
               </span>
             )}

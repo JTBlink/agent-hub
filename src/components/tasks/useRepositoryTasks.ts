@@ -142,7 +142,10 @@ export function useRepositoryTasks(
   }, [accountRevision, bindings, load, refreshKey, scopeKey]);
   const items = useMemo(
     () =>
-      sortTasks(sources.flatMap((source) => source.items), sort),
+      sortTasks(
+        sources.flatMap((source) => source.items),
+        sort,
+      ),
     [sources, sort],
   );
   return { sources, items, load, discoveringSources };
