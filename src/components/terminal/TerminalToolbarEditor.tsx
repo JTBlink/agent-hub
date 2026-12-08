@@ -112,11 +112,13 @@ export function TerminalToolbarEditor({
     let kind =
       entry.action === "command" ? t("terminalToolbar.commandBody") : undefined;
     if (entry.action === "agent") {
-      const scheme = entry.scheme_id
-        ? (schemesFor(entry)?.items.find(({ id }) => id === entry.scheme_id)
-            ?.name ??
-          t("terminalToolbar.missingScheme", { id: entry.scheme_id }))
-        : t("terminalToolbar.followDefault");
+      const schemes = schemesFor(entry);
+      const schemeId = entry.scheme_id ?? schemes?.default_id;
+      const scheme =
+        schemes?.items.find(({ id }) => id === schemeId)?.name ??
+        (entry.scheme_id
+          ? t("terminalToolbar.missingScheme", { id: entry.scheme_id })
+          : undefined);
       kind = [
         entry.label && entry.label !== choice?.label && choice?.label,
         scheme,
