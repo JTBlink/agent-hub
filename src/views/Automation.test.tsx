@@ -1726,15 +1726,20 @@ it("shows the resolved concrete Agent for a legacy default task without offering
 });
 
 it.each([
-  { selection: null, expected: "default" },
-  { selection: "claude", expected: "claude" },
-  { selection: "", expected: undefined },
+  { selection: null, expected: "default", unavailable: false },
+  { selection: null, expected: "default", unavailable: true },
+  { selection: "claude", expected: "claude", unavailable: false },
+  { selection: "claude", expected: "claude", unavailable: true },
+  { selection: "", expected: undefined, unavailable: true },
 ])(
-  "saves a legacy default task as $expected after selecting $selection",
-  async ({ selection, expected }) => {
-    if (selection === "") {
-      vi.mocked(api.getAgentLaunchSettings).mockRejectedValue(
-        new Error("Settings unavailable"),
+  "saves a legacy default task as $expected after selecting $selection (settings unavailable: $unavailable)",
+  async ({ selection, expected, unavailable }) => {
+    let rejectSettings!: (error: Error) => void;
+    if (unavailable) {
+      vi.mocked(api.getAgentLaunchSettings).mockReturnValue(
+        new Promise((_, reject) => {
+          rejectSettings = reject;
+        }),
       );
     }
     const task: api.AutomationTask = {
@@ -1768,15 +1773,17 @@ it.each([
     });
     await render("/automation?task=" + encodeURIComponent(task.id));
     await click("编辑自动化");
+    if (unavailable) {
+      expect(button("智能体（可选）").textContent).toContain("加载中");
+      await act(async () => rejectSettings(new Error("Settings unavailable")));
+      expect(button("智能体（可选）").textContent).toContain(
+        "无法解析默认 Agent",
+      );
+    }
     if (selection === null) {
       await input("名称", "更新后的巡检名称");
     }
     if (selection !== null) {
-      if (selection === "") {
-        expect(button("智能体（可选）").textContent).toContain(
-          "无法解析默认 Agent",
-        );
-      }
       await act(async () =>
         container
           .querySelector<HTMLButtonElement>(
@@ -1800,13 +1807,8 @@ it.each([
         option.click();
       });
     }
-    await act(async () =>
-      container
-        .querySelector("form")!
-        .dispatchEvent(
-          new Event("submit", { bubbles: true, cancelable: true }),
-        ),
-    );
+    if (selection === "") await input("执行命令", "printf test");
+    await click("保存");
     const saved = vi.mocked(api.saveAutomation).mock.calls[0][2];
     const config = saved.files?.find((file) =>
       file.path.endsWith("agent.json"),

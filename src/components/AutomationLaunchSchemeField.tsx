@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Settings } from "lucide-react";
-import { useAgentLaunchSettings } from "../hooks/useAgentLaunchSettings";
+import type { useAgentLaunchSettings } from "../hooks/useAgentLaunchSettings";
 import {
   agentLaunchSchemes,
   selectedLaunchScheme,
@@ -14,6 +14,9 @@ import { useNavigate } from "react-router-dom";
 
 export function AutomationLaunchSchemeField({
   draft,
+  launch,
+  savedLegacyConfig,
+  canFollowDefaultAfterLegacySwitch = false,
   agentKey,
   disabled,
   onChange,
@@ -21,6 +24,12 @@ export function AutomationLaunchSchemeField({
   onOpenSettings,
 }: {
   draft: AutomationDraft;
+  launch: Pick<
+    ReturnType<typeof useAgentLaunchSettings>,
+    "snapshot" | "busy" | "error" | "reload"
+  >;
+  savedLegacyConfig?: string;
+  canFollowDefaultAfterLegacySwitch?: boolean;
   agentKey: string;
   disabled: boolean;
   onChange: (change: Partial<AutomationDraft>) => void;
@@ -28,7 +37,6 @@ export function AutomationLaunchSchemeField({
   onOpenSettings?: (agentKey: string) => void;
 }) {
   const { t } = useTranslation();
-  const launch = useAgentLaunchSettings();
   const navigate = useNavigate();
   const config = automationAgentConfig(draft);
   const schemeId = config?.value.launch.scheme_id ?? "";
@@ -36,18 +44,33 @@ export function AutomationLaunchSchemeField({
     launch.snapshot && agentKey
       ? selectedLaunchScheme(launch.snapshot, agentKey, schemeId)
       : undefined;
-  const valid = !config || (!!selected && !!selected.instruction.trim());
+  const preservingLegacyConfig =
+    !!savedLegacyConfig &&
+    config?.file.content === savedLegacyConfig &&
+    (!schemeId || !agentKey || !launch.snapshot);
+  // A metadata edit must be able to preserve the task's existing configuration.
+  // A switch from a legacy default can still follow the selected Agent's default
+  // scheme when settings are unreadable. Named schemes still require validation.
+  const valid =
+    !config ||
+    preservingLegacyConfig ||
+    (!!selected && !!selected.instruction.trim()) ||
+    (canFollowDefaultAfterLegacySwitch &&
+      !schemeId &&
+      !launch.snapshot &&
+      !!launch.error);
   useEffect(() => {
     onValidityChange?.(valid);
   }, [valid, onValidityChange]);
   if (!config) return null;
-  const schemes = launch.snapshot
-    ? agentLaunchSchemes(
-        launch.snapshot,
-        agentKey,
-        t("agentLaunch.schemes.automatic"),
-      )
-    : null;
+  const schemes =
+    launch.snapshot && agentKey
+      ? agentLaunchSchemes(
+          launch.snapshot,
+          agentKey,
+          t("agentLaunch.schemes.automatic"),
+        )
+      : null;
   const choose = (schemeId: string) => {
     const rest = { ...config.value.launch };
     delete rest.scheme_id;

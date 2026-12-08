@@ -8,6 +8,7 @@ import { AgentIcon } from "./AgentIcon";
 import {
   automationAgentOptions,
   herdrAgentKind,
+  LEGACY_DEFAULT_AUTOMATION_AGENT,
   resolveAutomationAgent,
 } from "../lib/automationAgents";
 import {
@@ -20,7 +21,7 @@ import {
 import { automationAgentConfig, automationPromptFile } from "../lib/automation";
 import { PROMPT_VARIANTS_PATH } from "../lib/automationPrompts";
 import { getErrorMessage } from "../lib/error";
-import { useDefaultAgentKey } from "../hooks/useDefaultAgentKey";
+import { useAgentLaunchSettings } from "../hooks/useAgentLaunchSettings";
 import { ThemedSelect } from "./ThemedSelect";
 import { herdrEnabled, AutomationHerdrFields } from "@app/herdr";
 import { useNavigate } from "react-router-dom";
@@ -36,6 +37,7 @@ export function AutomationAgentField({
   draft,
   disabled,
   providerLocked,
+  savedLegacyConfig,
   onChange,
   onPendingChange,
   onInactivePromptChange,
@@ -47,6 +49,7 @@ export function AutomationAgentField({
   draft: AutomationDraft;
   disabled: boolean;
   providerLocked: boolean;
+  savedLegacyConfig?: string;
   onChange: (value: Partial<AutomationDraft>) => void;
   onPendingChange: (pending: boolean) => void;
   onInactivePromptChange: (prompt: string) => void;
@@ -54,7 +57,10 @@ export function AutomationAgentField({
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const config = automationAgentConfig(draft);
-  const defaultAgentKey = useDefaultAgentKey();
+  const launch = useAgentLaunchSettings();
+  const defaultAgentKey = launch.error
+    ? ""
+    : (launch.snapshot?.document.default_agent ?? "");
   const agent =
     draft.provider === "hermes" ? "native-hermes" : (config?.agent ?? "");
   const resolvedAgent =
@@ -77,7 +83,9 @@ export function AutomationAgentField({
           : tool.kind,
     }));
   const selected = choices.find((tool) => tool.value === resolvedChoice);
-  const unresolvedDefault = agent === "default" && !resolvedChoice;
+  const unresolvedDefault =
+    agent === LEGACY_DEFAULT_AUTOMATION_AGENT && !resolvedChoice;
+  const loadingDefault = !launch.snapshot && !launch.error;
   const configured = tools.find(
     (tool) =>
       herdrAgentKind(tool.key) ===
@@ -281,7 +289,11 @@ export function AutomationAgentField({
           ))}
           {unresolvedDefault && (
             <option value={agent} disabled hidden>
-              {t("automation.legacyDefaultAgentUnavailable")}
+              {t(
+                loadingDefault
+                  ? "common.loading"
+                  : "automation.legacyDefaultAgentUnavailable",
+              )}
             </option>
           )}
           {resolvedChoice && !selected && (
@@ -294,6 +306,13 @@ export function AutomationAgentField({
       </label>
       <AutomationLaunchSchemeField
         draft={draft}
+        launch={launch}
+        savedLegacyConfig={savedLegacyConfig}
+        canFollowDefaultAfterLegacySwitch={
+          !!savedLegacyConfig &&
+          !!selected &&
+          agent !== LEGACY_DEFAULT_AUTOMATION_AGENT
+        }
         agentKey={
           configured?.key ??
           herdrAgents.find((item) => item.id === resolvedChoice)?.toolKey ??
