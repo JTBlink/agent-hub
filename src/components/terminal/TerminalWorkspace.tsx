@@ -306,6 +306,7 @@ export function TerminalWorkspace({
       projects.find((project) => project.id === launchProject)?.path,
     coreSession: coreActive ? activeHerdrTarget?.session : undefined,
     canAdd,
+    ready,
     activeTarget,
     tabs: tabsRef,
     controls,

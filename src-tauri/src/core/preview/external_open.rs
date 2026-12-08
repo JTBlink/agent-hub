@@ -1,4 +1,5 @@
 //! Bounded handoff of explicitly opened files to the main desktop workspace.
+use super::super::user_config::terminal_toolbar::execution::RunRequest;
 use super::{super::error::AppError, OpenedDocument, Preview};
 use serde::Serialize;
 use std::{
@@ -7,12 +8,14 @@ use std::{
 };
 
 type AgentTerminalHandler = dyn Fn(String, String) -> Result<(), AppError> + Send + Sync;
+type ShortcutHandler = dyn Fn(RunRequest) -> Result<serde_json::Value, AppError> + Send + Sync;
 
 #[derive(Default)]
 pub struct ExternalOpens {
     pending: Mutex<Vec<OpenedDocument>>,
     signal: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
     agent_terminal_handler: Mutex<Option<Arc<AgentTerminalHandler>>>,
+    shortcut_handler: Mutex<Option<Arc<ShortcutHandler>>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -23,6 +26,31 @@ pub struct OpenReceipt {
 }
 
 impl Preview {
+    pub fn set_shortcut_handler(
+        &self,
+        handler: impl Fn(RunRequest) -> Result<serde_json::Value, AppError> + Send + Sync + 'static,
+    ) {
+        *self
+            .external_opens
+            .shortcut_handler
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(Arc::new(handler));
+    }
+
+    pub(super) fn request_shortcut(
+        &self,
+        request: RunRequest,
+    ) -> Result<serde_json::Value, AppError> {
+        let handler = self
+            .external_opens
+            .shortcut_handler
+            .lock()
+            .map_err(|_| AppError::internal("Shortcut handler unavailable"))?
+            .clone();
+        handler.ok_or_else(|| AppError::not_found("Desktop shortcut execution is unavailable"))?(
+            request,
+        )
+    }
     pub(super) fn agent_terminal_ready(&self) -> bool {
         self.external_opens
             .agent_terminal_handler
@@ -131,6 +159,11 @@ impl Preview {
             .signal
             .lock()
             .unwrap_or_else(|e| e.into_inner())
+            .take();
+        self.external_opens
+            .shortcut_handler
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
             .take();
         self.external_opens
             .agent_terminal_handler

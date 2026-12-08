@@ -18,6 +18,31 @@ fn preview(root: &std::path::Path) -> Arc<Preview> {
 }
 
 #[test]
+fn shortcut_requests_use_the_authenticated_desktop_handler() {
+    let root = tempfile::tempdir().unwrap();
+    let preview = preview(root.path());
+    let calls = Arc::new(AtomicUsize::new(0));
+    let called = calls.clone();
+    preview.set_shortcut_handler(move |request| {
+        assert_eq!(request.reference, "build-check");
+        called.fetch_add(1, Ordering::Relaxed);
+        Ok(json!({"status": "requested"}))
+    });
+    let path = root.path().join("control.json");
+    let _server = automation::Automation::start_for_preview(&preview, path.clone()).unwrap();
+    let mut endpoint: automation::ControlEndpoint =
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let body = json!({"kind":"run_shortcut", "request": {"reference":"build-check", "current_dir":root.path()}});
+    assert_eq!(
+        automation::call(&endpoint, body.clone()).unwrap()["status"],
+        "requested"
+    );
+    endpoint.token = "wrong".into();
+    assert!(automation::call(&endpoint, body).is_err());
+    assert_eq!(calls.load(Ordering::Relaxed), 1);
+}
+
+#[test]
 fn authenticated_file_requests_survive_ui_startup_and_coalesce_pending_duplicates() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("a guide.md");

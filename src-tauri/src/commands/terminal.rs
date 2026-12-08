@@ -13,6 +13,7 @@ use std::sync::Arc;
 use tauri::{ipc::Channel, Manager, State, Webview};
 
 pub(crate) mod automation;
+pub(crate) mod shortcuts;
 #[cfg(test)]
 mod tests;
 

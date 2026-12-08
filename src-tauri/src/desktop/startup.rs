@@ -51,6 +51,21 @@ fn initialize_logging(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let preview = app.state::<Arc<core::preview::Preview>>().inner().clone();
     app.manage(commands::terminal::automation::EmbeddedLaunches::default());
+    app.manage(commands::terminal::shortcuts::PendingShortcuts::default());
+    let shortcut_handle = app.handle().clone();
+    preview.set_shortcut_handler(move |request| {
+        let store = shortcut_handle.state::<Arc<core::skill_store::SkillStore>>();
+        let result = shortcut_handle
+            .state::<commands::terminal::shortcuts::PendingShortcuts>()
+            .enqueue(&store, request)?;
+        super::lifecycle::restore_main_window(&shortcut_handle);
+        let _ = shortcut_handle.emit_to(
+            tauri::EventTarget::window("main"),
+            "terminal-shortcut-pending",
+            (),
+        );
+        Ok(result)
+    });
     let embedded_handle = app.handle().clone();
     preview.set_agent_terminal_handler(move |id, title| {
         embedded_handle

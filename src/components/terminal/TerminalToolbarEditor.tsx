@@ -193,7 +193,7 @@ export function TerminalToolbarEditor({
       title={t("terminalToolbar.title")}
       busy={saving}
       onClose={onClose}
-      className="open:flex open:flex-col h-fit !max-h-[calc(100dvh/var(--app-scale)-2rem)] !max-w-4xl overflow-hidden !p-0 [&>div:first-child]:mb-0 [&>div:first-child]:shrink-0 [&>div:first-child]:px-5 [&>div:first-child]:pt-4"
+      className="[&[open]]:flex flex-col h-[min(42rem,calc(100dvh/var(--app-scale)-2rem))] !max-h-[calc(100dvh/var(--app-scale)-2rem)] !max-w-4xl overflow-hidden !p-0 [&>div:first-child]:mb-0 [&>div:first-child]:shrink-0 [&>div:first-child]:px-5 [&>div:first-child]:pt-4"
     >
       <form
         className="flex min-h-0 min-w-0 flex-1 flex-col"

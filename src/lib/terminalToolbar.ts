@@ -1,4 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
+import { DEFAULT_HERDR_SESSION } from "@app/herdr";
+import type { TerminalQuickLaunch } from "./terminalApi";
+import { herdrAgents } from "./terminalAgents";
 import {
   ClipboardPaste,
   Code2,
@@ -29,6 +32,7 @@ export interface ToolbarPreferences {
   schema_version: 1;
   show_labels: boolean;
   entries: ToolbarEntry[];
+  inherit_defaults?: boolean;
 }
 
 export interface ToolbarSnapshot {
@@ -73,6 +77,24 @@ export const toolbarTextLimit = 8192;
 /** Both Agent launchers and saved commands belong before pane actions. */
 export const isToolbarLaunch = ({ action }: ToolbarEntry) =>
   action === "agent" || action === "command";
+
+export function terminalLaunchFor(
+  entry: ToolbarEntry,
+): TerminalQuickLaunch | undefined {
+  if (entry.action === "command" && entry.command)
+    return { kind: "command", command: entry.command };
+  const agent = herdrAgents.find(({ id }) => id === entry.agent);
+  if (entry.action !== "agent" || !agent) return undefined;
+  return {
+    kind: "agent",
+    agent: agent.id,
+    ...(entry.scheme_id ? { scheme_id: entry.scheme_id } : {}),
+    ...(entry.prompt ? { prompt: entry.prompt } : {}),
+    ...(entry.target === "herdr"
+      ? { core_session: DEFAULT_HERDR_SESSION }
+      : {}),
+  };
+}
 
 export function defaultTerminalToolbar(
   installed: readonly { id: string }[],

@@ -37,6 +37,8 @@ v1 `instructions` 在读取时无损转换为每个 Agent 的 `default` 方案�
 
 底部工具栏保存普通 Agent 启动入口、Shell 命令和 Agent 提示词。快捷指令可以只在指定项目中显示，并随 `user-config/terminal-toolbar.json` 自动备份和同步。启动参数和指令只属于本次运行，终端布局恢复不重新执行。
 
+CLI `shortcuts list|show|add|update|move|delete` 同步读写同一配置，并沿用保存修订保护。`shortcuts run <ID 或名称>` 从当前目录匹配已登记的项目和 worktree，也可显式指定 `--project` 和 `--worktree`。默认通过桌面控制通道交给主工作区，沿用快捷工具栏的窗格和 Agent 会话复用逻辑。返回 `requested` 表示桌面已收件。`--here` 在当前终端前台执行并透传退出码，仅使用 HC 的指令走桌面入口。
+
 点击普通 Agent 启动入口或 Shell 命令时，优先通过 `terminal_quick_launch_in_pane` 在聚焦的空闲 Shell 中执行。内嵌 PTY 在入队时校验提示符、输入修订和前台所有权，HC 校验终端身份及前台 Shell 后协调输入。焦点在终端外、窗格忙碌或指令需要多行参数时，新建终端标签。提示词快捷指令首次创建受管 Agent 标签，之后同一快捷入口在相同项目与 worktree 内复用该标签，验证会话后发送当前提示词。发送结果未知时显示错误，保留原会话供检查。
 
 Herdr 原生 `agent start` 只能选择预设可执行文件。指令使用原生可执行文件时传递 argv；自定义路径时，模块确认空闲 Shell、按 Shell 规则引用 argv，再通过 `pane run` 发起，核实兼容的 Agent 身份后命名并等待就绪。未兼容的桌面宿主可以管理启动指令，但不伪装成可由 Herdr 管理的 CLI。

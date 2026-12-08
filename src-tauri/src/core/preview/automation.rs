@@ -26,20 +26,54 @@ pub struct ControlEndpoint {
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Request {
     List,
-    Open { url: String, profile: String },
-    OpenFile { path: String },
+    Open {
+        url: String,
+        profile: String,
+    },
+    OpenFile {
+        path: String,
+    },
+    RunShortcut {
+        request: super::super::user_config::terminal_toolbar::execution::RunRequest,
+    },
     AgentTerminalReady,
-    OpenAgentTerminal { id: String, title: String },
-    Action { id: String, action: Action },
-    Close { id: String },
-    Reconnect { id: String },
-    Reopen { id: String },
-    Frame { id: String },
+    OpenAgentTerminal {
+        id: String,
+        title: String,
+    },
+    Action {
+        id: String,
+        action: Action,
+    },
+    Close {
+        id: String,
+    },
+    Reconnect {
+        id: String,
+    },
+    Reopen {
+        id: String,
+    },
+    Frame {
+        id: String,
+    },
     Downloads,
-    FetchDownload { profile: String, id: String },
-    CancelTransfer { profile: String, id: String },
-    CancelDownload { profile: String, id: String },
-    ForgetDownload { profile: String, id: String },
+    FetchDownload {
+        profile: String,
+        id: String,
+    },
+    CancelTransfer {
+        profile: String,
+        id: String,
+    },
+    CancelDownload {
+        profile: String,
+        id: String,
+    },
+    ForgetDownload {
+        profile: String,
+        id: String,
+    },
 }
 pub struct Automation {
     stop: Arc<AtomicBool>,
@@ -226,6 +260,10 @@ fn serve(
     }
     let request = serde_json::from_slice::<Request>(&bytes[header_end..header_end + length]);
     let result = match request {
+        Ok(Request::RunShortcut { request }) => preview
+            .upgrade()
+            .ok_or_else(|| AppError::not_found("Desktop shortcut execution is unavailable"))
+            .and_then(|preview| preview.request_shortcut(request)),
         Ok(Request::OpenFile { path }) => preview
             .upgrade()
             .ok_or_else(|| AppError::not_found("Desktop file opening is unavailable"))

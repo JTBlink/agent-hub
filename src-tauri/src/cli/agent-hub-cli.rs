@@ -12,6 +12,8 @@ mod open_cli;
 mod preview_cli;
 #[path = "agent-hub-cli/project.rs"]
 mod project;
+#[path = "agent-hub-cli/shortcuts.rs"]
+mod shortcuts;
 use help::localize_command;
 
 use std::path::{Path, PathBuf};
@@ -91,6 +93,8 @@ enum Commands {
     Repo(RepoArgs),
     /// 管理供团队共享的项目技能库和项目入口。
     Project(project::ProjectArgs),
+    /// 查看、编辑和运行与桌面共享的快捷指令。
+    Shortcuts(shortcuts::ShortcutArgs),
     #[command(name = "agents", visible_alias = "tools")]
     /// 列出和配置 Agent 工具适配器。
     Tools(ToolsArgs),
@@ -1010,6 +1014,10 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         return automation::run(args, cli.json);
     }
 
+    if let Commands::Shortcuts(args) = &cli.command {
+        return shortcuts::run(args, cli.json, cli.skills_root.is_some());
+    }
+
     if let Commands::Hosts(args) = &cli.command {
         return hosts_cli::run(args, cli.skills_root.is_some(), cli.json);
     }
@@ -1045,6 +1053,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Commands::Git(args) => run_git(args, &store, cli.skills_root.is_some(), cli.json),
         Commands::Help { .. } => unreachable!("handled before opening the store"),
         Commands::Automations(_) => unreachable!("handled before opening the store"),
+        Commands::Shortcuts(_) => unreachable!("handled before opening the store"),
     }
 }
 

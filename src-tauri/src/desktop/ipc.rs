@@ -32,6 +32,7 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::agent_launch::save_agent_launch_settings,
         commands::terminal::terminal_toolbar_settings,
         commands::terminal::save_terminal_toolbar_settings,
+        commands::terminal::shortcuts::take_terminal_shortcut,
         commands::system_permissions::get_system_permissions,
         commands::system_permissions::open_system_permission_settings,
         commands::agent_usage::consume_codex_reset_credit,

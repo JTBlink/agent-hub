@@ -20,12 +20,14 @@ import {
 import type { ToolbarEntry } from "../../lib/terminalToolbar";
 import { createTerminalTab, type TerminalTab } from "../../lib/terminalLayout";
 import type { PaneControl } from "./TerminalPane";
+import { useExternalTerminalShortcut } from "./useExternalTerminalShortcut";
 
 export function useTerminalTabCreation({
   target,
   path,
   coreSession,
   canAdd,
+  ready,
   activeTarget,
   tabs,
   controls,
@@ -39,6 +41,7 @@ export function useTerminalTabCreation({
   path?: string;
   coreSession?: string;
   canAdd: boolean;
+  ready: boolean;
   activeTarget: RefObject<PaneControl | null>;
   tabs: RefObject<TerminalTab[]>;
   controls: RefObject<Map<string, PaneControl>>;
@@ -82,7 +85,7 @@ export function useTerminalTabCreation({
   const quickLaunch = async (
     entry: ToolbarEntry,
     launch: TerminalQuickLaunch,
-    schemeName: string | undefined,
+    schemeName?: string,
   ) => {
     if (launching.current) return;
     if (entry.project_id && entry.project_id !== target) return;
@@ -171,5 +174,6 @@ export function useTerminalTabCreation({
     }
     open(tab);
   };
+  useExternalTerminalShortcut(ready, path, quickLaunch, onError);
   return { add, quickLaunch, hasFocusedPane: () => !!focusedPane() };
 }
