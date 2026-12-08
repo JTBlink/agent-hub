@@ -46,7 +46,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
-it("shows an explicit connection action before any repository is bound", async () => {
+it("offers connections in the sidebar and empty state without a duplicate toolbar action", async () => {
   const element = document.createElement("div");
   const root = createRoot(element);
   await act(async () =>
@@ -58,8 +58,18 @@ it("shows an explicit connection action before any repository is bound", async (
   );
   expect(element.textContent).toContain("tasks.notConnected");
   expect(
-    element.querySelector('button[aria-label="tasks.connections"]'),
+    element.querySelector(
+      '[role="radio"][aria-label="tasks.platformConnections"]',
+    ),
   ).not.toBeNull();
+  expect(
+    [...element.querySelectorAll("button")].some(
+      (button) => button.textContent === "tasks.connections",
+    ),
+  ).toBe(true);
+  expect(
+    element.querySelector('button[aria-label="tasks.connections"]'),
+  ).toBeNull();
   await act(async () => root.unmount());
 });
 
@@ -426,7 +436,7 @@ it("uses CLI host discovery to select GitLab when choosing a self-hosted remote"
   await act(async () =>
     element
       .querySelector<HTMLButtonElement>(
-        'button[aria-label="tasks.connections"]',
+        '[role="radio"][aria-label="tasks.platformConnections"]',
       )
       ?.click(),
   );

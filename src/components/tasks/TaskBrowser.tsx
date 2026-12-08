@@ -331,10 +331,9 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
       setSettingsError(api.taskFailure(error).message),
     );
   const activeProvider = remoteView ? remoteProvider : provider;
+  const showConnections = () => setConnections(true);
   const sharedToolbar = {
-    connections,
     accountRefresh,
-    onConnections: () => setConnections((value) => !value),
     onAccounts: () => setAccountsOpen(true),
   };
   const remoteScopeKey = JSON.stringify([
@@ -487,6 +486,7 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
                   scopeKey={remoteScopeKey}
                   refreshKey={accountRefresh}
                   toolbar={remoteToolbar}
+                  onConnect={showConnections}
                 />
               ) : (
                 <>
@@ -515,7 +515,7 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
                             <TaskListEmpty
                               connected={selectedBindings.length > 0}
                               mismatch={mismatchedProjects.length > 0}
-                              onConnect={() => setConnections(true)}
+                              onConnect={showConnections}
                             />
                           )
                         }

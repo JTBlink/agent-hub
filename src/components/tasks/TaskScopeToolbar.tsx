@@ -1,4 +1,4 @@
-import { ExternalLink, Layers, RefreshCw, Settings2 } from "lucide-react";
+import { ExternalLink, Layers, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
 import type { TaskBinding } from "../../lib/tauri";
@@ -18,14 +18,12 @@ export interface TaskScopeToolbarProps {
   identities?: string[];
   taskIdentities?: PlatformIdentity[];
   loading: boolean;
-  connections: boolean;
   accountRefresh: number;
   leading?: ReactNode;
   children?: ReactNode;
   repository?: TaskBinding;
   onProvider: (value: TaskViewPreferences["provider"]) => void;
   onRefresh: () => void;
-  onConnections: () => void;
   onAccounts: () => void;
   onOpenRepository?: (binding: TaskBinding) => void;
 }
@@ -35,14 +33,12 @@ export function TaskScopeToolbar({
   identities,
   taskIdentities,
   loading,
-  connections,
   accountRefresh,
   leading,
   children,
   repository,
   onProvider,
   onRefresh,
-  onConnections,
   onAccounts,
   onOpenRepository,
   compact,
@@ -99,19 +95,6 @@ export function TaskScopeToolbar({
             compact={compact}
             onClick={onAccounts}
           />
-          <button
-            type="button"
-            className={cn(
-              "app-button-ghost h-7 w-7 p-0",
-              connections && "bg-surface-active text-primary",
-            )}
-            title={t("tasks.connections")}
-            aria-label={t("tasks.connections")}
-            aria-expanded={connections}
-            onClick={onConnections}
-          >
-            <Settings2 size={15} aria-hidden="true" />
-          </button>
         </>
       }
     >

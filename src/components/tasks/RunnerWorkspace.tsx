@@ -32,6 +32,7 @@ export function RunnerWorkspace({
   refreshKey,
   scopeKey,
   toolbar,
+  onConnect,
 }: {
   bindings: TaskBinding[];
   projects: Project[];
@@ -44,6 +45,7 @@ export function RunnerWorkspace({
     TaskScopeToolbarProps,
     "identities" | "leading" | "loading" | "children"
   >;
+  onConnect: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const relativeTime = new Intl.RelativeTimeFormat(i18n?.language, {
@@ -215,7 +217,7 @@ export function RunnerWorkspace({
             className="app-button-secondary"
             onClick={() =>
               toolbar.provider === "all"
-                ? toolbar.onConnections()
+                ? onConnect()
                 : toolbar.onProvider("all")
             }
           >
