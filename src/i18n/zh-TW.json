@@ -2123,33 +2123,41 @@
     "gitErrorCredentialMissing": "Git 未能取得登入憑證。GitHub 備份請點擊「重新連接 GitHub」；其他遠端請設定相應憑證。",
     "permissions": {
       "title": "權限引導",
+      "intro": "依使用情境開啟所需權限。授權由你在系統設定中確認。",
       "refresh": "重新偵測",
+      "checking": "偵測中…",
+      "checked": "權限狀態已更新",
       "open": "開啟系統設定",
-      "intro": "依實際使用的功能開啟權限。此頁只偵測可查詢的授權狀態並開啟對應設定，由你在系統設定中確認，不會自動修改權限。",
-      "step1": "先查看各項權限對應的功能，按需開啟。",
-      "step2": "在系統設定中選擇實際執行的 AgentHub 或外部工具；開發版本與安裝版可能需要分別授權。",
-      "step3": "返回此頁重新偵測；系統提示需要重新啟動時，先儲存工作再重新啟動。",
-      "otherPlatform": "此系統的權限需透過系統安全設定或功能觸發的授權提示管理；目前不提供 macOS 專用設定入口。",
+      "openFor": "開啟系統設定中的{{permission}}",
+      "opening": "正在開啟…",
+      "openingFor": "正在開啟{{permission}}設定…",
+      "otherPlatform": "請在此裝置的系統安全性設定中管理權限，或依照使用功能時的系統提示操作。",
       "granted": "已授權",
-      "notGranted": "未授權 · 依功能決定是否開啟",
-      "checkInSettings": "需在系統設定確認",
+      "notGranted": "未授權",
+      "checkInSettings": "在系統設定中確認",
+      "unavailable": "暫時無法偵測",
+      "groups": {
+        "fileAccess": "檔案存取",
+        "externalAutomation": "外部自動化（選用）"
+      },
       "files_folders": {
         "title": "檔案與檔案夾",
-        "description": "存取專案、技能或備份目錄時，系統可能依目錄要求授權。優先透過檔案選擇器授權所需目錄；此頁不會掃描受保護目錄來探測權限。"
+        "description": "存取專案、技能或備份目錄時，優先在檔案選擇器中授權所需的檔案夾。"
       },
       "full_disk": {
-        "title": "完整磁碟存取 · 按需",
-        "description": "僅在需要存取受保護資料且明確遇到權限拒絕時考慮開啟。一般網頁瀏覽不需要此權限；它也不能取代修改系統 Hosts 時的管理員授權。"
+        "title": "完整磁碟存取",
+        "description": "需要讀取受保護的資料且系統拒絕存取時，再考慮開啟。"
       },
       "accessibility": {
-        "title": "輔助使用 · 外部自動化可選",
-        "description": "需要控制其他應用程式的自動化工具可能需要此權限，請為實際執行操作的工具授權。AgentHub 目前的網頁輸入、元素選取與 Herdr 投遞不依賴此權限。"
+        "title": "輔助使用",
+        "description": "用於讓外部工具控制其他應用程式。"
       },
       "screen_capture": {
-        "title": "螢幕錄製 · 外部自動化可選",
-        "description": "擷取其他應用程式或桌面的工具可能需要此權限，請為實際擷取畫面的工具授權。預覽頁面的 Chromium 截圖不需要錄製整個螢幕。"
+        "title": "螢幕錄製",
+        "description": "用於讓外部工具擷取其他應用程式或桌面。"
       },
-      "previewNote": "瀏覽器設定被佔用、核心未安裝與開發服務停止屬於執行問題，開啟系統權限無法修復這些情況。"
+      "returnNote": "請授權實際使用的應用程式。開發版與安裝版可能需要分別授權，返回此頁會自動偵測。",
+      "externalStatusNote": "狀態顯示目前 AgentHub 的授權。外部工具須在系統設定中分別授權。"
     },
     "gitlabCli": {
       "title": "GitLab CLI",

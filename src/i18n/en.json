@@ -2154,33 +2154,41 @@
     "gitErrorCredentialMissing": "Git could not obtain login credentials. Reconnect GitHub for GitHub backups, or configure credentials for the remote host.",
     "permissions": {
       "title": "Permission guide",
+      "intro": "Enable the permissions you need and confirm them in System Settings.",
       "refresh": "Check again",
-      "open": "Open system settings",
-      "intro": "Enable permissions for the features you use. This page only checks queryable authorization and opens settings; permission changes remain under your control.",
-      "step1": "Review the feature described for each permission and enable it as needed.",
-      "step2": "Choose the actual AgentHub app or external tool in system settings. Development builds and installed apps may need separate authorization.",
-      "step3": "Return here to check again. Save your work before restarting if the system requires it.",
-      "otherPlatform": "Manage permissions through your system security settings or the prompts shown by each feature. macOS-specific settings shortcuts are unavailable here.",
+      "checking": "Checking…",
+      "checked": "Permission status updated",
+      "open": "Open System Settings",
+      "openFor": "Open System Settings for {{permission}}",
+      "opening": "Opening…",
+      "openingFor": "Opening {{permission}} settings…",
+      "otherPlatform": "Manage permissions in your device’s security settings or follow the system prompts when you use a feature.",
       "granted": "Granted",
-      "notGranted": "Not granted · enable if needed",
-      "checkInSettings": "Check in system settings",
+      "notGranted": "Not granted",
+      "checkInSettings": "Check in System Settings",
+      "unavailable": "Status unavailable",
+      "groups": {
+        "fileAccess": "File access",
+        "externalAutomation": "External automation (optional)"
+      },
       "files_folders": {
-        "title": "Files and folders",
-        "description": "Project, skill and backup directories may require per-folder permission. Prefer granting the required directory through a file picker. This page does not probe protected directories."
+        "title": "Files and Folders",
+        "description": "Use the file picker to grant access to the project, skill, or backup folders you need."
       },
       "full_disk": {
-        "title": "Full Disk Access · as needed",
-        "description": "Consider this only when a required protected resource reports permission denied. Web browsing does not require it. It does not replace administrator approval for modifying system Hosts."
+        "title": "Full Disk Access",
+        "description": "Consider enabling this when the system denies access to protected files you need."
       },
       "accessibility": {
-        "title": "Accessibility · optional external automation",
-        "description": "Tools that control other applications may need this permission; authorize the tool that performs the action. Current preview input, element selection and Herdr delivery do not require it."
+        "title": "Accessibility",
+        "description": "Lets external tools control other apps."
       },
       "screen_capture": {
-        "title": "Screen recording · optional external automation",
-        "description": "Tools capturing other applications or the desktop may need this permission; authorize the tool taking the capture. Chromium page screenshots do not record the desktop."
+        "title": "Screen Recording",
+        "description": "Lets external tools capture other apps or the desktop."
       },
-      "previewNote": "A busy browser profile, missing browser engine or stopped development server is a runtime issue. System permissions do not resolve these conditions."
+      "returnNote": "Select the app you use in System Settings. Development and installed builds may need separate grants. This panel checks again when you return.",
+      "externalStatusNote": "These statuses apply to AgentHub. Grant access to external tools separately in System Settings."
     },
     "gitlabCli": {
       "title": "GitLab CLI",

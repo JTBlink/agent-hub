@@ -1,6 +1,20 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ExternalLink, RefreshCw } from "lucide-react";
+import {
+  Accessibility,
+  ArrowUpRight,
+  CircleCheck,
+  CircleHelp,
+  CircleMinus,
+  FolderOpen,
+  HardDrive,
+  Info,
+  LoaderCircle,
+  RefreshCw,
+  ScanLine,
+  ShieldCheck,
+  type LucideIcon,
+} from "lucide-react";
 import {
   getSystemPermissions,
   openSystemPermissionSettings,
@@ -9,34 +23,68 @@ import {
 } from "../../lib/systemPermissions";
 import { getErrorMessage } from "../../lib/error";
 import { actionButtonClass } from "./settingsStyles";
-const permissions: SystemPermission[] = [
-  "files_folders",
-  "full_disk",
-  "accessibility",
-  "screen_capture",
-];
+import { cn } from "../../utils";
+
+const permissionGroups = [
+  {
+    key: "fileAccess",
+    items: [
+      { permission: "files_folders", icon: FolderOpen },
+      { permission: "full_disk", icon: HardDrive },
+    ],
+  },
+  {
+    key: "externalAutomation",
+    items: [
+      { permission: "accessibility", icon: Accessibility },
+      { permission: "screen_capture", icon: ScanLine },
+    ],
+  },
+] as const;
+
+const statusPresentation = {
+  granted: CircleCheck,
+  notGranted: CircleMinus,
+  checkInSettings: CircleHelp,
+  checking: LoaderCircle,
+  unavailable: CircleHelp,
+};
+
+const buttonClass = cn(
+  actionButtonClass,
+  "min-h-11 max-w-full px-3 text-left focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+);
 export function PermissionSettings({ active }: { active: boolean }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<SystemPermissions>();
-  const [error, setError] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState("");
+  const [openError, setOpenError] = useState<{
+    permission: SystemPermission;
+    message: string;
+  }>();
   const [opening, setOpening] = useState<SystemPermission>();
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     if (!active) return;
     let disposed = false;
-    const refresh = () => {
-      void getSystemPermissions()
-        .then((value) => {
-          if (!disposed) {
-            setStatus(value);
-            setError("");
-          }
-        })
-        .catch((cause: unknown) => {
-          if (!disposed) setError(getErrorMessage(cause, t("common.error")));
-        });
+    let request = 0;
+    const refresh = async () => {
+      const current = ++request;
+      const isCurrent = () => !disposed && current === request;
+      setChecking(true);
+      setCheckError("");
+      try {
+        const value = await getSystemPermissions();
+        if (isCurrent()) setStatus(value);
+      } catch (cause) {
+        if (isCurrent())
+          setCheckError(getErrorMessage(cause, t("common.error")));
+      } finally {
+        if (isCurrent()) setChecking(false);
+      }
     };
-    refresh();
+    void refresh();
     window.addEventListener("focus", refresh);
     return () => {
       disposed = true;
@@ -46,79 +94,226 @@ export function PermissionSettings({ active }: { active: boolean }) {
   const open = async (permission: SystemPermission) => {
     if (opening) return;
     setOpening(permission);
-    setError("");
+    setOpenError(undefined);
     try {
       await openSystemPermissionSettings(permission);
     } catch (cause) {
-      setError(getErrorMessage(cause, t("common.error")));
+      setOpenError({
+        permission,
+        message: getErrorMessage(cause, t("common.error")),
+      });
     } finally {
       setOpening(undefined);
     }
   };
+  const otherPlatform = status && status.platform !== "macos";
   return (
-    <section className="space-y-4" aria-label={t("settings.permissions.title")}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">
-          {t("settings.permissions.title")}
-        </h2>
+    <section
+      className="mx-auto w-full max-w-[54rem] space-y-6 px-3 pb-4 pt-3 [container-type:inline-size] sm:px-5"
+      aria-labelledby="permission-settings-title"
+    >
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border-subtle pb-5">
+        <div className="flex min-w-0 flex-[1_1_20rem] items-start gap-3.5">
+          <span className="grid size-12 shrink-0 place-items-center rounded-xl border border-accent-border bg-accent-bg text-accent-light [@container(max-width:17rem)]:hidden">
+            <ShieldCheck className="size-6" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h2
+              id="permission-settings-title"
+              className="break-words text-2xl font-semibold tracking-tight text-primary"
+            >
+              {t("settings.permissions.title")}
+            </h2>
+            <p className="mt-1 max-w-[55ch] text-sm leading-relaxed text-secondary">
+              {t("settings.permissions.intro")}
+            </p>
+          </div>
+        </div>
         <button
-          className={actionButtonClass}
+          type="button"
+          className={buttonClass}
+          disabled={checking}
           onClick={() => setRevision((value) => value + 1)}
         >
-          <RefreshCw size={14} />
-          {t("settings.permissions.refresh")}
+          <RefreshCw
+            className={cn(
+              "size-4 shrink-0",
+              checking && "motion-safe:animate-spin",
+            )}
+            aria-hidden="true"
+          />
+          {t(
+            checking
+              ? "settings.permissions.checking"
+              : "settings.permissions.refresh",
+          )}
         </button>
-      </div>
-      <p className="text-sm text-muted">{t("settings.permissions.intro")}</p>
-      <ol className="list-decimal space-y-2 pl-5 text-sm text-secondary">
-        {["step1", "step2", "step3"].map((key) => (
-          <li key={key}>{t(`settings.permissions.${key}`)}</li>
-        ))}
-      </ol>
-      {status && status.platform !== "macos" && (
-        <p role="status" className="text-sm text-muted">
+      </header>
+      <span className="sr-only" role="status">
+        {checking
+          ? t("settings.permissions.checking")
+          : status && !checkError
+            ? t("settings.permissions.checked")
+            : ""}
+      </span>
+      {checkError && (
+        <p
+          role="alert"
+          className="rounded-md bg-danger-bg px-4 py-3 text-sm text-danger"
+        >
+          {checkError}
+        </p>
+      )}
+      {otherPlatform ? (
+        <p className="app-panel px-4 py-3 text-sm leading-relaxed text-secondary">
           {t("settings.permissions.otherPlatform")}
         </p>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
-      {permissions.map((permission) => {
-        const granted =
-          permission === "accessibility" || permission === "screen_capture"
-            ? status?.[permission]
-            : null;
-        return (
-          <article key={permission} className="app-panel space-y-2 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold">
-                {t(`settings.permissions.${permission}.title`)}
-              </h3>
-              <span className="text-xs text-muted">
-                {t(
-                  `settings.permissions.${granted === true ? "granted" : granted === false ? "notGranted" : "checkInSettings"}`,
+      ) : (
+        <>
+          {permissionGroups.map(({ key, items }) => (
+            <section key={key} aria-labelledby={`permission-group-${key}`}>
+              <div className="mb-2.5 space-y-1">
+                <h3
+                  id={`permission-group-${key}`}
+                  className="text-sm font-semibold text-secondary"
+                >
+                  {t(`settings.permissions.groups.${key}`)}
+                </h3>
+                {key === "externalAutomation" && (
+                  <p className="text-sm leading-relaxed text-secondary">
+                    {t("settings.permissions.externalStatusNote")}
+                  </p>
                 )}
-              </span>
-            </div>
-            <p className="text-sm text-secondary">
-              {t(`settings.permissions.${permission}.description`)}
-            </p>
-            <button
-              className={actionButtonClass}
-              disabled={status?.platform !== "macos" || !!opening}
-              onClick={() => void open(permission)}
-            >
-              <ExternalLink size={14} />
-              {t("settings.permissions.open")}
-            </button>
-          </article>
-        );
-      })}
-      <p className="text-xs text-muted">
-        {t("settings.permissions.previewNote")}
-      </p>
+              </div>
+              <div className="app-panel divide-y divide-border-subtle rounded-lg">
+                {items.map(({ permission, icon: Icon }) => {
+                  const detectable =
+                    permission === "accessibility" ||
+                    permission === "screen_capture";
+                  const granted = detectable ? status?.[permission] : null;
+                  const state =
+                    granted === true
+                      ? "granted"
+                      : granted === false
+                        ? "notGranted"
+                        : detectable && !status && checkError
+                          ? "unavailable"
+                          : detectable && !status && checking
+                            ? "checking"
+                            : "checkInSettings";
+                  return (
+                    <PermissionRow
+                      key={permission}
+                      permission={permission}
+                      icon={Icon}
+                      state={state}
+                      opening={opening === permission}
+                      disabled={status?.platform !== "macos" || !!opening}
+                      error={
+                        openError?.permission === permission
+                          ? openError.message
+                          : undefined
+                      }
+                      onOpen={() => void open(permission)}
+                    />
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+          <p className="flex max-w-[70ch] items-start gap-2.5 text-sm leading-relaxed text-secondary">
+            <Info
+              className="mt-0.5 size-4 shrink-0 text-accent-light"
+              aria-hidden="true"
+            />
+            <span>{t("settings.permissions.returnNote")}</span>
+          </p>
+        </>
+      )}
     </section>
+  );
+}
+
+function PermissionRow({
+  permission,
+  icon: Icon,
+  state,
+  opening,
+  disabled,
+  error,
+  onOpen,
+}: {
+  permission: SystemPermission;
+  icon: LucideIcon;
+  state: keyof typeof statusPresentation;
+  opening: boolean;
+  disabled: boolean;
+  error?: string;
+  onOpen: () => void;
+}) {
+  const { t } = useTranslation();
+  const title = t(`settings.permissions.${permission}.title`);
+  const StatusIcon = statusPresentation[state];
+  const ActionIcon = opening ? LoaderCircle : ArrowUpRight;
+
+  return (
+    <article className="flex min-w-0 flex-wrap items-center justify-end gap-x-5 gap-y-3 px-4 py-4">
+      <div className="flex min-w-0 flex-[1_1_23rem] items-start gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-bg-secondary text-accent-light [@container(max-width:17rem)]:hidden">
+          <Icon className="size-[1.125rem]" aria-hidden="true" />
+        </span>
+        <div className="min-w-0 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <h4 className="max-w-full break-words font-semibold leading-snug text-primary">
+              {title}
+            </h4>
+            <span
+              className={cn(
+                "inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium leading-snug",
+                state === "granted"
+                  ? "bg-[var(--color-success-bg)] text-success"
+                  : "bg-bg-secondary text-secondary",
+              )}
+            >
+              <StatusIcon className="size-3.5 shrink-0" aria-hidden="true" />
+              {t(`settings.permissions.${state}`)}
+            </span>
+          </div>
+          <p className="max-w-[58ch] text-sm leading-relaxed text-secondary">
+            {t(`settings.permissions.${permission}.description`)}
+          </p>
+          {error && (
+            <p role="alert" className="break-words text-sm text-danger">
+              {error}
+            </p>
+          )}
+        </div>
+      </div>
+      <button
+        type="button"
+        className={buttonClass}
+        aria-label={t(
+          opening
+            ? "settings.permissions.openingFor"
+            : "settings.permissions.openFor",
+          { permission: title },
+        )}
+        disabled={disabled}
+        onClick={onOpen}
+      >
+        {t(
+          opening
+            ? "settings.permissions.opening"
+            : "settings.permissions.open",
+        )}
+        <ActionIcon
+          className={cn(
+            "size-4 shrink-0",
+            opening && "motion-safe:animate-spin",
+          )}
+          aria-hidden="true"
+        />
+      </button>
+    </article>
   );
 }
