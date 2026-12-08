@@ -1,14 +1,28 @@
-import { useEffect, useRef } from "react";
-import { Plus, ScanText, Send, X } from "lucide-react";
+import { useContext, useEffect, useRef } from "react";
+import {
+  FolderOpen,
+  Plus,
+  Send,
+  SquareTerminal,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useLocation } from "react-router-dom";
 import type { AgentSidebarRequest } from "../lib/agentSidebarContext";
+import { AgentSidebarContext } from "../hooks/useAgentSidebar";
 import { useAgentSidebarComposer } from "../hooks/useAgentSidebarComposer";
 import type { Project, ToolInfo } from "../lib/tauri";
+import { worktreeDirectoryName } from "../lib/worktreeApi";
+import { formatPosixArgv } from "../lib/shellCommand";
 import { AgentSelect } from "./AgentSelect";
 import { AgentDeliveryFooter } from "./AgentDeliveryFooter";
+import { AgentContextCard } from "./AgentContextCard";
+import { AgentContextChip } from "./AgentContextChip";
 import { CopyTextButton } from "./CopyTextButton";
+import { HelpTooltip } from "./HelpTooltip";
+import { ResizableSidebar } from "./ResizableSidebar";
 import { ThemedSelect } from "./ThemedSelect";
-import { cn } from "../utils";
 
 export function AgentSidebar({
   id,
@@ -19,7 +33,6 @@ export function AgentSidebar({
   onClose,
   onBusyChange,
   onNewRequest,
-  readCurrentContext,
   onContextChange,
 }: {
   id: string;
@@ -30,18 +43,21 @@ export function AgentSidebar({
   onClose: () => void;
   onBusyChange: (busy: boolean) => void;
   onNewRequest: () => void;
-  readCurrentContext: () => AgentSidebarRequest;
   onContextChange: (request: AgentSidebarRequest) => void;
 }) {
   const { t } = useTranslation();
+  const sidebar = useContext(AgentSidebarContext);
+  const { key } = useLocation();
+  const canCaptureContext = sidebar?.hasContextSource(key) ?? false;
   const heading = useRef<HTMLHeadingElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (visible) heading.current?.focus();
   }, [visible]);
   const {
     project,
     path,
-    setProjectId,
+    selectProject,
     agents,
     selected,
     onAgentChange,
@@ -53,6 +69,9 @@ export function AgentSidebar({
     contextError,
     retryContext,
     captureContext,
+    clearContext,
+    removeSection,
+    removeAttachment,
     attachment,
     includeOutput,
     toggleOutput,
@@ -75,16 +94,26 @@ export function AgentSidebar({
     onBusyChange,
     onContextChange,
   );
+  const hasContext =
+    sections.length > 0 || !!attachment || contextLoading || !!contextError;
+  const clearLabel = t("agentSidebar.clearContext");
+  const captureLabel = t("agentSidebar.captureContext");
+  const sidebarLabel = t("agentSidebar.title");
+  const workspaceLabel = t("agentSidebar.workspace");
+  const terminalLabel = t("agentSidebar.openTerminal");
+  const removeContextSection = (sectionId: string) => {
+    removeSection(sectionId);
+    composer.current?.focus();
+  };
+  const removeContextAttachment = () => {
+    removeAttachment();
+    composer.current?.focus();
+  };
 
-  return (
+  const panel = (
     <aside
-      id={id}
       aria-labelledby={`${id}-title`}
-      hidden={!visible}
-      className={cn(
-        "z-40 mr-1 flex min-h-0 w-[min(100%,25rem)] shrink-0 flex-col overflow-hidden rounded-md border border-border-subtle bg-bg-secondary max-[900px]:absolute max-[900px]:inset-y-0 max-[900px]:right-0 max-[900px]:shadow-xl",
-        !visible && "hidden",
-      )}
+      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-border-subtle bg-bg-secondary max-[900px]:shadow-xl"
     >
       <header className="app-sidebar-header flex shrink-0 items-center gap-2 px-3 py-2">
         <h2
@@ -93,7 +122,7 @@ export function AgentSidebar({
           tabIndex={-1}
           className="min-w-0 flex-1 text-sm font-semibold outline-none"
         >
-          {t("agentSidebar.title")}
+          {sidebarLabel}
         </h2>
         <button
           type="button"
@@ -123,13 +152,12 @@ export function AgentSidebar({
       </header>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
         {sections.map((section) => (
-          <section
+          <AgentContextCard
             key={section.id}
-            className="space-y-2 break-words rounded-md border border-border-subtle bg-background p-3 text-xs leading-relaxed text-secondary"
+            title={section.title}
+            disabled={locked}
+            onRemove={() => removeContextSection(section.id)}
           >
-            <h3 className="text-sm font-semibold text-primary">
-              {section.title}
-            </h3>
             {section.fields?.length ? (
               <dl className="space-y-1">
                 {section.fields.map(({ label, value }) => (
@@ -149,7 +177,7 @@ export function AgentSidebar({
                 ))}
               </ul>
             ) : null}
-          </section>
+          </AgentContextCard>
         ))}
         {contextLoading && (
           <p role="status" className="text-xs text-muted">
@@ -172,33 +200,68 @@ export function AgentSidebar({
           </div>
         )}
         {attachment && (
-          <label className="flex items-start gap-2 text-xs text-secondary">
-            <input
-              type="checkbox"
-              className="mt-0.5 accent-accent"
-              checked={includeOutput}
-              disabled={locked}
-              onChange={(event) => void toggleOutput(event.target.checked)}
-            />
-            {attachment.label}
-          </label>
-        )}
-        {includeOutput && outputLoading && (
-          <p role="status" className="text-xs text-muted">
-            {t("common.loading")}
-          </p>
-        )}
-        {includeOutput && outputError && (
-          <p role="alert" className="text-xs text-danger">
-            {outputError}
-          </p>
-        )}
-        {includeOutput && output && (
-          <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border-subtle bg-background p-2 text-xs text-secondary">
-            {output}
-          </pre>
+          <AgentContextCard
+            title={attachment.title}
+            disabled={locked}
+            onRemove={removeContextAttachment}
+          >
+            <label className="flex items-start gap-2 text-xs text-secondary">
+              <input
+                type="checkbox"
+                className="mt-0.5 accent-accent"
+                checked={includeOutput}
+                disabled={locked}
+                onChange={(event) => void toggleOutput(event.target.checked)}
+              />
+              {attachment.label}
+            </label>
+            {includeOutput && outputLoading && (
+              <p role="status" className="text-xs text-muted">
+                {t("common.loading")}
+              </p>
+            )}
+            {includeOutput && outputError && (
+              <p role="alert" className="text-xs text-danger">
+                {outputError}
+              </p>
+            )}
+            {includeOutput && output && (
+              <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border-subtle bg-bg-secondary p-2 text-xs text-secondary">
+                {output}
+              </pre>
+            )}
+          </AgentContextCard>
         )}
       </div>
+      {result && (
+        <HelpTooltip
+          label={terminalLabel}
+          triggerClassName="app-button-ghost mb-1 ml-3 h-6 shrink-0 self-start gap-1 px-1.5 py-0 text-xs"
+          triggerContent={
+            <>
+              <SquareTerminal size={15} aria-hidden="true" />
+              {terminalLabel}
+            </>
+          }
+          onActivate={() => openWorkspace(result)}
+        >
+          <p className="font-medium">{t("agentSidebar.launchCommand")}</p>
+          {result.launchCommand?.argv.length ? (
+            <>
+              <code className="block whitespace-pre-wrap break-all">
+                {formatPosixArgv(result.launchCommand.argv)}
+              </code>
+              {result.launchCommand.prompt_omitted && (
+                <p className="text-muted">
+                  {t("agentSidebar.launchPromptOmitted")}
+                </p>
+              )}
+            </>
+          ) : (
+            <p>{t("agentSidebar.launchCommandUnavailable")}</p>
+          )}
+        </HelpTooltip>
+      )}
       <form
         className="shrink-0 space-y-2 border-t border-border-subtle p-3"
         aria-busy={busy}
@@ -207,50 +270,45 @@ export function AgentSidebar({
           void submit();
         }}
       >
-        <label className="block space-y-1 text-xs text-muted">
-          <span>{t("agentSidebar.workspace")}</span>
-          <ThemedSelect
-            className="w-full"
-            value={project?.id ?? ""}
-            disabled={locked || !projects.length}
-            onChange={(event) => setProjectId(event.target.value)}
-          >
-            <option value="">{t("agentSidebar.chooseWorkspace")}</option>
-            {projects.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.name}
-              </option>
-            ))}
-          </ThemedSelect>
-        </label>
-        {project && path !== project.path && (
-          <p className="truncate text-xs text-muted" title={path}>
-            {path}
-          </p>
-        )}
         <div className="rounded-md border border-border bg-background focus-within:border-accent-border">
-          <div className="flex flex-wrap items-center gap-1 border-b border-border-subtle px-2 py-1">
-            <button
-              type="button"
-              className="app-button-ghost min-h-8 px-2 text-xs"
-              disabled={locked}
-              onClick={() => captureContext(readCurrentContext())}
-            >
-              <ScanText size={14} aria-hidden="true" />
-              {t("agentSidebar.captureContext")}
-            </button>
-            {sections[0] && (
-              <span
-                className="min-w-0 max-w-full truncate rounded border border-border-subtle px-2 py-1 text-xs text-muted"
-                title={sections[0].title}
+          {hasContext && (
+            <div className="flex items-start gap-1 px-2 pt-2">
+              <div className="flex max-h-16 min-w-0 flex-1 flex-wrap items-center gap-1 overflow-y-auto">
+                {sections.map((section) => (
+                  <AgentContextChip
+                    key={section.id}
+                    title={section.title}
+                    disabled={locked}
+                    onRemove={() => removeContextSection(section.id)}
+                  />
+                ))}
+                {attachment && includeOutput && output && (
+                  <AgentContextChip
+                    title={attachment.title}
+                    disabled={locked}
+                    onRemove={removeContextAttachment}
+                  />
+                )}
+              </div>
+              <button
+                type="button"
+                className="app-button-ghost h-6 w-6 shrink-0 justify-center p-0"
+                aria-label={clearLabel}
+                title={clearLabel}
+                disabled={locked}
+                onClick={() => {
+                  clearContext();
+                  composer.current?.focus();
+                }}
               >
-                {sections[0].title}
-              </span>
-            )}
-          </div>
+                <Trash2 size={14} aria-hidden="true" />
+              </button>
+            </div>
+          )}
           <textarea
+            ref={composer}
             aria-label={t("agentSidebar.instructions")}
-            className="block min-h-20 max-h-36 w-full resize-y bg-transparent p-3 text-sm text-primary outline-none"
+            className="block min-h-24 max-h-52 w-full resize-y bg-transparent px-2.5 py-2 text-xs leading-relaxed text-primary outline-none"
             value={instruction}
             placeholder={t("agentSidebar.placeholder")}
             disabled={locked}
@@ -291,21 +349,69 @@ export function AgentSidebar({
               )
             }
           >
-            <AgentSelect
-              agents={agents}
-              value={selected?.id ?? ""}
-              onChange={onAgentChange}
-              label={t("agentSidebar.agent")}
-              disabled={locked || !agents.length}
-            />
-            <button
-              type="submit"
-              className="app-button-primary ml-auto"
-              disabled={!canSend}
-            >
-              <Send size={14} aria-hidden="true" />
-              {t(busy ? "agentSidebar.sending" : "agentSidebar.send")}
-            </button>
+            <div className="flex min-w-0 flex-[1_1_7rem] items-center gap-1">
+              {canCaptureContext && (
+                <button
+                  type="button"
+                  className="app-button-ghost h-7 w-7 shrink-0 justify-center p-0"
+                  aria-label={captureLabel}
+                  title={captureLabel}
+                  disabled={locked || contextLoading}
+                  onClick={() =>
+                    captureContext(sidebar?.readContext(key) ?? null)
+                  }
+                >
+                  <Plus size={15} aria-hidden="true" />
+                </button>
+              )}
+              <div className="min-w-0 flex-1">
+                <ThemedSelect
+                  aria-label={workspaceLabel}
+                  title={path ?? workspaceLabel}
+                  renderValue={(_, name) =>
+                    path && path !== project?.path
+                      ? `${name} · ${worktreeDirectoryName(path)}`
+                      : name
+                  }
+                  leadingIcon={
+                    <FolderOpen
+                      size={13}
+                      className="shrink-0 text-muted"
+                      aria-hidden="true"
+                    />
+                  }
+                  className="h-7 w-full min-w-0 border-transparent bg-transparent px-1.5 py-0 text-xs text-secondary hover:bg-surface-hover"
+                  value={project?.id ?? ""}
+                  disabled={locked || !projects.length}
+                  onChange={(event) => selectProject(event.target.value)}
+                >
+                  <option value="">{t("agentSidebar.chooseWorkspace")}</option>
+                  {projects.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.name}
+                    </option>
+                  ))}
+                </ThemedSelect>
+              </div>
+            </div>
+            <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
+              <AgentSelect
+                agents={agents}
+                value={selected?.id ?? ""}
+                onChange={onAgentChange}
+                label={t("agentSidebar.agent")}
+                disabled={locked || !agents.length}
+                className="h-7 min-w-0 max-w-[9rem] px-2 py-0 text-xs"
+              />
+              <button
+                type="submit"
+                className="app-button-primary h-7 shrink-0 px-2 py-0 text-xs"
+                disabled={!canSend}
+              >
+                <Send size={14} aria-hidden="true" />
+                {t(busy ? "agentSidebar.sending" : "agentSidebar.send")}
+              </button>
+            </div>
           </AgentDeliveryFooter>
         </div>
         {core === "unavailable" && (
@@ -329,23 +435,23 @@ export function AgentSidebar({
             {error || result?.warning}
           </p>
         )}
-        {result && (
-          <div className="flex flex-wrap items-center gap-2">
-            {!result.warning && (
-              <span role="status" className="text-xs text-muted">
-                {t("agentSidebar.sent")}
-              </span>
-            )}
-            <button
-              type="button"
-              className="app-button-secondary"
-              onClick={() => openWorkspace(result)}
-            >
-              {t("agentSidebar.openTerminal")}
-            </button>
-          </div>
-        )}
       </form>
     </aside>
+  );
+  return (
+    <ResizableSidebar
+      id={id}
+      storageKey="agent-hub:agent-sidebar-width"
+      label={sidebarLabel}
+      side="right"
+      defaultWidth={400}
+      minWidth={300}
+      maxWidth={720}
+      constrainToParent
+      hidden={!visible}
+      className="z-40 mr-1 max-[900px]:absolute max-[900px]:inset-y-0 max-[900px]:right-0"
+    >
+      {panel}
+    </ResizableSidebar>
   );
 }

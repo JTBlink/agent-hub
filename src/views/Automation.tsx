@@ -51,6 +51,7 @@ import {
   useAgentContextSource,
 } from "../hooks/useAgentSidebar";
 import { automationDiagnosisRequest } from "../lib/automationDiagnosis";
+import { automationOverviewRequest } from "../lib/automationContext";
 
 const EMPTY_TASKS: AutomationTask[] = [];
 
@@ -187,8 +188,14 @@ export function Automation() {
   const selected = restored
     ? undefined
     : data?.tasks.find((task) => task.id === selectedId);
-  useAgentContextSource(() =>
-    selected ? automationDiagnosisRequest(selected, i18n.language, t) : null,
+  useAgentContextSource(
+    () =>
+      selected
+        ? automationDiagnosisRequest(selected, i18n.language, t)
+        : selectedId
+          ? null
+          : automationOverviewRequest(t),
+    { enabled: !!selected || !selectedId },
   );
   const emptyMessage = loading
     ? "common.loading"

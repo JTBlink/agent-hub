@@ -31,6 +31,43 @@ fn reads_saved_launch_preferences_while_unrelated_backup_holds_repo_lock() {
     result.unwrap();
 }
 
+#[test]
+fn reports_invalid_launch_settings_even_when_an_unrelated_lock_is_held() {
+    let _guard = central_repo::test_base_dir_lock();
+    let tmp = tempfile::tempdir().unwrap();
+    central_repo::set_test_base_dir_override(Some(tmp.path().to_path_buf()));
+    let result = std::panic::catch_unwind(|| {
+        fs::create_dir_all(user_config::root()).unwrap();
+        fs::write(user_config::root().join(FILE), "invalid json").unwrap();
+        let _guard = RepoLock::acquire("unrelated backup").unwrap();
+        let error = load().err().unwrap();
+        assert_eq!(error.to_string(), "Invalid Agent launch configuration");
+    });
+    central_repo::set_test_base_dir_override(None);
+    result.unwrap();
+}
+
+#[test]
+#[cfg(feature = "herdr")]
+fn reports_busy_when_another_operation_is_handling_publication() {
+    let _guard = central_repo::test_base_dir_lock();
+    let tmp = tempfile::tempdir().unwrap();
+    central_repo::set_test_base_dir_override(Some(tmp.path().to_path_buf()));
+    let result = std::panic::catch_unwind(|| {
+        fs::write(tmp.path().join("backup-publication.json"), "pending").unwrap();
+        let _guard = RepoLock::acquire("backup publication").unwrap();
+        assert_eq!(
+            resolve_interactive_scheme("codex", None)
+                .err()
+                .unwrap()
+                .to_string(),
+            RECOVERY_BUSY
+        );
+    });
+    central_repo::set_test_base_dir_override(None);
+    result.unwrap();
+}
+
 #[cfg(feature = "cloud-sync")]
 #[test]
 fn does_not_return_launch_defaults_while_backup_recovery_is_pending() {

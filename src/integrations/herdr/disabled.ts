@@ -6,6 +6,7 @@ import type { AgentDeliveryAdapter } from "../../lib/agentDelivery";
 import type {
   HerdrNewAgent,
   HerdrOpenedWorkspace,
+  HerdrStartedAgent,
   HerdrTarget,
 } from "./contracts";
 
@@ -58,7 +59,7 @@ export const startHerdrAgent: (
   target: HerdrTarget,
   input: HerdrNewAgent,
   onCreated?: (target: HerdrTarget) => void,
-) => Promise<{ target: HerdrTarget; warning: string | null }> = unavailable;
+) => Promise<HerdrStartedAgent> = unavailable;
 export function useHerdrShortcut(..._args: unknown[]): {
   busy: boolean;
   notice: string;

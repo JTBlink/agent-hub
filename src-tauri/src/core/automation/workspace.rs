@@ -46,12 +46,23 @@ pub fn open_root() -> Result<PathBuf, String> {
     ensure_root(&workspace_root())
 }
 
+pub(crate) fn root_path() -> Result<PathBuf, String> {
+    let root = workspace_root();
+    validate_root(&root)?;
+    Ok(root)
+}
+
 fn ensure_root(root: &Path) -> Result<PathBuf, String> {
+    validate_root(root)?;
+    std::fs::create_dir_all(root).map_err(|error| error.to_string())?;
+    root.canonicalize().map_err(|error| error.to_string())
+}
+
+fn validate_root(root: &Path) -> Result<(), String> {
     if !root.is_absolute() {
         return Err("Cannot resolve an absolute automation workspace directory".into());
     }
-    std::fs::create_dir_all(root).map_err(|error| error.to_string())?;
-    root.canonicalize().map_err(|error| error.to_string())
+    Ok(())
 }
 
 pub(super) fn is_default(value: &str, id: &str) -> bool {

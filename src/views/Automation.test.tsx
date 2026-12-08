@@ -37,6 +37,7 @@ import {
   useAgentSidebarController,
 } from "../hooks/useAgentSidebar";
 import { makeProject } from "../../tests/fixtures/workspace";
+import { WorkspaceFilesContext } from "../hooks/useWorkspaceFiles";
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
 vi.mock("../context/AppContext", () => ({
@@ -55,6 +56,9 @@ vi.mock("@app/herdr", async (importOriginal) => ({
 
 vi.mock("../lib/tauri", () => ({
   openAutomationWorkspace: vi.fn().mockResolvedValue("workspace-automations"),
+  getAutomationWorkspacePath: vi
+    .fn()
+    .mockResolvedValue("/workspace/automations"),
   getProjects: vi.fn(),
   getToolStatus: vi.fn(),
   getAgentLaunchSettings: vi.fn(),
@@ -168,6 +172,7 @@ beforeEach(() => {
     .mockResolvedValue({ installed: false, sessions: [] });
   vi.mocked(ensureHerdrWorkspace).mockReset();
   vi.mocked(startHerdrAgent).mockReset();
+  localStorage.removeItem("agent-hub:agent-sidebar-width");
   localStorage.removeItem("agent-hub:tool-order");
   localStorage.removeItem("agent-hub:lobster-tool-order");
   vi.mocked(api.getToolStatus).mockReset().mockResolvedValue(localTools);
@@ -347,9 +352,11 @@ function DiagnosisWorkbench() {
     <AgentSidebarContext.Provider value={sidebar}>
       <WindowTitleBar onOpenCommands={vi.fn()} />
       <Link to="/example">Example</Link>
+      <Link to="/blank">Blank</Link>
       <Routes>
         <Route path="/automation" element={<Automation />} />
         <Route path="/example" element={<ExampleContextPanel />} />
+        <Route path="/blank" element={null} />
       </Routes>
       {sidebar.request && (
         <AgentSidebar
@@ -362,7 +369,6 @@ function DiagnosisWorkbench() {
           onClose={sidebar.hide}
           onBusyChange={sidebar.setBusy}
           onContextChange={sidebar.setContext}
-          readCurrentContext={() => sidebar.readContext(key) ?? { id: "blank" }}
           onNewRequest={() =>
             sidebar.open(
               sidebar.readContext(key) ?? { id: "blank" },
@@ -376,9 +382,132 @@ function DiagnosisWorkbench() {
   );
 }
 
-it.each([null, "无法确认投递"])(
+it("uses the automation directory as overview context without opening a workspace or reading task history", async () => {
+  await act(async () =>
+    root.render(
+      <MemoryRouter initialEntries={["/automation"]}>
+        <DiagnosisWorkbench />
+      </MemoryRouter>,
+    ),
+  );
+  await click("Agent 侧栏");
+  const panel = container.querySelector("aside")!;
+  expect(button("获取当前上下文")).toBeDefined();
+  expect(panel.textContent).toContain("自动化目录");
+  expect(panel.textContent).toContain("/workspace/automations");
+  expect(api.openAutomationWorkspace).not.toHaveBeenCalled();
+  expect(api.getAutomationHistory).not.toHaveBeenCalled();
+});
+
+it("widens the Agent sidebar when dragging its left edge and saves the width", async () => {
+  await act(async () =>
+    root.render(
+      <MemoryRouter initialEntries={["/blank"]}>
+        <DiagnosisWorkbench />
+      </MemoryRouter>,
+    ),
+  );
+  await click("Agent 侧栏");
+  const resizeHandle = container.querySelector('[role="separator"]')!;
+  const initialWidth = Number(resizeHandle.getAttribute("aria-valuenow"));
+  Object.defineProperties(resizeHandle, {
+    setPointerCapture: { value: vi.fn() },
+    hasPointerCapture: { value: () => true },
+    releasePointerCapture: { value: vi.fn() },
+  });
+  const pointer = (type: string, clientX: number) => {
+    const event = new MouseEvent(type, { bubbles: true, button: 0, clientX });
+    Object.defineProperty(event, "pointerId", { value: 1 });
+    resizeHandle.dispatchEvent(event);
+  };
+  await act(async () => {
+    pointer("pointerdown", 620);
+    pointer("pointermove", 580);
+    pointer("pointerup", 580);
+  });
+  expect(resizeHandle.getAttribute("aria-valuenow")).toBe(
+    String(initialWidth + 40),
+  );
+  expect(localStorage.getItem("agent-hub:agent-sidebar-width")).toBe(
+    String(initialWidth + 40),
+  );
+});
+
+it("defaults to the open worktree and retains a manually selected workspace when refreshing context", async () => {
+  const other = makeProject();
+  const current = {
+    ...other,
+    id: "current",
+    name: "Current workspace",
+    path: "/workspace/current",
+  };
+  const currentWorktree = "/workspace/current-checkout";
+  visibleProjects = [other, current];
+  await act(async () =>
+    root.render(
+      <MemoryRouter initialEntries={["/example"]}>
+        <WorkspaceFilesContext.Provider
+          value={{
+            checkout: { projectId: current.id, worktreePath: currentWorktree },
+            files: {},
+            setFiles: vi.fn(),
+            setCheckout: vi.fn(),
+          }}
+        >
+          <DiagnosisWorkbench />
+        </WorkspaceFilesContext.Provider>
+      </MemoryRouter>,
+    ),
+  );
+  await click("Agent 侧栏");
+  const panel = container.querySelector("aside")!;
+  const workspace = panel.querySelector<HTMLSelectElement>(
+    'select[aria-label="项目工作区"]',
+  )!;
+  const trigger = panel.querySelector(
+    '[role="combobox"][aria-label="项目工作区"]',
+  );
+  expect(workspace.value).toBe(current.id);
+  expect(trigger?.getAttribute("title")).toBe(currentWorktree);
+  await act(async () => {
+    workspace.value = other.id;
+    workspace.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await click("获取当前上下文");
+  expect(workspace.value).toBe(other.id);
+  expect(trigger?.getAttribute("title")).toBe(other.path);
+});
+
+it("hides context capture on pages without a registered context", async () => {
+  await act(async () =>
+    root.render(
+      <MemoryRouter initialEntries={["/example"]}>
+        <DiagnosisWorkbench />
+      </MemoryRouter>,
+    ),
+  );
+  await click("Agent 侧栏");
+  expect(button("获取当前上下文")).toBeDefined();
+  await act(async () =>
+    container.querySelector<HTMLAnchorElement>('a[href="/blank"]')?.click(),
+  );
+  expect(
+    container.querySelector('aside button[aria-label="获取当前上下文"]'),
+  ).toBeNull();
+  expect(container.querySelector("aside")?.textContent).toContain("example-42");
+  await click("清空上下文");
+  expect(container.querySelector("aside")?.textContent).not.toContain(
+    "example-42",
+  );
+  expect(document.activeElement).toBe(
+    container.querySelector("aside textarea"),
+  );
+});
+
+it.each([null, "无法确认投递", "AGENT_LAUNCH_SETTINGS_RECOVERY_BUSY"])(
   "sends the active automation context through HC with warning %s",
   async (warning) => {
+    const settingsBusy = warning === "AGENT_LAUNCH_SETTINGS_RECOVERY_BUSY";
     const submitted = vi.spyOn(toast, "success");
     const project = makeProject();
     const task: api.AutomationTask = {
@@ -435,7 +564,13 @@ it.each([null, "无法确认投递"])(
     vi.mocked(startHerdrAgent).mockResolvedValue({
       target: { ...target, pane_id: "hc:agent" },
       warning,
+      launch_command: {
+        argv: ["/tools/claude-wrapper", "--model", "example", "--"],
+        prompt_omitted: true,
+      },
     });
+    if (settingsBusy)
+      vi.mocked(startHerdrAgent).mockRejectedValueOnce(new Error(warning));
     await act(async () =>
       root.render(
         <MemoryRouter
@@ -449,6 +584,15 @@ it.each([null, "无法确认投递"])(
     expect(button("用 Agent 排查")).toBeDefined();
     await click("Agent 侧栏");
     const panel = container.querySelector("aside")!;
+    const composer = panel.querySelector("textarea")!;
+    const workspaceSelect = panel.querySelector<HTMLSelectElement>(
+      'select[aria-label="项目工作区"]',
+    )!;
+    expect(workspaceSelect.value).toBe(project.id);
+    expect(
+      composer.compareDocumentPosition(workspaceSelect) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(panel.textContent).toContain("failed-run");
     expect(panel.textContent).toContain("退出码 1");
     expect(ensureHerdrWorkspace).not.toHaveBeenCalled();
@@ -465,9 +609,9 @@ it.each([null, "无法确认投递"])(
     );
     expect(panel.textContent).toContain("launcher connection failed");
     await click("Agent 侧栏");
-    expect(panel.hidden).toBe(true);
+    expect(panel.closest("[hidden]")).not.toBeNull();
     await click("Agent 侧栏");
-    expect(panel.hidden).toBe(false);
+    expect(panel.closest("[hidden]")).toBeNull();
     expect(attach.checked).toBe(true);
     const agent = panel.querySelector<HTMLSelectElement>(
       'select[aria-label="Agent"]',
@@ -476,7 +620,6 @@ it.each([null, "无法确认投递"])(
       agent.value = "claude";
       agent.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    const composer = panel.querySelector("textarea")!;
     const submittedText = composer.value;
     const details = panel.querySelector("details")!;
     const summary = details.querySelector("summary")!;
@@ -488,7 +631,23 @@ it.each([null, "无法确认投递"])(
     expect(details.textContent).toContain(project.path);
     const previewedPrompt = details.querySelector("pre")!.textContent;
     expect(previewedPrompt).toContain("launcher connection failed");
+    if (!warning) {
+      const removeChip = panel.querySelector<HTMLButtonElement>(
+        'form button[aria-label="移除卡片 系统备份"]',
+      )!;
+      await act(async () => removeChip.click());
+      expect(details.querySelector("pre")?.textContent).not.toContain(task.id);
+      expect(details.querySelector("pre")?.textContent).toContain("failed-run");
+      await click("移除卡片 失败日志末尾");
+      expect(details.querySelector("pre")?.textContent).not.toContain(
+        "launcher connection failed",
+      );
+      expect(details.querySelector("pre")?.textContent).toContain("failed-run");
+      expect(composer.value).toBe(submittedText);
+    }
+    const finalPrompt = details.querySelector("pre")!.textContent;
     expect(startHerdrAgent).not.toHaveBeenCalled();
+    expect(panel.querySelector('button[aria-label="打开终端"]')).toBeNull();
     await click("发送给 Agent");
     expect(ensureHerdrWorkspace).toHaveBeenCalledExactlyOnceWith(
       "default",
@@ -500,12 +659,23 @@ it.each([null, "无法确认投递"])(
       expect.objectContaining({
         kind: "claude",
         direction: "tab",
-        prompt: previewedPrompt,
+        include_launch_command: true,
+        prompt: finalPrompt,
       }),
       expect.any(Function),
     );
+    if (settingsBusy) {
+      expect(panel.textContent).toContain("Agent 启动设置暂时被占用");
+      expect(button("发送给 Agent").disabled).toBe(false);
+      expect(composer.value).toBe(submittedText);
+      expect(panel.querySelector('button[aria-label="打开终端"]')).toBeNull();
+      return;
+    }
     expect(button("发送给 Agent").disabled).toBe(true);
-    expect(button("打开终端")).toBeDefined();
+    expect(button("打开终端").nextElementSibling).toBe(
+      panel.querySelector("form"),
+    );
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
     if (warning) {
       expect(panel.textContent).toContain(warning);
       expect(composer.value).toBe(submittedText);
@@ -513,20 +683,45 @@ it.each([null, "无法确认投递"])(
       expect(submitted).not.toHaveBeenCalled();
       return;
     }
-    expect(panel.textContent).toContain("已提交给 Agent");
+    expect(panel.textContent).not.toContain("已提交给 Agent");
     expect(submitted).toHaveBeenCalledExactlyOnceWith("已提交给 Agent");
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    await act(async () => button("打开终端").focus());
+    expect(document.querySelector('[role="tooltip"] code')?.textContent).toBe(
+      "'/tools/claude-wrapper' '--model' 'example' '--'",
+    );
+    expect(
+      document.querySelector('[role="tooltip"]')?.textContent,
+    ).not.toContain(submittedText);
+    await act(async () => button("打开终端").blur());
     expect(composer.value).toBe("");
-    expect(attach.checked).toBe(false);
+    expect(panel.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(panel.textContent).not.toContain("failed-run");
+    expect(panel.querySelector('button[aria-label="清空上下文"]')).toBeNull();
+    expect(agent.value).toBe("claude");
     await input("给 Agent 的请求", "继续核对当前项目");
     expect(button("发送给 Agent").disabled).toBe(false);
     await act(async () =>
       container.querySelector<HTMLAnchorElement>('a[href="/example"]')?.click(),
     );
-    expect(panel.textContent).toContain("failed-run");
+    expect(panel.textContent).not.toContain("failed-run");
     await click("获取当前上下文");
     expect(panel.textContent).toContain("example-42");
+    expect(submitted).toHaveBeenLastCalledWith("已获取当前上下文");
     expect(panel.textContent).not.toContain("failed-run");
     expect(panel.textContent).not.toContain("launcher connection failed");
+    expect(composer.value).toBe("继续核对当前项目");
+    await click("清空上下文");
+    expect(panel.textContent).not.toContain("example-42");
+    expect(panel.querySelector("details pre")?.textContent).toBe(
+      "继续核对当前项目",
+    );
     expect(composer.value).toBe("继续核对当前项目");
     await click("新请求");
     const nextPanel = container.querySelector("aside")!;

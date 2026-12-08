@@ -6,14 +6,20 @@ import {
 import {
   isHerdrCoreTarget,
   type HerdrOpenedWorkspace,
+  type HerdrStartedAgent,
   type HerdrTarget,
 } from "../integrations/herdr/contracts";
 import { getErrorMessage } from "./error";
 import type { HerdrAgent } from "./terminalAgents";
 
+const LAUNCH_SETTINGS_RECOVERY_BUSY = "AGENT_LAUNCH_SETTINGS_RECOVERY_BUSY";
+const LEGACY_LAUNCH_SETTINGS_BUSY =
+  "skills repository is busy: read Agent launch settings";
+
 export interface AgentSidebarLaunchResult {
   attachment: HerdrOpenedWorkspace;
   warning: string | null;
+  launchCommand?: HerdrStartedAgent["launch_command"];
 }
 
 export async function sendAgentSidebarRequest(input: {
@@ -24,6 +30,7 @@ export async function sendAgentSidebarRequest(input: {
   prompt: string;
   coreRequired: string;
   unconfirmed: string;
+  launchSettingsBusy: string;
 }): Promise<AgentSidebarLaunchResult> {
   const workspace = await ensureHerdrWorkspace(
     DEFAULT_HERDR_SESSION,
@@ -47,6 +54,7 @@ export async function sendAgentSidebarRequest(input: {
         name: `agent-${crypto.randomUUID().slice(0, 12)}`,
         direction: "tab",
         tab_label: input.title,
+        include_launch_command: true,
         prompt: input.prompt,
       },
       (target) => {
@@ -56,9 +64,16 @@ export async function sendAgentSidebarRequest(input: {
     return {
       attachment: launchedWorkspace(result.target),
       warning: result.warning,
+      launchCommand: result.launch_command,
     };
   } catch (cause) {
+    const warning = getErrorMessage(cause, input.unconfirmed);
+    if (
+      warning === LAUNCH_SETTINGS_RECOVERY_BUSY ||
+      warning === LEGACY_LAUNCH_SETTINGS_BUSY
+    )
+      throw new Error(input.launchSettingsBusy);
     // A submitted Core request can succeed even when its response is lost.
-    return { attachment, warning: getErrorMessage(cause, input.unconfirmed) };
+    return { attachment, warning };
   }
 }

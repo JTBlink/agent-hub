@@ -51,14 +51,16 @@ pub(crate) fn ensure_root() -> Result<PathBuf, String> {
 
 /// Writes must wait for the existing backup publication recovery.
 pub(crate) fn ready() -> Result<(), String> {
-    if super::central_repo::base_dir()
-        .join("backup-publication.json")
-        .try_exists()
-        .map_err(|e| e.to_string())?
-    {
+    if publication_pending().map_err(|e| e.to_string())? {
         return Err("USER_CONFIG_RECOVERY_PENDING".into());
     }
     Ok(())
+}
+
+pub(crate) fn publication_pending() -> std::io::Result<bool> {
+    super::central_repo::base_dir()
+        .join("backup-publication.json")
+        .try_exists()
 }
 
 const MAX_BYTES: u64 = 32 * 1024 * 1024;

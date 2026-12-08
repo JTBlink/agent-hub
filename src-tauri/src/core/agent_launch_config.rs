@@ -24,6 +24,8 @@ mod scheme_tests;
 mod tests;
 
 const FILE: &str = "agent-launch.json";
+#[cfg(feature = "herdr")]
+const RECOVERY_BUSY: &str = "AGENT_LAUNCH_SETTINGS_RECOVERY_BUSY";
 
 /// Return the single user-editable file backing shared Agent launch settings.
 pub fn file_path() -> Result<String> {
@@ -87,31 +89,43 @@ fn read_snapshot() -> Result<Snapshot> {
     })
 }
 pub fn load() -> Result<Snapshot> {
+    load_with_recovery(|| {
+        let _lock = RepoLock::acquire_foreground("read Agent launch settings")?;
+        load_unlocked()
+    })
+}
+
+fn load_with_recovery(recover: impl Fn() -> Result<Snapshot>) -> Result<Snapshot> {
     // Saves replace this small file atomically. Ordinary reads need not queue
     // behind unrelated skill scans or Git network operations holding RepoLock.
     // A restore moves the whole directory under a publication journal: check
     // it around both reads so a transient missing file cannot become defaults
     // if a complete publication happens between two checks.
-    let optimistic = || -> Result<Snapshot> {
-        user_config::ready().map_err(anyhow::Error::msg)?;
-        let before = read_snapshot()?;
-        user_config::ready().map_err(anyhow::Error::msg)?;
-        let after = read_snapshot()?;
-        user_config::ready().map_err(anyhow::Error::msg)?;
-        ensure!(
-            before.revision == after.revision,
-            "Agent launch settings changed while reading"
-        );
-        Ok(after)
-    };
-    if let Ok(snapshot) = optimistic() {
-        return Ok(snapshot);
+    for _ in 0..2 {
+        let Some(before) = read_published_snapshot()? else {
+            return recover();
+        };
+        let Some(after) = read_published_snapshot()? else {
+            return recover();
+        };
+        if before.revision == after.revision {
+            return Ok(after);
+        }
     }
-    // Contended publication, invalid data and recovery retain the existing
-    // serialized path and its errors. Writes always retain revision protection.
-    let _lock = RepoLock::acquire_foreground("read Agent launch settings")?;
-    load_unlocked()
+    bail!("Agent launch settings changed while reading; retry");
 }
+
+fn read_published_snapshot() -> Result<Option<Snapshot>> {
+    if user_config::publication_pending()? {
+        return Ok(None);
+    }
+    let snapshot = read_snapshot();
+    if user_config::publication_pending()? {
+        return Ok(None);
+    }
+    snapshot.map(Some)
+}
+
 /// Compare-and-replace; drafts from another window or a prior restore cannot overwrite edits.
 pub fn save(document: Document, expected_revision: &str) -> Result<Snapshot> {
     let document = normalize(document)?;
@@ -147,4 +161,13 @@ pub fn resolve(agent: &str) -> Result<Launch> {
 /// Resolve an optional stable scheme reference without changing global defaults.
 pub fn resolve_scheme(agent: &str, scheme_id: Option<&str>) -> Result<Launch> {
     resolve_document(&load()?.document, agent, scheme_id)
+}
+
+#[cfg(feature = "herdr")]
+pub(crate) fn resolve_interactive_scheme(agent: &str, scheme_id: Option<&str>) -> Result<Launch> {
+    let snapshot = load_with_recovery(|| {
+        let _lock = RepoLock::acquire("recover Agent launch settings").context(RECOVERY_BUSY)?;
+        load_unlocked()
+    })?;
+    resolve_document(&snapshot.document, agent, scheme_id)
 }

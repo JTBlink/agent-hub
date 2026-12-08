@@ -8,6 +8,8 @@ export const getSystemLoad = () =>
 
 export const openAutomationWorkspace = () =>
   invoke<string>("open_automation_workspace");
+export const getAutomationWorkspacePath = () =>
+  invoke<string>("get_automation_workspace_path");
 
 export const openWorkspaceWindow = (path: string) =>
   invoke<string>("open_workspace_window", { path });

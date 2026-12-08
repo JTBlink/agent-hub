@@ -57,6 +57,7 @@ esac
                 name: "page-test".into(),
                 direction: "right".into(),
                 teams: false,
+                include_launch_command: false,
                 tab_label: None,
                 pane_label: Some("Codex · design.html".into()),
                 prompt: "First feedback".into(),

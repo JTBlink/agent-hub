@@ -132,12 +132,19 @@ export interface HerdrActionResult {
 export interface HerdrNewAgent {
   scheme_id?: string;
   teams?: boolean;
+  include_launch_command?: boolean;
   kind: string;
   name: string;
   direction: "right" | "down" | "tab";
   tab_label?: string;
   pane_label?: string;
   prompt: string;
+}
+
+export interface HerdrStartedAgent {
+  target: HerdrTarget;
+  warning: string | null;
+  launch_command?: { argv: string[]; prompt_omitted: boolean };
 }
 
 export interface HerdrNavigationRequest extends HerdrOpenedWorkspace {

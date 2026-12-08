@@ -325,7 +325,6 @@ export function Layout() {
                   tools={tools}
                   onClose={agentSidebar.hide}
                   onBusyChange={agentSidebar.setBusy}
-                  readCurrentContext={readCurrentAgentContext}
                   onContextChange={agentSidebar.setContext}
                   onNewRequest={() =>
                     agentSidebar.open(

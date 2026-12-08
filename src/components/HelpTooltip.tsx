@@ -16,10 +16,14 @@ export function HelpTooltip({
   label,
   children,
   triggerContent,
+  triggerClassName,
+  onActivate,
 }: {
   label: string;
   children: ReactNode;
   triggerContent?: ReactNode;
+  triggerClassName?: string;
+  onActivate?: () => void;
 }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -100,6 +104,7 @@ export function HelpTooltip({
         className={cn(
           "inline-flex items-center rounded hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
           triggerContent ? "max-w-full gap-2 text-left" : "shrink-0 text-muted",
+          triggerClassName,
         )}
         onMouseEnter={show}
         onMouseLeave={hideSoon}
@@ -108,7 +113,11 @@ export function HelpTooltip({
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          show();
+          if (onActivate) {
+            cancelClose();
+            setOpen(false);
+            onActivate();
+          } else show();
         }}
       >
         {triggerContent ?? <CircleHelp size={14} aria-hidden="true" />}

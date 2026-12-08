@@ -179,6 +179,7 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::preview::preview_open_project,
         commands::automation::get_automation_overview,
         commands::automation::open_automation_workspace,
+        commands::automation::get_automation_workspace_path,
         commands::automation::get_automation_output,
         commands::automation::get_automation_history,
         commands::automation::save_automation,

@@ -150,6 +150,8 @@ pub struct NewAgent {
     pub scheme_id: Option<String>,
     #[serde(default)]
     pub teams: bool,
+    #[serde(default)]
+    pub include_launch_command: bool,
     pub kind: String,
     pub name: String,
     pub direction: String,
@@ -170,7 +172,15 @@ pub struct Layout {
     pub splits: Vec<Value>,
 }
 #[derive(Serialize)]
+pub struct AgentLaunchCommand {
+    pub argv: Vec<String>,
+    pub prompt_omitted: bool,
+}
+
+#[derive(Serialize)]
 pub struct StartedAgent {
     pub target: Target,
     pub warning: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub launch_command: Option<AgentLaunchCommand>,
 }

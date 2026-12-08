@@ -587,6 +587,9 @@
     "copied": "已复制请求和上下文",
     "contextFailed": "无法读取上下文",
     "captureContext": "获取当前上下文",
+    "contextCaptured": "已获取当前上下文",
+    "clearContext": "清空上下文",
+    "removeContextCard": "移除卡片 {{title}}",
     "contextUnavailable": "当前页面没有可获取的上下文",
     "previewRequest": "查看完整发送内容",
     "previewContent": "发送内容",
@@ -605,7 +608,11 @@
     "noAttachment": "没有可读取的附件内容。",
     "promptTooLong": "请求超过 32 KiB。请精简请求或取消附上明细。",
     "unconfirmed": "无法确认发送结果，请打开终端检查。",
+    "launchSettingsBusy": "Agent 启动设置暂时被占用。草稿已保留，请稍后重试。",
     "sent": "已提交给 Agent",
+    "launchCommand": "实际启动指令",
+    "launchPromptOmitted": "已省略发送的提示词正文。",
+    "launchCommandUnavailable": "暂无启动指令记录。",
     "openTerminal": "打开终端"
   },
   "automation": {
@@ -627,6 +634,7 @@
     "builtinHidden": "已隐藏 {{count}} 个系统内置任务",
     "runSucceeded": "执行成功",
     "title": "自动化",
+    "workspaceDirectory": "自动化目录",
     "abnormalTasks": "{{count}} 个自动化任务异常",
     "diagnosis": {
       "open": "用 Agent 排查",

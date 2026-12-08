@@ -42,6 +42,7 @@ mod workspace;
 pub use backup::{shell as command_shell, AutomationBackup};
 pub use templates::{template, templates, AutomationCatalog};
 pub use workspace::open_root as open_workspace_root;
+pub(crate) use workspace::root_path as workspace_path;
 pub(crate) fn watch_dir() -> std::path::PathBuf {
     store::root()
 }

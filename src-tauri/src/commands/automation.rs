@@ -4,6 +4,13 @@ use crate::core::{
 };
 
 #[tauri::command]
+pub fn get_automation_workspace_path() -> Result<String, AppError> {
+    automation::workspace_path()
+        .map(|path| path.to_string_lossy().into_owned())
+        .map_err(AppError::invalid_input)
+}
+
+#[tauri::command]
 pub async fn open_automation_workspace(app: tauri::AppHandle) -> Result<String, AppError> {
     let directory = tauri::async_runtime::spawn_blocking(|| {
         automation::open_workspace_root().map_err(AppError::invalid_input)

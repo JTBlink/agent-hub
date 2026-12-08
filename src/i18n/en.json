@@ -588,6 +588,9 @@
     "copied": "Request and context copied",
     "contextFailed": "Could not read context",
     "captureContext": "Get current context",
+    "contextCaptured": "Current context captured",
+    "clearContext": "Clear context",
+    "removeContextCard": "Remove {{title}} card",
     "contextUnavailable": "There is no context available on this page",
     "previewRequest": "View full message",
     "previewContent": "Message to send",
@@ -606,7 +609,11 @@
     "noAttachment": "The attachment has no readable content.",
     "promptTooLong": "The request exceeds 32 KiB. Shorten it or remove the attachment.",
     "unconfirmed": "Sending could not be confirmed. Open the terminal to check.",
+    "launchSettingsBusy": "Agent launch settings are busy. Your draft was kept. Try again shortly.",
     "sent": "Submitted to the Agent",
+    "launchCommand": "Executed launch command",
+    "launchPromptOmitted": "The submitted prompt text is omitted.",
+    "launchCommandUnavailable": "No launch command was recorded.",
     "openTerminal": "Open terminal"
   },
   "automation": {
@@ -628,6 +635,7 @@
     "builtinHidden": "{{count}} built-in system tasks hidden",
     "runSucceeded": "Succeeded",
     "title": "Automation",
+    "workspaceDirectory": "Automation directory",
     "abnormalTasks_one": "{{count}} automation task with an error",
     "abnormalTasks_other": "{{count}} automation tasks with errors",
     "diagnosis": {

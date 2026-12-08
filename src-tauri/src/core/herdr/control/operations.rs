@@ -268,7 +268,6 @@ impl HerdrControl {
         input: NewAgent,
         created: impl FnOnce(&Target) -> Result<()>,
     ) -> Result<StartedAgent> {
-        let guard = MUTATION.lock().unwrap_or_else(|e| e.into_inner());
         if input.name.is_empty()
             || input.name.len() > 32
             || !input.name.starts_with(|c: char| c.is_ascii_lowercase())
@@ -304,15 +303,16 @@ impl HerdrControl {
         if input.teams && input.kind != "claude" {
             bail!("Agent Teams requires Claude")
         }
-        let launch = crate::core::agent_launch_config::resolve_scheme(
-            &input.kind,
-            input.scheme_id.as_deref(),
-        )?;
         if input.prompt.len() > 32 * 1024 {
             bail!("Initial task exceeds 32 KiB")
         }
+        let launch = crate::core::agent_launch_config::resolve_interactive_scheme(
+            &input.kind,
+            input.scheme_id.as_deref(),
+        )?;
+        let guard = MUTATION.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(core) = &self.core {
-            return core.start_agent(target, input, created);
+            return core.start_agent(target, input, launch, created);
         }
         let snapshot = self.snapshot(&target.session)?;
         self.verify(&snapshot, target, false)?;
@@ -339,13 +339,14 @@ impl HerdrControl {
                 &["pane", "rename", &pane.pane_id, label],
                 5,
             ) {
-                return Ok(StartedAgent { target: pane, warning: Some(format!("{error}; pane was created but Agent startup was not submitted. Inspect its terminal before retrying")) });
+                return Ok(StartedAgent { target: pane, warning: Some(format!("{error}; pane was created but Agent startup was not submitted. Inspect its terminal before retrying")), launch_command: None });
             }
         }
         if let Err(error) = created(&pane) {
             return Ok(StartedAgent {
                 target: pane,
                 warning: Some(format!("{error}; the pane was created but Agent startup was not submitted. Inspect its terminal before retrying")),
+                launch_command: None,
             });
         }
         if let Err(error) = super::super::agents::start_configured(
@@ -355,7 +356,7 @@ impl HerdrControl {
             &input.name,
             &pane.pane_id,
         ) {
-            return Ok(StartedAgent { target: pane, warning: Some(format!("{error}; the created pane was preserved. Inspect its terminal before starting or sending again")) });
+            return Ok(StartedAgent { target: pane, warning: Some(format!("{error}; the created pane was preserved. Inspect its terminal before starting or sending again")), launch_command: None });
         }
         let ready = || -> Result<Target> {
             let snapshot = self.snapshot(&target.session)?;
@@ -379,12 +380,13 @@ impl HerdrControl {
                     warning: Some(format!(
                     "{error}; Agent startup was submitted. Inspect its terminal before retrying"
                 )),
+                    launch_command: None,
                 })
             }
         };
         if !input.prompt.trim().is_empty() {
             if let Err(error) = self.action(&current, Action::Prompt, Some(&input.prompt)) {
-                return Ok(StartedAgent { target:current, warning:Some(format!("{error}; Agent was created, but initial task delivery is uncertain. Inspect output before sending again")) });
+                return Ok(StartedAgent { target:current, warning:Some(format!("{error}; Agent was created, but initial task delivery is uncertain. Inspect output before sending again")), launch_command: None });
             }
             // Codex can expose its conversation identity only after the first prompt.
             // Pin that identity in the launch receipt rather than returning the
@@ -410,6 +412,7 @@ impl HerdrControl {
                     Err(error) => return Ok(StartedAgent {
                         target: current,
                         warning: Some(format!("{error}; initial task was submitted. Inspect its terminal before sending again")),
+                        launch_command: None,
                     }),
                 }
             }
@@ -417,6 +420,7 @@ impl HerdrControl {
         Ok(StartedAgent {
             target: current,
             warning: None,
+            launch_command: None,
         })
     }
 }

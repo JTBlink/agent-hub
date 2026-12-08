@@ -587,6 +587,9 @@
     "copied": "已複製請求和脈絡",
     "contextFailed": "無法讀取脈絡",
     "captureContext": "擷取目前脈絡",
+    "contextCaptured": "已擷取目前脈絡",
+    "clearContext": "清除脈絡",
+    "removeContextCard": "移除卡片 {{title}}",
     "contextUnavailable": "目前頁面沒有可擷取的脈絡",
     "previewRequest": "檢視完整傳送內容",
     "previewContent": "傳送內容",
@@ -605,7 +608,11 @@
     "noAttachment": "沒有可讀取的附件內容。",
     "promptTooLong": "請求超過 32 KiB。請精簡請求或取消附上明細。",
     "unconfirmed": "無法確認傳送結果，請開啟終端檢查。",
+    "launchSettingsBusy": "Agent 啟動設定暫時被占用。草稿已保留，請稍後重試。",
     "sent": "已提交給 Agent",
+    "launchCommand": "實際啟動指令",
+    "launchPromptOmitted": "已省略傳送的提示詞正文。",
+    "launchCommandUnavailable": "沒有啟動指令記錄。",
     "openTerminal": "開啟終端"
   },
   "automation": {
@@ -627,6 +634,7 @@
     "builtinHidden": "已隱藏 {{count}} 個系統內建任務",
     "runSucceeded": "執行成功",
     "title": "自動化",
+    "workspaceDirectory": "自動化目錄",
     "abnormalTasks": "{{count}} 個自動化任務異常",
     "diagnosis": {
       "open": "用 Agent 排查",

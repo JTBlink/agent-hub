@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { automationAgentConfig } from "../lib/automation";
 import type { automationTaskAgent } from "../lib/automationAgents";
-import { formatPosixArgv } from "../lib/previewAgentCommand";
+import { formatPosixArgv } from "../lib/shellCommand";
 import { getAgentLaunchPlan, type AutomationTask } from "../lib/tauri";
 import { AgentIcon } from "./AgentIcon";
 import { HelpTooltip } from "./HelpTooltip";

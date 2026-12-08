@@ -1,7 +1,28 @@
 import type { TFunction } from "i18next";
+import type { AgentSidebarRequest } from "./agentSidebarContext";
 import { automationLastResult, automationSchedule } from "./automation";
 import { automationPrompts } from "./automationPrompts";
-import type { AutomationTask } from "./tauri";
+import { getAutomationWorkspacePath, type AutomationTask } from "./tauri";
+
+export function automationOverviewRequest(t: TFunction): AgentSidebarRequest {
+  const title = t("automation.title");
+  return {
+    id: "automation-overview",
+    subject: title,
+    async loadContext() {
+      const value = await getAutomationWorkspacePath();
+      return {
+        sections: [
+          {
+            id: "automation-overview",
+            title,
+            fields: [{ label: t("automation.workspaceDirectory"), value }],
+          },
+        ],
+      };
+    },
+  };
+}
 
 export function automationContextFields(
   task: AutomationTask,

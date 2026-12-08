@@ -1,7 +1,4 @@
-/** POSIX shell text for copying only; commands are never evaluated by the renderer. */
-const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
-export const formatPosixArgv = (values: string[]) =>
-  values.map(quote).join(" ");
+import { formatPosixArgv, quotePosix as quote } from "./shellCommand";
 export function previewAgentCommand(input: {
   session: string;
   pane?: string;

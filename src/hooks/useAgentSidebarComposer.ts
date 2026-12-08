@@ -3,7 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { getHerdrInventory } from "@app/herdr";
+import { useActiveWorkspace } from "./useActiveWorkspace";
 import { useDefaultAgentKey } from "./useDefaultAgentKey";
+import type { ActiveCheckout } from "./useWorkspaceFiles";
 import {
   agentContextText,
   type AgentSidebarEvidence,
@@ -36,11 +38,15 @@ export function useAgentSidebarComposer(
 ) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const activeWorkspace = useActiveWorkspace(projects);
   const defaultAgent = useDefaultAgentKey();
-  const [projectId, setProjectId] = useState<string>();
+  const [selectedWorkspace, setSelectedWorkspace] =
+    useState<ActiveCheckout | null>();
   const [agent, setAgent] = useState<HerdrAgent>();
   const [instruction, setInstruction] = useState(request.instruction ?? "");
   const [evidence, setEvidence] = useState<AgentSidebarEvidence>();
+  const [removedSections, setRemovedSections] = useState<readonly string[]>([]);
+  const [attachmentRemoved, setAttachmentRemoved] = useState(false);
   const [contextError, setContextError] = useState("");
   const [retry, setRetry] = useState(0);
   const [includeOutput, setIncludeOutput] = useState(false);
@@ -56,7 +62,11 @@ export function useAgentSidebarComposer(
   const mounted = useRef(false);
   const pending = useRef(false);
   const contextGeneration = useRef(0);
+  const attachmentGeneration = useRef(0);
+  const announceCapture = useRef(false);
   const fallback = t("common.error");
+  const capturedMessage = t("agentSidebar.contextCaptured");
+  const unavailableMessage = t("agentSidebar.contextUnavailable");
   const { loadContext } = request;
 
   useEffect(() => {
@@ -89,7 +99,14 @@ export function useAgentSidebarComposer(
       .then(loadContext)
       .then(
         (value) => {
-          if (isCurrent()) setEvidence(value);
+          if (!isCurrent()) return;
+          setEvidence(value);
+          if (announceCapture.current) {
+            announceCapture.current = false;
+            if (value.sections.length || value.attachment)
+              toast.success(capturedMessage);
+            else toast.info(unavailableMessage);
+          }
         },
         (cause: unknown) => {
           if (isCurrent()) setContextError(getErrorMessage(cause, fallback));
@@ -98,7 +115,7 @@ export function useAgentSidebarComposer(
     return () => {
       active = false;
     };
-  }, [loadContext, retry, fallback]);
+  }, [loadContext, retry, fallback, capturedMessage, unavailableMessage]);
 
   const suppliedWorkspace = request.workspace;
   const suggestedProject =
@@ -109,22 +126,44 @@ export function useAgentSidebarComposer(
         : herdrDirectoryKey(suppliedWorkspace.path) ===
           herdrDirectoryKey(item.path),
     );
-  const project = projects.find(
-    ({ id }) => id === (projectId ?? suggestedProject?.id),
-  );
-  const path =
-    project &&
-    (project.id === suggestedProject?.id
-      ? (suppliedWorkspace?.path ?? project.path)
-      : project.path);
+  const workspace =
+    selectedWorkspace !== undefined
+      ? selectedWorkspace
+      : activeWorkspace.project
+        ? {
+            projectId: activeWorkspace.project.id,
+            worktreePath: activeWorkspace.path ?? activeWorkspace.project.path,
+          }
+        : suggestedProject && {
+            projectId: suggestedProject.id,
+            worktreePath: suppliedWorkspace?.path ?? suggestedProject.path,
+          };
+  const project = projects.find(({ id }) => id === workspace?.projectId);
+  const path = project && workspace?.worktreePath;
+  const selectProject = (id: string) => {
+    const project = projects.find((item) => item.id === id);
+    setSelectedWorkspace(
+      project
+        ? {
+            projectId: project.id,
+            worktreePath:
+              activeWorkspace.project?.id === id
+                ? (activeWorkspace.path ?? project.path)
+                : project.path,
+          }
+        : null,
+    );
+  };
   const agents = installedTerminalAgents(enabledInstalledAgents(tools));
   const selected =
     agents.find(({ id }) => id === agent) ??
     defaultTerminalAgent(agents, defaultAgent);
   const onAgentChange = (value: string) =>
     setAgent(agents.find(({ id }) => id === value)?.id);
-  const sections = evidence?.sections ?? request.sections ?? [];
-  const attachment = evidence?.attachment;
+  const sections = (evidence?.sections ?? request.sections ?? []).filter(
+    ({ id }) => !removedSections.includes(id),
+  );
+  const attachment = attachmentRemoved ? undefined : evidence?.attachment;
   const prompt = [
     instruction.trim(),
     agentContextText(sections),
@@ -152,34 +191,65 @@ export function useAgentSidebarComposer(
     setContextError("");
     setRetry((value) => value + 1);
   };
-  const captureContext = (next: AgentSidebarRequest) => {
-    if (locked) return;
-    if (!next.sections?.length && !next.loadContext) {
-      toast.info(t("agentSidebar.contextUnavailable"));
-      return;
-    }
-    if (
-      next.workspace?.projectId !== suppliedWorkspace?.projectId ||
-      next.workspace?.path !== suppliedWorkspace?.path
-    )
-      setProjectId(undefined);
-    contextGeneration.current += 1;
-    onContextChange(next);
-    setEvidence(undefined);
+  const resetOutput = () => {
+    attachmentGeneration.current += 1;
     setIncludeOutput(false);
     setOutput("");
     setOutputError("");
     setOutputLoading(false);
-    retryContext();
+  };
+  const resetContextEvidence = () => {
+    contextGeneration.current += 1;
+    announceCapture.current = false;
+    setEvidence(undefined);
+    setContextError("");
+    setRemovedSections([]);
+    setAttachmentRemoved(false);
+    resetOutput();
+  };
+  const captureContext = (next: AgentSidebarRequest | null) => {
+    if (locked) return;
+    if (!next || (!next.sections?.length && !next.loadContext)) {
+      toast.info(unavailableMessage);
+      return;
+    }
+    resetContextEvidence();
+    onContextChange(next);
+    if (next.loadContext) {
+      announceCapture.current = true;
+      setRetry((value) => value + 1);
+    } else {
+      toast.success(capturedMessage);
+    }
+  };
+  const clearAttachedContext = () => {
+    resetContextEvidence();
+    onContextChange({
+      ...request,
+      subject: undefined,
+      sections: undefined,
+      loadContext: undefined,
+    });
+  };
+  const clearContext = () => {
+    if (!locked) clearAttachedContext();
+  };
+  const removeSection = (id: string) => {
+    if (!locked) setRemovedSections((current) => [...current, id]);
+  };
+  const removeAttachment = () => {
+    if (locked) return;
+    setAttachmentRemoved(true);
+    resetOutput();
   };
   const toggleOutput = async (enabled: boolean) => {
     setIncludeOutput(enabled);
     if (!enabled || !attachment || output || outputLoading) return;
     setOutputError("");
     setOutputLoading(true);
-    const generation = contextGeneration.current;
+    const generation = attachmentGeneration.current;
     const isCurrent = () =>
-      mounted.current && generation === contextGeneration.current;
+      mounted.current && generation === attachmentGeneration.current;
     try {
       const text = await attachment.read();
       if (!isCurrent()) return;
@@ -220,12 +290,13 @@ export function useAgentSidebarComposer(
         prompt,
         coreRequired: t("agentSidebar.coreRequired"),
         unconfirmed: t("agentSidebar.unconfirmed"),
+        launchSettingsBusy: t("agentSidebar.launchSettingsBusy"),
       });
       if (mounted.current) {
         setResult(value);
         if (!value.warning) {
           setInstruction("");
-          setIncludeOutput(false);
+          clearAttachedContext();
           toast.success(t("agentSidebar.sent"));
         }
       }
@@ -241,7 +312,7 @@ export function useAgentSidebarComposer(
   return {
     project,
     path,
-    setProjectId,
+    selectProject,
     agents,
     selected,
     onAgentChange,
@@ -253,6 +324,9 @@ export function useAgentSidebarComposer(
     contextError,
     retryContext,
     captureContext,
+    clearContext,
+    removeSection,
+    removeAttachment,
     attachment,
     includeOutput,
     toggleOutput,

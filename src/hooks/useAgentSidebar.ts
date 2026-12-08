@@ -29,6 +29,7 @@ interface AgentSidebarController {
   show: (trigger: HTMLElement) => void;
   hide: () => void;
   registerContext: (source: ContextSource) => () => void;
+  hasContextSource: (route: string) => boolean;
   readContext: (route: string) => AgentSidebarRequest | null;
 }
 
@@ -43,11 +44,11 @@ export function useAgentSidebarController(): AgentSidebarController {
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const trigger = useRef<HTMLElement>(null);
-  const sources = useRef(new Set<ContextSource>());
+  const [sources, setSources] = useState<ContextSource[]>([]);
   const registerContext = useCallback((source: ContextSource) => {
-    sources.current.add(source);
+    setSources((current) => [...current, source]);
     return () => {
-      sources.current.delete(source);
+      setSources((current) => current.filter((item) => item !== source));
     };
   }, []);
   return {
@@ -59,8 +60,10 @@ export function useAgentSidebarController(): AgentSidebarController {
     setBusy,
     setContext: setRequest,
     registerContext,
+    hasContextSource: (route) =>
+      sources.some((source) => source.route === route),
     readContext(route) {
-      const active = [...sources.current]
+      const active = sources
         .filter((source) => source.route === route)
         .reverse()
         .sort((left, right) => right.priority - left.priority);
@@ -92,7 +95,13 @@ export function useAgentSidebarController(): AgentSidebarController {
 }
 
 /** Register the active panel's selection for on-demand reading. */
-export function useAgentContextSource(read: ReadContext, priority = 0) {
+export function useAgentContextSource(
+  read: ReadContext,
+  {
+    enabled = true,
+    priority = 0,
+  }: { enabled?: boolean; priority?: number } = {},
+) {
   const register = useContext(AgentSidebarContext)?.registerContext;
   const route = useLocation().key;
   const current = useRef(read);
@@ -100,7 +109,10 @@ export function useAgentContextSource(read: ReadContext, priority = 0) {
     current.current = read;
   }, [read]);
   useLayoutEffect(
-    () => register?.({ route, priority, read: () => current.current() }),
-    [register, route, priority],
+    () =>
+      enabled
+        ? register?.({ route, priority, read: () => current.current() })
+        : undefined,
+    [enabled, register, route, priority],
   );
 }
