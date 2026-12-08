@@ -28,7 +28,7 @@
 
 ## 自动化闭环
 
-[Issue 自动化闭环（HTML）](issue-automation-loop.html) 说明如何用 Matt 组织实现与评审、如何衔接 AgentHub 模板，以及合并后要回查哪些证据。
+[Issue 自动化闭环（HTML）](issue-automation/index.html) 包含需求完善、状态流转、Matt 技能对应关系，以及 AgentHub 的配置和试跑步骤。
 
 ## Pull requests as a triage surface
 
