@@ -136,7 +136,7 @@ impl Documents {
             }
             String::new()
         } else {
-            project_worktrees::read_file(&root, relative).map_err(AppError::io)?
+            project_worktrees::read_preview_file(&root, relative).map_err(AppError::io)?
         };
         let id = uuid::Uuid::new_v4().to_string();
         let relative = relative.replace('\\', "/");
@@ -262,7 +262,8 @@ impl Documents {
             let _ = self.resource(id, &grant.relative)?;
             String::new()
         } else {
-            project_worktrees::read_file(&grant.root, &grant.relative).map_err(AppError::io)?
+            project_worktrees::read_preview_file(&grant.root, &grant.relative)
+                .map_err(AppError::io)?
         };
         Ok(Document {
             id: id.into(),

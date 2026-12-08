@@ -333,15 +333,24 @@ fn mark_ignored(root: &Path, entries: &mut [WorktreeFileEntry]) {
 }
 
 pub fn read_file(root: &Path, relative: &str) -> Result<String> {
+    read_bounded_text(root, relative, 1)
+}
+
+pub fn read_preview_file(root: &Path, relative: &str) -> Result<String> {
+    read_bounded_text(root, relative, 10)
+}
+
+fn read_bounded_text(root: &Path, relative: &str, limit_mib: usize) -> Result<String> {
+    let limit = limit_mib * 1024 * 1024;
     let path = file_path(root, relative)?;
     if !path.is_file() {
         bail!("Select a regular text file");
     }
     let file = std::fs::File::open(path)?;
     let mut bytes = Vec::new();
-    file.take(1024 * 1024 + 1).read_to_end(&mut bytes)?;
-    if bytes.len() > 1024 * 1024 {
-        bail!("File exceeds the 1 MiB preview limit");
+    file.take(limit as u64 + 1).read_to_end(&mut bytes)?;
+    if bytes.len() > limit {
+        bail!("File exceeds the {limit_mib} MiB preview limit");
     }
     if bytes.contains(&0) {
         bail!("Binary files cannot be previewed");

@@ -134,7 +134,7 @@ pub async fn read_worktree_file(
     tauri::async_runtime::spawn_blocking(move || {
         let directory = project_worktrees::directory(&store, &project_id, Some(&worktree_path))
             .map_err(AppError::io)?;
-        project_worktrees::read_file(&directory, &relative_path).map_err(AppError::io)
+        project_worktrees::read_preview_file(&directory, &relative_path).map_err(AppError::io)
     })
     .await?
 }

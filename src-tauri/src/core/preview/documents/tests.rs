@@ -1,6 +1,30 @@
 use super::*;
 
 #[test]
+fn opens_and_reloads_html_up_to_ten_mib() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("guide.html");
+    let limit = 10 * 1024 * 1024;
+    let title = "<h1>Preview guide</h1>";
+    let content = format!("{title}{}", " ".repeat(limit - title.len()));
+    std::fs::write(&path, &content).unwrap();
+    let documents = Documents::default();
+    let opened = documents.open(&path).unwrap();
+    assert_eq!(opened.content, content);
+    assert_eq!(documents.read(&opened.id).unwrap().content, content);
+
+    std::fs::write(&path, format!("{content} ")).unwrap();
+    for result in [documents.open(&path), documents.read(&opened.id)] {
+        let error = result
+            .err()
+            .expect("preview should reject files over 10 MiB");
+        assert!(error
+            .to_string()
+            .contains("File exceeds the 10 MiB preview limit"));
+    }
+}
+
+#[test]
 fn refuses_saving_over_a_document_changed_on_disk() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("guide.md");

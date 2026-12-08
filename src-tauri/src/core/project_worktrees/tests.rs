@@ -219,7 +219,11 @@ fn reads_directories_lazily_and_bounds_text_previews() {
     assert!(files[0].is_dir);
     assert_eq!(read_file(root, "readme.md").unwrap(), "hello");
     assert!(read_file(root, "src/large.txt").is_err());
-    assert!(read_file(root, "src/binary").is_err());
+    assert_eq!(
+        read_preview_file(root, "src/large.txt").unwrap().len(),
+        1024 * 1024 + 1
+    );
+    assert!(read_preview_file(root, "src/binary").is_err());
     assert!(entries(root, "../").is_err());
     assert!(read_file(root, "/etc/passwd").is_err());
 }
