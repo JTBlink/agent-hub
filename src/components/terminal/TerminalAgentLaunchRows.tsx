@@ -73,7 +73,6 @@ export function TerminalAgentLaunchRows({
     cancelLeave();
     if (disabled) return;
     if (row.schemes.items.length > 1) {
-      if (!focus && !herdr && panel?.id === row.id && panel.herdr) return;
       setPanel({ id: row.id, anchor: target, focus, herdr });
     } else {
       setPanel(null);
@@ -118,10 +117,17 @@ export function TerminalAgentLaunchRows({
                 multiple ? panel?.id === row.id && !panel.herdr : undefined
               }
               disabled={disabled}
-              className={`flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md py-1.5 pl-2 text-left text-sm text-secondary outline-none hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 ${panel?.id === row.id ? "bg-surface-active" : ""} ${onHerdr ? (multiple ? "pr-16" : "pr-11") : multiple ? "pr-7" : "pr-2"}`}
-              onMouseEnter={(event) =>
-                open(row, event.currentTarget, false, false)
-              }
+              className={`flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md py-1.5 pl-2 text-left text-sm text-secondary outline-none hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 ${panel?.id === row.id && !panel.herdr ? "bg-surface-active" : ""} ${onHerdr ? (multiple ? "pr-16" : "pr-11") : multiple ? "pr-7" : "pr-2"}`}
+              onMouseEnter={(event) => {
+                if (
+                  panel?.id === row.id &&
+                  panel.herdr &&
+                  event.clientX >=
+                    panel.anchor.getBoundingClientRect().right - 1
+                )
+                  return;
+                open(row, event.currentTarget, false, false);
+              }}
               onClick={(event) => open(row, event.currentTarget, true, true)}
               onKeyDown={(event) => {
                 if (event.key === "ArrowRight" && multiple) {
@@ -165,7 +171,7 @@ export function TerminalAgentLaunchRows({
                   multiple ? panel?.id === row.id && panel.herdr : undefined
                 }
                 disabled={disabled}
-                className={`app-button-ghost absolute top-1/2 h-8 w-8 -translate-y-1/2 p-0 text-muted hover:text-accent focus-visible:ring-2 focus-visible:ring-accent ${multiple ? "right-6" : "right-1"}`}
+                className={`app-button-ghost absolute top-1/2 h-8 w-8 -translate-y-1/2 p-0 text-muted hover:text-accent focus-visible:ring-2 focus-visible:ring-accent ${multiple ? "right-6" : "right-1"} ${panel?.id === row.id && panel.herdr ? "bg-surface-active text-accent" : ""}`}
                 onMouseEnter={(event) =>
                   open(row, event.currentTarget, false, false, true)
                 }
@@ -193,7 +199,9 @@ export function TerminalAgentLaunchRows({
           disabled={disabled}
           label={selected.label}
           config={selected.schemes}
-          focusFirst={panel.focus}
+          focusFirst={
+            panel.focus ? (panel.herdr ? "herdr" : "terminal") : false
+          }
           onBack={() => {
             setPanel(null);
             panel.anchor.focus();

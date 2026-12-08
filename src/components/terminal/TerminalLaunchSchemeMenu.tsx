@@ -23,7 +23,7 @@ export function TerminalLaunchSchemeMenu({
   anchor: HTMLElement | null;
   label: string;
   config: AgentLaunchSchemes;
-  focusFirst: boolean;
+  focusFirst: "terminal" | "herdr" | false;
   onSelect: (id: string) => void;
   onBack: () => void;
   onHerdr?: (id: string) => void;
@@ -55,7 +55,11 @@ export function TerminalLaunchSchemeMenu({
     window.addEventListener("scroll", locate, true);
     if (focusFirst)
       ref.current
-        ?.querySelector<HTMLButtonElement>("button:not(:disabled)")
+        ?.querySelector<HTMLButtonElement>(
+          focusFirst === "herdr"
+            ? '[role="menuitem"]:not(:disabled)'
+            : '[role="menuitemradio"]:not(:disabled)',
+        )
         ?.focus();
     return () => {
       window.removeEventListener("resize", locate);

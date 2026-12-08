@@ -90,7 +90,21 @@ it("opens the scheme submenu and launches at the chosen destination", async () =
     );
     expect(launchHerdr).not.toHaveBeenCalled();
     await mouse(labelled("新建标签"));
-    await mouse(labelled("terminal.openHerdr Codex"));
+    const herdr = labelled("terminal.openHerdr Codex");
+    await act(async () =>
+      herdr.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+      ),
+    );
+    const firstHerdrScheme = labelled("terminal.openHerdr Codex · Automatic");
+    expect(document.activeElement).toBe(firstHerdrScheme);
+    await act(async () =>
+      firstHerdrScheme.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      ),
+    );
+    expect(document.activeElement).toBe(herdr);
+    await mouse(herdr);
     expect(custom()).toBeTruthy();
     await mouse(labelled("terminal.openHerdr Codex · 用户自建"));
     expect(launchHerdr).toHaveBeenCalledExactlyOnceWith(
