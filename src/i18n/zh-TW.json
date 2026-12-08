@@ -952,6 +952,7 @@
     "inactivePromptHelp": "選擇智慧體後會在專案工作區執行提示詞；不選擇時僅執行命令。",
     "hermesCommand": "由 Hermes 原生任務執行",
     "agentUnavailable": "未安裝或未啟用",
+    "legacyDefaultAgentUnavailable": "無法解析預設 Agent",
     "backupSourceHelp": "這裡儲存的是自動化任務設定。選取後可編輯，儲存時建立預設暫停的副本。",
     "scriptFilesSaveHint": "變更保留在任務草稿中，儲存自動化任務後寫入檔案。",
     "importPackage": "匯入任務",

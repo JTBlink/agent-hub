@@ -1728,9 +1728,15 @@ it("shows the resolved concrete Agent for a legacy default task without offering
 it.each([
   { selection: null, expected: "default" },
   { selection: "claude", expected: "claude" },
+  { selection: "", expected: undefined },
 ])(
   "saves a legacy default task as $expected after selecting $selection",
   async ({ selection, expected }) => {
+    if (selection === "") {
+      vi.mocked(api.getAgentLaunchSettings).mockRejectedValue(
+        new Error("Settings unavailable"),
+      );
+    }
     const task: api.AutomationTask = {
       ...native,
       id: "agent-hub:default-agent-save",
@@ -1762,7 +1768,15 @@ it.each([
     });
     await render("/automation?task=" + encodeURIComponent(task.id));
     await click("编辑自动化");
-    if (selection) {
+    if (selection === null) {
+      await input("名称", "更新后的巡检名称");
+    }
+    if (selection !== null) {
+      if (selection === "") {
+        expect(button("智能体（可选）").textContent).toContain(
+          "无法解析默认 Agent",
+        );
+      }
       await act(async () =>
         container
           .querySelector<HTMLButtonElement>(
@@ -1771,11 +1785,18 @@ it.each([
           .click(),
       );
       await act(async () => {
+        expect(
+          document.querySelector('[role="listbox"]')?.textContent,
+        ).not.toContain("无法解析默认 Agent");
         const option = [
           ...document.querySelectorAll<HTMLButtonElement>(
             '[role="listbox"] [role="option"]',
           ),
-        ].find((node) => node.textContent?.includes("Claude Code"))!;
+        ].find((node) =>
+          node.textContent?.includes(
+            selection === "" ? "不使用智能体" : "Claude Code",
+          ),
+        )!;
         option.click();
       });
     }
@@ -1787,11 +1808,17 @@ it.each([
         ),
     );
     const saved = vi.mocked(api.saveAutomation).mock.calls[0][2];
-    expect(
-      JSON.parse(
-        saved.files!.find((file) => file.path.endsWith("agent.json"))!.content,
-      ).runner.kind,
-    ).toBe(expected);
+    const config = saved.files?.find((file) =>
+      file.path.endsWith("agent.json"),
+    );
+    expect(config && JSON.parse(config.content).runner.kind).toBe(expected);
+    if (selection === null) {
+      expect(saved.name).toBe("更新后的巡检名称");
+      expect(config?.content).toBe(
+        task.definition?.files?.find((file) => file.path.endsWith("agent.json"))
+          ?.content,
+      );
+    }
   },
 );
 

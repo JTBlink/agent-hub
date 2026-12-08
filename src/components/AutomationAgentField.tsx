@@ -77,6 +77,7 @@ export function AutomationAgentField({
           : tool.kind,
     }));
   const selected = choices.find((tool) => tool.value === resolvedChoice);
+  const unresolvedDefault = agent === "default" && !resolvedChoice;
   const configured = tools.find(
     (tool) =>
       herdrAgentKind(tool.key) ===
@@ -255,7 +256,7 @@ export function AutomationAgentField({
                 : navigate("/settings#agents"),
           }}
           aria-label={t("automation.optionalAgent")}
-          value={resolvedChoice}
+          value={unresolvedDefault ? agent : resolvedChoice}
           disabled={disabled || pending}
           onChange={(event) => void choose(event.target.value)}
         >
@@ -278,6 +279,11 @@ export function AutomationAgentField({
               {tool.display_name}
             </option>
           ))}
+          {unresolvedDefault && (
+            <option value={agent} disabled hidden>
+              {t("automation.legacyDefaultAgentUnavailable")}
+            </option>
+          )}
           {resolvedChoice && !selected && (
             <option value={resolvedChoice} disabled>
               {configured?.display_name ?? resolvedChoice} ·{" "}
