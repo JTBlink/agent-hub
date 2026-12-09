@@ -3,10 +3,10 @@
     "id": "fleet-monitor",
     "title": "多机器监控",
     "description": "在一个面板里查看本机和 Herdr 远程机器的资源用量、连接状态和进程。",
-    "status": "仅原型",
+    "status": "已有实现",
     "path": "/docs/prototypes/fleet-monitor/",
     "source": "docs/prototypes/fleet-monitor/",
-    "implementation": "使用演示数据验证异常筛选、资源趋势、进程详情和离线状态。"
+    "implementation": "正式工作台已接入本机和 Herdr 远程机器监控、资源趋势、进程详情和提醒。此原型以演示数据保留界面与交互设计对照。"
   },
   {
     "id": "remote-machines",

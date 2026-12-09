@@ -4,7 +4,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import postcss from "postcss";
 import tailwindcss from "tailwindcss";
 import http from "node:http";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 import { it } from "vitest";
@@ -101,6 +101,23 @@ it("reuses only the current checkout and preserves services from other worktrees
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+it("exports the applications prototype as standalone HTML within the document preview limit", () => {
+  const address = execFileSync(
+    process.execPath,
+    ["scripts/prototype/export.mjs", "remote-machines"],
+    {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 30000,
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  ).trim();
+  const html = readFileSync(new URL(address));
+  assert.ok(html.length <= 10 * 1024 * 1024);
+  assert.match(html.toString(), /<script type="module">/);
+  assert.doesNotMatch(html.toString(), /<script[^>]+src="\.\/bundle\.js"/);
+}, 35000);
 
 it("compiles the catalog stylesheet with the shared theme", async () => {
   const brand = readFileSync(

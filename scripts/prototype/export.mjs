@@ -9,8 +9,9 @@ import { prototypePath, prototypes } from "./catalog.mjs";
 const root = resolve(import.meta.dirname, "../..");
 const sourceRoot = resolve(root, "docs/prototypes");
 const outputRoot = resolve(sourceRoot, "dist");
-// AgentHub opens HTML through the text-file reader.
-const previewByteLimit = 1024 * 1024;
+// Match read_preview_file in src-tauri/src/core/project_worktrees.rs.
+const previewLimitMiB = 10;
+const previewByteLimit = previewLimitMiB * 1024 * 1024;
 const pageFilename = (id) =>
   id === "index" ? "index.html" : `${id}/index.html`;
 
@@ -69,7 +70,9 @@ async function bundlePage(source, resolveConfig, destination) {
   if (Buffer.byteLength(plain) <= previewByteLimit) return plain;
 
   if (!destination)
-    throw new Error(`原型目录超过 AgentHub 文件预览的 1 MiB 上限：${source}`);
+    throw new Error(
+      `原型目录超过 AgentHub 文件预览的 ${previewLimitMiB} MiB 上限：${source}`,
+    );
 
   // A local classic script avoids file:// CORS when loading the bundled module.
   await writeFile(
@@ -116,7 +119,9 @@ async function exportPage({ id }, resolveConfig) {
     );
   }
   if (Buffer.byteLength(html) > previewByteLimit) {
-    throw new Error(`原型超过 AgentHub 文件预览的 1 MiB 上限：${id}`);
+    throw new Error(
+      `原型超过 AgentHub 文件预览的 ${previewLimitMiB} MiB 上限：${id}`,
+    );
   }
   await writeFile(destination, html);
 }
