@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatCompactCount } from "../../lib/formatCompactCount";
 import { cn } from "../../utils";
+import { otherProjectColor, projectChartColors } from "./chartColors";
 import type { ProjectUsage } from "./projectUsage";
 import { UsageBar } from "./UsageBar";
 
@@ -13,9 +14,8 @@ const metricLabels = {
   failures: "traces.usage.projects.failureMetric",
 } as const;
 const metricColors = {
-  tokens: "bg-accent",
-  uncachedInput: "bg-warning",
-  failures: "bg-danger",
+  uncachedInput: "var(--color-chart-reference)",
+  failures: "var(--color-danger)",
 } as const;
 
 export function ProjectUsageChart({
@@ -44,13 +44,20 @@ export function ProjectUsageChart({
     .sort(
       (a, b) =>
         b[metric] - a[metric] || (a.folder ?? "").localeCompare(b.folder ?? ""),
-    );
+    )
+    .map((project, index) => ({
+      project,
+      color:
+        metric === "tokens"
+          ? (projectChartColors[index] ?? otherProjectColor)
+          : metricColors[metric],
+    }));
   const isSmall = (project: ProjectUsage) =>
     project !== selected && project[metric] / total < smallShare;
-  const smallCount = ranked.filter(isSmall).length;
+  const smallCount = ranked.filter(({ project }) => isSmall(project)).length;
   const visible = showSmallProjects
     ? ranked
-    : ranked.filter((project) => !isSmall(project));
+    : ranked.filter(({ project }) => !isSmall(project));
 
   return (
     <section
@@ -110,7 +117,7 @@ export function ProjectUsageChart({
         </p>
       )}
       <ul id={listId} className="mt-2 max-h-72 space-y-0.5 overflow-y-auto">
-        {visible.map((project) => {
+        {visible.map(({ project, color }) => {
           const { folder } = project;
           const value = project[metric];
           const label = folder ?? t("traces.usage.projects.unknown");
@@ -134,7 +141,7 @@ export function ProjectUsageChart({
                 <span title={label} className="truncate font-medium">
                   {label}
                 </span>
-                <span title={amount} className="tabular-nums">
+                <span title={numbers.format(value)} className="tabular-nums">
                   {metric === "failures"
                     ? t("traces.usage.projects.failures", {
                         count: value,
@@ -146,7 +153,7 @@ export function ProjectUsageChart({
                   </span>
                 </span>
                 <span className="col-span-2">
-                  <UsageBar fraction={fraction} color={metricColors[metric]} />
+                  <UsageBar fraction={fraction} color={color} />
                 </span>
               </button>
             </li>

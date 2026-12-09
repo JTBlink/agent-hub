@@ -56,6 +56,17 @@
     --color-brand-violet: rgb(var(--palette-violet));
     --color-danger: rgb(var(--palette-red));
     --color-danger-bg: rgb(var(--palette-red) / 12%);
+    /* Data colors for usage statistics, independent of the product accent. */
+    --color-chart-codex: #2869be;
+    --color-chart-claude: #a8512c;
+    --color-chart-activity: #087468;
+    --color-chart-model: #6c4caf;
+    --color-chart-reference: #6f809a;
+    --color-chart-track: color-mix(
+      in srgb,
+      var(--color-chart-reference) 14%,
+      var(--color-surface)
+    );
     /* Catppuccin Latte: a coordinated terminal palette for light mode. */
     --terminal-background: var(--color-bg);
     --terminal-foreground: var(--color-text-primary);
@@ -142,6 +153,11 @@
     --color-brand-violet: rgb(var(--palette-violet));
     --color-danger: rgb(var(--palette-red));
     --color-danger-bg: rgb(var(--palette-red) / 12%);
+    --color-chart-codex: #77bcfa;
+    --color-chart-claude: #f1a779;
+    --color-chart-activity: #62d3b5;
+    --color-chart-model: #b9a5f4;
+    --color-chart-reference: #879ab4;
     /* Blue-gray surfaces and muted blue, cyan, and mint from the app mark. */
     --terminal-background: var(--color-bg);
     --terminal-foreground: var(--color-text-primary);

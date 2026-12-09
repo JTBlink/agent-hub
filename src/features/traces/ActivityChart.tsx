@@ -1,8 +1,8 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { formatCompactCount } from "../../lib/formatCompactCount";
 import { useTranslation } from "react-i18next";
+import { agentColors } from "./chartColors";
 import {
-  agentColors,
   agentNames,
   agents,
   millisecondsPerDay,
@@ -79,7 +79,11 @@ export function ActivityChart({
         <div className="flex flex-wrap gap-3 text-xs text-secondary">
           {agents.map((agent) => (
             <span key={agent} className="inline-flex items-center gap-1.5">
-              <span className={`h-2 w-2 rounded-sm ${agentColors[agent]}`} />
+              <span
+                className="size-2 rounded-sm"
+                style={{ backgroundColor: agentColors[agent] }}
+                aria-hidden="true"
+              />
               {agentNames[agent]}
             </span>
           ))}
@@ -100,7 +104,7 @@ export function ActivityChart({
           )}
       </p>
       <div
-        className="grid h-36 items-end gap-px border-b border-border sm:h-44 sm:gap-1"
+        className="trace-activity-plot grid h-36 items-end gap-px border-b border-border sm:h-44 sm:gap-1"
         style={{
           gridTemplateColumns: `repeat(${periods.length}, minmax(0, 1fr))`,
         }}
@@ -128,14 +132,22 @@ export function ActivityChart({
               onMouseEnter={() => setHighlight(index)}
               onClick={() => setHighlight(index)}
               onKeyDown={(event) => moveFocus(event, index)}
-              className={`flex h-full min-w-0 flex-col-reverse justify-start rounded-t-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${highlight === index ? "bg-surface-active" : ""}`}
+              className="trace-activity-period flex h-full min-w-0 flex-col-reverse justify-start rounded-t-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              data-highlighted={highlight === index}
             >
               {agents.map((agent) => (
                 <span
                   key={agent}
                   aria-hidden="true"
-                  className={`block w-full ${agentColors[agent]}`}
-                  style={{ height: `${(period[agent] / maximum) * 100}%` }}
+                  className={
+                    agent === "claude" || period.claude === 0
+                      ? "block w-full rounded-t-sm"
+                      : "block w-full"
+                  }
+                  style={{
+                    height: `${(period[agent] / maximum) * 100}%`,
+                    backgroundColor: agentColors[agent],
+                  }}
                 />
               ))}
             </button>

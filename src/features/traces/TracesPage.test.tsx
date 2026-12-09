@@ -64,7 +64,7 @@ it("shows the selected session beside its list, filters its events, and restores
     daily_token_usage: [
       [
         localDay(updated.getTime()),
-        { input: 1_234_500, output: 67, cached_input: 100 },
+        { input: 1_234_500, output: 67, cached_input: 617_250 },
       ],
     ],
     folder: "~/demo",
@@ -164,8 +164,18 @@ it("shows the selected session beside its list, filters its events, and restores
     expect(container.querySelector("main")?.textContent).not.toContain(
       "Some history could not be read",
     );
-    expect(row.lastElementChild?.textContent).toBe("1.23M");
-    expect(row.lastElementChild?.getAttribute("title")).toBe("1.23M");
+    const headings = [...row.closest("table")!.querySelectorAll("th")];
+    const tokensColumn = headings.findIndex(
+      (heading) => heading.textContent === "Tokens",
+    );
+    expect(headings[tokensColumn + 1].textContent).toBe("Token cache hit rate");
+    expect(row.cells[tokensColumn].textContent).toBe("1.23M");
+    expect(row.cells[tokensColumn].title).toBe("1.23M");
+    expect(row.cells[tokensColumn + 1].textContent).toBe("50%");
+    expect(
+      (row.nextElementSibling as HTMLTableRowElement).cells[tokensColumn + 1]
+        .textContent,
+    ).toBe("—");
     expect(container.textContent).toContain("1 tool result marked failed");
     const rowButton = row.querySelector<HTMLButtonElement>("button")!;
     await act(async () => rowButton.click());
@@ -177,7 +187,7 @@ it("shows the selected session beside its list, filters its events, and restores
     expect(panel.textContent).toContain("gpt-example · Medium");
     expect(panel.textContent).toContain("Input tokens1.23M");
     expect(panel.textContent).toContain("Output tokens67");
-    expect(panel.textContent).toContain("Cached input tokens100");
+    expect(panel.textContent).toContain("Cached input tokens617K");
     await act(async () => capture.click());
     expect(captured.textContent).toContain("Review activity chart");
     expect(captured.textContent).toContain("Model: gpt-example · Medium");
@@ -229,6 +239,21 @@ it("shows the selected session beside its list, filters its events, and restores
     );
     expect(bar.title).toContain("Codex 1.23M · Claude Code 0");
     expect(chartSummary.textContent).toBe(bar.title);
+    const projectPie = container.querySelector(
+      'section[aria-label="Token share by project"]',
+    )!;
+    expect(projectPie.querySelector('[title="~/demo"]')?.textContent).toBe(
+      "demo",
+    );
+    expect(projectPie.querySelector('dd[title="1,234,567"]')?.textContent).toBe(
+      "1.23M100%",
+    );
+    const tokenDetails = container.querySelector(
+      'dl[aria-label="Recorded token details"]',
+    );
+    expect(
+      [...tokenDetails!.querySelectorAll("dd")].map((item) => item.textContent),
+    ).toEqual(["1.23M", "67", "617K", "50%"]);
 
     const tabs = [
       ...container.querySelectorAll<HTMLButtonElement>(
@@ -280,22 +305,37 @@ it("shows the selected session beside its list, filters its events, and restores
     ).toContain("gpt-example · Medium");
 
     await act(async () => tabs[3].click());
+    const weeklyUsage = container.querySelector(
+      'section[aria-label="Weekly token usage"]',
+    )!;
+    expect(
+      weeklyUsage.querySelector('[title="1,234,567 Tokens"]')?.textContent,
+    ).toBe("1.23M Tokens");
+    expect(
+      container.querySelector('section[aria-label="Top 5 models by tokens"]')
+        ?.textContent,
+    ).toContain("gpt-example1.23M");
     const summary = container.querySelector(
       'section[aria-label="Usage diagnostics"]',
     )!;
     expect(
       summary.querySelector('[aria-label="Usage checks"]')?.textContent,
     ).toContain("Input cache");
-    expect(summary.querySelector('dl dd[title="100"]')?.textContent).toContain(
-      "100",
-    );
-    expect(summary.querySelector('dl dd[title="1.23M"]')?.textContent).toBe(
-      "1.23M",
+    expect(
+      summary.querySelector('[aria-label="Usage checks"]')?.textContent,
+    ).toContain("High+ vs Medium");
+    expect(
+      summary.querySelector('[title="Token cache hit rate"]')?.textContent,
+    ).toBe("50%");
+    expect(summary.querySelector('dl dd[title="617,250"]')?.textContent).toBe(
+      "617K Tokens",
     );
     const highSession = summary.querySelector<HTMLButtonElement>(
-      'section[aria-label="Highest-token sessions"] li button',
+      'section[aria-label="Highest-token sessions"] ol li button',
     )!;
-    expect(highSession.querySelector('[title="1.23M"]')).not.toBeNull();
+    expect(highSession.querySelector('[title="1,234,567"]')?.textContent).toBe(
+      "1.23M Tokens",
+    );
     await act(async () => highSession.click());
     expect(container.querySelector("aside")?.textContent).toContain(
       "Review this chart",
@@ -344,6 +384,7 @@ it("combines worktree usage, folds projects below 1%, and scopes project diagnos
         sample("Other Agent", "~/worktrees/demo-feature", 200, {
           agent: "claude",
           project_folder: "~/one/demo",
+          token_usage: { input: 190, output: 10, cached_input: null },
         }),
         sample("Retry sample", "~/two/demo", 300, {
           effort: "default",
@@ -369,6 +410,14 @@ it("combines worktree usage, folds projects below 1%, and scopes project diagnos
         </MemoryRouter>,
       ),
     );
+    const cacheHitRate = () =>
+      [
+        ...container.querySelectorAll(
+          'dl[aria-label="Recorded token details"] dt',
+        ),
+      ].find((item) => item.textContent === "Token cache hit rate")
+        ?.nextElementSibling?.textContent;
+    expect(cacheHitRate()).toBe("3.6%");
     const tabs = container.querySelectorAll<HTMLButtonElement>('[role="tab"]');
     await act(async () => tabs[3].click());
     const chart = container.querySelector("section[aria-labelledby]:has(ul)")!;
@@ -460,6 +509,16 @@ it("combines worktree usage, folds projects below 1%, and scopes project diagnos
         .slice(0, 2)
         .map((cell) => cell.textContent),
     ).toEqual(["1", "0"]);
+    const filters = container.querySelectorAll<HTMLButtonElement>(
+      '[aria-label="Filter by Agent"] button',
+    );
+    const claude = [...filters].find(
+      (button) => button.textContent === "Claude Code",
+    )!;
+    await act(async () => claude.click());
+    expect(cacheHitRate()).toBe("—");
+    await act(async () => filters[0].click());
+    expect(cacheHitRate()).toBe("3.6%");
   } finally {
     await act(async () => root.unmount());
     container.remove();

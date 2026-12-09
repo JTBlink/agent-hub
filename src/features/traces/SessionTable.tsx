@@ -3,14 +3,15 @@ import { formatCompactCount } from "../../lib/formatCompactCount";
 import { cn } from "../../utils";
 import { useTranslation } from "react-i18next";
 import type { Session } from "./api";
+import { agentColors } from "./chartColors";
 import {
-  agentColors,
   agentNames,
   recordedProvider,
   sessionProviderName,
   sessionModelName,
   type TraceRow,
 } from "./model";
+import { tokenCacheHitRate } from "./usageModel";
 
 const pageSize = 20;
 
@@ -29,6 +30,10 @@ export function SessionTable({
 }) {
   const { t, i18n } = useTranslation();
   const numbers = new Intl.NumberFormat(i18n.language);
+  const percent = new Intl.NumberFormat(i18n.language, {
+    style: "percent",
+    maximumFractionDigits: 1,
+  });
   const clock = new Intl.DateTimeFormat(i18n.language, {
     hour: "2-digit",
     minute: "2-digit",
@@ -50,34 +55,41 @@ export function SessionTable({
       className="min-w-0 rounded-xl border border-border bg-surface"
     >
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[42rem] table-fixed text-left text-sm">
+        <table className="w-full min-w-[48rem] table-fixed text-left text-sm">
           <thead className="border-b border-border text-xs text-secondary">
             <tr>
-              <th scope="col" className="w-[13%] px-4 py-3 font-medium">
+              <th scope="col" className="w-[12%] px-4 py-3 font-medium">
                 {t("traces.updated")}
               </th>
               <th scope="col" className="px-2 py-3 font-medium">
                 {t("traces.session")}
               </th>
-              <th scope="col" className="w-[13%] px-2 font-medium">
+              <th scope="col" className="w-[11%] px-2 font-medium">
                 {t("traces.provider")}
               </th>
-              <th scope="col" className="w-[22%] px-2 font-medium">
+              <th scope="col" className="w-[20%] px-2 font-medium">
                 {t("traces.model")}
               </th>
-              <th scope="col" className="w-[10%] px-2 text-right font-medium">
+              <th scope="col" className="w-[8%] px-2 text-right font-medium">
                 {t("traces.messages")}
               </th>
-              <th scope="col" className="w-[9%] px-2 text-right font-medium">
+              <th scope="col" className="w-[7%] px-2 text-right font-medium">
                 {t("traces.toolsShort")}
               </th>
-              <th scope="col" className="w-[14%] pr-4 text-right font-medium">
+              <th scope="col" className="w-[9%] px-2 text-right font-medium">
                 {t("traces.tokens")}
+              </th>
+              <th
+                scope="col"
+                className="w-[13%] pl-2 pr-4 text-right font-medium"
+                title={t("traces.charts.cacheRatioBasis")}
+              >
+                {t("traces.usage.cacheRatio")}
               </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border-subtle">
-            {visible.map(({ session, counts }) => {
+            {visible.map(({ session, counts, usage }) => {
               const title = session.title ?? t("traces.untitled");
               const selected = session.id === selectedId;
               const provider = sessionProviderName(
@@ -85,6 +97,13 @@ export function SessionTable({
                 t("traces.sessionLogSource"),
               );
               const model = sessionModelName(session);
+              const cacheRate =
+                usage?.cached_input != null
+                  ? tokenCacheHitRate({
+                      cacheRead: usage.cached_input,
+                      cacheInput: usage.input,
+                    })
+                  : null;
               return (
                 <tr
                   key={session.id}
@@ -113,7 +132,8 @@ export function SessionTable({
                       <span
                         aria-label={agentNames[session.agent]}
                         role="img"
-                        className={`mt-1.5 h-2 w-2 shrink-0 rounded-sm ${agentColors[session.agent]}`}
+                        className="mt-1.5 size-2 shrink-0 rounded-sm"
+                        style={{ backgroundColor: agentColors[session.agent] }}
                       />
                       <span className="min-w-0">
                         <span className="block truncate font-medium">
@@ -151,9 +171,22 @@ export function SessionTable({
                   </td>
                   <td
                     title={formatCompactCount(counts.tokens, numbers)}
-                    className="truncate pr-4 text-right text-xs tabular-nums"
+                    className="truncate px-2 text-right text-xs tabular-nums"
                   >
                     {formatCompactCount(counts.tokens, numbers)}
+                  </td>
+                  <td
+                    className={cn(
+                      "whitespace-nowrap pl-2 pr-4 text-right text-xs tabular-nums",
+                      cacheRate === null && "text-muted",
+                    )}
+                    title={
+                      cacheRate === null
+                        ? t("traces.usage.checks.cacheMissing")
+                        : undefined
+                    }
+                  >
+                    {cacheRate === null ? "—" : percent.format(cacheRate)}
                   </td>
                 </tr>
               );

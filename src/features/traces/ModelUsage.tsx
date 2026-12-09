@@ -176,10 +176,10 @@ export function ModelUsage({
                     <div className="flex items-center justify-end gap-2">
                       <span
                         aria-hidden="true"
-                        className="h-1.5 w-20 overflow-hidden rounded-full bg-background"
+                        className="h-1.5 w-20 overflow-hidden rounded-full bg-[var(--color-chart-track)]"
                       >
                         <span
-                          className="block h-full rounded-full bg-accent"
+                          className="block h-full rounded-full bg-[var(--color-chart-model)]"
                           style={{
                             width: `${visible.modelTotal.tokens > 0 ? (group.tokens / visible.modelTotal.tokens) * 100 : 0}%`,
                           }}

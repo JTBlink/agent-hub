@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { formatCompactCount } from "../../lib/formatCompactCount";
 import { agentNames } from "./model";
-import type { UsageGroup } from "./usageModel";
+import { tokenCacheHitRate, type UsageGroup } from "./usageModel";
 
 export function UsageBreakdownTable({
   groups,
@@ -62,6 +62,7 @@ export function UsageBreakdownTable({
           </thead>
           <tbody className="divide-y divide-border-subtle tabular-nums">
             {groups.map((group) => {
+              const cacheRate = tokenCacheHitRate(group);
               const uncached = Math.max(0, group.cacheInput - group.cacheRead);
               const customProvider = group.provider?.toLowerCase() === "custom";
               const provider = group.logAgent
@@ -105,9 +106,7 @@ export function UsageBreakdownTable({
                     </td>
                   ))}
                   <td className="py-2.5 pl-2 pr-4 text-right">
-                    {group.cacheInput > 0
-                      ? percent.format(group.cacheRead / group.cacheInput)
-                      : "—"}
+                    {cacheRate === null ? "—" : percent.format(cacheRate)}
                   </td>
                 </tr>
               );

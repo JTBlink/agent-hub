@@ -1,9 +1,7 @@
-import { cn } from "../../utils";
-
 export function UsageBar({
   fraction,
-  color = "bg-accent",
-  track = "bg-background",
+  color = "var(--color-chart-activity)",
+  track = "var(--color-chart-track)",
 }: {
   fraction: number;
   color?: string;
@@ -12,11 +10,12 @@ export function UsageBar({
   return (
     <span
       aria-hidden="true"
-      className={cn("block h-2.5 overflow-hidden rounded-full", track)}
+      className="block h-2.5 overflow-hidden rounded-full"
+      style={{ backgroundColor: track }}
     >
       <span
-        className={cn("block h-full rounded-full", color)}
-        style={{ width: `${fraction * 100}%` }}
+        className="block h-full rounded-full"
+        style={{ width: `${fraction * 100}%`, backgroundColor: color }}
       />
     </span>
   );

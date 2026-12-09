@@ -99,6 +99,32 @@ it("excludes activity before the first selected local date from the list and cha
   expect(result.trends.sessions.total).toBe(0);
 });
 
+it("groups recorded tokens by local Monday and clips both boundary weeks to the filter", () => {
+  const result = summarizeTraces(
+    [
+      {
+        ...codex,
+        activity: [693, 694, 696, 697, 700, 701].map((day) => [day, counts]),
+      },
+      {
+        ...codex,
+        id: "claude",
+        agent: "claude",
+        activity: [[697, { ...counts, tokens: 250 }]],
+      },
+    ],
+    7,
+    "all",
+    "",
+    now,
+  );
+  expect(result.weeklyTokens).toEqual([
+    { from: 694, to: 696, codex: 200, claude: 0 },
+    { from: 697, to: 700, codex: 200, claude: 250 },
+  ]);
+  expect(result.trends.tokens.total).toBe(650);
+});
+
 it("includes the local date at the start of the seven-day range across a clock change", () => {
   const first = Date.UTC(2026, 2, 8) / millisecondsPerDay;
   const result = summarizeTraces(

@@ -1,4 +1,12 @@
-import { Laptop, RefreshCw, Search } from "lucide-react";
+import {
+  Coins,
+  Laptop,
+  MessagesSquare,
+  PanelsTopLeft,
+  RefreshCw,
+  Search,
+  Wrench,
+} from "lucide-react";
 import { formatCompactCount } from "../../lib/formatCompactCount";
 import {
   useEffect,
@@ -24,8 +32,8 @@ import {
   type Overview,
   type Session,
 } from "./api";
+import { agentColors } from "./chartColors";
 import {
-  agentColors,
   agentNames,
   agents,
   ranges,
@@ -38,12 +46,21 @@ import { ModelUsage } from "./ModelUsage";
 import { SessionDetail } from "./SessionDetail";
 import { SessionTable } from "./SessionTable";
 import { UsageBreakdownTable } from "./UsageBreakdownTable";
+import { ModelTokenChart, ProjectTokenPie, TokenDetails } from "./UsageCharts";
+import { WeeklyTokenUsage } from "./WeeklyTokenUsage";
+import { summarizeProjectUsage } from "./projectUsage";
 import { UsageDiagnostics } from "./UsageDiagnostics";
 import { analyzeUsage } from "./usageModel";
 import { traceContext } from "./traceContext";
 
 const views = ["sessions", "providers", "models", "usage"] as const;
 type View = (typeof views)[number];
+const metricIcons = {
+  tokens: { icon: Coins, color: "var(--color-chart-activity)" },
+  sessions: { icon: PanelsTopLeft, color: agentColors.codex },
+  messages: { icon: MessagesSquare, color: "var(--color-chart-model)" },
+  toolCalls: { icon: Wrench, color: agentColors.claude },
+};
 let lastFilters: {
   days: (typeof ranges)[number];
   agent: Agent | "all";
@@ -131,6 +148,10 @@ export function TracesPage() {
   const numbers = new Intl.NumberFormat(i18n.language);
   const trend = summary.trends[metric];
   const usage = useMemo(() => analyzeUsage(summary.rows), [summary.rows]);
+  const projects = useMemo(
+    () => summarizeProjectUsage(summary.rows),
+    [summary.rows],
+  );
   const tabs = [
     { id: "sessions", label: t("traces.sessions") },
     {
@@ -192,7 +213,7 @@ export function TracesPage() {
     );
 
   return (
-    <main className="mx-auto flex w-full min-w-0 max-w-[112rem] flex-col gap-4 px-1 py-2 sm:px-4 sm:py-4">
+    <main className="trace-usage-layout mx-auto flex w-full min-w-0 max-w-[112rem] flex-col gap-4 px-1 py-2 sm:px-4 sm:py-4">
       <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
@@ -278,7 +299,8 @@ export function TracesPage() {
             >
               <span
                 aria-hidden="true"
-                className={`h-2 w-2 rounded-sm ${agentColors[value]}`}
+                className="size-2 rounded-sm"
+                style={{ backgroundColor: agentColors[value] }}
               />
               {agentNames[value]}
             </button>
@@ -316,10 +338,11 @@ export function TracesPage() {
             <div
               role="group"
               aria-label={t("traces.chartMetrics")}
-              className="grid grid-cols-2 gap-px bg-border lg:grid-cols-4"
+              className="trace-usage-metrics grid gap-px bg-border"
             >
               {traceMetrics.map((key) => {
                 const value = summary.trends[key].total;
+                const { icon: Icon, color } = metricIcons[key];
                 return (
                   <button
                     key={key}
@@ -332,20 +355,28 @@ export function TracesPage() {
                         ? formatCompactCount(value, numbers)
                         : numbers.format(value)
                     }
-                    className={cn(
-                      "relative flex min-w-0 flex-col items-start px-4 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:px-5",
+                    className="relative flex min-w-0 flex-col items-start bg-surface px-4 py-3 text-left outline-none hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:px-5"
+                    style={
                       key === metric
-                        ? "bg-surface-active"
-                        : "bg-surface hover:bg-surface-hover",
-                    )}
+                        ? {
+                            backgroundColor: `color-mix(in srgb, ${color} 14%, var(--color-surface))`,
+                          }
+                        : undefined
+                    }
                   >
                     {key === metric && (
                       <span
                         aria-hidden="true"
-                        className="absolute inset-x-0 bottom-0 h-0.5 bg-accent"
+                        className="absolute inset-x-0 bottom-0 h-0.5"
+                        style={{ backgroundColor: color }}
                       />
                     )}
-                    <span className="text-xs font-medium text-secondary">
+                    <span className="flex items-center gap-1.5 text-xs font-medium text-secondary">
+                      <Icon
+                        className="size-3.5 shrink-0"
+                        style={{ color }}
+                        aria-hidden="true"
+                      />
                       {t(traceMetricLabel(key))}
                     </span>
                     <span className="mt-1 text-2xl font-semibold tabular-nums">
@@ -369,14 +400,18 @@ export function TracesPage() {
                 );
               })}
             </div>
-            <div id={trendId}>
-              <ActivityChart
-                key={`${metric}:${days}`}
-                metric={metric}
-                periods={trend.periods}
-                total={trend.total}
-                weekly={days === 365}
-              />
+            <TokenDetails usage={usage.total} />
+            <div className="trace-usage-overview grid min-w-0">
+              <div id={trendId} className="min-w-0">
+                <ActivityChart
+                  key={`${metric}:${days}`}
+                  metric={metric}
+                  periods={trend.periods}
+                  total={trend.total}
+                  weekly={days === 365}
+                />
+              </div>
+              <ProjectTokenPie projects={projects} />
             </div>
           </div>
           <div className="border-b border-border pb-2">
@@ -424,16 +459,23 @@ export function TracesPage() {
                     ) : tab === "models" ? (
                       <ModelUsage analysis={usage} rows={summary.rows} />
                     ) : tab === "usage" ? (
-                      <UsageDiagnostics
-                        rows={summary.rows}
-                        analysis={usage}
-                        selectedId={selected?.id}
-                        open={openSession}
-                        onProjectChange={() => {
-                          selection.current = null;
-                          setSelected(null);
-                        }}
-                      />
+                      <div className="space-y-4">
+                        <div className="trace-usage-insights grid gap-3">
+                          <WeeklyTokenUsage periods={summary.weeklyTokens} />
+                          <ModelTokenChart analysis={usage} />
+                        </div>
+                        <UsageDiagnostics
+                          rows={summary.rows}
+                          projects={projects}
+                          analysis={usage}
+                          selectedId={selected?.id}
+                          open={openSession}
+                          onProjectChange={() => {
+                            selection.current = null;
+                            setSelected(null);
+                          }}
+                        />
+                      </div>
                     ) : (
                       <SessionTable
                         rows={summary.rows}

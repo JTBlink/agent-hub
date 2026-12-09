@@ -6,10 +6,12 @@ import { cn } from "../../utils";
 import type { Session } from "./api";
 import type { TraceRow } from "./model";
 import { ProjectUsageChart } from "./ProjectUsageChart";
-import { summarizeProjectUsage } from "./projectUsage";
-import { UsageBar } from "./UsageBar";
+import type { ProjectUsage } from "./projectUsage";
+import { EffortAverageChart, InputCacheChart } from "./UsageDiagnosticCharts";
 import { findUsageEvidence } from "./usageFindings";
 import { analyzeUsage, type UsageAnalysis } from "./usageModel";
+
+const effortLabels = { high: "High+", medium: "Medium" };
 
 function DiagnosticCard({
   title,
@@ -31,12 +33,14 @@ function DiagnosticCard({
 
 export function UsageDiagnostics({
   rows,
+  projects,
   analysis,
   selectedId,
   open,
   onProjectChange,
 }: {
   rows: readonly TraceRow[];
+  projects: readonly ProjectUsage[];
   analysis: UsageAnalysis;
   selectedId?: string;
   open: (session: Session, button: HTMLButtonElement) => void;
@@ -44,7 +48,6 @@ export function UsageDiagnostics({
 }) {
   const { t, i18n } = useTranslation();
   const [folder, setFolder] = useState<string | null>();
-  const projects = useMemo(() => summarizeProjectUsage(rows), [rows]);
   const project = projects.find((group) => group.folder === folder);
   const { total, highest } = useMemo(
     () => (project ? analyzeUsage(project.rows) : analysis),
@@ -81,33 +84,35 @@ export function UsageDiagnostics({
   const averages =
     comparison &&
     [
-      { label: t("traces.usage.checks.higherEffort"), ...comparison.high },
-      { label: "Medium", ...comparison.medium },
-    ].map(({ label, sessions, input }) => ({
+      {
+        label: effortLabels.medium,
+        color: "var(--color-chart-reference)",
+        ...comparison.medium,
+      },
+      {
+        label: effortLabels.high,
+        color: "var(--color-chart-model)",
+        ...comparison.high,
+      },
+    ].map(({ label, color, sessions, input }) => ({
       label,
+      color,
       sessions,
       average: input / sessions,
     }));
-  const maxAverage = Math.max(
-    1,
-    ...(averages?.map(({ average }) => average) ?? []),
-  );
   const extraInput = comparison
     ? Math.round(
         comparison.high.input / comparison.high.sessions -
           comparison.medium.input / comparison.medium.sessions,
       )
     : 0;
-  const cacheFraction =
-    total.cacheInput > 0 ? total.cacheRead / total.cacheInput : null;
-  const uncachedInput = total.cacheInput - total.cacheRead;
   const affectedCharts = [
     {
       key: "context" as const,
       sessions: evidence.multiDaySessions,
       base: total.sessions,
       sample: evidence.oldestContextSample?.row,
-      color: "bg-accent",
+      color: "var(--color-chart-codex)",
       hint: t("traces.usage.checks.contextAction", {
         days: evidence.oldestContextSample?.days,
       }),
@@ -117,7 +122,7 @@ export function UsageDiagnostics({
       sessions: evidence.failedSessions,
       base: evidence.toolSessions,
       sample: evidence.failureSample,
-      color: "bg-danger",
+      color: "var(--color-danger)",
       hint: t("traces.usage.checks.toolsAction", {
         value: amount(evidence.failureSample?.counts.errors ?? 0),
       }),
@@ -147,60 +152,11 @@ export function UsageDiagnostics({
             }),
           )}
         >
-          {cacheFraction == null ? (
-            <p className="text-xs text-muted">
-              {t("traces.usage.checks.cacheMissing")}
-            </p>
-          ) : (
-            <>
-              <UsageBar fraction={cacheFraction} track="bg-warning" />
-              <dl className="grid grid-cols-2 gap-3 text-xs tabular-nums">
-                <div>
-                  <dt className="flex items-center gap-1.5 text-secondary">
-                    <span
-                      aria-hidden="true"
-                      className="size-2 shrink-0 rounded-sm bg-accent"
-                    />
-                    {t("traces.usage.checks.cacheRead")}
-                  </dt>
-                  <dd
-                    className="mt-1 font-medium"
-                    title={amount(total.cacheRead)}
-                  >
-                    {amount(total.cacheRead)}{" "}
-                    <span className="text-muted">
-                      · {percent.format(cacheFraction)}
-                    </span>
-                  </dd>
-                </div>
-                <div>
-                  <dt className="flex items-center gap-1.5 text-secondary">
-                    <span
-                      aria-hidden="true"
-                      className="size-2 shrink-0 rounded-sm bg-warning"
-                    />
-                    {t("traces.usage.uncachedInput")}
-                  </dt>
-                  <dd
-                    className="mt-1 font-medium"
-                    title={amount(uncachedInput)}
-                  >
-                    {amount(uncachedInput)}
-                  </dd>
-                </div>
-              </dl>
-              <p className="text-xs text-muted">
-                {t("traces.usage.checks.cacheCoverage", {
-                  count: total.cacheSessions,
-                  value: amount(total.cacheSessions),
-                })}
-              </p>
-            </>
-          )}
+          <InputCacheChart usage={total} />
         </DiagnosticCard>
 
         <DiagnosticCard
-          title={t("traces.usage.checks.effort")}
+          title={`${effortLabels.high} vs ${effortLabels.medium}`}
           action={openSample(
             comparison?.sample?.row,
             extraInput > 0
@@ -220,27 +176,7 @@ export function UsageDiagnostics({
                   model: comparison.model,
                 })}
               </p>
-              <dl className="space-y-2 text-xs tabular-nums">
-                {averages.map(({ label, sessions, average }) => (
-                  <div key={label}>
-                    <div className="mb-1 flex flex-wrap justify-between gap-x-2">
-                      <dt className="text-secondary">
-                        {label} ·{" "}
-                        {t("traces.usage.sessionCount", {
-                          value: amount(sessions),
-                        })}
-                      </dt>
-                      <dd title={amount(Math.round(average))}>
-                        {amount(Math.round(average))}
-                      </dd>
-                    </div>
-                    <UsageBar
-                      fraction={average / maxAverage}
-                      color={label === "Medium" ? "bg-accent" : "bg-warning"}
-                    />
-                  </div>
-                ))}
-              </dl>
+              <EffortAverageChart averages={averages} />
             </>
           ) : (
             <p className="text-xs text-muted">
@@ -258,23 +194,22 @@ export function UsageDiagnostics({
               action={openSample(sample, hint)}
             >
               {base > 0 ? (
-                <>
-                  <div className="flex flex-wrap justify-between gap-x-2 text-xs tabular-nums">
-                    <span className="text-secondary">
-                      {t(
-                        key === "tools"
-                          ? "traces.usage.checks.toolsAffected"
-                          : "traces.usage.checks.affected",
-                        {
-                          affected: amount(sessions),
-                          total: amount(base),
-                        },
-                      )}
-                    </span>
-                    <span>{percent.format(fraction)}</span>
-                  </div>
-                  <UsageBar fraction={fraction} color={color} />
-                </>
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 tabular-nums">
+                  <span className="text-2xl font-semibold" style={{ color }}>
+                    {percent.format(fraction)}
+                  </span>
+                  <span className="text-xs text-secondary">
+                    {t(
+                      key === "tools"
+                        ? "traces.usage.checks.toolsAffected"
+                        : "traces.usage.checks.affected",
+                      {
+                        affected: amount(sessions),
+                        total: amount(base),
+                      },
+                    )}
+                  </span>
+                </div>
               ) : (
                 <p className="text-xs text-muted">
                   {t("traces.usage.checks.toolsMissing")}
@@ -291,8 +226,8 @@ export function UsageDiagnostics({
           className="rounded-xl border border-border bg-surface p-4"
         >
           <h2 className="text-sm font-semibold">{t("traces.usage.highest")}</h2>
-          <ul className="mt-2 space-y-0.5">
-            {highest.map(({ session, counts }) => {
+          <ol className="mt-2 divide-y divide-border-subtle">
+            {highest.map(({ session, counts }, index) => {
               const title = session.title ?? t("traces.untitled");
               return (
                 <li key={session.id}>
@@ -302,29 +237,30 @@ export function UsageDiagnostics({
                     aria-pressed={selectedId === session.id}
                     onClick={(event) => open(session, event.currentTarget)}
                     className={cn(
-                      "grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 rounded px-2 py-1.5 text-left text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent",
+                      "grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-md px-2 py-2 text-left text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent",
                       selectedId === session.id
                         ? "bg-surface-active"
                         : "hover:bg-surface-hover",
                     )}
                   >
+                    <span
+                      aria-hidden="true"
+                      className="w-4 text-center font-medium tabular-nums text-muted"
+                    >
+                      {numbers.format(index + 1)}
+                    </span>
                     <span className="truncate text-secondary">{title}</span>
                     <span
-                      className="tabular-nums"
-                      title={amount(counts.tokens)}
+                      className="whitespace-nowrap font-semibold tabular-nums"
+                      title={numbers.format(counts.tokens)}
                     >
                       {amount(counts.tokens)} {t("traces.tokens")}
-                    </span>
-                    <span className="col-span-2">
-                      <UsageBar
-                        fraction={counts.tokens / highest[0].counts.tokens}
-                      />
                     </span>
                   </button>
                 </li>
               );
             })}
-          </ul>
+          </ol>
         </section>
       )}
     </section>

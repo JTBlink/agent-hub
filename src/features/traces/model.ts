@@ -16,11 +16,6 @@ export const agentNames: Record<Agent, string> = {
   codex: "Codex",
   claude: "Claude Code",
 };
-export const agentColors: Record<Agent, string> = {
-  codex: "bg-accent",
-  claude: "bg-warning",
-};
-
 export function recordedProvider(session: Session) {
   const provider = session.provider?.trim();
   switch (provider?.toLowerCase()) {
@@ -75,6 +70,11 @@ export function traceMetricLabel(metric: TraceMetric) {
 export interface ActivityPeriod extends Record<Agent, number> {
   from: number;
   to: number;
+}
+
+function startOfWeek(day: number) {
+  // The Unix epoch started on a Thursday. Calendar weeks start on Monday.
+  return day - ((((day + 3) % 7) + 7) % 7);
 }
 
 function blankCounts(): Counts {
@@ -145,6 +145,16 @@ export function summarizeTraces(
     toolCalls: emptySeries(),
     tokens: emptySeries(),
   };
+  const firstWeek = startOfWeek(start);
+  const weeklyTokens: ActivityPeriod[] = Array.from(
+    { length: Math.ceil((today - firstWeek + 1) / 7) },
+    (_, index) => ({
+      from: Math.max(start, firstWeek + index * 7),
+      to: Math.min(today, firstWeek + index * 7 + 6),
+      codex: 0,
+      claude: 0,
+    }),
+  );
   const periodIndex = (day: number) =>
     day >= start && day <= today ? Math.floor((day - start) / step) : null;
   const increment = (
@@ -191,6 +201,8 @@ export function summarizeTraces(
       increment("messages", index, session.agent, activity.messages);
       increment("toolCalls", index, session.agent, activity.tools);
       increment("tokens", index, session.agent, activity.tokens);
+      weeklyTokens[Math.floor((day - firstWeek) / 7)][session.agent] +=
+        activity.tokens;
       periodToolErrors += activity.errors;
     }
     const lastDay = localDay(session.updated_at);
@@ -212,5 +224,10 @@ export function summarizeTraces(
   rows.sort(
     (left, right) => right.session.updated_at - left.session.updated_at,
   );
-  return { trends, rows, periodToolErrors };
+  return {
+    trends,
+    rows,
+    periodToolErrors,
+    weeklyTokens,
+  };
 }

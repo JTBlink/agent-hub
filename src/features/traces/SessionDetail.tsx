@@ -4,8 +4,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../../utils";
 import { readTrace, type Detail, type TraceEvent } from "./api";
+import { agentColors } from "./chartColors";
 import {
-  agentColors,
   agentNames,
   recordedProvider,
   sessionProviderName,
@@ -104,10 +104,8 @@ export function SessionDetail({
         <div className="flex items-start gap-2.5">
           <span
             aria-hidden="true"
-            className={cn(
-              "mt-1.5 h-2 w-2 shrink-0 rounded-sm",
-              agentColors[session.agent],
-            )}
+            className="mt-1.5 size-2 shrink-0 rounded-sm"
+            style={{ backgroundColor: agentColors[session.agent] }}
           />
           <h2
             id={title}

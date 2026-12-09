@@ -61,6 +61,10 @@ it("groups usage by provider and reported model effort using only known splits a
     "demo · High",
     "demo · Medium",
   ]);
+  expect(result.topModels).toEqual([
+    { model: "other", tokens: 200 },
+    { model: "demo", tokens: 170 },
+  ]);
   expect(
     result.providers.map(({ provider, tokens }) => [provider, tokens]),
   ).toEqual([

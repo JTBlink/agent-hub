@@ -24,6 +24,13 @@ export interface UsageGroup extends Usage {
   model: string | null;
 }
 
+export function tokenCacheHitRate({
+  cacheRead,
+  cacheInput,
+}: Pick<Usage, "cacheRead" | "cacheInput">) {
+  return cacheInput > 0 ? cacheRead / cacheInput : null;
+}
+
 function emptyUsage(): Usage {
   return {
     sessions: 0,
@@ -94,12 +101,17 @@ export function analyzeUsage(rows: readonly TraceRow[]) {
   const modelTotal = emptyUsage();
   const providers = new Map<string, UsageGroup>();
   const models = new Map<string, UsageGroup>();
+  const modelTokens = new Map<string | null, number>();
   const families = new Map<ModelFamily, Usage>();
   const efforts = new Map<string | null, Usage>();
   for (const row of rows) {
     const provider = recordedProvider(row.session) ?? null;
     addUsage(total, row);
     addGroup(providers, provider, null, row);
+    if (row.counts.tokens > 0) {
+      const model = row.session.model?.trim() || null;
+      modelTokens.set(model, (modelTokens.get(model) ?? 0) + row.counts.tokens);
+    }
     const family = modelUsageFamily(row);
     if (family === null) continue;
     addUsage(modelTotal, row);
@@ -127,6 +139,12 @@ export function analyzeUsage(rows: readonly TraceRow[]) {
     })).sort((a, b) => b.tokens - a.tokens),
     providers: Array.from(providers.values()).sort(byTokens),
     models: Array.from(models.values()).sort(byTokens),
+    topModels: Array.from(modelTokens, ([model, tokens]) => ({ model, tokens }))
+      .sort(
+        (a, b) =>
+          b.tokens - a.tokens || (a.model ?? "").localeCompare(b.model ?? ""),
+      )
+      .slice(0, 5),
     highest: rows
       .filter((row) => row.counts.tokens > 0)
       .sort((a, b) => b.counts.tokens - a.counts.tokens)
