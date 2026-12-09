@@ -1,8 +1,9 @@
-// With local Vite running, use: swift tests/browser/task-launch-heading-webkit.swift [origin] [theme]
+// With local Vite running, use: swift tests/browser/task-launch-heading-webkit.swift [origin] [theme] [--issue-details]
 import Cocoa
 import WebKit
 
 final class TaskLaunchHeadingTest: NSObject, WKNavigationDelegate {
+    let detailsOnly = CommandLine.arguments.contains("--issue-details")
     let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 900, height: 720))
     let window = NSWindow(
         contentRect: NSRect(x: -10000, y: -10000, width: 900, height: 720),
@@ -47,7 +48,7 @@ final class TaskLaunchHeadingTest: NSObject, WKNavigationDelegate {
         const openComposerFirst = !new URLSearchParams(location.search).has('theme');
         let composerButtonHeight;
         let composerInputHeight;
-        if (openComposerFirst) {
+        if (openComposerFirst && !detailsOnly) {
           toggle.click();
           await findVisible('button[aria-label="新请求"]');
           const send = await findVisible('.agent-delivery-card button[type="submit"]');
@@ -57,6 +58,26 @@ final class TaskLaunchHeadingTest: NSObject, WKNavigationDelegate {
         }
         issue.click();
         const start = await find('aside[aria-label="任务详情"] button[aria-label="处理 Issue"]');
+        if (detailsOnly) {
+          const status = start.closest('aside').querySelector('button[aria-label^="修改任务"]');
+          const body = await find('aside[aria-label="任务详情"] article');
+          const comment = await find('aside[aria-label="任务详情"] textarea[placeholder="添加评论…"]');
+          const statusTop = status.getBoundingClientRect().top;
+          const bodyTop = body.getBoundingClientRect().top;
+          comment.scrollIntoView({block: 'end'});
+          if (body.getBoundingClientRect().top >= bodyTop - 1 ||
+              Math.abs(status.getBoundingClientRect().top - statusTop) >= 1) {
+            return {failure: 'Scrolling the Issue body should keep its status below the title'};
+          }
+          status.click();
+          const statusMenu = await findVisible('[role="menu"]');
+          if (!statusMenu.textContent.includes('关闭为不计划处理')) {
+            return {failure: 'The Issue status menu should remain usable after scrolling'};
+          }
+          statusMenu.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+          await waitFor('focus restored to Issue status', () => document.activeElement === status);
+          return {issueDetails: true};
+        }
         const reference = start.closest('aside').querySelector('h2 span').textContent;
         if (openComposerFirst) {
           const taskMode = await findVisible('button[aria-label="任务启动"]');
@@ -134,7 +155,12 @@ final class TaskLaunchHeadingTest: NSObject, WKNavigationDelegate {
           restoredFocus: document.activeElement === start,
         };
         """#
-        web.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
+        web.callAsyncJavaScript(script, arguments: ["detailsOnly": detailsOnly], in: nil, in: .page) { result in
+            if self.detailsOnly, case .success(let value) = result,
+               let checks = value as? [String: Any], checks["issueDetails"] as? Bool == true {
+                print("PASS: The Issue status stays visible and usable while its details scroll")
+                exit(0)
+            }
             guard case .success(let value) = result,
                   let checks = value as? [String: Any],
                   checks["showsTaskTitle"] as? Bool == true,

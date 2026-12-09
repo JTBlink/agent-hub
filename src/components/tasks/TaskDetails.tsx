@@ -304,31 +304,31 @@ export function TaskDetails({
           />
         )}
       </div>
+      <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border-subtle px-4 py-2 text-xs text-muted">
+        {current.kind === "issue" ? (
+          <TaskIssueStatus
+            task={current}
+            onUpdated={(updated) => {
+              setDetail((previous) =>
+                previous ? { ...previous, summary: updated } : previous,
+              );
+              onUpdated(updated);
+            }}
+          />
+        ) : (
+          <TaskStatusBadge state={current.state} />
+        )}
+        {current.metadata?.author && (
+          <span className="font-medium text-secondary">
+            {current.metadata.author}
+          </span>
+        )}
+        <span>
+          {t("tasks.updated")}: {taskTime(current.updated_at)}
+        </span>
+      </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="min-w-0 space-y-4 p-4">
-          <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
-            {current.kind === "issue" ? (
-              <TaskIssueStatus
-                task={current}
-                onUpdated={(updated) => {
-                  setDetail((previous) =>
-                    previous ? { ...previous, summary: updated } : previous,
-                  );
-                  onUpdated(updated);
-                }}
-              />
-            ) : (
-              <TaskStatusBadge state={current.state} />
-            )}
-            {current.metadata?.author && (
-              <span className="font-medium text-secondary">
-                {current.metadata.author}
-              </span>
-            )}
-            <span>
-              {t("tasks.updated")}: {taskTime(current.updated_at)}
-            </span>
-          </div>
           {detail && (
             <div className="rounded-lg border border-border-subtle bg-background p-4">
               <MarkdownContent
