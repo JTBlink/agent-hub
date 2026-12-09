@@ -20,7 +20,7 @@ PR 检查使用 GitHub 生成的合并提交。直接推送检查使用推送的
 2. 普通提交照常触发检查。交付获准 Issue 时，从 `node scripts/github/agent-delivery.mjs --issue <编号>` 读取已核对的规格摘要，在提交正文末尾写入 `AgentHub-Complete: #<编号> <specSha>`。关联而未交付的工作使用 `Refs #<编号>`。
 3. 质量检查成功后，`Record direct delivery` 从同一推送核对明确标记、Issue 规格、`ready-for-agent` 和主线提交。成功时写回提交与 CI 链接，再关闭 Issue。CI 失败时 Issue 保持开放。直接交付用上述 trailer，避免 `Closes #<编号>` 在推送时提前关闭 Issue。
 
-启用直接交付时，先部署 CI 的 `main` push 触发器并让现有 PR 试跑收尾，再调整 GitHub `main` 的 PR 和提交前检查要求。保留线性历史、禁止删除和禁止强推。直接交付的远端检查发生在推送之后。
+日常实施任务沿用本节，完成本地验证后直接交付。GitHub 规则仅为仓库所有者放行直接推送，主线完整性规则继续要求线性历史并禁止删除和强推。远端 CI 在推送后运行。
 
 ### PR 自动合入
 

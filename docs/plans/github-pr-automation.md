@@ -1,5 +1,7 @@
 # AgentHub 需求到合入的自动化方案
 
+日常开发执行[日常直接交付](../../.agents/rules/project/ci-cd.md#日常直接交付)：本地验证、快进推送 `main`、CI 通过后回写 Issue。本文记录 PR 链路试跑，可用于外部贡献或明确需要 PR 评审的交付。
+
 建议让维护者一次授权明确的需求范围和验收条件。常规任务随后自动领取、实现、创建草稿 PR、独立审查、修复、验证、合入并关闭 Issue。只有规格变更、验收证据不足或规则明确要求人工的任务才回到维护者。GitHub Issue 保存规格和验收凭证，GitHub Actions 执行必过检查，AgentHub 编排现有任务。合入后回读 `main` 和 Issue，确认两者都达到了要求再记为完成。
 
 AgentHub 已有 Issue 自动处理和 PR / MR 代码审查模板。前者交付草稿，后者审查、反馈并最多自动修复三次。PR #335 用来试跑 PR 门禁，覆盖面向 `main` 的只读前端与 Rust 检查、基线更新要求，以及维护者逐 PR 启用的 GitHub 原生 squash auto-merge。需求闭环需要接上草稿转就绪、独立验收、受控合入和合入后回查。[PR #335](https://github.com/JTBlink/agent-hub/pull/335) · [现有 Issue 闭环流程](../../.agents/rules/project/issue-automation/guide.archify.md) · [自动化模板架构](../architecture/automation.md#herdr-agent-模板与提示词编辑)
