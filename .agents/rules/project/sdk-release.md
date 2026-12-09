@@ -22,7 +22,7 @@ gh secret list --env sdk-release
 
 - SDK 版本源为 `packages/agent-hub-core/VERSION`。默认补丁升级，兼容的新能力可选 `--bump minor`，需要迁移的契约变更用 `--bump major`。已经准备的版本可复用。
 - 同步 SDK 的 Cargo 清单、宿主的 Cargo 依赖及两份锁文件。把本次变更加入 SDK 的 `CHANGELOG.md`。桌面基础版本继续由根目录 `VERSION` 管理。
-- 将改动提交并推送到 `main`，核对本地检出干净且远端包含同一个提交。crates.io 包从发行提交打包，以便 Cargo 记录源码提交。
+- 通过 [PR 自动合入](ci-cd.md#pr-自动合入) 将变更交付到 `main`，用 GitHub 返回的实际合入 SHA 准备候选。crates.io 包从发行提交打包，以便 Cargo 记录源码提交。
 
 ```bash
 node packages/agent-hub-core/bump-version.mjs --write

@@ -150,16 +150,23 @@ describe("GitHub Actions workflow contract", () => {
     );
   });
 
-  it("triggers CI only on manual dispatch", () => {
-    const triggers = ci.match(/^on:\n([\s\S]*?)(?=\n\S)/m)?.[1];
-    expect(triggers).toBeDefined();
-    const events = [...triggers.matchAll(/^ {2}(\w+):/gm)].map(
-      (match) => match[1],
-    );
-    expect(events.sort()).toEqual(["workflow_dispatch"]);
-    expect(triggers).not.toMatch(
-      /branches(?:-ignore)?:|tags-ignore:|paths(?:-ignore)?:/,
-    );
+  it("runs the required PR check against the event commit with read-only permissions", () => {
+    const { on, permissions, jobs } = parse(ci);
+    expect(on).toEqual({
+      pull_request: {
+        branches: ["main"],
+        types: ["opened", "reopened", "synchronize", "edited"],
+      },
+      workflow_dispatch: null,
+    });
+    expect(permissions).toEqual({ contents: "read" });
+    expect(jobs.quality.permissions).toBeUndefined();
+    expect(jobs.quality.name).toBe("Frontend and Rust checks");
+    expect(jobs.quality.if).toBeUndefined();
+    expect(jobs.quality.steps[0].with).toEqual({
+      ref: "${{ github.sha }}",
+      "persist-credentials": false,
+    });
   });
 
   it("keeps the desktop and GitHub Pages entrypoints separate", () => {
