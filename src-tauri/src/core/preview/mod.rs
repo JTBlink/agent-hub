@@ -73,9 +73,7 @@ impl Default for Preview {
             documents: browsers.documents.clone(),
             browsers,
             automation: Mutex::new(None),
-            packets: packets::Packets::new(
-                super::central_repo::home_base_dir().join("preview/deliveries"),
-            ),
+            packets: packets::Packets::default(),
             cookie_imports: cookies::Imports::shared(),
             assets: Mutex::new(None),
             closed: AtomicBool::new(false),

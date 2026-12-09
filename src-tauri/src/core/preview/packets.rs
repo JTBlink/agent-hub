@@ -14,6 +14,11 @@ pub struct Packets {
     root: PathBuf,
     owned: Mutex<Vec<(tempfile::TempDir, usize)>>,
 }
+impl Default for Packets {
+    fn default() -> Self {
+        Self::new(std::env::temp_dir())
+    }
+}
 impl Packets {
     pub fn new(root: PathBuf) -> Self {
         Self {
@@ -66,7 +71,7 @@ impl Packets {
         }
         std::fs::create_dir_all(&self.root)?;
         let directory = tempfile::Builder::new()
-            .prefix("feedback-")
+            .prefix("agent-hub-feedback-")
             .tempdir_in(&self.root)?;
         let mut context = text.to_owned();
         let mut attachments = Vec::new();
