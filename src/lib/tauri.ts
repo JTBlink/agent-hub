@@ -1274,8 +1274,11 @@ export const scanProjects = (root: string) =>
 export const getProjectAgentTargets = (projectId: string) =>
   invoke<ProjectAgentTarget[]>("get_project_agent_targets", { projectId });
 
-export const getProjectSkills = (projectId: string) =>
-  invoke<ProjectSkill[]>("get_project_skills", { projectId });
+export const getProjectSkills = (projectId: string, worktreePath?: string) =>
+  invoke<ProjectSkill[]>("get_project_skills", {
+    projectId,
+    ...(worktreePath && { worktreePath }),
+  });
 
 export const getProjectSkillDocument = (
   projectId: string,

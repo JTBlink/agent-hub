@@ -23,7 +23,6 @@ import { AgentSelect } from "./AgentSelect";
 import {
   AgentDeliveryCard,
   AgentDeliveryFooter,
-  AgentDeliveryInput,
   AgentDeliveryOpenTerminal,
   AgentDeliverySend,
 } from "./AgentDeliveryFooter";
@@ -32,6 +31,7 @@ import { AgentContextChip } from "./AgentContextChip";
 import { CopyTextButton } from "./CopyTextButton";
 import { AgentSidebarFrame, AgentSidebarPanel } from "./AgentSidebarFrame";
 import { AgentSidebarNoteEditor } from "./AgentSidebarNoteEditor";
+import { AgentSidebarPromptInput } from "./AgentSidebarPromptInput";
 import { CardActionMenu } from "./CardActionMenu";
 import { ThemedSelect } from "./ThemedSelect";
 
@@ -344,13 +344,17 @@ export function AgentSidebar({
               </button>
             </div>
           )}
-          <AgentDeliveryInput
-            ref={composer}
+          <AgentSidebarPromptInput
+            inputRef={composer}
+            visible={visible}
+            agent={selected?.toolKey}
+            projectId={project?.id}
+            worktreePath={path}
             aria-label={t("agentSidebar.instructions")}
             value={instruction}
             placeholder={t("agentSidebar.placeholder")}
             disabled={locked}
-            onChange={(event) => setInstruction(event.target.value)}
+            onChange={setInstruction}
             onPaste={(event) => {
               const clipboard = event.clipboardData;
               const files = Array.from(clipboard.files).filter(({ type }) =>

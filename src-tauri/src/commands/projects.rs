@@ -10,7 +10,9 @@ use tauri::State;
 
 use crate::core::skill_store::{ProjectRecord, SkillRecord, SkillStore};
 use crate::core::timing::should_log_first_or_slow;
-use crate::core::{error::AppError, installer, project_scanner, sync_engine, tool_adapters};
+use crate::core::{
+    error::AppError, installer, project_scanner, project_worktrees, sync_engine, tool_adapters,
+};
 
 #[derive(Serialize, Default)]
 pub struct SyncHealthDto {
@@ -681,6 +683,7 @@ pub async fn get_project_agent_targets(
 pub async fn get_project_skills(
     store: State<'_, Arc<SkillStore>>,
     project_id: String,
+    worktree_path: Option<String>,
 ) -> Result<Vec<project_scanner::ProjectSkillInfo>, AppError> {
     let store = store.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -690,7 +693,14 @@ pub async fn get_project_skills(
             .ok_or_else(|| AppError::not_found("Workspace not found"))?;
 
         let configs = agent_skill_configs(&store);
-        let mut skills = read_workspace_skills(&record, &configs);
+        let mut skills = match worktree_path.as_deref() {
+            Some(path) if path != record.path => {
+                let directory = project_worktrees::directory(&store, &project_id, Some(path))
+                    .map_err(AppError::io)?;
+                project_scanner::read_project_skills(&directory, &configs)
+            }
+            _ => read_workspace_skills(&record, &configs),
+        };
 
         let all_managed = store.get_all_skills().unwrap_or_default();
         let tags_map = store.get_tags_map().unwrap_or_default();

@@ -16,9 +16,11 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
         window.contentView = web
         window.makeKeyAndOrderFront(nil)
         web.navigationDelegate = self
-        Timer.scheduledTimer(withTimeInterval: 50, repeats: false) { _ in
-            print("FAIL: Sidebar test timed out")
-            exit(1)
+        Timer.scheduledTimer(withTimeInterval: 50, repeats: false) { [weak self] _ in
+            self?.web.evaluateJavaScript("window.agentSidebarPhase") { value, _ in
+                print("FAIL: Sidebar test timed out waiting for \(value ?? "the test page")")
+                exit(1)
+            }
         }
         web.load(URLRequest(url: URL(string:
             "\(origin)/tests/browser/product-preview.html?view=terminal\(appearance)")!))
@@ -29,11 +31,13 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
         const run = async () => {
         const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
         async function waitFor(label, read) {
-          for (let i = 0; i < 220; i++) {
+          window.agentSidebarPhase = label;
+          const deadline = Date.now() + 11000;
+          do {
             const result = read();
             if (result) return result;
             await pause(50);
-          }
+          } while (Date.now() < deadline);
           throw Error("Missing " + label);
         }
         const query = selector => document.querySelector(selector);
@@ -43,9 +47,22 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
         const baseline = window.__TAURI_INTERNALS__.invoke;
         const deliveries = [];
         const launches = [];
+        const skillRequests = [];
+        const skill = (name, agent = "codex", enabled = true) =>
+          ({name, dir_name: name, description: "Synthetic Skill " + name, agent, enabled});
         let settle;
         window.__TAURI_INTERNALS__.invoke = async (command, args, options) => {
           switch (command) {
+            case "get_agent_launch_settings":
+              return { document: { schema_version: 1, default_agent: "codex", instructions: {} }, revision: "qa", defaults: { codex: "codex" } };
+            case "get_global_local_skills": {
+              skillRequests.push(command);
+              return args.agent === "codex" ? [skill("review-global"), skill("review-project")] : [];
+            }
+            case "get_project_skills": {
+              skillRequests.push(command);
+              return [skill("review-project"), skill("other-agent", "claude_code"), skill("disabled", "codex", false)];
+            }
             case "herdr_inventory": return { installed: true, core_installed: true, sessions: [] };
             case "herdr_ensure": return {project_id: args.projectId, path: args.worktreePath, target};
             case "preview_request": {
@@ -75,6 +92,53 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
         const press = (element, key, options = {}) => element.dispatchEvent(
           new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true, ...options})
         );
+        const workspace = form.querySelector('select[aria-label="项目工作区"]');
+        if (!workspace.value) {
+          workspace.value = workspace.options[1].value;
+          workspace.dispatchEvent(new Event("change", {bubbles: true}));
+        }
+        area.focus();
+        const type = (value, cursor = value.length) => {
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(area, value);
+          area.setSelectionRange(cursor, cursor);
+          area.dispatchEvent(new InputEvent("input", {bubbles: true, inputType: "insertText"}));
+        };
+        const skillMenu = () => query('[role=listbox][aria-label="选择 Skill"]');
+        const option = label => [...(skillMenu()?.querySelectorAll('[role=option]') ?? [])]
+          .find(node => node.textContent.startsWith("$" + label));
+        type("请用$");
+        const skillList = await waitFor("installed Skill suggestions", () => option("review-project") && skillMenu()).catch(error => {
+          throw Error(error.message + ": " + JSON.stringify({
+            reads: skillRequests,
+            draft: area.value,
+            list: skillMenu()?.parentElement.textContent,
+            agent: form.querySelector('select[aria-label="Agent"]')?.value,
+          }));
+        });
+        const skillBounds = skillList.parentElement.getBoundingClientRect();
+        check(skillBounds.width > 0 && skillBounds.left >= 0 && skillBounds.top >= 0 &&
+          skillBounds.right <= innerWidth && skillBounds.bottom <= innerHeight, "Skill suggestions outside viewport");
+        check(!option("other-agent") && !option("disabled") && skillList.querySelectorAll('[role=option]').length === 2,
+          "Skill suggestions included the wrong Agent, a disabled skill, or a duplicate");
+        const reads = skillRequests.length;
+        type("请用 $re 处理", 6);
+        await waitFor("filtered Skill suggestions", () => option("review-global"));
+        check(skillRequests.length === reads, "Filtering rescanned installed Skills");
+        check(!press(area, "ArrowDown"), "ArrowDown did not navigate Skill suggestions");
+        await waitFor("highlighted Skill", () => option("review-project")?.getAttribute("aria-selected") === "true");
+        check(!press(area, "Enter"), "Enter did not choose the highlighted Skill");
+        await waitFor("selected Skill in the draft", () => area.value === "请用 $review-project 处理");
+        check(launches.length === 0 && !skillMenu() && document.activeElement === area, "Skill selection sent the request or lost focus");
+        type(area.value + " $no-match");
+        await waitFor("no matching Skills", () => skillMenu()?.parentElement.textContent.includes("没有匹配的 Skill"));
+        check(!press(area, "Escape"), "Escape did not close suggestions");
+        await waitFor("closed Skill suggestions", () => !skillMenu());
+        check(area.value.endsWith("$no-match"), "Escape altered the draft");
+        type("请用 $rev");
+        (await waitFor("Skill suggestion for pointer selection", () => option("review-global"))).click();
+        await waitFor("pointer selection inserted a Skill", () => area.value === "请用 $review-global ");
+        const preview = form.querySelector("details");
+        check(preview.textContent.includes("$review-global"), "Skill missing from the send preview");
         check(!imageAction() && !form.querySelector('button[aria-label="添加图片"]'), "Image action visible without opening +");
         press(add, "ArrowDown");
         const menuItem = await waitFor("image menu item", imageAction);
@@ -145,11 +209,6 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
           "Pasted screenshot exceeds the delivery limit");
         removeScreenshot.click();
         await waitFor("screenshot removed", () => !form.contains(removeScreenshot));
-        const workspace = form.querySelector('select[aria-label="项目工作区"]');
-        if (!workspace.value) {
-          workspace.value = workspace.options[1].value;
-          workspace.dispatchEvent(new Event("change", {bubbles: true}));
-        }
         const send = form.querySelector('button[type=submit]');
         await waitFor("send enabled", () => !send.disabled);
         const width = send.getBoundingClientRect().width;
@@ -167,6 +226,7 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
         check(deliveries.length === 1 && deliveries[0].images.length === 1 &&
           deliveries[0].images[0].startsWith("iVBORw0KGgo") &&
           deliveries[0].text.includes("selected.png") &&
+          deliveries[0].text.includes("$review-global") &&
           !deliveries[0].text.includes("pasted.png"), "Expected only the selected PNG in the delivery packet");
         check(launches[0].includes("/tmp/sidebar-qa/context.md"), "Agent prompt lost attachment context");
         settle();
@@ -175,7 +235,7 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
         send.click();
         await waitFor("successful send clears draft", () => !form.querySelector('button[aria-label="移除卡片 selected.png"]'));
         check(deliveries.length === 1 && launches.length === 2, "Retry did not reuse delivery packet");
-        return "PASS: Composer focus, attachment menu, picker, paste, resizing, removal, Enter to send, Shift+Enter and IME, retry, cleanup";
+        return "PASS: Skill filtering, keyboard and pointer selection, Escape, preview and delivery, image picker, paste, resizing, retry";
         };
         window.agentSidebarTest = run().catch(error => "FAIL: " + error.message);
         return await window.agentSidebarTest;
