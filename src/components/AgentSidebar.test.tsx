@@ -1,0 +1,78 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
+import { expect, it, vi } from "vitest";
+import { MAX_DELIVERY_IMAGES, readImageAsPng } from "../lib/deliveryImages";
+import { AgentSidebar } from "./AgentSidebar";
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
+vi.mock("@app/herdr", () => ({
+  getHerdrInventory: vi.fn().mockResolvedValue({ core_installed: false }),
+}));
+vi.mock("../hooks/useDefaultAgentKey", () => ({
+  useDefaultAgentKey: () => "",
+}));
+vi.mock("../lib/deliveryImages", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/deliveryImages")>()),
+  readImageAsPng: vi.fn(),
+}));
+
+it("attaches each distinct image once per paste, regardless of file name", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.mocked(readImageAsPng).mockImplementation(async (file) =>
+    file.name === "different.png" ? "dHdv" : "b25l",
+  );
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <AgentSidebar
+            id="agent-sidebar"
+            visible
+            request={{ id: "paste-test" }}
+            projects={[]}
+            tools={[]}
+            onClose={vi.fn()}
+            onBusyChange={vi.fn()}
+            onNewRequest={vi.fn()}
+            onContextChange={vi.fn()}
+          />
+        </MemoryRouter>,
+      );
+    });
+    const input = container.querySelector("textarea")!;
+    async function paste(files: File[]) {
+      const event = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "clipboardData", { value: { files } });
+      await act(async () => {
+        input.dispatchEvent(event);
+      });
+    }
+    const thumbnails = () =>
+      Array.from(container.querySelectorAll('img[src^="data:image/png"]'));
+    const image = new File(["one"], "image.png", { type: "image/png" });
+    const copy = new File(["one"], "copy.png", { type: "image/png" });
+    const different = new File(["two"], "different.png", { type: "image/png" });
+
+    await paste([image, copy, different]);
+    expect(thumbnails().map((image) => image.getAttribute("src"))).toEqual([
+      "data:image/png;base64,b25l",
+      "data:image/png;base64,dHdv",
+    ]);
+
+    // A separate paste can attach the same image again. Repeated entries in
+    // this paste should use only one remaining slot.
+    await paste(Array<File>(MAX_DELIVERY_IMAGES).fill(image));
+    expect(thumbnails()).toHaveLength(3);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+});

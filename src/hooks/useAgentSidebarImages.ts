@@ -34,7 +34,8 @@ export function useAgentSidebarImages(locked: boolean) {
     source: "picker" | "clipboard" = "picker",
   ) => {
     if (locked || pending.current || !files.length) return;
-    if (items.length + files.length > MAX_DELIVERY_IMAGES) {
+    const remaining = MAX_DELIVERY_IMAGES - items.length;
+    if (remaining === 0 || (source === "picker" && files.length > remaining)) {
       setError(
         t("agentSidebar.imageCountLimit", { count: MAX_DELIVERY_IMAGES }),
       );
@@ -45,11 +46,21 @@ export function useAgentSidebarImages(locked: boolean) {
     setError("");
     try {
       const added: DraftImage[] = [];
+      const pastedImages = source === "clipboard" ? new Set<string>() : null;
       for (const file of files) {
+        const png = await readImageAsPng(file, source);
+        if (pastedImages?.has(png)) continue;
+        if (added.length === remaining) {
+          setError(
+            t("agentSidebar.imageCountLimit", { count: MAX_DELIVERY_IMAGES }),
+          );
+          return;
+        }
+        pastedImages?.add(png);
         added.push({
           id: crypto.randomUUID(),
           name: file.name || t("agentSidebar.pastedImage"),
-          png: await readImageAsPng(file, source),
+          png,
         });
       }
       if (mounted.current) {
