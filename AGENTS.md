@@ -10,6 +10,7 @@
 - 修改已知热点或处理性能回归时，查 [性能与资源通用规则](.agents/rules/performance.md)和 [AgentHub 性能入口](.agents/rules/project/coding-standards.md#性能与资源使用)。
 - 修改分支、准备合入或交付前，查 [Git 交付通用规则](.agents/rules/git-delivery.md) 和 [AgentHub Git 工作流](.agents/rules/project/git-workflow.md)。
 - 创建、复用或清理工作树前，查 [Worktree 通用规则](.agents/rules/worktree.md) 和 [AgentHub Worktree 目录与命名](.agents/rules/project/git-workflow.md#worktree-目录与命名)。
+- 合入和验收回查通过后，在同一轮按[临时 Worktree 清理](.agents/rules/project/git-workflow.md#临时-worktree-清理)自动收尾。交接时带上待清理路径和已用轮次。
 
 ## Issue Skill 路由
 

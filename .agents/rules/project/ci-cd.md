@@ -30,6 +30,8 @@ PR 检查使用 GitHub 生成的合并提交。直接推送检查使用推送的
 
 [AgentHub PR 交付入口](../../../docs/plans/github-pr-automation.md#已实现的项目入口) 适用于启用了严格 PR 门禁的试跑流程。
 
+直接交付和 PR 交付回验成功后，交付负责人在实际持有检出的本机会话接续[限次自动清理](git-workflow.md#临时-worktree-清理)。合入或 Issue 关闭回执须与工作树移除结果分别核验。
+
 ### 安装包构建
 
 - preflight 固定事件的 `github.sha`；质量检查、平台矩阵和汇总检出同一 SHA。tag preflight 检查该 SHA 的成功手动候选。
