@@ -52,12 +52,20 @@ it("offers the default Agent action after saving a custom launch instruction", a
     await act(render);
     expect(button(setDefault)).toBeUndefined();
 
-    await click("agentLaunch.shortcuts.search");
+    const skipUpdates = "agentLaunch.shortcuts.skipStartupUpdate";
+    expect(button(skipUpdates)?.getAttribute("aria-pressed")).toBe("false");
+    await click(skipUpdates);
     await autosave();
+    expect(snapshot.document.schemes?.codex.items[0].instruction).toBe(
+      "codex -c check_for_update_on_startup=false",
+    );
+    expect(button(skipUpdates)?.getAttribute("aria-pressed")).toBe("true");
     expect(button(setDefault)).toBeDefined();
 
-    await click("agentLaunch.reset");
+    await click(skipUpdates);
     await autosave();
+    expect(snapshot.document.schemes?.codex.items[0].instruction).toBe("codex");
+    expect(button(skipUpdates)?.getAttribute("aria-pressed")).toBe("false");
     expect(button(setDefault)).toBeUndefined();
 
     await click("agentLaunch.shortcuts.search");

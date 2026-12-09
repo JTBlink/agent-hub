@@ -4204,6 +4204,7 @@
     "syncCommit": "更新 Agent 啟動指令",
     "shortcuts": {
       "fullAccess": "完整存取",
+      "skipStartupUpdate": "略過啟動更新檢查",
       "search": "網路搜尋",
       "scrollback": "保留捲動",
       "continue": "繼續工作階段",

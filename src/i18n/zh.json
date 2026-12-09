@@ -4244,6 +4244,7 @@
     "syncCommit": "更新 Agent 启动指令",
     "shortcuts": {
       "fullAccess": "完全访问",
+      "skipStartupUpdate": "跳过启动更新检查",
       "search": "联网搜索",
       "scrollback": "保留滚动",
       "continue": "继续会话",

@@ -403,6 +403,8 @@ export function TerminalPane({
             development?.started();
             nativeTask?.started();
             setStarted(true);
+            if (session.core_terminal?.launch_warning)
+              setError(session.core_terminal.launch_warning);
             inputQueue.connect((data) => api.writeTerminal(session.id, data));
             liveControl.current = {
               sessionId,

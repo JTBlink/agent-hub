@@ -365,6 +365,10 @@ export function useTerminalTabCreation({
         ...launch,
         core_session: coreSession ?? launch.core_session,
         ...(tab.quickEntryId && { shortcut_id: tab.quickEntryId }),
+        ...(goal && {
+          shortcut_id: tab.id,
+          tab_title: entry.label.trim() ? entry.label : undefined,
+        }),
       };
     }
     open(tab);

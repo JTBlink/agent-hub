@@ -142,6 +142,31 @@ async function mount(initial: TerminalTab[], sync = true) {
   };
 }
 
+it("keeps one tab when Core publishes a Codex goal before the launch responds", async () => {
+  const tab = createTerminalTab("demo", undefined, "/workspace");
+  tab.title = "Finish worktree";
+  tab.quickLaunch = {
+    kind: "agent",
+    agent: "codex",
+    prompt: "/goal Finish the worktree",
+    core_session: "default",
+    shortcut_id: tab.id,
+  };
+  const published = snapshot([["codex"], ["another"]]);
+  published.panes[0].desktop_owned = true;
+  published.panes[0].desktop_shortcut_id = tab.id;
+  published.tabs[0].label = tab.title;
+  vi.mocked(getHerdrSnapshot).mockResolvedValue(published);
+
+  const h = await mount([tab]);
+  expect(h.tabs().map(terminalTabName)).toEqual(["Finish worktree", "another"]);
+  expect(h.tabs()[0].id).toBe(tab.id);
+  expect(h.tabs()[0].herdrTab?.target).toEqual(target("codex"));
+
+  await h.own(tab.activePane, "codex");
+  expect(h.tabs().map(terminalTabName)).toEqual(["Finish worktree", "another"]);
+});
+
 it("inserts a newly created shared tab after its source without waiting for polling", async () => {
   vi.mocked(runHerdrAction).mockResolvedValue({
     target: target("new"),

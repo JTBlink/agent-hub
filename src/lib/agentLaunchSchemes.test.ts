@@ -1,10 +1,29 @@
 import { expect, it } from "vitest";
 import {
   agentLaunchSchemes,
+  launchShortcuts,
   selectedLaunchScheme,
+  shortcutSelected,
+  toggleLaunchShortcut,
   withAgentLaunchSchemes,
   type AgentLaunchSnapshot,
 } from "./agentLaunchConfig";
+
+it("toggles the Codex update option without removing other config overrides or matching the prompt", () => {
+  const option = launchShortcuts.codex.find(
+    ({ label }) => label === "skipStartupUpdate",
+  )!.flag;
+  const command = `codex -c model_reasoning_effort=high -- ${option}`;
+  expect(shortcutSelected(command, option)).toBe(false);
+  const enabled = toggleLaunchShortcut(command, option);
+  expect(enabled).toBe(
+    `codex -c model_reasoning_effort=high ${option} -- ${option}`,
+  );
+  expect(shortcutSelected(enabled, option)).toBe(true);
+  expect(toggleLaunchShortcut(enabled, option)).toBe(
+    `codex -c model_reasoning_effort=high  -- ${option}`,
+  );
+});
 
 it("derives one implicit default and dynamically resolves stable scheme references", () => {
   const snapshot: AgentLaunchSnapshot = {

@@ -1206,21 +1206,45 @@ it.each([
     goal: true,
     behavior: "opens a new Core conversation for each Codex goal",
   },
-])("$behavior", async ({ newTab, freshContext, goal }) => {
+  {
+    goal: true,
+    warning: "Codex did not accept the goal",
+    behavior: "shows a delivery warning in the original Codex goal tab",
+  },
+])("$behavior", async ({ newTab, freshContext, goal, warning }) => {
   const project = makeProject();
   const prompt = goal
     ? "/goal Merge the worktree\n1. Verify\n2. Commit"
     : "Merge the worktree and clean up merged branches";
-  const core = goal ? { core_session: "default" } : {};
+  const core = goal
+    ? {
+        core_session: "default",
+        shortcut_id: expect.any(String),
+        tab_title: "Finish worktree",
+      }
+    : {};
   let created = 0;
   launchSchemes.value.codex = {
     default_id: "default",
     items: [{ id: "default", name: "Default", instruction: "codex" }],
   };
-  vi.mocked(invoke).mockImplementation(async (command) => {
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === "terminal_list") return [];
     if (command === "terminal_create")
-      return { id: `pty-${++created}`, cwd: project.path };
+      return {
+        id: `pty-${++created}`,
+        cwd: project.path,
+        ...(warning && args?.launch
+          ? {
+              core_terminal: {
+                session: "default",
+                pane_id: `hc:${created}`,
+                terminal_id: `hc:identity-${created}`,
+                launch_warning: warning,
+              },
+            }
+          : {}),
+      };
     if (command === "terminal_toolbar_settings") {
       return {
         revision: "saved",
@@ -1268,6 +1292,7 @@ it.each([
     } else {
       await selectHerdrAction(host, "Finish worktree");
     }
+    if (warning) expect(host.textContent).toContain(warning);
     const launches = vi
       .mocked(invoke)
       .mock.calls.filter(

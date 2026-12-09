@@ -4256,6 +4256,7 @@
     "syncCommit": "Update Agent launch instructions",
     "shortcuts": {
       "fullAccess": "Full access",
+      "skipStartupUpdate": "Skip startup update check",
       "search": "Web search",
       "scrollback": "Keep scrollback",
       "continue": "Continue",

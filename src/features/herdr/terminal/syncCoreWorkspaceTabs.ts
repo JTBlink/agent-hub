@@ -4,6 +4,7 @@ import { herdrWorkspaceAttachment } from "../lib/herdrWorkspaceTabs";
 import { herdrDirectoryKey, isHerdrAppSpace } from "../lib/herdrWorkspaces";
 import { sameHerdrPane } from "../../../integrations/herdr/contracts";
 import type { TerminalTab } from "../../../lib/terminalLayout";
+import { isCodexGoal } from "../../../lib/terminalToolbar";
 import { attachHerdrWorkspaceTabs } from "./herdrClientTabs";
 
 type Identity = Pick<HerdrTarget, "session" | "pane_id" | "terminal_id">;
@@ -53,6 +54,9 @@ export function syncCoreWorkspaceTabs(
       request,
       request.workspaceTabs,
       (values, opened) => {
+        const published = workspacePanes.find((pane) =>
+          sameHerdrPane(pane, opened.target),
+        );
         for (const tab of values) {
           if (
             tab.projectId !== scope.projectId ||
@@ -65,6 +69,18 @@ export function syncCoreWorkspaceTabs(
               sameHerdrPane(owned[id], opened.target),
           );
           if (pane) return { tab, pane };
+          const launch = tab.quickLaunch;
+          // A fresh goal publishes its tab while Codex is still starting.
+          // Its per-run shortcut ID ties that publication to the original client.
+          if (
+            published?.desktop_owned &&
+            launch?.kind === "agent" &&
+            isCodexGoal(launch.agent, launch.prompt) &&
+            launch.core_session === session &&
+            launch.shortcut_id === published.desktop_shortcut_id &&
+            launch.shortcut_id === tab.id
+          )
+            return { tab, pane: tab.panes[0] };
         }
       },
     ).tabs;

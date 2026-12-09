@@ -74,6 +74,7 @@ pub(crate) fn prepare(
     let workspace_id = placement.workspace_id();
     owned.placement = Some(placement);
     spec.command = owned.core.attach(&owned.address)?;
+    let mut launch_warning = None;
     if let Some(goal) = initial_goal {
         let target = Target {
             session: session.clone(),
@@ -84,8 +85,9 @@ pub(crate) fn prepare(
             agent_session: None,
         };
         if let Err(error) = owned.core.submit_initial_goal(&target, goal) {
-            owned.preserve_on_detach.store(true, Ordering::Release);
-            anyhow::bail!("{error}; inspect the created Codex terminal before retrying /goal");
+            launch_warning = Some(format!(
+                "{error}; inspect the created Codex terminal before retrying /goal"
+            ));
         }
     }
     Ok(PreparedTerminal {
@@ -96,6 +98,7 @@ pub(crate) fn prepare(
             pane_id,
             terminal_id,
             preserve_on_detach,
+            launch_warning,
         }),
     })
 }

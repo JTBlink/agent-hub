@@ -84,6 +84,8 @@ pub struct CoreTerminalIdentity {
     pub session: String,
     pub pane_id: String,
     pub terminal_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub launch_warning: Option<String>,
     #[serde(skip)]
     pub(crate) preserve_on_detach: Arc<std::sync::atomic::AtomicBool>,
 }

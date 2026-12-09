@@ -85,7 +85,10 @@ fn refuses_a_stale_resolved_plan_before_starting_a_process() {
 fn built_in_cli_defaults_use_their_native_full_access_options_without_model_pins() {
     let defaults = defaults::instructions();
     for (key, instruction) in [
-        ("codex", "codex --dangerously-bypass-approvals-and-sandbox"),
+        (
+            "codex",
+            "codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false",
+        ),
         ("claude_code", "claude --dangerously-skip-permissions"),
         ("opencode", "opencode --auto"),
         ("hermes", "hermes --yolo"),

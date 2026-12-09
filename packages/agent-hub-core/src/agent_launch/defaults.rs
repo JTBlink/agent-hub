@@ -4,7 +4,10 @@ use std::collections::BTreeMap;
 pub fn instructions() -> BTreeMap<String, String> {
     let entries = [
         ("claude_code", "claude --dangerously-skip-permissions"),
-        ("codex", "codex --dangerously-bypass-approvals-and-sandbox"),
+        (
+            "codex",
+            "codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false",
+        ),
         ("cursor", "cursor-agent --force"),
         ("github_copilot", "copilot --yolo"),
         ("gemini_cli", "gemini --yolo"),

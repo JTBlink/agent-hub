@@ -87,6 +87,10 @@ export const launchShortcuts: Record<
 > = {
   codex: [
     { label: "fullAccess", flag: "--dangerously-bypass-approvals-and-sandbox" },
+    {
+      label: "skipStartupUpdate",
+      flag: "-c check_for_update_on_startup=false",
+    },
     { label: "search", flag: "--search" },
     { label: "scrollback", flag: "--no-alt-screen" },
   ],
@@ -141,21 +145,31 @@ function tokens(command: string) {
   }
   return quote || escaped ? null : result;
 }
+function shortcutMatches(
+  parsed: NonNullable<ReturnType<typeof tokens>>,
+  end: number,
+  flag: string,
+) {
+  const args = parsed.slice(1, end < 0 ? undefined : end);
+  const flags = tokens(flag)?.map(({ raw }) => raw) ?? [];
+  if (!flags.length) return [];
+  return args.flatMap((token, i) =>
+    flags.every((part, offset) => args[i + offset]?.raw === part)
+      ? [{ start: token.start, end: args[i + flags.length - 1].end }]
+      : [],
+  );
+}
 export function shortcutSelected(command: string, flag: string) {
   const parsed = tokens(command);
   if (!parsed) return false;
   const end = parsed.findIndex((token) => token.raw === "--");
-  return parsed
-    .slice(1, end < 0 ? undefined : end)
-    .some((token) => token.raw === flag);
+  return shortcutMatches(parsed, end, flag).length > 0;
 }
 export function toggleLaunchShortcut(command: string, flag: string) {
   const parsed = tokens(command);
   if (!parsed) return command; // Never rewrite an unfinished quoted draft.
   const end = parsed.findIndex((token) => token.raw === "--");
-  const matches = parsed
-    .slice(1, end < 0 ? undefined : end)
-    .filter((token) => token.raw === flag);
+  const matches = shortcutMatches(parsed, end, flag);
   if (!matches.length) {
     const index = end < 0 ? command.length : parsed[end].start;
     return `${command.slice(0, index).trimEnd()} ${flag}${end < 0 ? "" : ` ${command.slice(index)}`}`;
