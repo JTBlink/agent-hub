@@ -17,6 +17,7 @@ export function useTaskStartPrompt({
   detail,
   sourcePath,
   templateOverride,
+  legacyIssueTemplate,
   instructions,
   issueMode,
   ownsWorktree,
@@ -30,6 +31,7 @@ export function useTaskStartPrompt({
   detail: RepositoryTaskDetail | null;
   sourcePath?: string;
   templateOverride: string | null;
+  legacyIssueTemplate: string | null;
   instructions: string;
   issueMode: IssueLaunchMode;
   ownsWorktree: boolean;
@@ -40,20 +42,28 @@ export function useTaskStartPrompt({
   interactiveCodex: boolean;
 }) {
   const { t } = useTranslation();
-  const defaultGitHub = task.provider === "github" && templateOverride === null;
+  const defaultGitHub =
+    task.provider === "github" &&
+    templateOverride === null &&
+    legacyIssueTemplate === null;
   const issue = task.kind === "issue";
   const refine = issue && issueMode === "refine";
+  const issueDirective = refine
+    ? "tasks.launch.promptRefine"
+    : "tasks.launch.promptComplete";
+  const defaultIssueTemplate = issue
+    ? [
+        t("tasks.launch.promptIssueContext"),
+        legacyIssueTemplate ?? t(issueDirective),
+      ].join("\n\n")
+    : "";
   const template =
     templateOverride ??
-    (refine
-      ? t("tasks.launch.promptRefine")
+    (issue
+      ? defaultIssueTemplate
       : action
         ? ""
-        : t(
-            issue
-              ? "tasks.launch.promptComplete"
-              : "tasks.launch.promptInstruction",
-          ));
+        : t("tasks.launch.promptInstruction"));
   const workflow = useTaskStartWorkflow(
     task.project_id,
     task.provider,
@@ -66,18 +76,19 @@ export function useTaskStartPrompt({
   const additionalInstructions = instructions.trim();
   const composed = composeTaskPrompt(
     [
-      ...(issue
-        ? [
-            t("tasks.launch.promptIssueWorkflowRules"),
-            t("tasks.launch.promptIssueContext"),
-          ]
-        : []),
+      ...(issue ? [t("tasks.launch.promptIssueWorkflowRules")] : []),
       ...(workflow.skill
         ? [t("tasks.launch.promptWorkflow", { skill: `$${workflow.skill}` })]
         : []),
       template,
-      ...(refine && templateOverride !== null
-        ? [t("tasks.launch.promptRefine")]
+      ...(refine && (templateOverride !== null || legacyIssueTemplate !== null)
+        ? [
+            t(
+              legacyIssueTemplate === null
+                ? "tasks.launch.promptRefineScope"
+                : "tasks.launch.promptRefine",
+            ),
+          ]
         : []),
       ...(action
         ? [
@@ -88,11 +99,12 @@ export function useTaskStartPrompt({
               : []),
           ]
         : []),
+      ...(issue && !refine ? [t("tasks.launch.promptIssueDelivery")] : []),
       ...(ownsWorktree
         ? [
             t(
               task.kind === "issue"
-                ? "tasks.launch.promptWorktreeCloseout"
+                ? "tasks.launch.promptIssueWorktreeCleanup"
                 : "tasks.launch.promptReviewWorktreeCloseout",
             ),
           ]

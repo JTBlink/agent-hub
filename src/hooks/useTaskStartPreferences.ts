@@ -26,7 +26,16 @@ export function useTaskStartPreferences(projectId: string) {
     saveFailed,
     update: (patch: Partial<TaskStartPreferences>) =>
       update({ ...preferences, ...patch }),
-    reset: () => update({ ...defaultTaskStartPreferences }),
+    reset: (preserveTemplates: boolean) =>
+      update(
+        preserveTemplates
+          ? {
+              ...defaultTaskStartPreferences,
+              promptTemplate: preferences.promptTemplate,
+              refinementPromptTemplate: preferences.refinementPromptTemplate,
+            }
+          : { ...defaultTaskStartPreferences },
+      ),
     flush: () => save(preferences),
   };
 }
