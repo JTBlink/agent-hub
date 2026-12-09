@@ -424,3 +424,27 @@ fn automatically_pushes_saved_toolbar_preferences() {
         document
     );
 }
+
+#[test]
+fn automatically_pushes_global_issue_prompt_templates() {
+    use crate::core::task_browser::issue_prompts::{self, Location, Mode};
+    let env = test_env();
+    issue_prompts::save(
+        &env.store,
+        Location::Global,
+        Mode::Refine,
+        None,
+        Some("Clarify scope".into()),
+    )
+    .unwrap();
+
+    assert_eq!(run_round_blocking(&env.store), Outcome::BackedUp);
+    let remote = git_out(
+        &env.remote,
+        &["show", "main:user-config/issue-prompt-templates.json"],
+    );
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&remote).unwrap(),
+        serde_json::json!({"refine": "Clarify scope"})
+    );
+}

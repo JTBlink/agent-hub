@@ -30,7 +30,7 @@ import {
   type IssueLaunchMode,
 } from "../../lib/taskPrompt";
 import { useTaskStartPreferences } from "../../hooks/useTaskStartPreferences";
-import { useIssuePromptTemplate } from "../../hooks/useIssuePromptTemplate";
+import { useIssuePromptFile } from "../../hooks/useIssuePromptTemplate";
 import { useTaskStartPrompt } from "../../hooks/useTaskStartPrompt";
 import { useTaskStartSkills } from "../../hooks/useTaskStartSkills";
 import {
@@ -178,13 +178,17 @@ export default function TaskStartPanel({
   const [created, setCreated] = useState<ProjectWorktree | null>(null);
   const newTree = issueMode === "complete" && createNew && !!source?.head;
   const issue = task.kind === "issue";
-  const issueTemplate = useIssuePromptTemplate(issueMode);
-  const projectTemplate =
-    issueMode === "refine"
-      ? preferences.refinementPromptTemplate
-      : preferences.promptTemplate;
-  const legacyIssueTemplate =
-    issue && issueTemplate.template === undefined ? projectTemplate : null;
+  const issueProject = useIssuePromptFile(
+    issue && !!source?.available,
+    issueMode,
+    source?.available ? { id: projectId, path: source.path } : undefined,
+  );
+  const issueGlobal = useIssuePromptFile(issue, issueMode);
+  const issuePromptUnavailable =
+    issueProject.loading ||
+    !!issueProject.readError ||
+    (issueProject.value === undefined &&
+      (issueGlobal.loading || !!issueGlobal.readError));
   const [name, setName] = useState(() => taskAgentName(task));
   const backgroundLaunch =
     !!inventory &&
@@ -202,6 +206,7 @@ export default function TaskStartPanel({
     template,
     useGoal,
     workflowLoading,
+    defaultIssueTemplate,
     workflowSkill,
     promptTooLong,
   } = useTaskStartPrompt({
@@ -209,9 +214,8 @@ export default function TaskStartPanel({
     detail,
     sourcePath: source?.available ? source.path : undefined,
     templateOverride: issue
-      ? (issueTemplate.template ?? null)
-      : projectTemplate,
-    legacyIssueTemplate,
+      ? (issueProject.value ?? issueGlobal.value ?? null)
+      : preferences.promptTemplate,
     instructions,
     issueMode,
     ownsWorktree,
@@ -290,6 +294,8 @@ export default function TaskStartPanel({
     !sessionAvailable ||
     missingSkills ||
     workflowLoading ||
+    (issue &&
+      (issuePromptUnavailable || issueProject.saving || issueGlobal.saving)) ||
     ((mrRepair || selectedSkills.length > 0) && skills.loading) ||
     !source?.available ||
     !prompt.trim() ||
@@ -300,8 +306,6 @@ export default function TaskStartPanel({
     if (busy || result?.warning) return;
     if (launchBlocked || !source || !project) return;
     if (!settings.flush()) toast.error(t("tasks.launch.saveFailed"));
-    if (issue && issueTemplate.saveFailed)
-      issueTemplate.update(issueTemplate.template ?? null);
     const release = reserveTaskLaunch(task.key);
     if (!release) {
       setError(t("tasks.launch.alreadyStarting"));
@@ -469,7 +473,7 @@ export default function TaskStartPanel({
       )}
       <div className="shrink-0 space-y-2 border-t border-border-subtle p-3">
         <div className="max-h-[16vh] space-y-2 overflow-y-auto empty:hidden">
-          {(settings.saveFailed || (issue && issueTemplate.saveFailed)) && (
+          {settings.saveFailed && (
             <p role="alert" className="text-xs text-danger">
               {t("tasks.launch.saveFailed")}
             </p>
@@ -482,6 +486,13 @@ export default function TaskStartPanel({
               {t("tasks.launch.updateUnavailable")}
             </p>
           )}
+          {issue &&
+            issuePromptUnavailable &&
+            (issueProject.readError || issueGlobal.readError) && (
+              <p role="alert" className="text-xs text-danger">
+                {issueProject.readError ?? issueGlobal.readError}
+              </p>
+            )}
           {codexReviewGoalUnavailable && (
             <p role="alert" className="text-xs text-danger">
               {t("tasks.launch.codexReviewGoalUnavailable")}
@@ -563,12 +574,17 @@ export default function TaskStartPanel({
                 prompt={prompt}
                 template={template}
                 disabled={locked}
-                onTemplateChange={(promptTemplate) => {
-                  if (issue) issueTemplate.update(promptTemplate);
-                  else settings.update({ promptTemplate });
-                }}
-                onTemplateReset={
-                  issue ? () => issueTemplate.update(null) : undefined
+                onTemplateChange={(promptTemplate) =>
+                  settings.update({ promptTemplate })
+                }
+                issueEditor={
+                  issue
+                    ? {
+                        project: issueProject,
+                        global: issueGlobal,
+                        defaultTemplate: defaultIssueTemplate,
+                      }
+                    : undefined
                 }
               />
             }

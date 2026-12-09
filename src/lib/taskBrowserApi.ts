@@ -1,4 +1,30 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { IssueLaunchMode } from "./taskPrompt";
+
+export type IssuePromptLocation =
+  | { scope: "global" }
+  | { scope: "project"; project_id: string; worktree_path: string };
+
+export interface IssuePromptSnapshot {
+  content: string | null;
+  templates: Partial<Record<IssueLaunchMode, string>>;
+}
+
+export const readIssuePrompts = (location: IssuePromptLocation) =>
+  invoke<IssuePromptSnapshot>("task_read_issue_prompts", { location });
+
+export const saveIssuePrompt = (
+  location: IssuePromptLocation,
+  mode: IssueLaunchMode,
+  expected: string | null,
+  template: string | null,
+) =>
+  invoke<IssuePromptSnapshot>("task_save_issue_prompt", {
+    location,
+    mode,
+    expected,
+    template,
+  });
 export type TaskProvider = "github" | "gitlab";
 export type TaskKind = "issue" | "review";
 export interface TaskBinding {

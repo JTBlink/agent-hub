@@ -137,6 +137,8 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::platform_accounts::platform_account_token_login,
         commands::platform_accounts::platform_account_forget,
         commands::task_browser::task_detail,
+        commands::task_browser::task_read_issue_prompts,
+        commands::task_browser::task_save_issue_prompt,
         commands::task_browser::task_update_issue,
         commands::task_browser::task_add_comment,
         #[cfg(feature = "herdr")]

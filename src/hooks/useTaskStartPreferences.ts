@@ -32,7 +32,6 @@ export function useTaskStartPreferences(projectId: string) {
           ? {
               ...defaultTaskStartPreferences,
               promptTemplate: preferences.promptTemplate,
-              refinementPromptTemplate: preferences.refinementPromptTemplate,
             }
           : { ...defaultTaskStartPreferences },
       ),

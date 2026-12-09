@@ -546,3 +546,38 @@ fn restores_terminal_toolbar_shortcuts_and_rejects_stale_edits() {
     let restored = serde_json::to_value(toolbar::load().unwrap()).unwrap();
     assert_eq!(restored["document"], original);
 }
+
+#[test]
+fn restores_global_issue_prompt_templates_from_backup() {
+    use crate::core::task_browser::issue_prompts::{self, Location, Mode};
+    let e = env();
+    let original = issue_prompts::save(
+        &e.store,
+        Location::Global,
+        Mode::Complete,
+        None,
+        Some("Verify acceptance".into()),
+    )
+    .unwrap();
+    initialize(&e.store).unwrap();
+    let tag = commit(&e.store, "Issue templates").unwrap();
+
+    let original = serde_json::to_value(original).unwrap();
+    issue_prompts::save(
+        &e.store,
+        Location::Global,
+        Mode::Complete,
+        original["content"].as_str().map(str::to_owned),
+        None,
+    )
+    .unwrap();
+    commit(&e.store, "Reset Issue template").unwrap();
+    restore(&e.store, &tag).unwrap();
+
+    let restored =
+        serde_json::to_value(issue_prompts::load(&e.store, Location::Global).unwrap()).unwrap();
+    assert_eq!(
+        restored["templates"],
+        serde_json::json!({"complete": "Verify acceptance"})
+    );
+}

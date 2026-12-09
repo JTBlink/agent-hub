@@ -2,26 +2,13 @@
 import { afterEach, expect, it, vi } from "vitest";
 import {
   defaultTaskStartPreferences,
-  readIssuePromptTemplate,
   readTaskStartPreferences,
-  saveIssuePromptTemplate,
   saveTaskStartPreferences,
 } from "./taskStartPreferences";
 
 afterEach(() => {
   localStorage.clear();
   vi.restoreAllMocks();
-});
-
-it("stores each shared Issue template independently and distinguishes default from unset", () => {
-  expect(readIssuePromptTemplate("complete")).toBeUndefined();
-  expect(saveIssuePromptTemplate("complete", "Deliver after acceptance")).toBe(
-    true,
-  );
-  expect(saveIssuePromptTemplate("refine", "Clarify the criteria")).toBe(true);
-  expect(saveIssuePromptTemplate("complete", null)).toBe(true);
-  expect(readIssuePromptTemplate("complete")).toBeNull();
-  expect(readIssuePromptTemplate("refine")).toBe("Clarify the criteria");
 });
 
 it("keeps reusable options scoped to a project and falls back from invalid storage", () => {

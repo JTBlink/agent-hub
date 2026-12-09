@@ -187,6 +187,8 @@ export function worktreeFixture(command: string, raw: unknown) {
               ],
       };
     }
+    case "task_read_issue_prompts":
+      return { handled: true, value: { content: null, templates: {} } };
     case "read_worktree_file":
       if (
         path === "AGENTS.md" &&

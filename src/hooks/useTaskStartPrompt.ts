@@ -17,7 +17,6 @@ export function useTaskStartPrompt({
   detail,
   sourcePath,
   templateOverride,
-  legacyIssueTemplate,
   instructions,
   issueMode,
   ownsWorktree,
@@ -31,7 +30,6 @@ export function useTaskStartPrompt({
   detail: RepositoryTaskDetail | null;
   sourcePath?: string;
   templateOverride: string | null;
-  legacyIssueTemplate: string | null;
   instructions: string;
   issueMode: IssueLaunchMode;
   ownsWorktree: boolean;
@@ -42,20 +40,14 @@ export function useTaskStartPrompt({
   interactiveCodex: boolean;
 }) {
   const { t } = useTranslation();
-  const defaultGitHub =
-    task.provider === "github" &&
-    templateOverride === null &&
-    legacyIssueTemplate === null;
+  const defaultGitHub = task.provider === "github" && templateOverride === null;
   const issue = task.kind === "issue";
   const refine = issue && issueMode === "refine";
   const issueDirective = refine
     ? "tasks.launch.promptRefine"
     : "tasks.launch.promptComplete";
   const defaultIssueTemplate = issue
-    ? [
-        t("tasks.launch.promptIssueContext"),
-        legacyIssueTemplate ?? t(issueDirective),
-      ].join("\n\n")
+    ? [t("tasks.launch.promptIssueContext"), t(issueDirective)].join("\n\n")
     : "";
   const template =
     templateOverride ??
@@ -81,14 +73,8 @@ export function useTaskStartPrompt({
         ? [t("tasks.launch.promptWorkflow", { skill: `$${workflow.skill}` })]
         : []),
       template,
-      ...(refine && (templateOverride !== null || legacyIssueTemplate !== null)
-        ? [
-            t(
-              legacyIssueTemplate === null
-                ? "tasks.launch.promptRefineScope"
-                : "tasks.launch.promptRefine",
-            ),
-          ]
+      ...(refine && templateOverride !== null
+        ? [t("tasks.launch.promptRefineScope")]
         : []),
       ...(action
         ? [
@@ -153,6 +139,7 @@ export function useTaskStartPrompt({
   return {
     prompt,
     template,
+    defaultIssueTemplate,
     useGoal,
     workflowLoading: workflow.loading,
     workflowSkill: workflow.skill,

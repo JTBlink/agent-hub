@@ -10,12 +10,15 @@ import { makeRepositoryTask } from "../../../tests/fixtures/repositoryTask";
 import { createManagedSkill } from "../../../tests/fixtures/managedSkill";
 import {
   readTaskStartPreferences,
-  saveIssuePromptTemplate,
   saveTaskStartPreferences,
   defaultTaskStartPreferences,
 } from "../../lib/taskStartPreferences";
 import TaskStartPanel from "./TaskStartPanel";
-import type { RepositoryTask } from "../../lib/taskBrowserApi";
+import type {
+  RepositoryTask,
+  IssuePromptLocation,
+  IssuePromptSnapshot,
+} from "../../lib/taskBrowserApi";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -70,6 +73,7 @@ let root: Root;
 let host: HTMLDivElement;
 beforeEach(() => {
   localStorage.clear();
+  promptFiles.clear();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.mocked(invoke).mockReset();
   host = document.createElement("div");
@@ -81,6 +85,56 @@ afterEach(async () => {
   host.remove();
   vi.unstubAllGlobals();
 });
+const promptFiles = new Map<string, IssuePromptSnapshot>();
+const globalPrompts = { scope: "global" } satisfies IssuePromptLocation;
+function projectPrompts(projectId = project.id) {
+  return {
+    scope: "project",
+    project_id: projectId,
+    worktree_path: source.path,
+  } satisfies IssuePromptLocation;
+}
+function seedPrompts(
+  location: IssuePromptLocation,
+  templates: IssuePromptSnapshot["templates"],
+) {
+  const snapshot = { content: JSON.stringify(templates), templates };
+  promptFiles.set(JSON.stringify(location), snapshot);
+}
+
+function mockTaskInvoke(
+  implementation: (...args: Parameters<typeof invoke>) => Promise<unknown>,
+) {
+  vi.mocked(invoke).mockImplementation(async (command, args, options) => {
+    if (
+      args &&
+      "location" in args &&
+      (command === "task_read_issue_prompts" ||
+        command === "task_save_issue_prompt")
+    ) {
+      const key = JSON.stringify(args.location);
+      const current = promptFiles.get(key) ?? { content: null, templates: {} };
+      if (command === "task_read_issue_prompts") return current;
+      if (
+        !("mode" in args) ||
+        (args.mode !== "complete" && args.mode !== "refine") ||
+        !("template" in args) ||
+        !("expected" in args) ||
+        args.expected !== current.content
+      )
+        throw new Error("Changed on disk");
+      const templates = { ...current.templates };
+      if (typeof args.template === "string")
+        templates[args.mode] = args.template;
+      else delete templates[args.mode];
+      const snapshot = { content: JSON.stringify(templates), templates };
+      promptFiles.set(key, snapshot);
+      return snapshot;
+    }
+    return implementation(command, args, options);
+  });
+}
+
 function Location() {
   const location = useLocation();
   return (
@@ -131,7 +185,7 @@ it.each([
       name: "demo-mr-agent",
       central_path: "/projects/library/mr-agent",
     });
-    vi.mocked(invoke).mockImplementation(async (command) => {
+    mockTaskInvoke(async (command) => {
       if (command === "get_managed_skills") return [repairSkill];
       if (command === "get_project_skills") return [];
       if (command === "read_worktree_file") return "# Project instructions";
@@ -258,7 +312,7 @@ it("falls back to the current operation choices when a closed PR reopens", async
     provider: "github",
     state: "closed",
   });
-  vi.mocked(invoke).mockImplementation(async (command) => {
+  mockTaskInvoke(async (command) => {
     if (command === "get_tool_status") return [makeTool("codex")];
     if (command === "herdr_inventory")
       return { installed: true, core_installed: true, sessions: [] };
@@ -307,7 +361,7 @@ it("shows how to run the Goal manually when Codex cannot receive it from the lau
     provider: "github",
     state: "open",
   });
-  vi.mocked(invoke).mockImplementation(async (command) => {
+  mockTaskInvoke(async (command) => {
     if (command === "get_tool_status") return [makeTool("codex")];
     if (command === "herdr_inventory")
       return { installed: false, core_installed: false, sessions: [] };
@@ -366,7 +420,7 @@ it.each([
       kind: "issue",
       provider,
     });
-    vi.mocked(invoke).mockImplementation(async (command, args) => {
+    mockTaskInvoke(async (command, args) => {
       if (command === "get_managed_skills")
         return [
           createManagedSkill({
@@ -538,7 +592,6 @@ it("shows the project Skill with a custom template and sends added Skills once",
   );
   saveTaskStartPreferences(project.id, {
     ...defaultTaskStartPreferences,
-    promptTemplate: "Check the custom acceptance criteria.",
     skills: skills.map((skill) => ({
       id: `library:${skill.id}`,
       name: skill.name,
@@ -546,7 +599,10 @@ it("shows the project Skill with a custom template and sends added Skills once",
       entryPath: `${skill.central_path}/SKILL.md`,
     })),
   });
-  vi.mocked(invoke).mockImplementation(async (command) => {
+  seedPrompts(projectPrompts(), {
+    complete: "Check the custom acceptance criteria.",
+  });
+  mockTaskInvoke(async (command) => {
     if (command === "read_worktree_file")
       return "<!-- agent-hub-task-workflow: github.issue.complete=project-router -->";
     if (command === "get_managed_skills") return skills;
@@ -592,9 +648,9 @@ it("shows the project Skill with a custom template and sends added Skills once",
 
 it("reuses a created worktree after preparation failure and blocks duplicate Agent launches after uncertain startup", async () => {
   const task = makeRepositoryTask({ project_id: project.id, kind: "issue" });
-  saveIssuePromptTemplate("complete", "Confirm the acceptance criteria.");
+  seedPrompts(globalPrompts, { complete: "Confirm the acceptance criteria." });
   let prepareCount = 0;
-  vi.mocked(invoke).mockImplementation(async (command) => {
+  mockTaskInvoke(async (command) => {
     if (command === "get_managed_skills" || command === "get_project_skills")
       return [];
     if (command === "get_tool_status") return [makeTool("codex")];
@@ -694,7 +750,7 @@ it("remembers reusable choices on close while refreshing issue context and Agent
     name: "review",
     central_path: "/projects/library/review",
   });
-  vi.mocked(invoke).mockImplementation(async (command) => {
+  mockTaskInvoke(async (command) => {
     if (command === "get_managed_skills") return [skill];
     if (command === "get_project_skills") return [];
     if (command === "get_tool_status")
@@ -765,10 +821,19 @@ it("remembers reusable choices on close while refreshing issue context and Agent
   expect(claude).toBeDefined();
   await act(async () => claude?.click());
   await change('select[aria-label="herdr.session"]', "runner");
+  seedPrompts(globalPrompts, { complete: "Check baseline behavior" });
   await change(
     'textarea[aria-label="tasks.launch.promptTemplate"]',
     "Use regression checks",
   );
+  await act(async () =>
+    [...host.querySelectorAll<HTMLButtonElement>('button[type="button"]')]
+      .find((button) => button.textContent === "common.save")
+      ?.click(),
+  );
+  expect(
+    promptFiles.get(JSON.stringify(projectPrompts()))?.templates.complete,
+  ).toBe("Use regression checks");
   await act(async () => root.render(null));
   const saved = readTaskStartPreferences(project.id);
   expect(saved).toMatchObject({
@@ -812,10 +877,37 @@ it("remembers reusable choices on close while refreshing issue context and Agent
   await render();
   const preview = () =>
     host.querySelector('pre[aria-label="herdr.initialTask"]')?.textContent;
-  expect(preview()).toContain("Use regression checks");
+  expect(preview()).toContain("Check baseline behavior");
+  expect(preview()).not.toContain("Use regression checks");
   expect(preview()).toContain("Acceptance 9");
   expect(preview()).not.toContain("Legacy project template");
   expect(preview()).not.toContain("$review");
+
+  const scope = host.querySelector<HTMLButtonElement>(
+    'button[aria-label="tasks.launch.issueTemplateScope"]',
+  )!;
+  await act(async () => scope.click());
+  await act(async () =>
+    [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+      .find(
+        (button) => button.textContent === "tasks.launch.issueGlobalTemplate",
+      )
+      ?.click(),
+  );
+  await change(
+    'textarea[aria-label="tasks.launch.promptTemplate"]',
+    "Use global checks",
+  );
+  await act(async () =>
+    [...host.querySelectorAll<HTMLButtonElement>('button[type="button"]')]
+      .find((button) => button.textContent === "common.save")
+      ?.click(),
+  );
+  expect(preview()).toContain("Use global checks");
+  expect(
+    promptFiles.get(JSON.stringify(globalPrompts))?.templates.complete,
+  ).toBe("Use global checks");
+
   await act(async () =>
     [...host.querySelectorAll<HTMLButtonElement>('button[type="button"]')]
       .find(
@@ -824,8 +916,7 @@ it("remembers reusable choices on close while refreshing issue context and Agent
       ?.click(),
   );
   expect(preview()).toContain("tasks.launch.promptComplete");
-  expect(preview()).not.toContain("Use regression checks");
-  expect(preview()).not.toContain("Legacy project template");
+  expect(preview()).not.toContain("Use global checks");
 });
 
 it("blocks a missing saved Skill and lets the user remove it before starting", async () => {
@@ -841,7 +932,7 @@ it("blocks a missing saved Skill and lets the user remove it before starting", a
     ],
   });
   const task = makeRepositoryTask({ project_id: project.id, kind: "issue" });
-  vi.mocked(invoke).mockImplementation(async (command) => {
+  mockTaskInvoke(async (command) => {
     if (command === "get_managed_skills" || command === "get_project_skills")
       return [];
     if (command === "get_tool_status") return [makeTool("codex")];

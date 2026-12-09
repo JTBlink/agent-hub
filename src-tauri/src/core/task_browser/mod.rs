@@ -4,6 +4,7 @@ mod cli;
 pub(crate) mod development;
 mod discovery;
 mod identity;
+pub mod issue_prompts;
 #[cfg(feature = "herdr")]
 mod launch;
 pub(crate) mod metadata;

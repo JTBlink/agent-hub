@@ -437,3 +437,31 @@ pub async fn task_prepare_herdr_workspace(
     })
     .await?
 }
+
+#[tauri::command]
+pub async fn task_read_issue_prompts(
+    store: State<'_, Arc<SkillStore>>,
+    location: task_browser::issue_prompts::Location,
+) -> Result<task_browser::issue_prompts::Snapshot, AppError> {
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        task_browser::issue_prompts::load(&store, location).map_err(AppError::io)
+    })
+    .await?
+}
+
+#[tauri::command]
+pub async fn task_save_issue_prompt(
+    store: State<'_, Arc<SkillStore>>,
+    location: task_browser::issue_prompts::Location,
+    mode: task_browser::issue_prompts::Mode,
+    expected: Option<String>,
+    template: Option<String>,
+) -> Result<task_browser::issue_prompts::Snapshot, AppError> {
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        task_browser::issue_prompts::save(&store, location, mode, expected, template)
+            .map_err(AppError::io)
+    })
+    .await?
+}
