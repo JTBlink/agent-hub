@@ -1,6 +1,8 @@
 # AgentHub 协作指南
 
 <!-- agent-hub-task-workflow: github=ask-matt -->
+<!-- agent-hub-task-workflow: github.issue.complete=ask-matt -->
+<!-- agent-hub-task-workflow: github.issue.refine=ask-matt -->
 
 开始任务前，读取 [AgentHub 项目规则](.agents/rules/project/README.md)，按场景查 [跨仓通用规则](.agents/rules/README.md)。模块独有约定从该模块的 `AGENTS.md` 读取。
 
@@ -8,3 +10,12 @@
 - 修改已知热点或处理性能回归时，查 [性能与资源通用规则](.agents/rules/performance.md)和 [AgentHub 性能入口](.agents/rules/project/coding-standards.md#性能与资源使用)。
 - 修改分支、准备合入或交付前，查 [Git 交付通用规则](.agents/rules/git-delivery.md) 和 [AgentHub Git 工作流](.agents/rules/project/git-workflow.md)。
 - 创建、复用或清理工作树前，查 [Worktree 通用规则](.agents/rules/worktree.md) 和 [AgentHub Worktree 目录与命名](.agents/rules/project/git-workflow.md#worktree-目录与命名)。
+
+## Issue Skill 路由
+
+GitHub Issue 使用 `gh` 核对最新正文、讨论、负责人、标签、依赖和关联交付。执行前按所选模式和查到的状态使用以下 Skill。状态与权限约定见 [Issue 管理规范](.agents/rules/project/issue-tracker.md)。
+
+| Issue 模式 | 项目约定                                                                                                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 完善 Issue | 先用 `$ask-matt` 路由。外部反馈待分诊时用 `$triage`。范围或关键决策待确认时用 `$grill-with-docs`，需要运行验证时用 `$prototype`。确认后按 `$to-spec` 的规格结构回写当前 Issue。 |
+| 完成 Issue | 先用 `$ask-matt` 路由。规格确认、依赖解除且已获实施授权后用 `$implement`，并按 `$agent-hub-dev` 验证和交付。已有检出、PR 或交付记录时先核对证据，从当前阶段接续。               |

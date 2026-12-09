@@ -56,3 +56,18 @@ Herdr 在启动会话前读取启动设置。读取通常复用已发布的配�
 工作台各页面通过上下文注册接入同一 Agent 侧栏。上方复用 `AgentContextCard` 展示字段、自定义文本或页面专属表单，业务页面持有表单状态。底部可组合 `AgentDeliveryCard`、`AgentDeliveryInput` 和 `AgentDeliveryFooter`。共用组件负责边框、输入尺寸、折叠预览和操作布局，入口负责目标选择、提示词组装和发送。网页预览也共用底部折叠预览与操作行。
 
 任务启动的输入框用于补充本次任务要求。补充文字随当前任务草稿保留，实时进入完整提示词预览并随任务发送。自动附加的 Skill 使用 `$技能名` 调用，由 Agent 解析。项目级提示词模板和启动偏好仍由各自的设置入口保存。
+
+## Issue 启动规则
+
+在任务已绑定的项目中，AgentHub 读取选中来源工作树根目录的 `AGENTS.md`，按任务平台和 Issue 模式匹配一条声明。每条声明独占一行。下例配置 GitHub，GitLab 项目可使用 `gitlab.issue.complete` 和 `gitlab.issue.refine` 配置自己的 Skill。
+
+```markdown
+<!-- agent-hub-task-workflow: github.issue.complete=ask-matt -->
+<!-- agent-hub-task-workflow: github.issue.refine=ask-matt -->
+```
+
+精确模式优先。GitHub 项目已有的 `github=<skill>` 声明可作回退。任务面板显示匹配到的项目入口。所有 Issue 模式的提示词都要求 Agent 先读实际工作树的 `AGENTS.md` 及其引用的规则，按当前模式和状态确定使用的 Skill。项目只写了文字约定时，Agent 仍按约定执行。手动补选按项目规则使用，同名调用只发送一次。所选 Agent 需要能读取项目指定的 Skill。
+
+平台和仓库来自任务绑定。项目团队在仓库规则中维护后续流程、分诊标签和交付条件，Agent 按最新 Issue 状态选择所需步骤。Skill 声明只决定入口，远端写入和交付权限仍以本次授权及项目规则为准。
+
+手动关闭 Issue 使用任务详情标题下方的状态菜单。

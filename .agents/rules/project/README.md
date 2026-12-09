@@ -6,7 +6,7 @@
 
 ## 任务与交付
 
-- GitHub 研发任务由 `ask-matt` 分诊。用 `gh` 在 [GitHub Issues](issue-tracker.md) 跟踪需求、依赖、验证结果和版本里程碑。见[分诊标签](triage-labels.md)。
+- 按根 [AGENTS.md 的 Issue Skill 路由](../../../AGENTS.md#issue-skill-路由)选择 GitHub Issue 的处理流程。用 `gh` 在 [GitHub Issues](issue-tracker.md) 跟踪需求、依赖、验证结果和版本里程碑。见[分诊标签](triage-labels.md)。
 - 开工前核对任务归属，优先复用已有检出。确需隔离时，按 [Worktree 目录与命名](git-workflow.md#worktree-目录与命名)创建。创建者负责验证、合入和清理，接手人确认后转移责任。
 - 同一仓库由一名负责人协调主线更新。交付前核对本地和远端目标 SHA。日常交付在本地验证后快进推送 GitHub 主线，推送后的 CI 回写明确标记完成的 Issue。外部贡献可走 PR。见 [Git 工作流](git-workflow.md)。
 

@@ -188,6 +188,19 @@ export function worktreeFixture(command: string, raw: unknown) {
       };
     }
     case "read_worktree_file":
+      if (
+        path === "AGENTS.md" &&
+        new URLSearchParams(location.search).has("task-workflows")
+      ) {
+        const provider = projectId === "project-1" ? "gitlab" : "github";
+        return {
+          handled: true,
+          value: [
+            `<!-- agent-hub-task-workflow: ${provider}.issue.complete=demo-implement -->`,
+            `<!-- agent-hub-task-workflow: ${provider}.issue.refine=demo-refine -->`,
+          ].join("\n"),
+        };
+      }
       return {
         handled: true,
         value: documents.get(documentKey) ?? source(path),

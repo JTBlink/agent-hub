@@ -1,22 +1,27 @@
 import { useEffect, useState } from "react";
 import { readWorktreeFile } from "../lib/worktreeApi";
-import { taskWorkflowSkill } from "../lib/taskPrompt";
+import { taskWorkflowSkill, type IssueLaunchMode } from "../lib/taskPrompt";
+import type { RepositoryTask } from "../lib/taskBrowserApi";
 
-export function useTaskStartWorkflow(projectId: string, path?: string) {
+export function useTaskStartWorkflow(
+  projectId: string,
+  provider: RepositoryTask["provider"],
+  path?: string,
+  issueMode?: IssueLaunchMode,
+) {
   const [resolved, setResolved] = useState<{
     projectId: string;
     path: string;
-    skill?: string;
+    instructions: string;
   }>();
   useEffect(() => {
     if (!path) return;
     let active = true;
-    const finish = (skill?: string) => {
-      if (active) setResolved({ projectId, path, skill });
+    const finish = (instructions = "") => {
+      if (active) setResolved({ projectId, path, instructions });
     };
-    void readWorktreeFile(projectId, path, "AGENTS.md").then(
-      (text) => finish(taskWorkflowSkill(text)),
-      () => finish(),
+    void readWorktreeFile(projectId, path, "AGENTS.md").then(finish, () =>
+      finish(),
     );
     return () => {
       active = false;
@@ -25,7 +30,9 @@ export function useTaskStartWorkflow(projectId: string, path?: string) {
   const matches =
     path && resolved?.projectId === projectId && resolved.path === path;
   return {
-    skill: matches ? resolved.skill : undefined,
+    skill: matches
+      ? taskWorkflowSkill(resolved.instructions, provider, issueMode)
+      : undefined,
     loading: !!path && !matches,
   };
 }

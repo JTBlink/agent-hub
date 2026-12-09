@@ -280,8 +280,7 @@ export default function TaskStartPanel({
     !sessionAvailable ||
     missingSkills ||
     workflowLoading ||
-    ((mrRepair || workflowSkill || selectedSkills.length > 0) &&
-      skills.loading) ||
+    ((mrRepair || selectedSkills.length > 0) && skills.loading) ||
     !source?.available ||
     !prompt.trim() ||
     promptTooLong ||
@@ -439,6 +438,7 @@ export default function TaskStartPanel({
             <TaskSkillPicker
               options={skills.options}
               selected={selectedSkills}
+              workflowSkill={workflowSkill}
               loading={skills.loading}
               error={skills.error}
               disabled={locked}

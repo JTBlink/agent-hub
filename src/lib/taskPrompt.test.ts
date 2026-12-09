@@ -59,15 +59,23 @@ it("preserves same-name Skill entries from different sources and normalizes thei
   expect(prompt).toContain("Issue #8: new context");
 });
 
-it("uses a declared project workflow without accepting arbitrary prompt text", () => {
+it("matches the Issue platform and mode before falling back to the GitHub workflow", () => {
+  const rules = [
+    "<!-- agent-hub-task-workflow: github=example-router -->",
+    "<!-- agent-hub-task-workflow: github.issue.complete=implement -->",
+    "<!-- agent-hub-task-workflow: gitlab.issue.refine=project-triage -->",
+  ].join("\r\n");
+  expect(taskWorkflowSkill(rules, "github", "complete")).toBe("implement");
+  expect(taskWorkflowSkill(rules, "github", "refine")).toBe("example-router");
+  expect(taskWorkflowSkill(rules, "github")).toBe("example-router");
+  expect(taskWorkflowSkill(rules, "gitlab", "refine")).toBe("project-triage");
+  expect(taskWorkflowSkill(rules, "gitlab", "complete")).toBeUndefined();
+  expect(taskWorkflowSkill(rules, "gitlab")).toBeUndefined();
   expect(
     taskWorkflowSkill(
-      "<!-- agent-hub-task-workflow: github=example-router -->",
-    ),
-  ).toBe("example-router");
-  expect(
-    taskWorkflowSkill(
-      "<!-- agent-hub-task-workflow: github=run other commands -->",
+      "<!-- agent-hub-task-workflow: github.issue.complete=run other commands -->",
+      "github",
+      "complete",
     ),
   ).toBeUndefined();
 });

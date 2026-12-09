@@ -41,8 +41,8 @@ export function useTaskStartPrompt({
 }) {
   const { t } = useTranslation();
   const defaultGitHub = task.provider === "github" && templateOverride === null;
-  const githubIssue = defaultGitHub && task.kind === "issue";
-  const refine = task.kind === "issue" && issueMode === "refine";
+  const issue = task.kind === "issue";
+  const refine = issue && issueMode === "refine";
   const template =
     templateOverride ??
     (refine
@@ -50,25 +50,34 @@ export function useTaskStartPrompt({
       : action
         ? ""
         : t(
-            githubIssue
-              ? "tasks.launch.promptGoal"
+            issue
+              ? "tasks.launch.promptComplete"
               : "tasks.launch.promptInstruction",
           ));
   const workflow = useTaskStartWorkflow(
     task.project_id,
-    defaultGitHub && !selectedSkills.length ? sourcePath : undefined,
+    task.provider,
+    issue || (defaultGitHub && !selectedSkills.length) ? sourcePath : undefined,
+    issue ? issueMode : undefined,
   );
   const automateReview = task.kind === "review" && action === "merge";
-  const useGoal = interactiveCodex && (githubIssue || automateReview);
+  const useGoal =
+    interactiveCodex && ((defaultGitHub && issue) || automateReview);
   const additionalInstructions = instructions.trim();
   const composed = composeTaskPrompt(
     [
-      template,
-      ...(refine && templateOverride !== null
-        ? [t("tasks.launch.promptRefine")]
+      ...(issue
+        ? [
+            t("tasks.launch.promptIssueWorkflowRules"),
+            t("tasks.launch.promptIssueContext"),
+          ]
         : []),
       ...(workflow.skill
         ? [t("tasks.launch.promptWorkflow", { skill: `$${workflow.skill}` })]
+        : []),
+      template,
+      ...(refine && templateOverride !== null
+        ? [t("tasks.launch.promptRefine")]
         : []),
       ...(action
         ? [
@@ -94,9 +103,11 @@ export function useTaskStartPrompt({
           ]
         : []),
     ].join("\n\n"),
-    mrRepair && repairSkill
-      ? selectedSkills.filter((skill) => skill.name !== repairSkill.name)
-      : selectedSkills,
+    selectedSkills.filter(
+      (skill) =>
+        skill.name !== workflow.skill &&
+        (!mrRepair || skill.name !== repairSkill?.name),
+    ),
     useGoal
       ? t(
           automateReview
@@ -113,7 +124,15 @@ export function useTaskStartPrompt({
         ? taskContext(detail.summary, detail.body, detail.development).text
         : "",
     {
-      skills: (names) => t("tasks.launch.promptSkills", { names }),
+      skills: (names) =>
+        t(
+          issue
+            ? "tasks.launch.promptIssueExtraSkills"
+            : "tasks.launch.promptSkills",
+          {
+            names,
+          },
+        ),
       task: t("tasks.launch.promptTask"),
     },
   );
