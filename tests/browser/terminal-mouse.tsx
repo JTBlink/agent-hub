@@ -8,6 +8,7 @@ import "../../src/index.css";
 // Exercise xterm mouse reporting and selection with synthetic terminal output.
 const terminals: Terminal[] = [];
 const copied: string[] = [];
+const core = new URLSearchParams(location.search).has("core");
 let ready = false;
 const open = Terminal.prototype.open;
 Terminal.prototype.open = function (parent) {
@@ -19,7 +20,13 @@ Object.assign(window, {
     transformCallback: () => 1,
     invoke: async (command: string, args: { text?: string }) => {
       if (command === "terminal_create")
-        return { id: "mouse-preview", cwd: "<workspace>" };
+        return {
+          id: "mouse-preview",
+          cwd: "<workspace>",
+          core_terminal: core
+            ? { session: "demo", pane_id: "hc:t1", terminal_id: "one" }
+            : undefined,
+        };
       if (command === "plugin:clipboard-manager|write_text" && args.text)
         copied.push(args.text);
     },
@@ -47,12 +54,13 @@ async function checkMultilineSelection() {
   });
   const first = point(8.25, 0.5);
   const last = point(4.25, 3.5);
-  const expected = "first\n\n  第二行\nlast";
+  const multiline = "first\n\n  第二行\nlast";
   const results = [];
-  for (const [start, end, mouseTracking] of [
-    [first, last, false],
-    [last, first, false],
-    [first, last, true],
+  for (const [start, end, mouseTracking, expected] of [
+    [first, last, false, multiline],
+    [last, first, false, multiline],
+    [first, last, true, multiline],
+    [first, point(9.25, 0.5), true, "f"],
   ] as const) {
     if (mouseTracking) await write("\x1b[?1000h\x1b[?1006h");
     const onMac = navigator.platform.startsWith("Mac");
@@ -74,7 +82,7 @@ async function checkMultilineSelection() {
     screen.dispatchEvent(
       new MouseEvent("mousemove", { ...end, ...modifiers, buttons: 1 }),
     );
-    await pause();
+    await Promise.resolve();
     const copiedWhileDragging = copied.length !== writes;
     screen.dispatchEvent(new MouseEvent("mouseup", { ...end, ...modifiers }));
     input.dispose();
@@ -86,24 +94,66 @@ async function checkMultilineSelection() {
       document.querySelector(
         '[data-sonner-toast][data-type="success"] [data-title]',
       )?.textContent;
-    const deadline = performance.now() + 3000;
-    while (!notificationText() && actual.length && performance.now() < deadline)
-      await pause();
     const notification = notificationText();
+    const selected = terminal.getSelection().replaceAll("\r\n", "\n");
     results.push({
       mouseTracking,
       actual,
+      selected,
       notification,
       terminalInput,
       pass:
         !copiedWhileDragging &&
         terminalInput.length === 0 &&
-        actual.length === 1 &&
-        actual[0] === expected &&
-        notification === i18n.t("terminal.selectionCopied"),
+        selected === expected &&
+        (core
+          ? actual.length === 0
+          : actual.length === 1 &&
+            actual[0] === expected &&
+            notification === i18n.t("terminal.selectionCopied")),
     });
   }
   return results;
+}
+
+async function checkCopyAndFollow() {
+  const terminal = terminals[0];
+  await write(
+    `\x1b[?1000l\x1b[?1006l\x1b[3J\x1b[2J\x1b[H${"history\r\n".repeat(terminal.rows + 4)}`,
+  );
+  terminal.scrollToTop();
+  await pause();
+  const atTop =
+    terminal.buffer.active.viewportY === 0 && terminal.buffer.active.baseY > 0;
+  terminal.selectLines(0, 0);
+  await pause();
+  const expected = terminal.getSelection();
+  const writes = copied.length;
+  const terminalInput: string[] = [];
+  const input = terminal.onData((data) => terminalInput.push(data));
+  terminal.textarea!.dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: "Enter",
+      keyCode: 13,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  await pause();
+  input.dispose();
+  return {
+    atTop,
+    actual: copied.slice(writes),
+    terminalInput,
+    pass:
+      atTop &&
+      !!expected &&
+      copied.length === writes + 1 &&
+      copied[writes] === expected &&
+      !terminal.hasSelection() &&
+      terminal.buffer.active.viewportY === terminal.buffer.active.baseY &&
+      terminalInput.length === 0,
+  };
 }
 
 async function run() {
@@ -157,10 +207,12 @@ async function run() {
   applyTextSize("default");
   await pause();
   const selection = await checkMultilineSelection();
+  const copyAndFollow = await checkCopyAndFollow();
   const result = {
-    pass: [...results, ...selection].every((item) => item.pass),
+    pass: [...results, ...selection, copyAndFollow].every((item) => item.pass),
     results,
     selection,
+    copyAndFollow,
   };
   output.textContent = JSON.stringify(result);
   output.dataset.pass = String(result.pass);

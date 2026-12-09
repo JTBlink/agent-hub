@@ -12,6 +12,8 @@ import { createTerminalRenderer } from "./terminalRenderer";
 import {
   bindTerminalPaste,
   bindTerminalSelectionCopy,
+  bindTerminalSelectionMouse,
+  terminalSelectionKeyHandler,
 } from "./terminalClipboard";
 import { TerminalContextMenu } from "./TerminalContextMenu";
 import type { CardAction } from "../CardActionMenu";
@@ -172,31 +174,33 @@ export function TerminalPane({
     const fit = new FitAddon();
     terminal.loadAddon(fit);
     terminal.open(node);
+    const unbindSelectionMouse = bindTerminalSelectionMouse(node, terminal);
     const unbindWebLinks = bindTerminalWebLinks(terminal, () =>
       toast.error(translate.current("preview.openLinkFailed")),
     );
     const keyboard = bindTerminalTextInput(node, terminal);
     emulator.current = terminal;
     let disposed = false;
-    const copySelection = () => {
+    const copySelection = async () => {
       const text = terminal.getSelection();
-      if (!text || disposed) return;
-      void copyTerminalText(text)
-        .then(() => {
-          if (!disposed)
-            toast.success(translate.current("terminal.selectionCopied"), {
-              id: "terminal-selection-copy",
-            });
-        })
-        .catch((reason) => {
-          if (!disposed)
-            toast.error(
-              getErrorMessage(
-                reason,
-                translate.current("terminal.clipboardFailed"),
-              ),
-            );
+      if (!text || disposed) return false;
+      try {
+        await copyTerminalText(text);
+        if (disposed) return false;
+        toast.success(translate.current("terminal.selectionCopied"), {
+          id: "terminal-selection-copy",
         });
+        return true;
+      } catch (reason) {
+        if (!disposed)
+          toast.error(
+            getErrorMessage(
+              reason,
+              translate.current("terminal.clipboardFailed"),
+            ),
+          );
+        return false;
+      }
     };
     copyNow.current = copySelection;
     let unbindSelectionCopy: (() => void) | undefined;
@@ -312,19 +316,10 @@ export function TerminalPane({
       revision += 1;
       inputQueue.enqueue(data);
     });
-    terminal.attachCustomKeyEventHandler((event) => {
-      if (
-        event.type === "keydown" &&
-        (event.metaKey || (event.ctrlKey && event.shiftKey)) &&
-        event.key.toLowerCase() === "c" &&
-        terminal.hasSelection()
-      ) {
-        copySelection();
-        event.preventDefault();
-        return false;
-      }
-      return keyboard.handle(event);
-    });
+    const selectionKeys = terminalSelectionKeyHandler(terminal, copySelection);
+    terminal.attachCustomKeyEventHandler((event) =>
+      keyboard.handle(event, selectionKeys),
+    );
     void loadTerminalFonts()
       .catch((reason) => {
         // CSS provides fallback fonts; this does not indicate a PTY failure.
@@ -465,6 +460,7 @@ export function TerminalPane({
       emulator.current = null;
       copyNow.current = () => {};
       pasteNow.current = () => {};
+      unbindSelectionMouse();
       unbindSelectionCopy?.();
       liveControl.current = null;
       activityCallback.current?.(false);

@@ -4,7 +4,9 @@ import type { Terminal } from "@xterm/xterm";
 import {
   bindTerminalPaste,
   bindTerminalSelectionCopy,
+  terminalSelectionKeyHandler,
 } from "./terminalClipboard";
+import { bindTerminalTextInput } from "./terminalKeyboard";
 
 let terminal: Terminal;
 let node: HTMLDivElement;
@@ -64,6 +66,74 @@ it("pastes into a shell without adding Enter or bracket markers", () => {
   terminal.onData(data);
   paste(["text/plain"], "echo hello");
   expect(data).toHaveBeenCalledExactlyOnceWith("echo hello");
+});
+
+it("copies with Ctrl+C, clears with Escape, and copies and follows with Enter", async () => {
+  const text = "first line\r\n  第二行";
+  await new Promise<void>((resolve) =>
+    terminal.write(`${text}\r\n${"output\r\n".repeat(30)}`, resolve),
+  );
+  const clipboard = vi.fn().mockResolvedValue(true);
+  const follow = vi.spyOn(terminal, "scrollToBottom");
+  const keyboard = bindTerminalTextInput(node, terminal);
+  const selectionKeys = terminalSelectionKeyHandler(terminal, () =>
+    clipboard(terminal.getSelection().replaceAll("\r\n", "\n")),
+  );
+  terminal.attachCustomKeyEventHandler((event) =>
+    keyboard.handle(event, selectionKeys),
+  );
+  const programInput = vi.fn();
+  terminal.onData(programInput);
+  const keydown = (key: string, init: KeyboardEventInit = {}) =>
+    terminal.textarea!.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key,
+        cancelable: true,
+        ...init,
+      }),
+    );
+
+  terminal.selectLines(0, 1);
+  terminal.textarea!.dispatchEvent(
+    new CompositionEvent("compositionstart", { bubbles: true }),
+  );
+  keydown("Enter", { keyCode: 229, isComposing: true });
+  expect(clipboard).not.toHaveBeenCalled();
+  expect(terminal.hasSelection()).toBe(true);
+  terminal.textarea!.dispatchEvent(
+    new CompositionEvent("compositionend", { bubbles: true }),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  keydown("с", { ctrlKey: true, keyCode: 67 });
+  expect(clipboard).toHaveBeenCalledExactlyOnceWith("first line\n  第二行");
+  expect(terminal.hasSelection()).toBe(true);
+
+  keydown("Escape", { keyCode: 27 });
+  expect(terminal.hasSelection()).toBe(false);
+  expect(clipboard).toHaveBeenCalledOnce();
+  expect(follow).not.toHaveBeenCalled();
+
+  terminal.selectLines(0, 1);
+  clipboard.mockResolvedValueOnce(false);
+  keydown("Enter", { keyCode: 13 });
+  await Promise.resolve();
+  expect(terminal.hasSelection()).toBe(true);
+  expect(follow).not.toHaveBeenCalled();
+
+  keydown("Enter", { keyCode: 13 });
+  await Promise.resolve();
+  keydown("Enter", { keyCode: 13, repeat: true });
+  expect(clipboard).toHaveBeenCalledTimes(3);
+  expect(clipboard).toHaveBeenLastCalledWith("first line\n  第二行");
+  expect(terminal.hasSelection()).toBe(false);
+  expect(follow).toHaveBeenCalledOnce();
+  expect(programInput).not.toHaveBeenCalled();
+
+  keydown("Enter", { keyCode: 13 });
+  keydown("Escape", { keyCode: 27 });
+  keydown("c", { ctrlKey: true, keyCode: 67 });
+  expect(programInput.mock.calls).toEqual([["\r"], ["\x1b"], ["\x03"]]);
+  expect(clipboard).toHaveBeenCalledTimes(3);
 });
 
 it("copies completed selections once, skips intermediate drag ranges and cleans up subscriptions", async () => {

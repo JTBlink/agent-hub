@@ -1,5 +1,8 @@
 import type { Terminal } from "@xterm/xterm";
 
+const MOUSE_TRACKING_DISABLED = "none";
+const LEGACY_C_KEY_CODE = 67;
+
 /** Consume one native paste before xterm's text-only clipboard listener. */
 export function bindTerminalPaste(
   node: HTMLElement,
@@ -74,6 +77,73 @@ export function bindTerminalPaste(
   return { request, dispose };
 }
 
+/** Allow local Option-drag even when the foreground program reports mouse events. */
+export function bindTerminalSelectionMouse(
+  node: HTMLElement,
+  terminal: Terminal,
+) {
+  const down = (event: MouseEvent) => {
+    if (event.button === 0 && event.altKey) {
+      // Keep xterm's column selection available when mouse tracking is off.
+      const mouseTracking =
+        terminal.modes.mouseTrackingMode !== MOUSE_TRACKING_DISABLED;
+      terminal.options.macOptionClickForcesSelection = mouseTracking;
+      terminal.options.altClickMovesCursor = !mouseTracking;
+    }
+  };
+  node.addEventListener("mousedown", down, true);
+  return () => node.removeEventListener("mousedown", down, true);
+}
+
+/** Return false to keep selection shortcuts out of the foreground program. */
+export function terminalSelectionKeyHandler(
+  terminal: Pick<
+    Terminal,
+    "hasSelection" | "clearSelection" | "onSelectionChange" | "scrollToBottom"
+  >,
+  copy: () => Promise<boolean>,
+) {
+  const handledKeys = new Set<string>();
+  const copyAndFollow = async () => {
+    let selectionChanged = false;
+    const selection = terminal.onSelectionChange(
+      () => (selectionChanged = true),
+    );
+    try {
+      if ((await copy()) && !selectionChanged) {
+        terminal.clearSelection();
+        terminal.scrollToBottom();
+      }
+    } finally {
+      selection.dispose();
+    }
+  };
+  return (event: KeyboardEvent) => {
+    const key =
+      event.keyCode === LEGACY_C_KEY_CODE ? "c" : event.key.toLowerCase();
+    if (event.type === "keyup") handledKeys.delete(key);
+    if (event.type !== "keydown") return true;
+    if (!event.repeat) handledKeys.delete(key);
+    const plain =
+      !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+    const follow = plain && key === "enter";
+    const clear = plain && key === "escape";
+    const copyOnly =
+      key === "c" && !event.altKey && (event.ctrlKey || event.metaKey);
+    if (!handledKeys.has(key)) {
+      if (!(follow || clear || copyOnly) || !terminal.hasSelection())
+        return true;
+      handledKeys.add(key);
+      if (follow) void copyAndFollow();
+      if (copyOnly) void copy();
+      if (clear) terminal.clearSelection();
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    return false;
+  };
+}
+
 /** Copy completed selections once, without copying every intermediate drag range. */
 export function bindTerminalSelectionCopy(
   node: HTMLElement,
@@ -91,12 +161,6 @@ export function bindTerminalSelectionCopy(
   };
   const down = (event: MouseEvent) => {
     if (event.button !== 0) return;
-    if (event.altKey) {
-      // Reserve Option-drag for local selection in mouse mode. In the shell,
-      // let xterm use its normal column selection behavior.
-      terminal.options.macOptionClickForcesSelection =
-        terminal.modes.mouseTrackingMode !== "none";
-    }
     dragging = true;
   };
   const up = (event: MouseEvent) => {

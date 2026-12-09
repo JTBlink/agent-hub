@@ -1,5 +1,7 @@
 import type { Terminal } from "@xterm/xterm";
 
+const IME_KEY_CODE = 229;
+
 const SHIFTED_SYMBOLS: Readonly<Record<string, string>> = {
   Digit1: "!",
   Digit2: "@",
@@ -30,7 +32,7 @@ function shiftedText(event: KeyboardEvent): string | null {
   // Prefer the layout-resolved character, even when WebKit reports keyCode 229.
   if (/^[\x20-\x7e]$/.test(event.key)) return event.key;
   if (event.key !== "Process" && event.key !== "Unidentified") return null;
-  if (event.keyCode !== 229) return null;
+  if (event.keyCode !== IME_KEY_CODE) return null;
   // Some English-mode IMEs omit the character and the subsequent input event.
   if (/^Key[A-Z]$/.test(event.code))
     return event.getModifierState("CapsLock")
@@ -130,7 +132,10 @@ export function bindTerminalTextInput(
   node.addEventListener("compositionend", end, true);
   node.addEventListener("input", input, true);
   return {
-    handle(event: KeyboardEvent) {
+    handle(
+      event: KeyboardEvent,
+      handleShortcut?: (event: KeyboardEvent) => boolean,
+    ) {
       if (event.type === "keypress") {
         if (
           pending &&
@@ -148,9 +153,14 @@ export function bindTerminalTextInput(
         }
         return true;
       }
-      if (event.type !== "keydown" || event.defaultPrevented) return true;
+      if (event.type !== "keydown") return handleShortcut?.(event) ?? true;
+      if (event.defaultPrevented) return true;
       committedText = null;
       if (composing || finishing || event.isComposing) return true;
+      if (event.keyCode !== IME_KEY_CODE && handleShortcut?.(event) === false) {
+        pending = 0;
+        return false;
+      }
       const text = shiftedText(event);
       if (text !== null) {
         pending = 0;
@@ -159,7 +169,7 @@ export function bindTerminalTextInput(
         return false;
       }
       if (
-        (event.keyCode === 229 || /^[\x20-\x7e]$/.test(event.key)) &&
+        (event.keyCode === IME_KEY_CODE || /^[\x20-\x7e]$/.test(event.key)) &&
         !event.ctrlKey &&
         !event.metaKey &&
         !event.altKey
