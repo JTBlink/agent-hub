@@ -32,13 +32,23 @@
 
 技能要求“publish to the issue tracker”时创建 GitHub Issue；要求“fetch the relevant ticket”时读取对应 Issue。Wayfinding 的 map 使用总览 Issue，子任务使用 sub-issues；研究结论、决策和依赖直接维护在这些 Issue 中。
 
-## Issue 启动 Skill
+## Issue 自动化工作流
 
-各模式的入口 Skill 和下游选择维护在根 [AGENTS.md 的 Issue Skill 路由](../../../AGENTS.md#issue-skill-路由)。项目绑定和声明格式见 [Agent 侧栏的 Issue 启动规则](../../../docs/architecture/agent-sidebar.md#issue-启动规则)。
+交互启动和 AgentHub 定时任务统一由 `$ask-matt` 按 Issue 当前阶段选择 Skill。每次开始或续作前，用 `gh` 核对仓库、Issue 正文和讨论、负责人、标签、依赖以及关联交付。发现已有工作树、分支、PR 或交付回执时，从已核实的阶段接续。入口声明及两种启动模式见 [AGENTS.md](../../../AGENTS.md#issue-skill-路由)，声明格式见 [Agent 侧栏规则](../../../docs/architecture/agent-sidebar.md#issue-启动规则)。
 
-## 自动化闭环
+| 阶段       | Skill 与动作                                                                                                                                                                                         | 推进条件                                                                      |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| 分诊与澄清 | 外部反馈用 `$triage`。范围、验收或关键取舍待确认时用 `$grill-with-docs`。需要运行验证时用 `$prototype`，把结论和证据关联到 Issue。                                                                   | 缺少必要信息时记录缺项，使用 `needs-info`。确认范围和验收条件后进入定稿。     |
+| 定稿与拆分 | 用 `$to-spec` 的结构回写当前 Issue，记录范围、逐项验收条件、依赖和目标版本。跨多次交付且可独立验收时，用 `$to-tickets` 拆为 GitHub 子 Issue 并登记阻塞关系。                                         | 规格明确后可标记 `ready-for-agent`，实际领取还须等待依赖关闭。                |
+| 领取与实施 | 新领取前再次确认 Issue 开放、未分配、带 `ready-for-agent`、依赖已解除且本次实施获授权。领取后读回负责人。用 `$implement` 实施，适合的切片用 `$tdd`，沿 `$agent-hub-dev` 运行项目验证并记录逐项证据。 | 验收条件有实际证据，当前提交与任务范围一致。                                  |
+| 双轴评审   | 用 `$code-review` 按 Standards 和 Spec 分别核对项目规范和 Issue 验收条件。按原分支修复后，基于新 SHA 重新评审并复验受影响的验收项。                                                                  | 当前候选无必须修复项，获得交付授权后按下方选择交付路径。                      |
+| 完成与收尾 | 回查远端目标 SHA、CI、验收证据和 Issue 原生关闭状态。按 [Git 工作流](git-workflow.md#临时-worktree-清理) 清理本次创建且已完成的临时工作树。                                                          | 以远端验证和 Issue 关闭回执确认完成。遇到阻塞时记录当前 SHA、证据和恢复条件。 |
 
-[Issue 自动化闭环（HTML）](issue-automation/index.html) 包含需求完善、状态流转、Matt 技能对应关系，以及 AgentHub 的配置和试跑步骤。
+日常实施或交互式「完成 Issue」在允许直推且已获授权时按[直接交付规则](ci-cd.md#日常直接交付)推进。完成本地验证后快进推送 `main`，用 `AgentHub-Complete` trailer 绑定本次 Issue 规格。推送后的 CI 通过时，由 `Record direct delivery` 回写并关闭 Issue。
+
+AgentHub 定时「Issue 自动处理」从可领取队列派发实施，交付到关联草稿 PR 并回写证据。外部贡献和明确要求 PR 的任务沿用同一套 PR 门禁。草稿由维护者或已授权流程核对后转就绪，交给「PR / MR 代码审查」在独立上下文用 `$code-review` 审查当前 HEAD。必过 CI、审批和合入授权齐备后，按 [PR 自动合入规则](ci-cd.md#pr-自动合入)推进，并回查实际合入 SHA 和 Issue 关闭状态。配置和试跑见 [PR 自动化方案](../../../docs/plans/github-pr-automation.md)与[草稿 PR 自动化闭环（HTML）](issue-automation/index.html)。
+
+「完善 Issue」在规格已确认并按授权回写、回读后结束，Issue 保持开放，之后由「完成 Issue」或定时任务按领取门槛接续。交付授权、当前证据与实际远端状态共同决定是否继续推进。
 
 ## Pull requests as a triage surface
 
