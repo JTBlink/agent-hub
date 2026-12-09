@@ -28,6 +28,15 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
+      - name: Identify the checked-out PR candidate
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        id: pr-candidate
+        run: |
+          candidate=$(git rev-parse HEAD)
+          test "$candidate" = "$GITHUB_SHA" || exit 1
+          printf 'sha=%s\n' "$candidate" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$candidate" > "$RUNNER_TEMP/agent-hub-pr-candidate"
+
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
@@ -89,6 +98,14 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
           cargo package --locked
+
+      - name: Record the tested PR candidate
+        if: ${{ steps.pr-candidate.outputs.sha != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-hub-pr-${{ github.event.pull_request.number }}-attempt-${{ github.run_attempt }}-candidate-${{ steps.pr-candidate.outputs.sha }}
+          path: ${{ runner.temp }}/agent-hub-pr-candidate
+          if-no-files-found: error
 
   complete-issues:
     name: Record direct delivery

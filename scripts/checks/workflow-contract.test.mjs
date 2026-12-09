@@ -197,6 +197,22 @@ describe("GitHub Actions workflow contract", () => {
     );
   });
 
+  it("records the checked-out candidate only for same-repository PR CI", () => {
+    const { jobs } = parse(ci);
+    const steps = jobs.quality.steps;
+    const candidate = steps.find((step) => step.id === "pr-candidate");
+    const record = steps.at(-1);
+    expect(candidate.if).toBe(
+      "${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}",
+    );
+    expect(candidate.run).toContain("git rev-parse HEAD");
+    expect(record.if).toBe("${{ steps.pr-candidate.outputs.sha != '' }}");
+    expect(record.with.name).toBe(
+      "agent-hub-pr-${{ github.event.pull_request.number }}-attempt-${{ github.run_attempt }}-candidate-${{ steps.pr-candidate.outputs.sha }}",
+    );
+    expect(record.with["if-no-files-found"]).toBe("error");
+  });
+
   it("keeps the desktop and GitHub Pages entrypoints separate", () => {
     expect(desktopIndex).toContain('<div id="root"></div>');
     expect(desktopIndex).toContain(

@@ -1,15 +1,33 @@
 import { expect, it } from "vitest";
 import { deliveryDecision, specDigest } from "./agent-delivery.mjs";
+import { enforcesCIRuleForActor } from "./agent-delivery-policy.mjs";
 
 const head = "a".repeat(40);
 const base = "b".repeat(40);
+const testedCandidate = "d".repeat(40);
 const repoUrl = "https://github.com/JTBlink/agent-hub";
 const actor = "maintainer";
+
+function implementationReceipt(input, overrides = {}) {
+  return `<!-- agent-hub-implementation:${JSON.stringify({
+    head_sha: head,
+    base_sha: base,
+    spec_sha: input.approvedSpec,
+    checks: [
+      {
+        criterion: "A usage example is visible",
+        result: "passed",
+        evidence: "Checked the rendered usage example",
+      },
+    ],
+    ...overrides,
+  })} -->`;
+}
 
 function candidate() {
   const issue = {
     title: "Document the usage",
-    body: "Acceptance: a usage example is visible.",
+    body: "## Acceptance\n\n- [ ] A usage example is visible",
     url: repoUrl + "/issues/17",
     state: "OPEN",
     labels: [{ name: "ready-for-agent" }, { name: "enhancement" }],
@@ -82,6 +100,7 @@ function candidate() {
         link: repoUrl + "/actions/runs/99",
       },
     ],
+    ciEvidence: { headSha: head, baseSha: base, candidateSha: testedCandidate },
   };
 }
 
@@ -89,6 +108,7 @@ it("hands a validated draft to independent review then merges the exact reviewed
   const draft = candidate();
   draft.pr.isDraft = true;
   draft.review = undefined;
+  draft.pr.body = implementationReceipt(draft);
   expect(deliveryDecision(draft)).toEqual({ phase: "ready", headSha: head });
   draft.pr.isDraft = false;
   expect(deliveryDecision(draft).phase).toBe("awaiting-review");
@@ -99,7 +119,106 @@ it("hands a validated draft to independent review then merges the exact reviewed
     baseSha: base,
     reviewUrl: repoUrl + "/pull/42#issuecomment-55",
     checkUrls: [repoUrl + "/actions/runs/99"],
+    candidateSha: testedCandidate,
   });
+});
+
+it("requires CI to have tested the exact reviewed merge candidate", () => {
+  for (const ciEvidence of [
+    undefined,
+    { headSha: head, baseSha: "c".repeat(40), candidateSha: testedCandidate },
+    { headSha: "c".repeat(40), baseSha: base, candidateSha: testedCandidate },
+  ]) {
+    expect(deliveryDecision({ ...candidate(), ciEvidence })).toMatchObject({
+      phase: "waiting-ci-evidence",
+    });
+  }
+});
+
+it("requires the merge identity to be subject to the ruleset that mandates CI", () => {
+  const [pullRequest, status] = candidate().rules;
+  const rules = [
+    pullRequest,
+    {
+      ...status,
+      ruleset_id: 77,
+      ruleset_source: "JTBlink/agent-hub",
+    },
+  ];
+  const identity = { id: 5, type: "User" };
+  const query =
+    (bypass, enforcement = "active") =>
+    (endpoint) => {
+      expect(endpoint).toBe("repos/JTBlink/agent-hub/rulesets/77");
+      return { enforcement, bypass_actors: bypass, rules: [status] };
+    };
+  expect(enforcesCIRuleForActor(rules, identity, query([]))).toBe(true);
+  expect(
+    enforcesCIRuleForActor(
+      rules,
+      identity,
+      query([{ actor_id: 6, actor_type: "User" }]),
+    ),
+  ).toBe(true);
+  expect(
+    enforcesCIRuleForActor(
+      rules,
+      identity,
+      query([{ actor_id: 5, actor_type: "User" }]),
+    ),
+  ).toBe(false);
+  expect(enforcesCIRuleForActor(rules, identity, query(undefined))).toBe(false);
+  expect(enforcesCIRuleForActor(rules, identity, query([], "evaluate"))).toBe(
+    false,
+  );
+});
+
+it("keeps a draft without a current successful implementation receipt", () => {
+  const input = candidate();
+  input.pr.isDraft = true;
+  for (const body of [
+    "## Verification\nAll checks passed",
+    implementationReceipt(input, { head_sha: "c".repeat(40) }),
+    implementationReceipt(input, { base_sha: "c".repeat(40) }),
+    implementationReceipt(input, { spec_sha: "c".repeat(64) }),
+    implementationReceipt(input, { checks: [] }),
+    implementationReceipt(input, {
+      checks: [
+        { criterion: "Usage", result: "failed", evidence: "Example missing" },
+      ],
+    }),
+    `${implementationReceipt(input)}\n${implementationReceipt(input)}`,
+  ]) {
+    input.pr.body = body;
+    expect(deliveryDecision(input)).toMatchObject({
+      phase: "awaiting-implementation",
+    });
+  }
+});
+
+it("requires a receipt for every listed acceptance criterion", () => {
+  const input = candidate();
+  input.issue.body += "\n  - [ ] The guide links to the reference";
+  input.approvedSpec = specDigest(input.issue);
+  input.pr.isDraft = true;
+  input.pr.body = implementationReceipt(input);
+  expect(deliveryDecision(input)).toMatchObject({
+    phase: "awaiting-implementation",
+  });
+});
+
+it("keeps a draft with failed CI while allowing an independently verified draft to enter review during CI", () => {
+  const input = candidate();
+  input.pr.isDraft = true;
+  input.pr.body = implementationReceipt(input);
+  input.checks[0].state = "FAILURE";
+  input.checks[0].bucket = "fail";
+  expect(deliveryDecision(input)).toMatchObject({
+    phase: "awaiting-implementation",
+  });
+  input.checks[0].state = "IN_PROGRESS";
+  input.checks[0].bucket = "pending";
+  expect(deliveryDecision(input)).toEqual({ phase: "ready", headSha: head });
 });
 
 it.each([
