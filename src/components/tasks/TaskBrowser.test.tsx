@@ -388,8 +388,10 @@ it("configures tasks in the Agent sidebar and follows the active issue", async (
     (button) => button.textContent === "tasks.loadMore",
   );
   const sortTrigger = host.querySelector<HTMLButtonElement>(
-    'button[aria-label="tasks.sort.menu"]',
+    'thead button[aria-label^="tasks.sort.menu"]',
   )!;
+  const sortColumn = () => host.querySelector("thead th[aria-sort]");
+  expect(sortColumn()?.getAttribute("aria-sort")).toBe("descending");
   const chooseSort = async (label: string) => {
     await act(async () => sortTrigger.click());
     const option = [
@@ -399,6 +401,7 @@ it("configures tasks in the Agent sidebar and follows the active issue", async (
   };
   await chooseSort("tasks.sort.asc");
   expect(document.activeElement).toBe(sortTrigger);
+  expect(sortColumn()?.getAttribute("aria-sort")).toBe("ascending");
   await act(async () => more?.click());
   expect(host.querySelector("tbody tr")?.textContent).toContain("Second task");
   await chooseSort("tasks.sort.desc");
@@ -407,6 +410,8 @@ it("configures tasks in the Agent sidebar and follows the active issue", async (
   expect(host.querySelector("tbody tr")?.textContent).toContain("Second task");
   await chooseSort("tasks.sort.comments");
   await chooseSort("tasks.sort.comments_asc");
+  expect(sortColumn()).toBeNull();
+  expect(sortTrigger.title).toContain("tasks.sort.comments_asc");
   expect(host.querySelector("tbody tr")?.textContent).toContain("Second task");
   expect(host.querySelector("tbody tr:last-child")?.textContent).toContain(
     "Example task",

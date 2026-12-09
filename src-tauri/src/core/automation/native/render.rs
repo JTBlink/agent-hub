@@ -150,7 +150,7 @@ pub(super) fn systemd_timer(task: &ManagedAutomation) -> String {
     format!("[Unit]\nDescription=AgentHub automation\n[Timer]\n{trigger}AccuracySec=1s\n[Install]\nWantedBy=timers.target\n")
 }
 
-pub(super) fn windows(task: &ManagedAutomation, wrapper: &Path, sid: &str) -> String {
+pub(super) fn windows(task: &ManagedAutomation, wrapper: &Path, sid: &str) -> Vec<u8> {
     let mut trigger = String::new();
     if task.draft.enabled {
         let date = chrono::Local::now()
@@ -164,11 +164,16 @@ pub(super) fn windows(task: &ManagedAutomation, wrapper: &Path, sid: &str) -> St
             Schedule::Daily { hour, minute, weekdays } => format!("<CalendarTrigger><StartBoundary>{date}T{hour:02}:{minute:02}:00</StartBoundary><Enabled>true</Enabled>{}</CalendarTrigger>", if weekdays { "<ScheduleByWeek><WeeksInterval>1</WeeksInterval><DaysOfWeek><Monday/><Tuesday/><Wednesday/><Thursday/><Friday/></DaysOfWeek></ScheduleByWeek>" } else { "<ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay>" }),
         };
     }
-    format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?><Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task"><RegistrationInfo><Description>{}</Description></RegistrationInfo><Triggers>{trigger}</Triggers><Principals><Principal id="Author"><UserId>{sid}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals><Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>false</StartWhenAvailable><Enabled>true</Enabled><ExecutionTimeLimit>PT0S</ExecutionTimeLimit></Settings><Actions Context="Author"><Exec><Command>powershell.exe</Command><Arguments>-NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;{}&quot;</Arguments></Exec></Actions></Task>"#,
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-16"?><Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task"><RegistrationInfo><Description>{}</Description></RegistrationInfo><Triggers>{trigger}</Triggers><Principals><Principal id="Author"><UserId>{sid}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals><Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>false</StartWhenAvailable><Enabled>true</Enabled><ExecutionTimeLimit>PT0S</ExecutionTimeLimit></Settings><Actions Context="Author"><Exec><Command>powershell.exe</Command><Arguments>-NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;{}&quot;</Arguments></Exec></Actions></Task>"#,
         xml(&task.draft.name),
         xml(&wrapper.to_string_lossy())
-    )
+    );
+    // Task Scheduler reads XML as Unicode. Include a BOM for the on-disk file.
+    [0xff, 0xfe]
+        .into_iter()
+        .chain(xml.encode_utf16().flat_map(u16::to_le_bytes))
+        .collect()
 }
 
 fn next_hourly(now: chrono::NaiveDateTime, minute: u8) -> chrono::NaiveDateTime {

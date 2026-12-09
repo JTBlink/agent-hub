@@ -120,6 +120,20 @@ it("previews changes before confirmation and returns the same token to execution
   await act(async () => confirm?.click());
   expect(execute).toHaveBeenCalledWith(action, "state-v1");
 });
+it("closes the confirmation without executing the previewed action", async () => {
+  await render();
+  await click("重置额度");
+  expect(document.querySelector('[role="alertdialog"]')).not.toBeNull();
+
+  await click(i18n.t("common.cancel"));
+
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  expect(execute).not.toHaveBeenCalled();
+
+  await click("重置额度");
+  expect(preview).toHaveBeenCalledTimes(2);
+});
+
 it("does not execute when preview fails or the task is running", async () => {
   preview.mockResolvedValue(null);
   await render();

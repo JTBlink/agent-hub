@@ -10,7 +10,6 @@ import type {
 import { TaskQueryToolbar } from "./TaskQueryToolbar";
 import { TaskFilterGroup } from "./TaskFilterGroup";
 import { TaskSelectedProjects } from "./TaskSelectedProjects";
-import type { TaskSortProps } from "./TaskSortMenu";
 
 import {
   TaskScopeToolbar,
@@ -18,7 +17,7 @@ import {
 } from "./TaskScopeToolbar";
 import { TaskProjectIcon, TaskProjectSelect } from "./TaskProjectSelect";
 
-interface Props extends TaskScopeToolbarProps, TaskSortProps {
+interface Props extends TaskScopeToolbarProps {
   projectIds: string[];
   projects: Project[];
   incompatibleProjectIds: ReadonlySet<string>;
@@ -43,8 +42,6 @@ export function TaskToolbar({
   incompatibleProjectIds,
   bindings,
   filters,
-  sort,
-  onSort,
   issueCounts,
   reviewLabel,
   items,
@@ -122,8 +119,6 @@ export function TaskToolbar({
       {notice}
       <TaskQueryToolbar
         filters={filters}
-        sort={sort}
-        onSort={onSort}
         issueCounts={issueCounts}
         items={items}
         search={search}

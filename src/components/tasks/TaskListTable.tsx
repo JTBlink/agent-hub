@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { Project, RepositoryTask, TaskFilters } from "../../lib/tauri";
 import { cn } from "../../utils";
 import { TaskListRow } from "./TaskListRow";
+import { TaskSortMenu, type TaskSortProps } from "./TaskSortMenu";
 import type { ReviewAction } from "../../lib/taskReviewActions";
 import {
   currentTaskAgentRun,
@@ -18,13 +19,15 @@ export function TaskListTable({
   projects,
   selectedTask,
   filters,
+  sort,
+  onSort,
   onFilters,
   empty,
   onOpen,
   onOpenRepository,
   onUpdated,
   onStart,
-}: {
+}: TaskSortProps & {
   items: RepositoryTask[];
   agentRuns: readonly TaskAgentPane[];
   loading: boolean;
@@ -69,11 +72,22 @@ export function TaskListTable({
             <th scope="col" className="task-list-optional w-[7rem] px-2 py-2">
               {t("tasks.assignee")}
             </th>
-            <th scope="col" className="task-list-optional w-36 px-2 py-2">
+            <th
+              scope="col"
+              className="task-list-optional w-36 px-2 py-2"
+              aria-sort={
+                sort.field === "updated"
+                  ? sort.direction === "asc"
+                    ? "ascending"
+                    : "descending"
+                  : undefined
+              }
+            >
               {t("tasks.updated")}
             </th>
-            <th scope="col" className="w-16">
+            <th scope="col" className="w-16 px-1">
               <span className="sr-only">{t("tasks.moreActions")}</span>
+              <TaskSortMenu sort={sort} onSort={onSort} />
             </th>
           </tr>
         </thead>

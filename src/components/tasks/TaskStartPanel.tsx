@@ -30,6 +30,7 @@ import {
   type IssueLaunchMode,
 } from "../../lib/taskPrompt";
 import { useTaskStartPreferences } from "../../hooks/useTaskStartPreferences";
+import { useIssuePromptTemplate } from "../../hooks/useIssuePromptTemplate";
 import { useTaskStartPrompt } from "../../hooks/useTaskStartPrompt";
 import { useTaskStartSkills } from "../../hooks/useTaskStartSkills";
 import {
@@ -43,14 +44,13 @@ import {
 } from "../../hooks/useProjectWorktrees";
 import {
   createProjectWorktree,
-  worktreeLabel,
   worktreeUrl,
   type ProjectWorktree,
 } from "../../lib/worktreeApi";
 import { getErrorMessage } from "../../lib/error";
 import { AgentSelect, type AgentSelectChoice } from "../AgentSelect";
-import { ThemedSelect } from "../ThemedSelect";
 import { TaskStartAdvancedOptions } from "./TaskStartAdvancedOptions";
+import { TaskWorktreeOptions } from "./TaskWorktreeOptions";
 import { TaskSkillPicker } from "./TaskSkillPicker";
 import { TaskIssueModeSelect } from "./TaskIssueModeSelect";
 import { TaskPromptPanel } from "./TaskPromptPanel";
@@ -177,8 +177,14 @@ export default function TaskStartPanel({
   const [instructions, setInstructions] = useState("");
   const [created, setCreated] = useState<ProjectWorktree | null>(null);
   const newTree = issueMode === "complete" && createNew && !!source?.head;
-  const templateKey =
-    issueMode === "refine" ? "refinementPromptTemplate" : "promptTemplate";
+  const issue = task.kind === "issue";
+  const issueTemplate = useIssuePromptTemplate(issueMode);
+  const projectTemplate =
+    issueMode === "refine"
+      ? preferences.refinementPromptTemplate
+      : preferences.promptTemplate;
+  const legacyIssueTemplate =
+    issue && issueTemplate.template === undefined ? projectTemplate : null;
   const [name, setName] = useState(() => taskAgentName(task));
   const backgroundLaunch =
     !!inventory &&
@@ -187,6 +193,10 @@ export default function TaskStartPanel({
   const codexReviewGoal = kind === "codex" && action === "merge";
   const codexReviewGoalUnavailable =
     codexReviewGoal && !!inventory && !backgroundLaunch;
+  const ownsWorktree =
+    issueMode === "complete" &&
+    (!codexReviewGoal || backgroundLaunch) &&
+    (newTree || !!created);
   const {
     prompt,
     template,
@@ -198,13 +208,13 @@ export default function TaskStartPanel({
     task,
     detail,
     sourcePath: source?.available ? source.path : undefined,
-    templateOverride: preferences[templateKey],
+    templateOverride: issue
+      ? (issueTemplate.template ?? null)
+      : projectTemplate,
+    legacyIssueTemplate,
     instructions,
     issueMode,
-    ownsWorktree:
-      issueMode === "complete" &&
-      (!codexReviewGoal || backgroundLaunch) &&
-      (newTree || !!created),
+    ownsWorktree,
     action,
     mrRepair,
     repairSkill,
@@ -290,6 +300,8 @@ export default function TaskStartPanel({
     if (busy || result?.warning) return;
     if (launchBlocked || !source || !project) return;
     if (!settings.flush()) toast.error(t("tasks.launch.saveFailed"));
+    if (issue && issueTemplate.saveFailed)
+      issueTemplate.update(issueTemplate.template ?? null);
     const release = reserveTaskLaunch(task.key);
     if (!release) {
       setError(t("tasks.launch.alreadyStarting"));
@@ -392,49 +404,19 @@ export default function TaskStartPanel({
                 }}
               />
             )}
-            <label className="block space-y-1">
-              <span>{t("tasks.launch.source")}</span>
-              <ThemedSelect
-                aria-label={t("tasks.launch.source")}
-                value={sourcePath || source?.path || ""}
-                disabled={pathLocked || trees.loading}
-                className="w-full"
-                onChange={(event) =>
-                  settings.update({ sourcePath: event.target.value })
-                }
-              >
-                {sourcePath && !source && (
-                  <option value={sourcePath} disabled>
-                    {sourcePath} · {t("tasks.launch.unavailable")}
-                  </option>
-                )}
-                {trees.worktrees.map((tree) => (
-                  <option
-                    key={tree.path}
-                    value={tree.path}
-                    disabled={!tree.available}
-                  >
-                    {worktreeLabel(tree)}
-                  </option>
-                ))}
-              </ThemedSelect>
-            </label>
-            <label className="flex items-center gap-2 text-xs">
-              <input
-                type="checkbox"
-                checked={newTree}
-                disabled={issueMode === "refine" || pathLocked || !source?.head}
-                onChange={(event) =>
-                  settings.update({ createNew: event.target.checked })
-                }
-              />
-              {t("tasks.launch.newWorktree")}
-              {newTree && (
-                <span className="ml-auto min-w-0 break-all font-mono text-muted">
-                  {branch}
-                </span>
-              )}
-            </label>
+            <TaskWorktreeOptions
+              worktrees={trees.worktrees}
+              sourcePath={sourcePath}
+              source={source}
+              loading={trees.loading}
+              locked={pathLocked}
+              creationAllowed={issueMode === "complete"}
+              createNew={newTree}
+              branch={branch}
+              autoCleanup={issue && ownsWorktree}
+              onSourceChange={(sourcePath) => settings.update({ sourcePath })}
+              onCreateChange={(createNew) => settings.update({ createNew })}
+            />
             <TaskSkillPicker
               options={skills.options}
               selected={selectedSkills}
@@ -487,7 +469,7 @@ export default function TaskStartPanel({
       )}
       <div className="shrink-0 space-y-2 border-t border-border-subtle p-3">
         <div className="max-h-[16vh] space-y-2 overflow-y-auto empty:hidden">
-          {settings.saveFailed && (
+          {(settings.saveFailed || (issue && issueTemplate.saveFailed)) && (
             <p role="alert" className="text-xs text-danger">
               {t("tasks.launch.saveFailed")}
             </p>
@@ -581,8 +563,12 @@ export default function TaskStartPanel({
                 prompt={prompt}
                 template={template}
                 disabled={locked}
-                onTemplateChange={(promptTemplate) =>
-                  settings.update({ [templateKey]: promptTemplate })
+                onTemplateChange={(promptTemplate) => {
+                  if (issue) issueTemplate.update(promptTemplate);
+                  else settings.update({ promptTemplate });
+                }}
+                onTemplateReset={
+                  issue ? () => issueTemplate.update(null) : undefined
                 }
               />
             }
@@ -592,11 +578,15 @@ export default function TaskStartPanel({
               className="app-button-ghost mr-auto min-h-7 px-2 py-0 text-xs"
               disabled={pathLocked}
               onClick={() => {
-                settings.reset();
+                settings.reset(issue);
                 setOperationSkills(null);
               }}
             >
-              {t("tasks.launch.reset")}
+              {t(
+                issue
+                  ? "tasks.launch.resetLaunchOptions"
+                  : "tasks.launch.reset",
+              )}
             </button>
 
             {setupError && (

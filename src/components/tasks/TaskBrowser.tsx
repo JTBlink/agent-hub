@@ -455,8 +455,6 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
                         : [],
                     )}
                     filters={appliedFilters}
-                    sort={sort}
-                    onSort={setSort}
                     issueCounts={issueCounts}
                     items={items}
                     search={search}
@@ -536,6 +534,8 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
                         projects={projects}
                         selectedTask={selection?.task}
                         filters={appliedFilters}
+                        sort={sort}
+                        onSort={setSort}
                         onFilters={changeFilters}
                         onOpen={open}
                         onOpenRepository={openRepository}

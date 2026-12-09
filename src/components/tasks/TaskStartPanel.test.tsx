@@ -10,6 +10,7 @@ import { makeRepositoryTask } from "../../../tests/fixtures/repositoryTask";
 import { createManagedSkill } from "../../../tests/fixtures/managedSkill";
 import {
   readTaskStartPreferences,
+  saveIssuePromptTemplate,
   saveTaskStartPreferences,
   defaultTaskStartPreferences,
 } from "../../lib/taskStartPreferences";
@@ -197,7 +198,10 @@ it.each([
       "tasks.launch.promptReviewWorktreeCloseout",
     );
     expect(promptPreview.textContent).not.toContain(
-      "tasks.launch.promptWorktreeCloseout",
+      "tasks.launch.promptIssueDelivery",
+    );
+    expect(promptPreview.textContent).not.toContain(
+      "tasks.launch.promptIssueWorktreeCleanup",
     );
     await act(async () => newWorktree.click());
     const preview = promptPreview.textContent;
@@ -459,6 +463,10 @@ it.each([
       /^(?:\/goal )?tasks\.launch\.promptIssueWorkflowRules\b/,
     );
     expect(prompt).toContain(`tasks.launch.${directive}`);
+    expect(prompt?.includes("tasks.launch.promptIssueDelivery")).toBe(
+      mode === "complete",
+    );
+    expect(prompt).not.toContain("tasks.launch.promptIssueWorktreeCleanup");
     expect(prompt).toContain(
       provider === "github" ? instructions.replace("\n", " ") : instructions,
     );
@@ -571,6 +579,8 @@ it("shows the project Skill with a custom template and sends added Skills once",
     "tasks.launch.workflowSkill $project-router",
   );
   expect(prompt).toContain("Check the custom acceptance criteria.");
+  expect(prompt).toContain("tasks.launch.promptIssueDelivery");
+  expect(prompt).not.toContain("tasks.launch.promptIssueWorktreeCleanup");
   expect(prompt).toContain("tasks.launch.promptIssueExtraSkills $review");
   expect(prompt?.match(/\$project-router/g)).toHaveLength(1);
   await submit();
@@ -582,6 +592,7 @@ it("shows the project Skill with a custom template and sends added Skills once",
 
 it("reuses a created worktree after preparation failure and blocks duplicate Agent launches after uncertain startup", async () => {
   const task = makeRepositoryTask({ project_id: project.id, kind: "issue" });
+  saveIssuePromptTemplate("complete", "Confirm the acceptance criteria.");
   let prepareCount = 0;
   vi.mocked(invoke).mockImplementation(async (command) => {
     if (command === "get_managed_skills" || command === "get_project_skills")
@@ -614,20 +625,32 @@ it("reuses a created worktree after preparation failure and blocks duplicate Age
     ),
   );
   const preview = host.querySelector('pre[aria-label="herdr.initialTask"]');
+  const worktreeOption = host.querySelector<HTMLInputElement>(
+    'input[type="checkbox"]',
+  )!;
+  expect(worktreeOption.labels?.[0]?.textContent).toContain(
+    "tasks.launch.newWorktree",
+  );
+  expect(preview?.textContent).toContain("tasks.launch.promptIssueDelivery");
   expect(preview?.textContent).not.toContain(
-    "tasks.launch.promptWorktreeCloseout",
+    "tasks.launch.promptIssueWorktreeCleanup",
   );
-  await act(async () =>
-    host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(),
-  );
-  expect(preview?.textContent).toContain("tasks.launch.promptWorktreeCloseout");
+  await act(async () => worktreeOption.click());
+  expect(
+    document.getElementById(worktreeOption.getAttribute("aria-describedby")!)
+      ?.textContent,
+  ).toBe("tasks.launch.issueWorktreeCleanupHint");
+  const deliveryPrompt = preview?.textContent;
+  expect(deliveryPrompt).toContain("Confirm the acceptance criteria.");
+  expect(deliveryPrompt).toContain("tasks.launch.promptIssueDelivery");
+  expect(deliveryPrompt).toContain("tasks.launch.promptIssueWorktreeCleanup");
   await submit();
   expect(toast.error).toHaveBeenCalledWith("Session not ready");
   await submit();
   expect(invoke).toHaveBeenCalledWith(
     "herdr_start_agent",
     expect.objectContaining({
-      input: expect.objectContaining({ prompt: preview?.textContent }),
+      input: expect.objectContaining({ prompt: deliveryPrompt }),
     }),
   );
   expect(host.textContent).toContain("Inspect startup before retrying");
@@ -751,7 +774,7 @@ it("remembers reusable choices on close while refreshing issue context and Agent
   expect(saved).toMatchObject({
     session: "runner",
     agentKind: "claude",
-    promptTemplate: "Use regression checks",
+    promptTemplate: null,
     skills: [{ id: "library:review" }],
   });
   expect(JSON.stringify(saved)).not.toContain("Acceptance 7");
@@ -781,6 +804,28 @@ it("remembers reusable choices on close while refreshing issue context and Agent
       }),
     }),
   );
+  saveTaskStartPreferences("other", {
+    ...defaultTaskStartPreferences,
+    promptTemplate: "Legacy project template",
+  });
+  task = { ...task, project_id: "other", key: "other/9", number: 9 };
+  await render();
+  const preview = () =>
+    host.querySelector('pre[aria-label="herdr.initialTask"]')?.textContent;
+  expect(preview()).toContain("Use regression checks");
+  expect(preview()).toContain("Acceptance 9");
+  expect(preview()).not.toContain("Legacy project template");
+  expect(preview()).not.toContain("$review");
+  await act(async () =>
+    [...host.querySelectorAll<HTMLButtonElement>('button[type="button"]')]
+      .find(
+        (button) => button.textContent === "tasks.launch.resetIssueTemplate",
+      )
+      ?.click(),
+  );
+  expect(preview()).toContain("tasks.launch.promptComplete");
+  expect(preview()).not.toContain("Use regression checks");
+  expect(preview()).not.toContain("Legacy project template");
 });
 
 it("blocks a missing saved Skill and lets the user remove it before starting", async () => {

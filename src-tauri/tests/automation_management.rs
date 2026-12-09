@@ -258,9 +258,15 @@ fn creates_edits_and_manually_runs_a_native_task_without_changing_the_schedule()
         root: &root,
         id: created["id"].as_str().unwrap().into(),
     };
-    let workspace = root.join("workspaces").join("Automation smoke test");
+    let saved = success(cli(&root, &["show", &cleanup.id]));
+    let workspace = Path::new(saved["definition"]["script_dir"].as_str().unwrap());
     let dir = workspace.join(".local");
     assert!(workspace.is_dir(), "omitted workdir is provisioned on save");
+    assert_eq!(
+        workspace.canonicalize().unwrap().parent().unwrap(),
+        root.join("workspaces").canonicalize().unwrap(),
+        "the task receives a workspace under its isolated automation store"
+    );
     let script = workspace.join(if cfg!(windows) {
         "scripts/run.ps1"
     } else {
