@@ -222,14 +222,9 @@ export function useTerminalQuickToolbar({
               >
                 {groupEntries.map((entry) => {
                   const reason = unavailable(entry, paneActions);
-                  const schemeName = entry.scheme_id
-                    ? scheme(entry)?.name
-                    : undefined;
-                  const name = [label(entry), schemeName]
-                    .filter(Boolean)
-                    .join(" · ");
-                  const named = !!(entry.command || entry.prompt);
+                  const name = label(entry);
                   const agentDriven = entry.action === "agent";
+                  const named = agentDriven || !!entry.command;
                   const tooltip = [
                     name,
                     agentDriven && t("terminalToolbar.agentDriven"),
@@ -274,9 +269,7 @@ export function useTerminalQuickToolbar({
                         <TerminalShortcutIcon entry={entry} markAgent />
                       )}
                       {named && (
-                        <span className="max-w-32 truncate">
-                          {label(entry)}
-                        </span>
+                        <span className="max-w-32 truncate">{name}</span>
                       )}
                     </button>
                   );

@@ -1086,7 +1086,7 @@ it("uses the same Core-first launch request for the toolbar and the new-tab menu
         </MemoryRouter>,
       ),
     );
-    await selectHerdrAction(host, "Review · Custom");
+    await selectHerdrAction(host, "Review");
     await openNew(host, "terminal.new Codex");
     await act(async () =>
       document

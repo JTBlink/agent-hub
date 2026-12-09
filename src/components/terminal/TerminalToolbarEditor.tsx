@@ -111,17 +111,16 @@ export function TerminalToolbarEditor({
     const choice = herdrAgents.find(({ id }) => id === entry.agent);
     let kind =
       entry.action === "command" ? t("terminalToolbar.commandBody") : undefined;
+    let schemeName: string | undefined;
     if (entry.action === "agent") {
       const schemes = schemesFor(entry);
       const schemeId = entry.scheme_id ?? schemes?.default_id;
-      const scheme =
-        schemes?.items.find(({ id }) => id === schemeId)?.name ??
-        (entry.scheme_id
-          ? t("terminalToolbar.missingScheme", { id: entry.scheme_id })
-          : undefined);
+      schemeName = schemes?.items.find(({ id }) => id === schemeId)?.name;
       kind = [
         entry.label && entry.label !== choice?.label && choice?.label,
-        scheme,
+        schemeName === undefined &&
+          entry.scheme_id &&
+          t("terminalToolbar.missingScheme", { id: entry.scheme_id }),
       ]
         .filter(Boolean)
         .join(" · ");
@@ -130,7 +129,10 @@ export function TerminalToolbarEditor({
       entry.project_id &&
       (projects.find(({ id }) => id === entry.project_id)?.name ??
         t("terminalToolbar.projectMissing"));
-    return [kind, project].filter(Boolean).join(" · ");
+    return {
+      subtitle: [kind, project].filter(Boolean).join(" · "),
+      schemeName,
+    };
   };
   const select = (id: string | undefined, editName = false) => {
     setSelected(id);

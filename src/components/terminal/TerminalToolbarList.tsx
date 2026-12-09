@@ -36,7 +36,7 @@ export function TerminalToolbarList({
   query: string;
   full: boolean;
   label: (entry: ToolbarEntry) => string;
-  detail: (entry: ToolbarEntry) => string;
+  detail: (entry: ToolbarEntry) => { subtitle: string; schemeName?: string };
   onQuery: (query: string) => void;
   onSelect: (id: string) => void;
   onAdd: (entry: ToolbarEntry) => void;
@@ -52,9 +52,15 @@ export function TerminalToolbarList({
       choice.agent || !entries.some(({ action }) => action === choice.action),
   );
   const term = query.trim().toLocaleLowerCase();
-  const visible = entries.filter((entry) =>
-    `${label(entry)} ${detail(entry)}`.toLocaleLowerCase().includes(term),
-  );
+  const visible = term
+    ? entries.filter((entry) => {
+        const { subtitle, schemeName } = detail(entry);
+        return [label(entry), subtitle, schemeName]
+          .join(" ")
+          .toLocaleLowerCase()
+          .includes(term);
+      })
+    : entries;
   const entry = visible.find(({ id }) => id === selected);
   const group = entry
     ? visible.filter((item) => isToolbarLaunch(item) === isToolbarLaunch(entry))
@@ -168,7 +174,7 @@ export function TerminalToolbarList({
               <ul className="space-y-0.5">
                 {items.map((item) => {
                   const title = label(item);
-                  const subtitle = detail(item);
+                  const { subtitle } = detail(item);
                   const active = item.id === selected;
                   const canDrop =
                     dragging &&

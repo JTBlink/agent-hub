@@ -55,7 +55,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("shows actual scheme names and starts an independently named copy with its selected scheme", async () => {
+it("keeps the configured shortcut names when selecting a launch scheme and duplicating a shortcut", async () => {
   const settings: ToolbarPreferences = {
     schema_version: 1,
     show_labels: true,
@@ -121,6 +121,22 @@ it("shows actual scheme names and starts an independently named copy with its se
       "Review",
     ]);
     await act(async () => options[1].click());
+    expect(scheme.textContent).toBe("Review");
+    const search = host.querySelector<HTMLInputElement>(
+      'dialog input[type="search"]',
+    )!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(search, "Review");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const listedShortcut = host.querySelector(
+      'dialog li button[aria-pressed="true"]',
+    )!;
+    expect(listedShortcut.textContent).toContain("Audit");
+    expect(listedShortcut.textContent).not.toContain("Review");
     await act(async () => button("terminalToolbar.icon").click());
     const folder = [
       ...document.querySelectorAll<HTMLButtonElement>('[role="option"]'),
@@ -165,12 +181,14 @@ it("shows actual scheme names and starts an independently named copy with its se
       },
     ]);
     expect(snapshot.document.entries[1].id).not.toBe("review");
+    expect(button("Audit").textContent).toBe("Audit");
+    expect(button("Audit").title).toBe("Audit · terminalToolbar.agentDriven");
     expect(
-      button("Audit · Review").querySelectorAll(".terminal-agent-mark svg"),
+      button("Audit").querySelectorAll(".terminal-agent-mark svg"),
     ).toHaveLength(2);
-    await act(async () =>
-      button("terminalToolbar.copyName Audit · Review").click(),
-    );
+    const copy = button("terminalToolbar.copyName Audit");
+    expect(copy.textContent).toBe("terminalToolbar.copyName Audit");
+    await act(async () => copy.click());
     expect(onLaunch).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         label: "terminalToolbar.copyName Audit",
