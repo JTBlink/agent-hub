@@ -5,6 +5,7 @@ import {
   ImagePlus,
   LoaderCircle,
   Plus,
+  SquarePen,
   Trash2,
   X,
 } from "lucide-react";
@@ -34,6 +35,7 @@ import { AgentSidebarNoteEditor } from "./AgentSidebarNoteEditor";
 import { AgentSidebarPromptInput } from "./AgentSidebarPromptInput";
 import { CardActionMenu } from "./CardActionMenu";
 import { ThemedSelect } from "./ThemedSelect";
+import "./AgentSidebar.css";
 
 export function AgentSidebar({
   id,
@@ -153,12 +155,13 @@ export function AgentSidebar({
           )}
           <button
             type="button"
-            className="app-button-ghost h-7 shrink-0 whitespace-nowrap px-2 py-0 text-xs"
+            className="app-button-ghost h-7 shrink-0 gap-1.5 whitespace-nowrap rounded-md px-2 py-0 text-xs font-medium text-secondary"
             title={t("agentSidebar.newRequest")}
             aria-label={t("agentSidebar.newRequest")}
             disabled={busy}
             onClick={onNewRequest}
           >
+            <SquarePen size={13} aria-hidden="true" />
             {t("agentSidebar.newRequest")}
           </button>
           <CopyTextButton
@@ -185,6 +188,7 @@ export function AgentSidebar({
           return (
             <AgentContextCard
               key={section.id}
+              className="agent-sidebar-context-card"
               title={section.title}
               fields={section.fields}
               disabled={locked}
@@ -218,7 +222,7 @@ export function AgentSidebar({
         ) : (
           <button
             type="button"
-            className="app-button-secondary text-xs"
+            className="app-button-ghost rounded-md px-2 text-xs text-secondary"
             disabled={locked}
             onClick={() =>
               setEditingNote({ id: crypto.randomUUID(), title: "", text: "" })
@@ -250,6 +254,7 @@ export function AgentSidebar({
         )}
         {attachment && (
           <AgentContextCard
+            className="agent-sidebar-context-card"
             title={attachment.title}
             disabled={locked}
             onRemove={removeContextAttachment}
@@ -289,17 +294,17 @@ export function AgentSidebar({
         />
       )}
       <form
-        className="shrink-0 space-y-2 border-t border-border-subtle p-3"
+        className="shrink-0 space-y-2 px-3 pb-3 pt-2"
         aria-busy={busy}
         onSubmit={(event) => {
           event.preventDefault();
           if (!editingNote) void submit();
         }}
       >
-        <AgentDeliveryCard>
+        <AgentDeliveryCard className="agent-sidebar-composer">
           {hasContext && (
-            <div className="flex items-start gap-1 px-2 pt-2">
-              <div className="flex max-h-16 min-w-0 flex-1 flex-wrap items-center gap-1 overflow-y-auto">
+            <div className="flex items-start gap-2 px-3 pt-2.5">
+              <div className="flex max-h-16 min-w-0 flex-1 flex-wrap items-center gap-1.5 overflow-y-auto">
                 {sections.map((section) => (
                   <AgentContextChip
                     key={section.id}
@@ -330,7 +335,7 @@ export function AgentSidebar({
               </div>
               <button
                 type="button"
-                className="app-button-ghost h-6 w-6 shrink-0 justify-center p-0"
+                className="app-button-ghost h-6 w-6 shrink-0 rounded-md p-0 hover:text-danger"
                 aria-label={clearLabel}
                 title={clearLabel}
                 disabled={locked || images.loading}
@@ -450,7 +455,7 @@ export function AgentSidebar({
               <CardActionMenu
                 label={t("agentSidebar.addContext")}
                 align="start"
-                triggerClassName="h-7 w-7"
+                triggerClassName="h-8 w-8 rounded-md"
                 triggerIcon={
                   images.loading ? (
                     <LoaderCircle
@@ -504,7 +509,7 @@ export function AgentSidebar({
                       aria-hidden="true"
                     />
                   }
-                  className="h-7 w-full min-w-0 border-transparent bg-transparent px-1.5 py-0 text-xs text-secondary hover:bg-surface-hover"
+                  className="h-8 w-full min-w-0 rounded-md border-transparent bg-transparent px-1.5 py-0 text-xs text-secondary hover:bg-surface-hover"
                   value={project?.id ?? ""}
                   disabled={locked || !projects.length}
                   onChange={(event) => selectProject(event.target.value)}

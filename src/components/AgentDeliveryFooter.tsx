@@ -7,8 +7,14 @@ import { cn } from "../utils";
 import { HelpTooltip } from "./HelpTooltip";
 import "./AgentDeliveryFooter.css";
 
-export function AgentDeliveryCard({ children }: { children: ReactNode }) {
-  return <div className="agent-delivery-card">{children}</div>;
+export function AgentDeliveryCard({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return <div className={cn("agent-delivery-card", className)}>{children}</div>;
 }
 
 export function AgentDeliveryInput(

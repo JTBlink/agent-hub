@@ -146,18 +146,22 @@ export function AgentSidebarPromptInput({
       !event.ctrlKey &&
       !event.metaKey
     ) {
-      if (key === "Tab") close();
       if (key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
         close();
         return;
       }
-      if (key === "Enter" && (loading || options[active])) {
+      const option = options[active];
+      if (
+        (key === "Tab" && option) ||
+        (key === "Enter" && (loading || option))
+      ) {
         event.preventDefault();
-        if (!event.repeat && options[active]) choose(options[active].name);
+        if (!event.repeat && option) choose(option.name);
         return;
       }
+      if (key === "Tab") close();
       if (options.length && (key === "Home" || key === "End")) {
         event.preventDefault();
         setIndex(key === "Home" ? 0 : options.length - 1);

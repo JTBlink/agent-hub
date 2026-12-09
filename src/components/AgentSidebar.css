@@ -1,0 +1,88 @@
+.agent-sidebar-context-card {
+  @apply rounded-lg bg-surface;
+  border-inline-start: 2px solid var(--color-brand-teal);
+}
+
+.agent-sidebar-context-card > dl {
+  @apply space-y-0 divide-y divide-border-subtle;
+}
+
+.agent-sidebar-context-card > dl > div {
+  @apply grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-x-3 py-1.5;
+}
+
+.agent-sidebar-context-card dd {
+  @apply text-primary;
+}
+
+.agent-delivery-card.agent-sidebar-composer {
+  @apply rounded-xl bg-surface shadow-card;
+}
+
+.agent-sidebar-context-chip {
+  --chip-accent: var(--color-brand-teal);
+  border-color: color-mix(
+    in srgb,
+    var(--chip-accent) 32%,
+    var(--color-surface)
+  );
+  background: color-mix(in srgb, var(--chip-accent) 12%, var(--color-surface));
+}
+
+.agent-sidebar-context-chip[data-image] {
+  --chip-accent: var(--color-brand-violet);
+}
+
+.agent-sidebar-composer > textarea {
+  @apply px-3.5 py-3 text-[13px] leading-5 placeholder:text-muted;
+}
+
+.agent-sidebar-composer .agent-delivery-preview {
+  @apply px-2 pt-1;
+}
+
+.agent-sidebar-composer .agent-delivery-preview > summary {
+  @apply flex min-h-7 items-center gap-2 rounded-md px-2 py-1 text-xs text-secondary hover:bg-surface-hover;
+  list-style: none;
+}
+
+.agent-sidebar-composer
+  .agent-delivery-preview
+  > summary::-webkit-details-marker {
+  display: none;
+}
+
+.agent-sidebar-composer .agent-delivery-preview > summary::before {
+  @apply h-1.5 w-1.5 shrink-0 rotate-45 border-r border-t border-current;
+  content: "";
+}
+
+.agent-sidebar-composer .agent-delivery-preview[open] > summary::before {
+  @apply rotate-[135deg];
+}
+
+.agent-sidebar-composer .agent-delivery-content {
+  @apply mt-1 rounded-md border border-border-subtle bg-background p-2.5 text-xs;
+  max-height: min(16rem, calc(32vh / var(--app-scale)));
+}
+
+.agent-sidebar-composer .agent-delivery-toolbar {
+  @apply gap-2 px-2 pb-2 pt-1;
+}
+
+.agent-sidebar-composer .agent-delivery-agent {
+  @apply h-8 rounded-md border-transparent bg-transparent text-secondary hover:bg-surface-hover;
+}
+
+.agent-sidebar-composer .agent-delivery-submit {
+  @apply h-8 rounded-md px-2.5 font-semibold;
+}
+
+.agent-sidebar-skill-option[aria-selected="true"] {
+  border-inline-start-color: var(--color-brand-violet);
+  background: color-mix(
+    in srgb,
+    var(--color-brand-violet) 14%,
+    var(--color-surface)
+  );
+}

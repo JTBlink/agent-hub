@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { getAppScale } from "../lib/textScale";
-import { cn } from "../utils";
 
 export interface SkillSuggestion {
   name: string;
@@ -72,7 +71,7 @@ export function AgentSidebarSkillSuggestions({
   return createPortal(
     <div
       ref={popup}
-      className="fixed z-[100] overflow-y-auto rounded-md border border-border bg-surface p-1 shadow-xl"
+      className="fixed z-[100] overflow-y-auto overscroll-contain rounded-lg border border-border bg-surface p-1.5 shadow-card-hover"
       onMouseDown={(event) => event.preventDefault()}
     >
       <div
@@ -88,25 +87,39 @@ export function AgentSidebarSkillSuggestions({
             tabIndex={-1}
             role="option"
             aria-selected={index === active}
-            className={cn(
-              "block w-full rounded px-2 py-1.5 text-left text-xs text-primary hover:bg-surface-hover",
-              index === active && "bg-surface-active",
-            )}
+            className="agent-sidebar-skill-option flex w-full items-center gap-2.5 rounded-md border-l-2 border-transparent px-2.5 py-2 text-left text-xs text-primary hover:bg-surface-hover"
             onClick={() => onChoose(name)}
           >
-            <span className="block truncate" title={name}>
-              ${name}
-            </span>
-            {description && (
-              <span className="block truncate text-muted" title={description}>
-                {description}
+            <span className="min-w-0 flex-1">
+              <span
+                className="block truncate font-mono font-medium"
+                title={name}
+              >
+                <span className="text-[var(--color-brand-violet)]">$</span>
+                {name}
               </span>
+              {description && (
+                <span
+                  className="mt-0.5 block truncate text-muted"
+                  title={description}
+                >
+                  {description}
+                </span>
+              )}
+            </span>
+            {index === active && (
+              <kbd
+                aria-hidden="true"
+                className="shrink-0 rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[11px] leading-none text-secondary"
+              >
+                Tab
+              </kbd>
             )}
           </button>
         ))}
       </div>
       {status && (
-        <p role="status" className="px-2 py-1.5 text-xs text-muted">
+        <p role="status" className="px-2.5 py-2 text-xs text-secondary">
           {status}
         </p>
       )}

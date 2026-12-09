@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Pencil, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AgentContextSection } from "../lib/agentSidebarContext";
+import { cn } from "../utils";
 
 export function AgentContextCard({
   title,
@@ -11,6 +12,7 @@ export function AgentContextCard({
   onEdit,
   fields,
   children,
+  className,
 }: {
   title: string;
   showTitle?: boolean;
@@ -19,12 +21,18 @@ export function AgentContextCard({
   onEdit?: () => void;
   fields?: AgentContextSection["fields"];
   children?: ReactNode;
+  className?: string;
 }) {
   const { t } = useTranslation();
   const removeLabel = t("agentSidebar.removeContextCard", { title });
   const editLabel = t("agentSidebar.editContextCard", { title });
   return (
-    <section className="space-y-2 break-words rounded-md border border-border-subtle bg-background p-3 text-xs leading-relaxed text-secondary">
+    <section
+      className={cn(
+        "space-y-2 break-words rounded-md border border-border-subtle bg-background p-3 text-xs leading-relaxed text-secondary",
+        className,
+      )}
+    >
       {(showTitle || onEdit || onRemove) && (
         <header className="flex items-start justify-between gap-2">
           {showTitle && (

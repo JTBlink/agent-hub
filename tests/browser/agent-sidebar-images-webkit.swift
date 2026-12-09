@@ -126,14 +126,27 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
         check(skillRequests.length === reads, "Filtering rescanned installed Skills");
         check(!press(area, "ArrowDown"), "ArrowDown did not navigate Skill suggestions");
         await waitFor("highlighted Skill", () => option("review-project")?.getAttribute("aria-selected") === "true");
-        check(!press(area, "Enter"), "Enter did not choose the highlighted Skill");
+        check(!press(area, "Tab"), "Tab did not choose the highlighted Skill");
         await waitFor("selected Skill in the draft", () => area.value === "请用 $review-project 处理");
         check(launches.length === 0 && !skillMenu() && document.activeElement === area, "Skill selection sent the request or lost focus");
+        check(area.selectionStart === "请用 $review-project".length && area.selectionEnd === area.selectionStart,
+          "Tab did not place the caret after the Skill");
+        check(press(area, "Tab"), "Tab was intercepted with the suggestions closed");
         type(area.value + " $no-match");
         await waitFor("no matching Skills", () => skillMenu()?.parentElement.textContent.includes("没有匹配的 Skill"));
         check(!press(area, "Escape"), "Escape did not close suggestions");
         await waitFor("closed Skill suggestions", () => !skillMenu());
         check(area.value.endsWith("$no-match"), "Escape altered the draft");
+        type("请用 $unmatched");
+        await waitFor("no results before Tab", () => skillMenu()?.parentElement.textContent.includes("没有匹配的 Skill"));
+        check(press(area, "Tab"), "Tab was intercepted without a matching Skill");
+        await waitFor("empty suggestions close on Tab", () => !skillMenu());
+        type("请用 $review-p");
+        await waitFor("Skill suggestion before Enter", () => option("review-project"));
+        check(press(area, "Tab", {shiftKey: true}) && area.value === "请用 $review-p",
+          "Shift+Tab changed the draft or blocked reverse navigation");
+        check(!press(area, "Enter"), "Enter did not choose a Skill");
+        await waitFor("Enter selection inserted a Skill", () => area.value === "请用 $review-project ");
         type("请用 $rev");
         (await waitFor("Skill suggestion for pointer selection", () => option("review-global"))).click();
         await waitFor("pointer selection inserted a Skill", () => area.value === "请用 $review-global ");
@@ -235,7 +248,7 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
         send.click();
         await waitFor("successful send clears draft", () => !form.querySelector('button[aria-label="移除卡片 selected.png"]'));
         check(deliveries.length === 1 && launches.length === 2, "Retry did not reuse delivery packet");
-        return "PASS: Skill filtering, keyboard and pointer selection, Escape, preview and delivery, image picker, paste, resizing, retry";
+        return "PASS: Skill filtering, Tab and Enter selection, focus navigation, pointer selection, preview and delivery, image picker, paste, resizing, retry";
         };
         window.agentSidebarTest = run().catch(error => "FAIL: " + error.message);
         return await window.agentSidebarTest;

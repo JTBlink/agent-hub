@@ -15,17 +15,20 @@ export function AgentContextChip({
   const { t } = useTranslation();
   const label = t("agentSidebar.removeContextCard", { title });
   return (
-    <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded border border-border-subtle bg-surface px-1.5 text-xs text-secondary">
+    <span
+      className="agent-sidebar-context-chip inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md border py-0.5 pl-2 pr-0.5 text-xs text-primary"
+      data-image={thumbnail ? "" : undefined}
+    >
       {thumbnail ? (
         <img
           src={thumbnail}
           alt=""
-          className="my-0.5 h-5 w-5 shrink-0 rounded-sm object-cover"
+          className="h-5 w-5 shrink-0 rounded-sm object-cover"
         />
       ) : (
         <Paperclip
           size={12}
-          className="shrink-0 text-muted"
+          className="shrink-0 text-[var(--color-brand-teal)]"
           aria-hidden="true"
         />
       )}
@@ -38,7 +41,7 @@ export function AgentContextChip({
         title={label}
         disabled={disabled}
         onClick={onRemove}
-        className="app-button-ghost h-5 w-5 shrink-0 justify-center p-0"
+        className="app-button-ghost h-5 w-5 shrink-0 rounded p-0"
       >
         <X size={12} aria-hidden="true" />
       </button>
