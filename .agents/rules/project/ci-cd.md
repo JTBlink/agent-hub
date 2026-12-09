@@ -20,6 +20,8 @@ PR 检查使用 GitHub 生成的合并提交和只读令牌。普通分支 push 
 - 运行 `gh pr merge <编号> --auto --squash --match-head-commit <已核对的PR头SHA>`。通过门禁后由 GitHub 合入。准备推送修复时，先关闭该 PR 的 auto-merge，再在评审核对新提交后重新启用。外部贡献者推送修复后，维护者复审并重新启用。若 `main` 前进而 GitHub 要求更新，在 PR 中使用 Update branch 并等待重新验证。
 - 用 `gh pr checks <编号> --required` 查看必过检查，用 `gh pr view <编号> --json state,mergeCommit,autoMergeRequest` 回验实际合入。发布与签名继续走独立的版本 tag 工作流。
 
+经授权的需求可通过 [AgentHub 需求交付入口](../../../docs/plans/github-pr-automation.md#已实现的项目入口) 自动完成同仓 PR 的评审交接、合入和证据回查。
+
 ### 安装包构建
 
 - preflight 固定事件的 `github.sha`；质量检查、平台矩阵和汇总检出同一 SHA。tag preflight 检查该 SHA 的成功手动候选。
