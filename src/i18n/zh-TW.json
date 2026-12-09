@@ -3343,6 +3343,7 @@
       "promptWorkflow": "先呼叫 {{skill}}。",
       "promptIssueReference": "讀取 {{repository}} #{{number}} 的最新內容及相關紀錄（{{url}}）。",
       "promptReviewReference": "讀取 {{repository}} {{reference}} 的最新內容及相關紀錄（{{url}}）。",
+      "codexReviewGoalUnavailable": "自動啟動 Codex Goal 需要 Herdr Core。你也可以從提示詞預覽複製 Goal 指令，在互動式 Codex 工作階段中執行。",
       "promptGoalTooLong": "Codex /goal 目標超過 4,000 字元。請減少所選 Skill。",
       "skills": "使用 Skill",
       "optional": "選填",

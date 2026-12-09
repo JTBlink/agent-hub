@@ -54,7 +54,11 @@ import { TaskStartAdvancedOptions } from "./TaskStartAdvancedOptions";
 import { TaskSkillPicker } from "./TaskSkillPicker";
 import { TaskIssueModeSelect } from "./TaskIssueModeSelect";
 import { TaskPromptPanel } from "./TaskPromptPanel";
-import { reviewActions, type ReviewAction } from "../../lib/taskReviewActions";
+import {
+  reviewLaunchSelection,
+  type ReviewAction,
+} from "../../lib/taskReviewActions";
+import { TaskReviewOperationSelect } from "./TaskReviewOperationSelect";
 import { agentPageRequest } from "../../lib/agentSidebarContext";
 import { AgentContextCard } from "../AgentContextCard";
 import {
@@ -103,21 +107,16 @@ export default function TaskStartPanel({
   const [branch, setBranch] = useState(
     `${task.kind === "review" ? "review" : "issue"}-${task.number}`,
   );
-  const actions = reviewActions(task);
-  const launchActions = actions.includes("merge")
-    ? actions.filter(
-        (item) => item !== (initialAction === "ci" ? "merge" : "ci"),
-      )
-    : actions;
-  const [action, setAction] = useState<ReviewAction | undefined>(
-    initialAction ??
-      (launchActions.includes("merge") ? "merge" : launchActions[0]),
-  );
+  const [selectedAction, setAction] = useState<ReviewAction>();
+  const {
+    action,
+    options: launchActions,
+    standaloneCi,
+  } = reviewLaunchSelection(task, initialAction, selectedAction);
   const [operationSkills, setOperationSkills] = useState<
     typeof preferences.skills | null
   >(null);
   const mrRepair = task.provider === "gitlab" && action === "repair";
-  const actionAllowed = !action || actions.includes(action);
   const [customPath, setCustomPath] = useState<string>();
   const destination =
     customPath ??
@@ -185,6 +184,9 @@ export default function TaskStartPanel({
     !!inventory &&
     "core_installed" in inventory &&
     inventory.core_installed === true;
+  const codexReviewGoal = kind === "codex" && action === "merge";
+  const codexReviewGoalUnavailable =
+    codexReviewGoal && !!inventory && !backgroundLaunch;
   const {
     prompt,
     template,
@@ -199,12 +201,16 @@ export default function TaskStartPanel({
     templateOverride: preferences[templateKey],
     instructions,
     issueMode,
-    ownsWorktree: issueMode === "complete" && (newTree || !!created),
+    ownsWorktree:
+      issueMode === "complete" &&
+      (!codexReviewGoal || backgroundLaunch) &&
+      (newTree || !!created),
     action,
     mrRepair,
     repairSkill,
     selectedSkills,
-    interactiveCodex: kind === "codex" && backgroundLaunch,
+    // Keep the Goal available to copy even when automatic delivery is unavailable.
+    interactiveCodex: codexReviewGoal || (kind === "codex" && backgroundLaunch),
   });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -266,7 +272,7 @@ export default function TaskStartPanel({
   const launchBlocked =
     loading ||
     !!setupError ||
-    !actionAllowed ||
+    codexReviewGoalUnavailable ||
     trees.loading ||
     !detail ||
     !inventory ||
@@ -375,28 +381,17 @@ export default function TaskStartPanel({
                 onChange={setIssueMode}
               />
             )}
-            {task.kind === "review" && (
-              <label className="block space-y-1">
-                <span>{t("tasks.reviewActions.operation")}</span>
-                <ThemedSelect
-                  aria-label={t("tasks.reviewActions.operation")}
-                  value={action ?? ""}
-                  disabled={locked}
-                  className="w-full"
-                  onChange={(event) => {
-                    setAction(
-                      launchActions.find((item) => item === event.target.value),
-                    );
-                    setOperationSkills(null);
-                  }}
-                >
-                  {launchActions.map((item) => (
-                    <option key={item} value={item}>
-                      {t(`tasks.reviewActions.${item}`)}
-                    </option>
-                  ))}
-                </ThemedSelect>
-              </label>
+            {action && (
+              <TaskReviewOperationSelect
+                value={action}
+                options={launchActions}
+                standaloneCi={standaloneCi}
+                disabled={locked}
+                onChange={(nextAction) => {
+                  setAction(nextAction);
+                  setOperationSkills(null);
+                }}
+              />
             )}
             <label className="block space-y-1">
               <span>{t("tasks.launch.source")}</span>
@@ -505,6 +500,11 @@ export default function TaskStartPanel({
               {t("tasks.launch.updateUnavailable")}
             </p>
           )}
+          {codexReviewGoalUnavailable && (
+            <p role="alert" className="text-xs text-danger">
+              {t("tasks.launch.codexReviewGoalUnavailable")}
+            </p>
+          )}
           {promptTooLong && (
             <p role="alert" className="text-xs text-danger">
               {t(
@@ -534,7 +534,7 @@ export default function TaskStartPanel({
               {t("tasks.launch.inspectFirst")}
             </p>
           )}
-          {inventory?.installed === false && (
+          {!codexReviewGoalUnavailable && inventory?.installed === false && (
             <p className="text-xs text-secondary">
               {t("agentLaunch.nativeFallback")}
             </p>

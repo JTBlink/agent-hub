@@ -3383,6 +3383,7 @@
       "promptWorkflow": "先调用 {{skill}}。",
       "promptIssueReference": "读取 {{repository}} #{{number}} 的最新内容及关联记录（{{url}}）。",
       "promptReviewReference": "读取 {{repository}} {{reference}} 的最新内容及关联记录（{{url}}）。",
+      "codexReviewGoalUnavailable": "自动启动 Codex Goal 需要 Herdr Core。你也可以从提示词预览复制 Goal 指令，在交互式 Codex 会话中运行。",
       "promptGoalTooLong": "Codex /goal 目标超过 4,000 字符。请减少所选 Skill。",
       "skills": "使用 Skill",
       "optional": "可选",

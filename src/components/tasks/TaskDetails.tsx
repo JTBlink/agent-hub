@@ -52,6 +52,7 @@ interface Props {
   projects: Project[];
   launchRequest?: TaskLaunchRequest;
   launchBusy: boolean;
+  onDefaultLaunch: () => void;
   onClose: () => void;
   onExpand: () => void;
   onUpdated: (task: RepositoryTask) => void;
@@ -68,6 +69,7 @@ export function TaskDetails({
   projects,
   launchRequest,
   launchBusy,
+  onDefaultLaunch,
   onClose,
   onExpand,
   onUpdated,
@@ -77,6 +79,7 @@ export function TaskDetails({
   const sidebar = useContext(AgentSidebarContext);
   const launchContainer = sidebar?.taskLaunchContainer;
   const [detail, setDetail] = useState<RepositoryTaskDetail | null>(null);
+  const [detailSource, setDetailSource] = useState<RepositoryTask>();
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [contextVisible, setContextVisible] = useState(false);
@@ -125,6 +128,7 @@ export function TaskDetails({
       .then((next) => {
         if (disposed) return;
         loadedPage.current = page;
+        setDetailSource(task);
         setDetail((previous) =>
           page > 1 && previous?.summary.key === next.summary.key
             ? {
@@ -171,6 +175,8 @@ export function TaskDetails({
   const previousIssue = issueIndex > 0 ? issues[issueIndex - 1] : undefined;
   const nextIssue = issueIndex >= 0 ? issues[issueIndex + 1] : undefined;
   const current = detail?.summary ?? task;
+  const launchDetail =
+    task.kind === "review" && detailSource !== task ? null : detail;
   const reference = taskReference(current);
   const context = taskContext(current, detail?.body || "", detail?.development);
   const copy = async () => {
@@ -300,7 +306,10 @@ export function TaskDetails({
             }
             disabled={sidebar.busy}
             showLabel
-            onClick={(event) => sidebar.openTaskLaunch(event.currentTarget)}
+            onClick={(event) => {
+              onDefaultLaunch();
+              sidebar.openTaskLaunch(event.currentTarget);
+            }}
           />
         )}
       </div>
@@ -467,8 +476,8 @@ export function TaskDetails({
         createPortal(
           <TaskLaunchSidebar
             id={sidebar.taskLaunchId}
-            task={current}
-            detail={detail}
+            task={launchDetail?.summary ?? task}
+            detail={launchDetail}
             agentRun={agentRun}
             projects={projects}
             action={launchRequest?.action}

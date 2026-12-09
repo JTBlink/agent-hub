@@ -3394,6 +3394,7 @@
       "promptWorkflow": "Invoke {{skill}} first.",
       "promptIssueReference": "Read the latest {{repository}} #{{number}} and linked records ({{url}}).",
       "promptReviewReference": "Read the latest {{repository}} {{reference}} and linked records ({{url}}).",
+      "codexReviewGoalUnavailable": "Starting a Codex Goal automatically requires Herdr Core. You can copy the Goal from the prompt preview and run it in an interactive Codex session.",
       "promptGoalTooLong": "The Codex /goal objective exceeds 4,000 characters. Select fewer Skills.",
       "skills": "Use Skills",
       "optional": "Optional",
