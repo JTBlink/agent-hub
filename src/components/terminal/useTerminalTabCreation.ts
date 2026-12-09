@@ -30,7 +30,7 @@ import {
   submitTerminalAgentPrompt,
   type TerminalQuickLaunch,
 } from "../../lib/terminalApi";
-import type { ToolbarEntry } from "../../lib/terminalToolbar";
+import { isCodexGoal, type ToolbarEntry } from "../../lib/terminalToolbar";
 import { createTerminalTab, type TerminalTab } from "../../lib/terminalLayout";
 import type { PaneControl } from "./TerminalPane";
 import { terminalPaneProps } from "./terminalPaneProps";
@@ -314,13 +314,15 @@ export function useTerminalTabCreation({
     schemeName?: string,
   ) => {
     if (entry.project_id && entry.project_id !== target) return;
-    if (entry.dedicated_tab && launch.kind === "agent" && launch.prompt) {
-      return runDedicated(entry, launch, launch.prompt);
+    const prompt = launch.kind === "agent" ? launch.prompt : undefined;
+    // A goal starts a fresh Codex thread instead of replacing an existing objective.
+    const goal = launch.kind === "agent" && isCodexGoal(launch.agent, prompt);
+    if (entry.dedicated_tab && launch.kind === "agent" && prompt && !goal) {
+      return runDedicated(entry, launch, prompt);
     }
     if (launching.current) return;
     onError("");
-    const prompt = launch.kind === "agent" ? launch.prompt : undefined;
-    if (!entry.new_tab && prompt && launch.kind === "agent") {
+    if (!goal && !entry.new_tab && prompt && launch.kind === "agent") {
       launching.current = true;
       try {
         if (await repeatShortcut(entry, launch, prompt)) return;
@@ -358,7 +360,7 @@ export function useTerminalTabCreation({
     tab.quickLaunch = launch;
     if (launch.kind === "agent") {
       tab.agent = launch.agent;
-      if (!entry.new_tab) tab.quickEntryId = entry.id;
+      if (!goal && !entry.new_tab) tab.quickEntryId = entry.id;
       tab.quickLaunch = {
         ...launch,
         core_session: coreSession ?? launch.core_session,

@@ -61,7 +61,7 @@ impl Core {
         })
     }
 
-    fn submit_initial_goal(&self, target: &Target, prompt: &str) -> Result<Target> {
+    pub(crate) fn submit_initial_goal(&self, target: &Target, prompt: &str) -> Result<Target> {
         let (address, _, _) = self.verify(target)?;
         self.wait_for_terminal(&address)?;
         let (_, _, pane) = self.verify(target)?;

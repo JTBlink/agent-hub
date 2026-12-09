@@ -125,6 +125,7 @@ pub async fn terminal_create(
                             None,
                             None,
                             None,
+                            None,
                         )
                     } else {
                         Ok(spec.into())

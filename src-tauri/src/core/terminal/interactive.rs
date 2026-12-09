@@ -10,6 +10,7 @@ pub(crate) fn prepare(
     core_session: Option<&str>,
     _shortcut_id: Option<&str>,
     _tab_title: Option<&str>,
+    initial_goal: Option<&str>,
 ) -> Result<PreparedTerminal> {
     #[cfg(feature = "herdr")]
     {
@@ -26,6 +27,7 @@ pub(crate) fn prepare(
                 _display,
                 _shortcut_id,
                 _tab_title,
+                initial_goal,
             );
         }
     }
@@ -33,6 +35,10 @@ pub(crate) fn prepare(
     anyhow::ensure!(
         core_session.is_none(),
         "This build does not include Herdr Core"
+    );
+    anyhow::ensure!(
+        initial_goal.is_none(),
+        "/goal needs an interactive Herdr terminal"
     );
     Ok(spec.into())
 }

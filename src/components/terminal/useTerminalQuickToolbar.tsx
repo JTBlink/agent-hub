@@ -12,6 +12,7 @@ import { herdrAgents, installedTerminalAgents } from "../../lib/terminalAgents";
 import type { TerminalQuickLaunch } from "../../lib/terminalApi";
 import {
   defaultTerminalToolbar,
+  isCodexGoal,
   isToolbarLaunch,
   terminalLaunchFor,
   toolbarActions,
@@ -129,12 +130,17 @@ export function useTerminalQuickToolbar({
     if (entry.action === "agent") {
       if (!agents.some(({ id }) => id === entry.agent))
         return t("terminalToolbar.missingAgent");
-      if ((entry.target === "herdr" || entry.dedicated_tab) && !herdrEnabled)
+      const goal = isCodexGoal(entry.agent, entry.prompt);
+      if (
+        (goal || entry.target === "herdr" || entry.dedicated_tab) &&
+        !herdrEnabled
+      )
         return t("terminalToolbar.noHerdr");
       if (launch.error) return launch.error;
       if (!launch.snapshot) return t("common.loading");
       if (!scheme(entry))
         return t("terminalToolbar.missingScheme", { id: entry.scheme_id });
+      if (goal) return canAdd ? "" : t("terminalToolbar.unavailable");
       const continuesChat =
         entry.prompt?.trim() && !entry.new_tab && !entry.fresh_context;
       return canAdd || continuesChat || entry.dedicated_tab

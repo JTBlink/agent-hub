@@ -1202,9 +1202,16 @@ it.each([
     behavior:
       "does not send a fresh-chat prompt to the existing embedded conversation",
   },
-])("$behavior", async ({ newTab, freshContext }) => {
+  {
+    goal: true,
+    behavior: "opens a new Core conversation for each Codex goal",
+  },
+])("$behavior", async ({ newTab, freshContext, goal }) => {
   const project = makeProject();
-  const prompt = "Merge the worktree and clean up merged branches";
+  const prompt = goal
+    ? "/goal Merge the worktree\n1. Verify\n2. Commit"
+    : "Merge the worktree and clean up merged branches";
+  const core = goal ? { core_session: "default" } : {};
   let created = 0;
   launchSchemes.value.codex = {
     default_id: "default",
@@ -1248,7 +1255,7 @@ it.each([
         </MemoryRouter>,
       ),
     );
-    const reuseConversation = !newTab && !freshContext;
+    const reuseConversation = !newTab && !freshContext && !goal;
     if (reuseConversation) {
       const shellTabs = host.querySelectorAll('[role="tab"]').length;
       await selectHerdrAction(host, "Finish worktree");
@@ -1274,6 +1281,7 @@ it.each([
           agent: "codex",
           ...(reuseConversation ? { scheme_id: "default" } : { prompt }),
           ...(freshContext && { shortcut_id: "finish" }),
+          ...core,
         },
       }),
     ];
@@ -1282,7 +1290,7 @@ it.each([
     const firstTab = host.querySelector('[role="tab"][aria-selected="true"]');
     const tabCount = host.querySelectorAll('[role="tab"]').length;
     await selectHerdrAction(host, "Finish worktree");
-    if (newTab) {
+    if (newTab || goal) {
       expect(created).toBe(beforeRepeat + 1);
       expect(host.querySelectorAll('[role="tab"]')).toHaveLength(tabCount + 1);
       expect(host.contains(firstTab)).toBe(true);
@@ -1302,7 +1310,7 @@ it.each([
         [
           "terminal_create",
           expect.objectContaining({
-            launch: { kind: "agent", agent: "codex", prompt },
+            launch: { kind: "agent", agent: "codex", prompt, ...core },
           }),
         ],
       ]);

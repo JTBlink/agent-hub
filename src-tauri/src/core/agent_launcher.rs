@@ -94,10 +94,16 @@ impl InteractiveAgent {
                 "Invalid terminal shortcut title"
             );
         }
+        let goal = self
+            .prompt
+            .as_deref()
+            .filter(|prompt| is_codex_goal(self.agent.kind(), prompt))
+            .map(native_prompt::codex_goal_command)
+            .transpose()?;
         let command = prepare_native_task_scheme(
             &cwd,
             self.agent,
-            self.prompt.as_deref(),
+            self.prompt.as_deref().filter(|_| goal.is_none()),
             self.scheme_id.as_deref(),
         )?;
         terminal::interactive::prepare(
@@ -113,6 +119,7 @@ impl InteractiveAgent {
             self.core_session.as_deref(),
             self.shortcut_id.as_deref(),
             self.tab_title.as_deref(),
+            goal.as_deref(),
         )
     }
 }

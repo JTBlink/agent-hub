@@ -1,6 +1,7 @@
 //! A desktop-owned Core terminal. An ordinary Herdr attachment remains borrowed.
 use super::{configure_interactive_agent, Core};
 use crate::core::herdr::control::hc_shared_terminal::{self, SharedTerminal};
+use crate::core::herdr::control::Target;
 use crate::core::terminal::{
     CoreTerminalIdentity, PreparedTerminal, TerminalDisplay, TerminalSpec,
 };
@@ -21,6 +22,7 @@ pub(crate) fn prepare(
     display: Option<&TerminalDisplay>,
     shortcut_id: Option<&str>,
     tab_title: Option<&str>,
+    initial_goal: Option<&str>,
 ) -> Result<PreparedTerminal> {
     let cwd = spec
         .cwd
@@ -69,8 +71,23 @@ pub(crate) fn prepare(
         })?;
     let pane_id = format!("hc:{}", owned.address);
     let session = owned.core.session_key();
+    let workspace_id = placement.workspace_id();
     owned.placement = Some(placement);
     spec.command = owned.core.attach(&owned.address)?;
+    if let Some(goal) = initial_goal {
+        let target = Target {
+            session: session.clone(),
+            pane_id: pane_id.clone(),
+            terminal_id: terminal_id.clone(),
+            workspace_id,
+            revision: 0,
+            agent_session: None,
+        };
+        if let Err(error) = owned.core.submit_initial_goal(&target, goal) {
+            owned.preserve_on_detach.store(true, Ordering::Release);
+            anyhow::bail!("{error}; inspect the created Codex terminal before retrying /goal");
+        }
+    }
     Ok(PreparedTerminal {
         spec,
         resource: Some(Box::new(owned)),

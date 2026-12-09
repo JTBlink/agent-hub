@@ -7,6 +7,18 @@ pub(crate) fn is_codex_goal(kind: &str, prompt: &str) -> bool {
     kind == "codex" && prompt.starts_with("/goal ")
 }
 
+pub(super) fn codex_goal_command(prompt: &str) -> Result<String> {
+    let objective = prompt["/goal ".len()..]
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    ensure!(
+        !objective.is_empty() && objective.chars().count() <= 4000 && !objective.contains('\0'),
+        "Enter a Codex goal of 1 to 4000 characters"
+    );
+    Ok(format!("/goal {objective}"))
+}
+
 pub(crate) fn arguments(launch: &Launch, prompt: Option<&str>) -> Result<Vec<String>> {
     let mut args = launch.arguments.clone();
     let Some(prompt) = prompt.filter(|p| !p.is_empty()) else {
@@ -68,7 +80,7 @@ pub(crate) fn arguments(launch: &Launch, prompt: Option<&str>) -> Result<Vec<Str
 
 #[cfg(test)]
 mod tests {
-    use super::is_codex_goal;
+    use super::{codex_goal_command, is_codex_goal};
 
     #[test]
     fn routes_only_codex_goal_commands_through_the_composer() {
@@ -76,5 +88,15 @@ mod tests {
         assert!(!is_codex_goal("claude", "/goal Finish issue 241"));
         assert!(!is_codex_goal("codex", "Use /goal to finish"));
         assert!(!is_codex_goal("codex", "/goals Finish issue 241"));
+    }
+
+    #[test]
+    fn normalizes_multiline_shortcut_goals_before_sending() {
+        assert_eq!(
+            codex_goal_command("/goal Finish locally.\n\n1. Verify\n2. Commit").unwrap(),
+            "/goal Finish locally. 1. Verify 2. Commit"
+        );
+        assert!(codex_goal_command("/goal  ").is_err());
+        assert!(codex_goal_command(&format!("/goal {}", "字".repeat(4001))).is_err());
     }
 }

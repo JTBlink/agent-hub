@@ -37,6 +37,8 @@ v1 `instructions` 在读取时无损转换为每个 Agent 的 `default` 方案�
 
 底部工具栏保存普通 Agent 启动入口、Shell 命令和 Agent 提示词。快捷指令可以只在指定项目中显示，并随 `user-config/terminal-toolbar.json` 自动备份和同步。本次运行的参数与提示词不写入终端布局，恢复时不重放。
 
+Codex 快捷指令的提示词可以以 `/goal ` 开头，后面填写目标和完成条件，支持多行编写。桌面为每次运行新建独立的 Herdr Core 会话，等待 Codex 空闲后把压成一行的命令交给输入框。此功能需要 Herdr Core 和支持 Goals 的 Codex。投递失败时保留已启动的终端供检查。
+
 终端操作中的粘贴按钮可长按或右键打开剪贴板列表。列表打开时读取当前系统剪贴板，合并当前窗口在终端复制、粘贴或查看过的最近 20 条去重文本。历史仅保存在窗口内存，每条最多 64 Ki 个 UTF-16 代码单元。选中文本时在原窗格通过现有的 xterm 粘贴入口插入，并保留系统剪贴板内容。图片入口使用当前系统剪贴板。
 
 CLI `shortcuts list|show|add|update|move|delete` 同步读写同一配置，并沿用保存修订保护。`shortcuts run <ID 或名称>` 从当前目录匹配已登记的项目和 worktree，也可显式指定 `--project` 和 `--worktree`。默认通过桌面控制通道交给主工作区，沿用快捷工具栏的窗格和 Agent 会话复用逻辑。返回 `requested` 表示桌面已收件。`--here` 在当前终端前台执行并透传退出码，仅使用 HC 的指令走桌面入口。

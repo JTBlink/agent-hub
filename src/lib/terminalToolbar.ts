@@ -58,6 +58,9 @@ export const toolbarTextLimit = 8192;
 export const isToolbarLaunch = ({ action }: ToolbarEntry) =>
   action === "agent" || action === "command";
 
+export const isCodexGoal = (agent?: string, prompt?: string) =>
+  agent === "codex" && !!prompt?.startsWith("/goal ");
+
 export function terminalLaunchFor(
   entry: ToolbarEntry,
 ): TerminalQuickLaunch | undefined {
@@ -70,7 +73,7 @@ export function terminalLaunchFor(
     agent: agent.id,
     ...(entry.scheme_id ? { scheme_id: entry.scheme_id } : {}),
     ...(entry.prompt ? { prompt: entry.prompt } : {}),
-    ...(entry.target === "herdr"
+    ...(entry.target === "herdr" || isCodexGoal(agent.id, entry.prompt)
       ? { core_session: DEFAULT_HERDR_SESSION }
       : {}),
   };
