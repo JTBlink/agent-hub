@@ -77,7 +77,7 @@ CLI 的 `agents launch schemes list|add|update|delete|set-default` 与桌面共�
 
 需要完整执行与恢复的入口调用 `core/agent_execution::run`；CLI 使用 `agents launch execute`，从 stdin 接收 `ExecutionRequest` JSON。请求显式提供配置文件、提示词文件、状态目录、身份目录、项目目录和本次上下文，不依赖自动化任务类型。`agents launch status --state-directory <directory>` 只读检查旧记录。 `agents launch reconcile` 接收同一请求格式并强制仅收回已有结果；共享执行器将该模式传给后端，所有创建面板、启动 Agent、投递提示词和首次终端降级路径均被排除，即使旧面板在检查期间消失也不会新建执行。GUI 可在阻塞线程调用同一核心入口；普通打开终端或挂接 Herdr 不强制创建执行记录。
 
-创建者可在新受管执行请求中配置 `worktree_acceptance: { project_id, argv }`，由执行器绑定请求的 `workdir` 与登记项目的来源分支。调用方从检出之外运行。使用既有任务适配器时，CLI 可通过 `AGENT_HUB_WORKTREE_ACCEPTANCE_FILE` 读取本地 JSON，其中填写 `worktree_path`、`project_id` 和 `argv`。新的 Herdr Core 回合完成后，执行器在已提交的检出中执行创建者配置的验收命令（直接传递 argv，最多 300 秒）。验收成功后按[受管任务自动合入与清理](../standards/commit-conventions.md#受管任务自动合入与清理)处理该提交。查看、恢复、旧执行及未配置验收的任务不触发自动收尾。
+创建者可在新受管执行请求中配置 `worktree_acceptance: { project_id, argv }`，由执行器绑定请求的 `workdir` 与登记项目的来源分支。调用方从检出之外运行。使用既有任务适配器时，CLI 可通过 `AGENT_HUB_WORKTREE_ACCEPTANCE_FILE` 读取本地 JSON，其中填写 `worktree_path`、`project_id` 和 `argv`。新的 Herdr Core 回合完成后，执行器在已提交的检出中执行创建者配置的验收命令（直接传递 argv，最多 300 秒）。验收成功后按[受管任务自动合入与清理](../standards/git-workflow.md#受管任务自动合入与清理)处理该提交。查看、恢复、旧执行及未配置验收的任务不触发自动收尾。
 
 `config/agent.json` 可设置 `execution.include_task_variables: false`，使首次执行及原会话续作都不向提示词附加方案变量 JSON。省略时保持原有附加行为；变量定义和脚本环境中的 `AGENT_HUB_VARIABLES_JSON` 不受影响，适合由调度脚本消费额度、超时等参数的任务。
 
