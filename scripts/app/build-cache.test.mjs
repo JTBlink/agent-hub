@@ -641,6 +641,41 @@ describe("build cache retention", () => {
     expect(existsSync(unrelated)).toBe(true);
   });
 
+  it("keeps a running legacy test and its build files until the process exits", () => {
+    const root = fixture();
+    const old = "1111111111111111";
+    const current = "2222222222222222";
+    const target = "test-integration-test-library_probe";
+    fingerprint(root, old, 10, { target });
+    fingerprint(root, current, 20, { target });
+    const deps = join(root, "debug/deps");
+    const executable = file(join(deps, `library_probe-${old}`));
+    const depInfo = file(`${executable}.d`);
+    const object = file(`${executable}.unit.session.rcgu.o`);
+    const marker = join(root, "debug/.fingerprint", `agent-hub-${old}`);
+    const latest = file(join(deps, `library_probe-${current}`));
+    const unrelated = file(join(deps, `libserde-${old}.rlib`));
+    const options = {
+      targetDir: root,
+      activeExecutables: () => [executable],
+    };
+
+    expect(pruneBuildCache({ ...options, dryRun: true })).toEqual([]);
+    expect(pruneBuildCache(options)).toEqual([]);
+    for (const path of [executable, depInfo, object, marker, latest, unrelated])
+      expect(existsSync(path)).toBe(true);
+
+    utimesSync(depInfo, 30, 30);
+    expect(pruneBuildCache({ targetDir: root, before: 25000 })).toEqual([]);
+    expect(pruneBuildCache({ targetDir: root })).toEqual(
+      expect.arrayContaining([executable, depInfo, object, marker]),
+    );
+    for (const path of [executable, depInfo, object, marker])
+      expect(existsSync(path)).toBe(false);
+    for (const path of [latest, unrelated]) expect(existsSync(path)).toBe(true);
+    expect(pruneBuildCache({ targetDir: root })).toEqual([]);
+  });
+
   it("reclaims legacy example outputs after a verified Cargo layout change", () => {
     const root = fixture();
     const profile = join(root, "debug");

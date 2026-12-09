@@ -361,6 +361,35 @@ function pruneProfile(profile, canRemove, remove, readLinkedObjects) {
       .map(({ hash }) => hash),
   );
   const targets = new Map();
+  for (const { hash, target } of fingerprintsInProfile) {
+    const names = targets.get(hash) ?? new Set();
+    names.add(target).add(`lib${target}`);
+    targets.set(hash, names);
+  }
+  const files = entries(deps);
+  const legacyCandidates = fingerprintsInProfile.filter(
+    ({ nested, hash, time }) =>
+      !nested && (obsolete.has(hash) || time === undefined),
+  );
+  const legacyHashes = new Set(legacyCandidates.map(({ hash }) => hash));
+  const protectedLegacyHashes = new Set(
+    legacyCandidates
+      .filter(({ directory }) => !canRemove(directory))
+      .map(({ hash }) => hash),
+  );
+  const artifactHashes = new Map();
+  for (const entry of files) {
+    if (!entry.isFile() && !entry.isDirectory()) continue;
+    const artifact = entry.name.match(/^(.+?)-([a-f0-9]{16})(?:\.|$)/);
+    if (!artifact || !targets.get(artifact[2])?.has(artifact[1])) continue;
+    const hash = artifact[2];
+    artifactHashes.set(entry.name, hash);
+    // A legacy unit spans the fingerprint directory and separately stored
+    // outputs. Keep them together when any member is active or has changed.
+    if (legacyHashes.has(hash) && !canRemove(join(deps, entry.name)))
+      protectedLegacyHashes.add(hash);
+  }
+
   const legacyFailures = new Map();
   for (const {
     directory,
@@ -368,24 +397,19 @@ function pruneProfile(profile, canRemove, remove, readLinkedObjects) {
     key,
     nested,
     stamp,
-    target,
     time,
   } of fingerprintsInProfile) {
-    if (time === undefined) {
-      // Require a later success before retiring a unit that never completed.
-      const replacement = key ? latest.get(key) : latestByTarget.get(stamp);
-      if (replacement === undefined || modifiedTime(directory) >= replacement)
-        continue;
-      if (!remove(directory) || nested || retainedHashes.has(hash)) continue;
-      legacyFailures.set(hash, replacement);
-    }
-    const names = targets.get(hash) ?? new Set();
-    names.add(target).add(`lib${target}`);
-    targets.set(hash, names);
+    if (time !== undefined || (!nested && protectedLegacyHashes.has(hash)))
+      continue;
+    // Require a later success before retiring a unit that never completed.
+    const replacement = key ? latest.get(key) : latestByTarget.get(stamp);
+    if (replacement === undefined || modifiedTime(directory) >= replacement)
+      continue;
+    if (!remove(directory) || nested || retainedHashes.has(hash)) continue;
+    legacyFailures.set(hash, replacement);
   }
   // A current rlib already contains the exact object list needed by the latest
   // library. Old compiler sessions otherwise leave thousands of loose copies.
-  const files = entries(deps);
   recordCoreOutputs(allFingerprints, deps, files);
   const members = files.some(
     (entry) => entry.name === "libapp_lib.rlib" && entry.isFile(),
@@ -417,11 +441,8 @@ function pruneProfile(profile, canRemove, remove, readLinkedObjects) {
   for (const entry of files) {
     if (!entry.isFile() && !entry.isDirectory()) continue;
     const path = join(deps, entry.name);
-    const artifact = entry.name.match(/^(.+?)-([a-f0-9]{16})(?:\.|$)/);
-    const hash =
-      artifact && targets.get(artifact[2])?.has(artifact[1])
-        ? artifact[2]
-        : undefined;
+    const hash = artifactHashes.get(entry.name);
+    if (protectedLegacyHashes.has(hash)) continue;
     const object = objectSessions.get(entry.name);
     if (hash && legacyFailures.has(hash)) {
       if (modifiedTime(path) < legacyFailures.get(hash)) remove(path);
@@ -436,10 +457,11 @@ function pruneProfile(profile, canRemove, remove, readLinkedObjects) {
       if (members && !members.has(entry.name)) remove(path);
     }
   }
-  for (const { directory } of records)
+  for (const { directory, nested, hash } of records)
     if (
       !retainedDirectories.has(directory) &&
-      !protectedExamples.has(directory)
+      !protectedExamples.has(directory) &&
+      (nested || !protectedLegacyHashes.has(hash))
     )
       remove(directory);
   for (const record of retained)
