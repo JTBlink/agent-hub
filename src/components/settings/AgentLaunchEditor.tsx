@@ -1,3 +1,4 @@
+import { Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { useAgentLaunchSettings } from "../../hooks/useAgentLaunchSettings";
@@ -139,7 +140,12 @@ export function AgentLaunchEditor({
                 </>
               )}
               {isDefaultAgent ? (
-                <span className="ml-auto text-xs text-accent">
+                <span className="ml-auto inline-flex items-center gap-1 whitespace-nowrap text-xs text-accent">
+                  <Star
+                    size={13}
+                    className="shrink-0 fill-current"
+                    aria-hidden="true"
+                  />
                   {t("agentLaunch.defaultAgent")}
                 </span>
               ) : (
