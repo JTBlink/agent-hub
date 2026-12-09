@@ -20,7 +20,8 @@ mod runtime {
     const PROJECT_ID: &str = "native-clipboard";
     const TARGET: &str = "paste-target";
 
-    async fn clipboard_on_main_thread(
+    #[cfg(target_os = "linux")]
+    async fn set_clipboard(
         app: &AppHandle,
         set: impl FnOnce() -> Result<()> + Send + 'static,
     ) -> Result<()> {
@@ -29,6 +30,14 @@ mod runtime {
             let _ = send.send(set());
         })?;
         receive.await?
+    }
+
+    #[cfg(windows)]
+    async fn set_clipboard(
+        _app: &AppHandle,
+        set: impl FnOnce() -> Result<()> + Send + 'static,
+    ) -> Result<()> {
+        tauri::async_runtime::spawn_blocking(set).await?
     }
 
     async fn verify(app: &AppHandle, workspace: PathBuf, sources: PathBuf) -> Result<()> {
@@ -40,7 +49,7 @@ mod runtime {
         fs::create_dir(workspace.join(TARGET))?;
 
         let fixture_files = [file.clone(), folder];
-        clipboard_on_main_thread(app, move || platform::set_files(&fixture_files)).await?;
+        set_clipboard(app, move || platform::set_files(&fixture_files)).await?;
         let paste = || {
             paste_worktree_files(
                 app.clone(),
@@ -67,14 +76,13 @@ mod runtime {
 
         let text_file = sources.join("text-only.txt");
         fs::write(&text_file, "not a clipboard file reference")?;
-        clipboard_on_main_thread(app, move || platform::set_text(&text_file)).await?;
+        set_clipboard(app, move || platform::set_text(&text_file)).await?;
         let ordinary_text = paste().await;
         ensure!(
             matches!(ordinary_text, Err(ref error) if error.message.contains("clipboard contains no files")),
             "plain file path should be refused: {ordinary_text:?}"
         );
         ensure!(!target.join("text-only.txt").exists());
-        clipboard_on_main_thread(app, platform::clear).await?;
         Ok(())
     }
 
@@ -98,27 +106,34 @@ mod runtime {
         })?;
         let mut context = tauri::test::mock_context(tauri::test::noop_assets());
         context.config_mut().app.windows.clear();
+        let (send, receive) = std::sync::mpsc::channel();
         tauri::Builder::default()
             .manage(Arc::new(store))
             .setup(move |app| {
                 let handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
-                    let result = tokio::time::timeout(
-                        std::time::Duration::from_secs(30),
-                        verify(&handle, workspace, fixture.path().join("sources")),
-                    )
-                    .await;
-                    if matches!(result, Ok(Ok(()))) {
-                        println!("PASS: native clipboard files, nested directory, collisions, and plain text");
-                        handle.exit(0);
-                    } else {
-                        eprintln!("Native file clipboard verification failed: {result:?}");
-                        handle.exit(1);
-                    }
+                    let result = async {
+                        let result =
+                            verify(&handle, workspace, fixture.path().join("sources")).await;
+                        let cleanup = set_clipboard(&handle, platform::clear).await;
+                        result.and(cleanup.context("clear native clipboard fixture"))
+                    };
+                    let result = tokio::time::timeout(std::time::Duration::from_secs(30), result)
+                        .await
+                        .context("native clipboard verification timed out")
+                        .and_then(|result| result);
+                    let _ = send.send(result);
+                    handle.exit(0);
                 });
                 Ok(())
             })
-            .run(context)?;
+            .build(context)?
+            .run_return(|_, _| {});
+        // Propagate the verification result after leaving the native event loop.
+        receive
+            .try_recv()
+            .context("native clipboard verification did not finish")??;
+        println!("PASS: native clipboard files, nested directory, collisions, and plain text");
         Ok(())
     }
 }
