@@ -305,5 +305,5 @@ pub fn status(id: &str) -> Result<Receipt> {
     Ok(serde_json::from_slice(&raw)?)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests;

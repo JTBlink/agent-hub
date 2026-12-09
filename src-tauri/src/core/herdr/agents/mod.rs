@@ -67,7 +67,7 @@ pub fn prepare_scheme(
     prepare_available_with_launch(executable, cwd, agent, launch)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 fn prepare_available(executable: &Path, cwd: &Path, agent: HerdrAgent) -> Result<PreparedAgent> {
     let launch = crate::core::agent_launch_config::resolve(agent.kind())?;
     prepare_available_with_launch(executable, cwd, agent, launch)

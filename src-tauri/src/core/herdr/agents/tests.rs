@@ -1,14 +1,17 @@
 use super::*;
 
+#[cfg(unix)]
 struct ConfigEnv {
     _guard: std::sync::MutexGuard<'static, ()>,
     _root: tempfile::TempDir,
 }
+#[cfg(unix)]
 impl Drop for ConfigEnv {
     fn drop(&mut self) {
         crate::core::central_repo::set_test_base_dir_override(None);
     }
 }
+#[cfg(unix)]
 fn config_env() -> ConfigEnv {
     let guard = crate::core::central_repo::test_base_dir_lock();
     let root = tempfile::tempdir().unwrap();

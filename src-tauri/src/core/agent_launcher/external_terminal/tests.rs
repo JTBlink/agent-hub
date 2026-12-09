@@ -1,7 +1,6 @@
 use super::*;
 use anyhow::bail;
 
-#[cfg(unix)]
 #[test]
 fn native_fallback_records_before_open_and_claims_the_command_only_once() {
     use std::os::unix::fs::PermissionsExt;
