@@ -791,8 +791,13 @@ export function pruneBuildCache({
   isBuildActive = cargoBuildActive,
   activeExecutables = runningExecutables,
   readLinkedObjects = linkedObjects,
+  onDeferred,
 } = {}) {
-  if (!dryRun && isBuildActive()) return [];
+  const defer = (reason) => {
+    onDeferred?.(reason);
+    return [];
+  };
+  if (!dryRun && isBuildActive()) return defer("检测到 Cargo 编译仍在运行");
   if (!lstatSync(targetDir, { throwIfNoEntry: false })?.isDirectory())
     return [];
   const variants = productVariants(targetDir, productId);
@@ -858,7 +863,7 @@ export function pruneBuildCache({
     ),
   );
   const retired = pruneReferencedUnits(remainingProfiles, canRemove, remove);
-  if (!retired) return [];
+  if (!retired) return defer("构建产物状态有变化");
   for (const profile of profiles)
     for (const record of profile)
       if (
@@ -874,32 +879,70 @@ export function pruneBuildCache({
   const currentPaths =
     !dryRun && paths.length ? activeArtifactPaths(activeExecutables()) : null;
   const updated = paths.some((path) => updatedSince(path, before));
+  if (!dryRun && isBuildActive()) return defer("检测到 Cargo 编译仍在运行");
   if (
-    (!dryRun && isBuildActive()) ||
     updated ||
     (currentPaths && paths.some((path) => isProtected(currentPaths, path)))
   )
-    return [];
+    return defer("构建产物状态有变化");
   if (!dryRun)
     for (const path of paths) rmSync(path, { recursive: true, force: true });
   return paths;
 }
 
-export function cleanupBuildCache(options) {
+const waitForRetry = (ms) =>
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+export function cleanupBuildCache({
+  before,
+  dryRun = false,
+  reportToStderr = false,
+  retryTimeoutMs = 5 * 60_000,
+  pause = waitForRetry,
+  ...options
+} = {}) {
+  const report = reportToStderr ? console.error : console.log;
+  const deadline = performance.now() + retryTimeoutMs;
+  let cutoff = before;
+  let removed = 0;
+  let waiting = false;
   try {
-    let deferred = false;
-    const isBuildActive = options?.isBuildActive ?? cargoBuildActive;
-    const paths = pruneBuildCache({
-      ...options,
-      isBuildActive: () => {
-        deferred = isBuildActive();
-        return deferred;
-      },
-    });
-    (options?.reportToStderr ? console.error : console.log)(
-      deferred
-        ? "构建缓存：检测到 Cargo 编译仍在运行，本次跳过清理；空闲后运行 npm run app:prune。"
-        : `构建缓存：${options?.dryRun ? "可清理" : "已清理"} ${paths.length} 项历史产物，保留最新构建和共享依赖。`,
+    while (true) {
+      let deferred;
+      try {
+        removed += pruneBuildCache({
+          ...options,
+          dryRun,
+          before: cutoff,
+          onDeferred: (reason) => {
+            deferred = reason;
+          },
+        }).length;
+      } catch (error) {
+        // A concurrent build or cleanup can move a file during the scan.
+        if (error.code !== "ENOENT") throw error;
+        deferred = "构建产物状态有变化";
+      }
+      if (dryRun && deferred) throw new Error(`${deferred}，请重新预览`);
+      if (!deferred && (dryRun || cutoff === undefined)) break;
+
+      // The first post-build pass uses the build's cutoff. Replan from current
+      // disk state to include artifacts superseded since that build started.
+      cutoff = undefined;
+      if (!deferred) continue;
+      const remaining = deadline - performance.now();
+      if (remaining <= 0)
+        throw new Error(
+          `等待超时：${deferred}，已清理 ${removed} 项；空闲后重试`,
+        );
+      if (!waiting) {
+        report(`构建缓存：${deferred}，正在等待并将自动补跑。`);
+        waiting = true;
+      }
+      pause(Math.min(2000, remaining));
+    }
+    report(
+      `构建缓存：${dryRun ? "可清理" : "已清理"} ${removed} 项历史产物，保留最新构建和共享依赖。`,
     );
     return 0;
   } catch (error) {

@@ -798,7 +798,102 @@ describe("build cache retention", () => {
     },
   );
 
-  it("reports a deferred cleanup if Cargo starts during candidate scanning", () => {
+  it("automatically retries when Cargo starts during scanning and later exits", () => {
+    const root = fixture();
+    const old = file(
+      join(root, "release/bundle/dmg/AgentHub_0.1.8_aarch64.dmg"),
+    );
+    const latest = file(
+      join(root, "release/bundle/dmg/AgentHub_0.1.9_aarch64.dmg"),
+      "new",
+      20,
+    );
+    let building = false;
+    let scans = 0;
+    const pause = vi.fn(() => {
+      expect(existsSync(old)).toBe(true);
+      building = false;
+    });
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      expect(
+        cleanupBuildCache({
+          targetDir: root,
+          isBuildActive: () => building,
+          activeExecutables: () => {
+            if (++scans === 1) building = true;
+            return [];
+          },
+          pause,
+        }),
+      ).toBe(0);
+      expect(pause).toHaveBeenCalledOnce();
+      expect(log).toHaveBeenCalledWith(expect.stringContaining("已清理 1 项"));
+      expect(existsSync(old)).toBe(false);
+      expect(existsSync(latest)).toBe(true);
+    } finally {
+      log.mockRestore();
+    }
+    expect(pruneBuildCache({ targetDir: root })).toEqual([]);
+  });
+
+  it("replans when a candidate starts running between the two process checks", () => {
+    const root = fixture();
+    const old = file(join(root, "release/bundle/macos/AgentHub.app/bin/app"));
+    const activeBundle = join(root, "release/bundle/macos/AgentHub.app");
+    utimesSync(dirname(old), 10, 10);
+    utimesSync(activeBundle, 10, 10);
+    const currentBundle = join(root, "release/bundle/other/AgentHub.app");
+    file(join(currentBundle, "bin/app"), "new", 20);
+    utimesSync(currentBundle, 20, 20);
+    let snapshots = 0;
+    const pause = vi.fn(() => expect(existsSync(old)).toBe(true));
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      expect(
+        cleanupBuildCache({
+          targetDir: root,
+          isBuildActive: () => false,
+          activeExecutables: () => (++snapshots > 1 ? [old] : []),
+          pause,
+        }),
+      ).toBe(0);
+      expect(pause).toHaveBeenCalledOnce();
+      expect(existsSync(old)).toBe(true);
+      expect(log).toHaveBeenCalledWith(expect.stringContaining("已清理 0 项"));
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("rescans post-build files with a new cutoff after the initial protected pass", () => {
+    const root = fixture();
+    const old = file(
+      join(root, "release/bundle/dmg/AgentHub_0.1.8_aarch64.dmg"),
+    );
+    const latest = file(
+      join(root, "release/bundle/dmg/AgentHub_0.1.9_aarch64.dmg"),
+      "new",
+      20,
+    );
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      expect(
+        cleanupBuildCache({
+          targetDir: root,
+          before: 5000,
+          isBuildActive: () => false,
+          activeExecutables: () => [],
+        }),
+      ).toBe(0);
+      expect(existsSync(old)).toBe(false);
+      expect(existsSync(latest)).toBe(true);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("keeps a busy timeout incomplete and runs previews without waiting", () => {
     const root = fixture();
     const old = file(
       join(root, "release/bundle/dmg/AgentHub_0.1.8_aarch64.dmg"),
@@ -808,26 +903,27 @@ describe("build cache retention", () => {
       "new",
       20,
     );
-    let building = false;
+    const pause = vi.fn();
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const options = {
+      targetDir: root,
+      isBuildActive: () => true,
+      activeExecutables: () => [],
+      retryTimeoutMs: 0,
+      pause,
+    };
     try {
-      expect(
-        cleanupBuildCache({
-          targetDir: root,
-          isBuildActive: () => building,
-          activeExecutables: () => {
-            building = true;
-            return [];
-          },
-        }),
-      ).toBe(0);
-      expect(log).toHaveBeenCalledWith(expect.stringContaining("本次跳过清理"));
+      expect(cleanupBuildCache(options)).toBe(1);
+      expect(error).toHaveBeenCalledWith(expect.stringContaining("等待超时"));
+      expect(cleanupBuildCache({ ...options, dryRun: true })).toBe(0);
+      expect(log).toHaveBeenCalledWith(expect.stringContaining("可清理 1 项"));
       expect(existsSync(old)).toBe(true);
+      expect(pause).not.toHaveBeenCalled();
     } finally {
+      error.mockRestore();
       log.mockRestore();
     }
-    expect(pruneBuildCache({ targetDir: root })).toEqual([old]);
-    expect(pruneBuildCache({ targetDir: root })).toEqual([]);
   });
 
   it("removes old installers and their signatures without mixing architectures or formats", () => {
