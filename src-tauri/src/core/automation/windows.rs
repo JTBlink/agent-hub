@@ -1,7 +1,50 @@
+#[cfg(any(windows, test))]
 use super::AutomationTask;
 #[cfg(windows)]
 use super::{process::read_command, AutomationOverview};
+#[cfg(any(windows, test))]
 use serde_json::Value;
+use std::path::Path;
+
+pub(super) const TASK_PATH: &str = r"\AgentHub\";
+
+pub(super) fn register(name: &str, xml: &Path) -> Result<(), String> {
+    task_command(
+        name,
+        Some(xml),
+        "Register-ScheduledTask @task -Xml ([IO.File]::ReadAllText($env:AGENT_HUB_SCHEDULER_XML)) -Force | Out-Null",
+    )
+}
+
+pub(super) fn start(name: &str) -> Result<(), String> {
+    task_command(name, None, "Start-ScheduledTask @task")
+}
+
+pub(super) fn unregister(name: &str) -> Result<(), String> {
+    task_command(name, None, "Unregister-ScheduledTask @task -Confirm:$false")
+}
+
+fn task_command(name: &str, xml: Option<&Path>, operation: &str) -> Result<(), String> {
+    let xml = xml.map(Path::to_string_lossy).unwrap_or_default();
+    let script = format!(
+        r#"
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$task = @{{ TaskPath = '{TASK_PATH}'; TaskName = $env:AGENT_HUB_SCHEDULER_TASK }}
+{operation}
+"#
+    );
+    super::process::command(
+        "powershell.exe",
+        &["-NoProfile", "-NonInteractive", "-Command", &script],
+        &[
+            ("AGENT_HUB_SCHEDULER_TASK", name),
+            ("AGENT_HUB_SCHEDULER_XML", &xml),
+        ],
+    )
+    .map(|_| ())
+}
 
 #[cfg(windows)]
 pub(super) fn collect(report: &mut AutomationOverview) {
@@ -36,6 +79,7 @@ $tasks = @(Get-ScheduledTask | ForEach-Object {
 ConvertTo-Json -InputObject $tasks -Depth 5 -Compress
 "#;
 
+#[cfg(any(windows, test))]
 fn parse(text: &str) -> Result<Vec<AutomationTask>, String> {
     let rows: Vec<Value> = serde_json::from_str(text.trim_start_matches('\u{feff}'))
         .map_err(|error| format!("Invalid Task Scheduler response: {error}"))?;

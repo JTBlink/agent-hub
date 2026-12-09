@@ -4,6 +4,7 @@
 
 ## [Unreleased]
 
+- 修复 Windows 本地化环境中自动化任务注册失败，任务详情可继续预览和执行自定义操作。
 - 日常提交推送到 GitHub `main` 后触发 CI，通过后为明确标记完成的 Issue 回写凭证并关闭。
 
 - 面向 GitHub `main` 的 PR 自动运行前端与 Rust 质量检查。维护者可启用 squash 自动合入，由 GitHub 在门禁通过后完成合并。

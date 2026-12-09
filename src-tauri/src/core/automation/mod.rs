@@ -54,7 +54,6 @@ pub use definition::{
     AutomationDraft, AutomationScriptFile, ManagedAutomation, Provider, Schedule,
 };
 pub use managed::{remove, remove_with_local_data, run, save};
-#[cfg(any(windows, test))]
 mod windows;
 
 use serde::Serialize;

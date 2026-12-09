@@ -1,4 +1,15 @@
 use super::*;
+
+fn decode_windows_xml(bytes: &[u8]) -> String {
+    assert!(bytes.starts_with(&[0xff, 0xfe]));
+    assert_eq!(bytes.len() % 2, 0);
+    let words: Vec<_> = bytes[2..]
+        .chunks_exact(2)
+        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+        .collect();
+    String::from_utf16(&words).unwrap()
+}
+
 fn task(schedule: Schedule) -> ManagedAutomation {
     ManagedAutomation {
         id: format!("agent_hub:{}", uuid::Uuid::new_v4()),
@@ -40,7 +51,8 @@ fn hourly_schedules_pin_the_minute_and_roll_over_at_midnight() {
     assert_eq!(next_hourly(now, 15).to_string(), "2026-10-30 00:15:00");
     assert_eq!(next_hourly(now, 45).to_string(), "2026-10-29 23:45:00");
     assert!(
-        windows(&task, Path::new("run.ps1"), "S-1-5-21-1000").contains("<Interval>PT1H</Interval>")
+        decode_windows_xml(&windows(&task, Path::new("run.ps1"), "S-1-5-21-1000"))
+            .contains("<Interval>PT1H</Interval>")
     );
 }
 #[test]
@@ -66,10 +78,15 @@ fn renders_platform_calendars_without_running_on_save_or_changing_weekday_semant
         5
     );
     assert!(systemd_timer(&task).contains("Mon..Fri *-*-* 09:15:00"));
-    let windows = windows(&task, Path::new("C:/demo & test/run.ps1"), "S-1-5-21-1000");
+    let windows = decode_windows_xml(&windows(
+        &task,
+        Path::new("C:/演示 & test/run.ps1"),
+        "S-1-5-21-1000",
+    ));
+    assert!(windows.starts_with(r#"<?xml version="1.0" encoding="UTF-16"?>"#));
     assert!(
         windows.contains("<Monday/>")
-            && windows.contains("demo &amp; test")
+            && windows.contains("演示 &amp; test")
             && windows.contains("IgnoreNew")
     );
 }
@@ -79,7 +96,10 @@ fn paused_and_manual_launchd_jobs_remain_available_for_manual_triggers() {
     task.draft.enabled = false;
     let data = String::from_utf8(launchd(&task, Path::new("run.sh")).unwrap()).unwrap();
     assert!(!data.contains("StartInterval"));
-    assert!(!windows(&task, Path::new("run.ps1"), "S-1-5-21-1000").contains("<TimeTrigger>"));
+    assert!(
+        !decode_windows_xml(&windows(&task, Path::new("run.ps1"), "S-1-5-21-1000"))
+            .contains("<TimeTrigger>")
+    );
 }
 #[cfg(unix)]
 #[test]

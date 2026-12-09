@@ -46,7 +46,7 @@ pub(super) fn paths(root: &Path, task: &ManagedAutomation) -> Result<(String, Pa
                 .join(format!("{label}.plist")),
         ))
     } else if cfg!(windows) {
-        let name = format!("\\AgentHub\\{label}");
+        let name = format!("{}{label}", super::windows::TASK_PATH);
         Ok((name.clone(), PathBuf::from(name)))
     } else {
         let config = dirs::config_dir().unwrap_or_else(|| home.join(".config"));
@@ -119,18 +119,8 @@ pub(super) fn apply(root: &Path, task: &ManagedAutomation) -> Result<(), String>
         {
             return Err("Cannot resolve current Windows user SID".into());
         }
-        store::write(&xml, render::windows(task, &wrapper, sid).as_bytes())?;
-        read_command(
-            "schtasks.exe",
-            &[
-                "/Create",
-                "/TN",
-                &identifier,
-                "/XML",
-                &xml.to_string_lossy(),
-                "/F",
-            ],
-        )?;
+        store::write(&xml, &render::windows(task, &wrapper, sid))?;
+        super::windows::register(&label(task), &xml)?;
     } else {
         let service = location.with_extension("service");
         store::write(&service, render::systemd_service(&wrapper).as_bytes())?;
@@ -165,7 +155,7 @@ pub(super) fn run(root: &Path, task: &ManagedAutomation) -> Result<(), String> {
             &["kickstart", &format!("gui/{}/{}", uid()?, task.identifier)],
         )?;
     } else if cfg!(windows) {
-        read_command("schtasks.exe", &["/Run", "/TN", &task.identifier])?;
+        super::windows::start(&label(task))?;
     } else {
         read_command(
             "systemctl",
@@ -196,7 +186,7 @@ pub(super) fn state(task: &ManagedAutomation) -> Option<bool> {
             .ok()
             .map(|text| text.lines().any(|l| l.trim() == "state = running"))
     } else if cfg!(windows) {
-        let query = format!("$ErrorActionPreference='Stop'; [string](Get-ScheduledTask -TaskPath '\\AgentHub\\' -TaskName '{}').State", label(task));
+        let query = format!("$ErrorActionPreference='Stop'; [string](Get-ScheduledTask -TaskPath '{}' -TaskName '{}').State", super::windows::TASK_PATH, label(task));
         read_command(
             "powershell.exe",
             &["-NoProfile", "-NonInteractive", "-Command", &query],
@@ -235,7 +225,7 @@ pub(super) fn remove(root: &Path, task: &ManagedAutomation) -> Result<(), String
             read_command("/bin/launchctl", &["bootout", &job])?;
         }
     } else if cfg!(windows) {
-        read_command("schtasks.exe", &["/Delete", "/TN", &identifier, "/F"])?;
+        super::windows::unregister(&label(task))?;
     } else {
         if location.exists() {
             read_command("systemctl", &["--user", "disable", "--now", &identifier])?;
