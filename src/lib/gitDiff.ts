@@ -7,7 +7,7 @@ export type GitDiffRow =
   | { type: "hunk"; text: string }
   | { type: "line"; left?: GitDiffLine; right?: GitDiffLine };
 
-const MAX_PREVIEW_LINES = 3000;
+const MAX_PREVIEW_LINES = 10_000;
 
 export function unchangedGitDiff(text: string, limit = MAX_PREVIEW_LINES) {
   const lines = text.split(/\r?\n/, limit + 1);

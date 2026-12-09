@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useContext,
   useEffect,
   useId,
   useMemo,
@@ -8,6 +9,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { EditorView } from "@codemirror/view";
+import { GitEditorTabsContext } from "../../hooks/gitEditorVisibility";
 import { collapseGitDiff } from "../../lib/collapseGitDiff";
 import { parseGitDiff, unchangedGitDiff } from "../../lib/gitDiff";
 import { gitDiffNavigation } from "../../lib/gitDiffNavigation";
@@ -36,17 +38,31 @@ export function GitDiffViewer({
   onOpenFile?: () => void;
 }) {
   const { t } = useTranslation();
-  const [collapsed, setCollapsed] = useState(false);
+  const activeTab = useContext(GitEditorTabsContext)?.active ?? true;
+  const full = useMemo(
+    () =>
+      unchangedText === undefined
+        ? parseGitDiff(patch)
+        : unchangedGitDiff(unchangedText),
+    [patch, unchangedText],
+  );
+  const [collapsePreference, setCollapsePreference] = useState<{
+    path: string;
+    value: boolean;
+  }>();
+  // Fold context before applying the row budget, so late changes remain visible.
+  const collapsed =
+    unchangedText === undefined &&
+    (collapsePreference?.path === path
+      ? collapsePreference.value
+      : full.truncated);
   const displayPatch = useMemo(
     () => (collapsed ? collapseGitDiff(patch) : patch),
     [patch, collapsed],
   );
   const { rows, truncated } = useMemo(
-    () =>
-      unchangedText === undefined
-        ? parseGitDiff(displayPatch)
-        : unchangedGitDiff(unchangedText),
-    [displayPatch, unchangedText],
+    () => (displayPatch === patch ? full : parseGitDiff(displayPatch)),
+    [displayPatch, patch, full],
   );
   const targets = useMemo(
     () => gitDiffNavigation(rows, displayPatch),
@@ -57,6 +73,7 @@ export function GitDiffViewer({
   const [whitespace, setWhitespace] = useState(false);
   const [position, setPosition] = useState({ patch, index: -1 });
   const active = position.patch === patch ? position.index : -1;
+  const revealed = useRef<{ path: string; patch: string } | null>(null);
   const right = useRef<HTMLElement>(null);
   const [originalView, setOriginalView] = useState<EditorView | null>(null);
   const [updatedView, setUpdatedView] = useState<EditorView | null>(null);
@@ -96,6 +113,32 @@ export function GitDiffViewer({
       updated.removeEventListener("scroll", syncRight);
     };
   }, [split, original, updated]);
+  const revealChange = useCallback(
+    (index: number, focus: boolean) => {
+      const target = targets[index];
+      if (!target || !updatedView || (split && !originalView)) return false;
+      const view =
+        split && target.right === undefined ? originalView : updatedView;
+      const offset = split ? (target.right ?? target.left) : target.unified;
+      if (!view?.dom.isConnected || offset === undefined) return false;
+      const from = Math.min(offset, view.state.doc.length);
+      view.dispatch({
+        ...(focus ? { selection: { anchor: from } } : {}),
+        effects: EditorView.scrollIntoView(from, { y: "center" }),
+      });
+      if (focus) view.focus();
+      return true;
+    },
+    [originalView, split, targets, updatedView],
+  );
+  useEffect(() => {
+    if (
+      !activeTab ||
+      (revealed.current?.path === path && revealed.current.patch === patch)
+    )
+      return;
+    if (revealChange(0, false)) revealed.current = { path, patch };
+  }, [activeTab, patch, path, revealChange]);
   const navigate = (direction: number) => {
     if (!targets.length) return;
     const index =
@@ -104,18 +147,7 @@ export function GitDiffViewer({
           ? 0
           : targets.length - 1
         : (active + direction + targets.length) % targets.length;
-    const target = targets[index];
-    const view =
-      split && target.right === undefined ? originalView : updatedView;
-    const offset = split ? (target.right ?? target.left) : target.unified;
-    if (!view || offset === undefined) return;
-    const from = Math.min(offset, view.state.doc.length);
-    view.dispatch({
-      selection: { anchor: from },
-      effects: EditorView.scrollIntoView(from, { y: "center" }),
-    });
-    view.focus();
-    setPosition({ patch, index });
+    if (revealChange(index, true)) setPosition({ patch, index });
   };
   const leftLabel = t(
     compareWorking
@@ -162,16 +194,21 @@ export function GitDiffViewer({
         wrap={wrap}
         whitespace={whitespace}
         collapsed={collapsed}
+        canCollapse={
+          !!targets.length || (unchangedText === undefined && full.truncated)
+        }
         count={targets.length}
         active={active}
         onSplit={() => {
+          revealed.current = null;
           setSplit(!split);
           setPosition({ patch, index: -1 });
         }}
         onWrap={() => setWrap(!wrap)}
         onWhitespace={() => setWhitespace(!whitespace)}
         onCollapse={() => {
-          setCollapsed(!collapsed);
+          revealed.current = null;
+          setCollapsePreference({ path, value: !collapsed });
           setPosition({ patch, index: -1 });
         }}
         onNavigate={navigate}

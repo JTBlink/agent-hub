@@ -16,6 +16,7 @@ export function GitDiffToolbar({
   wrap,
   whitespace,
   collapsed,
+  canCollapse,
   count,
   active,
   onSplit,
@@ -30,6 +31,7 @@ export function GitDiffToolbar({
   wrap: boolean;
   whitespace: boolean;
   collapsed: boolean;
+  canCollapse: boolean;
   count: number;
   active: number;
   onSplit: () => void;
@@ -76,7 +78,7 @@ export function GitDiffToolbar({
       Icon: Map,
       action: onCollapse,
       pressed: collapsed,
-      disabled: !count,
+      disabled: !canCollapse,
     },
     { label: t("git.split"), Icon: Columns2, action: onSplit, pressed: split },
   ];

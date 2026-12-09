@@ -298,6 +298,26 @@ it("keeps unified decorations and navigation valid for CRLF patches", async () =
   expect(host.querySelectorAll(".diff-code-added")).toHaveLength(1);
 });
 
+it("shows changes beyond the preview limit in both layouts", async () => {
+  const context = Array.from(
+    { length: 10_020 },
+    (_, index) => ` context ${index}`,
+  ).join("\n");
+  const patch = `@@ -1,10022 +1,10022 @@\n${context}\n-before\n+after\n end\n`;
+  await act(async () =>
+    root.render(<GitDiffViewer patch={patch} staged={false} path="en.json" />),
+  );
+  const button = (name: string) =>
+    host.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
+  expect(editors()[0].state.sliceDoc().includes("\nbefore\n")).toBe(true);
+  expect(editors()[1].state.sliceDoc().includes("\nafter\n")).toBe(true);
+  expect(editors()[1].state.sliceDoc()).not.toContain("context 0\n");
+  expect(host.querySelector(".cm-lineNumbers")?.textContent).toContain("10021");
+  expect(button("git.nextChange").disabled).toBe(false);
+  await act(async () => button("git.split").click());
+  expect(editors()[0].state.sliceDoc()).toContain("\n-before\n+after\n");
+});
+
 it("shows full context by default and toggles unchanged regions in both layouts", async () => {
   const before = Array.from({ length: 12 }, (_, i) => ` before ${i}`).join(
     "\n",
