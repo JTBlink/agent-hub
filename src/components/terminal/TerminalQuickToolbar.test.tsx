@@ -103,6 +103,7 @@ it("keeps the configured shortcut names when selecting a launch scheme and dupli
         </MemoryRouter>,
       ),
     );
+    expect(button("Audit").textContent).toBe("Audit");
     expect(button("Audit").querySelector(".terminal-agent-icon")).toBeNull();
     await act(async () => button("terminalToolbar.title").click());
     const shortcutPreview = () =>
