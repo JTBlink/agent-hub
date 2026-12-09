@@ -5,7 +5,7 @@
 
 ## 决策
 
-规格、独立任务、依赖、讨论和交付状态使用 GitHub Issues；发布版本使用 Milestones。工程技能从 `docs/agents/` 读取统一规则，项目 Skill 的参考入口仅链接该规则。
+规格、独立任务、依赖、讨论和交付状态使用 GitHub Issues，发布版本使用 Milestones。工程技能读取 [Issue 管理规范](../../.agents/rules/project/issue-tracker.md)，项目 Skill 的参考入口统一指向该规范。
 
 现有任务迁移为功能总览与子 Issue。完成的任务归档关闭；原有待确认状态和未提交实现保留开放。清理本地任务记录、CI 索引校验及提交约定中的旧路径。
 

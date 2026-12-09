@@ -2,6 +2,8 @@
 
 本目录维护 AgentHub 专属的工程规则。跨仓时按来源提交同步 `.agents/rules/` 顶层的 [通用规则集](../README.md)。接入仓库从根 `AGENTS.md` 引用所需文件，在自己的 `project/` 目录维护命名、验证命令和平台门禁。按模块加载的入口使用相应目录的 `AGENTS.md`，可调用工作流放在 [Skills](../../skills/)。
 
+[CLAUDE.md](../../../CLAUDE.md)和 [Copilot 指令](../../../.github/copilot-instructions.md)引用根 [AGENTS.md](../../../AGENTS.md)。个人跨仓库偏好保存在工具的用户级配置中。各工具的入口见 [Codex AGENTS.md](https://learn.chatgpt.com/docs/agent-configuration/agents-md)、[Claude Code 项目指令](https://code.claude.com/docs/en/memory#share-one-file-with-other-coding-tools)和 [GitHub Copilot 自定义指令](https://docs.github.com/en/copilot/concepts/prompting-and-context/custom-instructions)。
+
 ## 任务与交付
 
 - GitHub 研发任务由 `ask-matt` 分诊。用 `gh` 在 [GitHub Issues](issue-tracker.md) 跟踪需求、依赖、验证结果和版本里程碑。见[分诊标签](triage-labels.md)。

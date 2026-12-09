@@ -8,11 +8,11 @@
 
 @answer scope="首期方案 · 单个 GitHub 仓库 · Matt 与 AgentHub"
 @meta locale=zh-CN style=editorial
-@source tracker title="AgentHub Issue 管理规范" url=https://github.com/JTBlink/agent-hub/blob/main/docs/agents/issue-tracker.md
-@source labels title="AgentHub Issue 分诊标签" url=https://github.com/JTBlink/agent-hub/blob/main/docs/agents/triage-labels.md
+@source tracker title="AgentHub Issue 管理规范" url=https://github.com/JTBlink/agent-hub/blob/main/.agents/rules/project/issue-tracker.md
+@source labels title="AgentHub Issue 分诊标签" url=https://github.com/JTBlink/agent-hub/blob/main/.agents/rules/project/triage-labels.md
 @source cli title="AgentHub 自动化 CLI" url=https://github.com/JTBlink/agent-hub/blob/main/docs/help/zh/reference/cli.md
 @source hub title="AgentHub 内置自动化架构" url=https://github.com/JTBlink/agent-hub/blob/main/docs/architecture/automation.md
-@source records title="本地执行记录与恢复约定" url=https://github.com/JTBlink/agent-hub/blob/main/docs/architecture/automation-records.md
+@source records title="本地执行记录与恢复约定" url=https://github.com/JTBlink/agent-hub/blob/main/.agents/rules/project/automation-records.md
 @source intake title="Issue 自动处理模板" url=https://github.com/JTBlink/agent-hub-skills/blob/main/automations/engineering/agent-issue-processing/TASK.md
 @source reviewlabels title="PR / MR 审查状态与独立重审" url=https://github.com/JTBlink/agent-hub-skills/blob/main/automations/engineering/agent-mr-processing/references/review-labels.md
 
