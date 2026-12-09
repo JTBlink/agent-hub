@@ -36,6 +36,8 @@ export default defineConfig({
   ...product,
   optimizeDeps: {
     ...product.optimizeDeps,
+    // Generated prototype and Tauri HTML files share this workspace.
+    entries: ["index.html"],
     // Discover lazy Markdown and editor dependencies before a live session starts.
     include: [
       "github-slugger",

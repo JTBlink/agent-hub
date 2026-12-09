@@ -1,6 +1,13 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { expect, it } from "vitest";
 import { optimizeDeps, resolveConfig } from "vite";
@@ -71,3 +78,46 @@ it("isolates dependency caches for concurrent development servers and preserves 
   );
   expect(explicit.cacheDir).toBe(first.cacheDir);
 });
+
+it("scans the app entry when prototype exports and Tauri assets share the checkout", async () => {
+  const root = mkdtempSync(join(tmpdir(), "agenthub-deps-scan-"));
+  const configFile = fileURLToPath(
+    new URL("../../vite.config.ts", import.meta.url),
+  );
+  try {
+    symlinkSync(
+      join(dirname(configFile), "node_modules"),
+      join(root, "node_modules"),
+      "junction",
+    );
+    writeFileSync(
+      join(root, "index.html"),
+      '<script type="module">import "clsx";</script>',
+    );
+    for (const directory of [
+      "docs/prototypes/dist/preview",
+      "src-tauri/target/debug/build/agent-hub/out/tauri-codegen-assets",
+    ]) {
+      const artifact = join(root, directory);
+      mkdirSync(artifact, { recursive: true });
+      writeFileSync(
+        join(artifact, "index.html"),
+        '<script type="module">const broken = [1;</script>',
+      );
+    }
+    const config = await resolveConfig(
+      {
+        root,
+        configFile,
+        cacheDir: join(root, ".vite"),
+        logLevel: "silent",
+        build: { outDir: join(root, "product-dist") },
+      },
+      "serve",
+    );
+    const result = await optimizeDeps(config);
+    expect(result.optimized.clsx).toBeDefined();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 30_000);
