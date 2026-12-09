@@ -46,6 +46,13 @@ export interface WorktreeEntryChange {
   nextPath: string;
 }
 
+function isEditable(target: EventTarget) {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || target.closest("input, textarea"))
+  );
+}
+
 export function WorktreeEntryMenu({
   projectId,
   worktreePath,
@@ -402,11 +409,24 @@ export function WorktreeEntryMenu({
         className={
           directory ? "[&:focus-within>button]:bg-surface-active" : undefined
         }
-        onMouseDown={(event) => {
+        onClickCapture={(event) => {
+          // WebKit clears button focus during mousedown on macOS.
           if (event.target instanceof Element) {
             const button = event.target.closest("button");
             if (button && event.currentTarget.contains(button)) button.focus();
           }
+        }}
+        onPaste={(event) => {
+          // The native Edit menu can paste without delivering a keydown.
+          if (
+            !(event.target instanceof Node) ||
+            !event.currentTarget.contains(event.target) ||
+            isEditable(event.target)
+          )
+            return;
+          event.preventDefault();
+          event.stopPropagation();
+          void paste();
         }}
         onKeyDown={(event) => {
           if (
@@ -414,10 +434,7 @@ export function WorktreeEntryMenu({
             !event.altKey &&
             !event.shiftKey &&
             event.key.toLowerCase() === "v" &&
-            !(
-              event.target instanceof HTMLElement &&
-              event.target.closest("input, textarea, [contenteditable=true]")
-            )
+            !isEditable(event.target)
           ) {
             event.preventDefault();
             event.stopPropagation();

@@ -229,6 +229,55 @@ it.each([{ metaKey: true }, { ctrlKey: true }])(
   },
 );
 
+it("focuses the clicked directory for subsequent keyboard commands", async () => {
+  await render("dist", true);
+  const entry = host.querySelector<HTMLButtonElement>("#entry")!;
+
+  await act(async () => entry.click());
+
+  expect(document.activeElement).toBe(entry);
+});
+
+it("routes a paste event from the focused directory to the file clipboard", async () => {
+  await render("dist", true);
+  const entry = host.querySelector<HTMLButtonElement>("#entry")!;
+  const paste = new Event("paste", { bubbles: true, cancelable: true });
+  entry.focus();
+
+  await act(async () => entry.dispatchEvent(paste));
+
+  expect(paste.defaultPrevented).toBe(true);
+  expect(pasteWorktreeFiles).toHaveBeenCalledExactlyOnceWith(
+    "demo",
+    "/workspace/demo",
+    "dist",
+  );
+  expect(refresh).toHaveBeenCalledOnce();
+});
+
+it("leaves paste events and shortcuts in a text input alone", async () => {
+  await render("dist", true);
+  const input = document.createElement("input");
+  host.querySelector("#entry")!.after(input);
+  input.focus();
+  const paste = new Event("paste", { bubbles: true, cancelable: true });
+  const keydown = new KeyboardEvent("keydown", {
+    key: "v",
+    metaKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+
+  await act(async () => {
+    input.dispatchEvent(keydown);
+    input.dispatchEvent(paste);
+  });
+
+  expect(keydown.defaultPrevented).toBe(false);
+  expect(paste.defaultPrevented).toBe(false);
+  expect(pasteWorktreeFiles).not.toHaveBeenCalled();
+});
+
 it("reports paste errors and refreshes after a partial failure", async () => {
   await render("", true);
   vi.mocked(pasteWorktreeFiles).mockRejectedValue(
