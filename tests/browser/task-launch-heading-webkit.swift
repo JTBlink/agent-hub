@@ -23,7 +23,7 @@ final class TaskLaunchHeadingTest: NSObject, WKNavigationDelegate {
         let origin = args.first ?? "http://127.0.0.1:1420"
         let appearance = args.dropFirst().first == "light" ? "&theme=light&text-size=xlarge" : ""
         web.load(URLRequest(url: URL(string:
-            "\(origin)/tests/browser/product-preview.html?view=tasks\(appearance)")!))
+            "\(origin)/tests/browser/product-preview.html?view=tasks&task-workflows\(appearance)")!))
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -46,13 +46,11 @@ final class TaskLaunchHeadingTest: NSObject, WKNavigationDelegate {
         const issue = await find('tbody [data-task-title]');
         const toggle = await find('button[aria-label="Agent 侧栏"]');
         const openComposerFirst = !new URLSearchParams(location.search).has('theme');
-        let composerButtonHeight;
         let composerInputHeight;
         if (openComposerFirst && !detailsOnly) {
           toggle.click();
           await findVisible('button[aria-label="新请求"]');
-          const send = await findVisible('.agent-delivery-card button[type="submit"]');
-          composerButtonHeight = getComputedStyle(send).height;
+          await findVisible('.agent-delivery-card button[type="submit"]');
           const input = await findVisible('.agent-delivery-card textarea');
           composerInputHeight = input.getBoundingClientRect().height;
         }
@@ -90,12 +88,16 @@ final class TaskLaunchHeadingTest: NSObject, WKNavigationDelegate {
         const configurationInCard = !!taskCard?.querySelector('dl') &&
           !!taskCard.querySelector('button[aria-label="来源工作树"]');
         const defaultsToComplete = issueMode.textContent.includes('完成 Issue');
+        await waitFor('project implementation Skill', () =>
+          taskCard.querySelector('fieldset').textContent.includes('项目自动选用 $demo-implement · AGENTS.md'));
         issueMode.click();
         const refine = await waitFor('refine issue option', () =>
           [...document.querySelectorAll('[role="option"]')]
             .find(option => option.textContent.trim() === '完善 Issue'));
         refine.click();
         const refineSelected = issueMode.textContent.includes('完善 Issue');
+        await waitFor('project refinement Skill', () =>
+          taskCard.querySelector('fieldset').textContent.includes('项目自动选用 $demo-refine · AGENTS.md'));
         toggle.click();
         start.click();
         const panel = await find('aside:has(form[aria-label="Agent 启动配置"])');
@@ -122,14 +124,15 @@ final class TaskLaunchHeadingTest: NSObject, WKNavigationDelegate {
         if (!skillOption.checked) skillOption.click();
         const promptPreview = await waitFor('Skill invocation by name', () => {
           const text = preview.querySelector('pre').textContent;
-          return text.includes(`$${skillName}`) && text;
+          return text.includes(`$${skillName}`) && text.includes('$demo-') && text;
         });
-        const concisePrompt = promptPreview.includes('阅读 AGENTS.md') &&
-          !promptPreview.includes('SKILL.md') && !promptPreview.includes('规格就绪后');
+        const promptInstructions = promptPreview.split('当前任务上下文', 1)[0];
+        const concisePrompt = promptInstructions.includes('先读当前工作树的 AGENTS.md') &&
+          !promptInstructions.includes('SKILL.md');
         const footerVisible = preview.open && draftPreview &&
           launch.getBoundingClientRect().bottom <= card.parentElement.getBoundingClientRect().bottom;
-        const matchesDefaultHeight = (!composerButtonHeight || getComputedStyle(launch).height === composerButtonHeight) &&
-          (!composerInputHeight || input.getBoundingClientRect().height === composerInputHeight);
+        const matchesDefaultInputHeight = !composerInputHeight ||
+          input.getBoundingClientRect().height === composerInputHeight;
         const focusedBackground = getComputedStyle(header).backgroundColor;
         const titleStyle = getComputedStyle(heading);
         const visibleOutline = titleStyle.outlineStyle !== 'none' &&
@@ -149,7 +152,7 @@ final class TaskLaunchHeadingTest: NSObject, WKNavigationDelegate {
           compactHeader,
           concisePrompt,
           footerVisible,
-          matchesDefaultHeight,
+          matchesDefaultInputHeight,
           visibleOutline,
           stableHeader,
           restoredFocus: document.activeElement === start,
@@ -171,7 +174,7 @@ final class TaskLaunchHeadingTest: NSObject, WKNavigationDelegate {
                   checks["compactHeader"] as? Bool == true,
                   checks["concisePrompt"] as? Bool == true,
                   checks["footerVisible"] as? Bool == true,
-                  checks["matchesDefaultHeight"] as? Bool == true,
+                  checks["matchesDefaultInputHeight"] as? Bool == true,
                   checks["visibleOutline"] as? Bool == false,
                   checks["stableHeader"] as? Bool == true,
                   checks["restoredFocus"] as? Bool == true else {

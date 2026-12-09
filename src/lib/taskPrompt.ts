@@ -70,11 +70,23 @@ export function composeTaskPrompt(
     .join("\n\n");
 }
 
-/** The target checkout can declare its own default GitHub workflow Skill. */
-export function taskWorkflowSkill(instructions: string): string | undefined {
-  return /^<!-- agent-hub-task-workflow: github=([a-z0-9]+(?:[-_][a-z0-9]+)*) -->$/m.exec(
-    instructions,
-  )?.[1];
+/** An Issue mode can override the checkout's legacy GitHub default. */
+export function taskWorkflowSkill(
+  instructions: string,
+  provider: RepositoryTask["provider"],
+  issueMode?: IssueLaunchMode,
+): string | undefined {
+  const declarations = new Map(
+    [
+      ...instructions.matchAll(
+        /^<!-- agent-hub-task-workflow: (github|(?:github|gitlab)\.issue\.(?:complete|refine))=([a-z0-9]+(?:[-_][a-z0-9]+)*) -->$/gm,
+      ),
+    ].map(([, scope, skill]) => [scope, skill]),
+  );
+  return (
+    (issueMode && declarations.get(`${provider}.issue.${issueMode}`)) ||
+    declarations.get(provider)
+  );
 }
 
 type TaskLabel = Pick<
