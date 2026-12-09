@@ -34,6 +34,12 @@ AgentHub 已有 Issue 自动处理和 PR / MR 代码审查模板。前者交付�
 - 已获准的自动化 PR 在独立评审回执写入后，由同一任务监看必过 CI。成功时重新读取规格、PR、HEAD、base 及 GitHub 规则，使用 `gh pr merge --squash --match-head-commit` 合入。维护者仍能在普通 PR 使用原生 Auto-merge。 [GitHub 原生 auto-merge](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/automatically-merging-a-pull-request) · [GitHub CLI 合入参数](https://cli.github.com/manual/gh_pr_merge)
 - 首批只允许 `docs/` 中的 Markdown 文档。小型代码变更通过相应验收用例后再扩充。Fork PR 参加普通只读 `pull_request` CI，由维护者处理信任和合入授权。身份与权限、CI 门禁、签名和发布、数据迁移、无法自动取证的 UI 验收转人工。Agent 只读取 PR 提供的内容作为数据。执行提测代码的 Runner 不加载写权限凭据或发布 Secret，评论与合入使用各自最小权限的身份。带权限的 `pull_request_target` 或 `workflow_run` 只读平台元数据，隔离来自 PR 的代码和产物。[GitHub Actions 安全规范](https://docs.github.com/en/actions/reference/security/secure-use#mitigating-the-risks-of-untrusted-code-checkout)
 
+### 单账号试跑窗口
+
+仓库所有者使用同一账号试跑时，先记录原有主线规则、当前账号和已获准的 Issue 与 PR。待当前候选完成独立评审和必过 CI，由主线交付负责人协调一次合入窗口，临时叠加仅作用于 `main` 的独立规则集。该规则集复用同一 GitHub Actions 必过检查、启用严格基线检查，且无绕过者。原有规则继续生效。[GitHub 规则叠加](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets#about-rule-layering)
+
+启用后从 GitHub 读回生效规则，确认当前账号受其约束，再用项目入口核对已评审的 HEAD、基线和 CI 候选并执行合入。回查实际 squash 提交、文件树、Issue 状态和交付回执后，按规则集 ID 仅移除本次添加的规则，并读回原规则。若门禁拒绝、基线变化或合入结果不明，先查 GitHub 实际状态，再移除本次规则并记录续作入口。后续日常交付沿用原有权限与门禁。
+
 ### 重试与停止条件
 
 - GitHub 保存对外事实，AgentHub 运行记录保存阶段回执、关联 PR、修复次数和等待原因。同一需求只允许一个执行器领取。在领取、创建 PR、合入、关闭和清理前回读实际状态。断线或结果不明时先回查，确认写入缺失后才重试。重放事件应复用原 PR 和验收评论。[本地运行记录](../../.agents/rules/project/automation-records.md)
