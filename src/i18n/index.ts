@@ -4,6 +4,22 @@ import { getSettings, setSettings } from "../lib/tauri";
 import zh from "./zh.json";
 import zhTW from "./zh-TW.json";
 import en from "./en.json";
+import zhIssuePrompts from "./issue-prompts/zh.json";
+import zhTWIssuePrompts from "./issue-prompts/zh-TW.json";
+import enIssuePrompts from "./issue-prompts/en.json";
+
+function withIssuePrompts<Locale extends { tasks: { launch: object } }>(
+  locale: Locale,
+  prompts: typeof zhIssuePrompts,
+) {
+  return {
+    ...locale,
+    tasks: {
+      ...locale.tasks,
+      launch: { ...locale.tasks.launch, ...prompts },
+    },
+  };
+}
 
 const LANGUAGE_STORAGE_KEY = "language";
 const SUPPORTED_LANGUAGES = ["zh", "zh-TW", "en"] as const;
@@ -64,9 +80,9 @@ export const i18nReady = (async () => {
 
   await i18n.use(initReactI18next).init({
     resources: {
-      zh: { translation: zh },
-      "zh-TW": { translation: zhTW },
-      en: { translation: en },
+      zh: { translation: withIssuePrompts(zh, zhIssuePrompts) },
+      "zh-TW": { translation: withIssuePrompts(zhTW, zhTWIssuePrompts) },
+      en: { translation: withIssuePrompts(en, enIssuePrompts) },
     },
     lng,
     // zh-TW is a partial locale, so it still falls back to Simplified
