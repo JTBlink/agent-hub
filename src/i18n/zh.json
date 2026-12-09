@@ -3385,6 +3385,7 @@
       "promptWorkflow": "项目声明的流程入口为 {{skill}}。启动后以实际工作树的 AGENTS.md 为准。",
       "promptIssueReference": "读取 {{repository}} #{{number}} 的最新内容及关联记录（{{url}}）。",
       "promptReviewReference": "读取 {{repository}} {{reference}} 的最新内容及关联记录（{{url}}）。",
+      "codexReviewGoalUnavailable": "自动启动 Codex Goal 需要 Herdr Core。你也可以从提示词预览复制 Goal 指令，在交互式 Codex 会话中运行。",
       "promptGoalTooLong": "Codex /goal 目标超过 4,000 字符。请减少所选 Skill。",
       "skills": "使用 Skill",
       "optional": "可选",

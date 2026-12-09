@@ -7,7 +7,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { makeProject } from "../../../tests/fixtures/workspace";
-import { makeTaskMetadata } from "../../../tests/fixtures/repositoryTask";
+import {
+  makeRepositoryTask,
+  makeTaskMetadata,
+} from "../../../tests/fixtures/repositoryTask";
 import { taskRunPrefix } from "../../lib/taskPrompt";
 import type { RepositoryTask, TaskBinding } from "../../lib/tauri";
 import { TaskBrowser } from "./TaskBrowser";
@@ -102,6 +105,112 @@ it("offers connections in the sidebar and empty state without a duplicate toolba
     element.querySelector('button[aria-label="tasks.connections"]'),
   ).toBeNull();
   await act(async () => root.unmount());
+});
+
+it("reopens the default PR launcher from the row and details after standalone CI", async () => {
+  await import("./TaskStartPanel");
+  vi.stubGlobal("innerWidth", 1440);
+  const task = makeRepositoryTask({
+    binding_id: "gh",
+    project_id: sidebarTestProjects[0].id,
+    provider: "github",
+    state: "open",
+  });
+  localStorage.setItem(
+    "agent-hub.taskView",
+    JSON.stringify({
+      provider: "github",
+      filters: { kind: "review", state: "all" },
+    }),
+  );
+  let currentTask = task;
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "task_bindings")
+      return [
+        {
+          id: task.binding_id,
+          project_id: task.project_id,
+          provider: task.provider,
+          host: task.host,
+          repository: task.repository,
+          launcher: null,
+        },
+      ];
+    if (command === "task_list")
+      return {
+        identity: "demo",
+        items: [currentTask],
+        has_more: false,
+        limited: false,
+      };
+    if (command === "task_detail")
+      return {
+        summary: currentTask,
+        body: "",
+        comments: [],
+        has_more_comments: false,
+      };
+    if (command === "herdr_inventory")
+      return { installed: true, core_installed: true, sessions: [] };
+    return [];
+  });
+
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const click = async (selector: string) =>
+    act(async () => host.querySelector<HTMLButtonElement>(selector)!.click());
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <TaskBrowserWithAgentSidebar />
+        </MemoryRouter>,
+      ),
+    );
+    for (const genericEntry of [
+      'tbody button[aria-label="tasks.launch.handlePullRequest"]',
+      'aside[aria-label="tasks.details"] button[aria-label="tasks.launch.handlePullRequest"]',
+    ]) {
+      await click('tbody button[aria-label="tasks.moreActions"]');
+      const ci = [
+        ...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+      ].find((item) => item.textContent?.trim() === "tasks.reviewActions.ci")!;
+      await act(async () => ci.click());
+      expect(
+        [
+          ...host.querySelectorAll('form[aria-label="tasks.launch.title"] dd'),
+        ].map((value) => value.textContent),
+      ).toContain("tasks.reviewActions.ci");
+      const close = host
+        .querySelector('form[aria-label="tasks.launch.title"]')
+        ?.closest("aside")
+        ?.querySelector<HTMLButtonElement>('button[aria-label="common.close"]');
+      expect(close).toBeTruthy();
+      await act(async () => close!.click());
+      await click(genericEntry);
+      expect(
+        host
+          .querySelector('button[aria-label="tasks.reviewActions.operation"]')
+          ?.textContent?.trim(),
+      ).toBe("tasks.reviewActions.merge");
+    }
+
+    currentTask = { ...task, state: "merged" };
+    await click('button[aria-label="settings.refresh"]');
+    expect(host.querySelector("tbody tr")?.textContent).toContain(
+      "tasks.merged",
+    );
+    await click('tbody button[aria-label="tasks.launch.handlePullRequest"]');
+    expect(
+      host
+        .querySelector('button[aria-label="tasks.reviewActions.operation"]')
+        ?.textContent?.trim(),
+    ).toBe("tasks.reviewActions.review");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
 });
 
 it("configures tasks in the Agent sidebar and follows the active issue", async () => {
