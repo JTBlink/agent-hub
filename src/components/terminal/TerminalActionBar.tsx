@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from "react";
 import "@vscode/codicons/dist/codicon.css";
 import { useTranslation } from "react-i18next";
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { getErrorMessage } from "../../lib/error";
 import { ConfirmDialog } from "../ConfirmDialog";
 import type { PaneControl } from "./TerminalPane";
+import { copyTerminalText } from "./terminalNativeClipboard";
 export type TerminalAction =
   | "new_tab"
   | "split_right"
@@ -20,6 +20,7 @@ export type RenderTerminalToolbar = (options: {
   run: (action: TerminalAction) => void;
   sidebarOpen?: boolean;
   controls: ReactNode;
+  closeControl?: ReactNode;
 }) => ReactNode;
 
 export function TerminalActionBar({
@@ -79,6 +80,38 @@ export function TerminalActionBar({
             : "layout-sidebar-left",
     },
   ] as const;
+  const renderAction = ({ action, label, icon }: (typeof items)[number]) => (
+    <button
+      type="button"
+      key={action}
+      className={`app-button-ghost flex shrink-0 items-center justify-center rounded ${
+        renderToolbar ? "size-8" : "size-7"
+      } ${
+        !renderToolbar &&
+        (action === "copy" || action === "zoom" || action === "sidebar")
+          ? "ml-1 border-l border-border-subtle pl-2"
+          : ""
+      } ${
+        (action === "zoom" && zoomed) || (action === "sidebar" && sidebarOpen)
+          ? "bg-surface-active text-primary"
+          : ""
+      }`}
+      title={t(label)}
+      aria-label={t(label)}
+      aria-pressed={
+        action === "zoom"
+          ? zoomed
+          : action === "sidebar"
+            ? sidebarOpen
+            : undefined
+      }
+      disabled={busy}
+      onClick={() => onAction(action)}
+    >
+      <span className={`codicon codicon-${icon}`} aria-hidden="true" />
+    </button>
+  );
+  const available = items.filter(({ action }) => actions.includes(action));
   const Controls = renderToolbar ? "div" : "nav";
   const controls = (
     <Controls
@@ -91,56 +124,33 @@ export function TerminalActionBar({
           : "flex shrink-0 items-center gap-1 overflow-x-auto bg-bg-secondary px-1"
       }
     >
-      {items
+      {available
         .filter(
           ({ action }) =>
-            actions.includes(action) &&
-            (!renderToolbar ||
-              ![
-                "new_tab",
-                "split_right",
-                "split_down",
-                "paste",
-                "sidebar",
-              ].includes(action)),
+            !renderToolbar ||
+            ![
+              "new_tab",
+              "split_right",
+              "split_down",
+              "paste",
+              "sidebar",
+              "close",
+            ].includes(action),
         )
-        .map(({ action, label, icon }) => (
-          <button
-            type="button"
-            key={action}
-            className={`app-button-ghost flex shrink-0 items-center justify-center rounded ${
-              renderToolbar ? "size-8" : "size-7"
-            } ${
-              !renderToolbar &&
-              (action === "copy" || action === "zoom" || action === "sidebar")
-                ? "ml-1 border-l border-border-subtle pl-2"
-                : ""
-            } ${
-              (action === "zoom" && zoomed) ||
-              (action === "sidebar" && sidebarOpen)
-                ? "bg-surface-active text-primary"
-                : ""
-            }`}
-            title={t(label)}
-            aria-label={t(label)}
-            aria-pressed={
-              action === "zoom"
-                ? zoomed
-                : action === "sidebar"
-                  ? sidebarOpen
-                  : undefined
-            }
-            disabled={busy}
-            onClick={() => onAction(action)}
-          >
-            <span className={`codicon codicon-${icon}`} aria-hidden="true" />
-          </button>
-        ))}
+        .map(renderAction)}
       {children}
     </Controls>
   );
+  const close = available.find(({ action }) => action === "close");
   return renderToolbar
-    ? renderToolbar({ actions, busy, run: onAction, sidebarOpen, controls })
+    ? renderToolbar({
+        actions,
+        busy,
+        run: onAction,
+        sidebarOpen,
+        controls,
+        closeControl: close && renderAction(close),
+      })
     : controls;
 }
 
@@ -193,7 +203,8 @@ export function LocalTerminalTools({
       if (action === "new_tab") onNew();
       else if (action === "split_right" || action === "split_down")
         onSplit(action === "split_right" ? "horizontal" : "vertical");
-      else if (action === "copy") await writeText(control.read?.() ?? "");
+      else if (action === "copy")
+        await copyTerminalText(control.read?.() ?? "");
       else if (action === "paste") control.paste?.();
       else if (action === "zoom") onZoom();
       else if (action === "sidebar") {

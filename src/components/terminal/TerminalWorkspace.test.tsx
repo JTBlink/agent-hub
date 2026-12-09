@@ -78,6 +78,20 @@ vi.mock("@tauri-apps/api/core", () => ({
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
   writeText: vi.fn(async () => {}),
 }));
+Object.defineProperties(HTMLDialogElement.prototype, {
+  showModal: {
+    configurable: true,
+    value(this: HTMLDialogElement) {
+      this.setAttribute("open", "");
+    },
+  },
+  close: {
+    configurable: true,
+    value(this: HTMLDialogElement) {
+      this.removeAttribute("open");
+    },
+  },
+});
 beforeEach(() => {
   localStorage.clear();
   launchSchemes.value = {};
@@ -187,11 +201,12 @@ it.each([
       pane_id: "hc:terminal2",
       terminal_id: "native-2",
     };
+    let clipboardText = "clipboard text";
     vi.mocked(invoke).mockImplementation(async (command) =>
       command === "terminal_list"
         ? []
         : command === "terminal_read_clipboard"
-          ? { kind: "text", text: "clipboard text" }
+          ? { kind: "text", text: clipboardText }
           : command === "herdr_terminal_create"
             ? {
                 id: "herdr-pty",
@@ -276,10 +291,21 @@ it.each([
       const pasteButton = host.querySelector<HTMLButtonElement>(
         '[aria-label="terminal.paste"]',
       )!;
+      const operations = toolbar.querySelector(
+        '[role="group"][aria-label="terminalToolbar.operations"]',
+      )!;
+      expect(operations.contains(pasteButton)).toBe(true);
+      expect(operations.firstElementChild?.getAttribute("aria-label")).toBe(
+        "terminal.closePane",
+      );
       const input = host.querySelector("textarea")!;
       // The app may have selected this pane while its WebView cannot focus
       // the xterm textarea during the toolbar click.
       const focusInput = vi.spyOn(input, "focus").mockImplementation(() => {});
+      expect(pasteButton.textContent).toBe("");
+      expect(pasteButton.title).toBe(
+        "terminal.paste · terminal.clipboardHistoryHint",
+      );
       await act(async () => {
         pasteButton.focus();
         pasteButton.click();
@@ -290,6 +316,57 @@ it.each([
         data: "clipboard text",
       });
       if (core) {
+        clipboardText = "current clipboard";
+        vi.mocked(invoke).mockClear();
+        vi.useFakeTimers();
+        try {
+          await act(async () => {
+            pasteButton.dispatchEvent(
+              new MouseEvent("pointerdown", { bubbles: true }),
+            );
+            await vi.advanceTimersByTimeAsync(500);
+            pasteButton.dispatchEvent(
+              new MouseEvent("pointerup", { bubbles: true }),
+            );
+            pasteButton.dispatchEvent(
+              new MouseEvent("click", { bubbles: true, detail: 1 }),
+            );
+          });
+        } finally {
+          vi.useRealTimers();
+        }
+        const clipboard = host.querySelector("dialog")!;
+        expect(clipboard.textContent).toContain("terminal.clipboardHistory");
+        expect(clipboard.textContent).toContain("current clipboard");
+        expect(invoke).not.toHaveBeenCalledWith(
+          "terminal_write",
+          expect.anything(),
+        );
+        const previous = [...clipboard.querySelectorAll("button")].find(
+          (button) => button.textContent === "clipboard text",
+        )!;
+        await act(async () => previous.click());
+        expect(invoke).toHaveBeenCalledWith("terminal_write", {
+          id: "herdr-pty",
+          data: "clipboard text",
+        });
+        expect(host.querySelector("dialog")).toBeNull();
+        await act(async () =>
+          pasteButton.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "F10",
+              shiftKey: true,
+              bubbles: true,
+            }),
+          ),
+        );
+        await act(async () =>
+          host
+            .querySelector<HTMLButtonElement>(
+              'dialog button[aria-label="common.close"]',
+            )!
+            .click(),
+        );
         await act(async () =>
           host
             .querySelector<HTMLButtonElement>('[role="tab"][title="Build"]')!
@@ -645,7 +722,7 @@ it("routes sidebar and pane actions to their own split panes", async () => {
   expect(first?.isConnected).toBe(false);
   expect(second.isConnected).toBe(true);
   const bottomClose = host.querySelector<HTMLButtonElement>(
-    'nav[aria-label="terminalToolbar.title"] [aria-label="terminal.closePane"]',
+    '[aria-label="terminalToolbar.operations"] > button[aria-label="terminal.closePane"]',
   )!;
   await act(async () => bottomClose.click());
   expect(second.isConnected).toBe(false);

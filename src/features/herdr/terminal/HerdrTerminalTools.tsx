@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import * as api from "../api";
 import { getErrorMessage } from "../../../lib/error";
 import {
@@ -11,6 +10,7 @@ import { herdrFocusedPane } from "../lib/herdrFocusedPane";
 import { herdrTarget } from "../lib/herdrControlApi";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import type { PaneControl } from "../../../components/terminal/TerminalPane";
+import { copyTerminalText } from "../../../components/terminal/terminalNativeClipboard";
 
 interface Props {
   target: api.HerdrTarget;
@@ -112,7 +112,7 @@ export function HerdrTerminalTools({
         action === "copy" ? "read" : action,
       );
       if (!unchanged()) return false;
-      if (action === "copy") await writeText(result.output ?? "");
+      if (action === "copy") await copyTerminalText(result.output ?? "");
       if (action === "zoom") {
         const snapshot = await api.getHerdrSnapshot(requested.session);
         const pane = snapshot.panes.find((p) => p.pane_id === resolved.pane_id);

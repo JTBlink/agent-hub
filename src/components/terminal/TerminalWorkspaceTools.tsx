@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { HerdrTerminalTools } from "@app/herdr";
 import type {
@@ -7,6 +8,7 @@ import type {
 import type { TerminalTab } from "../../lib/terminalLayout";
 import type { PaneControl } from "./TerminalPane";
 import { LocalTerminalTools } from "./TerminalActionBar";
+import { TerminalClipboardDialog } from "./TerminalClipboardDialog";
 import { useTerminalQuickToolbar } from "./useTerminalQuickToolbar";
 
 export function TerminalWorkspaceTools({
@@ -42,10 +44,30 @@ export function TerminalWorkspaceTools({
   zoomedPane: string;
   toggleZoom: (pane: string) => void;
   canSplit: (tab: TerminalTab) => boolean;
-  toolbar: Parameters<typeof useTerminalQuickToolbar>[0];
+  toolbar: Omit<
+    Parameters<typeof useTerminalQuickToolbar>[0],
+    "onClipboardHistory"
+  >;
 }) {
   const { t } = useTranslation();
-  const { render: renderToolbar, editor } = useTerminalQuickToolbar(toolbar);
+  const [clipboardPane, setClipboardPane] = useState<PaneControl | null>(null);
+  const { render: renderToolbar, editor } = useTerminalQuickToolbar({
+    ...toolbar,
+    onClipboardHistory: () => {
+      const pane = current();
+      if (pane?.pasteText) setClipboardPane(pane);
+    },
+  });
+  const pasteFromHistory = (paste: (pane: PaneControl) => void) => {
+    setClipboardPane(null);
+    if (!clipboardPane || current() !== clipboardPane) return;
+    const selected = clipboardPane;
+    requestAnimationFrame(() => {
+      if (current() !== selected) return;
+      selected.focus();
+      paste(selected);
+    });
+  };
   return (
     <>
       {target && !core ? (
@@ -84,6 +106,13 @@ export function TerminalWorkspaceTools({
         renderToolbar()
       )}
       {editor}
+      {clipboardPane && (
+        <TerminalClipboardDialog
+          onClose={() => setClipboardPane(null)}
+          onPaste={(text) => pasteFromHistory((pane) => pane.pasteText?.(text))}
+          onPasteCurrent={() => pasteFromHistory((pane) => pane.paste?.())}
+        />
+      )}
     </>
   );
 }

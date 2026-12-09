@@ -25,7 +25,11 @@ export function TerminalShortcutIcon({
       className="size-4 !border-0 !bg-transparent"
     />
   ) : (
-    <Icon size={marked ? 16 : 15} aria-hidden="true" className="shrink-0" />
+    <Icon
+      size={marked || entry.action === "paste" ? 16 : 15}
+      aria-hidden="true"
+      className="shrink-0"
+    />
   );
   if (!marked) return icon;
   return (

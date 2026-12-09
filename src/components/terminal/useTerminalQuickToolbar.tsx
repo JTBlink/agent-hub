@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Rows2, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -18,7 +18,8 @@ import {
   type ToolbarEntry,
   type ToolbarPreferences,
 } from "../../lib/terminalToolbar";
-import type { TerminalAction } from "./TerminalActionBar";
+import type { RenderTerminalToolbar } from "./TerminalActionBar";
+import { TerminalPasteButton } from "./TerminalPasteButton";
 import { TerminalShortcutIcon } from "./TerminalShortcutIcon";
 import { TerminalToolbarEditor } from "./TerminalToolbarEditor";
 
@@ -28,12 +29,7 @@ const toolbarDraft = createEditorResume<{
   selectedId?: string;
 }>("terminalToolbarResume");
 
-export type PinnedTerminalActions = {
-  actions: readonly TerminalAction[];
-  busy: boolean;
-  run: (action: TerminalAction) => void;
-  sidebarOpen?: boolean;
-};
+type PinnedTerminalActions = Parameters<RenderTerminalToolbar>[0];
 
 export function useTerminalQuickToolbar({
   tools,
@@ -42,12 +38,14 @@ export function useTerminalQuickToolbar({
   canAdd,
   onLaunch,
   hasFocusedPane,
+  onClipboardHistory,
 }: {
   tools: readonly { key: string; installed: boolean }[];
   projects?: readonly { id: string; name: string }[];
   projectId?: string;
   canAdd: boolean;
   hasFocusedPane?: () => boolean;
+  onClipboardHistory?: () => void;
   onLaunch: (
     entry: ToolbarEntry,
     launch: TerminalQuickLaunch,
@@ -171,9 +169,7 @@ export function useTerminalQuickToolbar({
       return;
     }
   };
-  const render = (
-    paneActions?: PinnedTerminalActions & { controls: ReactNode },
-  ) => {
+  const render = (paneActions?: PinnedTerminalActions) => {
     const splitDown = paneActions?.actions.includes("split_down");
     const pinnedSidebar = document?.entries.some(
       ({ action }) => action === "sidebar",
@@ -204,10 +200,11 @@ export function useTerminalQuickToolbar({
       >
         <div className="scrollbar-hide flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
           {[true, false].map((agentGroup) => {
+            const closeControl = agentGroup ? null : paneActions?.closeControl;
             const groupEntries = entries.filter(
               (entry) => isToolbarLaunch(entry) === agentGroup,
             );
-            if (!groupEntries.length) return null;
+            if (!groupEntries.length && !closeControl) return null;
             const group = t(
               agentGroup
                 ? "terminalToolbar.agents"
@@ -220,9 +217,24 @@ export function useTerminalQuickToolbar({
                 aria-label={group}
                 className="flex shrink-0 items-center gap-0.5"
               >
+                {closeControl}
                 {groupEntries.map((entry) => {
                   const reason = unavailable(entry, paneActions);
                   const name = label(entry);
+                  if (entry.action === "paste" && onClipboardHistory) {
+                    return (
+                      <TerminalPasteButton
+                        key={entry.id}
+                        label={name}
+                        title={`${name} · ${reason || t("terminal.clipboardHistoryHint")}`}
+                        unavailable={!!reason}
+                        onPaste={() => run(entry, paneActions)}
+                        onHistory={onClipboardHistory}
+                      >
+                        <TerminalShortcutIcon entry={entry} />
+                      </TerminalPasteButton>
+                    );
+                  }
                   const agentDriven = entry.action === "agent";
                   const named = agentDriven || !!entry.command;
                   const tooltip = [
@@ -240,7 +252,7 @@ export function useTerminalQuickToolbar({
                           : entry.id
                       }
                       type="button"
-                      className={`app-button-ghost flex h-8 shrink-0 items-center justify-center aria-disabled:opacity-50 ${named ? "px-2 text-xs" : "w-8 p-0"}`}
+                      className={`app-button-ghost flex h-8 shrink-0 items-center justify-center aria-disabled:opacity-50 ${named ? "gap-1 px-2 text-xs" : "w-8 p-0"}`}
                       aria-label={name}
                       title={tooltip}
                       aria-disabled={!!reason}

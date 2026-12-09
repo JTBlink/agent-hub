@@ -6,7 +6,6 @@ import type { DevelopmentTerminal } from "../../lib/developmentPreview";
 import { bindTerminalWebLinks } from "./terminalWebLinks";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { FitAddon } from "@xterm/addon-fit";
 import { createTerminalOutput, decodeTerminalOutput } from "./terminalOutput";
 import { createTerminalRenderer } from "./terminalRenderer";
@@ -17,7 +16,11 @@ import {
 import { TerminalContextMenu } from "./TerminalContextMenu";
 import type { CardAction } from "../CardActionMenu";
 import { createTerminalGraphics } from "./terminalGraphics";
-import { pasteTerminalClipboard } from "./terminalNativeClipboard";
+import {
+  copyTerminalText,
+  pasteTerminalClipboard,
+  rememberTerminalClipboardText,
+} from "./terminalNativeClipboard";
 import { toast } from "sonner";
 import { bindTerminalTextInput } from "./terminalKeyboard";
 import { useTranslation } from "react-i18next";
@@ -48,6 +51,7 @@ export interface PaneControl {
   clear?: () => void;
   read?: () => string;
   paste?: () => void;
+  pasteText?: (text: string) => void;
   herdrTarget?: HerdrTarget;
   coreTerminal?: api.TerminalSession["core_terminal"];
   closeOwnedCore?: () => Promise<void>;
@@ -177,7 +181,7 @@ export function TerminalPane({
     const copySelection = () => {
       const text = terminal.getSelection();
       if (!text || disposed) return;
-      void writeText(text)
+      void copyTerminalText(text)
         .then(() => {
           if (!disposed)
             toast.success(translate.current("terminal.selectionCopied"), {
@@ -422,6 +426,12 @@ export function TerminalPane({
               },
               read: readScreen,
               paste,
+              pasteText: (text) => {
+                if (disposed || !visibleRef.current || !activeRef.current)
+                  return;
+                terminal.paste(text);
+                rememberTerminalClipboardText(text);
+              },
               herdrTarget: attachmentKey
                 ? launch.current.herdrTarget
                 : undefined,
