@@ -172,9 +172,22 @@ it.each([
       `tasks.reviewActions.${action === "ci" ? "ci" : "merge"}`,
     ]);
     await act(async () => operationPicker.click());
-    const preview = host.querySelector(
+    const promptPreview = host.querySelector(
       'pre[aria-label="herdr.initialTask"]',
-    )!.textContent;
+    )!;
+    const newWorktree = host.querySelector<HTMLInputElement>(
+      'input[type="checkbox"]',
+    )!;
+    await act(async () => newWorktree.click());
+    expect(promptPreview.textContent).toContain(
+      "tasks.launch.promptReviewWorktreeCloseout",
+    );
+    expect(promptPreview.textContent).not.toContain(
+      "tasks.launch.promptWorktreeCloseout",
+    );
+    await act(async () => newWorktree.click());
+    const preview = promptPreview.textContent;
+    expect(preview).not.toContain("tasks.launch.promptReviewWorktreeCloseout");
     expect(preview).toContain(
       `tasks.reviewActions.prompt.${effectiveAction === "repair" ? "mrRepair" : effectiveAction}`,
     );

@@ -79,7 +79,15 @@ export function useTaskStartPrompt({
               : []),
           ]
         : []),
-      ...(ownsWorktree ? [t("tasks.launch.promptWorktreeCloseout")] : []),
+      ...(ownsWorktree
+        ? [
+            t(
+              task.kind === "issue"
+                ? "tasks.launch.promptWorktreeCloseout"
+                : "tasks.launch.promptReviewWorktreeCloseout",
+            ),
+          ]
+        : []),
       ...(additionalInstructions
         ? [
             `${t("tasks.launch.additionalInstructions")}\n${additionalInstructions}`,
