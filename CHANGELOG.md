@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- 日常提交推送到 GitHub `main` 后触发 CI，通过后为明确标记完成的 Issue 回写凭证并关闭。
+
 - 面向 GitHub `main` 的 PR 自动运行前端与 Rust 质量检查。维护者可启用 squash 自动合入，由 GitHub 在门禁通过后完成合并。
 - 终端有文本选区时，Ctrl+C 复制，Enter 复制并返回最新输出，Esc 清除选区。macOS 在程序启用鼠标模式时也可以按住 Option 在 Herdr Core 窗格拖选。
 - 工作台顶部标签栏会自动将新选中的终端、Git 或文件标签滚入可视区域。

@@ -157,6 +157,7 @@ describe("GitHub Actions workflow contract", () => {
         branches: ["main"],
         types: ["opened", "reopened", "synchronize", "edited"],
       },
+      push: { branches: ["main"] },
       workflow_dispatch: null,
     });
     expect(permissions).toEqual({ contents: "read" });
@@ -167,6 +168,33 @@ describe("GitHub Actions workflow contract", () => {
       ref: "${{ github.sha }}",
       "persist-credentials": false,
     });
+  });
+
+  it("writes completion only after a successful main push and isolates push runs by SHA", () => {
+    const { jobs, concurrency } = parse(ci);
+    expect(concurrency.group).toContain(
+      "github.event_name == 'push' && github.sha",
+    );
+    expect(concurrency["cancel-in-progress"]).toBe(
+      "${{ github.event_name != 'push' }}",
+    );
+    const completion = jobs["complete-issues"];
+    expect(completion.needs).toBe("quality");
+    expect(completion.if).toBe(
+      "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.deleted && !github.event.forced }}",
+    );
+    expect(completion.permissions).toEqual({
+      contents: "read",
+      issues: "write",
+      "pull-requests": "read",
+    });
+    expect(completion.steps[0].with).toEqual({
+      ref: "${{ github.sha }}",
+      "persist-credentials": false,
+    });
+    expect(completion.steps.at(-1).run).toBe(
+      "node scripts/github/issue-metadata.mjs",
+    );
   });
 
   it("keeps the desktop and GitHub Pages entrypoints separate", () => {

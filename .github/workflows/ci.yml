@@ -4,14 +4,16 @@ on:
   pull_request:
     branches: [main]
     types: [opened, reopened, synchronize, edited]
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
   quality:
@@ -87,3 +89,28 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
           cargo package --locked
+
+  complete-issues:
+    name: Record direct delivery
+    needs: quality
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    steps:
+      - name: Check out the validated commit
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Complete linked issues
+        run: node scripts/github/issue-metadata.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

@@ -11,7 +11,7 @@
 - 依赖使用 GitHub 原生 issue dependencies；接口不可用时，在正文写 `Blocked by: #<number>`。所有阻塞项关闭后才能领取。
 - 领取：确认规格明确、带 `ready-for-agent` 标签、未分配且依赖已解除，再用 `gh issue edit <number> --add-assignee @me`；进展和阻碍追加 Issue comment。
 - 讨论与验证：`gh issue comment <number> --body-file <body-file>`。完成记录包含实现摘要、实际验证、重要文件和未完成验收。
-- 完成：代码已提交并通过相关验证后，提交正文使用 `Closes #<number>`；只关联工作用 `Refs #<number>`。需要人工关闭时用 `gh issue close <number> --reason completed --comment "..."`。有实现记录但源码尚未提交的任务保持开放。
+- 完成：日常直推用 [直接交付 trailer](ci-cd.md#日常直接交付)，推送后的 CI 通过时自动回写并关闭。PR 交付用 `Closes #<number>`。只关联工作用 `Refs #<number>`。需要人工关闭时用 `gh issue close <number> --reason completed --comment "..."`。有实现记录但源码尚未提交的任务保持开放。
 - 不实施：使用 `wontfix`，并以 `not planned` 原因关闭。状态变化及时反映到 Issue；不以分支、PR 或里程碑是否关闭推断任务已完成。
 
 分诊标签见 [triage-labels.md](triage-labels.md)。规划原文保留在 [项目规划](../../../docs/plans/agent-hub.md)，Issue 链接规划，不复制维护整份方案。

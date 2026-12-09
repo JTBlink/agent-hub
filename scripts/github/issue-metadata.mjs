@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
+import { specDigest } from "./agent-delivery.mjs";
 
 const pendingLabels = [
   "needs-triage",
@@ -17,10 +18,14 @@ export function targetVersion(body = "") {
   );
 }
 
-export function issueLabels(issue) {
-  const labels = issue.labels.map((label) =>
+function labelNames(issue) {
+  return issue.labels.map((label) =>
     typeof label === "string" ? label : label.name,
   );
+}
+
+export function issueLabels(issue) {
+  const labels = labelNames(issue);
   if (issue.state === "closed") {
     const retained = labels.filter((label) => !triageLabels.has(label));
     return issue.state_reason === "not_planned"
@@ -65,9 +70,7 @@ export async function ensureMilestone(api, title, state) {
 export async function syncIssue(api, issue, previousBody) {
   if (issue.pull_request) return;
   const labels = issueLabels(issue);
-  const currentLabels = issue.labels.map((label) =>
-    typeof label === "string" ? label : label.name,
-  );
+  const currentLabels = labelNames(issue);
   const update = {};
   if (!sameLabels(labels, currentLabels)) update.labels = labels;
   const specified = targetVersion(issue.body ?? "");
@@ -83,22 +86,143 @@ export async function syncIssue(api, issue, previousBody) {
     await api.request("PATCH", "/issues/" + issue.number, update);
 }
 
-export async function closingCommitIncluded(api, issue, tag) {
-  const events = await api.paginate("/issues/" + issue.number + "/events");
-  const closing = [...events]
-    .reverse()
-    .find((event) => event.event === "closed");
-  if (!closing?.commit_id) return false;
+const ACTIONS_BOT = "github-actions[bot]";
+const COMMIT_SHA = /^[a-f0-9]{40}$/;
+const DIRECT_RECEIPT = /^<!-- agent-hub-direct-delivery:([a-f0-9]{40}) -->$/;
+const DIRECT_TRAILER = /^AgentHub-Complete: #([1-9]\d*) ([a-f0-9]{64})$/;
+
+async function commitIncluded(api, commit, ref) {
   const comparison = await api.request(
     "GET",
-    "/compare/" +
-      encodeURIComponent(closing.commit_id) +
-      "..." +
-      encodeURIComponent(tag),
+    "/compare/" + encodeURIComponent(commit) + "..." + encodeURIComponent(ref),
     undefined,
     [404],
   );
   return comparison?.status === "ahead" || comparison?.status === "identical";
+}
+
+function directReceiptCommit(comment) {
+  if (comment.user?.login !== ACTIONS_BOT) return null;
+  return comment.body?.split("\n", 1)[0].match(DIRECT_RECEIPT)?.[1] ?? null;
+}
+
+export async function closingCommitIncluded(api, issue, tag) {
+  const path = "/issues/" + issue.number;
+  const events = (await api.paginate(path + "/events")).reverse();
+  const closing = events.find((event) => event.event === "closed");
+  if (!closing) return false;
+  if (closing.commit_id) return commitIncluded(api, closing.commit_id, tag);
+  if (closing.actor?.login !== ACTIONS_BOT) return false;
+  const reopened = events.find(
+    (event) =>
+      event.event === "reopened" && event.created_at <= closing.created_at,
+  );
+  const receipts = (await api.paginate(path + "/comments"))
+    .filter(
+      (comment) =>
+        comment.created_at <= closing.created_at &&
+        (!reopened || reopened.created_at < comment.created_at),
+    )
+    .reverse();
+  const commit = receipts.map(directReceiptCommit).find(Boolean);
+  return Boolean(commit && (await commitIncluded(api, commit, tag)));
+}
+
+function directDeliveries(commits) {
+  const issues = new Map();
+  for (const { id, message } of commits) {
+    if (!COMMIT_SHA.test(id) || typeof message !== "string") continue;
+    const trailer = message
+      .trimEnd()
+      .split(/\r?\n\r?\n/)
+      .at(-1);
+    const matches = trailer
+      .split(/\r?\n/)
+      .map((line) => line.match(DIRECT_TRAILER))
+      .filter(Boolean);
+    if (matches.length !== 1) continue;
+    const [, issue, digest] = matches[0];
+    if (Number.isSafeInteger(Number(issue))) issues.set(issue, { id, digest });
+  }
+  return issues;
+}
+
+async function directPushReceipt(api, path, id, run) {
+  const notes = () => api.paginate(path + "/comments");
+  const match = (comments) =>
+    comments.find((comment) => directReceiptCommit(comment) === id);
+  const existing = match(await notes());
+  if (existing) return existing;
+  const body = [
+    "<!-- agent-hub-direct-delivery:" + id + " -->",
+    "主线提交 " + run.sha + " 已通过 CI。",
+    "交付提交 " + id,
+    "[GitHub Actions](" + run.url + ")",
+  ].join("\n");
+  try {
+    return await api.request("POST", path + "/comments", { body }, [], 1);
+  } catch (error) {
+    const observed = match(await notes());
+    if (observed) return observed;
+    throw error;
+  }
+}
+
+async function completeDirectIssue(api, number, { id, digest }, run) {
+  // Squash merges can also produce a main push. Their Issue closure follows the PR path.
+  if ((await api.paginate("/commits/" + id + "/pulls")).length) return;
+  const path = "/issues/" + number;
+  const issue = await api.request("GET", path, undefined, [404]);
+  if (
+    !issue ||
+    issue.pull_request ||
+    issue.state !== "open" ||
+    specDigest(issue) !== digest
+  )
+    return;
+  const labels = labelNames(issue).filter((label) => triageLabels.has(label));
+  if (labels.length !== 1 || labels[0] !== "ready-for-agent") return;
+  const receipt = await directPushReceipt(api, path, id, run);
+  const events = await api.paginate(path + "/events");
+  if (
+    events.some(
+      (event) =>
+        event.event === "reopened" && event.created_at >= receipt.created_at,
+    )
+  )
+    return;
+  const current = await api.request("GET", path);
+  if (
+    current.state !== "open" ||
+    specDigest(current) !== digest ||
+    !sameLabels(labelNames(issue), labelNames(current))
+  )
+    return;
+  const closed = { state: "closed", state_reason: "completed" };
+  const result = await api.request("PATCH", path, {
+    ...closed,
+    labels: issueLabels({ ...current, ...closed }),
+  });
+  await syncIssue(api, result);
+}
+
+export async function completeDirectPush(api, event, run) {
+  if (
+    event.ref !== "refs/heads/main" ||
+    event.deleted ||
+    event.forced ||
+    event.repository?.default_branch !== "main" ||
+    !event.repository?.owner?.login ||
+    event.sender?.login !== event.repository.owner.login ||
+    !run?.url ||
+    !COMMIT_SHA.test(run.sha) ||
+    run.sha !== event.after
+  )
+    return;
+  const issues = directDeliveries(event.commits ?? []);
+  if (!issues.size || !(await commitIncluded(api, run.sha, "main"))) return;
+  for (const [number, delivery] of issues)
+    await completeDirectIssue(api, number, delivery, run);
 }
 
 export async function syncRelease(api, tag) {
@@ -127,7 +251,7 @@ export async function syncRelease(api, tag) {
   }
 }
 
-export async function runEvent(api, eventName, event) {
+export async function runEvent(api, eventName, event, run) {
   if (eventName === "issues") {
     const issue = await api.request("GET", "/issues/" + event.issue.number);
     await syncIssue(api, issue, event.changes?.body?.from);
@@ -137,6 +261,8 @@ export async function runEvent(api, eventName, event) {
     // Releases created with GITHUB_TOKEN do not start another release workflow.
     // The packaging job invokes this only after the release was published.
     await syncRelease(api, event.ref.slice("refs/tags/".length));
+  } else if (eventName === "push") {
+    await completeDirectPush(api, event, run);
   } else if (eventName === "workflow_dispatch") {
     const releases = (await api.paginate("/releases"))
       .filter((release) => !release.draft && !release.prerelease)
@@ -153,8 +279,8 @@ function githubApi(repository, token) {
     (process.env.GITHUB_API_URL ?? "https://api.github.com") +
     "/repos/" +
     repository;
-  async function request(method, path, body, allowed = []) {
-    for (let attempt = 0; attempt < 4; attempt += 1) {
+  async function request(method, path, body, allowed = [], attempts = 4) {
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
       const response = await fetch(base + path, {
         method,
         headers: {
@@ -171,7 +297,7 @@ function githubApi(repository, token) {
         (response.status === 429 ||
           response.status >= 500 ||
           (response.status === 403 && response.headers.has("retry-after"))) &&
-        attempt < 3
+        attempt + 1 < attempts
       ) {
         const seconds = Math.min(
           30,
@@ -215,6 +341,9 @@ if (
     GITHUB_TOKEN,
     GITHUB_EVENT_NAME,
     GITHUB_EVENT_PATH,
+    GITHUB_SHA,
+    GITHUB_RUN_ID,
+    GITHUB_SERVER_URL = "https://github.com",
   } = process.env;
   if (
     !GITHUB_REPOSITORY ||
@@ -231,5 +360,15 @@ if (
     githubApi(GITHUB_REPOSITORY, GITHUB_TOKEN),
     GITHUB_EVENT_NAME,
     event,
+    {
+      sha: GITHUB_SHA,
+      url: /^[1-9]\d*$/.test(GITHUB_RUN_ID ?? "")
+        ? GITHUB_SERVER_URL +
+          "/" +
+          GITHUB_REPOSITORY +
+          "/actions/runs/" +
+          GITHUB_RUN_ID
+        : null,
+    },
   );
 }

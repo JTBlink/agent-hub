@@ -4,23 +4,31 @@
 
 ## 工作流
 
-| Workflow               | 触发方式                                 | 结果                                       |
-| ---------------------- | ---------------------------------------- | ------------------------------------------ |
-| `ci.yml`               | 面向 `main` 的 PR 或 `workflow_dispatch` | 格式、lint、测试与前端构建，不生成安装包   |
-| `sdk-candidate.yml`    | 仅 `workflow_dispatch`                   | 验证并上传带校验文件的 SDK 源码候选包      |
-| `sdk-release.yml`      | `sdk-v*` tag push                        | 校验候选并按依赖顺序发布 SDK 到 crates.io  |
-| `build-installers.yml` | `workflow_dispatch` 或 `v*` tag push     | 手动运行生成平台候选；tag 运行创建 Release |
-| `deploy-pages.yml`     | `workflow_dispatch` 或 `v*` tag push     | 部署主页和文档站                           |
+| Workflow               | 触发方式                                    | 结果                                       |
+| ---------------------- | ------------------------------------------- | ------------------------------------------ |
+| `ci.yml`               | 推送到 `main`、面向 `main` 的 PR 或手动调用 | 格式、lint、测试与前端构建，不生成安装包   |
+| `sdk-candidate.yml`    | 仅 `workflow_dispatch`                      | 验证并上传带校验文件的 SDK 源码候选包      |
+| `sdk-release.yml`      | `sdk-v*` tag push                           | 校验候选并按依赖顺序发布 SDK 到 crates.io  |
+| `build-installers.yml` | `workflow_dispatch` 或 `v*` tag push        | 手动运行生成平台候选；tag 运行创建 Release |
+| `deploy-pages.yml`     | `workflow_dispatch` 或 `v*` tag push        | 部署主页和文档站                           |
 
-PR 检查使用 GitHub 生成的合并提交和只读令牌。普通分支 push 不触发此工作流。`issue-metadata.yml` 在 Issue、发布事件或手动调用时同步标签和里程碑，只授予 `contents: read` 与 `issues: write`；安装包 package job 发布成功后也直接同步里程碑，额外授予该 job `issues: write`。现有 workflow 不升级应用版本或创建 tag。
+PR 检查使用 GitHub 生成的合并提交。直接推送检查使用推送的提交。质量检查使用只读令牌。`issue-metadata.yml` 在 Issue、发布事件或手动调用时同步标签和里程碑，只授予 `contents: read` 与 `issues: write`；安装包 package job 发布成功后也直接同步里程碑，额外授予该 job `issues: write`。现有 workflow 不升级应用版本或创建 tag。
+
+### 日常直接交付
+
+1. 从实际远端 `main` 准备候选，完成本地相关验证。经授权快进推送候选，GitHub Actions 会在推送后检查该 SHA。
+2. 普通提交照常触发检查。交付获准 Issue 时，从 `node scripts/github/agent-delivery.mjs --issue <编号>` 读取已核对的规格摘要，在提交正文末尾写入 `AgentHub-Complete: #<编号> <specSha>`。关联而未交付的工作使用 `Refs #<编号>`。
+3. 质量检查成功后，`Record direct delivery` 从同一推送核对明确标记、Issue 规格、`ready-for-agent` 和主线提交。成功时写回提交与 CI 链接，再关闭 Issue。CI 失败时 Issue 保持开放。直接交付用上述 trailer，避免 `Closes #<编号>` 在推送时提前关闭 Issue。
+
+启用直接交付时，先部署 CI 的 `main` push 触发器并让现有 PR 试跑收尾，再调整 GitHub `main` 的 PR 和提交前检查要求。保留线性历史、禁止删除和禁止强推。直接交付的远端检查发生在推送之后。
 
 ### PR 自动合入
 
-- GitHub 仓库启用 Auto-merge。针对 `main` 的规则要求通过 PR、保持线性历史，并在包含最新 `main` 的提交上通过 GitHub Actions 的 `Frontend and Rust checks`。维护者在评审和核对 PR 头提交后启用 squash auto-merge。外部贡献由维护者评审并启用。
+- 外部贡献和需要讨论的改动可以走 PR。保留 PR CI，维护者评审并核对当前 PR 头和 GitHub Actions 结果。受保护的 PR 路径可继续启用 squash auto-merge。
 - 运行 `gh pr merge <编号> --auto --squash --match-head-commit <已核对的PR头SHA>`。通过门禁后由 GitHub 合入。准备推送修复时，先关闭该 PR 的 auto-merge，再在评审核对新提交后重新启用。外部贡献者推送修复后，维护者复审并重新启用。若 `main` 前进而 GitHub 要求更新，在 PR 中使用 Update branch 并等待重新验证。
 - 用 `gh pr checks <编号> --required` 查看必过检查，用 `gh pr view <编号> --json state,mergeCommit,autoMergeRequest` 回验实际合入。发布与签名继续走独立的版本 tag 工作流。
 
-经授权的需求可通过 [AgentHub 需求交付入口](../../../docs/plans/github-pr-automation.md#已实现的项目入口) 自动完成同仓 PR 的评审交接、合入和证据回查。
+[AgentHub PR 交付入口](../../../docs/plans/github-pr-automation.md#已实现的项目入口) 适用于启用了严格 PR 门禁的试跑流程。
 
 ### 安装包构建
 

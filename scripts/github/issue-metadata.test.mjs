@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
+import { specDigest } from "./agent-delivery.mjs";
 import {
   closingCommitIncluded,
   issueLabels,
@@ -236,5 +237,150 @@ describe("Issue metadata", () => {
       "${{ github.event.repository.default_branch }}",
     );
     expect(workflow.concurrency["cancel-in-progress"]).toBe(false);
+  });
+});
+
+describe("Direct GitHub delivery", () => {
+  const sha = "a".repeat(40);
+  const run = { sha, url: "https://github.com/owner/agent-hub/actions/runs/1" };
+  const bot = { login: "github-actions[bot]" };
+  const time = "2026-01-01T00:01:00Z";
+  const marker = "<!-- agent-hub-direct-delivery:" + sha + " -->";
+
+  function fixture() {
+    let current = issue({
+      title: "An accepted task",
+      body: "Acceptance criteria",
+      labels: [{ name: "enhancement" }, { name: "ready-for-agent" }],
+      milestone: { number: 1 },
+    });
+    const comments = [];
+    const events = [];
+    const associatedPulls = [];
+    const event = {
+      after: sha,
+      ref: "refs/heads/main",
+      sender: { login: "owner" },
+      repository: { default_branch: "main", owner: { login: "owner" } },
+      commits: [
+        {
+          id: sha,
+          message:
+            "feat: implement\n\nAgentHub-Complete: #42 " + specDigest(current),
+        },
+      ],
+    };
+    const api = {
+      request: vi.fn(async (method, path, body) => {
+        if (path.startsWith("/compare/")) return { status: "ahead" };
+        if (method === "GET" && path === "/issues/42") return current;
+        if (method === "POST" && path === "/issues/42/comments") {
+          const result = { ...body, user: bot, created_at: time };
+          comments.push(result);
+          return result;
+        }
+        if (method === "PATCH" && path === "/issues/42") {
+          current = { ...current, ...body };
+          return current;
+        }
+        throw new Error("Unexpected request " + method + " " + path);
+      }),
+      paginate: vi.fn(async (path) => {
+        if (path === "/commits/" + sha + "/pulls") return associatedPulls;
+        if (path === "/issues/42/comments") return comments;
+        if (path === "/issues/42/events") return events;
+        throw new Error("Unexpected list " + path);
+      }),
+    };
+    return {
+      api,
+      event,
+      comments,
+      events,
+      associatedPulls,
+      getIssue: () => current,
+    };
+  }
+
+  it("records the validated SHA, closes the Issue and reuses the receipt on a retry", async () => {
+    const { api, event, comments, getIssue } = fixture();
+    await runEvent(api, "push", event, run);
+    await runEvent(api, "push", event, run);
+    expect(getIssue()).toMatchObject({
+      state: "closed",
+      state_reason: "completed",
+      labels: ["enhancement"],
+    });
+    expect(comments.map(({ body }) => body)).toEqual([
+      expect.stringContaining(marker),
+    ]);
+    expect(comments[0].body).toContain(run.url);
+  });
+
+  it.each([
+    [
+      "a mismatched CI SHA",
+      (v) => {
+        v.event.after = "b".repeat(40);
+      },
+    ],
+    [
+      "a forced push",
+      (v) => {
+        v.event.forced = true;
+      },
+    ],
+    [
+      "an unapproved sender",
+      (v) => {
+        v.event.sender.login = "contributor";
+      },
+    ],
+    [
+      "a PR merge",
+      (v) => {
+        v.associatedPulls.push({ number: 43 });
+      },
+    ],
+    [
+      "a changed specification",
+      (v) => {
+        v.getIssue().body += " changed";
+      },
+    ],
+    [
+      "a plain reference",
+      (v) => {
+        v.event.commits[0].message = "feat: implement\n\nRefs #42";
+      },
+    ],
+  ])("leaves the Issue open for %s", async (_, change) => {
+    const data = fixture();
+    change(data);
+    await runEvent(data.api, "push", data.event, run);
+    expect(data.getIssue().state).toBe("open");
+    expect(data.comments).toHaveLength(0);
+  });
+
+  it("recovers a completed CI receipt without closing an Issue reopened later", async () => {
+    const { api, event, comments, events, getIssue } = fixture();
+    comments.push({ body: marker, user: bot, created_at: time });
+    events.push({ event: "reopened", created_at: "2026-01-01T00:05:00Z" });
+    await runEvent(api, "push", event, run);
+    expect(getIssue().state).toBe("open");
+    expect(comments).toHaveLength(1);
+  });
+
+  it("uses a trusted direct delivery receipt for release milestone attribution", async () => {
+    const { api, comments, events } = fixture();
+    comments.push({ body: marker, user: bot, created_at: time });
+    events.push({ event: "closed", actor: bot, created_at: time });
+    expect(await closingCommitIncluded(api, issue(), "v0.1.12")).toBe(true);
+    expect(api.request).toHaveBeenCalledWith(
+      "GET",
+      "/compare/" + sha + "...v0.1.12",
+      undefined,
+      [404],
+    );
   });
 });
