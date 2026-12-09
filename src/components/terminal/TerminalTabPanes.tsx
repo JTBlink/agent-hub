@@ -59,7 +59,7 @@ export function TerminalTabPanes({
   controls: RefObject<Map<string, PaneControl>>;
   activeTarget: RefObject<PaneControl | null>;
   setTabs: Dispatch<SetStateAction<TerminalTab[]>>;
-  close: (tab: TerminalTab, pane?: string) => void;
+  close: (tab: TerminalTab, pane: string) => void;
   split: (
     direction: TerminalTab["direction"],
     tab: TerminalTab,

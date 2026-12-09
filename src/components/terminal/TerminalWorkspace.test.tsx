@@ -267,7 +267,7 @@ it.each([
       const hasAction = (label: string) =>
         !!toolbar.querySelector(`button[aria-label="${label}"]`);
       expect(hasAction("terminal.herdrSidebar")).toBe(!core);
-      expect(hasAction("terminal.closePane")).toBe(!core);
+      expect(hasAction("terminal.closePane")).toBe(true);
       expect(hasAction(core ? "herdr.zoomPane" : "herdr.toggleZoom")).toBe(
         !core,
       );
@@ -305,6 +305,29 @@ it.each([
             (tab) => tab.title,
           ),
         ).toEqual(["Build", "Review"]);
+        await act(async () =>
+          toolbar
+            .querySelector<HTMLButtonElement>(
+              '[aria-label="terminal.closePane"]',
+            )!
+            .click(),
+        );
+        const dialog = host.querySelector('[role="alertdialog"]')!;
+        expect(dialog.textContent).toContain("herdr.stopCoreHelp");
+        const confirm = [...dialog.querySelectorAll("button")].find(
+          (button) => button.textContent === "terminal.closePane",
+        )!;
+        await act(async () => confirm.click());
+        expect(invoke).toHaveBeenCalledWith("herdr_action", {
+          target: newTarget,
+          action: "close",
+          text: undefined,
+        });
+        expect(
+          [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].map(
+            (tab) => tab.title,
+          ),
+        ).toEqual(["Build"]);
       }
       await openNew(host);
       expect(
@@ -621,6 +644,12 @@ it("routes sidebar and pane actions to their own split panes", async () => {
   await act(async () => closePane?.click());
   expect(first?.isConnected).toBe(false);
   expect(second.isConnected).toBe(true);
+  const bottomClose = host.querySelector<HTMLButtonElement>(
+    'nav[aria-label="terminalToolbar.title"] [aria-label="terminal.closePane"]',
+  )!;
+  await act(async () => bottomClose.click());
+  expect(second.isConnected).toBe(false);
+  expect(invoke).toHaveBeenCalledWith("terminal_close", { id: "pty-3" });
   await act(async () => root.unmount());
   host.remove();
 });
@@ -1229,6 +1258,165 @@ it.each([
     );
   } finally {
     await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("reuses the dedicated tab and ignores repeat clicks during startup and a running turn", async () => {
+  const project = { ...makeProject(), path: "/projects/demo" };
+  const prompt = "Finish this demo worktree";
+  const identity = {
+    session: "default",
+    pane_id: "hc:finish",
+    terminal_id: "hc:identity",
+  };
+  const workspace_id = "hc:demo";
+  const tab_id = "finish-tab";
+  const agent_session = { app: "codex", identity: "agent-1" };
+  let created = false;
+  let status = "idle";
+  let revision = 0;
+  launchSchemes.value.codex = {
+    default_id: "default",
+    items: [{ id: "default", name: "Default", instruction: "codex" }],
+  };
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "terminal_list") return [];
+    if (command === "terminal_toolbar_settings")
+      return {
+        revision: "saved",
+        document: {
+          entries: [
+            {
+              id: "finish",
+              action: "agent",
+              agent: "codex",
+              target: "embedded",
+              label: "Finish worktree",
+              prompt,
+              icon: "merge",
+              visible: true,
+              dedicated_tab: true,
+            },
+          ],
+        },
+      };
+    if (command === "terminal_create") {
+      if (args?.launch?.shortcut_id !== "finish")
+        return { id: "shell", cwd: project.path };
+      created = true;
+      return { id: "finish-pty", cwd: project.path, core_terminal: identity };
+    }
+    if (command === "herdr_snapshot") {
+      const panes = created
+        ? [
+            {
+              ...identity,
+              workspace_id,
+              tab_id,
+              cwd: project.path,
+              agent: "codex",
+              agent_status: status,
+              agent_session,
+              desktop_owned: true,
+              desktop_shortcut_id: "finish",
+              revision,
+            },
+          ]
+        : [];
+      return {
+        version: "herdr-core",
+        workspaces: [],
+        tabs: created
+          ? [{ tab_id, workspace_id, label: "Finish worktree" }]
+          : [],
+        panes,
+        agents: panes,
+      };
+    }
+    if (command === "herdr_action") return { output: null, target: null };
+  });
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter initialEntries={[`/project/${project.id}`]}>
+          <TerminalWorkspace projects={[project]} tools={[makeTool("codex")]} />
+        </MemoryRouter>,
+      ),
+    );
+    const button = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Finish worktree"]',
+    )!;
+    const sentTurns = () =>
+      vi
+        .mocked(invoke)
+        .mock.calls.flatMap(([command, args]) =>
+          command === "herdr_action" && args?.action === "dedicated_prompt"
+            ? [args.target.revision]
+            : [],
+        );
+    await act(async () => {
+      button.click();
+      button.click();
+      button.click();
+    });
+    expect(host.querySelectorAll('[role="tab"]')).toHaveLength(2);
+    const tick = () => act(async () => vi.advanceTimersByTimeAsync(1000));
+    await tick();
+    expect(sentTurns()).toEqual([0]);
+
+    // Core may still report the pre-send idle turn while it observes startup.
+    await act(async () => button.click());
+    expect(sentTurns()).toEqual([0]);
+
+    status = "working";
+    await tick();
+    await act(async () => button.click());
+    expect(sentTurns()).toEqual([0]);
+
+    status = "blocked";
+    await tick();
+    await act(async () => button.click());
+    expect(sentTurns()).toEqual([0]);
+
+    status = "done";
+    revision = 1;
+    await tick();
+    expect(sentTurns()).toEqual([0]);
+    await act(async () => {
+      button.click();
+      button.click();
+    });
+    expect(sentTurns()).toEqual([0, 1]);
+    expect(
+      vi
+        .mocked(invoke)
+        .mock.calls.filter(
+          ([command, args]) =>
+            command === "terminal_create" &&
+            args?.launch?.shortcut_id === "finish",
+        ),
+    ).toEqual([
+      [
+        "terminal_create",
+        expect.objectContaining({
+          launch: {
+            kind: "agent",
+            agent: "codex",
+            core_session: "default",
+            shortcut_id: "finish",
+            tab_title: "Finish worktree",
+          },
+        }),
+      ],
+    ]);
+    expect(host.querySelectorAll('[role="tab"]')).toHaveLength(2);
+  } finally {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
     host.remove();
   }
 });

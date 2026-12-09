@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { ChevronDown, Copy, Trash2 } from "lucide-react";
+import { herdrEnabled } from "@app/herdr";
 import { useTranslation } from "react-i18next";
 import type { AgentLaunchSchemes } from "../../lib/agentLaunchConfig";
 import {
@@ -65,11 +66,14 @@ export function TerminalShortcutFields({
   const hasScope = launch && (projects.length > 0 || !!project);
   const hasPrompt = isAgent && !!entry.prompt?.trim();
   const canStartFresh = hasPrompt && agentId === "codex";
-  const runMode = entry.new_tab
-    ? "new-tab"
-    : canStartFresh && entry.fresh_context
-      ? "fresh-chat"
-      : "reuse";
+  const canUseDedicated = hasPrompt && herdrEnabled;
+  const runMode = entry.dedicated_tab
+    ? "dedicated"
+    : entry.new_tab
+      ? "new-tab"
+      : canStartFresh && entry.fresh_context
+        ? "fresh-chat"
+        : "reuse";
   const title = label(entry);
 
   return (
@@ -194,6 +198,7 @@ export function TerminalShortcutFields({
                           scheme_id: undefined,
                           prompt: undefined,
                           fresh_context: undefined,
+                          dedicated_tab: undefined,
                         },
                   );
                 }}
@@ -316,7 +321,12 @@ export function TerminalShortcutFields({
               update(
                 isCommand
                   ? { command: event.target.value }
-                  : { prompt: event.target.value },
+                  : {
+                      prompt: event.target.value,
+                      dedicated_tab: event.target.value.trim()
+                        ? entry.dedicated_tab
+                        : undefined,
+                    },
               )
             }
             placeholder={t(
@@ -389,7 +399,11 @@ export function TerminalShortcutFields({
                   fitContent
                   onChange={({ target: { value } }) =>
                     update({
-                      new_tab: value === "new-tab" || undefined,
+                      new_tab:
+                        value === "new-tab" ||
+                        value === "dedicated" ||
+                        undefined,
+                      dedicated_tab: value === "dedicated" || undefined,
                       fresh_context: value === "fresh-chat" || undefined,
                     })
                   }
@@ -406,8 +420,18 @@ export function TerminalShortcutFields({
                       {t("terminalToolbar.freshContext")}
                     </option>
                   )}
+                  {(canUseDedicated || entry.dedicated_tab) && (
+                    <option value="dedicated" disabled={!canUseDedicated}>
+                      {t("terminalToolbar.dedicatedTab")}
+                    </option>
+                  )}
                   <option value="new-tab">{t("terminalToolbar.newTab")}</option>
                 </ThemedSelect>
+                {runMode === "dedicated" && (
+                  <p className="mt-1.5 text-xs leading-relaxed text-secondary">
+                    {t("terminalToolbar.dedicatedTabHelp")}
+                  </p>
+                )}
                 {runMode === "fresh-chat" && (
                   <p className="mt-1.5 text-xs leading-relaxed text-secondary">
                     {t("terminalToolbar.freshContextRequirement")}

@@ -34,6 +34,7 @@ export type TerminalQuickLaunch =
       core_session?: string;
       prompt?: string;
       shortcut_id?: string;
+      tab_title?: string;
     }
   | { kind: "command"; command: string };
 

@@ -342,6 +342,14 @@ export function TerminalWorkspace({
     tabs,
     refreshCoreTabs,
   );
+  const openHerdrTerminal = (
+    opened: import("../../integrations/herdr/contracts").HerdrOpenedWorkspace,
+  ) => {
+    onSelectTerminal?.();
+    navigate(worktreeUrl(opened.project_id, opened.path), {
+      state: { preserveSidebar: true, herdrAttachment: opened },
+    });
+  };
   const launchProject = scopedProject || selected;
   const canAdd = ready && !!launchProject && count < TERMINAL_PANE_LIMIT;
   const [selectionRevision, setSelectionRevision] = useState(0);
@@ -359,6 +367,7 @@ export function TerminalWorkspace({
     controls,
     initialized,
     onSelectTerminal,
+    openHerdrTerminal,
     setTabs,
     setActiveId: (id) => {
       setActiveId(id);
@@ -398,6 +407,11 @@ export function TerminalWorkspace({
   const toggleZoom = (pane: string) =>
     setZoomedPane((value) => (value === pane ? "" : pane));
   const { close } = coreActions;
+  const closePane = async (tab: Tab, pane: string) => {
+    if (!tab.development) return close(tab, pane);
+    hideService(tab);
+    return true;
+  };
   const selectSession = (tab: Tab) => {
     onSelectTerminal?.();
     revealService(tab);
@@ -411,14 +425,6 @@ export function TerminalWorkspace({
       )]: tab.id,
     }));
     navigate(worktreeUrl(tab.projectId, tab.worktreePath));
-  };
-  const openHerdrTerminal = (
-    opened: import("../../integrations/herdr/contracts").HerdrOpenedWorkspace,
-  ) => {
-    onSelectTerminal?.();
-    navigate(worktreeUrl(opened.project_id, opened.path), {
-      state: { preserveSidebar: true, herdrAttachment: opened },
-    });
   };
   const statusBar = (
     <TerminalStatus
@@ -586,9 +592,7 @@ export function TerminalWorkspace({
                   controls={controls}
                   activeTarget={activeTarget}
                   setTabs={setTabs}
-                  close={(item, pane) =>
-                    item.development ? hideService(item) : close(item, pane)
-                  }
+                  close={closePane}
                   split={split}
                   canSplit={canSplit(tab)}
                   toggleZoom={toggleZoom}
@@ -637,7 +641,7 @@ export function TerminalWorkspace({
             sidebarOpen={herdr.sidebarOpen}
             onError={setBridgeError}
             onOpen={openHerdrTerminal}
-            close={close}
+            close={closePane}
             zoomedPane={zoomedPane}
             toggleZoom={toggleZoom}
             canSplit={canSplit}

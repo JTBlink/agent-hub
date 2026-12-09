@@ -66,15 +66,13 @@ export function TerminalWorkspaceTools({
           onSidebar={onSidebar}
           sidebarOpen={sidebarOpen}
           onError={onError}
-          stopLabel={t("terminalToolbar.stop")}
-          stopMessage={t("terminalToolbar.stopConfirm")}
-          onStop={
-            !core && active.agent
-              ? (control) =>
-                  current() === control
-                    ? close(active, active.activePane)
-                    : Promise.resolve(false)
-              : undefined
+          onClose={() => close(active, active.activePane)}
+          closeMessage={
+            core && !active.development
+              ? t("herdr.stopCoreHelp")
+              : active.agent
+                ? t("terminalToolbar.stopConfirm")
+                : undefined
           }
           zoomed={zoomedPane === active.activePane}
           onZoom={() => toggleZoom(active.activePane)}

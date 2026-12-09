@@ -22,6 +22,7 @@ import {
   herdrDirectoryKey,
   sameHerdrPane,
   type HerdrPane,
+  type HerdrOpenedWorkspace,
 } from "../../integrations/herdr/contracts";
 import { getErrorMessage } from "../../lib/error";
 import type { HerdrAgent } from "../../lib/terminalAgents";
@@ -33,6 +34,7 @@ import type { ToolbarEntry } from "../../lib/terminalToolbar";
 import { createTerminalTab, type TerminalTab } from "../../lib/terminalLayout";
 import type { PaneControl } from "./TerminalPane";
 import { terminalPaneProps } from "./terminalPaneProps";
+import { useDedicatedTerminalShortcut } from "./useDedicatedTerminalShortcut";
 import { useExternalTerminalShortcut } from "./useExternalTerminalShortcut";
 
 const AGENT_NOT_READY_KEY = "terminalToolbar.agentNotReady";
@@ -49,6 +51,7 @@ export function useTerminalTabCreation({
   controls,
   initialized,
   onSelectTerminal,
+  openHerdrTerminal,
   setTabs,
   setActiveId,
   onError,
@@ -64,6 +67,7 @@ export function useTerminalTabCreation({
   controls: RefObject<Map<string, PaneControl>>;
   initialized: RefObject<boolean>;
   onSelectTerminal?: () => void;
+  openHerdrTerminal: (opened: HerdrOpenedWorkspace) => void;
   setTabs: Dispatch<SetStateAction<TerminalTab[]>>;
   setActiveId: (id: string) => void;
   onError: (message: string) => void;
@@ -90,6 +94,21 @@ export function useTerminalTabCreation({
     setTabs((previous) => [...previous, tab]);
     reveal(tab);
   };
+  const canOpen = useRef(canAdd);
+  useLayoutEffect(() => {
+    canOpen.current = canAdd;
+  }, [canAdd]);
+  const runDedicated = useDedicatedTerminalShortcut({
+    projectId: target,
+    path,
+    tabs,
+    controls,
+    open,
+    reveal,
+    attach: openHerdrTerminal,
+    canAdd: () => canOpen.current,
+    onError,
+  });
   const add = (
     agent?: HerdrAgent,
     schemeId?: string,
@@ -294,8 +313,11 @@ export function useTerminalTabCreation({
     launch: TerminalQuickLaunch,
     schemeName?: string,
   ) => {
-    if (launching.current) return;
     if (entry.project_id && entry.project_id !== target) return;
+    if (entry.dedicated_tab && launch.kind === "agent" && launch.prompt) {
+      return runDedicated(entry, launch, launch.prompt);
+    }
+    if (launching.current) return;
     onError("");
     const prompt = launch.kind === "agent" ? launch.prompt : undefined;
     if (!entry.new_tab && prompt && launch.kind === "agent") {
@@ -346,5 +368,9 @@ export function useTerminalTabCreation({
     open(tab);
   };
   useExternalTerminalShortcut(ready, path, quickLaunch, onError);
-  return { add, quickLaunch, hasFocusedPane: () => !!focusedPane() };
+  return {
+    add,
+    quickLaunch,
+    hasFocusedPane: () => !!focusedPane(),
+  };
 }

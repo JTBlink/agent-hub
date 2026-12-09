@@ -44,6 +44,8 @@ pub struct Entry {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub new_tab: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dedicated_tab: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub fresh_context: bool,
 }
 
@@ -133,6 +135,7 @@ fn validate(document: &Toolbar) -> Result<()> {
                     && entry.command.is_none()
                     && (!entry.fresh_context
                         || (entry.agent.as_deref() == Some("codex") && !entry.new_tab))
+                    && (!entry.dedicated_tab || (entry.prompt.is_some() && !entry.fresh_context))
                     && (entry.prompt.is_none() || !entry.label.trim().is_empty()),
                 "Invalid toolbar launch reference"
             );
@@ -142,7 +145,8 @@ fn validate(document: &Toolbar) -> Result<()> {
                     && entry.target.is_none()
                     && entry.scheme_id.is_none()
                     && entry.prompt.is_none()
-                    && !entry.fresh_context,
+                    && !entry.fresh_context
+                    && !entry.dedicated_tab,
                 "Toolbar action has unexpected launch settings"
             );
             ensure!(

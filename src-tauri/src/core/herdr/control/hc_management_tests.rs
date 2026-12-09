@@ -244,6 +244,7 @@ fn creates_renames_moves_and_closes_spaces_in_an_isolated_core() {
                     None,
                     None,
                     Some("cleanup-build-cache"),
+                    Some("Clean build cache"),
                 )
             },
             |_| true,
@@ -320,6 +321,7 @@ fn creates_shared_tabs_on_a_fresh_core_without_a_desktop_app() {
                         None,
                         None,
                         session,
+                        None,
                         None,
                     )
                 },

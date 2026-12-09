@@ -45,6 +45,8 @@ Herdr Core 核对选中窗格的终端标识、工作目录与 Agent 会话。�
 
 Codex 提示词还可选择「复用标签页，开启新对话」，CLI 对应 `shortcuts update <ID> --fresh-context true`。首次运行时启动 Agent，后续通过快捷指令 ID、worktree 和 Agent 身份定位原标签。在 Herdr Core 中，对已核验为空闲的 Codex 使用 `/clear`，确认新对话标题后再发送提示词。使用内嵌终端时仍可启动新 Agent。对于已打开的内嵌会话，暂由用户手动开启新对话。
 
+Agent 提示词可选择「复用专用标签页」，也可用 `shortcuts update <ID> --dedicated-tab true` 设置。桌面按快捷指令 ID 和当前工作树查找或创建默认 Herdr Core 会话中的专用标签页。启动过程中、同一轮仍在运行或短时间连点时，重复点击不会再发送。下一轮由用户再次点击触发。
+
 Herdr 原生 `agent start` 只能选择预设可执行文件。指令使用原生可执行文件时传递 argv；自定义路径时，模块确认空闲 Shell、按 Shell 规则引用 argv，再通过 `pane run` 发起，核实兼容的 Agent 身份后命名并等待就绪。未兼容的桌面宿主可以管理启动指令，但不伪装成可由 Herdr 管理的 CLI。
 
 发起失败与发起结果不明均返回错误或带警告的检查目标，不自动重复执行。场景适配器保留新建窗格；提示词投递前保存状态，投递超时不重发。关闭前端终端只断开客户端，不停止后台 Agent。

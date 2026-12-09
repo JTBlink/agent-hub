@@ -154,6 +154,7 @@ pub enum Action {
     MarkSeen,
     Prompt,
     ContinuePrompt,
+    DedicatedPrompt,
     FreshCodexPrompt,
     Interrupt,
     NewTab,

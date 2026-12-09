@@ -129,7 +129,7 @@ fn prompt_request(
     address: &str,
     pane: &Pane,
     target: &Target,
-    continue_chat: bool,
+    action: &Action,
     text: &str,
 ) -> Result<Value> {
     ensure!(
@@ -137,13 +137,15 @@ fn prompt_request(
             && pane.agent_session == target.agent_session
             && pane.revision == target.revision
             && (matches!(pane.agent_status.as_str(), "idle" | "done")
-                || (continue_chat && pane.agent_status == "working")),
+                || (matches!(action, Action::ContinuePrompt) && pane.agent_status == "working")),
         "Agent is not ready or its identity changed; inspect the terminal before sending"
     );
     let mut params = json!({"terminal": address, "text": text, "wait": false});
-    // Explicit follow-ups use Core's normal delivery, including its draft
-    // coordination and refusal to type into a blocked Agent.
-    if !continue_chat {
+    // Core accepts "idle" and "working" as send conditions. For a completed
+    // dedicated turn, rely on the verified status and revision above.
+    if matches!(action, Action::Prompt)
+        || (matches!(action, Action::DedicatedPrompt) && pane.agent_status == "idle")
+    {
         params["if"] = json!("idle");
     }
     Ok(params)
@@ -708,12 +710,11 @@ impl Core {
                         .to_owned(),
                 );
             }
-            Action::Prompt | Action::ContinuePrompt => {
+            Action::Prompt | Action::ContinuePrompt | Action::DedicatedPrompt => {
                 let text = text
                     .filter(|text| !text.trim().is_empty() && text.len() <= 32 * 1024)
                     .context("Enter a task of up to 32 KiB")?;
-                let continue_chat = matches!(action, Action::ContinuePrompt);
-                let params = prompt_request(&address, &pane, target, continue_chat, text)?;
+                let params = prompt_request(&address, &pane, target, &action, text)?;
                 self.call("terminal.send", params)?;
             }
             Action::FreshCodexPrompt => self.fresh_codex_prompt(target, &address, &pane, text)?,

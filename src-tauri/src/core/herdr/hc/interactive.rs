@@ -20,6 +20,7 @@ pub(crate) fn prepare(
     agent: Option<&str>,
     display: Option<&TerminalDisplay>,
     shortcut_id: Option<&str>,
+    tab_title: Option<&str>,
 ) -> Result<PreparedTerminal> {
     let cwd = spec
         .cwd
@@ -63,7 +64,7 @@ pub(crate) fn prepare(
         preserve_on_detach: preserve_on_detach.clone(),
     };
     let (placement, terminal_id) =
-        hc_shared_terminal::publish(&owned.core, &spec.cwd, &owned.address, None, |row| {
+        hc_shared_terminal::publish(&owned.core, &spec.cwd, &owned.address, tab_title, |row| {
             row["labels"][OWNER].as_str() == Some(&owned.token)
         })?;
     let pane_id = format!("hc:{}", owned.address);

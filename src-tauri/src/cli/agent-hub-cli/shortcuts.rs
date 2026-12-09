@@ -132,6 +132,9 @@ struct Edit {
     /// 在已有 Codex 标签页开启新对话后再发送提示词。
     #[arg(long)]
     fresh_context: Option<bool>,
+    /// 在同一工作树内复用专用 Herdr Core 标签页，忽略忙碌期间的重复请求。
+    #[arg(long, conflicts_with_all = ["new_tab", "fresh_context"])]
+    dedicated_tab: Option<bool>,
 }
 
 fn text_from(value: &Option<String>, file: Option<&Path>) -> Result<Option<String>> {
@@ -213,6 +216,7 @@ fn apply_edit(entry: &mut Entry, edit: &Edit) -> Result<()> {
     }
     if let Some(new_tab) = edit.new_tab {
         entry.new_tab = new_tab;
+        entry.dedicated_tab = false;
         if new_tab {
             entry.fresh_context = false;
         }
@@ -229,6 +233,21 @@ fn apply_edit(entry: &mut Entry, edit: &Edit) -> Result<()> {
             entry.new_tab = false;
         }
         entry.fresh_context = fresh_context;
+        entry.dedicated_tab = false;
+    }
+    if entry.prompt.is_none() {
+        entry.dedicated_tab = false;
+    }
+    if let Some(dedicated_tab) = edit.dedicated_tab {
+        if dedicated_tab {
+            ensure!(entry.prompt.is_some(), "专用标签页需要 Agent 提示词");
+            // Older desktops ignore the queue flag and still open a dedicated launch.
+            entry.new_tab = true;
+            entry.fresh_context = false;
+        } else if entry.dedicated_tab {
+            entry.new_tab = false;
+        }
+        entry.dedicated_tab = dedicated_tab;
     }
     if let Some(icon) = &edit.icon {
         entry.icon = icon.clone();
@@ -305,6 +324,7 @@ pub fn run(args: &ShortcutArgs, json_output: bool, isolated: bool) -> Result<()>
                 prompt: None,
                 project_id: None,
                 new_tab: false,
+                dedicated_tab: false,
                 fresh_context: false,
             };
             ensure!(!entry.label.is_empty(), "请填写快捷指令名称");

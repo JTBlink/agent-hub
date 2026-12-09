@@ -174,7 +174,9 @@ impl HerdrControl {
                     5,
                 )?;
             }
-            Action::ContinuePrompt => bail!("This continuation requires Herdr Core"),
+            Action::ContinuePrompt | Action::DedicatedPrompt => {
+                bail!("This prompt delivery requires Herdr Core")
+            }
             Action::FreshCodexPrompt => {
                 bail!("Starting a fresh Codex conversation requires Herdr Core")
             }

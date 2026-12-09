@@ -158,9 +158,8 @@ export function LocalTerminalTools({
   canSplit,
   canAdd,
   canZoom,
-  onStop,
-  stopLabel,
-  stopMessage,
+  onClose,
+  closeMessage,
   renderToolbar,
 }: {
   current: () => PaneControl | null;
@@ -175,17 +174,20 @@ export function LocalTerminalTools({
   canSplit: boolean;
   canAdd: boolean;
   canZoom: boolean;
-  stopLabel?: string;
-  stopMessage?: string;
-  onStop?: (control: PaneControl) => Promise<boolean>;
+  onClose: () => Promise<boolean>;
+  closeMessage?: string;
   renderToolbar?: RenderTerminalToolbar;
 }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
-  const stop = stopLabel ?? t("herdr.stopCoreTerminal");
-  const [stopping, setStopping] = useState<PaneControl | null>(null);
+  const [closing, setClosing] = useState<PaneControl | null>(null);
   const run = async (action: TerminalAction) => {
     const control = current();
+    if (action === "close") {
+      if (closeMessage) setClosing(control);
+      else await onClose();
+      return;
+    }
     if (!control) return;
     try {
       if (action === "new_tab") onNew();
@@ -228,37 +230,25 @@ export function LocalTerminalTools({
   return (
     <>
       <TerminalActionBar
-        actions={actions}
+        actions={[...actions, "close"]}
         renderToolbar={renderToolbar}
         label={kind === "local" ? t("terminal.title") : undefined}
         busy={busy}
         zoomed={zoomed}
         sidebarOpen={sidebarOpen}
         onAction={(action) => void run(action)}
-      >
-        {onStop && (
-          <button
-            type="button"
-            className={`app-button-ghost flex shrink-0 items-center justify-center rounded ${renderToolbar ? "size-8" : "size-7"}`}
-            aria-label={stop}
-            title={stop}
-            onClick={() => setStopping(current())}
-          >
-            <span className="codicon codicon-debug-stop" aria-hidden="true" />
-          </button>
-        )}
-      </TerminalActionBar>
-      {onStop && (
+      />
+      {closeMessage && (
         <ConfirmDialog
-          open={stopping !== null}
-          title={stop}
-          message={stopMessage ?? t("herdr.stopCoreHelp")}
-          confirmLabel={stop}
-          onClose={() => setStopping(null)}
+          open={closing !== null}
+          title={t("terminal.closePane")}
+          message={closeMessage}
+          confirmLabel={t("terminal.closePane")}
+          onClose={() => setClosing(null)}
           onConfirm={async () => {
-            if (!stopping || current() !== stopping) return false;
-            if (!(await onStop(stopping))) return false;
-            setStopping(null);
+            if (!closing || current() !== closing) return false;
+            if (!(await onClose())) return false;
+            setClosing(null);
           }}
         />
       )}

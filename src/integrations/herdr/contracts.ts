@@ -122,6 +122,7 @@ export type HerdrAction =
   | typeof HERDR_MARK_SEEN
   | "prompt"
   | "continue_prompt"
+  | "dedicated_prompt"
   | "fresh_codex_prompt"
   | "interrupt"
   | "new_tab"

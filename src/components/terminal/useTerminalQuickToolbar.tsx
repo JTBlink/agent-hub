@@ -131,7 +131,7 @@ export function useTerminalQuickToolbar({
     if (entry.action === "agent") {
       if (!agents.some(({ id }) => id === entry.agent))
         return t("terminalToolbar.missingAgent");
-      if (entry.target === "herdr" && !herdrEnabled)
+      if ((entry.target === "herdr" || entry.dedicated_tab) && !herdrEnabled)
         return t("terminalToolbar.noHerdr");
       if (launch.error) return launch.error;
       if (!launch.snapshot) return t("common.loading");
@@ -139,7 +139,9 @@ export function useTerminalQuickToolbar({
         return t("terminalToolbar.missingScheme", { id: entry.scheme_id });
       const continuesChat =
         entry.prompt?.trim() && !entry.new_tab && !entry.fresh_context;
-      return canAdd || continuesChat ? "" : t("terminalToolbar.unavailable");
+      return canAdd || continuesChat || entry.dedicated_tab
+        ? ""
+        : t("terminalToolbar.unavailable");
     }
     if (entry.action === "browser") return "";
     return paneActions &&

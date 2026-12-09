@@ -16,6 +16,7 @@ export interface ToolbarEntry {
   prompt?: string;
   project_id?: string;
   new_tab?: boolean;
+  dedicated_tab?: boolean;
   fresh_context?: boolean;
 }
 

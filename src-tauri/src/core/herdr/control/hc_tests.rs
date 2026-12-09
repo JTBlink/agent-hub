@@ -415,39 +415,90 @@ fn explicit_continuation_can_send_to_the_same_agent_turn() {
     let target = Target::from_pane("default", &completed);
 
     assert_eq!(
-        prompt_request("t1", &completed, &target, true, "follow up").unwrap(),
+        prompt_request(
+            "t1",
+            &completed,
+            &target,
+            &Action::ContinuePrompt,
+            "follow up"
+        )
+        .unwrap(),
         json!({"terminal": "t1", "text": "follow up", "wait": false})
     );
     assert_eq!(
-        prompt_request("t1", &completed, &target, false, "task").unwrap()["if"],
+        prompt_request("t1", &completed, &target, &Action::Prompt, "task").unwrap()["if"],
         "idle"
+    );
+    assert_eq!(
+        prompt_request(
+            "t1",
+            &completed,
+            &target,
+            &Action::DedicatedPrompt,
+            "dedicated"
+        )
+        .unwrap(),
+        json!({"terminal": "t1", "text": "dedicated", "wait": false})
     );
     for status in ["idle", "working"] {
         row["status"]["state"] = json!(status);
         assert_eq!(
-            prompt_request("t1", &project(&row), &target, true, "follow up").unwrap(),
+            prompt_request(
+                "t1",
+                &project(&row),
+                &target,
+                &Action::ContinuePrompt,
+                "follow up"
+            )
+            .unwrap(),
             json!({"terminal": "t1", "text": "follow up", "wait": false})
         );
     }
-    assert!(prompt_request("t1", &project(&row), &target, false, "task").is_err());
+    assert!(prompt_request("t1", &project(&row), &target, &Action::Prompt, "task").is_err());
+    assert!(prompt_request(
+        "t1",
+        &project(&row),
+        &target,
+        &Action::DedicatedPrompt,
+        "dedicated"
+    )
+    .is_err());
     row["status"]["state"] = json!("blocked");
-    assert!(prompt_request("t1", &project(&row), &target, true, "follow up").is_err());
+    assert!(prompt_request(
+        "t1",
+        &project(&row),
+        &target,
+        &Action::ContinuePrompt,
+        "follow up"
+    )
+    .is_err());
     row["status"]["state"] = json!("done");
     row["turn"] = json!(5);
-    assert!(prompt_request("t1", &project(&row), &target, true, "follow up").is_err());
+    assert!(prompt_request(
+        "t1",
+        &project(&row),
+        &target,
+        &Action::ContinuePrompt,
+        "follow up"
+    )
+    .is_err());
 }
 
 #[cfg(unix)]
 #[test]
 #[ignore = "requires a running Herdr Core and creates an isolated terminal"]
 fn core_shortcut_delivers_to_working_and_completed_conversations() {
-    for status in ["working", "done"] {
-        verify_core_shortcut_delivery(status).unwrap();
+    for (status, action) in [
+        ("working", Action::ContinuePrompt),
+        ("done", Action::ContinuePrompt),
+        ("done", Action::DedicatedPrompt),
+    ] {
+        verify_core_shortcut_delivery(status, action).unwrap();
     }
 }
 
 #[cfg(unix)]
-fn verify_core_shortcut_delivery(status: &str) -> Result<()> {
+fn verify_core_shortcut_delivery(status: &str, action: Action) -> Result<()> {
     let core = Core::discover().expect("Herdr Core installed");
     let folder = tempfile::tempdir().unwrap();
     let cwd = folder.path().canonicalize().unwrap();
@@ -477,7 +528,7 @@ sleep 10"#;
         if status == "done" {
             core.action(&target, Action::MarkSeen, None)?;
         }
-        core.action(&target, Action::ContinuePrompt, Some("shortcut-probe"))?;
+        core.action(&target, action, Some("shortcut-probe"))?;
         core.call(
             "terminal.wait",
             json!({"terminal": address, "output": "probe-received:", "timeout": 3}),

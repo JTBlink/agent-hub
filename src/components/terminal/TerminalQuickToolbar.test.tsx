@@ -241,6 +241,7 @@ it("shows a saved fresh-chat mode and clears it when switching to continued conv
     expect(options.map(({ textContent }) => textContent)).toEqual([
       "terminalToolbar.reuseConversation",
       "terminalToolbar.freshContext",
+      "terminalToolbar.dedicatedTab",
       "terminalToolbar.newTab",
     ]);
     expect(options[1].getAttribute("aria-selected")).toBe("true");
