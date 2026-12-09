@@ -1,9 +1,11 @@
 # Triage labels
 
-五个分诊角色直接映射到同名 GitHub label：
+Matt 的分类和状态角色均直接映射到同名 GitHub label。完成分诊的 Issue 保留一个分类和一个当前状态。
 
 | Canonical role    | GitHub label      | 含义                                |
 | ----------------- | ----------------- | ----------------------------------- |
+| `bug`             | `bug`             | 缺陷或行为回归                      |
+| `enhancement`     | `enhancement`     | 新功能或改进                        |
 | `needs-triage`    | `needs-triage`    | 等待判断范围和优先级                |
 | `needs-info`      | `needs-info`      | 等待补充信息                        |
 | `ready-for-agent` | `ready-for-agent` | 规格完整，依赖解除后可由 Agent 领取 |
