@@ -18,7 +18,8 @@ metadata:
 | Rust、前端逻辑、契约、持久化与重构 | [开发规范：SOLID 与模块边界](../../../docs/standards/coding-standards.md)                                                                                                                    |
 | 页面、交互、样式与文案             | [UI 规范](../../../docs/standards/ui-guidelines.md)与[组件规范](../../../docs/standards/component-guidelines.md)；涉及代码同时读开发规范                                                     |
 | Logo、平台图标与导出               | [图标规范](references/icon-assets.md)                                                                                                                                                        |
-| 测试、审查与收尾                   | [测试目录与精简规则](../../../docs/standards/coding-standards.md#测试与变更范围)、[交付规范](../../../docs/standards/delivery.md)、[提交规范](../../../docs/standards/commit-conventions.md) |
+| 测试、审查与交付                   | [测试目录与精简规则](../../../docs/standards/coding-standards.md#测试与变更范围)、[交付规范](../../../docs/standards/delivery.md)、[提交规范](../../../docs/standards/commit-conventions.md) |
+| 工作树、主线合入与分支收尾         | [Git 工作流](../../../docs/standards/git-workflow.md)                                                                                                                                        |
 | 桌面 UI 异常、单测与实际窗口不一致 | [桌面 WebView 调试](references/webview-debugging.md)                                                                                                                                         |
 | 需求、状态与领域文档               | [Issue tracker](references/issue-tracker.md)、[分诊状态](references/triage-labels.md)、[领域文档](references/domain.md)                                                                      |
 | GitHub Device Flow、凭据与授权品牌 | [OAuth 维护](references/github-oauth-setup.md)                                                                                                                                               |

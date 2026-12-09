@@ -4,6 +4,8 @@
 
 | 入口                                                                                                 | 职责                                                                                                                      |
 | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| [AGENTS.md](../../AGENTS.md)、[docs/agents/](../agents/README.md)                                    | 仓库级 Agent 入口、规则按作用范围放置的约定以及任务协作导航                                                               |
+| [docs/standards/](../standards/README.md)、[.agents/skills/](../../.agents/skills/)                  | 详细工程规范与可复用的项目工作流                                                                                          |
 | [src/app/](../../src/app/)                                                                           | 前端壳、路由、功能贡献和编译身份核验，见[应用组装](app-composition.md)                                                    |
 | [工作台 Agent 栏](agent-sidebar.md)                                                                  | 场景上下文注册、右侧请求编辑和 Herdr Core 投递                                                                            |
 | [src/features/](../../src/features/)、[src/integrations/](../../src/integrations/)                   | 可选功能实现、共享契约和缺省适配，见[Herdr](herdr.md)和[预览](preview.md)                                                 |
