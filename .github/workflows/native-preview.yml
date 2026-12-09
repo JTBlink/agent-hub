@@ -59,6 +59,14 @@ jobs:
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
       - name: Run Rust regression tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+      - name: Check Windows file clipboard
+        if: ${{ !cancelled() && steps.adapters.outcome == 'success' && runner.os == 'Windows' }}
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --test native_file_clipboard -- --ignored
+      - name: Check Linux file clipboard
+        if: ${{ !cancelled() && steps.adapters.outcome == 'success' && runner.os == 'Linux' }}
+        env:
+          GDK_BACKEND: x11
+        run: xvfb-run --auto-servernum cargo test --manifest-path src-tauri/Cargo.toml --locked --test native_file_clipboard -- --ignored
       - name: Verify actual native WebView
         if: ${{ !cancelled() && steps.adapters.outcome == 'success' && runner.os != 'Linux' }}
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked --test native_preview_runtime -- --ignored

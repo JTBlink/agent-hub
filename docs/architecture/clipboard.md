@@ -18,3 +18,12 @@
 - 文件树通过 `project_file_actions::paste::copy_into` 校验目标与源文件，沿用暂存、同名不覆盖及失败恢复约束。
 
 公共模块测试锁定分类优先级；macOS 原生回归覆盖文件引用、改名、失效引用，以及终端路径转义和文件树复制。修改后仍需用新构建的桌面进程验证系统复制到终端的实际结果，旧进程不会因磁盘可执行文件更新而自动加载新代码。
+
+## 文件树原生验收
+
+在文件管理器复制两个文件和一个包含子目录的文件夹。从 AgentHub 文件树右键单击目标文件夹并选择「粘贴」，确认目标展开、新条目出现且文件内容正确。选中另一目标文件夹并按 macOS 的 `⌘V` 或 Windows、Linux 的 `Ctrl+V`，验证相同结果。再次粘贴同名文件，确认界面提示冲突且已有文件内容保留。从文本编辑器只复制文件路径，再粘贴并确认界面报错。
+
+`Native Preview` 工作流还在隔离的测试会话验证 Windows 文件拖放剪贴板和 Linux GTK `text/uri-list` 到桌面粘贴命令的路径。测试使用临时项目并替换系统剪贴板，请在专用测试桌面执行。
+
+- Windows（PowerShell）：`cargo test --manifest-path src-tauri/Cargo.toml --locked --test native_file_clipboard -- --ignored`
+- Linux（安装 Xvfb）：`GDK_BACKEND=x11 xvfb-run --auto-servernum cargo test --manifest-path src-tauri/Cargo.toml --locked --test native_file_clipboard -- --ignored`

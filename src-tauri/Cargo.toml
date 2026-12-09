@@ -130,3 +130,8 @@ tauri = { version = "2.10.0", features = ["test"] }
 name = "native_preview_runtime"
 path = "tests/native_preview_runtime.rs"
 harness = false
+
+[[test]]
+name = "native_file_clipboard"
+path = "tests/native_file_clipboard.rs"
+harness = false

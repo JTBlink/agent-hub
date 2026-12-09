@@ -487,6 +487,19 @@ describe("native preview cloud validation", () => {
       expect(step.if).toContain("steps.adapters.outcome == 'success'");
       expect(step["continue-on-error"]).toBeUndefined();
     }
+    const windowsClipboard = job.steps.find(
+      (step) => step.name === "Check Windows file clipboard",
+    );
+    const linuxClipboard = job.steps.find(
+      (step) => step.name === "Check Linux file clipboard",
+    );
+    const clipboardCheck = "--locked --test native_file_clipboard -- --ignored";
+    expect(windowsClipboard.if).toContain("runner.os == 'Windows'");
+    expect(windowsClipboard.run).toContain(clipboardCheck);
+    expect(linuxClipboard.if).toContain("runner.os == 'Linux'");
+    expect(linuxClipboard.env.GDK_BACKEND).toBe("x11");
+    expect(linuxClipboard.run).toMatch(/^xvfb-run --auto-servernum /);
+    expect(linuxClipboard.run).toContain(clipboardCheck);
     expect(source).not.toMatch(
       /contents: write|secrets\.|upload-artifact|release create/,
     );
