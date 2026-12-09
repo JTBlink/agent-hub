@@ -208,6 +208,7 @@ export function Layout() {
       project,
       checkout ? (checkout.worktreePath ?? project?.path) : workspacePath,
       t,
+      pathname,
     );
   };
 

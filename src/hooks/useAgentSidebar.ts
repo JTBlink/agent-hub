@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { useLocation } from "react-router-dom";
+import type { AgentSidebarLaunchResult } from "../lib/agentSidebarLaunch";
 import {
   agentPageRequest,
   type AgentPageContext,
@@ -26,6 +27,7 @@ interface AgentSidebarController {
   route: string;
   panelId: string;
   request: AgentSidebarRequest | null;
+  conversations: Map<string, AgentSidebarLaunchResult>;
   revision: number;
   visible: boolean;
   busy: boolean;
@@ -62,6 +64,9 @@ export function useAgentSidebarController(): AgentSidebarController {
   const panelId = useId();
   const taskLaunchId = `${panelId}-task-launch`;
   const [request, setRequest] = useState<AgentSidebarRequest | null>(null);
+  const [conversations] = useState(
+    () => new Map<string, AgentSidebarLaunchResult>(),
+  );
   const [revision, setRevision] = useState(0);
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -99,6 +104,7 @@ export function useAgentSidebarController(): AgentSidebarController {
     route,
     panelId,
     request,
+    conversations,
     revision,
     visible,
     busy,

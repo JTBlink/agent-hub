@@ -1,8 +1,17 @@
 import { useContext, useEffect, useRef, useState } from "react";
-import { Bot, FolderOpen, Plus, Trash2, X } from "lucide-react";
+import {
+  Bot,
+  FolderOpen,
+  ImagePlus,
+  LoaderCircle,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import type { AgentSidebarRequest } from "../lib/agentSidebarContext";
+import { DELIVERY_IMAGE_TYPES } from "../lib/deliveryImages";
 import { AgentSidebarContext } from "../hooks/useAgentSidebar";
 import {
   useAgentSidebarComposer,
@@ -23,6 +32,7 @@ import { AgentContextChip } from "./AgentContextChip";
 import { CopyTextButton } from "./CopyTextButton";
 import { AgentSidebarFrame, AgentSidebarPanel } from "./AgentSidebarFrame";
 import { AgentSidebarNoteEditor } from "./AgentSidebarNoteEditor";
+import { CardActionMenu } from "./CardActionMenu";
 import { ThemedSelect } from "./ThemedSelect";
 
 export function AgentSidebar({
@@ -52,10 +62,8 @@ export function AgentSidebar({
   const canCaptureContext = sidebar?.hasContextSource(key) ?? false;
   const heading = useRef<HTMLHeadingElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
   const [editingNote, setEditingNote] = useState<AgentSidebarNote>();
-  useEffect(() => {
-    if (visible) heading.current?.focus();
-  }, [visible]);
   const {
     project,
     path,
@@ -89,6 +97,7 @@ export function AgentSidebar({
     promptTooLong,
     error,
     result,
+    images,
     openWorkspace,
     submit,
   } = useAgentSidebarComposer(
@@ -97,9 +106,18 @@ export function AgentSidebar({
     tools,
     onBusyChange,
     onContextChange,
+    sidebar?.conversations,
   );
+  useEffect(() => {
+    if (visible)
+      (composer.current?.disabled ? heading : composer).current?.focus();
+  }, [visible]);
   const hasContext =
-    sections.length > 0 || !!attachment || contextLoading || !!contextError;
+    sections.length > 0 ||
+    images.items.length > 0 ||
+    !!attachment ||
+    contextLoading ||
+    !!contextError;
   const clearLabel = t("agentSidebar.clearContext");
   const captureLabel = t("agentSidebar.captureContext");
   const sidebarLabel = t("agentSidebar.title");
@@ -135,13 +153,13 @@ export function AgentSidebar({
           )}
           <button
             type="button"
-            className="app-button-ghost h-7 w-7 justify-center p-0"
+            className="app-button-ghost h-7 shrink-0 whitespace-nowrap px-2 py-0 text-xs"
             title={t("agentSidebar.newRequest")}
             aria-label={t("agentSidebar.newRequest")}
             disabled={busy}
             onClick={onNewRequest}
           >
-            <Plus size={15} aria-hidden="true" />
+            {t("agentSidebar.newRequest")}
           </button>
           <CopyTextButton
             text={prompt}
@@ -297,13 +315,25 @@ export function AgentSidebar({
                     onRemove={removeContextAttachment}
                   />
                 )}
+                {images.items.map(({ id, name, png }) => (
+                  <AgentContextChip
+                    key={id}
+                    title={name}
+                    thumbnail={`data:image/png;base64,${png}`}
+                    disabled={locked}
+                    onRemove={() => {
+                      images.remove(id);
+                      composer.current?.focus();
+                    }}
+                  />
+                ))}
               </div>
               <button
                 type="button"
                 className="app-button-ghost h-6 w-6 shrink-0 justify-center p-0"
                 aria-label={clearLabel}
                 title={clearLabel}
-                disabled={locked}
+                disabled={locked || images.loading}
                 onClick={() => {
                   clearContext();
                   setEditingNote(undefined);
@@ -321,6 +351,39 @@ export function AgentSidebar({
             placeholder={t("agentSidebar.placeholder")}
             disabled={locked}
             onChange={(event) => setInstruction(event.target.value)}
+            onPaste={(event) => {
+              const clipboard = event.clipboardData;
+              const files = Array.from(clipboard.files).filter(({ type }) =>
+                type.startsWith("image/"),
+              );
+              if (!files.length) {
+                for (const item of clipboard.items) {
+                  if (!item.type.startsWith("image/")) continue;
+                  const file = item.getAsFile();
+                  if (file) files.push(file);
+                }
+              }
+              if (!files.length) return;
+              event.preventDefault();
+              void images.add(files, "clipboard");
+            }}
+            onKeyDown={(event) => {
+              if (
+                event.key !== "Enter" ||
+                event.shiftKey ||
+                event.altKey ||
+                event.ctrlKey ||
+                event.metaKey ||
+                event.nativeEvent.isComposing ||
+                event.nativeEvent.keyCode === 229
+              ) {
+                return;
+              }
+              event.preventDefault();
+              if (!event.repeat && canSend && !editingNote) {
+                event.currentTarget.form?.requestSubmit();
+              }
+            }}
           />
           <AgentDeliveryFooter
             previewLabel={t("agentSidebar.previewRequest")}
@@ -351,27 +414,76 @@ export function AgentSidebar({
                     aria-label={t("agentSidebar.previewContent")}
                     className="text-secondary"
                   >
-                    {prompt || t("agentSidebar.previewEmpty")}
+                    {prompt ||
+                      (!images.items.length && t("agentSidebar.previewEmpty"))}
                   </pre>
+                  {images.items.length > 0 && (
+                    <ul className="mt-1 list-disc space-y-1 break-all pl-4 text-secondary">
+                      {images.items.map(({ id, name }) => (
+                        <li key={id}>{name}</li>
+                      ))}
+                    </ul>
+                  )}
                 </>
               )
             }
           >
             <div className="flex min-w-0 flex-[1_1_7rem] items-center gap-1">
-              {canCaptureContext && (
-                <button
-                  type="button"
-                  className="app-button-ghost h-7 w-7 shrink-0 justify-center p-0"
-                  aria-label={captureLabel}
-                  title={captureLabel}
-                  disabled={locked || contextLoading}
-                  onClick={() =>
-                    captureContext(sidebar?.readContext(key) ?? null)
-                  }
-                >
-                  <Plus size={15} aria-hidden="true" />
-                </button>
-              )}
+              <input
+                ref={imageInput}
+                type="file"
+                accept={DELIVERY_IMAGE_TYPES}
+                multiple
+                hidden
+                disabled={locked || images.loading}
+                onChange={(event) => {
+                  const files = Array.from(event.currentTarget.files ?? []);
+                  event.currentTarget.value = "";
+                  composer.current?.focus();
+                  void images.add(files);
+                }}
+              />
+              <CardActionMenu
+                label={t("agentSidebar.addContext")}
+                align="start"
+                triggerClassName="h-7 w-7"
+                triggerIcon={
+                  images.loading ? (
+                    <LoaderCircle
+                      size={15}
+                      className="motion-safe:animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Plus size={15} aria-hidden="true" />
+                  )
+                }
+                disabled={locked}
+                actions={[
+                  {
+                    key: "images",
+                    label: t(
+                      images.loading
+                        ? "agentSidebar.loadingImages"
+                        : "agentSidebar.addImages",
+                    ),
+                    icon: <ImagePlus size={14} aria-hidden="true" />,
+                    disabled: locked || images.loading,
+                    onSelect: () => imageInput.current?.click(),
+                  },
+                  ...(canCaptureContext
+                    ? [
+                        {
+                          key: "context",
+                          label: captureLabel,
+                          disabled: locked || contextLoading,
+                          onSelect: () =>
+                            captureContext(sidebar?.readContext(key) ?? null),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
               <div className="min-w-0 flex-1">
                 <ThemedSelect
                   aria-label={workspaceLabel}
@@ -414,6 +526,7 @@ export function AgentSidebar({
               <AgentDeliverySend
                 busy={busy}
                 disabled={!canSend || !!editingNote}
+                enterToSend
               />
             </div>
           </AgentDeliveryFooter>
@@ -432,6 +545,11 @@ export function AgentSidebar({
         {promptTooLong && (
           <p role="alert" className="text-xs text-danger">
             {t("agentSidebar.promptTooLong")}
+          </p>
+        )}
+        {images.error && (
+          <p role="alert" className="text-xs text-danger">
+            {images.error}
           </p>
         )}
         {(error || result?.warning) && (

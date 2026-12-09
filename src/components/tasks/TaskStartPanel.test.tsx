@@ -25,7 +25,6 @@ vi.mock("react-i18next", () => ({
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), Channel: class {} }));
 vi.mock("sonner", () => ({
   toast: {
-    loading: vi.fn(() => "launch"),
     warning: vi.fn(),
     success: vi.fn(),
     error: vi.fn(),
@@ -441,9 +440,7 @@ it("reuses a created worktree after preparation failure and blocks duplicate Age
   );
   expect(preview?.textContent).toContain("tasks.launch.promptWorktreeCloseout");
   await submit();
-  expect(toast.error).toHaveBeenCalledWith("Session not ready", {
-    id: "launch",
-  });
+  expect(toast.error).toHaveBeenCalledWith("Session not ready");
   await submit();
   expect(invoke).toHaveBeenCalledWith(
     "herdr_start_agent",
@@ -452,12 +449,7 @@ it("reuses a created worktree after preparation failure and blocks duplicate Age
     }),
   );
   expect(host.textContent).toContain("Inspect startup before retrying");
-  expect(toast.warning).toHaveBeenCalledWith(
-    "Inspect startup before retrying",
-    {
-      id: "launch",
-    },
-  );
+  expect(toast.warning).toHaveBeenCalledWith("Inspect startup before retrying");
   expect(JSON.parse(host.querySelector("output")!.textContent!).path).toBe("/");
   expect(
     host.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled,

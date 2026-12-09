@@ -26,7 +26,9 @@ import { codeEditor, installCodeEditorGeometry } from "../test/codeEditor";
 import { openDirectoryInVscode, openFileInVscode } from "../lib/openInVscode";
 import {
   getHerdrInventory,
+  getHerdrSnapshot,
   ensureHerdrWorkspace,
+  runHerdrAction,
   startHerdrAgent,
 } from "@app/herdr";
 import { AgentSidebar } from "../components/AgentSidebar";
@@ -50,7 +52,9 @@ vi.mock("../lib/openInVscode", () => ({
 vi.mock("@app/herdr", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/herdr")>()),
   getHerdrInventory: vi.fn(),
+  getHerdrSnapshot: vi.fn(),
   ensureHerdrWorkspace: vi.fn(),
+  runHerdrAction: vi.fn(),
   startHerdrAgent: vi.fn(),
 }));
 
@@ -171,6 +175,8 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue({ installed: false, sessions: [] });
   vi.mocked(ensureHerdrWorkspace).mockReset();
+  vi.mocked(getHerdrSnapshot).mockReset();
+  vi.mocked(runHerdrAction).mockReset();
   vi.mocked(startHerdrAgent).mockReset();
   localStorage.removeItem("agent-hub:agent-sidebar-width");
   localStorage.removeItem("agent-hub:tool-order");
@@ -331,6 +337,19 @@ async function click(name: string) {
   await act(async () => button(name).click());
 }
 
+function attachmentMenuItem(label: string) {
+  return document.querySelector<HTMLButtonElement>(
+    `[role="menu"][aria-label="添加上下文"] [role="menuitem"][title="${label}"]`,
+  );
+}
+
+async function refreshAgentContext() {
+  await click("添加上下文");
+  const action = attachmentMenuItem("获取当前上下文");
+  expect(action).not.toBeNull();
+  await act(async () => action?.click());
+}
+
 function ExampleContextPanel() {
   useAgentContextSource(() => ({
     id: "example-panel",
@@ -397,7 +416,6 @@ it("captures the visible automation overview without opening a workspace or read
   );
   await click("Agent 侧栏");
   const panel = container.querySelector("aside")!;
-  expect(button("获取当前上下文")).toBeDefined();
   expect(panel.textContent).toContain("自动化目录");
   expect(panel.textContent).toContain("/workspace/automations");
   expect(panel.textContent).toContain(native.name);
@@ -444,7 +462,7 @@ it("preserves the Agent draft and custom cards when reopening or recapturing pag
   expect(panel.closest("[hidden]")).toBeNull();
   expect(editor.querySelector("textarea")?.value).toBe("保留当前选择");
   await click("保存");
-  await click("获取当前上下文");
+  await refreshAgentContext();
   const preview = panel.querySelector('[aria-label="发送内容"]');
   expect(preview?.textContent).toContain("核对当前选择");
   expect(preview?.textContent).toContain("Current selection");
@@ -503,7 +521,7 @@ it("captures the execution list and then the selected run with opt-in output", a
       .querySelector<HTMLButtonElement>('[data-run-id="selected-run"]')!
       .click(),
   );
-  await click("获取当前上下文");
+  await refreshAgentContext();
   expect(panel.querySelector("textarea")?.value).toBe("核对这次执行");
   expect(panel.textContent).toContain("selected-run");
   expect(panel.textContent).toContain("仅检查");
@@ -596,7 +614,7 @@ it("defaults to the open worktree and retains a manually selected workspace when
     workspace.value = other.id;
     workspace.dispatchEvent(new Event("change", { bubbles: true }));
   });
-  await click("获取当前上下文");
+  await refreshAgentContext();
   expect(workspace.value).toBe(other.id);
   expect(trigger?.getAttribute("title")).toBe(other.path);
 });
@@ -610,13 +628,16 @@ it("hides context capture on pages without a registered context", async () => {
     ),
   );
   await click("Agent 侧栏");
-  expect(button("获取当前上下文")).toBeDefined();
+  await click("添加上下文");
+  expect(attachmentMenuItem("获取当前上下文")).not.toBeNull();
+  await click("添加上下文");
   await act(async () =>
     container.querySelector<HTMLAnchorElement>('a[href="/blank"]')?.click(),
   );
-  expect(
-    container.querySelector('aside button[aria-label="获取当前上下文"]'),
-  ).toBeNull();
+  await click("添加上下文");
+  expect(attachmentMenuItem("添加图片")).not.toBeNull();
+  expect(attachmentMenuItem("获取当前上下文")).toBeNull();
+  await click("添加上下文");
   expect(container.querySelector("aside")?.textContent).toContain("example-42");
   await click("清空上下文");
   expect(container.querySelector("aside")?.textContent).not.toContain(
@@ -745,6 +766,9 @@ it.each([null, "无法确认投递", "AGENT_LAUNCH_SETTINGS_RECOVERY_BUSY"])(
       agent.dispatchEvent(new Event("change", { bubbles: true }));
     });
     const submittedText = composer.value;
+    const sendButton = composer.form!.querySelector<HTMLButtonElement>(
+      'button[type="submit"]',
+    )!;
     const details = panel.querySelector("details")!;
     const summary = details.querySelector("summary")!;
     expect(summary.textContent).toBe("查看完整发送内容");
@@ -772,7 +796,27 @@ it.each([null, "无法确认投递", "AGENT_LAUNCH_SETTINGS_RECOVERY_BUSY"])(
     const finalPrompt = details.querySelector("pre")!.textContent;
     expect(startHerdrAgent).not.toHaveBeenCalled();
     expect(panel.querySelector('button[aria-label="打开终端"]')).toBeNull();
-    await click("发送给 Agent");
+    if (warning) {
+      await act(async () => sendButton.click());
+    } else {
+      const pressEnter = (options: KeyboardEventInit = {}) =>
+        act(async () =>
+          composer.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "Enter",
+              bubbles: true,
+              cancelable: true,
+              ...options,
+            }),
+          ),
+        );
+      expect(await pressEnter({ shiftKey: true })).toBe(true);
+      expect(await pressEnter({ isComposing: true })).toBe(true);
+      expect(await pressEnter({ keyCode: 229 })).toBe(true);
+      expect(await pressEnter({ repeat: true })).toBe(false);
+      expect(startHerdrAgent).not.toHaveBeenCalled();
+      expect(await pressEnter()).toBe(false);
+    }
     expect(ensureHerdrWorkspace).toHaveBeenCalledExactlyOnceWith(
       "default",
       project.id,
@@ -790,12 +834,12 @@ it.each([null, "无法确认投递", "AGENT_LAUNCH_SETTINGS_RECOVERY_BUSY"])(
     );
     if (settingsBusy) {
       expect(panel.textContent).toContain("Agent 启动设置暂时被占用");
-      expect(button("发送给 Agent").disabled).toBe(false);
+      expect(sendButton.disabled).toBe(false);
       expect(composer.value).toBe(submittedText);
       expect(panel.querySelector('button[aria-label="打开终端"]')).toBeNull();
       return;
     }
-    expect(button("发送给 Agent").disabled).toBe(true);
+    expect(sendButton.disabled).toBe(true);
     expect(button("打开终端").nextElementSibling).toBe(
       panel.querySelector("form"),
     );
@@ -830,12 +874,12 @@ it.each([null, "无法确认投递", "AGENT_LAUNCH_SETTINGS_RECOVERY_BUSY"])(
     expect(panel.querySelector('button[aria-label="清空上下文"]')).toBeNull();
     expect(agent.value).toBe("claude");
     await input("给 Agent 的请求", "继续核对当前项目");
-    expect(button("发送给 Agent").disabled).toBe(false);
+    expect(sendButton.disabled).toBe(false);
     await act(async () =>
       container.querySelector<HTMLAnchorElement>('a[href="/example"]')?.click(),
     );
     expect(panel.textContent).not.toContain("failed-run");
-    await click("获取当前上下文");
+    await refreshAgentContext();
     expect(panel.textContent).toContain("example-42");
     expect(submitted).toHaveBeenLastCalledWith("已获取当前上下文");
     expect(panel.textContent).not.toContain("failed-run");
@@ -854,6 +898,138 @@ it.each([null, "无法确认投递", "AGENT_LAUNCH_SETTINGS_RECOVERY_BUSY"])(
     expect(startHerdrAgent).toHaveBeenCalledTimes(1);
   },
 );
+
+it("continues the side panel conversation and starts a new one after the original closes", async () => {
+  const project = makeProject();
+  visibleProjects = [project];
+  const workspaceTarget = {
+    session: "default",
+    workspace_id: "workspace",
+    pane_id: "hc:shell",
+    terminal_id: "hc:shell-instance",
+    revision: 0,
+    agent_session: null,
+  };
+  const agentTarget = {
+    ...workspaceTarget,
+    pane_id: "hc:sidebar-agent",
+    terminal_id: "hc:agent-instance",
+  };
+  const pane = {
+    workspace_id: "workspace",
+    pane_id: agentTarget.pane_id,
+    terminal_id: agentTarget.terminal_id,
+    revision: 7,
+    agent_session: { app: "codex", identity: "agent-instance" },
+    cwd: project.path,
+    tab_id: "sidebar-tab",
+    agent: "codex",
+    agent_status: "working",
+    focused: false,
+    name: null,
+  };
+  const snapshot = { version: "herdr-core", workspaces: [], tabs: [] };
+  vi.mocked(getHerdrInventory).mockResolvedValue({
+    installed: true,
+    core_installed: true,
+    sessions: [],
+  });
+  vi.mocked(ensureHerdrWorkspace).mockResolvedValue({
+    project_id: project.id,
+    path: project.path,
+    target: workspaceTarget,
+  });
+  vi.mocked(startHerdrAgent).mockResolvedValue({
+    target: agentTarget,
+    warning: null,
+  });
+  vi.mocked(runHerdrAction).mockResolvedValue({ output: null, target: null });
+  await act(async () =>
+    root.render(
+      <MemoryRouter initialEntries={["/example"]}>
+        <WorkspaceFilesContext.Provider
+          value={{
+            checkout: { projectId: project.id, worktreePath: project.path },
+            files: {},
+            setFiles: vi.fn(),
+            setCheckout: vi.fn(),
+          }}
+        >
+          <DiagnosisWorkbench />
+        </WorkspaceFilesContext.Provider>
+      </MemoryRouter>,
+    ),
+  );
+  await click("Agent 侧栏");
+  await input("给 Agent 的请求", "检查执行结果");
+  await click("发送给 Agent");
+  expect(startHerdrAgent).toHaveBeenCalledTimes(1);
+
+  await click("新请求");
+  await click("清空上下文");
+  await input("给 Agent 的请求", "继续调查");
+  vi.mocked(getHerdrSnapshot).mockResolvedValueOnce({
+    ...snapshot,
+    panes: [{ ...pane, agent_status: "blocked" }],
+    agents: [],
+  });
+  await click("发送给 Agent");
+  expect(container.querySelector("aside textarea")).toHaveProperty(
+    "value",
+    "继续调查",
+  );
+  expect(button("打开终端")).toBeDefined();
+  expect(runHerdrAction).not.toHaveBeenCalled();
+  expect(startHerdrAgent).toHaveBeenCalledTimes(1);
+
+  vi.mocked(getHerdrSnapshot).mockResolvedValueOnce({
+    ...snapshot,
+    panes: [pane],
+    agents: [pane],
+  });
+  await click("发送给 Agent");
+  expect(runHerdrAction).toHaveBeenCalledExactlyOnceWith(
+    {
+      ...agentTarget,
+      revision: pane.revision,
+      agent_session: pane.agent_session,
+    },
+    "continue_prompt",
+    "继续调查",
+  );
+  expect(ensureHerdrWorkspace).toHaveBeenCalledTimes(1);
+  expect(startHerdrAgent).toHaveBeenCalledTimes(1);
+
+  vi.mocked(getHerdrSnapshot).mockResolvedValueOnce({
+    ...snapshot,
+    panes: [],
+    agents: [],
+  });
+  await input("给 Agent 的请求", "重新检查");
+  await click("发送给 Agent");
+  expect(startHerdrAgent).toHaveBeenLastCalledWith(
+    workspaceTarget,
+    expect.objectContaining({ prompt: "重新检查" }),
+    expect.any(Function),
+  );
+  expect(startHerdrAgent).toHaveBeenCalledTimes(2);
+  expect(runHerdrAction).toHaveBeenCalledTimes(1);
+
+  vi.mocked(getHerdrSnapshot).mockResolvedValueOnce({
+    ...snapshot,
+    panes: [pane],
+    agents: [pane],
+  });
+  vi.mocked(runHerdrAction).mockRejectedValueOnce(new Error("投递结果未知"));
+  await input("给 Agent 的请求", "核对补充结果");
+  await click("发送给 Agent");
+  expect(container.querySelector("aside textarea")).toHaveProperty(
+    "value",
+    "核对补充结果",
+  );
+  expect(button("发送给 Agent").disabled).toBe(true);
+  expect(startHerdrAgent).toHaveBeenCalledTimes(2);
+});
 
 it.each([undefined, "/workspace/task-scripts"])(
   "opens the actual task directory in an independent workspace (%s)",

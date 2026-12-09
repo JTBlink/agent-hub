@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
-import { Send, SquareTerminal } from "lucide-react";
+import { LoaderCircle, Send, SquareTerminal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { HerdrStartedAgent } from "../integrations/herdr/contracts";
 import { formatPosixArgv } from "../lib/shellCommand";
@@ -25,19 +25,42 @@ export function AgentDeliveryInput(
 export function AgentDeliverySend({
   busy,
   disabled,
+  enterToSend,
 }: {
   busy: boolean;
   disabled: boolean;
+  enterToSend?: boolean;
 }) {
   const { t } = useTranslation();
+  const sendLabel = t("agentSidebar.send");
+  const busyLabel = t("agentSidebar.sending");
   return (
     <button
       type="submit"
       className="app-button-primary agent-delivery-submit"
       disabled={busy || disabled}
+      aria-label={busy ? busyLabel : sendLabel}
+      aria-busy={busy}
+      aria-keyshortcuts={enterToSend ? "Enter" : undefined}
+      title={enterToSend && !busy ? t("agentSidebar.sendShortcut") : undefined}
     >
-      <Send size={14} aria-hidden="true" />
-      {t(busy ? "agentSidebar.sending" : "agentSidebar.send")}
+      {busy ? (
+        <LoaderCircle
+          size={14}
+          className="motion-safe:animate-spin"
+          aria-hidden="true"
+        />
+      ) : (
+        <Send size={14} aria-hidden="true" />
+      )}
+      <span aria-hidden="true" className="grid">
+        <span className={cn("col-start-1 row-start-1", busy && "invisible")}>
+          {sendLabel}
+        </span>
+        <span className={cn("col-start-1 row-start-1", !busy && "invisible")}>
+          {busyLabel}
+        </span>
+      </span>
     </button>
   );
 }

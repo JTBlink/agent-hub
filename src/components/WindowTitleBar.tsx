@@ -86,7 +86,7 @@ export function WindowTitleBar({
     pageTitles[`/${pathname.split("/")[1]}`];
   const title = pageTitle ?? t("app.name");
   const readPageContext = () =>
-    workbenchAgentRequest(selectedProject, vscodePath, t, pageTitle);
+    workbenchAgentRequest(selectedProject, vscodePath, t, pathname, pageTitle);
   useAgentContextSource(readPageContext, {
     enabled: !!pageTitle,
     priority: -2,

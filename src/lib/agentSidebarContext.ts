@@ -76,6 +76,7 @@ export function workbenchAgentRequest(
   project: Project | undefined,
   path: string | undefined,
   t: TFunction,
+  panel: string,
   pageTitle?: string,
 ): AgentSidebarRequest {
   const sections: AgentContextSection[] = [];
@@ -97,7 +98,7 @@ export function workbenchAgentRequest(
     });
   }
   return {
-    id: "workbench-agent",
+    id: `workbench-agent:${panel}`,
     workspace: project && path ? { projectId: project.id, path } : undefined,
     sections,
   };

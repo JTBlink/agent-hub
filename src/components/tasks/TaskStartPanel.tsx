@@ -290,9 +290,6 @@ export default function TaskStartPanel({
       setError(t("tasks.launch.alreadyStarting"));
       return;
     }
-    const notification = backgroundLaunch
-      ? toast.loading(t("agentSidebar.sending"))
-      : undefined;
     setBusy(true);
     setError("");
     setResult(null);
@@ -332,15 +329,10 @@ export default function TaskStartPanel({
       if (value.attachment)
         window.dispatchEvent(new Event(TASK_AGENT_RUNS_CHANGED));
       if (backgroundLaunch) {
-        if (value.warning) toast.warning(value.warning, { id: notification });
+        if (value.warning) toast.warning(value.warning);
         else if (value.alreadyRunning)
-          toast.info(t("tasks.launch.alreadyRunning"), {
-            id: notification,
-          });
-        else
-          toast.success(t("agentSidebar.sent"), {
-            id: notification,
-          });
+          toast.info(t("tasks.launch.alreadyRunning"));
+        else toast.success(t("agentSidebar.sent"));
       } else if (!value.warning) {
         if (value.native) toast.success(t("agentLaunch.nativeSubmitted"));
         else if (value.attachment) openTerminal(value.attachment);
@@ -348,7 +340,7 @@ export default function TaskStartPanel({
     } catch (error) {
       const message = getErrorMessage(error, t("common.error"));
       setError(message);
-      if (backgroundLaunch) toast.error(message, { id: notification });
+      if (backgroundLaunch) toast.error(message);
     } finally {
       release();
       setBusy(false);
@@ -640,7 +632,7 @@ export default function TaskStartPanel({
                 </button>
               ) : (
                 <AgentDeliverySend
-                  busy={busy || loading}
+                  busy={busy}
                   disabled={locked || launchBlocked || !project}
                 />
               )}

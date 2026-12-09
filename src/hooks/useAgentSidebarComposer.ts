@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { getHerdrInventory } from "@app/herdr";
 import { useActiveWorkspace } from "./useActiveWorkspace";
 import { useDefaultAgentKey } from "./useDefaultAgentKey";
+import { useAgentSidebarImages } from "./useAgentSidebarImages";
 import type { ActiveCheckout } from "./useWorkspaceFiles";
 import {
   agentContextText,
@@ -42,6 +43,7 @@ export function useAgentSidebarComposer(
   tools: readonly ToolInfo[],
   onBusyChange: (busy: boolean) => void,
   onContextChange: (request: AgentSidebarRequest) => void,
+  conversations?: Map<string, AgentSidebarLaunchResult>,
 ) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -191,15 +193,17 @@ export function useAgentSidebarComposer(
   const contextLoading = !!loadContext && !evidence && !contextError;
   const promptTooLong = new TextEncoder().encode(prompt).length > PROMPT_LIMIT;
   const locked = busy || !!result?.warning;
+  const images = useAgentSidebarImages(locked);
   const canSend =
     core === "ready" &&
     !locked &&
     !contextLoading &&
+    !images.loading &&
     !(includeOutput && outputLoading) &&
     !promptTooLong &&
     !!project &&
     !!path &&
-    !!instruction.trim() &&
+    (!!instruction.trim() || images.items.length > 0) &&
     !!selected;
 
   const retryContext = () => {
@@ -248,7 +252,9 @@ export function useAgentSidebarComposer(
     });
   };
   const clearContext = () => {
-    if (!locked) clearAttachedContext();
+    if (locked || images.pending.current) return;
+    clearAttachedContext();
+    images.clear();
   };
   const removeSection = (id: string) => {
     if (locked) return;
@@ -299,13 +305,29 @@ export function useAgentSidebarComposer(
     });
   };
   const submit = async () => {
-    if (!canSend || !project || !path || !selected || pending.current) return;
+    if (
+      !canSend ||
+      !project ||
+      !path ||
+      !selected ||
+      pending.current ||
+      images.pending.current
+    )
+      return;
     pending.current = true;
     setBusy(true);
     onBusyChange(true);
     setError("");
-    setResult(null);
+    const conversationKey = JSON.stringify([
+      request.id,
+      project.id,
+      herdrDirectoryKey(path),
+      selected.id,
+    ]);
+    const conversation = conversations?.get(conversationKey);
+    setResult(conversation ?? null);
     try {
+      const deliveryPrompt = await images.preparePrompt(prompt);
       const value = await sendAgentSidebarRequest({
         projectId: project.id,
         path,
@@ -314,16 +336,20 @@ export function useAgentSidebarComposer(
           id: request.id,
           title: request.subject || selected.label,
         }),
-        prompt,
+        prompt: deliveryPrompt,
         coreRequired: t("agentSidebar.coreRequired"),
+        conversation,
+        conversationNotReady: t("agentSidebar.conversationNotReady"),
         unconfirmed: t("agentSidebar.unconfirmed"),
         launchSettingsBusy: t("agentSidebar.launchSettingsBusy"),
       });
+      if (!value.warning) conversations?.set(conversationKey, value);
       if (mounted.current) {
         setResult(value);
         if (!value.warning) {
           setInstruction("");
           clearAttachedContext();
+          images.clear();
           toast.success(t("agentSidebar.sent"));
         }
       }
@@ -369,6 +395,7 @@ export function useAgentSidebarComposer(
     promptTooLong,
     error,
     result,
+    images,
     openWorkspace,
     submit,
   };

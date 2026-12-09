@@ -1,3 +1,4 @@
+import { prepareAgentDeliveryPacket } from "../../lib/agentDeliveryPacket";
 import { nativeApi } from "./web/native/api";
 import { isNativePage } from "./web/native/identity";
 import type { CaptureViewport } from "./shared/captureContext";
@@ -149,13 +150,7 @@ export const previewApi = {
       full,
       clip,
     }),
-  prepareDelivery: (text: string, images: string[]) =>
-    request<{
-      prompt: string;
-      context: string;
-      context_path: string;
-      attachments: string[];
-    }>({ kind: "prepare_delivery", text, images }),
+  prepareDelivery: prepareAgentDeliveryPacket,
   prepareCookies: (id: string, revision: string, text: string) =>
     isNativePage(id)
       ? nativeApi

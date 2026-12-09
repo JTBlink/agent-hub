@@ -3,10 +3,12 @@ import { useTranslation } from "react-i18next";
 
 export function AgentContextChip({
   title,
+  thumbnail,
   disabled,
   onRemove,
 }: {
   title: string;
+  thumbnail?: string;
   disabled: boolean;
   onRemove: () => void;
 }) {
@@ -14,7 +16,19 @@ export function AgentContextChip({
   const label = t("agentSidebar.removeContextCard", { title });
   return (
     <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded border border-border-subtle bg-surface px-1.5 text-xs text-secondary">
-      <Paperclip size={12} className="shrink-0 text-muted" aria-hidden="true" />
+      {thumbnail ? (
+        <img
+          src={thumbnail}
+          alt=""
+          className="my-0.5 h-5 w-5 shrink-0 rounded-sm object-cover"
+        />
+      ) : (
+        <Paperclip
+          size={12}
+          className="shrink-0 text-muted"
+          aria-hidden="true"
+        />
+      )}
       <span className="min-w-0 truncate" title={title}>
         {title}
       </span>

@@ -277,6 +277,7 @@ export function TerminalWorkspace({
         project,
         active?.worktreePath ?? scopedPath ?? project?.path,
         t,
+        gitPage ? "git" : "terminal",
         gitPage ? "Git" : t("terminal.title"),
       );
       if (!active) return request;
