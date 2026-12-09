@@ -16,4 +16,4 @@
 
 本决策扩展 ADR-0008 的标准单应用约定，各产品内部仍只有一套宿主及共享实现。关闭特性不删除数据库迁移、用户文件或已有外部任务；产品 ID 保持稳定，不随每次特性变化清空数据。源码非公开是访问策略，不建立第三类产品。首次落地不拆通用 SDK 或动态插件系统。
 
-实现与目录见[应用组装边界](../architecture/app-composition.md)，操作见[编译与安装](../build-and-install.md)。
+实现与目录见[应用组装边界](../architecture/app-composition.md)，操作见[编译与安装](../../.agents/rules/project/build-and-install.md)。

@@ -20,4 +20,4 @@ AgentHub 的桌面端和 CLI 已共享 Rust 后端。独立产品也需要复用
 2. 以启动、投递、查询和续作的完整链路验证共享 Agent 执行，沿用 ADR-0020 的身份和恢复规则。
 3. 按下游使用顺序迁入项目和本地 Skill 等领域接口、独立的平台集成及统一云端备份。迁入可选能力时验证启用和关闭两条路径。
 
-当前实现见[应用组装边界](../architecture/app-composition.md#共享-rust-核心库)，构建与本地联调见[产品开发指南](../product-development.md#复用和升级-rust-核心库)。
+当前实现见[应用组装边界](../architecture/app-composition.md#共享-rust-核心库)，构建与本地联调见[产品开发指南](../../.agents/rules/project/product-development.md#复用和升级-rust-核心库)。

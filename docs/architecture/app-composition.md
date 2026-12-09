@@ -55,7 +55,7 @@ React 工作台仍通过共享 Vite 工程构建。SDK 注册表候选将桌面�
 
 ## 共享 Rust 核心库
 
-`packages/agent-hub-core` 独立维护库版本。当前桌面与配套 CLI 调用这个 crate 的同一套 Agent 启动方案解析、兼容校验和计划指纹实现。宿主管理配置持久化、修订保护、云备份恢复和后续启动。开发与验收命令见[核心库复用与升级](../product-development.md#复用和升级-rust-核心库)。
+`packages/agent-hub-core` 独立维护库版本。当前桌面与配套 CLI 调用这个 crate 的同一套 Agent 启动方案解析、兼容校验和计划指纹实现。宿主管理配置持久化、修订保护、云备份恢复和后续启动。开发与验收命令见[核心库复用与升级](../../.agents/rules/project/product-development.md#复用和升级-rust-核心库)。
 
 ## 产品编译时组装
 
@@ -67,11 +67,11 @@ React 工作台仍通过共享 Vite 工程构建。SDK 注册表候选将桌面�
 
 产品构建的 TypeScript 根入口与 Vite 导入图仅覆盖启用功能；Vite 输出 `product-build.json` 记录实际模块，并拒绝个人版包含 Herdr 实现。全源码质量检查另行运行，不能把全源码类型检查与产品编译混为一谈。
 
-构建工具集中于 `packages/agent-hub-core/build/`。标准 Cargo 输出保留 `src-tauri/target/`；独立产品使用同级 `src-tauri/target-products/`，前端、sidecar 和类型检查结果按产品与配置摘要隔离在忽略目录。标准版清理不遍历个人版目录。详细命令与运行路径见[编译与安装](../build-and-install.md)。
+构建工具集中于 `packages/agent-hub-core/build/`。标准 Cargo 输出保留 `src-tauri/target/`；独立产品使用同级 `src-tauri/target-products/`，前端、sidecar 和类型检查结果按产品与配置摘要隔离在忽略目录。标准版清理不遍历个人版目录。详细命令与运行路径见[编译与安装](../../.agents/rules/project/build-and-install.md)。
 
 个人版具有不同的应用 identifier、开发端口、应用数据、平台任务标识和 CLI bridge。Agent Flow 保留独立安装标识，运行时通过 `dataId: standard` 使用 AgentHub 的数据和原生任务身份。两版各自打开桌面窗口，使用各自的功能清单、日志及 CLI 调用入口。标准版继续使用原数据；产品 ID 在同一产品特性集合变化时保持稳定。共享项目文件、原生 Agent 登录及系统 Hosts 属于用户选择或系统拥有的资源，不能把版本目录隔离描述为这些资源被复制。个人版未配置专属更新通道时不查询标准版更新源。
 
-新增功能与产品配置的操作步骤见[产品配置与独立功能开发](../product-development.md)。
+新增功能与产品配置的操作步骤见[产品配置与独立功能开发](../../.agents/rules/project/product-development.md)。
 
 GitHub 与 GitLab 的后端实现分别位于 `core/platforms/github/` 与 `core/platforms/gitlab/`，任务领域只保留共享模型、验证与有界结果解析。GitHub 的凭据、备份 HTTP 接口、更新源与引导连接归 GitHub 模块，通用 Git 备份命令不依赖它。平台类型保留用于兼容已有绑定，实际查询在平台不可用时先拒绝，不执行外部 CLI；列表不展示不可用绑定，原始数据不删除。
 

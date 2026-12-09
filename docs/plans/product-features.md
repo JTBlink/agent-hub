@@ -1,6 +1,6 @@
 # 产品组装后续规划
 
-现行产品配置、Cargo features、静态入口及构建隔离见[应用组装边界](../architecture/app-composition.md)。具体操作见[产品配置与独立功能开发](../product-development.md)，首期决策见 [ADR-0019](../adr/0019-product-features.md)，交付与未结事项见 [#289](https://github.com/JTBlink/agent-hub/issues/289)。
+现行产品配置、Cargo features、静态入口及构建隔离见[应用组装边界](../architecture/app-composition.md)。具体操作见[产品配置与独立功能开发](../../.agents/rules/project/product-development.md)，首期决策见 [ADR-0019](../adr/0019-product-features.md)，交付与未结事项见 [#289](https://github.com/JTBlink/agent-hub/issues/289)。
 
 ## 后续范围
 

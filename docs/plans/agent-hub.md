@@ -53,7 +53,7 @@ Hosts 方案库与配置备份已交付。当前路径、恢复和 CLI 入口见
 
 独立任务包和显式迁移已交付。新建、导入和备份恢复共用创建流程，自动准备依赖并注册调度。导入和恢复默认暂停，日常通过启停控制日程，通过删除撤销调度及清理任务拥有的资源。
 
-当前布局、运行保护、旧任务兼容及备份规则见[自动化架构](../architecture/automation.md)和[定时任务本地记录规范](../architecture/automation-records.md)。任务包、目录布局和直接创建的决策分别见 [ADR-0016](../adr/0016-independent-automation-packages.md)、[ADR-0017](../adr/0017-automation-task-layout.md) 和 [ADR-0018](../adr/0018-automation-direct-lifecycle.md)。执行与验证记录见 [#222](https://github.com/JTBlink/agent-hub/issues/222) 和 [#281](https://github.com/JTBlink/agent-hub/issues/281)。
+当前布局、运行保护、旧任务兼容及备份规则见[自动化架构](../architecture/automation.md)和[定时任务本地记录规范](../../.agents/rules/project/automation-records.md)。任务包、目录布局和直接创建的决策分别见 [ADR-0016](../adr/0016-independent-automation-packages.md)、[ADR-0017](../adr/0017-automation-task-layout.md) 和 [ADR-0018](../adr/0018-automation-direct-lifecycle.md)。执行与验证记录见 [#222](https://github.com/JTBlink/agent-hub/issues/222) 和 [#281](https://github.com/JTBlink/agent-hub/issues/281)。
 
 ### 发现：Skills 与自动化任务
 
@@ -80,7 +80,7 @@ Hosts 方案库与配置备份已交付。当前路径、恢复和 CLI 入口见
 
 ## 共享帮助中心与公开文档站
 
-首期已交付，执行记录见 [#36](https://github.com/JTBlink/agent-hub/issues/36)。现行正文、导航、离线打包和站点维护见[共享帮助内容 ADR](../adr/0014-shared-help-content.md)及[帮助维护指南](../help/README.md)。历史版本归档和文档热更新按实际需求评估。
+首期已交付，执行记录见 [#36](https://github.com/JTBlink/agent-hub/issues/36)。现行正文、导航、离线打包和站点维护见[共享帮助内容 ADR](../adr/0014-shared-help-content.md)及[帮助维护指南](../../.agents/rules/project/help-maintenance.md)。历史版本归档和文档热更新按实际需求评估。
 
 ## 独立预览与浏览模块
 
@@ -224,7 +224,7 @@ flowchart LR
 | 平台与工作项适配   | 定位 Issue、MR/PR、提交、CI 与结果回写                    | 复用现有任务面板和平台适配，遵循目标项目工具流程；不新建第二套 tracker                      |
 | 运行与证据存储     | 实例、节点尝试、日志、适用版本、恢复点                    | 定义与本机运行状态分离，不把终端退出视为业务成功                                            |
 
-上述新增模块均为规划，当前没有对应生产目录、IPC 或 CLI 注册。后续按[独立功能开发](../product-development.md)接入，具体目录和编译特性随实现确认，不提前在实际目录树中列出不存在的源码。
+上述新增模块均为规划，当前没有对应生产目录、IPC 或 CLI 注册。后续按[独立功能开发](../../.agents/rules/project/product-development.md)接入，具体目录和编译特性随实现确认，不提前在实际目录树中列出不存在的源码。
 
 ### 脚本化流程契约
 
@@ -252,7 +252,7 @@ flowchart LR
 
 恢复时重新核对项目/工作树、输入版本、Agent 身份与已生效外部操作。允许复用有效证据，但不能自动重放提示词、MR 更新、合入或发布。普通场景默认仅在目标输入和最终验收设置人工检查点；项目要求的关键人工 Review 可在最终验收阶段核实，不能由作者自查或 AI Review 冒充。
 
-如经现有自动化任务调度，执行记录、业务扩展、累计次数及回调必须遵守[定时任务本地记录规范](../architecture/automation-records.md)，复用任务包 `.local/` 权威位置，不另建第二份运行记录。独立交互工作流的本机存储位置和保留策略待真实执行器实现时确定，不将运行状态混入可移植定义。
+如经现有自动化任务调度，执行记录、业务扩展、累计次数及回调必须遵守[定时任务本地记录规范](../../.agents/rules/project/automation-records.md)，复用任务包 `.local/` 权威位置，不另建第二份运行记录。独立交互工作流的本机存储位置和保留策略待真实执行器实现时确定，不将运行状态混入可移植定义。
 
 ### 验证、证据与验收
 

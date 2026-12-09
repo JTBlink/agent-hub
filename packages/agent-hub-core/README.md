@@ -67,7 +67,7 @@ agent-hub-core = "=0.5.2"
 
 `cloud-sync` 同时控制 Skill、自动化任务和用户配置的云端备份、同步与恢复。品牌资源可以通过 `iconDir` 配置，路径相对 SDK 根目录。更多选项见解压目录中的 `docs/product-development.md`。
 
-产品可用 `"layoutPreset": "custom/workbench.json"` 引用独立工作台预设。预设可声明侧栏、顶部工具栏、启动页面、主题色、字号和快捷键。私有模块用稳定 ID 加入侧栏或工具栏，私有页面也可声明为启动页。开发阶段编辑预设会热更新当前工作台，并保留上一个通过校验的布局。[字段与示例](../../docs/product-development.md#工作台预设)
+产品可用 `"layoutPreset": "custom/workbench.json"` 引用独立工作台预设。预设可声明侧栏、顶部工具栏、启动页面、主题色、字号和快捷键。私有模块用稳定 ID 加入侧栏或工具栏，私有页面也可声明为启动页。开发阶段编辑预设会热更新当前工作台，并保留上一个通过校验的布局。[字段与示例](../../.agents/rules/project/product-development.md#工作台预设)
 
 并行维护的独立产品使用不同的 `id`，以获得各自的安装标识和数据目录。同一产品升级时继续使用原 ID。
 

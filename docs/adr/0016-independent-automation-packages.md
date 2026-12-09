@@ -32,4 +32,4 @@ Python 依赖按声明的确定版本进入任务自己的环境，更新候选�
 
 ### 分发与云端目录统一
 
-公开任务模板在 [agent-hub-skills](https://github.com/JTBlink/agent-hub-skills) 的 `automations/` 维护，应用使用[固定版本的默认内容快照](../product-development.md#更新内置-skills-与自动化任务)。独立的 `catalog.json` 补充推荐展示与平台适配信息。云端备份同样发布 `automations/<英文目录名>/task.json` 与正文文件，稳定身份保存在 `task.json` 内，名称变化不改变身份。普通目录不追加 UUID，仅同名或跨平台文件名冲突时使用 `-2`、`-3` 等简短后缀避让。旧 `.agent-hub/automation-*.json` 保持读取兼容，下次备份迁移至目录结构。本机使用独立包和私有 `.local/`，云端恢复仅保存定义。
+公开任务模板在 [agent-hub-skills](https://github.com/JTBlink/agent-hub-skills) 的 `automations/` 维护，应用使用[固定版本的默认内容快照](../../.agents/rules/project/product-development.md#更新内置-skills-与自动化任务)。独立的 `catalog.json` 补充推荐展示与平台适配信息。云端备份同样发布 `automations/<英文目录名>/task.json` 与正文文件，稳定身份保存在 `task.json` 内，名称变化不改变身份。普通目录不追加 UUID，仅同名或跨平台文件名冲突时使用 `-2`、`-3` 等简短后缀避让。旧 `.agent-hub/automation-*.json` 保持读取兼容，下次备份迁移至目录结构。本机使用独立包和私有 `.local/`，云端恢复仅保存定义。

@@ -140,7 +140,7 @@ agent-hub-sdk build product.json .build/agent-hub-core-0.3.0
 
 在产品仓库维护 `product.json`，并把品牌和侧栏扩展放在旁边的 `custom/`。构建命令会校验由 Cargo 提供的版本化 SDK 资源，并按产品清单选择功能、构建界面和配套 CLI。只下载和解压时，可使用 `agent-hub-sdk install .build/agent-hub-core-0.3.0`。安装需要 Node.js，桌面构建还需要对应平台的 Rust 与 Tauri 工具链。 [产品清单和扩展示例](packages/agent-hub-core/README.md)
 
-下载和使用公开 SDK 无需发布令牌。维护者可查看 [SDK 发布规范](docs/sdk-release.md)，了解如何配置一枚 crates.io 令牌并通过 SDK 标签自动发布全部三个包。
+下载和使用公开 SDK 无需发布令牌。维护者可查看 [SDK 发布规范](.agents/rules/project/sdk-release.md)，了解如何配置一枚 crates.io 令牌并通过 SDK 标签自动发布全部三个包。
 
 ## 本地数据与备份
 
@@ -150,7 +150,7 @@ agent-hub-sdk build product.json .build/agent-hub-core-0.3.0
 - Git 备份默认在 `~/.agent-hub/backup`，保存可移植管理内容；凭据、数据库、终端历史和任务运行状态不进入备份。
 - 普通项目的团队技能在项目 `.agents/skills`，项目成员使用这些内容不依赖个人技能库。
 
-删除任务默认保留本地文件；显式清理仅作用于该任务拥有的数据，不删除绑定项目。详见[目录与本地数据](docs/architecture/directory-structure.md)及[定时任务记录规范](docs/architecture/automation-records.md)。
+删除任务默认保留本地文件；显式清理仅作用于该任务拥有的数据，不删除绑定项目。详见[目录与本地数据](docs/architecture/directory-structure.md)及[定时任务记录规范](.agents/rules/project/automation-records.md)。
 
 ## 开发与运行
 
@@ -173,7 +173,7 @@ npm run lint
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
-产品配置、编译裁剪及产物目录见[产品开发](docs/product-development.md)与[编译、打包和安装](docs/build-and-install.md)。
+产品配置、编译裁剪及产物目录见[产品开发](.agents/rules/project/product-development.md)与[编译、打包和安装](.agents/rules/project/build-and-install.md)。
 
 ### 产品主页与截图
 

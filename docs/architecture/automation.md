@@ -2,7 +2,7 @@
 
 桌面页面与 `agent-hub-cli automations` 共用 `core::automation`。原生系统任务与 Hermes 各自调度，应用不增加依赖桌面窗口存活的轮询调度器。
 
-全部任务的记录布局、扩展字段、回调、次数与备份边界遵循[定时任务本地记录规范](automation-records.md)。
+全部任务的记录布局、扩展字段、回调、次数与备份边界遵循[定时任务本地记录规范](../../.agents/rules/project/automation-records.md)。
 
 ## 独立任务包
 
@@ -138,7 +138,7 @@ Agent 模板通过薄入口调用 `core/agent_execution` 与 `core/herdr` 的共
 
 标签页、会话复用与关闭后恢复遵循[受管理的 Agent 执行](agent-launch.md#受管理的-agent-执行)。默认每轮更换 Agent，可按任务配置复用空闲会话。
 
-执行进程观察活动和完成序号来核验结果。`unknown` 和旧版 `agent_prompt_stalled` 继续等待，避免重复投递。原生包装器在等待期间保留运行和开始／结束记录。等待期限由任务的 [`execution.wait_timeout_seconds`](../product/automation-authoring.md#herdr-模块) 决定，超时保留会话。
+执行进程观察活动和完成序号来核验结果。`unknown` 和旧版 `agent_prompt_stalled` 继续等待，避免重复投递。原生包装器在等待期间保留运行和开始／结束记录。等待期限由任务的 [`execution.wait_timeout_seconds`](../../.agents/rules/project/automation-authoring.md#herdr-模块) 决定，超时保留会话。
 
 内置每小时维护（:15，只读）、PR / MR 代码审查（:30，评论反馈与自动请求更改）和 Issue 自动处理（:45）模板；Issue 模板仅授权明确候选的分支实现、验证及草稿交付，不自动合并或发布。每小时日程以固定本地分钟执行：launchd 使用仅含 Minute 的日历，systemd 使用每小时 OnCalendar，Windows 使用下一次目标分钟开始的一小时重复触发。
 
@@ -170,7 +170,7 @@ Windows、systemd 和 Hermes 返回的下一次时间优先使用调度器原值
 
 自动化页在最近的下一次日程到点后重新查询，以滚动到下一轮，启停和保存日程仍沿用原操作完成后的刷新。读取失败按一分钟间隔重试；页面隐藏时交由已有的焦点/可见性刷新处理，卸载页面清理计时器。
 
-Agent 可选；需要 Agent 时统一经独立 Herdr 模块发起。通用场景边界见[Agent 启动架构](agent-launch.md)；新任务遵循[自动化编写规范](../product/automation-authoring.md)。
+Agent 可选；需要 Agent 时统一经独立 Herdr 模块发起。通用场景边界见[Agent 启动架构](agent-launch.md)；新任务遵循[自动化编写规范](../../.agents/rules/project/automation-authoring.md)。
 
 ## 公共运行依赖审计
 

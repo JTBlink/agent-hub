@@ -56,7 +56,7 @@ Windows 任务使用 `shell: "powershell"` 和相应的 `.ps1` 入口。Python �
 
 ## 仓库与云端备份目录
 
-[agent-hub-skills](https://github.com/JTBlink/agent-hub-skills) 仓库在 `automations/` 下维护可安装的任务模板。AgentHub 通过 [默认内容快照](../product-development.md#更新内置-skills-与自动化任务) 固定推荐内容的版本。`config/task.json` 是可移植任务清单，脚本与提示词随任务包提供，`config/catalog.json` 保存多语言说明与平台适配信息。
+[agent-hub-skills](https://github.com/JTBlink/agent-hub-skills) 仓库在 `automations/` 下维护可安装的任务模板。AgentHub 通过 [默认内容快照](../../.agents/rules/project/product-development.md#更新内置-skills-与自动化任务) 固定推荐内容的版本。`config/task.json` 是可移植任务清单，脚本与提示词随任务包提供，`config/catalog.json` 保存多语言说明与平台适配信息。
 
 云端仓库同样以 `skills/`、`automations/` 和 `.agent-hub/` 分开保存。自动化位于 `automations/<英文目录名>/`，包含 `TASK.md`、`config/task.json`、`scripts/` 与声明的按需资源；稳定身份保存在清单内，普通目录不再追加 UUID；同名或大小写、Unicode 等价、文件名清理冲突时使用 `-2`、`-3` 等简短后缀避让。AgentHub 管理的任务均参与现有自动／手动云端备份。旧 `.agent-hub/automation-*.json` 仍可读取，旧的任务名加 UUID 目录同样继续可读，下次备份改为英文目录名；不改动本机目录、任务 ID 或日程，不保留两份权威内容。
 
@@ -87,10 +87,8 @@ agent-hub-cli automations migrate <task-id> --directory <portable-name>
 
 ## TASK.md 与配置布局
 
-说明采用与 Skill 相近的分层结构：先读 TASK.md 了解用途和流程，运行脚本无需把实现载入 Agent 上下文；只在需要时读取 references/ 的细节。TASK.md 不重复维护日程、依赖或版本，实际配置以 config/task.json 为准。
-
-清单统一使用 `config/task.json`，Agent 配置统一使用 `config/agent.json`。旧版根目录清单和 Agent 配置不再读取；升级时删除旧文件并重新导入任务包。JSON 单文件导入导出使用当前格式，文件清单始终相对包根目录。
+编写与升级要求见 [自动化任务编写规范](../../.agents/rules/project/automation-authoring.md#taskmd-与配置布局)。
 
 ## 执行记录与处理状态
 
-所有任务按[定时任务本地记录规范](../architecture/automation-records.md)保存本机数据：执行记录位于任务包 `.local/runs/<运行ID>/`，业务处理记录位于 `.local/state/task-state.json` 的 `extensions` 中。MR、Issue、巡检等用途使用独立扩展；重跑不清零累计次数。运行记录与业务扩展均不参与任务导出、备份或跨设备同步，任务定义和声明脚本继续备份。
+所有任务按[定时任务本地记录规范](../../.agents/rules/project/automation-records.md)保存本机数据：执行记录位于任务包 `.local/runs/<运行ID>/`，业务处理记录位于 `.local/state/task-state.json` 的 `extensions` 中。MR、Issue、巡检等用途使用独立扩展；重跑不清零累计次数。运行记录与业务扩展均不参与任务导出、备份或跨设备同步，任务定义和声明脚本继续备份。

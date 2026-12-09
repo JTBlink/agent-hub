@@ -36,7 +36,7 @@ Agent 可用性根据真实安装或显式自定义路径判断，只有技能�
 
 技能默认在 `~/.agent-hub/skills`，应用数据库在 `~/.agent-hub/agent-hub.db`，独立任务包默认在 `~/.agent-hub/automations/<task-name>/`。任务的本机绑定、运行环境和记录保存在 `.local/`。
 
-Git 备份保存可移植技能、任务定义和受支持的用户配置，凭据、数据库、执行日志和扩展业务状态不进入备份。系统钥匙串保管适用凭据，目录和排除规则以[目录与本地数据](../architecture/directory-structure.md)和[定时任务记录规范](../architecture/automation-records.md)为准。
+Git 备份保存可移植技能、任务定义和受支持的用户配置，凭据、数据库、执行日志和扩展业务状态不进入备份。系统钥匙串保管适用凭据，目录和排除规则以[目录与本地数据](../architecture/directory-structure.md)和[定时任务记录规范](../../.agents/rules/project/automation-records.md)为准。
 
 ## 产品边界
 

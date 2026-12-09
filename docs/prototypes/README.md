@@ -27,10 +27,6 @@
 | Hosts 方案  | [Hosts 验收](../../tests/browser/settings-hosts.mjs)、[交付记录](https://github.com/JTBlink/agent-hub/issues/271) |
 | Runner 管理 | [领域上下文](../../CONTEXT.md)、[任务面板 Runner 测试](../../src/components/tasks/TaskBrowser.test.tsx)           |
 
-原型的组件、样式、演示数据、专用检查与 `index.html` 统一放在 `docs/prototypes/<名称>/`。新增或迁移时同步更新清单、启动入口和资源链接。原型可复用 `src/` 的展示组件与主题，Vite 产品构建会拦截进入产物模块清单的原型代码。通用启动工具见 `scripts/prototype/`，正式浏览器验收的驱动与 fixture 放在 `tests/browser/`。
+## 维护规则
 
-在原型目录说明或关联 Issue 中记录要验证的设计问题、启动方式、已确认结论和待决事项。可复用的结论维护在对应设计文档或 Issue，评审版本用固定提交及路径引用。
-
-“已有实现”和“仅原型”表示正式接入状态。功能变化时同步核对 catalog 中的实现说明，验收结果单独记录。仍用于设计对照或验收的原型继续保留。确认取消、替代，或设计和验收均由现行资料承接后，先保存有效结论和固定版本链接，再移除原型及专用资源、检查、启动入口和清单条目。
-
-每项需求只保留一个方案，不提供布局比较或 A/B/C 切换。已实现的交互按正式组件同步；未实现的 AI Native 等需求标记为“仅原型”，不能将演示视为实际接入。
+原型的登记、验收和清理见 [需求原型维护规则](../../.agents/rules/project/prototypes.md)。

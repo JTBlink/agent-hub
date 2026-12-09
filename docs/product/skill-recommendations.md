@@ -5,4 +5,4 @@
 - [如何选择 Skill](../help/zh/recommendations/choose-skills.md)
 - [按任务搭配 Skills](../help/zh/recommendations/workflow-recipes.md)
 
-新增文章与维护规则见 [帮助文档维护](../help/README.md)。
+新增文章与维护规则见 [帮助文档维护](../../.agents/rules/project/help-maintenance.md)。

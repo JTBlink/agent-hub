@@ -36,7 +36,7 @@ npm run docs:dev                     # 预览文档站
 
 ## 构建与缓存
 
-完整操作见[编译、打包与安装](../docs/build-and-install.md)。`app/primary-app.mjs` 为桌面开发与打包准备 CLI sidecar；`app/run-rust-cli.mjs` 管理 CLI 构建、运行与安装；`app/build-cache.mjs` 复用项目 target 并清理历史产物。
+完整操作见[编译、打包与安装](../.agents/rules/project/build-and-install.md)。`app/primary-app.mjs` 为桌面开发与打包准备 CLI sidecar；`app/run-rust-cli.mjs` 管理 CLI 构建、运行与安装；`app/build-cache.mjs` 复用项目 target 并清理历史产物。
 
 构建、安装、测试成功后的缓存清理仍由公共入口调用。失败或被信号中断时保留产物；支持 `CARGO_TARGET_DIR`。手动检查清理范围：
 
