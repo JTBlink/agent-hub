@@ -110,19 +110,29 @@ export const launchShortcuts: Record<
   ],
 };
 
-/** Locate complete argv tokens without rewriting quoted values or unrelated spacing. */
+type LaunchWord = { start: number; end: number; value: string };
+
+/** Read argv values while retaining source spans for edits. */
 function tokens(command: string) {
-  const result: { start: number; end: number; raw: string }[] = [];
+  const words: LaunchWord[] = [];
   let quote = "",
     start = -1,
+    value = "",
     escaped = false;
   for (let i = 0; i <= command.length; i++) {
     const c = command[i];
     if (start < 0) {
-      if (c === undefined || /\s/.test(c)) continue;
+      if (c === undefined || " \t\n".includes(c)) continue;
+      if (c === "#") return { words, end: i };
       start = i;
     }
     if (escaped) {
+      if (c === undefined) return null;
+      if (c !== "\n") {
+        // In double quotes, the shell preserves backslashes before ordinary text.
+        if (quote && !'$`"\\'.includes(c)) value += "\\";
+        value += c;
+      }
       escaped = false;
       continue;
     }
@@ -132,50 +142,61 @@ function tokens(command: string) {
     }
     if (quote) {
       if (c === quote) quote = "";
+      else if (c !== undefined) value += c;
       continue;
     }
     if (c === '"' || c === "'") {
       quote = c;
       continue;
     }
-    if (c === undefined || /\s/.test(c)) {
-      result.push({ start, end: i, raw: command.slice(start, i) });
+    if (c === undefined || " \t\n".includes(c)) {
+      words.push({ start, end: i, value });
       start = -1;
+      value = "";
+    } else {
+      value += c;
     }
   }
-  return quote || escaped ? null : result;
+  return quote ? null : { words, end: command.length };
 }
-function shortcutMatches(
-  parsed: NonNullable<ReturnType<typeof tokens>>,
-  end: number,
-  flag: string,
-) {
-  const args = parsed.slice(1, end < 0 ? undefined : end);
-  const flags = tokens(flag)?.map(({ raw }) => raw) ?? [];
+
+function launchOptions(command: string) {
+  const parsed = tokens(command);
+  if (!parsed) return null;
+  const [program, ...args] = parsed.words;
+  const separator = args.findIndex((token) => token.value === "--");
+  const options = separator < 0 ? args : args.slice(0, separator);
+  return {
+    options,
+    insertAfter: options.at(-1)?.end ?? program?.end ?? 0,
+    suffixStart: args[separator]?.start ?? parsed.end,
+  };
+}
+
+function shortcutMatches(args: LaunchWord[], flag: string) {
+  const flags = tokens(flag)?.words.map(({ value }) => value) ?? [];
   if (!flags.length) return [];
   return args.flatMap((token, i) =>
-    flags.every((part, offset) => args[i + offset]?.raw === part)
+    flags.every((part, offset) => args[i + offset]?.value === part)
       ? [{ start: token.start, end: args[i + flags.length - 1].end }]
       : [],
   );
 }
 export function shortcutSelected(command: string, flag: string) {
-  const parsed = tokens(command);
-  if (!parsed) return false;
-  const end = parsed.findIndex((token) => token.raw === "--");
-  return shortcutMatches(parsed, end, flag).length > 0;
+  const parsed = launchOptions(command);
+  return !!parsed && shortcutMatches(parsed.options, flag).length > 0;
 }
 export function toggleLaunchShortcut(command: string, flag: string) {
-  const parsed = tokens(command);
+  const parsed = launchOptions(command);
   if (!parsed) return command; // Never rewrite an unfinished quoted draft.
-  const end = parsed.findIndex((token) => token.raw === "--");
-  const matches = shortcutMatches(parsed, end, flag);
+  const { options, insertAfter, suffixStart } = parsed;
+  const matches = shortcutMatches(options, flag);
+  const suffix = command.slice(suffixStart);
   if (!matches.length) {
-    const index = end < 0 ? command.length : parsed[end].start;
-    return `${command.slice(0, index).trimEnd()} ${flag}${end < 0 ? "" : ` ${command.slice(index)}`}`;
+    return `${command.slice(0, insertAfter)} ${flag}${suffix ? ` ${suffix}` : ""}`;
   }
   let next = command;
   for (const token of matches.reverse())
     next = next.slice(0, token.start) + next.slice(token.end);
-  return next.trim();
+  return suffix ? next : next.slice(0, tokens(next)?.words.at(-1)?.end);
 }

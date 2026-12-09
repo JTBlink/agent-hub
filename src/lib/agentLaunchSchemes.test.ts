@@ -25,6 +25,47 @@ it("toggles the Codex update option without removing other config overrides or m
   );
 });
 
+it.each([
+  "-c 'check_for_update_on_startup=false'",
+  '"-c" check_for_update_on_startup="false"',
+])("recognizes the saved Codex update option %s as active", (savedOption) => {
+  const option = "-c check_for_update_on_startup=false";
+  const customCommand = `codex-wrapper -c 'note=keep this'`;
+  const savedCommand = `${customCommand} ${savedOption}`;
+
+  expect(shortcutSelected(savedCommand, option)).toBe(true);
+  expect(toggleLaunchShortcut(savedCommand, option)).toBe(customCommand);
+});
+
+it("adds the Codex update option before an existing instruction comment", () => {
+  const option = "-c check_for_update_on_startup=false";
+  const comment = `# "-c" check_for_update_on_startup="false"`;
+  const command = `codex-wrapper ${comment}`;
+
+  expect(shortcutSelected(command, option)).toBe(false);
+  expect(toggleLaunchShortcut(command, option)).toBe(
+    `codex-wrapper ${option} ${comment}`,
+  );
+});
+
+it("keeps nonbreaking spaces inside existing launch arguments", () => {
+  const option = "-c check_for_update_on_startup=false";
+  const command =
+    'codex-wrapper note\u00a0-c check_for_update_on_startup="false"';
+
+  expect(shortcutSelected(command, option)).toBe(false);
+  expect(toggleLaunchShortcut(command, option)).toBe(`${command} ${option}`);
+});
+
+it("preserves a trailing escaped space when adding and removing the update option", () => {
+  const option = "-c check_for_update_on_startup=false";
+  const command = "codex-wrapper note\\ ";
+  const enabled = `${command} ${option}`;
+
+  expect(toggleLaunchShortcut(command, option)).toBe(enabled);
+  expect(toggleLaunchShortcut(enabled, option)).toBe(command);
+});
+
 it("derives one implicit default and dynamically resolves stable scheme references", () => {
   const snapshot: AgentLaunchSnapshot = {
     revision: "initial",
