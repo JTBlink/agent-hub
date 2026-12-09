@@ -103,26 +103,28 @@ async function submit() {
 }
 
 it.each([
-  ["gitlab", "review"],
-  ["gitlab", "repair"],
-  ["gitlab", "ci"],
-  ["gitlab", "merge"],
-  ["gitlab", undefined],
-  ["github", undefined],
+  ["gitlab", "opened", "review"],
+  ["gitlab", "opened", "repair"],
+  ["gitlab", "opened", "ci"],
+  ["gitlab", "opened", "merge"],
+  ["gitlab", "opened", undefined],
+  ["gitlab", "closed", undefined],
+  ["github", "open", undefined],
+  ["github", "open", "ci"],
+  ["github", "merged", undefined],
 ] as const)(
-  "previews and explicitly launches the %s review operation %s",
-  async (provider, action) => {
+  "previews and explicitly launches the %s %s review operation %s",
+  async (provider, state, action) => {
     const task = makeRepositoryTask({
       project_id: project.id,
+      provider,
+      state,
       ...(provider === "github"
-        ? {
-            provider,
-            state: "open",
-            url: "https://github.com/team/demo/pull/7",
-          }
+        ? { url: "https://github.com/team/demo/pull/7" }
         : {}),
     });
-    const effectiveAction = action ?? "merge";
+    const isOpen = state === "open" || state === "opened";
+    const effectiveAction = action ?? (isOpen ? "merge" : "review");
     const repairSkill = createManagedSkill({
       id: "mr-agent",
       name: "demo-mr-agent",
@@ -156,21 +158,34 @@ it.each([
     );
     const operationPicker = host.querySelector<HTMLButtonElement>(
       'button[aria-label="tasks.reviewActions.operation"]',
-    )!;
-    expect(operationPicker.textContent?.trim()).toBe(
-      `tasks.reviewActions.${effectiveAction}`,
     );
-    await act(async () => operationPicker.click());
-    expect(
-      [...document.querySelectorAll('[role="listbox"] [role="option"]')].map(
-        (option) => option.textContent?.trim(),
-      ),
-    ).toEqual([
-      "tasks.reviewActions.review",
-      "tasks.reviewActions.repair",
-      `tasks.reviewActions.${action === "ci" ? "ci" : "merge"}`,
-    ]);
-    await act(async () => operationPicker.click());
+    if (isOpen && action === "ci") {
+      expect(operationPicker).toBeNull();
+      expect(
+        [...host.querySelectorAll("dt")].find(
+          (term) => term.textContent === "tasks.reviewActions.operation",
+        )?.nextElementSibling?.textContent,
+      ).toBe("tasks.reviewActions.ci");
+    } else {
+      expect(operationPicker?.textContent?.trim()).toBe(
+        `tasks.reviewActions.${effectiveAction}`,
+      );
+      await act(async () => operationPicker!.click());
+      expect(
+        [...document.querySelectorAll('[role="listbox"] [role="option"]')].map(
+          (option) => option.textContent?.trim(),
+        ),
+      ).toEqual(
+        isOpen
+          ? [
+              "tasks.reviewActions.review",
+              "tasks.reviewActions.repair",
+              "tasks.reviewActions.merge",
+            ]
+          : ["tasks.reviewActions.review", "tasks.reviewActions.ci"],
+      );
+      await act(async () => operationPicker!.click());
+    }
     const promptPreview = host.querySelector(
       'pre[aria-label="herdr.initialTask"]',
     )!;
@@ -207,6 +222,9 @@ it.each([
       );
       expect(preview).not.toContain("Current MR requirements");
     }
+    if (effectiveAction === "ci") {
+      expect(preview).not.toContain("tasks.reviewActions.prompt.merge");
+    }
     expect(preview).not.toContain("tasks.launch.promptInstruction");
     expect(
       vi
@@ -229,6 +247,99 @@ it.each([
     ).toBe(false);
   },
 );
+
+it("falls back to the current operation choices when a closed PR reopens", async () => {
+  const task = makeRepositoryTask({
+    project_id: project.id,
+    provider: "github",
+    state: "closed",
+  });
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "get_tool_status") return [makeTool("codex")];
+    if (command === "herdr_inventory")
+      return { installed: true, core_installed: true, sessions: [] };
+    if (command === "read_worktree_file") return "";
+    return [];
+  });
+  const render = async (summary: RepositoryTask) =>
+    act(async () =>
+      root.render(
+        <MemoryRouter>
+          <TaskStartPanel
+            task={summary}
+            detail={taskDetail(summary, "")}
+            projects={[project]}
+          />
+        </MemoryRouter>,
+      ),
+    );
+  const picker = () =>
+    host.querySelector<HTMLButtonElement>(
+      'button[aria-label="tasks.reviewActions.operation"]',
+    )!;
+
+  await render(task);
+  await act(async () => picker().click());
+  const ci = [
+    ...document.querySelectorAll<HTMLButtonElement>('[role="option"]'),
+  ].find((option) => option.textContent?.trim() === "tasks.reviewActions.ci")!;
+  await act(async () => ci.click());
+  expect(picker().textContent?.trim()).toBe("tasks.reviewActions.ci");
+
+  await render({ ...task, state: "open" });
+  expect(picker().textContent?.trim()).toBe("tasks.reviewActions.merge");
+  expect(
+    host.querySelector('pre[aria-label="herdr.initialTask"]')?.textContent,
+  ).toMatch(/^\/goal /);
+});
+
+it("shows how to run the Goal manually when Codex cannot receive it from the launcher", async () => {
+  saveTaskStartPreferences(project.id, {
+    ...defaultTaskStartPreferences,
+    createNew: true,
+  });
+  const task = makeRepositoryTask({
+    project_id: project.id,
+    provider: "github",
+    state: "open",
+  });
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "get_tool_status") return [makeTool("codex")];
+    if (command === "herdr_inventory")
+      return { installed: false, core_installed: false, sessions: [] };
+    if (command === "read_worktree_file") return "";
+    return [];
+  });
+  await act(async () =>
+    root.render(
+      <MemoryRouter>
+        <TaskStartPanel
+          task={task}
+          detail={taskDetail(task, "")}
+          projects={[project]}
+        />
+      </MemoryRouter>,
+    ),
+  );
+  expect(
+    host.querySelector('pre[aria-label="herdr.initialTask"]')?.textContent,
+  ).toMatch(/^\/goal /);
+  expect(
+    host.querySelector('pre[aria-label="herdr.initialTask"]')?.textContent,
+  ).not.toContain("tasks.launch.promptReviewWorktreeCloseout");
+  expect(host.textContent).not.toContain("agentLaunch.nativeFallback");
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+    "tasks.launch.codexReviewGoalUnavailable",
+  );
+  expect(
+    host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled,
+  ).toBe(true);
+  await submit();
+  expect(invoke).not.toHaveBeenCalledWith(
+    "task_native_agent_launch",
+    expect.anything(),
+  );
+});
 
 it.each([
   ["github", "complete", true],

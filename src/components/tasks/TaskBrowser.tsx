@@ -125,7 +125,8 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
       previous.task.binding_id === task.binding_id
         ? {
             ...previous,
-            launchRequest: action ? { action } : previous.launchRequest,
+            task: task.kind === "review" ? task : previous.task,
+            launchRequest: { action },
           }
         : { task, full: false, launchRequest: { action } },
     );
@@ -589,6 +590,25 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
                         onNavigateIssue={open}
                         launchRequest={selection.launchRequest}
                         launchBusy={launchBusy}
+                        onDefaultLaunch={() =>
+                          setSelection((previous) => {
+                            if (!previous) return previous;
+                            const selected = previous.task;
+                            const latest =
+                              selected.kind === "review"
+                                ? items.find(
+                                    (item) =>
+                                      item.binding_id === selected.binding_id &&
+                                      item.key === selected.key,
+                                  )
+                                : undefined;
+                            return {
+                              ...previous,
+                              task: latest ?? selected,
+                              launchRequest: undefined,
+                            };
+                          })
+                        }
                       />
                     )}
                   </div>
