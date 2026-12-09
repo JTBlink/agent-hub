@@ -734,11 +734,6 @@
     "noContent": "此來源未提供提示詞或執行命令。",
     "loadFailed": "任務讀取失敗，請重新整理後重試。",
     "partialFailure": "部分來源未能完整讀取，已保留可讀取的任務。",
-    "permissions": {
-      "title": "launchd 讀取權限",
-      "showHint": "顯示權限提示",
-      "guide": "目前帳號無法讀取下列設定。若需要在 AgentHub 中查看這些工作，請聯絡管理員為目前帳號授予對應檔案的讀取權限，然後重新整理清單。"
-    },
     "empty": "未發現自動化任務",
     "noMatches": "沒有符合篩選條件的任務",
     "viewTask": "查看 {{name}}",

@@ -5,7 +5,11 @@ use serde_json::Value;
 use std::collections::HashMap;
 
 #[cfg(target_os = "macos")]
-pub(super) fn collect(report: &mut AutomationOverview, locale: &str) {
+pub(super) fn collect(
+    report: &mut AutomationOverview,
+    locale: &str,
+    report_permission_denied: bool,
+) {
     let mut names = super::launchd_names::Resolver::new(locale);
     let loaded = match read_command("/bin/launchctl", &["list"]) {
         Ok(text) => runtime(&text),
@@ -42,7 +46,13 @@ pub(super) fn collect(report: &mut AutomationOverview, locale: &str) {
             Ok(entries) => entries,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
             Err(error) => {
-                read_issue(report, &directory, &error, Some(&error));
+                read_issue(
+                    report,
+                    &directory,
+                    &error,
+                    Some(&error),
+                    report_permission_denied,
+                );
                 continue;
             }
         };
@@ -61,7 +71,13 @@ pub(super) fn collect(report: &mut AutomationOverview, locale: &str) {
             let plist = match plist::Value::from_file(&path) {
                 Ok(plist) => plist,
                 Err(error) => {
-                    read_issue(report, &path, &error, error.as_io());
+                    read_issue(
+                        report,
+                        &path,
+                        &error,
+                        error.as_io(),
+                        report_permission_denied,
+                    );
                     continue;
                 }
             };
@@ -114,14 +130,14 @@ fn read_issue(
     path: &std::path::Path,
     error: &impl std::fmt::Display,
     io_error: Option<&std::io::Error>,
+    report_permission_denied: bool,
 ) {
-    report.issue("launchd", format!("{}: {error}", path.display()));
-    if io_error.is_some_and(|error| error.kind() == std::io::ErrorKind::PermissionDenied) {
-        if let Some(issue) = report.issues.last_mut() {
-            issue.permission_path =
-                Some(crate::core::log_sanitize::sanitize(&path.to_string_lossy()));
-        }
+    if !report_permission_denied
+        && io_error.is_some_and(|error| error.kind() == std::io::ErrorKind::PermissionDenied)
+    {
+        return;
     }
+    report.issue("launchd", format!("{}: {error}", path.display()));
 }
 
 pub(super) fn runtime(text: &str) -> HashMap<String, (bool, String)> {

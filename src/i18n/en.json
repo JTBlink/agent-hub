@@ -736,11 +736,6 @@
     "noContent": "This source did not provide a prompt or command.",
     "loadFailed": "Unable to read tasks. Refresh to try again.",
     "partialFailure": "Some sources could not be fully read. Available tasks are still shown.",
-    "permissions": {
-      "title": "launchd read permissions",
-      "showHint": "Show permission guidance",
-      "guide": "Your account cannot read the configurations below. To see these tasks in AgentHub, ask your administrator for read access to the specific files, then refresh the list."
-    },
     "empty": "No automation tasks found",
     "noMatches": "No tasks match your filters",
     "viewTask": "View {{name}}",

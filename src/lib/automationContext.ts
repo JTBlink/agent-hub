@@ -26,12 +26,11 @@ export function automationOverviewRequest(
     tasks: readonly AutomationTask[];
     issues: AutomationOverview["issues"];
     error: string | null;
-    showPermissionHints: boolean;
   },
   t: TFunction,
 ): AgentSidebarRequest {
   const title = t("automation.title");
-  const { tasks, issues, error, showPermissionHints } = options;
+  const { tasks, issues, error } = options;
   const overview: AgentContextSection = {
     id: "automation-overview",
     title,
@@ -49,20 +48,15 @@ export function automationOverviewRequest(
     ],
   };
   const sections = [overview];
-  const warnings = issues.filter(
-    (issue) => showPermissionHints || !issue.permission_path,
-  );
-  if (error || warnings.length) {
+  if (error || issues.length) {
     sections.push({
       id: "automation-read-feedback",
       title: t(error ? "automation.loadFailed" : "automation.partialFailure"),
       items: [
         ...(error ? [{ id: "load-error", text: error }] : []),
-        ...warnings.slice(0, CONTEXT_ITEM_LIMIT).map((issue, index) => ({
+        ...issues.slice(0, CONTEXT_ITEM_LIMIT).map((issue, index) => ({
           id: `read-issue-${index}`,
-          text: issue.permission_path
-            ? `${t("automation.permissions.title")} · ${issue.permission_path}`
-            : `${t(`automation.sources.${issue.source}`)} · ${issue.message}`,
+          text: `${t(`automation.sources.${issue.source}`)} · ${issue.message}`,
         })),
       ],
     });

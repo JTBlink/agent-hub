@@ -383,16 +383,9 @@ function DiagnosisWorkbench() {
 }
 
 it("captures the visible automation overview without opening a workspace or reading task history", async () => {
-  const restrictedPath = "/Library/LaunchAgents/org.example.agent.plist";
   vi.mocked(api.getAutomationOverview).mockResolvedValue({
     tasks: [{ ...native, origin: "agent_hub" }, hermes],
-    issues: [
-      {
-        source: "launchd",
-        message: "Permission denied",
-        permission_path: restrictedPath,
-      },
-    ],
+    issues: [{ source: "launchd", message: "invalid plist" }],
     hermes_installed: true,
   });
   await act(async () =>
@@ -409,11 +402,7 @@ it("captures the visible automation overview without opening a workspace or read
   expect(panel.textContent).toContain("/workspace/automations");
   expect(panel.textContent).toContain(native.name);
   expect(panel.textContent).not.toContain(hermes.name);
-  expect(panel.textContent).toContain(restrictedPath);
-  await click("显示权限提示");
-  await click("获取当前上下文");
-  expect(panel.textContent).not.toContain(restrictedPath);
-  localStorage.removeItem("agent-hub:automation-permission-hints");
+  expect(panel.textContent).toContain("invalid plist");
   expect(api.openAutomationWorkspace).not.toHaveBeenCalled();
   expect(api.getAutomationHistory).not.toHaveBeenCalled();
 });
@@ -1231,45 +1220,6 @@ it("shows source failures alongside available tasks and refreshes the catalog", 
   await click("刷新");
   expect(container.querySelector('[role="alert"]')).toBeNull();
   expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
-});
-
-it("lets users hide launchd permission guidance without hiding other failures", async () => {
-  const path = "/Library/LaunchAgents/org.example.agent.plist";
-  vi.mocked(api.getAutomationOverview).mockResolvedValue({
-    tasks: [native],
-    issues: [
-      {
-        source: "launchd",
-        message: "Permission denied",
-        permission_path: path,
-      },
-      { source: "hermes", message: "invalid JSON" },
-    ],
-    hermes_installed: true,
-  });
-  await render();
-  await select("任务创建者", "all");
-  try {
-    expect(container.textContent).toContain(path);
-    expect(container.textContent).toContain("联系管理员");
-    await click("显示权限提示");
-    expect(button("显示权限提示").getAttribute("aria-checked")).toBe("false");
-    expect(container.textContent).not.toContain(path);
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
-      "invalid JSON",
-    );
-    expect(container.querySelector("tbody")?.textContent).toContain(
-      native.name,
-    );
-
-    await click(native.name);
-    expect(button("显示权限提示").getAttribute("aria-checked")).toBe("false");
-    expect(container.textContent).not.toContain(path);
-    await click("显示权限提示");
-    expect(container.textContent).toContain(path);
-  } finally {
-    localStorage.removeItem("agent-hub:automation-permission-hints");
-  }
 });
 
 it("opens Orca-style prompt and schedule details with unknown execution data", async () => {

@@ -2,15 +2,20 @@ use super::*;
 use serde_json::json;
 
 #[test]
-fn identifies_permission_denied_by_io_kind_and_keeps_other_failures() {
+fn skips_permission_denied_and_reports_other_read_failures() {
     let mut report = AutomationOverview::default();
     let path = std::path::Path::new("/Library/LaunchAgents/org.example.agent.plist");
     let denied = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
-    read_issue(&mut report, path, &denied, Some(&denied));
-    read_issue(&mut report, path, &"invalid plist", None);
-    assert_eq!(report.issues[0].permission_path.as_deref(), path.to_str());
-    assert!(report.issues[1].permission_path.is_none());
-    assert!(report.issues[1].message.contains("invalid plist"));
+    read_issue(&mut report, path, &denied, Some(&denied), false);
+    assert!(report.issues.is_empty());
+    read_issue(&mut report, path, &"invalid plist", None, false);
+    assert_eq!(report.issues.len(), 1);
+    assert!(report.issues[0].message.contains("invalid plist"));
+    read_issue(&mut report, path, &denied, Some(&denied), true);
+    assert_eq!(report.issues.len(), 2);
+    assert!(report.issues[1]
+        .message
+        .contains(&path.display().to_string()));
 }
 
 fn parse(

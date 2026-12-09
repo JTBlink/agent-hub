@@ -103,7 +103,6 @@ export interface AutomationOverview {
   issues: {
     source: AutomationSource | "agent_hub";
     message: string;
-    permission_path?: string;
   }[];
   hermes_installed: boolean;
 }

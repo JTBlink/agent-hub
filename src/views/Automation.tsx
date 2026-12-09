@@ -54,7 +54,6 @@ import { automationDiagnosisRequest } from "../lib/automationDiagnosis";
 import { automationOverviewRequest } from "../lib/automationContext";
 
 const EMPTY_TASKS: AutomationTask[] = [];
-const permissionHintPreference = "agent-hub:automation-permission-hints";
 
 export function Automation() {
   const { tools } = useApp();
@@ -72,22 +71,6 @@ export function Automation() {
   }, [location.state]);
   const { data, loading, error, refresh, generation, restored } =
     useAutomationOverview(i18n.resolvedLanguage ?? i18n.language);
-  const [showPermissionHints, setShowPermissionHints] = useState(() => {
-    try {
-      return localStorage.getItem(permissionHintPreference) !== "off";
-    } catch {
-      return true;
-    }
-  });
-  const togglePermissionHints = () => {
-    const next = !showPermissionHints;
-    setShowPermissionHints(next);
-    try {
-      localStorage.setItem(permissionHintPreference, next ? "on" : "off");
-    } catch {
-      // The preference still applies throughout the open page.
-    }
-  };
   useAutomationNextRunRefresh(data?.tasks, refresh);
   const [projects, setProjects] = useState<Project[]>([]);
   useEffect(() => {
@@ -212,7 +195,7 @@ export function Automation() {
         : selectedId
           ? null
           : automationOverviewRequest(
-              { tasks, issues: data?.issues ?? [], error, showPermissionHints },
+              { tasks, issues: data?.issues ?? [], error },
               t,
             ),
     { enabled: !!selected || !selectedId },
@@ -285,12 +268,7 @@ export function Automation() {
           {t("automation.cachedList")}
         </p>
       )}
-      <AutomationReadFeedback
-        error={error}
-        issues={data?.issues ?? []}
-        showPermissionHints={showPermissionHints}
-        togglePermissionHints={togglePermissionHints}
-      />
+      <AutomationReadFeedback error={error} issues={data?.issues ?? []} />
       {actionError && !removing && (
         <p
           role="alert"

@@ -734,11 +734,6 @@
     "noContent": "此来源未提供提示词或执行命令。",
     "loadFailed": "任务读取失败，请刷新重试。",
     "partialFailure": "部分来源未能完整读取，已保留可读取的任务。",
-    "permissions": {
-      "title": "launchd 读取权限",
-      "showHint": "显示权限提示",
-      "guide": "当前账号无法读取以下配置。若需要在 AgentHub 中查看这些任务，请联系管理员为当前账号授予对应文件的读取权限，然后刷新列表。"
-    },
     "empty": "未发现自动化任务",
     "noMatches": "没有符合筛选条件的任务",
     "viewTask": "查看 {{name}}",
