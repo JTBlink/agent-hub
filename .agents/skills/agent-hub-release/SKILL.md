@@ -24,7 +24,7 @@ metadata:
 
 - 桌面发布开始在主仓库运行 `npm run release:cleanup-worktree`，重试清理已验收的发布检出。失败续发优先复用原检出。按[发布检出清理规则](../../../.agents/rules/project/release-flow.md#发布检出清理规则)处理保留项。
 - 新桌面版用 `node scripts/release/select-release-version.mjs --remote origin` 选版，`npm run version:set -- <version>` 同步版本。新 SDK 用 `node packages/agent-hub-core/bump-version.mjs` 预览选版，按 SDK 文档同步 Cargo 清单和锁文件。分别按实际提交范围整理对应的 `CHANGELOG.md`。
-- 提交准备内容并快进推送 `main`。记录远端 SHA。从同一 SHA 查找成功或进行中的候选。需要新候选时，在远端 `main` 仍指向目标 SHA 时触发，并按实际 run 的 `headSha` 回验后再推进另一条发布线。
+- 提交发布准备内容，经 [PR 自动合入](../../../.agents/rules/project/ci-cd.md#pr-自动合入) 交付到 `main`，记录实际合入 SHA。从同一 SHA 查找成功或进行中的候选。需要新候选时，在远端 `main` 仍指向目标 SHA 时触发，并按实际 run 的 `headSha` 回验后再推进另一条发布线。
 - 桌面候选是 `build-installers.yml` 的手动运行。在规范指定的同级 `agent-hub-release` 干净检出中运行 `npm run release:ready -- v<version>`。SDK 候选是 `sdk-candidate.yml` 的手动运行，需要核验打包、原生下游测试及候选归档仍可下载。
 - 打 tag 前核对本地、远端 tag 及已有发布状态。缺少 tag 时按文档在通过候选的 SHA 创建 annotated tag，仅推送本次 tag。已有同 SHA tag 时跟进对应运行。遇到 tag 指向不一致或远端状态无法确认时停在核验阶段。
 

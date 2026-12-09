@@ -4,15 +4,21 @@
 
 ## 工作流
 
-| Workflow               | 触发方式                             | 结果                                       |
-| ---------------------- | ------------------------------------ | ------------------------------------------ |
-| `ci.yml`               | 仅 `workflow_dispatch`               | 格式、lint、测试与前端构建，不生成安装包   |
-| `sdk-candidate.yml`    | 仅 `workflow_dispatch`               | 验证并上传带校验文件的 SDK 源码候选包      |
-| `sdk-release.yml`      | `sdk-v*` tag push                    | 校验候选并按依赖顺序发布 SDK 到 crates.io  |
-| `build-installers.yml` | `workflow_dispatch` 或 `v*` tag push | 手动运行生成平台候选；tag 运行创建 Release |
-| `deploy-pages.yml`     | `workflow_dispatch` 或 `v*` tag push | 部署主页和文档站                           |
+| Workflow               | 触发方式                                 | 结果                                       |
+| ---------------------- | ---------------------------------------- | ------------------------------------------ |
+| `ci.yml`               | 面向 `main` 的 PR 或 `workflow_dispatch` | 格式、lint、测试与前端构建，不生成安装包   |
+| `sdk-candidate.yml`    | 仅 `workflow_dispatch`                   | 验证并上传带校验文件的 SDK 源码候选包      |
+| `sdk-release.yml`      | `sdk-v*` tag push                        | 校验候选并按依赖顺序发布 SDK 到 crates.io  |
+| `build-installers.yml` | `workflow_dispatch` 或 `v*` tag push     | 手动运行生成平台候选；tag 运行创建 Release |
+| `deploy-pages.yml`     | `workflow_dispatch` 或 `v*` tag push     | 部署主页和文档站                           |
 
-普通分支 push / PR 不自动运行构建。`issue-metadata.yml` 在 Issue、发布事件或手动调用时同步标签和里程碑，只授予 `contents: read` 与 `issues: write`；安装包 package job 发布成功后也直接同步里程碑，额外授予该 job `issues: write`。现有 workflow 不升级应用版本或创建 tag。
+PR 检查使用 GitHub 生成的合并提交和只读令牌。普通分支 push 不触发此工作流。`issue-metadata.yml` 在 Issue、发布事件或手动调用时同步标签和里程碑，只授予 `contents: read` 与 `issues: write`；安装包 package job 发布成功后也直接同步里程碑，额外授予该 job `issues: write`。现有 workflow 不升级应用版本或创建 tag。
+
+### PR 自动合入
+
+- GitHub 仓库启用 Auto-merge。针对 `main` 的规则要求通过 PR、保持线性历史，并在包含最新 `main` 的提交上通过 GitHub Actions 的 `Frontend and Rust checks`。维护者在评审和核对 PR 头提交后启用 squash auto-merge。外部贡献由维护者评审并启用。
+- 运行 `gh pr merge <编号> --auto --squash --match-head-commit <已核对的PR头SHA>`。通过门禁后由 GitHub 合入。准备推送修复时，先关闭该 PR 的 auto-merge，再在评审核对新提交后重新启用。外部贡献者推送修复后，维护者复审并重新启用。若 `main` 前进而 GitHub 要求更新，在 PR 中使用 Update branch 并等待重新验证。
+- 用 `gh pr checks <编号> --required` 查看必过检查，用 `gh pr view <编号> --json state,mergeCommit,autoMergeRequest` 回验实际合入。发布与签名继续走独立的版本 tag 工作流。
 
 ### 安装包构建
 
