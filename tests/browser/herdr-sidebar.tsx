@@ -97,6 +97,14 @@ const workspaces = [
     branch: i % 2 ? "feature/terminal" : "main",
   })),
 ];
+const attentionKinds = [
+  "permission",
+  "question",
+  "auth",
+  "error",
+  undefined,
+] as const;
+const showAttention = params.has("attention");
 const panes = workspaces.map((w, i) => ({
   pane_id: shared && i === 0 ? "hc:t1" : `${w.workspace_id}:p1`,
   workspace_id: w.workspace_id,
@@ -105,10 +113,23 @@ const panes = workspaces.map((w, i) => ({
   cwd: project.path,
   focused: true,
   revision: 1,
-  agent_status: ["idle", "working", "blocked", "done"][i % 4],
+  agent_status:
+    showAttention && i < attentionKinds.length
+      ? "blocked"
+      : ["idle", "working", "blocked", "done"][i % 4],
+  attention_kind: showAttention ? attentionKinds[i] : undefined,
   agent: "codex" as string | null,
   name: `codex-${i + 1}`,
-  pane_title: shared && i === 0 ? "MR !101 · CI verification" : undefined,
+  title:
+    showAttention && i === 5
+      ? "[ . ] Action Required | Transient title | demo"
+      : undefined,
+  pane_title:
+    showAttention && i === 5
+      ? "Shared issue title"
+      : shared && i === 0
+        ? "MR !101 · CI verification"
+        : undefined,
   agent_session: { id: `agent-${i}` },
 }));
 if (shared) {
@@ -139,6 +160,7 @@ Object.assign(window, {
   previewMenuCalls: menuCalls,
   previewOpenCalls: openCalls,
   __TAURI_INTERNALS__: {
+    metadata: { currentWindow: { label: "main" } },
     transformCallback: () => ++callbackId,
     invoke: async (command: string, args: Record<string, unknown> = {}) => {
       if (

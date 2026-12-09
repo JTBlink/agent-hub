@@ -30,6 +30,7 @@ interface AgentSidebarController {
   visible: boolean;
   busy: boolean;
   taskLaunchAvailable: boolean;
+  taskLaunchMounted: boolean;
   taskLaunchSelected: boolean;
   taskLaunchVisible: boolean;
   taskLaunchId: string;
@@ -37,7 +38,7 @@ interface AgentSidebarController {
   setTaskLaunchContainer: (container: HTMLDivElement | null) => void;
   openTaskLaunch: (trigger: HTMLElement) => void;
   resumeTaskLaunch: () => void;
-  dismissTaskLaunch: () => void;
+  registerTaskDetail: (route: string) => () => void;
   setBusy: (busy: boolean) => void;
   setContext: (request: AgentSidebarRequest) => void;
   open: (
@@ -66,13 +67,21 @@ export function useAgentSidebarController(): AgentSidebarController {
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<"composer" | "taskLaunch">("composer");
   const [taskLaunchRoute, setTaskLaunchRoute] = useState<string | null>(null);
+  const [taskDetailRoute, setTaskDetailRoute] = useState<string | null>(null);
   const [taskLaunchContainer, setTaskLaunchContainer] =
     useState<HTMLDivElement | null>(null);
-  const taskLaunchAvailable = taskLaunchRoute === route;
-  const taskLaunchSelected = taskLaunchAvailable && mode === "taskLaunch";
+  const taskLaunchMounted = taskLaunchRoute === route;
+  const taskLaunchAvailable = taskDetailRoute === route || taskLaunchMounted;
+  const taskLaunchSelected = taskLaunchMounted && mode === "taskLaunch";
   const taskLaunchVisible = visible && taskLaunchSelected;
-  const dismissTaskLaunch = useCallback(() => setTaskLaunchRoute(null), []);
-  if (!taskLaunchAvailable && mode === "taskLaunch") {
+  const registerTaskDetail = useCallback((taskRoute: string) => {
+    setTaskDetailRoute(taskRoute);
+    return () => {
+      setTaskDetailRoute((current) => (current === taskRoute ? null : current));
+      setTaskLaunchRoute((current) => (current === taskRoute ? null : current));
+    };
+  }, []);
+  if (!taskLaunchMounted && mode === "taskLaunch") {
     setMode("composer");
     setVisible(false);
   }
@@ -94,6 +103,7 @@ export function useAgentSidebarController(): AgentSidebarController {
     visible,
     busy,
     taskLaunchAvailable,
+    taskLaunchMounted,
     taskLaunchSelected,
     taskLaunchVisible,
     taskLaunchId,
@@ -110,10 +120,11 @@ export function useAgentSidebarController(): AgentSidebarController {
     },
     resumeTaskLaunch() {
       if (busy || !taskLaunchAvailable) return;
+      setTaskLaunchRoute(route);
       setMode("taskLaunch");
       setVisible(true);
     },
-    dismissTaskLaunch,
+    registerTaskDetail,
     setBusy,
     setContext: setRequest,
     registerContext,

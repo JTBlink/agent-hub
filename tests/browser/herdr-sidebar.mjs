@@ -104,7 +104,7 @@ try {
       `${sidebar}.querySelector('[role="tablist"] [role="status"]').textContent`,
     );
     assert.ok(
-      reminder.includes(language === "zh" ? "等待确认" : "need confirmation"),
+      reminder.includes(language === "zh" ? "需要处理" : "need attention"),
     );
     assert.ok(reminder.includes(language === "zh" ? "尚未查看" : "to review"));
     await click(
@@ -706,6 +706,41 @@ try {
   });
   console.log(
     "PASS narrow HC and TUI headers display the one row with session tooltips and localized refresh action",
+  );
+  await click(
+    `const frame=document.querySelector('#preview'); frame.src='/tests/browser/herdr-sidebar.html?attention&theme=light&language=en&text-size=xlarge'`,
+  );
+  await until(
+    `${d}.location.search.includes('attention')&&!!${d}.querySelector('[role="tab"][aria-controls$="panel-agents"]')`,
+  );
+  await click(
+    `d.querySelector('[role="tab"][aria-controls$="panel-agents"]').click()`,
+  );
+  const agentPanel = `${d}.querySelector('[role="tabpanel"][id$="panel-agents"]')`;
+  await until(
+    `!!${agentPanel}.querySelector('[role="img"][aria-label="Needs approval"]')`,
+  );
+  assert.deepEqual(
+    await evaluate(
+      `[... ${agentPanel}.querySelectorAll('h3')].slice(0,6).map(h=>h.firstElementChild.textContent)`,
+    ),
+    [
+      "Needs approval",
+      "Needs answer",
+      "Needs authentication",
+      "Error",
+      "Needs attention",
+      "Needs input",
+    ],
+  );
+  assert.equal(
+    await evaluate(
+      `(()=>{ const row=${agentPanel}.querySelector('[data-herdr-item][title*="Shared issue title"]'); return !!row?.querySelector('[aria-label="Needs attention"]') && !!row?.querySelector('[aria-label="Working"]') && !row.textContent.includes('Action Required'); })()`,
+    ),
+    true,
+  );
+  console.log(
+    "PASS Agent list shows attention while Codex still reports working and keeps the shared title",
   );
 } finally {
   await request(`/close?target=${targetId}`);

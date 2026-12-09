@@ -137,7 +137,9 @@ export function useTerminalQuickToolbar({
       if (!launch.snapshot) return t("common.loading");
       if (!scheme(entry))
         return t("terminalToolbar.missingScheme", { id: entry.scheme_id });
-      return canAdd ? "" : t("terminalToolbar.unavailable");
+      const continuesChat =
+        entry.prompt?.trim() && !entry.new_tab && !entry.fresh_context;
+      return canAdd || continuesChat ? "" : t("terminalToolbar.unavailable");
     }
     if (entry.action === "browser") return "";
     return paneActions &&

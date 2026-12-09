@@ -1,3 +1,7 @@
+.agent-delivery-card {
+  @apply rounded-md border border-border bg-background focus-within:border-accent-border;
+}
+
 .agent-delivery-preview {
   border-top: 1px solid var(--color-border-subtle);
   font-size: 11px;
@@ -36,4 +40,16 @@
   min-height: 36px;
   padding: 4px 8px 7px;
   flex-shrink: 0;
+}
+
+.agent-delivery-actions {
+  @apply ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5;
+}
+
+.agent-delivery-agent {
+  @apply h-7 min-w-0 max-w-[9rem] px-2 py-0 text-xs;
+}
+
+.agent-delivery-submit {
+  @apply h-7 shrink-0 px-2 py-0 text-xs;
 }

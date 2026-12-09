@@ -79,6 +79,51 @@ fn owns_managed_terminal(row: &Value, cwd: &Path, token: &str, identity: Option<
         && identity.map_or(true, |identity| row["identity"].as_str() == Some(identity))
 }
 
+/// Release only the ephemeral terminal for the accepted turn of this managed run.
+pub(crate) fn release_accepted_terminal(checkpoint: &Value, cwd: &Path) -> Result<()> {
+    let core = Core::discover().context("Herdr Core is unavailable for worktree closeout")?;
+    let token = checkpoint["token"]
+        .as_str()
+        .context("Missing managed run token")?;
+    let address = checkpoint["address"]
+        .as_str()
+        .context("Missing managed terminal address")?;
+    let identity = checkpoint["identity"]
+        .as_str()
+        .context("Missing managed terminal identity")?;
+    check_token(token)?;
+    check_terminal(address)?;
+    let Some(row) = core.live_terminal(address)? else {
+        return Ok(());
+    };
+    ensure!(
+        can_release_accepted_terminal(&row, checkpoint, cwd, token, identity),
+        "The managed terminal changed or is no longer idle; its worktree was retained"
+    );
+    core.stop_terminal(address)
+}
+
+fn can_release_accepted_terminal(
+    row: &Value,
+    checkpoint: &Value,
+    cwd: &Path,
+    token: &str,
+    identity: &str,
+) -> bool {
+    !identity.is_empty()
+        && owns_managed_terminal(row, cwd, token, Some(identity))
+        && row["reported"] == true
+        && matches!(row["status"]["state"].as_str(), Some("idle" | "done"))
+        && row["pid"].as_u64().is_some()
+        && row["pid"] == row["foreground"]["pid"]
+        && row["foreground"]["cwd"]
+            .as_str()
+            .and_then(|path| std::fs::canonicalize(path).ok())
+            .as_deref()
+            == Some(cwd)
+        && row["turn"] == checkpoint["completion_seq"]
+}
+
 fn publish_terminal(
     core: &Core,
     cwd: &Path,

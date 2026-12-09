@@ -5,9 +5,15 @@ import type { Project, RepositoryTask, TaskFilters } from "../../lib/tauri";
 import { cn } from "../../utils";
 import { TaskListRow } from "./TaskListRow";
 import type { ReviewAction } from "../../lib/taskReviewActions";
+import {
+  currentTaskAgentRun,
+  type TaskAgentPane,
+} from "../../lib/taskAgentRun";
+import { taskRunPrefix } from "../../lib/taskPrompt";
 
 export function TaskListTable({
   items,
+  agentRuns,
   loading,
   projects,
   selectedTask,
@@ -20,6 +26,7 @@ export function TaskListTable({
   onStart,
 }: {
   items: RepositoryTask[];
+  agentRuns: readonly TaskAgentPane[];
   loading: boolean;
   projects: Project[];
   selectedTask?: Pick<RepositoryTask, "binding_id" | "key">;
@@ -79,6 +86,9 @@ export function TaskListTable({
               <TaskListRow
                 key={`${task.binding_id}/${task.key}`}
                 task={task}
+                agentRun={
+                  currentTaskAgentRun(agentRuns, taskRunPrefix(task))?.state
+                }
                 project={projects.find(({ id }) => id === task.project_id)}
                 selected={selected}
                 selectedRow={selected ? selectedRow : undefined}

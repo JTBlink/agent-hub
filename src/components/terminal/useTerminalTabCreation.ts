@@ -1,4 +1,5 @@
 import {
+  useLayoutEffect,
   useRef,
   type Dispatch,
   type RefObject,
@@ -14,6 +15,7 @@ import {
 import {
   HERDR_AGENT_DONE,
   HERDR_AGENT_IDLE,
+  HERDR_AGENT_WORKING,
   HERDR_CORE_VERSION,
   HERDR_MARK_SEEN,
   herdrTarget,
@@ -34,8 +36,6 @@ import { terminalPaneProps } from "./terminalPaneProps";
 import { useExternalTerminalShortcut } from "./useExternalTerminalShortcut";
 
 const AGENT_NOT_READY_KEY = "terminalToolbar.agentNotReady";
-const AGENT_FINISHED_KEY = "terminalToolbar.agentFinished";
-const CORE_DONE_SEND_ERROR = /^\S+ is done, not idle$/;
 
 export function useTerminalTabCreation({
   target,
@@ -44,6 +44,7 @@ export function useTerminalTabCreation({
   canAdd,
   ready,
   activeTarget,
+  activeTab,
   tabs,
   controls,
   initialized,
@@ -58,6 +59,7 @@ export function useTerminalTabCreation({
   canAdd: boolean;
   ready: boolean;
   activeTarget: RefObject<PaneControl | null>;
+  activeTab?: TerminalTab;
   tabs: RefObject<TerminalTab[]>;
   controls: RefObject<Map<string, PaneControl>>;
   initialized: RefObject<boolean>;
@@ -68,6 +70,13 @@ export function useTerminalTabCreation({
 }) {
   const { t } = useTranslation();
   const launching = useRef(false);
+  const selectedTab = useRef(activeTab);
+  useLayoutEffect(() => {
+    selectedTab.current = activeTab;
+    return () => {
+      selectedTab.current = undefined;
+    };
+  }, [activeTab]);
   const focusedPane = () => {
     const control = activeTarget.current;
     return control?.ownsFocus(document.activeElement) ? control : undefined;
@@ -104,12 +113,6 @@ export function useTerminalTabCreation({
   ) => {
     const inScope = (tab: TerminalTab) =>
       tab.projectId === target && tab.worktreePath === path;
-    const existing = tabs.current.find(
-      (tab) =>
-        inScope(tab) &&
-        tab.quickEntryId === entry.id &&
-        tab.agent === launch.agent,
-    );
     const expectedAgent =
       launch.agent === "claude_teams" ? "claude" : launch.agent;
     const send = async (
@@ -118,11 +121,14 @@ export function useTerminalTabCreation({
       isCurrent: () => boolean,
       agent?: HerdrPane,
     ) => {
+      const acceptsFollowUp = (status: string) =>
+        status === HERDR_AGENT_DONE || status === HERDR_AGENT_WORKING;
       if (
         !agent?.agent_session ||
         agent.agent !== expectedAgent ||
         (agent.agent_status !== HERDR_AGENT_IDLE &&
-          agent.agent_status !== HERDR_AGENT_DONE)
+          agent.agent_status !== HERDR_AGENT_DONE &&
+          (entry.fresh_context || agent.agent_status !== HERDR_AGENT_WORKING))
       ) {
         onError(t(AGENT_NOT_READY_KEY));
         return;
@@ -151,30 +157,83 @@ export function useTerminalTabCreation({
           onError(t(AGENT_NOT_READY_KEY));
           return;
         }
-        if (current.agent_status !== HERDR_AGENT_IDLE) {
-          onError(
-            t(
-              current.agent_status === HERDR_AGENT_DONE
-                ? AGENT_FINISHED_KEY
-                : AGENT_NOT_READY_KEY,
-            ),
-          );
+        if (
+          current.agent_status !== HERDR_AGENT_IDLE &&
+          (entry.fresh_context || !acceptsFollowUp(current.agent_status))
+        ) {
+          onError(t(AGENT_NOT_READY_KEY));
           return;
         }
       }
-      try {
-        await runHerdrAction(
-          target,
-          entry.fresh_context ? "fresh_codex_prompt" : "prompt",
-          prompt,
-        );
-      } catch (error) {
-        // Core can mark the turn done between the snapshot and the guarded send.
-        if (core && CORE_DONE_SEND_ERROR.test(getErrorMessage(error, "")))
-          onError(t(AGENT_FINISHED_KEY));
-        else throw error;
-      }
+      await runHerdrAction(
+        target,
+        entry.fresh_context
+          ? "fresh_codex_prompt"
+          : core
+            ? "continue_prompt"
+            : "prompt",
+        prompt,
+      );
     };
+    if (!entry.fresh_context) {
+      if (!activeTab) {
+        onError(t("terminalToolbar.selectAgentConversation"));
+        return true;
+      }
+      const pane = activeTab.activePane;
+      const selected = terminalPaneProps(activeTab, pane);
+      if (
+        selected.projectId !== target ||
+        herdrDirectoryKey(selected.worktreePath) !== herdrDirectoryKey(path)
+      ) {
+        onError(t("terminalToolbar.selectAgentConversation"));
+        return true;
+      }
+      const control = controls.current.get(pane);
+      const identity =
+        control?.coreTerminal ?? control?.herdrTarget ?? selected.herdrTarget;
+      if (identity) {
+        const snapshot = await getHerdrSnapshot(identity.session);
+        const isCurrent = () =>
+          selectedTab.current?.id === activeTab.id &&
+          selectedTab.current.activePane === pane &&
+          controls.current.get(pane) === control;
+        if (!isCurrent()) return true;
+        const agent = snapshot.agents.find((item) =>
+          sameHerdrPane(identity, item),
+        );
+        if (
+          agent?.agent !== expectedAgent ||
+          herdrDirectoryKey(agent.cwd) !== herdrDirectoryKey(path) ||
+          (launch.core_session && snapshot.version !== HERDR_CORE_VERSION)
+        ) {
+          onError(t("terminalToolbar.selectAgentConversation"));
+        } else {
+          reveal(activeTab);
+          await send(
+            identity.session,
+            snapshot.version === HERDR_CORE_VERSION,
+            isCurrent,
+            agent,
+          );
+        }
+      } else if (selected.agent !== launch.agent || launch.core_session) {
+        onError(t("terminalToolbar.selectAgentConversation"));
+      } else if (!control) {
+        onError(t(AGENT_NOT_READY_KEY));
+      } else {
+        reveal(activeTab);
+        await submitTerminalAgentPrompt(control.sessionId, prompt);
+      }
+      return true;
+    }
+
+    const existing = tabs.current.find(
+      (tab) =>
+        inScope(tab) &&
+        tab.quickEntryId === entry.id &&
+        tab.agent === launch.agent,
+    );
     if (existing) {
       reveal(existing);
       const pane = existing.panes[0];
@@ -190,10 +249,8 @@ export function useTerminalTabCreation({
             () => controls.current.get(pane) === control,
             snapshot.agents.find((item) => sameHerdrPane(identity, item)),
           );
-      } else if (entry.fresh_context) {
-        onError(t("terminalToolbar.freshContextNeedsCore"));
       } else {
-        await submitTerminalAgentPrompt(control.sessionId, prompt);
+        onError(t("terminalToolbar.freshContextNeedsCore"));
       }
       return true;
     }

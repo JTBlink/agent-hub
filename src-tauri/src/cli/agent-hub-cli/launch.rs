@@ -135,6 +135,11 @@ pub fn run(args: LaunchArgs, json: bool) -> anyhow::Result<()> {
                     "Existing-session continuation requires continuation_prompt"
                 );
             }
+            if matches!(command, LaunchCommand::Execute) {
+                if let Some(path) = std::env::var_os("AGENT_HUB_WORKTREE_ACCEPTANCE_FILE") {
+                    request.apply_local_worktree_acceptance(std::path::Path::new(&path))?;
+                }
+            }
             let result = crate::core::agent_execution::run(&request, |line| {
                 if json {
                     eprintln!("{line}");

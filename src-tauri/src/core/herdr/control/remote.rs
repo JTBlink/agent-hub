@@ -5,6 +5,7 @@ use super::{
     },
     hc_management::Document,
     hc_shared_terminal::{move_tab_in_space, remove_terminal, split_node},
+    AttentionKind,
 };
 use crate::core::herdr::hc::{
     local_address,
@@ -86,7 +87,10 @@ struct Pane {
     name: String,
     cwd: String,
     app: Option<String>,
+    title: Option<String>,
     status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    attention_kind: Option<AttentionKind>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -229,7 +233,9 @@ fn present_pane(row: &Value, address: &str, title: Option<&str>) -> Option<Pane>
             .unwrap_or_else(|| string(&row["cwd"]))
             .into(),
         app: row["status"]["app"].as_str().map(str::to_owned),
+        title: row["title"].as_str().map(str::to_owned),
         status: row["status"]["state"].as_str().map(str::to_owned),
+        attention_kind: AttentionKind::from_core_status(&row["status"]),
     })
 }
 

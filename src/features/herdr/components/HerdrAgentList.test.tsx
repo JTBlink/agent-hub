@@ -29,14 +29,24 @@ it("allows follow-up prompts while working and keeps blocked or unknown Agents p
     agent_session: null,
   };
   try {
-    for (const status of ["working", "blocked", "unknown"]) {
-      const pane = { ...agent, agent_status: status };
+    for (const [status, attention] of [
+      ["working", undefined],
+      ["blocked", "permission"],
+      ["blocked", "question"],
+      ["blocked", "auth"],
+      ["blocked", "error"],
+      ["blocked", undefined],
+      ["unknown", undefined],
+    ] as const) {
+      const pane = attention
+        ? { ...agent, agent_status: status, attention_kind: attention }
+        : { ...agent, agent_status: status };
       await act(async () =>
         root.render(
           <HerdrAgentList
             agents={[pane]}
             workspaces={[]}
-            grouped={false}
+            grouped
             busy={false}
             onToggleGrouping={() => {}}
             open={() => {}}
@@ -48,6 +58,9 @@ it("allows follow-up prompts while working and keeps blocked or unknown Agents p
         '[aria-label="herdr.dialog.prompt Demo"]',
       )!;
       expect(send.disabled).toBe(status !== "working");
+      expect(host.querySelector("h3")?.textContent).toContain(
+        `herdr.states.${attention ?? status}`,
+      );
       await act(async () => send.click());
     }
     expect(request).toHaveBeenCalledExactlyOnceWith("prompt", agent);

@@ -344,6 +344,7 @@ export function TerminalWorkspace({
   );
   const launchProject = scopedProject || selected;
   const canAdd = ready && !!launchProject && count < TERMINAL_PANE_LIMIT;
+  const [selectionRevision, setSelectionRevision] = useState(0);
   const { add, quickLaunch, hasFocusedPane } = useTerminalTabCreation({
     target: launchProject,
     path:
@@ -353,12 +354,16 @@ export function TerminalWorkspace({
     canAdd,
     ready,
     activeTarget,
+    activeTab: active,
     tabs: tabsRef,
     controls,
     initialized,
     onSelectTerminal,
     setTabs,
-    setActiveId,
+    setActiveId: (id) => {
+      setActiveId(id);
+      setSelectionRevision((revision) => revision + 1);
+    },
     onError: setBridgeError,
   });
   const canSplit = (tab: Tab) =>
@@ -447,6 +452,7 @@ export function TerminalWorkspace({
             tabs={visibleTabs}
             projects={projects}
             activeId={shown ? displayedId : ""}
+            selectionRevision={selectionRevision}
             scoped={!!workspace}
             onNew={
               canAdd

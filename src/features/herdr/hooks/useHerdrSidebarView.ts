@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import type { HerdrPane } from "../api";
+import { agentNeedsAttention } from "../lib/herdrAgentPresentation";
 import type { HerdrSidebarView } from "../components/HerdrSidebarViewTabs";
 
 export function useHerdrSidebarView({
@@ -17,7 +18,7 @@ export function useHerdrSidebarView({
   let completedCount = 0;
   for (const agent of agents) {
     const status = agent.display_status ?? agent.agent_status;
-    if (status === "blocked") pendingCount++;
+    if (agentNeedsAttention(agent)) pendingCount++;
     if (markCompletionsSeen && status === "done") completedCount++;
   }
   return {

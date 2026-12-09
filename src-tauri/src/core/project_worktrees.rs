@@ -1,5 +1,7 @@
 //! Project worktrees and bounded, lazy file browsing.
+mod finish;
 mod removal;
+pub(crate) use finish::{bind, finish};
 pub use removal::{remove, validate_removal};
 
 use anyhow::{bail, Context, Result};
@@ -170,6 +172,15 @@ pub fn directory(
     Ok(candidate)
 }
 
+const WORKTREE_MINIMUM_AVAILABLE_BYTES: u64 = 1_000_000_000;
+
+fn ensure_creation_space(available: u64) -> Result<()> {
+    if available < WORKTREE_MINIMUM_AVAILABLE_BYTES {
+        bail!("Creating a worktree requires at least 1 GB of free space on the destination volume (available: {} MB)", available / 1_000_000);
+    }
+    Ok(())
+}
+
 /// Create a new branch and checkout from an authorized worktree's current HEAD.
 /// Existing destinations and branches are never overwritten.
 pub fn create(
@@ -230,6 +241,9 @@ pub fn create(
     let target_str = git_target
         .to_str()
         .context("Destination must be valid UTF-8")?;
+    let available = fs2::available_space(&parent)
+        .context("Unable to read free space on the destination volume")?;
+    ensure_creation_space(available)?;
     super::project_git::run_git(
         &source,
         &["worktree", "add", "-b", branch, "--", target_str, &head],

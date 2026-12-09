@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { CardActionMenu } from "../../../components/CardActionMenu";
 import type { HerdrPane, HerdrSnapshot } from "../lib/herdrControlApi";
 import { HerdrSidebarHeader } from "../components/HerdrSidebarHeader";
+import { agentNeedsAttention } from "../lib/herdrAgentPresentation";
 import { HerdrSidebarLists } from "../components/HerdrSidebarLists";
 import type { HerdrSidebarView } from "../components/HerdrSidebarViewTabs";
 import {
@@ -82,8 +83,12 @@ export function RemoteSidebar({
           revision: 0,
           agent_status:
             pane.status === "error" ? "blocked" : pane.status || "unknown",
+          attention_kind:
+            pane.status === "error" ? "error" : pane.attention_kind,
           agent: remoteAgentKind(pane.app) ?? null,
           name: pane.name,
+          title: pane.title,
+          pane_title: pane.name,
           agent_session: null,
         })),
     ),
@@ -95,8 +100,7 @@ export function RemoteSidebar({
         viewTabs={{
           id,
           value: view,
-          pendingCount: agents.filter((pane) => pane.agent_status === "blocked")
-            .length,
+          pendingCount: agents.filter(agentNeedsAttention).length,
           onChange: setView,
         }}
         onRefresh={() => requestRemoteWorkspaceAction(scope, "refresh")}

@@ -67,9 +67,20 @@ impl Core {
         let (_, _, pane) = self.verify(target)?;
         ensure!(
             pane.agent.as_deref() == Some("codex") && pane.agent_status == "idle",
-            "Codex did not become ready to accept /goal"
+            "Codex is not ready to accept /goal ({})",
+            pane.agent_status
         );
-        let ready = Target::from_pane(&target.session, &pane);
+        ensure!(
+            pane.revision == target.revision
+                && target.agent_session.as_ref().map_or(true, |session| {
+                    pane.agent_session.as_ref() == Some(session)
+                }),
+            "Codex activity changed before /goal could be sent"
+        );
+        let ready = Target {
+            agent_session: pane.agent_session,
+            ..target.clone()
+        };
         self.action(&ready, Action::Prompt, Some(prompt))?;
         Ok(ready)
     }
@@ -89,6 +100,55 @@ fn launch_command_receipt(mut argv: Vec<String>, prompt_omitted: bool) -> AgentL
 #[cfg(test)]
 mod tests {
     use super::launch_command_receipt;
+
+    #[cfg(unix)]
+    #[test]
+    #[ignore = "requires a running Herdr Core; creates and closes an isolated test terminal"]
+    fn submits_initial_goal_to_a_slow_codex_terminal() -> anyhow::Result<()> {
+        use super::{json, Action, Core, Placement};
+        use anyhow::{ensure, Context};
+        use std::time::{Duration, Instant};
+
+        let core = Core::discover().context("Herdr Core is unavailable")?;
+        let folder = tempfile::tempdir()?;
+        let cwd = folder.path().canonicalize()?;
+        let argv = [
+            "/bin/sh",
+            "-c",
+            r#"stty -echo
+sleep 12
+printf '\033]7501;state=idle:app=codex\007'
+IFS= read -r prompt
+printf 'received: %s\n' "$prompt"
+sleep 10"#,
+        ]
+        .map(str::to_owned);
+        let target = core.launch_at(&cwd, &argv, None, None, json!({}), Placement::Checkout)?;
+        let prompt = "/goal Verify startup in the test terminal";
+        let result = (|| -> anyhow::Result<()> {
+            let ready = core.submit_initial_goal(&target, prompt)?;
+            ensure!(ready.workspace_id == target.workspace_id);
+            let deadline = Instant::now() + Duration::from_secs(3);
+            loop {
+                let response = core.action(&ready, Action::Read, None)?;
+                if response
+                    .output
+                    .is_some_and(|output| output.contains(&format!("received: {prompt}")))
+                {
+                    return Ok(());
+                }
+                ensure!(
+                    Instant::now() < deadline,
+                    "Test terminal did not receive /goal"
+                );
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        })();
+        let cleanup = core.action(&target, Action::Close, None);
+        result?;
+        cleanup?;
+        Ok(())
+    }
 
     #[test]
     fn records_dispatched_arguments_without_retaining_the_request() {

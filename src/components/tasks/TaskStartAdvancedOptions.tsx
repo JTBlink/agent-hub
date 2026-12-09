@@ -94,9 +94,9 @@ export function TaskStartAdvancedOptions({
           </>
         )}
         <label className="block space-y-1 text-xs">
-          {t("herdr.agentName")}
+          {t("settings.agentName")}
           <input
-            aria-label={t("herdr.agentName")}
+            aria-label={t("settings.agentName")}
             className="app-input w-full"
             maxLength={32}
             disabled={locked}

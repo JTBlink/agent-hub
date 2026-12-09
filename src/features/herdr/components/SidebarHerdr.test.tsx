@@ -1794,7 +1794,7 @@ it("switches to a known Core Agent without reopening its workspace and marks its
   }
 });
 
-it("switches full sidebar views by icon or keyboard and clears confirmation reminders automatically", async () => {
+it("switches full sidebar views by icon or keyboard and clears a working Codex Agent's attention reminder when its title changes", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.useFakeTimers();
   vi.mocked(api.getHerdrInventory).mockResolvedValue({
@@ -1814,7 +1814,8 @@ it("switches full sidebar views by icon or keyboard and clears confirmation remi
     revision: 1,
     agent: "codex",
     agent_status: "working",
-    display_status: "blocked",
+    name: "codex",
+    title: "[ ! ] Action Required | Transient title | demo",
     agent_session: null,
   };
   const snapshot: api.HerdrSnapshot = {
@@ -1826,7 +1827,13 @@ it("switches full sidebar views by icon or keyboard and clears confirmation remi
         active_tab_id: "demo-tab",
       },
     ],
-    tabs: [],
+    tabs: [
+      {
+        tab_id: "demo-tab",
+        workspace_id: "hc:space/demo",
+        label: "Shared issue title",
+      },
+    ],
     panes: [pane],
     agents: [pane],
   };
@@ -1849,16 +1856,20 @@ it("switches full sidebar views by icon or keyboard and clears confirmation remi
     expect(panels[0].hidden).toBe(false);
     expect(panels[1].hidden).toBe(true);
     expect(tabs[1].textContent).toBe("1");
-    expect(reminder.textContent).toBe("herdr.pendingConfirmation");
+    expect(reminder.textContent).toBe("herdr.pendingAttention");
     const completedPane = {
       ...pane,
       pane_id: "done-pane",
       terminal_id: "done-terminal",
       display_status: "done",
+      title: "Finished work",
     };
     vi.mocked(api.getHerdrSnapshot).mockResolvedValue({
       ...snapshot,
-      agents: [pane, completedPane],
+      agents: [
+        { ...pane, title: "[ . ] Action Required | Transient title | demo" },
+        completedPane,
+      ],
     });
     await act(async () => vi.advanceTimersByTimeAsync(2000));
     const badges = () =>
@@ -1871,7 +1882,7 @@ it("switches full sidebar views by icon or keyboard and clears confirmation remi
       ["completed", "1"],
     ]);
     expect(reminder.textContent).toBe(
-      "herdr.pendingConfirmation · herdr.unseenCompletions",
+      "herdr.pendingAttention · herdr.unseenCompletions",
     );
     const workspaceRow = host.querySelector(
       '[data-herdr-workspace="hc:space/demo"]',
@@ -1879,7 +1890,14 @@ it("switches full sidebar views by icon or keyboard and clears confirmation remi
     await act(async () => tabs[1].click());
     expect(panels[0].hidden).toBe(true);
     expect(panels[1].hidden).toBe(false);
-    expect(panels[1].textContent).toContain("herdr.states.blocked");
+    expect(panels[1].textContent).toContain("herdr.states.attention");
+    const attentionRow = panels[1].querySelector(
+      '[data-herdr-item][title*="Shared issue title"]',
+    )!;
+    expect(attentionRow.textContent).not.toContain("Action Required");
+    expect(
+      attentionRow.querySelector('[aria-label="herdr.states.working"]'),
+    ).not.toBeNull();
     await act(async () =>
       tabs[1].dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
@@ -1892,14 +1910,14 @@ it("switches full sidebar views by icon or keyboard and clears confirmation remi
     );
     vi.mocked(api.getHerdrSnapshot).mockResolvedValue({
       ...snapshot,
-      agents: [{ ...pane, display_status: "working" }, completedPane],
+      agents: [{ ...pane, title: "Shared issue title" }, completedPane],
     });
     await act(async () => vi.advanceTimersByTimeAsync(2000));
     expect(badges()).toEqual([["completed", "1"]]);
     expect(reminder.textContent).toBe("herdr.unseenCompletions");
     vi.mocked(api.getHerdrSnapshot).mockResolvedValue({
       ...snapshot,
-      agents: [{ ...pane, display_status: "working" }],
+      agents: [{ ...pane, title: "Shared issue title" }],
     });
     await act(async () => vi.advanceTimersByTimeAsync(2000));
     expect(reminder.textContent).toBe("");

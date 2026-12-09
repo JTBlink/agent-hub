@@ -1,6 +1,41 @@
-import type { ReactNode, RefCallback } from "react";
+import type { ReactNode, Ref, RefCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { ResizableSidebar } from "./ResizableSidebar";
+
+export function AgentSidebarPanel({
+  id,
+  title,
+  headingRef,
+  actions,
+  children,
+}: {
+  id: string;
+  title: string;
+  headingRef: Ref<HTMLHeadingElement>;
+  actions: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <aside
+      aria-labelledby={`${id}-title`}
+      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-border-subtle bg-bg-secondary max-[900px]:shadow-xl"
+    >
+      <header className="app-sidebar-header flex shrink-0 items-center gap-2 px-3 py-2">
+        <h2
+          id={`${id}-title`}
+          ref={headingRef}
+          title={title}
+          tabIndex={-1}
+          className="min-w-0 flex-1 truncate text-sm font-semibold outline-none"
+        >
+          {title}
+        </h2>
+        {actions}
+      </header>
+      {children}
+    </aside>
+  );
+}
 
 export function AgentSidebarFrame({
   id,

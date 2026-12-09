@@ -1086,7 +1086,7 @@ it("uses the same Core-first launch request for the toolbar and the new-tab menu
 });
 
 it.each([
-  { behavior: "sends the prompt to its existing Agent tab" },
+  { behavior: "sends the prompt to the selected Agent tab" },
   {
     newTab: true,
     behavior: "opens a new Agent tab and leaves the original alone",
@@ -1142,25 +1142,36 @@ it.each([
         </MemoryRouter>,
       ),
     );
-    await selectHerdrAction(host, "Finish worktree");
+    const reuseConversation = !newTab && !freshContext;
+    if (reuseConversation) {
+      const shellTabs = host.querySelectorAll('[role="tab"]').length;
+      await selectHerdrAction(host, "Finish worktree");
+      expect(host.querySelectorAll('[role="tab"]')).toHaveLength(shellTabs);
+      expect(host.textContent).toContain(
+        "terminalToolbar.selectAgentConversation",
+      );
+      await openNew(host, "terminal.new Codex");
+      await openNew(host, "terminal.new Codex");
+    } else {
+      await selectHerdrAction(host, "Finish worktree");
+    }
     const launches = vi
       .mocked(invoke)
       .mock.calls.filter(
         ([command, args]) => command === "terminal_create" && args?.launch,
       );
-    expect(launches).toEqual([
-      [
-        "terminal_create",
-        expect.objectContaining({
-          launch: {
-            kind: "agent",
-            agent: "codex",
-            prompt,
-            ...(!newTab && { shortcut_id: "finish" }),
-          },
-        }),
-      ],
-    ]);
+    const launch = [
+      "terminal_create",
+      expect.objectContaining({
+        launch: {
+          kind: "agent",
+          agent: "codex",
+          ...(reuseConversation ? { scheme_id: "default" } : { prompt }),
+          ...(freshContext && { shortcut_id: "finish" }),
+        },
+      }),
+    ];
+    expect(launches).toEqual(reuseConversation ? [launch, launch] : [launch]);
     const beforeRepeat = created;
     const firstTab = host.querySelector('[role="tab"][aria-selected="true"]');
     const tabCount = host.querySelectorAll('[role="tab"]').length;
@@ -1201,10 +1212,17 @@ it.each([
       );
     } else {
       expect(created).toBe(beforeRepeat);
-      expect(invoke).toHaveBeenCalledWith("terminal_agent_prompt", {
-        id: `pty-${beforeRepeat}`,
-        prompt,
-      });
+      expect(host.querySelectorAll('[role="tab"]')).toHaveLength(tabCount);
+      expect(firstTab?.getAttribute("aria-selected")).toBe("true");
+      expect(
+        vi
+          .mocked(invoke)
+          .mock.calls.filter(
+            ([command]) => command === "terminal_agent_prompt",
+          ),
+      ).toEqual([
+        ["terminal_agent_prompt", { id: `pty-${beforeRepeat}`, prompt }],
+      ]);
     }
     expect(localStorage.getItem("agent-hub:terminal-layout")).not.toContain(
       prompt,
@@ -1222,9 +1240,11 @@ it.each([
   "done",
   "done-to-idle",
   "done-to-next-turn",
-  "idle-to-done",
+  "done-seen",
+  "blocked",
+  "other-agent",
 ])(
-  "reuses the live Core shortcut after restoring the workspace (%s)",
+  "checks the selected live Core conversation before sending (%s)",
   async (status) => {
     const project = { ...makeProject(), path: "/projects/demo" };
     const shortcut = {
@@ -1244,16 +1264,20 @@ it.each([
       workspace_id: "hc:space/project",
       cwd: project.path,
       revision: 4,
-      agent: "codex",
+      agent: status === "other-agent" ? "claude" : "codex",
       agent_status: status.startsWith("done")
         ? "done"
         : status.startsWith("idle")
           ? "idle"
           : status,
-      display_status: status === "idle-unseen" ? "done" : undefined,
+      display_status:
+        status === "idle-unseen"
+          ? "done"
+          : status === "done-seen"
+            ? "idle"
+            : undefined,
       agent_session: { app: "codex", identity: "incarnation" },
       desktop_owned: true,
-      desktop_shortcut_id: shortcut.id,
     };
     let markedSeen = false;
     vi.mocked(invoke).mockImplementation(async (command, args) => {
@@ -1288,8 +1312,6 @@ it.each([
         markedSeen = true;
         return {};
       }
-      if (command === "herdr_action" && status === "idle-to-done")
-        throw { kind: "io", message: "t17 is done, not idle" };
       if (command === "terminal_toolbar_settings")
         return {
           revision: "saved",
@@ -1320,19 +1342,27 @@ it.each([
         .mocked(invoke)
         .mock.calls.filter(
           ([command, args]) =>
-            command === "herdr_action" && args?.action === "prompt",
+            command === "herdr_action" && args?.action === "continue_prompt",
         );
       expect(markedSeen).toBe(
-        status.startsWith("done") || status === "idle-unseen",
+        (status.startsWith("done") && status !== "done-seen") ||
+          status === "idle-unseen",
       );
       if (
-        ["idle", "idle-unseen", "idle-to-done", "done-to-idle"].includes(status)
+        [
+          "idle",
+          "idle-unseen",
+          "done-seen",
+          "done-to-idle",
+          "done",
+          "working",
+        ].includes(status)
       )
         expect(sends).toEqual([
           [
             "herdr_action",
             {
-              action: "prompt",
+              action: "continue_prompt",
               text: shortcut.prompt,
               target: {
                 session: "default",
@@ -1348,12 +1378,12 @@ it.each([
       else {
         expect(sends).toEqual([]);
       }
-      if (status === "working" || status === "done-to-next-turn")
+      if (status === "other-agent")
+        expect(host.textContent).toContain(
+          "terminalToolbar.selectAgentConversation",
+        );
+      if (status === "done-to-next-turn" || status === "blocked")
         expect(host.textContent).toContain("terminalToolbar.agentNotReady");
-      if (status === "done" || status === "idle-to-done") {
-        expect(host.textContent).toContain("terminalToolbar.agentFinished");
-        expect(host.textContent).not.toContain("is done, not idle");
-      }
     } finally {
       await act(async () => root.unmount());
       host.remove();

@@ -296,3 +296,68 @@ fn plain_directory_entries_are_not_git_ignored() {
         .iter()
         .all(|entry| !entry.is_ignored));
 }
+
+#[test]
+fn worktree_creation_requires_one_decimal_gigabyte() {
+    assert!(ensure_creation_space(WORKTREE_MINIMUM_AVAILABLE_BYTES - 1).is_err());
+    assert!(ensure_creation_space(WORKTREE_MINIMUM_AVAILABLE_BYTES).is_ok());
+}
+
+#[test]
+fn finishing_an_accepted_commit_is_pinned_and_removes_only_its_checkout() {
+    let temp = tempdir().unwrap();
+    let root = temp.path().join("main");
+    let checkout = temp.path().join("topic");
+    let repo = git2::Repository::init(&root).unwrap();
+    repo.set_head("refs/heads/main").unwrap();
+    let signature = git2::Signature::now("Example", "user@example.invalid").unwrap();
+    let tree_id = repo.index().unwrap().write_tree().unwrap();
+    let tree = repo.find_tree(tree_id).unwrap();
+    let base = repo
+        .commit(Some("HEAD"), &signature, &signature, "Initial", &tree, &[])
+        .unwrap();
+    repo.worktree("topic", &checkout, None).unwrap();
+    let source = git2::Repository::open(&checkout).unwrap();
+    let tip = source
+        .commit(
+            Some("HEAD"),
+            &signature,
+            &signature,
+            "Accepted work",
+            &source.find_tree(tree_id).unwrap(),
+            &[&source.find_commit(base).unwrap()],
+        )
+        .unwrap();
+    let store = SkillStore::new(&temp.path().join("store.db")).unwrap();
+    store
+        .insert_project(&super::super::skill_store::ProjectRecord {
+            id: "demo".into(),
+            name: "Demo".into(),
+            path: root.to_string_lossy().into_owned(),
+            workspace_type: "project".into(),
+            linked_agent_key: None,
+            linked_agent_name: None,
+            disabled_path: None,
+            sort_order: 0,
+            created_at: 0,
+            updated_at: 0,
+            visited_at: None,
+        })
+        .unwrap();
+
+    let path = checkout.to_str().unwrap();
+    assert!(finish(&store, "demo", path, "topic", base, || Ok(())).is_err());
+    assert_eq!(repo.head().unwrap().target(), Some(base));
+    std::fs::write(checkout.join("unsaved.txt"), "retain").unwrap();
+    assert!(finish(&store, "demo", path, "topic", tip, || Ok(())).is_err());
+    assert_eq!(repo.head().unwrap().target(), Some(base));
+    assert!(checkout.join("unsaved.txt").exists());
+    std::fs::remove_file(checkout.join("unsaved.txt")).unwrap();
+
+    let main = finish(&store, "demo", path, "topic", tip, || Ok(())).unwrap();
+    assert_eq!(main.head.as_deref(), Some(tip.to_string()).as_deref());
+    assert_eq!(repo.head().unwrap().target(), Some(tip));
+    assert_eq!(repo.refname_to_id("refs/heads/topic").unwrap(), tip);
+    assert!(!checkout.exists());
+    assert_eq!(list(&store, "demo").unwrap().len(), 1);
+}

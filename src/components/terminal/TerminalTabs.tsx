@@ -1,4 +1,10 @@
-import { useState, type DragEvent, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type ReactNode,
+} from "react";
 import { LoaderCircle, TerminalSquare } from "lucide-react";
 import { TabCloseButton } from "../TabCloseButton";
 import { AgentIcon } from "../AgentIcon";
@@ -83,6 +89,7 @@ export function TerminalTabs({
   tabs,
   projects,
   activeId,
+  selectionRevision = 0,
   scoped,
   onSelect,
   onClose,
@@ -97,6 +104,7 @@ export function TerminalTabs({
   tabs: TerminalTab[];
   projects: Project[];
   activeId: string;
+  selectionRevision?: number;
   scoped: boolean;
   onSelect: (tab: TerminalTab) => void;
   onClose?: (tab: TerminalTab) => void;
@@ -107,6 +115,20 @@ export function TerminalTabs({
   canMove?: (source: TerminalTab, anchor: TerminalTab) => boolean;
 }) {
   const { t } = useTranslation();
+  const stripRef = useRef<HTMLDivElement>(null);
+  const activeTabRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const strip = stripRef.current;
+    const tab = activeTabRef.current;
+    if (!strip || !tab || strip.clientWidth === 0) return;
+    const left = tab.offsetLeft;
+    const right = left + tab.offsetWidth;
+    if (left < strip.scrollLeft) {
+      strip.scrollLeft = left;
+    } else if (right > strip.scrollLeft + strip.clientWidth) {
+      strip.scrollLeft = Math.min(left, right - strip.clientWidth);
+    }
+  }, [activeId, selectionRevision]);
   const [dragging, setDragging] = useState<string>();
   const [dropTarget, setDropTarget] = useState<string>();
   const sourceIndex = tabs.findIndex((tab) => tab.id === dragging);
@@ -119,9 +141,10 @@ export function TerminalTabs({
     !!onMove && source.id !== anchor.id && (canMove?.(source, anchor) ?? true);
   return (
     <div
+      ref={stripRef}
       role="tablist"
       aria-label={t("terminal.sessions")}
-      className="flex h-full min-w-0 flex-1 overflow-x-auto"
+      className="terminal-tab-strip relative flex h-full min-w-0 flex-1 overflow-x-auto"
     >
       {tabs.map((tab, index) => {
         const dropAllowed = !!source && movable(source, tab);
@@ -141,6 +164,7 @@ export function TerminalTabs({
         return (
           <div
             key={tab.id}
+            ref={tab.id === activeId ? activeTabRef : undefined}
             className={cn(
               "relative flex h-full shrink-0 items-center border-b-2",
               tab.id === activeId

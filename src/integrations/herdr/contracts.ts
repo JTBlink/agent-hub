@@ -1,6 +1,7 @@
 /** Shared wire contracts for optional workspace integrations and saved layouts. */
 export const HERDR_CORE_VERSION = "herdr-core";
 export const HERDR_AGENT_IDLE = "idle";
+export const HERDR_AGENT_WORKING = "working";
 export const HERDR_AGENT_DONE = "done";
 export const HERDR_MARK_SEEN = "mark_seen";
 
@@ -28,6 +29,8 @@ export interface HerdrWorkspace {
     checkout_path: string;
   } | null;
 }
+export type HerdrAttentionKind = "permission" | "question" | "auth" | "error";
+
 export interface HerdrPane {
   pane_id: string;
   workspace_id: string;
@@ -37,6 +40,7 @@ export interface HerdrPane {
   focused: boolean;
   revision: number;
   agent_status: string;
+  attention_kind?: HerdrAttentionKind;
   agent: string | null;
   program?: string | null;
   name: string | null;
@@ -117,6 +121,7 @@ export type HerdrAction =
   | "read"
   | typeof HERDR_MARK_SEEN
   | "prompt"
+  | "continue_prompt"
   | "fresh_codex_prompt"
   | "interrupt"
   | "new_tab"

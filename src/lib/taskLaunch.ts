@@ -9,8 +9,10 @@ import {
 import {
   herdrTarget,
   isHerdrCoreTarget,
+  type HerdrStartedAgent,
 } from "../integrations/herdr/contracts";
 import { getErrorMessage } from "./error";
+import { taskAgentRunState, type TaskAgentRunScope } from "./taskAgentRun";
 
 export interface TaskLaunchInput {
   projectId: string;
@@ -19,11 +21,7 @@ export interface TaskLaunchInput {
   kind: string;
   name: string;
   tabLabel: string;
-  scope?: {
-    runPrefix: string;
-    legacyPrefix: string;
-    worktrees: readonly string[];
-  };
+  scope?: TaskAgentRunScope;
   prompt: string;
 }
 export interface TaskLaunchResult {
@@ -35,6 +33,7 @@ export interface TaskLaunchResult {
     exit_code: number | null;
   };
   warning: string | null;
+  launchCommand?: HerdrStartedAgent["launch_command"];
   alreadyRunning?: true;
 }
 
@@ -74,24 +73,12 @@ export async function launchTaskAgent(
         projectId: input.projectId,
         path: input.path,
       });
-  if (input.scope && isHerdrCoreTarget(workspace.target)) {
-    const { runPrefix, legacyPrefix, worktrees } = input.scope;
+  const scope = input.scope;
+  if (scope && isHerdrCoreTarget(workspace.target)) {
     const snapshot = await getHerdrSnapshot(workspace.target.session);
-    const active = snapshot.agents.find((pane) => {
-      const name = pane.name ?? "";
-      const named = name.startsWith(`${runPrefix}-`);
-      const legacy =
-        pane.cwd &&
-        worktrees.includes(pane.cwd) &&
-        name.startsWith(`${legacyPrefix}-`) &&
-        /^[a-f0-9]{6}$/.test(name.slice(legacyPrefix.length + 1));
-      return (
-        (named || legacy) &&
-        (pane.agent_status === "working" ||
-          pane.agent_status === "blocked" ||
-          (named && pane.revision === 0 && pane.agent_status !== "done"))
-      );
-    });
+    const active = snapshot.agents.find((pane) =>
+      taskAgentRunState(pane, scope),
+    );
     if (active) {
       return {
         attachment: {
@@ -114,6 +101,7 @@ export async function launchTaskAgent(
         tab_label: input.tabLabel,
         direction: "right",
         prompt: input.prompt,
+        include_launch_command: true,
       },
       (target) => {
         attachment = { ...workspace, target };
@@ -125,6 +113,7 @@ export async function launchTaskAgent(
     return {
       attachment: { ...workspace, target: result.target },
       warning: result.warning,
+      launchCommand: result.launch_command,
     };
   } catch (error) {
     return {

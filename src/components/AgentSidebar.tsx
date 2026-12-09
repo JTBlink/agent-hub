@@ -1,12 +1,5 @@
 import { useContext, useEffect, useRef, useState } from "react";
-import {
-  FolderOpen,
-  Plus,
-  Send,
-  SquareTerminal,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Bot, FolderOpen, Plus, Trash2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import type { AgentSidebarRequest } from "../lib/agentSidebarContext";
@@ -17,15 +10,18 @@ import {
 } from "../hooks/useAgentSidebarComposer";
 import type { Project, ToolInfo } from "../lib/tauri";
 import { worktreeDirectoryName } from "../lib/worktreeApi";
-import { formatPosixArgv } from "../lib/shellCommand";
 import { AgentSelect } from "./AgentSelect";
-import { AgentDeliveryFooter } from "./AgentDeliveryFooter";
+import {
+  AgentDeliveryCard,
+  AgentDeliveryFooter,
+  AgentDeliveryInput,
+  AgentDeliveryOpenTerminal,
+  AgentDeliverySend,
+} from "./AgentDeliveryFooter";
 import { AgentContextCard } from "./AgentContextCard";
 import { AgentContextChip } from "./AgentContextChip";
 import { CopyTextButton } from "./CopyTextButton";
-import { HelpTooltip } from "./HelpTooltip";
-import { AgentSidebarFrame } from "./AgentSidebarFrame";
-import { AgentSidebarModeSwitch } from "./AgentSidebarModeSwitch";
+import { AgentSidebarFrame, AgentSidebarPanel } from "./AgentSidebarFrame";
 import { AgentSidebarNoteEditor } from "./AgentSidebarNoteEditor";
 import { ThemedSelect } from "./ThemedSelect";
 
@@ -108,7 +104,6 @@ export function AgentSidebar({
   const captureLabel = t("agentSidebar.captureContext");
   const sidebarLabel = t("agentSidebar.title");
   const workspaceLabel = t("agentSidebar.workspace");
-  const terminalLabel = t("agentSidebar.openTerminal");
   const removeContextSection = (sectionId: string) => {
     removeSection(sectionId);
     if (editingNote?.id === sectionId) setEditingNote(undefined);
@@ -120,52 +115,52 @@ export function AgentSidebar({
   };
 
   const panel = (
-    <aside
-      aria-labelledby={`${id}-title`}
-      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-border-subtle bg-bg-secondary max-[900px]:shadow-xl"
+    <AgentSidebarPanel
+      id={id}
+      title={sidebarLabel}
+      headingRef={heading}
+      actions={
+        <>
+          {sidebar?.taskLaunchAvailable && (
+            <button
+              type="button"
+              className="app-button-ghost h-7 w-7 shrink-0 justify-center p-0"
+              aria-label={t("agentSidebar.taskLaunch")}
+              title={t("agentSidebar.taskLaunch")}
+              disabled={busy}
+              onClick={sidebar.resumeTaskLaunch}
+            >
+              <Bot size={15} aria-hidden="true" />
+            </button>
+          )}
+          <button
+            type="button"
+            className="app-button-ghost h-7 w-7 justify-center p-0"
+            title={t("agentSidebar.newRequest")}
+            aria-label={t("agentSidebar.newRequest")}
+            disabled={busy}
+            onClick={onNewRequest}
+          >
+            <Plus size={15} aria-hidden="true" />
+          </button>
+          <CopyTextButton
+            text={prompt}
+            label={t("agentSidebar.copy")}
+            copiedMessage={t("agentSidebar.copied")}
+            disabled={contextLoading}
+            className="h-7 w-7 justify-center"
+          />
+          <button
+            type="button"
+            className="app-button-ghost h-7 w-7 justify-center p-0"
+            aria-label={t("common.close")}
+            onClick={onClose}
+          >
+            <X size={15} aria-hidden="true" />
+          </button>
+        </>
+      }
     >
-      <header className="app-sidebar-header flex shrink-0 items-center gap-2 px-3 py-2">
-        <h2
-          id={`${id}-title`}
-          ref={heading}
-          tabIndex={-1}
-          className="min-w-0 flex-1 text-sm font-semibold outline-none"
-        >
-          {sidebarLabel}
-        </h2>
-        <button
-          type="button"
-          className="app-button-ghost h-7 w-7 justify-center p-0"
-          title={t("agentSidebar.newRequest")}
-          aria-label={t("agentSidebar.newRequest")}
-          disabled={busy}
-          onClick={onNewRequest}
-        >
-          <Plus size={15} aria-hidden="true" />
-        </button>
-        <CopyTextButton
-          text={prompt}
-          label={t("agentSidebar.copy")}
-          copiedMessage={t("agentSidebar.copied")}
-          disabled={contextLoading}
-          className="h-7 w-7 justify-center"
-        />
-        <button
-          type="button"
-          className="app-button-ghost h-7 w-7 justify-center p-0"
-          aria-label={t("common.close")}
-          onClick={onClose}
-        >
-          <X size={15} aria-hidden="true" />
-        </button>
-      </header>
-      {sidebar?.taskLaunchAvailable && (
-        <AgentSidebarModeSwitch
-          mode="composer"
-          disabled={busy}
-          onTaskLaunch={sidebar.resumeTaskLaunch}
-        />
-      )}
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
         {sections.map((section) => {
           const note = notes.find(({ id }) => id === section.id);
@@ -270,33 +265,10 @@ export function AgentSidebar({
         )}
       </div>
       {result && (
-        <HelpTooltip
-          label={terminalLabel}
-          triggerClassName="app-button-ghost mb-1 ml-3 h-6 shrink-0 self-start gap-1 px-1.5 py-0 text-xs"
-          triggerContent={
-            <>
-              <SquareTerminal size={15} aria-hidden="true" />
-              {terminalLabel}
-            </>
-          }
-          onActivate={() => openWorkspace(result)}
-        >
-          <p className="font-medium">{t("agentSidebar.launchCommand")}</p>
-          {result.launchCommand?.argv.length ? (
-            <>
-              <code className="block whitespace-pre-wrap break-all">
-                {formatPosixArgv(result.launchCommand.argv)}
-              </code>
-              {result.launchCommand.prompt_omitted && (
-                <p className="text-muted">
-                  {t("agentSidebar.launchPromptOmitted")}
-                </p>
-              )}
-            </>
-          ) : (
-            <p>{t("agentSidebar.launchCommandUnavailable")}</p>
-          )}
-        </HelpTooltip>
+        <AgentDeliveryOpenTerminal
+          command={result.launchCommand}
+          onOpen={() => openWorkspace(result)}
+        />
       )}
       <form
         className="shrink-0 space-y-2 border-t border-border-subtle p-3"
@@ -306,7 +278,7 @@ export function AgentSidebar({
           if (!editingNote) void submit();
         }}
       >
-        <div className="rounded-md border border-border bg-background focus-within:border-accent-border">
+        <AgentDeliveryCard>
           {hasContext && (
             <div className="flex items-start gap-1 px-2 pt-2">
               <div className="flex max-h-16 min-w-0 flex-1 flex-wrap items-center gap-1 overflow-y-auto">
@@ -342,10 +314,9 @@ export function AgentSidebar({
               </button>
             </div>
           )}
-          <textarea
+          <AgentDeliveryInput
             ref={composer}
             aria-label={t("agentSidebar.instructions")}
-            className="block min-h-24 max-h-52 w-full resize-y bg-transparent px-2.5 py-2 text-xs leading-relaxed text-primary outline-none"
             value={instruction}
             placeholder={t("agentSidebar.placeholder")}
             disabled={locked}
@@ -431,26 +402,22 @@ export function AgentSidebar({
                 </ThemedSelect>
               </div>
             </div>
-            <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
+            <div className="agent-delivery-actions">
               <AgentSelect
                 agents={agents}
                 value={selected?.id ?? ""}
                 onChange={onAgentChange}
                 label={t("agentSidebar.agent")}
                 disabled={locked || !agents.length}
-                className="h-7 min-w-0 max-w-[9rem] px-2 py-0 text-xs"
+                className="agent-delivery-agent"
               />
-              <button
-                type="submit"
-                className="app-button-primary h-7 shrink-0 px-2 py-0 text-xs"
+              <AgentDeliverySend
+                busy={busy}
                 disabled={!canSend || !!editingNote}
-              >
-                <Send size={14} aria-hidden="true" />
-                {t(busy ? "agentSidebar.sending" : "agentSidebar.send")}
-              </button>
+              />
             </div>
           </AgentDeliveryFooter>
-        </div>
+        </AgentDeliveryCard>
         {core === "unavailable" && (
           <p role="status" className="text-xs text-muted">
             {t("agentSidebar.coreRequired")}
@@ -473,7 +440,7 @@ export function AgentSidebar({
           </p>
         )}
       </form>
-    </aside>
+    </AgentSidebarPanel>
   );
   return (
     <AgentSidebarFrame id={id} hidden={!visible}>

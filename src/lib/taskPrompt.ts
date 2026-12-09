@@ -58,15 +58,12 @@ export function composeTaskPrompt(
   template: string,
   skills: TaskSkill[],
   context: string,
-  labels: { skills: string; skillInstructions: string; task: string },
+  labels: { skills: (names: string) => string; task: string },
 ): string {
+  const skillNames = [...new Set(skills.map((skill) => `$${skill.name}`))];
   return [
     template.trim(),
-    ...(skills.length
-      ? [
-          `${labels.skills}\n${labels.skillInstructions}\n${skills.map((skill, index) => `${index + 1}. ${JSON.stringify(skill.name)}: ${JSON.stringify(skill.entryPath)}`).join("\n")}`,
-        ]
-      : []),
+    skillNames.length ? labels.skills(skillNames.join(", ")) : "",
     context.trim() ? `${labels.task}\n${context.trim()}` : "",
   ]
     .filter(Boolean)

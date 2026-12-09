@@ -1,3 +1,4 @@
+import { taskRunPrefix } from "../../src/lib/taskPrompt";
 import { gitFixture } from "./git-fixture";
 import type {
   RepositoryTask,
@@ -49,6 +50,9 @@ let activeGithub = "demo";
 const callbacks = new Map<string, (event: unknown) => void>();
 const sequences = new Map<string, number>();
 let nextTerminal = 0;
+const statusFixture = new URLSearchParams(location.search).has(
+  "task-agent-runs",
+);
 let installed = !new URLSearchParams(location.search).has("herdr-missing");
 function emit(id: string, text: string) {
   const sequence = (sequences.get(id) || 0) + 1;
@@ -311,7 +315,46 @@ export function taskTerminalFixture(
     };
   }
   if (command === "herdr_inventory")
-    return { handled: true, value: { installed: true, sessions: [] } };
+    return {
+      handled: true,
+      value: {
+        installed: true,
+        sessions: statusFixture
+          ? [{ name: "default", backend: "core", running: true, default: true }]
+          : [],
+      },
+    };
+  if (command === "herdr_snapshot" && statusFixture)
+    return {
+      handled: true,
+      value: {
+        workspaces: [],
+        agents: [
+          {
+            pane_id: "hc:task-working",
+            terminal_id: "hc:task-working",
+            workspace_id: "hc:demo-web",
+            tab_id: "hc:task-working",
+            cwd: "/projects/demo-web",
+            agent_session: null,
+            name: `${taskRunPrefix(task(bindings[0], 1, false))}-abcdef`,
+            revision: 1,
+            agent_status: "working",
+          },
+          {
+            pane_id: "hc:task-blocked",
+            terminal_id: "hc:task-blocked",
+            workspace_id: "hc:demo-web",
+            tab_id: "hc:task-blocked",
+            cwd: "/projects/demo-web",
+            agent_session: null,
+            name: `${taskRunPrefix(task(bindings[0], 2, false))}-abcdef`,
+            revision: 1,
+            agent_status: "blocked",
+          },
+        ],
+      },
+    };
   if (command === "task_list" || command === "task_issue_counts") {
     const binding =
       bindings.find(

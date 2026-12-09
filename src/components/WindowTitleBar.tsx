@@ -278,6 +278,8 @@ export function WindowTitleBar({
               if (agentSidebar.visible) agentSidebar.hide();
               else if (agentSidebar.taskLaunchSelected || agentSidebar.request)
                 agentSidebar.show(event.currentTarget);
+              else if (agentSidebar.taskLaunchAvailable && !agentSidebar.busy)
+                agentSidebar.openTaskLaunch(event.currentTarget);
               else
                 agentSidebar.open(
                   agentSidebar.readContext(key) ?? readPageContext(),

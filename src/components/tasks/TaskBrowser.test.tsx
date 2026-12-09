@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { makeProject } from "../../../tests/fixtures/workspace";
 import { makeTaskMetadata } from "../../../tests/fixtures/repositoryTask";
+import { taskRunPrefix } from "../../lib/taskPrompt";
 import type { RepositoryTask, TaskBinding } from "../../lib/tauri";
 import { TaskBrowser } from "./TaskBrowser";
 import { WorkspaceFilesContext } from "../../hooks/useWorkspaceFiles";
@@ -21,6 +22,7 @@ const sidebarTestProjects = [makeProject()];
 
 function TaskBrowserWithAgentSidebar() {
   const sidebar = useAgentSidebarController();
+  const location = useLocation();
   return (
     <AgentSidebarContext.Provider value={sidebar}>
       <button
@@ -29,7 +31,8 @@ function TaskBrowserWithAgentSidebar() {
         onClick={(event) => sidebar.show(event.currentTarget)}
       />
       <TaskBrowser projects={sidebarTestProjects} />
-      {sidebar.taskLaunchAvailable && (
+      <output data-location>{JSON.stringify(location.state)}</output>
+      {sidebar.taskLaunchMounted && (
         <TaskLaunchSidebarSlot
           id={sidebar.taskLaunchId}
           onContainer={sidebar.setTaskLaunchContainer}
@@ -147,7 +150,43 @@ it("configures tasks in the Agent sidebar and follows the active issue", async (
     updated_at: new Date(2026, 0, 1, 10, 0, 0).toISOString(),
     url: "https://github.example.invalid/team/demo/issues/8",
   };
+  let agentStatus = "working";
+  const worktreePath = "/projects/demo-issue-7";
+  const agentPane = {
+    name: `${taskRunPrefix(task)}-abcdef`,
+    workspace_id: "hc:workspace",
+    tab_id: "hc:tab",
+    pane_id: "hc:pane",
+    terminal_id: "hc:terminal",
+    cwd: `${worktreePath}/docs`,
+    revision: 1,
+    agent_session: null,
+  };
   vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "herdr_inventory")
+      return {
+        installed: true,
+        sessions: [
+          { name: "fixture", default: true, running: true, backend: "core" },
+        ],
+      };
+    if (command === "herdr_snapshot")
+      return {
+        workspaces: [
+          { workspace_id: agentPane.workspace_id, directory: worktreePath },
+        ],
+        agents: [
+          {
+            ...agentPane,
+            agent_status: agentStatus,
+          },
+          {
+            name: `${taskRunPrefix({ ...task, repository: "team/another" })}-abcdef`,
+            revision: 1,
+            agent_status: "blocked",
+          },
+        ],
+      };
     if (command === "task_bindings")
       return [
         binding,
@@ -178,7 +217,6 @@ it("configures tasks in the Agent sidebar and follows the active issue", async (
       ].includes(command)
     )
       return [];
-    if (command === "herdr_inventory") return { installed: true, sessions: [] };
     if (command === "task_detail") {
       const query = args && "query" in args ? args.query : null;
       const isSecond =
@@ -302,6 +340,19 @@ it("configures tasks in the Agent sidebar and follows the active issue", async (
     "Review the example requirement.",
   );
   const panel = host.querySelector('aside[aria-label="tasks.details"]')!;
+  const runSelector = (state: string) =>
+    `button[aria-label="tasks.launch.handleIssue · tasks.launch.runState.${state}"]`;
+  expect(row?.querySelector(runSelector("working"))).not.toBeNull();
+  expect(panel.querySelector(runSelector("working"))).not.toBeNull();
+  agentStatus = "blocked";
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  expect(row?.querySelector(runSelector("blocked"))).not.toBeNull();
+  agentStatus = "done";
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  expect(row?.querySelector(runSelector("blocked"))).toBeNull();
+  expect(
+    row?.querySelector('button[aria-label="tasks.launch.handleIssue"]'),
+  ).not.toBeNull();
   const formSelector = 'form[aria-label="tasks.launch.title"]';
   expect(host.querySelector(formSelector)).toBeNull();
   expect(
@@ -405,8 +456,8 @@ it("configures tasks in the Agent sidebar and follows the active issue", async (
     "Confirm the second requirement.",
   );
   expect(
-    launchPanel()?.querySelector<HTMLTextAreaElement>("textarea[readonly]")
-      ?.value,
+    launchPanel()?.querySelector('pre[aria-label="herdr.initialTask"]')
+      ?.textContent,
   ).toContain("Confirm the second requirement.");
   expect(table?.querySelector('[aria-current="true"]')?.textContent).toBe(
     "Second task",
@@ -419,6 +470,41 @@ it("configures tasks in the Agent sidebar and follows the active issue", async (
   expect(currentPanel().textContent).toContain(
     "Review the example requirement.",
   );
+  const openTerminal = () =>
+    launchPanel()?.querySelector<HTMLButtonElement>(
+      'button[aria-label="agentSidebar.openTerminal"]',
+    );
+  const expectSharedRunIcon = (state: string) => {
+    const issueIcon = row?.querySelector(`${runSelector(state)} svg`);
+    expect(issueIcon).toBeInstanceOf(SVGElement);
+    expect(
+      openTerminal()
+        ?.querySelector("svg")
+        ?.isEqualNode(issueIcon ?? null),
+    ).toBe(true);
+  };
+  agentStatus = "idle";
+  agentPane.revision = 0;
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  expect(launchPanel()?.textContent).toContain(
+    "tasks.launch.runState.starting",
+  );
+  expectSharedRunIcon("starting");
+  agentPane.revision = 1;
+  agentStatus = "working";
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  expect(launchPanel()?.textContent).toContain("tasks.launch.runState.working");
+  expect(openTerminal()).toBeInstanceOf(HTMLButtonElement);
+  expectSharedRunIcon("working");
+  agentStatus = "blocked";
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  expect(row?.querySelector(runSelector("blocked"))).not.toBeNull();
+  expect(currentPanel().querySelector(runSelector("blocked"))).not.toBeNull();
+  expect(launchPanel()?.textContent).toContain("tasks.launch.runState.blocked");
+  expectSharedRunIcon("blocked");
+  agentStatus = "done";
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  expect(openTerminal()).toBeNull();
   const secondRow = table
     ?.querySelector<HTMLButtonElement>('button[title="Second task"]')
     ?.closest("tr");
@@ -444,6 +530,22 @@ it("configures tasks in the Agent sidebar and follows the active issue", async (
       .mocked(invoke)
       .mock.calls.some(([command]) => command === "terminal_write"),
   ).toBe(false);
+  agentStatus = "working";
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  await act(async () =>
+    row?.querySelector<HTMLButtonElement>(runSelector("working"))?.click(),
+  );
+  await act(async () => openTerminal()?.click());
+  expect(
+    JSON.parse(host.querySelector("[data-location]")!.textContent!),
+  ).toMatchObject({
+    herdrAttachment: {
+      project_id: task.project_id,
+      path: worktreePath,
+      tab_id: agentPane.tab_id,
+      target: { session: "fixture", pane_id: agentPane.pane_id },
+    },
+  });
   await act(async () => root.unmount());
   host.remove();
 });

@@ -39,11 +39,11 @@ v1 `instructions` 在读取时无损转换为每个 Agent 的 `default` 方案�
 
 CLI `shortcuts list|show|add|update|move|delete` 同步读写同一配置，并沿用保存修订保护。`shortcuts run <ID 或名称>` 从当前目录匹配已登记的项目和 worktree，也可显式指定 `--project` 和 `--worktree`。默认通过桌面控制通道交给主工作区，沿用快捷工具栏的窗格和 Agent 会话复用逻辑。返回 `requested` 表示桌面已收件。`--here` 在当前终端前台执行并透传退出码，仅使用 HC 的指令走桌面入口。
 
-点击普通 Agent 启动入口或 Shell 命令时，优先通过 `terminal_quick_launch_in_pane` 在当前可见终端里选中的空闲 Shell 窗格中执行。内嵌 PTY 在入队时校验提示符、输入修订和前台所有权，HC 校验终端身份及前台 Shell 后协调输入。当前页面未显示终端、窗格忙碌或指令需要多行参数时，新建终端标签。提示词快捷指令首次创建受管 Agent 标签，之后同一快捷入口在相同项目与 worktree 内复用该标签，验证会话后发送当前提示词。发送结果未知时显示错误，保留原会话供检查。
+点击普通 Agent 启动入口或 Shell 命令时，优先通过 `terminal_quick_launch_in_pane` 在当前可见终端里选中的空闲 Shell 窗格中执行。内嵌 PTY 在入队时校验提示符、输入修订和前台所有权，HC 校验终端身份及前台 Shell 后协调输入。当前页面未显示终端、窗格忙碌或指令需要多行参数时，新建终端标签。「复用标签页，继续对话」验证当前 worktree 中选中的终端窗格与快捷指令配置的 Agent 一致，再向该会话发送提示词。如果当前窗格没有匹配的会话，提示用户选择，无需创建标签。发送结果未知时显示错误，保留原会话供检查。
 
-Herdr Core 保留快捷指令 ID，桌面重新挂接后按快捷指令、worktree 和 Agent 身份复用原终端。打开已完成会话时共享已读动作，再核对原终端、Agent 和轮次。Core 确认空闲时投递，仍已完成时在原标签页提示手动继续。「每次新建标签页」对应 `shortcuts update <ID> --new-tab true`，新标签获得焦点，旧标签与输出保留，达到终端上限时由用户关闭标签。
+Herdr Core 核对选中窗格的终端标识、工作目录与 Agent 会话。打开已完成会话时共享已读动作，再核对原终端、Agent 和轮次。继续对话可向空闲、运行中或已完成的原会话自动投递。Core 协调输入草稿和提交，并拒绝向等待交互的会话输入。「每次新建标签页」对应 `shortcuts update <ID> --new-tab true`，新标签获得焦点，旧标签与输出保留，达到终端上限时由用户关闭标签。
 
-Codex 提示词还可选择「复用标签页，开启新对话」，CLI 对应 `shortcuts update <ID> --fresh-context true`。在 Herdr Core 中，对已核验为空闲的 Codex 使用 `/clear`，确认新对话标题后再发送提示词。使用内嵌终端时仍可启动新 Agent。对于已打开的内嵌会话，暂由用户手动开启新对话。
+Codex 提示词还可选择「复用标签页，开启新对话」，CLI 对应 `shortcuts update <ID> --fresh-context true`。首次运行时启动 Agent，后续通过快捷指令 ID、worktree 和 Agent 身份定位原标签。在 Herdr Core 中，对已核验为空闲的 Codex 使用 `/clear`，确认新对话标题后再发送提示词。使用内嵌终端时仍可启动新 Agent。对于已打开的内嵌会话，暂由用户手动开启新对话。
 
 Herdr 原生 `agent start` 只能选择预设可执行文件。指令使用原生可执行文件时传递 argv；自定义路径时，模块确认空闲 Shell、按 Shell 规则引用 argv，再通过 `pane run` 发起，核实兼容的 Agent 身份后命名并等待就绪。未兼容的桌面宿主可以管理启动指令，但不伪装成可由 Herdr 管理的 CLI。
 
@@ -74,6 +74,8 @@ CLI 的 `agents launch schemes list|add|update|delete|set-default` 与桌面共�
 新的 Herdr Core 执行会将同一终端加入项目的共享 Space，标签使用任务配置的标题。共享布局写入失败时保留已启动的终端和执行回执，可按原终端身份补挂。
 
 需要完整执行与恢复的入口调用 `core/agent_execution::run`；CLI 使用 `agents launch execute`，从 stdin 接收 `ExecutionRequest` JSON。请求显式提供配置文件、提示词文件、状态目录、身份目录、项目目录和本次上下文，不依赖自动化任务类型。`agents launch status --state-directory <directory>` 只读检查旧记录。 `agents launch reconcile` 接收同一请求格式并强制仅收回已有结果；共享执行器将该模式传给后端，所有创建面板、启动 Agent、投递提示词和首次终端降级路径均被排除，即使旧面板在检查期间消失也不会新建执行。GUI 可在阻塞线程调用同一核心入口；普通打开终端或挂接 Herdr 不强制创建执行记录。
+
+创建者可在新受管执行请求中配置 `worktree_acceptance: { project_id, argv }`，由执行器绑定请求的 `workdir` 与登记项目的来源分支。调用方从检出之外运行。使用既有任务适配器时，CLI 可通过 `AGENT_HUB_WORKTREE_ACCEPTANCE_FILE` 读取本地 JSON，其中填写 `worktree_path`、`project_id` 和 `argv`。新的 Herdr Core 回合完成后，执行器在已提交的检出中执行创建者配置的验收命令（直接传递 argv，最多 300 秒）。验收成功后按[受管任务自动合入与清理](../standards/commit-conventions.md#受管任务自动合入与清理)处理该提交。查看、恢复、旧执行及未配置验收的任务不触发自动收尾。
 
 `config/agent.json` 可设置 `execution.include_task_variables: false`，使首次执行及原会话续作都不向提示词附加方案变量 JSON。省略时保持原有附加行为；变量定义和脚本环境中的 `AGENT_HUB_VARIABLES_JSON` 不受影响，适合由调度脚本消费额度、超时等参数的任务。
 

@@ -17,24 +17,26 @@ export function useTaskStartPrompt({
   detail,
   sourcePath,
   templateOverride,
+  instructions,
   issueMode,
+  ownsWorktree,
   action,
   mrRepair,
   repairSkill,
   selectedSkills,
-  skillOptions,
   interactiveCodex,
 }: {
   task: RepositoryTask;
   detail: RepositoryTaskDetail | null;
   sourcePath?: string;
   templateOverride: string | null;
+  instructions: string;
   issueMode: IssueLaunchMode;
+  ownsWorktree: boolean;
   action?: ReviewAction;
   mrRepair: boolean;
   repairSkill?: TaskSkill;
   selectedSkills: TaskSkill[];
-  skillOptions: TaskSkill[];
   interactiveCodex: boolean;
 }) {
   const { t } = useTranslation();
@@ -56,24 +58,17 @@ export function useTaskStartPrompt({
     task.project_id,
     defaultGitHub && !selectedSkills.length ? sourcePath : undefined,
   );
-  const workflowEntry = skillOptions.find(
-    (skill) => skill.name === workflow.skill,
-  );
-  const useGoal = githubIssue && interactiveCodex;
+  const automateReview = task.kind === "review" && action === "merge";
+  const useGoal = interactiveCodex && (githubIssue || automateReview);
+  const additionalInstructions = instructions.trim();
   const composed = composeTaskPrompt(
     [
       template,
       ...(refine && templateOverride !== null
         ? [t("tasks.launch.promptRefine")]
         : []),
-      ...(defaultGitHub
-        ? [
-            workflow.skill
-              ? t("tasks.launch.promptWorkflow", {
-                  skill: `$${workflow.skill}`,
-                })
-              : t("tasks.launch.promptProjectWorkflow"),
-          ]
+      ...(workflow.skill
+        ? [t("tasks.launch.promptWorkflow", { skill: `$${workflow.skill}` })]
         : []),
       ...(action
         ? [
@@ -84,20 +79,33 @@ export function useTaskStartPrompt({
               : []),
           ]
         : []),
+      ...(ownsWorktree ? [t("tasks.launch.promptWorktreeCloseout")] : []),
+      ...(additionalInstructions
+        ? [
+            `${t("tasks.launch.additionalInstructions")}\n${additionalInstructions}`,
+          ]
+        : []),
     ].join("\n\n"),
-    workflowEntry ? [workflowEntry, ...selectedSkills] : selectedSkills,
+    mrRepair && repairSkill
+      ? selectedSkills.filter((skill) => skill.name !== repairSkill.name)
+      : selectedSkills,
     useGoal
-      ? t("tasks.launch.promptIssueReference", {
-          repository: task.repository,
-          number: task.number,
-          url: task.url,
-        })
+      ? t(
+          automateReview
+            ? "tasks.launch.promptReviewReference"
+            : "tasks.launch.promptIssueReference",
+          {
+            repository: task.repository,
+            number: task.number,
+            reference: `${task.provider === "gitlab" ? "!" : "#"}${task.number}`,
+            url: task.url,
+          },
+        )
       : detail
         ? taskContext(detail.summary, detail.body, detail.development).text
         : "",
     {
-      skills: t("tasks.launch.promptSkills"),
-      skillInstructions: t("tasks.launch.promptSkillInstructions"),
+      skills: (names) => t("tasks.launch.promptSkills", { names }),
       task: t("tasks.launch.promptTask"),
     },
   );

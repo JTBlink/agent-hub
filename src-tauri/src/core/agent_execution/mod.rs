@@ -1,5 +1,7 @@
 //! Managed Agent execution shared by CLI, automation and other programming entry points.
 //! Business selection and verdicts remain with callers; Herdr startup uses core/herdr.
+mod worktree;
+
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -39,6 +41,23 @@ pub struct ExecutionRequest {
     /// A caller explicitly chose Herdr and must never launch a native fallback.
     #[serde(default)]
     pub require_herdr_core: bool,
+    /// Opt in to post-run verification and local integration for this owned worktree.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree_acceptance: Option<worktree::WorktreeAcceptance>,
+}
+
+impl ExecutionRequest {
+    /// Load the existing task runner's opt-in without replacing an explicit request.
+    pub fn apply_local_worktree_acceptance(&mut self, path: &Path) -> Result<()> {
+        if self.worktree_acceptance.is_none()
+            && !self.reconcile_only
+            && self.continuation_prompt.is_empty()
+            && !self.recover_closed
+        {
+            worktree::apply_local_config(self, path)?;
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -94,6 +113,11 @@ pub fn run(request: &ExecutionRequest, mut output: impl FnMut(&str)) -> Result<E
         anyhow::ensure!(path.is_absolute(), "Agent execution paths must be absolute");
     }
     anyhow::ensure!(request.workdir.is_dir(), "Agent workspace is unavailable");
+    let checkout = request
+        .worktree_acceptance
+        .as_ref()
+        .map(|options| worktree::AcceptedCheckout::bind(options, request))
+        .transpose()?;
     let python = match std::env::var_os("AGENT_HUB_PYTHON") {
         Some(path) => PathBuf::from(path),
         None => super::python_support::interpreter()?,
@@ -161,10 +185,16 @@ pub fn run(request: &ExecutionRequest, mut output: impl FnMut(&str)) -> Result<E
     })();
     let status = child.wait()?;
     read?;
-    Ok(ExecutionResult {
+    let result = ExecutionResult {
         exit_code: status.code().unwrap_or(1),
         checkpoint: status_at(&request.state_directory)?,
-    })
+    };
+    if let Some(checkout) = checkout {
+        checkout
+            .complete(&result, &mut output)
+            .context("Automatic worktree completion stopped")?;
+    }
+    Ok(result)
 }
 
 /// Inspect an existing execution without creating directories, panes or records.

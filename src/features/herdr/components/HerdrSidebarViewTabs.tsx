@@ -44,7 +44,7 @@ export function HerdrSidebarViewTabs({
 }) {
   const { t } = useTranslation();
   const reminder = [
-    pendingCount ? t("herdr.pendingConfirmation", { count: pendingCount }) : "",
+    pendingCount ? t("herdr.pendingAttention", { count: pendingCount }) : "",
     completedCount
       ? t("herdr.unseenCompletions", { count: completedCount })
       : "",

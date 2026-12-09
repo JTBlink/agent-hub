@@ -11,6 +11,15 @@ import type {
   ToolInfo,
 } from "../../lib/tauri";
 import { herdrEnabled, getHerdrInventory } from "@app/herdr";
+import {
+  herdrTarget,
+  sameHerdrPane,
+  type HerdrOpenedWorkspace,
+} from "../../integrations/herdr/contracts";
+import {
+  TASK_AGENT_RUNS_CHANGED,
+  type TaskAgentRun,
+} from "../../lib/taskAgentRun";
 import { automationAgentOptions } from "../../lib/automationAgents";
 import { taskContext } from "../../lib/taskContext";
 import {
@@ -48,17 +57,27 @@ import { TaskPromptPanel } from "./TaskPromptPanel";
 import { reviewActions, type ReviewAction } from "../../lib/taskReviewActions";
 import { agentPageRequest } from "../../lib/agentSidebarContext";
 import { AgentContextCard } from "../AgentContextCard";
+import {
+  AgentDeliveryCard,
+  AgentDeliveryFooter,
+  AgentDeliveryInput,
+  AgentDeliveryOpenTerminal,
+  AgentDeliverySend,
+} from "../AgentDeliveryFooter";
 import { taskAgentContext } from "./taskPageContext";
+import { TaskAgentRunIcon } from "./TaskAgentRunIcon";
 
 export default function TaskStartPanel({
   task,
   detail,
+  agentRun,
   action: initialAction,
   projects,
   onBusyChange,
 }: {
   task: RepositoryTask;
   detail: RepositoryTaskDetail | null;
+  agentRun?: TaskAgentRun;
   action?: ReviewAction;
   projects: Project[];
   onBusyChange?: (busy: boolean) => void;
@@ -85,11 +104,14 @@ export default function TaskStartPanel({
     `${task.kind === "review" ? "review" : "issue"}-${task.number}`,
   );
   const actions = reviewActions(task);
+  const launchActions = actions.includes("merge")
+    ? actions.filter(
+        (item) => item !== (initialAction === "ci" ? "merge" : "ci"),
+      )
+    : actions;
   const [action, setAction] = useState<ReviewAction | undefined>(
     initialAction ??
-      (task.provider === "gitlab" && actions.includes("repair")
-        ? "repair"
-        : undefined),
+      (launchActions.includes("merge") ? "merge" : launchActions[0]),
   );
   const [operationSkills, setOperationSkills] = useState<
     typeof preferences.skills | null
@@ -153,6 +175,9 @@ export default function TaskStartPanel({
       (skill) => !skills.options.some((option) => option.id === skill.id),
     );
   const [issueMode, setIssueMode] = useState<IssueLaunchMode>("complete");
+  const [instructions, setInstructions] = useState("");
+  const [created, setCreated] = useState<ProjectWorktree | null>(null);
+  const newTree = issueMode === "complete" && createNew && !!source?.head;
   const templateKey =
     issueMode === "refine" ? "refinementPromptTemplate" : "promptTemplate";
   const [name, setName] = useState(() => taskAgentName(task));
@@ -172,12 +197,13 @@ export default function TaskStartPanel({
     detail,
     sourcePath: source?.available ? source.path : undefined,
     templateOverride: preferences[templateKey],
+    instructions,
     issueMode,
+    ownsWorktree: issueMode === "complete" && (newTree || !!created),
     action,
     mrRepair,
     repairSkill,
     selectedSkills,
-    skillOptions: skills.options,
     interactiveCodex: kind === "codex" && backgroundLaunch,
   });
   const [loading, setLoading] = useState(true);
@@ -185,7 +211,6 @@ export default function TaskStartPanel({
   const [setupError, setSetupError] = useState("");
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
-  const [created, setCreated] = useState<ProjectWorktree | null>(null);
   const [result, setResult] = useState<TaskLaunchResult | null>(null);
   useEffect(() => {
     let disposed = false;
@@ -206,20 +231,38 @@ export default function TaskStartPanel({
       disposed = true;
     };
   }, [retry, errorFallback]);
-  const openResult = (value: TaskLaunchResult) => {
-    if (!value.attachment) return;
-    navigate(worktreeUrl(value.attachment.project_id, value.attachment.path), {
+  const openTerminal = (attachment: HerdrOpenedWorkspace) => {
+    navigate(worktreeUrl(attachment.project_id, attachment.path), {
       state: {
         preserveSidebar: true,
-        herdrAttachment: value.attachment,
-        projectId: value.attachment.project_id,
+        herdrAttachment: attachment,
+        projectId: attachment.project_id,
         context: detail
           ? taskContext(detail.summary, detail.body, detail.development)
           : undefined,
       },
     });
   };
-  const newTree = issueMode === "complete" && createNew && !!source?.head;
+  const currentAttachment =
+    agentRun?.path && !result?.warning
+      ? {
+          project_id: projectId,
+          path: agentRun.path,
+          target: herdrTarget(agentRun.session, agentRun.pane),
+          tab_id: agentRun.pane.tab_id,
+        }
+      : null;
+  const receipt = result?.attachment;
+  const matchesReceipt =
+    currentAttachment &&
+    receipt &&
+    currentAttachment.target.session === receipt.target.session &&
+    sameHerdrPane(currentAttachment.target, receipt.target);
+  const attachment = currentAttachment
+    ? { ...(matchesReceipt ? receipt : undefined), ...currentAttachment }
+    : receipt;
+  const launchCommand =
+    !currentAttachment || matchesReceipt ? result?.launchCommand : undefined;
   const launchBlocked =
     loading ||
     !!setupError ||
@@ -239,12 +282,7 @@ export default function TaskStartPanel({
     !/^[a-z][a-z0-9_-]{0,31}$/.test(name) ||
     (newTree && (!branch.trim() || !destination.trim()));
   const submit = async () => {
-    if (busy) return;
-    if (result) {
-      if (result.native) setResult(null);
-      else openResult(result);
-      return;
-    }
+    if (busy || result?.warning) return;
     if (launchBlocked || !source || !project) return;
     if (!settings.flush()) toast.error(t("tasks.launch.saveFailed"));
     const release = reserveTaskLaunch(task.key);
@@ -253,10 +291,11 @@ export default function TaskStartPanel({
       return;
     }
     const notification = backgroundLaunch
-      ? toast.loading(t("tasks.launch.backgroundStarting"))
+      ? toast.loading(t("agentSidebar.sending"))
       : undefined;
     setBusy(true);
     setError("");
+    setResult(null);
     if (!backgroundLaunch) onBusyChange?.(true);
     try {
       let path =
@@ -289,43 +328,34 @@ export default function TaskStartPanel({
         },
         prompt,
       });
+      if (value.attachment || value.warning) setResult(value);
+      if (value.attachment)
+        window.dispatchEvent(new Event(TASK_AGENT_RUNS_CHANGED));
       if (backgroundLaunch) {
-        const action = {
-          label: t(
-            value.warning
-              ? "tasks.launch.openWorkspace"
-              : "tasks.launch.openStartedTask",
-          ),
-          onClick: () => openResult(value),
-        };
-        if (value.warning)
-          toast.warning(value.warning, { id: notification, action });
+        if (value.warning) toast.warning(value.warning, { id: notification });
         else if (value.alreadyRunning)
           toast.info(t("tasks.launch.alreadyRunning"), {
             id: notification,
-            action,
           });
         else
-          toast.success(t("tasks.launch.backgroundStarted"), {
+          toast.success(t("agentSidebar.sent"), {
             id: notification,
-            action,
           });
-      } else {
-        if (value.warning) setResult(value);
-        else if (value.native) toast.success(t("agentLaunch.nativeSubmitted"));
-        else openResult(value);
+      } else if (!value.warning) {
+        if (value.native) toast.success(t("agentLaunch.nativeSubmitted"));
+        else if (value.attachment) openTerminal(value.attachment);
       }
     } catch (error) {
       const message = getErrorMessage(error, t("common.error"));
+      setError(message);
       if (backgroundLaunch) toast.error(message, { id: notification });
-      else setError(message);
     } finally {
       release();
       setBusy(false);
       if (!backgroundLaunch) onBusyChange?.(false);
     }
   };
-  const locked = busy || !!result;
+  const locked = busy || !!result?.warning;
   const pathLocked = locked || !!created;
   const context = agentPageRequest(taskAgentContext(t, task, project))
     .sections?.[0];
@@ -340,248 +370,283 @@ export default function TaskStartPanel({
       }}
     >
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
-        {context && (
-          <AgentContextCard
-            title={context.title}
-            showTitle={false}
-            fields={context.fields}
-          />
-        )}
-        {task.kind === "issue" && (
-          <TaskIssueModeSelect
-            value={issueMode}
-            disabled={locked}
-            onChange={setIssueMode}
-          />
-        )}
-        {task.kind === "review" && (
-          <label className="block space-y-1">
-            <span>{t("tasks.reviewActions.operation")}</span>
-            <ThemedSelect
-              aria-label={t("tasks.reviewActions.operation")}
-              value={action ?? ""}
+        <AgentContextCard
+          title={context?.title ?? task.title}
+          showTitle={false}
+          fields={context?.fields}
+        >
+          <div className="space-y-3 border-t border-border-subtle pt-3 text-sm">
+            {task.kind === "issue" && (
+              <TaskIssueModeSelect
+                value={issueMode}
+                disabled={locked}
+                onChange={setIssueMode}
+              />
+            )}
+            {task.kind === "review" && (
+              <label className="block space-y-1">
+                <span>{t("tasks.reviewActions.operation")}</span>
+                <ThemedSelect
+                  aria-label={t("tasks.reviewActions.operation")}
+                  value={action ?? ""}
+                  disabled={locked}
+                  className="w-full"
+                  onChange={(event) => {
+                    setAction(
+                      launchActions.find((item) => item === event.target.value),
+                    );
+                    setOperationSkills(null);
+                  }}
+                >
+                  {launchActions.map((item) => (
+                    <option key={item} value={item}>
+                      {t(`tasks.reviewActions.${item}`)}
+                    </option>
+                  ))}
+                </ThemedSelect>
+              </label>
+            )}
+            <label className="block space-y-1">
+              <span>{t("tasks.launch.source")}</span>
+              <ThemedSelect
+                aria-label={t("tasks.launch.source")}
+                value={sourcePath || source?.path || ""}
+                disabled={pathLocked || trees.loading}
+                className="w-full"
+                onChange={(event) =>
+                  settings.update({ sourcePath: event.target.value })
+                }
+              >
+                {sourcePath && !source && (
+                  <option value={sourcePath} disabled>
+                    {sourcePath} · {t("tasks.launch.unavailable")}
+                  </option>
+                )}
+                {trees.worktrees.map((tree) => (
+                  <option
+                    key={tree.path}
+                    value={tree.path}
+                    disabled={!tree.available}
+                  >
+                    {worktreeLabel(tree)}
+                  </option>
+                ))}
+              </ThemedSelect>
+            </label>
+            <label className="flex items-center gap-2 text-xs">
+              <input
+                type="checkbox"
+                checked={newTree}
+                disabled={issueMode === "refine" || pathLocked || !source?.head}
+                onChange={(event) =>
+                  settings.update({ createNew: event.target.checked })
+                }
+              />
+              {t("tasks.launch.newWorktree")}
+              {newTree && (
+                <span className="ml-auto min-w-0 break-all font-mono text-muted">
+                  {branch}
+                </span>
+              )}
+            </label>
+            <TaskSkillPicker
+              options={skills.options}
+              selected={selectedSkills}
+              loading={skills.loading}
+              error={skills.error}
               disabled={locked}
-              className="w-full"
-              onChange={(event) => {
-                setAction(actions.find((item) => item === event.target.value));
+              onChange={(skills) =>
+                action
+                  ? setOperationSkills(skills)
+                  : settings.update({ skills })
+              }
+              onRetry={skills.refresh}
+            />
+            <TaskStartAdvancedOptions
+              showSession={herdrEnabled}
+              session={session}
+              sessionAvailable={sessionAvailable}
+              sessions={inventory?.sessions ?? []}
+              newTree={newTree}
+              branch={branch}
+              destination={created?.path ?? destination}
+              name={name}
+              locked={locked}
+              pathLocked={pathLocked}
+              onSessionChange={(session) => settings.update({ session })}
+              onBranchChange={setBranch}
+              onDestinationChange={setCustomPath}
+              onNameChange={setName}
+            />
+          </div>
+        </AgentContextCard>
+      </div>
+      {(attachment || agentRun) && (
+        <div className="flex flex-wrap items-center gap-x-2 px-3 pb-1">
+          {attachment && (
+            <AgentDeliveryOpenTerminal
+              command={launchCommand}
+              onOpen={() => openTerminal(attachment)}
+              className="m-0"
+              icon={<TaskAgentRunIcon state={agentRun?.state} />}
+            />
+          )}
+          {agentRun && (
+            <span role="status" className="text-xs text-secondary">
+              {t(`tasks.launch.runState.${agentRun.state}`)}
+            </span>
+          )}
+        </div>
+      )}
+      <div className="shrink-0 space-y-2 border-t border-border-subtle p-3">
+        <div className="max-h-[16vh] space-y-2 overflow-y-auto empty:hidden">
+          {settings.saveFailed && (
+            <p role="alert" className="text-xs text-danger">
+              {t("tasks.launch.saveFailed")}
+            </p>
+          )}
+          {(missingSkills ||
+            !sessionAvailable ||
+            (!trees.loading && !source?.available) ||
+            (!loading && !kindAvailable)) && (
+            <p role="alert" className="text-xs text-danger">
+              {t("tasks.launch.updateUnavailable")}
+            </p>
+          )}
+          {promptTooLong && (
+            <p role="alert" className="text-xs text-danger">
+              {t(
+                useGoal
+                  ? "tasks.launch.promptGoalTooLong"
+                  : "tasks.launch.promptTooLong",
+              )}
+            </p>
+          )}
+          {created && !result && (
+            <p className="break-words text-xs text-muted">
+              {t("tasks.launch.worktreeCreated")}: {created.path}
+            </p>
+          )}
+          {(error || setupError || trees.error) && (
+            <p role="alert" className="break-words text-xs text-danger">
+              {error || setupError || trees.error}
+            </p>
+          )}
+          {result?.warning && (
+            <p
+              role="alert"
+              className="whitespace-pre-wrap break-words text-xs text-danger"
+            >
+              {result.warning}
+              {"\n"}
+              {t("tasks.launch.inspectFirst")}
+            </p>
+          )}
+          {inventory?.installed === false && (
+            <p className="text-xs text-secondary">
+              {t("agentLaunch.nativeFallback")}
+            </p>
+          )}
+          {herdrEnabled && inventory?.installed === false && (
+            <button
+              type="button"
+              className="app-button-secondary text-xs"
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                onBusyChange?.(true);
+                void api
+                  .installHerdr()
+                  .then(() => {
+                    setLoading(true);
+                    setRetry((value) => value + 1);
+                  })
+                  .catch((error) =>
+                    setError(getErrorMessage(error, t("common.error"))),
+                  )
+                  .finally(() => {
+                    setBusy(false);
+                    onBusyChange?.(false);
+                  });
+              }}
+            >
+              {t("herdr.install")}
+            </button>
+          )}
+        </div>
+        <AgentDeliveryCard>
+          <AgentDeliveryInput
+            aria-label={t("tasks.launch.additionalInstructions")}
+            placeholder={t("tasks.launch.additionalInstructionsPlaceholder")}
+            value={instructions}
+            disabled={locked}
+            onChange={(event) => setInstructions(event.target.value)}
+          />
+          <AgentDeliveryFooter
+            previewLabel={t("tasks.launch.promptPreview")}
+            preview={
+              <TaskPromptPanel
+                prompt={prompt}
+                template={template}
+                disabled={locked}
+                onTemplateChange={(promptTemplate) =>
+                  settings.update({ [templateKey]: promptTemplate })
+                }
+              />
+            }
+          >
+            <button
+              type="button"
+              className="app-button-ghost mr-auto min-h-7 px-2 py-0 text-xs"
+              disabled={pathLocked}
+              onClick={() => {
+                settings.reset();
                 setOperationSkills(null);
               }}
             >
-              <option value="">{t("tasks.start")}</option>
-              {actions.map((item) => (
-                <option key={item} value={item}>
-                  {t(`tasks.reviewActions.${item}`)}
-                </option>
-              ))}
-            </ThemedSelect>
-          </label>
-        )}
-        <label className="block space-y-1">
-          <span>{t("tasks.launch.source")}</span>
-          <ThemedSelect
-            aria-label={t("tasks.launch.source")}
-            value={sourcePath || source?.path || ""}
-            disabled={pathLocked || trees.loading}
-            className="w-full"
-            onChange={(event) =>
-              settings.update({ sourcePath: event.target.value })
-            }
-          >
-            {sourcePath && !source && (
-              <option value={sourcePath} disabled>
-                {sourcePath} · {t("tasks.launch.unavailable")}
-              </option>
-            )}
-            {trees.worktrees.map((tree) => (
-              <option
-                key={tree.path}
-                value={tree.path}
-                disabled={!tree.available}
-              >
-                {worktreeLabel(tree)}
-              </option>
-            ))}
-          </ThemedSelect>
-        </label>
-        <label className="flex items-center gap-2 text-xs">
-          <input
-            type="checkbox"
-            checked={newTree}
-            disabled={issueMode === "refine" || pathLocked || !source?.head}
-            onChange={(event) =>
-              settings.update({ createNew: event.target.checked })
-            }
-          />
-          {t("tasks.launch.newWorktree")}
-          {newTree && (
-            <span className="ml-auto min-w-0 break-all font-mono text-muted">
-              {branch}
-            </span>
-          )}
-        </label>
-        <TaskSkillPicker
-          options={skills.options}
-          selected={selectedSkills}
-          loading={skills.loading}
-          error={skills.error}
-          disabled={locked}
-          onChange={(skills) =>
-            action ? setOperationSkills(skills) : settings.update({ skills })
-          }
-          onRetry={skills.refresh}
-        />
-        <TaskStartAdvancedOptions
-          showSession={herdrEnabled}
-          session={session}
-          sessionAvailable={sessionAvailable}
-          sessions={inventory?.sessions ?? []}
-          newTree={newTree}
-          branch={branch}
-          destination={created?.path ?? destination}
-          name={name}
-          locked={locked}
-          pathLocked={pathLocked}
-          onSessionChange={(session) => settings.update({ session })}
-          onBranchChange={setBranch}
-          onDestinationChange={setCustomPath}
-          onNameChange={setName}
-        />
-        <TaskPromptPanel
-          prompt={prompt}
-          template={template}
-          disabled={locked}
-          onTemplateChange={(promptTemplate) =>
-            settings.update({ [templateKey]: promptTemplate })
-          }
-        />
-      </div>
-      <div className="max-h-[50%] shrink-0 space-y-2 overflow-y-auto border-t border-border-subtle p-3">
-        {settings.saveFailed && (
-          <p role="alert" className="text-xs text-danger">
-            {t("tasks.launch.saveFailed")}
-          </p>
-        )}
-        {(missingSkills ||
-          !sessionAvailable ||
-          (!trees.loading && !source?.available) ||
-          (!loading && !kindAvailable)) && (
-          <p role="alert" className="text-xs text-danger">
-            {t("tasks.launch.updateUnavailable")}
-          </p>
-        )}
-        {promptTooLong && (
-          <p role="alert" className="text-xs text-danger">
-            {t(
-              useGoal
-                ? "tasks.launch.promptGoalTooLong"
-                : "tasks.launch.promptTooLong",
-            )}
-          </p>
-        )}
-        {created && !result && (
-          <p className="break-words text-xs text-muted">
-            {t("tasks.launch.worktreeCreated")}: {created.path}
-          </p>
-        )}
-        {(error || setupError || trees.error) && (
-          <p role="alert" className="break-words text-xs text-danger">
-            {error || setupError || trees.error}
-          </p>
-        )}
-        {result?.warning && (
-          <p
-            role="alert"
-            className="whitespace-pre-wrap break-words text-xs text-danger"
-          >
-            {result.warning}
-            {"\n"}
-            {t("tasks.launch.inspectFirst")}
-          </p>
-        )}
-        {inventory?.installed === false && (
-          <p className="text-xs text-secondary">
-            {t("agentLaunch.nativeFallback")}
-          </p>
-        )}
-        {herdrEnabled && inventory?.installed === false && (
-          <button
-            type="button"
-            className="app-button-secondary text-xs"
-            disabled={busy}
-            onClick={() => {
-              setBusy(true);
-              onBusyChange?.(true);
-              void api
-                .installHerdr()
-                .then(() => {
+              {t("tasks.launch.reset")}
+            </button>
+
+            {setupError && (
+              <button
+                type="button"
+                className="app-button-secondary"
+                disabled={loading}
+                onClick={() => {
                   setLoading(true);
                   setRetry((value) => value + 1);
-                })
-                .catch((error) =>
-                  setError(getErrorMessage(error, t("common.error"))),
-                )
-                .finally(() => {
-                  setBusy(false);
-                  onBusyChange?.(false);
-                });
-            }}
-          >
-            {t("herdr.install")}
-          </button>
-        )}
-        <div className="flex flex-wrap justify-end gap-2">
-          <button
-            type="button"
-            className="app-button-ghost mr-auto px-2"
-            disabled={pathLocked}
-            onClick={() => {
-              settings.reset();
-              setOperationSkills(null);
-            }}
-          >
-            {t("tasks.launch.reset")}
-          </button>
-
-          {setupError && (
-            <button
-              type="button"
-              className="app-button-secondary"
-              disabled={loading}
-              onClick={() => {
-                setLoading(true);
-                setRetry((value) => value + 1);
-              }}
-            >
-              {t("common.retry")}
-            </button>
-          )}
-          <div className="ml-auto flex min-w-0 max-w-full items-center gap-2">
-            <AgentSelect
-              agents={agentChoices}
-              value={kind}
-              label={t("tasks.launch.agent")}
-              title={t("tasks.launch.agent")}
-              onChange={(agentKind) => settings.update({ agentKind })}
-              disabled={locked || !options.length}
-              className="gap-2"
-            />
-            <button
-              type="submit"
-              className="app-button-primary h-8 shrink-0"
-              disabled={busy || (!result && (launchBlocked || !project))}
-            >
-              {busy || loading
-                ? t("common.loading")
-                : result
-                  ? t(
-                      result.native
-                        ? "common.close"
-                        : "tasks.launch.openWorkspace",
-                    )
-                  : t("tasks.launch.confirm")}
-            </button>
-          </div>
-        </div>
+                }}
+              >
+                {t("common.retry")}
+              </button>
+            )}
+            <div className="agent-delivery-actions">
+              <AgentSelect
+                agents={agentChoices}
+                value={kind}
+                label={t("tasks.launch.agent")}
+                title={t("tasks.launch.agent")}
+                onChange={(agentKind) => settings.update({ agentKind })}
+                disabled={locked || !options.length}
+                className="agent-delivery-agent"
+              />
+              {result?.native && result.warning ? (
+                <button
+                  type="button"
+                  className="app-button-ghost h-7 px-2 py-0 text-xs"
+                  onClick={() => setResult(null)}
+                >
+                  {t("common.close")}
+                </button>
+              ) : (
+                <AgentDeliverySend
+                  busy={busy || loading}
+                  disabled={locked || launchBlocked || !project}
+                />
+              )}
+            </div>
+          </AgentDeliveryFooter>
+        </AgentDeliveryCard>
       </div>
     </form>
   );

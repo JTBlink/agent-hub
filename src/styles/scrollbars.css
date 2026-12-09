@@ -2,9 +2,13 @@
 * {
   scrollbar-color: var(--scrollbar-thumb) transparent;
 }
+.terminal-tab-strip {
+  scrollbar-width: thin;
+}
 /* WebKit styling retains a generous hit area around the narrow visual thumb. */
 @supports selector(::-webkit-scrollbar) {
-  * {
+  *,
+  .terminal-tab-strip {
     scrollbar-width: auto;
     scrollbar-color: auto;
   }
@@ -29,6 +33,17 @@
   }
   ::-webkit-scrollbar-thumb:active {
     background-color: var(--scrollbar-thumb-active);
+  }
+  .terminal-tab-strip::-webkit-scrollbar {
+    height: 8px;
+  }
+  .terminal-tab-strip::-webkit-scrollbar-thumb {
+    border-block-width: 3px;
+    border-radius: 999px;
+  }
+  .terminal-tab-strip::-webkit-scrollbar-thumb:hover,
+  .terminal-tab-strip::-webkit-scrollbar-thumb:active {
+    border-block-width: 2px;
   }
 }
 .scroll-overview {

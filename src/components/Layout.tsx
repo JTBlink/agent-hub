@@ -339,7 +339,7 @@ export function Layout() {
                 />
               </Suspense>
             )}
-            {started && agentSidebar.taskLaunchAvailable && (
+            {started && agentSidebar.taskLaunchMounted && (
               <TaskLaunchSidebarSlot
                 id={agentSidebar.taskLaunchId}
                 onContainer={agentSidebar.setTaskLaunchContainer}

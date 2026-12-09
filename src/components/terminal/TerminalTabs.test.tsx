@@ -9,6 +9,54 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
+it("reveals an offscreen selected tab, including when a shortcut reselects it", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const first = createTerminalTab("demo");
+  const second = createTerminalTab("demo");
+  const tabs = [first, second];
+  const select = (activeId: string, selectionRevision = 0) =>
+    act(async () =>
+      root.render(
+        <TerminalTabs
+          tabs={tabs}
+          projects={[]}
+          activeId={activeId}
+          {...{ selectionRevision }}
+          scoped
+          onSelect={() => {}}
+        />,
+      ),
+    );
+  try {
+    await select(first.id);
+    const strip = host.querySelector<HTMLElement>('[role="tablist"]')!;
+    Object.defineProperty(strip, "clientWidth", { value: 100 });
+    for (const [index, tab] of Array.from(strip.children).entries()) {
+      Object.defineProperties(tab, {
+        offsetLeft: { value: index * 80 },
+        offsetWidth: { value: 80 },
+      });
+    }
+    await select(second.id);
+    expect(strip.scrollLeft).toBe(60);
+    strip.scrollLeft = 0;
+    await select(second.id);
+    expect(strip.scrollLeft).toBe(0);
+    await select(second.id, 1);
+    expect(strip.scrollLeft).toBe(60);
+    await select(first.id);
+    expect(strip.scrollLeft).toBe(0);
+    expect(document.activeElement).toBe(document.body);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
 it("drags a tab onto a neighbor without changing the active terminal", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");

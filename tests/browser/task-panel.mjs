@@ -314,6 +314,9 @@ try {
   await until(
     `!!document.querySelector('${taskStart} fieldset input[type="checkbox"]')`,
   );
+  const skillName = await evaluate(
+    `document.querySelector('${taskStart} fieldset input[type="checkbox"]').closest('label').querySelector('.font-medium').textContent`,
+  );
   await click(`${taskStart} fieldset input[type="checkbox"]`);
   await clickText(`${taskStart} summary`, "完整任务提示词");
   await clickText(`${taskStart} summary`, "编辑提示词模板");
@@ -330,13 +333,13 @@ try {
   );
   await click("tbody [data-task-title]");
   await until(
-    `document.querySelector('${taskStart} textarea')?.value.startsWith('Verify issue acceptance and regressions.')`,
+    `document.querySelector('${taskStart} .agent-delivery-card pre')?.textContent.startsWith('Verify issue acceptance and regressions.')`,
   );
-  assert.ok(
-    await evaluate(
-      `document.querySelector('${taskStart} textarea').value.includes('SKILL.md')`,
-    ),
+  const savedPrompt = await evaluate(
+    `document.querySelector('${taskStart} .agent-delivery-card pre').textContent`,
   );
+  assert.ok(savedPrompt.includes(`$${skillName}`));
+  assert.ok(!savedPrompt.includes("SKILL.md"));
   await click(`${taskDetails} button[aria-label="返回"]`);
   await chooseProvider("GitLab");
   await until(

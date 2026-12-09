@@ -44,6 +44,27 @@ pub struct Tab {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pane_layout: Option<Value>,
 }
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AttentionKind {
+    Permission,
+    Question,
+    Auth,
+    Error,
+}
+
+impl AttentionKind {
+    pub(super) fn from_core_status(status: &Value) -> Option<Self> {
+        match (status["state"].as_str(), status["kind"].as_str()) {
+            (Some("blocked"), Some("permission")) => Some(Self::Permission),
+            (Some("blocked"), Some("question")) => Some(Self::Question),
+            (Some("blocked"), Some("auth")) => Some(Self::Auth),
+            (Some("error"), _) => Some(Self::Error),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Pane {
     pub pane_id: String,
@@ -60,6 +81,8 @@ pub struct Pane {
     pub revision: u64,
     #[serde(default)]
     pub agent_status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attention_kind: Option<AttentionKind>,
     #[serde(default)]
     pub agent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -130,6 +153,7 @@ pub enum Action {
     Read,
     MarkSeen,
     Prompt,
+    ContinuePrompt,
     FreshCodexPrompt,
     Interrupt,
     NewTab,

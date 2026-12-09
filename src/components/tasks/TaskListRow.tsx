@@ -13,6 +13,7 @@ import { Tag } from "../Tag";
 import { TaskSummaryFacts } from "./TaskFacts";
 import { TaskIssueStatus } from "./TaskIssueStatus";
 import { TaskRowActions } from "./TaskRowActions";
+import type { TaskAgentRunState } from "../../lib/taskAgentRun";
 import { TaskStatusBadge } from "./TaskStatusBadge";
 
 interface TaskRowContextProps {
@@ -26,6 +27,7 @@ interface TaskRowContextProps {
 }
 
 interface TaskListRowProps extends TaskRowContextProps {
+  agentRun?: TaskAgentRunState;
   selected: boolean;
   selectedRow?: Ref<HTMLTableRowElement>;
   onOpen: (task: RepositoryTask, trigger: HTMLElement) => void;
@@ -40,6 +42,7 @@ export function TaskListRow(props: TaskListRowProps) {
   const { t } = useTranslation();
   const {
     task,
+    agentRun,
     project,
     selected,
     selectedRow,
@@ -124,6 +127,7 @@ export function TaskListRow(props: TaskListRowProps) {
       </td>
       <td className="px-1 py-2 align-top">
         <TaskRowActions
+          agentRun={agentRun}
           task={task}
           canStart={!!project}
           onStart={(action) => {

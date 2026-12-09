@@ -125,6 +125,7 @@ pub(super) fn run_prompt(
         recover_closed: false,
         recovery_pane: String::new(),
         require_herdr_core: true,
+        worktree_acceptance: None,
     };
     let mut output = String::new();
     let result = agent_execution::run(&request, |line| {

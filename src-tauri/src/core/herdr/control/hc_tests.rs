@@ -30,6 +30,33 @@ fn marks_only_the_selected_unseen_completion() {
 }
 
 #[test]
+fn projects_attention_causes_without_changing_blocked_action_guards() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut row = json!({
+        "address": "t1", "identity": "one",
+        "status": {"app": "codex", "state": "blocked"}
+    });
+    for (state, kind, expected) in [
+        ("blocked", "permission", Some("permission")),
+        ("blocked", "question", Some("question")),
+        ("blocked", "auth", Some("auth")),
+        ("blocked", "new_kind", None),
+        ("error", "question", Some("error")),
+        ("working", "question", None),
+    ] {
+        row["status"]["state"] = json!(state);
+        row["status"]["kind"] = json!(kind);
+        let projected = pane(&row, folder.path()).unwrap();
+        assert_eq!(
+            projected.agent_status,
+            if state == "error" { "blocked" } else { state }
+        );
+        let serialized = serde_json::to_value(projected).unwrap();
+        assert_eq!(serialized["attention_kind"].as_str(), expected);
+    }
+}
+
+#[test]
 fn projects_live_local_core_terminals_into_one_checkout_without_merging_addresses() {
     let folder = tempfile::tempdir().unwrap();
     let cwd = folder.path().canonicalize().unwrap();
@@ -374,4 +401,98 @@ fn core_transport_opens_and_reads_its_own_terminal() {
     let _ = core.call("terminal.kill", json!({"terminal": address}));
     let _ = core.call("terminal.rm", json!({"terminal": address}));
     result.unwrap();
+}
+
+#[test]
+fn explicit_continuation_can_send_to_the_same_agent_turn() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut row = json!({
+        "address": "t1", "identity": "one", "turn": 4,
+        "status": {"app": "codex", "state": "done"}
+    });
+    let project = |row: &Value| pane(row, folder.path()).unwrap();
+    let completed = project(&row);
+    let target = Target::from_pane("default", &completed);
+
+    assert_eq!(
+        prompt_request("t1", &completed, &target, true, "follow up").unwrap(),
+        json!({"terminal": "t1", "text": "follow up", "wait": false})
+    );
+    assert_eq!(
+        prompt_request("t1", &completed, &target, false, "task").unwrap()["if"],
+        "idle"
+    );
+    for status in ["idle", "working"] {
+        row["status"]["state"] = json!(status);
+        assert_eq!(
+            prompt_request("t1", &project(&row), &target, true, "follow up").unwrap(),
+            json!({"terminal": "t1", "text": "follow up", "wait": false})
+        );
+    }
+    assert!(prompt_request("t1", &project(&row), &target, false, "task").is_err());
+    row["status"]["state"] = json!("blocked");
+    assert!(prompt_request("t1", &project(&row), &target, true, "follow up").is_err());
+    row["status"]["state"] = json!("done");
+    row["turn"] = json!(5);
+    assert!(prompt_request("t1", &project(&row), &target, true, "follow up").is_err());
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "requires a running Herdr Core and creates an isolated terminal"]
+fn core_shortcut_delivers_to_working_and_completed_conversations() {
+    for status in ["working", "done"] {
+        verify_core_shortcut_delivery(status).unwrap();
+    }
+}
+
+#[cfg(unix)]
+fn verify_core_shortcut_delivery(status: &str) -> Result<()> {
+    let core = Core::discover().expect("Herdr Core installed");
+    let folder = tempfile::tempdir().unwrap();
+    let cwd = folder.path().canonicalize().unwrap();
+    let script = r#"printf '\033]7501;state=%s:app=codex\007probe-ready\n' "$1"
+IFS= read -r line
+printf 'probe-received:%s\n' "$line"
+sleep 10"#;
+    let launch = core
+        .call(
+            "terminal.run",
+            json!({"argv": ["/bin/sh", "-c", script, "shortcut-probe", status], "cwd": cwd, "no_parent": true}),
+        )
+        .unwrap();
+    let address = launch["address"].as_str().expect("probe terminal address");
+    let result = (|| -> Result<()> {
+        core.call(
+            "terminal.wait",
+            json!({"terminal": address, "output": "probe-ready", "timeout": 3}),
+        )?;
+        let row = core.call("terminal.get", json!({"terminal": address}))?;
+        let pane = pane(&row, &cwd).context("Core probe pane is missing")?;
+        ensure!(
+            pane.agent_status == status,
+            "Core probe did not report {status}"
+        );
+        let target = Target::from_pane(&core.session_key(), &pane);
+        if status == "done" {
+            core.action(&target, Action::MarkSeen, None)?;
+        }
+        core.action(&target, Action::ContinuePrompt, Some("shortcut-probe"))?;
+        core.call(
+            "terminal.wait",
+            json!({"terminal": address, "output": "probe-received:", "timeout": 3}),
+        )?;
+        let output = core
+            .action(&target, Action::Read, None)?
+            .output
+            .unwrap_or_default();
+        ensure!(
+            output.contains("probe-received:shortcut-probe"),
+            "The original terminal did not submit the shortcut text"
+        );
+        Ok(())
+    })();
+    let _ = core.call("terminal.kill", json!({"terminal": address}));
+    let _ = core.call("terminal.rm", json!({"terminal": address}));
+    result
 }

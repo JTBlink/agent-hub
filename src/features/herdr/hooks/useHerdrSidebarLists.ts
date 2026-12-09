@@ -1,3 +1,4 @@
+import { agentNeedsAttention } from "../lib/herdrAgentPresentation";
 import { useState } from "react";
 import type { HerdrSnapshot } from "../lib/herdrControlApi";
 import {
@@ -43,7 +44,7 @@ export function useHerdrSidebarLists(
   const agents =
     snapshot?.agents.filter(
       (a) =>
-        (!pendingOnly || (a.display_status ?? a.agent_status) === "blocked") &&
+        (!pendingOnly || agentNeedsAttention(a)) &&
         (!hideStandalone ||
           a.desktop_owned ||
           isHerdrAppSpace(a.workspace_id)) &&

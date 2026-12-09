@@ -4,8 +4,8 @@ use super::hc_layout::{
 };
 use super::hc_shared_terminal::{publish_at, Placement};
 use super::{
-    bindings, snapshot, Action, ActionResult, Layout, OpenedWorkspace, Pane, SessionInfo, Snapshot,
-    Tab, Target, Workspace,
+    bindings, snapshot, Action, ActionResult, AttentionKind, Layout, OpenedWorkspace, Pane,
+    SessionInfo, Snapshot, Tab, Target, Workspace,
 };
 use crate::core::{
     herdr::hc::{local_address, Core},
@@ -63,6 +63,7 @@ fn pane(row: &Value, directory: &Path) -> Option<Pane> {
         Some("opencode") => Some("opencode"),
         other => other,
     };
+    let attention_kind = AttentionKind::from_core_status(status);
     let status = match status["state"].as_str() {
         Some("error") => "blocked",
         Some(state @ ("working" | "idle" | "done" | "blocked")) => state,
@@ -88,6 +89,7 @@ fn pane(row: &Value, directory: &Path) -> Option<Pane> {
         focused: true,
         revision,
         agent_status: status.to_owned(),
+        attention_kind,
         agent: kind.map(str::to_owned),
         program: row["foreground"]["name"]
             .as_str()
@@ -121,6 +123,30 @@ fn unseen_turn(pane: &Pane, target: &Target) -> Option<u64> {
         && pane.revision == target.revision
         && pane.display_status.as_deref().unwrap_or(&pane.agent_status) == "done")
         .then_some(pane.revision)
+}
+
+fn prompt_request(
+    address: &str,
+    pane: &Pane,
+    target: &Target,
+    continue_chat: bool,
+    text: &str,
+) -> Result<Value> {
+    ensure!(
+        pane.agent_session.is_some()
+            && pane.agent_session == target.agent_session
+            && pane.revision == target.revision
+            && (matches!(pane.agent_status.as_str(), "idle" | "done")
+                || (continue_chat && pane.agent_status == "working")),
+        "Agent is not ready or its identity changed; inspect the terminal before sending"
+    );
+    let mut params = json!({"terminal": address, "text": text, "wait": false});
+    // Explicit follow-ups use Core's normal delivery, including its draft
+    // coordination and refusal to type into a blocked Agent.
+    if !continue_chat {
+        params["if"] = json!("idle");
+    }
+    Ok(params)
 }
 
 fn directory(row: &Value) -> Option<PathBuf> {
@@ -682,17 +708,13 @@ impl Core {
                         .to_owned(),
                 );
             }
-            Action::Prompt => {
+            Action::Prompt | Action::ContinuePrompt => {
                 let text = text
                     .filter(|text| !text.trim().is_empty() && text.len() <= 32 * 1024)
                     .context("Enter a task of up to 32 KiB")?;
-                ensure!(pane.agent_session.is_some() && pane.agent_session == target.agent_session && pane.revision == target.revision
-                    && matches!(pane.agent_status.as_str(), "idle" | "done"),
-                    "Agent is not idle or its identity changed; inspect the terminal before sending");
-                self.call(
-                    "terminal.send",
-                    json!({"terminal": address, "text": text, "if": "idle", "wait": false}),
-                )?;
+                let continue_chat = matches!(action, Action::ContinuePrompt);
+                let params = prompt_request(&address, &pane, target, continue_chat, text)?;
+                self.call("terminal.send", params)?;
             }
             Action::FreshCodexPrompt => self.fresh_codex_prompt(target, &address, &pane, text)?,
             Action::Interrupt => {

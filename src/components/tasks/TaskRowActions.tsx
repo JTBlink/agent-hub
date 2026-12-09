@@ -5,14 +5,17 @@ import { useTranslation } from "react-i18next";
 import { taskFailure, type RepositoryTask } from "../../lib/taskBrowserApi";
 import { CardActionMenu } from "../CardActionMenu";
 import { TaskLaunchSidebarButton } from "./TaskLaunchSidebarButton";
+import type { TaskAgentRunState } from "../../lib/taskAgentRun";
 import { reviewActions, type ReviewAction } from "../../lib/taskReviewActions";
 
 export function TaskRowActions({
   task,
+  agentRun,
   canStart,
   onStart,
 }: {
   task: RepositoryTask;
+  agentRun?: TaskAgentRunState;
   canStart: boolean;
   onStart: (action?: ReviewAction) => void;
 }) {
@@ -23,6 +26,7 @@ export function TaskRowActions({
       <div className="flex items-center justify-end gap-1">
         <TaskLaunchSidebarButton
           task={task}
+          agentRun={agentRun}
           disabled={!canStart}
           onClick={() => onStart()}
         />

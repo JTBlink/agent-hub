@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
+import { toast } from "sonner";
 import { makeProject, makeTool } from "../../../tests/fixtures/workspace";
 import { makeRepositoryTask } from "../../../tests/fixtures/repositoryTask";
 import { createManagedSkill } from "../../../tests/fixtures/managedSkill";
@@ -22,6 +23,14 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), Channel: class {} }));
+vi.mock("sonner", () => ({
+  toast: {
+    loading: vi.fn(() => "launch"),
+    warning: vi.fn(),
+    success: vi.fn(),
+    error: vi.fn(),
+  },
+}));
 vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: vi.fn(async () => {}),
 }));
@@ -94,11 +103,27 @@ async function submit() {
   );
 }
 
-it.each(["review", "repair", "ci", "merge", undefined] as const)(
-  "previews and explicitly launches the selected %s operation for the exact MR",
-  async (action) => {
-    const task = makeRepositoryTask({ project_id: project.id });
-    const effectiveAction = action ?? "repair";
+it.each([
+  ["gitlab", "review"],
+  ["gitlab", "repair"],
+  ["gitlab", "ci"],
+  ["gitlab", "merge"],
+  ["gitlab", undefined],
+  ["github", undefined],
+] as const)(
+  "previews and explicitly launches the %s review operation %s",
+  async (provider, action) => {
+    const task = makeRepositoryTask({
+      project_id: project.id,
+      ...(provider === "github"
+        ? {
+            provider,
+            state: "open",
+            url: "https://github.com/team/demo/pull/7",
+          }
+        : {}),
+    });
+    const effectiveAction = action ?? "merge";
     const repairSkill = createManagedSkill({
       id: "mr-agent",
       name: "demo-mr-agent",
@@ -107,9 +132,10 @@ it.each(["review", "repair", "ci", "merge", undefined] as const)(
     vi.mocked(invoke).mockImplementation(async (command) => {
       if (command === "get_managed_skills") return [repairSkill];
       if (command === "get_project_skills") return [];
+      if (command === "read_worktree_file") return "# Project instructions";
       if (command === "get_tool_status") return [makeTool("codex")];
       if (command === "herdr_inventory")
-        return { installed: true, sessions: [] };
+        return { installed: true, core_installed: true, sessions: [] };
       if (command === "task_prepare_herdr_workspace")
         return { project_id: project.id, path: source.path, target };
       if (command === "herdr_start_agent")
@@ -129,21 +155,46 @@ it.each(["review", "repair", "ci", "merge", undefined] as const)(
         </MemoryRouter>,
       ),
     );
-    const preview = host.querySelector<HTMLTextAreaElement>(
-      'textarea[aria-label="herdr.initialTask"]',
-    )!.value;
+    const operationPicker = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="tasks.reviewActions.operation"]',
+    )!;
+    expect(operationPicker.textContent?.trim()).toBe(
+      `tasks.reviewActions.${effectiveAction}`,
+    );
+    await act(async () => operationPicker.click());
+    expect(
+      [...document.querySelectorAll('[role="listbox"] [role="option"]')].map(
+        (option) => option.textContent?.trim(),
+      ),
+    ).toEqual([
+      "tasks.reviewActions.review",
+      "tasks.reviewActions.repair",
+      `tasks.reviewActions.${action === "ci" ? "ci" : "merge"}`,
+    ]);
+    await act(async () => operationPicker.click());
+    const preview = host.querySelector(
+      'pre[aria-label="herdr.initialTask"]',
+    )!.textContent;
     expect(preview).toContain(
       `tasks.reviewActions.prompt.${effectiveAction === "repair" ? "mrRepair" : effectiveAction}`,
     );
     if (effectiveAction === "repair") {
       expect(preview).toContain(`$demo-mr-agent "${task.url}" --repair`);
-      expect(preview).toContain("/projects/library/mr-agent/SKILL.md");
+      expect(preview).not.toContain("/projects/library/mr-agent");
       expect(preview).not.toContain("tasks.reviewActions.prompt.repair");
     } else {
       expect(preview).not.toContain("$demo-mr-agent");
     }
     expect(preview).toContain("tasks.reviewActions.instructions");
     expect(preview).toContain(task.url);
+    expect(preview?.startsWith("/goal ")).toBe(effectiveAction === "merge");
+    if (effectiveAction === "merge") {
+      const reference = `${provider === "github" ? "#" : "!"}${task.number}`;
+      expect(preview).toContain(
+        `tasks.launch.promptReviewReference ${task.repository} ${task.number} ${reference}`,
+      );
+      expect(preview).not.toContain("Current MR requirements");
+    }
     expect(preview).not.toContain("tasks.launch.promptInstruction");
     expect(
       vi
@@ -168,12 +219,13 @@ it.each(["review", "repair", "ci", "merge", undefined] as const)(
 );
 
 it.each([
-  ["github", "complete"],
-  ["github", "refine"],
-  ["gitlab", "complete"],
+  ["github", "complete", true],
+  ["github", "refine", true],
+  ["github", "complete", false],
+  ["gitlab", "complete", false],
 ] as const)(
-  "launches the %s issue in %s mode using the selected worktree",
-  async (provider, mode) => {
+  "launches the %s issue in %s mode (declared Skill: %s)",
+  async (provider, mode, declaredWorkflow) => {
     const directive = mode === "refine" ? "promptRefine" : "promptGoal";
     if (mode === "refine") {
       saveTaskStartPreferences(project.id, {
@@ -187,10 +239,19 @@ it.each([
       provider,
     });
     vi.mocked(invoke).mockImplementation(async (command, args) => {
-      if (command === "get_managed_skills" || command === "get_project_skills")
-        return [];
+      if (command === "get_managed_skills")
+        return [
+          createManagedSkill({
+            id: "router",
+            name: "example-router",
+            central_path: "/skills/example-router",
+          }),
+        ];
+      if (command === "get_project_skills") return [];
       if (command === "read_worktree_file")
-        return "<!-- agent-hub-task-workflow: github=example-router -->";
+        return declaredWorkflow
+          ? "<!-- agent-hub-task-workflow: github=example-router -->"
+          : "# Project instructions";
       if (command === "get_tool_status")
         return [
           makeTool("codex"),
@@ -254,18 +315,36 @@ it.each([
     const panel = host.querySelector('form[aria-label="tasks.launch.title"]');
     expect(panel).not.toBeNull();
     expect(host.querySelector("dialog")).toBeNull();
-    const preview = panel?.querySelector<HTMLTextAreaElement>(
-      'textarea[aria-label="herdr.initialTask"]',
-    );
+    const instructions = "Check the retry path.\nKeep the current labels.";
+    const input = panel!.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="tasks.launch.additionalInstructions"]',
+    )!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        "value",
+      )!.set!.call(input, instructions);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const preview = panel?.querySelector('pre[aria-label="herdr.initialTask"]');
     expect(preview?.closest("details")?.open).toBe(false);
+    const prompt = preview?.textContent;
+    expect(prompt).toContain(
+      provider === "github" ? instructions.replace("\n", " ") : instructions,
+    );
     if (provider === "github") {
-      expect(preview?.value.startsWith("/goal ")).toBe(true);
-      expect(preview?.value.split("\n")).toHaveLength(1);
-      expect(preview?.value).toContain("$example-router");
-      expect(preview?.value).toContain(task.url);
-      expect(preview?.value).not.toContain("Acceptance criteria");
+      expect(prompt?.startsWith("/goal ")).toBe(true);
+      expect(prompt?.split("\n")).toHaveLength(1);
+      expect(prompt).toContain(task.url);
+      expect(prompt).not.toContain("Acceptance criteria");
+    }
+    if (declaredWorkflow) {
+      expect(prompt).toContain("tasks.launch.promptWorkflow $example-router");
+      expect(prompt?.match(/\$example-router/g)).toHaveLength(1);
+      expect(prompt).not.toContain("/skills/example-router");
     } else {
-      expect(preview?.value).not.toContain("$example-router");
+      expect(prompt).not.toContain("$example-router");
+      expect(prompt).not.toContain("tasks.launch.promptProjectWorkflow");
     }
     expect(
       vi
@@ -276,6 +355,10 @@ it.each([
       host.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked,
     ).toBe(false);
     await submit();
+    expect(invoke).toHaveBeenCalledWith(
+      "herdr_start_agent",
+      expect.objectContaining({ input: expect.objectContaining({ prompt }) }),
+    );
     expect(
       vi
         .mocked(invoke)
@@ -289,6 +372,17 @@ it.each([
     const location = JSON.parse(host.querySelector("output")!.textContent!);
     expect(location.path).toBe("/");
     expect(host.querySelector("form")).toBe(panel);
+    await act(async () =>
+      panel!
+        .querySelector<HTMLButtonElement>(
+          'button[aria-label="agentSidebar.openTerminal"]',
+        )!
+        .click(),
+    );
+    expect(
+      JSON.parse(host.querySelector("output")!.textContent!).state
+        .herdrAttachment.target,
+    ).toEqual(agent);
   },
 );
 
@@ -299,7 +393,8 @@ it("reuses a created worktree after preparation failure and blocks duplicate Age
     if (command === "get_managed_skills" || command === "get_project_skills")
       return [];
     if (command === "get_tool_status") return [makeTool("codex")];
-    if (command === "herdr_inventory") return { installed: true, sessions: [] };
+    if (command === "herdr_inventory")
+      return { installed: true, core_installed: true, sessions: [] };
     if (command === "create_project_worktree")
       return { ...source, path: createdPath };
     if (command === "task_prepare_herdr_workspace") {
@@ -324,15 +419,45 @@ it("reuses a created worktree after preparation failure and blocks duplicate Age
       </MemoryRouter>,
     ),
   );
+  const preview = host.querySelector('pre[aria-label="herdr.initialTask"]');
+  expect(preview?.textContent).not.toContain(
+    "tasks.launch.promptWorktreeCloseout",
+  );
   await act(async () =>
     host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(),
   );
+  expect(preview?.textContent).toContain("tasks.launch.promptWorktreeCloseout");
   await submit();
-  expect(host.textContent).toContain("Session not ready");
+  expect(toast.error).toHaveBeenCalledWith("Session not ready", {
+    id: "launch",
+  });
   await submit();
+  expect(invoke).toHaveBeenCalledWith(
+    "herdr_start_agent",
+    expect.objectContaining({
+      input: expect.objectContaining({ prompt: preview?.textContent }),
+    }),
+  );
   expect(host.textContent).toContain("Inspect startup before retrying");
+  expect(toast.warning).toHaveBeenCalledWith(
+    "Inspect startup before retrying",
+    {
+      id: "launch",
+    },
+  );
   expect(JSON.parse(host.querySelector("output")!.textContent!).path).toBe("/");
+  expect(
+    host.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled,
+  ).toBe(true);
   await submit();
+  expect(JSON.parse(host.querySelector("output")!.textContent!).path).toBe("/");
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        'button[aria-label="agentSidebar.openTerminal"]',
+      )!
+      .click(),
+  );
   expect(
     vi
       .mocked(invoke)
@@ -391,7 +516,7 @@ it("remembers reusable choices on close while refreshing issue context and Agent
     host.querySelector('[role="combobox"][aria-label="tasks.project"]'),
   ).toBeNull();
   const originalName = host.querySelector<HTMLInputElement>(
-    'input[aria-label="herdr.agentName"]',
+    'input[aria-label="settings.agentName"]',
   )!.value;
   await act(async () =>
     host
@@ -446,16 +571,16 @@ it("remembers reusable choices on close while refreshing issue context and Agent
   expect(JSON.stringify(saved)).not.toContain(originalName);
   task = { ...task, key: "demo/8", number: 8 };
   await render();
-  const prompt = host.querySelector<HTMLTextAreaElement>(
-    'textarea[aria-label="herdr.initialTask"]',
-  )!;
-  expect(prompt.readOnly).toBe(true);
-  expect(prompt.value).toContain("Use regression checks");
-  expect(prompt.value).toContain("/projects/library/review/SKILL.md");
-  expect(prompt.value).toContain("Acceptance 8");
-  expect(prompt.value).not.toContain("Acceptance 7");
+  const prompt = host.querySelector(
+    'pre[aria-label="herdr.initialTask"]',
+  )!.textContent;
+  expect(prompt).toContain("Use regression checks");
+  expect(prompt).toContain("$review");
+  expect(prompt).not.toContain("/projects/library/review");
+  expect(prompt).toContain("Acceptance 8");
+  expect(prompt).not.toContain("Acceptance 7");
   const newName = host.querySelector<HTMLInputElement>(
-    'input[aria-label="herdr.agentName"]',
+    'input[aria-label="settings.agentName"]',
   )!.value;
   expect(newName).not.toBe(originalName);
   await submit();
@@ -465,7 +590,7 @@ it("remembers reusable choices on close while refreshing issue context and Agent
       input: expect.objectContaining({
         kind: "claude",
         name: newName,
-        prompt: prompt.value,
+        prompt,
       }),
     }),
   );
@@ -517,8 +642,6 @@ it("blocks a missing saved Skill and lets the user remove it before starting", a
     host.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled,
   ).toBe(false);
   expect(
-    host.querySelector<HTMLTextAreaElement>(
-      'textarea[aria-label="herdr.initialTask"]',
-    )!.value,
+    host.querySelector('pre[aria-label="herdr.initialTask"]')!.textContent,
   ).not.toContain("removed-skill");
 });

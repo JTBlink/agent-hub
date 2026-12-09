@@ -48,14 +48,14 @@ it("preserves same-name Skill entries from different sources and normalizes thei
     options,
     "Issue #8: new context",
     {
-      skills: "Skills",
-      skillInstructions: "Read entries",
+      skills: (names) => `Invoke ${names}.`,
       task: "Issue",
     },
   );
   for (const option of options)
-    expect(prompt).toContain(JSON.stringify(option.entryPath));
-  expect(prompt).toContain("Read entries");
+    expect(prompt).not.toContain(JSON.stringify(option.entryPath));
+  expect(prompt).toContain("Invoke $review.");
+  expect(prompt.match(/\$review/g)).toHaveLength(1);
   expect(prompt).toContain("Issue #8: new context");
 });
 

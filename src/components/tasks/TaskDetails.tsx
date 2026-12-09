@@ -33,6 +33,7 @@ import { TaskStatusBadge } from "./TaskStatusBadge";
 import { TaskIssueStatus } from "./TaskIssueStatus";
 import { TaskCommentComposer } from "./TaskCommentComposer";
 import { TaskLaunchSidebarButton } from "./TaskLaunchSidebarButton";
+import type { TaskAgentRun } from "../../lib/taskAgentRun";
 import { taskTime } from "../../lib/taskTime";
 import { AgentSidebarContext } from "../../hooks/useAgentSidebar";
 import { agentPageRequest } from "../../lib/agentSidebarContext";
@@ -45,6 +46,7 @@ export interface TaskLaunchRequest {
 
 interface Props {
   task: RepositoryTask;
+  agentRun?: TaskAgentRun;
   items: readonly RepositoryTask[];
   full: boolean;
   projects: Project[];
@@ -60,6 +62,7 @@ function safeLink(href: string) {
 }
 export function TaskDetails({
   task,
+  agentRun,
   items,
   full,
   projects,
@@ -291,6 +294,7 @@ export function TaskDetails({
         {sidebar && (
           <TaskLaunchSidebarButton
             task={current}
+            agentRun={agentRun?.state}
             controls={
               sidebar.taskLaunchAvailable ? sidebar.taskLaunchId : undefined
             }
@@ -458,13 +462,14 @@ export function TaskDetails({
           )}
         </div>
       </div>
-      {sidebar?.taskLaunchAvailable &&
+      {sidebar?.taskLaunchMounted &&
         launchContainer &&
         createPortal(
           <TaskLaunchSidebar
             id={sidebar.taskLaunchId}
             task={current}
             detail={detail}
+            agentRun={agentRun}
             projects={projects}
             action={launchRequest?.action}
             busy={launchBusy}

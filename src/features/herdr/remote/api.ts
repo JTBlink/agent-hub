@@ -1,4 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import type { HerdrAttentionKind } from "../../../integrations/herdr/contracts";
 import type { TerminalPaneLayout } from "../../../lib/terminalPaneLayout";
 import type {
   TerminalEvent,
@@ -54,7 +55,9 @@ export interface RemotePane {
   name: string;
   cwd: string;
   app: string | null;
+  title?: string | null;
   status: string | null;
+  attention_kind?: HerdrAttentionKind;
 }
 
 export interface RemoteTab {

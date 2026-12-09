@@ -39,30 +39,96 @@ final class TaskLaunchHeadingTest: NSObject, WKNavigationDelegate {
           throw new Error(`Missing ${description}`);
         }
         const find = selector => waitFor(selector, () => document.querySelector(selector));
+        const findVisible = selector => waitFor(selector, () =>
+          [...document.querySelectorAll(selector)].find(node => !node.closest('[hidden]')));
         await waitFor('WebKit window focus', () => document.hasFocus());
         const issue = await find('tbody [data-task-title]');
+        const toggle = await find('button[aria-label="Agent 侧栏"]');
+        const openComposerFirst = !new URLSearchParams(location.search).has('theme');
+        let composerButtonHeight;
+        let composerInputHeight;
+        if (openComposerFirst) {
+          toggle.click();
+          await findVisible('button[aria-label="新请求"]');
+          const send = await findVisible('.agent-delivery-card button[type="submit"]');
+          composerButtonHeight = getComputedStyle(send).height;
+          const input = await findVisible('.agent-delivery-card textarea');
+          composerInputHeight = input.getBoundingClientRect().height;
+        }
         issue.click();
         const start = await find('aside[aria-label="任务详情"] button[aria-label="处理 Issue"]');
         const reference = start.closest('aside').querySelector('h2 span').textContent;
+        if (openComposerFirst) {
+          const taskMode = await findVisible('button[aria-label="任务启动"]');
+          taskMode.click();
+        } else {
+          toggle.click();
+        }
+        const issueMode = await findVisible('button[aria-label="Issue 模式"]');
+        const taskCard = issueMode.closest('section');
+        const configurationInCard = !!taskCard?.querySelector('dl') &&
+          !!taskCard.querySelector('button[aria-label="来源工作树"]');
+        const defaultsToComplete = issueMode.textContent.includes('完成 Issue');
+        issueMode.click();
+        const refine = await waitFor('refine issue option', () =>
+          [...document.querySelectorAll('[role="option"]')]
+            .find(option => option.textContent.trim() === '完善 Issue'));
+        refine.click();
+        const refineSelected = issueMode.textContent.includes('完善 Issue');
+        toggle.click();
         start.click();
         const panel = await find('aside:has(form[aria-label="Agent 启动配置"])');
         const heading = panel.querySelector('h2');
         const showsTaskTitle = heading.textContent === `${reference} ${issue.title}`;
         const header = heading.closest('header');
+        const compactHeader = !!header.querySelector('button[aria-label="自由指令"]') &&
+          !panel.querySelector('button[aria-pressed][aria-label="任务启动"]');
         const focusedHeading = await waitFor('focus on task heading', () => heading.matches(':focus'));
+        const launch = panel.querySelector('button[type="submit"]');
+        const card = launch.closest('.agent-delivery-card');
+        const input = card.querySelector('textarea[aria-label="本次任务补充要求"]');
+        const draft = 'Verify the retry path';
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, draft);
+        input.dispatchEvent(new Event('input', {bubbles: true}));
+        const preview = card.querySelector('details');
+        preview.querySelector('summary').click();
+        const draftPreview = await waitFor('additional instructions in task preview', () => preview.querySelector('pre').textContent.includes(draft));
+        const skillPicker = panel.querySelector('fieldset details');
+        if (!skillPicker.open) skillPicker.querySelector('summary').click();
+        const skillOption = await waitFor('available Skill', () =>
+          skillPicker.querySelector('input[type="checkbox"]:enabled'));
+        const skillName = skillOption.closest('label').querySelector('.font-medium').textContent;
+        if (!skillOption.checked) skillOption.click();
+        const promptPreview = await waitFor('Skill invocation by name', () => {
+          const text = preview.querySelector('pre').textContent;
+          return text.includes(`$${skillName}`) && text;
+        });
+        const concisePrompt = promptPreview.includes('阅读 AGENTS.md') &&
+          !promptPreview.includes('SKILL.md') && !promptPreview.includes('规格就绪后');
+        const footerVisible = preview.open && draftPreview &&
+          launch.getBoundingClientRect().bottom <= card.parentElement.getBoundingClientRect().bottom;
+        const matchesDefaultHeight = (!composerButtonHeight || getComputedStyle(launch).height === composerButtonHeight) &&
+          (!composerInputHeight || input.getBoundingClientRect().height === composerInputHeight);
         const focusedBackground = getComputedStyle(header).backgroundColor;
         const titleStyle = getComputedStyle(heading);
         const visibleOutline = titleStyle.outlineStyle !== 'none' &&
           titleStyle.outlineWidth !== '0px' && titleStyle.outlineColor !== 'rgba(0, 0, 0, 0)';
         start.focus();
         const stableHeader = focusedBackground === getComputedStyle(header).backgroundColor;
-        const close = header.querySelector('button');
+        const close = header.querySelector('button:last-child');
         close.focus();
         close.click();
         await waitFor('focus restored to task action', () => document.activeElement === start);
         return {
           showsTaskTitle,
+          defaultsToComplete,
+          refineSelected,
           focusedHeading,
+          configurationInCard,
+          compactHeader,
+          concisePrompt,
+          footerVisible,
+          matchesDefaultHeight,
           visibleOutline,
           stableHeader,
           restoredFocus: document.activeElement === start,
@@ -72,14 +138,21 @@ final class TaskLaunchHeadingTest: NSObject, WKNavigationDelegate {
             guard case .success(let value) = result,
                   let checks = value as? [String: Any],
                   checks["showsTaskTitle"] as? Bool == true,
+                  checks["defaultsToComplete"] as? Bool == true,
+                  checks["refineSelected"] as? Bool == true,
                   checks["focusedHeading"] as? Bool == true,
+                  checks["configurationInCard"] as? Bool == true,
+                  checks["compactHeader"] as? Bool == true,
+                  checks["concisePrompt"] as? Bool == true,
+                  checks["footerVisible"] as? Bool == true,
+                  checks["matchesDefaultHeight"] as? Bool == true,
                   checks["visibleOutline"] as? Bool == false,
                   checks["stableHeader"] as? Bool == true,
                   checks["restoredFocus"] as? Bool == true else {
                 print("FAIL: \(result)")
                 exit(1)
             }
-            print("PASS: Task launch heading receives focus without changing appearance, and close restores focus")
+            print("PASS: The Agent sidebar exposes both issue modes, retains focus and shares the delivery footer")
             exit(0)
         }
     }

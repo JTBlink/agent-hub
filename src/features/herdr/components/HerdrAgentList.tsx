@@ -1,7 +1,18 @@
 import { Fragment } from "react";
 import { Clock3, Layers, Send, FileText, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import * as api from "../api";
+import type {
+  HerdrPane,
+  HerdrSnapshot,
+  HerdrTarget,
+  HerdrWorkspace,
+} from "../api";
+import {
+  agentDetail,
+  agentDisplayState,
+  agentNeedsAttention,
+  agentRuntimeState,
+} from "../lib/herdrAgentPresentation";
 import { cn } from "../../../utils";
 import { AgentIcon } from "../../../components/AgentIcon";
 import { useCurrentTime } from "../../../hooks/useCurrentTime";
@@ -13,25 +24,18 @@ import type { HerdrDialogRequest } from "./HerdrAgentDialog";
 const button =
   "app-button-ghost rounded p-1 focus-visible:ring-2 focus-visible:ring-accent";
 
-const displayState = (agent: api.HerdrPane) =>
-  api.herdrState(agent.display_status ?? agent.agent_status);
-
-function agentDetail(agent: api.HerdrPane, tab?: string) {
-  const title = (agent.title || agent.name || "")
-    .replace(
-      /^(?:\[ [!.] \]\s*|[✦✧⏳✋\u2800-\u28ff]\uFE0F?\s*[-·•]?\s*)+/u,
-      "",
-    )
-    .trim();
-  if (
-    title &&
-    !/^(?:[~/]|[A-Za-z]:[\\/])/.test(title) &&
-    !title.includes("@") &&
-    title.toLowerCase() !== agent.agent?.toLowerCase()
-  )
-    return title;
-  return tab && !/^\d+$/.test(tab) ? tab : "";
-}
+const stateOrder: Record<ReturnType<typeof agentDisplayState>, number> = {
+  permission: 0,
+  question: 1,
+  auth: 2,
+  error: 3,
+  attention: 4,
+  blocked: 5,
+  done: 6,
+  working: 7,
+  idle: 8,
+  unknown: 9,
+};
 
 export function HerdrAgentList({
   agents,
@@ -44,32 +48,30 @@ export function HerdrAgentList({
   open,
   request,
 }: {
-  agents: api.HerdrPane[];
-  workspaces: api.HerdrWorkspace[];
-  tabs?: api.HerdrSnapshot["tabs"];
-  selectedAgent?: Pick<
-    api.HerdrTarget,
-    "pane_id" | "terminal_id" | "workspace_id"
-  >;
+  agents: HerdrPane[];
+  workspaces: HerdrWorkspace[];
+  tabs?: HerdrSnapshot["tabs"];
+  selectedAgent?: Pick<HerdrTarget, "pane_id" | "terminal_id" | "workspace_id">;
   grouped: boolean;
   busy: boolean;
   onToggleGrouping: () => void;
-  open: (agent: api.HerdrPane) => void;
-  request?: (mode: HerdrDialogRequest["mode"], pane: api.HerdrPane) => void;
+  open: (agent: HerdrPane) => void;
+  request?: (mode: HerdrDialogRequest["mode"], pane: HerdrPane) => void;
 }) {
   const { t, i18n } = useTranslation();
   const workspaceNames = new Map(
     workspaces.map((w) => [w.workspace_id, w.label]),
   );
   const tabNames = new Map(tabs.map((tab) => [tab.tab_id, tab.label]));
-  const workspaceName = (agent: api.HerdrPane) =>
+  const workspaceName = (agent: HerdrPane) =>
     workspaceNames.get(agent.workspace_id) ?? agent.workspace_id;
-  const group = (agent: api.HerdrPane) =>
-    grouped ? t(`herdr.states.${displayState(agent)}`) : workspaceName(agent);
-  const order = ["blocked", "done", "working", "idle", "unknown"];
+  const group = (agent: HerdrPane) =>
+    grouped
+      ? t(`herdr.states.${agentDisplayState(agent)}`)
+      : workspaceName(agent);
   const sorted = [...agents].sort((a, b) =>
     grouped
-      ? order.indexOf(displayState(a)) - order.indexOf(displayState(b)) ||
+      ? stateOrder[agentDisplayState(a)] - stateOrder[agentDisplayState(b)] ||
         (b.status_ms ?? 0) - (a.status_ms ?? 0)
       : group(a).localeCompare(group(b)),
   );
@@ -115,7 +117,7 @@ export function HerdrAgentList({
         onKeyDown={navigateHerdrList}
       >
         {sorted.map((a, index) => {
-          const state = displayState(a);
+          const state = agentDisplayState(a);
           const selected =
             selectedAgent?.workspace_id === a.workspace_id &&
             sameHerdrPane(selectedAgent, a);
@@ -130,8 +132,11 @@ export function HerdrAgentList({
                 <h3 className="flex gap-1.5 px-1 pt-2 pb-1 text-xs text-muted">
                   <span
                     className={cn(
-                      grouped && state === "working" && "text-warning",
+                      grouped &&
+                        (state === "working" || state === "attention") &&
+                        "text-warning",
                       grouped && state === "done" && "text-accent-light",
+                      grouped && state === "error" && "text-danger",
                     )}
                   >
                     {group(a)}
@@ -168,9 +173,14 @@ export function HerdrAgentList({
                         "group-hover:invisible group-hover:min-w-[60px] group-focus-within:invisible group-focus-within:min-w-[60px] [@media(hover:none)]:invisible [@media(hover:none)]:min-w-[60px]",
                     )}
                   >
-                    {age(a.status_ms)}
+                    {!grouped && agentNeedsAttention(a)
+                      ? t(`herdr.states.${state}`)
+                      : age(a.status_ms)}
                   </span>
                   <HerdrStatus state={state} />
+                  {state === "attention" && (
+                    <HerdrStatus state={agentRuntimeState(a)} />
+                  )}
                 </button>
                 {request && (
                   <div className="pointer-events-none absolute right-8 top-1/2 flex -translate-y-1/2 items-center rounded bg-surface opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">

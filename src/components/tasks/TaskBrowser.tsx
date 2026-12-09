@@ -7,6 +7,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -26,6 +27,9 @@ import { SchedulesWorkspace } from "./SchedulesWorkspace";
 import { TaskSourceAlerts } from "./TaskSourceAlerts";
 import { RunnerWorkspace } from "./RunnerWorkspace";
 import { TaskListEmpty, TaskListTable } from "./TaskListTable";
+import { useTaskAgentRuns } from "../../hooks/useTaskAgentRuns";
+import { currentTaskAgentRun } from "../../lib/taskAgentRun";
+import { taskRunPrefix } from "../../lib/taskPrompt";
 import { TaskListPane } from "./TaskListPane";
 import { PlatformAccountsProvider } from "../accounts/PlatformAccountsProvider";
 import { TaskConnections } from "./TaskConnections";
@@ -127,11 +131,13 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
     );
     agentSidebar?.openTaskLaunch(trigger);
   };
-  const dismissTaskLaunch = agentSidebar?.dismissTaskLaunch;
+  const registerTaskDetail = agentSidebar?.registerTaskDetail;
+  const sidebarRoute = agentSidebar?.route;
   const hasVisibleTask = !!selection && !connections && !remoteView;
-  useEffect(() => {
-    if (!hasVisibleTask) dismissTaskLaunch?.();
-  }, [dismissTaskLaunch, hasVisibleTask]);
+  useLayoutEffect(() => {
+    if (hasVisibleTask && sidebarRoute !== undefined)
+      return registerTaskDetail?.(sidebarRoute);
+  }, [registerTaskDetail, hasVisibleTask, sidebarRoute]);
   if (projectScope.workspaceKey !== workspaceKey) {
     setProjectScope({
       workspaceKey,
@@ -239,6 +245,12 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
     remoteAccountRevision,
     sort,
   );
+  const agentRuns = useTaskAgentRuns(
+    !connections && remoteView === null && (items.length > 0 || !!selection),
+  );
+  const selectedRun = selection
+    ? currentTaskAgentRun(agentRuns, taskRunPrefix(selection.task))
+    : undefined;
   const issueCounts = useIssueCounts(
     selectedBindings,
     appliedFilters,
@@ -518,6 +530,7 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
                     <TaskListPane hidden={listHidden} inert={launchBusy}>
                       <TaskListTable
                         items={items}
+                        agentRuns={agentRuns}
                         loading={loading}
                         projects={projects}
                         selectedTask={selection?.task}
@@ -562,6 +575,7 @@ export function TaskBrowser({ projects }: { projects: Project[] }) {
                     </TaskListPane>
                     {selection && (
                       <TaskDetails
+                        agentRun={selectedRun}
                         key={`${selection.task.binding_id}/${selection.task.key}`}
                         task={selection.task}
                         full={selection.full}

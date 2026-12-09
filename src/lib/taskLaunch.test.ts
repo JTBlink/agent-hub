@@ -42,15 +42,28 @@ it("uses the explicitly selected session and returns an inspection target on unc
 
 it("uses the exact returned target without an additional workspace lookup", async () => {
   const agent = { ...target, pane_id: "w1:p2" };
+  const launchCommand = { argv: ["codex"], prompt_omitted: true };
   vi.mocked(invoke)
     .mockResolvedValueOnce(null)
     .mockResolvedValueOnce(workspace)
-    .mockResolvedValueOnce({ target: agent, warning: null });
+    .mockResolvedValueOnce({
+      target: agent,
+      warning: null,
+      launch_command: launchCommand,
+    });
   const result = await launchTaskAgent(input);
   expect(result).toEqual({
     attachment: { ...workspace, target: agent },
     warning: null,
+    launchCommand,
   });
+  expect(invoke).toHaveBeenNthCalledWith(
+    3,
+    "herdr_start_agent",
+    expect.objectContaining({
+      input: expect.objectContaining({ include_launch_command: true }),
+    }),
+  );
   expect(invoke).toHaveBeenCalledTimes(3);
 });
 

@@ -141,8 +141,10 @@ impl Core {
             "Invalid local Herdr Core terminal address"
         );
         let mut command = control_command(&self.executable, self.session.as_deref());
-        command.args(["wait", address, "--json", "--timeout", "10"]);
-        crate::core::cli_process::capture_prepared(command, "Herdr Core wait", 12, None)
+        // Slow Codex startup can outlast the ordinary 10-second RPC budget.
+        // Keep this wait on a separate process so it does not hold the RPC lock.
+        command.args(["wait", address, "--json", "--timeout", "30"]);
+        crate::core::cli_process::capture_prepared(command, "Herdr Core wait", 32, None)
             .map_err(anyhow::Error::msg)?;
         Ok(())
     }

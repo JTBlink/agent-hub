@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef } from "react";
-import { X } from "lucide-react";
+import { SquarePen, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type {
   Project,
@@ -7,8 +7,9 @@ import type {
   RepositoryTaskDetail,
 } from "../../lib/tauri";
 import type { ReviewAction } from "../../lib/taskReviewActions";
+import type { TaskAgentRun } from "../../lib/taskAgentRun";
 import { taskDisplayTitle } from "../../lib/taskContext";
-import { AgentSidebarModeSwitch } from "../AgentSidebarModeSwitch";
+import { AgentSidebarPanel } from "../AgentSidebarFrame";
 
 const TaskStartPanel = lazy(() => import("./TaskStartPanel"));
 
@@ -16,6 +17,7 @@ export function TaskLaunchSidebar({
   id,
   task,
   detail,
+  agentRun,
   projects,
   action,
   busy,
@@ -27,6 +29,7 @@ export function TaskLaunchSidebar({
   id: string;
   task: RepositoryTask;
   detail: RepositoryTaskDetail | null;
+  agentRun?: TaskAgentRun;
   projects: Project[];
   action?: ReviewAction;
   busy: boolean;
@@ -42,35 +45,34 @@ export function TaskLaunchSidebar({
     if (visible) heading.current?.focus();
   }, [visible]);
   return (
-    <aside
-      aria-labelledby={`${id}-title`}
-      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-border-subtle bg-bg-secondary max-[900px]:shadow-xl"
+    <AgentSidebarPanel
+      id={id}
+      title={title}
+      headingRef={heading}
+      actions={
+        <>
+          <button
+            type="button"
+            className="app-button-ghost h-7 w-7 shrink-0 justify-center p-0"
+            aria-label={t("agentSidebar.composer")}
+            title={t("agentSidebar.composer")}
+            disabled={busy}
+            onClick={onComposer}
+          >
+            <SquarePen size={15} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="app-button-ghost h-7 w-7 shrink-0 justify-center p-0"
+            aria-label={t("common.close")}
+            disabled={busy}
+            onClick={onClose}
+          >
+            <X size={15} aria-hidden="true" />
+          </button>
+        </>
+      }
     >
-      <header className="app-sidebar-header flex shrink-0 items-center gap-2 px-3 py-2">
-        <h2
-          id={`${id}-title`}
-          ref={heading}
-          tabIndex={-1}
-          title={title}
-          className="min-w-0 flex-1 truncate text-sm font-semibold outline-none"
-        >
-          {title}
-        </h2>
-        <button
-          type="button"
-          className="app-button-ghost h-7 w-7 shrink-0 justify-center p-0"
-          aria-label={t("common.close")}
-          disabled={busy}
-          onClick={onClose}
-        >
-          <X size={15} aria-hidden="true" />
-        </button>
-      </header>
-      <AgentSidebarModeSwitch
-        mode="taskLaunch"
-        disabled={busy}
-        onComposer={onComposer}
-      />
       <Suspense
         fallback={
           <p role="status" className="p-3 text-xs text-muted">
@@ -82,11 +84,12 @@ export function TaskLaunchSidebar({
           key={action ?? "start"}
           task={task}
           detail={detail}
+          agentRun={agentRun}
           action={action}
           projects={projects}
           onBusyChange={onBusyChange}
         />
       </Suspense>
-    </aside>
+    </AgentSidebarPanel>
   );
 }

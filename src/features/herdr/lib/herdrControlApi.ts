@@ -4,6 +4,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 export const DEFAULT_HERDR_SESSION = "default";
 
 import type {
+  HerdrAttentionKind,
   HerdrSessionInfo,
   HerdrSnapshot,
   HerdrTarget,
@@ -111,10 +112,17 @@ export { herdrTarget } from "../../../integrations/herdr/contracts";
 
 export { parseHerdrNavigation as herdrNavigation } from "../../../integrations/herdr/contracts";
 
-export function herdrState(value: string) {
-  return ["idle", "working", "blocked", "done"].includes(value)
-    ? value
-    : "unknown";
+export function herdrState(value: string, attention?: HerdrAttentionKind) {
+  switch (value) {
+    case "blocked":
+      return attention ?? value;
+    case "idle":
+    case "working":
+    case "done":
+      return value;
+    default:
+      return "unknown";
+  }
 }
 
 export const getHerdrSidebarKeys = () => invoke<string>("herdr_sidebar_keys");

@@ -61,8 +61,10 @@ pub async fn terminal_create(
     let manager = window.state::<Arc<TerminalManager>>().inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let output = events.clone();
-        let owned_agent = matches!(&launch, Some(TerminalLaunch::NativeAgent { .. }))
-            || matches!(&launch, Some(TerminalLaunch::Agent(agent)) if agent.has_prompt());
+        let owned_agent = matches!(
+            &launch,
+            Some(TerminalLaunch::NativeAgent { .. } | TerminalLaunch::Agent(_))
+        );
         let session = manager
             .create_prepared(
                 &owner,
