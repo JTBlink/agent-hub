@@ -116,19 +116,37 @@ export function TerminalTabs({
 }) {
   const { t } = useTranslation();
   const stripRef = useRef<HTMLDivElement>(null);
-  const activeTabRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const strip = stripRef.current;
-    const tab = activeTabRef.current;
-    if (!strip || !tab || strip.clientWidth === 0) return;
-    const left = tab.offsetLeft;
-    const right = left + tab.offsetWidth;
-    if (left < strip.scrollLeft) {
-      strip.scrollLeft = left;
-    } else if (right > strip.scrollLeft + strip.clientWidth) {
-      strip.scrollLeft = Math.min(left, right - strip.clientWidth);
-    }
-  }, [activeId, selectionRevision]);
+    if (!strip) return;
+    let previous: HTMLElement | null = null;
+    const revealSelection = () => {
+      const selected = strip.querySelector<HTMLElement>(
+        '[role="tab"][aria-selected="true"]',
+      );
+      if (selected === previous) return;
+      previous = selected;
+      const tab = selected?.parentElement;
+      if (!tab || strip.clientWidth === 0) return;
+      const left = tab.offsetLeft;
+      const right = left + tab.offsetWidth;
+      if (left < strip.scrollLeft) {
+        strip.scrollLeft = left;
+      } else if (right > strip.scrollLeft + strip.clientWidth) {
+        strip.scrollLeft = Math.min(left, right - strip.clientWidth);
+      }
+    };
+
+    // Editor tabs can change selection through a portal without rendering this strip.
+    const observer = new MutationObserver(revealSelection);
+    observer.observe(strip, {
+      subtree: true,
+      childList: true,
+      attributeFilter: ["aria-selected"],
+    });
+    revealSelection();
+    return () => observer.disconnect();
+  }, [selectionRevision]);
   const [dragging, setDragging] = useState<string>();
   const [dropTarget, setDropTarget] = useState<string>();
   const sourceIndex = tabs.findIndex((tab) => tab.id === dragging);
@@ -164,7 +182,6 @@ export function TerminalTabs({
         return (
           <div
             key={tab.id}
-            ref={tab.id === activeId ? activeTabRef : undefined}
             className={cn(
               "relative flex h-full shrink-0 items-center border-b-2",
               tab.id === activeId

@@ -248,7 +248,7 @@ export function ProjectWorkspace({
                     worktreePath={path}
                     path={file.path}
                     className={cn(
-                      "flex h-full min-w-0 items-center border-b-2",
+                      "flex h-full shrink-0 items-center border-b-2",
                       file.shown && !pageShown && !skillsShown && !previewShown
                         ? "border-accent text-primary"
                         : "border-transparent text-muted",
@@ -273,7 +273,7 @@ export function ProjectWorkspace({
                           [scope]: { ...file, shown: true },
                         }));
                       }}
-                      className="flex h-full min-w-0 items-center gap-1.5 px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+                      className="flex h-full max-w-64 items-center gap-1.5 px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
                     >
                       <FileTypeIcon path={file.path} size={13} />
                       <span className="truncate">

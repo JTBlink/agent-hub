@@ -26,6 +26,21 @@ final class TerminalTabScrollbarRunner: NSObject, WKNavigationDelegate {
         const graph = [...strip.querySelectorAll('[role="tab"]')]
           .find(tab => tab.textContent === 'Git Graph');
         if (!graph) throw new Error('Missing Git Graph tab');
+        const terminal = strip.querySelector('[role="tab"]');
+        const checkSelectedTab = async (button) => {
+          const focused = document.activeElement;
+          button.click();
+          // Let React commit the selection and the mutation observer reveal it.
+          await Promise.resolve();
+          await Promise.resolve();
+          const tab = button.parentElement.getBoundingClientRect();
+          const viewport = strip.getBoundingClientRect();
+          if (button.getAttribute('aria-selected') !== 'true' ||
+              tab.left < viewport.left - 1 || tab.right > viewport.right + 1)
+            throw new Error('Selection must reveal the whole tab: ' + button.title);
+          if (document.activeElement !== focused)
+            throw new Error('Selection must preserve focus');
+        };
         for (const width of [400, 500]) {
           document.querySelector('[data-terminal-controls]').style.width = width + 'px';
           for (const tab of strip.querySelectorAll('[role="tab"]'))
@@ -42,6 +57,9 @@ final class TerminalTabScrollbarRunner: NSObject, WKNavigationDelegate {
                 thumb.borderBottomWidth !== '3px' || thumb.backgroundClip !== 'padding-box' ||
                 thumb.borderRadius !== '999px')
               throw new Error('Expected a 2px rounded thumb in an 8px gutter, got ' + gutter);
+            await checkSelectedTab(terminal);
+            await checkSelectedTab(graph);
+            await checkSelectedTab(terminal);
             graph.focus();
             await new Promise(resolve => setTimeout(resolve, 50));
             if (document.activeElement !== graph || strip.scrollLeft <= 0)
