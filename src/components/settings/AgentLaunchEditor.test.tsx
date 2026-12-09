@@ -11,6 +11,68 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
+it("offers the default Agent action after saving a custom launch instruction", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  let snapshot: AgentLaunchSnapshot = {
+    revision: "initial",
+    defaults: { codex: "codex" },
+    document: { schema_version: 2, default_agent: "hermes", schemes: {} },
+  };
+  const render = () =>
+    root.render(
+      <AgentLaunchEditor
+        agentKey="codex"
+        controller={{
+          snapshot,
+          busy: false,
+          error: "",
+          reload: async () => {},
+          save: async (change) => {
+            snapshot = { ...snapshot, document: change(snapshot.document) };
+            render();
+            return true;
+          },
+        }}
+      />,
+    );
+  const button = (label: string) =>
+    [...host.querySelectorAll("button")].find(
+      (item) => item.textContent === label,
+    );
+  const setDefault = "agentLaunch.setDefaultAgent";
+  const click = async (label: string) =>
+    act(async () => button(label)!.click());
+  const autosave = async () =>
+    act(async () => vi.advanceTimersByTimeAsync(250));
+
+  try {
+    await act(render);
+    expect(button(setDefault)).toBeUndefined();
+
+    await click("agentLaunch.shortcuts.search");
+    await autosave();
+    expect(button(setDefault)).toBeDefined();
+
+    await click("agentLaunch.reset");
+    await autosave();
+    expect(button(setDefault)).toBeUndefined();
+
+    await click("agentLaunch.shortcuts.search");
+    await autosave();
+    await click(setDefault);
+    expect(snapshot.document.default_agent).toBe("codex");
+    expect(host.textContent).toContain("agentLaunch.defaultAgent");
+    expect(button(setDefault)).toBeUndefined();
+  } finally {
+    await act(() => root.unmount());
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
 it("saves scheme edits without copying legacy commands and preserves a conflicting draft until cancel", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");

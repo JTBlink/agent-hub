@@ -1,4 +1,3 @@
-import { Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { useAgentLaunchSettings } from "../../hooks/useAgentLaunchSettings";
@@ -103,63 +102,65 @@ export function AgentLaunchEditor({
         )}
       </div>
     );
+  const defaultInstruction = snapshot.defaults[agentKey] ?? agentKey;
   const isDefaultAgent = snapshot.document.default_agent === agentKey;
+  const hasCustomInstruction = saved?.items.some(
+    (scheme) => scheme.instruction !== defaultInstruction,
+  );
   return (
     <div className="min-w-0">
       <AgentLaunchSchemesEditor
         key={agentKey}
         agentKey={agentKey}
         name={agentName ?? agentKey}
-        defaultInstruction={snapshot.defaults[agentKey] ?? agentKey}
+        defaultInstruction={defaultInstruction}
         value={value}
         actions={
-          <>
-            {dirty && (
-              <>
-                <button
-                  type="button"
-                  disabled={busy}
-                  className="app-button-secondary text-xs"
-                  onClick={() => void persist(conflict)}
-                >
-                  {t(conflict ? "agentLaunch.overwrite" : "common.save")}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  className="app-button-ghost text-xs"
-                  onClick={() => updateDraft(null)}
-                >
-                  {t("common.cancel")}
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              className="ml-auto inline-flex items-center gap-1 whitespace-nowrap text-xs text-accent outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              disabled={busy}
-              aria-pressed={isDefaultAgent}
-              onClick={() =>
-                void save((current) => ({
-                  ...current,
-                  default_agent: agentKey,
-                }))
-              }
-            >
-              {isDefaultAgent && (
-                <Star
-                  size={13}
-                  className="shrink-0 fill-current"
-                  aria-hidden="true"
-                />
+          (dirty || isDefaultAgent || hasCustomInstruction) && (
+            <>
+              {dirty && (
+                <>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="app-button-secondary text-xs"
+                    onClick={() => void persist(conflict)}
+                  >
+                    {t(conflict ? "agentLaunch.overwrite" : "common.save")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="app-button-ghost text-xs"
+                    onClick={() => updateDraft(null)}
+                  >
+                    {t("common.cancel")}
+                  </button>
+                </>
               )}
-              {t(
-                isDefaultAgent
-                  ? "agentLaunch.defaultAgent"
-                  : "agentLaunch.setDefaultAgent",
+              {isDefaultAgent ? (
+                <span className="ml-auto text-xs text-accent">
+                  {t("agentLaunch.defaultAgent")}
+                </span>
+              ) : (
+                hasCustomInstruction && (
+                  <button
+                    type="button"
+                    className="ml-auto text-xs text-accent outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    disabled={busy}
+                    onClick={() =>
+                      void save((current) => ({
+                        ...current,
+                        default_agent: agentKey,
+                      }))
+                    }
+                  >
+                    {t("agentLaunch.setDefaultAgent")}
+                  </button>
+                )
               )}
-            </button>
-          </>
+            </>
+          )
         }
         onInstructionKeyDown={(event) => {
           if (event.key === "Enter" && dirty && !conflict && !busy) {
