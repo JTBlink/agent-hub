@@ -1,3 +1,4 @@
+import { Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { useAgentLaunchSettings } from "../../hooks/useAgentLaunchSettings";
@@ -102,6 +103,7 @@ export function AgentLaunchEditor({
         )}
       </div>
     );
+  const isDefaultAgent = snapshot.document.default_agent === agentKey;
   return (
     <div className="min-w-0">
       <AgentLaunchSchemesEditor
@@ -134,9 +136,9 @@ export function AgentLaunchEditor({
             )}
             <button
               type="button"
-              className="ml-auto text-xs text-accent outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="ml-auto inline-flex items-center gap-1 whitespace-nowrap text-xs text-accent outline-none focus-visible:ring-2 focus-visible:ring-accent"
               disabled={busy}
-              aria-pressed={snapshot.document.default_agent === agentKey}
+              aria-pressed={isDefaultAgent}
               onClick={() =>
                 void save((current) => ({
                   ...current,
@@ -144,8 +146,15 @@ export function AgentLaunchEditor({
                 }))
               }
             >
+              {isDefaultAgent && (
+                <Star
+                  size={13}
+                  className="shrink-0 fill-current"
+                  aria-hidden="true"
+                />
+              )}
               {t(
-                snapshot.document.default_agent === agentKey
+                isDefaultAgent
                   ? "agentLaunch.defaultAgent"
                   : "agentLaunch.setDefaultAgent",
               )}
