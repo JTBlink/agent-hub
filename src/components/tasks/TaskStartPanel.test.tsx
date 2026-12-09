@@ -234,11 +234,12 @@ it.each([
   ["github", "complete", true],
   ["github", "refine", true],
   ["github", "complete", false],
+  ["gitlab", "refine", true],
   ["gitlab", "complete", false],
 ] as const)(
   "launches the %s issue in %s mode (declared Skill: %s)",
   async (provider, mode, declaredWorkflow) => {
-    const directive = mode === "refine" ? "promptRefine" : "promptGoal";
+    const directive = mode === "refine" ? "promptRefine" : "promptComplete";
     if (mode === "refine") {
       saveTaskStartPreferences(project.id, {
         ...defaultTaskStartPreferences,
@@ -262,7 +263,7 @@ it.each([
       if (command === "get_project_skills") return [];
       if (command === "read_worktree_file")
         return declaredWorkflow
-          ? "<!-- agent-hub-task-workflow: github=example-router -->"
+          ? `<!-- agent-hub-task-workflow: ${provider}.issue.${mode}=example-router -->`
           : "# Project instructions";
       if (command === "get_tool_status")
         return [
@@ -289,7 +290,7 @@ it.each([
             tab_label: `issue-${task.number} · ${task.title}`,
             prompt: expect.stringContaining(
               provider === "github"
-                ? `/goal tasks.launch.${directive}`
+                ? "/goal tasks.launch.promptIssueWorkflowRules"
                 : "Acceptance criteria",
             ),
           },
@@ -317,12 +318,14 @@ it.each([
         'button[aria-label="tasks.launch.issueMode"]',
       )!;
       await act(async () => picker.click());
-      const option = [
+      const options = [
         ...document.querySelectorAll<HTMLButtonElement>('[role="option"]'),
-      ].find(
-        (button) => button.textContent?.trim() === "tasks.launch.refineIssue",
-      )!;
-      await act(async () => option.click());
+      ];
+      expect(options.map((option) => option.textContent?.trim())).toEqual([
+        "tasks.launch.completeIssue",
+        "tasks.launch.refineIssue",
+      ]);
+      await act(async () => options[1].click());
     }
     const panel = host.querySelector('form[aria-label="tasks.launch.title"]');
     expect(panel).not.toBeNull();
@@ -341,6 +344,10 @@ it.each([
     const preview = panel?.querySelector('pre[aria-label="herdr.initialTask"]');
     expect(preview?.closest("details")?.open).toBe(false);
     const prompt = preview?.textContent;
+    expect(prompt).toMatch(
+      /^(?:\/goal )?tasks\.launch\.promptIssueWorkflowRules\b/,
+    );
+    expect(prompt).toContain(`tasks.launch.${directive}`);
     expect(prompt).toContain(
       provider === "github" ? instructions.replace("\n", " ") : instructions,
     );
@@ -351,6 +358,9 @@ it.each([
       expect(prompt).not.toContain("Acceptance criteria");
     }
     if (declaredWorkflow) {
+      expect(panel?.textContent).toContain(
+        "tasks.launch.workflowSkill $example-router",
+      );
       expect(prompt).toContain("tasks.launch.promptWorkflow $example-router");
       expect(prompt?.match(/\$example-router/g)).toHaveLength(1);
       expect(prompt).not.toContain("/skills/example-router");
@@ -397,6 +407,67 @@ it.each([
     ).toEqual(agent);
   },
 );
+
+it("shows the project Skill with a custom template and sends added Skills once", async () => {
+  const task = makeRepositoryTask({
+    project_id: project.id,
+    kind: "issue",
+    provider: "github",
+  });
+  const skills = ["project-router", "review"].map((name) =>
+    createManagedSkill({ id: name, name, central_path: `/skills/${name}` }),
+  );
+  saveTaskStartPreferences(project.id, {
+    ...defaultTaskStartPreferences,
+    promptTemplate: "Check the custom acceptance criteria.",
+    skills: skills.map((skill) => ({
+      id: `library:${skill.id}`,
+      name: skill.name,
+      source: "library",
+      entryPath: `${skill.central_path}/SKILL.md`,
+    })),
+  });
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "read_worktree_file")
+      return "<!-- agent-hub-task-workflow: github.issue.complete=project-router -->";
+    if (command === "get_managed_skills") return skills;
+    if (command === "get_project_skills") return [];
+    if (command === "get_tool_status") return [makeTool("codex")];
+    if (command === "herdr_inventory")
+      return { installed: true, core_installed: true, sessions: [] };
+    if (command === "task_prepare_herdr_workspace")
+      return { project_id: project.id, path: source.path, target };
+    if (command === "herdr_start_agent")
+      return { target: agent, warning: null };
+    if (command === "herdr_open")
+      return { project_id: project.id, path: source.path, target: agent };
+  });
+  await act(async () =>
+    root.render(
+      <MemoryRouter>
+        <TaskStartPanel
+          task={task}
+          detail={taskDetail(task, "Acceptance criteria")}
+          projects={[project]}
+        />
+      </MemoryRouter>,
+    ),
+  );
+  const prompt = host.querySelector(
+    'pre[aria-label="herdr.initialTask"]',
+  )?.textContent;
+  expect(host.textContent).toContain(
+    "tasks.launch.workflowSkill $project-router",
+  );
+  expect(prompt).toContain("Check the custom acceptance criteria.");
+  expect(prompt).toContain("tasks.launch.promptIssueExtraSkills $review");
+  expect(prompt?.match(/\$project-router/g)).toHaveLength(1);
+  await submit();
+  expect(invoke).toHaveBeenCalledWith(
+    "herdr_start_agent",
+    expect.objectContaining({ input: expect.objectContaining({ prompt }) }),
+  );
+});
 
 it("reuses a created worktree after preparation failure and blocks duplicate Agent launches after uncertain startup", async () => {
   const task = makeRepositoryTask({ project_id: project.id, kind: "issue" });

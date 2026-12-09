@@ -6,6 +6,7 @@ import type { TaskSkill } from "../../lib/taskPrompt";
 export function TaskSkillPicker({
   options,
   selected,
+  workflowSkill,
   loading,
   error,
   disabled,
@@ -14,6 +15,7 @@ export function TaskSkillPicker({
 }: {
   options: TaskSkill[];
   selected: TaskSkill[];
+  workflowSkill?: string;
   loading: boolean;
   error: string;
   disabled: boolean;
@@ -36,6 +38,11 @@ export function TaskSkillPicker({
           {selected.length || t("tasks.launch.optional")}
         </span>
       </legend>
+      {workflowSkill && (
+        <p className="break-words text-xs text-secondary">
+          {t("tasks.launch.workflowSkill", { skill: `$${workflowSkill}` })}
+        </p>
+      )}
       {!!selected.length && (
         <div className="flex flex-wrap gap-1">
           {selected.map((skill) => (
@@ -125,9 +132,6 @@ export function TaskSkillPicker({
           </button>
         </p>
       )}
-      <p className="text-xs leading-5 text-muted">
-        {t("tasks.launch.skillsHint")}
-      </p>
     </fieldset>
   );
 }
