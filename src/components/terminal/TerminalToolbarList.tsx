@@ -27,6 +27,9 @@ export function TerminalToolbarList({
   onQuery,
   onSelect,
   onAdd,
+  inherited = [],
+  onOverride,
+  canReorder = () => true,
   onMove,
   onToggle,
 }: {
@@ -40,6 +43,9 @@ export function TerminalToolbarList({
   onQuery: (query: string) => void;
   onSelect: (id: string) => void;
   onAdd: (entry: ToolbarEntry) => void;
+  inherited?: ToolbarEntry[];
+  onOverride?: (entry: ToolbarEntry) => void;
+  canReorder?: (entry: ToolbarEntry) => boolean;
   onMove: (from: string, to: string) => void;
   onToggle: (entry: ToolbarEntry) => void;
 }) {
@@ -50,6 +56,9 @@ export function TerminalToolbarList({
   const availableChoices = choices.filter(
     (choice) =>
       choice.agent || !entries.some(({ action }) => action === choice.action),
+  );
+  const overrideChoices = inherited.filter(
+    (candidate) => !entries.some(({ id }) => id === candidate.id),
   );
   const term = query.trim().toLocaleLowerCase();
   const visible = term
@@ -62,9 +71,14 @@ export function TerminalToolbarList({
       })
     : entries;
   const entry = visible.find(({ id }) => id === selected);
-  const group = entry
-    ? visible.filter((item) => isToolbarLaunch(item) === isToolbarLaunch(entry))
-    : [];
+  const group =
+    entry && canReorder(entry)
+      ? visible.filter(
+          (item) =>
+            canReorder(item) &&
+            isToolbarLaunch(item) === isToolbarLaunch(entry),
+        )
+      : [];
   const index = group.findIndex(({ id }) => id === selected);
   useLayoutEffect(() => {
     selectedRow.current?.scrollIntoView?.({
@@ -93,6 +107,13 @@ export function TerminalToolbarList({
           className="min-h-9 gap-1.5 border-accent-border bg-accent-bg px-2.5 text-xs font-medium text-primary"
           onChange={(event) => {
             const id = event.target.value;
+            if (id.startsWith("override:")) {
+              const original = overrideChoices.find(
+                (item) => `override:${item.id}` === id,
+              );
+              if (original) onOverride?.(original);
+              return;
+            }
             const choice =
               id === "new-command"
                 ? newCommand
@@ -107,6 +128,17 @@ export function TerminalToolbarList({
           {availableChoices.map((choice) => (
             <option key={choice.id} value={choice.id}>
               {t("terminalToolbar.addEntry", { name: label(choice) })}
+            </option>
+          ))}
+          {overrideChoices.map((original) => (
+            <option
+              key={`override:${original.id}`}
+              value={`override:${original.id}`}
+            >
+              {t("terminalToolbar.overrideEntry", {
+                name: label(original),
+                id: original.id,
+              })}
             </option>
           ))}
         </ThemedSelect>
@@ -176,7 +208,9 @@ export function TerminalToolbarList({
                   const title = label(item);
                   const { subtitle } = detail(item);
                   const active = item.id === selected;
+                  const canDrag = canReorder(item);
                   const canDrop =
+                    canDrag &&
                     dragging &&
                     dragging.id !== item.id &&
                     isToolbarLaunch(dragging) === launch;
@@ -213,9 +247,12 @@ export function TerminalToolbarList({
                       }}
                     >
                       <span
-                        draggable
+                        draggable={canDrag}
                         aria-hidden="true"
-                        className="flex min-h-9 w-5 shrink-0 cursor-grab items-center justify-center text-muted active:cursor-grabbing"
+                        className={cn(
+                          "flex min-h-9 w-5 shrink-0 items-center justify-center text-muted",
+                          canDrag && "cursor-grab active:cursor-grabbing",
+                        )}
                         onDragStart={(event) => {
                           event.dataTransfer.setData("text/plain", item.id);
                           event.dataTransfer.effectAllowed = "move";
@@ -226,7 +263,7 @@ export function TerminalToolbarList({
                           setDropTarget(undefined);
                         }}
                       >
-                        <GripVertical size={14} />
+                        {canDrag && <GripVertical size={14} />}
                       </span>
                       <button
                         type="button"

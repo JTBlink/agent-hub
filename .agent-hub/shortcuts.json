@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "overrides": {
+    "user-agent-instructions-audit": {
+      "prompt": "按 AgentHub 的项目规则审查当前工作树的 Agent 指令。核对根 AGENTS.md、项目规则入口和受影响模块的规范，定位矛盾、断链与过时约定。以只读方式输出文件位置、影响和修复建议。"
+    },
+    "user-build-cache-cleanup": {
+      "label": "预览构建缓存清理",
+      "prompt": "按 AgentHub 开发指南，运行 npm run app:prune -- --dry-run。汇总清理候选、预估回收量和需要保留的活跃构建。完成预览后报告结果。"
+    }
+  },
+  "entries": [
+    {
+      "id": "agenthub-rust-format",
+      "action": "command",
+      "label": "检查 Rust 格式",
+      "icon": "terminal",
+      "visible": true,
+      "command": "cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check"
+    },
+    {
+      "id": "agenthub-shortcut-tests",
+      "action": "command",
+      "label": "运行快捷指令测试",
+      "icon": "terminal",
+      "visible": true,
+      "command": "npm test -- src/components/terminal/tests/ProjectTerminalShortcut.test.tsx && cargo test --manifest-path src-tauri/Cargo.toml --test terminal_shortcuts"
+    }
+  ]
+}

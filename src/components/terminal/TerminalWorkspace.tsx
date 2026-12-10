@@ -352,13 +352,14 @@ export function TerminalWorkspace({
     });
   };
   const launchProject = scopedProject || selected;
+  const launchPath =
+    scopedPath ??
+    projects.find((project) => project.id === launchProject)?.path;
   const canAdd = ready && !!launchProject && count < TERMINAL_PANE_LIMIT;
   const [selectionRevision, setSelectionRevision] = useState(0);
   const { add, quickLaunch, hasFocusedPane } = useTerminalTabCreation({
     target: launchProject,
-    path:
-      scopedPath ??
-      projects.find((project) => project.id === launchProject)?.path,
+    path: launchPath,
     coreSession: coreActive ? activeHerdrTarget?.session : undefined,
     canAdd,
     ready,
@@ -650,6 +651,7 @@ export function TerminalWorkspace({
               tools,
               projects,
               projectId: launchProject,
+              worktreePath: launchPath,
               canAdd: canAdd || (ready && !!active),
               onLaunch: quickLaunch,
               hasFocusedPane,

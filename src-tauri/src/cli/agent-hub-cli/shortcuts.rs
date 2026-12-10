@@ -1,6 +1,9 @@
 use crate::core::{
     app_state,
-    user_config::terminal_toolbar::{self as toolbar, execution, Entry, Toolbar},
+    project_file_edit::CONFIG_TEXT_LIMIT,
+    user_config::terminal_toolbar::{
+        self as toolbar, execution, project_shortcuts, Entry, Toolbar,
+    },
 };
 use anyhow::{bail, ensure, Context, Result};
 use clap::{Args, Subcommand, ValueEnum};
@@ -20,12 +23,16 @@ pub struct ShortcutArgs {
 enum ShortcutCommand {
     /// 列出已保存的快捷指令。
     List {
-        /// 按项目 ID 或名称筛选，同时显示全局指令。
-        #[arg(long)]
-        project: Option<String>,
+        #[command(flatten)]
+        scope: WorktreeScope,
     },
     /// 查看指令及完整内容，支持 ID 或准确名称。
-    Show { reference: String },
+    Show {
+        /// 快捷指令 ID 或准确名称。
+        reference: String,
+        #[command(flatten)]
+        scope: WorktreeScope,
+    },
     /// 新建 Shell 命令或 Agent 指令。
     Add {
         #[arg(long)]
@@ -51,6 +58,11 @@ enum ShortcutCommand {
     },
     /// 删除一条已保存的指令。
     Delete { reference: String },
+    /// 读取或批量写入工作树的项目快捷指令配置。
+    Config {
+        #[command(subcommand)]
+        command: ProjectConfigCommand,
+    },
     /// 在桌面工作区运行指令，或在当前终端前台执行。
     Run {
         reference: String,
@@ -66,6 +78,26 @@ enum ShortcutCommand {
     },
 }
 
+#[derive(Subcommand, Debug)]
+enum ProjectConfigCommand {
+    /// 读出项目配置和保存修订。
+    Show {
+        #[command(flatten)]
+        scope: WorktreeScope,
+    },
+    /// 应用一份完整配置，原子替换当前工作树中的项目快捷指令。
+    Apply {
+        #[command(flatten)]
+        scope: WorktreeScope,
+        /// 配置 JSON 文件，用 - 读取标准输入。
+        #[arg(long)]
+        file: PathBuf,
+        /// 从 config show 获取的修订，用于保护读取后发生的变更。
+        #[arg(long)]
+        revision: Option<String>,
+    },
+}
+
 #[derive(Clone, Copy, Debug, ValueEnum)]
 enum Agent {
     Codex,
@@ -73,6 +105,62 @@ enum Agent {
     ClaudeTeams,
     Opencode,
     Hermes,
+}
+
+#[derive(Args, Debug)]
+struct WorktreeScope {
+    /// 已登记的项目 ID 或准确名称。
+    #[arg(long)]
+    project: Option<String>,
+    /// 指定工作树的路径。
+    #[arg(long)]
+    worktree: Option<PathBuf>,
+}
+
+impl WorktreeScope {
+    fn request(&self) -> Result<execution::RunRequest> {
+        Ok(execution::RunRequest {
+            reference: String::new(),
+            project: self.project.clone(),
+            worktree: self.worktree.clone(),
+            current_dir: std::env::current_dir()?,
+        })
+    }
+
+    fn effective(&self, toolbar: Toolbar) -> Result<(Toolbar, Option<String>)> {
+        if self.project.is_none() && self.worktree.is_none() {
+            return Ok((toolbar, None));
+        }
+        let store = app_state::initialize_cli_store()?;
+        let (toolbar, project, _) =
+            execution::effective_toolbar(&store, toolbar, &self.request()?, true)?;
+        Ok((toolbar, project))
+    }
+}
+
+fn project_config(command: &ProjectConfigCommand) -> Result<project_shortcuts::Definition> {
+    let scope = match command {
+        ProjectConfigCommand::Show { scope } | ProjectConfigCommand::Apply { scope, .. } => scope,
+    };
+    let store = app_state::initialize_cli_store()?;
+    let (project, root) = execution::resolve_location(&store, &scope.request()?, true)?;
+    let project = project.context("请指定已登记的项目")?;
+    match command {
+        ProjectConfigCommand::Show { .. } => project_shortcuts::read_definition(&root),
+        ProjectConfigCommand::Apply { file, revision, .. } => {
+            let source: Box<dyn Read> = if file == Path::new("-") {
+                Box::new(std::io::stdin())
+            } else {
+                Box::new(std::fs::File::open(file)?)
+            };
+            let mut input = String::new();
+            source
+                .take((CONFIG_TEXT_LIMIT + 1) as u64)
+                .read_to_string(&mut input)?;
+            ensure!(input.len() <= CONFIG_TEXT_LIMIT, "项目快捷指令配置过大");
+            project_shortcuts::apply_definition(&root, &project, &input, revision.as_deref())
+        }
+    }
 }
 
 impl Agent {
@@ -256,6 +344,10 @@ fn apply_edit(entry: &mut Entry, edit: &Edit) -> Result<()> {
 }
 
 pub fn run(args: &ShortcutArgs, json_output: bool, isolated: bool) -> Result<()> {
+    if let ShortcutCommand::Config { command } = &args.command {
+        super::print_json(&project_config(command)?, json_output);
+        return Ok(());
+    }
     if let ShortcutCommand::Run {
         reference,
         project,
@@ -293,19 +385,38 @@ pub fn run(args: &ShortcutArgs, json_output: bool, isolated: bool) -> Result<()>
     let snapshot = toolbar::load()?;
     let mut document = snapshot.document.unwrap_or_else(Toolbar::empty);
     let result = match &args.command {
-        ShortcutCommand::List { project } => {
-            let project = project.as_deref().map(project_id).transpose()?;
-            let entries: Vec<_> = document.entries.iter().filter(|entry| entry.is_launch() && (
-                project.is_none() || entry.project_id.is_none() || entry.project_id == project
-            )).map(|entry| json!({"id":entry.id,"name":entry.label,"kind":entry.action,"agent":entry.agent,"project_id":entry.project_id,"visible":entry.visible})).collect();
+        ShortcutCommand::List { scope } => {
+            let (document, project) = scope.effective(document)?;
+            let effective: Vec<_> = match project.as_deref() {
+                Some(id) => document
+                    .project_shortcuts(Some(id))
+                    .map(|(_, entry)| entry)
+                    .collect(),
+                None => document
+                    .entries
+                    .iter()
+                    .filter(|entry| entry.is_launch())
+                    .collect(),
+            };
+            let entries: Vec<_> = effective.into_iter().map(|entry| json!({
+                "id": entry.id, "name": entry.label, "kind": entry.action,
+                "agent": entry.agent, "project_id": entry.project_id, "visible": entry.visible
+            })).collect();
             super::print_json(&entries, json_output);
             return Ok(());
         }
-        ShortcutCommand::Show { reference } => {
-            super::print_json(
-                &document.entries[document.shortcut_index(reference)?],
-                json_output,
+        ShortcutCommand::Show { reference, scope } => {
+            let (document, project) = scope.effective(document)?;
+            let index = match project.as_deref() {
+                Some(id) => document.project_shortcut_index(reference, Some(id))?,
+                None => document.shortcut_index(reference)?,
+            };
+            let entry = &document.entries[index];
+            ensure!(
+                project.is_none() || entry.project_id.is_none() || entry.project_id == project,
+                "该快捷指令属于其他项目"
             );
+            super::print_json(entry, json_output);
             return Ok(());
         }
         ShortcutCommand::Add { id, name, edit } => {
@@ -363,7 +474,7 @@ pub fn run(args: &ShortcutArgs, json_output: bool, isolated: bool) -> Result<()>
             let entry = document.entries.remove(document.shortcut_index(reference)?);
             json!({"deleted":entry.id})
         }
-        ShortcutCommand::Run { .. } => unreachable!(),
+        ShortcutCommand::Run { .. } | ShortcutCommand::Config { .. } => unreachable!(),
     };
     toolbar::save(document, &snapshot.revision)?;
     super::print_json(&result, json_output);

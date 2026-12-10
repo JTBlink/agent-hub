@@ -32,6 +32,31 @@ export interface ToolbarSnapshot {
   revision: string;
 }
 
+export interface ShortcutWorktree {
+  project_id: string;
+  worktree_path: string;
+}
+
+export interface ProjectShortcuts {
+  revision: string;
+  entries: ToolbarEntry[];
+  changes: ToolbarEntry[];
+}
+
+export const readProjectShortcuts = (worktree: ShortcutWorktree) =>
+  invoke<ProjectShortcuts>("terminal_project_shortcuts", { worktree });
+
+export const saveProjectShortcuts = (
+  worktree: ShortcutWorktree,
+  revision: string,
+  changes: ToolbarEntry[],
+) =>
+  invoke<ProjectShortcuts>("save_terminal_project_shortcuts", {
+    worktree,
+    revision,
+    changes,
+  });
+
 export const loadTerminalToolbar = () =>
   invoke<ToolbarSnapshot>("terminal_toolbar_settings");
 

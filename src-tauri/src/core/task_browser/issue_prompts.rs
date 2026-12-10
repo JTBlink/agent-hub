@@ -1,14 +1,10 @@
 use crate::core::{
-    central_repo, cloud_sync, path_guard, project_file_edit, project_worktrees,
-    repo_lock::RepoLock, skill_store::SkillStore, user_config,
+    central_repo, cloud_sync, project_file_edit, project_worktrees, repo_lock::RepoLock,
+    skill_store::SkillStore, user_config,
 };
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
-use std::{
-    fs,
-    io::{ErrorKind, Write},
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 const PROJECT_FILE: &str = ".agent-hub/issue-prompt-templates.json";
 const GLOBAL_FILE: &str = "user-config/issue-prompt-templates.json";
@@ -95,36 +91,8 @@ pub fn save(
     save_file(&root, relative, mode, expected, template)
 }
 
-fn metadata(path: &Path) -> Result<Option<fs::Metadata>> {
-    match path.symlink_metadata() {
-        Ok(metadata) => {
-            ensure!(
-                !path_guard::is_link_or_reparse_point(&metadata),
-                "Issue prompt template paths cannot be symbolic links"
-            );
-            Ok(Some(metadata))
-        }
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error.into()),
-    }
-}
-
 fn read(root: &Path, relative: &str) -> Result<Snapshot> {
-    let path = root.join(relative);
-    let parent = path
-        .parent()
-        .context("Missing Issue prompt template directory")?;
-    if let Some(directory) = metadata(parent)? {
-        ensure!(
-            directory.is_dir(),
-            "Issue prompt template directory is not a directory"
-        );
-    }
-    let content = if metadata(&path)?.is_some() {
-        Some(project_worktrees::read_file(root, relative)?)
-    } else {
-        None
-    };
+    let content = project_file_edit::read_config(root, relative)?;
     let templates = content
         .as_deref()
         .map(serde_json::from_str)
@@ -169,24 +137,7 @@ fn save_file(
         user_config::ensure_root().map_err(anyhow::Error::msg)?;
         user_config::check_file(&path, content.len()).map_err(anyhow::Error::msg)?;
     }
-    if let Some(previous) = expected {
-        project_file_edit::save(root, relative, &previous, &content)?;
-    } else {
-        let parent = path
-            .parent()
-            .context("Missing Issue prompt template directory")?;
-        fs::create_dir_all(parent)?;
-        ensure!(
-            metadata(parent)?.is_some_and(|entry| entry.is_dir()),
-            "Issue prompt template directory is not a directory"
-        );
-        let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
-        temporary.write_all(content.as_bytes())?;
-        temporary.as_file().sync_all()?;
-        temporary
-            .persist_noclobber(path)
-            .map_err(|error| error.error)?;
-    }
+    project_file_edit::save_config(root, relative, expected.as_deref(), &content)?;
     snapshot.content = Some(content);
     if relative == GLOBAL_FILE {
         cloud_sync::notify_central_change();

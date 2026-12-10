@@ -1,4 +1,4 @@
-use crate::core::user_config::terminal_toolbar;
+use crate::core::user_config::terminal_toolbar::{self, project_shortcuts};
 use crate::core::{
     agent_launcher::{prepare_native_task_scheme, InteractiveAgent},
     agent_runtime::TerminalAgent,
@@ -288,6 +288,36 @@ pub async fn save_terminal_toolbar_settings(
 ) -> Result<terminal_toolbar::Snapshot, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
         terminal_toolbar::save(document, &revision).map_err(AppError::io)
+    })
+    .await?
+}
+
+#[tauri::command]
+pub async fn terminal_project_shortcuts(
+    window: Webview,
+    store: State<'_, Arc<SkillStore>>,
+    worktree: project_shortcuts::Worktree,
+) -> Result<project_shortcuts::Snapshot, AppError> {
+    owner(&window)?;
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        project_shortcuts::load_for_worktree(&store, worktree).map_err(AppError::io)
+    })
+    .await?
+}
+
+#[tauri::command]
+pub async fn save_terminal_project_shortcuts(
+    window: Webview,
+    store: State<'_, Arc<SkillStore>>,
+    worktree: project_shortcuts::Worktree,
+    revision: String,
+    changes: Vec<terminal_toolbar::Entry>,
+) -> Result<project_shortcuts::Snapshot, AppError> {
+    owner(&window)?;
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        project_shortcuts::save(&store, worktree, revision, changes).map_err(AppError::io)
     })
     .await?
 }

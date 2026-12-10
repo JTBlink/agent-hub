@@ -23,6 +23,7 @@ export function TerminalShortcutFields({
   label,
   focusName,
   invalid,
+  removeLabel,
   update,
   duplicate,
   remove,
@@ -36,6 +37,7 @@ export function TerminalShortcutFields({
   label: (entry: ToolbarEntry) => string;
   focusName: boolean;
   invalid: boolean;
+  removeLabel?: string;
   update: (changes: Partial<ToolbarEntry>) => void;
   duplicate?: () => void;
   remove: () => void;
@@ -105,7 +107,7 @@ export function TerminalShortcutFields({
             onClick={remove}
           >
             <Trash2 size={14} aria-hidden="true" />
-            {t("terminalToolbar.remove")}
+            {removeLabel ?? t("terminalToolbar.remove")}
           </button>
         </div>
       </div>

@@ -22,7 +22,7 @@ pub struct Toolbar {
     pub inherit_defaults: bool,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub struct Entry {
     pub id: String,
     pub action: String,
@@ -56,6 +56,7 @@ pub struct Snapshot {
 }
 
 pub mod execution;
+pub mod project_shortcuts;
 
 impl Toolbar {
     pub fn empty() -> Self {
@@ -68,6 +69,32 @@ impl Toolbar {
     }
 
     pub fn shortcut_index(&self, reference: &str) -> Result<usize> {
+        self.find_shortcut(reference, self.entries.iter().enumerate())
+    }
+
+    pub fn project_shortcut_index(
+        &self,
+        reference: &str,
+        project_id: Option<&str>,
+    ) -> Result<usize> {
+        self.find_shortcut(reference, self.project_shortcuts(project_id))
+    }
+
+    pub fn project_shortcuts<'a>(
+        &'a self,
+        project_id: Option<&'a str>,
+    ) -> impl Iterator<Item = (usize, &'a Entry)> {
+        self.entries
+            .iter()
+            .enumerate()
+            .filter(move |(_, entry)| entry.shortcut_in(project_id))
+    }
+
+    fn find_shortcut<'a>(
+        &self,
+        reference: &str,
+        candidates: impl Iterator<Item = (usize, &'a Entry)>,
+    ) -> Result<usize> {
         if let Some(index) = self
             .entries
             .iter()
@@ -75,7 +102,7 @@ impl Toolbar {
         {
             return Ok(index);
         }
-        let mut matches = self.entries.iter().enumerate().filter(|(_, entry)| {
+        let mut matches = candidates.filter(|(_, entry)| {
             entry.is_launch() && !entry.label.is_empty() && entry.label == reference
         });
         let (index, _) = matches.next().context("找不到快捷指令")?;
@@ -90,6 +117,10 @@ impl Entry {
     pub fn is_launch(&self) -> bool {
         matches!(self.action.as_str(), "agent" | "command")
     }
+
+    fn shortcut_in(&self, project_id: Option<&str>) -> bool {
+        self.is_launch() && (self.project_id.is_none() || self.project_id.as_deref() == project_id)
+    }
 }
 
 pub(crate) fn identifier(value: &str) -> bool {
@@ -100,6 +131,10 @@ pub(crate) fn identifier(value: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.'))
 }
 
+fn valid_text(value: &str) -> bool {
+    !value.trim().is_empty() && value.chars().count() <= 8192 && !value.contains('\0')
+}
+
 fn validate(document: &Toolbar) -> Result<()> {
     ensure!(
         document.schema_version == 1 && document.entries.len() <= 64,
@@ -107,57 +142,57 @@ fn validate(document: &Toolbar) -> Result<()> {
     );
     let mut ids = HashSet::new();
     for entry in &document.entries {
+        ensure!(ids.insert(&entry.id), "Duplicate toolbar entry ID");
+        validate_entry(entry)?;
+    }
+    Ok(())
+}
+
+fn validate_entry(entry: &Entry) -> Result<()> {
+    ensure!(
+        identifier(&entry.id) && identifier(&entry.action) && identifier(&entry.icon),
+        "Invalid toolbar entry"
+    );
+    ensure!(
+        entry.label.chars().count() <= 80 && !entry.label.chars().any(char::is_control),
+        "Invalid toolbar label"
+    );
+    ensure!(
+        entry.project_id.as_deref().map_or(true, identifier)
+            && entry.command.as_deref().map_or(true, valid_text)
+            && entry.prompt.as_deref().map_or(true, valid_text),
+        "Invalid quick command text or project"
+    );
+    if entry.action == "agent" {
         ensure!(
-            identifier(&entry.id)
-                && ids.insert(&entry.id)
-                && identifier(&entry.action)
-                && identifier(&entry.icon),
-            "Invalid or duplicate toolbar entry"
+            entry.agent.as_deref().is_some_and(identifier)
+                && matches!(entry.target.as_deref(), Some("embedded" | "herdr"))
+                && entry.scheme_id.as_deref().map_or(true, identifier)
+                && entry.command.is_none()
+                && (!entry.fresh_context
+                    || (entry.agent.as_deref() == Some("codex") && !entry.new_tab))
+                && (!entry.dedicated_tab || (entry.prompt.is_some() && !entry.fresh_context))
+                && (entry.prompt.is_none() || !entry.label.trim().is_empty()),
+            "Invalid toolbar launch reference"
+        );
+    } else {
+        ensure!(
+            entry.agent.is_none()
+                && entry.target.is_none()
+                && entry.scheme_id.is_none()
+                && entry.prompt.is_none()
+                && !entry.fresh_context
+                && !entry.dedicated_tab,
+            "Toolbar action has unexpected launch settings"
         );
         ensure!(
-            entry.label.chars().count() <= 80 && !entry.label.chars().any(char::is_control),
-            "Invalid toolbar label"
+            if entry.action == "command" {
+                entry.command.is_some() && !entry.label.trim().is_empty()
+            } else {
+                entry.command.is_none() && entry.project_id.is_none() && !entry.new_tab
+            },
+            "Invalid terminal quick command"
         );
-        let valid_text = |value: &str| {
-            !value.trim().is_empty() && value.chars().count() <= 8192 && !value.contains('\0')
-        };
-        ensure!(
-            entry.project_id.as_deref().map_or(true, identifier)
-                && entry.command.as_deref().map_or(true, valid_text)
-                && entry.prompt.as_deref().map_or(true, valid_text),
-            "Invalid quick command text or project"
-        );
-        if entry.action == "agent" {
-            ensure!(
-                entry.agent.as_deref().is_some_and(identifier)
-                    && matches!(entry.target.as_deref(), Some("embedded" | "herdr"))
-                    && entry.scheme_id.as_deref().map_or(true, identifier)
-                    && entry.command.is_none()
-                    && (!entry.fresh_context
-                        || (entry.agent.as_deref() == Some("codex") && !entry.new_tab))
-                    && (!entry.dedicated_tab || (entry.prompt.is_some() && !entry.fresh_context))
-                    && (entry.prompt.is_none() || !entry.label.trim().is_empty()),
-                "Invalid toolbar launch reference"
-            );
-        } else {
-            ensure!(
-                entry.agent.is_none()
-                    && entry.target.is_none()
-                    && entry.scheme_id.is_none()
-                    && entry.prompt.is_none()
-                    && !entry.fresh_context
-                    && !entry.dedicated_tab,
-                "Toolbar action has unexpected launch settings"
-            );
-            ensure!(
-                if entry.action == "command" {
-                    entry.command.is_some() && !entry.label.trim().is_empty()
-                } else {
-                    entry.command.is_none() && entry.project_id.is_none() && !entry.new_tab
-                },
-                "Invalid terminal quick command"
-            );
-        }
     }
     Ok(())
 }

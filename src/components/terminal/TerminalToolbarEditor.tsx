@@ -37,6 +37,7 @@ export function TerminalToolbarEditor({
   choices,
   projects,
   projectId,
+  inherited,
   revision,
   savedRevision,
   launch,
@@ -52,6 +53,7 @@ export function TerminalToolbarEditor({
   choices: ToolbarEntry[];
   projects: readonly { id: string; name: string }[];
   projectId?: string;
+  inherited?: ToolbarEntry[];
   revision: string;
   savedRevision?: string;
   launch: ReturnType<typeof useAgentLaunchSettings>;
@@ -82,6 +84,9 @@ export function TerminalToolbarEditor({
   const [error, setError] = useState("");
   const [invalidEntry, setInvalidEntry] = useState<string>();
   const active = draft.entries.find((entry) => entry.id === selected);
+  const projectMode = inherited !== undefined;
+  const isOverride = (entry: ToolbarEntry) =>
+    inherited?.some(({ id }) => entry.id === id);
   const agent = herdrAgents.find(({ id }) => id === active?.agent);
   const full = draft.entries.length >= toolbarEntryLimit;
   useLayoutEffect(() => {
@@ -130,7 +135,18 @@ export function TerminalToolbarEditor({
       (projects.find(({ id }) => id === entry.project_id)?.name ??
         t("terminalToolbar.projectMissing"));
     return {
-      subtitle: [kind, project].filter(Boolean).join(" · "),
+      subtitle: [
+        kind,
+        projectMode
+          ? t(
+              isOverride(entry)
+                ? "terminalToolbar.projectOverride"
+                : "terminalToolbar.projectOnly",
+            )
+          : project,
+      ]
+        .filter(Boolean)
+        .join(" · "),
       schemeName,
     };
   };
@@ -157,6 +173,8 @@ export function TerminalToolbarEditor({
         from < 0 ||
         to < 0 ||
         from === to ||
+        (projectMode &&
+          (isOverride(entries[from]) || isOverride(entries[to]))) ||
         isToolbarLaunch(entries[from]) !== isToolbarLaunch(entries[to])
       )
         return previous;
@@ -176,11 +194,19 @@ export function TerminalToolbarEditor({
     setQuery("");
     select(entry.id, true);
   };
+  const addOverride = (source: ToolbarEntry) => {
+    if (full || draft.entries.some(({ id }) => id === source.id)) return;
+    const entry = { ...source, project_id: undefined };
+    setDraft(groupEntries({ ...draft, entries: [...draft.entries, entry] }));
+    setQuery("");
+    select(entry.id);
+  };
   const save = async () => {
     if (saving) return;
     setError("");
     const invalid = draft.entries.find(
       (entry) =>
+        (projectMode && !isOverride(entry) && !entry.label.trim()) ||
         (entry.action === "command" &&
           (!entry.label.trim() || !entry.command?.trim())) ||
         (entry.action === "agent" &&
@@ -199,8 +225,12 @@ export function TerminalToolbarEditor({
           ...draft,
           entries: draft.entries.map((entry) => ({
             ...entry,
-            label: entry.label.trim(),
-            prompt: entry.prompt?.trim() || undefined,
+            label: projectMode ? entry.label : entry.label.trim(),
+            prompt: projectMode
+              ? entry.prompt?.trim()
+                ? entry.prompt
+                : undefined
+              : entry.prompt?.trim() || undefined,
           })),
         },
         revision,
@@ -213,7 +243,9 @@ export function TerminalToolbarEditor({
 
   return (
     <AppDialog
-      title={t("terminalToolbar.title")}
+      title={t(
+        projectMode ? "terminalToolbar.projectTitle" : "terminalToolbar.title",
+      )}
       busy={saving}
       onClose={onClose}
       className="[&[open]]:flex !inset-0 !m-auto !transform-none flex-col h-[min(48rem,calc(100dvh/var(--app-scale)-2rem))] !max-h-[calc(100dvh/var(--app-scale)-2rem)] !max-w-6xl overflow-hidden !p-0 [&>div:first-child]:mb-0 [&>div:first-child]:shrink-0 [&>div:first-child]:border-b [&>div:first-child]:border-border-subtle [&>div:first-child]:px-4 [&>div:first-child]:py-2.5 sm:[&>div:first-child]:px-5"
@@ -252,6 +284,11 @@ export function TerminalToolbarEditor({
               onQuery={setQuery}
               onSelect={select}
               onAdd={add}
+              inherited={inherited}
+              onOverride={addOverride}
+              canReorder={
+                projectMode ? (entry) => !isOverride(entry) : undefined
+              }
               onMove={move}
               onToggle={(entry) =>
                 update(entry.id, { visible: !entry.visible })
@@ -283,12 +320,21 @@ export function TerminalToolbarEditor({
                 <TerminalShortcutFields
                   entry={active}
                   agents={choices.filter(({ agent }) => !!agent)}
-                  projects={projects}
-                  projectId={projectId}
+                  projects={projectMode ? [] : projects}
+                  projectId={projectMode ? undefined : projectId}
                   schemes={schemesFor(active)}
                   label={label}
                   focusName={focusName}
                   invalid={invalidEntry === active.id}
+                  removeLabel={
+                    projectMode
+                      ? t(
+                          isOverride(active)
+                            ? "terminalToolbar.restoreInherited"
+                            : "terminalToolbar.removeFromProject",
+                        )
+                      : undefined
+                  }
                   update={(changes) => update(active.id, changes)}
                   duplicate={
                     !full && isToolbarLaunch(active)
@@ -315,7 +361,7 @@ export function TerminalToolbarEditor({
             </fieldset>
           </div>
         </div>
-        {cloudSyncEnabled && showBackup && (
+        {!projectMode && cloudSyncEnabled && showBackup && (
           <div className="shrink-0 border-t border-border-subtle px-4 pt-3 sm:px-5">
             <AgentLaunchBackup
               revision={savedRevision}
@@ -344,9 +390,13 @@ export function TerminalToolbarEditor({
                   select(initial.entries[0]?.id);
                 }}
               >
-                {t("terminalToolbar.reset")}
+                {t(
+                  projectMode
+                    ? "terminalToolbar.resetProject"
+                    : "terminalToolbar.reset",
+                )}
               </button>
-              {cloudSyncEnabled && (
+              {!projectMode && cloudSyncEnabled && (
                 <button
                   type="button"
                   disabled={saving}

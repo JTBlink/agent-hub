@@ -1,3 +1,7 @@
+use app_lib::core::{
+    central_repo,
+    skill_store::{ProjectRecord, SkillStore},
+};
 use serde_json::Value;
 use std::{
     path::Path,
@@ -12,6 +16,133 @@ fn cli(root: &Path, args: &[&str]) -> Output {
         .current_dir(root)
         .output()
         .unwrap()
+}
+
+#[test]
+fn lists_and_runs_multiple_worktree_overrides_and_project_only_shortcuts() {
+    let root = tempfile::tempdir().unwrap();
+    let cwd = root.path();
+    let skills = cwd.join("skills");
+    let project = cwd.join("project");
+    std::fs::create_dir(&skills).unwrap();
+    std::fs::create_dir(&project).unwrap();
+    let state = central_repo::external_base_dir(&skills);
+    std::fs::create_dir_all(&state).unwrap();
+    SkillStore::new(&state.join("agent-hub.db"))
+        .unwrap()
+        .insert_project(&ProjectRecord {
+            id: "app".into(),
+            name: "App".into(),
+            path: project.to_string_lossy().into(),
+            workspace_type: "regular".into(),
+            linked_agent_key: None,
+            linked_agent_name: None,
+            disabled_path: None,
+            sort_order: 0,
+            created_at: 0,
+            updated_at: 0,
+            visited_at: None,
+        })
+        .unwrap();
+
+    for (id, command, scope) in [
+        ("global-check", "echo global-check", &[][..]),
+        ("app-check", "echo app-check", &["--project", "App"][..]),
+    ] {
+        let mut args = vec![
+            "--json",
+            "shortcuts",
+            "add",
+            "--id",
+            id,
+            "--name",
+            "Check",
+            "--command",
+            command,
+        ];
+        args.extend_from_slice(scope);
+        json(cwd, &args);
+    }
+    let path = project.to_str().unwrap();
+    let show_config = ["--json", "shortcuts", "config", "show", "--worktree", path];
+    let before = json(cwd, &show_config);
+    assert_eq!(before["document"], serde_json::json!({"schema_version": 1}));
+    let config_file = cwd.join("project-shortcuts.json");
+    std::fs::write(
+        &config_file,
+        serde_json::json!({
+            "schema_version": 1,
+            "overrides": {
+                "app-check": { "command": "echo worktree-check" },
+                "global-check": { "command": "echo worktree-global" }
+            },
+            "entries": [
+                { "id": "lint", "action": "command", "label": "Lint", "icon": "terminal", "visible": true, "command": "echo worktree-lint" }
+            ]
+        }).to_string(),
+    ).unwrap();
+    let apply_config = [
+        "--json",
+        "shortcuts",
+        "config",
+        "apply",
+        "--worktree",
+        path,
+        "--file",
+        config_file.to_str().unwrap(),
+        "--revision",
+        before["revision"].as_str().unwrap(),
+    ];
+    let applied = json(cwd, &apply_config);
+    assert_eq!(applied, json(cwd, &show_config));
+    assert!(!cli(cwd, &apply_config).status.success());
+    std::fs::write(
+        &config_file,
+        r#"{"schema_version":1,"overrides":{"global-check":{"command":true}}}"#,
+    )
+    .unwrap();
+    assert!(!cli(cwd, &apply_config[..apply_config.len() - 2])
+        .status
+        .success());
+    assert_eq!(applied, json(cwd, &show_config));
+    let entries = json(cwd, &["--json", "shortcuts", "list", "--worktree", path]);
+    assert_eq!(entries.as_array().unwrap().len(), 3);
+    assert_eq!(entries[0]["id"], "global-check");
+    assert_eq!(entries[1]["id"], "app-check");
+    assert_eq!(entries[2]["id"], "lint");
+    assert!(
+        !cli(cwd, &["shortcuts", "show", "Check", "--worktree", path])
+            .status
+            .success()
+    );
+    let shown = json(
+        cwd,
+        &[
+            "--json",
+            "shortcuts",
+            "show",
+            "global-check",
+            "--worktree",
+            path,
+        ],
+    );
+    assert_eq!(shown["command"], "echo worktree-global");
+    for (args, expected) in [
+        (&["app-check", "--project", "App"][..], "worktree-check"),
+        (&["global-check", "--project", "App"][..], "worktree-global"),
+        (&["lint", "--worktree", path][..], "worktree-lint"),
+        (&["Check"][..], "global-check"),
+    ] {
+        let mut run = vec!["shortcuts", "run", "--here"];
+        run.extend_from_slice(args);
+        let output = cli(cwd, &run);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), expected);
+    }
 }
 
 fn json(root: &Path, args: &[&str]) -> Value {

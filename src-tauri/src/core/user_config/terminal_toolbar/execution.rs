@@ -1,4 +1,4 @@
-use super::{load, Entry, Toolbar};
+use super::{load, project_shortcuts, Entry, Toolbar};
 use crate::core::{
     agent_launcher::prepare_native_task_scheme,
     agent_runtime::TerminalAgent,
@@ -89,14 +89,11 @@ fn discover_project(
     Ok(best.map(|(_, project)| project))
 }
 
-pub fn resolve(
+pub(crate) fn resolve_location(
     store: &SkillStore,
-    request: RunRequest,
+    request: &RunRequest,
     require_workspace: bool,
-) -> Result<Execution> {
-    let mut toolbar = load()?.document.unwrap_or_else(Toolbar::empty);
-    let index = toolbar.shortcut_index(&request.reference)?;
-    let entry = toolbar.entries.remove(index);
+) -> Result<(Option<String>, PathBuf)> {
     let directory = request
         .worktree
         .as_deref()
@@ -105,8 +102,8 @@ pub fn resolve(
     ensure!(directory.is_dir(), "请指定工作目录");
     let checkout = git_root(&directory);
     let explicit = request.project.is_some();
-    let project = match request.project {
-        Some(reference) => Some(find_project(store, &reference)?),
+    let project = match request.project.as_deref() {
+        Some(reference) => Some(find_project(store, reference)?),
         None => discover_project(store, &directory, checkout.as_deref())?,
     };
     let (project_id, directory) = if let Some(project) = project {
@@ -135,6 +132,33 @@ pub fn resolve(
         );
         (None, directory)
     };
+    Ok((project_id, directory))
+}
+
+pub fn effective_toolbar(
+    store: &SkillStore,
+    toolbar: Toolbar,
+    request: &RunRequest,
+    require_workspace: bool,
+) -> Result<(Toolbar, Option<String>, PathBuf)> {
+    let (project_id, directory) = resolve_location(store, request, require_workspace)?;
+    let toolbar = match project_id.as_deref() {
+        Some(id) => project_shortcuts::effective_at(&directory, toolbar, id)?,
+        None => toolbar,
+    };
+    Ok((toolbar, project_id, directory))
+}
+
+pub fn resolve(
+    store: &SkillStore,
+    request: RunRequest,
+    require_workspace: bool,
+) -> Result<Execution> {
+    let toolbar = load()?.document.unwrap_or_else(Toolbar::empty);
+    let (mut toolbar, project_id, directory) =
+        effective_toolbar(store, toolbar, &request, require_workspace)?;
+    let index = toolbar.project_shortcut_index(&request.reference, project_id.as_deref())?;
+    let entry = toolbar.entries.remove(index);
     ensure!(
         entry.project_id.is_none() || entry.project_id == project_id,
         "该快捷指令属于其他项目"

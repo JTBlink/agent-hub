@@ -1,4 +1,5 @@
 use super::*;
+use std::fs;
 
 #[test]
 fn saves_each_mode_and_preserves_concurrent_changes() {

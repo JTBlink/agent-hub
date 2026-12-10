@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Rows2, SlidersHorizontal } from "lucide-react";
+import { FolderCog, Rows2, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { herdrEnabled } from "@app/herdr";
 import { queuePreviewWeb } from "../../features/preview/shared/openRequests";
 import { useAgentLaunchSettings } from "../../hooks/useAgentLaunchSettings";
+import { useProjectShortcuts } from "../../hooks/useProjectShortcuts";
 import { useTerminalToolbarSettings } from "../../hooks/useTerminalToolbarSettings";
 import { selectedLaunchScheme } from "../../lib/agentLaunchConfig";
 import { createEditorResume } from "../../lib/editorResume";
@@ -24,11 +25,18 @@ import { TerminalPasteButton } from "./TerminalPasteButton";
 import { TerminalShortcutIcon } from "./TerminalShortcutIcon";
 import { TerminalToolbarEditor } from "./TerminalToolbarEditor";
 
-const toolbarDraft = createEditorResume<{
-  draft: ToolbarPreferences;
+interface ToolbarEdit {
   revision: string;
-  selectedId?: string;
-}>("terminalToolbarResume");
+  worktreeKey?: string;
+  projectEntries?: ToolbarEntry[];
+}
+
+const toolbarDraft = createEditorResume<
+  ToolbarEdit & {
+    draft: ToolbarPreferences;
+    selectedId?: string;
+  }
+>("terminalToolbarResume");
 
 type PinnedTerminalActions = Parameters<RenderTerminalToolbar>[0];
 
@@ -36,6 +44,7 @@ export function useTerminalQuickToolbar({
   tools,
   projects = [],
   projectId,
+  worktreePath,
   canAdd,
   onLaunch,
   hasFocusedPane,
@@ -44,6 +53,7 @@ export function useTerminalQuickToolbar({
   tools: readonly { key: string; installed: boolean }[];
   projects?: readonly { id: string; name: string }[];
   projectId?: string;
+  worktreePath?: string;
   canAdd: boolean;
   hasFocusedPane?: () => boolean;
   onClipboardHistory?: () => void;
@@ -58,9 +68,18 @@ export function useTerminalQuickToolbar({
   const navigate = useNavigate();
   const launch = useAgentLaunchSettings();
   const settings = useTerminalToolbarSettings();
-  const [editing, setEditing] = useState<string>();
+  const document = settings.snapshot?.document;
+  const scoped = useProjectShortcuts(
+    projectId,
+    worktreePath,
+    settings.snapshot?.revision,
+  );
+  const projectSettings = scoped.snapshot;
+  const projectChanges = new Set(projectSettings?.changes.map(({ id }) => id));
+  const [editing, setEditing] = useState<ToolbarEdit>();
   const resume = toolbarDraft.read(location.state);
-  const editRevision = resume?.revision ?? editing;
+  const editorSession = resume ?? editing;
+  const editProject = editorSession?.worktreeKey !== undefined;
   const closeEditor = () => {
     toolbarDraft.forget(location.state);
     setEditing(undefined);
@@ -72,7 +91,6 @@ export function useTerminalQuickToolbar({
   };
   const agents = installedTerminalAgents(tools);
   const defaults = defaultTerminalToolbar(agents, herdrEnabled);
-  const document = settings.snapshot?.document;
   const preferences = document?.inherit_defaults
     ? {
         ...defaults,
@@ -85,6 +103,19 @@ export function useTerminalQuickToolbar({
         ],
       }
     : (document ?? defaults);
+  const workspaceEntries = projectSettings
+    ? [
+        ...preferences.entries.filter(
+          (entry) =>
+            !isToolbarLaunch(entry) ||
+            (!document?.entries.some(({ id }) => id === entry.id) &&
+              !projectSettings.entries.some(({ id }) => id === entry.id)),
+        ),
+        ...projectSettings.entries,
+      ]
+    : preferences.entries.filter(
+        (entry) => !entry.project_id || entry.project_id === projectId,
+      );
   const choices: ToolbarEntry[] = [
     ...agents.map(({ id }): ToolbarEntry => ({
       id,
@@ -125,6 +156,10 @@ export function useTerminalQuickToolbar({
     entry: ToolbarEntry,
     paneActions?: PinnedTerminalActions,
   ) => {
+    if (isToolbarLaunch(entry)) {
+      if (scoped.error) return scoped.error;
+      if (scoped.loading) return t("common.loading");
+    }
     if (entry.action === "command")
       return entry.command && canAdd ? "" : t("terminalToolbar.unavailable");
     if (entry.action === "agent") {
@@ -160,7 +195,9 @@ export function useTerminalQuickToolbar({
     const request = terminalLaunchFor(entry);
     if (request) {
       onLaunch(
-        entry,
+        projectChanges.has(entry.id)
+          ? { ...entry, project_id: projectId }
+          : entry,
         request,
         entry.scheme_id ? scheme(entry)?.name : undefined,
       );
@@ -181,10 +218,9 @@ export function useTerminalQuickToolbar({
     const pinnedSidebar = document?.entries.some(
       ({ action }) => action === "sidebar",
     );
-    const entries = preferences.entries.filter(
-      ({ visible, action, project_id }) =>
+    const entries = workspaceEntries.filter(
+      ({ visible, action }) =>
         visible &&
-        (!project_id || project_id === projectId) &&
         (action !== "sidebar" ||
           pinnedSidebar ||
           paneActions?.actions.includes("sidebar")),
@@ -246,6 +282,13 @@ export function useTerminalQuickToolbar({
                   const named = agentDriven || !!entry.command;
                   const tooltip = [
                     name,
+                    projectChanges.has(entry.id) &&
+                      t(
+                        entry.project_id &&
+                          !document?.entries.some(({ id }) => id === entry.id)
+                          ? "terminalToolbar.projectOnly"
+                          : "terminalToolbar.projectOverride",
+                      ),
                     agentDriven && t("terminalToolbar.agentDriven"),
                     reason,
                   ]
@@ -298,14 +341,34 @@ export function useTerminalQuickToolbar({
           })}
           {paneActions?.controls}
         </div>
-        {settings.error && (
+        {(settings.error || scoped.error) && (
           <span
             className="max-w-36 min-w-0 truncate text-xs text-danger"
             role="alert"
-            title={settings.error}
+            title={settings.error || scoped.error}
           >
-            {settings.error}
+            {settings.error || scoped.error}
           </span>
+        )}
+        {scoped.enabled && (
+          <button
+            type="button"
+            className="app-button-ghost flex size-8 shrink-0 items-center justify-center p-0"
+            title={t("terminalToolbar.projectTitle")}
+            aria-label={t("terminalToolbar.projectTitle")}
+            disabled={scoped.loading}
+            onClick={() => {
+              if (projectSettings)
+                setEditing({
+                  revision: projectSettings.revision,
+                  worktreeKey: scoped.key,
+                  projectEntries: projectSettings.changes,
+                });
+              else scoped.reload();
+            }}
+          >
+            <FolderCog size={15} aria-hidden="true" />
+          </button>
         )}
         <button
           type="button"
@@ -313,7 +376,8 @@ export function useTerminalQuickToolbar({
           title={t("terminalToolbar.title")}
           aria-label={t("terminalToolbar.title")}
           onClick={() => {
-            if (settings.snapshot) setEditing(settings.snapshot.revision);
+            if (settings.snapshot)
+              setEditing({ revision: settings.snapshot.revision });
             else void settings.reload();
           }}
         >
@@ -322,40 +386,58 @@ export function useTerminalQuickToolbar({
       </nav>
     );
   };
-  const editor = editRevision && (
-    <TerminalToolbarEditor
-      preferences={resume?.draft ?? preferences}
-      defaults={defaults}
-      choices={choices}
-      projects={projects}
-      projectId={projectId}
-      revision={editRevision}
-      selectedId={resume?.selectedId}
-      savedRevision={settings.snapshot?.revision}
-      launch={launch}
-      label={label}
-      onSave={async (draft, revision) => {
-        await settings.save(draft, revision);
-        closeEditor();
-      }}
-      onSynced={settings.reload}
-      onClose={closeEditor}
-      onManage={(agentKey, draft, selectedId) => {
-        const id = toolbarDraft.remember({
-          draft,
-          revision: editRevision,
-          selectedId,
-        });
-        setEditing(undefined);
-        navigate(location, {
-          replace: true,
-          state: { ...location.state, terminalToolbarResume: id },
-        });
-        navigate(`/settings?agent=${encodeURIComponent(agentKey)}#agents`, {
-          state: { terminalToolbarSettingsReturn: true },
-        });
-      }}
-    />
-  );
+  const editor = editorSession &&
+    (!editProject || editorSession.worktreeKey === scoped.key) && (
+      <TerminalToolbarEditor
+        key={editorSession.worktreeKey ?? "global"}
+        preferences={
+          resume?.draft ??
+          (editProject
+            ? { ...preferences, entries: editorSession.projectEntries ?? [] }
+            : preferences)
+        }
+        defaults={editProject ? { ...preferences, entries: [] } : defaults}
+        choices={editProject ? choices.filter(isToolbarLaunch) : choices}
+        projects={projects}
+        projectId={projectId}
+        inherited={
+          editProject
+            ? (document?.entries ?? []).filter(
+                (entry) =>
+                  isToolbarLaunch(entry) &&
+                  (!entry.project_id || entry.project_id === projectId),
+              )
+            : undefined
+        }
+        revision={editorSession.revision}
+        selectedId={resume?.selectedId}
+        savedRevision={settings.snapshot?.revision}
+        launch={launch}
+        label={label}
+        onSave={async (draft, revision) => {
+          if (editProject) await scoped.save(draft.entries, revision);
+          else await settings.save(draft, revision);
+          closeEditor();
+        }}
+        onSynced={settings.reload}
+        onClose={closeEditor}
+        onManage={(agentKey, draft, selectedId) => {
+          const id = toolbarDraft.remember({
+            draft,
+            revision: editorSession.revision,
+            worktreeKey: editorSession.worktreeKey,
+            selectedId,
+          });
+          setEditing(undefined);
+          navigate(location, {
+            replace: true,
+            state: { ...location.state, terminalToolbarResume: id },
+          });
+          navigate(`/settings?agent=${encodeURIComponent(agentKey)}#agents`, {
+            state: { terminalToolbarSettingsReturn: true },
+          });
+        }}
+      />
+    );
   return { render, editor };
 }
