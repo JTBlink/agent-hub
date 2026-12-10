@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "agent-hub"
-version = "0.1.23"
+version = "0.1.24"
 dependencies = [
  "aes-gcm",
  "agent-hub-core",
