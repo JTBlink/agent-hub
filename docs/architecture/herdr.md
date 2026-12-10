@@ -65,7 +65,7 @@ Tauri 适配集中在 `src-tauri/src/commands/herdr/`，核心实现集中在 `s
 
 ## 兼容性与验证
 
-整理模块不改变 IPC 命令名、参数、持久化布局或会话生命周期。后端按层引用 `core::herdr::{control, agents, tools}`，不保留旧模块路径的平行实现。组件和单元测试随所属模块就近放置，跨模块 Rust 集成测试保留在 `src-tauri/tests/`，浏览器验收保留在 `tests/browser/`。
+整理模块不改变 IPC 命令名、参数、持久化布局或会话生命周期。后端按层引用 `core::herdr::{control, agents, tools}`，不保留旧模块路径的平行实现。模块专用测试放在被测文件所在目录的 `tests/` 子目录。跨模块 Rust 集成测试使用 `src-tauri/tests/`，端到端浏览器验收使用 `tests/browser/`。见[测试目录与命名](../../.agents/rules/project/coding-standards.md#测试目录与命名)。
 
 前端执行全量测试、Lint 和构建；后端执行全量测试、格式检查及严格 Clippy。工作树原生命令另在独立 Herdr 测试会话验证，不能对用户会话执行实验性删除或重启。
 
