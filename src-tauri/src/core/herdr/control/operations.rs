@@ -182,6 +182,7 @@ impl HerdrControl {
             }
             Action::RenameTab => bail!("Shared tab renaming requires Herdr Core"),
             Action::MarkSeen => bail!("Shared seen status requires Herdr Core"),
+            Action::Pin | Action::Unpin => bail!("Agent pinning requires Herdr Core"),
             Action::Zoom => {
                 self.call(
                     Some(&target.session),

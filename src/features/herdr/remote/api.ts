@@ -58,6 +58,7 @@ export interface RemotePane {
   title?: string | null;
   status: string | null;
   attention_kind?: HerdrAttentionKind;
+  pinned?: boolean;
 }
 
 export interface RemoteTab {
@@ -179,6 +180,13 @@ export const stopRemote = (
     pane,
     confirmed: true,
   });
+
+export const pinRemote = (
+  session: string,
+  machine: MachineRef,
+  pane: Pick<PaneRef, "address" | "identity">,
+  pinned: boolean,
+) => invoke<void>("herdr_remote_pin", { session, machine, ...pane, pinned });
 
 export const remoteViewer = (
   session: string,

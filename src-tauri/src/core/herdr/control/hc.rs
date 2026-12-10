@@ -24,6 +24,17 @@ use std::{
 const PREFIX: &str = "hc:";
 const CHECKOUT: &str = "agenthub.checkout";
 const SEEN: &str = "herdr.seen";
+const PINNED: &str = "herdr.pinned";
+
+pub(super) fn terminal_is_pinned(row: &Value) -> bool {
+    row["labels"][PINNED]
+        .as_str()
+        .is_some_and(|value| !value.is_empty())
+}
+
+pub(super) fn pin_labels(terminal: &str, pinned: bool) -> Value {
+    json!({"terminal": terminal, "labels": {(PINNED): if pinned { "1" } else { "" }}})
+}
 
 #[path = "hc_codex_context.rs"]
 mod codex_context;
@@ -107,6 +118,7 @@ fn pane(row: &Value, directory: &Path) -> Option<Pane> {
             .map(str::to_owned),
         pane_title: None,
         display_status,
+        pinned: terminal_is_pinned(row),
         desktop_owned: row["labels"][OWNER].is_string(),
         desktop_shortcut_id: row["labels"][OWNER]
             .as_str()
@@ -702,6 +714,12 @@ impl Core {
         let mut output = None;
         let mut next = None;
         match action {
+            Action::Pin | Action::Unpin => {
+                self.call(
+                    "terminal.label",
+                    pin_labels(&address, matches!(action, Action::Pin)),
+                )?;
+            }
             Action::MarkSeen => {
                 if let Some(turn) = unseen_turn(&pane, target) {
                     self.call(

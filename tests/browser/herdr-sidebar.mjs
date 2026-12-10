@@ -94,12 +94,30 @@ try {
           const actions=row.nextElementSibling;
           return view.getComputedStyle(mark).visibility==='visible' &&
             mark.getBoundingClientRect().right===before &&
+            row.parentElement.querySelectorAll('button').length===2 &&
             view.getComputedStyle(actions).pointerEvents==='auto' &&
             actions.getBoundingClientRect().right < mark.getBoundingClientRect().left;
         });
       })()`),
       states.map(() => true),
     );
+    const agentPanel = `${sidebar}.querySelector('[id$="panel-agents"]')`;
+    const pinned = language === "zh" ? "已置顶" : "Pinned";
+    const idleRow = `d.querySelector('[data-herdr-item] [role="img"][aria-label="${states[3]}"]').closest('button')`;
+    const pinButton = `${idleRow}.nextElementSibling`;
+    await click(`${pinButton}.focus();${pinButton}.click()`);
+    await until(
+      `${agentPanel}.querySelector('h3')?.textContent === ${JSON.stringify(pinned + "1")}`,
+    );
+    assert.equal(
+      await evaluate(`${d}.activeElement.title`),
+      language === "zh" ? "取消置顶" : "Unpin",
+    );
+    await click(`d.activeElement.click()`);
+    await until(
+      `${agentPanel}.querySelector('h3')?.textContent !== ${JSON.stringify(pinned + "1")}`,
+    );
+    assert.equal(await evaluate(`${d}.defaultView.previewOpenCalls.length`), 0);
     const reminder = await evaluate(
       `${sidebar}.querySelector('[role="tablist"] [role="status"]').textContent`,
     );

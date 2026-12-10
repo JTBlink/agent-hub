@@ -113,6 +113,7 @@ const panes = workspaces.map((w, i) => ({
   cwd: project.path,
   focused: true,
   revision: 1,
+  pinned: false,
   agent_status:
     showAttention && i < attentionKinds.length
       ? "blocked"
@@ -447,11 +448,25 @@ Object.assign(window, {
           target: { session: "default", ...pane },
         };
       }
-      if (command === "herdr_action")
+      if (command === "herdr_action") {
+        if (args.action === "pin" || args.action === "unpin") {
+          const target = args.target as {
+            pane_id: string;
+            terminal_id: string;
+          };
+          const pane = panes.find(
+            (pane) =>
+              pane.pane_id === target.pane_id &&
+              pane.terminal_id === target.terminal_id,
+          );
+          if (!pane) throw new Error("Terminal identity changed");
+          pane.pinned = args.action === "pin";
+        }
         return {
           output: "Synthetic output for review\nAll checks passed.",
           target: null,
         };
+      }
       if (command === "herdr_start_agent")
         return { target: { session: "default", ...panes[0] }, warning: null };
       if (command === "herdr_terminal_create" || command === "terminal_create")

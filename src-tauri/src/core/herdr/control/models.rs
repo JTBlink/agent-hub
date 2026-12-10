@@ -96,6 +96,8 @@ pub struct Pane {
     #[serde(default)]
     pub display_status: Option<String>,
     #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
     pub desktop_owned: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub desktop_shortcut_id: Option<String>,
@@ -152,6 +154,8 @@ pub struct OpenedWorkspace {
 pub enum Action {
     Read,
     MarkSeen,
+    Pin,
+    Unpin,
     Prompt,
     ContinuePrompt,
     DedicatedPrompt,

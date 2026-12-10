@@ -451,15 +451,13 @@
     "noMatches": "没有匹配的内容",
     "noWorkspaces": "还没有工作空间，可从「更多」菜单打开当前工作空间。",
     "agents": "Agent",
+    "pinnedAgents": "已置顶",
+    "pinAgent": "置顶",
+    "unpinAgent": "取消置顶",
     "byState": "按状态",
     "byWorkspace": "按空间",
     "scopeChanged": "目标工作空间已变化，请重新选择。",
-    "sendTask": "发送任务",
-    "interrupt": "中断任务",
-    "focus": "定位终端",
     "copyOutput": "复制输出",
-    "task": "任务",
-    "interruptHelp": "向这个 Agent 发送 Ctrl+C。保留窗格和会话，发送后重新核实状态。",
     "newTab": "新建标签",
     "restorePane": "还原窗格",
     "zoomPane": "放大窗格",
@@ -476,25 +474,6 @@
       "error": "出错",
       "done": "已完成",
       "unknown": "状态未知"
-    },
-    "dialog": {
-      "prompt": "发送任务",
-      "output": "Agent 输出",
-      "interrupt": "中断任务"
-    },
-    "templates": {
-      "review": {
-        "label": "审查改动",
-        "prompt": "审查当前未提交的改动，重点检查正确性、兼容性和测试覆盖。报告具体问题及文件位置，先不要修改代码。"
-      },
-      "test": {
-        "label": "补充回归测试",
-        "prompt": "为当前改动补充必要的回归测试，覆盖可观察行为和关键边界，并运行相关测试。"
-      },
-      "debug": {
-        "label": "排查构建失败",
-        "prompt": "定位当前构建失败的原因，给出证据，完成最小修复并重新运行构建验证。"
-      }
     }
   },
   "systemLoad": {

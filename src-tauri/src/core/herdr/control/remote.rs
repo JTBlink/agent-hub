@@ -1,5 +1,6 @@
 //! Machine-scoped layout and borrowed terminal viewers.
 use super::{
+    hc::{pin_labels, terminal_is_pinned},
     hc_layout::{
         terminal_layout_for, terminal_panes, terminal_tab, valid_id, DOCUMENT_NAME, SPACE_PREFIX,
     },
@@ -89,6 +90,7 @@ struct Pane {
     app: Option<String>,
     title: Option<String>,
     status: Option<String>,
+    pinned: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     attention_kind: Option<AttentionKind>,
 }
@@ -235,6 +237,7 @@ fn present_pane(row: &Value, address: &str, title: Option<&str>) -> Option<Pane>
         app: row["status"]["app"].as_str().map(str::to_owned),
         title: row["title"].as_str().map(str::to_owned),
         status: row["status"]["state"].as_str().map(str::to_owned),
+        pinned: terminal_is_pinned(row),
         attention_kind: AttentionKind::from_core_status(&row["status"]),
     })
 }
@@ -457,6 +460,26 @@ pub(crate) fn stop(
             Ok(((), true))
         })?;
     }
+    Ok(())
+}
+
+pub(crate) fn set_pinned(
+    core: &Core,
+    target: &MachineRef,
+    terminal: &str,
+    identity: &str,
+    pinned: bool,
+) -> Result<()> {
+    let mut client = core.remote_client()?;
+    let machine = client.connected(target)?;
+    verified_pane(&mut client, &machine, terminal, identity)?;
+    let current = client.connected(target)?;
+    ensure!(
+        current.name == machine.name,
+        "Machine connection changed; refresh the workspace"
+    );
+    let address = format!("{}/{terminal}", current.name);
+    client.call("terminal.label", pin_labels(&address, pinned))?;
     Ok(())
 }
 

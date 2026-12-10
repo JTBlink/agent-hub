@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { Clock3, Layers, Send, FileText, Square } from "lucide-react";
+import { Clock3, Layers } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type {
   HerdrPane,
@@ -19,10 +19,7 @@ import { useCurrentTime } from "../../../hooks/useCurrentTime";
 import { sameHerdrPane } from "../../../integrations/herdr/contracts";
 import { navigateHerdrList } from "./herdrListNavigation";
 import { HerdrStatus } from "./HerdrStatus";
-import type { HerdrDialogRequest } from "./HerdrAgentDialog";
-
-const button =
-  "app-button-ghost rounded p-1 focus-visible:ring-2 focus-visible:ring-accent";
+import { HerdrAgentPinButton } from "./HerdrAgentPinButton";
 
 const stateOrder: Record<ReturnType<typeof agentDisplayState>, number> = {
   permission: 0,
@@ -46,7 +43,7 @@ export function HerdrAgentList({
   busy,
   onToggleGrouping,
   open,
-  request,
+  setPinned,
 }: {
   agents: HerdrPane[];
   workspaces: HerdrWorkspace[];
@@ -56,7 +53,7 @@ export function HerdrAgentList({
   busy: boolean;
   onToggleGrouping: () => void;
   open: (agent: HerdrPane) => void;
-  request?: (mode: HerdrDialogRequest["mode"], pane: HerdrPane) => void;
+  setPinned?: (pane: HerdrPane, pinned: boolean) => Promise<void>;
 }) {
   const { t, i18n } = useTranslation();
   const workspaceNames = new Map(
@@ -66,16 +63,20 @@ export function HerdrAgentList({
   const workspaceName = (agent: HerdrPane) =>
     workspaceNames.get(agent.workspace_id) ?? agent.workspace_id;
   const group = (agent: HerdrPane) =>
-    grouped
-      ? t(`herdr.states.${agentDisplayState(agent)}`)
-      : workspaceName(agent);
-  const sorted = [...agents].sort((a, b) =>
-    grouped
+    agent.pinned
+      ? null
+      : grouped
+        ? t(`herdr.states.${agentDisplayState(agent)}`)
+        : workspaceName(agent);
+  const sorted = [...agents].sort((a, b) => {
+    const pinOrder = Number(!!b.pinned) - Number(!!a.pinned);
+    if (pinOrder) return pinOrder;
+    return grouped
       ? stateOrder[agentDisplayState(a)] - stateOrder[agentDisplayState(b)] ||
-        (b.status_ms ?? 0) - (a.status_ms ?? 0)
-      : group(a).localeCompare(group(b)),
-  );
-  const counts = new Map<string, number>();
+          (b.status_ms ?? 0) - (a.status_ms ?? 0)
+      : workspaceName(a).localeCompare(workspaceName(b));
+  });
+  const counts = new Map<string | null, number>();
   for (const agent of sorted) {
     const key = group(agent);
     counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -118,30 +119,33 @@ export function HerdrAgentList({
       >
         {sorted.map((a, index) => {
           const state = agentDisplayState(a);
+          const section = group(a);
+          const colorState = grouped && section !== null;
           const selected =
             selectedAgent?.workspace_id === a.workspace_id &&
             sameHerdrPane(selectedAgent, a);
           const space = workspaceName(a);
           const tab = tabNames.get(a.tab_id);
           const title = agentDetail(a, tab);
-          const label = grouped ? space : title || a.agent || space;
-          const detail = grouped && title && title !== label ? title : "";
+          const showWorkspace = grouped || a.pinned;
+          const label = showWorkspace ? space : title || a.agent || space;
+          const detail = showWorkspace && title !== label ? title : "";
           return (
             <Fragment key={a.pane_id}>
-              {(!index || group(sorted[index - 1]) !== group(a)) && (
+              {(!index || group(sorted[index - 1]) !== section) && (
                 <h3 className="flex gap-1.5 px-1 pt-2 pb-1 text-xs text-muted">
                   <span
                     className={cn(
-                      grouped &&
+                      colorState &&
                         (state === "working" || state === "attention") &&
                         "text-warning",
-                      grouped && state === "done" && "text-accent-light",
-                      grouped && state === "error" && "text-danger",
+                      colorState && state === "done" && "text-accent-light",
+                      colorState && state === "error" && "text-danger",
                     )}
                   >
-                    {group(a)}
+                    {section ?? t("herdr.pinnedAgents")}
                   </span>
-                  <span>{counts.get(group(a))}</span>
+                  <span>{counts.get(section)}</span>
                 </h3>
               )}
               <div className="group relative">
@@ -169,8 +173,8 @@ export function HerdrAgentList({
                   <span
                     className={cn(
                       "shrink-0 text-muted tabular-nums",
-                      request &&
-                        "group-hover:invisible group-hover:min-w-[60px] group-focus-within:invisible group-focus-within:min-w-[60px] [@media(hover:none)]:invisible [@media(hover:none)]:min-w-[60px]",
+                      setPinned &&
+                        "group-hover:invisible group-hover:min-w-5 group-focus-within:invisible group-focus-within:min-w-5 [@media(hover:none)]:invisible [@media(hover:none)]:min-w-5",
                     )}
                   >
                     {!grouped && agentNeedsAttention(a)
@@ -182,37 +186,15 @@ export function HerdrAgentList({
                     <HerdrStatus state={agentRuntimeState(a)} />
                   )}
                 </button>
-                {request && (
-                  <div className="pointer-events-none absolute right-8 top-1/2 flex -translate-y-1/2 items-center rounded bg-surface opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">
-                    {(["prompt", "output", "interrupt"] as const).map(
-                      (mode) => (
-                        <button
-                          key={mode}
-                          className={button}
-                          aria-label={`${t(`herdr.dialog.${mode}`)} ${a.name ?? a.agent ?? a.pane_id}`}
-                          title={t(`herdr.dialog.${mode}`)}
-                          disabled={
-                            busy ||
-                            (mode === "prompt" &&
-                              !["idle", "done", "working"].includes(
-                                a.agent_status,
-                              )) ||
-                            (mode === "interrupt" &&
-                              a.agent_status !== "working")
-                          }
-                          onClick={() => request(mode, a)}
-                        >
-                          {mode === "prompt" ? (
-                            <Send size={12} />
-                          ) : mode === "output" ? (
-                            <FileText size={12} />
-                          ) : (
-                            <Square size={12} />
-                          )}
-                        </button>
-                      ),
-                    )}
-                  </div>
+                {setPinned && (
+                  <HerdrAgentPinButton
+                    key={a.terminal_id}
+                    label={detail || label}
+                    pinned={!!a.pinned}
+                    disabled={busy}
+                    doubleStatus={state === "attention"}
+                    onChange={(pinned) => setPinned(a, pinned)}
+                  />
                 )}
               </div>
             </Fragment>

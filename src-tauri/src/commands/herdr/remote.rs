@@ -164,6 +164,29 @@ pub(crate) async fn herdr_remote_stop(
 }
 
 #[tauri::command]
+pub(crate) async fn herdr_remote_pin(
+    window: Webview,
+    session: String,
+    machine: MachineRef,
+    address: String,
+    identity: String,
+    pinned: bool,
+) -> Result<(), AppError> {
+    crate::commands::terminal::owner(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        remote::set_pinned(
+            &session_sources::core(&session)?,
+            &machine,
+            &address,
+            &identity,
+            pinned,
+        )
+        .map_err(AppError::io)
+    })
+    .await?
+}
+
+#[tauri::command]
 pub(crate) async fn herdr_remote_move_tab(
     window: Webview,
     session: String,

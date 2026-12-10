@@ -3,7 +3,6 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { HerdrAgentDialog } from "./HerdrAgentDialog";
 import { HerdrTerminalTools } from "../terminal/HerdrTerminalTools";
 import * as api from "../api";
 
@@ -75,60 +74,6 @@ function button(label: string) {
   expect(b).toBeTruthy();
   return b!;
 }
-async function input(
-  element: HTMLInputElement | HTMLTextAreaElement,
-  value: string,
-) {
-  await act(async () => {
-    const prototype =
-      element instanceof HTMLTextAreaElement
-        ? HTMLTextAreaElement.prototype
-        : HTMLInputElement.prototype;
-    Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(
-      element,
-      value,
-    );
-    element.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-}
-it("submits an edited task once and only interrupts after confirmation", async () => {
-  const focus = vi.fn();
-  await act(async () =>
-    root.render(
-      <HerdrAgentDialog
-        request={{ mode: "prompt", target, label: "Reviewer" }}
-        onClose={() => {}}
-        onComplete={() => {}}
-        onFocus={focus}
-      />,
-    ),
-  );
-  await act(async () => button("herdr.templates.review.label").click());
-  await input(
-    host.querySelector("textarea")!,
-    "Review only the current feature",
-  );
-  await act(async () => button("herdr.sendTask").click());
-  expect(api.runHerdrAction).toHaveBeenCalledWith(
-    target,
-    "prompt",
-    "Review only the current feature",
-  );
-  await act(async () =>
-    root.render(
-      <HerdrAgentDialog
-        key="interrupt"
-        request={{ mode: "interrupt", target, label: "Reviewer" }}
-        onClose={() => {}}
-        onComplete={() => {}}
-        onFocus={focus}
-      />,
-    ),
-  );
-  expect(api.runHerdrAction).toHaveBeenCalledTimes(1);
-  await act(async () => button("herdr.interrupt").click());
-  expect(api.runHerdrAction).toHaveBeenLastCalledWith(target, "interrupt");
-});
 it("copies visible Herdr output and pastes through the attached terminal", async () => {
   const control = {
     sessionId: "client-1",
@@ -175,30 +120,6 @@ it("copies visible Herdr output and pastes through the attached terminal", async
   vi.mocked(api.getHerdrSidebarKeys).mockResolvedValue("\u0001b");
   await act(async () => button("terminal.herdrSidebar").click());
   expect(api.writeTerminal).toHaveBeenCalledWith("client-1", "\u0001b");
-});
-
-it("keeps the current terminal selected while viewing and copying another Agent output", async () => {
-  const focus = vi.fn();
-  await act(async () =>
-    root.render(
-      <HerdrAgentDialog
-        request={{
-          mode: "output",
-          target,
-          label: "Reviewer",
-          output: "Other Agent output",
-        }}
-        onClose={() => {}}
-        onComplete={() => {}}
-        onFocus={focus}
-      />,
-    ),
-  );
-  expect(host.querySelector("pre")?.textContent).toBe("Other Agent output");
-  await act(async () => button("herdr.copyOutput").click());
-  expect(writeText).toHaveBeenCalledWith("Other Agent output");
-  expect(focus).not.toHaveBeenCalled();
-  expect(api.runHerdrAction).not.toHaveBeenCalled();
 });
 
 it("splits the currently focused pane instead of the stale attachment pane", async () => {

@@ -1,6 +1,21 @@
 use super::*;
 
 #[test]
+fn projects_shared_terminal_pins_and_uses_the_core_unpin_value() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut row = json!({"address": "t1", "identity": "one"});
+    assert!(!pane(&row, folder.path()).unwrap().pinned);
+
+    row["labels"] = pin_labels("t1", true)["labels"].clone();
+    assert_eq!(row["labels"]["herdr.pinned"], "1");
+    assert!(pane(&row, folder.path()).unwrap().pinned);
+
+    row["labels"] = pin_labels("t1", false)["labels"].clone();
+    assert_eq!(row["labels"]["herdr.pinned"], "");
+    assert!(!pane(&row, folder.path()).unwrap().pinned);
+}
+
+#[test]
 fn marks_only_the_selected_unseen_completion() {
     let folder = tempfile::tempdir().unwrap();
     let mut row = json!({

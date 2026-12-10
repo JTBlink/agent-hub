@@ -47,6 +47,7 @@ export interface HerdrPane {
   title?: string | null;
   pane_title?: string | null;
   display_status?: string | null;
+  pinned?: boolean;
   desktop_owned?: boolean;
   desktop_shortcut_id?: string;
   status_ms?: number | null;
@@ -120,6 +121,8 @@ export interface HerdrOpenedWorkspace {
 export type HerdrAction =
   | "read"
   | typeof HERDR_MARK_SEEN
+  | "pin"
+  | "unpin"
   | "prompt"
   | "continue_prompt"
   | "dedicated_prompt"

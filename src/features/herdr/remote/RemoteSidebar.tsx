@@ -13,6 +13,7 @@ import {
   type RemoteLocation,
 } from "./navigation";
 import { requestRemoteWorkspaceAction, useRemoteState } from "./remoteState";
+import { pinRemote } from "./api";
 import {
   remoteAgentKind,
   remoteWorkspaceRow,
@@ -90,6 +91,7 @@ export function RemoteSidebar({
           title: pane.title,
           pane_title: pane.name,
           agent_session: null,
+          pinned: pane.pinned,
         })),
     ),
   );
@@ -153,6 +155,20 @@ export function RemoteSidebar({
           grouped,
           busy: false,
           onToggleGrouping: () => setGrouped((value) => !value),
+          setPinned: !error
+            ? async (pane, pinned) => {
+                try {
+                  await pinRemote(
+                    target.session,
+                    target.machine,
+                    { address: pane.pane_id, identity: pane.terminal_id },
+                    pinned,
+                  );
+                } finally {
+                  requestRemoteWorkspaceAction(scope, "refresh");
+                }
+              }
+            : undefined,
           open: (agent) => {
             const space = spaces.find(
               (item) => workspaceKey(item.id) === agent.workspace_id,

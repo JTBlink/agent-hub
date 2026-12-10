@@ -452,15 +452,13 @@
     "noMatches": "No matching entries",
     "noWorkspaces": "No workspaces. Use the More menu to open the current checkout.",
     "agents": "Agents",
+    "pinnedAgents": "Pinned",
+    "pinAgent": "Pin to top",
+    "unpinAgent": "Unpin",
     "byState": "By state",
     "byWorkspace": "By workspace",
     "scopeChanged": "The requested checkout changed. Select the workspace again.",
-    "sendTask": "Send task",
-    "interrupt": "Interrupt task",
-    "focus": "Open in terminal",
     "copyOutput": "Copy output",
-    "task": "Task",
-    "interruptHelp": "Send Ctrl+C to this Agent. Its pane and session stay open; refresh the state after sending.",
     "newTab": "New tab",
     "restorePane": "Restore pane",
     "zoomPane": "Zoom pane",
@@ -477,25 +475,6 @@
       "error": "Error",
       "done": "Done",
       "unknown": "Unknown"
-    },
-    "dialog": {
-      "prompt": "Send task",
-      "output": "Agent output",
-      "interrupt": "Interrupt task"
-    },
-    "templates": {
-      "review": {
-        "label": "Review changes",
-        "prompt": "Review the current uncommitted changes for correctness, compatibility and test coverage. Report actionable findings and file locations. Do not edit code yet."
-      },
-      "test": {
-        "label": "Add regression tests",
-        "prompt": "Add focused regression tests for the current changes, covering observable behavior and important boundaries, then run the relevant tests."
-      },
-      "debug": {
-        "label": "Diagnose build failure",
-        "prompt": "Identify the current build failure using concrete evidence, make the smallest fix, and rerun the build to verify it."
-      }
     }
   },
   "systemLoad": {

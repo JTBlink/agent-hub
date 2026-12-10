@@ -37,7 +37,6 @@ import {
 import { HerdrSidebarLists } from "./HerdrSidebarLists";
 import { HerdrSidebarStatus } from "./HerdrSidebarStatus";
 import { useHerdrSidebarLists } from "../hooks/useHerdrSidebarLists";
-import { HerdrAgentDialog, type HerdrDialogRequest } from "./HerdrAgentDialog";
 import type { SidebarPanelRequest } from "../../../lib/sidebarSections";
 import { remoteLocation } from "../remote/navigation";
 import { useMachineSidebar } from "../remote/useMachineSidebar";
@@ -87,7 +86,6 @@ export function SidebarHerdr({
   const [opened, setOpened] = useState<api.HerdrOpenedWorkspace | null>(() =>
     lastHerdrAttachment(readTerminalLayout()),
   );
-  const [dialog, setDialog] = useState<HerdrDialogRequest | null>(null);
   const [spaceDialog, setSpaceDialog] =
     useState<HerdrSpaceDialogRequest | null>(null);
   const mounted = useRef(false);
@@ -396,35 +394,6 @@ export function SidebarHerdr({
       !isHerdrAppSpace(id) || !directory || matchesDirectory ? last : undefined,
     );
   };
-  const focus = async (target: api.HerdrTarget) => {
-    const scope = latest.current;
-    const value = await api.openHerdrWorkspace(
-      target.session,
-      target.workspace_id,
-      target.pane_id,
-    );
-    if (
-      scope.session === latest.current.session &&
-      scope.route === latest.current.route
-    )
-      await move(value);
-  };
-  const request = (mode: HerdrDialogRequest["mode"], agent: api.HerdrPane) => {
-    const target = api.herdrTarget(session, agent);
-    const label = `${snapshot?.workspaces.find((w) => w.workspace_id === agent.workspace_id)?.label ?? agent.workspace_id} / ${snapshot?.tabs.find((t) => t.tab_id === agent.tab_id)?.label ?? agent.tab_id} / ${agent.name ?? agent.agent ?? agent.pane_id}`;
-    if (mode === "output")
-      void transact(async () => {
-        const scope = latest.current;
-        const result = await api.runHerdrAction(target, "read");
-        if (
-          mounted.current &&
-          scope.route === latest.current.route &&
-          latest.current.session === session
-        )
-          setDialog({ mode, target, label, output: result.output ?? "" });
-      });
-    else setDialog({ mode, target, label });
-  };
   const machineSidebar = useMachineSidebar(
     active,
     remote,
@@ -571,7 +540,18 @@ export function SidebarHerdr({
               busy,
               onToggleGrouping: () => setGrouped((value) => !value),
               open: openAgent,
-              request,
+              setPinned: coreSession
+                ? async (pane, pinned) => {
+                    try {
+                      await api.runHerdrAction(
+                        api.herdrTarget(session, pane),
+                        pinned ? "pin" : "unpin",
+                      );
+                    } finally {
+                      source.refresh();
+                    }
+                  }
+                : undefined,
             }}
           />
         )}
@@ -582,15 +562,6 @@ export function SidebarHerdr({
             disabled={busy || !coreSession || !inventory?.installed}
             onClose={() => setSpaceDialog(null)}
             submit={manageSpace}
-          />
-        )}
-        {dialog && (
-          <HerdrAgentDialog
-            key={`${dialog.mode}:${dialog.target.session}:${dialog.target.pane_id}`}
-            request={dialog}
-            onClose={() => setDialog(null)}
-            onComplete={source.refresh}
-            onFocus={focus}
           />
         )}
       </div>

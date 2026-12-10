@@ -451,15 +451,13 @@
     "noMatches": "沒有符合的內容",
     "noWorkspaces": "尚無工作空間，可從「更多」選單開啟目前工作空間。",
     "agents": "Agent",
+    "pinnedAgents": "已置頂",
+    "pinAgent": "置頂",
+    "unpinAgent": "取消置頂",
     "byState": "依狀態",
     "byWorkspace": "依空間",
     "scopeChanged": "目標工作空間已變更，請重新選擇。",
-    "sendTask": "傳送任務",
-    "interrupt": "中斷任務",
-    "focus": "定位終端",
     "copyOutput": "複製輸出",
-    "task": "任務",
-    "interruptHelp": "向這個 Agent 傳送 Ctrl+C。保留窗格和工作階段，傳送後重新確認狀態。",
     "newTab": "新增分頁",
     "restorePane": "還原窗格",
     "zoomPane": "放大窗格",
@@ -476,25 +474,6 @@
       "error": "發生錯誤",
       "done": "已完成",
       "unknown": "狀態未知"
-    },
-    "dialog": {
-      "prompt": "傳送任務",
-      "output": "Agent 輸出",
-      "interrupt": "中斷任務"
-    },
-    "templates": {
-      "review": {
-        "label": "審查變更",
-        "prompt": "審查目前尚未提交的變更，重點檢查正確性、相容性與測試覆蓋。回報具體問題與檔案位置，先不要修改程式碼。"
-      },
-      "test": {
-        "label": "補充迴歸測試",
-        "prompt": "為目前變更補充必要的迴歸測試，涵蓋可觀察行為與關鍵邊界，並執行相關測試。"
-      },
-      "debug": {
-        "label": "排查建置失敗",
-        "prompt": "定位目前建置失敗的原因，提供證據，完成最小修復並重新執行建置驗證。"
-      }
     }
   },
   "systemLoad": {
