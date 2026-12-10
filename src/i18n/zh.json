@@ -2390,6 +2390,13 @@
     "title": "用量统计",
     "localSource": "本机会话历史",
     "refresh": "刷新",
+    "share": {
+      "action": "分享",
+      "hint": "切换到用量诊断并复制近 {{count}} 天的长截图",
+      "copying": "正在复制…",
+      "copied": "用量图片已复制，可直接粘贴分享。",
+      "failed": "无法复制用量图片，请重试。"
+    },
     "dateRange": "时间范围",
     "days": "{{count}} 天",
     "year": "1 年",

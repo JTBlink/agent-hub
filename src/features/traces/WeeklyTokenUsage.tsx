@@ -65,6 +65,7 @@ export function WeeklyTokenUsage({
         </div>
       </div>
       <ul
+        data-usage-share-expand
         className="mt-3 max-h-56 divide-y divide-border-subtle overflow-y-auto overscroll-contain pr-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
         tabIndex={periods.length > 5 ? 0 : undefined}
       >

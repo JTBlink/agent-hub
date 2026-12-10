@@ -8,6 +8,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { formatCompactCount } from "../../lib/formatCompactCount";
+import { flushSync } from "react-dom";
 import {
   useEffect,
   useId,
@@ -52,6 +53,8 @@ import { summarizeProjectUsage } from "./projectUsage";
 import { UsageDiagnostics } from "./UsageDiagnostics";
 import { analyzeUsage } from "./usageModel";
 import { traceContext } from "./traceContext";
+import { UsageShareButton } from "./UsageShareButton";
+import { snapshotUsagePage, usageShareDays } from "./usageShareCapture";
 
 const views = ["sessions", "providers", "models", "usage"] as const;
 type View = (typeof views)[number];
@@ -204,6 +207,21 @@ export function TracesPage() {
     setSelected(null);
   };
 
+  const getShareSnapshot = (page: HTMLElement) => {
+    if (view === "usage" && days === usageShareDays) {
+      return snapshotUsagePage(page);
+    }
+    flushSync(() => {
+      setView("usage");
+      setDays(usageShareDays);
+    });
+    try {
+      return snapshotUsagePage(page);
+    } finally {
+      if (days !== usageShareDays) flushSync(() => setDays(days));
+    }
+  };
+
   const filterClass = (active: boolean) =>
     cn(
       "inline-flex min-h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent",
@@ -245,6 +263,10 @@ export function TracesPage() {
             />
             {t("traces.refresh")}
           </button>
+          <UsageShareButton
+            disabled={!data || loading}
+            getSnapshot={getShareSnapshot}
+          />
         </div>
       </header>
       <div className="flex flex-wrap items-center gap-3 border-y border-border py-2.5">

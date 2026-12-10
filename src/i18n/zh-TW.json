@@ -2362,6 +2362,13 @@
     "title": "用量統計",
     "localSource": "本機工作階段記錄",
     "refresh": "重新整理",
+    "share": {
+      "action": "分享",
+      "hint": "切換到用量診斷並複製近 {{count}} 天的長截圖",
+      "copying": "正在複製…",
+      "copied": "用量圖片已複製，可直接貼上分享。",
+      "failed": "無法複製用量圖片，請重試。"
+    },
     "dateRange": "時間範圍",
     "days": "{{count}} 天",
     "year": "1 年",

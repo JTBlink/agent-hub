@@ -2396,6 +2396,13 @@
     "title": "Usage statistics",
     "localSource": "Session history on this computer",
     "refresh": "Refresh",
+    "share": {
+      "action": "Share",
+      "hint": "Switch to usage diagnostics and copy a full screenshot for the last {{count}} days",
+      "copying": "Copying…",
+      "copied": "Usage image copied. Paste it to share.",
+      "failed": "Couldn't copy the usage image. Try again."
+    },
     "dateRange": "Date range",
     "days": "{{count}} days",
     "year": "1 year",
