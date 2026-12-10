@@ -21,7 +21,7 @@ import {
 import { getErrorMessage } from "../../lib/error";
 import type { TerminalQuickLaunch } from "../../lib/terminalApi";
 import { createTerminalTab, type TerminalTab } from "../../lib/terminalLayout";
-import type { ToolbarEntry } from "../../lib/terminalToolbar";
+import { isCodexGoal, type ToolbarEntry } from "../../lib/terminalToolbar";
 import type { PaneControl } from "./TerminalPane";
 import { terminalPaneProps } from "./terminalPaneProps";
 
@@ -121,6 +121,7 @@ export function useDedicatedTerminalShortcut({
     try {
       let pane = await read();
       if (!current()) return;
+      const freshGoal = !!pane && isCodexGoal(launch.agent, prompt);
       if (pane) {
         const attached = pane;
         const tab = tabs.current.find(
@@ -184,7 +185,7 @@ export function useDedicatedTerminalShortcut({
         }
       }
 
-      if (!pane || !ready(pane)) return;
+      if (!current() || !pane || !ready(pane)) return;
       if (pane.agent !== expectedAgent) throw unavailable();
       if (
         run.submitted &&
@@ -195,7 +196,11 @@ export function useDedicatedTerminalShortcut({
       // A successful delivery may still look idle until Core observes its turn.
       // Keep the receipt even if the send outcome is unclear.
       run.submitted = herdrTarget(session, pane);
-      await runHerdrAction(run.submitted, "dedicated_prompt", prompt);
+      await runHerdrAction(
+        run.submitted,
+        freshGoal ? "fresh_codex_prompt" : "dedicated_prompt",
+        prompt,
+      );
     } catch (error) {
       if (current()) onError(getErrorMessage(error, unavailable().message));
     } finally {

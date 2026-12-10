@@ -1,4 +1,4 @@
-use super::{Core, Pane, Target};
+use super::{prompt_request, Action, Core, Pane, Target};
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::json;
 use std::time::{Duration, Instant};
@@ -33,7 +33,13 @@ impl Core {
         );
         self.call(
             "terminal.send",
-            json!({"terminal":address,"text":format!("/clear {name}"),"if":"idle","wait":false}),
+            prompt_request(
+                address,
+                pane,
+                target,
+                &Action::DedicatedPrompt,
+                &format!("/clear {name}"),
+            )?,
         )?;
         let deadline = Instant::now() + Duration::from_secs(6);
         while Instant::now() < deadline {
@@ -61,3 +67,7 @@ impl Core {
         bail!("Could not confirm a fresh Codex chat; the task was not sent")
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "tests/hc_codex_context.rs"]
+mod tests;

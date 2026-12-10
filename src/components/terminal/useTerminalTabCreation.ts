@@ -315,9 +315,8 @@ export function useTerminalTabCreation({
   ) => {
     if (entry.project_id && entry.project_id !== target) return;
     const prompt = launch.kind === "agent" ? launch.prompt : undefined;
-    // A goal starts a fresh Codex thread instead of replacing an existing objective.
     const goal = launch.kind === "agent" && isCodexGoal(launch.agent, prompt);
-    if (entry.dedicated_tab && launch.kind === "agent" && prompt && !goal) {
+    if (entry.dedicated_tab && launch.kind === "agent" && prompt) {
       return runDedicated(entry, launch, prompt);
     }
     if (launching.current) return;

@@ -140,7 +140,8 @@ export function useTerminalQuickToolbar({
       if (!launch.snapshot) return t("common.loading");
       if (!scheme(entry))
         return t("terminalToolbar.missingScheme", { id: entry.scheme_id });
-      if (goal) return canAdd ? "" : t("terminalToolbar.unavailable");
+      if (goal && !entry.dedicated_tab)
+        return canAdd ? "" : t("terminalToolbar.unavailable");
       const continuesChat =
         entry.prompt?.trim() && !entry.new_tab && !entry.fresh_context;
       return canAdd || continuesChat || entry.dedicated_tab

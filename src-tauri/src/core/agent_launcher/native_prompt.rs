@@ -7,7 +7,7 @@ pub(crate) fn is_codex_goal(kind: &str, prompt: &str) -> bool {
     kind == "codex" && prompt.starts_with("/goal ")
 }
 
-pub(super) fn codex_goal_command(prompt: &str) -> Result<String> {
+pub(crate) fn codex_goal_command(prompt: &str) -> Result<String> {
     let objective = prompt["/goal ".len()..]
         .split_whitespace()
         .collect::<Vec<_>>()

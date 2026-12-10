@@ -8,6 +8,7 @@ use super::{
     SessionInfo, Snapshot, Tab, Target, Workspace,
 };
 use crate::core::{
+    agent_launcher::{codex_goal_command, is_codex_goal},
     herdr::hc::{local_address, Core},
     project_worktrees,
     skill_store::SkillStore,
@@ -690,6 +691,14 @@ impl Core {
         text: Option<&str>,
     ) -> Result<ActionResult> {
         let (address, directory, pane) = self.verify(target)?;
+        let goal_command = match action {
+            Action::DedicatedPrompt | Action::FreshCodexPrompt => text
+                .filter(|text| is_codex_goal(pane.agent.as_deref().unwrap_or_default(), text))
+                .map(codex_goal_command)
+                .transpose()?,
+            _ => None,
+        };
+        let text = goal_command.as_deref().or(text);
         let mut output = None;
         let mut next = None;
         match action {
