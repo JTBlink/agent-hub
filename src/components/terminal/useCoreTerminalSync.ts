@@ -211,6 +211,10 @@ export function useCoreTerminalSync(
             const appearance = {
               agent: livePane.agent ?? undefined,
               program: livePane.program ?? undefined,
+              title:
+                livePane.pane_title?.trim() ||
+                livePane.title?.trim() ||
+                undefined,
               status: livePane.agent
                 ? (livePane.display_status ??
                   livePane.agent_status ??
@@ -221,6 +225,7 @@ export function useCoreTerminalSync(
             if (
               prior?.agent !== appearance.agent ||
               prior?.program !== appearance.program ||
+              prior?.title !== appearance.title ||
               prior?.status !== appearance.status ||
               !prior
             ) {

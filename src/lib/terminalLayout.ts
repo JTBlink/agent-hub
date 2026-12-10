@@ -22,6 +22,7 @@ export interface CorePaneAppearance {
   agent?: string;
   program?: string;
   status?: string;
+  title?: string;
 }
 
 export interface TerminalTab {

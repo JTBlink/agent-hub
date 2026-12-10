@@ -98,6 +98,10 @@ export function TerminalTabPanes({
       {tab.panes.map((pane) => {
         const paneVisible = visible && (!zoomed || zoomedPane === pane);
         const active = paneVisible && tab.activePane === pane;
+        const appearance = tab.corePaneAppearance?.[pane];
+        const title = appearance
+          ? appearance.title
+          : tab.paneAttachments?.[pane]?.pane_title;
         return (
           <div
             key={pane}
@@ -129,11 +133,7 @@ export function TerminalTabPanes({
                 selectPane(pane);
             }}
           >
-            <PaneTitle
-              title={tab.paneAttachments?.[pane]?.pane_title}
-              active={active}
-              split={showSplitFocus}
-            />
+            <PaneTitle title={title} active={active} split={showSplitFocus} />
             {tab.panes.length > 1 && (
               <button
                 type="button"
