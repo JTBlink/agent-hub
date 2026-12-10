@@ -8,7 +8,7 @@
 
 平台表为当前构建目标，实际发布前需在对应原生 Runner 完成安装与 smoke 验证。未配置签名的包可能出现系统安全提示。
 
-macOS 在 Intel Runner 上启动验收，并从 DMG 检查可执行文件同时包含 Apple Silicon 和 Intel 架构。
+macOS 在 Intel Runner 上启动验收，并从 DMG 检查可执行文件同时包含 Apple Silicon 和 Intel 架构。该构建任务预留 105 分钟，覆盖冷缓存时的双架构编译和安装测试。
 
 ## 本地数据
 
