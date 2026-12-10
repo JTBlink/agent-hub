@@ -1,6 +1,4 @@
-import { recordedProvider, sessionEffort, type TraceRow } from "./model";
-
-const higherEfforts = new Set(["high", "xhigh", "extra-high", "max", "ultra"]);
+import { effortForUsage, type TraceRow } from "./model";
 
 export function recordedUncachedInput(row: TraceRow) {
   const { usage } = row;
@@ -8,12 +6,11 @@ export function recordedUncachedInput(row: TraceRow) {
   return Math.max(0, usage.input - usage.cached_input);
 }
 
-interface ComparisonGroup {
-  model: string;
-  folder: string;
-  sample?: { row: TraceRow; input: number };
-  high: { sessions: number; input: number };
-  medium: { sessions: number; input: number };
+export interface EffortUsage {
+  effort: string;
+  sessions: number;
+  cacheSessions: number;
+  uncachedInput: number;
 }
 
 export function findUsageEvidence(rows: readonly TraceRow[]) {
@@ -23,43 +20,25 @@ export function findUsageEvidence(rows: readonly TraceRow[]) {
   let toolSessions = 0;
   let failedSessions = 0;
   let failureSample: TraceRow | undefined;
-  const comparable = new Map<string, ComparisonGroup>();
+  const effortUsage = new Map<string, EffortUsage>();
   for (const row of rows) {
     const { session, counts } = row;
-    const effort = sessionEffort(session);
-    const high = effort !== null && higherEfforts.has(effort);
-    const provider = recordedProvider(session);
+    const effort = effortForUsage(session);
+    let group = effortUsage.get(effort);
+    if (!group) {
+      group = { effort, sessions: 0, cacheSessions: 0, uncachedInput: 0 };
+      effortUsage.set(effort, group);
+    }
+    group.sessions += 1;
     const uncached = recordedUncachedInput(row);
     if (uncached != null) {
+      group.cacheSessions += 1;
+      group.uncachedInput += uncached;
       if (
         uncached > 0 &&
         (!uncachedSample || uncached > uncachedSample.amount)
       ) {
         uncachedSample = { row, amount: uncached };
-      }
-      if (
-        (high || effort === "medium") &&
-        session.folder &&
-        session.model &&
-        provider
-      ) {
-        const key = JSON.stringify([session.folder, provider, session.model]);
-        let group = comparable.get(key);
-        if (!group) {
-          group = {
-            model: session.model,
-            folder: session.folder,
-            high: { sessions: 0, input: 0 },
-            medium: { sessions: 0, input: 0 },
-          };
-          comparable.set(key, group);
-        }
-        const target = high ? group.high : group.medium;
-        target.sessions += 1;
-        target.input += uncached;
-        if (high && (!group.sample || uncached > group.sample.input)) {
-          group.sample = { row, input: uncached };
-        }
       }
     }
     const days = row.activeDays;
@@ -76,12 +55,10 @@ export function findUsageEvidence(rows: readonly TraceRow[]) {
         failureSample = row;
     }
   }
-  const comparison = [...comparable.values()]
-    .filter(({ high, medium }) => high.sessions >= 2 && medium.sessions >= 2)
-    .sort((a, b) => b.high.input - a.high.input)[0];
-
   return {
-    comparison,
+    efforts: [...effortUsage.values()].sort(
+      (a, b) => b.sessions - a.sessions || a.effort.localeCompare(b.effort),
+    ),
     uncachedSample,
     multiDaySessions,
     oldestContextSample,

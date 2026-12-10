@@ -2412,9 +2412,11 @@
     "events": "工作階段事件",
     "imageAttachment": "圖片附件",
     "charts": {
-      "weeklyTokens": "每週 Token 消耗",
-      "projectShare": "專案 Token 用量占比",
-      "otherProjects": "其餘專案",
+      "granularity": "趨勢統計間隔",
+      "day": "按天",
+      "week": "按週",
+      "localTime": "本機時間",
+      "sessionPeriods": "按本機時間統計，同一工作階段可出現在多個時段。",
       "tokenDetails": "已記錄的 Token 明細",
       "partialTokenDetails": "部分日誌缺少 Token 明細",
       "cacheRatioBasis": "快取讀取 Token ÷ 有快取記錄的輸入 Token",
@@ -2432,9 +2434,10 @@
       "highest": "高用量工作階段",
       "projects": {
         "title": "專案用量分布",
+        "filter": "依專案檢視診斷",
         "scope": "同一儲存庫的工作樹合併統計。選擇專案可查看相關診斷。",
-        "showSmall": "展開 {{count}} 個占比低於 {{threshold}} 的專案",
-        "hideSmall": "收合低占比專案",
+        "showMore": "展開其餘 {{count}} 個專案",
+        "showLess": "收合其餘專案",
         "all": "全部專案",
         "unknown": "未記錄目錄",
         "metric": "專案比較指標",
@@ -2469,10 +2472,8 @@
         "cache": "輸入快取",
         "context": "跨日工作階段",
         "tools": "發生工具失敗的工作階段",
-        "effortBasis": "{{model}} · 相同目錄與供應商 · 每個工作階段平均未快取輸入 Token",
-        "effortMissing": "相同目錄、供應商及模型的 High+ 與 Medium 各需至少兩個具有快取資料的工作階段。",
-        "effortAction": "比較相似任務的完成結果和耗時，再決定是否採用 High+。",
-        "effortExtraInput": "這組樣本中，High+ 平均每個工作階段多使用 {{value}} 個未快取輸入 Token。比較相似任務的完成結果和耗時，再決定是否採用 High+。",
+        "effortBasis": "未快取輸入平均值依有快取記錄的工作階段計算。",
+        "effortMissing": "所選範圍沒有工作階段。",
         "cacheRead": "快取讀取",
         "cacheCoverage": "依據 {{value}} 個工作階段的快取記錄",
         "cacheMissing": "所選日期內沒有可計算快取占比的輸入記錄。",
@@ -2484,9 +2485,20 @@
         "toolsAction": "樣本有 {{value}} 筆工具失敗結果。檢查是否反覆執行相同的失敗操作。",
         "openSample": "查看樣本工作階段"
       },
-      "effortUnrecorded": "未記錄級別",
       "effortDefault": "預設級別",
-      "effortDefaults": "每個工作階段依最近記錄的推理級別統計。預設級別表示日誌確認未明確指定級別。"
+      "activityHours": {
+        "title": "工作階段活躍時段",
+        "caption": "依本機時間統計，同一工作階段在同一鐘點只計一次。",
+        "peak": "峰值 {{hour}}，{{value}} 個活躍工作階段",
+        "count": "{{hour}} 有 {{value}} 個活躍工作階段",
+        "expand": "展開時段明細",
+        "collapse": "收合時段明細",
+        "activeHours": "活躍鐘點",
+        "indexing": "正在從工作階段歷史補齊每小時活動…",
+        "incomplete": "部分工作階段缺少每小時活動資料，可重新整理後再試。",
+        "empty": "所選日期內沒有含時間戳記的工作階段事件。"
+      },
+      "effortDefaults": "每個工作階段依最近記錄的推理級別統計。未記錄級別的工作階段計入預設級別。"
     },
     "views": {
       "all": "全部事件",

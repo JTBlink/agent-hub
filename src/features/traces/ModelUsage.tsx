@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { HelpTooltip } from "../../components/HelpTooltip";
 import { formatCompactCount } from "../../lib/formatCompactCount";
 import { cn } from "../../utils";
-import { effortName, type TraceRow } from "./model";
+import { defaultSessionEffort, effortName, type TraceRow } from "./model";
 import { UsageBreakdownTable } from "./UsageBreakdownTable";
 import {
   analyzeUsage,
@@ -126,7 +126,7 @@ export function ModelUsage({
             {t("traces.usage.effortDefaults")}
           </HelpTooltip>
         </div>
-        <div className="max-h-72 overflow-auto">
+        <div className="max-h-72 overflow-auto" data-usage-share-expand>
           <table className="w-full min-w-[30rem] text-left text-xs">
             <thead className="border-b border-border-subtle text-secondary">
               <tr>
@@ -152,13 +152,11 @@ export function ModelUsage({
             </thead>
             <tbody className="divide-y divide-border-subtle tabular-nums">
               {visible.efforts.map((group) => (
-                <tr key={group.effort ?? ""}>
+                <tr key={group.effort}>
                   <th scope="row" className="px-4 py-2.5 text-left font-medium">
-                    {group.effort === "default"
+                    {group.effort === defaultSessionEffort
                       ? t("traces.usage.effortDefault")
-                      : group.effort
-                        ? effortName(group.effort)
-                        : t("traces.usage.effortUnrecorded")}
+                      : effortName(group.effort)}
                   </th>
                   <td
                     title={numbers.format(group.sessions)}

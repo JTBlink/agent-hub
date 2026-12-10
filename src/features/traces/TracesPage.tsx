@@ -1,12 +1,4 @@
-import {
-  Coins,
-  Laptop,
-  MessagesSquare,
-  PanelsTopLeft,
-  RefreshCw,
-  Search,
-  Wrench,
-} from "lucide-react";
+import { Laptop, RefreshCw, Search } from "lucide-react";
 import { formatCompactCount } from "../../lib/formatCompactCount";
 import { flushSync } from "react-dom";
 import {
@@ -25,7 +17,6 @@ import {
   SegmentedTabs,
 } from "../../components/SegmentedTabs";
 import { cn } from "../../utils";
-import { ActivityChart } from "./ActivityChart";
 import {
   getCachedTraces,
   readTraces,
@@ -34,23 +25,14 @@ import {
   type Session,
 } from "./api";
 import { agentColors } from "./chartColors";
-import {
-  agentNames,
-  agents,
-  ranges,
-  summarizeTraces,
-  traceMetricLabel,
-  traceMetrics,
-  type TraceMetric,
-} from "./model";
+import { agentNames, agents, ranges, summarizeTraces } from "./model";
 import { ModelUsage } from "./ModelUsage";
 import { SessionDetail } from "./SessionDetail";
 import { SessionTable } from "./SessionTable";
 import { UsageBreakdownTable } from "./UsageBreakdownTable";
-import { ModelTokenChart, ProjectTokenPie, TokenDetails } from "./UsageCharts";
-import { WeeklyTokenUsage } from "./WeeklyTokenUsage";
 import { summarizeProjectUsage } from "./projectUsage";
 import { UsageDiagnostics } from "./UsageDiagnostics";
+import { UsageOverview } from "./UsageOverview";
 import { analyzeUsage } from "./usageModel";
 import { traceContext } from "./traceContext";
 import { UsageShareButton } from "./UsageShareButton";
@@ -58,12 +40,6 @@ import { snapshotUsagePage, usageShareDays } from "./usageShareCapture";
 
 const views = ["sessions", "providers", "models", "usage"] as const;
 type View = (typeof views)[number];
-const metricIcons = {
-  tokens: { icon: Coins, color: "var(--color-chart-activity)" },
-  sessions: { icon: PanelsTopLeft, color: agentColors.codex },
-  messages: { icon: MessagesSquare, color: "var(--color-chart-model)" },
-  toolCalls: { icon: Wrench, color: agentColors.claude },
-};
 let lastFilters: {
   days: (typeof ranges)[number];
   agent: Agent | "all";
@@ -77,9 +53,8 @@ export function TracesPage() {
   const [search, setSearch] = useState(lastFilters.search);
   const [page, setPage] = useState(0);
   const [view, setView] = useState<View>("sessions");
-  const [metric, setMetric] = useState<TraceMetric>("tokens");
+  const [projectFolder, setProjectFolder] = useState<string | null>();
   const viewTabsId = useId();
-  const trendId = useId();
   const [selected, setSelected] = useState<Session | null>(null);
   const selection = useRef<HTMLButtonElement | null>(null);
   const listSearch = useRef<HTMLInputElement>(null);
@@ -149,11 +124,13 @@ export function TracesPage() {
   const selectedRow =
     selected && summary.rows.find(({ session }) => session.id === selected.id);
   const numbers = new Intl.NumberFormat(i18n.language);
-  const trend = summary.trends[metric];
   const usage = useMemo(() => analyzeUsage(summary.rows), [summary.rows]);
   const projects = useMemo(
     () => summarizeProjectUsage(summary.rows),
     [summary.rows],
+  );
+  const selectedProject = projects.find(
+    ({ folder }) => folder === projectFolder,
   );
   const tabs = [
     { id: "sessions", label: t("traces.sessions") },
@@ -205,6 +182,11 @@ export function TracesPage() {
     selection.current = null;
     setPage(0);
     setSelected(null);
+  };
+  const selectProject = (folder: string | null | undefined) => {
+    if (folder !== selectedProject?.folder) resetSelection();
+    setProjectFolder(folder);
+    if (folder !== undefined) setView("usage");
   };
 
   const getShareSnapshot = (page: HTMLElement) => {
@@ -356,167 +338,95 @@ export function TracesPage() {
       )}
       {data && (
         <>
-          <div className="overflow-hidden rounded-xl border border-border bg-surface">
+          <UsageOverview
+            trends={summary.trends}
+            weeklyTokens={summary.weeklyTokens}
+            periodToolErrors={summary.periodToolErrors}
+            days={days}
+            usage={usage.total}
+            showCache={view !== "usage"}
+            projects={projects}
+            selectedProject={selectedProject}
+            selectProject={selectProject}
+          />
+          <div className="min-w-0">
+            <div className="trace-usage-tabs border-b border-border">
+              <SegmentedTabs
+                id={viewTabsId}
+                label={t("traces.usage.views")}
+                tabs={tabs}
+                selected={view}
+                onSelect={setView}
+              />
+            </div>
             <div
-              role="group"
-              aria-label={t("traces.chartMetrics")}
-              className="trace-usage-metrics grid gap-px bg-border"
+              className={cn(
+                "grid min-w-0 items-start gap-4 pt-3",
+                selectedRow &&
+                  "xl:grid-cols-[minmax(0,1fr)_minmax(19rem,27rem)]",
+              )}
             >
-              {traceMetrics.map((key) => {
-                const value = summary.trends[key].total;
-                const { icon: Icon, color } = metricIcons[key];
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-pressed={metric === key}
-                    aria-controls={trendId}
-                    onClick={() => setMetric(key)}
-                    title={
-                      key === "tokens"
-                        ? formatCompactCount(value, numbers)
-                        : numbers.format(value)
-                    }
-                    className="relative flex min-w-0 flex-col items-start bg-surface px-4 py-3 text-left outline-none hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:px-5"
-                    style={
-                      key === metric
-                        ? {
-                            backgroundColor: `color-mix(in srgb, ${color} 14%, var(--color-surface))`,
-                          }
-                        : undefined
-                    }
+              <div className="min-w-0">
+                {views.map((tab) => (
+                  <SegmentedTabPanel
+                    key={tab}
+                    id={viewTabsId}
+                    tab={tab}
+                    active={view === tab}
                   >
-                    {key === metric && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-x-0 bottom-0 h-0.5"
-                        style={{ backgroundColor: color }}
-                      />
-                    )}
-                    <span className="flex items-center gap-1.5 text-xs font-medium text-secondary">
-                      <Icon
-                        className="size-3.5 shrink-0"
-                        style={{ color }}
-                        aria-hidden="true"
-                      />
-                      {t(traceMetricLabel(key))}
-                    </span>
-                    <span className="mt-1 text-2xl font-semibold tabular-nums">
-                      {formatCompactCount(value, numbers)}
-                    </span>
-                    {key === "toolCalls" && summary.periodToolErrors > 0 && (
-                      <span
-                        className="mt-0.5 text-xs text-danger"
-                        title={t("traces.toolFailuresHint")}
-                      >
-                        {t("traces.errors", {
-                          count: summary.periodToolErrors,
-                          value: formatCompactCount(
-                            summary.periodToolErrors,
-                            numbers,
-                          ),
-                        })}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-            <TokenDetails usage={usage.total} />
-            <div className="trace-usage-overview grid min-w-0">
-              <div id={trendId} className="min-w-0">
-                <ActivityChart
-                  key={`${metric}:${days}`}
-                  metric={metric}
-                  periods={trend.periods}
-                  total={trend.total}
-                  weekly={days === 365}
-                />
-              </div>
-              <ProjectTokenPie projects={projects} />
-            </div>
-          </div>
-          <div className="border-b border-border pb-2">
-            <SegmentedTabs
-              id={viewTabsId}
-              label={t("traces.usage.views")}
-              tabs={tabs}
-              selected={view}
-              onSelect={setView}
-            />
-          </div>
-          <div
-            className={cn(
-              "grid min-w-0 items-start gap-4",
-              selectedRow && "xl:grid-cols-[minmax(0,1fr)_minmax(19rem,27rem)]",
-            )}
-          >
-            <div className="min-w-0">
-              {views.map((tab) => (
-                <SegmentedTabPanel
-                  key={tab}
-                  id={viewTabsId}
-                  tab={tab}
-                  active={view === tab}
-                >
-                  {view === tab &&
-                    (summary.rows.length === 0 ? (
-                      !loading && (
-                        <p
-                          role="status"
-                          className="rounded-xl border border-border bg-surface p-5 text-sm text-muted"
-                        >
-                          {t(
-                            data.has_history
-                              ? "traces.noMatches"
-                              : "traces.empty",
-                          )}
-                        </p>
-                      )
-                    ) : tab === "providers" ? (
-                      <UsageBreakdownTable
-                        groups={usage.providers}
-                        by="provider"
-                      />
-                    ) : tab === "models" ? (
-                      <ModelUsage analysis={usage} rows={summary.rows} />
-                    ) : tab === "usage" ? (
-                      <div className="space-y-4">
-                        <div className="trace-usage-insights grid gap-3">
-                          <WeeklyTokenUsage periods={summary.weeklyTokens} />
-                          <ModelTokenChart analysis={usage} />
-                        </div>
+                    {view === tab &&
+                      (summary.rows.length === 0 ? (
+                        !loading && (
+                          <p
+                            role="status"
+                            className="rounded-xl border border-border bg-surface p-5 text-sm text-muted"
+                          >
+                            {t(
+                              data.has_history
+                                ? "traces.noMatches"
+                                : "traces.empty",
+                            )}
+                          </p>
+                        )
+                      ) : tab === "providers" ? (
+                        <UsageBreakdownTable
+                          groups={usage.providers}
+                          by="provider"
+                        />
+                      ) : tab === "models" ? (
+                        <ModelUsage analysis={usage} rows={summary.rows} />
+                      ) : tab === "usage" ? (
                         <UsageDiagnostics
                           rows={summary.rows}
+                          dateRange={summary.dateRange}
+                          loading={loading}
                           projects={projects}
                           analysis={usage}
+                          project={selectedProject}
                           selectedId={selected?.id}
                           open={openSession}
-                          onProjectChange={() => {
-                            selection.current = null;
-                            setSelected(null);
-                          }}
+                          onProjectChange={selectProject}
                         />
-                      </div>
-                    ) : (
-                      <SessionTable
-                        rows={summary.rows}
-                        page={page}
-                        onPage={setPage}
-                        selectedId={selected?.id}
-                        open={openSession}
-                      />
-                    ))}
-                </SegmentedTabPanel>
-              ))}
+                      ) : (
+                        <SessionTable
+                          rows={summary.rows}
+                          page={page}
+                          onPage={setPage}
+                          selectedId={selected?.id}
+                          open={openSession}
+                        />
+                      ))}
+                  </SegmentedTabPanel>
+                ))}
+              </div>
+              {selectedRow && (
+                <SessionDetail
+                  key={selectedRow.session.id}
+                  row={selectedRow}
+                  close={() => setSelected(null)}
+                />
+              )}
             </div>
-            {selectedRow && (
-              <SessionDetail
-                key={selectedRow.session.id}
-                row={selectedRow}
-                close={() => setSelected(null)}
-              />
-            )}
           </div>
         </>
       )}

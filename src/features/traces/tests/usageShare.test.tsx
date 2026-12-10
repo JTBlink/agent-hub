@@ -37,6 +37,7 @@ it("switches to diagnostics before sharing 30 days and keeps the selected range 
       agent: "codex",
       branch: "main",
       model: "gpt-example",
+      hourly_activity: [[localDay(updated_at), 1 << 23]],
       activity: [
         [localDay(updated_at), { tokens, messages: 1, tools: 1, errors: 0 }],
       ],
@@ -116,16 +117,24 @@ it("switches to diagnostics before sharing 30 days and keeps the selected range 
     const page = captures[1];
     expect(page.querySelector("main")?.textContent).toContain("4M");
     expect(page.querySelector("main")?.textContent).not.toContain("Example 31");
+    expect(page.querySelectorAll(".trace-project-distribution")).toHaveLength(
+      1,
+    );
     expect(
-      page.querySelector('section[aria-label="Token share by project"]'),
-    ).not.toBeNull();
-    expect(
-      page.querySelector('section[aria-label="Weekly token usage"]'),
+      page.querySelector(
+        '.trace-usage-overview section[aria-label="Token usage per day"]',
+      ),
     ).not.toBeNull();
     expect(
       page.querySelector('section[aria-label="Highest-token sessions"]')
         ?.textContent,
     ).toContain("Example 14");
+    expect(
+      page
+        .querySelector('.trace-hour-profile button[data-hour="23"]')
+        ?.getAttribute("aria-label"),
+    ).toBe("2 active sessions at 23:00");
+    expect(page.querySelectorAll("[data-usage-hour-details]")).toHaveLength(0);
     expect(diagnostics.getAttribute("aria-selected")).toBe("true");
     expect(button("7 days").getAttribute("aria-pressed")).toBe("true");
     expect(writeImage).toHaveBeenCalledOnce();

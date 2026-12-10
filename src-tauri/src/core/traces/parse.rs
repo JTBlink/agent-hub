@@ -7,7 +7,7 @@ use super::{
     claude_usage::ClaudeUsage,
     codex_usage::CodexUsage,
     event_text::{cleaned, prompt_line, tool_preview},
-    local_day, Agent, Counts, Event, EventKind, TokenUsage,
+    local_day, local_hour, Agent, Counts, Event, EventKind, TokenUsage,
 };
 
 #[derive(Default)]
@@ -25,6 +25,7 @@ pub(super) struct Trace {
     pub(super) started_at: Option<i64>,
     pub(super) totals: Counts,
     pub(super) activity: BTreeMap<i64, Counts>,
+    pub(super) hourly_activity: Option<HourlyActivity>,
     pub(super) codex_usage: CodexUsage,
     pub(super) claude_usage: ClaudeUsage,
     source_key: String,
@@ -32,10 +33,31 @@ pub(super) struct Trace {
     claude_records: BTreeSet<String>,
 }
 
+pub(super) struct HourlyActivity {
+    oldest_day: i64,
+    days: BTreeMap<i64, u32>,
+}
+
+impl HourlyActivity {
+    fn record(&mut self, day: i64, hour: u32) {
+        if day >= self.oldest_day {
+            *self.days.entry(day).or_default() |= 1 << hour;
+        }
+    }
+
+    pub(super) fn into_days(self) -> Vec<(i64, u32)> {
+        self.days.into_iter().collect()
+    }
+}
+
 impl Trace {
-    pub(super) fn for_source(source_key: String) -> Self {
+    pub(super) fn for_source(source_key: String, oldest_day: i64) -> Self {
         Self {
             source_key,
+            hourly_activity: Some(HourlyActivity {
+                oldest_day,
+                days: BTreeMap::new(),
+            }),
             ..Self::default()
         }
     }
@@ -63,9 +85,18 @@ impl Trace {
             self.started_at = Some(self.started_at.map_or(at, |start| start.min(at)));
             self.updated_at = self.updated_at.max(at);
         }
+        let hour = if output.emitted > 0 && self.hourly_activity.is_some() {
+            timestamp.and_then(local_hour)
+        } else {
+            None
+        };
+        if let (Some(hours), Some((day, hour))) = (&mut self.hourly_activity, hour) {
+            hours.record(day, hour);
+        }
         if output.counts != Counts::default() {
             self.totals += output.counts;
-            *self.activity.entry(local_day(output.at)).or_default() += output.counts;
+            let day = hour.map_or_else(|| local_day(output.at), |(day, _)| day);
+            *self.activity.entry(day).or_default() += output.counts;
         }
         output.emitted
     }

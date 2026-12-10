@@ -2434,9 +2434,11 @@
     "skippedEvents": "已跳过无法读取的日志记录（{{value}} 条）。",
     "olderEvents": "已省略前面的 {{value}} 条事件",
     "charts": {
-      "weeklyTokens": "每周 Token 消耗",
-      "projectShare": "项目 Token 用量占比",
-      "otherProjects": "其余项目",
+      "granularity": "趋势统计间隔",
+      "day": "按天",
+      "week": "按周",
+      "localTime": "本机时间",
+      "sessionPeriods": "按本机时间统计，同一会话可出现在多个时段。",
       "tokenDetails": "已记录的 Token 明细",
       "partialTokenDetails": "部分日志缺少 Token 明细",
       "cacheRatioBasis": "缓存读取 Token ÷ 有缓存记录的输入 Token",
@@ -2460,9 +2462,10 @@
       "highest": "高用量会话",
       "projects": {
         "title": "项目用量分布",
+        "filter": "按项目查看诊断",
         "scope": "同一仓库的工作树合并统计。选择项目查看对应诊断。",
-        "showSmall": "展开 {{count}} 个占比低于 {{threshold}} 的项目",
-        "hideSmall": "收起低占比项目",
+        "showMore": "展开其余 {{count}} 个项目",
+        "showLess": "收起其余项目",
         "all": "全部项目",
         "unknown": "目录未记录",
         "metric": "项目比较指标",
@@ -2497,10 +2500,8 @@
         "cache": "输入缓存",
         "context": "跨日会话",
         "tools": "会话中的工具失败",
-        "effortBasis": "{{model}} · 同目录、同供应商 · 每个会话平均未缓存输入 Token",
-        "effortMissing": "同目录、同供应商、同模型的 High+ 和 Medium 各需至少两个有缓存数据的会话。",
-        "effortAction": "用同类任务对比完成结果和耗时，再决定是否采用 High+。",
-        "effortExtraInput": "这组样本中，High+ 平均每个会话多使用 {{value}} 个未缓存输入 Token。用同类任务对比完成结果和耗时，再决定是否采用 High+。",
+        "effortBasis": "未缓存输入均值按有缓存记录的会话计算。",
+        "effortMissing": "所选范围没有会话。",
         "cacheRead": "缓存读取",
         "cacheCoverage": "基于 {{value}} 个会话的缓存记录",
         "cacheMissing": "所选日期内没有可计算缓存占比的输入记录。",
@@ -2512,9 +2513,20 @@
         "toolsAction": "样本有 {{value}} 条工具失败结果。检查是否反复执行了同一个失败操作。",
         "openSample": "查看样本会话"
       },
-      "effortUnrecorded": "未记录级别",
       "effortDefault": "默认级别",
-      "effortDefaults": "每个会话按最近记录的推理级别统计。默认级别表示日志确认未显式指定档位。"
+      "activityHours": {
+        "title": "会话活跃时段",
+        "caption": "按本机时间统计，同一会话在同一钟点只计一次。",
+        "peak": "峰值 {{hour}}，{{value}} 个活跃会话",
+        "count": "{{hour}} 有 {{value}} 个活跃会话",
+        "expand": "展开时段明细",
+        "collapse": "收起时段明细",
+        "activeHours": "活跃钟点",
+        "indexing": "正在从会话历史补齐小时活动…",
+        "incomplete": "部分会话缺少小时活动数据，可刷新后重试。",
+        "empty": "所选日期内没有带时间戳的会话事件。"
+      },
+      "effortDefaults": "每个会话按最近记录的推理级别统计。未记录档位的会话计入默认级别。"
     },
     "views": {
       "all": "全部事件",

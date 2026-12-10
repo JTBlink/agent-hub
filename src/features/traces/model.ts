@@ -48,6 +48,12 @@ export function sessionEffort(session: Session) {
   return session.effort?.trim().toLowerCase() || null;
 }
 
+export const defaultSessionEffort = "default";
+
+export function effortForUsage(session: Session) {
+  return sessionEffort(session) ?? defaultSessionEffort;
+}
+
 export function sessionModelName(session: Session) {
   const effort = sessionEffort(session);
   return session.model && effort
@@ -117,6 +123,11 @@ export interface TraceRow {
   counts: Counts;
   usage: TokenUsage | null;
   activeDays: number;
+}
+
+export interface TraceDateRange {
+  start: number;
+  end: number;
 }
 
 export function summarizeTraces(
@@ -205,6 +216,9 @@ export function summarizeTraces(
         activity.tokens;
       periodToolErrors += activity.errors;
     }
+    for (const [day, hours] of session.hourly_activity ?? []) {
+      if (hours > 0 && periodIndex(day) !== null) activeDays.add(day);
+    }
     const lastDay = localDay(session.updated_at);
     if (periodIndex(lastDay) !== null) activeDays.add(lastDay);
     if (activeDays.size === 0) continue;
@@ -225,6 +239,7 @@ export function summarizeTraces(
     (left, right) => right.session.updated_at - left.session.updated_at,
   );
   return {
+    dateRange: { start, end: today },
     trends,
     rows,
     periodToolErrors,

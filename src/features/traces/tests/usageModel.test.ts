@@ -85,7 +85,7 @@ it("groups usage by provider and reported model effort using only known splits a
   expect(labels.models.map(({ tokens }) => tokens)).toEqual([120, 50]);
 });
 
-it("keeps log sources distinct and separates missing effort from Low", () => {
+it("keeps log sources distinct and groups missing effort with Default", () => {
   const session: Session = {
     id: "source",
     model: "claude-example",
@@ -99,6 +99,7 @@ it("keeps log sources distinct and separates missing effort from Low", () => {
   const result = analyzeUsage(
     [
       session,
+      { ...session, id: "default", effort: "default" },
       { ...session, id: "explicit-low", effort: "LOW" },
       { ...session, id: "gateway", provider: "anthropic", effort: "high" },
       { ...session, id: "codex", agent: "codex", effort: " " },
@@ -112,7 +113,7 @@ it("keeps log sources distinct and separates missing effort from Low", () => {
   );
   expect(result.providers).toEqual(
     expect.arrayContaining([
-      expect.objectContaining({ logAgent: "claude", sessions: 2, tokens: 200 }),
+      expect.objectContaining({ logAgent: "claude", sessions: 3, tokens: 300 }),
       expect.objectContaining({ logAgent: "codex", sessions: 2, tokens: 200 }),
       expect.objectContaining({
         provider: "Anthropic",
@@ -121,7 +122,7 @@ it("keeps log sources distinct and separates missing effort from Low", () => {
       }),
     ]),
   );
-  expect(result.models).toHaveLength(5);
+  expect(result.models).toHaveLength(6);
   expect(
     result.efforts.map(({ effort, sessions, tokens }) => [
       effort,
@@ -129,7 +130,7 @@ it("keeps log sources distinct and separates missing effort from Low", () => {
       tokens,
     ]),
   ).toEqual([
-    [null, 2, 200],
+    ["default", 3, 300],
     ["low", 1, 100],
     ["high", 1, 100],
     ["vendor-deep", 1, 100],
@@ -222,7 +223,9 @@ it("keeps prompt-only sessions in the overview and preserves unattributed Token 
     sessions: 1,
     tokens: 80,
   });
-  expect(result.efforts.find(({ effort }) => effort === null)).toMatchObject({
+  expect(
+    result.efforts.find(({ effort }) => effort === "default"),
+  ).toMatchObject({
     sessions: 1,
     tokens: 80,
   });

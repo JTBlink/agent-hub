@@ -18,7 +18,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use chrono::{DateTime, Local};
+use chrono::{DateTime, Local, NaiveDate, Timelike};
 use serde::{Deserialize, Serialize};
 
 use self::{
@@ -33,13 +33,18 @@ use crate::core::{central_repo, error::AppError};
 // Day numbers stay contiguous across changes in the local UTC offset.
 fn local_day(timestamp_ms: i64) -> i64 {
     DateTime::from_timestamp_millis(timestamp_ms)
-        .map(|time| {
-            time.with_timezone(&Local)
-                .date_naive()
-                .signed_duration_since(DateTime::UNIX_EPOCH.date_naive())
-                .num_days()
-        })
+        .map(|time| day_number(time.with_timezone(&Local).date_naive()))
         .unwrap_or_default()
+}
+
+fn day_number(date: NaiveDate) -> i64 {
+    date.signed_duration_since(DateTime::UNIX_EPOCH.date_naive())
+        .num_days()
+}
+
+fn local_hour(timestamp_ms: i64) -> Option<(i64, u32)> {
+    let time = DateTime::from_timestamp_millis(timestamp_ms)?.with_timezone(&Local);
+    Some((day_number(time.date_naive()), time.hour()))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
@@ -125,6 +130,9 @@ struct Session {
     #[serde(default)]
     totals: Option<Counts>,
     activity: Vec<(i64, Counts)>,
+    // Each set bit marks a local wall-clock hour with a recorded event.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    hourly_activity: Option<Vec<(i64, u32)>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     daily_token_usage: Vec<(i64, TokenUsage)>,
 }
@@ -279,6 +287,7 @@ impl Index {
                                 || entry.summary_version != cache::SUMMARY_VERSION
                                 || entry.recent.is_none()
                                 || entry.session.totals.is_none()
+                                || entry.session.hourly_activity.is_none()
                         });
                         if let Some(entry) = cached {
                             self.entries.insert(key.clone(), entry);
@@ -437,6 +446,9 @@ impl Index {
             }
             session.id.clone_from(&id);
             session.activity.retain(|(day, _)| *day >= oldest_day);
+            if let Some(hours) = &mut session.hourly_activity {
+                hours.retain(|(day, _)| *day >= oldest_day);
+            }
             session
                 .daily_token_usage
                 .retain(|(day, _)| *day >= oldest_day);
@@ -513,6 +525,7 @@ impl Trace {
             started_at: self.started_at,
             totals: Some(self.totals),
             daily_token_usage,
+            hourly_activity: self.hourly_activity.map(|hours| hours.into_days()),
             activity: self
                 .activity
                 .into_iter()

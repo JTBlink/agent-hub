@@ -289,7 +289,7 @@ impl Source {
     fn index(&self, key: &str, oldest_day: i64) -> io::Result<CachedTrace> {
         let file = self.open()?;
         let stamp = FileStamp::read(&file.metadata()?);
-        let mut trace = Trace::for_source(key.to_owned());
+        let mut trace = Trace::for_source(key.to_owned(), oldest_day);
         let at = stamp.timestamp();
         let mut recent = RecentBuilder::default();
         let is_subagent = self.is_claude_subagent();

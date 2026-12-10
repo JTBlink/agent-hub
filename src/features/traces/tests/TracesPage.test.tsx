@@ -240,13 +240,14 @@ it("shows the selected session beside its list, filters its events, and restores
     expect(bar.title).toContain("Codex 1.23M · Claude Code 0");
     expect(chartSummary.textContent).toBe(bar.title);
     const projectPie = container.querySelector(
-      'section[aria-label="Token share by project"]',
+      "section[aria-labelledby]:has(ul)",
     )!;
+    expect(projectPie.querySelector("h2")?.textContent).toBe("Project usage");
     expect(projectPie.querySelector('[title="~/demo"]')?.textContent).toBe(
-      "demo",
+      "~/demo",
     );
-    expect(projectPie.querySelector('dd[title="1,234,567"]')?.textContent).toBe(
-      "1.23M100%",
+    expect(projectPie.querySelector('[title="1,234,567"]')?.textContent).toBe(
+      "1.23M Tokens100%",
     );
     const tokenDetails = container.querySelector(
       'dl[aria-label="Recorded token details"]',
@@ -305,12 +306,23 @@ it("shows the selected session beside its list, filters its events, and restores
     ).toContain("gpt-example · Medium");
 
     await act(async () => tabs[3].click());
-    const weeklyUsage = container.querySelector(
-      'section[aria-label="Weekly token usage"]',
+    const overview = container.querySelector(".trace-usage-overview")!;
+    const tabList = tabs[3].closest('[role="tablist"]')!;
+    const diagnosticsPanel = container.querySelector(
+      '[role="tabpanel"]:not([hidden])',
     )!;
     expect(
-      weeklyUsage.querySelector('[title="1,234,567 Tokens"]')?.textContent,
-    ).toBe("1.23M Tokens");
+      overview.querySelector('section[aria-label="Token usage per day"]'),
+    ).toBe(tokenChart);
+    expect(overview.querySelector("section[aria-labelledby]:has(ul)")).toBe(
+      projectPie,
+    );
+    expect(overview.compareDocumentPosition(tabList)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(tabList.compareDocumentPosition(diagnosticsPanel)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
     expect(
       container.querySelector('section[aria-label="Top 5 models by tokens"]')
         ?.textContent,
@@ -321,16 +333,68 @@ it("shows the selected session beside its list, filters its events, and restores
     expect(
       summary.querySelector('[aria-label="Usage checks"]')?.textContent,
     ).toContain("Input cache");
+    const effort = [...summary.querySelectorAll("article")].find(
+      (article) =>
+        article.querySelector("h3")?.textContent ===
+        "Reasoning effort breakdown",
+    )!;
     expect(
-      summary.querySelector('[aria-label="Usage checks"]')?.textContent,
-    ).toContain("High+ vs Medium");
+      [...effort.querySelectorAll("dt")].map((item) => item.textContent),
+    ).toEqual(["Default effort", "Medium"]);
+    expect(effort.textContent).toContain("1 session");
+    expect(effort.textContent).toContain("50%");
+    expect(effort.textContent).toContain("617K Tokens");
     expect(
-      summary.querySelector('[title="Token cache hit rate"]')?.textContent,
-    ).toBe("50%");
-    expect(summary.querySelector('dl dd[title="617,250"]')?.textContent).toBe(
-      "617K Tokens",
+      summary.querySelector("section[aria-labelledby]:has(ul)"),
+    ).toBeNull();
+    expect(
+      container.querySelectorAll('dl[aria-label="Recorded token details"] dd'),
+    ).toHaveLength(2);
+    const [daily, weekly] = overview.querySelectorAll<HTMLButtonElement>(
+      '[aria-label="Trend interval"] button',
     );
-    const highSession = summary.querySelector<HTMLButtonElement>(
+    await act(async () => {
+      weekly.focus();
+      weekly.click();
+    });
+    expect(
+      overview.querySelector('section[aria-label="Token usage per day"]'),
+    ).toBeNull();
+    const weeklyUsage = overview.querySelector(
+      'section[aria-label="Token usage per week"]',
+    )!;
+    expect(weeklyUsage).toBe(tokenChart);
+    expect(document.activeElement).toBe(weekly);
+    expect(weeklyUsage.querySelector("p")?.textContent).toBe("Local time");
+    const weeklyBar = weeklyUsage.querySelector<HTMLButtonElement>(
+      'button[aria-label*="Codex 1.23M"]',
+    )!;
+    expect(
+      weeklyBar.parentElement?.classList.contains("trace-activity-plot"),
+    ).toBe(true);
+    await act(async () => weeklyBar.focus());
+    expect(weeklyUsage.querySelector("p")?.textContent).toBe(weeklyBar.title);
+    await act(async () => daily.click());
+    expect(
+      overview.querySelector('section[aria-label="Token usage per day"]'),
+    ).toBe(tokenChart);
+    await act(async () => weekly.click());
+    await act(async () => tabs[0].click());
+    expect(
+      overview.querySelector('section[aria-label="Token usage per week"]'),
+    ).toBe(weeklyUsage);
+    await act(async () => tabs[3].click());
+    const currentSummary = container.querySelector(
+      'section[aria-label="Usage diagnostics"]',
+    )!;
+    expect(
+      currentSummary.querySelector('[title="Token cache hit rate"]')
+        ?.textContent,
+    ).toBe("50%");
+    expect(
+      currentSummary.querySelector('dl dd[title="617,250"]')?.textContent,
+    ).toBe("617K Tokens");
+    const highSession = currentSummary.querySelector<HTMLButtonElement>(
       'section[aria-label="Highest-token sessions"] ol li button',
     )!;
     expect(highSession.querySelector('[title="1,234,567"]')?.textContent).toBe(
@@ -347,7 +411,7 @@ it("shows the selected session beside its list, filters its events, and restores
   }
 });
 
-it("combines worktree usage, folds projects below 1%, and scopes project diagnostics", async () => {
+it("combines worktree usage, shows the top three nonzero projects, and scopes project diagnostics", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   await i18nReady;
   await i18n.changeLanguage("en");
@@ -422,23 +486,27 @@ it("combines worktree usage, folds projects below 1%, and scopes project diagnos
     await act(async () => tabs[3].click());
     const chart = container.querySelector("section[aria-labelledby]:has(ul)")!;
     expect(chart.querySelector("h2")?.textContent).toBe("Project usage");
-    const [first, second, unknown, boundary] =
+    const projectRows = () =>
       chart.querySelectorAll<HTMLButtonElement>("li button");
+    expect(projectRows()).toHaveLength(3);
+    const [first, second, unknown] = projectRows();
     expect(first.textContent).toContain("~/one/demo");
     expect(first.querySelector('[title="1,175"]')).not.toBeNull();
     expect(first.textContent).toContain("73.4%");
     expect(second.textContent).toContain("~/two/demo");
     expect(unknown.textContent).toContain("Unrecorded directory");
     expect(unknown.querySelector('[title="100"]')).not.toBeNull();
-    expect(boundary.textContent).toContain("1%");
     expect(chart.textContent).not.toContain("~/worktrees/demo-feature");
+    expect(chart.textContent).not.toContain("~/boundary");
     expect(chart.textContent).not.toContain("~/small");
     const disclosure = chart.querySelector<HTMLButtonElement>(
       'button[aria-expanded="false"]',
     )!;
-    expect(disclosure.textContent).toBe("Show 1 project below 1%");
+    expect(disclosure.textContent).toBe("Show 2 more projects");
     await act(async () => disclosure.click());
     expect(disclosure.getAttribute("aria-expanded")).toBe("true");
+    expect(projectRows()).toHaveLength(5);
+    expect(chart.textContent).toContain("~/boundary");
     expect(chart.textContent).toContain("~/small");
     await act(async () => disclosure.click());
     expect(chart.textContent).not.toContain("~/small");
@@ -459,22 +527,39 @@ it("combines worktree usage, folds projects below 1%, and scopes project diagnos
     expect(diagnostics.textContent).toContain("270 uncached input tokens");
     expect(diagnostics.textContent).toContain("1 / 1 sessions that used tools");
     expect(diagnostics.textContent).toContain("4 failed tool results");
+    const effort = [...diagnostics.querySelectorAll("article")].find(
+      (article) =>
+        article.querySelector("h3")?.textContent ===
+        "Reasoning effort breakdown",
+    )!;
+    expect(
+      [...effort.querySelectorAll("dt")].map((item) => item.textContent),
+    ).toEqual(["Default effort", "None"]);
+    const [recorded, missing] = effort.querySelectorAll("dd");
+    expect(recorded.textContent).toContain("50%1 session");
+    expect(recorded.textContent).toContain("270 Tokens");
+    expect(missing.textContent).toBe("50%1 session");
 
     const metrics = chart.querySelectorAll<HTMLButtonElement>(
       '[aria-label="Project comparison metric"] button',
     );
+    await act(async () => first.click());
     await act(async () => metrics[1].click());
+    expect(projectRows()).toHaveLength(1);
     expect(chart.querySelector("li")?.textContent).toContain("~/two/demo");
     expect(chart.querySelector('li [title="270"]')?.textContent).toContain(
       "100%",
     );
+    expect(ranking()).toContain("Largest session");
+    await act(async () => second.click());
     await act(async () => metrics[2].click());
+    expect(projectRows()).toHaveLength(1);
     expect(chart.querySelector('li [title="4"]')?.textContent).toContain(
       "4 failures",
     );
     expect(ranking()).not.toContain("Largest session");
 
-    await act(async () => chart.querySelector("button")!.click());
+    await act(async () => second.click());
     expect(second.getAttribute("aria-pressed")).toBe("false");
     expect(ranking()).toContain("Largest session");
 
@@ -494,21 +579,14 @@ it("combines worktree usage, folds projects below 1%, and scopes project diagnos
         '[aria-label="Reasoning effort breakdown"] tbody tr',
       ),
     );
-    const defaultEffort = efforts.find(
-      (row) => row.querySelector("th")?.textContent === "Default effort",
-    );
-    expect(defaultEffort?.querySelector('td[title="300"]')).not.toBeNull();
-    expect(efforts[0].querySelector("th")?.textContent).toBe(
-      "Unrecorded effort",
-    );
-    const noReasoning = efforts.find(
-      (row) => row.querySelector("th")?.textContent === "None",
-    );
     expect(
-      Array.from(noReasoning?.querySelectorAll("td") ?? [])
-        .slice(0, 2)
-        .map((cell) => cell.textContent),
-    ).toEqual(["1", "0"]);
+      efforts.map((row) =>
+        [...row.children].slice(0, 3).map((cell) => cell.textContent),
+      ),
+    ).toEqual([
+      ["Default effort", "6", "1,600"],
+      ["None", "1", "0"],
+    ]);
     const filters = container.querySelectorAll<HTMLButtonElement>(
       '[aria-label="Filter by Agent"] button',
     );

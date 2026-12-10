@@ -32,6 +32,8 @@ export interface Session {
   totals?: Counts | null;
   // Local calendar day numbers relative to 1970-01-01.
   activity: [day: number, counts: Counts][];
+  // Bit 0 through 23 mark local hours with events on the given calendar day.
+  hourly_activity?: [day: number, hours: number][];
 }
 
 export interface Overview {

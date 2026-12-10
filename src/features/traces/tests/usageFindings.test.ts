@@ -3,10 +3,10 @@ import type { Session } from "../api";
 import type { TraceRow } from "../model";
 import { findUsageEvidence } from "../usageFindings";
 
-it("compares recorded cache input for the same project, provider and model", () => {
+it("groups unrecorded effort with Default and keeps the other observed efforts", () => {
   const row = (
     id: string,
-    effort: string,
+    effort: string | null,
     cached: number | null,
     overrides: Partial<Session> = {},
   ): TraceRow => ({
@@ -28,29 +28,32 @@ it("compares recorded cache input for the same project, provider and model", () 
     counts: { messages: 0, errors: 0, tools: 0, tokens: 110 },
   });
 
-  const comparison = [
+  const rows = [
     row("high-a", "high", 20),
-    row("high-b", "xhigh", 10),
-    row("medium-a", "medium", 50),
-    row("medium-b", "medium", 40),
-    row("elsewhere", "high", 0, { folder: "~/another" }),
-    row("unknown", "high", null),
+    row("xhigh", "xhigh", 10),
+    row("medium", "medium", 100),
+    row("elsewhere", " HIGH ", 0, { folder: "~/another", model: null }),
+    row("missing-cache", "high", null),
+    row("low", "low", null),
+    row("custom", " Custom-Level ", 60, { provider: undefined }),
+    row("default", "default", null),
+    row("unknown", null, 50, { folder: null }),
   ];
-  const result = findUsageEvidence(comparison);
+  const result = findUsageEvidence(rows);
   expect(result.uncachedSample?.row.session.id).toBe("elsewhere");
-  expect(result.comparison).toMatchObject({
-    model: "gpt-example",
-    folder: "~/demo",
-    high: { sessions: 2, input: 170 },
-    medium: { sessions: 2, input: 110 },
-  });
-  expect(result.comparison?.sample?.row.session.id).toBe("high-b");
-
-  expect(
-    findUsageEvidence(
-      comparison.filter(({ session }) => session.id !== "medium-b"),
-    ).comparison,
-  ).toBeUndefined();
+  expect(result.efforts).toEqual([
+    { effort: "high", sessions: 3, cacheSessions: 2, uncachedInput: 180 },
+    { effort: "default", sessions: 2, cacheSessions: 1, uncachedInput: 50 },
+    {
+      effort: "custom-level",
+      sessions: 1,
+      cacheSessions: 1,
+      uncachedInput: 40,
+    },
+    { effort: "low", sessions: 1, cacheSessions: 0, uncachedInput: 0 },
+    { effort: "medium", sessions: 1, cacheSessions: 1, uncachedInput: 0 },
+    { effort: "xhigh", sessions: 1, cacheSessions: 1, uncachedInput: 90 },
+  ]);
 });
 
 it("points to the recorded tool failures and the sessions with multiple active days", () => {

@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { formatCompactCount } from "../../lib/formatCompactCount";
 import { useTranslation } from "react-i18next";
 import { agentColors } from "./chartColors";
@@ -16,11 +16,13 @@ export function ActivityChart({
   metric,
   total,
   weekly,
+  actions,
 }: {
   periods: readonly ActivityPeriod[];
   metric: TraceMetric;
-  total: number;
+  total?: number;
   weekly: boolean;
+  actions?: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
   const numbers = new Intl.NumberFormat(i18n.language);
@@ -47,7 +49,13 @@ export function ActivityChart({
       dateRange(period),
       ...agents.map((agent) => `${agentNames[agent]} ${amount(period[agent])}`),
     ].join(" · ");
-  const [highlight, setHighlight] = useState<number>();
+  const [selection, setSelection] = useState<{
+    weekly: boolean;
+    index?: number;
+  }>({ weekly });
+  if (selection.weekly !== weekly) setSelection({ weekly });
+  const highlight = selection.weekly === weekly ? selection.index : undefined;
+  const setHighlight = (index?: number) => setSelection({ weekly, index });
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const maximum = Math.max(
     1,
@@ -56,6 +64,21 @@ export function ActivityChart({
   const selected = highlight === undefined ? undefined : periods[highlight];
   const focusDay = highlight !== undefined && selected ? highlight : 0;
   const selectedLabel = selected ? periodLabel(selected) : undefined;
+  const caption =
+    total === undefined
+      ? t(
+          metric === "sessions"
+            ? "traces.charts.sessionPeriods"
+            : "traces.charts.localTime",
+        )
+      : t(
+          metric === "sessions"
+            ? "traces.chartSessionCaption"
+            : "traces.chartCaption",
+          {
+            value: amount(total),
+          },
+        );
 
   function moveFocus(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const target = {
@@ -70,12 +93,20 @@ export function ActivityChart({
   }
 
   return (
-    <section
-      aria-label={title}
-      className="border-t border-border px-4 pb-3 pt-4 sm:px-5"
-    >
+    <section aria-label={title} className="px-4 pb-3 pt-4 sm:px-5">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <h2 className="text-sm font-semibold">{title}</h2>
+        {actions}
+      </div>
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <p
+          className="min-h-5 text-xs tabular-nums text-muted"
+          title={
+            selectedLabel ?? (total === undefined ? undefined : amount(total))
+          }
+        >
+          {selectedLabel ?? caption}
+        </p>
         <div className="flex flex-wrap gap-3 text-xs text-secondary">
           {agents.map((agent) => (
             <span key={agent} className="inline-flex items-center gap-1.5">
@@ -89,20 +120,6 @@ export function ActivityChart({
           ))}
         </div>
       </div>
-      <p
-        className="mt-1 min-h-5 text-xs tabular-nums text-muted"
-        title={selectedLabel ?? amount(total)}
-      >
-        {selectedLabel ??
-          t(
-            metric === "sessions"
-              ? "traces.chartSessionCaption"
-              : "traces.chartCaption",
-            {
-              value: amount(total),
-            },
-          )}
-      </p>
       <div
         className="trace-activity-plot grid h-36 items-end gap-px border-b border-border sm:h-44 sm:gap-1"
         style={{

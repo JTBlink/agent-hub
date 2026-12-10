@@ -10,7 +10,7 @@ it("keeps a shareable usage snapshot when the app embeds large terminal fonts", 
   style.textContent = `${face} main { color: rebeccapurple; }`;
   const page = document.createElement("main");
   page.innerHTML =
-    "<h1>Usage statistics</h1><footer>Highest-token sessions</footer>";
+    "<h1>Usage statistics</h1><div data-usage-hour-details>Expanded hourly sessions</div><footer>Highest-token sessions</footer>";
   document.head.append(style);
   document.body.append(page);
 
@@ -29,6 +29,8 @@ it("keeps a shareable usage snapshot when the app embeds large terminal fonts", 
       "rebeccapurple",
     );
     expect(captured.querySelector("h1")?.textContent).toBe("Usage statistics");
+    expect(captured.querySelector("[data-usage-hour-details]")).toBeNull();
+    expect(page.querySelector("[data-usage-hour-details]")).not.toBeNull();
     expect(captured.querySelector("footer")?.textContent).toBe(
       "Highest-token sessions",
     );

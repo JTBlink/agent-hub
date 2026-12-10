@@ -28,7 +28,10 @@ export function UsageBreakdownTable({
       )}
       className="min-w-0 rounded-xl border border-border bg-surface"
     >
-      <div className="max-h-[26rem] overflow-auto rounded-t-xl">
+      <div
+        className="max-h-[26rem] overflow-auto rounded-t-xl"
+        data-usage-share-expand
+      >
         <table className="w-full min-w-[42rem] text-left text-xs">
           <thead className="sticky top-0 z-10 border-b border-border bg-surface text-secondary">
             <tr>

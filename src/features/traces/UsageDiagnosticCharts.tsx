@@ -1,5 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { formatCompactCount } from "../../lib/formatCompactCount";
+import { defaultSessionEffort, effortName } from "./model";
+import type { EffortUsage } from "./usageFindings";
 import { tokenCacheHitRate, type Usage } from "./usageModel";
 
 export function InputCacheChart({ usage }: { usage: Usage }) {
@@ -77,53 +79,110 @@ export function InputCacheChart({ usage }: { usage: Usage }) {
   );
 }
 
-export function EffortAverageChart({
-  averages,
+export function EffortDistribution({
+  efforts,
+  total,
 }: {
-  averages: readonly {
-    label: string;
-    sessions: number;
-    average: number;
-    color: string;
-  }[];
+  efforts: readonly EffortUsage[];
+  total: number;
 }) {
   const { t, i18n } = useTranslation();
   const numbers = new Intl.NumberFormat(i18n.language);
-  const maximum = Math.max(1, ...averages.map(({ average }) => average));
+  const percent = new Intl.NumberFormat(i18n.language, {
+    style: "percent",
+    maximumFractionDigits: 1,
+  });
+  if (!efforts.length) {
+    return (
+      <p className="text-xs text-muted">
+        {t("traces.usage.checks.effortMissing")}
+      </p>
+    );
+  }
+  const highestShare = efforts.reduce(
+    (highest, effort) => Math.max(highest, effort.sessions / total),
+    0,
+  );
+  const scale = Math.ceil(highestShare * 4) / 4;
   return (
-    <dl className="grid grid-cols-2 gap-3 text-center text-xs tabular-nums">
-      {averages.map(({ label, sessions, average, color }) => {
-        const rounded = Math.round(average);
-        return (
-          <div key={label} className="grid min-w-0 gap-y-1.5">
-            <dt className="row-start-2 font-medium text-secondary">
-              {label}
-              <span className="block font-normal text-muted">
-                {t("traces.usage.sessionCount", {
-                  value: formatCompactCount(sessions, numbers),
-                })}
-              </span>
-            </dt>
-            <dd className="row-start-1 grid gap-y-1.5 font-semibold">
-              <span title={numbers.format(rounded)}>
-                {formatCompactCount(rounded, numbers)} {t("traces.tokens")}
-              </span>
-              <span
-                aria-hidden="true"
-                className="flex h-16 items-end justify-center border-b border-border-subtle"
-              >
-                <span
-                  className="w-12 max-w-[70%] rounded-t-md"
-                  style={{
-                    height: `${(average / maximum) * 100}%`,
-                    backgroundColor: color,
-                  }}
-                />
-              </span>
-            </dd>
-          </div>
-        );
-      })}
-    </dl>
+    <>
+      <div className="flex flex-wrap justify-between gap-2 text-xs">
+        <span className="font-medium text-secondary">
+          {t("traces.usage.sessionShare")}
+        </span>
+        <span aria-hidden="true" className="tabular-nums text-muted">
+          {percent.format(0)}–{percent.format(scale)}
+        </span>
+      </div>
+      <dl className="trace-effort-distribution mt-4 grid gap-y-5 text-xs tabular-nums">
+        {efforts.map(({ effort, sessions, cacheSessions, uncachedInput }) => {
+          const fraction = sessions / total;
+          const position = (fraction / scale) * 100;
+          const average =
+            cacheSessions > 0
+              ? Math.round(uncachedInput / cacheSessions)
+              : null;
+          return (
+            <div
+              key={effort}
+              className="grid min-w-0 content-start text-center"
+            >
+              <dt className="row-start-2 px-2 pt-2 font-semibold text-primary [overflow-wrap:anywhere]">
+                {effort === defaultSessionEffort
+                  ? t("traces.usage.effortDefault")
+                  : effortName(effort)}
+              </dt>
+              <dd className="contents">
+                <div className="row-start-1">
+                  <span className="mb-2 block text-lg font-semibold leading-none text-primary">
+                    {percent.format(fraction)}
+                  </span>
+                  <div
+                    aria-hidden="true"
+                    className="trace-effort-scale relative h-14"
+                  >
+                    <div className="absolute inset-y-1 left-1/2 w-px">
+                      <span
+                        className="absolute bottom-0 left-0 w-full bg-[var(--color-chart-model)] opacity-40"
+                        style={{ height: `${position}%` }}
+                      />
+                      <span
+                        className="absolute left-1/2 size-2.5 -translate-x-1/2 translate-y-1/2 rounded-full bg-[var(--color-chart-model)] ring-2 ring-surface"
+                        style={{ bottom: `${position}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div className="row-start-3 px-1 pt-1 text-muted">
+                  <span className="block" title={numbers.format(sessions)}>
+                    {t("traces.usage.sessionCount", {
+                      count: sessions,
+                      value: formatCompactCount(sessions, numbers),
+                    })}
+                  </span>
+                  {average !== null && (
+                    <span
+                      className="mt-0.5 block"
+                      title={t("traces.usage.checks.cacheCoverage", {
+                        count: cacheSessions,
+                        value: numbers.format(cacheSessions),
+                      })}
+                    >
+                      {formatCompactCount(average, numbers)}{" "}
+                      {t("traces.tokens")}
+                    </span>
+                  )}
+                </div>
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+      {efforts.some(({ cacheSessions }) => cacheSessions > 0) && (
+        <p className="mt-3 text-xs leading-relaxed text-muted">
+          {t("traces.usage.checks.effortBasis")}
+        </p>
+      )}
+    </>
   );
 }

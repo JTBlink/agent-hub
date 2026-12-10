@@ -1,5 +1,6 @@
 import type { Agent } from "./api";
 import {
+  effortForUsage,
   recordedProvider,
   sessionEffort,
   sessionModelName,
@@ -103,7 +104,7 @@ export function analyzeUsage(rows: readonly TraceRow[]) {
   const models = new Map<string, UsageGroup>();
   const modelTokens = new Map<string | null, number>();
   const families = new Map<ModelFamily, Usage>();
-  const efforts = new Map<string | null, Usage>();
+  const efforts = new Map<string, Usage>();
   for (const row of rows) {
     const provider = recordedProvider(row.session) ?? null;
     addUsage(total, row);
@@ -115,7 +116,7 @@ export function analyzeUsage(rows: readonly TraceRow[]) {
     const family = modelUsageFamily(row);
     if (family === null) continue;
     addUsage(modelTotal, row);
-    const effort = sessionEffort(row.session);
+    const effort = effortForUsage(row.session);
     const familyUsage = families.get(family) ?? emptyUsage();
     const effortUsage = efforts.get(effort) ?? emptyUsage();
     addUsage(familyUsage, row);
@@ -124,7 +125,7 @@ export function analyzeUsage(rows: readonly TraceRow[]) {
     efforts.set(effort, effortUsage);
     addGroup(models, provider, sessionModelName(row.session), row, [
       row.session.model,
-      effort,
+      sessionEffort(row.session),
     ]);
   }
   const byTokens = (a: UsageGroup, b: UsageGroup) =>

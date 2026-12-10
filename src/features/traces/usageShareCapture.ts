@@ -7,6 +7,9 @@ export function snapshotUsagePage(page: HTMLElement) {
   const document = page.ownerDocument;
   const bounds = page.getBoundingClientRect();
   const clone = page.cloneNode(true) as HTMLElement;
+  clone
+    .querySelectorAll("[data-usage-hour-details]")
+    .forEach((details) => details.remove());
   const root = document.documentElement.cloneNode(false) as HTMLElement;
   const body = document.body.cloneNode(false) as HTMLElement;
 

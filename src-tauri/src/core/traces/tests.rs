@@ -5,6 +5,8 @@ use tempfile::tempdir;
 
 use super::*;
 
+mod hourly_activity;
+
 fn append(path: &Path, record: &Value) {
     let mut file = fs::OpenOptions::new()
         .create(true)

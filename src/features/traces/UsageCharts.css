@@ -6,6 +6,105 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.trace-diagnostic-layout {
+  container-type: inline-size;
+}
+
+.trace-diagnostic-lead,
+.trace-usage-insights {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.trace-usage-tabs .app-segmented {
+  gap: 0.25rem 0.375rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.trace-usage-tabs .app-segmented-button {
+  position: relative;
+  margin-block-end: -1px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem 0.5rem 0 0;
+  transition: none;
+}
+
+.trace-usage-tabs .app-segmented-button[aria-selected="true"] {
+  border-color: var(--color-border);
+  border-top-color: var(--color-accent);
+  border-bottom-color: var(--color-bg);
+  background: var(--color-bg);
+  color: var(--color-text-primary);
+}
+
+@container (max-width: 34rem) {
+  .trace-usage-tabs .app-segmented {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.125rem;
+  }
+
+  .trace-usage-tabs .app-segmented-button {
+    padding-inline: 0.25rem;
+    font-size: 0.75rem;
+    white-space: normal;
+  }
+
+  .trace-usage-tabs .app-segmented-button > span {
+    display: inline-block;
+    margin-inline-start: 0.25rem;
+    white-space: nowrap;
+  }
+}
+
+.trace-effort-distribution {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
+}
+
+.trace-hour-profile {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+}
+
+.trace-hour-night {
+  background-color: color-mix(
+    in srgb,
+    var(--color-chart-model) 9%,
+    transparent
+  );
+}
+
+.trace-hour-bar > span {
+  background-color: var(--color-chart-model);
+}
+
+.trace-hour-bar:hover,
+.trace-hour-bar[aria-pressed="true"] {
+  background-color: color-mix(in srgb, var(--color-accent) 18%, transparent);
+}
+
+.trace-hour-bar[aria-pressed="true"] > span {
+  background-color: var(--color-accent);
+}
+
+@container (max-width: 38rem) {
+  .trace-hour-profile [data-major-tick="false"] {
+    visibility: hidden;
+  }
+}
+
+.trace-effort-scale {
+  background: linear-gradient(
+      var(--color-border-subtle),
+      var(--color-border-subtle)
+    )
+    center / 100% 1px no-repeat;
+  border-block: 1px solid var(--color-border-subtle);
+}
+
 .trace-activity-plot {
   background-image: repeating-linear-gradient(
     to top,
@@ -33,11 +132,15 @@
     grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
   }
 
-  .trace-project-pie {
+  .trace-project-distribution {
     border-inline-start: 1px solid var(--color-border);
   }
 
   .trace-usage-insights {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .trace-diagnostic-lead {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   }
 }
