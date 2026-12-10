@@ -11,6 +11,7 @@ import { selectedLaunchScheme } from "../../lib/agentLaunchConfig";
 import { createEditorResume } from "../../lib/editorResume";
 import { herdrAgents, installedTerminalAgents } from "../../lib/terminalAgents";
 import type { TerminalQuickLaunch } from "../../lib/terminalApi";
+import { worktreeDirectoryName } from "../../lib/worktreeApi";
 import {
   defaultTerminalToolbar,
   isCodexGoal,
@@ -24,19 +25,18 @@ import type { RenderTerminalToolbar } from "./TerminalActionBar";
 import { TerminalPasteButton } from "./TerminalPasteButton";
 import { TerminalShortcutIcon } from "./TerminalShortcutIcon";
 import { TerminalToolbarEditor } from "./TerminalToolbarEditor";
+import type { ToolbarScope } from "./TerminalToolbarScopeControl";
 
 interface ToolbarEdit {
   revision: string;
   worktreeKey?: string;
-  projectEntries?: ToolbarEntry[];
+  preferences: ToolbarPreferences;
+  draft?: ToolbarPreferences;
+  selectedId?: string;
+  focusScope?: boolean;
 }
 
-const toolbarDraft = createEditorResume<
-  ToolbarEdit & {
-    draft: ToolbarPreferences;
-    selectedId?: string;
-  }
->("terminalToolbarResume");
+const toolbarDraft = createEditorResume<ToolbarEdit>("terminalToolbarResume");
 
 type PinnedTerminalActions = Parameters<RenderTerminalToolbar>[0];
 
@@ -78,7 +78,7 @@ export function useTerminalQuickToolbar({
   const projectChanges = new Set(projectSettings?.changes.map(({ id }) => id));
   const [editing, setEditing] = useState<ToolbarEdit>();
   const resume = toolbarDraft.read(location.state);
-  const editorSession = resume ?? editing;
+  const editorSession = editing ?? resume;
   const editProject = editorSession?.worktreeKey !== undefined;
   const closeEditor = () => {
     toolbarDraft.forget(location.state);
@@ -103,6 +103,26 @@ export function useTerminalQuickToolbar({
         ],
       }
     : (document ?? defaults);
+  const openEditor = (scope: ToolbarScope, focusScope = false) => {
+    if (scope === "project") {
+      if (projectSettings)
+        setEditing({
+          revision: projectSettings.revision,
+          worktreeKey: scoped.key,
+          preferences: { ...preferences, entries: projectSettings.changes },
+          focusScope,
+        });
+      else scoped.reload();
+    } else if (settings.snapshot) {
+      setEditing({
+        revision: settings.snapshot.revision,
+        preferences,
+        focusScope,
+      });
+    } else {
+      void settings.reload();
+    }
+  };
   const workspaceEntries = projectSettings
     ? [
         ...preferences.entries.filter(
@@ -280,15 +300,21 @@ export function useTerminalQuickToolbar({
                   }
                   const agentDriven = entry.action === "agent";
                   const named = agentDriven || !!entry.command;
+                  const projectChange = projectChanges.has(entry.id);
+                  const projectOverride =
+                    projectChange &&
+                    (!!document?.entries.some(({ id }) => id === entry.id) ||
+                      !entry.project_id);
+                  const projectStatus = projectChange
+                    ? t(
+                        projectOverride
+                          ? "terminalToolbar.projectOverride"
+                          : "terminalToolbar.projectOnly",
+                      )
+                    : undefined;
                   const tooltip = [
                     name,
-                    projectChanges.has(entry.id) &&
-                      t(
-                        entry.project_id &&
-                          !document?.entries.some(({ id }) => id === entry.id)
-                          ? "terminalToolbar.projectOnly"
-                          : "terminalToolbar.projectOverride",
-                      ),
+                    projectStatus,
                     agentDriven && t("terminalToolbar.agentDriven"),
                     reason,
                   ]
@@ -304,6 +330,7 @@ export function useTerminalQuickToolbar({
                       type="button"
                       className={`app-button-ghost flex h-8 shrink-0 items-center justify-center aria-disabled:opacity-50 ${named ? "gap-1 px-2 text-xs" : "w-8 p-0"}`}
                       aria-label={name}
+                      aria-description={projectStatus}
                       title={tooltip}
                       aria-disabled={!!reason}
                       aria-pressed={
@@ -328,7 +355,11 @@ export function useTerminalQuickToolbar({
                           className="shrink-0"
                         />
                       ) : (
-                        <TerminalShortcutIcon entry={entry} markAgent />
+                        <TerminalShortcutIcon
+                          entry={entry}
+                          markAgent
+                          markOverride={projectOverride}
+                        />
                       )}
                       {named && (
                         <span className="max-w-32 truncate">{name}</span>
@@ -357,15 +388,7 @@ export function useTerminalQuickToolbar({
             title={t("terminalToolbar.projectTitle")}
             aria-label={t("terminalToolbar.projectTitle")}
             disabled={scoped.loading}
-            onClick={() => {
-              if (projectSettings)
-                setEditing({
-                  revision: projectSettings.revision,
-                  worktreeKey: scoped.key,
-                  projectEntries: projectSettings.changes,
-                });
-              else scoped.reload();
-            }}
+            onClick={() => openEditor("project")}
           >
             <FolderCog size={15} aria-hidden="true" />
           </button>
@@ -375,11 +398,7 @@ export function useTerminalQuickToolbar({
           className="app-button-ghost flex size-8 shrink-0 items-center justify-center p-0"
           title={t("terminalToolbar.title")}
           aria-label={t("terminalToolbar.title")}
-          onClick={() => {
-            if (settings.snapshot)
-              setEditing({ revision: settings.snapshot.revision });
-            else void settings.reload();
-          }}
+          onClick={() => openEditor("global")}
         >
           <SlidersHorizontal size={15} aria-hidden="true" />
         </button>
@@ -389,12 +408,22 @@ export function useTerminalQuickToolbar({
   const editor = editorSession &&
     (!editProject || editorSession.worktreeKey === scoped.key) && (
       <TerminalToolbarEditor
-        key={editorSession.worktreeKey ?? "global"}
-        preferences={
-          resume?.draft ??
-          (editProject
-            ? { ...preferences, entries: editorSession.projectEntries ?? [] }
-            : preferences)
+        editorKey={editorSession.worktreeKey ?? "global"}
+        preferences={editorSession.preferences}
+        initialDraft={editorSession.draft}
+        focusScope={editorSession.focusScope}
+        scopeControl={
+          scoped.enabled && worktreePath
+            ? {
+                worktreePath,
+                worktreeName: worktreeDirectoryName(worktreePath),
+                projectReady: Boolean(projectSettings) || editProject,
+                loading: scoped.loading,
+                error: scoped.error,
+                onRetry: scoped.reload,
+                onChange: (scope) => openEditor(scope, true),
+              }
+            : undefined
         }
         defaults={editProject ? { ...preferences, entries: [] } : defaults}
         choices={editProject ? choices.filter(isToolbarLaunch) : choices}
@@ -410,7 +439,7 @@ export function useTerminalQuickToolbar({
             : undefined
         }
         revision={editorSession.revision}
-        selectedId={resume?.selectedId}
+        selectedId={editorSession.selectedId}
         savedRevision={settings.snapshot?.revision}
         launch={launch}
         label={label}
@@ -423,10 +452,10 @@ export function useTerminalQuickToolbar({
         onClose={closeEditor}
         onManage={(agentKey, draft, selectedId) => {
           const id = toolbarDraft.remember({
+            ...editorSession,
             draft,
-            revision: editorSession.revision,
-            worktreeKey: editorSession.worktreeKey,
             selectedId,
+            focusScope: false,
           });
           setEditing(undefined);
           navigate(location, {

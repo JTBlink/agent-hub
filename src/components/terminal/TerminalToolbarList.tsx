@@ -1,5 +1,12 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, GripVertical, Plus, Search } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  GripVertical,
+  Layers2,
+  Plus,
+  Search,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { isToolbarLaunch, type ToolbarEntry } from "../../lib/terminalToolbar";
 import { cn } from "../../utils";
@@ -92,56 +99,84 @@ export function TerminalToolbarList({
       className="flex h-full min-h-0 min-w-0 flex-col bg-bg-secondary"
       aria-label={t("terminalToolbar.entries")}
     >
-      <div className="flex shrink-0 items-center justify-between gap-2 px-3 pb-2 pt-3 sm:px-4">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3 pb-2 pt-3 sm:px-4">
         <h3 className="min-w-0 text-sm font-semibold">
           {t("terminalToolbar.entries")}
         </h3>
-        <ThemedSelect
-          aria-label={t("common.add")}
-          title={full ? t("terminalToolbar.limit") : undefined}
-          value=""
-          disabled={full}
-          fitContent
-          singleLineOptions
-          leadingIcon={<Plus size={15} aria-hidden="true" />}
-          className="min-h-9 gap-1.5 border-accent-border bg-accent-bg px-2.5 text-xs font-medium text-primary"
-          onChange={(event) => {
-            const id = event.target.value;
-            if (id.startsWith("override:")) {
-              const original = overrideChoices.find(
-                (item) => `override:${item.id}` === id,
-              );
-              if (original) onOverride?.(original);
-              return;
-            }
-            const choice =
-              id === "new-command"
-                ? newCommand
-                : availableChoices.find((item) => item.id === id);
-            if (choice) onAdd(choice);
-          }}
-        >
-          <option value="" hidden>
-            {t("common.add")}
-          </option>
-          <option value="new-command">{t("terminalToolbar.addCommand")}</option>
-          {availableChoices.map((choice) => (
-            <option key={choice.id} value={choice.id}>
-              {t("terminalToolbar.addEntry", { name: label(choice) })}
-            </option>
-          ))}
-          {overrideChoices.map((original) => (
-            <option
-              key={`override:${original.id}`}
-              value={`override:${original.id}`}
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          {onOverride && (
+            <ThemedSelect
+              aria-label={t("terminalToolbar.addOverride")}
+              title={t(
+                full
+                  ? "terminalToolbar.limit"
+                  : overrideChoices.length
+                    ? "terminalToolbar.addOverride"
+                    : "terminalToolbar.noOverridesAvailable",
+              )}
+              value=""
+              disabled={full || !overrideChoices.length}
+              fitContent
+              singleLineOptions
+              leadingIcon={<Layers2 size={15} aria-hidden="true" />}
+              className="min-h-9 gap-1.5 px-2.5 text-xs font-medium"
+              onChange={(event) => {
+                const original = overrideChoices.find(
+                  ({ id }) => id === event.target.value,
+                );
+                if (original) onOverride(original);
+              }}
             >
-              {t("terminalToolbar.overrideEntry", {
-                name: label(original),
-                id: original.id,
-              })}
+              <option value="" hidden>
+                {t("terminalToolbar.addOverride")}
+              </option>
+              {overrideChoices.map((original) => (
+                <option key={original.id} value={original.id}>
+                  {overrideChoices.some(
+                    (other) =>
+                      other.id !== original.id &&
+                      label(other) === label(original),
+                  )
+                    ? t("terminalToolbar.overrideEntry", {
+                        name: label(original),
+                        id: original.id,
+                      })
+                    : label(original)}
+                </option>
+              ))}
+            </ThemedSelect>
+          )}
+          <ThemedSelect
+            aria-label={t("common.add")}
+            title={full ? t("terminalToolbar.limit") : undefined}
+            value=""
+            disabled={full}
+            fitContent
+            singleLineOptions
+            leadingIcon={<Plus size={15} aria-hidden="true" />}
+            className="min-h-9 gap-1.5 border-accent-border bg-accent-bg px-2.5 text-xs font-medium text-primary"
+            onChange={(event) => {
+              const id = event.target.value;
+              const choice =
+                id === "new-command"
+                  ? newCommand
+                  : availableChoices.find((item) => item.id === id);
+              if (choice) onAdd(choice);
+            }}
+          >
+            <option value="" hidden>
+              {t("common.add")}
             </option>
-          ))}
-        </ThemedSelect>
+            <option value="new-command">
+              {t("terminalToolbar.addCommand")}
+            </option>
+            {availableChoices.map((choice) => (
+              <option key={choice.id} value={choice.id}>
+                {t("terminalToolbar.addEntry", { name: label(choice) })}
+              </option>
+            ))}
+          </ThemedSelect>
+        </div>
       </div>
       <div className="flex shrink-0 items-center gap-1.5 px-3 pb-2 sm:px-4">
         <label className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md border border-border-subtle bg-surface px-2.5 text-muted focus-within:border-accent-border focus-within:ring-2 focus-within:ring-accent">
@@ -273,7 +308,13 @@ export function TerminalToolbarList({
                         className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-sm py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
                       >
                         <span className="inline-flex size-[22px] shrink-0 items-center justify-center">
-                          <TerminalShortcutIcon entry={item} markAgent />
+                          <TerminalShortcutIcon
+                            entry={item}
+                            markAgent
+                            markOverride={inherited.some(
+                              ({ id }) => id === item.id,
+                            )}
+                          />
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium text-primary">

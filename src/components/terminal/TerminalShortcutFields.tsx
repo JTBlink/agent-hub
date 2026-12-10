@@ -23,6 +23,7 @@ export function TerminalShortcutFields({
   label,
   focusName,
   invalid,
+  projectOverride,
   removeLabel,
   update,
   duplicate,
@@ -37,6 +38,7 @@ export function TerminalShortcutFields({
   label: (entry: ToolbarEntry) => string;
   focusName: boolean;
   invalid: boolean;
+  projectOverride?: boolean;
   removeLabel?: string;
   update: (changes: Partial<ToolbarEntry>) => void;
   duplicate?: () => void;
@@ -85,7 +87,11 @@ export function TerminalShortcutFields({
     >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border-subtle pb-2">
         <h3 className="flex min-w-0 flex-1 items-center gap-2 text-base font-semibold">
-          <TerminalShortcutIcon entry={entry} markAgent />
+          <TerminalShortcutIcon
+            entry={entry}
+            markAgent
+            markOverride={projectOverride}
+          />
           <span className="truncate" title={title}>
             {title}
           </span>

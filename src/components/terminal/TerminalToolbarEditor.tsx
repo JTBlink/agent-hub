@@ -13,10 +13,16 @@ import {
   type ToolbarPreferences,
 } from "../../lib/terminalToolbar";
 import { AppDialog } from "../AppDialog";
+import { ConfirmDialog } from "../ConfirmDialog";
 import type { useAgentLaunchSettings } from "../../hooks/useAgentLaunchSettings";
 import { AgentLaunchBackup } from "../settings/AgentLaunchBackup";
 import { TerminalShortcutFields } from "./TerminalShortcutFields";
 import { TerminalToolbarList } from "./TerminalToolbarList";
+import {
+  TerminalToolbarScopeControl,
+  type ToolbarScope,
+  type ToolbarScopeControl,
+} from "./TerminalToolbarScopeControl";
 
 const productFeatures: readonly string[] = productConfig.features;
 const cloudSyncEnabled = productFeatures.includes("cloud-sync");
@@ -31,29 +37,17 @@ function groupEntries(preferences: ToolbarPreferences): ToolbarPreferences {
   };
 }
 
-export function TerminalToolbarEditor({
-  preferences,
-  defaults,
-  choices,
-  projects,
-  projectId,
-  inherited,
-  revision,
-  savedRevision,
-  launch,
-  label,
-  onClose,
-  onSave,
-  onSynced,
-  selectedId,
-  onManage,
-}: {
+interface EditorProps {
+  editorKey: string;
   preferences: ToolbarPreferences;
+  initialDraft?: ToolbarPreferences;
   defaults: ToolbarPreferences;
   choices: ToolbarEntry[];
   projects: readonly { id: string; name: string }[];
   projectId?: string;
   inherited?: ToolbarEntry[];
+  scopeControl?: ToolbarScopeControl;
+  focusScope?: boolean;
   revision: string;
   savedRevision?: string;
   launch: ReturnType<typeof useAgentLaunchSettings>;
@@ -67,9 +61,55 @@ export function TerminalToolbarEditor({
     draft: ToolbarPreferences,
     selectedId?: string,
   ) => void;
-}) {
+}
+
+export function TerminalToolbarEditor(props: EditorProps) {
   const { t } = useTranslation();
-  const [draft, setDraft] = useState(() => groupEntries(preferences));
+  const [saving, setSaving] = useState(false);
+  return (
+    <AppDialog
+      title={t("terminalToolbar.title")}
+      busy={saving}
+      onClose={props.onClose}
+      className="[&[open]]:flex !inset-0 !m-auto !transform-none flex-col h-[min(48rem,calc(100dvh/var(--app-scale)-2rem))] !max-h-[calc(100dvh/var(--app-scale)-2rem)] !max-w-6xl overflow-hidden !p-0 [&>div:first-child]:mb-0 [&>div:first-child]:shrink-0 [&>div:first-child]:border-b [&>div:first-child]:border-border-subtle [&>div:first-child]:px-4 [&>div:first-child]:py-2.5 sm:[&>div:first-child]:px-5"
+    >
+      <TerminalToolbarEditorForm
+        key={props.editorKey}
+        {...props}
+        saving={saving}
+        setSaving={setSaving}
+      />
+    </AppDialog>
+  );
+}
+
+function TerminalToolbarEditorForm({
+  preferences,
+  initialDraft,
+  defaults,
+  choices,
+  projects,
+  projectId,
+  inherited,
+  scopeControl,
+  focusScope,
+  revision,
+  savedRevision,
+  launch,
+  label,
+  onClose,
+  onSave,
+  onSynced,
+  selectedId,
+  onManage,
+  saving,
+  setSaving,
+}: EditorProps & { saving: boolean; setSaving: (saving: boolean) => void }) {
+  const { t } = useTranslation();
+  const [initial] = useState(() => groupEntries(preferences));
+  const [draft, setDraft] = useState(() =>
+    initialDraft ? groupEntries(initialDraft) : initial,
+  );
   const [selected, setSelected] = useState<string | undefined>(
     () => selectedId ?? draft.entries[0]?.id,
   );
@@ -80,11 +120,18 @@ export function TerminalToolbarEditor({
   const backButton = useRef<HTMLButtonElement>(null);
   const returnToList = useRef(false);
   const [showBackup, setShowBackup] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [pendingScope, setPendingScope] = useState<ToolbarScope>();
   const [error, setError] = useState("");
   const [invalidEntry, setInvalidEntry] = useState<string>();
   const active = draft.entries.find((entry) => entry.id === selected);
   const projectMode = inherited !== undefined;
+  const scope: ToolbarScope = projectMode ? "project" : "global";
+  const requestScope = (next: ToolbarScope) => {
+    if (next === scope || !scopeControl) return;
+    if (draft !== initial && JSON.stringify(draft) !== JSON.stringify(initial))
+      setPendingScope(next);
+    else scopeControl.onChange(next);
+  };
   const isOverride = (entry: ToolbarEntry) =>
     inherited?.some(({ id }) => entry.id === id);
   const agent = herdrAgents.find(({ id }) => id === active?.agent);
@@ -242,14 +289,16 @@ export function TerminalToolbarEditor({
   };
 
   return (
-    <AppDialog
-      title={t(
-        projectMode ? "terminalToolbar.projectTitle" : "terminalToolbar.title",
+    <>
+      {scopeControl && (
+        <TerminalToolbarScopeControl
+          value={scope}
+          control={scopeControl}
+          disabled={saving}
+          focus={focusScope}
+          onChange={requestScope}
+        />
       )}
-      busy={saving}
-      onClose={onClose}
-      className="[&[open]]:flex !inset-0 !m-auto !transform-none flex-col h-[min(48rem,calc(100dvh/var(--app-scale)-2rem))] !max-h-[calc(100dvh/var(--app-scale)-2rem)] !max-w-6xl overflow-hidden !p-0 [&>div:first-child]:mb-0 [&>div:first-child]:shrink-0 [&>div:first-child]:border-b [&>div:first-child]:border-border-subtle [&>div:first-child]:px-4 [&>div:first-child]:py-2.5 sm:[&>div:first-child]:px-5"
-    >
       <form
         className="flex min-h-0 min-w-0 flex-1 flex-col"
         onSubmit={(event) => event.preventDefault()}
@@ -285,7 +334,7 @@ export function TerminalToolbarEditor({
               onSelect={select}
               onAdd={add}
               inherited={inherited}
-              onOverride={addOverride}
+              onOverride={projectMode ? addOverride : undefined}
               canReorder={
                 projectMode ? (entry) => !isOverride(entry) : undefined
               }
@@ -326,6 +375,7 @@ export function TerminalToolbarEditor({
                   label={label}
                   focusName={focusName}
                   invalid={invalidEntry === active.id}
+                  projectOverride={isOverride(active)}
                   removeLabel={
                     projectMode
                       ? t(
@@ -440,6 +490,20 @@ export function TerminalToolbarEditor({
           </div>
         </div>
       </form>
-    </AppDialog>
+      {pendingScope && scopeControl && (
+        <ConfirmDialog
+          open
+          tone="warning"
+          title={t("terminalToolbar.unsavedScopeTitle")}
+          message={t("terminalToolbar.unsavedScopeMessage")}
+          confirmLabel={t("terminalToolbar.discardAndSwitch")}
+          confirmDisabled={
+            pendingScope === "project" && !scopeControl.projectReady
+          }
+          onClose={() => setPendingScope(undefined)}
+          onConfirm={async () => scopeControl.onChange(pendingScope)}
+        />
+      )}
+    </>
   );
 }

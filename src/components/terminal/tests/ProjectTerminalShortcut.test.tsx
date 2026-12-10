@@ -184,12 +184,10 @@ it("adds and saves several project overrides together, then restores one indepen
       (item) => (item.getAttribute("aria-label") ?? item.textContent) === name,
     )!;
   const selectOverride = async (label: string) => {
-    await act(async () => button("common.add").click());
+    await act(async () => button("terminalToolbar.addOverride").click());
     const choice = [
       ...document.querySelectorAll<HTMLButtonElement>('[role="option"]'),
-    ].find(
-      (item) => item.textContent === `terminalToolbar.overrideEntry ${label}`,
-    )!;
+    ].find((item) => item.textContent === label)!;
     await act(async () => choice.click());
   };
   const editText = (value: string) =>
@@ -229,6 +227,125 @@ it("adds and saves several project overrides together, then restores one indepen
     await act(async () => button("terminalToolbar.restoreInherited").click());
     await act(async () => button("common.save").click());
     expect(changes).toMatchObject([{ id: "check", command: "cargo test" }]);
+    expect(invoke).not.toHaveBeenCalledWith(
+      "save_terminal_toolbar_settings",
+      expect.anything(),
+    );
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("switches the toolbar dialog to project shortcuts and saves a project-only command", async () => {
+  const projectEntry: ToolbarEntry = {
+    ...check,
+    id: "project-check",
+    label: "Project check",
+    project_id: "app",
+    command: "cargo fmt --check",
+  };
+  const projectOverride = { ...review, prompt: "Review the project API." };
+  let changes = [projectEntry, projectOverride];
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "terminal_toolbar_settings") return globalSettings;
+    if (command === "save_terminal_project_shortcuts")
+      changes = args?.changes as ToolbarEntry[];
+    if (command.includes("terminal_project_shortcuts"))
+      return { changes, revision: "project", entries: [check, ...changes] };
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const button = (name: string) =>
+    host.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <TerminalQuickToolbar
+            tools={[{ key: "codex", installed: true }]}
+            projectId="app"
+            worktreePath="/work/project-main"
+            canAdd
+            onLaunch={() => {}}
+          />
+        </MemoryRouter>,
+      ),
+    );
+    expect(button("Review").getAttribute("aria-description")).toBe(
+      "terminalToolbar.projectOverride",
+    );
+    expect(
+      button("Review").querySelector(".terminal-project-override-mark svg"),
+    ).not.toBeNull();
+    expect(button("Project check").getAttribute("aria-description")).toBe(
+      "terminalToolbar.projectOnly",
+    );
+    expect(
+      button("Project check").querySelector(".terminal-project-override-mark"),
+    ).toBeNull();
+    await act(async () => button("terminalToolbar.title").click());
+    const dialog = host.querySelector("dialog")!;
+    const global = button("terminalToolbar.global");
+    await act(async () => {
+      global.focus();
+      global.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "ArrowRight",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    expect(host.querySelector("dialog")).toBe(dialog);
+    expect(
+      button("terminalToolbar.projectScope").getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(document.activeElement).toBe(button("terminalToolbar.projectScope"));
+    expect(dialog.textContent).toContain("project-main");
+    const reviewRow = dialog.querySelector<HTMLButtonElement>(
+      'li button[title^="Review ·"]',
+    )!;
+    expect(
+      reviewRow.querySelector(".terminal-project-override-mark svg"),
+    ).not.toBeNull();
+    const input = dialog.querySelector<HTMLTextAreaElement>("textarea")!;
+    expect(input.value).toBe("cargo fmt --check");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        "value",
+      )?.set?.call(input, "cargo test");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => button("terminalToolbar.global").click());
+    const confirm = dialog.querySelector('[role="alertdialog"]')!;
+    expect(confirm.textContent).toContain("terminalToolbar.unsavedScopeTitle");
+    await act(async () => {
+      [...confirm.querySelectorAll("button")]
+        .find((item) => item.textContent === "common.cancel")!
+        .click();
+    });
+    expect(input.value).toBe("cargo test");
+    await act(async () => button("common.save").click());
+    expect(invoke).toHaveBeenCalledWith(
+      "save_terminal_project_shortcuts",
+      expect.objectContaining({
+        revision: "project",
+        worktree: { project_id: "app", worktree_path: "/work/project-main" },
+        changes: [
+          expect.objectContaining({
+            id: "project-check",
+            command: "cargo test",
+          }),
+          expect.objectContaining({
+            id: "review",
+            prompt: "Review the project API.",
+          }),
+        ],
+      }),
+    );
     expect(invoke).not.toHaveBeenCalledWith(
       "save_terminal_toolbar_settings",
       expect.anything(),

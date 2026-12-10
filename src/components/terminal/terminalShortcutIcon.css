@@ -1,10 +1,24 @@
-.terminal-agent-icon {
+.terminal-shortcut-marked {
   position: relative;
   display: inline-grid;
   flex-shrink: 0;
   width: 22px;
   height: 22px;
   place-items: center;
+}
+
+.terminal-project-override-mark {
+  pointer-events: none;
+  position: absolute;
+  inset: auto -2px -2px auto;
+  display: grid;
+  width: 13px;
+  height: 13px;
+  place-items: center;
+  border: 1px solid var(--color-accent-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-accent);
 }
 
 .terminal-agent-mark {
