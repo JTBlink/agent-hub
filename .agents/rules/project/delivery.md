@@ -33,6 +33,23 @@ git diff --check
 
 涉及 CLI／共享 core 的交付还应遵循[CLI 自动更新约定](development.md#cli-自动更新约定)：检查实际入口的新命令与代表性读取；涉及桌面行为时核实新进程和页面效果，不能仅汇报构建成功。
 
+## 自动化测试分层
+
+| 验证目标            | 首选方案                                                                                               |
+| ------------------- | ------------------------------------------------------------------------------------------------------ |
+| Rust 逻辑和公开接口 | 用 `cargo test` 执行模块、集成和文档测试。涉及 SQLite、文件系统或其他进程时，用临时数据验证真实边界。  |
+| CLI 命令            | 用脚本或 `assert_cmd` 运行真实命令，断言退出码、输出和必要的副作用。                                   |
+| 前端状态和交互      | 用 Vitest 验证筛选、加载、失败和重试。涉及布局、滚动或渲染时，复用现有的浏览器或 WebKit 测试脚本。     |
+| 桌面端到端          | 优先复用已有的原生验收脚本。新增跨平台 Tauri 端到端用例时，首选 WebdriverIO 和 `@wdio/tauri-service`。 |
+
+- 日常开发先运行受影响的测试，交付前按上文的验证要求执行检查。Rust 测试执行成为 CI 瓶颈时，可评估 `cargo-nextest`，并保留文档测试入口。
+- WebdriverIO 沿用 Tauri 官方默认配置 `driverProvider: "embedded"`。在测试构建注册 `tauri-plugin-wdio-webdriver`，可在 macOS、Windows 和 Linux 上驱动应用内的 WebView。需要外部驱动时，Windows 和 Linux 可选用 `tauri-driver`。需要 `browser.tauri.execute()`、IPC mock 或应用日志收集时，再按需启用 `tauri-plugin-wdio`。这些测试插件只在测试构建中启用。见 [Tauri WebDriver 指南](https://v2.tauri.app/develop/tests/webdriver/)和 [WebdriverIO Tauri 配置](https://webdriver.io/docs/desktop-testing/tauri)。
+- 端到端用例聚焦必须经过真实桌面环境的关键流程。引入 WebdriverIO 时先选一条流程试点，例如从点击「分享」到读回系统剪贴板。确认在本地和 CI 均可重复运行后，再按覆盖缺口扩大范围。
+- 跨端回归使用固定样例和独立测试环境，保留能复现问题的最短用例。以截图分享为例，脚本分阶段记录页面快照、PNG 生成和系统剪贴板读回。验收应确认图片由本次操作写入，并核对长图包含首尾内容。
+- 桌面验收默认使用脚本和可断言的接口。只有需要观察脚本无法验证的原生弹窗、窗口焦点或跨应用粘贴时，才考虑 `cua-driver` 等 GUI 工具，并在验收记录中写明理由。
+
+Rust 工具参考见 [Cargo 测试](https://doc.rust-lang.org/cargo/commands/cargo-test.html)、[assert_cmd](https://docs.rs/assert_cmd/)和 [cargo-nextest](https://nexte.st/)。
+
 ## 任务、提交与发布
 
 - 按 [Issue tracker](issue-tracker.md) 更新规格、任务状态和依赖；完成时写入真实验证和重要文件链接，有索引时同步。
