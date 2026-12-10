@@ -293,6 +293,23 @@ describe("GitHub Actions workflow contract", () => {
     }
   });
 
+  it("allows more time only for the macOS universal installer build", () => {
+    const build = parse(installers).jobs.build;
+    expect(build["timeout-minutes"]).toBe("${{ matrix.timeout_minutes }}");
+    expect(
+      Object.fromEntries(
+        build.strategy.matrix.include.map(({ os, timeout_minutes }) => [
+          os,
+          timeout_minutes,
+        ]),
+      ),
+    ).toEqual({
+      "windows-latest": 60,
+      "macos-15-intel": 105,
+      "ubuntu-24.04": 60,
+    });
+  });
+
   it("routes installer builds through the shared Node orchestrator", () => {
     expect(installers).toContain(
       "run: npm run app:build -- ${{ matrix.tauri_args }}",

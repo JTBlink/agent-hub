@@ -162,6 +162,7 @@ jobs:
         include:
           - name: Windows x86_64
             os: windows-latest
+            timeout_minutes: 60
             artifact: windows-x86_64
             rust_targets: ""
             tauri_args: "--bundles nsis"
@@ -169,6 +170,7 @@ jobs:
               src-tauri/target/release/bundle/nsis/*.exe
           - name: macOS Universal
             os: macos-15-intel
+            timeout_minutes: 105
             artifact: macos-universal
             rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
             tauri_args: "--target universal-apple-darwin --bundles app,dmg"
@@ -176,6 +178,7 @@ jobs:
               src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
           - name: Linux x86_64
             os: ubuntu-24.04
+            timeout_minutes: 60
             artifact: linux-x86_64
             rust_targets: ""
             tauri_args: "--bundles appimage,deb"
@@ -184,7 +187,7 @@ jobs:
               src-tauri/target/release/bundle/deb/*.deb
 
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: ${{ matrix.timeout_minutes }}
 
     steps:
       - name: Check out requested revision
