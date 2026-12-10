@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { getErrorMessage } from "../lib/error";
 import {
+  listenForWorktreeFileSaved,
+  notifyWorktreeFileSaved,
+} from "../lib/worktreeFileEvents";
+import {
+  projectShortcutFileScope,
   readProjectShortcuts,
   saveProjectShortcuts,
   watchProjectShortcuts,
@@ -57,12 +62,15 @@ export function useProjectShortcuts(
     );
     window.addEventListener("focus", refresh);
     window.addEventListener("project-git-changed", refresh);
-    window.addEventListener("worktree-file-saved", refresh);
+    const stopListening = listenForWorktreeFileSaved(
+      refresh,
+      projectShortcutFileScope(projectId, path),
+    );
     return () => {
       active = false;
       window.removeEventListener("focus", refresh);
       window.removeEventListener("project-git-changed", refresh);
-      window.removeEventListener("worktree-file-saved", refresh);
+      stopListening();
     };
   }, [globalRevision, key, path, projectId, revision]);
 
@@ -79,7 +87,7 @@ export function useProjectShortcuts(
         clearTimeout(timer);
         timer = setTimeout(() => {
           if (watchDirectoryAgain) setWatchRevision((value) => value + 1);
-          setRevision((value) => value + 1);
+          notifyWorktreeFileSaved(projectShortcutFileScope(projectId, path));
         }, 80);
       },
     ).catch(() => undefined);
@@ -116,7 +124,6 @@ export function useProjectShortcuts(
         changes,
       );
       if (saved) setResult({ key, revision, globalRevision, snapshot: saved });
-      reload();
     },
   };
 }

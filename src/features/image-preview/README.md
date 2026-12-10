@@ -8,7 +8,7 @@
 
 结构参考 Orca 的 `ImageViewer`、`ImageDiffViewer` 及二进制预览分流，组件、主题和模态框沿用 AgentHub；不引入 Electron、Monaco 或 PDF 依赖。
 
-回归：`npx vitest run src/features/image-preview/ImagePreview.test.tsx src/features/image-preview/imageZoom.test.ts src/components/git/GitImagePreview.test.tsx`，后端：`cargo test --manifest-path src-tauri/Cargo.toml project_images`。
+回归运行 `npx vitest run src/features/image-preview/tests/ImagePreview.test.tsx src/features/image-preview/imageZoom.test.ts src/components/git/GitImagePreview.test.tsx`，后端运行 `cargo test --manifest-path src-tauri/Cargo.toml project_images`。
 
 浏览器验收：在项目根启动 `npx vite --host 127.0.0.1 --port 4179 --strictPort`，确保 web-access 共享代理可用，再运行 `node tests/browser/image-preview.mjs`。数据为合成图片，检查明暗主题、缩放、窄容器、弹窗、版本缺失及解码失败。
 

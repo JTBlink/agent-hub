@@ -2,17 +2,24 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { WorktreeFilePreview } from "./WorktreeFilePreview";
-import { WorktreePreviewsContext } from "../../hooks/worktreePreviewsContext";
+import { WorktreeFilePreview } from "../WorktreeFilePreview";
+import { WorktreePreviewsContext } from "../../../hooks/worktreePreviewsContext";
 import {
   developmentPlan,
   startDevelopment,
-} from "../../lib/developmentPreview";
-import { readWorktreeFile, writeWorktreeFile } from "../../lib/worktreeApi";
-import { codeEditor, installCodeEditorGeometry } from "../../test/codeEditor";
-import { hasPendingWorktreeDocument } from "../../hooks/useWorktreeDocument";
+} from "../../../lib/developmentPreview";
+import { readWorktreeFile, writeWorktreeFile } from "../../../lib/worktreeApi";
+import {
+  codeEditor,
+  installCodeEditorGeometry,
+} from "../../../test/codeEditor";
+import {
+  discardWorktreeDocument,
+  hasPendingWorktreeDocument,
+} from "../../../hooks/useWorktreeDocument";
+import { notifyWorktreeFileSaved } from "../../../lib/worktreeFileEvents";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-vi.mock("../../lib/developmentPreview", () => ({
+vi.mock("../../../lib/developmentPreview", () => ({
   developmentPlan: vi.fn(),
   startDevelopment: vi.fn(),
 }));
@@ -22,8 +29,8 @@ vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
-vi.mock("../../i18n", () => ({ default: { t: (key: string) => key } }));
-vi.mock("../../lib/worktreeApi", () => ({
+vi.mock("../../../i18n", () => ({ default: { t: (key: string) => key } }));
+vi.mock("../../../lib/worktreeApi", () => ({
   readWorktreeFile: vi.fn(),
   writeWorktreeFile: vi.fn(),
 }));
@@ -108,6 +115,73 @@ it("edits highlighted worktree code, preserves a failed-save draft across remoun
   vi.unstubAllGlobals();
 });
 
+it("reads the latest file after a save during loading and keeps later local edits", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  installCodeEditorGeometry();
+  const scope = {
+    projectId: "file-refresh",
+    worktreePath: "/work/main",
+    relativePath: "settings.json",
+  };
+  let finishRead: (content: string) => void = () => {};
+  vi.mocked(readWorktreeFile)
+    .mockReset()
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishRead = resolve;
+        }),
+    )
+    .mockResolvedValue('{"version":2}');
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <WorktreeFilePreview
+          projectId={scope.projectId}
+          worktreePath={scope.worktreePath}
+          path={scope.relativePath}
+        />,
+      ),
+    );
+    await act(async () => {
+      notifyWorktreeFileSaved(scope);
+      finishRead('{"version":1}');
+    });
+    expect(codeEditor(host).state.sliceDoc()).toBe('{"version":2}');
+    expect(readWorktreeFile).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      const editor = codeEditor(host);
+      editor.dispatch({
+        changes: {
+          from: 0,
+          to: editor.state.doc.length,
+          insert: '{"draft":true}',
+        },
+      });
+    });
+    await act(async () => notifyWorktreeFileSaved(scope));
+    expect(codeEditor(host).state.sliceDoc()).toBe('{"draft":true}');
+    expect(readWorktreeFile).toHaveBeenCalledTimes(2);
+  } finally {
+    await act(async () => {
+      discardWorktreeDocument(
+        JSON.stringify([
+          scope.projectId,
+          scope.worktreePath,
+          scope.relativePath,
+        ]),
+      );
+      root.unmount();
+    });
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
 it.each(["cancel", "discard", "save", "failure"])(
   "handles %s when closing an unsaved file",
   async (action) => {
@@ -119,9 +193,7 @@ it.each(["cancel", "discard", "save", "failure"])(
       vi.mocked(writeWorktreeFile).mockRejectedValue(new Error("Conflict"));
     else vi.mocked(writeWorktreeFile).mockResolvedValue();
     const { WorktreeFileCloseButton } =
-      await import("./WorktreeFileCloseButton");
-    const { discardWorktreeDocument } =
-      await import("../../hooks/useWorktreeDocument");
+      await import("../WorktreeFileCloseButton");
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);

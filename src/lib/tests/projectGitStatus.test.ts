@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { getProjectGitStatus, type GitStatus } from "./gitApi";
-import { peekProjectGitStatus } from "./projectGitStatus";
+import { getProjectGitStatus, type GitStatus } from "../gitApi";
+import { peekProjectGitStatus } from "../projectGitStatus";
+import { notifyWorktreeFileSaved } from "../worktreeFileEvents";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const snapshot: GitStatus = {
@@ -69,7 +70,10 @@ it("invalidates cached snapshots on changes and never returns an in-flight resul
     )
     .mockResolvedValue(snapshot);
   const pending = getProjectGitStatus("saved", "<workspace>/main");
-  window.dispatchEvent(new Event("worktree-file-saved"));
+  notifyWorktreeFileSaved({
+    projectId: "saved",
+    worktreePath: "<workspace>/main",
+  });
   window.dispatchEvent(new Event("project-git-changed"));
   const fresh = getProjectGitStatus("saved", "<workspace>/main");
   expect(invoke).toHaveBeenCalledTimes(1);

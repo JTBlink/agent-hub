@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { readWorktreeFile, writeWorktreeFile } from "../lib/worktreeApi";
+import { listenForWorktreeFileSaved } from "../lib/worktreeFileEvents";
 import { getErrorMessage } from "../lib/error";
 import i18n from "../i18n";
 
@@ -18,6 +19,7 @@ const empty: Document = {
 const documents = new Map<string, Document>();
 const listeners = new Set<() => void>();
 const pending = new Set<string>();
+const reloadRequested = new Set<string>();
 let warningInstalled = false;
 const warnBeforeUnload = (event: BeforeUnloadEvent) => {
   event.preventDefault();
@@ -60,18 +62,24 @@ export function useWorktreeDocument(
       void reload();
   }, [key, reload]);
   useEffect(() => {
-    const reloadCleanFile = () => {
+    const reloadCleanFile = (afterSave = false) => {
       const current = documents.get(key);
-      if (current && !current.saving && current.draft === current.original)
-        void reload();
+      if (!current || current.saving || current.draft !== current.original)
+        return;
+      if (afterSave && pending.has(key)) reloadRequested.add(key);
+      else void reload();
     };
-    window.addEventListener("worktree-file-saved", reloadCleanFile);
-    window.addEventListener("focus", reloadCleanFile);
+    const stopListening = listenForWorktreeFileSaved(
+      () => reloadCleanFile(true),
+      { projectId, worktreePath, relativePath: path },
+    );
+    const onFocus = () => reloadCleanFile();
+    window.addEventListener("focus", onFocus);
     return () => {
-      window.removeEventListener("worktree-file-saved", reloadCleanFile);
-      window.removeEventListener("focus", reloadCleanFile);
+      stopListening();
+      window.removeEventListener("focus", onFocus);
     };
-  }, [key, reload]);
+  }, [key, path, projectId, reload, worktreePath]);
   return {
     ...document,
     dirty: document.draft !== document.original,
@@ -103,18 +111,33 @@ export async function reloadWorktreeDocument(
   path: string,
 ): Promise<boolean> {
   const key = JSON.stringify([projectId, worktreePath, path]);
-  if (pending.has(key) || documents.get(key)?.saving) return false;
+  const before = documents.get(key);
+  if (pending.has(key) || before?.saving) return false;
   pending.add(key);
   publish(key, { loading: true, error: "" });
   try {
-    const content = await readWorktreeFile(projectId, worktreePath, path);
-    publish(key, { original: content, draft: content });
-    return true;
-  } catch (cause) {
-    publish(key, { error: getErrorMessage(cause, i18n.t("common.error")) });
-    return false;
+    for (;;) {
+      try {
+        const content = await readWorktreeFile(projectId, worktreePath, path);
+        const current = documents.get(key);
+        if (
+          current?.saving ||
+          current?.draft !== before?.draft ||
+          current?.original !== before?.original
+        )
+          return false;
+        if (reloadRequested.delete(key)) continue;
+        publish(key, { original: content, draft: content });
+        return true;
+      } catch (cause) {
+        if (reloadRequested.delete(key)) continue;
+        publish(key, { error: getErrorMessage(cause, i18n.t("common.error")) });
+        return false;
+      }
+    }
   } finally {
     pending.delete(key);
+    reloadRequested.delete(key);
     publish(key, { loading: false });
   }
 }
@@ -139,7 +162,6 @@ export async function saveWorktreeDocument(key: string): Promise<boolean> {
       current.draft,
     );
     publish(key, { original: current.draft });
-    window.dispatchEvent(new Event("worktree-file-saved"));
     return true;
   } catch (cause) {
     publish(key, { error: getErrorMessage(cause, i18n.t("common.error")) });

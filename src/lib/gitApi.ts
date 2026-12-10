@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { notifyWorktreeFileSaved } from "./worktreeFileEvents";
 export interface GitRemote {
   name: string;
   url: string;
@@ -19,7 +20,7 @@ export async function runProjectGitTagAction(
   });
   window.dispatchEvent(new Event("project-git-changed"));
   if (action === "checkout" || action === "create_branch")
-    window.dispatchEvent(new Event("worktree-file-saved"));
+    notifyWorktreeFileSaved({ projectId, worktreePath });
 }
 export const getProjectGitRemotes = (
   projectId: string,
@@ -45,7 +46,7 @@ export async function runProjectGitAction(
   });
   window.dispatchEvent(new Event("project-git-changed"));
   if (action !== "fetch" && action !== "push")
-    window.dispatchEvent(new Event("worktree-file-saved"));
+    notifyWorktreeFileSaved({ projectId, worktreePath });
 }
 export interface GitFile {
   path: string;
@@ -107,7 +108,7 @@ export const discardProjectGitChanges = async (
     paths,
   });
   window.dispatchEvent(new Event("project-git-changed"));
-  window.dispatchEvent(new Event("worktree-file-saved"));
+  notifyWorktreeFileSaved({ projectId, worktreePath });
 };
 
 export const commitProjectGit = async (

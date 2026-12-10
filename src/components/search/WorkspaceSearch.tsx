@@ -10,6 +10,10 @@ import { useWorktreeSearch } from "../../hooks/useWorktreeSearch";
 import { useActiveWorkspace } from "../../hooks/useActiveWorkspace";
 import { worktreeLabel, worktreeUrl } from "../../lib/worktreeApi";
 import {
+  listenForWorktreeFileSaved,
+  notifyWorktreeFileSaved,
+} from "../../lib/worktreeFileEvents";
+import {
   replaceWorktreeMatches,
   type WorktreeSearchFile,
   type WorktreeSearchOptions,
@@ -109,11 +113,14 @@ export function WorkspaceSearch({
         ?.querySelector<HTMLInputElement>("[data-workspace-search-input]")
         ?.focus();
   }, [active, focusRequest]);
+  const projectId = project?.id;
   useEffect(() => {
-    window.addEventListener("worktree-file-saved", search.refresh);
-    return () =>
-      window.removeEventListener("worktree-file-saved", search.refresh);
-  }, [search.refresh]);
+    if (!projectId) return;
+    return listenForWorktreeFileSaved(search.refresh, {
+      projectId,
+      worktreePath: path,
+    });
+  }, [path, projectId, search.refresh]);
   const canReplace =
     !!search.data?.count &&
     !search.data.truncated &&
@@ -151,7 +158,10 @@ export function WorkspaceSearch({
         }),
         errors: result.errors,
       });
-      window.dispatchEvent(new Event("worktree-file-saved"));
+      notifyWorktreeFileSaved({
+        projectId: target.projectId,
+        worktreePath: target.path,
+      });
       return undefined;
     } catch (cause) {
       setFeedback({

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getProjectGitStatus, type GitFile } from "../lib/gitApi";
 import { groupGitChanges } from "../lib/gitChanges";
+import { listenForWorktreeFileSaved } from "../lib/worktreeFileEvents";
 
 /** Hide previous checkout counts and discard stale status responses. */
 export function useGitChangeCount(projectId?: string, worktreePath?: string) {
@@ -39,7 +40,10 @@ export function useGitChangeCount(projectId?: string, worktreePath?: string) {
     };
     refresh();
     window.addEventListener("focus", refresh);
-    window.addEventListener("worktree-file-saved", refresh);
+    const stopListening = listenForWorktreeFileSaved(refresh, {
+      projectId,
+      worktreePath,
+    });
     window.addEventListener("project-git-changed", refresh);
     document.addEventListener("visibilitychange", refresh);
     const timer = window.setInterval(refresh, 10000);
@@ -47,7 +51,7 @@ export function useGitChangeCount(projectId?: string, worktreePath?: string) {
       disposed = true;
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
-      window.removeEventListener("worktree-file-saved", refresh);
+      stopListening();
       window.removeEventListener("project-git-changed", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };

@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { notifyWorktreeFileSaved } from "./worktreeFileEvents";
 
 export const WORKTREE_FILES_CHANGED = "agent-hub:worktree-files-changed";
 
@@ -98,20 +99,22 @@ export function worktreeLabel(worktree: ProjectWorktree) {
   return branch === directory ? directory : `${directory} · ${branch}`;
 }
 
-export const writeWorktreeFile = (
+export const writeWorktreeFile = async (
   projectId: string,
   worktreePath: string,
   relativePath: string,
   expectedContent: string,
   content: string,
-) =>
-  invoke<void>("write_worktree_file", {
+) => {
+  await invoke<void>("write_worktree_file", {
     projectId,
     worktreePath,
     relativePath,
     expectedContent,
     content,
   });
+  notifyWorktreeFileSaved({ projectId, worktreePath, relativePath });
+};
 
 export function projectWorkspaceRoute(pathname: string, search: string) {
   return /^\/project\/[^/]+$/.test(pathname)

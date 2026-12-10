@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getErrorMessage } from "../../lib/error";
+import { listenForWorktreeFileSaved } from "../../lib/worktreeFileEvents";
 import { readProjectImage, type ImageData, type ImageSource } from "./api";
 
 /** Each mounted source owns one Blob URL, shared with its popup and revoked on replacement. */
@@ -45,13 +46,17 @@ export function useImagePreview(source: ImageSource) {
       }, 100);
     };
     window.addEventListener("project-git-changed", refresh);
-    window.addEventListener("worktree-file-saved", refresh);
+    const stopListening = listenForWorktreeFileSaved(refresh, {
+      projectId: source.projectId,
+      worktreePath: source.worktreePath,
+      relativePath: source.path,
+    });
     return () => {
       clearTimeout(timer);
       window.removeEventListener("project-git-changed", refresh);
-      window.removeEventListener("worktree-file-saved", refresh);
+      stopListening();
     };
-  }, [source.revision]);
+  }, [source.path, source.projectId, source.revision, source.worktreePath]);
   return {
     ...(result?.key === key ? result : {}),
     reload: () => {

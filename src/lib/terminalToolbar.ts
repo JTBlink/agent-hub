@@ -2,6 +2,10 @@ import { Channel, Resource, invoke, isTauri } from "@tauri-apps/api/core";
 import { DEFAULT_HERDR_SESSION } from "@app/herdr";
 import type { TerminalQuickLaunch } from "./terminalApi";
 import { herdrAgents } from "./terminalAgents";
+import {
+  notifyWorktreeFileSaved,
+  type WorktreeFileScope,
+} from "./worktreeFileEvents";
 
 export interface ToolbarEntry {
   id: string;
@@ -47,6 +51,17 @@ export interface ProjectShortcuts {
 export const readProjectShortcuts = (worktree: ShortcutWorktree) =>
   invoke<ProjectShortcuts>("terminal_project_shortcuts", { worktree });
 
+export const PROJECT_SHORTCUTS_FILE = ".agent-hub/shortcuts.json";
+
+export const projectShortcutFileScope = (
+  projectId: string,
+  worktreePath: string,
+): WorktreeFileScope => ({
+  projectId,
+  worktreePath,
+  relativePath: PROJECT_SHORTCUTS_FILE,
+});
+
 export async function watchProjectShortcuts(
   worktree: ShortcutWorktree,
   onChange: (directoryChanged: boolean) => void,
@@ -60,16 +75,24 @@ export async function watchProjectShortcuts(
   return new Resource(id);
 }
 
-export const saveProjectShortcuts = (
+export const saveProjectShortcuts = async (
   worktree: ShortcutWorktree,
   revision: string,
   changes: ToolbarEntry[],
-) =>
-  invoke<ProjectShortcuts>("save_terminal_project_shortcuts", {
-    worktree,
-    revision,
-    changes,
-  });
+) => {
+  const saved = await invoke<ProjectShortcuts>(
+    "save_terminal_project_shortcuts",
+    {
+      worktree,
+      revision,
+      changes,
+    },
+  );
+  notifyWorktreeFileSaved(
+    projectShortcutFileScope(worktree.project_id, worktree.worktree_path),
+  );
+  return saved;
+};
 
 export const loadTerminalToolbar = () =>
   invoke<ToolbarSnapshot>("terminal_toolbar_settings");

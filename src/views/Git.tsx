@@ -25,6 +25,7 @@ import { GitDiscardDialog } from "../components/git/GitDiscardDialog";
 import { GitTagActionsProvider } from "../components/git/GitTagActionsProvider";
 import { getErrorMessage } from "../lib/error";
 import { invalidateProjectGitStatus } from "../lib/projectGitStatus";
+import { listenForWorktreeFileSaved } from "../lib/worktreeFileEvents";
 import { useProjectGitStatus } from "../hooks/useProjectGitStatus";
 import { GitNoRepository } from "../components/git/GitNoRepository";
 import { groupGitChanges } from "../lib/gitChanges";
@@ -131,15 +132,18 @@ export function Git() {
     refresh();
   };
   useEffect(() => {
-    window.addEventListener("worktree-file-saved", refresh);
+    const stopListening = listenForWorktreeFileSaved(
+      refresh,
+      activeId ? { projectId: activeId, worktreePath: root } : undefined,
+    );
     window.addEventListener("focus", refresh);
     window.addEventListener("project-git-changed", refresh);
     return () => {
-      window.removeEventListener("worktree-file-saved", refresh);
+      stopListening();
       window.removeEventListener("focus", refresh);
       window.removeEventListener("project-git-changed", refresh);
     };
-  }, [refresh]);
+  }, [activeId, refresh, root]);
   useEffect(() => {
     if (
       !activeId ||

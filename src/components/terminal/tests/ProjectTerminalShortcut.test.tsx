@@ -5,13 +5,18 @@ import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TerminalQuickToolbar } from "../TerminalQuickToolbar";
-import type {
-  ProjectShortcuts,
-  ToolbarEntry,
+import { useWorktreeDocument } from "../../../hooks/useWorktreeDocument";
+import {
+  PROJECT_SHORTCUTS_FILE,
+  projectShortcutFileScope,
+  type ProjectShortcuts,
+  type ToolbarEntry,
 } from "../../../lib/terminalToolbar";
+import { notifyWorktreeFileSaved } from "../../../lib/worktreeFileEvents";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
+vi.mock("../../../i18n", () => ({ default: { t: (key: string) => key } }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, values?: { name?: string }) =>
@@ -185,7 +190,7 @@ it("refreshes the toolbar and a clean project editor after saving the workspace 
       unmatched_override_ids: ["review2"],
     };
     await act(async () => {
-      window.dispatchEvent(new Event("worktree-file-saved"));
+      notifyWorktreeFileSaved(projectShortcutFileScope("app", "/work/topic"));
     });
     expect(button("Project review")).toBeNull();
     expect(button("Review")?.getAttribute("aria-description")).toBeNull();
@@ -454,14 +459,35 @@ it("switches the toolbar dialog to project shortcuts and saves a project-only co
     command: "cargo fmt --check",
   };
   const projectOverride = { ...review, prompt: "Review the project API." };
+  const otherPath = "README.md";
   let changes = [projectEntry, projectOverride];
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === "terminal_toolbar_settings") return globalSettings;
+    if (command === "read_worktree_file")
+      return args?.relativePath === otherPath
+        ? "# Project"
+        : JSON.stringify({ entries: changes });
     if (command === "save_terminal_project_shortcuts")
       changes = args?.changes as ToolbarEntry[];
     if (command.includes("terminal_project_shortcuts"))
       return { changes, revision: "project", entries: [check, ...changes] };
   });
+  function OpenProjectConfig() {
+    const document = useWorktreeDocument(
+      "app",
+      "/work/project-main",
+      PROJECT_SHORTCUTS_FILE,
+    );
+    return <pre aria-label="Open shortcuts JSON">{document.draft}</pre>;
+  }
+  function OtherOpenFile() {
+    const document = useWorktreeDocument(
+      "app",
+      "/work/project-main",
+      otherPath,
+    );
+    return <pre>{document.draft}</pre>;
+  }
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -471,6 +497,8 @@ it("switches the toolbar dialog to project shortcuts and saves a project-only co
     await act(async () =>
       root.render(
         <MemoryRouter>
+          <OpenProjectConfig />
+          <OtherOpenFile />
           <TerminalQuickToolbar
             tools={[{ key: "codex", installed: true }]}
             projectId="app"
@@ -481,6 +509,10 @@ it("switches the toolbar dialog to project shortcuts and saves a project-only co
         </MemoryRouter>,
       ),
     );
+    const displayedJson = host.querySelector(
+      '[aria-label="Open shortcuts JSON"]',
+    )!;
+    expect(displayedJson.textContent).toContain("cargo fmt --check");
     expect(button("Review").getAttribute("aria-description")).toBe(
       "terminalToolbar.projectOverride",
     );
@@ -537,6 +569,16 @@ it("switches the toolbar dialog to project shortcuts and saves a project-only co
     });
     expect(input.value).toBe("cargo test");
     await act(async () => button("common.save").click());
+    expect(displayedJson.textContent).toContain("cargo test");
+    expect(
+      vi
+        .mocked(invoke)
+        .mock.calls.filter(
+          ([command, args]) =>
+            command === "read_worktree_file" &&
+            args?.relativePath === otherPath,
+        ),
+    ).toHaveLength(1);
     expect(invoke).toHaveBeenCalledWith(
       "save_terminal_project_shortcuts",
       expect.objectContaining({

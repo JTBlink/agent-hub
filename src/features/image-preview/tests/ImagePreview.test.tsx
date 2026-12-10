@@ -2,10 +2,11 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ImagePreview } from "./ImagePreview";
-import { readProjectImage, type ImageSource } from "./api";
-vi.mock("./api", async (original) => ({
-  ...(await original<typeof import("./api")>()),
+import { ImagePreview } from "../ImagePreview";
+import { readProjectImage, type ImageSource } from "../api";
+import { notifyWorktreeFileSaved } from "../../../lib/worktreeFileEvents";
+vi.mock("../api", async (original) => ({
+  ...(await original<typeof import("../api")>()),
   readProjectImage: vi.fn(),
 }));
 vi.mock("react-i18next", () => ({
@@ -121,7 +122,11 @@ it("ignores an old response after changing paths and refreshes on Git changes", 
   vi.mocked(readProjectImage).mockResolvedValue(updated);
   await act(async () => {
     window.dispatchEvent(new Event("project-git-changed"));
-    window.dispatchEvent(new Event("worktree-file-saved"));
+    notifyWorktreeFileSaved({
+      projectId: source.projectId,
+      worktreePath: source.worktreePath,
+      relativePath: "next.png",
+    });
     await new Promise((resolve) => setTimeout(resolve, 120));
   });
   expect(host.querySelector("img")?.src).toBe("blob:preview-2");

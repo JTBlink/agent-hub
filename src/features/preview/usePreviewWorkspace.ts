@@ -41,6 +41,7 @@ import {
   savePreviewSession,
 } from "./shared/sessionStorage";
 import { getErrorMessage } from "../../lib/error";
+import { notifyWorktreeFileSaved } from "../../lib/worktreeFileEvents";
 
 export type PreviewPanel = "annotations" | "settings" | "history" | "downloads";
 export function usePreviewWorkspace({
@@ -430,7 +431,7 @@ export function usePreviewWorkspace({
       );
       if (pageId)
         await previewApi.action(pageId, { kind: "reload", hard: true });
-      if (isolated) window.dispatchEvent(new Event("worktree-file-saved"));
+      if (isolated) notifyWorktreeFileSaved();
       setNotice(t("preview.saved"));
     } catch (error) {
       report(error);

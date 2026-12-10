@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { GitStatus } from "./gitApi";
+import { listenForWorktreeFileSaved } from "./worktreeFileEvents";
 
 const FRESH_MS = 10000;
 const MAX_CHECKOUTS = 16;
@@ -37,9 +38,7 @@ export function invalidateProjectGitStatus(
 window.addEventListener("project-git-changed", () =>
   invalidateProjectGitStatus(),
 );
-window.addEventListener("worktree-file-saved", () =>
-  invalidateProjectGitStatus(),
-);
+listenForWorktreeFileSaved(() => invalidateProjectGitStatus());
 window.addEventListener("focus", () => invalidateProjectGitStatus());
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) invalidateProjectGitStatus();
