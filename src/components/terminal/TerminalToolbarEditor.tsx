@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, Cloud } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { productConfig } from "@app/product";
@@ -49,11 +49,19 @@ interface EditorProps {
   scopeControl?: ToolbarScopeControl;
   focusScope?: boolean;
   revision: string;
+  notice?: string;
+  projectRevisionChanged?: boolean;
+  unmatchedOverrideIds?: string[];
+  onRefreshProject?: (selectedId?: string) => void;
   savedRevision?: string;
   launch: ReturnType<typeof useAgentLaunchSettings>;
   label: (entry: ToolbarEntry) => string;
   onClose: () => void;
-  onSave: (draft: ToolbarPreferences, revision: string) => Promise<void>;
+  onSave: (
+    draft: ToolbarPreferences,
+    revision: string,
+    selectedId?: string,
+  ) => Promise<void>;
   onSynced: () => Promise<void>;
   selectedId?: string;
   onManage: (
@@ -94,6 +102,10 @@ function TerminalToolbarEditorForm({
   scopeControl,
   focusScope,
   revision,
+  notice,
+  projectRevisionChanged,
+  unmatchedOverrideIds,
+  onRefreshProject,
   savedRevision,
   launch,
   label,
@@ -136,6 +148,16 @@ function TerminalToolbarEditorForm({
     inherited?.some(({ id }) => entry.id === id);
   const agent = herdrAgents.find(({ id }) => id === active?.agent);
   const full = draft.entries.length >= toolbarEntryLimit;
+  useEffect(() => {
+    if (
+      onRefreshProject &&
+      !saving &&
+      !pendingScope &&
+      (draft === initial || JSON.stringify(draft) === JSON.stringify(initial))
+    ) {
+      onRefreshProject(selected);
+    }
+  }, [draft, initial, onRefreshProject, pendingScope, saving, selected]);
   useLayoutEffect(() => {
     if (showDetails) {
       const back = backButton.current;
@@ -281,9 +303,11 @@ function TerminalToolbarEditorForm({
           })),
         },
         revision,
+        selected,
       );
     } catch (reason) {
       setError(getErrorMessage(reason, String(reason)));
+    } finally {
       setSaving(false);
     }
   };
@@ -298,6 +322,17 @@ function TerminalToolbarEditorForm({
           focus={focusScope}
           onChange={requestScope}
         />
+      )}
+      {!!unmatchedOverrideIds?.length && (
+        <p
+          role="status"
+          className="shrink-0 truncate border-b border-border-subtle bg-bg-secondary px-3 py-2 text-xs text-secondary sm:px-5"
+          title={unmatchedOverrideIds.join(", ")}
+        >
+          {t("terminalToolbar.unmatchedOverrides", {
+            ids: unmatchedOverrideIds.join(", "),
+          })}
+        </p>
       )}
       <form
         className="flex min-h-0 min-w-0 flex-1 flex-col"
@@ -424,6 +459,13 @@ function TerminalToolbarEditorForm({
           {error && (
             <p role="alert" className="mb-2 text-sm text-danger">
               {error}
+            </p>
+          )}
+          {!error && (projectRevisionChanged || notice) && (
+            <p role="status" className="mb-2 text-sm text-secondary">
+              {projectRevisionChanged
+                ? t("terminalToolbar.projectRefreshPending")
+                : notice}
             </p>
           )}
           <div className="flex flex-wrap items-center justify-between gap-2">

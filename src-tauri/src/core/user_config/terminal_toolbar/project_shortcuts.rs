@@ -62,6 +62,7 @@ pub struct Snapshot {
     revision: String,
     entries: Vec<Entry>,
     changes: Vec<Entry>,
+    unmatched_override_ids: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -202,6 +203,14 @@ impl Config {
 
     fn snapshot(&self, toolbar: Toolbar, project_id: &str, revision: &str) -> Result<Snapshot> {
         let (effective, changes) = self.effective(toolbar, project_id)?;
+        let changed_ids: HashSet<_> = changes.iter().map(|entry| entry.id.as_str()).collect();
+        let unmatched_override_ids = self
+            .document
+            .overrides
+            .keys()
+            .filter(|id| !changed_ids.contains(id.as_str()))
+            .cloned()
+            .collect();
         Ok(Snapshot {
             revision: self.revision(revision),
             entries: effective
@@ -209,6 +218,7 @@ impl Config {
                 .map(|(_, entry)| entry.clone())
                 .collect(),
             changes,
+            unmatched_override_ids,
         })
     }
 
@@ -314,6 +324,47 @@ pub fn load_for_worktree(store: &SkillStore, worktree: Worktree) -> Result<Snaps
         &worktree.project_id,
         &global.revision,
     )
+}
+
+pub(crate) fn watch_for_worktree(
+    store: &SkillStore,
+    worktree: Worktree,
+    on_change: impl Fn(bool) + Send + 'static,
+) -> Result<notify::RecommendedWatcher> {
+    let root = worktree.directory(store)?;
+    watch_shortcut_file(&root, on_change)
+}
+
+fn watch_shortcut_file(
+    root: &Path,
+    on_change: impl Fn(bool) + Send + 'static,
+) -> Result<notify::RecommendedWatcher> {
+    use notify::{RecursiveMode, Watcher};
+    let file = project_worktrees::file_path(root, FILE)?;
+    let directory = file
+        .parent()
+        .context("Missing shortcut settings directory")?
+        .to_owned();
+    let watched_directory = directory.clone();
+    let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+        if let Ok(event) = event {
+            if event.kind.is_access() {
+                return;
+            }
+            let directory_changed = event.paths.contains(&watched_directory) || event.need_rescan();
+            if directory_changed || event.paths.contains(&file) {
+                on_change(directory_changed);
+            }
+        }
+    })?;
+    // A newly created config directory must be detected even before it can be watched.
+    watcher.watch(root, RecursiveMode::NonRecursive)?;
+    if let Ok(meta) = directory.symlink_metadata() {
+        if meta.is_dir() && !crate::core::path_guard::is_link_or_reparse_point(&meta) {
+            watcher.watch(&directory, RecursiveMode::NonRecursive)?;
+        }
+    }
+    Ok(watcher)
 }
 
 pub fn save(

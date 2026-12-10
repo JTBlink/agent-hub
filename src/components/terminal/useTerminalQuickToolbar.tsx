@@ -9,6 +9,7 @@ import { useProjectShortcuts } from "../../hooks/useProjectShortcuts";
 import { useTerminalToolbarSettings } from "../../hooks/useTerminalToolbarSettings";
 import { selectedLaunchScheme } from "../../lib/agentLaunchConfig";
 import { createEditorResume } from "../../lib/editorResume";
+import { rebaseProjectShortcutDraft } from "../../lib/projectShortcutDraft";
 import { herdrAgents, installedTerminalAgents } from "../../lib/terminalAgents";
 import type { TerminalQuickLaunch } from "../../lib/terminalApi";
 import { worktreeDirectoryName } from "../../lib/worktreeApi";
@@ -18,6 +19,7 @@ import {
   isToolbarLaunch,
   terminalLaunchFor,
   toolbarActions,
+  type ProjectShortcuts,
   type ToolbarEntry,
   type ToolbarPreferences,
 } from "../../lib/terminalToolbar";
@@ -34,6 +36,8 @@ interface ToolbarEdit {
   draft?: ToolbarPreferences;
   selectedId?: string;
   focusScope?: boolean;
+  projectSnapshot?: ProjectShortcuts;
+  notice?: string;
 }
 
 const toolbarDraft = createEditorResume<ToolbarEdit>("terminalToolbarResume");
@@ -76,6 +80,8 @@ export function useTerminalQuickToolbar({
   );
   const projectSettings = scoped.snapshot;
   const projectChanges = new Set(projectSettings?.changes.map(({ id }) => id));
+  const unmatchedOverrides = new Set(projectSettings?.unmatched_override_ids);
+  const savedIds = new Set(document?.entries.map(({ id }) => id));
   const [editing, setEditing] = useState<ToolbarEdit>();
   const resume = toolbarDraft.read(location.state);
   const editorSession = editing ?? resume;
@@ -110,6 +116,7 @@ export function useTerminalQuickToolbar({
           revision: projectSettings.revision,
           worktreeKey: scoped.key,
           preferences: { ...preferences, entries: projectSettings.changes },
+          projectSnapshot: projectSettings,
           focusScope,
         });
       else scoped.reload();
@@ -128,14 +135,45 @@ export function useTerminalQuickToolbar({
         ...preferences.entries.filter(
           (entry) =>
             !isToolbarLaunch(entry) ||
-            (!document?.entries.some(({ id }) => id === entry.id) &&
+            (!savedIds.has(entry.id) &&
+              !unmatchedOverrides.has(entry.id) &&
               !projectSettings.entries.some(({ id }) => id === entry.id)),
         ),
         ...projectSettings.entries,
       ]
     : preferences.entries.filter(
-        (entry) => !entry.project_id || entry.project_id === projectId,
+        (entry) =>
+          (!entry.project_id || entry.project_id === projectId) &&
+          (!(scoped.loading || scoped.error) ||
+            !isToolbarLaunch(entry) ||
+            savedIds.has(entry.id)),
       );
+  const latestProject =
+    editProject &&
+    projectSettings &&
+    projectSettings.revision !== editorSession?.revision
+      ? projectSettings
+      : undefined;
+  const updateProjectEditor = (
+    session: ToolbarEdit,
+    latest: ProjectShortcuts,
+    selectedId?: string,
+    draft?: ToolbarPreferences,
+  ) => {
+    const entries = draft?.entries ?? latest.changes;
+    setEditing({
+      ...session,
+      revision: latest.revision,
+      preferences: { ...session.preferences, entries: latest.changes },
+      projectSnapshot: latest,
+      draft,
+      selectedId: entries.some(({ id }) => id === selectedId)
+        ? selectedId
+        : undefined,
+      focusScope: false,
+      notice: draft ? t("terminalToolbar.projectDraftRebased") : undefined,
+    });
+  };
   const choices: ToolbarEntry[] = [
     ...agents.map(({ id }): ToolbarEntry => ({
       id,
@@ -408,7 +446,7 @@ export function useTerminalQuickToolbar({
   const editor = editorSession &&
     (!editProject || editorSession.worktreeKey === scoped.key) && (
       <TerminalToolbarEditor
-        editorKey={editorSession.worktreeKey ?? "global"}
+        editorKey={editProject ? editorSession.revision : "global"}
         preferences={editorSession.preferences}
         initialDraft={editorSession.draft}
         focusScope={editorSession.focusScope}
@@ -440,12 +478,60 @@ export function useTerminalQuickToolbar({
         }
         revision={editorSession.revision}
         selectedId={editorSession.selectedId}
+        notice={editorSession.notice}
+        projectRevisionChanged={!!latestProject}
+        unmatchedOverrideIds={
+          editProject
+            ? (projectSettings ?? editorSession.projectSnapshot)
+                ?.unmatched_override_ids
+            : undefined
+        }
+        onRefreshProject={
+          latestProject
+            ? (selectedId) =>
+                updateProjectEditor(editorSession, latestProject, selectedId)
+            : undefined
+        }
         savedRevision={settings.snapshot?.revision}
         launch={launch}
         label={label}
-        onSave={async (draft, revision) => {
-          if (editProject) await scoped.save(draft.entries, revision);
-          else await settings.save(draft, revision);
+        onSave={async (draft, revision, selectedId) => {
+          const baseline = editorSession.projectSnapshot;
+          if (editProject && baseline) {
+            const rebase = (latest: ProjectShortcuts) => {
+              const rebased = rebaseProjectShortcutDraft(
+                baseline,
+                draft.entries,
+                latest,
+              );
+              if ("unavailableId" in rebased)
+                throw new Error(
+                  t("terminalToolbar.projectDraftUnavailable", {
+                    id: rebased.unavailableId,
+                  }),
+                );
+              updateProjectEditor(editorSession, latest, selectedId, {
+                ...draft,
+                entries: rebased.entries,
+              });
+            };
+            if (latestProject) {
+              rebase(latestProject);
+              return;
+            }
+            try {
+              await scoped.save(draft.entries, revision);
+            } catch (error) {
+              const latest = await scoped.readCurrent();
+              if (!latest || latest.revision === revision) throw error;
+              scoped.reload();
+              rebase(latest);
+              return;
+            }
+            await settings.reload();
+          } else {
+            await settings.save(draft, revision);
+          }
           closeEditor();
         }}
         onSynced={settings.reload}

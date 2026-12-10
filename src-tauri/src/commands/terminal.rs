@@ -9,8 +9,8 @@ use crate::core::{
         TerminalSpec,
     },
 };
-use std::sync::Arc;
-use tauri::{ipc::Channel, Manager, State, Webview};
+use std::sync::{Arc, Mutex};
+use tauri::{ipc::Channel, Manager, Resource, ResourceId, State, Webview};
 
 pub(crate) mod automation;
 pub(crate) mod shortcuts;
@@ -304,6 +304,33 @@ pub async fn terminal_project_shortcuts(
         project_shortcuts::load_for_worktree(&store, worktree).map_err(AppError::io)
     })
     .await?
+}
+
+struct ProjectShortcutWatch {
+    _watcher: Mutex<notify::RecommendedWatcher>,
+}
+
+impl Resource for ProjectShortcutWatch {}
+
+#[tauri::command]
+pub async fn watch_terminal_project_shortcuts(
+    window: Webview,
+    store: State<'_, Arc<SkillStore>>,
+    worktree: project_shortcuts::Worktree,
+    changes: Channel<bool>,
+) -> Result<ResourceId, AppError> {
+    owner(&window)?;
+    let store = store.inner().clone();
+    let watcher = tauri::async_runtime::spawn_blocking(move || {
+        project_shortcuts::watch_for_worktree(&store, worktree, move |directory_changed| {
+            let _ = changes.send(directory_changed);
+        })
+        .map_err(AppError::io)
+    })
+    .await??;
+    Ok(window.resources_table().add(ProjectShortcutWatch {
+        _watcher: Mutex::new(watcher),
+    }))
 }
 
 #[tauri::command]

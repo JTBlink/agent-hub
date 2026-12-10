@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, Resource, invoke, isTauri } from "@tauri-apps/api/core";
 import { DEFAULT_HERDR_SESSION } from "@app/herdr";
 import type { TerminalQuickLaunch } from "./terminalApi";
 import { herdrAgents } from "./terminalAgents";
@@ -41,10 +41,24 @@ export interface ProjectShortcuts {
   revision: string;
   entries: ToolbarEntry[];
   changes: ToolbarEntry[];
+  unmatched_override_ids: string[];
 }
 
 export const readProjectShortcuts = (worktree: ShortcutWorktree) =>
   invoke<ProjectShortcuts>("terminal_project_shortcuts", { worktree });
+
+export async function watchProjectShortcuts(
+  worktree: ShortcutWorktree,
+  onChange: (directoryChanged: boolean) => void,
+) {
+  if (!isTauri()) return;
+  const changes = new Channel<boolean>(onChange);
+  const id = await invoke<number>("watch_terminal_project_shortcuts", {
+    worktree,
+    changes,
+  });
+  return new Resource(id);
+}
 
 export const saveProjectShortcuts = (
   worktree: ShortcutWorktree,

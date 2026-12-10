@@ -5,7 +5,10 @@ import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TerminalQuickToolbar } from "../TerminalQuickToolbar";
-import type { ToolbarEntry } from "../../../lib/terminalToolbar";
+import type {
+  ProjectShortcuts,
+  ToolbarEntry,
+} from "../../../lib/terminalToolbar";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
@@ -18,6 +21,7 @@ vi.mock("react-i18next", () => ({
 vi.mock("../../../hooks/useAgentLaunchSettings", () => ({
   useAgentLaunchSettings: () => ({
     snapshot: {
+      defaults: {},
       document: {
         schemes: {
           codex: {
@@ -74,6 +78,210 @@ const globalSettings = {
   revision: "global",
   document: { schema_version: 1, show_labels: true, entries: [review, check] },
 };
+
+it("hides an implicit Agent button when its project override has no saved base", async () => {
+  const projectCheck = {
+    ...check,
+    id: "project-check",
+    label: "Project check",
+    project_id: "app",
+  };
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "terminal_toolbar_settings")
+      return {
+        revision: "global",
+        document: {
+          schema_version: 1,
+          show_labels: true,
+          inherit_defaults: true,
+          entries: [],
+        },
+      };
+    if (command === "terminal_project_shortcuts")
+      return {
+        revision: "project",
+        entries: [projectCheck],
+        changes: [projectCheck],
+        unmatched_override_ids: ["codex"],
+      };
+  });
+
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <TerminalQuickToolbar
+            tools={[
+              { key: "codex", installed: true },
+              { key: "claude_code", installed: true },
+            ]}
+            projectId="app"
+            worktreePath="/work/topic"
+            canAdd
+            onLaunch={() => {}}
+          />
+        </MemoryRouter>,
+      ),
+    );
+    expect(host.querySelector('button[aria-label="Codex"]')).toBeNull();
+    expect(
+      host.querySelector('button[aria-label="Claude Code"]'),
+    ).not.toBeNull();
+    expect(
+      host.querySelector('button[aria-label="Project check"]'),
+    ).not.toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("refreshes the toolbar and a clean project editor after saving the workspace JSON", async () => {
+  const overridden = {
+    ...review,
+    label: "Project review",
+    prompt: "Project prompt",
+  };
+  let snapshot = {
+    revision: "project",
+    entries: [overridden, check],
+    changes: [overridden],
+    unmatched_override_ids: [] as string[],
+  };
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "terminal_toolbar_settings") return globalSettings;
+    if (command === "terminal_project_shortcuts") return snapshot;
+  });
+
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const button = (name: string) =>
+    host.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <TerminalQuickToolbar
+            tools={[{ key: "codex", installed: true }]}
+            projectId="app"
+            worktreePath="/work/topic"
+            canAdd
+            onLaunch={() => {}}
+          />
+        </MemoryRouter>,
+      ),
+    );
+    expect(button("Project review")?.getAttribute("aria-description")).toBe(
+      "terminalToolbar.projectOverride",
+    );
+    await act(async () => button("terminalToolbar.projectTitle")?.click());
+    expect(host.querySelector("dialog textarea")?.value).toBe("Project prompt");
+
+    snapshot = {
+      revision: "updated",
+      entries: [review, check],
+      changes: [],
+      unmatched_override_ids: ["review2"],
+    };
+    await act(async () => {
+      window.dispatchEvent(new Event("worktree-file-saved"));
+    });
+    expect(button("Project review")).toBeNull();
+    expect(button("Review")?.getAttribute("aria-description")).toBeNull();
+    expect(host.querySelector("dialog textarea")).toBeNull();
+    expect(host.querySelector("dialog")?.textContent).toContain(
+      "terminalToolbar.unmatchedOverrides",
+    );
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("keeps edits and the latest unrelated changes when a project save starts from an old revision", async () => {
+  const overridden = {
+    ...review,
+    label: "Project review",
+    prompt: "Project prompt",
+  };
+  const updated = { ...overridden, icon: "code" };
+  let snapshot: ProjectShortcuts = {
+    revision: "project",
+    entries: [overridden, check],
+    changes: [overridden],
+    unmatched_override_ids: [],
+  };
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "terminal_toolbar_settings") return globalSettings;
+    if (command === "terminal_project_shortcuts") return snapshot;
+    if (command === "save_terminal_project_shortcuts") {
+      if (args?.revision !== snapshot.revision)
+        throw new Error(
+          "Shortcut settings changed. Reopen the editor before saving.",
+        );
+      return snapshot;
+    }
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const button = (name: string) =>
+    host.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <TerminalQuickToolbar
+            tools={[{ key: "codex", installed: true }]}
+            projectId="app"
+            worktreePath="/work/topic"
+            canAdd
+            onLaunch={() => {}}
+          />
+        </MemoryRouter>,
+      ),
+    );
+    await act(async () => button("terminalToolbar.projectTitle")?.click());
+    const dialog = host.querySelector("dialog");
+    await act(async () => {
+      const input = host.querySelector("dialog textarea")!;
+      Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        "value",
+      )?.set?.call(input, "My draft");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    snapshot = {
+      ...snapshot,
+      revision: "updated",
+      entries: [updated, check],
+      changes: [updated],
+    };
+    await act(async () => button("common.save")?.click());
+    expect(host.querySelector("dialog")).toBe(dialog);
+    expect(dialog?.textContent).toContain(
+      "terminalToolbar.projectDraftRebased",
+    );
+    expect(host.querySelector("dialog textarea")?.value).toBe("My draft");
+    await act(async () => button("common.save")?.click());
+    expect(invoke).toHaveBeenCalledWith(
+      "save_terminal_project_shortcuts",
+      expect.objectContaining({
+        revision: "updated",
+        changes: [
+          expect.objectContaining({
+            id: "review",
+            prompt: "My draft",
+            icon: "code",
+          }),
+        ],
+      }),
+    );
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
 
 it("launches resolved prompt and command overrides for the selected worktree", async () => {
   const feature = [

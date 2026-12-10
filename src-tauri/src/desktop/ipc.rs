@@ -33,6 +33,7 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::terminal::terminal_toolbar_settings,
         commands::terminal::save_terminal_toolbar_settings,
         commands::terminal::terminal_project_shortcuts,
+        commands::terminal::watch_terminal_project_shortcuts,
         commands::terminal::save_terminal_project_shortcuts,
         commands::terminal::shortcuts::take_terminal_shortcut,
         commands::system_permissions::get_system_permissions,

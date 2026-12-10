@@ -1,6 +1,6 @@
 use super::*;
 use serde_json::json;
-use std::fs;
+use std::{fs, sync::mpsc, time::Duration};
 
 fn base() -> Toolbar {
     serde_json::from_value(json!({
@@ -21,7 +21,8 @@ fn reads_multiple_field_overrides_and_project_only_shortcuts() {
         "schema_version": 1,
         "overrides": {
             "review": { "prompt": "Review API compatibility", "new_tab": false },
-            "check": { "command": "cargo test", "visible": false }
+            "check": { "command": "cargo test", "visible": false },
+            "codex": { "prompt": "Only apply after the base is saved" }
         },
         "entries": [{ "id": "lint", "action": "command", "label": "Lint", "icon": "terminal", "visible": true, "command": "cargo clippy" }]
     }).to_string()).unwrap();
@@ -34,6 +35,12 @@ fn reads_multiple_field_overrides_and_project_only_shortcuts() {
     assert_eq!(resolved.entries[1].command.as_deref(), Some("cargo test"));
     assert!(!resolved.entries[1].visible);
     assert_eq!(resolved.entries[2].project_id.as_deref(), Some("app"));
+    let snapshot = read(root)
+        .unwrap()
+        .snapshot(base(), "app", "global")
+        .unwrap();
+    assert_eq!(snapshot.unmatched_override_ids, ["codex"]);
+    assert!(snapshot.entries.iter().all(|entry| entry.id != "codex"));
     assert_eq!(
         effective_at(tempfile::tempdir().unwrap().path(), base(), "other")
             .unwrap()
@@ -83,4 +90,28 @@ fn turns_an_editor_draft_into_only_changed_fields_and_restores_entries_independe
         Some("Review the diff")
     );
     assert_eq!(restored.entries[1].command.as_deref(), Some("cargo test"));
+}
+
+#[test]
+fn notices_an_atomic_save_of_worktree_shortcuts() {
+    let worktree = tempfile::tempdir().unwrap();
+    let root = worktree.path().canonicalize().unwrap();
+    let initial = r#"{"schema_version":1}"#;
+    let updated = r#"{"schema_version":1,"overrides":{"codex":{"visible":false}}}"#;
+    project_file_edit::save_config(&root, FILE, None, initial).unwrap();
+
+    let (changed, events) = mpsc::sync_channel(1);
+    let _watcher = watch_shortcut_file(&root, move |directory_changed| {
+        if !directory_changed {
+            let _ = changed.try_send(());
+        }
+    })
+    .unwrap();
+    project_file_edit::save_config(&root, FILE, Some(initial), updated).unwrap();
+
+    events.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(
+        read(&root).unwrap().document.overrides["codex"]["visible"],
+        json!(false)
+    );
 }
