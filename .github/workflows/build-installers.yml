@@ -168,7 +168,7 @@ jobs:
             bundle_paths: |
               src-tauri/target/release/bundle/nsis/*.exe
           - name: macOS Universal
-            os: macos-latest
+            os: macos-15-intel
             artifact: macos-universal
             rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
             tauri_args: "--target universal-apple-darwin --bundles app,dmg"
@@ -288,6 +288,8 @@ jobs:
           hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mount_point"
           ditto "$mount_point/AgentHub.app" "$app_path"
           hdiutil detach "$mount_point"
+          lipo "$app_path/Contents/MacOS/agent-hub" -verify_arch arm64
+          lipo "$app_path/Contents/MacOS/agent-hub" -verify_arch x86_64
           "$app_path/Contents/MacOS/agent-hub" --smoke
           open "$app_path"
           sleep 8

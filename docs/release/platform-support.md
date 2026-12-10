@@ -3,10 +3,12 @@
 | 平台    | Runner           | 架构                               | 安装包              | 说明                                                                                     |
 | ------- | ---------------- | ---------------------------------- | ------------------- | ---------------------------------------------------------------------------------------- |
 | Windows | `windows-latest` | x86_64                             | NSIS `.exe`         | 启用 `ENABLE_WINDOWS_SIGNING` 且三项 Secrets 完整时使用 Authenticode，否则生成未签名包。 |
-| macOS   | `macos-latest`   | Universal（Apple Silicon + Intel） | `.dmg`              | 启用 `ENABLE_APPLE_SIGNING` 且六项 Secrets 完整时签名，否则生成未签名包。                |
+| macOS   | `macos-15-intel` | Universal（Apple Silicon + Intel） | `.dmg`              | 启用 `ENABLE_APPLE_SIGNING` 且六项 Secrets 完整时签名，否则生成未签名包。                |
 | Linux   | `ubuntu-24.04`   | x86_64                             | `.AppImage`、`.deb` | AppImage 为便携包，`.deb` 面向 Debian/Ubuntu 系列。                                      |
 
 平台表为当前构建目标，实际发布前需在对应原生 Runner 完成安装与 smoke 验证。未配置签名的包可能出现系统安全提示。
+
+macOS 在 Intel Runner 上启动验收，并从 DMG 检查可执行文件同时包含 Apple Silicon 和 Intel 架构。
 
 ## 本地数据
 

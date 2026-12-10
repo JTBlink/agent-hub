@@ -273,7 +273,7 @@ describe("GitHub Actions workflow contract", () => {
 
   it.each([
     ["windows-latest", "--bundles nsis", ".exe", ".exe"],
-    ["macos-latest", "--target universal-apple-darwin", ".dmg", ".dmg"],
+    ["macos-15-intel", "--target universal-apple-darwin", ".dmg", ".dmg"],
     ["ubuntu-24.04", "--bundles appimage,deb", ".AppImage", ".deb"],
   ])(
     "builds the documented installers on %s",
@@ -284,6 +284,14 @@ describe("GitHub Actions workflow contract", () => {
       expect(installers).toContain(`*${second}`);
     },
   );
+
+  it("checks both macOS architectures in the packaged application", () => {
+    for (const arch of ["arm64", "x86_64"]) {
+      expect(installers).toContain(
+        `lipo "$app_path/Contents/MacOS/agent-hub" -verify_arch ${arch}`,
+      );
+    }
+  });
 
   it("routes installer builds through the shared Node orchestrator", () => {
     expect(installers).toContain(
