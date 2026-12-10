@@ -10,7 +10,7 @@ import {
   discoverPagePath,
   featureAliases,
   featureCatalog,
-} from "./config.mjs";
+} from "../config.mjs";
 
 const cargoFeatures = { default: ["standard"], standard: ["herdr"], herdr: [] };
 const base = {

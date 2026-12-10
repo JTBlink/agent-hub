@@ -196,8 +196,10 @@ export function productViteConfig(root) {
             .map((id) => relative(root, id.split("?")[0]).replaceAll("\\", "/"))
             .filter((id) => !id.startsWith("../") && !id.includes("\0"))
             .sort();
-          const nonProductModule = modules.find((id) =>
-            /^(docs\/prototypes|tests\/fixtures|src\/test)\//.test(id),
+          const nonProductModule = modules.find(
+            (id) =>
+              /^(docs\/prototypes|tests|src\/test)\//.test(id) ||
+              /^src\/(?:[^/]+\/)*tests\//.test(id),
           );
           if (nonProductModule)
             this.error(

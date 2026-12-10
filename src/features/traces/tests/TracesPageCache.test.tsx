@@ -4,10 +4,10 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
-import i18n, { i18nReady } from "../../i18n";
-import { TracesPage } from "./TracesPage";
-import type { Overview, Session } from "./api";
-import { localDay, millisecondsPerDay } from "./model";
+import i18n, { i18nReady } from "../../../i18n";
+import { TracesPage } from "../TracesPage";
+import type { Overview, Session } from "../api";
+import { localDay, millisecondsPerDay } from "../model";
 
 vi.mock("@tauri-apps/api/core", () => ({
   Channel: class {},

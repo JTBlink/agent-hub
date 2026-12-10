@@ -11,8 +11,8 @@ import { dirname, join } from "node:path";
 import { build, createServer } from "vite";
 import { EventEmitter } from "node:events";
 import { afterEach, expect, it, vi } from "vitest";
-import { loadProduct, prepareProduct } from "./config.mjs";
-import { productViteConfig } from "./vite-plugin.mjs";
+import { loadProduct, prepareProduct } from "../config.mjs";
+import { productViteConfig } from "../vite-plugin.mjs";
 
 const directories = [];
 afterEach(() => {
@@ -43,7 +43,14 @@ function fixture() {
   return { root, path };
 }
 
-it.each(["docs/prototypes", "tests/fixtures", "src/test"])(
+it.each([
+  "docs/prototypes",
+  "tests/fixtures",
+  "tests/browser",
+  "src/test",
+  "src/tests",
+  "src/components/example/tests",
+])(
   "rejects product chunks that load %s through a lazy alias",
   async (directory) => {
     const { root } = fixture();

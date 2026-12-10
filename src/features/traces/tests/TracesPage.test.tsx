@@ -3,17 +3,17 @@ import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { expect, it, vi } from "vitest";
-import i18n, { i18nReady } from "../../i18n";
-import { TracesPage } from "./TracesPage";
-import { readTrace, readTraces, type Session } from "./api";
-import { localDay } from "./model";
+import i18n, { i18nReady } from "../../../i18n";
+import { TracesPage } from "../TracesPage";
+import { readTrace, readTraces, type Session } from "../api";
+import { localDay } from "../model";
 import {
   AgentSidebarContext,
   useAgentSidebarController,
-} from "../../hooks/useAgentSidebar";
-import { agentContextText } from "../../lib/agentSidebarContext";
+} from "../../../hooks/useAgentSidebar";
+import { agentContextText } from "../../../lib/agentSidebarContext";
 
-vi.mock("./api", () => ({
+vi.mock("../api", () => ({
   getCachedTraces: () => undefined,
   readTrace: vi.fn(),
   readTraces: vi.fn(),

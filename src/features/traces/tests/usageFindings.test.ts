@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
-import type { Session } from "./api";
-import type { TraceRow } from "./model";
-import { findUsageEvidence } from "./usageFindings";
+import type { Session } from "../api";
+import type { TraceRow } from "../model";
+import { findUsageEvidence } from "../usageFindings";
 
 it("compares recorded cache input for the same project, provider and model", () => {
   const row = (

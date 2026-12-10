@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import type { Session } from "./api";
-import { millisecondsPerDay, summarizeTraces } from "./model";
+import type { Session } from "../api";
+import { millisecondsPerDay, summarizeTraces } from "../model";
 
 const now = new Date(1971, 11, 2, 0, 1).getTime();
 const counts = { messages: 3, tokens: 100, tools: 2, errors: 1 };

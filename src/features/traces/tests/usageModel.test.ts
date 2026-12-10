@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import type { Session } from "./api";
-import { analyzeUsage } from "./usageModel";
+import type { Session } from "../api";
+import { analyzeUsage } from "../usageModel";
 
 it("groups usage by provider and reported model effort using only known splits and cache input", () => {
   const base: Session = {
