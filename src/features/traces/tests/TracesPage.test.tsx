@@ -41,6 +41,113 @@ function TracesWorkbench() {
   );
 }
 
+it("shows daily totals for seven days and weekly totals for longer ranges", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const now = vi
+    .spyOn(Date, "now")
+    .mockReturnValue(new Date(2026, 11, 9, 12).getTime());
+  await i18nReady;
+  await i18n.changeLanguage("en");
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const fixture = (
+    agent: Session["agent"],
+    entries: [number, number][],
+  ): Session => ({
+    id: agent,
+    title: agent,
+    agent,
+    folder: null,
+    branch: null,
+    model: null,
+    updated_at: Date.now(),
+    activity: entries.map(([date, tokens]) => [
+      localDay(new Date(2026, 11, date, 12).getTime()),
+      { tokens, messages: 1, tools: 0, errors: 0 },
+    ]),
+  });
+  vi.mocked(readTraces).mockReturnValue({
+    result: Promise.resolve({
+      sessions: [
+        fixture("codex", [
+          [9, 1_230_000_000],
+          [7, 240_000_000],
+          [6, 600],
+        ]),
+        fixture("claude", [
+          [9, 110_000_000],
+          [6, 55],
+        ]),
+      ],
+      skipped: 0,
+      has_history: true,
+    }),
+    unsubscribe: vi.fn(),
+  });
+  const chart = () =>
+    container.querySelector('section[aria-label^="Token usage per"]')!;
+  const rows = () => [...chart().querySelectorAll("ol li")].reverse();
+  const range = (label: string) =>
+    [
+      ...container.querySelectorAll<HTMLButtonElement>(
+        '[aria-label="Date range"] button',
+      ),
+    ].find((button) => button.textContent === label)!;
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <TracesPage />
+        </MemoryRouter>,
+      ),
+    );
+
+    expect(chart().getAttribute("aria-label")).toBe("Token usage per week");
+    expect(rows()).toHaveLength(5);
+    expect(rows()[0].textContent).toContain("Dec 7");
+    expect(rows()[0].textContent).toContain("1.58B");
+    expect(rows()[1].textContent).toContain("655");
+    expect(rows()[4].textContent).toContain("Nov 10");
+
+    await act(async () => range("7 days").click());
+    expect(chart().getAttribute("aria-label")).toBe("Token usage per day");
+    expect(rows()).toHaveLength(7);
+    expect(rows()[0].textContent).toContain("Dec 9");
+    expect(rows()[0].textContent).toContain("1.34B");
+    expect(rows()[1].textContent).toContain("Dec 8");
+    expect(rows()[1].querySelector("span[title]")).toBeNull();
+    expect(rows()[2].textContent).toContain("240M");
+
+    for (const [label, count] of [
+      ["90 days", 14],
+      ["1 year", 53],
+    ] as const) {
+      await act(async () => range(label).click());
+      expect(chart().getAttribute("aria-label")).toBe("Token usage per week");
+      expect(rows()).toHaveLength(count);
+      expect(rows()[0].textContent).toContain("1.58B");
+    }
+
+    const [all, codex] = container.querySelectorAll<HTMLButtonElement>(
+      '[aria-label="Filter by Agent"] button',
+    );
+    await act(async () => codex.click());
+    expect(rows()[0].textContent).toContain("1.47B");
+    expect(chart().textContent).not.toContain("Claude Code");
+    await act(async () => {
+      all.click();
+      range("30 days").click();
+    });
+    expect(rows()[0].textContent).toContain("1.58B");
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    now.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
 it("shows the selected session beside its list, filters its events, and restores row focus", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   await i18nReady;
@@ -144,10 +251,11 @@ it("shows the selected session beside its list, filters its events, and restores
     expect(captured.textContent).toContain("Token usage: 1.23M");
     expect(captured.textContent).toContain("Some history could not be read");
     expect(captured.textContent).not.toContain("Review activity chart");
-    const row = container.querySelector("tbody tr")!;
-    expect(container.querySelector("tbody")?.textContent).toContain(
-      "Prompt submitted without a reply",
-    );
+    const sessions = container.querySelector(
+      'section[aria-label="Sessions"] tbody',
+    )!;
+    const row = sessions.querySelector("tr")!;
+    expect(sessions.textContent).toContain("Prompt submitted without a reply");
     const time = row.querySelector("time")!;
     expect(time.textContent).toBe("14:19:37");
     expect(time.dateTime).toBe(updated.toISOString());
@@ -217,7 +325,7 @@ it("shows the selected session beside its list, filters its events, and restores
     expect(tokenMetric.textContent).toContain("Token usage");
     expect(tokenMetric.getAttribute("aria-pressed")).toBe("true");
     expect(
-      container.querySelector('section[aria-label="Token usage per day"]'),
+      container.querySelector('section[aria-label="Token usage per week"]'),
     ).not.toBeNull();
     await act(async () => messagesMetric.click());
     expect(messagesMetric.getAttribute("aria-pressed")).toBe("true");
@@ -227,18 +335,12 @@ it("shows the selected session beside its list, filters its events, and restores
     await act(async () => tokenMetric.click());
     expect(tokenMetric.getAttribute("aria-pressed")).toBe("true");
     const tokenChart = container.querySelector(
-      'section[aria-label="Token usage per day"]',
+      'section[aria-label="Token usage per week"]',
     )!;
-    const chartSummary = tokenChart.querySelector("p")!;
-    expect(chartSummary.title).toBe("1.23M");
-    const bar = tokenChart.querySelector<HTMLButtonElement>(
-      'button[aria-label*="Codex 1.23M"]',
-    )!;
-    await act(async () =>
-      bar.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })),
-    );
-    expect(bar.title).toContain("Codex 1.23M · Claude Code 0");
-    expect(chartSummary.textContent).toBe(bar.title);
+    expect(
+      tokenChart.querySelector('li span[title="1,234,567"]')?.textContent,
+    ).toBe("1.23M");
+    expect(tokenChart.textContent).not.toContain("Claude Code");
     const projectPie = container.querySelector(
       "section[aria-labelledby]:has(ul)",
     )!;
@@ -312,7 +414,7 @@ it("shows the selected session beside its list, filters its events, and restores
       '[role="tabpanel"]:not([hidden])',
     )!;
     expect(
-      overview.querySelector('section[aria-label="Token usage per day"]'),
+      overview.querySelector('section[aria-label="Token usage per week"]'),
     ).toBe(tokenChart);
     expect(overview.querySelector("section[aria-labelledby]:has(ul)")).toBe(
       projectPie,
@@ -350,39 +452,10 @@ it("shows the selected session beside its list, filters its events, and restores
     expect(
       container.querySelectorAll('dl[aria-label="Recorded token details"] dd'),
     ).toHaveLength(2);
-    const [daily, weekly] = overview.querySelectorAll<HTMLButtonElement>(
-      '[aria-label="Trend interval"] button',
-    );
-    await act(async () => {
-      weekly.focus();
-      weekly.click();
-    });
-    expect(
-      overview.querySelector('section[aria-label="Token usage per day"]'),
-    ).toBeNull();
-    const weeklyUsage = overview.querySelector(
-      'section[aria-label="Token usage per week"]',
-    )!;
-    expect(weeklyUsage).toBe(tokenChart);
-    expect(document.activeElement).toBe(weekly);
-    expect(weeklyUsage.querySelector("p")?.textContent).toBe("Local time");
-    const weeklyBar = weeklyUsage.querySelector<HTMLButtonElement>(
-      'button[aria-label*="Codex 1.23M"]',
-    )!;
-    expect(
-      weeklyBar.parentElement?.classList.contains("trace-activity-plot"),
-    ).toBe(true);
-    await act(async () => weeklyBar.focus());
-    expect(weeklyUsage.querySelector("p")?.textContent).toBe(weeklyBar.title);
-    await act(async () => daily.click());
-    expect(
-      overview.querySelector('section[aria-label="Token usage per day"]'),
-    ).toBe(tokenChart);
-    await act(async () => weekly.click());
     await act(async () => tabs[0].click());
     expect(
       overview.querySelector('section[aria-label="Token usage per week"]'),
-    ).toBe(weeklyUsage);
+    ).toBe(tokenChart);
     await act(async () => tabs[3].click());
     const currentSummary = container.querySelector(
       'section[aria-label="Usage diagnostics"]',

@@ -2,8 +2,8 @@ import { useId, useState } from "react";
 import { Coins, MessagesSquare, PanelsTopLeft, Wrench } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { formatCompactCount } from "../../lib/formatCompactCount";
-import { cn } from "../../utils";
 import { ActivityChart } from "./ActivityChart";
+import { TokenUsageChart } from "./TokenUsageChart";
 import { agentColors } from "./chartColors";
 import {
   traceMetricLabel,
@@ -16,7 +16,6 @@ import type { ProjectUsage } from "./projectUsage";
 import { TokenDetails } from "./UsageCharts";
 import type { Usage } from "./usageModel";
 
-const trendPeriods = ["day", "week"] as const;
 const metricIcons = {
   tokens: { icon: Coins, color: "var(--color-chart-activity)" },
   sessions: { icon: PanelsTopLeft, color: agentColors.codex },
@@ -50,44 +49,25 @@ export function UsageOverview({
   const numbers = new Intl.NumberFormat(i18n.language);
   const trendId = useId();
   const [metric, setMetric] = useState<TraceMetric>("tokens");
-  const [trendPeriod, setTrendPeriod] =
-    useState<(typeof trendPeriods)[number]>("day");
   const trend = trends[metric];
-  const periodControl = metric === "tokens" && days !== 365;
-  const weeklyTrend =
-    metric === "tokens" && (trendPeriod === "week" || days === 365);
-  const periodPicker = periodControl && (
-    <div
-      role="group"
-      aria-label={t("traces.charts.granularity")}
-      className="flex gap-1"
-    >
-      {trendPeriods.map((period) => (
-        <button
-          key={period}
-          type="button"
-          className={cn(
-            "app-button-ghost min-h-8 px-2 text-xs transition-none",
-            period === trendPeriod && "bg-surface-active text-primary",
-          )}
-          aria-pressed={period === trendPeriod}
-          onClick={() => setTrendPeriod(period)}
-        >
-          {t(`traces.charts.${period}`)}
-        </button>
-      ))}
-    </div>
-  );
+  const weeklyTokensView = days > 7;
   const trendChart = (
     <div id={trendId} className="min-w-0 border-t border-border">
-      <ActivityChart
-        key={`${metric}:${days}`}
-        metric={metric}
-        periods={weeklyTrend ? weeklyTokens : trend.periods}
-        total={showCache ? trend.total : undefined}
-        weekly={weeklyTrend || days === 365}
-        actions={periodPicker}
-      />
+      {metric === "tokens" ? (
+        <TokenUsageChart
+          key={days}
+          periods={weeklyTokensView ? weeklyTokens : trend.periods}
+          weekly={weeklyTokensView}
+        />
+      ) : (
+        <ActivityChart
+          key={`${metric}:${days}`}
+          metric={metric}
+          periods={trend.periods}
+          total={showCache ? trend.total : undefined}
+          weekly={days === 365}
+        />
+      )}
     </div>
   );
 

@@ -2418,9 +2418,7 @@
     "skippedEvents": "已跳过无法读取的日志记录（{{value}} 条）。",
     "olderEvents": "已省略前面的 {{value}} 条事件",
     "charts": {
-      "granularity": "趋势统计间隔",
-      "day": "按天",
-      "week": "按周",
+      "noTokenUsage": "无 Token 用量",
       "localTime": "本机时间",
       "sessionPeriods": "按本机时间统计，同一会话可出现在多个时段。",
       "tokenDetails": "已记录的 Token 明细",

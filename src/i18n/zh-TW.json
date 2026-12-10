@@ -2396,9 +2396,7 @@
     "events": "工作階段事件",
     "imageAttachment": "圖片附件",
     "charts": {
-      "granularity": "趨勢統計間隔",
-      "day": "按天",
-      "week": "按週",
+      "noTokenUsage": "無 Token 用量",
       "localTime": "本機時間",
       "sessionPeriods": "按本機時間統計，同一工作階段可出現在多個時段。",
       "tokenDetails": "已記錄的 Token 明細",

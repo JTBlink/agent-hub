@@ -122,7 +122,7 @@ it("switches to diagnostics before sharing 30 days and keeps the selected range 
     );
     expect(
       page.querySelector(
-        '.trace-usage-overview section[aria-label="Token usage per day"]',
+        '.trace-usage-overview section[aria-label="Token usage per week"]',
       ),
     ).not.toBeNull();
     expect(

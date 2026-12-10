@@ -121,6 +121,19 @@
   );
 }
 
+.trace-token-column {
+  background:
+    linear-gradient(var(--color-border-faint), var(--color-border-faint)) top /
+      100% 1px no-repeat,
+    linear-gradient(var(--color-border-faint), var(--color-border-faint))
+      center / 100% 1px no-repeat,
+    linear-gradient(
+      to bottom,
+      transparent,
+      color-mix(in srgb, var(--color-chart-reference) 8%, transparent)
+    );
+}
+
 @container (min-width: 34rem) {
   .trace-usage-metrics {
     grid-template-columns: repeat(4, minmax(0, 1fr));

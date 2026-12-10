@@ -2431,9 +2431,7 @@
     "events": "Events",
     "imageAttachment": "Image attachment",
     "charts": {
-      "granularity": "Trend interval",
-      "day": "Daily",
-      "week": "Weekly",
+      "noTokenUsage": "No token usage",
       "localTime": "Local time",
       "sessionPeriods": "Local time. Sessions can appear in multiple periods.",
       "tokenDetails": "Recorded token details",
