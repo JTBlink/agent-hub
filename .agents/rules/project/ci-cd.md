@@ -16,7 +16,7 @@ PR 检查使用 GitHub 生成的合并提交。直接推送检查使用推送的
 
 ### 日常直接交付
 
-1. 从实际远端 `main` 准备候选，完成本地相关验证。经授权快进推送候选，GitHub Actions 会在推送后检查该 SHA。
+1. 按[先合入本地再推送](git-workflow.md#先合入本地再推送)验证并快进合入本地 `main`。核对授权范围后，从本地 `main` 快进推送同一个 SHA，GitHub Actions 检查该 SHA。
 2. 普通提交照常触发检查。交付获准 Issue 时，从 `node scripts/github/agent-delivery.mjs --issue <编号>` 读取已核对的规格摘要，在提交正文末尾写入 `AgentHub-Complete: #<编号> <specSha>`。关联而未交付的工作使用 `Refs #<编号>`。
 3. 质量检查成功后，`Record direct delivery` 从同一推送核对明确标记、Issue 规格、`ready-for-agent` 和主线提交。成功时写回提交与 CI 链接，再关闭 Issue。CI 失败时 Issue 保持开放。直接交付用上述 trailer，避免 `Closes #<编号>` 在推送时提前关闭 Issue。
 
