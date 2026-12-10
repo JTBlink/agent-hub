@@ -15,6 +15,7 @@ pub enum FileAction {
     NewFile { name: String },
     NewDirectory { name: String },
     Rename { name: String },
+    Move { directory: String },
     Delete,
 }
 
@@ -82,7 +83,9 @@ fn protect_repositories(path: &Path) -> Result<()> {
                 .to_string_lossy()
                 .eq_ignore_ascii_case(".git")
             {
-                bail!("Directories containing Git metadata cannot be renamed or deleted here");
+                bail!(
+                    "Directories containing Git metadata cannot be moved, renamed, or deleted here"
+                );
             }
             if entry.file_type()?.is_dir() {
                 pending.push(entry.path());
@@ -116,6 +119,25 @@ pub fn apply(root: &Path, relative: &str, action: FileAction) -> Result<String> 
             }
             protect_repositories(&source)?;
             let target = named_child(source.parent().context("Missing parent directory")?, &name)?;
+            rename_without_replace(&source, &target)?;
+            target
+        }
+        FileAction::Move { directory } => {
+            if relative.is_empty() {
+                bail!("The checkout root cannot be moved");
+            }
+            let destination = existing_path(root, &directory)?;
+            if !destination.is_dir() || destination.starts_with(&source) {
+                bail!("Choose a directory outside the entry being moved");
+            }
+            let target = destination.join(source.file_name().context("Missing entry name")?);
+            if target == source {
+                bail!("The entry is already in this directory");
+            }
+            if fs::symlink_metadata(&target).is_ok() {
+                bail!("An entry with this name already exists");
+            }
+            protect_repositories(&source)?;
             rename_without_replace(&source, &target)?;
             target
         }

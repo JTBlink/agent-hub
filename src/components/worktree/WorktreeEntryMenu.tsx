@@ -41,10 +41,12 @@ export interface WorktreeContextEntry {
 }
 
 export interface WorktreeEntryChange {
-  kind: WorktreeFileAction["kind"];
+  kind: MenuFileAction;
   path: string;
   nextPath: string;
 }
+
+type MenuFileAction = Exclude<WorktreeFileAction["kind"], "move">;
 
 function isEditable(target: EventTarget) {
   return (
@@ -85,7 +87,7 @@ export function WorktreeEntryMenu({
   const navigate = useNavigate();
   const workspaceFiles = useContext(WorkspaceFilesContext);
   const target = useRef<HTMLDivElement>(null);
-  const [operation, setOperation] = useState<WorktreeFileAction["kind"]>();
+  const [operation, setOperation] = useState<MenuFileAction>();
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -124,7 +126,7 @@ export function WorktreeEntryMenu({
       setBusy(false);
     }
   };
-  const begin = (kind: WorktreeFileAction["kind"]) => {
+  const begin = (kind: MenuFileAction) => {
     setName(kind === "rename" ? (path.split("/").at(-1) ?? "") : "");
     setError("");
     if (kind === "delete")

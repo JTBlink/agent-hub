@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, Minus, Plus, Undo2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { GitFile } from "../../lib/gitApi";
@@ -6,6 +6,7 @@ import { FileTypeIcon } from "../FileTypeIcon";
 import { GitStatusIndicator } from "./GitStatusIndicator";
 import { gitFileDecoration } from "../../lib/worktreeDecorations";
 import { cn } from "../../utils";
+import { useGitFileMoveEntry } from "./useGitFileMoveEntry";
 
 export interface GitSelection {
   path: string;
@@ -119,14 +120,107 @@ function ChangeActions({
 
 function ChangeFileRow({
   file,
-  renderFile,
-  children,
-}: {
-  file: GitFile;
-  renderFile?: ChangeProps["renderFile"];
-  children: ReactNode;
-}) {
-  return renderFile ? renderFile(file, children) : children;
+  name,
+  depth,
+  ...props
+}: ChangeProps & { file: GitFile; name: string; depth: number }) {
+  const { t } = useTranslation();
+  const { path } = file;
+  const decoration = gitFileDecoration(file);
+  const selected =
+    props.selection?.path === path && props.selection.staged === props.staged;
+  const { dragging, bindings: move } = useGitFileMoveEntry(path, {
+    source: decoration.status !== "deleted",
+  });
+  const row = (
+    <div
+      className={cn(
+        "group flex min-w-0 items-center",
+        selected ? "bg-surface-active" : "hover:bg-surface-hover",
+        dragging && "opacity-50",
+      )}
+    >
+      <button
+        {...move}
+        type="button"
+        title={file.old_path ? `${file.old_path} → ${path}` : path}
+        aria-label={`${props.fileLabel ?? t(props.staged ? "git.staged" : "git.unstaged")}: ${path}`}
+        aria-current={selected ? "true" : undefined}
+        className={cn(
+          "flex h-6 min-w-0 flex-1 items-center gap-1.5 pr-1 text-left text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent",
+          decoration.color,
+        )}
+        style={{ paddingLeft: 14 + depth * 12 }}
+        onClick={() => props.onSelect({ path, staged: props.staged })}
+      >
+        <FileTypeIcon path={path} />
+        <span className="min-w-0 flex-1 truncate">{name}</span>
+        {file.additions != null && file.deletions != null && (
+          <span className="shrink-0 font-mono tabular-nums">
+            <span className="text-[var(--color-brand-teal)]">
+              +{file.additions}
+            </span>
+            {" / "}
+            <span className="text-danger">−{file.deletions}</span>
+          </span>
+        )}
+        <GitStatusIndicator decoration={decoration} />
+      </button>
+      <ChangeActions {...props} paths={[path]} />
+    </div>
+  );
+  return props.renderFile ? props.renderFile(file, row) : row;
+}
+
+function ChangeDirectory({
+  node,
+  depth,
+  ...props
+}: ChangeProps & { node: ChangeNode; depth: number }) {
+  const folder = useRef<HTMLDetailsElement>(null);
+  const {
+    dragging,
+    highlighted,
+    bindings: move,
+  } = useGitFileMoveEntry(node.path, {
+    directory: true,
+  });
+  useEffect(() => {
+    const details = folder.current;
+    if (!highlighted || !details || details.open) return;
+    const timer = window.setTimeout(() => {
+      details.open = true;
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [highlighted]);
+  return (
+    <details
+      ref={folder}
+      open
+      className="[&[open]>summary>svg:first-child]:rotate-90"
+    >
+      <summary
+        {...move}
+        title={node.path}
+        style={{ paddingLeft: 8 + depth * 12 }}
+        className={cn(
+          "group flex h-6 cursor-pointer list-none items-center gap-1.5 pr-2 text-xs text-secondary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden",
+          highlighted && "bg-accent-bg ring-1 ring-inset ring-accent",
+          dragging && "opacity-50",
+        )}
+      >
+        <ChevronRight size={12} className="shrink-0" />
+        <FileTypeIcon path={node.path} directory />
+        <span className="min-w-0 flex-1 truncate">{node.name}</span>
+        <ChangeActions
+          {...props}
+          directory={node.path}
+          paths={descendantPaths(node)}
+        />
+      </summary>
+      <ChangeTree {...props} nodes={node.children} depth={depth + 1} />
+    </details>
+  );
 }
 
 function ChangeTree({
@@ -134,87 +228,19 @@ function ChangeTree({
   depth = 0,
   ...props
 }: ChangeProps & { nodes: ChangeNode[]; depth?: number }) {
-  const { t } = useTranslation();
   return (
     <ul>
       {nodes.map((node) => (
         <li key={node.path}>
           {node.file ? (
-            <ChangeFileRow file={node.file} renderFile={props.renderFile}>
-              <div
-                className={cn(
-                  "group flex min-w-0 items-center",
-                  props.selection?.path === node.path &&
-                    props.selection.staged === props.staged
-                    ? "bg-surface-active"
-                    : "hover:bg-surface-hover",
-                )}
-              >
-                <button
-                  type="button"
-                  title={
-                    node.file.old_path
-                      ? `${node.file.old_path} → ${node.path}`
-                      : node.path
-                  }
-                  aria-label={`${props.fileLabel ?? t(props.staged ? "git.staged" : "git.unstaged")}: ${node.path}`}
-                  aria-current={
-                    props.selection?.path === node.path &&
-                    props.selection.staged === props.staged
-                      ? "true"
-                      : undefined
-                  }
-                  className={cn(
-                    "flex h-6 min-w-0 flex-1 items-center gap-1.5 pr-1 text-left text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent",
-                    gitFileDecoration(node.file).color,
-                  )}
-                  style={{ paddingLeft: 14 + depth * 12 }}
-                  onClick={() =>
-                    props.onSelect({ path: node.path, staged: props.staged })
-                  }
-                >
-                  <FileTypeIcon path={node.path} />
-                  <span className="min-w-0 flex-1 truncate">{node.name}</span>
-                  {node.file.additions != null &&
-                    node.file.deletions != null && (
-                      <span className="shrink-0 font-mono tabular-nums">
-                        <span className="text-[var(--color-brand-teal)]">
-                          +{node.file.additions}
-                        </span>
-                        {" / "}
-                        <span className="text-danger">
-                          −{node.file.deletions}
-                        </span>
-                      </span>
-                    )}
-                  <GitStatusIndicator
-                    decoration={gitFileDecoration(node.file)}
-                  />
-                </button>
-                <ChangeActions {...props} paths={[node.path]} />
-              </div>
-            </ChangeFileRow>
+            <ChangeFileRow
+              {...props}
+              file={node.file}
+              name={node.name}
+              depth={depth}
+            />
           ) : (
-            <details
-              open
-              className="[&[open]>summary>svg:first-child]:rotate-90"
-            >
-              <summary
-                title={node.path}
-                style={{ paddingLeft: 8 + depth * 12 }}
-                className="group flex h-6 cursor-pointer list-none items-center gap-1.5 pr-2 text-xs text-secondary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden"
-              >
-                <ChevronRight size={12} className="shrink-0" />
-                <FileTypeIcon path={node.path} directory />
-                <span className="min-w-0 flex-1 truncate">{node.name}</span>
-                <ChangeActions
-                  {...props}
-                  directory={node.path}
-                  paths={descendantPaths(node)}
-                />
-              </summary>
-              <ChangeTree {...props} nodes={node.children} depth={depth + 1} />
-            </details>
+            <ChangeDirectory {...props} node={node} depth={depth} />
           )}
         </li>
       ))}
@@ -231,10 +257,20 @@ export function GitChanges({
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(true);
   const id = useId();
+  const { highlighted, bindings: rootDrop } = useGitFileMoveEntry("", {
+    source: false,
+    directory: true,
+  });
   if (!files.length && props.staged) return null;
   return (
     <section>
-      <div className="group flex h-7 items-center hover:bg-surface-hover">
+      <div
+        {...rootDrop}
+        className={cn(
+          "group flex h-7 items-center hover:bg-surface-hover",
+          highlighted && "bg-accent-bg ring-1 ring-inset ring-accent",
+        )}
+      >
         <button
           type="button"
           aria-expanded={expanded}
@@ -246,7 +282,15 @@ export function GitChanges({
             size={13}
             className={cn("shrink-0", expanded && "rotate-90")}
           />
-          <span>{t(props.staged ? "git.stagedChanges" : "git.changes")}</span>
+          <span>
+            {t(
+              highlighted
+                ? "fileTree.moveRoot"
+                : props.staged
+                  ? "git.stagedChanges"
+                  : "git.changes",
+            )}
+          </span>
           <span className="ml-auto rounded-full bg-surface-active px-1.5 font-mono text-xs tabular-nums">
             {files.length}
           </span>

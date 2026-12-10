@@ -65,6 +65,78 @@ fn refuses_overwrite_including_a_concurrent_rename_destination() {
     assert_eq!(fs::read_to_string(root.join("one")).unwrap(), "one");
 }
 
+fn move_into(root: &Path, source: &str, directory: &str) -> Result<String> {
+    apply(
+        root,
+        source,
+        FileAction::Move {
+            directory: directory.into(),
+        },
+    )
+}
+
+#[test]
+fn moves_files_and_directories_without_changing_their_names_or_contents() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir_all(root.join("source/nested")).unwrap();
+    fs::create_dir(root.join("destination")).unwrap();
+    fs::write(root.join("source/notes.md"), "file").unwrap();
+    fs::write(root.join("source/nested/notes.md"), "folder").unwrap();
+
+    assert_eq!(
+        move_into(root, "source/notes.md", "destination").unwrap(),
+        "destination/notes.md"
+    );
+    assert_eq!(move_into(root, "source/nested", "").unwrap(), "nested");
+    assert_eq!(
+        fs::read_to_string(root.join("destination/notes.md")).unwrap(),
+        "file"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("nested/notes.md")).unwrap(),
+        "folder"
+    );
+    assert_eq!(fs::read_dir(root.join("source")).unwrap().count(), 0);
+}
+
+#[test]
+fn rejects_moves_to_collisions_invalid_targets_and_descendants() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir_all(root.join("source/nested")).unwrap();
+    fs::create_dir(root.join("destination")).unwrap();
+    fs::create_dir(root.join(".git")).unwrap();
+    fs::create_dir_all(root.join("repository/.git")).unwrap();
+    fs::write(root.join("source/notes.md"), "source").unwrap();
+    fs::write(root.join("destination/notes.md"), "destination").unwrap();
+
+    for directory in [
+        "destination",
+        "missing",
+        "../outside",
+        ".git",
+        "source",
+        "destination/notes.md",
+    ] {
+        assert!(
+            move_into(root, "source/notes.md", directory).is_err(),
+            "{directory}"
+        );
+    }
+    assert!(move_into(root, "source", "source/nested").is_err());
+    assert!(move_into(root, "repository", "destination").is_err());
+    assert!(move_into(root, "", "destination").is_err());
+    assert_eq!(
+        fs::read_to_string(root.join("source/notes.md")).unwrap(),
+        "source"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("destination/notes.md")).unwrap(),
+        "destination"
+    );
+}
+
 #[test]
 fn protects_root_traversal_names_and_git_metadata() {
     let temp = tempdir().unwrap();
@@ -130,6 +202,9 @@ fn refuses_link_targets_and_ancestors_but_deletes_contained_links_without_follow
         assert!(apply(&root, path, FileAction::Delete).is_err());
         assert!(apply(&root, path, FileAction::NewFile { name: "new".into() }).is_err());
     }
+    fs::write(root.join("keep"), "inside").unwrap();
+    assert!(move_into(&root, "keep", "link").is_err());
+    assert!(move_into(&root, "link", "").is_err());
     fs::create_dir(root.join("docs")).unwrap();
     symlink(&outside, root.join("docs/link")).unwrap();
     apply(&root, "docs", FileAction::Delete).unwrap();

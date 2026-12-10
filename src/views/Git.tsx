@@ -31,6 +31,7 @@ import { GitNoRepository } from "../components/git/GitNoRepository";
 import { groupGitChanges } from "../lib/gitChanges";
 import { GitChangeFileMenu } from "../components/git/GitChangeFileMenu";
 import { GitChanges, type GitSelection } from "../components/git/GitChanges";
+import { GitFileMove } from "../components/git/GitFileMove";
 import { GitEditorWorkspace } from "../components/git/GitEditorWorkspace";
 import { useGitEditors } from "../hooks/useGitEditors";
 import { GitHistory } from "../components/git/GitHistory";
@@ -460,20 +461,26 @@ export function Git() {
                 )}
                 {status && (
                   <div className="pb-4">
-                    <GitChanges
-                      key={`${scope}:staged`}
-                      {...changeProps}
-                      staged
-                      files={stagedFiles}
-                      renderFile={renderChangeFile(true)}
-                    />
-                    <GitChanges
-                      key={`${scope}:unstaged`}
-                      {...changeProps}
-                      staged={false}
-                      files={unstagedFiles}
-                      renderFile={renderChangeFile(false)}
-                    />
+                    <GitFileMove
+                      key={scope}
+                      projectId={activeId}
+                      worktreePath={root}
+                      disabled={changeProps.busy}
+                      runAction={runAction}
+                    >
+                      <GitChanges
+                        {...changeProps}
+                        staged
+                        files={stagedFiles}
+                        renderFile={renderChangeFile(true)}
+                      />
+                      <GitChanges
+                        {...changeProps}
+                        staged={false}
+                        files={unstagedFiles}
+                        renderFile={renderChangeFile(false)}
+                      />
+                    </GitFileMove>
                     {status.truncated && (
                       <p className="p-3 text-xs text-muted">
                         {t("git.truncated")}

@@ -16,6 +16,7 @@ export const pasteWorktreeFiles = (
 
 export type WorktreeFileAction =
   | { kind: "new_file" | "new_directory" | "rename"; name: string }
+  | { kind: "move"; directory: string }
   | { kind: "delete" };
 
 export const modifyWorktreeEntry = (
