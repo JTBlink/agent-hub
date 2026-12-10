@@ -8,7 +8,7 @@ import zh from "../../i18n/zh.json";
 import en from "../../i18n/en.json";
 import zhTW from "../../i18n/zh-TW.json";
 import { makeSkillGroup } from "../../../tests/fixtures/skillGroup";
-import type { SkillGroup } from "../../lib/tauri";
+import { createSkillGroup, type SkillGroup } from "../../lib/tauri";
 import { makeTool, makeProject } from "../../../tests/fixtures/workspace";
 import { WorkspaceFilesProvider } from "../worktree/WorkspaceFilesContext";
 import {
@@ -37,6 +37,7 @@ vi.mock("../../lib/worktreeApi", async (importOriginal) => ({
 }));
 vi.mock("../../lib/tauri", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../lib/tauri")>()),
+  createSkillGroup: vi.fn(),
   getGlobalLocalSkills: vi.fn().mockResolvedValue([]),
   touchProjectVisited: vi.fn().mockResolvedValue(undefined),
 }));
@@ -823,6 +824,38 @@ it.each(["edit", "delete", "create"])(
       );
   },
 );
+
+it("closes the create group dialog while managed skills refresh is still pending", async () => {
+  const group = makeSkillGroup("new-group", "New group");
+  let finishRefresh!: () => void;
+  const refresh = new Promise<void>((resolve) => {
+    finishRefresh = resolve;
+  });
+  vi.mocked(createSkillGroup).mockResolvedValueOnce(group);
+  app.refreshManagedSkills.mockReturnValueOnce(refresh);
+  await render("/my-skills");
+  await click(button("新建技能组"));
+
+  const input = container.querySelector<HTMLInputElement>(
+    `input[placeholder="${i18n.t("skillGroup.namePlaceholder")}"]`,
+  )!;
+  await act(async () => {
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    valueSetter?.call(input, group.name);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  try {
+    await click(button("创建"));
+    expect(app.refreshSkillGroups).toHaveBeenCalledOnce();
+    expect(app.refreshManagedSkills).toHaveBeenCalledOnce();
+    expect(input.isConnected).toBe(false);
+  } finally {
+    await act(async () => finishRefresh());
+  }
+});
 
 it("shows branch controls instead of a second worktree selector", async () => {
   const project = { ...makeProject(), id: "tree-demo" };

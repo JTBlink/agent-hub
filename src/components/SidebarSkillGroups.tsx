@@ -99,7 +99,9 @@ export function SidebarSkillGroups({
     Promise.all([refreshSkillGroups(), refreshManagedSkills()]);
   const create = async (name: string, description?: string, icon?: string) => {
     await api.createSkillGroup(name, description, icon);
-    await refreshMembership();
+    // Managed skills refresh also scans projects for sync health.
+    void refreshManagedSkills();
+    await refreshSkillGroups();
     if (location.pathname === "/settings") navigate("/my-skills");
     toast.success(t("skillGroup.created"));
   };
