@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
 import { ChevronDown, Copy, Trash2 } from "lucide-react";
-import { herdrEnabled } from "@app/herdr";
 import { useTranslation } from "react-i18next";
 import type { AgentLaunchSchemes } from "../../lib/agentLaunchConfig";
 import {
@@ -12,6 +11,7 @@ import { cn } from "../../utils";
 import { SingleChoiceGroup } from "../SingleChoiceGroup";
 import { ThemedSelect } from "../ThemedSelect";
 import { TerminalShortcutIcon } from "./TerminalShortcutIcon";
+import { TerminalShortcutRunMode } from "./TerminalShortcutRunMode";
 import { toolbarIcons } from "./terminalToolbarIcons";
 
 export function TerminalShortcutFields({
@@ -68,16 +68,6 @@ export function TerminalShortcutFields({
     ...toolbarIcons.map(({ id }) => id),
   ];
   const hasScope = launch && (projects.length > 0 || !!project);
-  const hasPrompt = isAgent && !!entry.prompt?.trim();
-  const canStartFresh = hasPrompt && agentId === "codex";
-  const canUseDedicated = hasPrompt && herdrEnabled;
-  const runMode = entry.dedicated_tab
-    ? "dedicated"
-    : entry.new_tab
-      ? "new-tab"
-      : canStartFresh && entry.fresh_context
-        ? "fresh-chat"
-        : "reuse";
   const title = label(entry);
 
   return (
@@ -395,58 +385,7 @@ export function TerminalShortcutFields({
                 </div>
               </div>
             )}
-            <div className="flex flex-wrap items-start gap-x-4 gap-y-1.5 px-3 py-2.5">
-              <span className="min-w-0 flex-[1_1_8rem] py-2 text-sm">
-                {t("terminalToolbar.runMode")}
-              </span>
-              <div className="min-w-0 flex-[2_1_16rem]">
-                <ThemedSelect
-                  aria-label={t("terminalToolbar.runMode")}
-                  value={runMode}
-                  className="min-h-9"
-                  fitContent
-                  onChange={({ target: { value } }) =>
-                    update({
-                      new_tab:
-                        value === "new-tab" ||
-                        value === "dedicated" ||
-                        undefined,
-                      dedicated_tab: value === "dedicated" || undefined,
-                      fresh_context: value === "fresh-chat" || undefined,
-                    })
-                  }
-                >
-                  <option value="reuse">
-                    {t(
-                      hasPrompt
-                        ? "terminalToolbar.reuseConversation"
-                        : "terminalToolbar.useCurrentPane",
-                    )}
-                  </option>
-                  {canStartFresh && (
-                    <option value="fresh-chat">
-                      {t("terminalToolbar.freshContext")}
-                    </option>
-                  )}
-                  {(canUseDedicated || entry.dedicated_tab) && (
-                    <option value="dedicated" disabled={!canUseDedicated}>
-                      {t("terminalToolbar.dedicatedTab")}
-                    </option>
-                  )}
-                  <option value="new-tab">{t("terminalToolbar.newTab")}</option>
-                </ThemedSelect>
-                {runMode === "dedicated" && (
-                  <p className="mt-1.5 text-xs leading-relaxed text-secondary">
-                    {t("terminalToolbar.dedicatedTabHelp")}
-                  </p>
-                )}
-                {runMode === "fresh-chat" && (
-                  <p className="mt-1.5 text-xs leading-relaxed text-secondary">
-                    {t("terminalToolbar.freshContextRequirement")}
-                  </p>
-                )}
-              </div>
-            </div>
+            <TerminalShortcutRunMode entry={entry} onChange={update} />
           </div>
         </details>
       )}

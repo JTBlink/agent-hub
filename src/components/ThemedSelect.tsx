@@ -361,6 +361,7 @@ export function ThemedSelect(selection: Props) {
         role="combobox"
         aria-label={props["aria-label"]}
         aria-labelledby={props["aria-labelledby"]}
+        aria-describedby={props["aria-describedby"]}
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-controls={open ? id : undefined}

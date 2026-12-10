@@ -160,7 +160,16 @@ it("keeps the configured shortcut names when selecting a launch scheme and dupli
     expect(modeOptions.map(({ textContent }) => textContent)).toEqual([
       "terminalToolbar.useCurrentPane",
       "terminalToolbar.newTab",
+      "terminalToolbar.dedicatedTabterminalToolbar.runModeNeedsPrompt",
+      "terminalToolbar.freshContextterminalToolbar.runModeNeedsPrompt",
     ]);
+    expect(modeOptions.map(({ disabled }) => disabled)).toEqual([
+      false,
+      false,
+      true,
+      true,
+    ]);
+    expect(host.textContent).toContain("terminalToolbar.promptRunModesHint");
     await act(async () => modeOptions[1].click());
     expect(mode.textContent).toBe("terminalToolbar.newTab");
     await act(async () => button("terminalToolbar.duplicate").click());
@@ -251,6 +260,32 @@ it("shows a saved fresh-chat mode and clears it when switching to continued conv
     expect(host.textContent).toContain(
       "terminalToolbar.freshContextRequirement",
     );
+    const prompt = host.querySelector<HTMLTextAreaElement>("dialog textarea")!;
+    const setPrompt = (value: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(
+          HTMLTextAreaElement.prototype,
+          "value",
+        )?.set?.call(prompt, value);
+        prompt.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    await setPrompt("/goal Summarize the changes");
+    expect(mode.textContent).toBe("terminalToolbar.newTab");
+    expect(host.textContent).toContain("terminalToolbar.goalRunModeHelp");
+    await act(async () => mode.click());
+    const goalModes = [
+      ...host.querySelectorAll<HTMLButtonElement>(
+        '[aria-label="terminalToolbar.runMode"] [role="option"]',
+      ),
+    ];
+    expect(goalModes.map(({ disabled }) => disabled)).toEqual([
+      true,
+      false,
+      false,
+      true,
+    ]);
+    await act(async () => mode.click());
+    await setPrompt(entry.prompt);
     await act(async () => mode.click());
     const options = [
       ...host.querySelectorAll<HTMLButtonElement>(
@@ -258,14 +293,15 @@ it("shows a saved fresh-chat mode and clears it when switching to continued conv
       ),
     ];
     expect(options.map(({ textContent }) => textContent)).toEqual([
-      "terminalToolbar.reuseConversation",
-      "terminalToolbar.freshContext",
-      "terminalToolbar.dedicatedTab",
+      "terminalToolbar.useCurrentPane",
       "terminalToolbar.newTab",
+      "terminalToolbar.dedicatedTab",
+      "terminalToolbar.freshContext",
     ]);
-    expect(options[1].getAttribute("aria-selected")).toBe("true");
+    expect(options[3].getAttribute("aria-selected")).toBe("true");
     await act(async () => options[0].click());
-    expect(mode.textContent).toBe("terminalToolbar.reuseConversation");
+    expect(mode.textContent).toBe("terminalToolbar.useCurrentPane");
+    expect(host.textContent).toContain("terminalToolbar.reuseConversationHelp");
     await act(async () => button("common.save").click());
     expect(invoke).toHaveBeenCalledWith("save_terminal_toolbar_settings", {
       revision: "original",
