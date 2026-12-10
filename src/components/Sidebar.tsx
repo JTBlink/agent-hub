@@ -236,7 +236,9 @@ export function Sidebar() {
       !location.pathname.startsWith("/project/")
     ) {
       if (activeProject && activePath)
-        navigate(worktreeUrl(activeProject.id, activePath));
+        navigate(worktreeUrl(activeProject.id, activePath), {
+          state: { preserveSidebar: true },
+        });
     }
     try {
       localStorage.setItem(PANEL_STORAGE_KEY, "true");

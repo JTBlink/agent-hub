@@ -4,36 +4,39 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { createInstance } from "i18next";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import zh from "../i18n/zh.json";
-import en from "../i18n/en.json";
-import zhTW from "../i18n/zh-TW.json";
-import { makeSkillGroup } from "../../tests/fixtures/skillGroup";
-import type { SkillGroup } from "../lib/tauri";
-import { makeTool, makeProject } from "../../tests/fixtures/workspace";
-import { WorkspaceFilesProvider } from "./worktree/WorkspaceFilesContext";
-import { createTerminalTab, writeTerminalLayout } from "../lib/terminalLayout";
-import { SidebarVisibilityContext } from "../hooks/sidebarVisibility";
-import { Sidebar } from "./Sidebar";
-import { WindowTitleBar } from "./WindowTitleBar";
-import { getSettings } from "../lib/settingsApi";
-import type { SidebarPanelRequest } from "../lib/sidebarSections";
-import { SettingsTabs } from "./settings/SettingsTabs";
-import { workspaceSkillsCache } from "../lib/workspaceSkillsCache";
+import zh from "../../i18n/zh.json";
+import en from "../../i18n/en.json";
+import zhTW from "../../i18n/zh-TW.json";
+import { makeSkillGroup } from "../../../tests/fixtures/skillGroup";
+import type { SkillGroup } from "../../lib/tauri";
+import { makeTool, makeProject } from "../../../tests/fixtures/workspace";
+import { WorkspaceFilesProvider } from "../worktree/WorkspaceFilesContext";
+import {
+  createTerminalTab,
+  writeTerminalLayout,
+} from "../../lib/terminalLayout";
+import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
+import { Sidebar } from "../Sidebar";
+import { WindowTitleBar } from "../WindowTitleBar";
+import { getSettings } from "../../lib/settingsApi";
+import type { SidebarPanelRequest } from "../../lib/sidebarSections";
+import { SettingsTabs } from "../settings/SettingsTabs";
+import { workspaceSkillsCache } from "../../lib/workspaceSkillsCache";
 
 const worktreeMocks = vi.hoisted(() => ({
   list: vi.fn().mockResolvedValue([]),
 }));
-vi.mock("../lib/settingsApi", () => ({
+vi.mock("../../lib/settingsApi", () => ({
   getSettings: vi.fn().mockResolvedValue(null),
   setSettings: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../lib/worktreeApi", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../lib/worktreeApi")>()),
+vi.mock("../../lib/worktreeApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../lib/worktreeApi")>()),
   getProjectWorktrees: worktreeMocks.list,
   getWorktreeFiles: vi.fn().mockResolvedValue([]),
 }));
-vi.mock("../lib/tauri", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../lib/tauri")>()),
+vi.mock("../../lib/tauri", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../lib/tauri")>()),
   getGlobalLocalSkills: vi.fn().mockResolvedValue([]),
   touchProjectVisited: vi.fn().mockResolvedValue(undefined),
 }));
@@ -54,8 +57,8 @@ const app = vi.hoisted(() => ({
   refreshProjects: vi.fn(),
   openSearch: vi.fn(),
 }));
-vi.mock("../context/AppContext", () => ({ useApp: () => app }));
-vi.mock("../i18n", () => ({ default: { t: (key: string) => key } }));
+vi.mock("../../context/AppContext", () => ({ useApp: () => app }));
+vi.mock("../../i18n", () => ({ default: { t: (key: string) => key } }));
 const i18n = createInstance();
 await i18n.init({
   lng: "zh",
@@ -989,7 +992,7 @@ it("replaces the Git sidebar when another panel opens and restores Git on its ac
   ).toHaveLength(0);
 });
 
-it("returns to the last project and checkout when opening the project panel from Git", async () => {
+it("keeps the project files panel selected when returning from Git to the last checkout", async () => {
   const first = {
     ...makeProject(),
     id: "remember-first",
@@ -1009,14 +1012,25 @@ it("returns to the last project and checkout when opening the project panel from
   await render("/git");
   expect(container.querySelector('[aria-label="项目操作"]')).not.toBeNull();
   expect(container.querySelector('[aria-label="移除项目 Last"]')).toBeNull();
-  await click(
-    container.querySelector<HTMLButtonElement>(
-      '[data-sidebar-panel="projects"]',
-    )!,
-  );
+  const projects = container.querySelector<HTMLButtonElement>(
+    '[data-sidebar-panel="projects"]',
+  )!;
+  await click(projects);
   expect(container.querySelector("output")?.textContent).toBe(
     `/project/${last.id}`,
   );
+  expect(
+    new URLSearchParams(container.querySelector("output")!.dataset.search).get(
+      "worktree",
+    ),
+  ).toBe("~/projects/topic");
+  expect(projects.getAttribute("aria-current")).toBe("page");
+  expect(projects.getAttribute("aria-expanded")).toBe("true");
+  expect(
+    container
+      .querySelector('[data-sidebar-panel="herdr"]')
+      ?.getAttribute("aria-expanded"),
+  ).toBe("false");
   await click(
     container.querySelector<HTMLButtonElement>('[aria-label="项目操作"]')!,
   );
