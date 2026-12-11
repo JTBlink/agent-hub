@@ -2051,15 +2051,24 @@ fn install_skillssh_action(
     let proxy_url = store.proxy_url();
     let repo_url = format!("https://github.com/{}.git", source);
     let cancel = Arc::new(AtomicBool::new(false));
-    let temp_dir =
-        git_fetcher::clone_repo_ref(&repo_url, None, Some(&cancel), proxy_url.as_deref())?;
+    let source_ref = format!("{}/{}", source, skill_id_field);
+    let subpath = cmd::skillssh_install_subpath(store, &source_ref, &skill_id_field, None)
+        .map_err(map_app_err)?;
+    let temp_dir = git_fetcher::clone_repo_ref_scoped(
+        &repo_url,
+        None,
+        subpath.as_deref(),
+        Some(&cancel),
+        proxy_url.as_deref(),
+        None,
+    )?;
     let result = (|| -> anyhow::Result<(String, String, String)> {
-        let _lock = RepoLock::acquire_foreground("cli install skillssh")?;
         let skill_dir =
-            cmd::resolve_skill_dir(&temp_dir, None, Some(&skill_id_field)).map_err(map_app_err)?;
+            cmd::resolve_skill_dir(&temp_dir, subpath.as_deref(), Some(&skill_id_field))
+                .map_err(map_app_err)?;
         let source_hash = installer::hash_local_source(&skill_dir)?;
         let revision = git_fetcher::get_head_revision(&temp_dir)?;
-        let source_ref = format!("{}/{}", source, skill_id_field);
+        let _lock = RepoLock::acquire_foreground("cli install skillssh")?;
         let (install_name, destination) = cmd::resolve_skillssh_install_target(
             store,
             &source_ref,

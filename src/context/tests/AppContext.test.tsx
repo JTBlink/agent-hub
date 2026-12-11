@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import { act, StrictMode } from "react";
+import { act, StrictMode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import * as api from "../lib/tauri";
-import { makeProject } from "../../tests/fixtures/workspace";
+import * as api from "../../lib/tauri";
+import { makeProject } from "../../../tests/fixtures/workspace";
 import { toast } from "sonner";
-import { createManagedSkill } from "../../tests/fixtures/managedSkill";
-import { AppProvider, useApp } from "./AppContext";
+import { createManagedSkill } from "../../../tests/fixtures/managedSkill";
+import { AppProvider, useApp } from "../AppContext";
 
 vi.mock("sonner", () => ({
   toast: {
@@ -46,6 +46,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 function LibraryScope() {
   const app = useApp();
+  const [completedSkillRefreshes, setCompletedSkillRefreshes] = useState(0);
   return (
     <>
       <output>
@@ -68,7 +69,14 @@ function LibraryScope() {
       <button onClick={() => void app.unregisterProject("demo")}>
         Remove demo
       </button>
-      <button onClick={() => void app.refreshManagedSkills()}>
+      <output data-skill-refreshes>{completedSkillRefreshes}</output>
+      <button
+        onClick={() => {
+          void app
+            .refreshManagedSkills()
+            .then(() => setCompletedSkillRefreshes((count) => count + 1));
+        }}
+      >
         Refresh skills
       </button>
     </>
@@ -289,4 +297,29 @@ it("opens a fifty-first workspace and handles repeated history events without fu
   expect(container.querySelector("[data-visits]")?.textContent).toContain(
     '["project-50",51]',
   );
+});
+
+it("finishes skill refreshes promptly and queues just one fresh project scan", async () => {
+  const scans = vi.spyOn(api, "getProjects").mockResolvedValue([]);
+  await render();
+  const pending: Array<(projects: api.Project[]) => void> = [];
+  scans.mockImplementation(
+    () => new Promise((resolve) => pending.push(resolve)),
+  );
+
+  await click("Refresh skills");
+  await click("Refresh skills");
+  await click("Refresh skills");
+  expect(container.querySelector("[data-skill-refreshes]")?.textContent).toBe(
+    "3",
+  );
+  expect(pending).toHaveLength(1);
+
+  await act(async () => pending[0]([]));
+  expect(pending).toHaveLength(2);
+  await act(async () => pending[1]([makeProject()]));
+  expect(container.querySelector("[data-visits]")?.textContent).toContain(
+    "demo",
+  );
+  expect(scans).toHaveBeenCalledTimes(3);
 });

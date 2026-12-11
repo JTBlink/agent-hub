@@ -26,6 +26,7 @@ import { withSkillGroupMembership } from "../lib/skillGroupMembership";
 import { applyTextSize } from "../lib/textScale";
 import { toast } from "sonner";
 import { workspaceSkillsCache } from "../lib/workspaceSkillsCache";
+import { useProjectRefresh } from "./useProjectRefresh";
 
 interface AppState {
   skillGroups: SkillGroup[];
@@ -163,36 +164,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setProjects((current) => current.filter((project) => project.id !== id));
   }, []);
 
-  const refreshProjects = useCallback(
-    async (opened?: Project, metadataOnly = false): Promise<Project[]> => {
-      if (opened) {
-        if (removedProjectIds.current.has(opened.id)) return [];
-        setProjects((current) =>
-          current.some((project) => project.id === opened.id)
-            ? current.map((project) =>
-                project.id === opened.id
-                  ? { ...project, visited_at: opened.visited_at }
-                  : project,
-              )
-            : [...current, opened],
-        );
-        return [opened];
-      }
-      try {
-        const p = metadataOnly
-          ? await api.getProjectMetadata()
-          : await api.getProjects();
-        const registered = p.filter(
-          (project) => !removedProjectIds.current.has(project.id),
-        );
-        setProjects(registered);
-        return registered;
-      } catch (e) {
-        console.error("Failed to load projects:", e);
-        return [];
-      }
-    },
-    [],
+  const refreshProjects = useProjectRefresh(
+    removedProjectIds.current,
+    setProjects,
   );
 
   const projectsRef = useRef(projects);
@@ -260,9 +234,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const refreshManagedSkills = useCallback(async () => {
     await loadManagedSkills();
-    // Standalone skill refreshes also update project sync health badges.
-    // Full app refreshes already load projects alongside the other resources.
-    await refreshProjects();
+    // Project sync health can refresh after the library is ready to use.
+    void refreshProjects();
   }, [loadManagedSkills, refreshProjects]);
 
   const membershipRequests = useRef(new Map<string, number>());
