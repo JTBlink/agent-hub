@@ -36,7 +36,7 @@ fn git_command() -> Command {
     cmd
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
 pub struct ParsedGitSource {
     pub original_url: String,
     pub clone_url: String,
@@ -549,8 +549,62 @@ pub fn clone_repo_ref_scoped(
     proxy_url: Option<&str>,
     on_progress: Option<ProgressCallback>,
 ) -> Result<PathBuf> {
+    clone_repo_with_scope(
+        url,
+        branch,
+        subpath,
+        cancel,
+        proxy_url,
+        on_progress,
+        SparseScope::Skill,
+    )
+}
+
+/// Preview a known catalog directory, which may contain multiple skills.
+pub(crate) fn clone_repo_catalog_scoped(
+    url: &str,
+    branch: Option<&str>,
+    subpath: Option<&str>,
+    cancel: Option<&Arc<AtomicBool>>,
+    proxy_url: Option<&str>,
+    on_progress: Option<ProgressCallback>,
+) -> Result<PathBuf> {
+    clone_repo_with_scope(
+        url,
+        branch,
+        subpath,
+        cancel,
+        proxy_url,
+        on_progress,
+        SparseScope::Directory,
+    )
+}
+
+#[derive(Clone, Copy)]
+enum SparseScope {
+    Skill,
+    Directory,
+}
+
+fn clone_repo_with_scope(
+    url: &str,
+    branch: Option<&str>,
+    subpath: Option<&str>,
+    cancel: Option<&Arc<AtomicBool>>,
+    proxy_url: Option<&str>,
+    on_progress: Option<ProgressCallback>,
+    scope: SparseScope,
+) -> Result<PathBuf> {
     if let Some(subpath) = sparse_pattern(subpath) {
-        match clone_repo_sparse(url, branch, &subpath, cancel, proxy_url, &on_progress) {
+        match clone_repo_sparse(
+            url,
+            branch,
+            &subpath,
+            cancel,
+            proxy_url,
+            &on_progress,
+            scope,
+        ) {
             Ok(dir) => return Ok(dir),
             Err(e) if is_cancellation(&e) => return Err(e),
             Err(e) => {
@@ -615,6 +669,7 @@ fn clone_repo_sparse(
     cancel: Option<&Arc<AtomicBool>>,
     proxy_url: Option<&str>,
     on_progress: &Option<ProgressCallback>,
+    scope: SparseScope,
 ) -> Result<PathBuf> {
     let cached_dir = repo_cache_dir_for(url, true);
     let _cache_lock = lock_repo_cache(&cached_dir, on_progress)?;
@@ -640,8 +695,15 @@ fn clone_repo_sparse(
     // `sparse-checkout set` succeeds on a path the repository does not have — it
     // just leaves that path absent, keeping the root files cone mode always
     // includes. So the result has to be inspected rather than trusted.
-    if !sparse_checkout_holds_a_skill(&cached_dir, subpath) {
-        bail!("'{subpath}' is not a skill directory in the narrow checkout of {url}");
+    let available = match scope {
+        SparseScope::Skill => sparse_checkout_holds_a_skill(&cached_dir, subpath),
+        SparseScope::Directory => {
+            let directory = cached_dir.join(subpath);
+            directory.is_dir() && crate::core::path_guard::is_path_safe(&cached_dir, &directory)
+        }
+    };
+    if !available {
+        bail!("'{subpath}' is unavailable in the narrow checkout of {url}");
     }
 
     copy_cached_repo(&cached_dir, cancel)
@@ -699,7 +761,7 @@ fn set_sparse_scope(
     // that would not bring the directory's contents with it.
     run_git_watched_at(
         cached,
-        &["sparse-checkout", "set", "--cone", subpath],
+        &["sparse-checkout", "set", "--cone", "--", subpath],
         proxy_url,
         cancel,
         on_progress,

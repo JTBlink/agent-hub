@@ -1,4 +1,5 @@
 import contentFiles from "../../src-tauri/default-content.json";
+import bundledSkills from "virtual:agent-hub-recommended-skills";
 import { mockWindows } from "@tauri-apps/api/mocks";
 import { worktreeFixture } from "./worktree-fixture";
 import { taskTerminalFixture } from "./task-terminal-fixture";
@@ -16,6 +17,11 @@ import type {
   AutomationTemplate,
 } from "../../src/lib/tauri";
 import "../../src/index.css";
+
+const publishedSkills = bundledSkills.map((skill) => ({
+  ...skill,
+  rel_path: skill.repo_path.slice("skills/".length),
+}));
 
 const networkManifestCatalog = JSON.parse(
   contentFiles["automations/system/network-reset/config/catalog.json"],
@@ -746,6 +752,13 @@ Object.assign(window, {
         }
         case "get_managed_skills":
           return empty ? [] : skills;
+        case "preview_git_install":
+          return {
+            temp_dir: "<temp>/skills",
+            skills: empty ? [] : publishedSkills,
+          };
+        case "cancel_git_preview":
+          return null;
         case "get_projects":
           return empty ? [] : projects;
         case "get_all_tags":

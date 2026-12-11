@@ -10,6 +10,7 @@ use std::time::Instant;
 use tauri::State;
 use walkdir::WalkDir;
 pub(crate) mod catalog_install;
+mod git_preview;
 pub(crate) mod repository_install;
 pub use catalog_install::install_catalog_skill;
 
@@ -1208,6 +1209,7 @@ pub async fn install_from_skillssh(
     source: String,
     skill_id: String,
     overwrite: Option<bool>,
+    source_subpath: Option<String>,
     store: State<'_, Arc<SkillStore>>,
     cancel_registry: State<'_, Arc<InstallCancelRegistry>>,
     app_handle: tauri::AppHandle,
@@ -1265,9 +1267,12 @@ pub async fn install_from_skillssh(
                     )
                     .ok();
             });
-            let temp_dir = git_fetcher::clone_repo_ref_with_progress(
+            let subpath =
+                skillssh_install_subpath(&store, &skill_key, &skill_id, source_subpath.as_deref())?;
+            let temp_dir = git_fetcher::clone_repo_ref_scoped(
                 &repo_url,
                 None,
+                subpath.as_deref(),
                 Some(&cancel),
                 proxy_url.as_deref(),
                 Some(progress_cb),
@@ -1284,19 +1289,21 @@ pub async fn install_from_skillssh(
 
             emit_progress("installing");
             let install_result = (|| -> Result<(String, String), AppError> {
-                let _lock =
-                    RepoLock::acquire_foreground("install skillssh skill").map_err(AppError::db)?;
                 log::info!(
                     "[skillssh] resolving skill_dir: temp_dir={}, skill_id={}",
                     temp_dir.display(),
                     skill_id
                 );
-                let skill_dir =
-                    resolve_skill_dir(&temp_dir, None, Some(&skill_id)).map_err(|e| {
-                        log::error!("[skillssh] resolve_skill_dir failed: {}", e);
-                        e
-                    })?;
+                let skill_dir = resolve_skill_dir(&temp_dir, subpath.as_deref(), Some(&skill_id))
+                    .map_err(|e| {
+                    log::error!("[skillssh] resolve_skill_dir failed: {}", e);
+                    e
+                })?;
                 log::info!("[skillssh] skill_dir resolved: {}", skill_dir.display());
+                let source_hash = installer::hash_local_source(&skill_dir).map_err(AppError::io)?;
+                let revision = git_fetcher::get_head_revision(&temp_dir).map_err(AppError::git)?;
+                let _lock =
+                    RepoLock::acquire_foreground("install skillssh skill").map_err(AppError::db)?;
 
                 if overwrite.unwrap_or(false) {
                     let sanitized = skill_metadata::sanitize_skill_name(&skill_id)
@@ -1314,9 +1321,7 @@ pub async fn install_from_skillssh(
                     }
                 }
 
-                let source_hash = installer::hash_local_source(&skill_dir).map_err(AppError::io)?;
-                let revision = git_fetcher::get_head_revision(&temp_dir).map_err(AppError::git)?;
-                let source_ref = format!("{}/{}", source, skill_id);
+                let source_ref = skill_key.clone();
                 log::info!(
                     "[skillssh] source_hash={}, revision={}, source_ref={}",
                     source_hash,
@@ -1426,7 +1431,7 @@ pub async fn preview_git_install(
                 )
                 .ok();
         });
-        let temp_dir = git_fetcher::clone_repo_ref_scoped(
+        let temp_dir = git_fetcher::clone_repo_catalog_scoped(
             &parsed.clone_url,
             parsed.branch.as_deref(),
             parsed.subpath.as_deref(),
@@ -1445,6 +1450,7 @@ pub async fn preview_git_install(
                 .map(|dir| crate::core::git_catalog::preview_skill(&temp_dir, &skill_dir, dir))
                 .collect();
 
+            git_preview::record(&temp_dir, &parsed)?;
             Ok(GitPreviewResult {
                 temp_dir: temp_dir.to_string_lossy().to_string(),
                 skills,
@@ -1467,9 +1473,8 @@ pub async fn confirm_git_install(
     store: State<'_, Arc<SkillStore>>,
 ) -> Result<(), AppError> {
     let store = store.inner().clone();
-    let proxy_url = store.proxy_url();
     tauri::async_runtime::spawn_blocking(move || {
-        let temp_path = validate_clone_temp_path(&temp_dir)?;
+        let (temp_path, parsed) = git_preview::claim(&temp_dir, &repo_url)?;
 
         let result: Result<(), AppError> = (|| {
             if items.is_empty() {
@@ -1477,7 +1482,6 @@ pub async fn confirm_git_install(
             }
             repository_install::validate_overwrite_targets(&items)?;
 
-            let parsed = git_fetcher::parse_git_source_resolved(&repo_url, proxy_url.as_deref());
             let skill_dir = resolve_skill_dir(&temp_path, parsed.subpath.as_deref(), None)?;
             let all_dirs = collect_git_skill_dirs(&skill_dir);
             let revision = git_fetcher::get_head_revision(&temp_path).map_err(AppError::git)?;
@@ -1530,9 +1534,7 @@ pub async fn confirm_git_install(
 #[tauri::command]
 pub async fn cancel_git_preview(temp_dir: String) -> Result<(), AppError> {
     tauri::async_runtime::spawn_blocking(move || {
-        if let Ok(temp_path) = validate_clone_temp_path(&temp_dir) {
-            git_fetcher::cleanup_temp(&temp_path);
-        }
+        git_preview::discard(&temp_dir);
         Ok(())
     })
     .await?
@@ -3157,6 +3159,29 @@ pub fn resolve_skill_dir(
     Ok(resolved)
 }
 
+/// Prefer a path from the catalog or a previous install. Git still falls back
+/// to a full checkout if the skill moved, so a stale hint cannot block discovery.
+pub fn skillssh_install_subpath(
+    store: &SkillStore,
+    source_ref: &str,
+    skill_id: &str,
+    catalog_path: Option<&str>,
+) -> Result<Option<String>, AppError> {
+    if let Some(path) = catalog_path.filter(|path| {
+        path_guard::ensure_safe_skill_relative_path(path).is_ok()
+            && Path::new(path)
+                .file_name()
+                .is_some_and(|name| name == skill_id)
+    }) {
+        return Ok(Some(path.to_owned()));
+    }
+    Ok(store
+        .get_skill_by_source_ref("skillssh", source_ref)
+        .map_err(AppError::db)?
+        .and_then(|skill| skill.source_subpath)
+        .filter(|path| path_guard::ensure_safe_skill_relative_path(path).is_ok()))
+}
+
 pub fn resolve_skillssh_install_target(
     store: &SkillStore,
     source_ref: &str,
@@ -3176,17 +3201,16 @@ pub fn resolve_skillssh_install_target(
             .map_err(AppError::db)?
             .into_iter()
             .find(|skill| {
-                let same_content = skill.content_hash.as_deref() == Some(source_hash)
-                    || (std::path::Path::new(&skill.central_path).is_dir()
-                        && installer::hash_local_source(std::path::Path::new(&skill.central_path))
-                            .ok()
-                            .as_deref()
-                            == Some(source_hash));
                 let same_skill_key = skill.name.eq_ignore_ascii_case(skill_id)
-                    || std::path::Path::new(&skill.central_path)
+                    || Path::new(&skill.central_path)
                         .file_name()
                         .is_some_and(|name| name.eq_ignore_ascii_case(skill_id));
-                same_content && same_skill_key
+                same_skill_key
+                    && (skill.content_hash.as_deref() == Some(source_hash)
+                        || installer::hash_local_source(Path::new(&skill.central_path))
+                            .ok()
+                            .as_deref()
+                            == Some(source_hash))
             })
         {
             return Ok((existing.name, PathBuf::from(existing.central_path)));

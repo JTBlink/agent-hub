@@ -43,6 +43,11 @@ try {
           await until(
             `(()=>{const d=${doc};return d?.readyState==='complete'&&!!d.querySelector('#discover-${kind}[aria-selected=true]')})()`,
           );
+          if (kind === "skills") {
+            await until(
+              `${doc}.querySelectorAll('.catalog-card h3').length >= 2`,
+            );
+          }
           await evaluate(`(()=>{const d=${doc};
             d.documentElement.classList.toggle('dark',${theme === "dark"});
             d.documentElement.style.zoom='${scale}';

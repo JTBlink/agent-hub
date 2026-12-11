@@ -8,6 +8,7 @@ interface RecommendedSkillCardProps {
   skill: RecommendedSkill;
   isInstalled: boolean;
   installing: boolean;
+  installDisabled: boolean;
   onInstall: (skill: RecommendedSkill) => void;
 }
 
@@ -15,6 +16,7 @@ export function RecommendedSkillCard({
   skill,
   isInstalled,
   installing,
+  installDisabled,
   onInstall,
 }: RecommendedSkillCardProps) {
   const { t } = useTranslation();
@@ -56,7 +58,8 @@ export function RecommendedSkillCard({
           ) : (
             <button
               onClick={() => onInstall(skill)}
-              className="rounded-[5px] border border-accent-border bg-accent-dark p-1 text-white transition-colors hover:bg-accent"
+              disabled={installDisabled}
+              className="rounded-[5px] border border-accent-border bg-accent-dark p-1 text-white transition-colors hover:bg-accent disabled:opacity-50"
               title={t("install.oneClickInstall")}
             >
               <Plus className="h-3.5 w-3.5" />
@@ -64,7 +67,11 @@ export function RecommendedSkillCard({
           )}
         </div>
       </div>
-      <p className="text-xs leading-relaxed text-muted">{skill.description}</p>
+      {skill.description && (
+        <p className="text-xs leading-relaxed text-muted">
+          {skill.description}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-1">
         <span
           className={cn(
@@ -72,9 +79,6 @@ export function RecommendedSkillCard({
           )}
         >
           @{skill.source}
-        </span>
-        <span className="rounded-[5px] border border-border-subtle bg-background px-1.5 py-0.5 text-xs leading-4 text-muted">
-          {skill.tag}
         </span>
         {isInstalled && (
           <span className="inline-flex items-center gap-1 rounded-[5px] border border-emerald-500/20 bg-emerald-500/10 px-1.5 py-0.5 text-xs leading-4 font-medium text-emerald-400">

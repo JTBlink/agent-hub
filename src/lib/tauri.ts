@@ -653,11 +653,13 @@ export const installFromSkillssh = (
   source: string,
   skillId: string,
   overwrite?: boolean,
+  sourceSubpath?: string,
 ) =>
   invoke<void>("install_from_skillssh", {
     source,
     skillId,
     overwrite: overwrite ?? null,
+    sourceSubpath: sourceSubpath ?? null,
   });
 
 export const cancelInstall = (key: string) =>

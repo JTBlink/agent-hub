@@ -39,15 +39,12 @@ import { LocalImportErrorDialog } from "../components/LocalImportErrorDialog";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { GitImportPanel } from "../components/GitImportPanel";
 import { MarketSkillCard } from "../components/MarketSkillCard";
-import { RecommendedSkillCard } from "../components/RecommendedSkillCard";
+import { RecommendedSkillsPanel } from "../components/discovery/RecommendedSkillsPanel";
+import type { RecommendedSkill } from "../lib/recommendedSkills";
 import { MultiSelectToolbar } from "../components/MultiSelectToolbar";
 import { SourceFilterBar } from "../components/SourceFilterBar";
 import { useMultiSelect } from "../hooks/useMultiSelect";
 import { getErrorMessage, getErrorKind } from "../lib/error";
-import {
-  RECOMMENDED_SKILLS,
-  type RecommendedSkill,
-} from "../lib/recommendedSkills";
 
 const MARKET_PAGE_SIZE = 36;
 const MARKET_SEARCH_STEP = 60;
@@ -100,7 +97,7 @@ export function InstallSkills({
     sourcePath?: string;
     importName?: string;
     folderPath?: string;
-    skillsshSkill?: SkillsShSkill;
+    skillsshSkill?: SkillsShSkill | RecommendedSkill;
     batchLinkSkills?: SkillsShSkill[];
   } | null>(null);
   const [batchLinking, setBatchLinking] = useState(false);
@@ -485,7 +482,7 @@ export function InstallSkills({
   };
 
   const handleInstallSkillssh = async (
-    skill: SkillsShSkill,
+    skill: SkillsShSkill | RecommendedSkill,
     overwrite?: boolean,
   ) => {
     const displayName = skill.name || skill.skill_id;
@@ -531,7 +528,12 @@ export function InstallSkills({
           });
         }
       });
-      await api.installFromSkillssh(skill.source, skill.skill_id, overwrite);
+      await api.installFromSkillssh(
+        skill.source,
+        skill.skill_id,
+        overwrite,
+        "repo_path" in skill ? skill.repo_path : undefined,
+      );
       await Promise.all([refreshSkillGroups(), refreshManagedSkills()]);
       toast.success(t("install.toast.success", { name: displayName }), {
         id: toastId,
@@ -820,39 +822,15 @@ export function InstallSkills({
         message={localImportError}
         onClose={() => setLocalImportError(null)}
       />
-      {activeTab === "recommended" && (
-        <div className="animate-in fade-in duration-300">
-          <p className="mb-3 text-sm text-muted">
-            {t("install.recommendedDesc")}
-          </p>
-          <div className="workbench-catalog-grid">
-            {RECOMMENDED_SKILLS.map((skill) => {
-              const sourceRef = `${skill.source}/${skill.skill_id}`;
-              const isInstalled =
-                installedSourceRefs.has(sourceRef) ||
-                installedDirNames.has(skill.skill_id.toLowerCase());
-              return (
-                <RecommendedSkillCard
-                  key={skill.skill_id}
-                  skill={skill}
-                  isInstalled={isInstalled}
-                  installing={
-                    installing === `${skill.source}/${skill.skill_id}`
-                  }
-                  onInstall={(rec: RecommendedSkill) =>
-                    handleInstallSkillssh({
-                      id: `${rec.source}/${rec.skill_id}`,
-                      skill_id: rec.skill_id,
-                      name: rec.name,
-                      source: rec.source,
-                      installs: 0,
-                    })
-                  }
-                />
-              );
-            })}
-          </div>
-        </div>
+      {active && activeTab === "recommended" && (
+        <RecommendedSkillsPanel
+          isInstalled={(skill) =>
+            installedSourceRefs.has(skill.id) ||
+            installedDirNames.has(skill.skill_id.toLowerCase())
+          }
+          installing={installing}
+          onInstall={handleInstallSkillssh}
+        />
       )}
 
       {activeTab === "market" && (

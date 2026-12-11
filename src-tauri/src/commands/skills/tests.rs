@@ -1,6 +1,7 @@
 mod catalog_install;
 mod rename;
 mod repository_overwrite;
+mod skillssh_install;
 use super::*;
 use std::fs;
 use tempfile::{tempdir, TempDir};

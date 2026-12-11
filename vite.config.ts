@@ -5,8 +5,29 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import react from "@vitejs/plugin-react";
 import { productViteConfig } from "./packages/agent-hub-core/build/vite-plugin.mjs";
 import { helpContentPlugin } from "./scripts/docs/vite-plugin.mjs";
+import defaultContent from "./src-tauri/default-content.json";
+import { parseSkillDocument } from "./src/lib/skillDocument";
 
 const product = productViteConfig(import.meta.dirname);
+const skillCatalogId = "virtual:agent-hub-recommended-skills";
+
+function bundledSkillCatalog() {
+  return Object.entries(defaultContent).flatMap(([path, content]) => {
+    if (!path.startsWith("skills/") || !path.endsWith("/SKILL.md")) return [];
+    const { fields } = parseSkillDocument(content);
+    const metadata = new Map(fields.map(({ key, value }) => [key, value]));
+    const repoPath = path.slice(0, -"/SKILL.md".length);
+    return [
+      {
+        repo_path: repoPath,
+        name:
+          metadata.get("name")?.trim() ||
+          repoPath.slice(repoPath.lastIndexOf("/") + 1),
+        description: metadata.get("description") ?? null,
+      },
+    ];
+  });
+}
 // Prebundle editor core and lazy languages together to preserve constructor identity.
 // The package manifest and language registry remain the authoritative dependency lists.
 const editorDependencies = [
@@ -49,6 +70,18 @@ export default defineConfig({
   plugins: [
     ...(product.plugins ?? []),
     react(),
+    {
+      name: "agent-hub-recommended-skills",
+      resolveId(id) {
+        if (id === skillCatalogId) return `\0${id}`;
+      },
+      load(id) {
+        if (id === `\0${skillCatalogId}`) {
+          // Ship card metadata only, derived from the same snapshot as the host.
+          return `export default ${JSON.stringify(bundledSkillCatalog())};`;
+        }
+      },
+    },
     {
       name: "isolated-dev-dependency-cache",
       config(config, { command }) {
