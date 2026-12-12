@@ -30,6 +30,8 @@ import {
   type BuiltinModule,
 } from "../app/product/workbench";
 import { featureModules } from "@app/features";
+import { useHerdrProjectDirectories } from "@app/herdr";
+import { herdrDirectoryKey } from "../integrations/herdr/contracts";
 import { SidebarVisibilityContext } from "../hooks/sidebarVisibility";
 import {
   AgentSidebarContext,
@@ -53,11 +55,22 @@ export function WindowTitleBar({
   const projectRoute = useMatch("/project/:id/*");
   const { projects } = useApp();
   const [removeTarget, setRemoveTarget] = useState<Project | null>(null);
+  const [projectMenuOpen, setProjectMenuOpen] = useState(false);
+  const herdrDirectories = useHerdrProjectDirectories(projectMenuOpen);
   const selection = useWorkspaceSelection(projects);
   const project = projects.find((item) => item.id === projectRoute?.params.id);
   const selectedProject = selection.project;
   const vscodePath = selection.path;
   const recent = recentProjects(projects, selectedProject?.id);
+  const outsideSession =
+    herdrDirectories &&
+    new Set(
+      recent
+        .filter(
+          (item) => !herdrDirectories.has(herdrDirectoryKey(item.path) ?? ""),
+        )
+        .map((item) => item.id),
+    );
   const pageTitles: Record<string, string> = {
     "/": t("sidebar.dashboard"),
     "/tasks": t("tasks.title"),
@@ -106,6 +119,14 @@ export function WindowTitleBar({
           }
           value={selectedProject?.id ?? ""}
           disabled={!projects.length}
+          onOpenChange={setProjectMenuOpen}
+          optionTrailing={(id) =>
+            outsideSession?.has(id) ? (
+              <span className="ml-auto shrink-0 whitespace-nowrap rounded border border-border-subtle px-1.5 text-xs text-muted">
+                {t("herdr.projectOutsideSession")}
+              </span>
+            ) : undefined
+          }
           optionAction={(id) => {
             const target = projects.find((item) => item.id === id);
             return target

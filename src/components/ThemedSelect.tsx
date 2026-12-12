@@ -59,6 +59,8 @@ type Props = Omit<
   menuTitle?: string;
   /** Called when the menu opens, through either pointer or keyboard. */
   onOpen?: () => void;
+  /** Observe the lifetime of the visible menu, including dismissal. */
+  onOpenChange?: (open: boolean) => void;
   /** Search visible option labels without changing the selected value. */
   search?: SelectSearchLabels;
 } & (
@@ -90,6 +92,7 @@ export function ThemedSelect(selection: Props) {
     singleLineOptions = false,
     menuTitle,
     onOpen,
+    onOpenChange,
     search,
     multiple,
     ...props
@@ -180,6 +183,11 @@ export function ThemedSelect(selection: Props) {
   useLayoutEffect(() => {
     if (open) searchInput.current?.focus({ preventScroll: true });
   }, [open]);
+  useEffect(() => {
+    if (!open || !onOpenChange) return;
+    onOpenChange(true);
+    return () => onOpenChange(false);
+  }, [open, onOpenChange]);
   useLayoutEffect(() => {
     if (!open) return;
     const dismiss = (event: MouseEvent) => {

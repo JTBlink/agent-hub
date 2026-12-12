@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useApp } from "../../../context/AppContext";
-import { useHerdrSnapshot } from "../hooks/useHerdrSnapshot";
+import { useHerdrSidebarSnapshot } from "../hooks/herdrSessionContext";
 import { useActiveHerdrTerminal } from "../../../lib/activeHerdrTerminal";
 import { isHerdrCoreTarget } from "../../../integrations/herdr/contracts";
 import { herdrFocusedPane } from "../lib/herdrFocusedPane";
@@ -55,7 +55,7 @@ export function SidebarHerdr({
   const { projects, refreshProjects } = useApp();
   const { workspace, projectFiles, selectedPath, unavailable } =
     useHerdrSidebarProject(projects, active);
-  const source = useHerdrSnapshot(active);
+  const source = useHerdrSidebarSnapshot(active);
   const { session, snapshot, inventory, coreSession } = source;
   const activeTerminal = useActiveHerdrTerminal();
   const selectedAgent =

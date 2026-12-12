@@ -47,6 +47,7 @@ import {
   useAgentSidebarController,
 } from "../hooks/useAgentSidebar";
 import { TaskLaunchSidebarSlot } from "./AgentSidebarFrame";
+import { HerdrSessionProvider } from "@app/herdr";
 
 const AgentSidebar = lazy(() =>
   import("./AgentSidebar").then(({ AgentSidebar }) => ({
@@ -372,7 +373,7 @@ export function Layout() {
   );
   return (
     <AgentSidebarContext.Provider value={agentSidebar}>
-      {workbench}
+      <HerdrSessionProvider>{workbench}</HerdrSessionProvider>
     </AgentSidebarContext.Provider>
   );
 }
