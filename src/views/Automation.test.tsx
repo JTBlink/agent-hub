@@ -344,10 +344,7 @@ function attachmentMenuItem(label: string) {
 }
 
 async function refreshAgentContext() {
-  await click("添加上下文");
-  const action = attachmentMenuItem("获取当前上下文");
-  expect(action).not.toBeNull();
-  await act(async () => action?.click());
+  await click("获取上下文");
 }
 
 function ExampleContextPanel() {
@@ -366,7 +363,6 @@ function ExampleContextPanel() {
 
 function DiagnosisWorkbench() {
   const sidebar = useAgentSidebarController();
-  const { key } = useLocation();
   return (
     <AgentSidebarContext.Provider value={sidebar}>
       <WindowTitleBar onOpenCommands={vi.fn()} />
@@ -388,13 +384,6 @@ function DiagnosisWorkbench() {
           onClose={sidebar.hide}
           onBusyChange={sidebar.setBusy}
           onContextChange={sidebar.setContext}
-          onNewRequest={() =>
-            sidebar.open(
-              sidebar.readContext(key) ?? { id: "blank" },
-              undefined,
-              true,
-            )
-          }
         />
       )}
     </AgentSidebarContext.Provider>
@@ -619,7 +608,7 @@ it("defaults to the open worktree and retains a manually selected workspace when
   expect(trigger?.getAttribute("title")).toBe(other.path);
 });
 
-it("hides context capture on pages without a registered context", async () => {
+it("disables context capture on pages without a registered context", async () => {
   await act(async () =>
     root.render(
       <MemoryRouter initialEntries={["/example"]}>
@@ -628,15 +617,13 @@ it("hides context capture on pages without a registered context", async () => {
     ),
   );
   await click("Agent 侧栏");
-  await click("添加上下文");
-  expect(attachmentMenuItem("获取当前上下文")).not.toBeNull();
-  await click("添加上下文");
+  expect(button("获取上下文").disabled).toBe(false);
   await act(async () =>
     container.querySelector<HTMLAnchorElement>('a[href="/blank"]')?.click(),
   );
   await click("添加上下文");
   expect(attachmentMenuItem("添加图片")).not.toBeNull();
-  expect(attachmentMenuItem("获取当前上下文")).toBeNull();
+  expect(button("获取上下文").disabled).toBe(true);
   await click("添加上下文");
   expect(container.querySelector("aside")?.textContent).toContain("example-42");
   await click("清空上下文");
@@ -891,7 +878,7 @@ it.each([null, "无法确认投递", "AGENT_LAUNCH_SETTINGS_RECOVERY_BUSY"])(
       "继续核对当前项目",
     );
     expect(composer.value).toBe("继续核对当前项目");
-    await click("新请求");
+    await refreshAgentContext();
     const nextPanel = container.querySelector("aside")!;
     expect(nextPanel.textContent).toContain("example-42");
     expect(nextPanel.textContent).not.toContain("failed-run");
@@ -965,7 +952,7 @@ it("continues the side panel conversation and starts a new one after the origina
   await click("发送给 Agent");
   expect(startHerdrAgent).toHaveBeenCalledTimes(1);
 
-  await click("新请求");
+  await refreshAgentContext();
   await click("清空上下文");
   await input("给 Agent 的请求", "继续调查");
   vi.mocked(getHerdrSnapshot).mockResolvedValueOnce({

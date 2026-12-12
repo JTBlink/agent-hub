@@ -5,7 +5,7 @@
 
 ## 原型位置
 
-按[原型目录](../../../docs/prototypes/README.md)存放和登记需求原型。
+按[当前桌面实现基准](prototypes.md#以当前桌面实现为基准)设计需求原型，并在[原型目录](../../../docs/prototypes/README.md)登记。
 
 ## 品牌、主题与样式
 

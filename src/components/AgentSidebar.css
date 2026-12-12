@@ -1,3 +1,90 @@
+.agent-sidebar-tab-header {
+  container: agent-sidebar-header / inline-size;
+  overflow: clip;
+  @apply h-9;
+}
+
+.agent-sidebar-tabs {
+  @apply mr-auto flex min-w-0 items-stretch self-stretch;
+}
+
+.agent-sidebar-tab {
+  @apply relative inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap rounded-t-md px-2.5 text-xs font-medium text-muted transition-colors hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent;
+}
+
+.agent-sidebar-tab svg {
+  @apply shrink-0;
+}
+
+.agent-sidebar-tab-label {
+  @apply min-w-0 truncate;
+}
+
+.agent-sidebar-tab[aria-selected="true"] {
+  @apply text-primary;
+}
+
+.agent-sidebar-tab[aria-selected="true"]::after {
+  @apply absolute inset-x-2.5 bottom-0 h-0.5 rounded-t bg-accent;
+  content: "";
+}
+
+.agent-sidebar-tab[aria-selected="true"] svg {
+  @apply text-accent-light;
+}
+
+@container agent-sidebar-header (max-width: 16rem) {
+  .agent-sidebar-tab-header > button {
+    @apply w-6 justify-center px-0;
+  }
+
+  .agent-sidebar-capture-label {
+    @apply hidden;
+  }
+
+  .agent-sidebar-tab {
+    @apply px-1.5;
+  }
+}
+
+@container agent-sidebar-header (max-width: 13rem) {
+  .agent-sidebar-prompt-icon {
+    @apply hidden;
+  }
+}
+
+@container agent-sidebar-header (max-width: 10rem) {
+  .agent-sidebar-tab {
+    @apply justify-center px-1;
+  }
+
+  .agent-sidebar-prompt-icon {
+    @apply block;
+  }
+
+  .agent-sidebar-tab-label {
+    @apply sr-only;
+  }
+
+  .agent-sidebar-tab[aria-selected="true"]::after {
+    @apply inset-x-0.5;
+  }
+}
+
+@container agent-sidebar-header (max-width: 8rem) {
+  .agent-sidebar-tab-header > button {
+    @apply w-5;
+  }
+
+  .agent-sidebar-tab-header > .agent-sidebar-secondary-action {
+    @apply hidden;
+  }
+
+  .agent-sidebar-tab {
+    @apply px-px;
+  }
+}
+
 .agent-sidebar-context-card {
   @apply rounded-lg bg-surface;
   border-inline-start: 2px solid var(--color-brand-teal);

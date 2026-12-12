@@ -40,7 +40,6 @@ it("attaches each distinct image once per paste, regardless of file name", async
             tools={[]}
             onClose={vi.fn()}
             onBusyChange={vi.fn()}
-            onNewRequest={vi.fn()}
             onContextChange={vi.fn()}
           />
         </MemoryRouter>,

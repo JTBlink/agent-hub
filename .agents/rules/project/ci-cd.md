@@ -25,7 +25,7 @@ PR 检查使用 GitHub 生成的合并提交。直接推送检查使用推送的
 ### PR 自动合入
 
 - 外部贡献和需要讨论的改动可以走 PR。保留 PR CI，维护者评审并核对当前 PR 头和 GitHub Actions 结果。受保护的 PR 路径可继续启用 squash auto-merge。
-- 运行 `gh pr merge <编号> --auto --squash --match-head-commit <已核对的PR头SHA>`。通过门禁后由 GitHub 合入。准备推送修复时，先关闭该 PR 的 auto-merge，再在评审核对新提交后重新启用。外部贡献者推送修复后，维护者复审并重新启用。若 `main` 前进而 GitHub 要求更新，在 PR 中使用 Update branch 并等待重新验证。
+- 运行 `gh pr merge <编号> --auto --squash --match-head-commit <已核对的PR头SHA>`。通过门禁后由 GitHub 合入。准备推送修复时，先关闭该 PR 的 auto-merge，再在评审核对新提交后重新启用。外部贡献者推送修复后，维护者复审并重新启用。若 `main` 前进而 GitHub 要求更新，常规 PR 使用 Update branch 并等待重新验证，自动化登记的 PR 按[并行推进与交接](git-workflow.md#并行推进与交接)更新。
 - 用 `gh pr checks <编号> --required` 查看必过检查，用 `gh pr view <编号> --json state,mergeCommit,autoMergeRequest` 回验实际合入。发布与签名继续走独立的版本 tag 工作流。
 
 [AgentHub PR 交付入口](../../../docs/plans/github-pr-automation.md#已实现的项目入口) 适用于启用了严格 PR 门禁的试跑流程。

@@ -7,12 +7,14 @@ export function AgentSidebarPanel({
   id,
   title,
   headingRef,
+  tabs,
   actions,
   children,
 }: {
   id: string;
   title: string;
   headingRef: Ref<HTMLHeadingElement>;
+  tabs?: ReactNode;
   actions: ReactNode;
   children: ReactNode;
 }) {
@@ -21,21 +23,30 @@ export function AgentSidebarPanel({
       aria-labelledby={`${id}-title`}
       className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border-subtle bg-bg-secondary max-[900px]:shadow-xl"
     >
-      <header className="app-sidebar-header flex shrink-0 items-center gap-2 px-3 py-2">
-        <MessageSquareText
-          size={16}
-          className="shrink-0 text-accent-light"
-          aria-hidden="true"
-        />
+      <header
+        className={`app-sidebar-header flex shrink-0 items-center ${tabs ? "agent-sidebar-tab-header gap-1 px-2" : "gap-2 px-3 py-2"}`}
+      >
+        {!tabs && (
+          <MessageSquareText
+            size={16}
+            className="shrink-0 text-accent-light"
+            aria-hidden="true"
+          />
+        )}
         <h2
           id={`${id}-title`}
           ref={headingRef}
           title={title}
           tabIndex={-1}
-          className="min-w-0 flex-1 truncate text-sm font-semibold outline-none"
+          className={
+            tabs
+              ? "sr-only"
+              : "min-w-0 flex-1 truncate text-sm font-semibold outline-none"
+          }
         >
           {title}
         </h2>
+        {tabs}
         {actions}
       </header>
       {children}

@@ -1,25 +1,26 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import {
   Bot,
+  FileText,
   FolderOpen,
   ImagePlus,
   LoaderCircle,
   Plus,
-  SquarePen,
   Trash2,
-  X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import type { AgentSidebarRequest } from "../lib/agentSidebarContext";
 import { DELIVERY_IMAGE_TYPES } from "../lib/deliveryImages";
 import { AgentSidebarContext } from "../hooks/useAgentSidebar";
+import { useAgentSidebarTerminal } from "../hooks/useAgentSidebarTerminal";
 import {
   useAgentSidebarComposer,
   type AgentSidebarNote,
 } from "../hooks/useAgentSidebarComposer";
 import type { Project, ToolInfo } from "../lib/tauri";
 import { worktreeDirectoryName } from "../lib/worktreeApi";
+import { AgentIcon } from "./AgentIcon";
 import { AgentSelect } from "./AgentSelect";
 import {
   AgentDeliveryCard,
@@ -29,11 +30,13 @@ import {
 } from "./AgentDeliveryFooter";
 import { AgentContextCard } from "./AgentContextCard";
 import { AgentContextChip } from "./AgentContextChip";
-import { CopyTextButton } from "./CopyTextButton";
+import { AgentSidebarActions } from "./AgentSidebarActions";
 import { AgentSidebarFrame, AgentSidebarPanel } from "./AgentSidebarFrame";
 import { AgentSidebarNoteEditor } from "./AgentSidebarNoteEditor";
 import { AgentSidebarPromptInput } from "./AgentSidebarPromptInput";
+import { AgentSidebarTerminal } from "./AgentSidebarTerminal";
 import { CardActionMenu } from "./CardActionMenu";
+import { SegmentedTabPanel, SegmentedTabs } from "./SegmentedTabs";
 import { ThemedSelect } from "./ThemedSelect";
 import "./AgentSidebar.css";
 
@@ -45,7 +48,6 @@ export function AgentSidebar({
   tools,
   onClose,
   onBusyChange,
-  onNewRequest,
   onContextChange,
 }: {
   id: string;
@@ -55,7 +57,6 @@ export function AgentSidebar({
   tools: readonly ToolInfo[];
   onClose: () => void;
   onBusyChange: (busy: boolean) => void;
-  onNewRequest: () => void;
   onContextChange: (request: AgentSidebarRequest) => void;
 }) {
   const { t } = useTranslation();
@@ -95,25 +96,31 @@ export function AgentSidebar({
     core,
     busy,
     locked,
-    canSend,
+    canCompose,
     promptTooLong,
     error,
     result,
     images,
-    openWorkspace,
+    terminalTarget,
     submit,
   } = useAgentSidebarComposer(
     request,
     projects,
     tools,
+    visible,
     onBusyChange,
     onContextChange,
     sidebar?.conversations,
   );
+  const terminal = useAgentSidebarTerminal(terminalTarget, result, busy);
+  const { tab } = terminal;
+  const actionsActive = tab === "actions";
+  const canSend =
+    canCompose && (terminal.direct ? !!terminal.session : core === "ready");
   useEffect(() => {
-    if (visible)
+    if (visible && actionsActive)
       (composer.current?.disabled ? heading : composer).current?.focus();
-  }, [visible]);
+  }, [visible, actionsActive]);
   const hasContext =
     sections.length > 0 ||
     images.items.length > 0 ||
@@ -121,7 +128,6 @@ export function AgentSidebar({
     contextLoading ||
     !!contextError;
   const clearLabel = t("agentSidebar.clearContext");
-  const captureLabel = t("agentSidebar.captureContext");
   const sidebarLabel = t("agentSidebar.title");
   const workspaceLabel = t("agentSidebar.workspace");
   const removeContextSection = (sectionId: string) => {
@@ -134,53 +140,12 @@ export function AgentSidebar({
     composer.current?.focus();
   };
 
-  const panel = (
-    <AgentSidebarPanel
+  const actionsPanel = (
+    <SegmentedTabPanel
       id={id}
-      title={sidebarLabel}
-      headingRef={heading}
-      actions={
-        <>
-          {sidebar?.taskLaunchAvailable && (
-            <button
-              type="button"
-              className="app-button-ghost h-7 w-7 shrink-0 justify-center p-0"
-              aria-label={t("agentSidebar.taskLaunch")}
-              title={t("agentSidebar.taskLaunch")}
-              disabled={busy}
-              onClick={sidebar.resumeTaskLaunch}
-            >
-              <Bot size={15} aria-hidden="true" />
-            </button>
-          )}
-          <button
-            type="button"
-            className="app-button-ghost h-7 shrink-0 gap-1.5 whitespace-nowrap rounded-md px-2 py-0 text-xs font-medium text-secondary"
-            title={t("agentSidebar.newRequest")}
-            aria-label={t("agentSidebar.newRequest")}
-            disabled={busy}
-            onClick={onNewRequest}
-          >
-            <SquarePen size={13} aria-hidden="true" />
-            {t("agentSidebar.newRequest")}
-          </button>
-          <CopyTextButton
-            text={prompt}
-            label={t("agentSidebar.copy")}
-            copiedMessage={t("agentSidebar.copied")}
-            disabled={contextLoading}
-            className="h-7 w-7 justify-center"
-          />
-          <button
-            type="button"
-            className="app-button-ghost h-7 w-7 justify-center p-0"
-            aria-label={t("common.close")}
-            onClick={onClose}
-          >
-            <X size={15} aria-hidden="true" />
-          </button>
-        </>
-      }
+      tab="actions"
+      active={actionsActive}
+      className={actionsActive ? "flex min-h-0 flex-1 flex-col" : "hidden"}
     >
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
         {sections.map((section) => {
@@ -287,10 +252,10 @@ export function AgentSidebar({
           </AgentContextCard>
         )}
       </div>
-      {result && (
+      {(result || terminal.direct) && (
         <AgentDeliveryOpenTerminal
-          command={result.launchCommand}
-          onOpen={() => openWorkspace(result)}
+          command={result?.launchCommand}
+          onOpen={() => terminal.selectTab("terminal")}
         />
       )}
       <form
@@ -298,7 +263,7 @@ export function AgentSidebar({
         aria-busy={busy}
         onSubmit={(event) => {
           event.preventDefault();
-          if (!editingNote) void submit();
+          if (canSend && !editingNote) void submit(terminal.session);
         }}
       >
         <AgentDeliveryCard className="agent-sidebar-composer">
@@ -480,17 +445,6 @@ export function AgentSidebar({
                     disabled: locked || images.loading,
                     onSelect: () => imageInput.current?.click(),
                   },
-                  ...(canCaptureContext
-                    ? [
-                        {
-                          key: "context",
-                          label: captureLabel,
-                          disabled: locked || contextLoading,
-                          onSelect: () =>
-                            captureContext(sidebar?.readContext(key) ?? null),
-                        },
-                      ]
-                    : []),
                 ]}
               />
               <div className="min-w-0 flex-1">
@@ -540,7 +494,7 @@ export function AgentSidebar({
             </div>
           </AgentDeliveryFooter>
         </AgentDeliveryCard>
-        {core === "unavailable" && (
+        {core === "unavailable" && !terminal.direct && (
           <p role="status" className="text-xs text-muted">
             {t("agentSidebar.coreRequired")}
           </p>
@@ -567,6 +521,80 @@ export function AgentSidebar({
           </p>
         )}
       </form>
+    </SegmentedTabPanel>
+  );
+  const panel = (
+    <AgentSidebarPanel
+      id={id}
+      title={sidebarLabel}
+      headingRef={heading}
+      tabs={
+        <SegmentedTabs
+          id={id}
+          label={sidebarLabel}
+          tabs={[
+            {
+              id: "actions",
+              label: t("agentSidebar.promptTab"),
+              icon: (
+                <FileText
+                  size={14}
+                  className="agent-sidebar-prompt-icon"
+                  aria-hidden="true"
+                />
+              ),
+            },
+            {
+              id: "terminal",
+              label: t("agentSidebar.agent"),
+              icon: selected ? (
+                <AgentIcon
+                  agentKey={selected.toolKey}
+                  displayName={selected.label}
+                  className="size-3.5 rounded-sm border-0 bg-transparent"
+                />
+              ) : (
+                <Bot size={14} aria-hidden="true" />
+              ),
+            },
+          ]}
+          selected={tab}
+          onSelect={terminal.selectTab}
+          manualActivation
+          className="agent-sidebar-tabs"
+          buttonClassName="agent-sidebar-tab"
+          labelClassName="agent-sidebar-tab-label"
+        />
+      }
+      actions={
+        <AgentSidebarActions
+          busy={busy}
+          prompt={prompt}
+          contextLoading={contextLoading}
+          onTaskLaunch={
+            sidebar?.taskLaunchAvailable ? sidebar.resumeTaskLaunch : undefined
+          }
+          onCaptureContext={
+            canCaptureContext && !locked
+              ? () => {
+                  captureContext(sidebar?.readContext(key) ?? null);
+                  terminal.selectTab("actions");
+                }
+              : undefined
+          }
+          onClose={onClose}
+        />
+      }
+    >
+      {actionsPanel}
+      <AgentSidebarTerminal
+        id={id}
+        visible={visible}
+        terminal={terminal}
+        emptyMessage={t(
+          project ? "herdr.noInstalledAgents" : "agentSidebar.noProject",
+        )}
+      />
     </AgentSidebarPanel>
   );
   return (

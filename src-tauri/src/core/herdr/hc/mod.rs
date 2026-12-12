@@ -193,7 +193,6 @@ impl Core {
         Ok(serde_json::from_str(&output)?)
     }
 
-    #[cfg(feature = "fleet-monitor")]
     pub(crate) fn start_service_session(&self) -> Result<()> {
         let name = self
             .session

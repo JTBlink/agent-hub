@@ -46,8 +46,8 @@ import {
   AgentSidebarContext,
   useAgentSidebarController,
 } from "../hooks/useAgentSidebar";
-import { workbenchAgentRequest } from "../lib/agentSidebarContext";
 import { TaskLaunchSidebarSlot } from "./AgentSidebarFrame";
+import { HerdrSessionProvider } from "@app/herdr";
 
 const AgentSidebar = lazy(() =>
   import("./AgentSidebar").then(({ AgentSidebar }) => ({
@@ -197,21 +197,6 @@ export function Layout() {
     };
   }, [navigate, refreshAppData, shortcuts.settings, shortcuts.refresh]);
 
-  const readCurrentAgentContext = () => {
-    const source = agentSidebar.readContext(location.key);
-    if (source) return source;
-    const checkout = projectCheckoutRoute(pathname, search);
-    const project = projects.find(
-      ({ id }) => id === (checkout?.projectId ?? currentTerminal?.projectId),
-    );
-    return workbenchAgentRequest(
-      project,
-      checkout ? (checkout.worktreePath ?? project?.path) : workspacePath,
-      t,
-      pathname,
-    );
-  };
-
   const workbench = (
     <SidebarVisibilityContext.Provider
       value={{
@@ -330,13 +315,6 @@ export function Layout() {
                   onClose={agentSidebar.hide}
                   onBusyChange={agentSidebar.setBusy}
                   onContextChange={agentSidebar.setContext}
-                  onNewRequest={() =>
-                    agentSidebar.open(
-                      readCurrentAgentContext(),
-                      undefined,
-                      true,
-                    )
-                  }
                 />
               </Suspense>
             )}
@@ -395,7 +373,7 @@ export function Layout() {
   );
   return (
     <AgentSidebarContext.Provider value={agentSidebar}>
-      {workbench}
+      <HerdrSessionProvider>{workbench}</HerdrSessionProvider>
     </AgentSidebarContext.Provider>
   );
 }
