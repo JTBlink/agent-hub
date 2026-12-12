@@ -16,7 +16,7 @@
 - 开发、文档和评审使用 [agent-hub-dev](../../skills/agent-hub-dev/SKILL.md)。先读 [CONTEXT.md](../../../CONTEXT.md)、相关 Issue 和 [ADR](../../../docs/adr/README.md)，再沿[目录导航](../../../docs/architecture/directory-structure.md)核对实际调用方。
 - 构建、UI、测试和提交统一查[规范索引](#规范索引)。在 `docs/prototypes/<名称>/` 实施和登记原型前，先读 [原型维护规则](prototypes.md)。
 - 修改 CLI 命令、参数、输出或行为时，同次交付[同步并回验公开 Skill](development.md#cli-文档与技能同步)。
-- 维护任务存储、执行器或模板时，读[定时任务本地记录规范](automation-records.md)与[任务编写规范](automation-authoring.md)。任务运行时以任务包、目标项目及授权的业务 Skill 为依据。涉及 Agent 启动、投递或恢复时复用[共享执行入口](../../../docs/architecture/agent-launch.md)，结果不明时先核验原执行。
+- 维护任务存储、执行器或模板时，读[定时任务本地记录规范](automation-records.md)与[任务编写规范](automation-authoring.md)。任务运行时以任务包、目标项目及授权的业务 Skill 为依据。涉及 Agent 启动、投递或恢复时复用[共享执行入口](../../../docs/architecture/agent-launch.md)。结果不明时按[定位运行进度](automation-records.md#定位运行进度)核验原执行。
 - 仓库与分发内容面向公众。组织专属流程和个人数据留在其所属环境，示例遵循[隐私规范](coding-standards.md#隐私与示例数据)。
 - 桌面版和 SDK 的版本准备、发布及续发使用 [agent-hub-release](../../skills/agent-hub-release/SKILL.md)。单独维护 Actions 时使用 `github-cli` 和 [CI/CD 配置](ci-cd.md)。
 
