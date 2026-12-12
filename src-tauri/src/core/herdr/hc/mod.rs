@@ -3,6 +3,7 @@ mod discovery;
 pub(crate) mod install;
 pub(crate) mod interactive;
 pub(crate) mod managed;
+pub(crate) mod passive;
 pub(crate) mod remote;
 pub(crate) mod remote_exec;
 mod rpc;

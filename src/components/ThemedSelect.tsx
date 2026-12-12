@@ -59,8 +59,6 @@ type Props = Omit<
   menuTitle?: string;
   /** Called when the menu opens, through either pointer or keyboard. */
   onOpen?: () => void;
-  /** Observe the lifetime of the visible menu, including dismissal. */
-  onOpenChange?: (open: boolean) => void;
   /** Search visible option labels without changing the selected value. */
   search?: SelectSearchLabels;
 } & (
@@ -92,7 +90,6 @@ export function ThemedSelect(selection: Props) {
     singleLineOptions = false,
     menuTitle,
     onOpen,
-    onOpenChange,
     search,
     multiple,
     ...props
@@ -122,6 +119,7 @@ export function ThemedSelect(selection: Props) {
   const trigger = useRef<HTMLButtonElement>(null);
   const native = useRef<HTMLSelectElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const menuContent = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const typeahead = useRef({ value: "", time: 0 });
   const id = useId();
@@ -183,11 +181,6 @@ export function ThemedSelect(selection: Props) {
   useLayoutEffect(() => {
     if (open) searchInput.current?.focus({ preventScroll: true });
   }, [open]);
-  useEffect(() => {
-    if (!open || !onOpenChange) return;
-    onOpenChange(true);
-    return () => onOpenChange(false);
-  }, [open, onOpenChange]);
   useLayoutEffect(() => {
     if (!open) return;
     const dismiss = (event: MouseEvent) => {
@@ -216,6 +209,16 @@ export function ThemedSelect(selection: Props) {
         }),
       );
     reposition();
+    const observer =
+      fitContent && typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            reposition();
+            const menu = list.current;
+            if (menu)
+              setMenuOverflow(menu.scrollHeight > menu.clientHeight + 1);
+          })
+        : undefined;
+    if (menuContent.current) observer?.observe(menuContent.current);
     // Other menu triggers may stop bubbling to keep the title bar from dragging.
     document.addEventListener("pointerdown", dismiss, true);
     document.addEventListener("mousedown", dismiss, true);
@@ -225,6 +228,7 @@ export function ThemedSelect(selection: Props) {
     window.addEventListener("resize", reposition);
     window.addEventListener("scroll", reposition, true);
     return () => {
+      observer?.disconnect();
       document.removeEventListener("pointerdown", dismiss, true);
       document.removeEventListener("mousedown", dismiss, true);
       document.removeEventListener("click", dismiss, true);
@@ -452,6 +456,7 @@ export function ThemedSelect(selection: Props) {
               />
             )}
             <div
+              ref={menuContent}
               id={search ? id : undefined}
               role={search ? "listbox" : undefined}
               aria-label={search ? props["aria-label"] : undefined}

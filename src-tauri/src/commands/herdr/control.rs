@@ -82,6 +82,16 @@ pub async fn herdr_prepare_session(window: Webview) -> Result<String, AppError> 
     .await?
 }
 #[tauri::command]
+pub(crate) async fn herdr_project_sessions(
+    window: Webview,
+    store: State<'_, Arc<SkillStore>>,
+) -> Result<Vec<project_sessions::ProjectSession>, AppError> {
+    crate::commands::terminal::owner(&window)?;
+    project_sessions::project_sessions(store.inner().clone())
+        .await
+        .map_err(AppError::io)
+}
+#[tauri::command]
 pub async fn herdr_restart_session(window: Webview, session: String) -> Result<(), AppError> {
     crate::commands::terminal::owner(&window)?;
     let tools = tools_for(&window);

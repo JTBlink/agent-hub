@@ -260,7 +260,7 @@ fn read_control_frame(reader: &mut impl Read) -> Result<Value> {
     Ok(serde_json::from_slice(&payload)?)
 }
 
-fn result(reply: Value) -> Result<Value> {
+pub(super) fn result(reply: Value) -> Result<Value> {
     if let Some(error) = reply.get("error") {
         return Err(RpcError {
             kind: error["data"]["kind"].as_str().map(str::to_owned),

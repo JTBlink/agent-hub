@@ -1,104 +1,94 @@
 // @vitest-environment jsdom
-import { act, useState } from "react";
+import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { expect, it, vi } from "vitest";
 import { makeProject } from "../../../tests/fixtures/workspace";
-import { HerdrSessionProvider, type HerdrSnapshot } from "@app/herdr";
 import { SidebarHerdr } from "../../features/herdr/components/SidebarHerdr";
+import type { HerdrSnapshot } from "../../integrations/herdr/contracts";
 import { WindowTitleBar } from "../WindowTitleBar";
 
 vi.mock("../../context/AppContext", () => ({ useApp: () => ({ projects }) }));
+vi.mock("../../hooks/useActiveWorkspace", () => ({
+  useActiveWorkspace: () => ({ project: projects[0], path: projects[0].path }),
+}));
 vi.mock("../../lib/settingsApi", () => ({
   getSettings: vi.fn().mockResolvedValue(null),
   setSettings: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("../../i18n", () => ({ default: { t: (key: string) => key } }));
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string, values?: { sessions?: string }) =>
+      key === "herdr.projectSessions" ? `HC · ${values?.sessions}` : key,
+  }),
 }));
 
-const projects = ["Demo", "Review", "Other"].map((name) => ({
-  ...makeProject(),
-  id: name,
-  name,
-  path: `/projects/${name.toLowerCase()}`,
-}));
+const projects = [
+  { ...makeProject(), id: "demo", name: "Demo", path: "/projects/demo" },
+  { ...makeProject(), id: "review", name: "Review", path: "/projects/review" },
+  { ...makeProject(), id: "other", name: "Review", path: "/projects/other" },
+];
 
-function Workbench() {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  return (
-    <HerdrSessionProvider>
-      <WindowTitleBar onOpenCommands={() => {}} />
-      <button data-open-sidebar onClick={() => setSidebarOpen(true)} />
-      {sidebarOpen && <SidebarHerdr active />}
-    </HerdrSessionProvider>
-  );
+function Attachment() {
+  const state = useLocation().state;
+  return <output>{JSON.stringify(state?.herdrAttachment)}</output>;
 }
 
-it("marks project directories outside the selected Core session, including when the Herdr sidebar was closed", async () => {
+it("labels each project with its confirmed HC sessions and opens the terminal of the selected named session", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const inventory = vi.fn(() => ({
-    installed: true,
-    core: true,
-    sessions: [
-      { name: "default", backend: "core", running: true, default: true },
-      { name: "hc:review", backend: "core", running: true, default: false },
-      {
-        name: "hc:unavailable",
-        backend: "core",
-        running: true,
-        default: false,
-      },
-    ],
+  const sessions = [
+    { name: "default", backend: "core", running: true, default: true },
+    {
+      name: "hc:review",
+      label: "Team Review",
+      backend: "core",
+      running: true,
+      default: false,
+    },
+  ];
+  const membership = vi.fn(() => [
+    { name: "default", label: "default", directories: ["/projects/demo/"] },
+    {
+      name: "hc:review",
+      label: "Team Review",
+      directories: ["/projects/demo", "/projects/review"],
+    },
+  ]);
+  // Core addresses can coincide across independent sessions.
+  const pane = {
+    pane_id: "hc:t1",
+    workspace_id: "hc:space/shared",
+    terminal_id: "terminal",
+    tab_id: "tab",
+    cwd: "/projects/demo",
+    focused: true,
+    revision: 1,
+    agent_status: "idle",
+    agent: null,
+    name: null,
+    agent_session: null,
+  };
+  const opened = vi.fn((session: string) => ({
+    project_id: "demo",
+    path: pane.cwd,
+    target: { ...pane, session },
   }));
-  const snapshot = vi.fn((session: string): HerdrSnapshot => {
-    if (session === "hc:unavailable") throw new Error("Unavailable snapshot");
-    const isDefault = session === "default";
-    return {
-      version: "herdr-core",
-      workspaces: [
-        {
-          workspace_id: "hc:space/1",
-          label: "Shared space",
-          directory: isDefault ? "/projects/demo/" : "/projects/other-topic",
-          worktree: isDefault
-            ? undefined
-            : {
-                checkout_path: "/projects/other",
-                is_linked_worktree: false,
-                repo_key: "other",
-              },
-          active_tab_id: "tab",
-          branch: null,
-        },
-      ],
-      tabs: [],
-      agents: [],
-      panes: isDefault
-        ? []
-        : [
-            {
-              pane_id: "hc:pane",
-              workspace_id: "hc:space/1",
-              tab_id: "tab",
-              terminal_id: "terminal",
-              cwd: "/projects/review",
-              focused: true,
-              revision: 1,
-              agent_status: "idle",
-              agent: null,
-              name: null,
-              agent_session: null,
-            },
-          ],
-    };
+  const snapshot = (session: string): HerdrSnapshot => ({
+    version: "herdr-core",
+    workspaces: [],
+    panes: [pane],
+    tabs: [{ tab_id: "tab", workspace_id: pane.workspace_id, label: session }],
+    agents: [],
   });
   mockIPC((command, args) => {
-    if (command === "herdr_inventory") return inventory();
-    if (command === "herdr_snapshot" && args && "session" in args)
-      return snapshot(String(args.session));
+    if (command === "herdr_inventory") return { installed: true, sessions };
+    if (command === "herdr_project_sessions") return membership();
+    if (args && "session" in args) {
+      if (command === "herdr_snapshot") return snapshot(String(args.session));
+      if (command === "herdr_ensure") return opened(String(args.session));
+    }
     return [];
   });
   const host = document.body.appendChild(document.createElement("div"));
@@ -107,52 +97,45 @@ it("marks project directories outside the selected Core session, including when 
     act(async () => host.querySelector<HTMLButtonElement>(selector)!.click());
   const options = () =>
     Array.from(document.querySelectorAll<HTMLButtonElement>("[role=option]"));
-  const selectSession = async (session: string) => {
-    await click('button[aria-label="herdr.session"]');
-    await act(async () =>
-      options()
-        .find((option) => option.textContent === `HC · ${session}`)!
-        .click(),
-    );
-  };
   const projectMenu = 'button[aria-label="sidebar.switchProject"]';
-  const marked = () =>
-    options()
-      .filter((option) =>
-        option.textContent?.includes("herdr.projectOutsideSession"),
-      )
-      .map((option) =>
-        option.textContent?.replace("herdr.projectOutsideSession", ""),
-      );
   try {
     await act(async () =>
       root.render(
-        <MemoryRouter>
-          <Workbench />
+        <MemoryRouter initialEntries={["/project/demo"]}>
+          <WindowTitleBar onOpenCommands={() => {}} />
+          <SidebarHerdr active />
+          <Attachment />
         </MemoryRouter>,
       ),
     );
-    expect(inventory).not.toHaveBeenCalled();
-    await click(projectMenu);
-    expect(snapshot).toHaveBeenCalledWith("default");
-    expect(marked()).toEqual(["Other", "Review"]);
-    expect(options().every((option) => !option.disabled)).toBe(true);
-    await click(projectMenu);
-    await click("[data-open-sidebar]");
-    await selectSession("hc:review");
-    const readsBeforeOpening = snapshot.mock.calls.length;
-    await click(projectMenu);
-    expect(marked()).toEqual(["Demo"]);
-    expect(snapshot).toHaveBeenCalledTimes(readsBeforeOpening);
-    await click(projectMenu);
-    await selectSession("hc:unavailable");
+    expect(membership).not.toHaveBeenCalled();
     await click(projectMenu);
     expect(options().map((option) => option.textContent)).toEqual([
-      "Demo",
-      "Other",
+      "DemoHC · default, Team Review",
       "Review",
+      "ReviewHC · Team Review",
     ]);
-    expect(marked()).toEqual([]);
+    expect(options().every((option) => !option.disabled)).toBe(true);
+    expect(opened).not.toHaveBeenCalled();
+    await click(projectMenu);
+    await click('button[aria-label="herdr.session"]');
+    await act(async () =>
+      options()
+        .find((option) => option.textContent === "HC · Team Review")!
+        .click(),
+    );
+    expect(opened).toHaveBeenCalledExactlyOnceWith("hc:review");
+    expect(
+      JSON.parse(host.querySelector("output")!.textContent!),
+    ).toMatchObject({
+      target: { session: "hc:review", pane_id: "hc:t1" },
+      title: "hc:review",
+    });
+    await click(projectMenu);
+    expect(membership).toHaveBeenCalledTimes(2);
+    expect(options().map((option) => option.textContent)).toContain(
+      "DemoHC · default, Team Review",
+    );
   } finally {
     await act(async () => root.unmount());
     host.remove();

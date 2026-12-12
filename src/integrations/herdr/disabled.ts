@@ -1,5 +1,5 @@
 /** The absent integration registers no listeners, timers, background queries or IPC. */
-import type { ReactNode, SVGProps } from "react";
+import type { SVGProps } from "react";
 import type { AutomationDraft } from "../../lib/tauri";
 import type { TerminalTab } from "../../lib/terminalLayout";
 import type { AgentDeliveryAdapter } from "../../lib/agentDelivery";
@@ -97,14 +97,11 @@ export const syncCoreWorkspaceTabs = (
 export function useHerdrWorkspaceSelection() {
   return () => false;
 }
-export function HerdrSessionProvider({ children }: { children: ReactNode }) {
-  return children;
-}
-export function useHerdrProjectDirectories(
-  _active: boolean,
-): ReadonlySet<string> | undefined {
-  void _active;
-  return undefined;
+export function useHerdrProjectSessions(): {
+  sessions?: ReadonlyMap<string, readonly string[]>;
+  refresh?: () => void;
+} {
+  return {};
 }
 export function SidebarHerdr(_props: { active: boolean }) {
   void _props;

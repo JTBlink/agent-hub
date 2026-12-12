@@ -12,8 +12,7 @@ export {
   restoreCoreWorkspaceTabs,
 } from "./terminal/restoreCoreWorkspaceTabs";
 export { useHerdrWorkspaceSelection } from "./hooks/useHerdrWorkspaceSelection";
-export { HerdrSessionProvider } from "./components/HerdrSessionProvider";
-export { useHerdrProjectDirectories } from "./hooks/herdrSessionContext";
+export { useHerdrProjectSessions } from "./hooks/useHerdrProjectSessions";
 export { HerdrTerminalTools } from "./terminal/HerdrTerminalTools";
 export { SidebarHerdr } from "./components/LazySidebarHerdr";
 export { HerdrIcon } from "./components/HerdrIcon";

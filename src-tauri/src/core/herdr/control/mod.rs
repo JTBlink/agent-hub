@@ -9,6 +9,7 @@ pub(crate) mod hc_shared_terminal;
 use super::hc::Core;
 mod models;
 mod operations;
+pub(crate) mod project_sessions;
 pub(crate) mod remote;
 pub(crate) mod remote_resources;
 mod shortcuts;

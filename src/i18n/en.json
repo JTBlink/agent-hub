@@ -386,7 +386,7 @@
     "copied": "Copied",
     "workspaceUnavailable": "This workspace could not be opened. Check its local directory and try again.",
     "sessionUnavailable": "Herdr session is temporarily unavailable. Refresh to try again.",
-    "projectOutsideSession": "Outside current session",
+    "projectSessions": "HC · {{sessions}}",
     "worktreeActions": "Worktree actions",
     "openProject": "Open project",
     "openWorktree": "Open worktree",

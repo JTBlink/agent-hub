@@ -1,4 +1,5 @@
 //! Read-only projection of the official desktop app's versioned Core document.
+use anyhow::{Context, Result};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -18,6 +19,16 @@ pub(super) fn terminal_tab(tab: &str, pane: &str, name: &str, terminal: &str) ->
 pub(super) struct DesktopLayout {
     #[serde(default)]
     pub spaces: Vec<Space>,
+}
+
+impl DesktopLayout {
+    pub(super) fn from_document(mut document: Value) -> Result<Self> {
+        match document.get_mut("value").filter(|value| !value.is_null()) {
+            Some(value) => serde_json::from_value(value.take())
+                .context("Unsupported Herdr App workspace layout"),
+            None => Ok(Self::default()),
+        }
+    }
 }
 
 #[derive(Deserialize)]

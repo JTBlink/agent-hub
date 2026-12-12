@@ -4,6 +4,7 @@ use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 use std::{
     fs,
+    io::Read,
     path::{Path, PathBuf},
     sync::RwLock,
 };
@@ -39,6 +40,50 @@ fn state_root() -> Option<PathBuf> {
 
 pub(crate) fn named() -> Vec<String> {
     state_root().map_or_else(Vec::new, |root| names_in(&root))
+}
+
+#[derive(Clone)]
+pub(crate) struct SessionEndpoint {
+    pub name: String,
+    pub identity: String,
+    pub socket: PathBuf,
+}
+
+/// Read the address recorded when the daemon acquired its lock. Connecting to
+/// it directly avoids the CLI's implicit start, even when the lock is stale.
+pub(crate) fn endpoints() -> Vec<SessionEndpoint> {
+    let Some(root) = state_root() else {
+        return Vec::new();
+    };
+    std::iter::once(DEFAULT.to_owned())
+        .chain(names_in(&root).into_iter().filter(|name| name != SIDEBAR))
+        .filter_map(|name| endpoint(&root, &name))
+        .collect()
+}
+
+fn endpoint(root: &Path, name: &str) -> Option<SessionEndpoint> {
+    let directory = root.join(name);
+    let mut socket = String::new();
+    fs::File::open(directory.join("core.lock"))
+        .ok()?
+        .take(4096)
+        .read_to_string(&mut socket)
+        .ok()?;
+    #[cfg(unix)]
+    if !Path::new(&socket).is_absolute() {
+        return None;
+    }
+    #[cfg(windows)]
+    if !socket.starts_with(r"\\.\pipe\") {
+        return None;
+    }
+    let identity: Value =
+        serde_json::from_reader(fs::File::open(directory.join("core.json")).ok()?).ok()?;
+    Some(SessionEndpoint {
+        name: name.to_owned(),
+        identity: identity["id"].as_str()?.to_owned(),
+        socket: PathBuf::from(socket),
+    })
 }
 
 pub(super) fn exists(name: &str) -> bool {

@@ -300,6 +300,23 @@ fn desktop_tab_title(name: &str, lead: Option<&Value>) -> String {
 }
 
 fn project_snapshot(result: Value, layout: DesktopLayout) -> Result<Snapshot> {
+    let mut snapshot = project_snapshot_rows(result, layout)?;
+    let mut folders: HashMap<_, _> = snapshot
+        .workspaces
+        .iter()
+        .filter(|space| space.workspace_id.starts_with(SPACE_PREFIX))
+        .filter_map(|space| Some((space.workspace_id.clone(), space.directory.clone()?)))
+        .collect();
+    snapshot::enrich_workspaces(&mut snapshot);
+    for workspace in &mut snapshot.workspaces {
+        if let Some(folder) = folders.remove(&workspace.workspace_id) {
+            workspace.directory = Some(folder);
+        }
+    }
+    Ok(snapshot)
+}
+
+pub(super) fn project_snapshot_rows(result: Value, layout: DesktopLayout) -> Result<Snapshot> {
     let rows = result["terminals"]
         .as_array()
         .context("Herdr Core did not return terminals")?;
@@ -318,7 +335,6 @@ fn project_snapshot(result: Value, layout: DesktopLayout) -> Result<Snapshot> {
     let mut tabs = Vec::new();
     let mut placed = HashSet::new();
     let mut space_ids = HashSet::new();
-    let mut folders = HashMap::new();
     let home = dirs::home_dir().and_then(|path| path.canonicalize().ok());
 
     for space in layout.spaces {
@@ -404,7 +420,6 @@ fn project_snapshot(result: Value, layout: DesktopLayout) -> Result<Snapshot> {
                 .as_deref()
                 .or_else(|| (!space.folder.is_empty()).then(|| Path::new(&space.folder)))
                 .unwrap_or(&checkout);
-            folders.insert(id.clone(), checkout.to_string_lossy().into_owned());
             let preferred_tab = imported_active_tab
                 .filter(|(_, path)| path.as_deref().map(Path::new) == Some(checkout.as_path()))
                 .map(|(tab, _)| tab);
@@ -451,7 +466,7 @@ fn project_snapshot(result: Value, layout: DesktopLayout) -> Result<Snapshot> {
         panes.push(pane);
     }
     workspaces.extend(unplaced.into_values());
-    let mut snapshot = Snapshot {
+    Ok(Snapshot {
         version: "herdr-core".to_owned(),
         workspaces,
         tabs,
@@ -462,14 +477,7 @@ fn project_snapshot(result: Value, layout: DesktopLayout) -> Result<Snapshot> {
             .cloned()
             .collect(),
         panes,
-    };
-    snapshot::enrich_workspaces(&mut snapshot);
-    for workspace in &mut snapshot.workspaces {
-        if let Some(folder) = folders.remove(&workspace.workspace_id) {
-            workspace.directory = Some(folder);
-        }
-    }
-    Ok(snapshot)
+    })
 }
 
 impl Core {
@@ -506,11 +514,7 @@ impl Core {
 
     fn desktop_layout(&self) -> Result<DesktopLayout> {
         let document = self.call("doc.get", json!({"name": DOCUMENT_NAME}))?;
-        match document.get("value").filter(|value| !value.is_null()) {
-            Some(value) => serde_json::from_value(value.clone())
-                .context("Unsupported Herdr App workspace layout"),
-            None => Ok(DesktopLayout::default()),
-        }
+        DesktopLayout::from_document(document)
     }
 
     pub(super) fn open(

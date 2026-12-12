@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useApp } from "../../../context/AppContext";
-import { useHerdrSidebarSnapshot } from "../hooks/herdrSessionContext";
+import { useHerdrSnapshot } from "../hooks/useHerdrSnapshot";
 import { useActiveHerdrTerminal } from "../../../lib/activeHerdrTerminal";
 import { isHerdrCoreTarget } from "../../../integrations/herdr/contracts";
 import { herdrFocusedPane } from "../lib/herdrFocusedPane";
@@ -55,7 +55,7 @@ export function SidebarHerdr({
   const { projects, refreshProjects } = useApp();
   const { workspace, projectFiles, selectedPath, unavailable } =
     useHerdrSidebarProject(projects, active);
-  const source = useHerdrSidebarSnapshot(active);
+  const source = useHerdrSnapshot(active);
   const { session, snapshot, inventory, coreSession } = source;
   const activeTerminal = useActiveHerdrTerminal();
   const selectedAgent =
@@ -98,11 +98,10 @@ export function SidebarHerdr({
   const inFlight = useRef(false);
   const sessionSwitch = useRef(0);
   const lastPanes = useRef(new Map<string, string>());
-  const checkoutUrl = location.pathname + location.search;
-  const latest = useRef({ session, route: location.key, checkoutUrl });
+  const latest = useRef({ session, route: location.key });
   useLayoutEffect(() => {
-    latest.current = { session, route: location.key, checkoutUrl };
-  }, [session, location.key, checkoutUrl]);
+    latest.current = { session, route: location.key };
+  }, [session, location.key]);
   const current =
     opened?.target.session === session &&
     (!workspace.project ||
@@ -139,7 +138,10 @@ export function SidebarHerdr({
     },
   ) => {
     const scope = latest.current;
-    if (!mounted.current) return;
+    const isCurrent = () =>
+      mounted.current &&
+      (navigation?.stillSelected?.() ?? scope === latest.current);
+    if (!isCurrent()) return;
     // Existing projects can route immediately. A newly registered project only
     // needs its metadata in the shared context before the route resolves.
     const known = projects.some((project) => project.id === value.project_id);
@@ -148,18 +150,14 @@ export function SidebarHerdr({
       : (await getProjectMetadata()).find(
           (item) => item.id === value.project_id,
         );
-    if (
-      !mounted.current ||
-      navigation?.stillSelected?.() === false ||
-      scope.session !== latest.current.session ||
-      scope.route !== latest.current.route
-    )
-      return;
+    if (!isCurrent()) return;
     if (!known && !project) throw new Error("Herdr project is unavailable");
     if (project) void refreshProjects(project);
-    let attachment = herdrWorkspaceAttachment(snapshot, value);
+    let attachment = herdrWorkspaceAttachment(
+      value.target.session === session ? snapshot : null,
+      value,
+    );
     if (
-      !navigation?.stillSelected &&
       !navigation?.snapshotOnly &&
       !attachment.tab_id &&
       isHerdrAppSpace(value.target.workspace_id)
@@ -167,13 +165,13 @@ export function SidebarHerdr({
       const fresh = await api
         .getHerdrSnapshot(value.target.session)
         .catch(() => null);
-      if (!mounted.current || scope !== latest.current) return;
+      if (!isCurrent()) return;
       attachment = herdrWorkspaceAttachment(fresh, value);
     }
     setNotice("");
     setOpened(value);
     lastPanes.current.set(
-      `${session}:${value.target.workspace_id}`,
+      `${value.target.session}:${value.target.workspace_id}`,
       value.target.pane_id,
     );
     navigate(worktreeUrl(value.project_id, value.path), {
@@ -313,14 +311,14 @@ export function SidebarHerdr({
       projectFiles.loading ||
       !selected?.backend ||
       !previous?.backend ||
-      selected.backend === previous.backend ||
+      name === session ||
       (!selected.running && selected.backend !== "core")
     )
       return;
     const stillSelected = () =>
       mounted.current &&
       sessionSwitch.current === request &&
-      latest.current.checkoutUrl === checkoutUrl;
+      latest.current.route === location.key;
     void api
       .ensureHerdrWorkspace(name, project.id, path)
       .then((value) => {
