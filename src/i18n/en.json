@@ -569,6 +569,8 @@
   },
   "agentSidebar": {
     "composer": "Freeform",
+    "taskCardsTab": "Task Cards",
+    "restartAgent": "Restart Agent",
     "taskLaunch": "Task launch",
     "addContextCard": "Add custom card",
     "editContextCard": "Edit card {{title}}",
@@ -585,7 +587,8 @@
     "toggle": "Agent sidebar",
     "show": "Show Agent sidebar",
     "hide": "Hide Agent sidebar",
-    "newRequest": "New request",
+    "newDraft": "New draft",
+    "newDraftHint": "Start a draft with context from the current page",
     "copy": "Copy request and context",
     "copied": "Request and context copied",
     "contextFailed": "Could not read context",

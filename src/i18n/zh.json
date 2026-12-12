@@ -568,6 +568,8 @@
   },
   "agentSidebar": {
     "composer": "自由指令",
+    "taskCardsTab": "任务卡片",
+    "restartAgent": "重新启动 Agent",
     "taskLaunch": "任务启动",
     "addContextCard": "添加自定义卡片",
     "editContextCard": "编辑卡片 {{title}}",
@@ -584,7 +586,8 @@
     "toggle": "Agent 侧栏",
     "show": "显示 Agent 侧栏",
     "hide": "隐藏 Agent 侧栏",
-    "newRequest": "新请求",
+    "newDraft": "新建草稿",
+    "newDraftHint": "使用当前页面的上下文新建草稿",
     "copy": "复制请求和上下文",
     "copied": "已复制请求和上下文",
     "contextFailed": "无法读取上下文",

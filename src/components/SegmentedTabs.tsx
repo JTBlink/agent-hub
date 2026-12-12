@@ -6,15 +6,23 @@ export function SegmentedTabs<T extends string>({
   tabs,
   selected,
   onSelect,
+  manualActivation = false,
+  className = "app-segmented flex-wrap",
+  buttonClassName,
+  labelClassName,
 }: {
   id: string;
   label: string;
-  tabs: readonly { id: T; label: string; count?: string }[];
+  tabs: readonly { id: T; label: string; count?: string; icon?: ReactNode }[];
   selected: T;
   onSelect: (tab: T) => void;
+  manualActivation?: boolean;
+  className?: string;
+  buttonClassName?: string;
+  labelClassName?: string;
 }) {
   return (
-    <div className="app-segmented flex-wrap" role="tablist" aria-label={label}>
+    <div className={className} role="tablist" aria-label={label}>
       {tabs.map((tab, index) => (
         <button
           type="button"
@@ -24,7 +32,10 @@ export function SegmentedTabs<T extends string>({
           tabIndex={selected === tab.id ? 0 : -1}
           aria-selected={selected === tab.id}
           aria-controls={`${id}-${tab.id}-panel`}
-          className={`app-segmented-button focus-visible:ring-2 focus-visible:ring-accent ${selected === tab.id ? "app-segmented-button-active" : ""}`}
+          className={
+            buttonClassName ??
+            `app-segmented-button focus-visible:ring-2 focus-visible:ring-accent ${selected === tab.id ? "app-segmented-button-active" : ""}`
+          }
           onClick={() => onSelect(tab.id)}
           onKeyDown={(event) => {
             const next =
@@ -44,10 +55,15 @@ export function SegmentedTabs<T extends string>({
                 '[role="tab"]',
               );
             buttons?.[next]?.focus();
-            onSelect(tabs[next].id);
+            if (!manualActivation) onSelect(tabs[next].id);
           }}
         >
-          {tab.label}
+          {tab.icon}
+          {labelClassName ? (
+            <span className={labelClassName}>{tab.label}</span>
+          ) : (
+            tab.label
+          )}
           {tab.count && (
             <span className="ml-1.5 rounded bg-background px-1 text-xs tabular-nums text-muted">
               {tab.count}

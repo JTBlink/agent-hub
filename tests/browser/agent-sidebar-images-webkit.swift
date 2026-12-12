@@ -4,6 +4,7 @@ import WebKit
 
 final class SidebarTest: NSObject, WKNavigationDelegate {
     let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 900, height: 740))
+    var resultPoll: Timer?
     let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 900, height: 740),
                           styleMask: [.titled], backing: .buffered, defer: false)
 
@@ -27,6 +28,7 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        resultPoll?.invalidate()
         let script = #"""
         const run = async () => {
         const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -44,17 +46,26 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
         const check = (test, label) => { if (!test) throw Error(label); };
         const toggle = await waitFor("Agent sidebar toggle", () => query('button[aria-label="Agent 侧栏"]'));
         const target = {session: "default", workspace_id: "qa", pane_id: "hc:qa", terminal_id: "qa", revision: 1, agent_session: null};
+        const directCore = {session: "default", pane_id: "hc:direct", terminal_id: "direct"};
+        const useCore = new URLSearchParams(location.search).get("theme") === "light";
+        const expectedAgent = useCore ? "claude" : "codex";
+        const expectedAgentLabel = useCore ? "Claude Code" : "Codex";
+        let defaultAgent = useCore ? "claude_code" : "codex";
         const baseline = window.__TAURI_INTERNALS__.invoke;
         const deliveries = [];
         const launches = [];
+        const terminalLaunches = [];
+        const terminalPrompts = [];
+        const terminalAttachments = [];
+        const terminalOutput = new Set();
         const skillRequests = [];
         const skill = (name, agent = "codex", enabled = true) =>
           ({name, dir_name: name, description: "Synthetic Skill " + name, agent, enabled});
         let settle;
         window.__TAURI_INTERNALS__.invoke = async (command, args, options) => {
           switch (command) {
-            case "get_agent_launch_settings":
-              return { document: { schema_version: 1, default_agent: "codex", instructions: {} }, revision: "qa", defaults: { codex: "codex" } };
+            case "agent_launch_settings":
+              return { document: { schema_version: 1, default_agent: defaultAgent, instructions: {} }, revision: "qa", defaults: { codex: "codex" } };
             case "get_global_local_skills": {
               skillRequests.push(command);
               return args.agent === "codex" ? [skill("review-global"), skill("review-project")] : [];
@@ -65,6 +76,36 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
             }
             case "herdr_inventory": return { installed: true, core_installed: true, sessions: [] };
             case "herdr_ensure": return {project_id: args.projectId, path: args.worktreePath, target};
+            case "terminal_create": {
+              const session = await baseline(command, args, options);
+              if (args.launch?.kind === "agent") {
+                terminalLaunches.push({args, id: session.id});
+                if (useCore) return {...session, core_terminal: directCore};
+              }
+              return session;
+            }
+            case "terminal_ack": terminalOutput.add(args.id); return baseline(command, args, options);
+            case "terminal_agent_prompt": terminalPrompts.push(args); return;
+            case "herdr_snapshot": {
+              if (useCore && terminalLaunches.length) {
+                const pane = {...target, ...directCore, tab_id: "direct-tab",
+                  cwd: terminalLaunches[0].args.worktreePath, agent: expectedAgent, agent_status: "idle",
+                  agent_session: {id: "direct-agent"}};
+                return {version: "herdr-core", panes: [pane], agents: [pane], tabs: [], workspaces: []};
+              }
+              return baseline(command, args, options);
+            }
+            case "herdr_action": {
+              if (args.action === "continue_prompt") {
+                terminalPrompts.push({id: args.target.terminal_id, prompt: args.text});
+                return {};
+              }
+              return baseline(command, args, options);
+            }
+            case "herdr_terminal_create": {
+              terminalAttachments.push(args.request.target);
+              return baseline("terminal_create", {events: args.events, worktreePath: args.request.worktree_path}, options);
+            }
             case "preview_request": {
               deliveries.push(args.request);
               return { context_path: "/tmp/sidebar-qa/context.md" };
@@ -80,11 +121,92 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
           }
         };
         toggle.click();
+        const tab = name => [...document.querySelectorAll('[role="tablist"][aria-label="Agent"] [role="tab"]')].find(node => node.textContent.trim() === name);
+        const sidebarTerminal = await waitFor("terminal tab", () => tab("Agent"));
+        await waitFor("Herdr default Agent icon", () => {
+          const icon = sidebarTerminal.querySelector(`[title="${expectedAgentLabel}"] img`);
+          return icon?.complete && icon.naturalWidth > 0 && icon.getBoundingClientRect().width > 0;
+        });
+        const sidebarHeader = sidebarTerminal.closest("header");
+        const headerHeight = sidebarHeader.getBoundingClientRect().height;
+        const headerStaysFixed = () => {
+          sidebarHeader.scrollTop = 8;
+          return sidebarHeader.scrollTop === 0 && sidebarHeader.scrollHeight <= sidebarHeader.clientHeight + 1 &&
+            sidebarHeader.getBoundingClientRect().height === headerHeight;
+        };
+        check(headerStaysFixed(), "The sidebar header must have a fixed height without vertical scrolling");
+        const actions = tab("任务卡片");
+        const actionsPanel = () => document.getElementById(tab("任务卡片").getAttribute("aria-controls"));
+        const terminalPanel = () => document.getElementById(tab("Agent").getAttribute("aria-controls"));
+        const setDraft = (area, value) => {
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(area, value);
+          area.dispatchEvent(new InputEvent("input", {bubbles: true, inputType: "insertText"}));
+        };
+        const directDraft = actionsPanel().querySelector("textarea");
+        const directWorkspace = directDraft.form.querySelector('select[aria-label="项目工作区"]');
+        if (!directWorkspace.value) {
+          directWorkspace.value = directWorkspace.options[1].value;
+          directWorkspace.dispatchEvent(new Event("change", {bubbles: true}));
+        }
+        const sidebarRoute = location.href;
+        setDraft(directDraft, "Keep this draft while inspecting the terminal");
+        actions.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true}));
+        check(document.activeElement === sidebarTerminal && terminalLaunches.length === 0 &&
+          actions.getAttribute("aria-selected") === "true", "Arrow navigation started the Agent");
+        sidebarTerminal.click();
+        await waitFor("one embedded Agent with xterm output", () => terminalLaunches.length === 1 &&
+          terminalOutput.has(terminalLaunches[0].id) && terminalPanel().querySelector(".xterm-screen")?.getBoundingClientRect().height > 0)
+          .catch(error => { throw Error(error.message + ": " + JSON.stringify({launches: terminalLaunches.length, panel: terminalPanel().textContent})); });
+        check(actionsPanel().getBoundingClientRect().height === 0 && terminalPanel().getBoundingClientRect().height > 0 &&
+          terminalLaunches[0].args.launch.agent === expectedAgent && !!terminalLaunches[0].args.worktreePath &&
+          launches.length === 0 && location.href === sidebarRoute, "Expected the default Agent terminal in the selected workspace");
+        check(headerStaysFixed(), "Switching to the Agent changed the header height");
+        actions.click();
+        check(directDraft.value === "Keep this draft while inspecting the terminal", "Tab switch lost the draft");
+        tab("Agent").click();
+        check(terminalLaunches.length === 1, "Reopening the terminal started a second Agent");
+        toggle.click();
+        await waitFor("hidden sidebar", () => terminalPanel().getBoundingClientRect().height === 0);
+        toggle.click();
+        await waitFor("same terminal after reopening", () => terminalPanel().getBoundingClientRect().height > 0);
+        check(terminalLaunches.length === 1, "Reopening the sidebar started a second Agent");
+        tab("任务卡片").click();
+        directDraft.form.requestSubmit();
+        await waitFor("prompt sent to the embedded Agent", () => terminalPrompts.length === 1 && directDraft.value === "");
+        check(terminalPrompts[0].id === (useCore ? directCore.terminal_id : terminalLaunches[0].id) &&
+          terminalPrompts[0].prompt.includes("Keep this draft") &&
+          launches.length === 0, "The action card opened a second Agent instead of using the terminal");
+        tab("Agent").click();
+        toggle.click();
+        await waitFor("sidebar hidden while changing settings", () => sidebarHeader.getBoundingClientRect().height === 0);
+        defaultAgent = useCore ? "codex" : "claude_code";
+        toggle.click();
+        const updatedAgent = useCore ? "Codex" : "Claude Code";
+        await waitFor("updated default on reopening the sidebar", () => tab("Agent").querySelector(`[title="${updatedAgent}"] img`) &&
+          tab("任务卡片").getAttribute("aria-selected") === "true");
+        check(terminalLaunches.length === 1, "Changing the default unexpectedly started a new Agent");
+        defaultAgent = "codex";
+        query('button[aria-label="新建草稿"]').click();
+        await waitFor("new draft", () => actionsPanel().querySelector("textarea") !== directDraft);
+        await waitFor("Codex selected for the next draft", () => tab("Agent").querySelector('[title="Codex"] img'));
         const area = await waitFor("composer", () => query('.agent-delivery-card textarea[aria-label="给 Agent 的请求"]'));
         const form = area.form;
         await waitFor("composer focus when sidebar opens", () => document.activeElement === area);
-        const newRequest = query('button[aria-label="新请求"]');
-        check(newRequest?.textContent.trim() === "新请求" && newRequest.getBoundingClientRect().width > 0, "New request needs a visible label");
+        const newRequest = query('button[aria-label="新建草稿"]');
+        const header = tab("任务卡片").closest("header");
+        const closeSidebar = header?.querySelector('button[aria-label="关闭"]');
+        const rowCenter = element => {
+          const bounds = element.getBoundingClientRect();
+          return bounds.top + bounds.height / 2;
+        };
+        check(header && closeSidebar && header.contains(tab("Agent")) && header.contains(newRequest) &&
+          [tab("Agent"), newRequest, closeSidebar].every(element => Math.abs(rowCenter(element) - rowCenter(tab("任务卡片"))) < 1),
+          "Tabs and sidebar actions must share one header row");
+        const requestLabel = newRequest.querySelector("span");
+        check(newRequest.title === "使用当前页面的上下文新建草稿" && newRequest.getBoundingClientRect().width > 0 &&
+          (useCore || requestLabel.getBoundingClientRect().width > 0) &&
+          closeSidebar.getBoundingClientRect().right <= header.getBoundingClientRect().right,
+          "Sidebar actions need visible controls and accessible labels at both widths");
         const add = form.querySelector('button[aria-label="添加上下文"]');
         const picker = form.querySelector('input[type=file]');
         check(add && picker && picker.multiple && picker.accept.includes("image/png"), "Missing image picker");
@@ -248,17 +370,27 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
         send.click();
         await waitFor("successful send clears draft", () => !form.querySelector('button[aria-label="移除卡片 selected.png"]'));
         check(deliveries.length === 1 && launches.length === 2, "Retry did not reuse delivery packet");
-        return "PASS: Skill filtering, Tab and Enter selection, focus navigation, pointer selection, preview and delivery, image picker, paste, resizing, retry";
+        const openTerminal = await waitFor("open sent Agent", () => query('button[aria-label="打开终端"]'));
+        openTerminal.click();
+        await waitFor("attached terminal in the sidebar", () => terminalAttachments.some(item => item.terminal_id === target.terminal_id));
+        check(tab("Agent").getAttribute("aria-selected") === "true" && terminalLaunches.length === 1 &&
+          location.href === sidebarRoute, "Opening a sent Agent must attach it inside the sidebar");
+        return "PASS: Embedded launch, tab and draft persistence, same-terminal send, Herdr attachment, Skill selection, image delivery, retry";
         };
-        window.agentSidebarTest = run().catch(error => "FAIL: " + error.message);
-        return await window.agentSidebarTest;
+        window.agentSidebarResult = null;
+        void run().then(
+          result => { window.agentSidebarResult = result; },
+          error => { window.agentSidebarResult = "FAIL: " + error.message; }
+        );
         """#
-        webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
-            switch result {
-            case .success(let value):
-                print(value)
-                exit(String(describing: value).hasPrefix("PASS:") ? 0 : 1)
-            case .failure(let error): print("FAIL: \(error)"); exit(1)
+        webView.evaluateJavaScript(script) { [weak self] _, error in
+            if let error = error { print("FAIL: \(error)"); exit(1) }
+            self?.resultPoll = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak webView] _ in
+                webView?.evaluateJavaScript("window.agentSidebarResult") { value, _ in
+                    guard let result = value as? String else { return }
+                    print(result)
+                    exit(result.hasPrefix("PASS:") ? 0 : 1)
+                }
             }
         }
     }

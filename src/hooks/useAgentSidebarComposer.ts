@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { getHerdrInventory } from "@app/herdr";
@@ -17,7 +16,9 @@ import { agentDeliveryTabTitle } from "../lib/agentDelivery";
 import { enabledInstalledAgents } from "../lib/agentAvailability";
 import {
   sendAgentSidebarRequest,
+  sendAgentSidebarTerminalPrompt,
   type AgentSidebarLaunchResult,
+  type AgentSidebarTerminalSession,
 } from "../lib/agentSidebarLaunch";
 import { getErrorMessage } from "../lib/error";
 import {
@@ -26,7 +27,6 @@ import {
   type HerdrAgent,
 } from "../lib/terminalAgents";
 import type { Project, ToolInfo } from "../lib/tauri";
-import { worktreeUrl } from "../lib/worktreeApi";
 import { herdrDirectoryKey } from "../integrations/herdr/contracts";
 
 const PROMPT_LIMIT = 32 * 1024;
@@ -41,14 +41,14 @@ export function useAgentSidebarComposer(
   request: AgentSidebarRequest,
   projects: readonly Project[],
   tools: readonly ToolInfo[],
+  visible: boolean,
   onBusyChange: (busy: boolean) => void,
   onContextChange: (request: AgentSidebarRequest) => void,
   conversations?: Map<string, AgentSidebarLaunchResult>,
 ) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const activeWorkspace = useActiveWorkspace(projects);
-  const defaultAgent = useDefaultAgentKey();
+  const defaultAgent = useDefaultAgentKey(visible);
   const [selectedWorkspace, setSelectedWorkspace] =
     useState<ActiveCheckout | null>();
   const [agent, setAgent] = useState<HerdrAgent>();
@@ -68,7 +68,10 @@ export function useAgentSidebarComposer(
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<AgentSidebarLaunchResult | null>(null);
+  const [delivery, setDelivery] = useState<{
+    key: string;
+    result: AgentSidebarLaunchResult;
+  }>();
   const mounted = useRef(false);
   const pending = useRef(false);
   const contextGeneration = useRef(0);
@@ -168,6 +171,25 @@ export function useAgentSidebarComposer(
   const selected =
     agents.find(({ id }) => id === agent) ??
     defaultTerminalAgent(agents, defaultAgent);
+  const terminalTarget =
+    project && path && selected
+      ? {
+          key: JSON.stringify([
+            request.id,
+            project.id,
+            herdrDirectoryKey(path),
+            selected.id,
+          ]),
+          projectId: project.id,
+          path,
+          agent: selected.id,
+        }
+      : undefined;
+  const result = terminalTarget
+    ? delivery?.key === terminalTarget.key
+      ? delivery.result
+      : conversations?.get(terminalTarget.key)
+    : undefined;
   const onAgentChange = (value: string) =>
     setAgent(agents.find(({ id }) => id === value)?.id);
   const sections: AgentContextSection[] = [
@@ -194,17 +216,14 @@ export function useAgentSidebarComposer(
   const promptTooLong = new TextEncoder().encode(prompt).length > PROMPT_LIMIT;
   const locked = busy || !!result?.warning;
   const images = useAgentSidebarImages(locked);
-  const canSend =
-    core === "ready" &&
+  const canCompose =
     !locked &&
     !contextLoading &&
     !images.loading &&
     !(includeOutput && outputLoading) &&
     !promptTooLong &&
-    !!project &&
-    !!path &&
-    (!!instruction.trim() || images.items.length > 0) &&
-    !!selected;
+    !!terminalTarget &&
+    (!!instruction.trim() || images.items.length > 0);
 
   const retryContext = () => {
     setContextError("");
@@ -294,22 +313,11 @@ export function useAgentSidebarComposer(
       if (isCurrent()) setOutputLoading(false);
     }
   };
-  const openWorkspace = (value: AgentSidebarLaunchResult) => {
-    const { attachment } = value;
-    navigate(worktreeUrl(attachment.project_id, attachment.path), {
-      state: {
-        preserveSidebar: true,
-        herdrAttachment: attachment,
-        projectId: attachment.project_id,
-      },
-    });
-  };
-  const submit = async () => {
+  const submit = async (terminal?: AgentSidebarTerminalSession) => {
     if (
-      !canSend ||
-      !project ||
-      !path ||
-      !selected ||
+      !canCompose ||
+      !terminalTarget ||
+      (!terminal && core !== "ready") ||
       pending.current ||
       images.pending.current
     )
@@ -318,40 +326,42 @@ export function useAgentSidebarComposer(
     setBusy(true);
     onBusyChange(true);
     setError("");
-    const conversationKey = JSON.stringify([
-      request.id,
-      project.id,
-      herdrDirectoryKey(path),
-      selected.id,
-    ]);
-    const conversation = conversations?.get(conversationKey);
-    setResult(conversation ?? null);
+    const { key, projectId, path, agent } = terminalTarget;
+    const conversationNotReady = t("agentSidebar.conversationNotReady");
     try {
       const deliveryPrompt = await images.preparePrompt(prompt);
-      const value = await sendAgentSidebarRequest({
-        projectId: project.id,
-        path,
-        agent: selected.id,
-        title: agentDeliveryTabTitle({
-          id: request.id,
-          title: request.subject || selected.label,
-        }),
-        prompt: deliveryPrompt,
-        coreRequired: t("agentSidebar.coreRequired"),
-        conversation,
-        conversationNotReady: t("agentSidebar.conversationNotReady"),
-        unconfirmed: t("agentSidebar.unconfirmed"),
-        launchSettingsBusy: t("agentSidebar.launchSettingsBusy"),
-      });
-      if (!value.warning) conversations?.set(conversationKey, value);
+      if (terminal) {
+        await sendAgentSidebarTerminalPrompt(
+          terminal,
+          terminalTarget,
+          deliveryPrompt,
+          conversationNotReady,
+        );
+      } else {
+        const result = await sendAgentSidebarRequest({
+          projectId,
+          path,
+          agent,
+          title: agentDeliveryTabTitle({
+            id: request.id,
+            title: request.subject || selected?.label || agent,
+          }),
+          prompt: deliveryPrompt,
+          coreRequired: t("agentSidebar.coreRequired"),
+          conversation: conversations?.get(key),
+          conversationNotReady,
+          unconfirmed: t("agentSidebar.unconfirmed"),
+          launchSettingsBusy: t("agentSidebar.launchSettingsBusy"),
+        });
+        if (!result.warning) conversations?.set(key, result);
+        if (mounted.current) setDelivery({ key, result });
+        if (result.warning) return;
+      }
       if (mounted.current) {
-        setResult(value);
-        if (!value.warning) {
-          setInstruction("");
-          clearAttachedContext();
-          images.clear();
-          toast.success(t("agentSidebar.sent"));
-        }
+        setInstruction("");
+        clearAttachedContext();
+        images.clear();
+        toast.success(t("agentSidebar.sent"));
       }
     } catch (cause) {
       if (mounted.current) setError(getErrorMessage(cause, fallback));
@@ -391,12 +401,12 @@ export function useAgentSidebarComposer(
     core,
     busy,
     locked,
-    canSend,
+    canCompose,
     promptTooLong,
     error,
     result,
     images,
-    openWorkspace,
+    terminalTarget,
     submit,
   };
 }

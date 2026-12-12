@@ -568,6 +568,8 @@
   },
   "agentSidebar": {
     "composer": "自由指令",
+    "taskCardsTab": "任務卡片",
+    "restartAgent": "重新啟動 Agent",
     "taskLaunch": "啟動任務",
     "addContextCard": "新增自訂卡片",
     "editContextCard": "編輯卡片 {{title}}",
@@ -584,7 +586,8 @@
     "toggle": "Agent 側欄",
     "show": "顯示 Agent 側欄",
     "hide": "隱藏 Agent 側欄",
-    "newRequest": "新請求",
+    "newDraft": "新建草稿",
+    "newDraftHint": "使用目前頁面的上下文新建草稿",
     "copy": "複製請求和脈絡",
     "copied": "已複製請求和脈絡",
     "contextFailed": "無法讀取脈絡",

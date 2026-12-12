@@ -65,6 +65,7 @@ interface Props {
     onEvent: (event: api.TerminalEvent) => void,
   ) => Promise<api.TerminalSession>;
   onExit?: (code: number) => void;
+  onStartError?: () => void;
   /** Visible text with terminal soft wraps joined into logical lines. */
   onScreen?: (text: string) => void;
   worktreePath?: string;
@@ -89,6 +90,7 @@ export function TerminalPane({
   projectId,
   createSession,
   onExit,
+  onStartError,
   onScreen,
   worktreePath,
   agent,
@@ -116,6 +118,7 @@ export function TerminalPane({
   const callback = useRef(onReady);
   const activityCallback = useRef(onHerdrActivity);
   const exitCallback = useRef(onExit);
+  const startErrorCallback = useRef(onStartError);
   const screenCallback = useRef(onScreen);
   const activeRef = useRef(active);
   const visibleRef = useRef(visible);
@@ -145,8 +148,17 @@ export function TerminalPane({
     callback.current = onReady;
     activityCallback.current = onHerdrActivity;
     exitCallback.current = onExit;
+    startErrorCallback.current = onStartError;
     screenCallback.current = onScreen;
-  }, [active, visible, onReady, onHerdrActivity, onExit, onScreen]);
+  }, [
+    active,
+    visible,
+    onReady,
+    onHerdrActivity,
+    onExit,
+    onStartError,
+    onScreen,
+  ]);
   const [error, setError] = useState("");
   const [started, setStarted] = useState(false);
   const [exitCode, setExitCode] = useState<number | null>(null);
@@ -446,7 +458,10 @@ export function TerminalPane({
             measure();
             if (activeRef.current) focus();
           })
-          .catch(fail);
+          .catch((error) => {
+            fail(error);
+            if (!disposed) startErrorCallback.current?.();
+          });
       })
       .catch(fail);
     return () => {

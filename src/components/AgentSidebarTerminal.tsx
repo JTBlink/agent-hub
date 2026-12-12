@@ -1,0 +1,66 @@
+import { lazy, Suspense } from "react";
+import { useTranslation } from "react-i18next";
+import type { useAgentSidebarTerminal } from "../hooks/useAgentSidebarTerminal";
+import { SegmentedTabPanel } from "./SegmentedTabs";
+
+const TerminalPane = lazy(() =>
+  import("./terminal/TerminalPane").then(({ TerminalPane }) => ({
+    default: TerminalPane,
+  })),
+);
+
+export function AgentSidebarTerminal({
+  id,
+  visible,
+  terminal,
+  emptyMessage,
+}: {
+  id: string;
+  visible: boolean;
+  terminal: ReturnType<typeof useAgentSidebarTerminal>;
+  emptyMessage: string;
+}) {
+  const { t } = useTranslation();
+  const { tab, target, attachment } = terminal;
+  const active = tab === "terminal";
+  return (
+    <SegmentedTabPanel
+      id={id}
+      tab="terminal"
+      active={active}
+      className={active ? "flex min-h-0 flex-1 flex-col" : "hidden"}
+    >
+      {target ? (
+        <Suspense
+          fallback={
+            <p className="p-3 text-xs text-muted">{t("common.loading")}</p>
+          }
+        >
+          <TerminalPane
+            key={terminal.paneKey}
+            projectId={attachment?.project_id ?? target.projectId}
+            worktreePath={attachment?.path ?? target.path}
+            agent={attachment ? undefined : target.agent}
+            herdrTarget={attachment?.target}
+            active={active && visible}
+            visible={active && visible}
+            onReady={terminal.onReady}
+            onExit={terminal.finish}
+            onStartError={terminal.finish}
+          />
+          {terminal.finished && !attachment && (
+            <button
+              type="button"
+              className="app-button-secondary m-2 self-start"
+              onClick={terminal.restart}
+            >
+              {t("agentSidebar.restartAgent")}
+            </button>
+          )}
+        </Suspense>
+      ) : (
+        <p className="p-3 text-xs text-muted">{emptyMessage}</p>
+      )}
+    </SegmentedTabPanel>
+  );
+}

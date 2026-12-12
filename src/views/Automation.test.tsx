@@ -891,7 +891,7 @@ it.each([null, "无法确认投递", "AGENT_LAUNCH_SETTINGS_RECOVERY_BUSY"])(
       "继续核对当前项目",
     );
     expect(composer.value).toBe("继续核对当前项目");
-    await click("新请求");
+    await click("新建草稿");
     const nextPanel = container.querySelector("aside")!;
     expect(nextPanel.textContent).toContain("example-42");
     expect(nextPanel.textContent).not.toContain("failed-run");
@@ -965,7 +965,7 @@ it("continues the side panel conversation and starts a new one after the origina
   await click("发送给 Agent");
   expect(startHerdrAgent).toHaveBeenCalledTimes(1);
 
-  await click("新请求");
+  await click("新建草稿");
   await click("清空上下文");
   await input("给 Agent 的请求", "继续调查");
   vi.mocked(getHerdrSnapshot).mockResolvedValueOnce({
