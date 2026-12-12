@@ -355,6 +355,7 @@ it("keeps standard navigation in default order with labelled, active links", asy
     zh.workspaceSearch.title,
     "Git",
     "任务",
+    zh.contributions.title,
     zh.sidebar.skillPanel,
     "自动化",
     "预览与浏览",

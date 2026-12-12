@@ -162,6 +162,7 @@ export function Layout() {
     pathname === featureSettingsPath ||
     pathname === "/backup/diff" ||
     pathname === "/tasks" ||
+    pathname === workbenchModules.contributions.path ||
     pathname === "/git";
 
   // Cmd+, to open Settings

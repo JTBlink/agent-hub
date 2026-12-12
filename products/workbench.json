@@ -20,6 +20,12 @@
       "label": "tasks.title",
       "icon": "checklist"
     },
+    "contributions": {
+      "path": "/contributions",
+      "label": "contributions.title",
+      "icon": "graph-line",
+      "panelWidth": 220
+    },
     "automation": {
       "path": "/automation",
       "label": "automation.title",

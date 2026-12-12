@@ -33,6 +33,8 @@ pub(super) fn setup(
     }
 
     start_sync_services(app, &store);
+    #[cfg(any(feature = "github", feature = "gitlab"))]
+    commands::contributions::start_background(app.handle().clone(), store.clone());
     #[cfg(feature = "fleet-monitor")]
     commands::fleet_monitor::start_background(app.handle().clone());
     configure_main_window(app, &store);

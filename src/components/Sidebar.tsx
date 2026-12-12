@@ -133,7 +133,7 @@ export function Sidebar() {
   const applicationsPanel = selectedPanel === "applications";
   const fleetMonitorPanel = selectedPanel === "fleet-monitor";
   const routeOwned =
-    applicationsPanel || fleetMonitorPanel
+    applicationsPanel || fleetMonitorPanel || selectedPanel === "contributions"
       ? workbenchModules[selectedPanel]
       : undefined;
   const showWorkspaceSections =
@@ -154,7 +154,9 @@ export function Sidebar() {
       ? "sidebar.hideApplicationsPanel"
       : fleetMonitorPanel
         ? "fleetMonitor.hideSidebar"
-        : "sidebar.hideSkillPanel",
+        : selectedPanel === "contributions"
+          ? "contributions.hideSidebar"
+          : "sidebar.hideSkillPanel",
   );
   const [searchFocusRequest, setSearchFocusRequest] = useState(0);
   const panelVisible =
@@ -260,6 +262,7 @@ export function Sidebar() {
         "skills",
         "applications",
         "fleet-monitor",
+        "contributions",
       ].includes(panelRequest.panel) ||
         featureModules.some(
           (feature) => feature.sidebar.id === panelRequest.panel,

@@ -45,6 +45,8 @@ pub mod terminal_clipboard;
 #[cfg(feature = "herdr")]
 pub mod herdr;
 
+#[cfg(any(feature = "github", feature = "gitlab"))]
+pub mod contributions;
 pub mod task_browser;
 
 pub mod project_git;

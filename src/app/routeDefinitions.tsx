@@ -27,6 +27,7 @@ import {
 import { ApplicationManagerRoute } from "./applicationManagerRoute";
 import { fleetMonitorRoutes } from "@app/fleet-monitor";
 import { traceRoutes } from "@app/traces";
+import { contributionRoutes } from "../features/contributions/routes";
 import { workbenchModules } from "./product/workbench";
 
 /** Compose shared pages and optional host pages under the same application layout. */
@@ -84,6 +85,7 @@ export function createAppRoutes(
         ...cloudSyncRoutes,
         ...portsRoutes,
         ...traceRoutes,
+        ...contributionRoutes,
         ...fleetMonitorRoutes,
         ...featureModules.flatMap((feature) => feature.routes ?? []),
         ...extensionRoutes,

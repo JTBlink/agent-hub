@@ -82,8 +82,23 @@ export function DesktopFrame({
             aria-label="工作台活动栏"
           >
             <div className="scrollbar-hide min-h-0 flex-1 overflow-y-auto">
-              {standard.sidebar.primary.flatMap((id) => {
-                const existing = (
+              {standard.sidebar.primary.map((id) =>
+                id === "contributions" ? (
+                  <button
+                    key={id}
+                    ref={activity}
+                    className={`${navEntry} activity-bar-item-active text-primary`}
+                    type="button"
+                    aria-current="page"
+                    aria-label="代码贡献"
+                    aria-expanded={sidebarOpen}
+                    aria-controls="contribution-sidebar"
+                    title="代码贡献"
+                    onClick={() => setSidebarOpen(!sidebarOpen)}
+                  >
+                    <ActivityBarIcon name={ChartNoAxesCombined} />
+                  </button>
+                ) : (
                   <span
                     key={id}
                     className={`${navEntry} text-muted`}
@@ -91,27 +106,8 @@ export function DesktopFrame({
                   >
                     <WorkbenchIcon id={id} />
                   </span>
-                );
-                return id === "tasks"
-                  ? [
-                      existing,
-                      <button
-                        key="contribution-dashboard"
-                        ref={activity}
-                        className={`${navEntry} activity-bar-item-active text-primary`}
-                        type="button"
-                        aria-current="page"
-                        aria-label="代码贡献"
-                        aria-expanded={sidebarOpen}
-                        aria-controls="contribution-sidebar"
-                        title="代码贡献"
-                        onClick={() => setSidebarOpen(!sidebarOpen)}
-                      >
-                        <ActivityBarIcon name={ChartNoAxesCombined} />
-                      </button>,
-                    ]
-                  : [existing];
-              })}
+                ),
+              )}
             </div>
             <div className="shrink-0" aria-hidden="true">
               {standard.sidebar.bottom.map((id) => (

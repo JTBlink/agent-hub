@@ -94,6 +94,8 @@ pub mod herdr;
 
 pub(crate) mod cli_process;
 
+#[cfg(any(feature = "github", feature = "gitlab"))]
+pub mod contributions;
 pub mod task_browser;
 
 pub mod project_paths;

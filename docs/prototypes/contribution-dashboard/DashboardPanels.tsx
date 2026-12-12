@@ -16,6 +16,7 @@ import {
 import type { CSSProperties } from "react";
 import {
   dateLabel,
+  requestLabel,
   number,
   summarize,
   type Commit,
@@ -29,9 +30,9 @@ export type Metric = "commits" | "lines" | "requests";
 const metricOptions: {
   key: Metric;
   label: string;
-  legend: [string, string];
+  legend: string[];
 }[] = [
-  { key: "commits", label: "提交数", legend: ["GitHub", "GitLab"] },
+  { key: "commits", label: "提交数", legend: ["提交"] },
   { key: "lines", label: "变动行", legend: ["新增", "删除"] },
   { key: "requests", label: "MR / PR", legend: ["发起", "合并"] },
 ];
@@ -41,9 +42,11 @@ export function PlatformIcon({ platform }: { platform: Platform }) {
 }
 
 export function Overview({
+  platform,
   records,
   requests,
 }: {
+  platform: Platform;
   records: Commit[];
   requests: RequestEvent[];
 }) {
@@ -85,14 +88,14 @@ export function Overview({
       style: "changes",
     },
     {
-      label: "发起 MR / PR",
+      label: `发起 ${requestLabel(platform)}`,
       value: number(totals.opened),
       note: "按发起日期",
       icon: GitPullRequest,
       style: "requests",
     },
     {
-      label: "合并 MR / PR",
+      label: `合并 ${requestLabel(platform)}`,
       value: number(totals.merged),
       note: "按合并日期",
       icon: GitMerge,
@@ -144,13 +147,13 @@ function trendBuckets(
     );
     const first =
       metric === "commits"
-        ? entries.filter((entry) => entry.repo.platform === "GitHub").length
+        ? totals.count
         : metric === "lines"
           ? totals.additions
           : totals.opened;
     const second =
       metric === "commits"
-        ? totals.count - first
+        ? 0
         : metric === "lines"
           ? totals.deletions
           : totals.merged;
@@ -167,12 +170,14 @@ function axisStep(peak: number) {
 }
 
 export function Trend({
+  platform,
   records,
   requests,
   days,
   metric,
   onMetric,
 }: {
+  platform: Platform;
   records: Commit[];
   requests: RequestEvent[];
   days: Days;
@@ -208,7 +213,7 @@ export function Trend({
               aria-pressed={metric === key}
               onClick={() => onMetric(key)}
             >
-              {label}
+              {key === "requests" ? requestLabel(platform) : label}
             </button>
           ))}
         </div>
@@ -226,7 +231,7 @@ export function Trend({
             ))}
           </div>
           {buckets.map(({ from, to, first, second, totals }) => {
-            const description = `${dateLabel(from)}${from === to ? "" : ` 至 ${dateLabel(to)}`} · ${firstLabel} ${number(first)} · ${secondLabel} ${number(second)}${metric === "lines" && totals.count > totals.measured ? ` · ${totals.count - totals.measured} 条提交缺少行数` : ""}`;
+            const description = `${dateLabel(from)}${from === to ? "" : ` 至 ${dateLabel(to)}`} · ${firstLabel} ${number(first)}${secondLabel ? ` · ${secondLabel} ${number(second)}` : ""}${metric === "lines" && totals.count > totals.measured ? ` · ${totals.count - totals.measured} 条提交缺少行数` : ""}`;
             return (
               <div
                 className="trend-bar"
@@ -258,10 +263,12 @@ export function Trend({
             <i className="bar-first" />
             {firstLabel}
           </span>
-          <span>
-            <i className="bar-second" />
-            {secondLabel}
-          </span>
+          {secondLabel && (
+            <span>
+              <i className="bar-second" />
+              {secondLabel}
+            </span>
+          )}
         </div>
       </div>
     </section>
@@ -269,9 +276,11 @@ export function Trend({
 }
 
 export function CoveragePanel({
+  platform,
   repos,
   showRepos,
 }: {
+  platform: Platform;
   repos: Repository[];
   showRepos: (issuesOnly: boolean) => void;
 }) {
@@ -288,7 +297,7 @@ export function CoveragePanel({
       <div className="panel-head">
         <div>
           <h2 id="coverage-heading">仓库覆盖</h2>
-          <p>当前范围 · 授权远端仓库</p>
+          <p>{platform} 授权远端仓库</p>
         </div>
         <GitFork className="coverage-icon" size={19} />
       </div>

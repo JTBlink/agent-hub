@@ -13,7 +13,11 @@ export const accountContextKey = (context: api.PlatformAccountContext) =>
 const targetKey = (target: api.PlatformAccountTarget) =>
   `${target.context_id}@${target.host}`;
 /** One bounded snapshot shared by the account entry and dialog. Verified writes win over pending reads. */
-export function usePlatformAccountSummary(refreshKey: number, enabled = true) {
+export function usePlatformAccountSummary(
+  refreshKey: number,
+  enabled = true,
+  provider?: api.TaskProvider,
+) {
   const [contexts, setContexts] = useState<AccountContextSummary[]>([]);
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -25,7 +29,7 @@ export function usePlatformAccountSummary(refreshKey: number, enabled = true) {
     const pending = new Set<string>();
     setError(false);
     void (async () => {
-      const values = await api.getPlatformAccountContexts();
+      const values = await api.getPlatformAccountContexts(provider);
       if (disposed) return;
       const summaries: AccountContextSummary[] = (
         Array.isArray(values) ? values : []
@@ -110,7 +114,7 @@ export function usePlatformAccountSummary(refreshKey: number, enabled = true) {
           void api.cancelPlatformAccountQuery(request).catch(() => {}),
       );
     };
-  }, [refreshKey, revision, enabled]);
+  }, [refreshKey, revision, enabled, provider]);
   const unique = new Map<string, AccountSummary>();
   for (const entry of contexts)
     for (const account of entry.accounts)

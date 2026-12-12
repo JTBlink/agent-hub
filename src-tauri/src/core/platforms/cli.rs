@@ -5,6 +5,21 @@ use std::{
     sync::atomic::AtomicBool,
 };
 
+pub(crate) fn api_arguments(
+    provider: Provider,
+    host: &str,
+    method: &str,
+    endpoint: String,
+) -> Vec<String> {
+    let mut arguments = vec!["api".into(), "--method".into(), method.into()];
+    // glab rejects --hostname with a port; PlatformCli supplies GITLAB_HOST.
+    if provider != Provider::Gitlab || !host.contains(':') {
+        arguments.extend(["--hostname".into(), host.into()]);
+    }
+    arguments.push(endpoint);
+    arguments
+}
+
 pub struct PlatformCli<'a> {
     pub provider: Provider,
     pub host: &'a str,

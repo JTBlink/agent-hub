@@ -160,6 +160,53 @@ fn provider_name(provider: Provider) -> &'static str {
         Provider::Gitlab => "gitlab",
     }
 }
+
+pub(crate) fn global_targets(
+    store: &SkillStore,
+    provider: Provider,
+) -> Result<Vec<AccountTarget>, TaskFailure> {
+    let (program, default_host) = match provider {
+        Provider::Github => (provider.cli()?, "github.com"),
+        Provider::Gitlab => (provider.cli()?, "gitlab.com"),
+    };
+    let mut hosts: std::collections::BTreeSet<_> = super::hosts::known_hosts(program, default_host)
+        .into_iter()
+        .collect();
+    hosts.extend(
+        remembered(store)?
+            .into_iter()
+            .filter(|target| target.provider == provider)
+            .map(|target| target.host),
+    );
+    Ok(hosts
+        .into_iter()
+        .map(|host| AccountTarget {
+            context_id: format!("default-{}", provider_name(provider)),
+            provider,
+            host,
+        })
+        .collect())
+}
+pub fn global_contexts(
+    store: &SkillStore,
+    provider: Provider,
+) -> Result<Vec<AccountContext>, TaskFailure> {
+    let saved = remembered(store)?;
+    Ok(global_targets(store, provider)?
+        .into_iter()
+        .map(|target| AccountContext {
+            remembered: saved.iter().any(|entry| {
+                entry.provider == provider && entry.host.eq_ignore_ascii_case(&target.host)
+            }),
+            id: target.context_id,
+            provider,
+            host: target.host,
+            label: String::new(),
+            project_scoped: false,
+        })
+        .collect())
+}
+
 pub struct AccountSession {
     pub target: AccountTarget,
     binding: Option<Binding>,
@@ -167,6 +214,18 @@ pub struct AccountSession {
     proxy_url: Option<String>,
 }
 impl AccountSession {
+    #[cfg(any(feature = "github", feature = "gitlab"))]
+    pub(crate) fn api(
+        &self,
+        endpoint: String,
+        cancel: &AtomicBool,
+    ) -> Result<serde_json::Value, TaskFailure> {
+        let args =
+            super::cli::api_arguments(self.target.provider, &self.target.host, "GET", endpoint);
+        let raw = self.cli().run(&args, cancel)?;
+        serde_json::from_str(&raw)
+            .map_err(|_| TaskFailure::new("invalid_response", "Platform CLI returned invalid JSON"))
+    }
     pub fn resolve(store: &SkillStore, target: AccountTarget) -> Result<Self, TaskFailure> {
         target.provider.require()?;
         validate_host(&target.host)?;

@@ -1,0 +1,82 @@
+//! Read-only contribution reports scoped to the enabled provider and its active CLI accounts.
+pub mod model;
+mod snapshot;
+
+use crate::core::task_browser::{Provider, TaskFailure};
+use chrono::{DateTime, Utc};
+use model::{ChangeRequest, Commit, Lines, Repository};
+use serde_json::Value;
+use std::collections::HashMap;
+
+pub use snapshot::{due, report, Report, Schedule};
+
+pub(crate) type ReadApi<'a> = dyn FnMut(String) -> Result<Value, TaskFailure> + 'a;
+
+pub(crate) struct Adapter {
+    pub repositories: fn(&mut ReadApi<'_>, bool) -> Result<Vec<Repository>, TaskFailure>,
+    pub commits: fn(
+        &mut ReadApi<'_>,
+        &Repository,
+        DateTime<Utc>,
+        &HashMap<String, Lines>,
+    ) -> Result<Vec<Commit>, TaskFailure>,
+    pub requests: fn(
+        &mut ReadApi<'_>,
+        &Repository,
+        DateTime<Utc>,
+        DateTime<Utc>,
+    ) -> Result<Vec<ChangeRequest>, TaskFailure>,
+}
+
+fn adapter(provider: Provider) -> Result<Adapter, TaskFailure> {
+    provider.require()?;
+    match provider {
+        #[cfg(feature = "github")]
+        Provider::Github => Ok(super::platforms::github::contributions::ADAPTER),
+        #[cfg(feature = "gitlab")]
+        Provider::Gitlab => Ok(super::platforms::gitlab::contributions::ADAPTER),
+        #[cfg(not(feature = "github"))]
+        Provider::Github => unreachable!(),
+        #[cfg(not(feature = "gitlab"))]
+        Provider::Gitlab => unreachable!(),
+    }
+}
+
+pub(crate) fn invalid_response() -> TaskFailure {
+    TaskFailure::new(
+        "invalid_response",
+        "Platform returned an invalid contribution response",
+    )
+}
+
+/// Fetch pages until the endpoint is exhausted or a descending list reaches its cutoff.
+pub(crate) fn pages(
+    read: &mut ReadApi<'_>,
+    endpoint: &str,
+    mut consume: impl FnMut(Value) -> Result<bool, TaskFailure>,
+) -> Result<(), TaskFailure> {
+    let delimiter = if endpoint.contains('?') { '&' } else { '?' };
+    for page in 1..=1000 {
+        let response = read(format!("{endpoint}{delimiter}per_page=50&page={page}"))?;
+        let Value::Array(items) = response else {
+            return Err(invalid_response());
+        };
+        let count = items.len();
+        for item in items {
+            if !consume(item)? {
+                return Ok(());
+            }
+        }
+        if count < 50 {
+            return Ok(());
+        }
+    }
+    Err(TaskFailure::new(
+        "incomplete",
+        "The platform history exceeded the pagination limit",
+    ))
+}
+
+#[cfg(test)]
+#[path = "tests/adapters.rs"]
+mod tests;

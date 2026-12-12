@@ -34,8 +34,11 @@ export const getGitlabCliSettings = () =>
   invoke<GitlabCliSettings>("gitlab_cli_settings", { searchPaths: null });
 export const saveGitlabCliSettings = (searchPaths: string[]) =>
   invoke<GitlabCliSettings>("gitlab_cli_settings", { searchPaths });
-export const getPlatformAccountContexts = () =>
-  invoke<PlatformAccountContext[]>("platform_account_contexts");
+export const getPlatformAccountContexts = (provider?: TaskProvider) =>
+  invoke<PlatformAccountContext[]>(
+    "platform_account_contexts",
+    provider ? { provider } : undefined,
+  );
 export const listPlatformAccounts = (
   target: PlatformAccountTarget,
   requestId: string,

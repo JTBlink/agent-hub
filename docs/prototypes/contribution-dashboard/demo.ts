@@ -1,7 +1,7 @@
 export const platforms = ["GitHub", "GitLab"] as const;
 export type Platform = (typeof platforms)[number];
-export const allSources = "全部授权仓库";
-export type Scope = typeof allSources | Platform;
+export const requestLabel = (platform: Platform) =>
+  platform === "GitHub" ? "PR" : "MR";
 export type Coverage = "complete" | "partial" | "denied";
 
 export interface Repository {

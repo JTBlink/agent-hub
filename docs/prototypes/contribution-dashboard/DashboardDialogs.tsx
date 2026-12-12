@@ -7,7 +7,7 @@ import {
   coverageLabels,
   dateLabel,
   number,
-  platforms,
+  requestLabel,
   summarize,
   type Commit,
   type Platform,
@@ -15,12 +15,14 @@ import {
 } from "./demo";
 
 export function ContributionDetails({
+  platform,
   detail,
   records,
   requests,
   close,
   retry,
 }: {
+  platform: Platform;
   detail: Detail;
   records: Commit[];
   requests: RequestEvent[];
@@ -166,7 +168,7 @@ export function ContributionDetails({
             ) : (
               <p className="detail-note">当前时间范围暂无提交。</p>
             )}
-            <h3>近期 MR / PR 活动</h3>
+            <h3>近期 {requestLabel(platform)} 活动</h3>
             {events.length ? (
               <ul className="recent-commits">
                 {events
@@ -191,7 +193,9 @@ export function ContributionDetails({
                   ))}
               </ul>
             ) : (
-              <p className="detail-note">当前时间范围暂无 MR / PR 活动。</p>
+              <p className="detail-note">
+                当前时间范围暂无 {requestLabel(platform)} 活动。
+              </p>
             )}
           </>
         )}
@@ -201,11 +205,13 @@ export function ContributionDetails({
 }
 
 export function AccountsDialog({
+  platform,
   connected,
   close,
   connect,
 }: {
-  connected: Platform[];
+  platform: Platform;
+  connected: boolean;
   close: () => void;
   connect: (provider: Platform) => void;
 }) {
@@ -237,7 +243,7 @@ export function AccountsDialog({
         </>
       ) : (
         <ul className="account-list">
-          {platforms.map((provider) => (
+          {[platform].map((provider) => (
             <li key={provider}>
               <PlatformIcon platform={provider} />
               <div>
@@ -246,7 +252,7 @@ export function AccountsDialog({
                   {provider === "GitHub" ? "github.com" : "gitlab.com"}
                 </small>
               </div>
-              {connected.includes(provider) ? (
+              {connected ? (
                 <span className="text-success">@demo · 已登录</span>
               ) : (
                 <button

@@ -15,10 +15,12 @@ import {
   dateLabel,
   number,
   rankAuthors,
+  requestLabel,
   summarize,
   type Author,
   type Commit,
   type Repository,
+  type Platform,
   type RequestEvent,
   type Totals,
 } from "./demo";
@@ -38,8 +40,8 @@ const sortableFields: { key: SortKey; label: string }[] = [
   { key: "additions", label: "新增行" },
   { key: "deletions", label: "删除行" },
   { key: "changed", label: "变动行" },
-  { key: "opened", label: "发起 MR / PR" },
-  { key: "merged", label: "合并 MR / PR" },
+  { key: "opened", label: "发起" },
+  { key: "merged", label: "合并" },
   { key: "repositories", label: "涉及仓库" },
 ];
 
@@ -202,6 +204,7 @@ function RepositoryRows({
 }
 
 export function ContributionTable({
+  platform,
   view,
   issuesOnly,
   records,
@@ -210,6 +213,7 @@ export function ContributionTable({
   onView,
   openDetail,
 }: {
+  platform: Platform;
   view: View;
   issuesOnly: boolean;
   records: Commit[];
@@ -241,6 +245,13 @@ export function ContributionTable({
       (!issuesOnly || repo.coverage !== "complete") &&
       repo.name.includes(search),
   );
+  const fields = sortableFields.map(({ key, label }) => ({
+    key,
+    label:
+      key === "opened" || key === "merged"
+        ? `${label} ${requestLabel(platform)}`
+        : label,
+  }));
   const authorView = view === "authors";
   const visible = authorView ? rows.length : shownRepos.length;
   const unit = authorView ? "位作者" : "个仓库";
@@ -308,7 +319,7 @@ export function ContributionTable({
               <tr>
                 <th scope="col">{authorView ? "作者" : "仓库"}</th>
                 {authorView
-                  ? sortableFields.map(({ key, label }) => {
+                  ? fields.map(({ key, label }) => {
                       const active = sort.field === key;
                       const SortIcon = active
                         ? sort.descending
@@ -343,7 +354,7 @@ export function ContributionTable({
                         </th>
                       );
                     })
-                  : sortableFields
+                  : fields
                       .filter(({ key }) => key !== "repositories")
                       .map(({ key, label }) => (
                         <th key={key} scope="col" className="numeric">

@@ -396,3 +396,13 @@ it.each([
     resolveProduct({ ...base, pageOverrides }, cargoFeatures),
   ).toThrow(/Invalid pageOverrides/);
 });
+
+it("keeps code contributions available to GitLab-only products", () => {
+  const gitlab = loadProduct("agent-flow");
+  expect(gitlab.features).toContain("gitlab");
+  expect(gitlab.features).not.toContain("github");
+  expect(gitlab.sidebar.primary).toContain("contributions");
+  expect(loadProduct("personal").sidebar.primary).not.toContain(
+    "contributions",
+  );
+});

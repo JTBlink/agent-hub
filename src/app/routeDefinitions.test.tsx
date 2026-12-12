@@ -37,6 +37,7 @@ it("preserves built-in aliases, parameters, and workspace host routes", () => {
     "/flags",
     "/applications",
     "/traces",
+    "/contributions",
     "/fleet-monitor",
     "/fleet-monitor/alerts",
     "/application-executions",

@@ -1,0 +1,192 @@
+.contribution-workspace {
+  container: contribution-workspace / inline-size;
+}
+.contribution-scroll {
+  container: contribution-scroll / inline-size;
+}
+.contribution-metrics {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.contribution-metric {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px;
+  border: 0 solid var(--color-border-faint);
+  border-inline-start-width: 1px;
+}
+.contribution-metric:first-child {
+  border-inline-start-width: 0;
+}
+.contribution-analysis {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(190px, 26%);
+  gap: 12px;
+}
+.contribution-chart {
+  --first: var(--color-accent);
+  --second: var(--color-brand-teal);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 128px auto auto;
+  gap: 5px 8px;
+  margin-top: 14px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.contribution-chart[data-metric="lines"] {
+  --first: var(--color-success);
+  --second: var(--color-danger);
+}
+.contribution-chart[data-metric="requests"] {
+  --first: var(--color-brand-violet);
+}
+.contribution-chart-axis {
+  display: grid;
+  grid-template-rows: repeat(4, 1fr) 0;
+  transform: translateY(-0.5em);
+  text-align: end;
+}
+.contribution-chart-bars {
+  display: flex;
+  min-width: 0;
+  border-block-end: 1px solid var(--color-border-faint);
+  background: repeating-linear-gradient(
+    180deg,
+    var(--color-border-faint) 0 1px,
+    transparent 1px 25%
+  );
+}
+.contribution-chart-bar {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  border-radius: 2px;
+}
+.contribution-chart-bar:hover {
+  background: var(--color-accent-bg);
+}
+.contribution-chart-bar > span {
+  width: 70%;
+  max-width: 24px;
+}
+.contribution-chart .bar-first {
+  background: var(--first);
+}
+.contribution-chart .bar-second {
+  background: var(--second);
+}
+.contribution-chart-dates,
+.contribution-chart-legend {
+  grid-column: 2;
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+.contribution-chart-legend {
+  justify-content: center;
+  gap: 12px;
+}
+.contribution-chart-legend span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.contribution-chart-legend i,
+.contribution-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+}
+.contribution-coverage-track {
+  display: flex;
+  gap: 2px;
+  min-height: 5px;
+}
+.contribution-coverage-track > *,
+.contribution-status-dot {
+  background: var(--color-success);
+  border-radius: 3px;
+}
+.contribution-coverage-track > .partial,
+.contribution-status-dot.partial {
+  background: var(--color-warning);
+}
+.contribution-coverage-track > .unavailable,
+.contribution-status-dot.unavailable {
+  background: var(--color-danger);
+}
+.contribution-table-scroll {
+  max-width: 100%;
+  overflow: auto;
+}
+.contribution-table {
+  width: 100%;
+  text-align: start;
+  border-collapse: collapse;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.contribution-table th,
+.contribution-table td {
+  padding: 7px 10px;
+  border-block-start: 1px solid var(--color-border-faint);
+}
+.contribution-table th {
+  background: var(--color-bg-secondary);
+}
+.contribution-table tr:focus-within td,
+.contribution-table tbody tr:hover {
+  background: var(--color-surface-hover);
+}
+.contribution-table .numeric {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.contribution-detail {
+  display: flex;
+  flex: 0 0 clamp(330px, 39%, 500px);
+  min-height: 0;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+@container contribution-scroll (max-width: 940px) {
+  .contribution-metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .contribution-metric:nth-child(n + 5) {
+    border-block-start-width: 1px;
+  }
+  .contribution-metric:nth-child(5) {
+    border-inline-start-width: 0;
+  }
+}
+@container contribution-scroll (max-width: 585px) {
+  .contribution-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .contribution-metric:nth-child(n + 3) {
+    border-block-start-width: 1px;
+  }
+  .contribution-metric:nth-child(odd) {
+    border-inline-start-width: 0;
+  }
+  .contribution-analysis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container contribution-workspace (max-width: 730px) {
+  .contribution-body:has(.contribution-detail) .contribution-scroll {
+    display: none;
+  }
+  .contribution-detail {
+    flex: 1;
+  }
+}

@@ -500,6 +500,8 @@ Object.assign(window, {
         id?: string;
         ids?: string[];
         draft?: AutomationDraft;
+        provider?: "github" | "gitlab";
+        schedule?: "daily" | "six_hours" | "paused";
       },
     ) => {
       const worktreePreview = worktreeFixture(command, args);
@@ -507,6 +509,59 @@ Object.assign(window, {
       const taskPreview = taskTerminalFixture(command, args);
       if (taskPreview.handled) return taskPreview.value;
       switch (command) {
+        case "contribution_report": {
+          const provider = args?.provider ?? "github";
+          const github = provider === "github";
+          const date = "2026-12-12T02:41:00Z";
+          const author = {
+            id: "account:1",
+            name: "Demo contributor",
+            login: "demo",
+          };
+          return {
+            provider,
+            anchor: "2026-12-12",
+            schedule: args?.schedule ?? "daily",
+            sources: [
+              {
+                host: github
+                  ? "github.example.invalid"
+                  : "gitlab.example.invalid",
+                username: "demo",
+                updated_at: date,
+                failure: null,
+                repositories: [
+                  {
+                    repository: {
+                      id: 1,
+                      name: github ? "atlas/workbench" : "orbit/gateway",
+                      branch: "main",
+                    },
+                    failure: null,
+                    commits: [
+                      {
+                        sha: "a".repeat(40),
+                        title: "Update activity feed",
+                        date,
+                        author,
+                        lines: { additions: github ? 43 : 200, deletions: 9 },
+                      },
+                    ],
+                    requests: [
+                      {
+                        number: 2,
+                        opened_at: date,
+                        merged_at: github ? date : null,
+                        title: "Update activity feed",
+                        author,
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          };
+        }
         case "get_system_load":
           return {
             cpu_percent: 37,
@@ -802,6 +857,8 @@ const { Layout } = await import("../../src/components/Layout");
 const { Dashboard } = await import("../../src/views/Dashboard");
 const { ProjectSkills } = await import("../../src/views/ProjectSkills");
 const { Tasks } = await import("../../src/views/Tasks");
+const { ContributionPage } =
+  await import("../../src/features/contributions/ContributionPage");
 const { Git } = await import("../../src/views/Git");
 const { Automation } = await import("../../src/views/Automation");
 const { default: Discover } = await import("@app/discover");
@@ -810,21 +867,23 @@ const { WorkspaceView } = await import("../../src/views/WorkspaceView");
 const { CODING_WORKSPACE_CONFIG, LOBSTER_WORKSPACE_CONFIG } =
   await import("../../src/views/workspaceConfigs");
 const initialRoute =
-  previewParams.get("view") === "git"
-    ? "/git"
-    : previewParams.get("view") === "worktree"
-      ? "/project/project-0"
-      : new URLSearchParams(location.search).get("view") === "dashboard"
-        ? "/"
-        : previewParams.get("view") === "discover"
-          ? `/discover?type=${previewParams.get("type") ?? "automations"}&source=${previewParams.get("source") ?? "recommended"}`
-          : previewParams.get("view") === "tasks"
-            ? "/tasks"
-            : previewParams.get("view") === "terminal"
-              ? "/terminal"
-              : previewParams.get("view") === "automation"
-                ? `/automation${previewParams.has("task") ? `?task=${encodeURIComponent(previewParams.get("task") ?? "")}` : ""}`
-                : "/my-skills";
+  previewParams.get("view") === "contributions"
+    ? "/contributions"
+    : previewParams.get("view") === "git"
+      ? "/git"
+      : previewParams.get("view") === "worktree"
+        ? "/project/project-0"
+        : new URLSearchParams(location.search).get("view") === "dashboard"
+          ? "/"
+          : previewParams.get("view") === "discover"
+            ? `/discover?type=${previewParams.get("type") ?? "automations"}&source=${previewParams.get("source") ?? "recommended"}`
+            : previewParams.get("view") === "tasks"
+              ? "/tasks"
+              : previewParams.get("view") === "terminal"
+                ? "/terminal"
+                : previewParams.get("view") === "automation"
+                  ? `/automation${previewParams.has("task") ? `?task=${encodeURIComponent(previewParams.get("task") ?? "")}` : ""}`
+                  : "/my-skills";
 createRoot(document.getElementById("root")!).render(
   <MemoryRouter initialEntries={[initialRoute]}>
     <ThemeProvider>
@@ -848,6 +907,7 @@ createRoot(document.getElementById("root")!).render(
           >
             <Route path="/" element={<Dashboard />} />
             <Route path="/tasks" element={<Tasks />} />
+            <Route path="/contributions" element={<ContributionPage />} />
             <Route path="/git" element={<Git />} />
             <Route path="/terminal" element={null} />
             <Route path="/automation" element={<Automation />} />

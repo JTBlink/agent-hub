@@ -353,6 +353,8 @@ export function loadProduct(
             selected.has(id) ? [] : (featureDefinition.sidebar ?? []),
         ),
       );
+      if (!selected.has("github") && !selected.has("gitlab"))
+        disabledEntries.add("contributions");
       const sidebar = {
         ...input.sidebar,
         primary: input.sidebar.primary.filter(

@@ -58,7 +58,9 @@ export function SidebarActivityBar({
         ? "applications"
         : item.path === workbenchModules["fleet-monitor"].path
           ? "fleet-monitor"
-          : undefined;
+          : item.path === workbenchModules.contributions.path
+            ? "contributions"
+            : undefined;
     const active = ownedPanel
       ? (pathname === item.path ||
           (ownedPanel === "fleet-monitor" &&

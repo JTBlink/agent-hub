@@ -71,6 +71,7 @@ export function WindowTitleBar({
   const pageTitles: Record<string, string> = {
     "/": t("sidebar.dashboard"),
     "/tasks": t("tasks.title"),
+    [workbenchModules.contributions.path]: t("contributions.title"),
     "/automation": t("automation.title"),
     [workbenchModules["fleet-monitor"].path]: t("fleetMonitor.title"),
     [workbenchModules.traces.path]: t("traces.title"),

@@ -1,13 +1,17 @@
 import { ChartNoAxesCombined, FolderGit2, TriangleAlert } from "lucide-react";
 import { SingleChoiceGroup } from "../../../src/components/SingleChoiceGroup";
 
+import type { Platform } from "./demo";
+
 export type SidebarView = "overview" | "repositories" | "issues";
 
 export function ContributionSidebar({
+  platform,
   view,
   changeView,
   discovered,
 }: {
+  platform: Platform;
   view: SidebarView;
   changeView: (view: SidebarView) => void;
   discovered?: number;
@@ -39,7 +43,7 @@ export function ContributionSidebar({
       />
       <div className="app-sidebar-footer">
         <strong className="block text-xs font-medium text-secondary">
-          全部授权远端仓库
+          {platform} 授权远端仓库
         </strong>
         <span>
           {discovered === undefined

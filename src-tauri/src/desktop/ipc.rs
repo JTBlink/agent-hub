@@ -118,6 +118,8 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::herdr::tools::herdr_update,
         commands::terminal::terminal_launch_state,
         commands::terminal::terminal_quick_launch_in_pane,
+        #[cfg(any(feature = "github", feature = "gitlab"))]
+        commands::contributions::contribution_report,
         commands::task_browser::task_bindings,
         commands::task_browser::task_save_binding,
         commands::task_browser::task_remove_binding,

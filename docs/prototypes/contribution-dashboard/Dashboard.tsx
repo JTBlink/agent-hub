@@ -1,12 +1,6 @@
-import {
-  CalendarDays,
-  Layers,
-  RefreshCw,
-  Settings2,
-  UserRound,
-} from "lucide-react";
+import { CalendarDays, RefreshCw, Settings2, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { ThemedSelect } from "../../../src/components/ThemedSelect";
+import { SingleChoiceGroup } from "../../../src/components/SingleChoiceGroup";
 import { WorkspaceToolbar } from "../../../src/components/WorkspaceToolbar";
 import { ContributionSidebar } from "./ContributionSidebar";
 import { ContributionTable, type Detail, type View } from "./ContributionTable";
@@ -26,80 +20,26 @@ import {
 } from "./DashboardPanels";
 import { DesktopFrame } from "./DesktopFrame";
 import {
-  allSources,
   commits,
   dateLabel,
   discoveredCommits,
-  discoveredRepo,
   discoveredRequestEvents,
   platforms,
-  repositories,
   requestEvents,
+  requestLabel,
   type Platform,
-  type Scope,
 } from "./demo";
+import { useDemoSync } from "./useDemoSync";
 
 const periods: Days[] = [7, 30, 90];
 const firstRun =
   new URLSearchParams(location.search).get("scenario") === "first-run";
-type SyncPhase = "checking" | "discovering" | "aggregating" | "finished";
-
-function useDemoSync(connected: Platform[]) {
-  const [phase, setPhase] = useState<SyncPhase>("checking");
-  const [completedRuns, setCompletedRuns] = useState(0);
-  const [sawGitHub, setSawGitHub] = useState(false);
-  const [discovered, setDiscovered] = useState(false);
-  const [message, setMessage] = useState("");
-  const hasGitHub = connected.includes("GitHub");
-  const hasAccounts = connected.length > 0;
-  const candidateRepos = repositories.filter((repo) =>
-    connected.includes(repo.platform),
-  );
-  const listingCount = candidateRepos.length + Number(hasGitHub && sawGitHub);
-  useEffect(() => {
-    if (phase === "finished") return;
-    const timer = window.setTimeout(() => {
-      if (phase === "checking")
-        setPhase(hasAccounts ? "discovering" : "finished");
-      if (phase === "discovering") setPhase("aggregating");
-      if (phase === "aggregating") {
-        if (hasGitHub && sawGitHub && !discovered) {
-          setDiscovered(true);
-          setMessage("已发现 1 个新授权仓库并更新汇总");
-        } else {
-          setMessage(`统计已更新 · 发现 ${listingCount} 个仓库`);
-        }
-        setSawGitHub(hasGitHub);
-        setCompletedRuns((count) => count + 1);
-        setPhase("finished");
-      }
-    }, 475);
-    return () => window.clearTimeout(timer);
-  }, [phase, hasAccounts, hasGitHub, sawGitHub, discovered, listingCount]);
-  const steps = {
-    checking: "正在检查本机代码平台账号…",
-    discovering: "正在发现账号可访问的仓库…",
-    aggregating: `已发现 ${listingCount} 个仓库，正在统计提交与 MR / PR…`,
-    finished: message,
-  };
-  return {
-    hasSnapshot: completedRuns > 0,
-    inventory:
-      discovered && hasGitHub
-        ? [...candidateRepos, discoveredRepo]
-        : candidateRepos,
-    discovered,
-    syncing: phase !== "finished",
-    status: steps[phase],
-    refresh: () => setPhase("discovering"),
-  };
-}
 
 export function Dashboard() {
   const [connected, setConnected] = useState<Platform[]>(
     firstRun ? [] : [...platforms],
   );
-  const [scope, setScope] = useState<Scope>(allSources);
+  const [platform, setPlatform] = useState<Platform>("GitHub");
   const [days, setDays] = useState<Days>(30);
   const [metric, setMetric] = useState<Metric>("commits");
   const [view, setView] = useState<View>("authors");
@@ -112,11 +52,12 @@ export function Dashboard() {
   const [dark, setDark] = useState(
     new URLSearchParams(location.search).get("theme") !== "light",
   );
-  const sync = useDemoSync(connected);
-  const scopeOptions: Scope[] = [allSources, ...connected];
-  const repos = sync.inventory.filter(
-    (repo) => scope === allSources || repo.platform === scope,
-  );
+  const github = useDemoSync("GitHub", connected.includes("GitHub"));
+  const gitlab = useDemoSync("GitLab", connected.includes("GitLab"));
+  const sync = platform === "GitHub" ? github : gitlab;
+  const repos = sync.inventory;
+  const authenticated = connected.includes(platform);
+  const requestTerm = requestLabel(platform);
   const combined = sync.discovered
     ? [...commits, ...discoveredCommits].sort((a, b) => b.day - a.day)
     : commits;
@@ -165,6 +106,7 @@ export function Dashboard() {
                 ? "issues"
                 : "repositories"
           }
+          platform={platform}
           discovered={sync.hasSnapshot ? sync.inventory.length : undefined}
           changeView={(next) => {
             if (next === "overview") {
@@ -194,13 +136,11 @@ export function Dashboard() {
                 aria-label="登录账号"
                 aria-haspopup="dialog"
               >
-                {connected.length ? (
-                  connected.map((provider) => (
-                    <span className="account-chip" key={provider}>
-                      <PlatformIcon platform={provider} />
-                      @demo
-                    </span>
-                  ))
+                {authenticated ? (
+                  <span className="account-chip">
+                    <PlatformIcon platform={platform} />
+                    @demo
+                  </span>
                 ) : (
                   <>
                     <UserRound size={15} />
@@ -223,7 +163,7 @@ export function Dashboard() {
                 className="app-button-ghost h-7"
                 aria-label="立即同步"
                 title="立即同步"
-                disabled={sync.syncing || connected.length === 0}
+                disabled={sync.syncing || !authenticated}
                 onClick={sync.refresh}
               >
                 <RefreshCw
@@ -235,34 +175,31 @@ export function Dashboard() {
           }
         >
           <h1 className="text-sm font-semibold">代码贡献</h1>
+          <SingleChoiceGroup
+            label="统计平台"
+            value={platform}
+            options={platforms.map((value) => ({
+              value,
+              label: value,
+              icon: <PlatformIcon platform={value} />,
+            }))}
+            onChange={(next) => {
+              if (next === platform) return;
+              setPlatform(next);
+              setDetail(undefined);
+              setView("authors");
+              setIssuesOnly(false);
+              document
+                .querySelector(".contribution-report")
+                ?.scrollTo({ top: 0 });
+            }}
+          />
         </WorkspaceToolbar>
         <div className="contribution-report-frame flex min-h-0 min-w-0 flex-1 gap-3">
           <div className="contribution-report workbench-page-scroll min-h-0 min-w-0 flex-1 overflow-y-auto">
             {sync.hasSnapshot ? (
               <>
                 <div className="filter-bar">
-                  <ThemedSelect
-                    value={scope}
-                    onChange={(event) => {
-                      const next = scopeOptions.find(
-                        (source) => source === event.currentTarget.value,
-                      );
-                      if (!next) return;
-                      setScope(next);
-                      setIssuesOnly(false);
-                      setDetail(undefined);
-                    }}
-                    leadingIcon={<Layers size={15} />}
-                    aria-label="仓库来源"
-                    className="h-7 w-40 gap-1.5 px-2 text-xs"
-                  >
-                    <option value={allSources}>{allSources}</option>
-                    {connected.map((provider) => (
-                      <option key={provider} value={provider}>
-                        {provider}
-                      </option>
-                    ))}
-                  </ThemedSelect>
                   <div
                     className="segmented periods"
                     role="group"
@@ -289,18 +226,29 @@ export function Dashboard() {
                     {sync.status}
                   </span>
                 </div>
-                <Overview records={records} requests={requests} />
+                <Overview
+                  platform={platform}
+                  records={records}
+                  requests={requests}
+                />
                 <div className="analysis-grid">
                   <Trend
+                    platform={platform}
                     records={records}
                     requests={requests}
                     days={days}
                     metric={metric}
                     onMetric={setMetric}
                   />
-                  <CoveragePanel repos={repos} showRepos={showRepos} />
+                  <CoveragePanel
+                    platform={platform}
+                    repos={repos}
+                    showRepos={showRepos}
+                  />
                 </div>
                 <ContributionTable
+                  key={platform}
+                  platform={platform}
                   view={view}
                   issuesOnly={issuesOnly}
                   records={records}
@@ -328,10 +276,10 @@ export function Dashboard() {
                   </p>
                 ) : (
                   <>
-                    <h2>登录代码平台账号</h2>
+                    <h2>登录 {platform}</h2>
                     <p>
-                      登录后自动发现全部有权限的远端仓库，汇总代码提交与 MR /
-                      PR。
+                      登录后自动发现全部有权限的远端仓库，汇总代码提交与{" "}
+                      {requestTerm}。
                     </p>
                     <button
                       className="app-button-primary"
@@ -347,6 +295,7 @@ export function Dashboard() {
           </div>
           {detail && (
             <ContributionDetails
+              platform={platform}
               detail={detail}
               key={
                 "author" in detail ? detail.author.account : detail.repo.name
@@ -374,7 +323,8 @@ export function Dashboard() {
       )}
       {accountsOpen && (
         <AccountsDialog
-          connected={connected}
+          platform={platform}
+          connected={authenticated}
           close={() => setAccountsOpen(false)}
           connect={(provider) => {
             setConnected((current) => [...current, provider]);

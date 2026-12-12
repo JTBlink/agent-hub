@@ -197,18 +197,12 @@ impl<R: CliReader> TaskClient<R> {
         if cancel.load(Ordering::Acquire) {
             return Err(TaskFailure::new("cancelled", "Query cancelled"));
         }
-        let mut args = vec![
-            "api".into(),
-            "--method".into(),
-            method.into(),
-            "--hostname".into(),
-            binding.host.clone(),
+        let mut args = crate::core::platforms::cli::api_arguments(
+            binding.provider,
+            &binding.host,
+            method,
             endpoint,
-        ];
-        // glab rejects --hostname with a port; SystemCli carries GITLAB_HOST.
-        if binding.provider == Provider::Gitlab && binding.host.contains(':') {
-            args.drain(3..5);
-        }
+        );
         for (key, value) in fields {
             args.extend(["--raw-field".into(), format!("{key}={value}")]);
         }
