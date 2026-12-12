@@ -12,20 +12,23 @@ pub use snapshot::{due, report, Report, Schedule};
 
 pub(crate) type ReadApi<'a> = dyn FnMut(String) -> Result<Value, TaskFailure> + 'a;
 
+type ReadCommits = fn(
+    &mut ReadApi<'_>,
+    &Repository,
+    DateTime<Utc>,
+    &HashMap<String, Lines>,
+) -> Result<Vec<Commit>, TaskFailure>;
+type ReadChangeRequests = fn(
+    &mut ReadApi<'_>,
+    &Repository,
+    DateTime<Utc>,
+    DateTime<Utc>,
+) -> Result<Vec<ChangeRequest>, TaskFailure>;
+
 pub(crate) struct Adapter {
     pub repositories: fn(&mut ReadApi<'_>, &str) -> Result<Vec<Repository>, TaskFailure>,
-    pub commits: fn(
-        &mut ReadApi<'_>,
-        &Repository,
-        DateTime<Utc>,
-        &HashMap<String, Lines>,
-    ) -> Result<Vec<Commit>, TaskFailure>,
-    pub requests: fn(
-        &mut ReadApi<'_>,
-        &Repository,
-        DateTime<Utc>,
-        DateTime<Utc>,
-    ) -> Result<Vec<ChangeRequest>, TaskFailure>,
+    pub commits: ReadCommits,
+    pub requests: ReadChangeRequests,
 }
 
 fn adapter(provider: Provider) -> Result<Adapter, TaskFailure> {

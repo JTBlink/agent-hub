@@ -14,7 +14,7 @@ use std::{
     collections::{BTreeMap, HashMap, HashSet},
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, LazyLock, Mutex, TryLockError,
+        Arc, Mutex, OnceLock, TryLockError,
     },
 };
 
@@ -22,13 +22,16 @@ const WINDOW_DAYS: i64 = 90;
 static GITHUB: Mutex<()> = Mutex::new(());
 static GITLAB: Mutex<()> = Mutex::new(());
 type SourceKey = (Provider, String);
-static CACHE: LazyLock<Mutex<HashMap<SourceKey, CachedSource>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+static CACHE: OnceLock<Mutex<HashMap<SourceKey, CachedSource>>> = OnceLock::new();
 
 struct CachedSource {
     id: u64,
     revision: u64,
     source: Arc<Source>,
+}
+
+fn source_cache() -> &'static Mutex<HashMap<SourceKey, CachedSource>> {
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize)]
@@ -97,7 +100,7 @@ pub fn due(store: &SkillStore, provider: Provider) -> bool {
         .ok()
         .flatten()
         .and_then(|value| DateTime::parse_from_rfc3339(&value).ok())
-        .is_none_or(|last| Utc::now().signed_duration_since(last) >= delay)
+        .map_or(true, |last| Utc::now().signed_duration_since(last) >= delay)
 }
 
 fn ensure_running(cancel: &AtomicBool) -> Result<(), TaskFailure> {
@@ -160,7 +163,7 @@ pub fn report(
         let snapshot = scan_source(store, &platform, target, since, now, revision, cancel);
         sources.push(snapshot.unwrap_or_else(|failure| {
             if matches!(failure.kind.as_str(), "permission" | "authentication") {
-                CACHE
+                source_cache()
                     .lock()
                     .unwrap_or_else(|error| error.into_inner())
                     .remove(&key);
@@ -203,7 +206,9 @@ fn scan_source(
     let host = &session.target.host;
     let key = (provider, host.to_ascii_lowercase());
     let cached = {
-        let mut cache = CACHE.lock().unwrap_or_else(|error| error.into_inner());
+        let mut cache = source_cache()
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         cache.retain(|(provider, _), entry| {
             entry.revision == authorization_revision(*provider)
                 && entry
@@ -270,7 +275,7 @@ fn scan_source(
             }
         }
     }
-    CACHE
+    source_cache()
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .insert(
