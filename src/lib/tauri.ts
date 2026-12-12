@@ -38,6 +38,10 @@ export function toggleDeveloperTools(): Promise<void> {
   return invoke("toggle_developer_tools");
 }
 
+export {
+  getContributionReport,
+  cancelContributionReport,
+} from "./contributionApi";
 export { prepareFilePreview } from "./filePreviewApi";
 
 export type AutomationSource =

@@ -10,7 +10,7 @@
 
 GitHub 和 GitLab 复用产品的 `github`、`gitlab` 功能配置。启用两者时默认打开 GitHub。关闭 `github` 后，GitHub 入口、查询和自动同步随功能关闭，仍可使用已启用的 GitLab。两个平台都关闭时隐藏代码贡献入口。产品配置修改后重新构建对应产品。
 
-正式页面复用 CLI 当前账号，按平台、主机和账号隔离本地快照。打开时重新核对仓库清单，账号或授权范围变化后重新读取相应仓库。首次打开某平台时启用每日同步，AgentHub 运行期间按该平台的频率更新。GitHub 请求显示为 PR，GitLab 请求显示为 MR。
+正式页面复用 CLI 当前账号，按平台、主机和账号隔离运行期间的内存快照，关闭 AgentHub 时释放。打开时重新核对仓库清单，账号或授权范围变化后重新读取相应仓库。首次打开某平台时启用每日同步，AgentHub 运行期间按该平台的频率更新。GitHub 请求显示为 PR，GitLab 请求显示为 MR。
 
 ## 看板交互
 
@@ -21,9 +21,9 @@ GitHub 和 GitLab 复用产品的 `github`、`gitlab` 功能配置。启用两�
 ## 自动发现与同步
 
 1. 首次打开时，从本机已登录账号发现仓库。正式接入复用 AgentHub 已有 GitHub、GitLab 连接，按主机和账号记录来源。GitHub 分页读取 [`GET /user/repos`](https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user)，包括账号拥有、协作及组织成员可访问的仓库。GitLab 分页发现账号获授权的项目，包含成员项目及实例向该账号开放的内部可读项目。成员项目和内部可见范围以 [Projects API](https://docs.gitlab.com/api/projects/#list-all-projects) 和实例实际权限为准。仓库清单、提交、行数和合并请求分别检查数据可读性。
-2. 首次同步每个仓库最近 90 天的默认分支历史，然后按仓库维护检查点。GitHub 分页列举提交，按需获取[单笔提交的 `stats`](https://docs.github.com/en/rest/commits/commits#get-a-commit)。GitLab 优先用[提交列表的 `with_stats`](https://docs.gitlab.com/api/commits/#list-repository-commits)，实例支持情况单独验证。保存日期、作者归属、仓库 ID、SHA 和行数等统计所需字段，丢弃 API 顺带返回的补丁及文件正文。合并请求单独读取 [GitHub PR 列表](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests)和 [GitLab 项目 MR 列表](https://docs.gitlab.com/api/merge_requests/#list-project-merge-requests)，按更新时间增量读取，按仓库与请求编号更新发起、合并日期。某项统计无权读取时保留其他指标，并对该项标记缺失。
-3. AgentHub 运行期间默认每天通过独立的后台调度重新发现仓库并更新统计，支持改为每 6 小时或暂停，也支持立即同步。每次以固定的默认分支头读取历史，新增授权仓库补齐 90 天。已有仓库仅在确认增量历史连续时追加。遇到默认分支更换、历史重写或者比较结果截断，重建该仓库的 90 天窗口，并在获取完整后替换旧快照。
-4. 按账号与主机隔离缓存和进度。限流时按服务端指示暂停对应来源，保留其他来源的进度。超时或发现分页失败时标记过期，把该次结果视为不完整。API 明确拒绝已接入仓库的代码读取权限，或确认仓库已离开授权发现范围时，隐藏该账号下对应的历史汇总。任务继续遵守平台读取权限及本机调度条件。
+2. 同步每个仓库最近 90 天的默认分支历史，并按提交 SHA 复用本进程已读取的统计。GitHub 分页列举提交，按需获取[单笔提交的 `stats`](https://docs.github.com/en/rest/commits/commits#get-a-commit)。GitLab 优先用[提交列表的 `with_stats`](https://docs.gitlab.com/api/commits/#list-repository-commits)，实例支持情况单独验证。保存日期、作者归属、仓库 ID、SHA 和行数等统计所需字段，丢弃 API 顺带返回的补丁及文件正文。合并请求单独读取 [GitHub PR 列表](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests)和 [GitLab 项目 MR 列表](https://docs.gitlab.com/api/merge_requests/#list-project-merge-requests)，按更新时间增量读取，按仓库与请求编号更新发起、合并日期。某项统计无权读取时保留其他指标，并对该项标记缺失。
+3. AgentHub 运行期间默认每天通过独立的后台调度重新发现仓库并更新统计，支持改为每 6 小时或暂停，也支持立即同步。每次以固定的默认分支头读取历史，新增授权仓库补齐 90 天。每轮对固定分支头重新核对 90 天的可达提交，覆盖正常新增和历史重写。合并请求按上次成功扫描的时间增量读取。
+4. 按账号与主机隔离缓存和进度。限流时停止对应来源本轮读取，标记缺失数据并保留其他来源的结果。遇到短时故障时保留内部同步基线供重试。界面仅返回本轮已核实可读的数据。API 明确拒绝已接入仓库的代码读取权限，或确认仓库已离开授权发现范围时，隐藏该账号下对应的历史汇总。任务继续遵守平台读取权限及本机调度条件。
 
 ## 指标口径
 

@@ -7,7 +7,20 @@ use crate::core::{
 };
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
-use std::{path::PathBuf, sync::atomic::AtomicBool};
+use std::{
+    path::PathBuf,
+    sync::atomic::{AtomicBool, AtomicU64, Ordering},
+};
+
+static ACCOUNT_REVISIONS: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
+
+pub(crate) fn authorization_revision(provider: Provider) -> u64 {
+    ACCOUNT_REVISIONS[usize::from(provider == Provider::Gitlab)].load(Ordering::Acquire)
+}
+
+pub(crate) fn advance_authorization_revision(provider: Provider) {
+    ACCOUNT_REVISIONS[usize::from(provider == Provider::Gitlab)].fetch_add(1, Ordering::AcqRel);
+}
 
 pub(crate) struct AccountAdapter {
     pub status_args: fn(&str) -> Vec<String>,
@@ -176,7 +189,7 @@ pub(crate) fn global_targets(
         remembered(store)?
             .into_iter()
             .filter(|target| target.provider == provider)
-            .map(|target| target.host),
+            .map(|target| target.host.to_ascii_lowercase()),
     );
     Ok(hosts
         .into_iter()

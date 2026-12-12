@@ -126,18 +126,25 @@ function ScheduleDialog({
 }: {
   current: Schedule;
   close: () => void;
-  save: (value: Schedule) => void;
+  save: (value: Schedule) => Promise<boolean>;
 }) {
   const { t } = useTranslation();
   const [value, setValue] = useState(current);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
   return (
-    <AppDialog title={t("contributions.schedule")} onClose={close}>
+    <AppDialog
+      title={t("contributions.schedule")}
+      busy={saving}
+      onClose={close}
+    >
       <p className="mb-3 text-xs text-muted">
         {t("contributions.scheduleHint")}
       </p>
       <ThemedSelect
         aria-label={t("contributions.schedule")}
         value={value}
+        disabled={saving}
         onChange={(event) => {
           const next = schedules.find(
             (schedule) => schedule === event.target.value,
@@ -151,6 +158,11 @@ function ScheduleDialog({
           </option>
         ))}
       </ThemedSelect>
+      {failed && (
+        <p role="alert" className="mt-2 text-xs text-warning">
+          {t("common.error")}
+        </p>
+      )}
       <div className="mt-4 flex justify-end gap-2">
         <button type="button" className="app-button-secondary" onClick={close}>
           {t("common.cancel")}
@@ -158,7 +170,17 @@ function ScheduleDialog({
         <button
           type="button"
           className="app-button-primary"
-          onClick={() => save(value)}
+          disabled={saving}
+          onClick={async () => {
+            setSaving(true);
+            setFailed(false);
+            if (await save(value)) {
+              close();
+              return;
+            }
+            setSaving(false);
+            setFailed(true);
+          }}
         >
           {t("common.save")}
         </button>
@@ -275,7 +297,7 @@ function ContributionWorkspace({
               disabled={busy}
               aria-label={t("common.refresh")}
               title={t("common.refresh")}
-              onClick={() => void update(true)}
+              onClick={() => void update()}
             >
               <RefreshCw
                 size={15}
@@ -433,10 +455,7 @@ function ContributionWorkspace({
         <ScheduleDialog
           current={report.schedule}
           close={() => setScheduleOpen(false)}
-          save={(value) => {
-            setScheduleOpen(false);
-            void update(false, value);
-          }}
+          save={(value) => update(value)}
         />
       )}
     </main>

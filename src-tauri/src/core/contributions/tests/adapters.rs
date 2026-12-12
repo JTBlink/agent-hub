@@ -17,7 +17,9 @@ fn github_uses_account_inventory_and_counts_prs_opened_before_the_window() {
             json!([{ "id": 42, "full_name": "demo/workbench", "default_branch": "main" }])
         } else if path.contains("/pulls?") {
             json!([{ "number": 2, "title": "A request", "created_at": "2026-11-12T00:00:00Z", "merged_at": "2026-12-02T00:00:00Z", "updated_at": "2026-12-02T00:00:00Z", "user": { "id": 9, "login": "author" } }])
-        } else if path.contains("/commits?") {
+        } else if path.ends_with("/git/ref/heads/main") {
+            json!({"object":{"sha":"a".repeat(40)}})
+        } else if path.contains("/commits?sha=aaaaaaaa") {
             json!([{"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","parents":[],"author":{"id":9,"login":"author"},"commit":{"message":"Change\nBody","committer":{"date":"2026-12-02T00:00:00Z"}}}])
         } else {
             panic!("a cached commit must not request diff stats: {path}");
@@ -25,7 +27,9 @@ fn github_uses_account_inventory_and_counts_prs_opened_before_the_window() {
         endpoints.push(path);
         Ok(result)
     };
-    let repository = (provider.repositories)(&mut read, false).unwrap().remove(0);
+    let repository = (provider.repositories)(&mut read, "github.example.invalid")
+        .unwrap()
+        .remove(0);
     let cached = HashMap::from([(
         "a".repeat(40),
         Lines {
@@ -35,7 +39,7 @@ fn github_uses_account_inventory_and_counts_prs_opened_before_the_window() {
     )]);
     let commits = (provider.commits)(&mut read, &repository, since(), &cached).unwrap();
     let prs = (provider.requests)(&mut read, &repository, since(), since()).unwrap();
-    assert_eq!(endpoints.len(), 3);
+    assert_eq!(endpoints.len(), 4);
     assert_eq!(commits[0].lines.as_ref().unwrap().additions, 13);
     assert_eq!(commits[0].title, "Change");
     assert_eq!(commits[0].author.id, prs[0].author.id);
@@ -56,7 +60,9 @@ fn gitlab_discovers_and_deduplicates_member_and_internal_projects() {
             Ok(
                 json!([{ "id": 42, "path_with_namespace": "demo/member", "default_branch": "main" }, { "id": 43, "path_with_namespace": "demo/internal", "default_branch": "main" }]),
             )
-        } else if path.starts_with("projects/42/repository/commits?with_stats=true") {
+        } else if path == "projects/42/repository/branches/main" {
+            Ok(json!({"commit":{"id":"abc"}}))
+        } else if path.starts_with("projects/42/repository/commits?with_stats=true&ref_name=abc") {
             Ok(
                 json!([{ "id": "abc", "title": "Commit", "parent_ids": [], "author_name": "Contributor", "author_email": "author@example.invalid", "committed_date": "2026-12-02T00:00:00Z", "stats": { "additions": 4, "deletions": 2 } }]),
             )
@@ -64,7 +70,7 @@ fn gitlab_discovers_and_deduplicates_member_and_internal_projects() {
             panic!("unexpected GitLab endpoint: {path}");
         }
     };
-    let projects = (provider.repositories)(&mut read, true).unwrap();
+    let projects = (provider.repositories)(&mut read, "gitlab.example.invalid").unwrap();
     assert_eq!(
         projects.iter().map(|entry| entry.id).collect::<Vec<_>>(),
         [42, 43]

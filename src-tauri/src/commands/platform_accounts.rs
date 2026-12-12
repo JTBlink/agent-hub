@@ -97,7 +97,10 @@ pub async fn platform_account_switch(
         .map_err(|_| TaskFailure::new("permission", "Account access requires the main window"))?;
     let store = store.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
+        accounts::advance_authorization_revision(target.provider);
+        let provider = target.provider;
         let result = AccountSession::resolve(&store, target)?.switch(&username);
+        accounts::advance_authorization_revision(provider);
         crate::core::task_browser::clear_identities();
         result
     })
@@ -131,6 +134,7 @@ pub async fn platform_account_login(
             .create_with(
                 &owner,
                 || {
+                    accounts::advance_authorization_revision(target.provider);
                     AccountSession::resolve(&store, target)?
                         .login(size)
                         .map_err(Into::into)
@@ -153,7 +157,9 @@ pub async fn platform_account_token_login(
         .map_err(|_| TaskFailure::new("permission", "Account access requires the main window"))?;
     let store = store.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
+        accounts::advance_authorization_revision(target.provider);
         let result = AccountSession::resolve(&store, target.clone())?.token_login(&token);
+        accounts::advance_authorization_revision(target.provider);
         crate::core::task_browser::clear_identities();
         if result.as_ref().is_ok_and(|accounts| {
             accounts
@@ -176,6 +182,7 @@ pub async fn platform_account_forget(
     super::terminal::owner(&window)?;
     let store = store.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
+        accounts::advance_authorization_revision(target.provider);
         accounts::forget(&store, &target).map_err(AppError::io)
     })
     .await?

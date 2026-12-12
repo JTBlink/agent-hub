@@ -13,7 +13,7 @@ pub use snapshot::{due, report, Report, Schedule};
 pub(crate) type ReadApi<'a> = dyn FnMut(String) -> Result<Value, TaskFailure> + 'a;
 
 pub(crate) struct Adapter {
-    pub repositories: fn(&mut ReadApi<'_>, bool) -> Result<Vec<Repository>, TaskFailure>,
+    pub repositories: fn(&mut ReadApi<'_>, &str) -> Result<Vec<Repository>, TaskFailure>,
     pub commits: fn(
         &mut ReadApi<'_>,
         &Repository,

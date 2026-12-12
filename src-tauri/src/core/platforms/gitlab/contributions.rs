@@ -15,7 +15,7 @@ pub(crate) const ADAPTER: Adapter = Adapter {
     requests,
 };
 
-fn repositories(read: &mut ReadApi<'_>, internal: bool) -> Result<Vec<Repository>, TaskFailure> {
+fn repositories(read: &mut ReadApi<'_>, host: &str) -> Result<Vec<Repository>, TaskFailure> {
     let mut repositories = BTreeMap::new();
     let mut collect = |item: serde_json::Value| {
         let id = item["id"].as_u64().ok_or_else(invalid_response)?;
@@ -37,7 +37,7 @@ fn repositories(read: &mut ReadApi<'_>, internal: bool) -> Result<Vec<Repository
         "projects?membership=true&order_by=id&sort=asc",
         &mut collect,
     )?;
-    if internal {
+    if !host.eq_ignore_ascii_case("gitlab.com") {
         pages(
             read,
             "projects?visibility=internal&order_by=id&sort=asc",
@@ -56,12 +56,20 @@ fn commits(
     let Some(branch) = &repo.branch else {
         return Ok(Vec::new());
     };
+    let reference = read(format!(
+        "projects/{}/repository/branches/{}",
+        repo.id,
+        urlencoding::encode(branch)
+    ))?;
+    let tip = reference["commit"]["id"]
+        .as_str()
+        .ok_or_else(invalid_response)?;
     let mut commits = Vec::new();
     let mut seen = HashSet::new();
     let endpoint = format!(
         "projects/{}/repository/commits?with_stats=true&ref_name={}&since={}",
         repo.id,
-        urlencoding::encode(branch),
+        urlencoding::encode(tip),
         urlencoding::encode(&since.to_rfc3339())
     );
     pages(read, &endpoint, |item| {

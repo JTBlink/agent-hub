@@ -15,7 +15,7 @@ pub(crate) const ADAPTER: Adapter = Adapter {
     requests,
 };
 
-fn repositories(read: &mut ReadApi<'_>, _: bool) -> Result<Vec<Repository>, TaskFailure> {
+fn repositories(read: &mut ReadApi<'_>, _: &str) -> Result<Vec<Repository>, TaskFailure> {
     let mut repositories = Vec::new();
     pages(
         read,
@@ -59,6 +59,10 @@ fn path(repo: &Repository) -> Result<String, TaskFailure> {
     ))
 }
 
+fn valid_sha(value: &str) -> bool {
+    value.len() == 40 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
 fn commits(
     read: &mut ReadApi<'_>,
     repo: &Repository,
@@ -69,18 +73,32 @@ fn commits(
         return Ok(Vec::new());
     };
     let path = path(repo)?;
+    let reference = branch
+        .split('/')
+        .map(urlencoding::encode)
+        .collect::<Vec<_>>()
+        .join("/");
+    let tip = match read(format!("{path}/git/ref/heads/{reference}")) {
+        Ok(response) => response["object"]["sha"]
+            .as_str()
+            .filter(|sha| valid_sha(sha))
+            .map(str::to_owned)
+            .ok_or_else(invalid_response)?,
+        Err(error) if error.message.contains("Git Repository is empty") => return Ok(Vec::new()),
+        Err(error) => return Err(error),
+    };
     let mut commits = Vec::new();
     let mut seen = HashSet::new();
     let endpoint = format!(
         "{path}/commits?sha={}&since={}",
-        urlencoding::encode(branch),
+        urlencoding::encode(&tip),
         urlencoding::encode(&since.to_rfc3339())
     );
     let result = pages(read, &endpoint, |item| {
         let parents = item["parents"].as_array().ok_or_else(invalid_response)?;
         let sha = item["sha"]
             .as_str()
-            .filter(|sha| sha.len() == 40 && sha.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            .filter(|sha| valid_sha(sha))
             .ok_or_else(invalid_response)?;
         let date = date(&item["commit"]["committer"]["date"]).ok_or_else(invalid_response)?;
         if parents.len() <= 1 && date >= since && seen.insert(sha.to_owned()) {

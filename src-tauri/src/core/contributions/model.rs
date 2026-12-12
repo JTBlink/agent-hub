@@ -47,6 +47,10 @@ pub struct RepositoryActivity {
     pub commits: Option<Vec<Commit>>,
     pub requests: Option<Vec<ChangeRequest>>,
     pub failure: Option<String>,
+    #[serde(skip)]
+    pub(crate) commit_retryable: bool,
+    #[serde(skip)]
+    pub(crate) request_retryable: bool,
 }
 
 pub(crate) fn date(value: &Value) -> Option<DateTime<Utc>> {
