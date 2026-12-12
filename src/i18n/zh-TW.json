@@ -568,7 +568,7 @@
   },
   "agentSidebar": {
     "composer": "自由指令",
-    "taskCardsTab": "任務卡片",
+    "promptTab": "指令",
     "restartAgent": "重新啟動 Agent",
     "taskLaunch": "啟動任務",
     "addContextCard": "新增自訂卡片",

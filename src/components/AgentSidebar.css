@@ -48,7 +48,7 @@
 }
 
 @container agent-sidebar-header (max-width: 13rem) {
-  .agent-sidebar-task-icon {
+  .agent-sidebar-prompt-icon {
     @apply hidden;
   }
 }
@@ -58,7 +58,7 @@
     @apply justify-center px-1;
   }
 
-  .agent-sidebar-task-icon {
+  .agent-sidebar-prompt-icon {
     @apply block;
   }
 

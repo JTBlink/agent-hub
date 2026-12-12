@@ -569,7 +569,7 @@
   },
   "agentSidebar": {
     "composer": "Freeform",
-    "taskCardsTab": "Task Cards",
+    "promptTab": "Prompt",
     "restartAgent": "Restart Agent",
     "taskLaunch": "Task launch",
     "addContextCard": "Add custom card",

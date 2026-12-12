@@ -1,10 +1,10 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import {
   Bot,
+  FileText,
   FolderOpen,
   ImagePlus,
   LoaderCircle,
-  PanelsTopLeft,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -560,11 +560,11 @@ export function AgentSidebar({
           tabs={[
             {
               id: "actions",
-              label: t("agentSidebar.taskCardsTab"),
+              label: t("agentSidebar.promptTab"),
               icon: (
-                <PanelsTopLeft
+                <FileText
                   size={14}
-                  className="agent-sidebar-task-icon"
+                  className="agent-sidebar-prompt-icon"
                   aria-hidden="true"
                 />
               ),

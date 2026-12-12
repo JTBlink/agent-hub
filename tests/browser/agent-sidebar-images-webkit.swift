@@ -135,8 +135,8 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
             sidebarHeader.getBoundingClientRect().height === headerHeight;
         };
         check(headerStaysFixed(), "The sidebar header must have a fixed height without vertical scrolling");
-        const actions = tab("任务卡片");
-        const actionsPanel = () => document.getElementById(tab("任务卡片").getAttribute("aria-controls"));
+        const actions = tab("指令");
+        const actionsPanel = () => document.getElementById(tab("指令").getAttribute("aria-controls"));
         const terminalPanel = () => document.getElementById(tab("Agent").getAttribute("aria-controls"));
         const setDraft = (area, value) => {
           Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(area, value);
@@ -170,7 +170,7 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
         toggle.click();
         await waitFor("same terminal after reopening", () => terminalPanel().getBoundingClientRect().height > 0);
         check(terminalLaunches.length === 1, "Reopening the sidebar started a second Agent");
-        tab("任务卡片").click();
+        tab("指令").click();
         directDraft.form.requestSubmit();
         await waitFor("prompt sent to the embedded Agent", () => terminalPrompts.length === 1 && directDraft.value === "");
         check(terminalPrompts[0].id === (useCore ? directCore.terminal_id : terminalLaunches[0].id) &&
@@ -183,7 +183,7 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
         toggle.click();
         const updatedAgent = useCore ? "Codex" : "Claude Code";
         await waitFor("updated default on reopening the sidebar", () => tab("Agent").querySelector(`[title="${updatedAgent}"] img`) &&
-          tab("任务卡片").getAttribute("aria-selected") === "true");
+          tab("指令").getAttribute("aria-selected") === "true");
         check(terminalLaunches.length === 1, "Changing the default unexpectedly started a new Agent");
         defaultAgent = "codex";
         query('button[aria-label="新建草稿"]').click();
@@ -193,14 +193,14 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
         const form = area.form;
         await waitFor("composer focus when sidebar opens", () => document.activeElement === area);
         const newRequest = query('button[aria-label="新建草稿"]');
-        const header = tab("任务卡片").closest("header");
+        const header = tab("指令").closest("header");
         const closeSidebar = header?.querySelector('button[aria-label="关闭"]');
         const rowCenter = element => {
           const bounds = element.getBoundingClientRect();
           return bounds.top + bounds.height / 2;
         };
         check(header && closeSidebar && header.contains(tab("Agent")) && header.contains(newRequest) &&
-          [tab("Agent"), newRequest, closeSidebar].every(element => Math.abs(rowCenter(element) - rowCenter(tab("任务卡片"))) < 1),
+          [tab("Agent"), newRequest, closeSidebar].every(element => Math.abs(rowCenter(element) - rowCenter(tab("指令"))) < 1),
           "Tabs and sidebar actions must share one header row");
         const requestLabel = newRequest.querySelector("span");
         check(newRequest.title === "使用当前页面的上下文新建草稿" && newRequest.getBoundingClientRect().width > 0 &&
