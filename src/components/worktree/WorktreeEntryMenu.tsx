@@ -34,6 +34,7 @@ import { hasPendingWorktreeDocument } from "../../hooks/useWorktreeDocument";
 import { canPreviewDocument } from "../../features/preview/shared/projectPreview";
 import { useWorktreeBrowserPreview } from "../../hooks/useWorktreeBrowserPreview";
 import { getErrorMessage } from "../../lib/error";
+import { isGitMetadataPath } from "../../lib/directoryPath";
 
 export interface WorktreeContextEntry {
   path: string;
@@ -103,6 +104,8 @@ export function WorktreeEntryMenu({
       ? contextEntries
       : [{ path, directory }];
   const multiple = targets.length > 1;
+  const readOnly = isGitMetadataPath(path);
+  const mutationsDisabled = symlink || readOnly;
   const browserPreview = useWorktreeBrowserPreview(
     projectId,
     worktreePath,
@@ -110,7 +113,7 @@ export function WorktreeEntryMenu({
   );
   const folder = directory ? path : path.split("/").slice(0, -1).join("/");
   const paste = async () => {
-    if (pending.current || symlink || operation) return;
+    if (pending.current || mutationsDisabled || operation) return;
     pending.current = true;
     setBusy(true);
     try {
@@ -234,7 +237,7 @@ export function WorktreeEntryMenu({
       key: "paste",
       label: t("fileTree.paste"),
       icon: <ClipboardPaste size={14} />,
-      disabled: symlink,
+      disabled: mutationsDisabled,
       onSelect: () => void paste(),
     },
     ...(!directory
@@ -248,7 +251,7 @@ export function WorktreeEntryMenu({
           },
         ]
       : []),
-    ...(!directory && canPreviewDocument(path)
+    ...(!readOnly && !directory && canPreviewDocument(path)
       ? [
           {
             key: "file_preview",
@@ -270,7 +273,7 @@ export function WorktreeEntryMenu({
             : []),
         ]
       : []),
-    ...(!directory && isRunnableScript(path)
+    ...(!readOnly && !directory && isRunnableScript(path)
       ? [
           {
             key: "run_script",
@@ -298,14 +301,14 @@ export function WorktreeEntryMenu({
       key: "new_file",
       label: t("fileTree.newFile"),
       icon: <FilePlus2 size={14} />,
-      disabled: symlink,
+      disabled: mutationsDisabled,
       onSelect: () => begin("new_file"),
     },
     {
       key: "new_directory",
       label: t("fileTree.newDirectory"),
       icon: <FolderPlus size={14} />,
-      disabled: symlink,
+      disabled: mutationsDisabled,
       onSelect: () => begin("new_directory"),
     },
     {
@@ -313,7 +316,7 @@ export function WorktreeEntryMenu({
       separatorBefore: true,
       label: t("fileTree.reveal"),
       icon: <FolderOpen size={14} />,
-      disabled: symlink,
+      disabled: mutationsDisabled,
       onSelect: () =>
         void report(() => revealWorktreeEntry(projectId, worktreePath, path)),
     },
@@ -360,7 +363,7 @@ export function WorktreeEntryMenu({
             separatorBefore: true,
             label: t("fileTree.rename"),
             icon: <Pencil size={14} />,
-            disabled: symlink,
+            disabled: mutationsDisabled,
             onSelect: () => begin("rename"),
           },
           {
@@ -368,12 +371,14 @@ export function WorktreeEntryMenu({
             label: t("common.delete"),
             icon: <Trash2 size={14} />,
             danger: true,
-            disabled: symlink,
+            disabled:
+              mutationsDisabled ||
+              targets.some((entry) => isGitMetadataPath(entry.path)),
             onSelect: () => begin("delete"),
           },
         ]
       : []),
-    ...(path
+    ...(path && !readOnly
       ? [
           {
             key: "git_history",

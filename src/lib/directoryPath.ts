@@ -40,3 +40,8 @@ export function relativeDirectoryPath(
     ].join(from.windows ? "\\" : "/") || "."
   );
 }
+
+/** Workspace file paths are slash-separated, including on Windows. */
+export function isGitMetadataPath(path: string): boolean {
+  return path.split("/").some((part) => part.toLowerCase() === ".git");
+}

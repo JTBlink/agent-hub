@@ -42,6 +42,15 @@ fn resolves_only_worktrees_of_the_registered_repository() {
     );
     assert!(directory(&store, "demo", Some(temp.path().to_str().unwrap())).is_err());
     assert!(directory(&store, "missing", None).is_err());
+    let linked_entries = entries(&checkout, "").unwrap();
+    let git_link = linked_entries
+        .iter()
+        .find(|entry| entry.path == ".git")
+        .unwrap();
+    assert!(!git_link.is_dir);
+    assert!(read_file(&checkout, ".git")
+        .unwrap()
+        .starts_with("gitdir: "));
     assert_eq!(list_directory(&checkout).unwrap().len(), 2);
     std::fs::create_dir(root.join("subdirectory")).unwrap();
     assert_eq!(list_directory(&root.join("subdirectory")).unwrap().len(), 1);
@@ -210,13 +219,19 @@ fn reads_directories_lazily_and_bounds_text_previews() {
     let root = temp.path();
     std::fs::create_dir(root.join("src")).unwrap();
     std::fs::create_dir(root.join(".git")).unwrap();
+    std::fs::write(root.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
     std::fs::write(root.join("readme.md"), "hello").unwrap();
     std::fs::write(root.join("src/large.txt"), vec![b'a'; 1024 * 1024 + 1]).unwrap();
     std::fs::write(root.join("src/binary"), [0, 1]).unwrap();
     let files = entries(root, "").unwrap();
-    assert_eq!(files.len(), 2);
-    assert_eq!(files[0].path, "src");
+    assert_eq!(files.len(), 3);
+    assert_eq!(files[0].path, ".git");
     assert!(files[0].is_dir);
+    assert_eq!(entries(root, ".git").unwrap()[0].path, ".git/HEAD");
+    assert_eq!(
+        read_file(root, ".git/HEAD").unwrap(),
+        "ref: refs/heads/main\n"
+    );
     assert_eq!(read_file(root, "readme.md").unwrap(), "hello");
     assert!(read_file(root, "src/large.txt").is_err());
     assert_eq!(

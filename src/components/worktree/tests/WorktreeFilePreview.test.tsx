@@ -35,6 +35,36 @@ vi.mock("../../../lib/worktreeApi", () => ({
   writeWorktreeFile: vi.fn(),
 }));
 
+it("opens Git metadata in a read-only editor", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  installCodeEditorGeometry();
+  vi.mocked(readWorktreeFile).mockResolvedValue("ref: refs/heads/main\n");
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <WorktreeFilePreview
+          projectId="read-only-demo"
+          worktreePath="/workspace/demo"
+          path=".git/HEAD"
+        />,
+      ),
+    );
+    expect(codeEditor(host).state.doc.toString()).toBe(
+      "ref: refs/heads/main\n",
+    );
+    expect(codeEditor(host).state.readOnly).toBe(true);
+    expect(host.querySelector('[aria-label="common.save"]')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.clearAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
 it("edits highlighted worktree code, preserves a failed-save draft across remounts, and saves against the original text", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   installCodeEditorGeometry();

@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Eye, RefreshCw, Save } from "lucide-react";
 import { FileContent } from "../file-reader/FileContent";
 import { useWorktreeDocument } from "../../hooks/useWorktreeDocument";
+import { isGitMetadataPath } from "../../lib/directoryPath";
 
 import { ImagePreview, isPreviewableImage } from "../../features/image-preview";
 
@@ -49,6 +50,7 @@ function WorktreeTextPreview({
   toolbarContainer?: HTMLElement | null;
 }) {
   const { t } = useTranslation();
+  const readOnly = isGitMetadataPath(path);
   const previews = useWorktreePreviews();
   const [previewError, setPreviewError] = useState("");
   const browserPreview = useWorktreeBrowserPreview(
@@ -80,7 +82,7 @@ function WorktreeTextPreview({
           event.key.toLowerCase() === "s"
         ) {
           event.preventDefault();
-          if (document.dirty) void document.save();
+          if (!readOnly && document.dirty) void document.save();
         }
       }}
     >
@@ -107,27 +109,31 @@ function WorktreeTextPreview({
           toolbarContainer={toolbarContainer}
           showOpenInVscode={false}
           defaultSource
-          onPreview={previews ? () => void openPreview() : undefined}
+          onPreview={
+            previews && !readOnly ? () => void openPreview() : undefined
+          }
           maxLength={1024 * 1024}
           actions={
             <div className="flex items-center gap-1 text-xs">
-              {canPreviewDocument(path) && !/\.(md|markdown)$/i.test(path) && (
-                <button
-                  type="button"
-                  className="app-button-ghost p-1"
-                  title={t("fileReader.preview")}
-                  aria-label={t("fileReader.preview")}
-                  disabled={
-                    browserPreview.opening ||
-                    document.dirty ||
-                    document.saving ||
-                    document.loading
-                  }
-                  onClick={() => void openPreview()}
-                >
-                  <Eye size={15} />
-                </button>
-              )}
+              {!readOnly &&
+                canPreviewDocument(path) &&
+                !/\.(md|markdown)$/i.test(path) && (
+                  <button
+                    type="button"
+                    className="app-button-ghost p-1"
+                    title={t("fileReader.preview")}
+                    aria-label={t("fileReader.preview")}
+                    disabled={
+                      browserPreview.opening ||
+                      document.dirty ||
+                      document.saving ||
+                      document.loading
+                    }
+                    onClick={() => void openPreview()}
+                  >
+                    <Eye size={15} />
+                  </button>
+                )}
               <button
                 type="button"
                 className="app-button-ghost p-1"
@@ -138,31 +144,34 @@ function WorktreeTextPreview({
               >
                 <RefreshCw size={13} />
               </button>
-              {(document.dirty || toolbarContainer === undefined) && (
-                <span role="status" className="text-muted">
-                  {document.dirty
-                    ? t("worktree.unsaved")
-                    : t("fileReader.editable")}
-                </span>
-              )}
-              <button
-                type="button"
-                className="app-button-ghost px-2 py-1 text-xs"
-                aria-label={t("common.save")}
-                title={t("common.save")}
-                disabled={!document.dirty || document.saving}
-                onClick={() => void document.save()}
-              >
-                {toolbarContainer !== undefined ? (
-                  <Save size={15} />
-                ) : (
-                  t("common.save")
+              {!readOnly &&
+                (document.dirty || toolbarContainer === undefined) && (
+                  <span role="status" className="text-muted">
+                    {document.dirty
+                      ? t("worktree.unsaved")
+                      : t("fileReader.editable")}
+                  </span>
                 )}
-              </button>
+              {!readOnly && (
+                <button
+                  type="button"
+                  className="app-button-ghost px-2 py-1 text-xs"
+                  aria-label={t("common.save")}
+                  title={t("common.save")}
+                  disabled={!document.dirty || document.saving}
+                  onClick={() => void document.save()}
+                >
+                  {toolbarContainer !== undefined ? (
+                    <Save size={15} />
+                  ) : (
+                    t("common.save")
+                  )}
+                </button>
+              )}
             </div>
           }
           onContentChange={
-            !document.saving && !document.loading
+            !readOnly && !document.saving && !document.loading
               ? (_, content) => document.change(content)
               : undefined
           }

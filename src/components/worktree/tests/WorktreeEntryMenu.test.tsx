@@ -2,43 +2,43 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { previewApi } from "../../features/preview/api";
-import { queuePreviewDocument } from "../../features/preview/shared/openRequests";
+import { previewApi } from "../../../features/preview/api";
+import { queuePreviewDocument } from "../../../features/preview/shared/openRequests";
 import { toast } from "sonner";
 import {
   developmentPlan,
   startDevelopment,
-} from "../../lib/developmentPreview";
-import { WorktreePreviewsProvider } from "../../hooks/useWorktreePreviews";
+} from "../../../lib/developmentPreview";
+import { WorktreePreviewsProvider } from "../../../hooks/useWorktreePreviews";
 import {
   WorktreeEntryMenu,
   type WorktreeContextEntry,
-} from "./WorktreeEntryMenu";
+} from "../WorktreeEntryMenu";
 import {
   pasteWorktreeFiles,
   modifyWorktreeEntry,
   revealWorktreeEntry,
-} from "../../lib/worktreeApi";
-import { hasPendingWorktreeDocument } from "../../hooks/useWorktreeDocument";
+} from "../../../lib/worktreeApi";
+import { hasPendingWorktreeDocument } from "../../../hooks/useWorktreeDocument";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 
-vi.mock("../../lib/developmentPreview", () => ({
+vi.mock("../../../lib/developmentPreview", () => ({
   developmentPlan: vi.fn(async () => null),
   startDevelopment: vi.fn(),
 }));
-vi.mock("../../features/preview/api", () => ({
+vi.mock("../../../features/preview/api", () => ({
   previewApi: { openProject: vi.fn(), closeDocument: vi.fn(async () => {}) },
 }));
-vi.mock("../../features/preview/shared/openRequests", () => ({
+vi.mock("../../../features/preview/shared/openRequests", () => ({
   queuePreviewDocument: vi.fn(),
 }));
-vi.mock("../../lib/worktreeApi", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../lib/worktreeApi")>()),
+vi.mock("../../../lib/worktreeApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/worktreeApi")>()),
   pasteWorktreeFiles: vi.fn(),
   modifyWorktreeEntry: vi.fn(),
   revealWorktreeEntry: vi.fn(),
 }));
-vi.mock("../../hooks/useWorktreeDocument", () => ({
+vi.mock("../../../hooks/useWorktreeDocument", () => ({
   hasPendingWorktreeDocument: vi.fn(),
 }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
@@ -171,6 +171,35 @@ it("opens a root menu by keyboard and restores focus after escape", async () => 
   );
   expect(document.querySelector('[role="menu"]')).toBeNull();
   expect(document.activeElement).toBe(host.querySelector("#entry"));
+});
+
+it("opens Git metadata for reading and blocks its file mutations", async () => {
+  await render(".git/config");
+  await act(async () =>
+    host
+      .querySelector("#entry")!
+      .dispatchEvent(new Event("paste", { bubbles: true, cancelable: true })),
+  );
+  expect(pasteWorktreeFiles).not.toHaveBeenCalled();
+  await open();
+  for (const label of ["fileTree.paste", "fileTree.rename", "common.delete"]) {
+    expect(
+      menuItems().find((item) => item.textContent === label)?.disabled,
+    ).toBe(true);
+  }
+  await choose("fileTree.open");
+  expect(select).toHaveBeenCalledWith(".git/config");
+});
+
+it("disables bulk deletion when any selected entry is Git metadata", async () => {
+  await render("src/notes.md", false, false, false, [
+    { path: "src/notes.md", directory: false },
+    { path: ".git", directory: true },
+  ]);
+  await open();
+  expect(
+    menuItems().find((item) => item.textContent === "common.delete")?.disabled,
+  ).toBe(true);
 });
 
 it("copies absolute and relative paths, reveals the exact target and opens files", async () => {
