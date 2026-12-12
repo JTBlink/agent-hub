@@ -23,6 +23,7 @@ import {
 } from "../../hooks/useWorktreeDocument";
 import { revealWorktreeEntry } from "../../lib/worktreeApi";
 import { getErrorMessage } from "../../lib/error";
+import { isGitMetadataPath } from "../../lib/directoryPath";
 
 type CloseTarget = { source: boolean; previews: string[] };
 
@@ -57,7 +58,8 @@ export function WorktreeEditorMenu({
   const [reverting, setReverting] = useState(false);
   const tabs = previews?.tabs.filter((tab) => tab.scope === scope) ?? [];
   const sourceKey = JSON.stringify([projectId, worktreePath, source?.path]);
-  const editable = !previewId && source?.path === path;
+  const readOnly = isGitMetadataPath(path);
+  const editable = !readOnly && !previewId && source?.path === path;
   const busy = sourceDocument.loading || sourceDocument.saving;
   const report = async (action: () => Promise<unknown>, copied = false) => {
     try {
@@ -95,6 +97,7 @@ export function WorktreeEditorMenu({
       key: "reveal",
       label: t("fileTree.reveal"),
       icon: <FolderOpen size={14} />,
+      disabled: readOnly,
       onSelect: () =>
         void report(() => revealWorktreeEntry(projectId, worktreePath, path)),
     },

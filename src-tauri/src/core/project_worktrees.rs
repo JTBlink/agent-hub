@@ -277,9 +277,6 @@ pub fn entries(root: &Path, relative: &str) -> Result<Vec<WorktreeFileEntry>> {
     let mut entries = Vec::new();
     for entry in std::fs::read_dir(directory)? {
         let entry = entry?;
-        if entry.file_name() == ".git" {
-            continue;
-        }
         if entries.len() >= 4000 {
             bail!("Directory exceeds the 4000 entry limit");
         }
@@ -372,4 +369,5 @@ fn read_bounded_text(root: &Path, relative: &str, limit_mib: usize) -> Result<St
 }
 
 #[cfg(test)]
+#[path = "tests/project_worktrees.rs"]
 mod tests;
