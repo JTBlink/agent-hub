@@ -2,11 +2,11 @@
   {
     "id": "contribution-dashboard",
     "title": "代码贡献看板",
-    "description": "自动发现当前账号有权限的远端仓库，按作者汇总提交与变更行数。",
+    "description": "通过独立活动栏入口查看全部授权远端仓库的提交、增删行、变动行和 MR / PR。",
     "status": "仅原型",
     "path": "/docs/prototypes/contribution-dashboard/",
     "source": "docs/prototypes/contribution-dashboard/",
-    "implementation": "使用演示数据验证账号仓库发现、同步覆盖、作者汇总和仓库下钻。尚未连接托管平台 API 与本地定时任务。"
+    "implementation": "使用演示数据验证独立侧栏、授权仓库发现、指标汇总、趋势与明细。尚未连接托管平台 API 与本地定时任务。"
   },
   {
     "id": "fleet-monitor",

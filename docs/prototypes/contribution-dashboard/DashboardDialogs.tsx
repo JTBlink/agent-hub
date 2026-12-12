@@ -11,16 +11,19 @@ import {
   summarize,
   type Commit,
   type Platform,
+  type RequestEvent,
 } from "./demo";
 
 export function ContributionDetails({
   detail,
   records,
+  requests,
   close,
   retry,
 }: {
   detail: Detail;
   records: Commit[];
+  requests: RequestEvent[];
   close: () => void;
   retry: () => void;
 }) {
@@ -30,8 +33,13 @@ export function ContributionDetails({
   const entries = records.filter((commit) =>
     author ? commit.author === author : commit.repo === repo,
   );
-  const totals = summarize(entries);
-  const involved = [...new Set(entries.map((commit) => commit.repo))];
+  const events = requests.filter((event) =>
+    author ? event.author === author : event.repo === repo,
+  );
+  const totals = summarize(entries, events);
+  const involved = [
+    ...new Set([...entries, ...events].map((entry) => entry.repo)),
+  ];
   const byRepo = involved
     .map((repository) => ({
       repo: repository,
@@ -157,6 +165,33 @@ export function ContributionDetails({
               </ul>
             ) : (
               <p className="detail-note">当前时间范围暂无提交。</p>
+            )}
+            <h3>近期 MR / PR 活动</h3>
+            {events.length ? (
+              <ul className="recent-commits">
+                {events
+                  .slice()
+                  .sort((left, right) => right.day - left.day)
+                  .slice(0, 6)
+                  .map((event) => (
+                    <li key={`${event.repo.name}:${event.id}:${event.kind}`}>
+                      <code>
+                        {event.repo.platform === "GitLab" ? "!" : "#"}
+                        {event.id}
+                      </code>
+                      <div>
+                        <strong>{event.title}</strong>
+                        <small>
+                          {event.kind === "opened" ? "发起" : "合并"} ·{" "}
+                          {author ? event.repo.name : event.author.name}
+                        </small>
+                      </div>
+                      <time>{dateLabel(event.day)}</time>
+                    </li>
+                  ))}
+              </ul>
+            ) : (
+              <p className="detail-note">当前时间范围暂无 MR / PR 活动。</p>
             )}
           </>
         )}

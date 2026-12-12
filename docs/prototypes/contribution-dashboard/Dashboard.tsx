@@ -8,6 +8,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { ThemedSelect } from "../../../src/components/ThemedSelect";
 import { WorkspaceToolbar } from "../../../src/components/WorkspaceToolbar";
+import { ContributionSidebar } from "./ContributionSidebar";
 import { ContributionTable, type Detail, type View } from "./ContributionTable";
 import {
   AccountsDialog,
@@ -25,12 +26,15 @@ import {
 } from "./DashboardPanels";
 import { DesktopFrame } from "./DesktopFrame";
 import {
+  allSources,
   commits,
   dateLabel,
   discoveredCommits,
   discoveredRepo,
+  discoveredRequestEvents,
   platforms,
   repositories,
+  requestEvents,
   type Platform,
   type Scope,
 } from "./demo";
@@ -75,7 +79,7 @@ function useDemoSync(connected: Platform[]) {
   const steps = {
     checking: "正在检查本机代码平台账号…",
     discovering: "正在发现账号可访问的仓库…",
-    aggregating: `已发现 ${listingCount} 个仓库，正在汇总提交…`,
+    aggregating: `已发现 ${listingCount} 个仓库，正在统计提交与 MR / PR…`,
     finished: message,
   };
   return {
@@ -95,7 +99,7 @@ export function Dashboard() {
   const [connected, setConnected] = useState<Platform[]>(
     firstRun ? [] : [...platforms],
   );
-  const [scope, setScope] = useState<Scope>("全部来源");
+  const [scope, setScope] = useState<Scope>(allSources);
   const [days, setDays] = useState<Days>(30);
   const [metric, setMetric] = useState<Metric>("commits");
   const [view, setView] = useState<View>("authors");
@@ -109,9 +113,9 @@ export function Dashboard() {
     new URLSearchParams(location.search).get("theme") !== "light",
   );
   const sync = useDemoSync(connected);
-  const scopeOptions: Scope[] = ["全部来源", ...connected];
+  const scopeOptions: Scope[] = [allSources, ...connected];
   const repos = sync.inventory.filter(
-    (repo) => scope === "全部来源" || repo.platform === scope,
+    (repo) => scope === allSources || repo.platform === scope,
   );
   const combined = sync.discovered
     ? [...commits, ...discoveredCommits].sort((a, b) => b.day - a.day)
@@ -119,6 +123,12 @@ export function Dashboard() {
   const records = combined.filter(
     (commit) => commit.day >= 90 - days && repos.includes(commit.repo),
   );
+
+  const requests = (
+    sync.discovered
+      ? [...requestEvents, ...discoveredRequestEvents]
+      : requestEvents
+  ).filter((event) => event.day >= 90 - days && repos.includes(event.repo));
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
@@ -143,7 +153,34 @@ export function Dashboard() {
   };
 
   return (
-    <DesktopFrame dark={dark} toggleTheme={() => setDark(!dark)}>
+    <DesktopFrame
+      dark={dark}
+      toggleTheme={() => setDark(!dark)}
+      sidebar={
+        <ContributionSidebar
+          view={
+            view === "authors"
+              ? "overview"
+              : issuesOnly
+                ? "issues"
+                : "repositories"
+          }
+          discovered={sync.hasSnapshot ? sync.inventory.length : undefined}
+          changeView={(next) => {
+            if (next === "overview") {
+              setDetail(undefined);
+              setView("authors");
+              setIssuesOnly(false);
+              document
+                .querySelector(".contribution-report")
+                ?.scrollTo({ top: 0 });
+            } else {
+              showRepos(next === "issues");
+            }
+          }}
+        />
+      }
+    >
       <main className="contribution-workspace flex min-h-0 min-w-0 flex-1 flex-col">
         <WorkspaceToolbar
           compact
@@ -217,9 +254,9 @@ export function Dashboard() {
                     }}
                     leadingIcon={<Layers size={15} />}
                     aria-label="仓库来源"
-                    className="h-7 w-32 gap-1.5 px-2 text-xs"
+                    className="h-7 w-40 gap-1.5 px-2 text-xs"
                   >
-                    <option value="全部来源">全部来源</option>
+                    <option value={allSources}>{allSources}</option>
                     {connected.map((provider) => (
                       <option key={provider} value={provider}>
                         {provider}
@@ -252,10 +289,11 @@ export function Dashboard() {
                     {sync.status}
                   </span>
                 </div>
-                <Overview records={records} />
+                <Overview records={records} requests={requests} />
                 <div className="analysis-grid">
                   <Trend
                     records={records}
+                    requests={requests}
                     days={days}
                     metric={metric}
                     onMetric={setMetric}
@@ -266,6 +304,7 @@ export function Dashboard() {
                   view={view}
                   issuesOnly={issuesOnly}
                   records={records}
+                  requests={requests}
                   repos={repos}
                   onView={(next) => {
                     setView(next);
@@ -291,7 +330,8 @@ export function Dashboard() {
                   <>
                     <h2>登录代码平台账号</h2>
                     <p>
-                      登录后自动发现账号有权限的仓库并汇总提交，无需在本机克隆。
+                      登录后自动发现全部有权限的远端仓库，汇总代码提交与 MR /
+                      PR。
                     </p>
                     <button
                       className="app-button-primary"
@@ -312,6 +352,7 @@ export function Dashboard() {
                 "author" in detail ? detail.author.account : detail.repo.name
               }
               records={records}
+              requests={requests}
               close={closeDetail}
               retry={() => {
                 closeDetail();

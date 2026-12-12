@@ -19,16 +19,27 @@ import {
   type Author,
   type Commit,
   type Repository,
+  type RequestEvent,
   type Totals,
 } from "./demo";
 
 export type View = "authors" | "repositories";
 export type Detail = { author: Author } | { repo: Repository };
-type SortKey = "count" | "additions" | "deletions" | "repositories";
+type SortKey =
+  | "count"
+  | "additions"
+  | "deletions"
+  | "changed"
+  | "opened"
+  | "merged"
+  | "repositories";
 const sortableFields: { key: SortKey; label: string }[] = [
   { key: "count", label: "提交数" },
   { key: "additions", label: "新增行" },
   { key: "deletions", label: "删除行" },
+  { key: "changed", label: "变动行" },
+  { key: "opened", label: "发起 MR / PR" },
+  { key: "merged", label: "合并 MR / PR" },
   { key: "repositories", label: "涉及仓库" },
 ];
 
@@ -44,7 +55,13 @@ export function AuthorAvatar({ author }: { author: Author }) {
   );
 }
 
-export function LineValues({ totals }: { totals: Totals }) {
+export function LineValues({
+  totals,
+  showChanged = false,
+}: {
+  totals: Totals;
+  showChanged?: boolean;
+}) {
   return (
     <>
       <td
@@ -67,6 +84,18 @@ export function LineValues({ totals }: { totals: Totals }) {
       >
         {totals.measured ? `−${number(totals.deletions)}` : "—"}
       </td>
+      {showChanged && (
+        <td
+          className="numeric"
+          title={
+            totals.measured < totals.count
+              ? `已覆盖 ${totals.measured} / ${totals.count} 条提交`
+              : undefined
+          }
+        >
+          {totals.measured ? number(totals.changed) : "—"}
+        </td>
+      )}
     </>
   );
 }
@@ -105,12 +134,16 @@ function AuthorRows({
           <strong>{number(row.count)}</strong>
         </div>
       </td>
-      <LineValues totals={row} />
+      <LineValues totals={row} showChanged />
+      <td className="numeric">{number(row.opened)}</td>
+      <td className="numeric">{number(row.merged)}</td>
       <td className="numeric">
         <FolderGit2 className="repo-cell-icon" size={14} />
         {row.repositories}
       </td>
-      <td className="last-activity">{dateLabel(row.records[0].day)}</td>
+      <td className="last-activity">
+        {row.records.length ? dateLabel(row.records[0].day) : "—"}
+      </td>
     </tr>
   ));
 }
@@ -118,14 +151,20 @@ function AuthorRows({
 function RepositoryRows({
   repos,
   records,
+  requests,
   openDetail,
 }: {
   repos: Repository[];
   records: Commit[];
+  requests: RequestEvent[];
   openDetail: (detail: Detail, trigger: HTMLButtonElement) => void;
 }) {
   return repos.map((repo) => {
-    const totals = summarize(records.filter((commit) => commit.repo === repo));
+    const totals = summarize(
+      records.filter((commit) => commit.repo === repo),
+      requests.filter((event) => event.repo === repo),
+    );
+    const readable = repo.coverage !== "denied";
     return (
       <tr key={repo.name}>
         <td>
@@ -148,7 +187,9 @@ function RepositoryRows({
         <td className="numeric">
           {repo.coverage === "denied" ? "—" : number(totals.count)}
         </td>
-        <LineValues totals={totals} />
+        <LineValues totals={totals} showChanged />
+        <td className="numeric">{readable ? number(totals.opened) : "—"}</td>
+        <td className="numeric">{readable ? number(totals.merged) : "—"}</td>
         <td>
           <span className={`repo-status ${repo.coverage}`}>
             <i />
@@ -164,6 +205,7 @@ export function ContributionTable({
   view,
   issuesOnly,
   records,
+  requests,
   repos,
   onView,
   openDetail,
@@ -171,6 +213,7 @@ export function ContributionTable({
   view: View;
   issuesOnly: boolean;
   records: Commit[];
+  requests: RequestEvent[];
   repos: Repository[];
   onView: (view: View) => void;
   openDetail: (detail: Detail, trigger: HTMLButtonElement) => void;
@@ -185,7 +228,7 @@ export function ContributionTable({
     descending: true,
   });
   const search = query.trim().toLowerCase();
-  const people = rankAuthors(records);
+  const people = rankAuthors(records, requests);
   const highest = Math.max(1, ...people.map((row) => row.count));
   const rows = people
     .filter(({ author }) => `${author.name} ${author.account}`.includes(search))
@@ -264,55 +307,49 @@ export function ContributionTable({
             <thead>
               <tr>
                 <th scope="col">{authorView ? "作者" : "仓库"}</th>
-                {authorView ? (
-                  sortableFields.map(({ key, label }) => {
-                    const active = sort.field === key;
-                    const SortIcon = active
-                      ? sort.descending
-                        ? ArrowDown
-                        : ArrowUp
-                      : ArrowDownUp;
-                    return (
-                      <th
-                        scope="col"
-                        key={key}
-                        className="numeric"
-                        aria-sort={
-                          active
-                            ? sort.descending
-                              ? "descending"
-                              : "ascending"
-                            : undefined
-                        }
-                      >
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSort({
-                              field: key,
-                              descending: !active || !sort.descending,
-                            })
+                {authorView
+                  ? sortableFields.map(({ key, label }) => {
+                      const active = sort.field === key;
+                      const SortIcon = active
+                        ? sort.descending
+                          ? ArrowDown
+                          : ArrowUp
+                        : ArrowDownUp;
+                      return (
+                        <th
+                          scope="col"
+                          key={key}
+                          className="numeric"
+                          aria-sort={
+                            active
+                              ? sort.descending
+                                ? "descending"
+                                : "ascending"
+                              : undefined
                           }
                         >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSort({
+                                field: key,
+                                descending: !active || !sort.descending,
+                              })
+                            }
+                          >
+                            {label}
+                            <SortIcon size={12} />
+                          </button>
+                        </th>
+                      );
+                    })
+                  : sortableFields
+                      .filter(({ key }) => key !== "repositories")
+                      .map(({ key, label }) => (
+                        <th key={key} scope="col" className="numeric">
                           {label}
-                          <SortIcon size={12} />
-                        </button>
-                      </th>
-                    );
-                  })
-                ) : (
-                  <>
-                    <th className="numeric" scope="col">
-                      提交数
-                    </th>
-                    <th className="numeric" scope="col">
-                      新增行
-                    </th>
-                    <th className="numeric" scope="col">
-                      删除行
-                    </th>
-                  </>
-                )}
+                        </th>
+                      ))}
                 <th scope="col">{authorView ? "最近提交" : "同步状态"}</th>
               </tr>
             </thead>
@@ -327,6 +364,7 @@ export function ContributionTable({
                 <RepositoryRows
                   repos={shownRepos}
                   records={records}
+                  requests={requests}
                   openDetail={openDetail}
                 />
               )}

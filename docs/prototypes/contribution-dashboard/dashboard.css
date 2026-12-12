@@ -164,7 +164,7 @@
 }
 .metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 .metric {
   display: grid;
@@ -186,6 +186,7 @@
   display: grid;
   width: 28px;
   height: 28px;
+  flex-shrink: 0;
   place-items: center;
   border-radius: 7px;
   color: var(--metric-color);
@@ -202,6 +203,15 @@
 }
 .metric.people {
   --metric-color: var(--color-brand-violet);
+}
+.metric.changes {
+  --metric-color: var(--color-text-secondary);
+}
+.metric.requests {
+  --metric-color: var(--color-brand-violet);
+}
+.metric.merged {
+  --metric-color: var(--color-brand-teal);
 }
 .metric > strong,
 .coverage-total strong {
@@ -257,6 +267,10 @@
 .trend-plot[data-metric="lines"] {
   --bar-first: var(--color-success);
   --bar-second: var(--color-danger);
+}
+.trend-plot[data-metric="requests"] {
+  --bar-first: var(--color-brand-violet);
+  --bar-second: var(--color-brand-teal);
 }
 .trend-plot {
   display: grid;
@@ -727,6 +741,17 @@ tr:hover td {
   border-radius: 6px;
 }
 
+@container report (max-width: 1000px) {
+  .metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .metric:nth-child(5) {
+    border-left: 0;
+  }
+  .metric:nth-child(n + 5) {
+    border-top: 1px solid var(--color-border-faint);
+  }
+}
 @container report (max-width: 790px) {
   .count-meter {
     display: none;
@@ -739,7 +764,7 @@ tr:hover td {
   .metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .metric:nth-child(3) {
+  .metric:nth-child(odd) {
     border-left: 0;
   }
   .metric:nth-child(n + 3) {
@@ -756,9 +781,6 @@ tr:hover td {
   }
 }
 @media (max-width: 730px) {
-  .contribution-task-sidebar {
-    display: none;
-  }
   .desktop-titlebar {
     padding-inline-start: 10px;
   }

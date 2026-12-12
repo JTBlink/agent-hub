@@ -1,6 +1,7 @@
 export const platforms = ["GitHub", "GitLab"] as const;
 export type Platform = (typeof platforms)[number];
-export type Scope = "全部来源" | Platform;
+export const allSources = "全部授权仓库";
+export type Scope = typeof allSources | Platform;
 export type Coverage = "complete" | "partial" | "denied";
 
 export interface Repository {
@@ -113,6 +114,15 @@ export interface Commit {
   lines: { additions: number; deletions: number } | null;
 }
 
+export interface RequestEvent {
+  id: number;
+  title: string;
+  day: number;
+  author: Author;
+  repo: Repository;
+  kind: "opened" | "merged";
+}
+
 const titles = [
   "修复列表刷新时的焦点丢失",
   "完善同步失败后的重试逻辑",
@@ -168,6 +178,40 @@ export const discoveredCommits = commits
     sha: (0xf100000 + index).toString(16),
   }));
 
+export const requestEvents: RequestEvent[] = commits
+  .filter((_, index) => index % 6 === 0)
+  .flatMap((commit, index) => {
+    const request = {
+      id: 30 + index,
+      title: commit.title,
+      repo: commit.repo,
+      author: commit.author,
+    };
+    const opened: RequestEvent = {
+      ...request,
+      day: commit.day - 3,
+      kind: "opened",
+    };
+    return index % 4 === 0
+      ? [opened]
+      : [opened, { ...request, day: commit.day, kind: "merged" }];
+  });
+
+export const discoveredRequestEvents = discoveredCommits
+  .slice(0, 3)
+  .flatMap((commit, index): RequestEvent[] => {
+    const request = {
+      id: 40 + index,
+      title: commit.title,
+      repo: commit.repo,
+      author: commit.author,
+    };
+    return [
+      { ...request, day: commit.day - 1, kind: "opened" },
+      { ...request, day: commit.day, kind: "merged" },
+    ];
+  });
+
 const endDate = Date.UTC(2026, 11, 12);
 const dayMs = 86_400_000;
 const monthDay = new Intl.DateTimeFormat("zh-CN", {
@@ -179,30 +223,43 @@ export const dateLabel = (day: number) =>
   monthDay.format(endDate + (day - 89) * dayMs);
 export const number = (value: number) => value.toLocaleString("zh-CN");
 
-export function summarize(records: Commit[]) {
+export function summarize(records: Commit[], requests: RequestEvent[] = []) {
   return records.reduce(
     (total, commit) => {
       total.count++;
       total.additions += commit.lines?.additions ?? 0;
       total.deletions += commit.lines?.deletions ?? 0;
+      total.changed +=
+        (commit.lines?.additions ?? 0) + (commit.lines?.deletions ?? 0);
       total.measured += Number(commit.lines !== null);
       return total;
     },
-    { count: 0, additions: 0, deletions: 0, measured: 0 },
+    {
+      count: 0,
+      additions: 0,
+      deletions: 0,
+      changed: 0,
+      measured: 0,
+      opened: requests.filter((event) => event.kind === "opened").length,
+      merged: requests.filter((event) => event.kind === "merged").length,
+    },
   );
 }
 export type Totals = ReturnType<typeof summarize>;
 
-export function rankAuthors(records: Commit[]) {
+export function rankAuthors(records: Commit[], requests: RequestEvent[]) {
   return authors.flatMap((author) => {
     const entries = records.filter((commit) => commit.author === author);
-    return entries.length
+    const events = requests.filter((event) => event.author === author);
+    return entries.length || events.length
       ? [
           {
             author,
             records: entries,
-            ...summarize(entries),
-            repositories: new Set(entries.map((commit) => commit.repo)).size,
+            ...summarize(entries, events),
+            repositories: new Set(
+              [...entries, ...events].map((entry) => entry.repo),
+            ).size,
           },
         ]
       : [];

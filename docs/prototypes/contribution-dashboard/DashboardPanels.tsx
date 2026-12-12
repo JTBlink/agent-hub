@@ -6,6 +6,9 @@ import {
   CircleAlert,
   GitCommitHorizontal,
   GitFork,
+  GitMerge,
+  GitPullRequest,
+  ListPlus,
   Github,
   Gitlab,
   UsersRound,
@@ -18,19 +21,36 @@ import {
   type Commit,
   type Platform,
   type Repository,
+  type RequestEvent,
 } from "./demo";
 
 export type Days = 7 | 30 | 90;
-export type Metric = "commits" | "lines";
+export type Metric = "commits" | "lines" | "requests";
+const metricOptions: {
+  key: Metric;
+  label: string;
+  legend: [string, string];
+}[] = [
+  { key: "commits", label: "提交数", legend: ["GitHub", "GitLab"] },
+  { key: "lines", label: "变动行", legend: ["新增", "删除"] },
+  { key: "requests", label: "MR / PR", legend: ["发起", "合并"] },
+];
 
 export function PlatformIcon({ platform }: { platform: Platform }) {
   return platform === "GitHub" ? <Github size={16} /> : <Gitlab size={16} />;
 }
 
-export function Overview({ records }: { records: Commit[] }) {
-  const totals = summarize(records);
-  const active = new Set(records.map((commit) => commit.author)).size;
-  const repoCount = new Set(records.map((commit) => commit.repo)).size;
+export function Overview({
+  records,
+  requests,
+}: {
+  records: Commit[];
+  requests: RequestEvent[];
+}) {
+  const totals = summarize(records, requests);
+  const activity = [...records, ...requests];
+  const active = new Set(activity.map((entry) => entry.author)).size;
+  const repoCount = new Set(activity.map((entry) => entry.repo)).size;
   const completeness =
     totals.measured === totals.count
       ? "按 Git 差异统计"
@@ -58,9 +78,30 @@ export function Overview({ records }: { records: Commit[] }) {
       style: "deletions",
     },
     {
+      label: "变动行数",
+      value: totals.measured ? number(totals.changed) : "—",
+      note: "新增行 + 删除行",
+      icon: ListPlus,
+      style: "changes",
+    },
+    {
+      label: "发起 MR / PR",
+      value: number(totals.opened),
+      note: "按发起日期",
+      icon: GitPullRequest,
+      style: "requests",
+    },
+    {
+      label: "合并 MR / PR",
+      value: number(totals.merged),
+      note: "按合并日期",
+      icon: GitMerge,
+      style: "merged",
+    },
+    {
       label: "活跃作者",
       value: number(active),
-      note: `在 ${repoCount} 个仓库有提交`,
+      note: `在 ${repoCount} 个仓库有活动`,
       icon: UsersRound,
       style: "people",
     },
@@ -83,7 +124,12 @@ export function Overview({ records }: { records: Commit[] }) {
   );
 }
 
-function trendBuckets(records: Commit[], days: Days, metric: Metric) {
+function trendBuckets(
+  records: Commit[],
+  requests: RequestEvent[],
+  days: Days,
+  metric: Metric,
+) {
   const start = 90 - days;
   const interval = days === 90 ? 7 : 1;
   return Array.from({ length: Math.ceil(days / interval) }, (_, index) => {
@@ -92,13 +138,22 @@ function trendBuckets(records: Commit[], days: Days, metric: Metric) {
     const entries = records.filter(
       (commit) => commit.day >= from && commit.day <= to,
     );
-    const totals = summarize(entries);
+    const totals = summarize(
+      entries,
+      requests.filter((event) => event.day >= from && event.day <= to),
+    );
     const first =
       metric === "commits"
         ? entries.filter((entry) => entry.repo.platform === "GitHub").length
-        : totals.additions;
+        : metric === "lines"
+          ? totals.additions
+          : totals.opened;
     const second =
-      metric === "commits" ? totals.count - first : totals.deletions;
+      metric === "commits"
+        ? totals.count - first
+        : metric === "lines"
+          ? totals.deletions
+          : totals.merged;
     return { from, to, first, second, totals };
   });
 }
@@ -113,22 +168,25 @@ function axisStep(peak: number) {
 
 export function Trend({
   records,
+  requests,
   days,
   metric,
   onMetric,
 }: {
   records: Commit[];
+  requests: RequestEvent[];
   days: Days;
   metric: Metric;
   onMetric: (metric: Metric) => void;
 }) {
-  const buckets = trendBuckets(records, days, metric);
+  const buckets = trendBuckets(records, requests, days, metric);
   const step = axisStep(
     Math.max(...buckets.map((bucket) => bucket.first + bucket.second)),
   );
   const maximum = step * 4;
   const [firstLabel, secondLabel] =
-    metric === "commits" ? ["GitHub", "GitLab"] : ["新增", "删除"];
+    metricOptions.find((option) => option.key === metric)?.legend ??
+    metricOptions[0].legend;
   const labels = buckets.filter(
     (_, index) =>
       index === buckets.length - 1 ||
@@ -139,24 +197,20 @@ export function Trend({
     <section className="panel trend" aria-labelledby="trend-heading">
       <div className="panel-head">
         <div>
-          <h2 id="trend-heading">提交趋势</h2>
+          <h2 id="trend-heading">贡献趋势</h2>
           <p>{days === 90 ? "按周汇总" : "按日汇总"}</p>
         </div>
         <div className="segmented" role="group" aria-label="趋势指标">
-          <button
-            type="button"
-            aria-pressed={metric === "commits"}
-            onClick={() => onMetric("commits")}
-          >
-            提交数
-          </button>
-          <button
-            type="button"
-            aria-pressed={metric === "lines"}
-            onClick={() => onMetric("lines")}
-          >
-            变更行
-          </button>
+          {metricOptions.map(({ key, label }) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={metric === key}
+              onClick={() => onMetric(key)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       </div>
       <div className="trend-plot" data-metric={metric}>
@@ -234,7 +288,7 @@ export function CoveragePanel({
       <div className="panel-head">
         <div>
           <h2 id="coverage-heading">仓库覆盖</h2>
-          <p>当前来源 · 默认分支</p>
+          <p>当前范围 · 授权远端仓库</p>
         </div>
         <GitFork className="coverage-icon" size={19} />
       </div>
