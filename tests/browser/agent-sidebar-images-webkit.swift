@@ -46,7 +46,7 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
         const check = (test, label) => { if (!test) throw Error(label); };
         const toggle = await waitFor("Agent sidebar toggle", () => query('button[aria-label="Agent 侧栏"]'));
         const target = {session: "default", workspace_id: "qa", pane_id: "hc:qa", terminal_id: "qa", revision: 1, agent_session: null};
-        const directCore = {session: "default", pane_id: "hc:direct", terminal_id: "direct"};
+        const directCore = {session: "hc:sidebar", pane_id: "hc:direct", terminal_id: "direct"};
         const useCore = new URLSearchParams(location.search).get("theme") === "light";
         const expectedAgent = useCore ? "claude" : "codex";
         const expectedAgentLabel = useCore ? "Claude Code" : "Codex";
@@ -87,7 +87,7 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
             case "terminal_ack": terminalOutput.add(args.id); return baseline(command, args, options);
             case "terminal_agent_prompt": terminalPrompts.push(args); return;
             case "herdr_snapshot": {
-              if (useCore && terminalLaunches.length) {
+              if (useCore && args.session === "hc:sidebar" && terminalLaunches.length) {
                 const pane = {...target, ...directCore, tab_id: "direct-tab",
                   cwd: terminalLaunches[0].args.worktreePath, agent: expectedAgent, agent_status: "idle",
                   agent_session: {id: "direct-agent"}};
@@ -159,6 +159,7 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
           .catch(error => { throw Error(error.message + ": " + JSON.stringify({launches: terminalLaunches.length, panel: terminalPanel().textContent})); });
         check(actionsPanel().getBoundingClientRect().height === 0 && terminalPanel().getBoundingClientRect().height > 0 &&
           terminalLaunches[0].args.launch.agent === expectedAgent && !!terminalLaunches[0].args.worktreePath &&
+          terminalLaunches[0].args.launch.core_session === "hc:sidebar" &&
           launches.length === 0 && location.href === sidebarRoute, "Expected the default Agent terminal in the selected workspace");
         check(headerStaysFixed(), "Switching to the Agent changed the header height");
         actions.click();
@@ -186,25 +187,34 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
           tab("指令").getAttribute("aria-selected") === "true");
         check(terminalLaunches.length === 1, "Changing the default unexpectedly started a new Agent");
         defaultAgent = "codex";
-        query('button[aria-label="新建草稿"]').click();
-        await waitFor("new draft", () => actionsPanel().querySelector("textarea") !== directDraft);
+        toggle.click();
+        await waitFor("sidebar hidden before restoring Codex", () => sidebarHeader.getBoundingClientRect().height === 0);
+        toggle.click();
         await waitFor("Codex selected for the next draft", () => tab("Agent").querySelector('[title="Codex"] img'));
         const area = await waitFor("composer", () => query('.agent-delivery-card textarea[aria-label="给 Agent 的请求"]'));
         const form = area.form;
         await waitFor("composer focus when sidebar opens", () => document.activeElement === area);
-        const newRequest = query('button[aria-label="新建草稿"]');
+        const capture = query('button[aria-label="获取上下文"]');
+        const nextProject = [...directWorkspace.options].find(option => option.value && option.value !== directWorkspace.value);
+        check(nextProject, "Expected a second workspace for the send-first scenario");
+        directWorkspace.value = nextProject.value;
+        directWorkspace.dispatchEvent(new Event("change", {bubbles: true}));
+        setDraft(area, "Preserve this instruction while refreshing context");
+        capture.click();
+        await waitFor("context captured without replacing the draft", () => area.value === "Preserve this instruction while refreshing context" &&
+          form.querySelector('button[aria-label^="移除卡片"]'));
         const header = tab("指令").closest("header");
         const closeSidebar = header?.querySelector('button[aria-label="关闭"]');
         const rowCenter = element => {
           const bounds = element.getBoundingClientRect();
           return bounds.top + bounds.height / 2;
         };
-        check(header && closeSidebar && header.contains(tab("Agent")) && header.contains(newRequest) &&
-          [tab("Agent"), newRequest, closeSidebar].every(element => Math.abs(rowCenter(element) - rowCenter(tab("指令"))) < 1),
+        check(header && closeSidebar && header.contains(tab("Agent")) && header.contains(capture) &&
+          [tab("Agent"), capture, closeSidebar].every(element => Math.abs(rowCenter(element) - rowCenter(tab("指令"))) < 1),
           "Tabs and sidebar actions must share one header row");
-        const requestLabel = newRequest.querySelector("span");
-        check(newRequest.title === "使用当前页面的上下文新建草稿" && newRequest.getBoundingClientRect().width > 0 &&
-          (useCore || requestLabel.getBoundingClientRect().width > 0) &&
+        const captureLabel = capture.querySelector("span");
+        check(capture.title === "获取上下文" && capture.getBoundingClientRect().width > 0 &&
+          (useCore || captureLabel.getBoundingClientRect().width > 0) &&
           closeSidebar.getBoundingClientRect().right <= header.getBoundingClientRect().right,
           "Sidebar actions need visible controls and accessible labels at both widths");
         const add = form.querySelector('button[aria-label="添加上下文"]');

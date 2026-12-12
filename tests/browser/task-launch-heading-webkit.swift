@@ -49,7 +49,7 @@ final class TaskLaunchHeadingTest: NSObject, WKNavigationDelegate {
         let composerInputHeight;
         if (openComposerFirst && !detailsOnly) {
           toggle.click();
-          await findVisible('button[aria-label="新建草稿"]');
+          await findVisible('button[aria-label="获取上下文"]');
           await findVisible('.agent-delivery-card button[type="submit"]');
           const input = await findVisible('.agent-delivery-card textarea');
           composerInputHeight = input.getBoundingClientRect().height;

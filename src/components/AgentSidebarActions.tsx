@@ -1,4 +1,4 @@
-import { Bot, SquarePen, X } from "lucide-react";
+import { Bot, ScanText, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { CopyTextButton } from "./CopyTextButton";
 
@@ -7,14 +7,14 @@ export function AgentSidebarActions({
   prompt,
   contextLoading,
   onTaskLaunch,
-  onNewRequest,
+  onCaptureContext,
   onClose,
 }: {
   busy: boolean;
   prompt: string;
   contextLoading: boolean;
   onTaskLaunch?: () => void;
-  onNewRequest: () => void;
+  onCaptureContext?: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -35,14 +35,14 @@ export function AgentSidebarActions({
       <button
         type="button"
         className="app-button-ghost h-7 shrink-0 gap-1.5 whitespace-nowrap rounded-md px-2 py-0 text-xs font-medium text-secondary"
-        title={t("agentSidebar.newDraftHint")}
-        aria-label={t("agentSidebar.newDraft")}
-        disabled={busy}
-        onClick={onNewRequest}
+        title={t("agentSidebar.captureContext")}
+        aria-label={t("agentSidebar.captureContext")}
+        disabled={busy || contextLoading || !onCaptureContext}
+        onClick={onCaptureContext}
       >
-        <SquarePen size={13} aria-hidden="true" />
-        <span className="agent-sidebar-new-draft-label">
-          {t("agentSidebar.newDraft")}
+        <ScanText size={14} aria-hidden="true" />
+        <span className="agent-sidebar-capture-label">
+          {t("agentSidebar.captureContext")}
         </span>
       </button>
       <CopyTextButton

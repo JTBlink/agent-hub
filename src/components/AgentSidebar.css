@@ -38,7 +38,7 @@
     @apply w-6 justify-center px-0;
   }
 
-  .agent-sidebar-new-draft-label {
+  .agent-sidebar-capture-label {
     @apply hidden;
   }
 

@@ -46,7 +46,6 @@ import {
   AgentSidebarContext,
   useAgentSidebarController,
 } from "../hooks/useAgentSidebar";
-import { workbenchAgentRequest } from "../lib/agentSidebarContext";
 import { TaskLaunchSidebarSlot } from "./AgentSidebarFrame";
 
 const AgentSidebar = lazy(() =>
@@ -197,21 +196,6 @@ export function Layout() {
     };
   }, [navigate, refreshAppData, shortcuts.settings, shortcuts.refresh]);
 
-  const readCurrentAgentContext = () => {
-    const source = agentSidebar.readContext(location.key);
-    if (source) return source;
-    const checkout = projectCheckoutRoute(pathname, search);
-    const project = projects.find(
-      ({ id }) => id === (checkout?.projectId ?? currentTerminal?.projectId),
-    );
-    return workbenchAgentRequest(
-      project,
-      checkout ? (checkout.worktreePath ?? project?.path) : workspacePath,
-      t,
-      pathname,
-    );
-  };
-
   const workbench = (
     <SidebarVisibilityContext.Provider
       value={{
@@ -330,13 +314,6 @@ export function Layout() {
                   onClose={agentSidebar.hide}
                   onBusyChange={agentSidebar.setBusy}
                   onContextChange={agentSidebar.setContext}
-                  onNewRequest={() =>
-                    agentSidebar.open(
-                      readCurrentAgentContext(),
-                      undefined,
-                      true,
-                    )
-                  }
                 />
               </Suspense>
             )}

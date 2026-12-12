@@ -586,8 +586,6 @@
     "toggle": "Agent 側欄",
     "show": "顯示 Agent 側欄",
     "hide": "隱藏 Agent 側欄",
-    "newDraft": "新建草稿",
-    "newDraftHint": "使用目前頁面的上下文新建草稿",
     "copy": "複製請求和脈絡",
     "copied": "已複製請求和脈絡",
     "contextFailed": "無法讀取脈絡",

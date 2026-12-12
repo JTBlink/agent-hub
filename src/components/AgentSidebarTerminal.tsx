@@ -1,5 +1,7 @@
 import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
+import { herdrEnabled } from "@app/herdr";
+import { SIDEBAR_HERDR_SESSION } from "../integrations/herdr/contracts";
 import type { useAgentSidebarTerminal } from "../hooks/useAgentSidebarTerminal";
 import { SegmentedTabPanel } from "./SegmentedTabs";
 
@@ -23,6 +25,7 @@ export function AgentSidebarTerminal({
   const { t } = useTranslation();
   const { tab, target, attachment } = terminal;
   const active = tab === "terminal";
+  const terminalVisible = active && visible && terminal.matches;
   return (
     <SegmentedTabPanel
       id={id}
@@ -30,36 +33,48 @@ export function AgentSidebarTerminal({
       active={active}
       className={active ? "flex min-h-0 flex-1 flex-col" : "hidden"}
     >
-      {target ? (
-        <Suspense
-          fallback={
-            <p className="p-3 text-xs text-muted">{t("common.loading")}</p>
+      {target && (
+        <div
+          className={
+            terminal.matches ? "flex min-h-0 flex-1 flex-col" : "hidden"
           }
         >
-          <TerminalPane
-            key={terminal.paneKey}
-            projectId={attachment?.project_id ?? target.projectId}
-            worktreePath={attachment?.path ?? target.path}
-            agent={attachment ? undefined : target.agent}
-            herdrTarget={attachment?.target}
-            active={active && visible}
-            visible={active && visible}
-            onReady={terminal.onReady}
-            onExit={terminal.finish}
-            onStartError={terminal.finish}
-          />
-          {terminal.finished && !attachment && (
-            <button
-              type="button"
-              className="app-button-secondary m-2 self-start"
-              onClick={terminal.restart}
-            >
-              {t("agentSidebar.restartAgent")}
-            </button>
-          )}
-        </Suspense>
-      ) : (
-        <p className="p-3 text-xs text-muted">{emptyMessage}</p>
+          <Suspense
+            fallback={
+              <p className="p-3 text-xs text-muted">{t("common.loading")}</p>
+            }
+          >
+            <TerminalPane
+              key={terminal.paneKey}
+              projectId={attachment?.project_id ?? target.projectId}
+              worktreePath={attachment?.path ?? target.path}
+              agent={attachment ? undefined : target.agent}
+              agentCoreSession={
+                herdrEnabled && !attachment ? SIDEBAR_HERDR_SESSION : undefined
+              }
+              herdrTarget={attachment?.target}
+              active={terminalVisible}
+              visible={terminalVisible}
+              onReady={terminal.onReady}
+              onExit={terminal.finish}
+              onStartError={terminal.finish}
+            />
+            {terminal.finished && !attachment && (
+              <button
+                type="button"
+                className="app-button-secondary m-2 self-start"
+                onClick={terminal.restart}
+              >
+                {t("agentSidebar.restartAgent")}
+              </button>
+            )}
+          </Suspense>
+        </div>
+      )}
+      {!terminal.matches && (
+        <div className="flex flex-1 items-center justify-center p-3">
+          <p className="text-xs text-muted">{emptyMessage}</p>
+        </div>
       )}
     </SegmentedTabPanel>
   );

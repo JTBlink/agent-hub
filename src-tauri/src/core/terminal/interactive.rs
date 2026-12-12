@@ -16,6 +16,7 @@ pub(crate) fn prepare(
     {
         use crate::core::herdr::{hc, session_sources};
         let core = match core_session {
+            Some(session_sources::SIDEBAR_KEY) => session_sources::sidebar_core()?,
             Some(session) => Some(session_sources::core(session)?),
             None => hc::Core::discover(),
         };

@@ -21,6 +21,13 @@ export function useAgentSidebarTerminal(
   const [view, setView] = useState<TerminalView>();
   const [session, setSession] = useState<AgentSidebarTerminalSession>();
   const [finished, setFinished] = useState(false);
+  const [agent, setAgent] = useState(target?.agent);
+
+  if (target?.agent !== agent) {
+    setAgent(target?.agent);
+    if (tab === "terminal" && view && target?.agent !== view.target.agent)
+      setTab("actions");
+  }
 
   const matches = !!view && view.target.key === target?.key;
   const attachment =
@@ -30,9 +37,11 @@ export function useAgentSidebarTerminal(
   const selectTab = (next: Tab) => {
     if (next === "terminal" && !matches) {
       if (busy) return;
-      setView(target && { target, attachment: result?.attachment, attempt: 0 });
-      setSession(undefined);
-      setFinished(false);
+      if (target) {
+        setView({ target, attachment: result?.attachment, attempt: 0 });
+        setSession(undefined);
+        setFinished(false);
+      }
     }
     setTab(next);
   };
@@ -50,6 +59,7 @@ export function useAgentSidebarTerminal(
   return {
     tab,
     selectTab,
+    matches,
     target: view?.target,
     attachment,
     paneKey: view && JSON.stringify([view.target.key, view.attempt]),

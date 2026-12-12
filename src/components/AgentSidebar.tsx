@@ -19,7 +19,6 @@ import {
   type AgentSidebarNote,
 } from "../hooks/useAgentSidebarComposer";
 import type { Project, ToolInfo } from "../lib/tauri";
-import { herdrAgents } from "../lib/terminalAgents";
 import { worktreeDirectoryName } from "../lib/worktreeApi";
 import { AgentIcon } from "./AgentIcon";
 import { AgentSelect } from "./AgentSelect";
@@ -49,7 +48,6 @@ export function AgentSidebar({
   tools,
   onClose,
   onBusyChange,
-  onNewRequest,
   onContextChange,
 }: {
   id: string;
@@ -59,7 +57,6 @@ export function AgentSidebar({
   tools: readonly ToolInfo[];
   onClose: () => void;
   onBusyChange: (busy: boolean) => void;
-  onNewRequest: () => void;
   onContextChange: (request: AgentSidebarRequest) => void;
 }) {
   const { t } = useTranslation();
@@ -118,16 +115,6 @@ export function AgentSidebar({
   const terminal = useAgentSidebarTerminal(terminalTarget, result, busy);
   const { tab } = terminal;
   const actionsActive = tab === "actions";
-  if (
-    !actionsActive &&
-    terminal.target &&
-    selected &&
-    selected.id !== terminal.target.agent
-  )
-    terminal.selectTab("actions");
-  const terminalAgent = actionsActive
-    ? selected
-    : (herdrAgents.find(({ id }) => id === terminal.target?.agent) ?? selected);
   const canSend =
     canCompose && (terminal.direct ? !!terminal.session : core === "ready");
   useEffect(() => {
@@ -141,7 +128,6 @@ export function AgentSidebar({
     contextLoading ||
     !!contextError;
   const clearLabel = t("agentSidebar.clearContext");
-  const captureLabel = t("agentSidebar.captureContext");
   const sidebarLabel = t("agentSidebar.title");
   const workspaceLabel = t("agentSidebar.workspace");
   const removeContextSection = (sectionId: string) => {
@@ -459,17 +445,6 @@ export function AgentSidebar({
                     disabled: locked || images.loading,
                     onSelect: () => imageInput.current?.click(),
                   },
-                  ...(canCaptureContext
-                    ? [
-                        {
-                          key: "context",
-                          label: captureLabel,
-                          disabled: locked || contextLoading,
-                          onSelect: () =>
-                            captureContext(sidebar?.readContext(key) ?? null),
-                        },
-                      ]
-                    : []),
                 ]}
               />
               <div className="min-w-0 flex-1">
@@ -572,10 +547,10 @@ export function AgentSidebar({
             {
               id: "terminal",
               label: t("agentSidebar.agent"),
-              icon: terminalAgent ? (
+              icon: selected ? (
                 <AgentIcon
-                  agentKey={terminalAgent.toolKey}
-                  displayName={terminalAgent.label}
+                  agentKey={selected.toolKey}
+                  displayName={selected.label}
                   className="size-3.5 rounded-sm border-0 bg-transparent"
                 />
               ) : (
@@ -599,7 +574,14 @@ export function AgentSidebar({
           onTaskLaunch={
             sidebar?.taskLaunchAvailable ? sidebar.resumeTaskLaunch : undefined
           }
-          onNewRequest={onNewRequest}
+          onCaptureContext={
+            canCaptureContext && !locked
+              ? () => {
+                  captureContext(sidebar?.readContext(key) ?? null);
+                  terminal.selectTab("actions");
+                }
+              : undefined
+          }
           onClose={onClose}
         />
       }
