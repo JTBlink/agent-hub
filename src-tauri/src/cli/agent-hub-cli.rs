@@ -27,8 +27,8 @@ use crate::commands::{
 use crate::core::git_backup;
 use crate::core::{
     app_state, audit_log::AuditDraft, central_repo, error::AppError, git_fetcher, installer,
-    repo_lock::RepoLock, scanner, scenario_service, skill_metadata, skill_store::SkillStore,
-    skillssh_api, sync_engine, sync_metadata, tool_adapters, tool_service,
+    repo_lock::RepoLock, scanner, scenario_service, skill_metadata, skill_mirror,
+    skill_store::SkillStore, skillssh_api, sync_engine, sync_metadata, tool_adapters, tool_service,
 };
 use anyhow::{anyhow, bail, Context};
 use clap::{Arg, ArgAction, Args, Command, CommandFactory, Parser, Subcommand};
@@ -1031,8 +1031,16 @@ fn run(cli: Cli) -> anyhow::Result<()> {
     }
 
     let store = app_state::initialize_cli_store()?;
+    // Deployment changes reach launcher account homes even when the desktop
+    // app is not running. A custom library root is a separate setup, so it
+    // leaves the user's mirrors alone.
+    let mirrors = cli.skills_root.is_none()
+        && matches!(
+            cli.command,
+            Commands::Tools(_) | Commands::Skills(_) | Commands::SkillGroups(_)
+        );
 
-    match cli.command {
+    let result = match cli.command {
         #[cfg(feature = "herdr")]
         Commands::ApplyApplicationPermit { .. } | Commands::BuildToolsRemote { .. } => {
             unreachable!()
@@ -1054,7 +1062,11 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Commands::Help { .. } => unreachable!("handled before opening the store"),
         Commands::Automations(_) => unreachable!("handled before opening the store"),
         Commands::Shortcuts(_) => unreachable!("handled before opening the store"),
+    };
+    if mirrors && result.is_ok() {
+        skill_mirror::reconcile(&store);
     }
+    result
 }
 
 // ── repo ──────────────────────────────────────────────────────────────────

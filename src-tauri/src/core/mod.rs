@@ -1,4 +1,5 @@
 pub mod agent_execution;
+pub(crate) mod agent_homes;
 pub mod agent_launch_config;
 pub mod agent_launcher;
 pub mod agent_runtime;
@@ -69,6 +70,7 @@ pub(crate) mod shared_skill_index;
 pub mod skill_auto_updater;
 mod skill_deployment;
 pub mod skill_metadata;
+pub(crate) mod skill_mirror;
 pub mod skill_rename;
 pub mod skill_store;
 pub mod skill_versions;

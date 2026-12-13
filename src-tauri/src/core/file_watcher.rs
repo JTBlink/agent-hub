@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use notify::{Config, Event, RecommendedWatcher, RecursiveMode, Watcher};
 use tauri::Emitter;
 
-use super::{central_repo, skill_store::SkillStore, tool_adapters};
+use super::{central_repo, skill_mirror::MirrorWatch, skill_store::SkillStore, tool_adapters};
 
 const APP_FS_CHANGED_EVENT: &str = "app-files-changed";
 const WATCH_RESCAN_INTERVAL: Duration = Duration::from_secs(3);
@@ -311,6 +311,8 @@ pub fn start_file_watcher<R: tauri::Runtime>(app: tauri::AppHandle<R>, store: Ar
         let mut automation_watched = false;
         let config_root = super::user_config::root();
         let mut config_watched = false;
+        // Starts dirty, so the first tick also reconciles at launch.
+        let mut mirrors = MirrorWatch::new();
 
         let emit_now = |last_emit: &mut Instant| {
             if let Err(err) = app.emit(APP_FS_CHANGED_EVENT, ()) {
@@ -355,6 +357,10 @@ pub fn start_file_watcher<R: tauri::Runtime>(app: tauri::AppHandle<R>, store: Ar
                         .replace(version)
                         .is_some_and(|previous| previous != version)
                 });
+                if external_write {
+                    mirrors.mark_dirty();
+                }
+                mirrors.tick(&store);
                 let changed = sync_watch_set(&mut watcher, &mut watched, &store) || external_write;
                 // No path information here, so a mute window classifies as
                 // Foreign: the change defers instead of vanishing.
@@ -378,6 +384,7 @@ pub fn start_file_watcher<R: tauri::Runtime>(app: tauri::AppHandle<R>, store: Ar
 
             match rx.recv_timeout(Duration::from_millis(500)) {
                 Ok(Ok(event)) => {
+                    mirrors.observe(&event.paths);
                     let automation_event = event.paths.iter().any(|path| {
                         path == &automation_root || path == &automation_root.join("tasks.json")
                     });
