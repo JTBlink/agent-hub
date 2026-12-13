@@ -1,6 +1,7 @@
 //! Project projection for local Herdr Core terminals.
 use super::hc_layout::{
     terminal_layout, terminal_panes, valid_id, DesktopLayout, DOCUMENT_NAME, SPACE_PREFIX,
+    TERMINAL_LABEL,
 };
 use super::hc_shared_terminal::{publish_at, Placement};
 use super::{
@@ -185,7 +186,7 @@ fn terminal_checkout(row: &Value) -> Option<PathBuf> {
 }
 
 pub(super) fn desktop_directory(row: &Value) -> Option<PathBuf> {
-    if row["labels"][super::hc_migration::TERMINAL_LABEL].is_string() {
+    if row["labels"][TERMINAL_LABEL].is_string() {
         return directory(row);
     }
     terminal_checkout(row).or_else(|| directory(row))
@@ -481,7 +482,7 @@ pub(super) fn project_snapshot_rows(result: Value, layout: DesktopLayout) -> Res
 }
 
 impl Core {
-    fn require_session(&self, session: &str) -> Result<()> {
+    pub(super) fn require_session(&self, session: &str) -> Result<()> {
         ensure!(
             session == self.session_key(),
             "Select the matching Herdr Core session"
@@ -524,14 +525,6 @@ impl Core {
         workspace: &str,
         requested: Option<&str>,
     ) -> Result<OpenedWorkspace> {
-        self.require_session(session)?;
-        if requested.is_none() {
-            if let Some(live) =
-                super::hc_migration::restore_tabs(self, workspace)?.open_live(store)?
-            {
-                return Ok(live);
-            }
-        }
         let snapshot = self.snapshot(session)?;
         let active_tab = snapshot
             .workspaces
@@ -566,7 +559,7 @@ impl Core {
         project_id: &str,
         path: Option<&str>,
     ) -> Result<OpenedWorkspace> {
-        let mut snapshot = self.snapshot(session)?;
+        let snapshot = self.snapshot(session)?;
         let directory = project_worktrees::directory(store, project_id, path)?;
         let belongs_to_checkout = |pane: &&Pane| {
             pane.cwd
@@ -583,21 +576,6 @@ impl Core {
                 path: directory.to_string_lossy().into_owned(),
                 target: Target::from_pane(session, pane),
             });
-        }
-        let shared = snapshot.workspaces.iter().find(|workspace| {
-            workspace.workspace_id.starts_with(SPACE_PREFIX)
-                && workspace
-                    .directory
-                    .as_deref()
-                    .is_some_and(|path| Path::new(path) == directory)
-        });
-        if let Some(workspace) = shared {
-            if matches!(
-                super::hc_migration::restore_tabs(self, &workspace.workspace_id)?,
-                super::hc_migration::RestoreTabs::Restored
-            ) {
-                snapshot = self.snapshot(session)?;
-            }
         }
         let target = match snapshot.panes.iter().find(belongs_to_checkout) {
             Some(pane) => Target::from_pane(session, pane),

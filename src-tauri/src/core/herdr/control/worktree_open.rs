@@ -34,7 +34,7 @@ impl HerdrControl {
                             .is_some_and(|cwd| Path::new(cwd) == directory)
                 })
             {
-                return core.ensure(store, session, project_id, Some(path));
+                return ensure_core(core, store, session, project_id, Some(path));
             }
             let matching = |pane: &&Pane| {
                 pane.cwd

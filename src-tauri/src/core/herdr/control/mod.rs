@@ -198,7 +198,7 @@ impl HerdrControl {
     ) -> Result<OpenedWorkspace> {
         let _guard = MUTATION.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(core) = &self.core {
-            return core.open(store, session, workspace_id, pane_id);
+            return open_core(core, store, session, workspace_id, pane_id);
         }
         self.open_locked(store, session, workspace_id, pane_id)
     }
@@ -293,7 +293,7 @@ impl HerdrControl {
             .unwrap_or_else(|e| e.into_inner());
         let _guard = MUTATION.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(core) = &self.core {
-            return core.ensure(store, session, project_id, path);
+            return ensure_core(core, store, session, project_id, path);
         }
         let directory = crate::core::project_worktrees::directory(store, project_id, path)?;
         let snapshot = self.snapshot(session)?;
@@ -503,4 +503,44 @@ fn checked_directory(path: &str) -> Result<PathBuf> {
         bail!("Workspace directory is unavailable")
     };
     Ok(path)
+}
+
+/// Open a Core Space after the TUI importer restores or routes its imported tabs.
+fn open_core(
+    core: &Core,
+    store: &crate::core::skill_store::SkillStore,
+    session: &str,
+    workspace_id: &str,
+    pane_id: Option<&str>,
+) -> Result<OpenedWorkspace> {
+    core.require_session(session)?;
+    if pane_id.is_none() {
+        match hc_migration::open_space(core, store, workspace_id) {
+            Ok(Some(live)) => return Ok(live),
+            Ok(None) => {}
+            // Native tabs stay reachable when an import cannot be restored.
+            Err(error) => {
+                return core
+                    .open(store, session, workspace_id, pane_id)
+                    .map_err(|_| error)
+            }
+        }
+    }
+    core.open(store, session, workspace_id, pane_id)
+}
+
+/// Open a checkout in Core after restoring imported tabs bound to it.
+fn ensure_core(
+    core: &Core,
+    store: &crate::core::skill_store::SkillStore,
+    session: &str,
+    project_id: &str,
+    path: Option<&str>,
+) -> Result<OpenedWorkspace> {
+    core.require_session(session)?;
+    let directory = crate::core::project_worktrees::directory(store, project_id, path)?;
+    if let Err(error) = hc_migration::prepare_checkout(core, session, &directory) {
+        log::warn!("Could not restore imported Herdr TUI tabs: {error:#}");
+    }
+    core.ensure(store, session, project_id, path)
 }

@@ -1,4 +1,6 @@
+use super::restore::{restore_tabs, select_live_conversation, terminal_plans, RestoreTabs};
 use super::*;
+use crate::core::herdr::tools::HerdrTools;
 
 fn snapshot(value: Value) -> Snapshot {
     serde_json::from_value(value).unwrap()
@@ -163,6 +165,56 @@ fn upgrades_a_previous_import_in_place_with_every_live_terminal() {
     assert_eq!(tabs[0][IMPORT]["panes"][0]["id"], "w1:p1");
     assert_eq!(tabs[0][IMPORT]["panes"][1]["id"], "w1:p2");
     assert_eq!(addresses(&tabs[0]), ["t9"]);
+}
+
+#[test]
+fn keeps_a_restored_tab_when_the_tui_layout_changes_later() {
+    let folder = tempfile::tempdir().unwrap();
+    let directory = folder.path().canonicalize().unwrap();
+    let restored = json!({
+        "key":import_key("default", "w1", "tab", &directory), "activated":true,
+        "session":"default", "workspace":"w1", "tab":"tab", "cwd":directory,
+        "panes":[{"id":"w1:p1","cwd":directory,"agent":null}],
+    });
+    let mut document = Document::for_test(json!({"spaces": [{
+        "id":"sp-existing", "folder":directory, "tabs":[{
+            "id":"tb-imported", "root":{"type":"block","content":{"terminal":"t9"}},
+            (IMPORT):restored,
+        }]
+    }]}));
+    let mut legacy = source(&directory, "w1", "Work");
+    legacy.panes = snapshot(json!({"version":"legacy","panes":[
+        {"workspace_id":"w1","tab_id":"tab","pane_id":"w1:p1","terminal_id":"a","cwd":directory},
+        {"workspace_id":"w1","tab_id":"tab","pane_id":"w1:p2","terminal_id":"b","cwd":directory}
+    ]}))
+    .panes;
+    let result = merge(
+        &mut document,
+        &snapshot(json!({"version":"core"})),
+        &json!({"terminals":[]}),
+        &[("default".into(), legacy)],
+    )
+    .unwrap();
+    assert_eq!(result.tabs, 0);
+    assert_eq!(document.spaces()[0]["tabs"][0][IMPORT], restored);
+}
+
+#[test]
+fn opens_a_shell_for_a_pane_whose_agent_cannot_be_resumed() {
+    let folder = tempfile::tempdir().unwrap();
+    let directory = folder.path().canonicalize().unwrap();
+    let key = import_key("default", "w1", "tab", &directory);
+    let tab = json!({"id":"tb1", (IMPORT):{"key":key, "panes":[
+        {"id":"w1:p1","cwd":directory,"agent":{"agent":"claude"}},
+        {"id":"w1:p2","cwd":directory,"agent":{"agent":"gemini","kind":"id","value":"session-1234"}},
+    ]}});
+    let plans = terminal_plans(&tab, &HashMap::new()).unwrap();
+    assert_eq!(plans.len(), 2);
+    for plan in &plans {
+        assert!(plan.argv.is_empty());
+        assert_eq!(plan.cwd, directory);
+        assert_eq!(plan.key, digest(&[&key, plan.id]));
+    }
 }
 
 #[test]

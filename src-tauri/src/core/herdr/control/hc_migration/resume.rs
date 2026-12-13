@@ -1,6 +1,5 @@
 //! Resume exact native conversations using fixed provider commands.
 use super::super::Pane;
-use anyhow::{Context, Result};
 use serde_json::Value;
 use std::path::Path;
 
@@ -18,21 +17,13 @@ pub(super) fn spec(pane: &Pane) -> Value {
     }
 }
 
-pub(super) fn command(agent: &Value, cwd: &Path) -> Result<Vec<String>> {
-    if agent.is_null() {
-        return Ok(Vec::new());
-    }
-    let (program, arguments) = arguments(agent).context(
-        "The original Agent has no supported exact session ID. Open the conversation in the TUI.",
-    )?;
-    let executable = crate::core::tool_detection::resolve_program(program, cwd)
-        .context("Install the original Agent to resume its conversation")?;
-    let mut argv = vec![executable
-        .to_str()
-        .context("Agent path must be Unicode")?
-        .to_owned()];
+/// Native resume command, when the Agent has an exact session ID and is installed.
+pub(super) fn command(agent: &Value, cwd: &Path) -> Option<Vec<String>> {
+    let (program, arguments) = arguments(agent)?;
+    let executable = crate::core::tool_detection::resolve_program(program, cwd)?;
+    let mut argv = vec![executable.to_str()?.to_owned()];
     argv.extend(arguments.into_iter().map(str::to_owned));
-    Ok(argv)
+    Some(argv)
 }
 
 pub(super) fn arguments(agent: &Value) -> Option<(&'static str, Vec<&str>)> {

@@ -5,6 +5,10 @@ use serde_json::{json, Value};
 
 pub(super) const DOCUMENT_NAME: &str = "herdr-app";
 pub(super) const SPACE_PREFIX: &str = "hc:space/";
+/// Tab metadata written by the TUI importer; readers only use it for checkout binding.
+pub(super) const IMPORT: &str = "agenthub.tui";
+/// Terminal label that marks a terminal restored from a TUI pane.
+pub(super) const TERMINAL_LABEL: &str = "agenthub.tui_terminal";
 
 pub(super) fn terminal_tab(tab: &str, pane: &str, name: &str, terminal: &str) -> Value {
     json!({
@@ -49,6 +53,7 @@ pub(super) struct Tab {
     pub name: String,
     #[serde(default)]
     pub root: Value,
+    /// Mirrors [`IMPORT`]; serde needs the literal.
     #[serde(default, rename = "agenthub.tui")]
     pub tui: Value,
 }
