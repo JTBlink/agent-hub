@@ -5,7 +5,7 @@
 //! launcher creates. This module only registers and merges those sources. Each
 //! Agent's layout and each launcher's directory structure live in their own
 //! submodule and never refer to one another, so adding or removing a launcher
-//! only touches its registration line below.
+//! only touches its `mod` declaration and registration entry below.
 
 use std::{
     collections::HashSet,
@@ -51,7 +51,7 @@ fn config_homes_in(
     layouts: &[AgentLayout],
     launchers: &[LauncherHomes],
 ) -> Vec<PathBuf> {
-    let Some(layout) = layouts.iter().find(|layout| layout.key == agent) else {
+    let Some(layout) = layout_of(agent, layouts) else {
         return Vec::new();
     };
     let mut homes = (layout.native_homes)(home);
@@ -64,13 +64,17 @@ fn config_homes_in(
 }
 
 fn skills_dirs_of(agent: &str, layouts: &[AgentLayout], homes: Vec<PathBuf>) -> Vec<PathBuf> {
-    let Some(layout) = layouts.iter().find(|layout| layout.key == agent) else {
+    let Some(layout) = layout_of(agent, layouts) else {
         return Vec::new();
     };
     homes
         .into_iter()
         .map(|root| root.join(layout.skills_dir))
         .collect()
+}
+
+fn layout_of<'a>(agent: &str, layouts: &'a [AgentLayout]) -> Option<&'a AgentLayout> {
+    layouts.iter().find(|layout| layout.key == agent)
 }
 
 #[cfg(test)]

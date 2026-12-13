@@ -18,10 +18,12 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::Mutex,
+    time::{Duration, Instant},
 };
 
 use super::{
     agent_homes, central_repo,
+    path_guard::is_link_or_reparse_point,
     scenario_service::is_skill_path_within_root,
     skill_store::{SkillRecord, SkillStore, SkillTargetRecord},
     sync_engine::{self, ReplacePolicy, ReplaceRefused, SyncMode, TargetState},
@@ -85,7 +87,9 @@ fn mirrorable(dir: &Path, occupied: &HashSet<PathBuf>, library: &Path) -> bool {
     if !dir.parent().is_some_and(Path::is_dir) {
         return false;
     }
-    if fs::symlink_metadata(dir).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
+    // Any reparse point counts: a linked skills directory belongs to whoever
+    // set up the link.
+    if fs::symlink_metadata(dir).is_ok_and(|metadata| is_link_or_reparse_point(&metadata)) {
         return false;
     }
     let dir = identity(dir);
@@ -197,9 +201,9 @@ fn link(source: &Path, target: &Path, ownership: &Ownership) -> anyhow::Result<O
     let policy = match sync_engine::classify_target(target, Some(source))? {
         TargetState::LinkToSource => return Ok(Outcome::Current),
         TargetState::Absent => ReplacePolicy::NoClobber,
-        TargetState::ForeignLink if ownership.owns_link(target) => {
-            ReplacePolicy::Recorded { mode: "symlink" }
-        }
+        TargetState::ForeignLink if ownership.owns_link(target) => ReplacePolicy::Recorded {
+            mode: SyncMode::Symlink.as_str(),
+        },
         _ => return Ok(Outcome::Conflict),
     };
     match sync_engine::sync_skill(source, target, SyncMode::Symlink, policy) {
@@ -309,6 +313,11 @@ impl MirrorReport {
     }
 }
 
+/// How often the watcher looks for new or removed mirror directories while
+/// nothing else changed. Planning reads settings and lists launcher accounts,
+/// so it does not run on every watcher tick.
+const PLAN_REFRESH: Duration = Duration::from_secs(30);
+
 /// When the desktop file watcher should reconcile: once at start, whenever a
 /// mirrored tool's deployment directory changes or another process writes
 /// the database, and whenever the set of mirror directories changes (for
@@ -316,6 +325,7 @@ impl MirrorReport {
 pub(crate) struct MirrorWatch {
     dirty: bool,
     plans: Vec<MirrorPlan>,
+    planned_at: Option<Instant>,
 }
 
 impl MirrorWatch {
@@ -323,6 +333,7 @@ impl MirrorWatch {
         Self {
             dirty: true,
             plans: Vec::new(),
+            planned_at: None,
         }
     }
 
@@ -341,14 +352,28 @@ impl MirrorWatch {
     }
 
     pub(crate) fn tick(&mut self, store: &SkillStore) {
-        let plans = plans(store);
-        if plans != self.plans {
-            self.plans = plans;
-            self.dirty = true;
+        let now = Instant::now();
+        if self.plan_due(now) {
+            self.replan(plans(store), now);
         }
         if std::mem::take(&mut self.dirty) {
             reconcile_plans(store, &self.plans);
         }
+    }
+
+    fn plan_due(&self, now: Instant) -> bool {
+        self.dirty
+            || self
+                .planned_at
+                .map_or(true, |at| now.duration_since(at) >= PLAN_REFRESH)
+    }
+
+    fn replan(&mut self, plans: Vec<MirrorPlan>, now: Instant) {
+        if plans != self.plans {
+            self.plans = plans;
+            self.dirty = true;
+        }
+        self.planned_at = Some(now);
     }
 }
 

@@ -1063,7 +1063,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Commands::Automations(_) => unreachable!("handled before opening the store"),
         Commands::Shortcuts(_) => unreachable!("handled before opening the store"),
     };
-    if mirrors && result.is_ok() {
+    // Also after a failure: a command can fail after changing deployments.
+    if mirrors {
         skill_mirror::reconcile(&store);
     }
     result

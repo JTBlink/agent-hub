@@ -4,24 +4,52 @@ use tempfile::{tempdir, TempDir};
 
 const TOOL: &str = "claude_code";
 
-#[test]
-fn watch_reconciles_only_after_a_primary_change() {
-    let plan = MirrorPlan {
+fn account_plan(accounts: &[&str]) -> MirrorPlan {
+    MirrorPlan {
         tool: TOOL.into(),
         primary: PathBuf::from("/home/user/.claude/skills"),
-        dirs: vec![PathBuf::from(
-            "/home/user/.rec/claude/accounts/1/config/skills",
-        )],
-    };
+        dirs: accounts
+            .iter()
+            .map(|account| {
+                PathBuf::from(format!(
+                    "/home/user/.rec/claude/accounts/{account}/config/skills"
+                ))
+            })
+            .collect(),
+    }
+}
+
+#[test]
+fn watch_reconciles_only_after_a_primary_change() {
     let mut watch = MirrorWatch {
         dirty: false,
-        plans: vec![plan],
+        plans: vec![account_plan(&["1"])],
+        planned_at: None,
     };
 
     watch.observe(&[PathBuf::from("/home/user/.codex/skills/demo")]);
     assert!(!watch.dirty);
     watch.observe(&[PathBuf::from("/home/user/.claude/skills/demo")]);
     assert!(watch.dirty);
+}
+
+#[test]
+fn watch_reconciles_when_a_new_account_appears() {
+    let start = Instant::now();
+    let mut watch = MirrorWatch {
+        dirty: false,
+        plans: vec![account_plan(&["1"])],
+        planned_at: Some(start),
+    };
+
+    assert!(!watch.plan_due(start + Duration::from_secs(1)));
+    let later = start + PLAN_REFRESH;
+    assert!(watch.plan_due(later));
+    watch.replan(vec![account_plan(&["1"])], later);
+    assert!(!watch.dirty);
+    watch.replan(vec![account_plan(&["1", "2"])], later);
+    assert!(watch.dirty);
+    assert!(watch.plan_due(later));
 }
 
 #[cfg(unix)]

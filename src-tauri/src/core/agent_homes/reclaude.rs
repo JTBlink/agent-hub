@@ -18,8 +18,10 @@ const ROOT: &str = ".rec";
 const ACCOUNTS: &str = "accounts";
 const CONFIG: &str = "config";
 
-/// reclaude platform directory for each Agent it can launch.
-const PLATFORMS: &[(&str, &str)] = &[(super::claude::KEY, "claude")];
+/// reclaude platform directory for each Agent it can launch, keyed by the
+/// Agent's `ToolAdapter` key. Spelled out so this launcher does not depend on
+/// any Agent's own module.
+const PLATFORMS: &[(&str, &str)] = &[("claude_code", "claude")];
 
 pub(super) fn homes(agent: &str, home: &Path) -> Vec<PathBuf> {
     PLATFORMS
