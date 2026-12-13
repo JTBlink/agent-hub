@@ -40,15 +40,11 @@ fn request_key(window: &Webview, id: &str) -> Result<String, TaskFailure> {
 pub async fn platform_account_contexts(
     window: Webview,
     store: State<'_, Arc<SkillStore>>,
-    provider: Option<crate::core::task_browser::Provider>,
 ) -> Result<Vec<AccountContext>, AppError> {
     super::terminal::owner(&window)?;
     let store = store.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || match provider {
-        Some(provider) => accounts::global_contexts(&store, provider).map_err(AppError::io),
-        None => accounts::contexts(&store).map_err(AppError::io),
-    })
-    .await?
+    tauri::async_runtime::spawn_blocking(move || accounts::contexts(&store).map_err(AppError::io))
+        .await?
 }
 #[tauri::command]
 pub async fn platform_account_list(

@@ -6,13 +6,14 @@ import {
   RefreshCw,
   Settings2,
   TriangleAlert,
-  UserRound,
 } from "lucide-react";
 import { useContext, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
+import { PlatformAccountButton } from "../../components/accounts/PlatformAccountButton";
 import { PlatformAccountsDialog } from "../../components/accounts/PlatformAccountsDialog";
+import { PlatformAccountsProvider } from "../../components/accounts/PlatformAccountsProvider";
 import { SingleChoiceGroup } from "../../components/SingleChoiceGroup";
 import { WorkspaceToolbar } from "../../components/WorkspaceToolbar";
 import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
@@ -136,6 +137,8 @@ function ContributionWorkspace({
   const [metric, setMetric] = useState<Metric>("commits");
   const [view, setView] = useState<View>("overview");
   const [selection, setSelection] = useState<Selection>();
+  // Bumped by the refresh button so it re-checks CLI identities like the task panel.
+  const [accountRefresh, setAccountRefresh] = useState(0);
   const [accountsOpen, setAccountsOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const { report, busy, failed, sync, watching, refresh, refreshIdentity } =
@@ -151,6 +154,7 @@ function ContributionWorkspace({
   const returnFocus = useRef<HTMLButtonElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const format = new Intl.NumberFormat(i18n.language).format;
+  // Identities the last sync actually scanned; the account entry shows current CLI logins.
   const names =
     report?.sources.flatMap((source) =>
       source.username ? [source.username] : [],
@@ -187,221 +191,217 @@ function ContributionWorkspace({
   });
 
   return (
-    <main className="contribution-workspace flex min-h-0 min-w-0 flex-1 flex-col">
-      {sidebar &&
-        createPortal(
-          <ContributionSidebar
-            platform={platform.label}
-            report={report}
-            view={view}
-            onView={(next) => onView(next, true)}
-          />,
-          sidebar,
-        )}
-      <WorkspaceToolbar
-        compact
-        className="min-h-8 flex-wrap"
-        actions={
-          <>
-            <button
-              type="button"
-              className="app-button-ghost h-7"
-              aria-label={t("tasks.accounts")}
-              title={t("tasks.accounts")}
-              onClick={() => setAccountsOpen(true)}
-            >
-              <UserRound size={15} />
-              {names.length > 0 && (
-                <span className="max-w-28 truncate text-xs">
-                  @{names[0]}
-                  {names.length > 1 ? ` +${names.length - 1}` : ""}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              className="app-button-ghost h-7"
-              aria-label={t("contributions.syncSettings")}
-              title={t("contributions.syncSettings")}
-              onClick={() => setScheduleOpen(true)}
-            >
-              <Settings2 size={15} />
-            </button>
-            <button
-              type="button"
-              className="app-button-ghost h-7"
-              disabled={busy}
-              aria-label={t("common.refresh")}
-              title={t("common.refresh")}
-              onClick={refresh}
-            >
-              <RefreshCw
-                size={15}
-                className={
-                  busy ? "animate-spin motion-reduce:animate-none" : undefined
-                }
+    // Same account entry and dialog as the task panel, sharing one identity snapshot.
+    <PlatformAccountsProvider refreshKey={accountRefresh}>
+      <main className="contribution-workspace flex min-h-0 min-w-0 flex-1 flex-col">
+        {sidebar &&
+          createPortal(
+            <ContributionSidebar
+              platform={platform.label}
+              report={report}
+              view={view}
+              onView={(next) => onView(next, true)}
+            />,
+            sidebar,
+          )}
+        <WorkspaceToolbar
+          compact
+          className="min-h-8 flex-wrap"
+          actions={
+            <>
+              <PlatformAccountButton
+                provider={platform.id}
+                refreshKey={accountRefresh}
+                compact
+                onClick={() => setAccountsOpen(true)}
               />
-            </button>
-          </>
-        }
-      >
-        <h1 className="text-sm font-semibold">{t("contributions.title")}</h1>
-        {taskPlatforms.length > 1 ? (
-          <SingleChoiceGroup
-            label={t("contributions.platform")}
-            value={platform.id}
-            onChange={onPlatform}
-            options={taskPlatforms.map(({ id, label, icon: Icon }) => ({
-              value: id,
-              label,
-              icon: <Icon className="size-3.5" />,
-            }))}
-          />
-        ) : (
-          <span className="text-xs text-secondary">{platform.label}</span>
-        )}
-      </WorkspaceToolbar>
-      {busy && !staged && (
-        <ContributionSyncStrip platform={platform.label} sync={sync} />
-      )}
-      <div className="contribution-body flex min-h-0 min-w-0 flex-1 gap-3">
-        <div
-          className="contribution-scroll workbench-page-scroll min-h-0 min-w-0 flex-1 space-y-3 overflow-auto"
-          ref={content}
-        >
-          {staged && (
-            <div className="contribution-sync-frame">
-              <ContributionSyncStage
-                platform={platform.label}
-                request={request}
-                sync={sync}
-              />
-            </div>
-          )}
-          {failed && (
-            <p role="status" className="text-xs text-warning">
-              {t("contributions.failed", {
-                platform: platform.label,
-              })}
-            </p>
-          )}
-          {!staged && sourceFailures.length > 0 && (
-            <ul
-              className="app-panel space-y-1 p-3 text-xs text-warning"
-              aria-label={t("contributions.issues")}
-            >
-              {sourceFailures.map(({ host, failure }) => (
-                <li key={host}>
-                  {host} ·{" "}
-                  {t(`contributions.failure.${failure}`, {
-                    defaultValue: t("contributions.failure.other"),
-                  })}
-                </li>
-              ))}
-            </ul>
-          )}
-          {!staged && data && !names.length && (
-            <section className="app-panel grid justify-items-start gap-2 p-4">
-              <h2 className="text-sm font-semibold">
-                {t("contributions.signIn", { platform: platform.label })}
-              </h2>
-              <p className="text-xs text-muted">
-                {t("contributions.scopeHint")}
-              </p>
               <button
                 type="button"
-                className="app-button-primary"
-                onClick={() => setAccountsOpen(true)}
+                className="app-button-ghost h-7"
+                aria-label={t("contributions.syncSettings")}
+                title={t("contributions.syncSettings")}
+                onClick={() => setScheduleOpen(true)}
               >
-                {t("tasks.accounts")}
+                <Settings2 size={15} />
               </button>
-            </section>
-          )}
-          {!staged && data && names.length > 0 && (
-            <>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                <SingleChoiceGroup
-                  label={t("contributions.range")}
-                  value={String(days)}
-                  onChange={(value) => {
-                    const next = periods.find(
-                      (period) => String(period) === value,
-                    );
-                    if (next) setDays(next);
-                  }}
-                  options={periods.map((period) => ({
-                    value: String(period),
-                    label: t("contributions.days", { count: period }),
-                  }))}
+              <button
+                type="button"
+                className="app-button-ghost h-7"
+                disabled={busy}
+                aria-label={t("common.refresh")}
+                title={t("common.refresh")}
+                onClick={() => {
+                  setAccountRefresh((value) => value + 1);
+                  refresh();
+                }}
+              >
+                <RefreshCw
+                  size={15}
+                  className={
+                    busy ? "animate-spin motion-reduce:animate-none" : undefined
+                  }
                 />
-                <span className="flex items-center gap-1.5">
-                  <CalendarDays size={13} />
-                  {dateFormat.format(data.start)} –{" "}
-                  {dateFormat.format(data.end - dayMs)} · UTC+8
-                </span>
+              </button>
+            </>
+          }
+        >
+          <h1 className="text-sm font-semibold">{t("contributions.title")}</h1>
+          {taskPlatforms.length > 1 ? (
+            <SingleChoiceGroup
+              label={t("contributions.platform")}
+              value={platform.id}
+              onChange={onPlatform}
+              options={taskPlatforms.map(({ id, label, icon: Icon }) => ({
+                value: id,
+                label,
+                icon: <Icon className="size-3.5" />,
+              }))}
+            />
+          ) : (
+            <span className="text-xs text-secondary">{platform.label}</span>
+          )}
+        </WorkspaceToolbar>
+        {busy && !staged && (
+          <ContributionSyncStrip platform={platform.label} sync={sync} />
+        )}
+        <div className="contribution-body flex min-h-0 min-w-0 flex-1 gap-3">
+          <div
+            className="contribution-scroll workbench-page-scroll min-h-0 min-w-0 flex-1 space-y-3 overflow-auto"
+            ref={content}
+          >
+            {staged && (
+              <div className="contribution-sync-frame">
+                <ContributionSyncStage
+                  platform={platform.label}
+                  request={request}
+                  sync={sync}
+                />
               </div>
-              <ContributionMetrics
-                data={data}
-                request={request}
-                format={format}
-              />
-              <div className="contribution-analysis">
-                <ContributionTrend
+            )}
+            {failed && (
+              <p role="status" className="text-xs text-warning">
+                {t("contributions.failed", {
+                  platform: platform.label,
+                })}
+              </p>
+            )}
+            {!staged && sourceFailures.length > 0 && (
+              <ul
+                className="app-panel space-y-1 p-3 text-xs text-warning"
+                aria-label={t("contributions.issues")}
+              >
+                {sourceFailures.map(({ host, failure }) => (
+                  <li key={host}>
+                    {host} ·{" "}
+                    {t(`contributions.failure.${failure}`, {
+                      defaultValue: t("contributions.failure.other"),
+                    })}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {!staged && data && !names.length && (
+              <section className="app-panel grid justify-items-start gap-2 p-4">
+                <h2 className="text-sm font-semibold">
+                  {t("contributions.signIn", { platform: platform.label })}
+                </h2>
+                <p className="text-xs text-muted">
+                  {t("contributions.scopeHint")}
+                </p>
+                <button
+                  type="button"
+                  className="app-button-primary"
+                  onClick={() => setAccountsOpen(true)}
+                >
+                  {t("tasks.accounts")}
+                </button>
+              </section>
+            )}
+            {!staged && data && names.length > 0 && (
+              <>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+                  <SingleChoiceGroup
+                    label={t("contributions.range")}
+                    value={String(days)}
+                    onChange={(value) => {
+                      const next = periods.find(
+                        (period) => String(period) === value,
+                      );
+                      if (next) setDays(next);
+                    }}
+                    options={periods.map((period) => ({
+                      value: String(period),
+                      label: t("contributions.days", { count: period }),
+                    }))}
+                  />
+                  <span className="flex items-center gap-1.5">
+                    <CalendarDays size={13} />
+                    {dateFormat.format(data.start)} –{" "}
+                    {dateFormat.format(data.end - dayMs)} · UTC+8
+                  </span>
+                </div>
+                <ContributionMetrics
                   data={data}
-                  days={days}
-                  metric={metric}
-                  onMetric={setMetric}
                   request={request}
                   format={format}
                 />
-                <ContributionCoverage
+                <div className="contribution-analysis">
+                  <ContributionTrend
+                    data={data}
+                    days={days}
+                    metric={metric}
+                    onMetric={setMetric}
+                    request={request}
+                    format={format}
+                  />
+                  <ContributionCoverage
+                    data={data}
+                    onOpen={(issues) =>
+                      onView(issues ? "issues" : "repositories", true)
+                    }
+                  />
+                </div>
+                <ContributionRows
+                  key={view}
                   data={data}
-                  onOpen={(issues) =>
-                    onView(issues ? "issues" : "repositories", true)
-                  }
+                  view={view}
+                  onView={onView}
+                  request={request}
+                  format={format}
+                  select={(next, trigger) => {
+                    returnFocus.current = trigger;
+                    setSelection(next);
+                  }}
                 />
-              </div>
-              <ContributionRows
-                key={view}
-                data={data}
-                view={view}
-                onView={onView}
-                request={request}
-                format={format}
-                select={(next, trigger) => {
-                  returnFocus.current = trigger;
-                  setSelection(next);
-                }}
-              />
-            </>
+              </>
+            )}
+          </div>
+          {detail && !staged && (
+            <ContributionDetail
+              key={detail.key}
+              row={detail}
+              request={request}
+              format={format}
+              close={closeDetail}
+            />
           )}
         </div>
-        {detail && !staged && (
-          <ContributionDetail
-            key={detail.key}
-            row={detail}
-            request={request}
-            format={format}
-            close={closeDetail}
+        {accountsOpen && (
+          <PlatformAccountsDialog
+            initialProvider={platform.id}
+            onChanged={async () => {
+              refreshIdentity();
+            }}
+            onClose={() => setAccountsOpen(false)}
           />
         )}
-      </div>
-      {accountsOpen && (
-        <PlatformAccountsDialog
-          initialProvider={platform.id}
-          fixedProvider={platform.id}
-          onChanged={async () => {
-            refreshIdentity();
-          }}
-          onClose={() => setAccountsOpen(false)}
-        />
-      )}
-      {scheduleOpen && (
-        <ContributionSyncSettingsDialog
-          provider={platform.id}
-          close={() => setScheduleOpen(false)}
-        />
-      )}
-    </main>
+        {scheduleOpen && (
+          <ContributionSyncSettingsDialog
+            provider={platform.id}
+            close={() => setScheduleOpen(false)}
+          />
+        )}
+      </main>
+    </PlatformAccountsProvider>
   );
 }

@@ -1,15 +1,10 @@
 import { createContext, useContext } from "react";
-import type { TaskProvider } from "../../lib/taskBrowserApi";
 import { usePlatformAccountSummary } from "./usePlatformAccountSummary";
 export const PlatformAccountsContext = createContext<ReturnType<
   typeof usePlatformAccountSummary
 > | null>(null);
-export function usePlatformAccounts(refreshKey = 0, provider?: TaskProvider) {
+export function usePlatformAccounts(refreshKey = 0) {
   const shared = useContext(PlatformAccountsContext);
-  const local = usePlatformAccountSummary(
-    refreshKey,
-    !shared || !!provider,
-    provider,
-  );
-  return provider ? local : (shared ?? local);
+  const local = usePlatformAccountSummary(refreshKey, !shared);
+  return shared ?? local;
 }

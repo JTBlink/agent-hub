@@ -11,20 +11,18 @@ import { accountContextKey as contextKey } from "./usePlatformAccountSummary";
 /** Platform accounts are independent of the task filters and repository-connection editor. */
 export function PlatformAccountsDialog({
   initialProvider,
-  fixedProvider,
   onChanged,
   onClose,
 }: {
   initialProvider?: api.TaskProvider;
-  fixedProvider?: api.TaskProvider;
   onChanged: () => Promise<void>;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const [provider, setProvider] = useState(
-    fixedProvider ?? initialProvider ?? taskPlatforms[0]?.id,
+    initialProvider ?? taskPlatforms[0]?.id,
   );
-  const accounts = usePlatformAccounts(0, fixedProvider);
+  const accounts = usePlatformAccounts();
   const [selection, setSelection] = useState("");
   const [busy, setBusy] = useState(false);
   const platform = taskPlatforms.find((platform) => platform.id === provider);
@@ -70,13 +68,11 @@ export function PlatformAccountsDialog({
               setSelection("");
             }
           }}
-          options={taskPlatforms
-            .filter((entry) => !fixedProvider || entry.id === fixedProvider)
-            .map((platform) => ({
-              value: platform.id,
-              label: platform.label,
-              icon: <platform.icon className="h-5 w-5" aria-hidden="true" />,
-            }))}
+          options={taskPlatforms.map((platform) => ({
+            value: platform.id,
+            label: platform.label,
+            icon: <platform.icon className="h-5 w-5" aria-hidden="true" />,
+          }))}
         />
       </div>
       {accounts.error && (

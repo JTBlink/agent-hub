@@ -201,25 +201,6 @@ pub(crate) fn global_targets(
         })
         .collect())
 }
-pub fn global_contexts(
-    store: &SkillStore,
-    provider: Provider,
-) -> Result<Vec<AccountContext>, TaskFailure> {
-    let saved = remembered(store)?;
-    Ok(global_targets(store, provider)?
-        .into_iter()
-        .map(|target| AccountContext {
-            remembered: saved.iter().any(|entry| {
-                entry.provider == provider && entry.host.eq_ignore_ascii_case(&target.host)
-            }),
-            id: target.context_id,
-            provider,
-            host: target.host,
-            label: String::new(),
-            project_scoped: false,
-        })
-        .collect())
-}
 
 pub struct AccountSession {
     pub target: AccountTarget,
