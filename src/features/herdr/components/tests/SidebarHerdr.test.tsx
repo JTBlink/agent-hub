@@ -5,10 +5,10 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { Link, MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
-import { getProjectMetadata, type Project } from "../../../lib/tauri";
-import { getSettings, setSettings } from "../../../lib/settingsApi";
-import * as api from "../api";
-import { SidebarHerdr } from "./SidebarHerdr";
+import { getProjectMetadata, type Project } from "../../../../lib/tauri";
+import { getSettings, setSettings } from "../../../../lib/settingsApi";
+import * as api from "../../api";
+import { SidebarHerdr } from "../SidebarHerdr";
 
 const dnd = vi.hoisted(() => ({
   end: undefined as ((event: DragEndEvent) => void) | undefined,
@@ -37,24 +37,24 @@ const app = vi.hoisted(() => {
     refreshWorktrees: vi.fn().mockResolvedValue(undefined),
   };
 });
-vi.mock("../../../context/AppContext", () => ({ useApp: () => app }));
-vi.mock("../../../lib/settingsApi", () => ({
+vi.mock("../../../../context/AppContext", () => ({ useApp: () => app }));
+vi.mock("../../../../lib/settingsApi", () => ({
   getSettings: vi.fn(),
   setSettings: vi.fn(),
 }));
-vi.mock("../../../lib/tauri", async (original) => ({
-  ...(await original<typeof import("../../../lib/tauri")>()),
+vi.mock("../../../../lib/tauri", async (original) => ({
+  ...(await original<typeof import("../../../../lib/tauri")>()),
   getProjectMetadata: vi.fn(),
-  getSettings: (await import("../../../lib/settingsApi")).getSettings,
-  setSettings: (await import("../../../lib/settingsApi")).setSettings,
+  getSettings: (await import("../../../../lib/settingsApi")).getSettings,
+  setSettings: (await import("../../../../lib/settingsApi")).setSettings,
 }));
-vi.mock("../../../hooks/useActiveWorkspace", () => ({
+vi.mock("../../../../hooks/useActiveWorkspace", () => ({
   useActiveWorkspace: () => ({
     project: app.projects[0],
     path: app.projects[0]?.path,
   }),
 }));
-vi.mock("../../../hooks/useProjectWorktrees", () => ({
+vi.mock("../../../../hooks/useProjectWorktrees", () => ({
   cachedProjectWorktrees: vi.fn().mockReturnValue([]),
   useProjectWorktrees: (projectId?: string) => ({
     worktrees: app.projects
@@ -76,8 +76,8 @@ vi.mock("react-i18next", async (original) => ({
 vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../api", async (original) => ({
-  ...(await original<typeof import("../api")>()),
+vi.mock("../../api", async (original) => ({
+  ...(await original<typeof import("../../api")>()),
   getHerdrInventory: vi.fn(),
   getHerdrSnapshot: vi.fn(),
   refreshHerdrWorktrees: vi.fn(),
@@ -134,7 +134,8 @@ it("refreshes native worktrees only on manual refresh without opening or focusin
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
   vi.clearAllMocks();
-  const { makeProject } = await import("../../../../tests/fixtures/workspace");
+  const { makeProject } =
+    await import("../../../../../tests/fixtures/workspace");
   app.projects.push({ ...makeProject(), path: "/projects/demo" });
   const host = document.createElement("div");
   const root = createRoot(host);
@@ -182,7 +183,8 @@ it("opens full-sidebar settings, saves opt-in, coalesces project changes and sto
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
   vi.useFakeTimers();
-  const { makeProject } = await import("../../../../tests/fixtures/workspace");
+  const { makeProject } =
+    await import("../../../../../tests/fixtures/workspace");
   app.projects.push({ ...makeProject(), path: "/projects/demo" });
   const stored = new Map<string, string>();
   vi.mocked(getSettings).mockImplementation(
@@ -346,7 +348,7 @@ it.each([
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
     localStorage.clear();
     const { makeProject } =
-      await import("../../../../tests/fixtures/workspace");
+      await import("../../../../../tests/fixtures/workspace");
     const project = {
       ...makeProject(),
       id: "opened-project",
@@ -433,7 +435,8 @@ it.each([
 it("opens the current checkout in the selected running session from More", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
-  const { makeProject } = await import("../../../../tests/fixtures/workspace");
+  const { makeProject } =
+    await import("../../../../../tests/fixtures/workspace");
   app.projects.push({ ...makeProject(), path: "/projects/demo" });
   vi.mocked(api.getHerdrInventory).mockResolvedValue({
     installed: true,
@@ -501,7 +504,8 @@ it("opens the current checkout in the selected running session from More", async
 
 it("switches the current checkout between TUI and HC from the session picker", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const { makeProject } = await import("../../../../tests/fixtures/workspace");
+  const { makeProject } =
+    await import("../../../../../tests/fixtures/workspace");
   const project = { ...makeProject(), path: "/projects/demo" };
   app.projects.push(project);
   vi.mocked(api.getHerdrInventory).mockResolvedValue({
@@ -572,10 +576,90 @@ it("switches the current checkout between TUI and HC from the session picker", a
   }
 });
 
+it("moves the current checkout between HC sessions from the session picker", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const { makeProject } =
+    await import("../../../../../tests/fixtures/workspace");
+  const project = { ...makeProject(), path: "/projects/demo" };
+  app.projects.push(project);
+  vi.mocked(api.getHerdrInventory).mockResolvedValue({
+    installed: true,
+    sessions: [
+      { name: "default", backend: "core", running: true, default: true },
+      {
+        name: "hc:review",
+        label: "review",
+        backend: "core",
+        running: true,
+        default: false,
+      },
+    ],
+  });
+  vi.mocked(api.ensureHerdrWorkspace).mockImplementation(async (session) => ({
+    project_id: project.id,
+    path: project.path,
+    target: {
+      session,
+      workspace_id: `hc:space/${session}`,
+      pane_id: `hc:${session}`,
+      terminal_id: "terminal",
+      revision: 1,
+      agent_session: null,
+    },
+  }));
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter initialEntries={["/project/demo"]}>
+          <SidebarHerdr active />
+          <Location />
+        </MemoryRouter>,
+      ),
+    );
+    for (const [label, session] of [
+      ["HC · review", "hc:review"],
+      ["HC · default", "default"],
+    ]) {
+      await act(async () =>
+        host
+          .querySelector<HTMLButtonElement>(
+            '[role="combobox"][aria-label="herdr.session"]',
+          )!
+          .click(),
+      );
+      await act(async () =>
+        [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+          .find((option) => option.textContent === label)!
+          .click(),
+      );
+      expect(api.ensureHerdrWorkspace).toHaveBeenLastCalledWith(
+        session,
+        project.id,
+        project.path,
+      );
+      expect(
+        JSON.parse(host.querySelector("output")!.dataset.attachment!).target
+          .session,
+      ).toBe(session);
+    }
+    expect(api.ensureHerdrWorkspace).toHaveBeenCalledTimes(2);
+    expect(api.prepareHerdrSession).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    app.projects.length = 0;
+    vi.unstubAllGlobals();
+  }
+});
+
 it("does not navigate back when an earlier open-current request finishes after changing routes", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
-  const { makeProject } = await import("../../../../tests/fixtures/workspace");
+  const { makeProject } =
+    await import("../../../../../tests/fixtures/workspace");
   app.projects.push({ ...makeProject(), path: "/projects/demo" });
   let finish!: (opened: api.HerdrOpenedWorkspace) => void;
   vi.mocked(api.ensureHerdrWorkspace).mockReturnValue(
@@ -752,7 +836,8 @@ it("guides installation inside the Herdr panel when the tool is missing", async 
 it("installs Core on click, detects it after installation and keeps project following off by default", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.useFakeTimers();
-  const { makeProject } = await import("../../../../tests/fixtures/workspace");
+  const { makeProject } =
+    await import("../../../../../tests/fixtures/workspace");
   app.projects.push({ ...makeProject(), path: "/projects/demo" });
   let installed = false;
   let completeInstall!: () => void;
@@ -812,7 +897,8 @@ it("installs Core on click, detects it after installation and keeps project foll
 it("explains Core installation failures and does not follow projects while Core is missing", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.useFakeTimers();
-  const { makeProject } = await import("../../../../tests/fixtures/workspace");
+  const { makeProject } =
+    await import("../../../../../tests/fixtures/workspace");
   app.projects.push({ ...makeProject(), path: "/projects/demo" });
   vi.mocked(getSettings).mockImplementation(async (key) =>
     key === "herdr_follow_project" ? "true" : null,
@@ -942,7 +1028,8 @@ it.each([true, false])(
 it("keeps other workspaces usable while showing friendly recovery for a deleted project", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
-  const { makeProject } = await import("../../../../tests/fixtures/workspace");
+  const { makeProject } =
+    await import("../../../../../tests/fixtures/workspace");
   app.projects.push({
     ...makeProject(),
     id: "missing-herdr-project",
@@ -1047,7 +1134,8 @@ function dropWorkspace(from: string, to: string) {
 
 it("creates a shared space for the current checkout even when Core is stopped", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const { makeProject } = await import("../../../../tests/fixtures/workspace");
+  const { makeProject } =
+    await import("../../../../../tests/fixtures/workspace");
   const project = { ...makeProject(), path: "/projects/demo" };
   app.projects.push(project);
   vi.mocked(api.getHerdrInventory).mockResolvedValue({
@@ -1647,7 +1735,8 @@ it("switches between identically named HC and TUI sessions without reusing the p
 it("switches to a known Core Agent without reopening its workspace and marks its turn seen", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
-  const { makeProject } = await import("../../../../tests/fixtures/workspace");
+  const { makeProject } =
+    await import("../../../../../tests/fixtures/workspace");
   const project = { ...makeProject(), path: "/projects/demo" };
   app.projects.push(project);
   const space = "hc:space/demo";

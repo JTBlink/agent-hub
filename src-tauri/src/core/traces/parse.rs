@@ -1,4 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet},
+};
 
 use chrono::DateTime;
 use serde_json::Value;
@@ -31,6 +34,8 @@ pub(super) struct Trace {
     source_key: String,
     claude_replies: BTreeSet<String>,
     claude_records: BTreeSet<String>,
+    claude_custom_title: bool,
+    claude_has_route: bool,
 }
 
 pub(super) struct HourlyActivity {
@@ -194,17 +199,37 @@ impl Trace {
         let message = &record["message"];
         let content = &message["content"];
         match record["type"].as_str() {
-            Some("custom-title" | "ai-title" | "summary") => {
-                if let Some(title) = ["customTitle", "title", "summary"]
-                    .iter()
-                    .find_map(|field| record[field].as_str())
-                {
-                    self.title = cleaned(title, 160);
+            Some("custom-title") => {
+                if let Some(title) = claude_title(record, ["customTitle", "title", "summary"]) {
+                    self.title = Some(title);
+                    self.claude_custom_title = true;
+                }
+            }
+            // A title the user set outlives later generated titles.
+            Some("ai-title" | "summary") if !self.claude_custom_title => {
+                if let Some(title) = claude_title(record, ["aiTitle", "title", "summary"]) {
+                    self.title = Some(title);
+                }
+            }
+            Some("api-request-route") => {
+                let provider = &record["provider"];
+                if provider.as_str().is_some_and(|name| !name.is_empty()) {
+                    update(&mut self.provider, provider);
+                    self.claude_has_route = true;
                 }
             }
             Some("user") => {
-                if first_text(content).is_some() || content_has_image(content) {
-                    self.prompt(content, output);
+                if !claude_injected_record(record) {
+                    let typed =
+                        record["promptSource"] == "typed" || record["origin"]["kind"] == "human";
+                    let parts: Vec<_> = text_parts(content)
+                        .filter(|text| typed || !claude_injected_text(text))
+                        .map(|text| claude_command(text).map_or(Cow::Borrowed(text), Cow::Owned))
+                        .collect();
+                    let has_image = content_has_image(content);
+                    if !parts.is_empty() || has_image {
+                        self.prompt_parts(parts.iter().map(Cow::as_ref), has_image, output);
+                    }
                 }
                 for block in content.as_array().into_iter().flatten() {
                     if block["type"] == "tool_result" {
@@ -217,7 +242,7 @@ impl Trace {
                     let provider = message
                         .get("modelProvider")
                         .or_else(|| record.get("modelProvider"));
-                    if let Some(provider) = provider {
+                    if let Some(provider) = provider.filter(|_| !self.claude_has_route) {
                         update(&mut self.provider, provider);
                     }
                     self.model_context(
@@ -268,14 +293,24 @@ impl Trace {
     }
 
     fn prompt(&mut self, content: &Value, output: &mut Output<'_>) {
+        self.prompt_parts(text_parts(content), content_has_image(content), output);
+    }
+
+    fn prompt_parts<'a>(
+        &mut self,
+        parts: impl Iterator<Item = &'a str> + Clone,
+        has_image: bool,
+        output: &mut Output<'_>,
+    ) {
         if self.title.is_none() {
-            self.title = text_parts(content)
+            self.title = parts
+                .clone()
                 .flat_map(str::lines)
                 .map(prompt_line)
                 .find_map(|line| cleaned(line, 160));
         }
         output.counts.messages += 1;
-        output.message(EventKind::User, content);
+        output.message_parts(EventKind::User, parts, has_image);
     }
 }
 
@@ -303,10 +338,18 @@ impl Output<'_> {
     }
 
     fn message(&mut self, kind: EventKind, content: &Value) {
+        self.message_parts(kind, text_parts(content), content_has_image(content));
+    }
+
+    fn message_parts<'a>(
+        &mut self,
+        kind: EventKind,
+        parts: impl Iterator<Item = &'a str>,
+        mut has_image: bool,
+    ) {
         self.emitted += 1;
         if let Some(emit) = &mut self.events {
-            let mut has_image = content_has_image(content);
-            let text = text_parts(content)
+            let text = parts
                 .flat_map(str::lines)
                 .filter_map(|line| {
                     if !matches!(kind, EventKind::User) {
@@ -397,7 +440,7 @@ fn log_timestamp(record: &Value) -> Option<i64> {
         .map(|date| date.timestamp_millis())
 }
 
-fn text_parts(content: &Value) -> impl Iterator<Item = &str> {
+fn text_parts(content: &Value) -> impl Iterator<Item = &str> + Clone {
     content.as_str().into_iter().chain(
         content
             .as_array()
@@ -422,6 +465,69 @@ fn content_has_image(content: &Value) -> bool {
         blocks
             .iter()
             .any(|block| matches!(block["type"].as_str(), Some("input_image" | "image")))
+    })
+}
+
+fn claude_title(record: &Value, fields: [&str; 3]) -> Option<String> {
+    fields
+        .into_iter()
+        .filter_map(|field| record[field].as_str())
+        .find_map(|title| cleaned(title, 160))
+}
+
+fn claude_injected_record(record: &Value) -> bool {
+    record["isCompactSummary"] == true
+        || record["promptSource"] == "system"
+        || record["origin"]["kind"] == "task-notification"
+}
+
+fn claude_injected_text(text: &str) -> bool {
+    let text = text.trim_start();
+    [
+        "<local-command-stdout>",
+        "<local-command-stderr>",
+        "<local-command-caveat>",
+        "<task-notification>",
+        "<bash-stdout>",
+        "<bash-stderr>",
+        "[Request interrupted by user",
+    ]
+    .iter()
+    .any(|prefix| text.starts_with(prefix))
+}
+
+/// Show a slash command as the person typed it instead of its XML envelope.
+fn claude_command(text: &str) -> Option<String> {
+    let mut remaining = text.trim();
+    if !remaining.starts_with("<command-") {
+        return None;
+    }
+    let mut name = None;
+    let mut args = None;
+    let mut message = None;
+    while !remaining.is_empty() {
+        let (tag, content) = remaining.strip_prefix('<')?.split_once('>')?;
+        let (end_tag, value) = match tag {
+            "command-name" => ("</command-name>", &mut name),
+            "command-args" => ("</command-args>", &mut args),
+            "command-message" => ("</command-message>", &mut message),
+            _ => return None,
+        };
+        let (body, tail) = content.split_once(end_tag)?;
+        if value.replace(body.trim()).is_some() {
+            return None;
+        }
+        remaining = tail.trim_start();
+    }
+    let name = name.filter(|name| !name.is_empty())?;
+    let name = if name.starts_with('/') {
+        name.to_owned()
+    } else {
+        format!("/{name}")
+    };
+    Some(match args.filter(|args| !args.is_empty()) {
+        Some(args) => format!("{name} {args}"),
+        None => name,
     })
 }
 

@@ -1,6 +1,5 @@
 /** Shared wire contracts for optional workspace integrations and saved layouts. */
 export const HERDR_CORE_VERSION = "herdr-core";
-export const SIDEBAR_HERDR_SESSION = "hc:sidebar";
 export const HERDR_AGENT_IDLE = "idle";
 export const HERDR_AGENT_WORKING = "working";
 export const HERDR_AGENT_DONE = "done";

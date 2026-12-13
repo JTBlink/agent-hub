@@ -1,7 +1,5 @@
 import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
-import { herdrEnabled } from "@app/herdr";
-import { SIDEBAR_HERDR_SESSION } from "../integrations/herdr/contracts";
 import type { useAgentSidebarTerminal } from "../hooks/useAgentSidebarTerminal";
 import { SegmentedTabPanel } from "./SegmentedTabs";
 
@@ -49,9 +47,6 @@ export function AgentSidebarTerminal({
               projectId={attachment?.project_id ?? target.projectId}
               worktreePath={attachment?.path ?? target.path}
               agent={attachment ? undefined : target.agent}
-              agentCoreSession={
-                herdrEnabled && !attachment ? SIDEBAR_HERDR_SESSION : undefined
-              }
               herdrTarget={attachment?.target}
               active={terminalVisible}
               visible={terminalVisible}
