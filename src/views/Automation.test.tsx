@@ -618,11 +618,15 @@ it("disables context capture on pages without a registered context", async () =>
   );
   await click("Agent 侧栏");
   expect(button("获取上下文").disabled).toBe(false);
+  await click("添加上下文");
+  expect(attachmentMenuItem("获取上下文")?.disabled).toBe(false);
+  await click("添加上下文");
   await act(async () =>
     container.querySelector<HTMLAnchorElement>('a[href="/blank"]')?.click(),
   );
   await click("添加上下文");
   expect(attachmentMenuItem("添加图片")).not.toBeNull();
+  expect(attachmentMenuItem("获取上下文")?.disabled).toBe(true);
   expect(button("获取上下文").disabled).toBe(true);
   await click("添加上下文");
   expect(container.querySelector("aside")?.textContent).toContain("example-42");

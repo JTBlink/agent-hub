@@ -6,6 +6,7 @@ import {
   ImagePlus,
   LoaderCircle,
   Plus,
+  ScanText,
   Trash2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -144,6 +145,13 @@ export function AgentSidebar({
     composer.current?.focus();
   };
 
+  const onCaptureContext =
+    canCaptureContext && !locked
+      ? () => {
+          captureContext(sidebar?.readContext(key) ?? null);
+          terminal.selectTab("actions");
+        }
+      : undefined;
   const actionsPanel = (
     <SegmentedTabPanel
       id={id}
@@ -481,6 +489,13 @@ export function AgentSidebar({
                     disabled: locked || images.loading,
                     onSelect: () => imageInput.current?.click(),
                   },
+                  {
+                    key: "context",
+                    label: t("agentSidebar.captureContext"),
+                    icon: <ScanText size={14} aria-hidden="true" />,
+                    disabled: busy || contextLoading || !onCaptureContext,
+                    onSelect: () => onCaptureContext?.(),
+                  },
                 ]}
               />
             </div>
@@ -580,14 +595,7 @@ export function AgentSidebar({
           onTaskLaunch={
             sidebar?.taskLaunchAvailable ? sidebar.resumeTaskLaunch : undefined
           }
-          onCaptureContext={
-            canCaptureContext && !locked
-              ? () => {
-                  captureContext(sidebar?.readContext(key) ?? null);
-                  terminal.selectTab("actions");
-                }
-              : undefined
-          }
+          onCaptureContext={onCaptureContext}
           onAgentSettings={
             openSidebarPanel
               ? () => openSidebarPanel("herdr", "settings")
