@@ -102,7 +102,7 @@ export const syncCoreWorkspaceTabs = (
 export function useHerdrWorkspaceSelection() {
   return () => false;
 }
-export function useHerdrProjectSessions(_projectPaths: readonly string[]): {
+export function useHerdrProjectSessions(_projectPaths?: readonly string[]): {
   sessions?: HerdrProjectMembership;
   refresh?: () => void;
 } {

@@ -49,12 +49,18 @@ it("lists only projects open in the side panel's HC session, labels their sessio
     },
   ];
   const membership = vi.fn(() => [
-    { name: "default", label: "default", directories: ["/projects/demo/"] },
+    {
+      name: "default",
+      label: "default",
+      opened: ["/projects/demo/"],
+      main_checkouts: [],
+    },
     {
       name: "hc:review",
       label: "Team Review",
-      // A pane inside a subdirectory still places the project in the session.
-      directories: ["/projects/demo", "/projects/review/src"],
+      // A workspace opened in a subdirectory still places the project in the session.
+      opened: ["/projects/demo", "/projects/review/src"],
+      main_checkouts: [],
     },
   ]);
   // Core addresses can coincide across independent sessions.

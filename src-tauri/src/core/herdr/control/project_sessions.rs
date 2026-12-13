@@ -1,6 +1,7 @@
 //! Project menu membership across the currently reachable local HC sessions.
 use super::hc::project_snapshot_rows;
-use super::hc_layout::{DesktopLayout, DOCUMENT_NAME};
+use super::hc_layout::{is_app_space, DesktopLayout, DOCUMENT_NAME};
+use super::models::Workspace;
 use crate::core::{
     herdr::{
         hc::{passive, sessions},
@@ -20,7 +21,16 @@ const CONCURRENT_SESSIONS: usize = 4;
 pub(crate) struct ProjectSession {
     name: String,
     label: String,
-    directories: BTreeSet<String>,
+    #[serde(flatten)]
+    checkouts: ListedCheckouts,
+}
+
+/// Where the workspaces the side panel lists are open. Standalone terminals stay out.
+#[derive(Debug, Default, PartialEq, Serialize)]
+struct ListedCheckouts {
+    opened: BTreeSet<String>,
+    /// Main checkouts of opened linked worktrees: their project is in the session, they are not open.
+    main_checkouts: BTreeSet<String>,
 }
 
 pub(crate) async fn project_sessions(store: Arc<SkillStore>) -> Result<Vec<ProjectSession>> {
@@ -49,20 +59,32 @@ pub(crate) async fn project_sessions(store: Arc<SkillStore>) -> Result<Vec<Proje
     Ok(results)
 }
 
-/// A linked worktree also places its main checkout, and so its project, in the session.
-fn checkout_directories(tree: &Value) -> impl Iterator<Item = String> + '_ {
-    let main = (tree["is_linked_worktree"].as_bool() == Some(true))
+/// The main checkout a linked worktree belongs to; none for a bare repository.
+fn main_checkout(tree: &Value) -> Option<String> {
+    (tree["is_linked_worktree"].as_bool() == Some(true))
         .then(|| tree["repo_key"].as_str())
         .flatten()
         .map(Path::new)
         .filter(|common| common.file_name().is_some_and(|name| name == ".git"))
         .and_then(Path::parent)
-        .map(|root| root.to_string_lossy().into_owned());
-    tree["checkout_path"]
-        .as_str()
-        .map(str::to_owned)
-        .into_iter()
-        .chain(main)
+        .map(|root| root.to_string_lossy().into_owned())
+}
+
+fn listed_checkouts(workspaces: Vec<Workspace>) -> ListedCheckouts {
+    let mut listed = ListedCheckouts::default();
+    for space in workspaces {
+        if !is_app_space(&space.workspace_id) {
+            continue;
+        }
+        listed.opened.extend(space.directory);
+        if let Some(tree) = space.worktree.as_ref() {
+            listed
+                .opened
+                .extend(tree["checkout_path"].as_str().map(str::to_owned));
+            listed.main_checkouts.extend(main_checkout(tree));
+        }
+    }
+    listed
 }
 
 fn project_session(
@@ -72,14 +94,6 @@ fn project_session(
     document: Value,
 ) -> Result<ProjectSession> {
     let snapshot = project_snapshot_rows(terminals, DesktopLayout::from_document(document)?)?;
-    let mut directories = BTreeSet::new();
-    for space in snapshot.workspaces {
-        directories.extend(space.directory);
-        if let Some(tree) = space.worktree.as_ref() {
-            directories.extend(checkout_directories(tree));
-        }
-    }
-    directories.extend(snapshot.panes.into_iter().filter_map(|pane| pane.cwd));
     let session = if name == sessions::DEFAULT {
         name.to_owned()
     } else {
@@ -94,7 +108,7 @@ fn project_session(
     Ok(ProjectSession {
         name: session,
         label,
-        directories,
+        checkouts: listed_checkouts(snapshot.workspaces),
     })
 }
 

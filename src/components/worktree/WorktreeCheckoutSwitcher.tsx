@@ -8,6 +8,7 @@ import { worktreeDirectoryName } from "../../lib/worktreeApi";
 import { compactHomePath } from "../../utils";
 import { ThemedSelect } from "../ThemedSelect";
 import { CreateWorktreeDialog } from "./CreateWorktreeDialog";
+import { useHerdrProjectSessions } from "@app/herdr";
 
 /** Select a checkout within the current project from the window title bar. */
 export function WorktreeCheckoutSwitcher() {
@@ -18,6 +19,17 @@ export function WorktreeCheckoutSwitcher() {
   });
   const selectedProject = selection.project;
   const [creatingFor, setCreatingFor] = useState<string>();
+  const { sessions: herdrSessions, refresh: refreshHerdrSessions } =
+    useHerdrProjectSessions();
+  // Checkouts outside the side panel's HC session stay hidden; the current one stays selectable.
+  const openPaths = herdrSessions?.openCheckouts(
+    selection.worktreeOptions.map((option) => option.worktreePath),
+  );
+  const checkouts = selection.worktreeOptions.filter(
+    (option) =>
+      option.value === selection.value ||
+      openPaths?.has(option.worktreePath) !== false,
+  );
   return (
     <>
       <ThemedSelect
@@ -30,7 +42,10 @@ export function WorktreeCheckoutSwitcher() {
         }
         value={selection.value}
         disabled={!selectedProject}
-        onOpen={() => void selection.refresh()}
+        onOpen={() => {
+          void selection.refresh();
+          refreshHerdrSessions?.();
+        }}
         onChange={(event) => {
           if (event.target.value === "create-worktree")
             setCreatingFor(`${selectedProject?.id}:${selection.path}`);
@@ -50,7 +65,7 @@ export function WorktreeCheckoutSwitcher() {
         }}
       >
         {!selectedProject && <option value="">{t("app.name")}</option>}
-        {selection.worktreeOptions.map((option) => {
+        {checkouts.map((option) => {
           const tree = selection.worktrees.find(
             (item) => item.path === option.worktreePath,
           );

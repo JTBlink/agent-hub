@@ -5,6 +5,10 @@ use serde_json::{json, Value};
 
 pub(super) const DOCUMENT_NAME: &str = "herdr-app";
 pub(super) const SPACE_PREFIX: &str = "hc:space/";
+/// Desktop workspaces carry the prefix; standalone terminals group under other ids.
+pub(super) fn is_app_space(workspace_id: &str) -> bool {
+    workspace_id.starts_with(SPACE_PREFIX)
+}
 /// Tab metadata written by the TUI importer; readers only use it for checkout binding.
 pub(super) const IMPORT: &str = "agenthub.tui";
 /// Terminal label that marks a terminal restored from a TUI pane.

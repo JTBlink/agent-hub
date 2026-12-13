@@ -24,10 +24,10 @@ impl HerdrControl {
             bail!("Parent Herdr workspace does not belong to this project")
         }
         if let Some(core) = &self.core {
-            if !parent_workspace_id.starts_with(hc_layout::SPACE_PREFIX)
+            if !hc_layout::is_app_space(parent_workspace_id)
                 || directory == root
                 || snapshot.workspaces.iter().any(|workspace| {
-                    workspace.workspace_id.starts_with(hc_layout::SPACE_PREFIX)
+                    hc_layout::is_app_space(&workspace.workspace_id)
                         && workspace
                             .directory
                             .as_deref()
@@ -45,7 +45,7 @@ impl HerdrControl {
                 .panes
                 .iter()
                 .filter(matching)
-                .find(|pane| pane.workspace_id.starts_with(hc_layout::SPACE_PREFIX))
+                .find(|pane| hc_layout::is_app_space(&pane.workspace_id))
             {
                 return Ok(OpenedWorkspace {
                     project_id: project_id.to_owned(),

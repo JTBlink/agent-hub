@@ -10,7 +10,8 @@ describe("herdrProjectMembership", () => {
         {
           name: "default",
           label: "default",
-          directories: ["/home/me/app/src", "/home/me/app/packages/ui/"],
+          opened: ["/home/me/app/src", "/home/me/app/packages/ui/"],
+          main_checkouts: [],
         },
       ],
       projects,
@@ -25,9 +26,24 @@ describe("herdrProjectMembership", () => {
   it("disambiguates repeated labels and leaves unknown sessions unfiltered", () => {
     const membership = herdrProjectMembership(
       [
-        { name: "default", label: "Team", directories: ["/home/me/app"] },
-        { name: "hc:team", label: "Team", directories: ["/home/me/app"] },
-        { name: "hc:docs", label: "Docs", directories: ["/home/me"] },
+        {
+          name: "default",
+          label: "Team",
+          opened: ["/home/me/app"],
+          main_checkouts: [],
+        },
+        {
+          name: "hc:team",
+          label: "Team",
+          opened: ["/home/me/app"],
+          main_checkouts: [],
+        },
+        {
+          name: "hc:docs",
+          label: "Docs",
+          opened: ["/home/me"],
+          main_checkouts: [],
+        },
       ],
       projects,
       "hc:missing",
@@ -40,6 +56,29 @@ describe("herdrProjectMembership", () => {
     expect(membership.inCurrent("/home/me/app")).toBeUndefined();
     expect(
       herdrProjectMembership([], projects, undefined).inCurrent("/home/me"),
+    ).toBeUndefined();
+  });
+
+  it("lists the checkouts the current session has open, without inferred main checkouts", () => {
+    const checkouts = [
+      "/home/me/app",
+      "/home/me/app/.worktrees/fix/",
+      "/home/me/app-worktrees/idle",
+    ];
+    const sessions = [
+      {
+        name: "default",
+        label: "default",
+        opened: ["/home/me/app/.worktrees/fix/src"],
+        // A directory in a nested worktree does not open the main checkout around it.
+        main_checkouts: ["/home/me/app"],
+      },
+    ];
+    expect(
+      herdrProjectMembership(sessions, [], "default").openCheckouts(checkouts),
+    ).toEqual(new Set(["/home/me/app/.worktrees/fix/"]));
+    expect(
+      herdrProjectMembership(sessions, [], undefined).openCheckouts(checkouts),
     ).toBeUndefined();
   });
 });

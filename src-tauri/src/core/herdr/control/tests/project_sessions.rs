@@ -1,21 +1,18 @@
-use super::checkout_directories;
+use super::{listed_checkouts, main_checkout};
 use serde_json::json;
 
 #[test]
-fn linked_worktree_adds_its_main_checkout() {
+fn linked_worktree_names_its_main_checkout() {
     let tree = json!({
         "checkout_path": "/work/app-worktrees/fix",
         "repo_key": "/work/app/.git",
         "is_linked_worktree": true,
     });
-    assert_eq!(
-        checkout_directories(&tree).collect::<Vec<_>>(),
-        ["/work/app-worktrees/fix", "/work/app"]
-    );
+    assert_eq!(main_checkout(&tree).as_deref(), Some("/work/app"));
 }
 
 #[test]
-fn main_checkout_and_bare_repositories_add_only_the_checkout() {
+fn main_checkout_and_bare_repositories_infer_no_other_checkout() {
     let main = json!({
         "checkout_path": "/work/app",
         "repo_key": "/work/app/.git",
@@ -26,12 +23,39 @@ fn main_checkout_and_bare_repositories_add_only_the_checkout() {
         "repo_key": "/work/bare.git",
         "is_linked_worktree": true,
     });
+    assert_eq!(main_checkout(&main), None);
+    assert_eq!(main_checkout(&bare), None);
+}
+
+#[test]
+fn only_workspaces_the_side_panel_lists_place_checkouts_in_the_session() {
+    let workspaces = serde_json::from_value(json!([
+        {
+            "workspace_id": "hc:space/app",
+            "label": "fix",
+            "active_tab_id": "tab",
+            "directory": "/work/app-worktrees/fix",
+            "worktree": {
+                "checkout_path": "/work/app-worktrees/fix",
+                "repo_key": "/work/app/.git",
+                "is_linked_worktree": true,
+            },
+        },
+        {
+            "workspace_id": "standalone",
+            "label": "docs",
+            "active_tab_id": "tab",
+            "directory": "/work/docs",
+        },
+    ]))
+    .unwrap();
+    let listed = listed_checkouts(workspaces);
     assert_eq!(
-        checkout_directories(&main).collect::<Vec<_>>(),
-        ["/work/app"]
+        listed.opened.into_iter().collect::<Vec<_>>(),
+        ["/work/app-worktrees/fix"]
     );
     assert_eq!(
-        checkout_directories(&bare).collect::<Vec<_>>(),
-        ["/work/bare-tree"]
+        listed.main_checkouts.into_iter().collect::<Vec<_>>(),
+        ["/work/app"]
     );
 }

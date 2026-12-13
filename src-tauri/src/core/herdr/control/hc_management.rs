@@ -13,7 +13,9 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use super::hc::{desktop_directory, standalone_workspace_id};
-use super::hc_layout::{terminal_addresses, terminal_tab, valid_id, DOCUMENT_NAME, SPACE_PREFIX};
+use super::hc_layout::{
+    is_app_space, terminal_addresses, terminal_tab, valid_id, DOCUMENT_NAME, SPACE_PREFIX,
+};
 
 pub(super) static EDIT: Mutex<()> = Mutex::new(());
 
@@ -211,7 +213,7 @@ pub(crate) fn manage(
             confirmed,
         } => {
             ensure!(confirmed, "Closing a Herdr workspace requires confirmation");
-            if workspace_id.starts_with(SPACE_PREFIX) {
+            if is_app_space(&workspace_id) {
                 close(core, document, &workspace_id)?;
             } else {
                 close_standalone(core, &document, &workspace_id)?;
