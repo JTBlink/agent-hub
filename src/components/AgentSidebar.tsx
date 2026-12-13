@@ -13,6 +13,7 @@ import { useLocation } from "react-router-dom";
 import type { AgentSidebarRequest } from "../lib/agentSidebarContext";
 import { DELIVERY_IMAGE_TYPES } from "../lib/deliveryImages";
 import { AgentSidebarContext } from "../hooks/useAgentSidebar";
+import { SidebarVisibilityContext } from "../hooks/sidebarVisibility";
 import { useAgentSidebarTerminal } from "../hooks/useAgentSidebarTerminal";
 import {
   useAgentSidebarComposer,
@@ -61,6 +62,9 @@ export function AgentSidebar({
 }) {
   const { t } = useTranslation();
   const sidebar = useContext(AgentSidebarContext);
+  const openSidebarPanel = useContext(
+    SidebarVisibilityContext,
+  )?.openSidebarPanel;
   const { key } = useLocation();
   const canCaptureContext = sidebar?.hasContextSource(key) ?? false;
   const heading = useRef<HTMLHeadingElement>(null);
@@ -252,14 +256,46 @@ export function AgentSidebar({
           </AgentContextCard>
         )}
       </div>
-      {(result || terminal.direct) && (
-        <AgentDeliveryOpenTerminal
-          command={result?.launchCommand}
-          onOpen={() => terminal.selectTab("terminal")}
-        />
-      )}
+      <div className="flex min-w-0 shrink-0 items-center gap-2 px-3 pt-1">
+        {(result || terminal.direct) && (
+          <AgentDeliveryOpenTerminal
+            command={result?.launchCommand}
+            className=""
+            onOpen={() => terminal.selectTab("terminal")}
+          />
+        )}
+        <div className="ml-auto min-w-0">
+          <ThemedSelect
+            aria-label={workspaceLabel}
+            title={path ?? workspaceLabel}
+            renderValue={(_, name) =>
+              path && path !== project?.path
+                ? `${name} · ${worktreeDirectoryName(path)}`
+                : name
+            }
+            leadingIcon={
+              <FolderOpen
+                size={13}
+                className="shrink-0 text-muted"
+                aria-hidden="true"
+              />
+            }
+            className="h-7 min-w-0 max-w-full gap-1.5 rounded-md border-transparent bg-transparent px-1.5 py-0 text-xs text-secondary hover:bg-surface-hover"
+            value={project?.id ?? ""}
+            disabled={locked || !projects.length}
+            onChange={(event) => selectProject(event.target.value)}
+          >
+            <option value="">{t("agentSidebar.chooseWorkspace")}</option>
+            {projects.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.name}
+              </option>
+            ))}
+          </ThemedSelect>
+        </div>
+      </div>
       <form
-        className="shrink-0 space-y-2 px-3 pb-3 pt-2"
+        className="shrink-0 space-y-2 px-3 pb-3 pt-1.5"
         aria-busy={busy}
         onSubmit={(event) => {
           event.preventDefault();
@@ -402,7 +438,7 @@ export function AgentSidebar({
               )
             }
           >
-            <div className="flex min-w-0 flex-[1_1_7rem] items-center gap-1">
+            <div className="agent-sidebar-attach flex min-w-0 items-center gap-1">
               <input
                 ref={imageInput}
                 type="file"
@@ -447,35 +483,6 @@ export function AgentSidebar({
                   },
                 ]}
               />
-              <div className="min-w-0 flex-1">
-                <ThemedSelect
-                  aria-label={workspaceLabel}
-                  title={path ?? workspaceLabel}
-                  renderValue={(_, name) =>
-                    path && path !== project?.path
-                      ? `${name} · ${worktreeDirectoryName(path)}`
-                      : name
-                  }
-                  leadingIcon={
-                    <FolderOpen
-                      size={13}
-                      className="shrink-0 text-muted"
-                      aria-hidden="true"
-                    />
-                  }
-                  className="h-8 w-full min-w-0 rounded-md border-transparent bg-transparent px-1.5 py-0 text-xs text-secondary hover:bg-surface-hover"
-                  value={project?.id ?? ""}
-                  disabled={locked || !projects.length}
-                  onChange={(event) => selectProject(event.target.value)}
-                >
-                  <option value="">{t("agentSidebar.chooseWorkspace")}</option>
-                  {projects.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {option.name}
-                    </option>
-                  ))}
-                </ThemedSelect>
-              </div>
             </div>
             <div className="agent-delivery-actions">
               <AgentSelect
@@ -569,7 +576,6 @@ export function AgentSidebar({
       actions={
         <AgentSidebarActions
           busy={busy}
-          prompt={prompt}
           contextLoading={contextLoading}
           onTaskLaunch={
             sidebar?.taskLaunchAvailable ? sidebar.resumeTaskLaunch : undefined
@@ -580,6 +586,11 @@ export function AgentSidebar({
                   captureContext(sidebar?.readContext(key) ?? null);
                   terminal.selectTab("actions");
                 }
+              : undefined
+          }
+          onAgentSettings={
+            openSidebarPanel
+              ? () => openSidebarPanel("herdr", "settings")
               : undefined
           }
           onClose={onClose}

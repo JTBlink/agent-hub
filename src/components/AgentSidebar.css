@@ -121,7 +121,8 @@
 }
 
 .agent-sidebar-composer > textarea {
-  @apply px-3.5 py-3 text-[13px] leading-5 placeholder:text-muted;
+  @apply min-h-32 px-3.5 py-3 text-[13px] leading-5 placeholder:text-muted;
+  max-height: 20rem;
 }
 
 .agent-sidebar-composer .agent-delivery-preview {
@@ -153,16 +154,43 @@
   max-height: min(16rem, calc(32vh / var(--app-scale)));
 }
 
+.agent-delivery-card.agent-sidebar-composer {
+  container: agent-sidebar-composer / inline-size;
+}
+
+/* One row: attachments on the left, Agent and send on the right. */
 .agent-sidebar-composer .agent-delivery-toolbar {
-  @apply gap-2 px-2 pb-2 pt-1;
+  @apply flex-nowrap gap-1 px-2 pb-2 pt-1;
+}
+
+.agent-sidebar-attach {
+  flex: 1 1 0%;
+}
+
+.agent-sidebar-composer .agent-delivery-actions {
+  @apply ml-0 shrink-0 flex-nowrap gap-1;
 }
 
 .agent-sidebar-composer .agent-delivery-agent {
-  @apply h-8 rounded-md border-transparent bg-transparent text-secondary hover:bg-surface-hover;
+  @apply h-8 gap-1.5 rounded-md border-transparent bg-transparent px-1.5 text-secondary hover:bg-surface-hover;
 }
 
 .agent-sidebar-composer .agent-delivery-submit {
-  @apply h-8 rounded-md px-2.5 font-semibold;
+  @apply h-8 w-8 justify-center rounded-md p-0 font-semibold;
+}
+
+.agent-sidebar-composer .agent-delivery-submit > span {
+  @apply hidden;
+}
+
+@container agent-sidebar-composer (min-width: 18rem) {
+  .agent-sidebar-composer .agent-delivery-submit {
+    @apply w-auto px-2.5;
+  }
+
+  .agent-sidebar-composer .agent-delivery-submit > span {
+    @apply grid;
+  }
 }
 
 .agent-sidebar-skill-option[aria-selected="true"] {

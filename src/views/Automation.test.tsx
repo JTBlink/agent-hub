@@ -723,7 +723,7 @@ it.each([null, "无法确认投递", "AGENT_LAUNCH_SETTINGS_RECOVERY_BUSY"])(
     expect(workspaceSelect.value).toBe(project.id);
     expect(
       composer.compareDocumentPosition(workspaceSelect) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+        Node.DOCUMENT_POSITION_PRECEDING,
     ).toBeTruthy();
     expect(panel.textContent).toContain("failed-run");
     expect(panel.textContent).toContain("退出码 1");
@@ -827,9 +827,9 @@ it.each([null, "无法确认投递", "AGENT_LAUNCH_SETTINGS_RECOVERY_BUSY"])(
       return;
     }
     expect(sendButton.disabled).toBe(true);
-    expect(button("打开终端").nextElementSibling).toBe(
-      panel.querySelector("form"),
-    );
+    const composerBar = panel.querySelector("form")?.previousElementSibling;
+    expect(composerBar?.contains(button("打开终端"))).toBe(true);
+    expect(composerBar?.contains(workspaceSelect)).toBe(true);
     expect(document.querySelector('[role="tooltip"]')).toBeNull();
     if (warning) {
       expect(panel.textContent).toContain(warning);
