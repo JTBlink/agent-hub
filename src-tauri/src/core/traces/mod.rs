@@ -468,7 +468,12 @@ impl Index {
                 DetailSource {
                     source: source.clone(),
                     stamp: entry.stamp.clone(),
-                    recent: entry.recent.clone(),
+                    // Cached offsets describe the event stream of their parser version.
+                    recent: entry
+                        .recent
+                        .as_ref()
+                        .filter(|_| entry.summary_version == cache::SUMMARY_VERSION)
+                        .cloned(),
                     skipped: entry.skipped,
                 },
             );

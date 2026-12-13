@@ -11,8 +11,6 @@ use std::{
 
 pub(crate) const DEFAULT: &str = "default";
 pub(crate) const PREFIX: &str = "hc:";
-pub(crate) const SIDEBAR: &str = "sidebar";
-pub(crate) const SIDEBAR_KEY: &str = "hc:sidebar";
 pub(super) static ACCESS: RwLock<()> = RwLock::new(());
 
 pub(crate) fn valid_name(name: &str) -> bool {

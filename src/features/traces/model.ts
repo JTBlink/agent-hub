@@ -23,6 +23,9 @@ export function recordedProvider(session: Session) {
       return "OpenAI";
     case "anthropic":
       return "Anthropic";
+    // Claude Code records a gateway set through its base URL as customEndpoint.
+    case "customendpoint":
+      return "custom";
     default:
       return provider || undefined;
   }

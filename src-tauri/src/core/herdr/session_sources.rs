@@ -5,24 +5,8 @@ use super::{
     tools::HerdrTools,
 };
 use crate::core::error::AppError;
-use std::sync::Mutex;
 
 const TUI_PREFIX: &str = "tui:";
-static SIDEBAR_START: Mutex<()> = Mutex::new(());
-
-pub(crate) use sessions::SIDEBAR_KEY;
-
-pub(crate) fn sidebar_core() -> Result<Option<Core>, AppError> {
-    let Some(core) = Core::discover() else {
-        return Ok(None);
-    };
-    let core = core.scoped(sessions::SIDEBAR).map_err(AppError::io)?;
-    let _guard = SIDEBAR_START
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
-    core.start_service_session().map_err(AppError::io)?;
-    Ok(Some(core))
-}
 
 pub(super) fn tui_key(name: &str) -> String {
     format!("{TUI_PREFIX}{name}")

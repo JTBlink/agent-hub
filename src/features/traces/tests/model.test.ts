@@ -1,6 +1,10 @@
 import { expect, it } from "vitest";
 import type { Session } from "../api";
-import { millisecondsPerDay, summarizeTraces } from "../model";
+import {
+  millisecondsPerDay,
+  recordedProvider,
+  summarizeTraces,
+} from "../model";
 
 const now = new Date(1971, 11, 2, 0, 1).getTime();
 const counts = { messages: 3, tokens: 100, tools: 2, errors: 1 };
@@ -158,4 +162,13 @@ it("preserves the entire selected year when grouping the chart into weeks", () =
   expect(periods.at(-1)?.to).toBe(700);
   expect(periods.reduce((sum, period) => sum + period.codex, 0)).toBe(9);
   expect(result.trends.sessions.total).toBe(1);
+});
+
+it("names Claude Code request routes like other recorded providers", () => {
+  expect(recordedProvider({ ...codex, provider: "anthropic" })).toBe(
+    "Anthropic",
+  );
+  expect(recordedProvider({ ...codex, provider: "customEndpoint" })).toBe(
+    "custom",
+  );
 });

@@ -46,7 +46,7 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
         const check = (test, label) => { if (!test) throw Error(label); };
         const toggle = await waitFor("Agent sidebar toggle", () => query('button[aria-label="Agent 侧栏"]'));
         const target = {session: "default", workspace_id: "qa", pane_id: "hc:qa", terminal_id: "qa", revision: 1, agent_session: null};
-        const directCore = {session: "hc:sidebar", pane_id: "hc:direct", terminal_id: "direct"};
+        const directCore = {session: "default", pane_id: "hc:direct", terminal_id: "direct"};
         const useCore = new URLSearchParams(location.search).get("theme") === "light";
         const expectedAgent = useCore ? "claude" : "codex";
         const expectedAgentLabel = useCore ? "Claude Code" : "Codex";
@@ -87,7 +87,7 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
             case "terminal_ack": terminalOutput.add(args.id); return baseline(command, args, options);
             case "terminal_agent_prompt": terminalPrompts.push(args); return;
             case "herdr_snapshot": {
-              if (useCore && args.session === "hc:sidebar" && terminalLaunches.length) {
+              if (useCore && (args.session ?? "default") === "default" && terminalLaunches.length) {
                 const pane = {...target, ...directCore, tab_id: "direct-tab",
                   cwd: terminalLaunches[0].args.worktreePath, agent: expectedAgent, agent_status: "idle",
                   agent_session: {id: "direct-agent"}};
@@ -143,11 +143,15 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
           area.dispatchEvent(new InputEvent("input", {bubbles: true, inputType: "insertText"}));
         };
         const directDraft = actionsPanel().querySelector("textarea");
-        const directWorkspace = directDraft.form.querySelector('select[aria-label="项目工作区"]');
+        const directWorkspace = actionsPanel().querySelector('select[aria-label="项目工作区"]');
         if (!directWorkspace.value) {
           directWorkspace.value = directWorkspace.options[1].value;
           directWorkspace.dispatchEvent(new Event("change", {bubbles: true}));
         }
+        const expectedWorktree = await waitFor("selected workspace checkout", () => {
+          const path = actionsPanel().querySelector('[role="combobox"][aria-label="项目工作区"]')?.title;
+          return path && path !== "项目工作区" && path;
+        });
         const sidebarRoute = location.href;
         setDraft(directDraft, "Keep this draft while inspecting the terminal");
         actions.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true}));
@@ -158,8 +162,8 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
           terminalOutput.has(terminalLaunches[0].id) && terminalPanel().querySelector(".xterm-screen")?.getBoundingClientRect().height > 0)
           .catch(error => { throw Error(error.message + ": " + JSON.stringify({launches: terminalLaunches.length, panel: terminalPanel().textContent})); });
         check(actionsPanel().getBoundingClientRect().height === 0 && terminalPanel().getBoundingClientRect().height > 0 &&
-          terminalLaunches[0].args.launch.agent === expectedAgent && !!terminalLaunches[0].args.worktreePath &&
-          terminalLaunches[0].args.launch.core_session === "hc:sidebar" &&
+          terminalLaunches[0].args.launch.agent === expectedAgent && terminalLaunches[0].args.worktreePath === expectedWorktree &&
+          terminalLaunches[0].args.launch.core_session === undefined &&
           launches.length === 0 && location.href === sidebarRoute, "Expected the default Agent terminal in the selected workspace");
         check(headerStaysFixed(), "Switching to the Agent changed the header height");
         actions.click();
@@ -212,9 +216,9 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
         check(header && closeSidebar && header.contains(tab("Agent")) && header.contains(capture) &&
           [tab("Agent"), capture, closeSidebar].every(element => Math.abs(rowCenter(element) - rowCenter(tab("指令"))) < 1),
           "Tabs and sidebar actions must share one header row");
-        const captureLabel = capture.querySelector("span");
-        check(capture.title === "获取上下文" && capture.getBoundingClientRect().width > 0 &&
-          (useCore || captureLabel.getBoundingClientRect().width > 0) &&
+        check(capture.title === "获取上下文" && capture.getAttribute("aria-label") === "获取上下文" &&
+          capture.getBoundingClientRect().width > 0 &&
+          capture.querySelector("svg")?.getBoundingClientRect().width > 0 &&
           closeSidebar.getBoundingClientRect().right <= header.getBoundingClientRect().right,
           "Sidebar actions need visible controls and accessible labels at both widths");
         const add = form.querySelector('button[aria-label="添加上下文"]');
@@ -224,7 +228,7 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
         const press = (element, key, options = {}) => element.dispatchEvent(
           new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true, ...options})
         );
-        const workspace = form.querySelector('select[aria-label="项目工作区"]');
+        const workspace = actionsPanel().querySelector('select[aria-label="项目工作区"]');
         if (!workspace.value) {
           workspace.value = workspace.options[1].value;
           workspace.dispatchEvent(new Event("change", {bubbles: true}));

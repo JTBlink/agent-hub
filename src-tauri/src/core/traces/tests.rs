@@ -5,6 +5,7 @@ use tempfile::tempdir;
 
 use super::*;
 
+mod claude_current;
 mod hourly_activity;
 
 fn append(path: &Path, record: &Value) {
