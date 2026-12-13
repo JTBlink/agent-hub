@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useAgentSidebarSkills } from "../hooks/useAgentSidebarSkills";
-import type { ProjectSkill } from "../lib/tauri";
+import type { SkillMention } from "../lib/tauri";
 import { AgentDeliveryInput } from "./AgentDeliveryFooter";
 import {
   AgentSidebarSkillSuggestions,
@@ -40,7 +40,7 @@ function mentionAt(input: HTMLTextAreaElement): Mention | undefined {
   };
 }
 
-function matchingSkills(skills: ProjectSkill[], query: string) {
+function matchingSkills(skills: SkillMention[], query: string) {
   const byName = new Map<string, SkillSuggestion>();
   const needle = query.toLowerCase();
   for (const { name, dir_name, description } of skills) {

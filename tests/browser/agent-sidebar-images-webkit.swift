@@ -59,20 +59,20 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
         const terminalAttachments = [];
         const terminalOutput = new Set();
         const skillRequests = [];
-        const skill = (name, agent = "codex", enabled = true) =>
-          ({name, dir_name: name, description: "Synthetic Skill " + name, agent, enabled});
+        const skill = name => ({name, dir_name: name, description: "Synthetic Skill " + name});
         let settle;
         window.__TAURI_INTERNALS__.invoke = async (command, args, options) => {
           switch (command) {
             case "agent_launch_settings":
               return { document: { schema_version: 1, default_agent: defaultAgent, instructions: {} }, revision: "qa", defaults: { codex: "codex" } };
-            case "get_global_local_skills": {
+            case "get_global_skill_mentions": {
               skillRequests.push(command);
               return args.agent === "codex" ? [skill("review-global"), skill("review-project")] : [];
             }
-            case "get_project_skills": {
+            case "get_project_skill_mentions": {
               skillRequests.push(command);
-              return [skill("review-project"), skill("other-agent", "claude_code"), skill("disabled", "codex", false)];
+              // The backend returns only this Agent's enabled skills.
+              return args.agent === "codex" ? [skill("review-project")] : [skill("other-agent")];
             }
             case "herdr_inventory": return { installed: true, core_installed: true, sessions: [] };
             case "herdr_ensure": return {project_id: args.projectId, path: args.worktreePath, target};
@@ -254,8 +254,8 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
         const skillBounds = skillList.parentElement.getBoundingClientRect();
         check(skillBounds.width > 0 && skillBounds.left >= 0 && skillBounds.top >= 0 &&
           skillBounds.right <= innerWidth && skillBounds.bottom <= innerHeight, "Skill suggestions outside viewport");
-        check(!option("other-agent") && !option("disabled") && skillList.querySelectorAll('[role=option]').length === 2,
-          "Skill suggestions included the wrong Agent, a disabled skill, or a duplicate");
+        check(!option("other-agent") && skillList.querySelectorAll('[role=option]').length === 2,
+          "Skill suggestions included the wrong Agent or a duplicate");
         const reads = skillRequests.length;
         type("请用 $re 处理", 6);
         await waitFor("filtered Skill suggestions", () => option("review-global"));

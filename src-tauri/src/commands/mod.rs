@@ -26,6 +26,7 @@ pub mod projects;
 pub mod scan;
 pub mod settings;
 pub mod skill_groups;
+pub mod skill_mentions;
 pub mod skills;
 mod skills_diff_metadata;
 mod skills_update_policy;

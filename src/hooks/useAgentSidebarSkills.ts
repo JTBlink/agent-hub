@@ -1,17 +1,24 @@
 import { useEffect, useState } from "react";
-import { getProjectSkills, type ProjectSkill } from "../lib/tauri";
-import { workspaceSkillsCache } from "../lib/workspaceSkillsCache";
+import {
+  getGlobalSkillMentions,
+  getProjectSkillMentions,
+  type SkillMention,
+} from "../lib/tauri";
 
 interface SkillInventory {
   lookup: number;
   projectId?: string;
   worktreePath?: string;
   agent: string;
-  skills: ProjectSkill[];
+  skills: SkillMention[];
   failed: boolean;
 }
 
-/** Load once per open picker and target. Typing a filter only changes local state. */
+/**
+ * Load once per open picker and target. Typing a filter only changes local state.
+ * The mention commands return the agent's enabled skills from frontmatter
+ * alone, without the content hashing the skills pages need.
+ */
 export function useAgentSidebarSkills(
   lookup?: number,
   agent?: string,
@@ -23,8 +30,8 @@ export function useAgentSidebarSkills(
     if (lookup === undefined || !agent) return;
     let cancelled = false;
     void Promise.allSettled([
-      projectId ? getProjectSkills(projectId, worktreePath) : [],
-      workspaceSkillsCache.load(agent),
+      projectId ? getProjectSkillMentions(projectId, agent, worktreePath) : [],
+      getGlobalSkillMentions(agent),
     ]).then(([project, global]) => {
       if (cancelled) return;
       setInventory({
@@ -32,16 +39,10 @@ export function useAgentSidebarSkills(
         agent,
         projectId,
         worktreePath,
-        failed:
-          project.status === "rejected" ||
-          global.status === "rejected" ||
-          !!global.value,
-        skills: [
-          ...(project.status === "fulfilled"
-            ? project.value.filter((skill) => skill.agent === agent)
-            : []),
-          ...(workspaceSkillsCache.getSnapshot()[agent] ?? []),
-        ].filter((skill) => skill.enabled),
+        failed: project.status === "rejected" || global.status === "rejected",
+        skills: [project, global].flatMap((result) =>
+          result.status === "fulfilled" ? result.value : [],
+        ),
       });
     });
     return () => {

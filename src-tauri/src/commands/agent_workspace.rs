@@ -26,7 +26,7 @@ fn target_path_equals_skill(target_path: &str, skill_path: &str) -> bool {
     }
 }
 
-fn adapter_for_agent(
+pub(super) fn adapter_for_agent(
     store: &SkillStore,
     agent: &str,
 ) -> Result<tool_adapters::ToolAdapter, AppError> {

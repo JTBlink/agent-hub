@@ -446,6 +446,13 @@ export interface ProjectSkill {
   center_skill_id: string | null;
 }
 
+/** An enabled skill as the `$` picker offers it, read from frontmatter only. */
+export interface SkillMention {
+  name: string;
+  dir_name: string;
+  description: string | null;
+}
+
 export interface ProjectSkillDocument {
   skill_name: string;
   filename: string;
@@ -1390,6 +1397,20 @@ export const slugifySkillNames = (names: string[]) =>
 
 export const getGlobalLocalSkills = (agent: string) =>
   invoke<ProjectSkill[]>("get_global_local_skills", { agent });
+
+export const getGlobalSkillMentions = (agent: string) =>
+  invoke<SkillMention[]>("get_global_skill_mentions", { agent });
+
+export const getProjectSkillMentions = (
+  projectId: string,
+  agent: string,
+  worktreePath?: string,
+) =>
+  invoke<SkillMention[]>("get_project_skill_mentions", {
+    projectId,
+    agent,
+    ...(worktreePath && { worktreePath }),
+  });
 
 export const getGlobalLocalSkillDocument = (
   agent: string,

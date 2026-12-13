@@ -424,6 +424,8 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::agent_workspace::import_global_local_skill_to_center,
         commands::agent_workspace::update_global_local_skill_from_center,
         commands::agent_workspace::delete_global_local_skill,
+        commands::skill_mentions::get_global_skill_mentions,
+        commands::skill_mentions::get_project_skill_mentions,
         // SkillGroups
         commands::skill_groups::get_skill_groups,
         commands::skill_groups::get_active_skill_group,
