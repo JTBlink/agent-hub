@@ -31,4 +31,4 @@ metadata:
 ## 执行与交付
 
 - 涉及 CLI 或桌面行为时，从实际使用的入口验证新构建，见[CLI 自动更新约定](../../../.agents/rules/project/development.md#cli-自动更新约定)。
-- 按[交付规范](../../../.agents/rules/project/delivery.md)选择检查、更新对应 Issue，汇报实际证据和待验收事项。按[审查证据要求](../../../.agents/rules/project/coding-standards.md#审查与交付证据)分别判断 Standards 和 Spec。提交、部署和发布沿用本次任务授权。
+- 按[交付规范](../../../.agents/rules/project/delivery.md)选择检查、更新对应 Issue，汇报实际证据和待验收事项。提交前按[审查证据要求](../../../.agents/rules/project/coding-standards.md#审查与交付证据)分别判断 Standards 和 Spec，见[提交规范的审查要求](../../../.agents/rules/project/commit-conventions.md#审查要求)。提交、部署和发布沿用本次任务授权。

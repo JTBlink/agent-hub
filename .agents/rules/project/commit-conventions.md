@@ -78,7 +78,7 @@ git hook list post-commit
 
 ## 审查要求
 
-提交应通过 Standards 与 Spec 两轴审查。审查发现的问题必须在提交前修复，或在对应 tracker 的 `## Comments` 中记录明确的后续事项；不能只依赖提交信息宣称已完成。
+本地验证通过后、执行 `git commit` 前，以 `HEAD` 为基线对待提交改动完成 Standards 与 Spec 两轴审查（`$code-review`），不留到推送前补做。审查发现的问题必须在提交前修复，或在对应 tracker 的 `## Comments` 中记录明确的后续事项；不能只依赖提交信息宣称已完成。提交正文简述审查结论。
 
 ## Git 工作流入口
 
