@@ -41,7 +41,11 @@ function retentionKey(record, scriptKeys) {
 export function pruneReferencedUnits(profiles, canRemove, remove) {
   const records = profiles.flat();
   const scriptKeys = coreScriptKeys(records);
-  const obsolete = new Map();
+  const obsolete = new Map(
+    records.flatMap((record) =>
+      record.retirement ? [[record, record.retirement]] : [],
+    ),
+  );
   for (const profile of profiles) {
     const newest = new Map();
     const units = profile
@@ -75,9 +79,10 @@ export function pruneReferencedUnits(profiles, canRemove, remove) {
 
   const ordered = [...obsolete.keys()].sort(
     (a, b) =>
+      Number(!a.retirement) - Number(!b.retirement) ||
       Number(b.stamp.startsWith("run-")) - Number(a.stamp.startsWith("run-")),
   );
   for (const record of ordered)
-    for (const path of obsolete.get(record)) if (!remove(path)) return null;
+    if (!remove(...obsolete.get(record))) return null;
   return obsolete;
 }

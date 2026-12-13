@@ -10,6 +10,7 @@ import {
   readSync,
   realpathSync,
   rmSync,
+  statSync,
 } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,12 +39,17 @@ function entries(directory) {
   return readdirSync(directory, { withFileTypes: true });
 }
 
-function updatedSince(path, before) {
+const fileIdentity = ({ dev, ino }) => `${dev}:${ino}`;
+
+function protectedContents(path, before, activeFiles) {
   const stat = lstatSync(path);
   if (stat.mtimeMs > before) return true;
+  if (stat.isFile() && activeFiles.has(fileIdentity(stat))) return true;
   return (
     stat.isDirectory() &&
-    entries(path).some((entry) => updatedSince(join(path, entry.name), before))
+    entries(path).some((entry) =>
+      protectedContents(join(path, entry.name), before, activeFiles),
+    )
   );
 }
 
@@ -127,8 +133,8 @@ function readFingerprint(path) {
 
 function fingerprintDependencies(deps = []) {
   return deps
-    .filter(
-      ([, name]) => name === "build_script_build" || name === "agent_hub_core",
+    .filter(([, name]) =>
+      ["app_lib", "build_script_build", "agent_hub_core"].includes(name),
     )
     .map(([, name, , fingerprint]) => `${name}:${fingerprint}`);
 }
@@ -170,6 +176,7 @@ function fingerprints(root, pattern, nestedPackage) {
       if (!target) return [];
       const coreLibrary =
         packageName === "agent-hub-core" && stamp === "lib-agent_hub_core";
+      const appLibrary = packageName === "agent-hub" && stamp === "lib-app_lib";
       const completed =
         files.has(stamp) && lstatSync(join(fingerprintDir, stamp));
       const name = `${stamp}.json`;
@@ -194,7 +201,7 @@ function fingerprints(root, pattern, nestedPackage) {
       )
         return [];
       const digest =
-        (script || coreLibrary) && completed?.size === 16
+        (script || coreLibrary || appLibrary) && completed?.size === 16
           ? readFileSync(join(fingerprintDir, stamp), "utf8")
           : undefined;
       const dependencyName = script ? "build_script_build" : target;
@@ -209,6 +216,7 @@ function fingerprints(root, pattern, nestedPackage) {
           stamp,
           script,
           coreLibrary,
+          appLibrary,
           source,
           soleOwner,
           coreScriptOutput:
@@ -373,6 +381,14 @@ function pruneProfile(profile, canRemove, remove, readLinkedObjects) {
       .filter(({ hash }) => !retainedHashes.has(hash))
       .map(({ hash }) => hash),
   );
+  const legacyAppLibraries = new Map(
+    records
+      .filter(
+        ({ appLibrary, nested, hash }) =>
+          appLibrary && !nested && obsolete.has(hash),
+      )
+      .map(({ hash }) => [hash, []]),
+  );
   const targets = new Map();
   for (const { hash, target } of fingerprintsInProfile) {
     const names = targets.get(hash) ?? new Set();
@@ -380,6 +396,14 @@ function pruneProfile(profile, canRemove, remove, readLinkedObjects) {
     targets.set(hash, names);
   }
   const files = entries(deps);
+  const completedLibraries = new Set(
+    retained
+      .filter(
+        (record) =>
+          record.appLibrary && hasAppLibraryOutput(record, deps, files),
+      )
+      .map(({ key }) => key),
+  );
   const legacyCandidates = fingerprintsInProfile.filter(
     ({ nested, hash, time }) =>
       !nested && (obsolete.has(hash) || time === undefined),
@@ -459,8 +483,11 @@ function pruneProfile(profile, canRemove, remove, readLinkedObjects) {
     const object = objectSessions.get(entry.name);
     if (hash && legacyFailures.has(hash)) {
       if (modifiedTime(path) < legacyFailures.get(hash)) remove(path);
-    } else if (hash && obsolete.has(hash)) remove(path);
-    else if (object && sessions.get(object.key).session !== object.session)
+    } else if (hash && obsolete.has(hash)) {
+      const library = legacyAppLibraries.get(hash);
+      if (library) library.push(path);
+      else remove(path);
+    } else if (object && sessions.get(object.key).session !== object.session)
       remove(path);
     else if (
       entry.name.startsWith("app_lib.") &&
@@ -470,17 +497,52 @@ function pruneProfile(profile, canRemove, remove, readLinkedObjects) {
       if (members && !members.has(entry.name)) remove(path);
     }
   }
-  for (const { directory, nested, hash } of records)
+  for (const record of records) {
+    const { appLibrary, directory, nested, hash, key, reference, soleOwner } =
+      record;
     if (
       !retainedDirectories.has(directory) &&
       !protectedExamples.has(directory) &&
       (nested || !protectedLegacyHashes.has(hash))
-    )
-      remove(directory);
+    ) {
+      if (appLibrary) {
+        // Keep the legacy fingerprint until its separate outputs are removed.
+        const paths = [
+          ...(nested ? [] : (legacyAppLibraries.get(hash) ?? [])),
+          directory,
+        ];
+        if (
+          reference &&
+          soleOwner &&
+          completedLibraries.has(key) &&
+          paths.every(canRemove)
+        )
+          record.retirement = paths;
+      } else remove(directory);
+    }
+  }
   for (const record of retained)
-    if (record.nested) pruneNestedObjects(record, remove, readLinkedObjects);
+    if (record.nested && !record.appLibrary)
+      pruneNestedObjects(record, remove, readLinkedObjects);
   pruneIncremental(profile, records, remove);
   return allFingerprints;
+}
+
+function hasAppLibraryOutput({ directory, nested, hash, time }, deps, files) {
+  const output = nested ? join(directory, "out") : deps;
+  const untagged = /^(?:lib)?app_lib\.(?:a|dll|dylib|lib|rlib|so)$/;
+  const tagged = new RegExp(
+    `^(?:lib)?app_lib-${hash}\\.(?:a|dll|dylib|lib|rlib|rmeta|so)$`,
+  );
+  return (nested ? entries(output) : files).some((entry) => {
+    if (
+      !entry.isFile() ||
+      !(tagged.test(entry.name) || (nested && untagged.test(entry.name)))
+    )
+      return false;
+    const stat = lstatSync(join(output, entry.name));
+    return stat.size > 0 && stat.mtimeMs <= time;
+  });
 }
 
 function recordCoreOutputs(records, deps, files) {
@@ -817,9 +879,12 @@ function bundleHasRetainedFiles(directory, removed) {
   });
 }
 
-function activeArtifactPaths(executables) {
+function activeArtifacts(executables) {
   const paths = new Set();
+  const files = new Set();
   for (let path of executables) {
+    const stat = statSync(path, { throwIfNoEntry: false });
+    if (stat?.isFile()) files.add(fileIdentity(stat));
     if (process.platform === "win32") path = path.toLowerCase();
     while (!paths.has(path)) {
       paths.add(path);
@@ -828,7 +893,7 @@ function activeArtifactPaths(executables) {
       path = parent;
     }
   }
-  return paths;
+  return { paths, files };
 }
 
 function completionChanged({ completion }) {
@@ -873,9 +938,11 @@ export function pruneBuildCache({
       ),
     );
   };
-  const protectedPaths = activeArtifactPaths(activeExecutables());
-  const canRemove = (path) =>
-    !isProtected(protectedPaths, path) && !updatedSince(path, before);
+  const active = activeArtifacts(activeExecutables());
+  const canRemoveWith = (path, snapshot) =>
+    !isProtected(snapshot.paths, path) &&
+    !protectedContents(path, before, snapshot.files);
+  const canRemove = (path) => canRemoveWith(path, active);
   const removed = new Set();
   const remove = (...paths) => {
     if (!paths.every(canRemove)) return false;
@@ -917,11 +984,12 @@ export function pruneBuildCache({
       }
     }
   }
-  // A discarded nested unit cannot keep its dependencies alive. Legacy
-  // fingerprints and their outputs are recorded separately.
+  // Retired units cannot keep their dependencies alive. An ambiguous legacy
+  // fingerprint may still describe outputs that were not scheduled for removal.
   const remainingProfiles = profiles.map((profile) =>
     profile.filter(
-      ({ nested, directory }) => !nested || !removed.has(directory),
+      ({ nested, directory, soleOwner }) =>
+        !(nested || soleOwner) || !removed.has(directory),
     ),
   );
   const retired = pruneReferencedUnits(remainingProfiles, canRemove, remove);
@@ -929,24 +997,23 @@ export function pruneBuildCache({
   for (const profile of profiles)
     for (const record of profile)
       if (
-        record.coreLibrary &&
         record.nested &&
-        record.outputs &&
+        ((record.coreLibrary && record.outputs) ||
+          (record.appLibrary && record.time !== undefined)) &&
         !retired.has(record)
       )
         pruneNestedObjects(record, remove, readLinkedObjects);
   // Plan first: an unreadable archive/fingerprint must not cause a partial
   // cleanup. Never remove an entry updated since the invoking build started.
   const paths = [...removed];
-  const currentPaths =
-    !dryRun && paths.length ? activeArtifactPaths(activeExecutables()) : null;
+  const current =
+    !dryRun && paths.length ? activeArtifacts(activeExecutables()) : active;
   if (!dryRun && isBuildActive()) return defer("检测到 Cargo 编译仍在运行");
-  const updated = paths.some((path) => updatedSince(path, before));
   if (
-    updated ||
-    (currentPaths &&
-      (paths.some((path) => isProtected(currentPaths, path)) ||
-        profiles.some((profile) => profile.some(completionChanged))))
+    paths.some((path) => !canRemoveWith(path, current)) ||
+    (!dryRun &&
+      paths.length &&
+      profiles.some((profile) => profile.some(completionChanged)))
   )
     return defer("构建产物状态有变化");
   if (!dryRun)

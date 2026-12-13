@@ -72,8 +72,11 @@ export function runningExecutables({
     return processLines(runner, "ps", ["-A", "-o", "pid="]).flatMap((pid) => {
       if (!/^\d+$/.test(pid)) return [];
       try {
-        const path = readlink(`/proc/${pid}/exe`);
-        return path.startsWith("/") ? [path] : [];
+        const executable = `/proc/${pid}/exe`;
+        const path = readlink(executable);
+        // The executable link still identifies the running inode when its
+        // original launch path has been removed or replaced.
+        return path.startsWith("/") ? [path, executable] : [];
       } catch (error) {
         if (["ENOENT", "ESRCH", "EACCES", "EPERM"].includes(error.code))
           return [];

@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import {
   cargoBuildActive,
   runningExecutables,
-} from "./build-cache-activity.mjs";
+} from "../build-cache-activity.mjs";
 
 it.each([
   ["darwin", "/opt/rust/bin/cargo\n/usr/bin/node\n", true],
@@ -45,13 +45,14 @@ it.each([
   },
 );
 
-it("reads Linux executable paths and tolerates a process exiting during inspection", () => {
+it("reads Linux executable handles even after unlink and tolerates an exiting process", () => {
   const runner = () => ({ status: 0, stdout: " 123\n 456\n" });
   const readlink = (path) => {
-    if (path === "/proc/123/exe") return "/workspace/debug/agent-hub";
+    if (path === "/proc/123/exe") return "/workspace/debug/agent-hub (deleted)";
     throw Object.assign(new Error("process exited"), { code: "ENOENT" });
   };
   expect(runningExecutables({ platform: "linux", runner, readlink })).toEqual([
-    "/workspace/debug/agent-hub",
+    "/workspace/debug/agent-hub (deleted)",
+    "/proc/123/exe",
   ]);
 });

@@ -15,7 +15,7 @@ import {
   cargoTargetDir,
   cleanupBuildCache,
   pruneBuildCache as prune,
-} from "./build-cache.mjs";
+} from "../build-cache.mjs";
 
 const pruneBuildCache = (options) =>
   prune({
@@ -85,6 +85,119 @@ function archive(path, name, gnu = false) {
 }
 
 describe("build cache retention", () => {
+  it.each([false, true])(
+    "protects a replaced app library referenced by a kept binary (nested: %s)",
+    (nested) => {
+      const root = fixture();
+      const oldHash = "1111111111111111";
+      const oldUnit = nested
+        ? join(root, "debug/build/agent-hub", oldHash)
+        : join(root, "debug/.fingerprint", `agent-hub-${oldHash}`);
+      fingerprint(root, oldHash, 10, { nested });
+      const oldLibrary = nested
+        ? join(oldUnit, "out/libapp_lib.rlib")
+        : file(join(root, "debug/deps", `libapp_lib-${oldHash}.rlib`));
+      const currentObject = "app_lib.unit.current.rcgu.o";
+      const oldObject = join(oldUnit, "out/app_lib.unit.stale.rcgu.o");
+      if (nested) {
+        archive(oldLibrary, currentObject);
+        file(join(dirname(oldLibrary), currentObject));
+        file(oldObject);
+      }
+      const newHash = "2222222222222222";
+      fingerprint(root, newHash, 20, { nested: true });
+      file(join(root, "debug/build/agent-hub", newHash, "out/libapp_lib.a"));
+      const binary = "bin-agent-hub";
+      const binaryHash = "3333333333333333";
+      fingerprint(root, binaryHash, 30, { target: binary, nested: true });
+      const descriptor = join(
+        root,
+        "debug/build/agent-hub",
+        binaryHash,
+        "fingerprint",
+        `${binary}.json`,
+      );
+      const digest = Buffer.from("0123456789abcdef", "hex").readBigUInt64LE();
+      file(
+        descriptor,
+        `{"profile":1,"deps":[[1,"app_lib",false,${digest}]]}`,
+        30,
+      );
+
+      const options = { targetDir: root };
+      const expectedObjects = nested ? [oldObject] : [];
+      expect(pruneBuildCache({ ...options, dryRun: true })).toEqual(
+        expectedObjects,
+      );
+      expect(pruneBuildCache(options)).toEqual(expectedObjects);
+      expect(existsSync(oldLibrary)).toBe(true);
+      if (nested)
+        expect(existsSync(join(dirname(oldLibrary), currentObject))).toBe(true);
+
+      fingerprint(root, "4444444444444444", 40, {
+        target: binary,
+        nested: true,
+      });
+      expect(pruneBuildCache(options)).toContain(oldUnit);
+      expect(existsSync(oldLibrary)).toBe(false);
+      expect(pruneBuildCache(options)).toEqual([]);
+    },
+  );
+
+  it("keeps a usable app library when a newer fingerprint has no output", () => {
+    const root = fixture();
+    const oldHash = "1111111111111111";
+    const newHash = "2222222222222222";
+    const build = join(root, "debug/build/agent-hub");
+    const oldLibrary = file(join(build, oldHash, "out/libapp_lib.a"));
+    fingerprint(root, oldHash, 10, { nested: true });
+    fingerprint(root, newHash, 20, { nested: true });
+
+    const options = { targetDir: root };
+    expect(pruneBuildCache(options)).toEqual([]);
+    expect(existsSync(oldLibrary)).toBe(true);
+    file(join(build, newHash, "out/libapp_lib.a"));
+    expect(pruneBuildCache(options)).toEqual([join(build, oldHash)]);
+  });
+
+  it("protects a running file by process identity after its launch link is gone", () => {
+    const root = fixture();
+    const target = "bin-agent-hub";
+    const oldHash = "1111111111111111";
+    fingerprint(root, oldHash, 10, { target, nested: true });
+    fingerprint(root, "2222222222222222", 20, { target, nested: true });
+    const oldUnit = join(root, "debug/build/agent-hub", oldHash);
+    const executable = file(join(oldUnit, "out/agent_hub"));
+    const processHandle = join(root, "process-exe");
+    symlinkSync(executable, processHandle, "file");
+    const options = {
+      targetDir: root,
+      activeExecutables: () => [processHandle],
+    };
+    expect(pruneBuildCache(options)).toEqual([]);
+    expect(existsSync(executable)).toBe(true);
+  });
+
+  it("keeps a superseded unit while its executable runs through a hard link", () => {
+    const root = fixture();
+    const target = "bin-agent-hub";
+    const oldHash = "1111111111111111";
+    fingerprint(root, oldHash, 10, { target, nested: true });
+    fingerprint(root, "2222222222222222", 20, { target, nested: true });
+    const oldUnit = join(root, "debug/build/agent-hub", oldHash);
+    const executable = file(join(oldUnit, "out/agent_hub"));
+    const alias = join(root, "debug/agent-hub");
+    linkSync(executable, alias);
+
+    const options = { targetDir: root, activeExecutables: () => [alias] };
+    expect(pruneBuildCache({ ...options, dryRun: true })).toEqual([]);
+    expect(pruneBuildCache(options)).toEqual([]);
+    expect(existsSync(executable)).toBe(true);
+
+    expect(pruneBuildCache({ targetDir: root })).toEqual([oldUnit]);
+    expect(existsSync(alias)).toBe(true);
+  });
+
   it("retires superseded Core builds and object sessions while keeping product plugin references", () => {
     const root = fixture();
     const source = "17254066119338000105";
@@ -197,6 +310,7 @@ describe("build cache retention", () => {
         ? `[[1,"build_script_build",false,${dependency}]]`
         : "[]";
       file(`${marker}.json`, `{"profile":1,"deps":${deps}}`, time);
+      if (stamp === "lib-app_lib") file(join(path, "out/libapp_lib.a"));
       for (const directory of [dirname(marker), path])
         utimesSync(directory, time, time);
       return path;
@@ -928,7 +1042,10 @@ describe("build cache retention", () => {
       [newer, 20],
     ]) {
       fingerprint(root, hash, time, { nested: true });
-      utimesSync(join(root, "debug/build/agent-hub", hash), time, time);
+      const unit = join(root, "debug/build/agent-hub", hash);
+      file(join(unit, "out/libapp_lib.a"));
+      utimesSync(join(unit, "out"), time, time);
+      utimesSync(unit, time, time);
     }
     const units = join(root, "debug/build/agent-hub");
     const latest = join(units, newer, "fingerprint/lib-app_lib");
