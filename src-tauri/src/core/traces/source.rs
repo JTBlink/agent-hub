@@ -13,6 +13,7 @@ use sha2::{Digest, Sha256};
 use walkdir::{DirEntry, WalkDir};
 
 use super::{
+    claude_homes::claude_homes,
     recent::{RecentBuilder, RecentEvents, DETAIL_EVENTS},
     Agent, CachedTrace, Detail, Event, Trace,
 };
@@ -24,8 +25,8 @@ const MAX_LINE: usize = 8 * 1024 * 1024;
 
 pub(super) fn roots() -> Result<Vec<(Agent, PathBuf)>, AppError> {
     let codex = agent_home("CODEX_HOME", ".codex");
-    let claude = agent_home("CLAUDE_CONFIG_DIR", ".claude");
-    if codex.is_none() && claude.is_none() {
+    let claude = claude_homes();
+    if codex.is_none() && claude.is_empty() {
         return Err(AppError::not_found(
             "Cannot locate Agent history directories",
         ));
@@ -38,7 +39,11 @@ pub(super) fn roots() -> Result<Vec<(Agent, PathBuf)>, AppError> {
                 (Agent::Codex, home.join("archived_sessions")),
             ]
         })
-        .chain(claude.map(|home| (Agent::Claude, home.join("projects"))))
+        .chain(
+            claude
+                .into_iter()
+                .map(|home| (Agent::Claude, home.join("projects"))),
+        )
         .collect())
 }
 

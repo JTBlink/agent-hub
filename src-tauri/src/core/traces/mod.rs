@@ -1,6 +1,7 @@
 //! Read-only index of native Agent logs with a local cache of redacted summaries.
 
 mod cache;
+mod claude_homes;
 mod claude_usage;
 mod codex_usage;
 mod event_text;
