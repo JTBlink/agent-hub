@@ -13,6 +13,7 @@ pub(crate) mod ssh_inventory;
 use anyhow::{bail, ensure, Context, Result};
 use portable_pty::CommandBuilder;
 use serde_json::{json, Value};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -61,6 +62,18 @@ impl Core {
                     .any(|row| row["address"] == address && row["state"] == "live")
             })
         })
+    }
+
+    /// Addresses of the terminals that are still running.
+    pub(crate) fn live_addresses(&self) -> Result<HashSet<String>> {
+        let snapshot = self.call("terminal.list", json!({}))?;
+        Ok(snapshot["terminals"]
+            .as_array()
+            .context("Herdr Core did not return terminals")?
+            .iter()
+            .filter(|row| row["state"] == "live")
+            .filter_map(|row| row["address"].as_str().map(str::to_owned))
+            .collect())
     }
 
     pub(crate) fn live_terminal(&self, address: &str) -> Result<Option<Value>> {

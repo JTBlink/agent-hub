@@ -139,6 +139,20 @@ def reconcile_rejection(path, state, row):
     raise HerdrError("日志未证明该续作被 Core 明确拒绝，保留原回执。")
 
 
+def retire_previous(call, state, previous, request):
+    """Leave one pane per task: stop the accepted previous run and drop finished history."""
+    accepted = previous if previous.get("phase") == "completed" else None
+    try:
+        retired = call("retire", terminal=state["address"], token=state["token"], cwd=state["cwd"],
+                       config_file=request.get("config_file"), previous=accepted)
+    except (HerdrError, OSError, ValueError, subprocess.TimeoutExpired) as error:
+        print(f"未能整理上次 Herdr Core 面板：{error}；保留原面板。", flush=True)
+        return
+    removed = len(retired.get("removed", []))
+    if removed:
+        print(f"已收起上次任务面板，清理 {removed} 个已结束终端；本任务保持一个面板。", flush=True)
+
+
 def run(bridge, previous, config, kind, arguments, prompt, cwd, title, request):
     def call(op, **args):
         return bridge_call(bridge, op, **args)
@@ -218,4 +232,5 @@ def run(bridge, previous, config, kind, arguments, prompt, cwd, title, request):
     row = resolve_terminal(call, state)
     if recovery:
         return 0
+    retire_previous(call, state, previous, request)
     return collect(call, state, row, timeout, False)

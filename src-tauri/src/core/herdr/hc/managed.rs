@@ -6,6 +6,7 @@ use anyhow::{bail, ensure, Context, Result};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
@@ -54,6 +55,14 @@ pub enum Request {
         turn: u64,
         prompt: String,
     },
+    /// Keep one pane per task: retire earlier runs once the new run is placed.
+    Retire {
+        terminal: String,
+        token: String,
+        cwd: PathBuf,
+        config_file: Option<PathBuf>,
+        previous: Option<Value>,
+    },
 }
 
 fn check_terminal(terminal: &str) -> Result<()> {
@@ -72,35 +81,76 @@ fn check_token(token: &str) -> Result<()> {
     Ok(())
 }
 
+const RUN_LABEL: &str = "agenthub.run";
+const CHECKOUT_LABEL: &str = "agenthub.checkout";
+/// Stable task identity, the same value as the task's managed tab ID.
+const TASK_LABEL: &str = "agenthub.task";
+const STOP_POLLS: usize = 25;
+const STOP_POLL_INTERVAL: Duration = Duration::from_millis(200);
+
 fn owns_managed_terminal(row: &Value, cwd: &Path, token: &str, identity: Option<&str>) -> bool {
-    row["labels"]["agenthub.run"].as_str() == Some(token)
-        && row["labels"]["agenthub.checkout"].as_str() == cwd.to_str()
+    row["labels"][RUN_LABEL].as_str() == Some(token)
+        && row["labels"][CHECKOUT_LABEL].as_str() == cwd.to_str()
         && row["keep"] == false
         && identity.map_or(true, |identity| row["identity"].as_str() == Some(identity))
+}
+
+/// The terminal a managed run recorded in its checkpoint.
+struct RecordedRun<'a> {
+    address: &'a str,
+    token: &'a str,
+    identity: &'a str,
+}
+
+impl<'a> RecordedRun<'a> {
+    fn from_checkpoint(checkpoint: &'a Value) -> Option<Self> {
+        Some(Self {
+            address: checkpoint["address"].as_str()?,
+            token: checkpoint["token"].as_str()?,
+            identity: checkpoint["identity"].as_str()?,
+        })
+    }
 }
 
 /// Release only the ephemeral terminal for the accepted turn of this managed run.
 pub(crate) fn release_accepted_terminal(checkpoint: &Value, cwd: &Path) -> Result<()> {
     let core = Core::discover().context("Herdr Core is unavailable for worktree closeout")?;
-    let token = checkpoint["token"]
-        .as_str()
-        .context("Missing managed run token")?;
-    let address = checkpoint["address"]
-        .as_str()
-        .context("Missing managed terminal address")?;
-    let identity = checkpoint["identity"]
-        .as_str()
-        .context("Missing managed terminal identity")?;
-    check_token(token)?;
-    check_terminal(address)?;
-    let Some(row) = core.live_terminal(address)? else {
-        return Ok(());
+    let run = RecordedRun {
+        token: checkpoint["token"]
+            .as_str()
+            .context("Missing managed run token")?,
+        address: checkpoint["address"]
+            .as_str()
+            .context("Missing managed terminal address")?,
+        identity: checkpoint["identity"]
+            .as_str()
+            .context("Missing managed terminal identity")?,
     };
+    check_token(run.token)?;
+    check_terminal(run.address)?;
     ensure!(
-        can_release_accepted_terminal(&row, checkpoint, cwd, token, identity),
+        stop_accepted_terminal(&core, checkpoint, cwd, &run)?,
         "The managed terminal changed or is no longer idle; its worktree was retained"
     );
-    core.stop_terminal(address)
+    Ok(())
+}
+
+/// Stop the terminal while it still sits at the accepted turn.
+/// `Ok(false)` means it changed, for example the user kept talking to it, and was kept.
+fn stop_accepted_terminal(
+    core: &Core,
+    checkpoint: &Value,
+    cwd: &Path,
+    run: &RecordedRun,
+) -> Result<bool> {
+    let Some(row) = core.live_terminal(run.address)? else {
+        return Ok(true);
+    };
+    if !can_release_accepted_terminal(&row, checkpoint, cwd, run.token, run.identity) {
+        return Ok(false);
+    }
+    core.stop_terminal(run.address)?;
+    Ok(true)
 }
 
 fn can_release_accepted_terminal(
@@ -122,6 +172,84 @@ fn can_release_accepted_terminal(
             .as_deref()
             == Some(cwd)
         && row["turn"] == checkpoint["completion_seq"]
+}
+
+/// A finished terminal of this task in this checkout: labelled with the task, or the
+/// previous run recorded in the checkpoint. Titles are not unique, so they never match.
+fn is_task_history(
+    row: &Value,
+    cwd: &Path,
+    task: Option<&str>,
+    previous: Option<&RecordedRun>,
+) -> bool {
+    let labelled = task.is_some()
+        && row["labels"][TASK_LABEL].as_str() == task
+        && row["labels"][RUN_LABEL].is_string();
+    let recorded = previous.is_some_and(|run| {
+        row["address"] == run.address
+            && row["identity"].as_str() == Some(run.identity)
+            && row["labels"][RUN_LABEL].as_str() == Some(run.token)
+    });
+    row["state"] == "finished"
+        && row["keep"] == false
+        && row["labels"][CHECKOUT_LABEL].as_str() == cwd.to_str()
+        && row["address"].as_str().is_some_and(super::local_address)
+        && (labelled || recorded)
+}
+
+fn wait_until_stopped(core: &Core, address: &str) -> Result<()> {
+    for _ in 0..STOP_POLLS {
+        if core.live_terminal(address)?.is_none() {
+            break;
+        }
+        std::thread::sleep(STOP_POLL_INTERVAL);
+    }
+    Ok(())
+}
+
+/// Keep one pane per task: stop the accepted previous run, remove this task's
+/// finished terminals and drop their panes from the task tab.
+fn retire_previous_runs(
+    core: &Core,
+    cwd: &Path,
+    terminal: &str,
+    token: &str,
+    tab_id: Option<&str>,
+    previous: Option<&Value>,
+) -> Result<Value> {
+    let current = core.call("terminal.get", json!({"terminal": terminal}))?;
+    ensure!(
+        current["state"] == "live" && owns_managed_terminal(&current, cwd, token, None),
+        "The new managed terminal changed; earlier runs were kept"
+    );
+    let previous = previous
+        .and_then(|checkpoint| Some((checkpoint, RecordedRun::from_checkpoint(checkpoint)?)))
+        .filter(|(_, run)| run.address != terminal && super::local_address(run.address));
+    if let Some((checkpoint, run)) = &previous {
+        if stop_accepted_terminal(core, checkpoint, cwd, run)? {
+            wait_until_stopped(core, run.address)?;
+        }
+    }
+    let task = current["labels"][TASK_LABEL].as_str();
+    let previous = previous.as_ref().map(|(_, run)| run);
+    let listing = core.call("terminal.list", json!({"all": true}))?;
+    let mut removed = Vec::new();
+    for row in listing["terminals"].as_array().into_iter().flatten() {
+        let Some(address) = row["address"].as_str() else {
+            continue;
+        };
+        if address == terminal || !is_task_history(row, cwd, task, previous) {
+            continue;
+        }
+        match core.call("terminal.rm", json!({"terminal": address})) {
+            Ok(_) => removed.push(address.to_owned()),
+            Err(error) => log::warn!("Could not remove finished task terminal {address}: {error}"),
+        }
+    }
+    if let Some(tab_id) = tab_id {
+        hc_shared_terminal::prune_task_tab_panes(core, tab_id, terminal)?;
+    }
+    Ok(json!({"removed": removed}))
 }
 
 fn publish_terminal(
@@ -168,7 +296,7 @@ pub fn execute(request: Request) -> Result<Value> {
             check_token(&token)?;
             core.call(
                 "terminal.list",
-                json!({"all": true, "labels": {"agenthub.run": token}}),
+                json!({"all": true, "labels": {RUN_LABEL: token}}),
             )
         }
         Request::Get { terminal } => {
@@ -217,15 +345,11 @@ pub fn execute(request: Request) -> Result<Value> {
             let argv = Core::agent_argv(&cwd, launch, Some(&prompt))?;
             let run_directory = agent_activity::run_directory();
             agent_activity::record(run_directory.as_deref(), false);
-            let address = core.run(
-                &cwd,
-                &argv,
-                None,
-                json!({
-                    "agenthub.run": token, "agenthub.checkout": cwd, "where": title
-                }),
-                json!({}),
-            )?;
+            let mut labels = json!({RUN_LABEL: token, CHECKOUT_LABEL: cwd, "where": title});
+            if let Some(task) = &tab_id {
+                labels[TASK_LABEL] = json!(task);
+            }
+            let address = core.run(&cwd, &argv, None, labels, json!({}))?;
             agent_activity::record(run_directory.as_deref(), true);
             // A missing tab must not turn an accepted launch into a retry.
             let workspace_id = match publish_terminal(
@@ -343,9 +467,29 @@ pub fn execute(request: Request) -> Result<Value> {
             }
             Ok(result)
         }
+        Request::Retire {
+            terminal,
+            token,
+            cwd,
+            config_file,
+            previous,
+        } => {
+            check_terminal(&terminal)?;
+            check_token(&token)?;
+            let cwd = cwd.canonicalize()?;
+            let tab_id = managed_tab_id(config_file.as_deref())?;
+            retire_previous_runs(
+                &core,
+                &cwd,
+                &terminal,
+                &token,
+                tab_id.as_deref(),
+                previous.as_ref(),
+            )
+        }
     }
 }
 
 #[cfg(test)]
-#[path = "managed_tests.rs"]
+#[path = "tests/managed.rs"]
 mod tests;

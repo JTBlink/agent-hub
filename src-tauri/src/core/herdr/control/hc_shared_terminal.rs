@@ -6,7 +6,10 @@ use crate::core::herdr::hc::{local_address, Core};
 use anyhow::{ensure, Context, Result};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{collections::HashMap, path::Path};
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+};
 
 pub(crate) struct SharedTerminal {
     space: String,
@@ -632,6 +635,41 @@ fn place_running_terminal(
     })
 }
 
+/// Keep only live panes in a managed task tab, so each task shows one pane per running Agent.
+pub(crate) fn prune_task_tab_panes(core: &Core, tab_id: &str, keep: &str) -> Result<()> {
+    Document::update(core, |document| {
+        let live = core.live_addresses()?;
+        let changed = prune_task_tabs(document.spaces_mut()?, tab_id, keep, &live);
+        Ok(((), changed))
+    })
+}
+
+fn prune_task_tabs(spaces: &mut [Value], tab_id: &str, keep: &str, live: &HashSet<String>) -> bool {
+    let mut changed = false;
+    for space in spaces.iter_mut().filter(|space| space["machine"].is_null()) {
+        let Some(tabs) = space["tabs"].as_array_mut() else {
+            continue;
+        };
+        for tab in tabs.iter_mut().filter(|tab| tab["id"] == tab_id) {
+            let stale = addresses(tab)
+                .into_iter()
+                .filter(|address| address != keep && !live.contains(address));
+            let mut removed = false;
+            for address in stale {
+                removed |= remove_terminal(&mut tab["root"], &address).0;
+            }
+            if removed {
+                balance_managed_panes(&mut tab["root"], tab_id);
+                changed = true;
+            }
+        }
+        let before = tabs.len();
+        tabs.retain(|tab| tab["id"] != tab_id || !addresses(tab).is_empty());
+        changed |= tabs.len() != before;
+    }
+    changed
+}
+
 pub(crate) fn remove_stopped_terminal(core: &Core, workspace: &str, address: &str) -> Result<()> {
     Document::update(core, |document| {
         let Ok(index) = document.index(workspace) else {
@@ -673,5 +711,5 @@ pub(super) fn remove_terminal(node: &mut Value, address: &str) -> (bool, bool) {
 }
 
 #[cfg(test)]
-#[path = "hc_shared_terminal_tests.rs"]
+#[path = "tests/hc_shared_terminal.rs"]
 mod tests;

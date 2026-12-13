@@ -172,3 +172,69 @@ fn places_new_tabs_and_splits_in_the_source_space_even_when_checkouts_are_shared
     assert_eq!(tabs[0]["root"]["children"][0]["children"][0]["id"], "two");
     assert_eq!(addresses(&tabs[0]), ["t2", "t5"]);
 }
+
+fn task_pane(id: &str, terminal: &str) -> Value {
+    json!({"id": id, "type": "block", "content": {"terminal": terminal}})
+}
+
+fn task_space(tabs: Value) -> Vec<Value> {
+    vec![json!({"id": "project", "tabs": tabs})]
+}
+
+fn task_tab(id: &str, panes: Vec<Value>) -> Value {
+    json!({"id": id, "name": "[auto] Sync", "root": {"id": id, "type": "row", "children": panes}})
+}
+
+fn live(addresses: &[&str]) -> HashSet<String> {
+    addresses
+        .iter()
+        .map(|address| address.to_string())
+        .collect()
+}
+
+#[test]
+fn pruning_a_task_tab_keeps_only_the_new_run_and_other_tabs() {
+    let mut spaces = task_space(json!([
+        task_tab(
+            "task",
+            vec![
+                task_pane("p1", "t1"),
+                task_pane("p2", "t2"),
+                task_pane("p3", "t3")
+            ]
+        ),
+        task_tab("other", vec![task_pane("p4", "t4")])
+    ]));
+    assert!(prune_task_tabs(&mut spaces, "task", "t3", &live(&["t3"])));
+    let tabs = spaces[0]["tabs"].as_array().unwrap();
+    assert_eq!(addresses(&tabs[0]), ["t3"]);
+    assert_eq!(tabs[0]["name"], "[auto] Sync");
+    assert_eq!(addresses(&tabs[1]), ["t4"]);
+    assert!(!prune_task_tabs(&mut spaces, "task", "t3", &live(&["t3"])));
+}
+
+#[test]
+fn pruning_a_task_tab_keeps_concurrent_live_runs() {
+    let mut spaces = task_space(json!([task_tab(
+        "task",
+        vec![
+            task_pane("p1", "t1"),
+            task_pane("p6", "t6"),
+            task_pane("p3", "t3")
+        ]
+    )]));
+    assert!(prune_task_tabs(
+        &mut spaces,
+        "task",
+        "t3",
+        &live(&["t3", "t6"])
+    ));
+    assert_eq!(addresses(&spaces[0]["tabs"][0]), ["t6", "t3"]);
+}
+
+#[test]
+fn pruning_removes_a_task_tab_left_without_panes() {
+    let mut spaces = task_space(json!([task_tab("task", vec![task_pane("p1", "t1")])]));
+    assert!(prune_task_tabs(&mut spaces, "task", "t3", &live(&[])));
+    assert!(spaces[0]["tabs"].as_array().unwrap().is_empty());
+}

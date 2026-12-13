@@ -1,5 +1,6 @@
 """Regression checks for Core delivery and reconciliation without starting an Agent."""
 import runpy
+import subprocess
 import json
 import tempfile
 import unittest
@@ -151,6 +152,41 @@ class CoreExecution(unittest.TestCase):
                          })
         self.assertEqual(self.saved[-1]["phase"], "submitted")
         self.assertEqual(self.saved[-1]["continuation"]["status"], "uncertain")
+
+    def test_new_run_retires_the_accepted_previous_run_and_tolerates_failure(self):
+        previous = {**self.state, "phase": "completed", "address": "t0", "identity": "old",
+                    "completion_seq": 1, "agent_started_at": 0}
+        retired = []
+
+        def send(bridge, op, **args):
+            if op == "find" and args["token"] == "token":
+                self.calls.append(op)
+                return {"terminals": [{
+                    "address": "t0", "identity": "old", "state": "finished", "keep": False,
+                    "labels": {"agenthub.run": "token", "agenthub.checkout": str(self.cwd)},
+                }]}
+            if op == "start":
+                self.calls.append(op)
+                return {"address": "t1"}
+            if op == "retire":
+                self.calls.append(op)
+                retired.append(args)
+                if len(retired) == 2:
+                    raise ExecutionError("layout busy")
+                if len(retired) == 3:
+                    raise subprocess.TimeoutExpired("agent-hub-cli", 20)
+                return {"removed": ["t0"]}
+            return self.scenario(op, **args)
+
+        with patch.dict(self.run.__globals__, {"bridge_call": send}):
+            for _ in range(3):
+                self.assertEqual(self.run("bridge", previous, self.config, "codex", [], "prompt",
+                                          self.cwd, "task", {"config_file": "agent.json"}), 0)
+        self.assertEqual(retired[0]["terminal"], "t1")
+        self.assertEqual(retired[0]["previous"]["address"], "t0")
+        self.assertEqual(retired[0]["config_file"], "agent.json")
+        self.assertNotEqual(retired[0]["token"], "token")
+        self.assertEqual(self.saved[-1]["phase"], "completed")
 
 
 if __name__ == "__main__":
