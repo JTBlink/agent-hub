@@ -1,34 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { herdrDirectoryKey } from "../../../integrations/herdr/contracts";
+import type { HerdrProjectMembership } from "../../../integrations/herdr/contracts";
+import { useCurrentHerdrSession } from "../lib/currentHerdrSession";
+import {
+  herdrProjectMembership,
+  type HerdrProjectSession,
+} from "../lib/herdrProjectSessions";
 
-interface ProjectSession {
-  name: string;
-  label: string;
-  directories: string[];
-}
-
-function directorySessions(sessions: ProjectSession[]) {
-  const labels = new Map<string, number>();
-  for (const { label } of sessions)
-    labels.set(label, (labels.get(label) ?? 0) + 1);
-  const directories = new Map<string, string[]>();
-  for (const { name, label, directories: paths } of sessions) {
-    const display = labels.get(label) === 1 ? label : `${label} (${name})`;
-    for (const path of new Set(paths.map(herdrDirectoryKey))) {
-      if (path === undefined) continue;
-      const matches = directories.get(path) ?? [];
-      matches.push(display);
-      directories.set(path, matches);
-    }
-  }
-  return directories;
-}
-
-/** Read on menu open, independently of the side panel's selected session. */
-export function useHerdrProjectSessions() {
-  const [sessions, setSessions] =
-    useState<ReadonlyMap<string, readonly string[]>>();
+/** Read on menu open; membership is relative to the session the Herdr side panel shows. */
+export function useHerdrProjectSessions(projectPaths: readonly string[]): {
+  sessions?: HerdrProjectMembership;
+  refresh?: () => void;
+} {
+  const [rows, setRows] = useState<HerdrProjectSession[]>();
+  const current = useCurrentHerdrSession();
   const revision = useRef(0);
   useEffect(
     () => () => {
@@ -39,15 +24,18 @@ export function useHerdrProjectSessions() {
 
   const refresh = () => {
     const request = ++revision.current;
-    setSessions(undefined);
-    void invoke<ProjectSession[]>("herdr_project_sessions")
-      .then((values) => {
-        if (revision.current === request)
-          setSessions(directorySessions(values));
+    // Keep the last confirmed rows while reading instead of flashing the unfiltered list.
+    void invoke<HerdrProjectSession[]>("herdr_project_sessions")
+      .then((next) => {
+        if (revision.current === request) setRows(next);
       })
       .catch(() => {
-        // Missing evidence must not create a misleading session label.
+        // Missing evidence must not create a misleading session label or hide projects.
+        if (revision.current === request) setRows(undefined);
       });
   };
-  return { sessions, refresh };
+  return {
+    sessions: rows && herdrProjectMembership(rows, projectPaths, current),
+    refresh,
+  };
 }

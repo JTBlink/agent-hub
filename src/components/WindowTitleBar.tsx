@@ -31,7 +31,6 @@ import {
 } from "../app/product/workbench";
 import { featureModules } from "@app/features";
 import { useHerdrProjectSessions } from "@app/herdr";
-import { herdrDirectoryKey } from "../integrations/herdr/contracts";
 import { SidebarVisibilityContext } from "../hooks/sidebarVisibility";
 import {
   AgentSidebarContext,
@@ -56,17 +55,19 @@ export function WindowTitleBar({
   const { projects } = useApp();
   const [removeTarget, setRemoveTarget] = useState<Project | null>(null);
   const { sessions: herdrSessions, refresh: refreshHerdrSessions } =
-    useHerdrProjectSessions();
+    useHerdrProjectSessions(projects.map((item) => item.path));
   const selection = useWorkspaceSelection(projects);
   const project = projects.find((item) => item.id === projectRoute?.params.id);
   const selectedProject = selection.project;
   const vscodePath = selection.path;
-  const recent = recentProjects(projects, selectedProject?.id);
+  // Projects outside the side panel's HC session stay hidden; the current one stays selectable.
+  const recent = recentProjects(projects, selectedProject?.id).filter(
+    (item) =>
+      item.id === selectedProject?.id ||
+      herdrSessions?.inCurrent(item.path) !== false,
+  );
   const projectSessions = new Map(
-    recent.map((item) => [
-      item.id,
-      herdrSessions?.get(herdrDirectoryKey(item.path) ?? ""),
-    ]),
+    recent.map((item) => [item.id, herdrSessions?.labels(item.path)]),
   );
   const pageTitles: Record<string, string> = {
     "/": t("sidebar.dashboard"),

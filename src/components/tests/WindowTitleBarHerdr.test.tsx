@@ -36,7 +36,7 @@ function Attachment() {
   return <output>{JSON.stringify(state?.herdrAttachment)}</output>;
 }
 
-it("labels each project with its confirmed HC sessions and opens the terminal of the selected named session", async () => {
+it("lists only projects open in the side panel's HC session, labels their sessions and opens the selected named session", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const sessions = [
     { name: "default", backend: "core", running: true, default: true },
@@ -53,7 +53,8 @@ it("labels each project with its confirmed HC sessions and opens the terminal of
     {
       name: "hc:review",
       label: "Team Review",
-      directories: ["/projects/demo", "/projects/review"],
+      // A pane inside a subdirectory still places the project in the session.
+      directories: ["/projects/demo", "/projects/review/src"],
     },
   ]);
   // Core addresses can coincide across independent sessions.
@@ -112,8 +113,6 @@ it("labels each project with its confirmed HC sessions and opens the terminal of
     await click(projectMenu);
     expect(options().map((option) => option.textContent)).toEqual([
       "DemoHC · default, Team Review",
-      "Review",
-      "ReviewHC · Team Review",
     ]);
     expect(options().every((option) => !option.disabled)).toBe(true);
     expect(opened).not.toHaveBeenCalled();
@@ -133,9 +132,19 @@ it("labels each project with its confirmed HC sessions and opens the terminal of
     });
     await click(projectMenu);
     expect(membership).toHaveBeenCalledTimes(2);
-    expect(options().map((option) => option.textContent)).toContain(
+    expect(options().map((option) => option.textContent)).toEqual([
       "DemoHC · default, Team Review",
-    );
+      "ReviewHC · Team Review",
+    ]);
+    await click(projectMenu);
+    // Without membership for the current session, no project is hidden.
+    membership.mockImplementation(() => []);
+    await click(projectMenu);
+    expect(options().map((option) => option.textContent)).toEqual([
+      "Demo",
+      "Review",
+      "Review",
+    ]);
   } finally {
     await act(async () => root.unmount());
     host.remove();

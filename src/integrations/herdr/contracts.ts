@@ -93,6 +93,13 @@ export function herdrDirectoryKey(path?: string | null): string | undefined {
   return path?.replace(/\\/g, "/").replace(/\/+$/, "");
 }
 
+/** Which local HC sessions hold each registered project open. */
+export interface HerdrProjectMembership {
+  labels(path: string): readonly string[];
+  /** Undefined when the side panel's local session has no confirmed membership. */
+  inCurrent(path: string): boolean | undefined;
+}
+
 export function isHerdrTuiTarget(target?: HerdrTarget): boolean {
   return !!target?.session.startsWith("tui:") && !isHerdrCoreTarget(target);
 }

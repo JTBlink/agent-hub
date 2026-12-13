@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -40,6 +40,7 @@ import { useHerdrSidebarLists } from "../hooks/useHerdrSidebarLists";
 import type { SidebarPanelRequest } from "../../../lib/sidebarSections";
 import { remoteLocation } from "../remote/navigation";
 import { useMachineSidebar } from "../remote/useMachineSidebar";
+import { setCurrentHerdrSession } from "../lib/currentHerdrSession";
 
 export function SidebarHerdr({
   active,
@@ -57,6 +58,15 @@ export function SidebarHerdr({
     useHerdrSidebarProject(projects, active);
   const source = useHerdrSnapshot(active);
   const { session, snapshot, inventory, coreSession } = source;
+  // Remote machines and unconfirmed sessions have no local project membership.
+  const localSession =
+    !remote && inventory?.sessions.some((item) => item.name === session)
+      ? session
+      : undefined;
+  useEffect(() => {
+    setCurrentHerdrSession(localSession);
+    return () => setCurrentHerdrSession(undefined);
+  }, [localSession]);
   const activeTerminal = useActiveHerdrTerminal();
   const selectedAgent =
     activeTerminal?.session === session

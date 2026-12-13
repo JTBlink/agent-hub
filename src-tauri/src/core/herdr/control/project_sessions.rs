@@ -11,7 +11,7 @@ use crate::core::{
 use anyhow::Result;
 use serde::Serialize;
 use serde_json::Value;
-use std::{collections::BTreeSet, sync::Arc};
+use std::{collections::BTreeSet, path::Path, sync::Arc};
 use tokio::task::JoinSet;
 
 const CONCURRENT_SESSIONS: usize = 4;
@@ -49,6 +49,22 @@ pub(crate) async fn project_sessions(store: Arc<SkillStore>) -> Result<Vec<Proje
     Ok(results)
 }
 
+/// A linked worktree also places its main checkout, and so its project, in the session.
+fn checkout_directories(tree: &Value) -> impl Iterator<Item = String> + '_ {
+    let main = (tree["is_linked_worktree"].as_bool() == Some(true))
+        .then(|| tree["repo_key"].as_str())
+        .flatten()
+        .map(Path::new)
+        .filter(|common| common.file_name().is_some_and(|name| name == ".git"))
+        .and_then(Path::parent)
+        .map(|root| root.to_string_lossy().into_owned());
+    tree["checkout_path"]
+        .as_str()
+        .map(str::to_owned)
+        .into_iter()
+        .chain(main)
+}
+
 fn project_session(
     store: &SkillStore,
     name: &str,
@@ -59,12 +75,8 @@ fn project_session(
     let mut directories = BTreeSet::new();
     for space in snapshot.workspaces {
         directories.extend(space.directory);
-        if let Some(path) = space
-            .worktree
-            .as_ref()
-            .and_then(|tree| tree["checkout_path"].as_str())
-        {
-            directories.insert(path.to_owned());
+        if let Some(tree) = space.worktree.as_ref() {
+            directories.extend(checkout_directories(tree));
         }
     }
     directories.extend(snapshot.panes.into_iter().filter_map(|pane| pane.cwd));
@@ -85,3 +97,7 @@ fn project_session(
         directories,
     })
 }
+
+#[cfg(test)]
+#[path = "tests/project_sessions.rs"]
+mod tests;

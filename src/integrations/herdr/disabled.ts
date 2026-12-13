@@ -5,6 +5,7 @@ import type { TerminalTab } from "../../lib/terminalLayout";
 import type { AgentDeliveryAdapter } from "../../lib/agentDelivery";
 import type {
   HerdrOpenedWorkspace,
+  HerdrProjectMembership,
   HerdrTarget,
   StartHerdrAgent,
 } from "./contracts";
@@ -101,10 +102,11 @@ export const syncCoreWorkspaceTabs = (
 export function useHerdrWorkspaceSelection() {
   return () => false;
 }
-export function useHerdrProjectSessions(): {
-  sessions?: ReadonlyMap<string, readonly string[]>;
+export function useHerdrProjectSessions(_projectPaths: readonly string[]): {
+  sessions?: HerdrProjectMembership;
   refresh?: () => void;
 } {
+  void _projectPaths;
   return {};
 }
 export function SidebarHerdr(_props: { active: boolean }) {
