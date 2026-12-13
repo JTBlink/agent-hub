@@ -85,7 +85,7 @@ function archive(path, name, gnu = false) {
 }
 
 describe("build cache retention", () => {
-  it("retires superseded Core builds and object sessions while keeping Cargo references", () => {
+  it("retires superseded Core builds and object sessions while keeping product plugin references", () => {
     const root = fixture();
     const source = "17254066119338000105";
     const core = (
@@ -135,10 +135,10 @@ describe("build cache retention", () => {
     const consumer = join(
       root,
       consumerProfile,
-      "build/agent-hub",
+      "build/fixture-plugin",
       "8".repeat(16),
       "fingerprint",
-      "lib-app_lib",
+      "lib-fixture_plugin",
     );
     file(consumer, "0123456789abcdef", 35);
     file(
@@ -174,6 +174,7 @@ describe("build cache retention", () => {
       ambiguous.library,
       unknownSidecar,
       shared,
+      consumer,
     ])
       expect(existsSync(path)).toBe(true);
     expect(pruneBuildCache(options)).toEqual([]);
@@ -593,8 +594,9 @@ describe("build cache retention", () => {
       ["build_script_build-dependency123", 5],
       ["build_script_build-local456", 20],
     ]) {
-      file(join(base, name, "session", "object.o"), "object", time);
-      utimesSync(join(base, name, "session"), time, time);
+      const session = join(base, name, "s-test123-seed123-cache123");
+      file(join(session, "object.o"), "object", time);
+      utimesSync(session, time, time);
       utimesSync(join(base, name), time, time);
     }
     const unknown = file(join(base, "unrecognized", "keep.o"));
@@ -775,6 +777,57 @@ describe("build cache retention", () => {
     expect(existsSync(failed)).toBe(false);
   });
 
+  it("preserves completed incremental caches and entries without an identifiable session", () => {
+    const root = fixture();
+    const base = join(root, "debug/incremental");
+    const empty = join(base, "app_lib-empty123");
+    mkdirSync(empty, { recursive: true });
+    utimesSync(empty, 40, 40);
+    const unrecognized = file(
+      join(base, "app_lib-unknown123", "notes"),
+      "unknown",
+      30,
+    );
+    const bogus = join(base, "app_lib-bogus123", "s-new123-seed123-cache123");
+    const notes = file(join(bogus, "notes"), "unknown", 50);
+    const placeholder = file(join(bogus, "dep-graph.bin"), "", 50);
+    utimesSync(bogus, 50, 50);
+    const older = join(base, "app_lib-old123");
+    const oldSession = file(
+      join(older, "s-old123-seed123-cache123", "object.o"),
+    );
+    const sidecar = file(join(older, "notes"), "unknown");
+    const current = file(
+      join(
+        base,
+        "app_lib-current123",
+        "s-good123-seed123-cache123",
+        "object.o",
+      ),
+      "object",
+      20,
+    );
+    for (const [path, time] of [
+      [oldSession, 10],
+      [current, 20],
+    ]) {
+      utimesSync(dirname(path), time, time);
+      utimesSync(dirname(dirname(path)), time, time);
+    }
+    pruneBuildCache({ targetDir: root });
+    for (const path of [
+      empty,
+      unrecognized,
+      notes,
+      placeholder,
+      sidecar,
+      current,
+    ])
+      expect(existsSync(path)).toBe(true);
+    expect(existsSync(oldSession)).toBe(false);
+    expect(pruneBuildCache({ targetDir: root })).toEqual([]);
+  });
+
   it.each([true, false])(
     "preserves all artifacts when a Cargo build is active before deletion (initially=%s)",
     (initially) => {
@@ -866,6 +919,35 @@ describe("build cache retention", () => {
     }
   });
 
+  it("keeps the older successful unit if its replacement fails during the scan", () => {
+    const root = fixture();
+    const old = "1111111111111111";
+    const newer = "2222222222222222";
+    for (const [hash, time] of [
+      [old, 10],
+      [newer, 20],
+    ]) {
+      fingerprint(root, hash, time, { nested: true });
+      utimesSync(join(root, "debug/build/agent-hub", hash), time, time);
+    }
+    const units = join(root, "debug/build/agent-hub");
+    const latest = join(units, newer, "fingerprint/lib-app_lib");
+    const onDeferred = vi.fn();
+    let snapshots = 0;
+    expect(
+      pruneBuildCache({
+        targetDir: root,
+        onDeferred,
+        activeExecutables: () => {
+          if (++snapshots === 2) file(latest, "", 30);
+          return [];
+        },
+      }),
+    ).toEqual([]);
+    expect(onDeferred).toHaveBeenCalledOnce();
+    expect(existsSync(join(units, old))).toBe(true);
+  });
+
   it("rescans post-build files with a new cutoff after the initial protected pass", () => {
     const root = fixture();
     const old = file(
@@ -943,6 +1025,20 @@ describe("build cache retention", () => {
     expect(existsSync(signature)).toBe(false);
     for (const path of [current, otherArch, otherFormat])
       expect(existsSync(path)).toBe(true);
+  });
+
+  it("defers an old installer while its signature is newer than the cutoff", () => {
+    const root = fixture();
+    const bundle = join(root, "release/bundle/dmg");
+    const old = file(join(bundle, "AgentHub_0.1.8_aarch64.dmg"), "old", 10);
+    const signature = file(`${old}.sig`, "signature", 30);
+    file(join(bundle, "AgentHub_0.1.9_aarch64.dmg"), "new", 20);
+    const options = { targetDir: root };
+    expect(pruneBuildCache({ ...options, before: 25_000 })).toEqual([]);
+    expect(existsSync(old)).toBe(true);
+    expect(existsSync(signature)).toBe(true);
+    expect(pruneBuildCache(options)).toEqual([old, signature]);
+    expect(pruneBuildCache(options)).toEqual([]);
   });
 
   it("reclaims superseded product configurations after their desktop profile is rebuilt", () => {

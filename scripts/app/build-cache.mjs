@@ -23,7 +23,7 @@ import { pruneReferencedUnits } from "./build-cache-references.mjs";
 
 const ROOT = repositoryRoot;
 const cargoHash = "[a-f0-9]{16}";
-const packagePattern = new RegExp(`^(agent-hub(?:-core)?)-(${cargoHash})$`);
+const packagePattern = new RegExp(`^([a-zA-Z0-9_-]+)-(${cargoHash})$`);
 const unitPattern = new RegExp(`^(${cargoHash})$`);
 const targetPattern = /^(?:test-)?(?:lib|bin|integration-test|example)-(.+)$/;
 const buildScriptPattern = /^(?:run-)?build-script-build-script-build$/;
@@ -117,6 +117,22 @@ function hasCoreScriptOutput(directory, stamp, time) {
   );
 }
 
+function readFingerprint(path) {
+  return JSON.parse(readFileSync(path, "utf8"), (_, value, context) =>
+    Number.isInteger(value) && !Number.isSafeInteger(value)
+      ? BigInt(context.source)
+      : value,
+  );
+}
+
+function fingerprintDependencies(deps = []) {
+  return deps
+    .filter(
+      ([, name]) => name === "build_script_build" || name === "agent_hub_core",
+    )
+    .map(([, name, , fingerprint]) => `${name}:${fingerprint}`);
+}
+
 function fingerprints(root, pattern, nestedPackage) {
   const nested = nestedPackage !== undefined;
   return entries(root).flatMap((entry) => {
@@ -132,12 +148,20 @@ function fingerprints(root, pattern, nestedPackage) {
         .map((file) => file.name),
     );
     const descriptors = [...files].filter((name) => name.endsWith(".json"));
+    const readOnly = !["agent-hub", "agent-hub-core"].includes(packageName);
     const stamps = new Set(descriptors.map((name) => name.slice(0, -5)));
     if (files.has("invoked.timestamp"))
       for (const name of files)
         if (name.startsWith("output-")) stamps.add(name.slice(7));
     // A nested unit can be retired as a whole only if it has one owner.
-    if (nested && stamps.size !== 1) return [];
+    if (readOnly || (nested && stamps.size !== 1)) {
+      const dependencies = descriptors.flatMap((name) =>
+        fingerprintDependencies(
+          readFingerprint(join(fingerprintDir, name)).deps,
+        ),
+      );
+      return dependencies.length ? [{ dependencies }] : [];
+    }
     return [...stamps].flatMap((stamp) => {
       const script = buildScriptPattern.test(stamp);
       const target = script
@@ -160,13 +184,7 @@ function fingerprints(root, pattern, nestedPackage) {
       )
         return [];
       const descriptor = hasDescriptor
-        ? JSON.parse(
-            readFileSync(join(fingerprintDir, name), "utf8"),
-            (_, value, context) =>
-              Number.isInteger(value) && !Number.isSafeInteger(value)
-                ? BigInt(context.source)
-                : value,
-          )
+        ? readFingerprint(join(fingerprintDir, name))
         : undefined;
       const { profile, path: source, deps = [] } = descriptor ?? {};
       if (
@@ -204,12 +222,10 @@ function fingerprints(root, pattern, nestedPackage) {
             digest && /^[a-f0-9]{16}$/.test(digest)
               ? `${dependencyName}:${Buffer.from(digest, "hex").readBigUInt64LE()}`
               : undefined,
-          dependencies: deps
-            .filter(
-              ([, name]) =>
-                name === "build_script_build" || name === "agent_hub_core",
-            )
-            .map(([, name, , fingerprint]) => `${name}:${fingerprint}`),
+          dependencies: fingerprintDependencies(deps),
+          completion: completed?.size
+            ? { path: join(fingerprintDir, stamp), stat: completed }
+            : undefined,
           target: target.replaceAll("-", "_"),
           time: completed?.size ? completed.mtimeMs : undefined,
           key: hasDescriptor ? `${stamp}:${profile}` : undefined,
@@ -319,10 +335,7 @@ function pruneProfile(profile, canRemove, remove, readLinkedObjects) {
   const build = join(profile, "build");
   // Newer Cargo layouts store outputs beside the nested unit fingerprint.
   for (const entry of entries(build))
-    if (
-      entry.isDirectory() &&
-      ["agent-hub", "agent-hub-core"].includes(entry.name)
-    )
+    if (entry.isDirectory())
       allFingerprints.push(
         ...fingerprints(join(build, entry.name), unitPattern, entry.name),
       );
@@ -584,6 +597,9 @@ function modifiedTime(path) {
   return time;
 }
 
+const incrementalOutput =
+  /^(?:dep-graph\.bin|query-cache\.bin|work-products\.bin|.+\.(?:o|obj))$/;
+
 function incrementalSessions(directory) {
   return entries(directory)
     .flatMap((entry) => {
@@ -592,12 +608,23 @@ function incrementalSessions(directory) {
         entry.name.match(/^(s-[a-z0-9]+-[a-z0-9]+)-[a-z0-9]+$/);
       if (!match) return [];
       const path = join(directory, entry.name);
+      const working = entry.name.endsWith("-working");
+      if (
+        !working &&
+        !entries(path).some(
+          (entry) =>
+            entry.isFile() &&
+            incrementalOutput.test(entry.name) &&
+            lstatSync(join(path, entry.name)).size > 0,
+        )
+      )
+        return [];
       return [
         {
           path,
           lock: join(directory, `${match[1]}.lock`),
           time: modifiedTime(path),
-          working: entry.name.endsWith("-working"),
+          working,
         },
       ];
     })
@@ -622,27 +649,47 @@ function pruneIncremental(profile, records, remove) {
     if (!known.has(name)) continue;
     const path = join(directory, entry.name);
     const sessions = incrementalSessions(path);
+    if (!sessions.length) continue;
     const completed = sessions.find((session) => !session.working);
     const group = groups.get(name) ?? [];
     group.push({
       path,
       sessions,
-      time: sessions.length
-        ? (completed?.time ?? -Infinity)
-        : modifiedTime(path),
+      completed,
+      time: completed?.time ?? -Infinity,
     });
     groups.set(name, group);
   }
   for (const group of groups.values()) {
     group.sort((a, b) => b.time - a.time || a.path.localeCompare(b.path));
-    for (const old of group.slice(1)) remove(old.path);
-    const retained = group[0].sessions.find((session) => !session.working);
-    for (const session of group[0].sessions) {
-      if (session === retained) continue;
-      remove(session.path);
-      if (session.lock !== retained?.lock && existsSync(session.lock))
-        remove(session.lock);
-    }
+    const retained = group[0].completed;
+    if (!retained) continue;
+    for (const workspace of group)
+      retireIncrementalSessions(workspace, retained, remove);
+  }
+}
+
+function retireIncrementalSessions({ path, sessions }, retained, remove) {
+  const directories = new Set(sessions.map((session) => session.path));
+  const locks = new Set(sessions.map((session) => session.lock));
+  if (
+    !directories.has(retained.path) &&
+    entries(path).every((entry) =>
+      entry.isDirectory()
+        ? directories.has(join(path, entry.name))
+        : entry.isFile() && locks.has(join(path, entry.name)),
+    )
+  ) {
+    remove(path);
+    return;
+  }
+  for (const session of sessions) {
+    if (session === retained) continue;
+    const lock = lstatSync(session.lock, { throwIfNoEntry: false });
+    const retireLock = session.lock !== retained.lock && lock?.isFile();
+    if (lock && !lock.isFile()) continue;
+    if (retireLock) remove(session.path, session.lock);
+    else remove(session.path);
   }
 }
 
@@ -676,7 +723,10 @@ function collectBundles(directory, groups) {
 }
 
 function retireBundle(path, remove) {
-  if (remove(path) && existsSync(`${path}.sig`)) remove(`${path}.sig`);
+  const signature = `${path}.sig`;
+  const stat = lstatSync(signature, { throwIfNoEntry: false });
+  if (!stat) remove(path);
+  else if (stat.isFile()) remove(path, signature);
 }
 
 function pruneBundles(directories, remove) {
@@ -781,6 +831,18 @@ function activeArtifactPaths(executables) {
   return paths;
 }
 
+function completionChanged({ completion }) {
+  if (!completion) return false;
+  const { path, stat } = completion;
+  const current = lstatSync(path, { throwIfNoEntry: false });
+  return (
+    !current?.isFile() ||
+    ["dev", "ino", "size", "mtimeMs", "ctimeMs"].some(
+      (field) => current[field] !== stat[field],
+    )
+  );
+}
+
 /** Keep the latest artifacts per target/profile/mode, retiring historical feature variants. */
 export function pruneBuildCache({
   targetDir = cargoTargetDir(),
@@ -815,9 +877,9 @@ export function pruneBuildCache({
   const canRemove = (path) =>
     !isProtected(protectedPaths, path) && !updatedSince(path, before);
   const removed = new Set();
-  const remove = (path) => {
-    if (!canRemove(path)) return false;
-    removed.add(path);
+  const remove = (...paths) => {
+    if (!paths.every(canRemove)) return false;
+    for (const path of paths) removed.add(path);
     return true;
   };
   if (latestReleaseOnly)
@@ -878,11 +940,13 @@ export function pruneBuildCache({
   const paths = [...removed];
   const currentPaths =
     !dryRun && paths.length ? activeArtifactPaths(activeExecutables()) : null;
-  const updated = paths.some((path) => updatedSince(path, before));
   if (!dryRun && isBuildActive()) return defer("检测到 Cargo 编译仍在运行");
+  const updated = paths.some((path) => updatedSince(path, before));
   if (
     updated ||
-    (currentPaths && paths.some((path) => isProtected(currentPaths, path)))
+    (currentPaths &&
+      (paths.some((path) => isProtected(currentPaths, path)) ||
+        profiles.some((profile) => profile.some(completionChanged))))
   )
     return defer("构建产物状态有变化");
   if (!dryRun)
