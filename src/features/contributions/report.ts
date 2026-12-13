@@ -1,6 +1,10 @@
 import type { TaskProvider } from "../../lib/taskBrowserApi";
 
 export type Schedule = "six_hours" | "daily" | "paused";
+export interface SyncSettings {
+  schedule: Schedule;
+  concurrency: number;
+}
 export type Days = 7 | 30 | 90;
 export type Metric = "commits" | "lines" | "requests";
 export type View = "overview" | "repositories" | "issues";
@@ -48,7 +52,6 @@ interface Source {
 }
 export interface Report {
   provider: TaskProvider;
-  schedule: Schedule;
   anchor: string;
   sources: Source[];
 }

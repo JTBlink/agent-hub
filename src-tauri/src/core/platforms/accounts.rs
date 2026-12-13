@@ -14,6 +14,7 @@ use std::{
 
 static ACCOUNT_REVISIONS: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
 
+#[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
 pub(crate) fn authorization_revision(provider: Provider) -> u64 {
     ACCOUNT_REVISIONS[usize::from(provider == Provider::Gitlab)].load(Ordering::Acquire)
 }
@@ -227,7 +228,7 @@ pub struct AccountSession {
     proxy_url: Option<String>,
 }
 impl AccountSession {
-    #[cfg(any(feature = "github", feature = "gitlab"))]
+    #[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
     pub(crate) fn api(
         &self,
         endpoint: String,

@@ -488,10 +488,72 @@ const projects: Project[] = (
   created_at: timestamp,
   updated_at: timestamp,
 }));
+const contributionSyncSettings = new Map<
+  "github" | "gitlab",
+  { schedule: "daily" | "six_hours" | "paused"; concurrency: number }
+>();
+const previewCallbacks = new Map<number, (message: unknown) => void>();
+let nextPreviewCallback = 1;
+const demoNames = [
+  "orbit/gateway",
+  "orbit/billing-service",
+  "orbit/web-console",
+  "platform/identity",
+  "platform/search-indexer",
+  "platform/notification-hub",
+  "tools/release-scripts",
+  "tools/lint-presets",
+  "mobile/companion-app",
+  "data/warehouse-jobs",
+];
+/** `?sync=demo` streams scanning progress like a real multi-repository sync. */
+async function streamPreviewSync(channel: number, host: string) {
+  const send = (index: number, message: unknown) =>
+    previewCallbacks.get(channel)?.({ index, message });
+  const outcomes = ["synced", "unchanged", "idle", "idle", "synced", "failed"];
+  const names = Array.from(
+    { length: 48 },
+    (_, index) =>
+      `${demoNames[index % demoNames.length]}${index < demoNames.length ? "" : `-${Math.floor(index / demoNames.length) + 1}`}`,
+  );
+  let index = 0;
+  send(index++, { stage: "discovering", host });
+  await new Promise((done) => setTimeout(done, 1200));
+  for (let completed = 0; completed <= names.length; completed += 2) {
+    const finished = names
+      .slice(Math.max(0, completed - 2), completed)
+      .map((name, offset) => {
+        const outcome = outcomes[(completed + offset) % outcomes.length];
+        const active = outcome === "synced" || outcome === "unchanged";
+        return {
+          name,
+          outcome,
+          commits: active ? ((completed * 7) % 23) + 1 : 0,
+          requests: active ? completed % 4 : 0,
+          failure: outcome === "failed" ? "rate_limit" : null,
+        };
+      });
+    send(index++, {
+      stage: "scanning",
+      host,
+      completed,
+      total: names.length,
+      active: names.slice(completed, completed + 4),
+      finished,
+    });
+    await new Promise((done) => setTimeout(done, 450));
+  }
+  send(index++, { stage: "finalizing", host });
+  await new Promise((done) => setTimeout(done, 600));
+}
 Object.assign(window, {
   __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
   __TAURI_INTERNALS__: {
-    transformCallback: () => 1,
+    transformCallback: (callback?: (message: unknown) => void) => {
+      const id = nextPreviewCallback++;
+      if (callback) previewCallbacks.set(id, callback);
+      return id;
+    },
     unregisterCallback: () => {},
     invoke: async (
       command: string,
@@ -501,7 +563,11 @@ Object.assign(window, {
         ids?: string[];
         draft?: AutomationDraft;
         provider?: "github" | "gitlab";
-        schedule?: "daily" | "six_hours" | "paused";
+        progress?: { id: number };
+        settings?: {
+          schedule: "daily" | "six_hours" | "paused";
+          concurrency: number;
+        };
       },
     ) => {
       const worktreePreview = worktreeFixture(command, args);
@@ -513,6 +579,11 @@ Object.assign(window, {
           const provider = args?.provider ?? "github";
           const github = provider === "github";
           const date = "2026-12-12T02:41:00Z";
+          if (previewParams.get("sync") === "demo" && args?.progress)
+            await streamPreviewSync(
+              args.progress.id,
+              github ? "github.example.invalid" : "gitlab.example.invalid",
+            );
           const author = {
             id: "account:1",
             name: "Demo contributor",
@@ -521,7 +592,6 @@ Object.assign(window, {
           return {
             provider,
             anchor: "2026-12-12",
-            schedule: args?.schedule ?? "daily",
             sources: [
               {
                 host: github
@@ -562,6 +632,20 @@ Object.assign(window, {
             ],
           };
         }
+        case "contribution_sync_settings":
+          return (
+            contributionSyncSettings.get(args?.provider ?? "github") ?? {
+              schedule: "daily",
+              concurrency: 4,
+            }
+          );
+        case "save_contribution_sync_settings":
+          if (args?.settings)
+            contributionSyncSettings.set(
+              args.provider ?? "github",
+              args.settings,
+            );
+          return null;
         case "get_system_load":
           return {
             cpu_percent: 37,

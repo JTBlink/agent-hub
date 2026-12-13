@@ -12,6 +12,7 @@
       "@app/herdr": ["./src/features/herdr/integration.ts"],
       "@app/fleet-monitor": ["./src/features/fleet-monitor/integration.tsx"],
       "@app/traces": ["./src/features/traces/integration.tsx"],
+      "@app/contributions": ["./src/features/contributions/routes.tsx"],
       "@app/ports": ["./src/features/ports/integration.tsx"],
       "@app/product": ["./src/app/product/default.ts"],
       "@app/cloud-sync": ["./src/features/cloud-sync/integration.ts"],

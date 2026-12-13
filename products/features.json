@@ -1,5 +1,17 @@
 {
   "features": {
+    "contributions": {
+      "description": "代码贡献统计与同步",
+      "requiresAny": ["github", "gitlab"],
+      "sidebar": ["contributions"],
+      "aliases": {
+        "@app/contributions": {
+          "enabled": "src/features/contributions/routes.tsx",
+          "disabled": "src/integrations/contributions/disabled.ts"
+        }
+      },
+      "excluded": ["src/features/contributions/"]
+    },
     "fleet-monitor": {
       "description": "本机及远程机器资源监控",
       "sidebar": ["fleet-monitor"],
@@ -86,9 +98,10 @@
       "herdr",
       "ports",
       "traces",
-      "fleet-monitor"
+      "fleet-monitor",
+      "contributions"
     ],
     "personal": ["ports", "traces", "fleet-monitor"],
-    "agent-flow": ["gitlab", "herdr"]
+    "agent-flow": ["gitlab", "herdr", "contributions"]
   }
 }

@@ -320,7 +320,7 @@ it("builds a separately installable Agent Flow that uses the standard data ident
         path.includes("products/agent-flow/icons/"),
       ),
     ).toBe(true);
-    expect(product.features).toEqual(["gitlab", "herdr"]);
+    expect(product.features).toEqual(["contributions", "gitlab", "herdr"]);
     expect(product.sidebar.bottom).not.toContain("backup");
     expect(standard.features).toContain("cloud-sync");
     expect(config.app.windows[0].title).toBe("Agent Flow");
@@ -397,12 +397,43 @@ it.each([
   ).toThrow(/Invalid pageOverrides/);
 });
 
-it("keeps code contributions available to GitLab-only products", () => {
+it("lets a product select code contributions independently of its platform", () => {
   const gitlab = loadProduct("agent-flow");
   expect(gitlab.features).toContain("gitlab");
   expect(gitlab.features).not.toContain("github");
   expect(gitlab.sidebar.primary).toContain("contributions");
-  expect(loadProduct("personal").sidebar.primary).not.toContain(
-    "contributions",
-  );
+  const config = mkdtempSync(join(tmpdir(), "agenthub-contributions-"));
+  try {
+    const manifest = join(config, "product.json");
+    const select = (features) =>
+      writeFileSync(
+        manifest,
+        JSON.stringify({
+          ...base,
+          features,
+          sidebar: {
+            ...base.sidebar,
+            primary: ["projects", "tasks", "contributions"],
+          },
+        }),
+      );
+    select(["gitlab"]);
+    const without = loadProduct(manifest);
+    expect(without.sidebar.primary).toEqual(["projects", "tasks"]);
+    expect(
+      featureAliases(config, without.features)["@app/contributions"],
+    ).toMatch(/disabled\.ts$/);
+
+    select(["github", "contributions"]);
+    const github = loadProduct(manifest);
+    expect(github.sidebar.primary).toContain("contributions");
+    expect(github.features).not.toContain("gitlab");
+
+    select(["contributions"]);
+    expect(() => loadProduct(manifest)).toThrow(
+      /contributions requires one of: github, gitlab/,
+    );
+  } finally {
+    rmSync(config, { recursive: true, force: true });
+  }
 });

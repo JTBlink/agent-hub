@@ -20,6 +20,10 @@
 .contribution-metric:first-child {
   border-inline-start-width: 0;
 }
+/* Commits, lines, change requests and authors read as four groups, not seven equal cells. */
+.contribution-metric[data-group-start] {
+  border-inline-start-color: var(--color-border-subtle);
+}
 .contribution-analysis {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(190px, 26%);
@@ -30,7 +34,7 @@
   --second: var(--color-brand-teal);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: 128px auto auto;
+  grid-template-rows: 160px auto auto;
   gap: 5px 8px;
   margin-top: 14px;
   color: var(--color-text-muted);
@@ -140,12 +144,16 @@
 }
 .contribution-table th {
   background: var(--color-bg-secondary);
+  color: var(--color-text-secondary);
+  font-weight: 500;
+  text-align: start;
 }
 .contribution-table tr:focus-within td,
 .contribution-table tbody tr:hover {
   background: var(--color-surface-hover);
 }
-.contribution-table .numeric {
+.contribution-table .numeric,
+.contribution-table th.numeric {
   text-align: end;
   font-variant-numeric: tabular-nums;
 }
@@ -188,5 +196,173 @@
   }
   .contribution-detail {
     flex: 1;
+  }
+}
+/* Sync stage: centered in the report column while a visible sync runs. */
+/* Sits directly on the page, aligned a little above centre where the report will appear. */
+.contribution-sync-frame {
+  display: grid;
+  min-height: 100%;
+  justify-items: center;
+  align-content: center;
+  padding: 32px 0 12vh;
+}
+.contribution-sync-stage {
+  --synced: var(--color-accent);
+  --unchanged: var(--color-brand-teal);
+  --idle: var(--color-text-faint);
+  --failed: var(--color-danger);
+  container: contribution-sync / inline-size;
+  display: grid;
+  gap: 14px;
+  width: min(100%, 760px);
+}
+.contribution-sync-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.contribution-sync-count {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.contribution-sync-count strong {
+  color: var(--color-text-primary);
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+/* Each finished repository adds a slice coloured by its result; active reads pulse at the head. */
+.contribution-sync-tape {
+  display: flex;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--color-surface-active);
+}
+.contribution-sync-tape > i {
+  flex-basis: 0;
+  min-width: 0;
+  transition: flex-grow 240ms ease-out;
+}
+.contribution-sync-tape > [data-outcome="active"] {
+  min-width: 6px;
+  background: var(--color-accent);
+  opacity: 0.45;
+  animation: contribution-sync-pulse 1.2s ease-in-out infinite alternate;
+}
+.contribution-sync-tape[data-indeterminate] > i {
+  width: 30%;
+  flex: none;
+  border-radius: 5px;
+  animation: contribution-sync-sweep 1.4s ease-in-out infinite;
+}
+.contribution-sync-stage [data-outcome="synced"] {
+  background: var(--synced);
+}
+.contribution-sync-stage [data-outcome="unchanged"] {
+  background: var(--unchanged);
+}
+.contribution-sync-stage [data-outcome="idle"] {
+  background: var(--idle);
+}
+.contribution-sync-stage [data-outcome="failed"] {
+  background: var(--failed);
+}
+.contribution-sync-tape > [data-outcome="idle"] {
+  opacity: 0.5;
+}
+.contribution-sync-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+.contribution-sync-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.contribution-sync-legend strong {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+.contribution-sync-legend i,
+.contribution-sync-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+}
+.contribution-sync-lists {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 12px;
+  margin-top: 4px;
+}
+.contribution-sync-lists > section {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  border-top: 1px solid var(--color-border-faint);
+  padding-top: 10px;
+}
+.contribution-sync-lists h3 {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.contribution-sync-lists h3 span {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+.contribution-sync-lists ul {
+  max-height: 228px;
+  overflow-y: auto;
+  font-size: 12px;
+}
+.contribution-sync-lists li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 0;
+  color: var(--color-text-primary);
+}
+@keyframes contribution-sync-pulse {
+  to {
+    opacity: 0.9;
+  }
+}
+@keyframes contribution-sync-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .contribution-sync-tape > i,
+  .contribution-sync-tape[data-indeterminate] > i {
+    animation: none;
+    transition: none;
+  }
+}
+@container contribution-sync (max-width: 520px) {
+  .contribution-sync-lists {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

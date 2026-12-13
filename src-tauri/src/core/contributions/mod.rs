@@ -1,5 +1,7 @@
 //! Read-only contribution reports scoped to the enabled provider and its active CLI accounts.
 pub mod model;
+mod scan;
+mod settings;
 mod snapshot;
 
 use crate::core::task_browser::{Provider, TaskFailure};
@@ -8,13 +10,17 @@ use model::{ChangeRequest, Commit, Lines, Repository};
 use serde_json::Value;
 use std::collections::HashMap;
 
-pub use snapshot::{due, report, Report, Schedule};
+pub use scan::Progress;
+pub use settings::{load as load_sync_settings, save as save_sync_settings, SyncSettings};
+pub use snapshot::{report, report_if_due, Report};
 
 pub(crate) type ReadApi<'a> = dyn FnMut(String) -> Result<Value, TaskFailure> + 'a;
 
+type ReadTip = fn(&mut ReadApi<'_>, &Repository, &str) -> Result<Option<String>, TaskFailure>;
 type ReadCommits = fn(
     &mut ReadApi<'_>,
     &Repository,
+    &str,
     DateTime<Utc>,
     &HashMap<String, Lines>,
 ) -> Result<Vec<Commit>, TaskFailure>;
@@ -27,6 +33,7 @@ type ReadChangeRequests = fn(
 
 pub(crate) struct Adapter {
     pub repositories: fn(&mut ReadApi<'_>, &str) -> Result<Vec<Repository>, TaskFailure>,
+    pub tip: ReadTip,
     pub commits: ReadCommits,
     pub requests: ReadChangeRequests,
 }
@@ -52,6 +59,9 @@ pub(crate) fn invalid_response() -> TaskFailure {
     )
 }
 
+/// Both platforms accept 100 items per page; larger pages halve CLI round trips.
+const PAGE_SIZE: usize = 100;
+
 /// Fetch pages until the endpoint is exhausted or a descending list reaches its cutoff.
 pub(crate) fn pages(
     read: &mut ReadApi<'_>,
@@ -60,7 +70,9 @@ pub(crate) fn pages(
 ) -> Result<(), TaskFailure> {
     let delimiter = if endpoint.contains('?') { '&' } else { '?' };
     for page in 1..=1000 {
-        let response = read(format!("{endpoint}{delimiter}per_page=50&page={page}"))?;
+        let response = read(format!(
+            "{endpoint}{delimiter}per_page={PAGE_SIZE}&page={page}"
+        ))?;
         let Value::Array(items) = response else {
             return Err(invalid_response());
         };
@@ -70,7 +82,7 @@ pub(crate) fn pages(
                 return Ok(());
             }
         }
-        if count < 50 {
+        if count < PAGE_SIZE {
             return Ok(());
         }
     }

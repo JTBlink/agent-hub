@@ -5,10 +5,36 @@
     "repositories": "仓库清单",
     "issues": "同步问题",
     "remoteScope": "全部授权远端仓库",
+    "syncSettings": "同步设置",
     "schedule": "自动同步",
     "scheduleHint": "AgentHub 运行期间按此频率更新当前平台。",
+    "concurrency": "并行仓库数",
+    "concurrencyHint": "从下一次同步起生效。频繁遇到平台限流时可调低。",
     "platform": "统计平台",
-    "loading": "正在发现 {{platform}} 授权仓库并同步统计…",
+    "loading": "正在准备 {{platform}} 统计…",
+    "progress": {
+      "waiting": "正在等待 {{platform}} 的当前同步完成…",
+      "discovering": "正在查找 {{host}} 上的授权仓库…",
+      "scanning": "正在统计 {{host}} · 已处理 {{completed}} / {{total}} 个仓库",
+      "finalizing": "正在核对 {{host}} 的同步结果…"
+    },
+    "sync": {
+      "title": "正在同步 {{platform}}",
+      "repositories": "{{total}} 个仓库",
+      "elapsed": "已用 {{time}}",
+      "minutes": "预计还需约 {{count}} 分钟",
+      "underMinute": "预计不到 1 分钟",
+      "reading": "正在读取",
+      "finished": "已完成",
+      "waiting": "等待分配仓库…",
+      "none": "尚无完成的仓库",
+      "outcome": {
+        "synced": "已更新",
+        "unchanged": "无变化",
+        "idle": "近 90 天无活动",
+        "failed": "读取失败"
+      }
+    },
     "failed": "无法读取 {{platform}} 统计，请重试。",
     "signIn": "登录 {{platform}}",
     "scopeHint": "登录后自动发现账号有权读取的远端仓库，无需克隆。",

@@ -27,7 +27,7 @@ import {
 import { ApplicationManagerRoute } from "./applicationManagerRoute";
 import { fleetMonitorRoutes } from "@app/fleet-monitor";
 import { traceRoutes } from "@app/traces";
-import { contributionRoutes } from "../features/contributions/routes";
+import { contributionRoutes } from "@app/contributions";
 import { workbenchModules } from "./product/workbench";
 
 /** Compose shared pages and optional host pages under the same application layout. */

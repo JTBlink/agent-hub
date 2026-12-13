@@ -1,19 +1,24 @@
 use crate::core::{
-    contributions::{self, Report, Schedule},
+    contributions::{self, Progress, Report, SyncSettings},
     install_cancel::InstallCancelRegistry,
     skill_store::SkillStore,
     task_browser::{Provider, TaskFailure},
 };
-use std::sync::{atomic::AtomicBool, Arc};
-use tauri::{Emitter, State, Webview};
+use std::sync::Arc;
+use tauri::{ipc::Channel, Emitter, State, Webview};
+
+fn require_window(window: &Webview) -> Result<(), TaskFailure> {
+    if !crate::desktop::workspaces::is_workspace(window) {
+        return Err(TaskFailure::new(
+            "permission",
+            "Contribution statistics require an application window",
+        ));
+    }
+    Ok(())
+}
 
 fn request_key(window: &Webview, id: &str) -> Result<String, TaskFailure> {
-    super::terminal::owner(window).map_err(|_| {
-        TaskFailure::new(
-            "permission",
-            "The contribution report requires an application window",
-        )
-    })?;
+    require_window(window)?;
     uuid::Uuid::parse_str(id)
         .map_err(|_| TaskFailure::new("invalid_input", "Invalid contribution request identity"))?;
     Ok(format!("contributions:{}:{id}", window.label()))
@@ -25,15 +30,17 @@ pub async fn contribution_report(
     store: State<'_, Arc<SkillStore>>,
     registry: State<'_, Arc<InstallCancelRegistry>>,
     provider: Provider,
-    schedule: Option<Schedule>,
     request_id: String,
+    progress: Channel<Progress>,
 ) -> Result<Report, TaskFailure> {
     let key = request_key(&window, &request_id)?;
     let registry = registry.inner().clone();
     let cancel = registry.register(&key);
     let store = store.inner().clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        contributions::report(&store, provider, schedule, &cancel)
+        contributions::report(&store, provider, &cancel, |update| {
+            let _ = progress.send(update);
+        })
     })
     .await;
     registry.remove(&key);
@@ -50,6 +57,27 @@ pub fn cancel_contribution_report(
     Ok(())
 }
 
+#[tauri::command]
+pub fn contribution_sync_settings(
+    window: Webview,
+    store: State<'_, Arc<SkillStore>>,
+    provider: Provider,
+) -> Result<SyncSettings, TaskFailure> {
+    require_window(&window)?;
+    contributions::load_sync_settings(&store, provider)
+}
+
+#[tauri::command]
+pub fn save_contribution_sync_settings(
+    window: Webview,
+    store: State<'_, Arc<SkillStore>>,
+    provider: Provider,
+    settings: SyncSettings,
+) -> Result<(), TaskFailure> {
+    require_window(&window)?;
+    contributions::save_sync_settings(&store, provider, settings)
+}
+
 pub(crate) fn start_background(app: tauri::AppHandle, store: Arc<SkillStore>) {
     for provider in [Provider::Github, Provider::Gitlab]
         .into_iter()
@@ -61,9 +89,7 @@ pub(crate) fn start_background(app: tauri::AppHandle, store: Arc<SkillStore>) {
             loop {
                 let store = store.clone();
                 let updated = tauri::async_runtime::spawn_blocking(move || {
-                    contributions::due(&store, provider)
-                        && contributions::report(&store, provider, None, &AtomicBool::new(false))
-                            .is_ok()
+                    contributions::report_if_due(&store, provider)
                 })
                 .await
                 .unwrap_or(false);

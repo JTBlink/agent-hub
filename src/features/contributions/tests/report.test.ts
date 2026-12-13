@@ -12,7 +12,6 @@ function report(): Report {
   return {
     anchor: "2026-12-12",
     provider: "github",
-    schedule: "daily",
     sources: [
       {
         host,

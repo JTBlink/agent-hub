@@ -180,7 +180,16 @@ export function resolveProduct(input, cargoFeatures) {
     new Set(entries).size !== entries.length
   )
     throw new Error("Unknown or duplicate sidebar module");
-  for (const [id, featureDefinition] of Object.entries(featureCatalog.features))
+  for (const [id, featureDefinition] of Object.entries(
+    featureCatalog.features,
+  )) {
+    const alternatives = featureDefinition.requiresAny;
+    if (
+      selected.has(id) &&
+      alternatives &&
+      !alternatives.some((name) => selected.has(name))
+    )
+      throw new Error(`${id} requires one of: ${alternatives.join(", ")}`);
     if (
       (featureDefinition.sidebar ?? []).some((entry) =>
         entries.includes(entry),
@@ -190,6 +199,7 @@ export function resolveProduct(input, cargoFeatures) {
       throw new Error(
         `${featureDefinition.description}: sidebar requires the ${id} Cargo feature`,
       );
+  }
   if (
     (!panels.has(sidebar.defaultPanel) &&
       !Object.hasOwn(sidebarModules, sidebar.defaultPanel)) ||
@@ -353,8 +363,6 @@ export function loadProduct(
             selected.has(id) ? [] : (featureDefinition.sidebar ?? []),
         ),
       );
-      if (!selected.has("github") && !selected.has("gitlab"))
-        disabledEntries.add("contributions");
       const sidebar = {
         ...input.sidebar,
         primary: input.sidebar.primary.filter(

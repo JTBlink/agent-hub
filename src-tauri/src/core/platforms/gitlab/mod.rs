@@ -1,6 +1,7 @@
 //! Gitlab integration; compiled independently of the other provider.
 pub(crate) mod accounts;
 pub(crate) mod cli;
+#[cfg(feature = "contributions")]
 pub(crate) mod contributions;
 pub(crate) mod schedule_management;
 pub(crate) mod schedules;

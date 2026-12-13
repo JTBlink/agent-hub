@@ -8,6 +8,12 @@ pub struct Repository {
     pub id: u64,
     pub name: String,
     pub branch: Option<String>,
+    /// Upper bound for the latest branch update, when the platform reports one.
+    #[serde(skip)]
+    pub last_push: Option<DateTime<Utc>>,
+    /// Upper bound for the latest commit or change-request activity, when the platform reports one.
+    #[serde(skip)]
+    pub last_activity: Option<DateTime<Utc>>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -48,9 +54,19 @@ pub struct RepositoryActivity {
     pub requests: Option<Vec<ChangeRequest>>,
     pub failure: Option<String>,
     #[serde(skip)]
+    pub(super) commit_snapshot: Option<CommitSnapshot>,
+    #[serde(skip)]
     pub(crate) commit_retryable: bool,
     #[serde(skip)]
     pub(crate) request_retryable: bool,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct CommitSnapshot {
+    pub branch: String,
+    pub tip: String,
+    pub since: DateTime<Utc>,
+    pub fetched_at: DateTime<Utc>,
 }
 
 pub(crate) fn date(value: &Value) -> Option<DateTime<Utc>> {

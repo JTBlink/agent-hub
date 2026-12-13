@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 
 pub(crate) const ADAPTER: Adapter = Adapter {
     repositories,
+    tip,
     commits,
     requests,
 };
@@ -28,6 +29,9 @@ fn repositories(read: &mut ReadApi<'_>, _: &str) -> Result<Vec<Repository>, Task
                     .ok_or_else(invalid_response)?
                     .to_owned(),
                 branch: item["default_branch"].as_str().map(str::to_owned),
+                // Every branch update, including PR merges, moves `pushed_at`. Fork PRs do not.
+                last_push: date(&item["pushed_at"]),
+                last_activity: None,
             });
             Ok(true)
         },
@@ -63,35 +67,41 @@ fn valid_sha(value: &str) -> bool {
     value.len() == 40 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
-fn commits(
+fn tip(
     read: &mut ReadApi<'_>,
     repo: &Repository,
-    since: DateTime<Utc>,
-    cached: &HashMap<String, Lines>,
-) -> Result<Vec<Commit>, TaskFailure> {
-    let Some(branch) = &repo.branch else {
-        return Ok(Vec::new());
-    };
+    branch: &str,
+) -> Result<Option<String>, TaskFailure> {
     let path = path(repo)?;
     let reference = branch
         .split('/')
         .map(urlencoding::encode)
         .collect::<Vec<_>>()
         .join("/");
-    let tip = match read(format!("{path}/git/ref/heads/{reference}")) {
+    match read(format!("{path}/git/ref/heads/{reference}")) {
         Ok(response) => response["object"]["sha"]
             .as_str()
             .filter(|sha| valid_sha(sha))
-            .map(str::to_owned)
-            .ok_or_else(invalid_response)?,
-        Err(error) if error.message.contains("Git Repository is empty") => return Ok(Vec::new()),
-        Err(error) => return Err(error),
-    };
+            .map(|sha| Some(sha.to_owned()))
+            .ok_or_else(invalid_response),
+        Err(error) if error.message.contains("Git Repository is empty") => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+fn commits(
+    read: &mut ReadApi<'_>,
+    repo: &Repository,
+    tip: &str,
+    since: DateTime<Utc>,
+    cached: &HashMap<String, Lines>,
+) -> Result<Vec<Commit>, TaskFailure> {
+    let path = path(repo)?;
     let mut commits = Vec::new();
     let mut seen = HashSet::new();
     let endpoint = format!(
         "{path}/commits?sha={}&since={}",
-        urlencoding::encode(&tip),
+        urlencoding::encode(tip),
         urlencoding::encode(&since.to_rfc3339())
     );
     let result = pages(read, &endpoint, |item| {

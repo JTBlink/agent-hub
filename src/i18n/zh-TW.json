@@ -5,10 +5,36 @@
     "repositories": "儲存庫清單",
     "issues": "同步問題",
     "remoteScope": "所有已授權的遠端儲存庫",
+    "syncSettings": "同步設定",
     "schedule": "自動同步",
     "scheduleHint": "AgentHub 執行期間依此頻率更新目前平台。",
+    "concurrency": "並行儲存庫數",
+    "concurrencyHint": "從下次同步起生效。若平台經常限制請求，可調低此數值。",
     "platform": "統計平台",
-    "loading": "正在尋找 {{platform}} 已授權的儲存庫並同步統計…",
+    "loading": "正在準備 {{platform}} 統計…",
+    "progress": {
+      "waiting": "正在等待 {{platform}} 目前的同步完成…",
+      "discovering": "正在尋找 {{host}} 上已授權的儲存庫…",
+      "scanning": "正在統計 {{host}} · 已處理 {{completed}} / {{total}} 個儲存庫",
+      "finalizing": "正在核對 {{host}} 的同步結果…"
+    },
+    "sync": {
+      "title": "正在同步 {{platform}}",
+      "repositories": "{{total}} 個儲存庫",
+      "elapsed": "已用 {{time}}",
+      "minutes": "預計還需約 {{count}} 分鐘",
+      "underMinute": "預計不到 1 分鐘",
+      "reading": "正在讀取",
+      "finished": "已完成",
+      "waiting": "等待分配儲存庫…",
+      "none": "尚無完成的儲存庫",
+      "outcome": {
+        "synced": "已更新",
+        "unchanged": "無變化",
+        "idle": "近 90 天無活動",
+        "failed": "讀取失敗"
+      }
+    },
     "failed": "無法讀取 {{platform}} 統計，請重試。",
     "signIn": "登入 {{platform}}",
     "scopeHint": "登入後自動尋找帳號可讀取的遠端儲存庫，無需複製到本機。",

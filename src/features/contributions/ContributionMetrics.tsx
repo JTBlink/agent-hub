@@ -48,6 +48,7 @@ export function ContributionMetrics({
       value: knownLines ? `+${format(totals.additions)}` : "—",
       description: codeCoverage,
       icon: ArrowUpRight,
+      groupStart: true,
       tone: "text-success",
     },
     {
@@ -68,6 +69,7 @@ export function ContributionMetrics({
       value: canReadRequests ? format(totals.opened) : "—",
       description: t("contributions.openedDate"),
       icon: GitPullRequest,
+      groupStart: true,
     },
     {
       name: t("contributions.merged", { request }),
@@ -80,6 +82,7 @@ export function ContributionMetrics({
       value: format(data.authors.length),
       description: t("contributions.activeAuthors"),
       icon: UsersRound,
+      groupStart: true,
     },
   ];
   return (
@@ -87,20 +90,26 @@ export function ContributionMetrics({
       className="app-panel contribution-metrics"
       aria-label={t("contributions.overview")}
     >
-      {metrics.map(({ name, value, description, icon: Icon, tone }) => (
-        <div key={name} className="contribution-metric">
-          <p className="flex items-center gap-1.5 text-xs text-secondary">
-            <Icon size={15} className="shrink-0" aria-hidden="true" />
-            {name}
-          </p>
-          <strong
-            className={`${tone ?? "text-primary"} text-2xl font-semibold tabular-nums`}
+      {metrics.map(
+        ({ name, value, description, icon: Icon, tone, groupStart }) => (
+          <div
+            key={name}
+            className="contribution-metric"
+            data-group-start={groupStart || undefined}
           >
-            {value}
-          </strong>
-          <p className="text-xs text-muted">{description}</p>
-        </div>
-      ))}
+            <p className="flex items-center gap-1.5 text-xs text-secondary">
+              <Icon size={15} className="shrink-0" aria-hidden="true" />
+              {name}
+            </p>
+            <strong
+              className={`${tone ?? "text-primary"} text-2xl font-semibold tabular-nums`}
+            >
+              {value}
+            </strong>
+            <p className="text-xs text-muted">{description}</p>
+          </div>
+        ),
+      )}
     </section>
   );
 }

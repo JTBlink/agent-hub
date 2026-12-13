@@ -6,11 +6,12 @@ use crate::core::{
     },
     task_browser::TaskFailure,
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub(crate) const ADAPTER: Adapter = Adapter {
     repositories,
+    tip,
     commits,
     requests,
 };
@@ -19,6 +20,8 @@ fn repositories(read: &mut ReadApi<'_>, host: &str) -> Result<Vec<Repository>, T
     let mut repositories = BTreeMap::new();
     let mut collect = |item: serde_json::Value| {
         let id = item["id"].as_u64().ok_or_else(invalid_response)?;
+        // GitLab refreshes `last_activity_at` at most hourly, so allow that much later activity.
+        let activity = date(&item["last_activity_at"]).map(|date| date + Duration::hours(1));
         repositories.insert(
             id,
             Repository {
@@ -28,42 +31,50 @@ fn repositories(read: &mut ReadApi<'_>, host: &str) -> Result<Vec<Repository>, T
                     .ok_or_else(invalid_response)?
                     .to_owned(),
                 branch: item["default_branch"].as_str().map(str::to_owned),
+                last_push: activity,
+                last_activity: activity,
             },
         );
         Ok(true)
     };
     pages(
         read,
-        "projects?membership=true&order_by=id&sort=asc",
+        "projects?membership=true&simple=true&order_by=id&sort=asc",
         &mut collect,
     )?;
     if !host.eq_ignore_ascii_case("gitlab.com") {
         pages(
             read,
-            "projects?visibility=internal&order_by=id&sort=asc",
+            "projects?visibility=internal&simple=true&order_by=id&sort=asc",
             collect,
         )?;
     }
     Ok(repositories.into_values().collect())
 }
 
-fn commits(
+fn tip(
     read: &mut ReadApi<'_>,
     repo: &Repository,
-    since: DateTime<Utc>,
-    _: &HashMap<String, Lines>,
-) -> Result<Vec<Commit>, TaskFailure> {
-    let Some(branch) = &repo.branch else {
-        return Ok(Vec::new());
-    };
+    branch: &str,
+) -> Result<Option<String>, TaskFailure> {
     let reference = read(format!(
         "projects/{}/repository/branches/{}",
         repo.id,
         urlencoding::encode(branch)
     ))?;
-    let tip = reference["commit"]["id"]
+    reference["commit"]["id"]
         .as_str()
-        .ok_or_else(invalid_response)?;
+        .map(|sha| Some(sha.to_owned()))
+        .ok_or_else(invalid_response)
+}
+
+fn commits(
+    read: &mut ReadApi<'_>,
+    repo: &Repository,
+    tip: &str,
+    since: DateTime<Utc>,
+    _: &HashMap<String, Lines>,
+) -> Result<Vec<Commit>, TaskFailure> {
     let mut commits = Vec::new();
     let mut seen = HashSet::new();
     let endpoint = format!(

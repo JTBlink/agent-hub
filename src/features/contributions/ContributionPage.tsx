@@ -12,10 +12,8 @@ import { useContext, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
-import { AppDialog } from "../../components/AppDialog";
 import { PlatformAccountsDialog } from "../../components/accounts/PlatformAccountsDialog";
 import { SingleChoiceGroup } from "../../components/SingleChoiceGroup";
-import { ThemedSelect } from "../../components/ThemedSelect";
 import { WorkspaceToolbar } from "../../components/WorkspaceToolbar";
 import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
 import type { TaskPlatform } from "../../integrations/platforms/types";
@@ -31,6 +29,11 @@ import {
   type Selection,
 } from "./ContributionRows";
 import {
+  ContributionSyncStage,
+  ContributionSyncStrip,
+} from "./ContributionSyncProgress";
+import { ContributionSyncSettingsDialog } from "./ContributionSyncSettingsDialog";
+import {
   dayMs,
   filterReport,
   requestType,
@@ -38,20 +41,22 @@ import {
   type Days,
   type Metric,
   type Report,
-  type Schedule,
   type View,
 } from "./report";
 import { useContributionReport } from "./useContributionReport";
 import "./contributions.css";
 
 const periods: Days[] = [7, 30, 90];
-const schedules: Schedule[] = ["daily", "six_hours", "paused"];
+/** GitLab is the primary contribution source; GitHub stays one click away. */
+const defaultPlatform: TaskProvider = "gitlab";
 
 export function ContributionPage() {
   const [params, setParams] = useSearchParams();
   const selected = params.get("platform");
   const platform =
-    taskPlatforms.find(({ id }) => id === selected) ?? taskPlatforms[0];
+    taskPlatforms.find(({ id }) => id === selected) ??
+    taskPlatforms.find(({ id }) => id === defaultPlatform) ??
+    taskPlatforms[0];
   if (!platform) return null;
   return (
     <ContributionWorkspace
@@ -119,76 +124,6 @@ function ContributionSidebar({
   );
 }
 
-function ScheduleDialog({
-  current,
-  close,
-  save,
-}: {
-  current: Schedule;
-  close: () => void;
-  save: (value: Schedule) => Promise<boolean>;
-}) {
-  const { t } = useTranslation();
-  const [value, setValue] = useState(current);
-  const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
-  return (
-    <AppDialog
-      title={t("contributions.schedule")}
-      busy={saving}
-      onClose={close}
-    >
-      <p className="mb-3 text-xs text-muted">
-        {t("contributions.scheduleHint")}
-      </p>
-      <ThemedSelect
-        aria-label={t("contributions.schedule")}
-        value={value}
-        disabled={saving}
-        onChange={(event) => {
-          const next = schedules.find(
-            (schedule) => schedule === event.target.value,
-          );
-          if (next) setValue(next);
-        }}
-      >
-        {schedules.map((schedule) => (
-          <option key={schedule} value={schedule}>
-            {t(`contributions.schedules.${schedule}`)}
-          </option>
-        ))}
-      </ThemedSelect>
-      {failed && (
-        <p role="alert" className="mt-2 text-xs text-warning">
-          {t("common.error")}
-        </p>
-      )}
-      <div className="mt-4 flex justify-end gap-2">
-        <button type="button" className="app-button-secondary" onClick={close}>
-          {t("common.cancel")}
-        </button>
-        <button
-          type="button"
-          className="app-button-primary"
-          disabled={saving}
-          onClick={async () => {
-            setSaving(true);
-            setFailed(false);
-            if (await save(value)) {
-              close();
-              return;
-            }
-            setSaving(false);
-            setFailed(true);
-          }}
-        >
-          {t("common.save")}
-        </button>
-      </div>
-    </AppDialog>
-  );
-}
-
 function ContributionWorkspace({
   platform,
   onPlatform,
@@ -203,12 +138,14 @@ function ContributionWorkspace({
   const [selection, setSelection] = useState<Selection>();
   const [accountsOpen, setAccountsOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
-  const { report, busy, failed, update, refreshIdentity } =
+  const { report, busy, failed, sync, watching, refresh, refreshIdentity } =
     useContributionReport(platform.id);
   const data = useMemo(
     () => report && filterReport(report, days),
     [report, days],
   );
+  // First loads and user refreshes take the centre; background refreshes keep the report visible.
+  const staged = busy && (!data || watching);
   const request = requestType(platform.id);
   const sidebar = useContext(SidebarVisibilityContext)?.routeSidebarContainer;
   const returnFocus = useRef<HTMLButtonElement>(null);
@@ -284,9 +221,8 @@ function ContributionWorkspace({
             <button
               type="button"
               className="app-button-ghost h-7"
-              disabled={!report || busy}
-              aria-label={t("contributions.schedule")}
-              title={t("contributions.schedule")}
+              aria-label={t("contributions.syncSettings")}
+              title={t("contributions.syncSettings")}
               onClick={() => setScheduleOpen(true)}
             >
               <Settings2 size={15} />
@@ -297,7 +233,7 @@ function ContributionWorkspace({
               disabled={busy}
               aria-label={t("common.refresh")}
               title={t("common.refresh")}
-              onClick={() => void update()}
+              onClick={refresh}
             >
               <RefreshCw
                 size={15}
@@ -325,22 +261,31 @@ function ContributionWorkspace({
           <span className="text-xs text-secondary">{platform.label}</span>
         )}
       </WorkspaceToolbar>
+      {busy && !staged && (
+        <ContributionSyncStrip platform={platform.label} sync={sync} />
+      )}
       <div className="contribution-body flex min-h-0 min-w-0 flex-1 gap-3">
         <div
           className="contribution-scroll workbench-page-scroll min-h-0 min-w-0 flex-1 space-y-3 overflow-auto"
           ref={content}
         >
-          {(busy || failed) && (
-            <p
-              role="status"
-              className={`text-xs ${failed ? "text-warning" : "text-muted"}`}
-            >
-              {t(failed ? "contributions.failed" : "contributions.loading", {
+          {staged && (
+            <div className="contribution-sync-frame">
+              <ContributionSyncStage
+                platform={platform.label}
+                request={request}
+                sync={sync}
+              />
+            </div>
+          )}
+          {failed && (
+            <p role="status" className="text-xs text-warning">
+              {t("contributions.failed", {
                 platform: platform.label,
               })}
             </p>
           )}
-          {sourceFailures.length > 0 && (
+          {!staged && sourceFailures.length > 0 && (
             <ul
               className="app-panel space-y-1 p-3 text-xs text-warning"
               aria-label={t("contributions.issues")}
@@ -355,7 +300,7 @@ function ContributionWorkspace({
               ))}
             </ul>
           )}
-          {data && !names.length && (
+          {!staged && data && !names.length && (
             <section className="app-panel grid justify-items-start gap-2 p-4">
               <h2 className="text-sm font-semibold">
                 {t("contributions.signIn", { platform: platform.label })}
@@ -372,7 +317,7 @@ function ContributionWorkspace({
               </button>
             </section>
           )}
-          {data && names.length > 0 && (
+          {!staged && data && names.length > 0 && (
             <>
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
                 <SingleChoiceGroup
@@ -431,7 +376,7 @@ function ContributionWorkspace({
             </>
           )}
         </div>
-        {detail && (
+        {detail && !staged && (
           <ContributionDetail
             key={detail.key}
             row={detail}
@@ -451,11 +396,10 @@ function ContributionWorkspace({
           onClose={() => setAccountsOpen(false)}
         />
       )}
-      {scheduleOpen && report && (
-        <ScheduleDialog
-          current={report.schedule}
+      {scheduleOpen && (
+        <ContributionSyncSettingsDialog
+          provider={platform.id}
           close={() => setScheduleOpen(false)}
-          save={(value) => update(value)}
         />
       )}
     </main>
