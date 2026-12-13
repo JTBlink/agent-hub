@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { I18nextProvider } from "react-i18next";
 import { createInstance } from "i18next";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import zh from "../i18n/zh.json";
 import en from "../i18n/en.json";
@@ -134,6 +135,22 @@ it("keeps the regular settings tabs and preserves network drafts", async () => {
   );
   expect(alert).toBeDefined();
   expect(alert?.closest('[role="tabpanel"]')).toBeNull();
+});
+
+it("opens the current app data directory in VS Code before a pending move", async () => {
+  api.getCentralRepoPath.mockResolvedValue("/workspace/AgentHub Data");
+  api.getCentralRepoPathOverride.mockResolvedValue("/workspace/new-location");
+  api.getCentralRepoPendingPath.mockResolvedValue("/workspace/new-location");
+  await render(<Settings />, "/settings#about");
+
+  const openInVscode = visiblePanel().querySelector<HTMLButtonElement>(
+    `button[aria-label="${zh.common.openInVscode}"]`,
+  )!;
+  await act(async () => openInVscode.click());
+
+  expect(openUrl).toHaveBeenCalledExactlyOnceWith(
+    "vscode://file/workspace/AgentHub%20Data",
+  );
 });
 
 it("keeps the hidden page scoped to sidebar controls and experimental availability", async () => {

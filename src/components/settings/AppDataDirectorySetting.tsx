@@ -13,8 +13,10 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { openDirectoryInVscode } from "../../lib/openInVscode";
 import * as api from "../../lib/tauri";
 import { cn, compactHomePath } from "../../utils";
+import { VscodeButton } from "../VscodeButton";
 import { actionButtonClass, fieldClass } from "./settingsStyles";
 
 export function AppDataDirectorySetting() {
@@ -239,6 +241,10 @@ export function AppDataDirectorySetting() {
                 )}
                 {t("settings.openInFinder")}
               </button>
+              <VscodeButton
+                disabled={!centralRepoPath}
+                onOpen={() => openDirectoryInVscode(centralRepoPath)}
+              />
             </div>
             <div className="w-full text-xs text-muted">
               {centralRepoPendingPath ? (
