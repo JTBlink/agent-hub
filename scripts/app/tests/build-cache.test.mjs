@@ -131,8 +131,12 @@ describe("build cache retention", () => {
       );
       expect(pruneBuildCache(options)).toEqual(expectedObjects);
       expect(existsSync(oldLibrary)).toBe(true);
-      if (nested)
+      if (nested) {
         expect(existsSync(join(dirname(oldLibrary), currentObject))).toBe(true);
+        // Unlinking updates the output directory, which may be newer than a
+        // millisecond-resolution cutoff in the next immediate fixture pass.
+        utimesSync(dirname(oldLibrary), 10, 10);
+      }
 
       fingerprint(root, "4444444444444444", 40, {
         target: binary,
