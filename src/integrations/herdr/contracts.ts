@@ -134,6 +134,12 @@ export type HerdrAction =
   | "split_down"
   | "zoom"
   | "close";
+/** One pane's live identity, read without building a whole snapshot. */
+export interface HerdrPaneLookup {
+  version: string;
+  pane: HerdrPane;
+}
+
 export interface HerdrActionResult {
   output: string | null;
   target: HerdrTarget | null;

@@ -3,10 +3,11 @@ use super::hc_layout::{
     terminal_layout, terminal_panes, valid_id, DesktopLayout, DOCUMENT_NAME, SPACE_PREFIX,
     TERMINAL_LABEL,
 };
+use super::hc_lookup::terminal_address;
 use super::hc_shared_terminal::{publish_at, Placement};
 use super::{
     bindings, snapshot, Action, ActionResult, AttentionKind, Layout, OpenedWorkspace, Pane,
-    SessionInfo, Snapshot, Tab, Target, Workspace,
+    SessionInfo, Snapshot, Tab, Target, Workspace, CORE_SNAPSHOT_VERSION,
 };
 use crate::core::{
     agent_launcher::{codex_goal_command, is_codex_goal},
@@ -22,7 +23,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const PREFIX: &str = "hc:";
+pub(super) const PREFIX: &str = "hc:";
 const CHECKOUT: &str = "agenthub.checkout";
 const SEEN: &str = "herdr.seen";
 const PINNED: &str = "herdr.pinned";
@@ -60,7 +61,7 @@ fn workspace_id(path: &Path) -> String {
     )
 }
 
-fn pane(row: &Value, directory: &Path) -> Option<Pane> {
+pub(super) fn pane(row: &Value, directory: &Path) -> Option<Pane> {
     use super::super::hc::interactive::{OWNER, SHORTCUT};
     let address = row["address"]
         .as_str()
@@ -165,7 +166,7 @@ fn prompt_request(
     Ok(params)
 }
 
-fn directory(row: &Value) -> Option<PathBuf> {
+pub(super) fn directory(row: &Value) -> Option<PathBuf> {
     // Even a label stored by another Core client must resolve to a local directory.
     row["labels"][CHECKOUT]
         .as_str()
@@ -468,7 +469,7 @@ pub(super) fn project_snapshot_rows(result: Value, layout: DesktopLayout) -> Res
     }
     workspaces.extend(unplaced.into_values());
     Ok(Snapshot {
-        version: "herdr-core".to_owned(),
+        version: CORE_SNAPSHOT_VERSION.to_owned(),
         workspaces,
         tabs,
         layouts: Vec::<Layout>::new(),
@@ -513,7 +514,7 @@ impl Core {
         project_snapshot(terminals, self.desktop_layout()?)
     }
 
-    fn desktop_layout(&self) -> Result<DesktopLayout> {
+    pub(super) fn desktop_layout(&self) -> Result<DesktopLayout> {
         let document = self.call("doc.get", json!({"name": DOCUMENT_NAME}))?;
         DesktopLayout::from_document(document)
     }
@@ -633,25 +634,12 @@ impl Core {
 
     fn verify(&self, target: &Target) -> Result<(String, PathBuf, Pane)> {
         self.require_session(&target.session)?;
-        let address = target
-            .pane_id
-            .strip_prefix(PREFIX)
-            .filter(|address| local_address(address))
-            .context("This terminal belongs to the previous Herdr backend")?;
-        let row = self.call("terminal.get", json!({"terminal": address}))?;
-        let directory = if target.workspace_id.starts_with(SPACE_PREFIX) {
-            desktop_directory(&row)
-        } else {
-            directory(&row)
-        }
-        .context("Terminal directory is unavailable")?;
-        let pane = pane(&row, &directory).context("Herdr Core terminal identity unavailable")?;
-        ensure!(
-            row["state"] == "live"
-                && pane.terminal_id == target.terminal_id
-                && pane.pane_id == target.pane_id,
-            "Herdr Core terminal changed; refresh before retrying"
-        );
+        let address = terminal_address(&target.pane_id)?;
+        let (directory, pane) = self.live_pane(
+            address,
+            &target.terminal_id,
+            target.workspace_id.starts_with(SPACE_PREFIX),
+        )?;
         let same_workspace = if target.workspace_id.starts_with(SPACE_PREFIX) {
             self.desktop_layout()?
                 .contains_terminal(&target.workspace_id, address)

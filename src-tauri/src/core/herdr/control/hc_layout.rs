@@ -127,12 +127,34 @@ impl DesktopLayout {
         self.spaces
             .iter()
             .find(|space| space.id == id)
-            .is_some_and(|space| {
-                let mut addresses = Vec::new();
-                for tab in space.tabs.iter().filter(|tab| valid_id(&tab.id)) {
-                    terminal_addresses(&tab.root, &mut addresses);
-                }
-                addresses.iter().any(|candidate| candidate == address)
-            })
+            .is_some_and(|space| space.holds(address))
+    }
+
+    /// The space a snapshot would place this terminal in: the first valid
+    /// space that lists it, as `hc:space/<id>`.
+    pub(super) fn space_of(&self, address: &str) -> Option<String> {
+        let mut seen = std::collections::HashSet::new();
+        self.spaces
+            .iter()
+            .filter(|space| valid_id(&space.id) && seen.insert(space.id.as_str()))
+            .find(|space| space.holds(address))
+            .map(|space| format!("{SPACE_PREFIX}{}", space.id))
+    }
+}
+
+impl Space {
+    /// Whether a valid tab lists the terminal; like the snapshot, a repeated
+    /// tab id only counts once.
+    fn holds(&self, address: &str) -> bool {
+        let mut tab_ids = std::collections::HashSet::new();
+        let mut addresses = Vec::new();
+        for tab in self
+            .tabs
+            .iter()
+            .filter(|tab| valid_id(&tab.id) && tab_ids.insert(tab.id.as_str()))
+        {
+            terminal_addresses(&tab.root, &mut addresses);
+        }
+        addresses.iter().any(|candidate| candidate == address)
     }
 }

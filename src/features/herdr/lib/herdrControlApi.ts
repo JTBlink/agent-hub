@@ -3,6 +3,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 /** Ordinary terminals and automatic project following use the default HC session. */
 export const DEFAULT_HERDR_SESSION = "default";
 
+import { HERDR_CORE_VERSION } from "../../../integrations/herdr/contracts";
 import type {
   HerdrAttentionKind,
   HerdrSessionInfo,
@@ -11,6 +12,7 @@ import type {
   HerdrOpenedWorkspace,
   HerdrAction,
   HerdrActionResult,
+  HerdrPaneLookup,
   HerdrStartedAgent,
   StartHerdrAgent,
 } from "../../../integrations/herdr/contracts";
@@ -95,6 +97,21 @@ export type HerdrSpaceAction =
 export const manageHerdrSpace = (input: HerdrSpaceAction, session?: string) =>
   invoke<HerdrOpenedWorkspace | null>("herdr_manage_space", { input, session });
 
+/**
+ * Send-time identity check, much cheaper than a snapshot on Herdr Core. The
+ * backend only returns the same live terminal incarnation, so callers compare
+ * the Agent, turn and directory but not the pane identity again.
+ */
+export async function lookupHerdrPane({
+  session,
+  pane_id,
+  terminal_id,
+}: Pick<HerdrTarget, "session" | "pane_id" | "terminal_id">) {
+  const { version, pane } = await invoke<HerdrPaneLookup>("herdr_lookup_pane", {
+    target: { session, pane_id, terminal_id },
+  });
+  return { core: version === HERDR_CORE_VERSION, pane };
+}
 export const runHerdrAction = (
   target: HerdrTarget,
   action: HerdrAction,

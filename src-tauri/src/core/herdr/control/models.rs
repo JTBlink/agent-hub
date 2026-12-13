@@ -168,6 +168,22 @@ pub enum Action {
     Zoom,
     Close,
 }
+/// Snapshot version reported by the Herdr Core backend.
+pub(crate) const CORE_SNAPSHOT_VERSION: &str = "herdr-core";
+
+/// Names one live pane; its workspace is resolved by the lookup.
+#[derive(Clone, Debug, Deserialize)]
+pub struct PaneRef {
+    pub session: String,
+    pub pane_id: String,
+    pub terminal_id: String,
+}
+/// One pane's live identity, for checks that do not need a whole snapshot.
+#[derive(Serialize)]
+pub struct PaneLookup {
+    pub version: String,
+    pub pane: Pane,
+}
 #[derive(Serialize)]
 pub struct ActionResult {
     pub output: Option<String>,

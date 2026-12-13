@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { FolderCog, Rows2, SlidersHorizontal } from "lucide-react";
+import {
+  FolderCog,
+  LoaderCircle,
+  Rows2,
+  SlidersHorizontal,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { herdrEnabled } from "@app/herdr";
 import { queuePreviewWeb } from "../../features/preview/shared/openRequests";
@@ -65,7 +70,7 @@ export function useTerminalQuickToolbar({
     entry: ToolbarEntry,
     launch: TerminalQuickLaunch,
     schemeName?: string,
-  ) => void;
+  ) => void | Promise<unknown>;
 }) {
   const { t } = useTranslation();
   const location = useLocation();
@@ -83,6 +88,9 @@ export function useTerminalQuickToolbar({
   const unmatchedOverrides = new Set(projectSettings?.unmatched_override_ids);
   const savedIds = new Set(document?.entries.map(({ id }) => id));
   const [editing, setEditing] = useState<ToolbarEdit>();
+  // A launch that checks or delivers to an Agent can take a moment; show it
+  // and ignore repeat clicks, which would otherwise send the prompt again.
+  const [launchingId, setLaunchingId] = useState<string>();
   const resume = toolbarDraft.read(location.state);
   const editorSession = editing ?? resume;
   const editProject = editorSession?.worktreeKey !== undefined;
@@ -252,13 +260,22 @@ export function useTerminalQuickToolbar({
     if (unavailable(entry, paneActions)) return;
     const request = terminalLaunchFor(entry);
     if (request) {
-      onLaunch(
+      if (launchingId === entry.id) return;
+      const launched = onLaunch(
         projectChanges.has(entry.id)
           ? { ...entry, project_id: projectId }
           : entry,
         request,
         entry.scheme_id ? scheme(entry)?.name : undefined,
       );
+      if (launched) {
+        setLaunchingId(entry.id);
+        void launched.finally(() =>
+          setLaunchingId((current) =>
+            current === entry.id ? undefined : current,
+          ),
+        );
+      }
       return;
     }
     if (entry.action === "browser") {
@@ -337,6 +354,7 @@ export function useTerminalQuickToolbar({
                     );
                   }
                   const agentDriven = entry.action === "agent";
+                  const busy = launchingId === entry.id;
                   const named = agentDriven || !!entry.command;
                   const projectChange = projectChanges.has(entry.id);
                   const projectOverride =
@@ -371,6 +389,7 @@ export function useTerminalQuickToolbar({
                       aria-description={projectStatus}
                       title={tooltip}
                       aria-disabled={!!reason}
+                      aria-busy={busy || undefined}
                       aria-pressed={
                         entry.action === "sidebar"
                           ? paneActions?.sidebarOpen
@@ -391,6 +410,12 @@ export function useTerminalQuickToolbar({
                           size={15}
                           aria-hidden="true"
                           className="shrink-0"
+                        />
+                      ) : busy ? (
+                        <LoaderCircle
+                          size={15}
+                          aria-hidden="true"
+                          className="shrink-0 text-accent-light motion-safe:animate-spin"
                         />
                       ) : (
                         <TerminalShortcutIcon

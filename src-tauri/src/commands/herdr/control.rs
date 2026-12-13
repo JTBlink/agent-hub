@@ -287,6 +287,21 @@ pub(crate) async fn herdr_move_core_tab(
 }
 
 #[tauri::command]
+pub async fn herdr_lookup_pane(
+    window: Webview,
+    mut target: PaneRef,
+) -> Result<PaneLookup, AppError> {
+    crate::commands::terminal::owner(&window)?;
+    let tools = tools_for(&window);
+    tauri::async_runtime::spawn_blocking(move || {
+        let route = SessionRoute::open(&tools, &target.session)?;
+        route.native_session().clone_into(&mut target.session);
+        route.control.lookup_pane(&target).map_err(AppError::io)
+    })
+    .await?
+}
+
+#[tauri::command]
 pub async fn herdr_action(
     window: Webview,
     target: Target,

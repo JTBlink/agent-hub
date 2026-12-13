@@ -131,6 +131,44 @@ fn preserves_official_spaces_and_tab_order_when_they_share_a_checkout() {
 }
 
 #[test]
+fn pane_lookup_places_terminals_in_the_same_space_as_the_snapshot() {
+    let folder = tempfile::tempdir().unwrap();
+    let cwd = folder.path().canonicalize().unwrap();
+    let block = |terminal: &str| json!({"type":"block","content":{"terminal":terminal}});
+    let document = json!({"spaces": [
+        {"id":"bad id","tabs":[{"id":"tb-x","root":{"type":"row","children":[block("t3")]}}]},
+        {"id":"sp-first","folder":cwd,"tabs":[
+            {"id":"tb-a","root":{"type":"row","children":[block("t1"), block("t2")]}},
+            {"id":"tb-a","root":{"type":"row","children":[block("t4")]}}
+        ]},
+        {"id":"sp-first","folder":cwd,"tabs":[
+            {"id":"tb-dup","root":{"type":"row","children":[block("t3")]}}
+        ]},
+        {"id":"sp-second","folder":cwd,"tabs":[
+            {"id":"tb-b","root":{"type":"row","children":[block("t2"), block("t3")]}}
+        ]}
+    ]});
+    let terminals: Vec<_> = ["t1", "t2", "t3", "t4"]
+        .map(
+            |address| json!({"address": address, "identity": address, "cwd": cwd, "state": "live"}),
+        )
+        .into();
+    let list = json!({ "terminals": terminals });
+    let snapshot =
+        project_snapshot(list, serde_json::from_value(document.clone()).unwrap()).unwrap();
+    let layout: DesktopLayout = serde_json::from_value(document).unwrap();
+    for pane in &snapshot.panes {
+        let address = pane.pane_id.strip_prefix(PREFIX).unwrap();
+        let placed = layout
+            .space_of(address)
+            .unwrap_or_else(|| workspace_id(&cwd));
+        assert_eq!(placed, pane.workspace_id, "placement of {address}");
+    }
+    assert_eq!(layout.space_of("t3").as_deref(), Some("hc:space/sp-second"));
+    assert_eq!(layout.space_of("t4"), None);
+}
+
+#[test]
 fn uses_live_pane_titles_and_foreground_programs_for_unnamed_desktop_tabs() {
     let folder = tempfile::tempdir().unwrap();
     let cwd = folder.path();
@@ -353,6 +391,36 @@ fn core_transport_opens_and_reads_its_own_terminal() {
             tab.label == title,
             "Unexpected Core probe tab label: {}",
             tab.label
+        );
+        // The send-time lookup must report the same identity as the snapshot.
+        let lookup = super::super::HerdrControl::for_core(core.clone()).lookup_pane(
+            &super::super::PaneRef {
+                session: target.session.clone(),
+                pane_id: target.pane_id.clone(),
+                terminal_id: target.terminal_id.clone(),
+            },
+        )?;
+        ensure!(
+            lookup.version == CORE_SNAPSHOT_VERSION,
+            "Unexpected lookup version"
+        );
+        ensure!(
+            (
+                &lookup.pane.workspace_id,
+                &lookup.pane.terminal_id,
+                lookup.pane.revision,
+                &lookup.pane.cwd,
+                &lookup.pane.agent_status,
+                &lookup.pane.agent_session,
+            ) == (
+                &pane.workspace_id,
+                &pane.terminal_id,
+                pane.revision,
+                &pane.cwd,
+                &pane.agent_status,
+                &pane.agent_session,
+            ),
+            "Pane lookup disagrees with the snapshot"
         );
         let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
         loop {

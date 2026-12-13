@@ -89,6 +89,27 @@ impl HerdrControl {
         }
         Ok(())
     }
+    /// Read one pane's live identity. On Herdr Core this costs one terminal
+    /// read instead of a snapshot, which recomputes every workspace's Git state.
+    pub fn lookup_pane(&self, target: &PaneRef) -> Result<PaneLookup> {
+        if let Some(core) = &self.core {
+            return Ok(PaneLookup {
+                version: CORE_SNAPSHOT_VERSION.to_owned(),
+                pane: core.lookup(target)?,
+            });
+        }
+        let snapshot = self.snapshot(&target.session)?;
+        let pane = snapshot
+            .panes
+            .iter()
+            .find(|pane| pane.pane_id == target.pane_id && pane.terminal_id == target.terminal_id)
+            .cloned()
+            .context("Herdr target was closed or replaced; refresh before retrying")?;
+        Ok(PaneLookup {
+            version: snapshot.version,
+            pane,
+        })
+    }
     pub fn action(
         &self,
         target: &Target,

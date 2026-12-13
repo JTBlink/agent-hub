@@ -3,6 +3,7 @@ mod bindings;
 mod focus;
 mod hc;
 mod hc_layout;
+mod hc_lookup;
 pub(crate) mod hc_management;
 pub(crate) mod hc_migration;
 pub(crate) mod hc_shared_terminal;

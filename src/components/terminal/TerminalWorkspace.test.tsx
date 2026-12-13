@@ -1541,6 +1541,7 @@ it.each([
   "done-seen",
   "blocked",
   "other-agent",
+  "closed",
 ])(
   "checks the selected live Core conversation before sending (%s)",
   async (status) => {
@@ -1578,18 +1579,24 @@ it.each([
       desktop_owned: true,
     };
     let markedSeen = false;
+    const currentPane = () =>
+      markedSeen && status.startsWith("done-to")
+        ? {
+            ...pane,
+            agent_status: "idle",
+            revision: pane.revision + (status === "done-to-next-turn" ? 1 : 0),
+          }
+        : pane;
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === "terminal_list") return [];
+      if (command === "herdr_lookup_pane") {
+        if (status === "closed")
+          throw new Error(
+            "Herdr Core terminal changed; refresh before retrying",
+          );
+        return { version: "herdr-core", pane: currentPane() };
+      }
       if (command === "herdr_snapshot") {
-        const currentPane =
-          markedSeen && status.startsWith("done-to")
-            ? {
-                ...pane,
-                agent_status: "idle",
-                revision:
-                  pane.revision + (status === "done-to-next-turn" ? 1 : 0),
-              }
-            : pane;
         return {
           version: "herdr-core",
           workspaces: [],
@@ -1600,8 +1607,8 @@ it.each([
               label: shortcut.label,
             },
           ],
-          panes: [currentPane],
-          agents: [currentPane],
+          panes: [currentPane()],
+          agents: [currentPane()],
         };
       }
       if (command === "herdr_terminal_create")
@@ -1646,6 +1653,14 @@ it.each([
         (status.startsWith("done") && status !== "done-seen") ||
           status === "idle-unseen",
       );
+      // Send-time checks read one pane instead of a whole snapshot.
+      expect(invoke).toHaveBeenCalledWith("herdr_lookup_pane", {
+        target: {
+          session: "default",
+          pane_id: pane.pane_id,
+          terminal_id: pane.terminal_id,
+        },
+      });
       if (
         [
           "idle",
@@ -1676,7 +1691,7 @@ it.each([
       else {
         expect(sends).toEqual([]);
       }
-      if (status === "other-agent")
+      if (status === "other-agent" || status === "closed")
         expect(host.textContent).toContain(
           "terminalToolbar.selectAgentConversation",
         );

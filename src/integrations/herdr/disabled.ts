@@ -44,6 +44,10 @@ export const moveHerdrCoreTab = unavailable;
 export const getHerdrSnapshot: (
   ...args: unknown[]
 ) => Promise<import("./contracts").HerdrSnapshot> = unavailable;
+export const lookupHerdrPane: (...args: unknown[]) => Promise<{
+  core: boolean;
+  pane: import("./contracts").HerdrPane;
+}> = unavailable;
 export const runHerdrAction: (
   ...args: unknown[]
 ) => Promise<import("./contracts").HerdrActionResult> = unavailable;

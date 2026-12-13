@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import {
   DEFAULT_HERDR_SESSION,
   getHerdrSnapshot,
+  lookupHerdrPane,
   herdrEnabled,
   runHerdrAction,
 } from "@app/herdr";
@@ -157,14 +158,12 @@ export function useTerminalTabCreation({
         (agent.display_status ?? agent.agent_status) === HERDR_AGENT_DONE;
       if (core && (unseen || agent.agent_status === HERDR_AGENT_DONE)) {
         if (unseen) await runHerdrAction(target, HERDR_MARK_SEEN);
-        const snapshot = await getHerdrSnapshot(session);
+        const found = await lookupHerdrPane(target).catch(() => undefined);
         if (!isCurrent()) return;
-        const current = snapshot.agents.find((pane) =>
-          sameHerdrPane(target, pane),
-        );
+        const current = found?.pane;
         // Acknowledge the completed turn without sending into a different turn.
         if (
-          snapshot.version !== HERDR_CORE_VERSION ||
+          !found?.core ||
           !current ||
           current.workspace_id !== target.workspace_id ||
           current.revision !== target.revision ||
@@ -212,29 +211,23 @@ export function useTerminalTabCreation({
       const identity =
         control?.coreTerminal ?? control?.herdrTarget ?? selected.herdrTarget;
       if (identity) {
-        const snapshot = await getHerdrSnapshot(identity.session);
+        // A closed or replaced pane reads as "not this conversation", as before.
+        const found = await lookupHerdrPane(identity).catch(() => undefined);
+        const agent = found?.pane;
         const isCurrent = () =>
           selectedTab.current?.id === activeTab.id &&
           selectedTab.current.activePane === pane &&
           controls.current.get(pane) === control;
         if (!isCurrent()) return true;
-        const agent = snapshot.agents.find((item) =>
-          sameHerdrPane(identity, item),
-        );
         if (
           agent?.agent !== expectedAgent ||
           herdrDirectoryKey(agent.cwd) !== herdrDirectoryKey(path) ||
-          (launch.core_session && snapshot.version !== HERDR_CORE_VERSION)
+          (launch.core_session && !found?.core)
         ) {
           onError(t("terminalToolbar.selectAgentConversation"));
         } else {
           reveal(activeTab);
-          await send(
-            identity.session,
-            snapshot.version === HERDR_CORE_VERSION,
-            isCurrent,
-            agent,
-          );
+          await send(identity.session, !!found?.core, isCurrent, agent);
         }
       } else if (selected.agent !== launch.agent || launch.core_session) {
         onError(t("terminalToolbar.selectAgentConversation"));
@@ -260,13 +253,13 @@ export function useTerminalTabCreation({
       const identity = control?.coreTerminal ?? control?.herdrTarget;
       if (!control) onError(t(AGENT_NOT_READY_KEY));
       else if (identity) {
-        const snapshot = await getHerdrSnapshot(identity.session);
+        const found = await lookupHerdrPane(identity).catch(() => undefined);
         if (controls.current.get(pane) === control)
           await send(
             identity.session,
-            snapshot.version === HERDR_CORE_VERSION,
+            !!found?.core,
             () => controls.current.get(pane) === control,
-            snapshot.agents.find((item) => sameHerdrPane(identity, item)),
+            found?.pane,
           );
       } else {
         onError(t("terminalToolbar.freshContextNeedsCore"));
