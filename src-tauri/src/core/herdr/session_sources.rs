@@ -109,20 +109,15 @@ pub(crate) fn core_sessions(core: Core) -> Vec<SessionInfo> {
             socket_path: None,
         }]
     });
-    result.extend(
-        sessions::named()
-            .into_iter()
-            .filter(|name| name != sessions::SIDEBAR)
-            .map(|name| SessionInfo {
-                name: format!("{}{}", sessions::PREFIX, name),
-                label: Some(name),
-                backend: Some("core".into()),
-                // Selecting a saved HC instance allows its native connection to start it.
-                running: true,
-                default: false,
-                socket_path: None,
-            }),
-    );
+    result.extend(sessions::named().into_iter().map(|name| SessionInfo {
+        name: format!("{}{}", sessions::PREFIX, name),
+        label: Some(name),
+        backend: Some("core".into()),
+        // Selecting a saved HC instance allows its native connection to start it.
+        running: true,
+        default: false,
+        socket_path: None,
+    }));
     result
 }
 

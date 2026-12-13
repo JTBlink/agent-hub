@@ -56,7 +56,7 @@ pub(crate) fn endpoints() -> Vec<SessionEndpoint> {
         return Vec::new();
     };
     std::iter::once(DEFAULT.to_owned())
-        .chain(names_in(&root).into_iter().filter(|name| name != SIDEBAR))
+        .chain(names_in(&root))
         .filter_map(|name| endpoint(&root, &name))
         .collect()
 }
