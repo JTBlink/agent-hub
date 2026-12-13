@@ -33,16 +33,13 @@ export function AgentSidebarActions({
       )}
       <button
         type="button"
-        className="app-button-ghost h-7 shrink-0 gap-1.5 whitespace-nowrap rounded-md px-2 py-0 text-xs font-medium text-secondary"
+        className="app-button-ghost h-7 w-7 shrink-0 justify-center p-0"
         title={t("agentSidebar.captureContext")}
         aria-label={t("agentSidebar.captureContext")}
         disabled={busy || contextLoading || !onCaptureContext}
         onClick={onCaptureContext}
       >
-        <ScanText size={14} aria-hidden="true" />
-        <span className="agent-sidebar-capture-label">
-          {t("agentSidebar.captureContext")}
-        </span>
+        <ScanText size={15} aria-hidden="true" />
       </button>
       {onAgentSettings && (
         <button

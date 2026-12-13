@@ -38,10 +38,6 @@
     @apply w-6 justify-center px-0;
   }
 
-  .agent-sidebar-capture-label {
-    @apply hidden;
-  }
-
   .agent-sidebar-tab {
     @apply px-1.5;
   }
