@@ -33,12 +33,11 @@ fn mute_swallows_own_echo_but_defers_foreign_changes() {
         decide_emit(true, MuteVerdict::Foreign, true),
         EmitAction::Defer
     );
-    // Live and quiet → emit; only debounce coalesces.
+    // Live and quiet → emit.
     assert_eq!(
         decide_emit(true, MuteVerdict::Live, false),
         EmitAction::Emit
     );
-    assert_eq!(decide_emit(true, MuteVerdict::Live, true), EmitAction::Skip);
     // Irrelevant events never emit or defer, muted or not.
     assert_eq!(
         decide_emit(false, MuteVerdict::Foreign, false),
@@ -46,6 +45,24 @@ fn mute_swallows_own_echo_but_defers_foreign_changes() {
     );
     assert_eq!(
         decide_emit(false, MuteVerdict::Live, false),
+        EmitAction::Skip
+    );
+}
+
+#[test]
+fn debounce_defers_live_changes_instead_of_dropping_them() {
+    use super::{decide_emit, EmitAction, MuteVerdict};
+
+    // Back-to-back external writes (several CLI shortcut edits) used to be
+    // Skipped inside the debounce window, leaving the UI on the first edit.
+    // They must coalesce into a trailing emit instead.
+    assert_eq!(
+        decide_emit(true, MuteVerdict::Live, true),
+        EmitAction::Defer
+    );
+    // Our own echo stays swallowed even while debounced (#248).
+    assert_eq!(
+        decide_emit(true, MuteVerdict::SelfWrite, true),
         EmitAction::Skip
     );
 }

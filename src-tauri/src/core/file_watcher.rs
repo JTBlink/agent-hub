@@ -92,13 +92,12 @@ fn classify_event_paths(event_paths: &[PathBuf]) -> MuteVerdict {
 enum EmitAction {
     /// Forward the change to the frontend now.
     Emit,
-    /// A real change arrived during the self-write mute: remember it and emit
-    /// once the window closes. Dropping it outright would leave the UI stale
-    /// when a user/external edit lands within the mute window (the whole point
-    /// of the mute is to hide OUR writes, not theirs).
+    /// A real change arrived during the self-write mute or the debounce
+    /// window: remember it and emit once both windows close. Dropping it would
+    /// leave the UI stale (the mute hides OUR writes, not theirs; the debounce
+    /// only coalesces).
     Defer,
-    /// Nothing to forward (irrelevant event, our own write echo, or debounce
-    /// coalesces it into an emit that already happened).
+    /// Nothing to forward (irrelevant event or our own write echo).
     Skip,
 }
 
@@ -114,13 +113,12 @@ fn decide_emit(relevant: bool, mute: MuteVerdict, debounced: bool) -> EmitAction
         // our write; its echo is pure redundant work (#248).
         MuteVerdict::SelfWrite => EmitAction::Skip,
         MuteVerdict::Foreign => EmitAction::Defer,
-        MuteVerdict::Live => {
-            if debounced {
-                EmitAction::Skip
-            } else {
-                EmitAction::Emit
-            }
-        }
+        // A change inside the debounce window still has to reach the UI:
+        // coalesce it into one trailing emit instead of dropping it, or a burst
+        // of external writes (several CLI edits in a row) leaves the UI showing
+        // only the first one.
+        MuteVerdict::Live if debounced => EmitAction::Defer,
+        MuteVerdict::Live => EmitAction::Emit,
     }
 }
 
@@ -303,9 +301,9 @@ pub fn start_file_watcher<R: tauri::Runtime>(app: tauri::AppHandle<R>, store: Ar
         let mut watched = HashSet::new();
         let mut last_sync = Instant::now() - WATCH_RESCAN_INTERVAL;
         let mut last_emit = Instant::now() - WATCH_EMIT_DEBOUNCE;
-        // A relevant change arrived while self-writes were muted; emit it once
-        // the window closes (the loop ticks at least every 500ms, so the flush
-        // below needs no extra timer).
+        // A relevant change arrived during the self-write mute or the debounce
+        // window; emit it once both close (the loop ticks at least every 500ms,
+        // so the flush below needs no extra timer).
         let mut pending_emit = false;
         let automation_root = super::automation::watch_dir();
         let mut automation_watched = false;
@@ -314,11 +312,14 @@ pub fn start_file_watcher<R: tauri::Runtime>(app: tauri::AppHandle<R>, store: Ar
         // Starts dirty, so the first tick also reconciles at launch.
         let mut mirrors = MirrorWatch::new();
 
-        let emit_now = |last_emit: &mut Instant| {
+        // Any successful emit also covers a pending deferral, so a direct emit
+        // must not leave a redundant trailing one behind.
+        let emit_now = |last_emit: &mut Instant, pending_emit: &mut bool| {
             if let Err(err) = app.emit(APP_FS_CHANGED_EVENT, ()) {
                 log::debug!("Failed to emit app-files-changed: {err}");
             } else {
                 *last_emit = Instant::now();
+                *pending_emit = false;
             }
         };
 
@@ -369,17 +370,16 @@ pub fn start_file_watcher<R: tauri::Runtime>(app: tauri::AppHandle<R>, store: Ar
                     classify_event_paths(&[]),
                     last_emit.elapsed() < WATCH_EMIT_DEBOUNCE,
                 ) {
-                    EmitAction::Emit => emit_now(&mut last_emit),
+                    EmitAction::Emit => emit_now(&mut last_emit, &mut pending_emit),
                     EmitAction::Defer => pending_emit = true,
                     EmitAction::Skip => {}
                 }
                 last_sync = Instant::now();
             }
 
-            // Flush a deferred emit once the mute window has closed.
+            // Flush a deferred emit once the mute and debounce windows close.
             if pending_emit && !self_write_muted() && last_emit.elapsed() >= WATCH_EMIT_DEBOUNCE {
-                pending_emit = false;
-                emit_now(&mut last_emit);
+                emit_now(&mut last_emit, &mut pending_emit);
             }
 
             match rx.recv_timeout(Duration::from_millis(500)) {
@@ -409,7 +409,7 @@ pub fn start_file_watcher<R: tauri::Runtime>(app: tauri::AppHandle<R>, store: Ar
                         classify_event_paths(&event.paths),
                         last_emit.elapsed() < WATCH_EMIT_DEBOUNCE,
                     ) {
-                        EmitAction::Emit => emit_now(&mut last_emit),
+                        EmitAction::Emit => emit_now(&mut last_emit, &mut pending_emit),
                         EmitAction::Defer => pending_emit = true,
                         EmitAction::Skip => {}
                     }
@@ -425,4 +425,5 @@ pub fn start_file_watcher<R: tauri::Runtime>(app: tauri::AppHandle<R>, store: Ar
 }
 
 #[cfg(test)]
+#[path = "tests/file_watcher.rs"]
 mod tests;
