@@ -17,7 +17,9 @@ import {
 import type { ContributionSync } from "./useContributionReport";
 
 /** Rendering every finished row of a large host adds no information; the counts stay exact. */
-const visibleRows = 200;
+const expandedRows = 200;
+/** The folded list fits without scrolling and keeps the newest results in view. */
+const latestRows = 8;
 
 function useSyncLabel(platform: string, sync: ContributionSync) {
   const { t, i18n } = useTranslation();
@@ -105,7 +107,6 @@ export function ContributionSyncStage({
   const completed = scanning?.completed ?? 0;
   const counts = countOutcomes(finished);
   const remaining = remainingMs(sync, now);
-  const recent = finished.slice(-visibleRows).reverse();
 
   return (
     <section
@@ -226,27 +227,64 @@ export function ContributionSyncStage({
               )}
             </ul>
           </section>
-          <section aria-labelledby="contribution-sync-finished">
-            <h3 id="contribution-sync-finished">
-              {t("contributions.sync.finished")}
-              <span className="tabular-nums">{format(finished.length)}</span>
-            </h3>
-            <ul>
-              {recent.map((entry) => (
-                <FinishedRow
-                  key={entry.name}
-                  entry={entry}
-                  request={request}
-                  format={format}
-                />
-              ))}
-              {finished.length === 0 && (
-                <li className="text-muted">{t("contributions.sync.none")}</li>
-              )}
-            </ul>
-          </section>
+          <FinishedList finished={finished} request={request} />
         </div>
       )}
+    </section>
+  );
+}
+
+/** Newest results first; older ones unfold into the page instead of an inner scroll box. */
+function FinishedList({
+  finished,
+  request,
+}: {
+  finished: RepositoryProgress[];
+  request: string;
+}) {
+  const { t, i18n } = useTranslation();
+  const format = new Intl.NumberFormat(i18n.language).format;
+  const [expanded, setExpanded] = useState(false);
+  const shown = Math.min(finished.length, expanded ? expandedRows : latestRows);
+  const hidden = Math.min(finished.length, expandedRows) - latestRows;
+  const recent = finished.slice(finished.length - shown).reverse();
+  return (
+    <section aria-labelledby="contribution-sync-finished">
+      <div className="contribution-sync-list-head">
+        <h3 id="contribution-sync-finished">
+          {t("contributions.sync.finished")}
+          <span className="tabular-nums">{format(finished.length)}</span>
+        </h3>
+        {hidden > 0 && (
+          <button
+            type="button"
+            className="app-button-ghost px-2 py-0.5 text-xs"
+            aria-expanded={expanded}
+            aria-controls="contribution-sync-finished-list"
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded
+              ? t("contributions.sync.showLatest")
+              : t("contributions.sync.showAll", {
+                  count: hidden,
+                  hidden: format(hidden),
+                })}
+          </button>
+        )}
+      </div>
+      <ul id="contribution-sync-finished-list">
+        {recent.map((entry) => (
+          <FinishedRow
+            key={entry.name}
+            entry={entry}
+            request={request}
+            format={format}
+          />
+        ))}
+        {finished.length === 0 && (
+          <li className="text-muted">{t("contributions.sync.none")}</li>
+        )}
+      </ul>
     </section>
   );
 }

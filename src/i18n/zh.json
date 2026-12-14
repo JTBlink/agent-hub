@@ -28,6 +28,8 @@
       "finished": "已完成",
       "waiting": "等待分配仓库…",
       "none": "尚无完成的仓库",
+      "showAll": "展开其余 {{hidden}} 个",
+      "showLatest": "只看最新",
       "outcome": {
         "synced": "已更新",
         "unchanged": "无变化",

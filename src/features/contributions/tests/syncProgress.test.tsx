@@ -5,10 +5,13 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import i18n, { i18nReady } from "../../../i18n";
 import type { TaskProvider } from "../../../lib/taskBrowserApi";
-import type { ContributionProgress } from "../api";
+import type { ContributionProgress, RepositoryProgress } from "../api";
 import { ContributionSyncStage } from "../ContributionSyncProgress";
 import type { Report } from "../report";
-import { useContributionReport } from "../useContributionReport";
+import {
+  type ContributionSync,
+  useContributionReport,
+} from "../useContributionReport";
 
 vi.mock("@tauri-apps/api/core", () => ({
   Channel: class {
@@ -128,6 +131,68 @@ it("shows repository progress and ignores events from the previous platform", as
     );
     expect(container.textContent).toBe("gitlab");
     expect(container.querySelector('[role="progressbar"]')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+it("shows only the newest finished repositories until expanded", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  await i18nReady;
+  await i18n.changeLanguage("en");
+  const finished: RepositoryProgress[] = Array.from(
+    { length: 12 },
+    (_, index) => ({
+      name: `demo/repo-${index}`,
+      outcome: "synced",
+      commits: index,
+      requests: 0,
+      failure: null,
+    }),
+  );
+  const sync: ContributionSync = {
+    startedAt: Date.now(),
+    progress: {
+      stage: "scanning",
+      host: "github.example.invalid",
+      completed: finished.length,
+      total: 20,
+      active: [],
+      finished: [],
+    },
+    finished,
+  };
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const rows = () =>
+    [
+      ...container.querySelectorAll(
+        '[aria-labelledby="contribution-sync-finished"] li',
+      ),
+    ].map((row) => row.textContent);
+  try {
+    await act(async () =>
+      root.render(
+        <ContributionSyncStage platform="github" request="PR" sync={sync} />,
+      ),
+    );
+    expect(rows()).toHaveLength(8);
+    expect(rows()[0]).toContain("demo/repo-11");
+    expect(rows().join()).not.toContain("demo/repo-3");
+
+    const toggle = container.querySelector<HTMLButtonElement>(
+      "button[aria-expanded]",
+    );
+    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle?.textContent).toBe("Show 4 more");
+    await act(async () => toggle?.click());
+    expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+    expect(rows()).toHaveLength(12);
+    expect(rows()[11]).toContain("demo/repo-0");
+
+    await act(async () => toggle?.click());
+    expect(rows()).toHaveLength(8);
   } finally {
     await act(async () => root.unmount());
     vi.unstubAllGlobals();

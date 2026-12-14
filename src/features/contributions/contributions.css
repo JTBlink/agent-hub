@@ -318,6 +318,8 @@
 }
 .contribution-sync-lists h3 {
   display: flex;
+  align-items: center;
+  min-height: 22px;
   gap: 6px;
   margin-bottom: 6px;
   color: var(--color-text-secondary);
@@ -329,9 +331,18 @@
   font-weight: 400;
 }
 .contribution-sync-lists ul {
-  max-height: 228px;
-  overflow-y: auto;
   font-size: 12px;
+}
+/* Lists never scroll on their own: the folded list holds the newest rows, the unfolded one grows with the page. */
+.contribution-sync-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.contribution-sync-list-head h3 {
+  margin-bottom: 0;
 }
 .contribution-sync-lists li {
   display: flex;

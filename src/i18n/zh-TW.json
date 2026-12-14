@@ -28,6 +28,8 @@
       "finished": "已完成",
       "waiting": "等待分配儲存庫…",
       "none": "尚無完成的儲存庫",
+      "showAll": "展開其餘 {{hidden}} 個",
+      "showLatest": "只看最新",
       "outcome": {
         "synced": "已更新",
         "unchanged": "無變化",

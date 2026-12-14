@@ -30,6 +30,8 @@
       "finished": "Finished",
       "waiting": "Waiting for the next repository…",
       "none": "No repositories finished yet",
+      "showAll": "Show {{hidden}} more",
+      "showLatest": "Show latest only",
       "outcome": {
         "synced": "Updated",
         "unchanged": "No changes",
