@@ -1,6 +1,10 @@
-use super::restore::{restore_tabs, select_live_conversation, terminal_plans, RestoreTabs};
+use super::restore::{
+    has_live_core_tab, restorable, restore_tabs, select_live_conversation, terminal_plans,
+    RestoreTabs,
+};
 use super::*;
 use crate::core::herdr::tools::HerdrTools;
+use std::ops::ControlFlow;
 
 fn snapshot(value: Value) -> Snapshot {
     serde_json::from_value(value).unwrap()
@@ -315,6 +319,35 @@ fn routes_to_the_exact_live_conversation_even_when_another_pane_uses_its_session
 }
 
 #[test]
+fn a_live_core_tab_after_pending_imports_keeps_the_space_in_core() {
+    let import = json!({"key":"k","cwd":"/workspace/demo","panes":[]});
+    let restored = json!({"key":"r","cwd":"/workspace/demo","panes":[],"activated":true});
+    let space = json!({"tabs":[
+        {"id":"imported","root":{"id":"imported","type":"row","children":[]},(IMPORT):import},
+        {"id":"stale","root":{"content":{"terminal":"t1"}}},
+        {"id":"native","root":{"content":{"terminal":"t2"}}},
+        {"id":"restored","root":{"content":{"terminal":"t4"}},(IMPORT):restored},
+    ]});
+    assert!(has_live_core_tab(&space, &HashSet::from(["t2"])));
+    assert!(has_live_core_tab(&space, &HashSet::from(["t4"])));
+    assert!(!has_live_core_tab(&space, &HashSet::from(["t3"])));
+    let only_pending = json!({"tabs":[
+        {"id":"imported","root":{"id":"imported","type":"row","children":[]},(IMPORT):import},
+    ]});
+    assert!(!has_live_core_tab(&only_pending, &HashSet::from(["t2"])));
+}
+
+#[test]
+fn restores_pending_imports_without_a_tui_conversation_in_either_mode() {
+    // No pane carries an exact conversation, so neither path probes the TUI.
+    let tab = json!({(IMPORT):{"key":"k","panes":[{"id":"w1:p1","agent":null}]}});
+    for open_in_core in [true, false] {
+        let flow = restorable(vec![(2, tab.clone())], open_in_core, &HashMap::new()).unwrap();
+        assert!(matches!(flow, ControlFlow::Continue(tabs) if tabs.len() == 1 && tabs[0].0 == 2));
+    }
+}
+
+#[test]
 fn decodes_saved_pane_identity_and_uses_the_exact_native_resume_argument() {
     let saved = saved::decode(&json!({"version":3,"workspaces":[{
         "id":"w1","identity_cwd":"/workspace/demo","active_tab":0,
@@ -406,13 +439,17 @@ fn opens_the_live_tui_agent_then_resumes_it_in_core_after_tui_stops() {
     );
     assert_eq!(switched.target.session, core.session_key());
     assert_eq!(switched.target.workspace_id, *space_id);
+    // The Space now has a live Core tab: it opens in Core, and the import
+    // whose conversation still runs in the TUI stays pending.
     let reopened = route.opened(
         route
             .control
             .open(&store, route.native_session(), space_id, None)
             .unwrap(),
     );
-    assert_eq!(reopened.target.terminal_id, original.terminal_id);
+    assert_eq!(reopened.target.session, core.session_key());
+    assert_eq!(reopened.target.workspace_id, *space_id);
+    assert_eq!(reopened.target.terminal_id, switched.target.terminal_id);
 
     legacy
         .call(None, &["session", "stop", &fixture, "--json"], 6)

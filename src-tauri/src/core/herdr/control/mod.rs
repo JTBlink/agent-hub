@@ -521,9 +521,10 @@ fn open_core(
             Ok(None) => {}
             // Native tabs stay reachable when an import cannot be restored.
             Err(error) => {
+                log::warn!("Could not restore imported Herdr TUI tabs: {error:#}");
                 return core
                     .open(store, session, workspace_id, pane_id)
-                    .map_err(|_| error)
+                    .map_err(|_| error);
             }
         }
     }

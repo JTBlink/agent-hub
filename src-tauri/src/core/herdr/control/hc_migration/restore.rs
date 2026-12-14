@@ -15,6 +15,7 @@ use anyhow::{bail, Context, Result};
 use serde_json::{json, Value};
 use std::{
     collections::{HashMap, HashSet},
+    ops::ControlFlow,
     path::{Path, PathBuf},
 };
 
@@ -133,20 +134,6 @@ pub(super) fn restore_tabs(core: &Core, workspace: &str) -> Result<RestoreTabs> 
                 .filter(|address| local_address(address))
         })
         .collect();
-    // Opening a Space that already starts with a native Core tab must not
-    // redirect that click into a later, unactivated legacy import.
-    if space["tabs"]
-        .as_array()
-        .and_then(|tabs| tabs.first())
-        .is_some_and(|tab| {
-            !tab[IMPORT].is_object()
-                && addresses(tab)
-                    .iter()
-                    .any(|address| live.contains(address.as_str()))
-        })
-    {
-        return Ok(RestoreTabs::Unchanged);
-    }
     let mut running: HashMap<_, _> = rows
         .iter()
         .filter(|row| {
@@ -162,10 +149,10 @@ pub(super) fn restore_tabs(core: &Core, workspace: &str) -> Result<RestoreTabs> 
         })
         .collect();
 
-    let tabs = pending.iter().map(|(_, tab)| &tab[IMPORT]);
-    if let Some(target) = live_conversation(tabs, &running)? {
-        return Ok(target);
-    }
+    let pending = match restorable(pending, has_live_core_tab(space, &live), &running)? {
+        ControlFlow::Continue(tabs) => tabs,
+        ControlFlow::Break(target) => return Ok(target),
+    };
     let plans = pending
         .iter()
         .map(|(index, tab)| Ok((index, tab, terminal_plans(tab, &running)?)))
@@ -223,6 +210,33 @@ pub(super) fn restore_tabs(core: &Core, workspace: &str) -> Result<RestoreTabs> 
     Ok(RestoreTabs::Restored)
 }
 
+/// Pending imports to restore now, or where the click goes instead. A Space
+/// already open in Core stays there; imports whose conversation still runs in
+/// the TUI wait, so restoring them cannot fork it.
+pub(super) fn restorable(
+    pending: Vec<(usize, Value)>,
+    open_in_core: bool,
+    running: &HashMap<String, String>,
+) -> Result<ControlFlow<RestoreTabs, Vec<(usize, Value)>>> {
+    if !open_in_core {
+        let tabs = pending.iter().map(|(_, tab)| &tab[IMPORT]);
+        return Ok(match live_conversation(tabs, running)? {
+            Some(target) => ControlFlow::Break(target),
+            None => ControlFlow::Continue(pending),
+        });
+    }
+    let in_tui = tabs_live_in_tui(&pending, running)?;
+    let restorable: Vec<_> = pending
+        .into_iter()
+        .filter(|(index, _)| !in_tui.contains(index))
+        .collect();
+    Ok(if restorable.is_empty() {
+        ControlFlow::Break(RestoreTabs::Unchanged)
+    } else {
+        ControlFlow::Continue(restorable)
+    })
+}
+
 pub(super) struct TerminalPlan<'a> {
     pub(super) id: &'a str,
     pub(super) key: String,
@@ -230,33 +244,43 @@ pub(super) struct TerminalPlan<'a> {
     pub(super) argv: Vec<String>,
 }
 
-fn live_conversation<'a>(
-    tabs: impl Iterator<Item = &'a Value>,
-    running: &HashMap<String, String>,
-) -> Result<Option<RestoreTabs>> {
-    let mut wanted: Vec<_> = tabs
-        .flat_map(|tab| {
-            tab["panes"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(move |pane| {
-                    let key = resume_key(&pane["agent"])?;
-                    (!running.contains_key(&key)).then_some((tab, pane))
-                })
+/// Whether a tab Core owns (native or an import already restored) runs a live
+/// terminal in the Space.
+pub(super) fn has_live_core_tab(space: &Value, live: &HashSet<&str>) -> bool {
+    space["tabs"].as_array().into_iter().flatten().any(|tab| {
+        !pending(tab)
+            && addresses(tab)
+                .iter()
+                .any(|address| live.contains(address.as_str()))
+    })
+}
+
+/// Panes with an exact conversation that Core does not run yet.
+fn resumable_panes<'a>(
+    tab: &'a Value,
+    running: &'a HashMap<String, String>,
+) -> impl Iterator<Item = (&'a Value, &'a Value)> {
+    tab["panes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(move |pane| {
+            let key = resume_key(&pane["agent"])?;
+            (!running.contains_key(&key)).then_some((tab, pane))
         })
-        .collect();
-    if wanted.is_empty() {
-        return Ok(None);
-    }
-    wanted.sort_by_key(|(tab, _)| tab["active"] != true);
+}
+
+type TuiSessions = (HerdrControl, Vec<(String, Snapshot)>);
+
+/// Snapshots of every running TUI session, or none when the TUI is absent.
+fn running_tui_sessions() -> Result<Option<TuiSessions>> {
     let Some(installation) = HerdrTools::default().detect()? else {
         return Ok(None);
     };
     let legacy = HerdrControl::new(installation.path.into());
     // An unverifiable TUI session may still run the conversation; resuming it
     // in Core as well would fork that conversation.
-    let mut snapshots = legacy
+    let snapshots = legacy
         .sessions()?
         .into_iter()
         .filter(|session| session.running)
@@ -270,6 +294,48 @@ fn live_conversation<'a>(
             Ok((session.name, snapshot))
         })
         .collect::<Result<Vec<_>>>()?;
+    Ok(Some((legacy, snapshots)))
+}
+
+/// Document indexes of pending tabs whose conversation still runs in the TUI.
+fn tabs_live_in_tui(
+    pending: &[(usize, Value)],
+    running: &HashMap<String, String>,
+) -> Result<HashSet<usize>> {
+    let wanted: Vec<(usize, Vec<_>)> = pending
+        .iter()
+        .filter_map(|(index, tab)| {
+            let panes: Vec<_> = resumable_panes(&tab[IMPORT], running).collect();
+            (!panes.is_empty()).then_some((*index, panes))
+        })
+        .collect();
+    if wanted.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let Some((_, snapshots)) = running_tui_sessions()? else {
+        return Ok(HashSet::new());
+    };
+    let mut in_tui = HashSet::new();
+    for (index, panes) in wanted {
+        if select_live_conversation(&panes, &snapshots)?.is_some() {
+            in_tui.insert(index);
+        }
+    }
+    Ok(in_tui)
+}
+
+fn live_conversation<'a>(
+    tabs: impl Iterator<Item = &'a Value>,
+    running: &HashMap<String, String>,
+) -> Result<Option<RestoreTabs>> {
+    let mut wanted: Vec<_> = tabs.flat_map(|tab| resumable_panes(tab, running)).collect();
+    if wanted.is_empty() {
+        return Ok(None);
+    }
+    wanted.sort_by_key(|(tab, _)| tab["active"] != true);
+    let Some((legacy, mut snapshots)) = running_tui_sessions()? else {
+        return Ok(None);
+    };
     let Some((session, pane)) = select_live_conversation(&wanted, &snapshots)? else {
         return Ok(None);
     };

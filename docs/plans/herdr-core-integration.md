@@ -39,7 +39,7 @@ macOS 已在隔离目录用官方包验证安装与校验失败回退，并在 A
 
 Core 与旧 TUI 均已安装时，可从 Herdr 侧栏的「更多」菜单选择「同步 Herdr TUI 工作空间」。同步读取运行中的本机 TUI 布局和已停止会话的本地布局，按规范 checkout 路径复用 Space，保留 Tab、分屏和每个 Pane 的 Agent 会话 ID。相同 checkout 的独立 Core 终端归入共享 Space，旧导入记录可通过再次同步升级。已在 Core 恢复的 Tab 归 Core 所有，再次同步不改写其布局。
 
-打开对应 Space 时，仍在 TUI 运行的 Agent 会直接定位到原窗格，可继续当前任务。原会话退出后，再次打开 Space 会在 Core 用 Agent 的原生恢复命令和精确会话 ID 继续对话。普通 Shell Pane 会在原目录打开新 Shell。同步成功后侧栏直接刷新。缺少精确会话 ID、Agent 不受支持或未安装的 Pane 改为在原目录打开 Shell，不影响同一 Space 其他 Tab 的恢复。无法确认运行中的 TUI 会话时不在 Core 恢复对话，以免同一对话分叉；此时 Space 中的原生 Tab 仍可打开，只有导入 Tab 时显示该错误。
+Space 中已有运行中的 Core Tab（含已在 Core 恢复的导入 Tab）时，打开始终留在 Core，不跳到 TUI；对话仍在 TUI 运行的导入 Tab 保持待恢复，其余导入 Tab 照常在 Core 恢复。Space 没有运行中的 Core Tab 时，仍在 TUI 运行的 Agent 会直接定位到原窗格，可继续当前任务。原会话退出后，再次打开 Space 会在 Core 用 Agent 的原生恢复命令和精确会话 ID 继续对话。普通 Shell Pane 会在原目录打开新 Shell。同步成功后侧栏直接刷新。缺少精确会话 ID、Agent 不受支持或未安装的 Pane 改为在原目录打开 Shell，不影响同一 Space 其他 Tab 的恢复。无法确认运行中的 TUI 会话时不在 Core 恢复对话，以免同一对话分叉；此时 Space 中的原生 Tab 仍可打开，只有导入 Tab 时显示该错误。
 
 迁移代码独立于 Core 投影：[`hc_migration`](../../src-tauri/src/core/herdr/control/hc_migration.rs) 负责同步，[`restore`](../../src-tauri/src/core/herdr/control/hc_migration/restore.rs) 负责恢复和定位 TUI 会话，由 `HerdrControl` 在打开 Space 或 checkout 前调用；`hc.rs` 只通过 `hc_layout` 读取导入元数据的结构。
 
