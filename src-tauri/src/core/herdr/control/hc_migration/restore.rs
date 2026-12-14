@@ -104,7 +104,7 @@ pub(super) fn restore_tabs(core: &Core, workspace: &str) -> Result<RestoreTabs> 
         return Ok(RestoreTabs::Unchanged);
     }
     let _guard = EDIT.lock().unwrap_or_else(|error| error.into_inner());
-    let mut document = Document::get(core)?;
+    let document = Document::get(core)?;
     let index = document.index(workspace)?;
     let space = &document.spaces()[index];
     let pending: Vec<_> = space["tabs"]
@@ -154,61 +154,129 @@ pub(super) fn restore_tabs(core: &Core, workspace: &str) -> Result<RestoreTabs> 
         ControlFlow::Continue(tabs) => tabs,
         ControlFlow::Break(target) => return Ok(target),
     };
+    // Check every tab before starting any terminal.
     let plans = pending
         .iter()
-        .map(|(index, tab)| Ok((index, tab, terminal_plans(tab, &running)?)))
+        .map(|(_, tab)| Ok((tab, terminal_plans(tab, &running)?)))
         .collect::<Result<Vec<_>>>()?;
-    let tabs = tabs_mut(&mut document.spaces_mut()?[index])?;
-    for (&index, tab, plans) in plans {
-        let metadata = &tab[IMPORT];
-        let tab_id = tab["id"]
-            .as_str()
-            .filter(|id| valid_id(id))
-            .context("Invalid tab identity")?;
-        let checkout = metadata["cwd"]
-            .as_str()
-            .and_then(valid_folder)
-            .context("Imported checkout is unavailable")?;
-        let mut restored = HashMap::new();
-        for plan in plans {
-            let terminal = if let Some(address) = running.get(&plan.key) {
-                address.clone()
-            } else {
-                let address = core.run(
-                    &plan.cwd, &plan.argv, Some(&format!("import-{}", &plan.key[..24])),
-                    json!({"agenthub.checkout":checkout, (SPACE_LABEL):space_id, (TAB_ID_LABEL):tab_id, (TERMINAL_LABEL):plan.key}),
-                    json!({}),
-                )?;
-                running.insert(plan.key, address.clone());
-                address
-            };
-            restored.insert(plan.id, terminal);
-        }
-        let root = if metadata["panes"].is_array() {
-            source::terminal_root(&metadata["layout"], &restored)
-                .context("Imported tab layout is unavailable")?
-        } else {
-            let terminal = restored
-                .values()
-                .next()
-                .context("Imported terminal is unavailable")?;
-            terminal_tab(tab_id, &new_id("p"), "", terminal)["root"].clone()
-        };
+    let mut restored = Vec::with_capacity(plans.len());
+    for (tab, plans) in plans {
+        restored.push(start_tab(core, &space_id, tab, plans, &mut running, &live)?);
+    }
+    document.commit(core, |document| {
+        let index = document.index(workspace)?;
+        place_restored(tabs_mut(&mut document.spaces_mut()?[index])?, &restored);
+        Ok(((), true))
+    })?;
+    Ok(RestoreTabs::Restored)
+}
 
-        // Prior versions may have opened a new shell in the same imported tab.
-        // Keep any independent live terminal accessible.
-        for address in addresses(tab) {
-            if live.contains(address.as_str())
-                && !restored.values().any(|terminal| terminal == &address)
-            {
-                tabs.push(terminal_tab(&new_id("tb"), &new_id("p"), "", &address));
+/// An imported tab whose terminals now run in Core.
+pub(super) struct RestoredTab {
+    pub(super) id: String,
+    pub(super) key: String,
+    pub(super) started: Vec<String>,
+    pub(super) root: Value,
+    pub(super) kept: Vec<String>,
+}
+
+/// Run the terminals of one imported tab, reusing any already live, and build
+/// the layout that shows them.
+fn start_tab(
+    core: &Core,
+    space_id: &str,
+    tab: &Value,
+    plans: Vec<TerminalPlan<'_>>,
+    running: &mut HashMap<String, String>,
+    live: &HashSet<&str>,
+) -> Result<RestoredTab> {
+    let metadata = &tab[IMPORT];
+    let tab_id = tab["id"]
+        .as_str()
+        .filter(|id| valid_id(id))
+        .context("Invalid tab identity")?;
+    let key = metadata["key"]
+        .as_str()
+        .context("Invalid imported tab identity")?;
+    let checkout = metadata["cwd"]
+        .as_str()
+        .and_then(valid_folder)
+        .context("Imported checkout is unavailable")?;
+    let mut restored = HashMap::new();
+    for plan in plans {
+        let terminal = if let Some(address) = running.get(&plan.key) {
+            address.clone()
+        } else {
+            let address = core.run(
+                &plan.cwd, &plan.argv, Some(&format!("import-{}", &plan.key[..24])),
+                json!({"agenthub.checkout":checkout, (SPACE_LABEL):space_id, (TAB_ID_LABEL):tab_id, (TERMINAL_LABEL):plan.key}),
+                json!({}),
+            )?;
+            running.insert(plan.key, address.clone());
+            address
+        };
+        restored.insert(plan.id, terminal);
+    }
+    let root = if metadata["panes"].is_array() {
+        source::terminal_root(&metadata["layout"], &restored)
+            .context("Imported tab layout is unavailable")?
+    } else {
+        let terminal = restored
+            .values()
+            .next()
+            .context("Imported terminal is unavailable")?;
+        terminal_tab(tab_id, &new_id("p"), "", terminal)["root"].clone()
+    };
+    // Prior versions may have opened a new shell in the same imported tab.
+    // Keep any independent live terminal accessible.
+    let kept = addresses(tab)
+        .into_iter()
+        .filter(|address| {
+            live.contains(address.as_str())
+                && !restored.values().any(|terminal| terminal == address)
+        })
+        .collect();
+    Ok(RestoredTab {
+        id: tab_id.to_owned(),
+        key: key.to_owned(),
+        started: restored.into_values().collect(),
+        root,
+        kept,
+    })
+}
+
+/// Put restored terminals into their imported tabs. Each started terminal
+/// carries its Space and tab labels, so the Herdr App may adopt it into a
+/// tab of its own before this edit lands; such a copy goes once its imported
+/// tab shows the terminal. A tab removed meanwhile keeps its copies.
+pub(super) fn place_restored(tabs: &mut Vec<Value>, restored: &[RestoredTab]) {
+    for tab in restored {
+        let is_target = |candidate: &Value| {
+            candidate["id"].as_str() == Some(&tab.id)
+                && candidate[IMPORT]["key"].as_str() == Some(&tab.key)
+        };
+        if !tabs.iter().any(is_target) {
+            continue;
+        }
+        tabs.retain(|candidate| !adopted_copy(candidate, &tab.started));
+        if let Some(target) = tabs.iter_mut().find(|candidate| is_target(candidate)) {
+            target["root"] = tab.root.clone();
+            target[IMPORT]["activated"] = json!(true);
+        }
+        for address in &tab.kept {
+            if !tabs.iter().any(|other| addresses(other).contains(address)) {
+                tabs.push(terminal_tab(&new_id("tb"), &new_id("p"), "", address));
             }
         }
-        tabs[index]["root"] = root;
-        tabs[index][IMPORT]["activated"] = json!(true);
     }
-    document.save(core)?;
-    Ok(RestoreTabs::Restored)
+}
+
+/// A tab outside the import that shows only terminals restored for it.
+fn adopted_copy(tab: &Value, started: &[String]) -> bool {
+    let terminals = addresses(tab);
+    !tab[IMPORT].is_object()
+        && !terminals.is_empty()
+        && terminals.iter().all(|address| started.contains(address))
 }
 
 /// Pending imports to restore now, or where the click goes instead. A Space

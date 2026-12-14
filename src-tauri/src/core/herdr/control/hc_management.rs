@@ -129,18 +129,30 @@ impl Document {
     /// Repeat only a document edit, never the terminal launch that preceded it.
     pub(super) fn update<T>(
         core: &Core,
-        mut edit: impl FnMut(&mut Self) -> Result<(T, bool)>,
+        edit: impl FnMut(&mut Self) -> Result<(T, bool)>,
     ) -> Result<T> {
         let _guard = EDIT.lock().unwrap_or_else(|error| error.into_inner());
-        let mut document = Self::get(core)?;
-        for attempt in 0..3 {
+        Self::get(core)?.commit(core, edit)
+    }
+
+    /// `update` for a caller that already holds `EDIT`: apply the edit to this
+    /// read and, when another client wrote first, to a fresh one.
+    pub(super) fn commit<T>(
+        self,
+        core: &Core,
+        mut edit: impl FnMut(&mut Self) -> Result<(T, bool)>,
+    ) -> Result<T> {
+        // Every terminal another client adopts is one more write to wait out.
+        const ATTEMPTS: usize = 5;
+        let mut document = self;
+        for attempt in 0..ATTEMPTS {
             let (value, changed) = edit(&mut document)?;
             if !changed {
                 return Ok(value);
             }
             match document.save(core) {
                 Ok(()) => return Ok(value),
-                Err(error) if attempt < 2 => {
+                Err(error) if attempt + 1 < ATTEMPTS => {
                     let latest = Self::get(core)?;
                     if latest.version == document.version {
                         return Err(error);

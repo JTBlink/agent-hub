@@ -31,9 +31,9 @@ pub(super) fn relabel(core: &Core, moved: &[MovedTerminal]) {
     }
 }
 
-/// Stop the running TUI session when every workspace moved to Core; otherwise
-/// close only the panes of the workspaces that moved. Running Agents end here
-/// and resume from their exact conversation in Core.
+/// Stop the running TUI session unless an Agent runs in a workspace that did
+/// not move; otherwise close only the panes of the workspaces that moved.
+/// Running Agents end here and resume from their exact conversation in Core.
 pub(super) fn release(
     legacy: &HerdrControl,
     session: &str,
@@ -50,7 +50,13 @@ pub(super) fn release(
         return;
     }
     let _guard = MUTATION.lock().unwrap_or_else(|error| error.into_inner());
-    if moved.len() == snapshot.workspaces.len() {
+    // A workspace left out of the import holds the session only while an
+    // Agent runs in it: one whose directory is gone has nothing else to move.
+    let unmoved_agent = snapshot
+        .panes
+        .iter()
+        .any(|pane| !moved.contains(pane.workspace_id.as_str()) && pane.agent.is_some());
+    if !unmoved_agent {
         match legacy.stop_session(session) {
             Ok(()) => {
                 result.stopped_sessions += 1;

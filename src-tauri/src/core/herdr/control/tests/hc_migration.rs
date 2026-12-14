@@ -1,6 +1,6 @@
 use super::restore::{
-    has_live_core_tab, restorable, restore_tabs, select_live_conversation, terminal_plans,
-    RestoreTabs,
+    has_live_core_tab, place_restored, restorable, restore_tabs, select_live_conversation,
+    terminal_plans, RestoreTabs, RestoredTab,
 };
 use super::*;
 use crate::core::herdr::tools::HerdrTools;
@@ -502,7 +502,7 @@ fn hands_imported_tui_workspaces_over_by_stopping_or_closing_panes() {
     let executable = folder.join("herdr");
     std::fs::write(
         &executable,
-        "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$0.calls\"\ncase \"$*\" in\n  'session stop full --json') printf '%s' '{\"stopped\":true}' ;;\n  *) printf '%s' '{}' ;;\nesac\n",
+        "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$0.calls\"\ncase \"$*\" in\n  'session stop full --json'|'session stop gone --json') printf '%s' '{\"stopped\":true}' ;;\n  *) printf '%s' '{}' ;;\nesac\n",
     )
     .unwrap();
     std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -512,17 +512,25 @@ fn hands_imported_tui_workspaces_over_by_stopping_or_closing_panes() {
     let full = snapshot(json!({"version":"tui",
         "workspaces":[workspace("w1", &folder)],
         "panes":[pane("w1", "w1:p1")]}));
+    // A workspace whose directory is gone and that runs no Agent is left
+    // behind with the session; one that still runs an Agent keeps it open.
+    let gone = snapshot(json!({"version":"tui",
+        "workspaces":[workspace("w1", &folder), workspace("w2", &folder.join("missing"))],
+        "panes":[pane("w1", "w1:p1"), pane("w2", "w2:p1")]}));
+    let mut agent = pane("w2", "w2:p1");
+    agent["agent"] = json!("codex");
     let partial = snapshot(json!({"version":"tui",
         "workspaces":[workspace("w1", &folder), workspace("w2", &folder.join("missing"))],
-        "panes":[pane("w1", "w1:p1"), pane("w1", "w1:p2"), pane("w2", "w2:p1")]}));
+        "panes":[pane("w1", "w1:p1"), pane("w1", "w1:p2"), agent]}));
 
     let mut result = SyncResult::default();
     handover::release(&legacy, "full", &full, &mut result);
+    handover::release(&legacy, "gone", &gone, &mut result);
     handover::release(&legacy, "partial", &partial, &mut result);
-    assert_eq!((result.stopped_sessions, result.closed_panes), (1, 2));
+    assert_eq!((result.stopped_sessions, result.closed_panes), (2, 2));
     assert_eq!(
         std::fs::read_to_string(executable.with_extension("calls")).unwrap(),
-        "session stop full --json\n--session partial pane close w1:p1\n--session partial pane close w1:p2\n"
+        "session stop full --json\nsession stop gone --json\n--session partial pane close w1:p1\n--session partial pane close w1:p2\n"
     );
 }
 
@@ -554,4 +562,45 @@ fn never_merges_a_space_whose_terminal_wandered_or_a_subfolder_space() {
         .map(|space| space["id"].clone())
         .collect();
     assert_eq!(ids, ["home", "wandered", "there", "sub"]);
+}
+
+#[test]
+fn restoring_drops_the_copy_the_herdr_app_adopted_before_the_layout_landed() {
+    let import = |id: &str, key: &str| {
+        json!({"id":id,"name":"1","root":{"type":"row","id":id,"children":[]},
+        (IMPORT):{"key":key,"panes":[{"id":"w1:p1"}]}})
+    };
+    let adopted = |id: &str, address: &str| {
+        json!({"id":id,"name":"","root":{"type":"row","id":id,
+        "children":[{"type":"block","id":format!("adopt:p:{address}"),"content":{"terminal":address}}]}})
+    };
+    let mut tabs = vec![
+        json!({"id":"own","root":{"content":{"terminal":"t1"}}}),
+        import("tb1", &"a".repeat(64)),
+        adopted("tb1", "t2"),
+        json!({"id":"mixed","root":{"type":"row","children":[{"content":{"terminal":"t2"}},{"content":{"terminal":"t9"}}]}}),
+    ];
+    let restored = [RestoredTab {
+        id: "tb1".into(),
+        key: "a".repeat(64),
+        started: vec!["t2".into()],
+        root: json!({"type":"row","id":"tb1","children":[{"content":{"terminal":"t2"}}]}),
+        kept: vec!["t1".into(), "t3".into()],
+    }];
+    place_restored(&mut tabs, &restored);
+    place_restored(&mut tabs, &restored);
+
+    let ids: Vec<_> = tabs.iter().map(|tab| tab["id"].as_str().unwrap()).collect();
+    assert_eq!(&ids[..3], ["own", "tb1", "mixed"]);
+    assert_eq!(ids.len(), 4, "t3 is kept once and t1 already has a tab");
+    assert_eq!(addresses(&tabs[1]), ["t2"]);
+    assert_eq!(tabs[1][IMPORT]["activated"], true);
+    assert_eq!(addresses(&tabs[3]), ["t3"]);
+
+    // An imported tab removed meanwhile leaves the copy as the only tab
+    // showing its terminal.
+    let mut tabs = vec![adopted("tb1", "t2")];
+    place_restored(&mut tabs, &restored);
+    assert_eq!(addresses(&tabs[0]), ["t2"]);
+    assert_eq!(tabs.len(), 1);
 }
