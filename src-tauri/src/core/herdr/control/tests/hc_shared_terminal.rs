@@ -98,21 +98,22 @@ fn selected_pane_wins_over_another_matching_space_only_for_the_same_live_checkou
     let other = folder.join("other");
     std::fs::create_dir(&other).unwrap();
     let first = json!({"cwd":folder});
-    let shell = json!({"cwd":other});
     let source = SourcePane {
         pane_id: "hc:t3".into(),
         terminal_id: "hc:original".into(),
     };
-    for (identity, cwd, expected) in [
-        ("original", &folder, "selected"),
-        ("replaced", &folder, "first"),
-        ("original", &other, "first"),
+    for (identity, cwd, shell_cwd, expected) in [
+        ("original", &folder, &folder, "selected"),
+        ("original", &folder, &other, "selected"),
+        ("replaced", &folder, &other, "first"),
+        ("original", &other, &other, "first"),
     ] {
+        let shell = json!({"cwd":shell_cwd});
         let row = json!({"cwd":cwd, "identity":identity});
         let live = [("t1", &first), ("t2", &shell), ("t3", &row)].into();
         let mut document = Document::for_test(json!({"spaces":[
-            {"id":"first","tabs":[terminal_tab("a","pa","","t1")]},
-            {"id":"selected","tabs":[terminal_tab("b","pb","","t2"),terminal_tab("c","pc","","t3")]}
+            {"id":"first","name":"Review","folder":folder,"tabs":[terminal_tab("a","pa","","t1")]},
+            {"id":"selected","name":"Review","folder":folder,"tabs":[terminal_tab("b","pb","","t2"),terminal_tab("c","pc","","t3")]}
         ]}));
         let (placed, _) = place(
             Some(&source),
@@ -124,6 +125,14 @@ fn selected_pane_wins_over_another_matching_space_only_for_the_same_live_checkou
             "Agent",
         )
         .unwrap();
+        let layout =
+            super::super::hc_layout::DesktopLayout::from_document(document.write_params()).unwrap();
+        for id in ["first", "selected"] {
+            assert_eq!(
+                layout.contains_terminal(&format!("hc:space/{id}"), "t4"),
+                id == expected
+            );
+        }
         assert_eq!(placed.space, expected);
     }
 }

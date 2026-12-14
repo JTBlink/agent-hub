@@ -39,11 +39,11 @@
 
 ### Agent 启动
 
-- 所有 Agent 启动入口复用共享启动配置和执行模块。终端「+」菜单、右侧快捷工具栏及后续本地交互入口统一调用 `terminal_create`，由 `core::agent_launcher::InteractiveAgent::prepare` 解析方案并交给共享终端启动器。
-- 场景传入 Agent、工作树、可选启动方案 ID 和 HC 会话。共享启动层负责读取生效方案、解析可执行文件与参数、选择后端并返回启动结果。页面和命令适配层只提交启动意图。
+- 终端「+」和快捷工具栏新建本地 Agent 标签时共用 `terminal_create`。仅投递提示词时校验当前工作树选中的会话，只有显式绑定的指令才匹配 Agent 类型。无有效会话时提示用户，禁止回退到 Shell 或新建标签。
+- 页面和命令适配层只提交启动意图。`core::agent_launcher::InteractiveAgent::prepare` 按 Agent、工作树、可选方案 ID 和 HC 会话解析指令并交给共享终端启动器。新建 HC 标签时传递选中窗格和终端身份，核验终端仍存活、身份和工作树匹配后优先复用所属空间。缺少有效来源时再按工作树匹配。
 - 本地交互启动优先使用 Herdr Core（`hc`）。自动模式仅在未安装 HC 时回退到内嵌 PTY。指定 HC 会话时使用该会话。「仅使用 HC」沿用当前 HC 会话，未选中时使用默认会话。HC 启动失败或结果不明时，返回错误供调用方展示并检查当前会话。
 - 任务与自动化复用 `core::agent_execution` 管理提示词、运行锁和恢复。Herdr 的指定会话或远程目标沿用现有适配器，双方共用启动方案。
-- 修改启动入口时，验证同一方案与工作树经不同入口得到一致的请求，并检查 HC 启动、未安装时的回退及失败时的返回行为。具体契约见 [Agent 启动架构](../../../docs/architecture/agent-launch.md)。
+- 修改启动入口时，核对同一方案和工作树跨入口的请求、HC 启动、未安装回退与失败返回。共享标签按[多空间回归用例](../../../src-tauri/src/core/herdr/control/tests/hc_shared_terminal.rs)核对实际空间 ID。启动与投递细节见[启动契约](../../../docs/architecture/agent-launch.md#启动契约)。
 
 ### GitHub / GitLab 独立集成
 
