@@ -2,6 +2,7 @@
 import type { DragEndEvent } from "@dnd-kit/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { act } from "react";
+import { toast } from "sonner";
 import { createRoot } from "react-dom/client";
 import { Link, MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -1489,7 +1490,7 @@ it.each([
   },
 );
 
-it("syncs the legacy spaces and tabs and refreshes without a success notice", async () => {
+it("imports the legacy spaces, reports the Core start, and refreshes", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
   vi.mocked(api.getHerdrInventory).mockResolvedValue({
@@ -1506,7 +1507,12 @@ it("syncs the legacy spaces and tabs and refreshes without a success notice", as
     skipped: 1,
     unavailable_sessions: 1,
     attached_tabs: 2,
+    stopped_sessions: 1,
+    closed_panes: 0,
+    restored_spaces: 3,
+    pending_tabs: 0,
   };
+  const success = vi.spyOn(toast, "success");
   let complete!: (result: typeof report) => void;
   vi.mocked(api.syncLegacyHerdrWorkspaces).mockImplementationOnce(
     () =>
@@ -1538,6 +1544,7 @@ it("syncs the legacy spaces and tabs and refreshes without a success notice", as
     expect(syncMenuItem()).toBeUndefined();
     expect(api.syncLegacyHerdrWorkspaces).toHaveBeenCalledExactlyOnceWith();
     await act(async () => complete(report));
+    expect(success).toHaveBeenCalledExactlyOnceWith("herdr.importLegacyDone");
     expect(more.disabled).toBe(false);
     expect(host.querySelector('p[role="status"]')).toBeNull();
     expect(api.getHerdrSnapshot).toHaveBeenCalledTimes(2);
@@ -1551,7 +1558,7 @@ it("syncs the legacy spaces and tabs and refreshes without a success notice", as
   }
 });
 
-it("shows a failed legacy layout sync and allows retry", async () => {
+it("shows a failed legacy import, allows retry, and warns about pending tabs", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.mocked(api.getHerdrInventory).mockResolvedValue({
     core: true,
@@ -1572,7 +1579,12 @@ it("shows a failed legacy layout sync and allows retry", async () => {
       skipped: 0,
       unavailable_sessions: 0,
       attached_tabs: 0,
+      stopped_sessions: 0,
+      closed_panes: 0,
+      restored_spaces: 0,
+      pending_tabs: 2,
     });
+  const warning = vi.spyOn(toast, "warning");
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -1595,6 +1607,9 @@ it("shows a failed legacy layout sync and allows retry", async () => {
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(host.querySelector('p[role="status"]')).toBeNull();
     expect(api.syncLegacyHerdrWorkspaces).toHaveBeenCalledTimes(2);
+    expect(warning).toHaveBeenCalledExactlyOnceWith(
+      "herdr.importLegacyPending",
+    );
   } finally {
     await act(async () => root.unmount());
     host.remove();

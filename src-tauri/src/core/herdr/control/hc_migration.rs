@@ -1,7 +1,9 @@
-//! Import TUI workspace layouts and resume saved Agent conversations in Core.
+//! Import TUI workspaces into Core, hand their terminals over, and resume
+//! saved Agent conversations there.
 //!
 //! Core never calls into this module; the `HerdrControl` facade runs
 //! [`open_space`] and [`prepare_checkout`] before it opens a Core Space.
+mod handover;
 mod restore;
 mod resume;
 mod saved;
@@ -37,10 +39,32 @@ pub(crate) struct SyncResult {
     skipped: usize,
     unavailable_sessions: usize,
     attached_tabs: usize,
+    /// Running TUI sessions stopped after every workspace moved to Core.
+    stopped_sessions: usize,
+    /// TUI panes closed when only part of a session moved to Core.
+    closed_panes: usize,
+    /// Spaces whose imported tabs started in Core during this import.
+    restored_spaces: usize,
+    /// Imported tabs that could not start yet; opening their Space retries.
+    pending_tabs: usize,
+    /// Terminals moved into another Space while merging duplicates.
+    #[serde(skip)]
+    moved: Vec<MovedTerminal>,
 }
 
+/// A terminal that now lives in another Space and tab of the layout.
+#[derive(Debug, PartialEq)]
+struct MovedTerminal {
+    address: String,
+    space: String,
+    tab: String,
+}
+
+/// Move every TUI workspace into Core: import its layout into one Space per
+/// checkout, stop the TUI from running it, then start its tabs in Core.
 pub(crate) fn sync_legacy(legacy: &HerdrControl, core: &Core) -> Result<SyncResult> {
     let mut sources = Vec::new();
+    let mut running = Vec::new();
     let mut unavailable = 0;
     for session in legacy.sessions()? {
         let snapshot = if session.running {
@@ -49,15 +73,14 @@ pub(crate) fn sync_legacy(legacy: &HerdrControl, core: &Core) -> Result<SyncResu
             saved::snapshot(&session)
         };
         match snapshot {
-            Ok(snapshot) => sources.push((session.name, snapshot)),
+            Ok(snapshot) => {
+                if session.running {
+                    running.push(sources.len());
+                }
+                sources.push((session.name, snapshot));
+            }
             Err(_) => unavailable += 1,
         }
-    }
-    if sources.is_empty() {
-        return Ok(SyncResult {
-            unavailable_sessions: unavailable,
-            ..SyncResult::default()
-        });
     }
 
     let live = core.snapshot(&core.session_key())?;
@@ -68,6 +91,12 @@ pub(crate) fn sync_legacy(legacy: &HerdrControl, core: &Core) -> Result<SyncResu
         Ok((result, changed))
     })?;
     result.unavailable_sessions = unavailable;
+    handover::relabel(core, &std::mem::take(&mut result.moved));
+    for index in running {
+        let (session, snapshot) = &sources[index];
+        handover::release(legacy, session, snapshot, &mut result);
+    }
+    handover::restore_all(core, &mut result);
     Ok(result)
 }
 
@@ -112,11 +141,31 @@ fn tabs_mut(space: &mut Value) -> Result<&mut Vec<Value>> {
         .context("Unsupported Herdr App tabs")
 }
 
+/// The checkout a Space shows in the sidebar: Core's live projection first,
+/// then its saved folder for a Space without a live terminal.
 fn space_checkout(space: &Value, live_folders: &HashMap<&str, &str>) -> Option<PathBuf> {
-    space["folder"]
+    space["id"]
         .as_str()
-        .and_then(canonical_checkout)
-        .or_else(|| canonical_checkout(live_folders.get(space["id"].as_str()?)?))
+        .and_then(|id| live_folders.get(id))
+        .and_then(|folder| valid_folder(folder))
+        .or_else(|| space["folder"].as_str().and_then(valid_folder))
+}
+
+/// Whether a Space shows the checkout its first live terminal started in. A
+/// terminal that `cd`'d elsewhere names the Space only until it moves back, so
+/// such a Space is never merged.
+fn settled(space: &Value, rows: &HashMap<&str, &Value>) -> bool {
+    let Some(row) = space["tabs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(addresses)
+        .find_map(|address| rows.get(address.as_str()).copied())
+    else {
+        return true;
+    };
+    let now = row["foreground"]["cwd"].as_str().and_then(checkout);
+    now.is_none() || now == row["cwd"].as_str().and_then(checkout)
 }
 
 fn import_only(space: &Value) -> bool {
@@ -126,15 +175,21 @@ fn import_only(space: &Value) -> bool {
             .is_some_and(|tabs| !tabs.is_empty() && tabs.iter().all(|tab| tab[IMPORT].is_object()))
 }
 
-/// Only collapse duplicate spaces created by the importer. Explicitly created
-/// spaces can share a folder, and all existing terminal references survive.
+/// Keep one Space per local checkout: merge every later Space bound to the same
+/// checkout into the first one, preferring a Space the importer did not create.
+/// Every terminal reference survives; moved terminals are reported in `moved`.
 fn coalesce_spaces(
     spaces: &mut Vec<Value>,
     live_folders: &HashMap<&str, &str>,
-    source_folders: &HashSet<&Path>,
+    rows: &HashMap<&str, &Value>,
+    moved: &mut Vec<MovedTerminal>,
 ) -> Result<usize> {
+    let local = |space: &Value| space["machine"].is_null() && settled(space, rows);
     let mut preferred = HashMap::new();
-    for space in spaces.iter().filter(|space| !import_only(space)) {
+    let ranked = spaces
+        .iter()
+        .filter(|space| local(space) && !import_only(space));
+    for space in ranked.chain(spaces.iter().filter(|space| local(space))) {
         if let (Some(folder), Some(id)) =
             (space_checkout(space, live_folders), space["id"].as_str())
         {
@@ -144,46 +199,77 @@ fn coalesce_spaces(
     let mut merged = 0;
     let mut index = 0;
     while index < spaces.len() {
-        let duplicate = space_checkout(&spaces[index], live_folders)
-            .filter(|folder| source_folders.contains(folder.as_path()))
+        let space = &spaces[index];
+        let duplicate = local(space)
+            .then(|| space_checkout(space, live_folders))
+            .flatten()
             .and_then(|folder| {
-                let space = &spaces[index];
-                let id = space["id"].as_str()?;
-                let target = preferred.entry(folder).or_insert_with(|| id.to_owned());
-                (target != id && import_only(space))
+                let target = preferred.get(&folder)?;
+                (space["id"].as_str() != Some(target.as_str()))
                     .then(|| {
                         spaces
                             .iter()
                             .position(|space| space["id"] == target.as_str())
                     })
                     .flatten()
+                    .map(|target| (target, folder))
             });
-        let Some(target) = duplicate else {
+        let Some((target, folder)) = duplicate else {
             index += 1;
             continue;
         };
-        let moved = spaces.remove(index);
-        let tabs = tabs_mut(&mut spaces[target - usize::from(index < target)])?;
-        for mut tab in moved["tabs"].as_array().into_iter().flatten().cloned() {
-            if let Some(existing) = tabs.iter_mut().find(|existing| {
-                tab[IMPORT]["key"].is_string() && tab[IMPORT]["key"] == existing[IMPORT]["key"]
-            }) {
-                if addresses(&tab).is_empty() {
-                    continue;
-                }
-                if addresses(existing).is_empty() {
-                    existing["root"] = tab["root"].clone();
-                    continue;
-                }
-            }
-            if tabs.iter().any(|existing| existing["id"] == tab["id"]) {
-                tab["id"] = json!(new_id("tb"));
-            }
-            tabs.push(tab);
-        }
+        let source = spaces.remove(index);
+        let target = &mut spaces[target - usize::from(index < target)];
+        target["folder"] = json!(folder);
+        absorb_space(target, source, moved)?;
         merged += 1;
     }
     Ok(merged)
+}
+
+/// Move a duplicate Space's tabs and name into the Space that keeps its checkout.
+fn absorb_space(target: &mut Value, source: Value, moved: &mut Vec<MovedTerminal>) -> Result<()> {
+    let space = target["id"].as_str().unwrap_or_default().to_owned();
+    if target["name"].as_str().map_or(true, str::is_empty) {
+        if let Some(name) = source["name"].as_str().filter(|name| !name.is_empty()) {
+            target["name"] = json!(name);
+        }
+    }
+    let tabs = tabs_mut(target)?;
+    for mut tab in source["tabs"].as_array().into_iter().flatten().cloned() {
+        let terminals = addresses(&tab);
+        // An empty copy of an import the target already holds adds nothing.
+        if terminals.is_empty()
+            && tab[IMPORT]["key"].is_string()
+            && tabs
+                .iter()
+                .any(|existing| existing[IMPORT]["key"] == tab[IMPORT]["key"])
+        {
+            continue;
+        }
+        let existing = tabs.iter_mut().find(|existing| {
+            tab[IMPORT]["key"].is_string()
+                && tab[IMPORT]["key"] == existing[IMPORT]["key"]
+                && addresses(existing).is_empty()
+        });
+        let tab_id = if let Some(existing) = existing {
+            existing["root"] = tab["root"].clone();
+            existing["id"].as_str().unwrap_or_default().to_owned()
+        } else {
+            if tabs.iter().any(|existing| existing["id"] == tab["id"]) {
+                tab["id"] = json!(new_id("tb"));
+            }
+            let tab_id = tab["id"].as_str().unwrap_or_default().to_owned();
+            tabs.push(tab);
+            tab_id
+        };
+        moved.extend(terminals.into_iter().map(|address| MovedTerminal {
+            address,
+            space: space.clone(),
+            tab: tab_id.clone(),
+        }));
+    }
+    Ok(())
 }
 
 fn merge(
@@ -219,12 +305,19 @@ fn merge(
             })
         })
         .collect();
-    let source_folders = plans
+    let source_folders: HashSet<&Path> = plans
         .iter()
         .filter_map(|(_, _, _, folder)| folder.as_deref())
         .collect();
     let spaces = document.spaces_mut()?;
-    result.merged += coalesce_spaces(spaces, &live_folders, &source_folders)?;
+    let rows: HashMap<_, _> = terminals["terminals"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| row["state"] == "live")
+        .filter_map(|row| Some((row["address"].as_str()?, row)))
+        .collect();
+    result.merged += coalesce_spaces(spaces, &live_folders, &rows, &mut result.moved)?;
     let mut by_checkout = HashMap::new();
     for (index, space) in spaces.iter().enumerate() {
         if let Some(folder) = space_checkout(space, &live_folders) {

@@ -87,6 +87,14 @@ impl HerdrControl {
         .ensure_server()?;
         Ok(super::session::SESSION.to_owned())
     }
+    /// Stop a running TUI session. Callers hold `MUTATION`.
+    pub(super) fn stop_session(&self, session: &str) -> Result<()> {
+        let result = self.call(None, &["session", "stop", session, "--json"], 10)?;
+        if result.get("stopped").and_then(Value::as_bool) != Some(true) {
+            bail!("Herdr did not confirm the session was stopped; refresh and retry")
+        }
+        Ok(())
+    }
     /// Restart only the explicitly selected session using the detected binary.
     pub fn restart_session(&self, session: &str) -> Result<()> {
         if self.core.is_some() {
@@ -101,10 +109,7 @@ impl HerdrControl {
             .find(|s| s.name == session)
             .context("Herdr session no longer exists; refresh the sidebar")?;
         if info.running {
-            let result = self.call(None, &["session", "stop", session, "--json"], 10)?;
-            if result.get("stopped").and_then(Value::as_bool) != Some(true) {
-                bail!("Herdr did not confirm the session was stopped")
-            }
+            self.stop_session(session)?;
         }
         let mut command = Command::new(&self.executable);
         for key in super::session::INHERITED_CONTEXT {
@@ -150,10 +155,7 @@ impl HerdrControl {
             bail!("The default Herdr session cannot be deleted")
         }
         if info.running {
-            let result = self.call(None, &["session", "stop", session, "--json"], 10)?;
-            if result.get("stopped").and_then(Value::as_bool) != Some(true) {
-                bail!("Herdr did not confirm the session was stopped; refresh and retry")
-            }
+            self.stop_session(session)?;
         }
         let result = self.call(None, &["session", "delete", session, "--json"], 10)?;
         if result.get("deleted").and_then(Value::as_bool) != Some(true) {

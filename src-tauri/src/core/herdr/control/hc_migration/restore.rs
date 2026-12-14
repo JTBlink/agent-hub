@@ -5,7 +5,8 @@ use super::{
 };
 use crate::core::herdr::{
     control::{
-        hc_layout::terminal_tab, hc_layout::valid_id, HerdrControl, OpenedWorkspace, Snapshot,
+        hc_layout::{terminal_tab, valid_id, SPACE_LABEL, TAB_ID_LABEL},
+        HerdrControl, OpenedWorkspace, Snapshot,
     },
     hc::{local_address, Core},
     tools::HerdrTools,
@@ -63,7 +64,7 @@ pub(in crate::core::herdr::control) fn prepare_checkout(
     Ok(())
 }
 
-fn pending(tab: &Value) -> bool {
+pub(super) fn pending(tab: &Value) -> bool {
     tab[IMPORT].is_object()
         && tab[IMPORT]["activated"] != true
         && (tab[IMPORT]["panes"].is_array() || addresses(tab).is_empty())
@@ -175,7 +176,7 @@ pub(super) fn restore_tabs(core: &Core, workspace: &str) -> Result<RestoreTabs> 
             } else {
                 let address = core.run(
                     &plan.cwd, &plan.argv, Some(&format!("import-{}", &plan.key[..24])),
-                    json!({"agenthub.checkout":checkout, "herdr.space":space_id, "herdr.tab":tab_id, (TERMINAL_LABEL):plan.key}),
+                    json!({"agenthub.checkout":checkout, (SPACE_LABEL):space_id, (TAB_ID_LABEL):tab_id, (TERMINAL_LABEL):plan.key}),
                     json!({}),
                 )?;
                 running.insert(plan.key, address.clone());

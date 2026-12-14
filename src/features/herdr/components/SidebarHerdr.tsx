@@ -249,7 +249,16 @@ export function SidebarHerdr({
             ? [session]
             : []),
         );
-        if (!coreSession && report.sessions > 0 && scope === latest.current)
+        if (scope !== latest.current) return;
+        if (report.pending_tabs)
+          toast.warning(
+            t("herdr.importLegacyPending", { count: report.pending_tabs }),
+          );
+        else
+          toast.success(
+            t("herdr.importLegacyDone", { count: report.restored_spaces }),
+          );
+        if (!coreSession && report.sessions > 0)
           source.setSession(DEFAULT_HERDR_SESSION);
       },
       (cause) =>

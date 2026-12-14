@@ -222,29 +222,59 @@ fn opens_a_shell_for_a_pane_whose_agent_cannot_be_resumed() {
 }
 
 #[test]
-fn merges_duplicate_imported_space_into_the_saved_folder_without_losing_tabs() {
+fn keeps_one_space_per_checkout_the_sidebar_shows() {
     let temporary = tempfile::tempdir().unwrap();
     let folder = temporary.path().canonicalize().unwrap();
     let other = folder.join("other");
     std::fs::create_dir(&other).unwrap();
     let mut document = Document::for_test(json!({"spaces": [
-        {"id":"primary","folder":folder,"tabs":[{"id":"native","root":{"content":{"terminal":"t1"}}}]},
-        {"id":"duplicate","folder":folder,"tabs":[{"id":"previous","root":{"content":{"terminal":"t2"}},(IMPORT):{"key":"old"}}]}
+        // Saved for `folder`, but its live terminal moved: the sidebar shows `other`.
+        {"id":"moved","name":"","folder":folder,"tabs":[{"id":"m","root":{"content":{"terminal":"t0"}}}]},
+        {"id":"primary","name":"","folder":other,"tabs":[{"id":"native","root":{"content":{"terminal":"t1"}}}]},
+        {"id":"explicit","name":"Review","folder":folder,"tabs":[{"id":"native","root":{"content":{"terminal":"t2"}}}]},
+        {"id":"empty","name":"","folder":folder,"tabs":[]},
+        {"id":"imported","folder":folder,(IMPORT):true,"tabs":[{"id":"previous","root":{"content":{"terminal":"t3"}},(IMPORT):{"key":"old"}}]},
+        {"id":"remote","name":"","folder":folder,"machine":"m1","tabs":[]},
     ]}));
-    let live = snapshot(json!({"version":"core","workspaces":[{
-        "workspace_id":"hc:space/primary","label":"Primary","directory":other,"active_tab_id":"native"
-    }]}));
-    merge(
+    let live = snapshot(json!({"version":"core","workspaces":[
+        {"workspace_id":"hc:space/moved","label":"other","directory":other,"active_tab_id":"m"},
+        {"workspace_id":"hc:space/primary","label":"demo","directory":folder,"active_tab_id":"native"},
+    ]}));
+    let result = merge(
         &mut document,
         &live,
         &json!({"terminals":[]}),
         &[("default".into(), source(&folder, "w1", "New"))],
     )
     .unwrap();
-    assert_eq!(document.spaces().len(), 1);
-    assert_eq!(document.spaces()[0]["id"], "primary");
-    assert_eq!(document.spaces()[0]["tabs"][1]["id"], "previous");
-    assert_eq!(addresses(&document.spaces()[0]["tabs"][1]), ["t2"]);
+    let ids: Vec<_> = document
+        .spaces()
+        .iter()
+        .map(|space| space["id"].clone())
+        .collect();
+    assert_eq!(ids, ["moved", "primary", "remote"]);
+    let primary = &document.spaces()[1];
+    assert_eq!(primary["folder"], json!(folder));
+    assert_eq!(primary["name"], "Review");
+    let tabs = primary["tabs"].as_array().unwrap();
+    // A colliding tab ID gets a new one; the terminal keeps its place.
+    assert_ne!(tabs[1]["id"], "native");
+    assert_eq!(tabs[2]["id"], "previous");
+    assert_eq!(addresses(&tabs[1]), ["t2"]);
+    assert_eq!(addresses(&tabs[2]), ["t3"]);
+    assert_eq!(tabs[3][IMPORT]["workspace"], "w1");
+    let moved = |address: &str, tab: &str| MovedTerminal {
+        address: address.into(),
+        space: "primary".into(),
+        tab: tab.into(),
+    };
+    assert_eq!(
+        result.moved,
+        [
+            moved("t2", tabs[1]["id"].as_str().unwrap()),
+            moved("t3", "previous"),
+        ]
+    );
 }
 
 #[test]
@@ -377,7 +407,7 @@ fn decodes_saved_pane_identity_and_uses_the_exact_native_resume_argument() {
 #[cfg(unix)]
 #[test]
 #[ignore = "requires isolated Herdr TUI and Core sessions and a fixture Codex executable"]
-fn opens_the_live_tui_agent_then_resumes_it_in_core_after_tui_stops() {
+fn import_moves_the_live_tui_agent_into_core_and_stops_the_tui_session() {
     let expected = std::env::var_os("AGENT_HUB_HC_ISOLATED_EXE").expect("isolated Core wrapper");
     let fixture = std::env::var("AGENT_HUB_TEST_HERDR_SESSION").expect("isolated TUI session");
     let legacy = HerdrControl::new(
@@ -394,14 +424,30 @@ fn opens_the_live_tui_agent_then_resumes_it_in_core_after_tui_stops() {
         .panes
         .iter()
         .any(|pane| resume::spec(pane)["value"] == SESSION_ID));
+
     let synced = sync_legacy(&legacy, &core).unwrap();
     assert_eq!(synced.sessions, 1);
     assert_eq!(synced.tabs, before.tabs.len());
-    assert_eq!(sync_legacy(&legacy, &core).unwrap().tabs, 0);
+    assert_eq!(synced.stopped_sessions, 1);
+    assert_eq!(synced.restored_spaces, 1);
+    assert_eq!(synced.pending_tabs, 0);
+    let stopped = legacy
+        .sessions()
+        .unwrap()
+        .into_iter()
+        .find(|session| session.name == fixture)
+        .unwrap();
+    assert!(!stopped.running);
 
     let layout = core.snapshot(&core.session_key()).unwrap();
-    assert!(layout.panes.is_empty());
     assert_eq!(layout.workspaces.len(), 1);
+    assert_eq!(layout.tabs.len(), before.tabs.len());
+    assert_eq!(layout.panes.len(), before.panes.len());
+    assert!(layout.tabs.iter().any(|tab| {
+        tab.pane_layout
+            .as_ref()
+            .is_some_and(|layout| layout["direction"] == "vertical")
+    }));
     let space_id = &layout.workspaces[0].workspace_id;
     let data = tempfile::tempdir().unwrap();
     let store = crate::core::skill_store::SkillStore::new(&data.path().join("state.db")).unwrap();
@@ -416,79 +462,9 @@ fn opens_the_live_tui_agent_then_resumes_it_in_core_after_tui_stops() {
             .open(&store, route.native_session(), space_id, None)
             .unwrap(),
     );
-    assert_eq!(opened.target.session, format!("tui:{fixture}"));
-    let original = before
-        .panes
-        .iter()
-        .find(|pane| resume::spec(pane)["value"] == SESSION_ID)
-        .unwrap();
-    assert_eq!(opened.target.terminal_id, original.terminal_id);
-    assert_eq!(opened.target.pane_id, original.pane_id);
-    assert!(core.snapshot(&core.session_key()).unwrap().panes.is_empty());
-
-    let switched = route.opened(
-        route
-            .control
-            .ensure(
-                &store,
-                route.native_session(),
-                &opened.project_id,
-                Some(&opened.path),
-            )
-            .unwrap(),
-    );
-    assert_eq!(switched.target.session, core.session_key());
-    assert_eq!(switched.target.workspace_id, *space_id);
-    // The Space now has a live Core tab: it opens in Core, and the import
-    // whose conversation still runs in the TUI stays pending.
-    let reopened = route.opened(
-        route
-            .control
-            .open(&store, route.native_session(), space_id, None)
-            .unwrap(),
-    );
-    assert_eq!(reopened.target.session, core.session_key());
-    assert_eq!(reopened.target.workspace_id, *space_id);
-    assert_eq!(reopened.target.terminal_id, switched.target.terminal_id);
-
-    legacy
-        .call(None, &["session", "stop", &fixture, "--json"], 6)
-        .unwrap();
-    let stopped = legacy
-        .sessions()
-        .unwrap()
-        .into_iter()
-        .find(|session| session.name == fixture)
-        .unwrap();
-    assert!(!stopped.running);
-    let saved = saved::snapshot(&stopped).unwrap();
-    assert_eq!(saved.tabs.len(), before.tabs.len());
-    assert!(saved
-        .panes
-        .iter()
-        .any(|pane| resume::spec(pane)["value"] == SESSION_ID));
-    assert_eq!(sync_legacy(&legacy, &core).unwrap().sessions, 1);
-    let opened = route.opened(
-        route
-            .control
-            .open(&store, route.native_session(), space_id, None)
-            .unwrap(),
-    );
-    assert_eq!(opened.target.workspace_id, *space_id);
     assert_eq!(opened.target.session, core.session_key());
-    assert!(matches!(
-        restore_tabs(&core, space_id).unwrap(),
-        RestoreTabs::Unchanged
-    ));
+    assert_eq!(opened.target.workspace_id, *space_id);
 
-    let projected = core.snapshot(&core.session_key()).unwrap();
-    assert_eq!(projected.tabs.len(), before.tabs.len() + 1);
-    assert_eq!(projected.panes.len(), before.panes.len() + 1);
-    assert!(projected.tabs.iter().any(|tab| {
-        tab.pane_layout
-            .as_ref()
-            .is_some_and(|layout| layout["direction"] == "vertical")
-    }));
     let receipt = std::env::var_os("AGENT_HUB_TEST_RESUME_RECEIPT").expect("fixture receipt");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(4);
     loop {
@@ -504,13 +480,78 @@ fn opens_the_live_tui_agent_then_resumes_it_in_core_after_tui_stops() {
         );
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
-    assert!(
-        !legacy
-            .sessions()
-            .unwrap()
-            .into_iter()
-            .find(|session| session.name == fixture)
-            .unwrap()
-            .running
+
+    // Importing again reads the saved layout and leaves Core's tabs alone.
+    let again = sync_legacy(&legacy, &core).unwrap();
+    assert_eq!(
+        (again.tabs, again.restored_spaces, again.pending_tabs),
+        (0, 0, 0)
     );
+    assert_eq!(
+        core.snapshot(&core.session_key()).unwrap().panes.len(),
+        before.panes.len()
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn hands_imported_tui_workspaces_over_by_stopping_or_closing_panes() {
+    use std::os::unix::fs::PermissionsExt;
+    let temporary = tempfile::tempdir().unwrap();
+    let folder = temporary.path().canonicalize().unwrap();
+    let executable = folder.join("herdr");
+    std::fs::write(
+        &executable,
+        "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$0.calls\"\ncase \"$*\" in\n  'session stop full --json') printf '%s' '{\"stopped\":true}' ;;\n  *) printf '%s' '{}' ;;\nesac\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let legacy = HerdrControl::new(executable.clone());
+    let pane = |workspace: &str, id: &str| json!({"workspace_id":workspace,"tab_id":format!("{workspace}:t1"),"pane_id":id,"terminal_id":id});
+    let workspace = |id: &str, directory: &Path| json!({"workspace_id":id,"label":id,"active_tab_id":format!("{id}:t1"),"directory":directory});
+    let full = snapshot(json!({"version":"tui",
+        "workspaces":[workspace("w1", &folder)],
+        "panes":[pane("w1", "w1:p1")]}));
+    let partial = snapshot(json!({"version":"tui",
+        "workspaces":[workspace("w1", &folder), workspace("w2", &folder.join("missing"))],
+        "panes":[pane("w1", "w1:p1"), pane("w1", "w1:p2"), pane("w2", "w2:p1")]}));
+
+    let mut result = SyncResult::default();
+    handover::release(&legacy, "full", &full, &mut result);
+    handover::release(&legacy, "partial", &partial, &mut result);
+    assert_eq!((result.stopped_sessions, result.closed_panes), (1, 2));
+    assert_eq!(
+        std::fs::read_to_string(executable.with_extension("calls")).unwrap(),
+        "session stop full --json\n--session partial pane close w1:p1\n--session partial pane close w1:p2\n"
+    );
+}
+
+#[test]
+fn never_merges_a_space_whose_terminal_wandered_or_a_subfolder_space() {
+    let temporary = tempfile::tempdir().unwrap();
+    let folder = temporary.path().canonicalize().unwrap();
+    let elsewhere = folder.join("elsewhere");
+    let sub = folder.join("sub");
+    std::fs::create_dir(&elsewhere).unwrap();
+    std::fs::create_dir(&sub).unwrap();
+    let mut document = Document::for_test(json!({"spaces": [
+        {"id":"home","name":"","folder":folder,"tabs":[]},
+        // Its terminal started in `folder` and `cd`'d into `elsewhere`.
+        {"id":"wandered","name":"","folder":folder,"tabs":[{"id":"w","root":{"content":{"terminal":"t1"}}}]},
+        {"id":"there","name":"","folder":elsewhere,"tabs":[]},
+        {"id":"sub","name":"","folder":sub,"tabs":[]},
+    ]}));
+    let live = snapshot(json!({"version":"core","workspaces":[
+        {"workspace_id":"hc:space/wandered","label":"elsewhere","directory":elsewhere,"active_tab_id":"w"},
+    ]}));
+    let terminals = json!({"terminals":[
+        {"address":"t1","state":"live","cwd":folder,"foreground":{"cwd":elsewhere}},
+    ]});
+    merge(&mut document, &live, &terminals, &[]).unwrap();
+    let ids: Vec<_> = document
+        .spaces()
+        .iter()
+        .map(|space| space["id"].clone())
+        .collect();
+    assert_eq!(ids, ["home", "wandered", "there", "sub"]);
 }

@@ -11,6 +11,9 @@ pub(super) fn is_app_space(workspace_id: &str) -> bool {
 }
 /// Tab metadata written by the TUI importer; readers only use it for checkout binding.
 pub(super) const IMPORT: &str = "agenthub.tui";
+/// Terminal labels that place a shared terminal in its Space and tab.
+pub(super) const SPACE_LABEL: &str = "herdr.space";
+pub(super) const TAB_ID_LABEL: &str = "herdr.tab";
 /// Terminal label that marks a terminal restored from a TUI pane.
 pub(super) const TERMINAL_LABEL: &str = "agenthub.tui_terminal";
 

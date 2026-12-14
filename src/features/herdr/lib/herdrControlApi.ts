@@ -46,6 +46,10 @@ export const syncLegacyHerdrWorkspaces = (session?: string) =>
     skipped: number;
     unavailable_sessions: number;
     attached_tabs: number;
+    stopped_sessions: number;
+    closed_panes: number;
+    restored_spaces: number;
+    pending_tabs: number;
   }>("herdr_sync_legacy_workspaces", { session });
 
 const pendingSnapshots = new Map<string, Promise<HerdrSnapshot>>();
