@@ -3,6 +3,7 @@ use super::hc::{checkout, desktop_directory};
 use super::hc_layout::{terminal_addresses, terminal_tab, valid_id, SPACE_PREFIX};
 use super::hc_management::Document;
 use crate::core::herdr::hc::{local_address, Core};
+use crate::core::terminal::interactive::SourcePane;
 use anyhow::{ensure, Context, Result};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -18,6 +19,7 @@ pub(crate) struct SharedTerminal {
 
 pub(super) enum Placement<'a> {
     Checkout,
+    FromPane(&'a SourcePane),
     Managed(&'a str),
     After {
         workspace: &'a str,
@@ -264,7 +266,30 @@ fn matching_space(spaces: &[Value], live: &HashMap<&str, &Value>, folder: &Path)
     })
 }
 
+fn source_space(
+    spaces: &[Value],
+    live: &HashMap<&str, &Value>,
+    folder: &Path,
+    source: &SourcePane,
+) -> Option<usize> {
+    let address = source.pane_id.strip_prefix("hc:")?;
+    let row = live.get(address)?;
+    if row["identity"].as_str()? != source.terminal_id.strip_prefix("hc:")?
+        || desktop_directory(row)?.as_path() != folder
+    {
+        return None;
+    }
+    spaces.iter().position(|space| {
+        space["machine"].is_null()
+            && space["id"].as_str().is_some_and(valid_id)
+            && space["tabs"]
+                .as_array()
+                .is_some_and(|tabs| tabs.iter().flat_map(addresses).any(|item| item == address))
+    })
+}
+
 fn place(
+    source: Option<&SourcePane>,
     document: &mut Document,
     live: &HashMap<&str, &Value>,
     folder: &Path,
@@ -293,7 +318,8 @@ fn place(
 
     let tab = format!("tb{token}");
     let entry = terminal_tab(&tab, &format!("p{token}"), tab_name, address);
-    let space = match matching_space(document.spaces(), live, folder) {
+    let preferred = source.and_then(|pane| source_space(document.spaces(), live, folder, pane));
+    let space = match preferred.or_else(|| matching_space(document.spaces(), live, folder)) {
         Some(index) => {
             let space = &mut document.spaces_mut()?[index];
             space["tabs"]
@@ -414,9 +440,11 @@ pub(crate) fn publish(
     folder: &Path,
     address: &str,
     name: Option<&str>,
+    source: Option<&SourcePane>,
     verify: impl Fn(&Value) -> bool,
 ) -> Result<(SharedTerminal, String)> {
-    publish_at(core, folder, address, name, Placement::Checkout, verify)
+    let placement = source.map_or(Placement::Checkout, Placement::FromPane);
+    publish_at(core, folder, address, name, placement, verify)
 }
 
 /// Managed executions are visible in the document, without opting in to the
@@ -603,6 +631,10 @@ fn place_running_terminal(
         let identity = live.get(address).filter(|row| verify(row)).and_then(|row| row["identity"].as_str())
             .filter(|identity| !identity.is_empty())
             .context("The Core terminal exited or its identity changed before it could be added to the workspace")?;
+        let source = match placement {
+            Placement::FromPane(source) => Some(source),
+            _ => None,
+        };
         let (placement, changed) = match placement {
             Placement::Managed(group) => place_managed(
                 document,
@@ -613,7 +645,8 @@ fn place_running_terminal(
                 name.unwrap_or_default(),
                 group,
             ),
-            Placement::Checkout => place(
+            Placement::Checkout | Placement::FromPane(_) => place(
+                source,
                 document,
                 &live,
                 &checkout,

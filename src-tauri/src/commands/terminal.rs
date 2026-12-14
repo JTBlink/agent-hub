@@ -123,8 +123,7 @@ pub async fn terminal_create(
                             None,
                             display.as_ref(),
                             None,
-                            None,
-                            None,
+                            Default::default(),
                             None,
                         )
                     } else {

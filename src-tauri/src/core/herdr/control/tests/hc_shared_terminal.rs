@@ -92,6 +92,43 @@ fn managed_terminals_move_from_generated_tabs_and_share_one_task_tab() {
 }
 
 #[test]
+fn selected_pane_wins_over_another_matching_space_only_for_the_same_live_checkout() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().canonicalize().unwrap();
+    let other = folder.join("other");
+    std::fs::create_dir(&other).unwrap();
+    let first = json!({"cwd":folder});
+    let shell = json!({"cwd":other});
+    let source = SourcePane {
+        pane_id: "hc:t3".into(),
+        terminal_id: "hc:original".into(),
+    };
+    for (identity, cwd, expected) in [
+        ("original", &folder, "selected"),
+        ("replaced", &folder, "first"),
+        ("original", &other, "first"),
+    ] {
+        let row = json!({"cwd":cwd, "identity":identity});
+        let live = [("t1", &first), ("t2", &shell), ("t3", &row)].into();
+        let mut document = Document::for_test(json!({"spaces":[
+            {"id":"first","tabs":[terminal_tab("a","pa","","t1")]},
+            {"id":"selected","tabs":[terminal_tab("b","pb","","t2"),terminal_tab("c","pc","","t3")]}
+        ]}));
+        let (placed, _) = place(
+            Some(&source),
+            &mut document,
+            &live,
+            &folder,
+            "t4",
+            "new",
+            "Agent",
+        )
+        .unwrap();
+        assert_eq!(placed.space, expected);
+    }
+}
+
+#[test]
 fn reuses_the_live_checkout_and_keeps_explicit_spaces_and_extra_fields() {
     let directory = tempfile::tempdir().unwrap();
     let folder = directory.path().canonicalize().unwrap();
@@ -104,10 +141,11 @@ fn reuses_the_live_checkout_and_keeps_explicit_spaces_and_extra_fields() {
         {"id":"existing","name":"Review","folder":stale,"extra":1,"tabs":[terminal_tab("b", "pb", "", "t1")]}
     ]}));
     let placements = [("t1", &first), ("t2", &second)].into();
-    let (placed, changed) = place(&mut document, &placements, &folder, "t3", "new", "").unwrap();
+    let (placed, changed) =
+        place(None, &mut document, &placements, &folder, "t3", "new", "").unwrap();
     assert!(changed);
     assert_eq!(placed.workspace_id(), "hc:space/existing");
-    let (_, changed) = place(&mut document, &placements, &folder, "t3", "again", "").unwrap();
+    let (_, changed) = place(None, &mut document, &placements, &folder, "t3", "again", "").unwrap();
     assert!(!changed);
     assert_eq!(document.spaces().len(), 2);
     assert_eq!(document.spaces()[1]["name"], "Review");
@@ -121,6 +159,7 @@ fn closing_a_shared_terminal_keeps_its_neighbor_and_removes_the_empty_tab() {
     let folder = directory.path().canonicalize().unwrap();
     let mut document = Document::for_test(json!({"spaces":[]}));
     let (placement, changed) = place(
+        None,
         &mut document,
         &HashMap::new(),
         &folder,

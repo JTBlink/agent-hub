@@ -91,6 +91,37 @@ export function useTerminalTabCreation({
     setActiveId(tab.id);
   };
   const open = (tab: TerminalTab) => {
+    const current = selectedTab.current;
+    if (tab.agent && current) {
+      const pane = current.activePane;
+      const selected = terminalPaneProps(current, pane);
+      const source =
+        controls.current.get(pane)?.coreTerminal ??
+        selected.herdrTarget ??
+        current.herdrTab?.target;
+      const launch = tab.quickLaunch;
+      const session =
+        launch?.kind === "agent" ? launch.core_session : tab.agentCoreSession;
+      if (
+        source?.pane_id.startsWith("hc:") &&
+        (!session || source.session === session) &&
+        selected.projectId === tab.projectId &&
+        herdrDirectoryKey(selected.worktreePath) ===
+          herdrDirectoryKey(tab.worktreePath)
+      ) {
+        tab.quickLaunch = {
+          kind: "agent",
+          agent: tab.agent,
+          scheme_id: tab.launchSchemeId,
+          ...(launch?.kind === "agent" && launch),
+          core_session: source.session,
+          source_pane: {
+            pane_id: source.pane_id,
+            terminal_id: source.terminal_id,
+          },
+        };
+      }
+    }
     initialized.current = true;
     setTabs((previous) => [...previous, tab]);
     reveal(tab);

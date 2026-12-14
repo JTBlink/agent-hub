@@ -243,8 +243,11 @@ fn creates_renames_moves_and_closes_spaces_in_an_isolated_core() {
                     None,
                     None,
                     None,
-                    Some("cleanup-build-cache"),
-                    Some("Clean build cache"),
+                    crate::core::terminal::interactive::TabOptions {
+                        shortcut_id: Some("cleanup-build-cache".into()),
+                        tab_title: Some("Clean build cache".into()),
+                        ..Default::default()
+                    },
                     None,
                 )
             },
@@ -322,8 +325,7 @@ fn creates_shared_tabs_on_a_fresh_core_without_a_desktop_app() {
                         None,
                         None,
                         session,
-                        None,
-                        None,
+                        Default::default(),
                         None,
                     )
                 },

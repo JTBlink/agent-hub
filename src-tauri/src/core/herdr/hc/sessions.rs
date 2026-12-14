@@ -212,7 +212,7 @@ mod tests {
                     json!({}),
                 )
                 .unwrap();
-            hc_shared_terminal::publish(core, &path, &address, Some(label), |row| {
+            hc_shared_terminal::publish(core, &path, &address, Some(label), None, |row| {
                 row["labels"]["fixture"] == label
             })
             .unwrap();

@@ -1335,7 +1335,18 @@ it.each([
         [
           "terminal_create",
           expect.objectContaining({
-            launch: { kind: "agent", agent: "codex", prompt, ...core },
+            launch: {
+              kind: "agent",
+              agent: "codex",
+              prompt,
+              ...core,
+              ...(warning && {
+                source_pane: {
+                  pane_id: `hc:${beforeRepeat}`,
+                  terminal_id: `hc:identity-${beforeRepeat}`,
+                },
+              }),
+            },
           }),
         ],
       ]);

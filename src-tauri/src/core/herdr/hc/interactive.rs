@@ -20,8 +20,7 @@ pub(crate) fn prepare(
     mut spec: TerminalSpec,
     agent: Option<&str>,
     display: Option<&TerminalDisplay>,
-    shortcut_id: Option<&str>,
-    tab_title: Option<&str>,
+    tab: crate::core::terminal::interactive::TabOptions,
     initial_goal: Option<&str>,
 ) -> Result<PreparedTerminal> {
     let cwd = spec
@@ -48,7 +47,7 @@ pub(crate) fn prepare(
     env.entry("TERM_PROGRAM").or_insert_with(|| json!("herdr"));
     let token = uuid::Uuid::new_v4().to_string();
     let mut labels = json!({(OWNER): token, "agenthub.checkout": cwd, "herdr.seen": "0"});
-    if let Some(id) = shortcut_id {
+    if let Some(id) = tab.shortcut_id {
         labels[SHORTCUT] = json!(id);
     }
     let address = core.run_terminal(json!({
@@ -65,10 +64,14 @@ pub(crate) fn prepare(
         placement: None,
         preserve_on_detach: preserve_on_detach.clone(),
     };
-    let (placement, terminal_id) =
-        hc_shared_terminal::publish(&owned.core, &spec.cwd, &owned.address, tab_title, |row| {
-            row["labels"][OWNER].as_str() == Some(&owned.token)
-        })?;
+    let (placement, terminal_id) = hc_shared_terminal::publish(
+        &owned.core,
+        &spec.cwd,
+        &owned.address,
+        tab.tab_title.as_deref(),
+        tab.source_pane.as_ref(),
+        |row| row["labels"][OWNER].as_str() == Some(&owned.token),
+    )?;
     let pane_id = format!("hc:{}", owned.address);
     let session = owned.core.session_key();
     let workspace_id = placement.workspace_id();
