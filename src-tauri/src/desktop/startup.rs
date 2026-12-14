@@ -91,6 +91,7 @@ fn initialize_logging(
             log::warn!("Cannot notify the main workspace of a file-open request");
         }
     });
+    register_project_opens(app.handle(), &preview);
     std::thread::spawn(move || {
         if preview.start_automation().is_err() {
             log::warn!("Preview automation bridge did not start");
@@ -149,6 +150,35 @@ fn initialize_logging(
     }
 
     Ok(())
+}
+
+/// CLI project opens use the desktop library, then focus it like the menu entry.
+fn register_project_opens(app: &tauri::AppHandle, preview: &core::preview::Preview) {
+    use core::workspace_registration::{self as registration, OpenStatus};
+    app.manage(commands::workspaces::PendingProjectOpen::default());
+    let handle = app.clone();
+    preview.set_project_open_handler(move |path| {
+        let store = handle.state::<Arc<core::skill_store::SkillStore>>();
+        let opened =
+            registration::open_project(&store, &path).map_err(core::error::AppError::io)?;
+        commands::workspaces::publish_visits(&handle, &opened.visits)?;
+        let receipt = opened.receipt(OpenStatus::Opened);
+        handle
+            .state::<commands::workspaces::PendingProjectOpen>()
+            .replace(opened.into());
+        super::lifecycle::restore_main_window(&handle);
+        if handle
+            .emit_to(
+                tauri::EventTarget::window("main"),
+                registration::PROJECT_OPEN_REQUESTED_EVENT,
+                (),
+            )
+            .is_err()
+        {
+            log::warn!("Cannot notify the main workspace of a project-open request");
+        }
+        Ok(receipt)
+    });
 }
 
 fn start_background_repairs(store: &Arc<core::skill_store::SkillStore>) {

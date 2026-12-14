@@ -1251,14 +1251,18 @@ export const reorderSkillGroupSkills = (
 export const getProjects = () => invoke<Project[]>("get_projects");
 export const getProjectMetadata = () =>
   invoke<Project[]>("get_projects", { metadataOnly: true });
+export interface OpenedWorkspaceProject {
+  project: Project;
+  directory: string;
+  visits: Array<[string, number | null]>;
+}
+
 export const resolveWorkspaceProject = (path: string) =>
-  invoke<{
-    project: Project;
-    directory: string;
-    visits: Array<[string, number | null]>;
-  }>("resolve_workspace_project", {
-    path,
-  });
+  invoke<OpenedWorkspaceProject>("resolve_workspace_project", { path });
+
+/** Claim the project a CLI `open <directory>` request left for the main window. */
+export const takePendingProjectOpen = () =>
+  invoke<OpenedWorkspaceProject | null>("take_pending_project_open");
 
 export const addProject = (path: string) =>
   invoke<Project>("add_project", { path });

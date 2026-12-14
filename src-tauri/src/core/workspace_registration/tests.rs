@@ -106,3 +106,22 @@ fn fifty_first_workspace_evicts_old_history_and_alias_reopening_keeps_one_regist
         Some(0)
     );
 }
+
+#[test]
+fn opening_a_project_records_the_visit_and_reuses_the_registration() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("my app");
+    std::fs::create_dir_all(&root).unwrap();
+    let store = SkillStore::new(&temp.path().join("store.db")).unwrap();
+    let first = open_project(&store, &root).unwrap();
+    let again = open_project(&store, &root.join(".")).unwrap();
+    assert_eq!(first.project.id, again.project.id);
+    assert_eq!(again.directory, root.canonicalize().unwrap());
+    assert!(again.visits.iter().any(|(id, _)| id == &first.project.id));
+    assert_eq!(store.get_all_projects().unwrap().len(), 1);
+    let receipt = again.receipt(OpenStatus::Registered);
+    assert_eq!(receipt["status"], "registered");
+    assert_eq!(receipt["project"]["name"], "my app");
+    assert!(receipt.get("visits").is_none());
+    assert!(open_project(&store, &temp.path().join("missing")).is_err());
+}

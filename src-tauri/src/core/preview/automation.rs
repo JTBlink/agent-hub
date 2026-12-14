@@ -33,6 +33,9 @@ enum Request {
     OpenFile {
         path: String,
     },
+    OpenProject {
+        path: String,
+    },
     RunShortcut {
         request: super::super::user_config::terminal_toolbar::execution::RunRequest,
     },
@@ -269,6 +272,10 @@ fn serve(
             .ok_or_else(|| AppError::not_found("Desktop file opening is unavailable"))
             .and_then(|preview| preview.queue_external_document(&path))
             .and_then(|receipt| serde_json::to_value(receipt).map_err(AppError::io)),
+        Ok(Request::OpenProject { path }) => preview
+            .upgrade()
+            .ok_or_else(|| AppError::not_found("Desktop project opening is unavailable"))
+            .and_then(|preview| preview.request_project_open(&path)),
         Ok(Request::AgentTerminalReady) => Ok(Value::Bool(
             preview
                 .upgrade()

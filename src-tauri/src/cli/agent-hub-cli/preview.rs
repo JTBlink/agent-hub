@@ -92,7 +92,11 @@ pub(super) fn endpoint() -> Result<ControlEndpoint> {
 }
 
 pub(super) fn request(body: Value) -> Result<Value> {
-    crate::core::preview::automation::call(&endpoint()?, body)
+    request_at(&endpoint()?, body)
+}
+
+pub(super) fn request_at(endpoint: &ControlEndpoint, body: Value) -> Result<Value> {
+    crate::core::preview::automation::call(endpoint, body)
         .map_err(|error| anyhow::anyhow!(error.to_string()))
 }
 fn action(id: &str, value: Value) -> Result<Value> {

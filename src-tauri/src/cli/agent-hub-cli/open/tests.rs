@@ -49,9 +49,38 @@ fn ordinary_commands_and_typo_diagnostics_remain_unchanged() {
 }
 
 #[test]
-fn invalid_files_are_rejected_before_connecting_to_the_desktop() {
+fn missing_paths_are_rejected_before_connecting_to_the_desktop() {
     let root = tempfile::tempdir().unwrap();
-    for path in [root.path().to_path_buf(), root.path().join("missing.md")] {
-        assert!(run(&OpenArgs { path }, true).is_err());
-    }
+    assert!(run(
+        &OpenArgs {
+            path: root.path().join("missing.md")
+        },
+        true
+    )
+    .is_err());
+}
+
+#[test]
+fn directories_open_as_projects_and_files_as_documents() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("guide.md");
+    std::fs::write(&file, "# Guide").unwrap();
+    let canonical = root.path().canonicalize().unwrap();
+    assert_eq!(
+        target(root.path()).unwrap(),
+        Target::Project(canonical.clone())
+    );
+    assert_eq!(
+        target(&file).unwrap(),
+        Target::File(canonical.join("guide.md"))
+    );
+}
+
+#[test]
+fn directory_shorthand_routes_to_open() {
+    let cli = parse(arguments(&["agent-hub-cli", ".", "--json"])).unwrap();
+    let super::super::Commands::Open(args) = cli.command else {
+        panic!("expected open")
+    };
+    assert_eq!(args.path, PathBuf::from("."));
 }

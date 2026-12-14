@@ -43,6 +43,37 @@ fn shortcut_requests_use_the_authenticated_desktop_handler() {
 }
 
 #[test]
+fn project_requests_reach_the_desktop_handler_only_for_existing_directories() {
+    let root = tempfile::tempdir().unwrap();
+    let preview = preview(root.path());
+    let control_file = root.path().join("control.json");
+    let _server =
+        automation::Automation::start_for_preview(&preview, control_file.clone()).unwrap();
+    let endpoint: automation::ControlEndpoint =
+        serde_json::from_slice(&std::fs::read(control_file).unwrap()).unwrap();
+    let body = json!({"kind":"open_project","path":root.path()});
+    assert!(automation::call(&endpoint, body.clone()).is_err());
+    let calls = Arc::new(AtomicUsize::new(0));
+    let called = calls.clone();
+    let expected = root.path().to_path_buf();
+    preview.set_project_open_handler(move |path| {
+        assert_eq!(path, expected);
+        called.fetch_add(1, Ordering::Relaxed);
+        Ok(json!({"status": "opened"}))
+    });
+    assert_eq!(
+        automation::call(&endpoint, body).unwrap()["status"],
+        "opened"
+    );
+    for path in [root.path().join("missing"), "relative".into()] {
+        let body = json!({"kind":"open_project","path":path});
+        assert!(automation::call(&endpoint, body).is_err());
+    }
+    assert_eq!(calls.load(Ordering::Relaxed), 1);
+    preview.clear();
+}
+
+#[test]
 fn authenticated_file_requests_survive_ui_startup_and_coalesce_pending_duplicates() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("a guide.md");

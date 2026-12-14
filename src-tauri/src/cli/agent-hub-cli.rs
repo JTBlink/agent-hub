@@ -55,7 +55,7 @@ struct Cli {
 
 #[derive(Subcommand, Debug)]
 enum Commands {
-    /// 在正在运行的 AgentHub 主窗口中打开本地文件。
+    /// 在 AgentHub 主窗口中打开本地文件，或将目录添加为项目并打开。
     Open(open_cli::OpenArgs),
     /// 显示产品身份及编译时启用的功能。
     BuildInfo,
@@ -919,7 +919,7 @@ pub fn main() {
 fn run(cli: Cli) -> anyhow::Result<()> {
     if let Commands::Open(args) = &cli.command {
         if cli.skills_root.is_some() {
-            bail!("文件打开使用桌面应用，不能与 --skills-root 同用");
+            bail!("打开文件或项目使用桌面应用的数据，不能与 --skills-root 同用");
         }
         return open_cli::run(args, cli.json);
     }

@@ -1,11 +1,27 @@
 //! Workspace windows reuse the normal app and metadata-only project registration.
-use crate::{core::error::AppError, desktop::workspaces};
+use crate::{
+    core::{
+        error::AppError,
+        workspace_registration::{self, OpenedWorkspace},
+    },
+    desktop::workspaces,
+};
 
 #[derive(serde::Serialize)]
 pub struct WorkspaceProject {
     project: super::projects::ProjectDto,
     directory: String,
     visits: Vec<(String, Option<i64>)>,
+}
+
+impl From<OpenedWorkspace> for WorkspaceProject {
+    fn from(opened: OpenedWorkspace) -> Self {
+        Self {
+            project: super::projects::project_metadata(&opened.project),
+            directory: opened.directory.to_string_lossy().into(),
+            visits: opened.visits,
+        }
+    }
 }
 
 #[tauri::command]
@@ -15,27 +31,41 @@ pub async fn resolve_workspace_project(
     path: String,
 ) -> Result<WorkspaceProject, AppError> {
     let store = store.inner().clone();
-    let opened =
-        tauri::async_runtime::spawn_blocking(move || -> Result<WorkspaceProject, AppError> {
-            let directory = std::path::Path::new(&path)
-                .canonicalize()
-                .map_err(AppError::io)?;
-            let id = crate::core::workspace_registration::resolve_project(&store, &directory)
-                .map_err(AppError::io)?;
-            store.touch_project_visited(&id).map_err(AppError::db)?;
-            let project = store
-                .get_project_by_id(&id)
-                .map_err(AppError::db)?
-                .ok_or_else(|| AppError::invalid_input("Project is no longer registered"))?;
-            Ok(WorkspaceProject {
-                project: super::projects::project_metadata(&project),
-                directory: directory.to_string_lossy().into(),
-                visits: store.project_visit_history().map_err(AppError::db)?,
-            })
-        })
-        .await??;
-    tauri::Emitter::emit(&app, "project-visits-changed", &opened.visits).map_err(AppError::io)?;
-    Ok(opened)
+    let opened = tauri::async_runtime::spawn_blocking(move || {
+        workspace_registration::open_project(&store, std::path::Path::new(&path))
+            .map_err(AppError::io)
+    })
+    .await??;
+    publish_visits(&app, &opened.visits)?;
+    Ok(opened.into())
+}
+
+pub(crate) fn publish_visits(
+    app: &tauri::AppHandle,
+    visits: &[(String, Option<i64>)],
+) -> Result<(), AppError> {
+    tauri::Emitter::emit(app, "project-visits-changed", visits).map_err(AppError::io)
+}
+
+/// CLI project opens wait here so a request made while the UI loads still shows.
+#[derive(Default)]
+pub struct PendingProjectOpen(std::sync::Mutex<Option<WorkspaceProject>>);
+
+impl PendingProjectOpen {
+    pub fn replace(&self, opened: WorkspaceProject) {
+        *self.0.lock().unwrap_or_else(|error| error.into_inner()) = Some(opened);
+    }
+}
+
+#[tauri::command]
+pub fn take_pending_project_open(
+    pending: tauri::State<'_, PendingProjectOpen>,
+) -> Option<WorkspaceProject> {
+    pending
+        .0
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take()
 }
 
 #[tauri::command]

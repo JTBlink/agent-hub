@@ -14,6 +14,7 @@ import type { TerminalStartupState } from "./terminal/useTerminalLayout";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { AddProjectDialog } from "./AddProjectDialog";
 import { useApplicationMenu } from "../hooks/useApplicationMenu";
+import { useExternalProjectOpens } from "../hooks/useExternalProjectOpens";
 import { SidebarVisibilityContext } from "../hooks/sidebarVisibility";
 import { Sidebar } from "./Sidebar";
 import { StatusBanner } from "./StatusBanner";
@@ -136,6 +137,7 @@ export function Layout() {
     () => setCommandsOpen(true),
     () => setManageWorkspaces(true),
   );
+  useExternalProjectOpens();
   const [sidebarContainer, setSidebarContainer] =
     useState<HTMLDivElement | null>(null);
   const [routeSidebarContainer, setRouteSidebarContainer] =

@@ -1,8 +1,57 @@
 //! Metadata-only registration shared by workspace windows and native integrations.
 
 use crate::core::skill_store::{ProjectRecord, SkillStore};
-use anyhow::{bail, Result};
-use std::path::Path;
+use anyhow::{bail, Context, Result};
+use std::path::{Path, PathBuf};
+
+/// Main-window signal that a CLI request left a project to show.
+pub const PROJECT_OPEN_REQUESTED_EVENT: &str = "project-open-requested";
+
+/// A directory opened as a project, recorded the same way for every entry point.
+pub struct OpenedWorkspace {
+    pub project: ProjectRecord,
+    pub directory: PathBuf,
+    pub visits: Vec<(String, Option<i64>)>,
+}
+
+/// How far a CLI project-open request got; documented in the public CLI Skill.
+#[derive(Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OpenStatus {
+    /// The running desktop registered the project and will show it.
+    Opened,
+    /// Only the library records it; the desktop lists it once it reloads.
+    Registered,
+}
+
+impl OpenedWorkspace {
+    pub fn receipt(&self, status: OpenStatus) -> serde_json::Value {
+        serde_json::json!({
+            "status": status,
+            "project": {
+                "id": self.project.id,
+                "name": self.project.name,
+                "path": self.project.path,
+            },
+            "directory": self.directory,
+        })
+    }
+}
+
+/// Register a directory like the folder picker does and record the visit.
+pub fn open_project(store: &SkillStore, path: &Path) -> Result<OpenedWorkspace> {
+    let directory = path.canonicalize()?;
+    let id = resolve_project(store, &directory)?;
+    store.touch_project_visited(&id)?;
+    let project = store
+        .get_project_by_id(&id)?
+        .context("Project is no longer registered")?;
+    Ok(OpenedWorkspace {
+        project,
+        directory,
+        visits: store.project_visit_history()?,
+    })
+}
 
 /// Register existing directories without initializing or changing skill folders.
 pub fn resolve_project(store: &SkillStore, directory: &Path) -> Result<String> {

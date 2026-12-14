@@ -17,6 +17,7 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::applications::applications_build_tools,
         commands::workspaces::open_workspace_window,
         commands::workspaces::resolve_workspace_project,
+        commands::workspaces::take_pending_project_open,
         commands::workspaces::close_workspace_window,
         commands::workspaces::workspace_window_count,
         commands::workspaces::workspace_quit_reply,
