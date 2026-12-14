@@ -35,6 +35,10 @@ src-tauri/target/
 src-tauri/target-products/
 *.tsbuildinfo
 
+# Python bytecode caches from fixture and runtime scripts.
+__pycache__/
+*.py[cod]
+
 # Local application data and logs.
 *.log
 *.db
