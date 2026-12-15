@@ -1,5 +1,6 @@
-//! Hand imported TUI workspaces over to Core: the TUI stops running them and
-//! Core starts their tabs at once, so no Space waits for its first open.
+//! Hand imported TUI workspaces over to Core: the TUI stops running them (a
+//! session left with nothing to keep stops entirely) and Core starts their
+//! tabs at once, so no Space waits for its first open.
 use super::{
     restore::{pending, restore_tabs, RestoreTabs},
     source, Document, MovedTerminal, SyncResult, SPACE_PREFIX,
@@ -40,15 +41,17 @@ pub(super) fn release(
     snapshot: &Snapshot,
     result: &mut SyncResult,
 ) {
+    // A snapshot without workspaces shows nothing that was moved; leave such a
+    // session alone rather than stop it on missing data.
+    if snapshot.workspaces.is_empty() {
+        return;
+    }
     let moved: HashSet<_> = snapshot
         .workspaces
         .iter()
         .filter(|workspace| source::workspace_checkout(snapshot, workspace).is_some())
         .map(|workspace| workspace.workspace_id.as_str())
         .collect();
-    if moved.is_empty() {
-        return;
-    }
     let _guard = MUTATION.lock().unwrap_or_else(|error| error.into_inner());
     // A workspace left out of the import holds the session only while an
     // Agent runs in it: one whose directory is gone has nothing else to move.

@@ -502,7 +502,7 @@ fn hands_imported_tui_workspaces_over_by_stopping_or_closing_panes() {
     let executable = folder.join("herdr");
     std::fs::write(
         &executable,
-        "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$0.calls\"\ncase \"$*\" in\n  'session stop full --json'|'session stop gone --json') printf '%s' '{\"stopped\":true}' ;;\n  *) printf '%s' '{}' ;;\nesac\n",
+        "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$0.calls\"\ncase \"$*\" in\n  'session stop '*) printf '%s' '{\"stopped\":true}' ;;\n  *) printf '%s' '{}' ;;\nesac\n",
     )
     .unwrap();
     std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -517,6 +517,10 @@ fn hands_imported_tui_workspaces_over_by_stopping_or_closing_panes() {
     let gone = snapshot(json!({"version":"tui",
         "workspaces":[workspace("w1", &folder), workspace("w2", &folder.join("missing"))],
         "panes":[pane("w1", "w1:p1"), pane("w2", "w2:p1")]}));
+    // A session left holding only such a workspace stops as well.
+    let leftover = snapshot(json!({"version":"tui",
+        "workspaces":[workspace("w2", &folder.join("missing"))],
+        "panes":[pane("w2", "w2:p1")]}));
     let mut agent = pane("w2", "w2:p1");
     agent["agent"] = json!("codex");
     let partial = snapshot(json!({"version":"tui",
@@ -526,11 +530,12 @@ fn hands_imported_tui_workspaces_over_by_stopping_or_closing_panes() {
     let mut result = SyncResult::default();
     handover::release(&legacy, "full", &full, &mut result);
     handover::release(&legacy, "gone", &gone, &mut result);
+    handover::release(&legacy, "leftover", &leftover, &mut result);
     handover::release(&legacy, "partial", &partial, &mut result);
-    assert_eq!((result.stopped_sessions, result.closed_panes), (2, 2));
+    assert_eq!((result.stopped_sessions, result.closed_panes), (3, 2));
     assert_eq!(
         std::fs::read_to_string(executable.with_extension("calls")).unwrap(),
-        "session stop full --json\nsession stop gone --json\n--session partial pane close w1:p1\n--session partial pane close w1:p2\n"
+        "session stop full --json\nsession stop gone --json\nsession stop leftover --json\n--session partial pane close w1:p1\n--session partial pane close w1:p2\n"
     );
 }
 
