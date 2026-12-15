@@ -16,7 +16,7 @@ import type { SettingsTab } from "./settingsSections";
 export function useSettingsPanels(activePanel?: SettingsTab) {
   const diagnostics = useSettingsDiagnostics();
   const panels = {
-    agents: <AgentsSettings />,
+    agents: <AgentsSettings active={activePanel === "agents"} />,
     skills: <SkillsSettings />,
     appearance: <AppearanceSettings />,
     backup: cloudSyncEnabled ? <BackupSettings /> : undefined,

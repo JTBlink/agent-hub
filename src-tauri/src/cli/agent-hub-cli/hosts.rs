@@ -218,7 +218,7 @@ pub(super) fn run(args: &HostsArgs, isolated: bool, json: bool) -> anyhow::Resul
         }
         System {
             command: SystemCommand::Read,
-        } => super::print_json(&hosts::read_for_editor().map_err(AppError::io)?, json),
+        } => super::print_json(&hosts::read_with_capture().map_err(AppError::io)?, json),
         System {
             command: SystemCommand::Write { revision, input },
         } => super::print_json(

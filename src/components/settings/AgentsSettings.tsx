@@ -18,7 +18,7 @@ import { AgentLaunchBackup } from "./AgentLaunchBackup";
 import { CardActionMenu } from "../CardActionMenu";
 import { AgentSettingsCard } from "./AgentSettingsCard";
 
-export function AgentsSettings() {
+export function AgentsSettings({ active }: { active: boolean }) {
   const { t } = useTranslation();
   const controller = useAgentSettings();
   const launch = useAgentLaunchSettings();
@@ -78,6 +78,7 @@ export function AgentsSettings() {
     >
       <h2 className="sr-only">{t("settings.supportedAgents")}</h2>
       <AgentLaunchBackup
+        active={active}
         revision={launch.snapshot?.revision}
         onSynced={launch.reload}
       />

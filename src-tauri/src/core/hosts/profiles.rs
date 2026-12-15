@@ -98,9 +98,32 @@ fn read_files(metadata_path: &Path, content_path: &Path, id: &str) -> Result<Hos
     })
 }
 
+const LIST_OPERATION: &str = "read Hosts profiles";
+
 /// List portable profiles without requesting system-file privileges.
 pub fn list() -> Result<Vec<HostsProfile>, String> {
-    let _lock = RepoLock::acquire_foreground("read Hosts profiles").map_err(|e| e.to_string())?;
+    let _lock = RepoLock::acquire_foreground(LIST_OPERATION).map_err(|e| e.to_string())?;
+    list_locked()
+}
+
+/// Desktop listing that never queues behind seconds-long repository work. When
+/// the lock stays busy it lists read-only. A concurrent publication may show a
+/// stale list or a transient read error until the next refresh; writes still run
+/// under the lock, recover first and check revisions, so it never overwrites.
+pub fn list_for_desktop() -> Result<Vec<HostsProfile>, String> {
+    match RepoLock::acquire_within(LIST_OPERATION, super::DESKTOP_LOCK_WAIT)
+        .map_err(|e| e.to_string())?
+    {
+        Some(_lock) => list_locked(),
+        None => {
+            user_config::checked(&library())?;
+            list_at(&library())
+        }
+    }
+}
+
+/// Caller holds RepoLock.
+fn list_locked() -> Result<Vec<HostsProfile>, String> {
     recover_pending()?;
     user_config::checked(&library())?;
     list_at(&library())

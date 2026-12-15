@@ -128,3 +128,54 @@ fn helper_rechecks_original_and_payload_after_authorization() {
     assert!(!backup.exists());
     assert_eq!(std::fs::read_to_string(path).unwrap(), before.content);
 }
+
+/// The desktop editor must not queue behind long repository work (a backup
+/// status refresh holds the lock for seconds); only the backup copy waits.
+#[test]
+fn desktop_read_shows_the_system_file_while_another_operation_holds_the_lock() {
+    use crate::core::{central_repo, repo_lock::RepoLock, user_config};
+    let _guard = central_repo::test_base_dir_lock();
+    let dir = tempfile::tempdir().unwrap();
+    central_repo::set_test_base_dir_override(Some(dir.path().to_owned()));
+    let result = std::panic::catch_unwind(|| {
+        let captured = || {
+            let systems = user_config::root().join("hosts/systems");
+            std::fs::read_dir(systems).map_or(0, |entries| entries.count())
+        };
+        let held = RepoLock::acquire("backup status").unwrap();
+        let start = std::time::Instant::now();
+        let snapshot = read_for_desktop().unwrap();
+        assert!(start.elapsed() < std::time::Duration::from_secs(2));
+        assert_eq!(snapshot.revision, read().unwrap().revision);
+        assert_eq!(snapshot.backup_warning, None);
+        assert_eq!(captured(), 0, "a busy lock defers the backup copy");
+
+        drop(held);
+        assert_eq!(read_for_desktop().unwrap().backup_warning, None);
+        assert_eq!(captured(), 1, "a free lock refreshes the backup copy");
+    });
+    central_repo::set_test_base_dir_override(None);
+    result.unwrap();
+}
+
+/// Listing for the editor follows the same rule: a busy lock lists read-only.
+#[test]
+fn desktop_listing_returns_profiles_while_another_operation_holds_the_lock() {
+    use crate::core::{central_repo, repo_lock::RepoLock};
+    let _guard = central_repo::test_base_dir_lock();
+    let dir = tempfile::tempdir().unwrap();
+    central_repo::set_test_base_dir_override(Some(dir.path().to_owned()));
+    let result = std::panic::catch_unwind(|| {
+        let created = profiles::create("Demo", "127.0.0.1 demo.test\n").unwrap();
+        let held = RepoLock::acquire("backup status").unwrap();
+        let start = std::time::Instant::now();
+        let listed = profiles::list_for_desktop().unwrap();
+        assert!(start.elapsed() < std::time::Duration::from_secs(2));
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].revision, created.revision);
+        drop(held);
+        assert_eq!(profiles::list_for_desktop().unwrap()[0].id, created.id);
+    });
+    central_repo::set_test_base_dir_override(None);
+    result.unwrap();
+}

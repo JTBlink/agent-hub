@@ -11,10 +11,13 @@ export function AgentLaunchBackup({
   revision,
   commitMessage,
   onSynced,
+  active = true,
 }: {
   revision?: string;
   commitMessage?: string;
   onSynced: () => Promise<void>;
+  /** Hidden panels skip the status read: it holds the shared repository lock for seconds. */
+  active?: boolean;
 }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<api.GitBackupStatus | null>(null);
@@ -24,42 +27,47 @@ export function AgentLaunchBackup({
   const [autoError, setAutoError] = useState("");
   const [generation, setGeneration] = useState(0);
   const statusRequest = useRef<Promise<void> | null>(null);
+  // Re-showing the panel reuses the last read; only new revisions read again.
+  const readKey = useRef<string | null>(null);
   useEffect(() => {
-    let active = true;
+    const key = `${revision ?? ""}:${generation}`;
+    if (!active || readKey.current === key) return;
+    let current = true;
     const timer = window.setTimeout(async () => {
       // Full backup status projects user configuration under the repository
       // lock. Coalesce revision changes and keep at most one read in flight.
       await statusRequest.current;
-      if (!active) return;
+      if (!current) return;
       const request = Promise.all([
         api.gitBackupStatus(),
         api.getSettings("backup_last_auto_error").catch(() => null),
       ])
         .then(([next, lastError]) => {
-          if (active) {
+          if (current) {
+            readKey.current = key;
             setStatus(next);
             setAutoError(lastError?.trim() ?? "");
             setReadError("");
           }
         })
         .catch((e) => {
-          if (active) setReadError(getErrorMessage(e, String(e)));
+          if (current) setReadError(getErrorMessage(e, String(e)));
         });
       statusRequest.current = request;
       await request;
       if (statusRequest.current === request) statusRequest.current = null;
     }, 600);
     return () => {
-      active = false;
+      current = false;
       window.clearTimeout(timer);
     };
-  }, [revision, generation]);
+  }, [revision, generation, active]);
   useEffect(() => {
-    let active = true;
+    let subscribed = true;
     const unsubscribe = listen<{ error?: string | null }>(
       "backup-auto-completed",
       (event) => {
-        if (active) {
+        if (subscribed) {
           setAutoError(event.payload?.error ?? "");
           setGeneration((n) => n + 1);
           void onSynced();
@@ -67,7 +75,7 @@ export function AgentLaunchBackup({
       },
     );
     return () => {
-      active = false;
+      subscribed = false;
       void unsubscribe.then((stop) => stop()).catch(() => {});
     };
   }, [onSynced]);

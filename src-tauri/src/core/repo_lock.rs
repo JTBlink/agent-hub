@@ -51,23 +51,22 @@ impl RepoLock {
     /// (update checks, auto-backup) surfaces as a short wait, not an error.
     pub fn acquire_blocking(operation: &str, timeout: Duration) -> Result<Self> {
         let file = open_lock_file()?;
-        let start = Instant::now();
-        loop {
-            match file.try_lock_exclusive() {
-                Ok(()) => return Self::stamp(file, operation),
-                // Retry on any error (not just `WouldBlock`): on Windows
-                // `LockFileEx` reports contention as `ERROR_LOCK_VIOLATION`,
-                // which does not map to `ErrorKind::WouldBlock`, so gating on
-                // the kind would defeat the wait on the very platform that
-                // needs it most.
-                Err(err) => {
-                    if start.elapsed() >= timeout {
-                        return Err(err)
-                            .with_context(|| format!("skills repository is busy: {operation}"));
-                    }
-                    std::thread::sleep(POLL_INTERVAL);
-                }
-            }
+        match wait_for_lock(&file, timeout) {
+            Ok(()) => Self::stamp(file, operation),
+            Err(err) => Err(err).with_context(|| format!("skills repository is busy: {operation}")),
+        }
+    }
+
+    /// Like [`Self::acquire_blocking`], but a holder that outlasts `timeout`
+    /// yields `Ok(None)` instead of an error. Lets a read skip optional locked
+    /// work rather than queue behind seconds-long work such as a backup status
+    /// refresh. Lock-file and non-contention locking failures stay errors.
+    pub fn acquire_within(operation: &str, timeout: Duration) -> Result<Option<Self>> {
+        let file = open_lock_file()?;
+        match wait_for_lock(&file, timeout) {
+            Ok(()) => Self::stamp(file, operation).map(Some),
+            Err(err) if is_contention(&err) => Ok(None),
+            Err(err) => Err(err).with_context(|| format!("skills repository is busy: {operation}")),
         }
     }
 
@@ -107,6 +106,29 @@ impl RepoLock {
     }
 }
 
+/// Poll for the lock until `timeout`, returning the last locking error.
+fn wait_for_lock(file: &File, timeout: Duration) -> std::io::Result<()> {
+    let start = Instant::now();
+    loop {
+        match file.try_lock_exclusive() {
+            Ok(()) => return Ok(()),
+            // Retry on any error (not just `WouldBlock`): on Windows
+            // `LockFileEx` reports contention as `ERROR_LOCK_VIOLATION`,
+            // which does not map to `ErrorKind::WouldBlock`, so gating on
+            // the kind would defeat the wait on the very platform that
+            // needs it most.
+            Err(err) if start.elapsed() >= timeout => return Err(err),
+            Err(_) => std::thread::sleep(POLL_INTERVAL),
+        }
+    }
+}
+
+/// Whether a locking error means another holder, on every platform.
+fn is_contention(err: &std::io::Error) -> bool {
+    err.kind() == std::io::ErrorKind::WouldBlock
+        || err.raw_os_error() == fs2::lock_contended_error().raw_os_error()
+}
+
 fn open_lock_file() -> Result<File> {
     let base = central_repo::base_dir();
     std::fs::create_dir_all(&base)?;
@@ -127,4 +149,5 @@ impl Drop for RepoLock {
 }
 
 #[cfg(test)]
+#[path = "tests/repo_lock.rs"]
 mod tests;

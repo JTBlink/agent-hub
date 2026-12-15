@@ -10,7 +10,7 @@ pub async fn open_hosts_permission_settings() -> Result<(), AppError> {
 
 #[tauri::command]
 pub async fn read_system_hosts() -> Result<hosts::HostsSnapshot, AppError> {
-    tauri::async_runtime::spawn_blocking(|| hosts::read_for_editor().map_err(AppError::io)).await?
+    tauri::async_runtime::spawn_blocking(|| hosts::read_for_desktop().map_err(AppError::io)).await?
 }
 
 #[tauri::command]
@@ -26,7 +26,10 @@ pub async fn save_system_hosts(
 
 #[tauri::command]
 pub async fn list_hosts_profiles() -> Result<Vec<hosts::profiles::HostsProfile>, AppError> {
-    tauri::async_runtime::spawn_blocking(|| hosts::profiles::list().map_err(AppError::io)).await?
+    tauri::async_runtime::spawn_blocking(|| {
+        hosts::profiles::list_for_desktop().map_err(AppError::io)
+    })
+    .await?
 }
 #[tauri::command]
 pub async fn create_hosts_profile(

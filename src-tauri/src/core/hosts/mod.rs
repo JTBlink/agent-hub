@@ -1,7 +1,8 @@
 //! System hosts editing. The IPC never accepts a destination path.
+use crate::core::repo_lock::RepoLock;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::{io::Write, net::IpAddr, path::PathBuf, sync::Mutex};
+use std::{io::Write, net::IpAddr, path::PathBuf, sync::Mutex, time::Duration};
 
 mod archive;
 mod elevation;
@@ -10,6 +11,7 @@ pub mod macos_helper;
 pub mod permissions;
 pub mod profiles;
 #[cfg(test)]
+#[path = "tests/hosts.rs"]
 mod tests;
 
 const MAX_BYTES: usize = 1024 * 1024;
@@ -71,19 +73,49 @@ pub fn read() -> Result<HostsSnapshot, String> {
     read_path(&system_path())
 }
 
-/// Capture actual local content in the existing portable configuration backup.
-pub fn read_for_editor() -> Result<HostsSnapshot, String> {
-    let lock = crate::core::repo_lock::RepoLock::acquire_foreground("capture system Hosts");
+const CAPTURE_OPERATION: &str = "capture system Hosts";
+/// Desktop reads wait this long for RepoLock: enough for the sibling Hosts read
+/// started by the same refresh, far below backup work such as a status refresh
+/// (seconds) that the editor must not queue behind.
+const DESKTOP_LOCK_WAIT: Duration = Duration::from_millis(300);
+
+/// Read and always capture actual local content in the portable configuration
+/// backup, waiting for RepoLock like other foreground operations (CLI).
+pub fn read_with_capture() -> Result<HostsSnapshot, String> {
+    let lock = RepoLock::acquire_foreground(CAPTURE_OPERATION);
     let mut snapshot = read()?;
     snapshot.backup_warning = lock
         .map_err(|e| e.to_string())
-        .and_then(|_lock| {
-            crate::core::cloud_sync::recover_for_user_config().map_err(|e| format!("{e:#}"))?;
-            snapshot.applied_profile_id = profiles::applied_id(&snapshot)?;
-            archive::capture(&snapshot, false)
-        })
+        .and_then(|_lock| capture_locked(&mut snapshot))
         .err();
     Ok(snapshot)
+}
+
+/// Desktop read: never queue the editor behind seconds-long repository work
+/// (backup status, push). A busy lock only defers the backup copy to the next
+/// read or save.
+pub fn read_for_desktop() -> Result<HostsSnapshot, String> {
+    let lock = RepoLock::acquire_within(CAPTURE_OPERATION, DESKTOP_LOCK_WAIT);
+    let mut snapshot = read()?;
+    snapshot.backup_warning = match lock {
+        Ok(Some(_lock)) => capture_locked(&mut snapshot),
+        Ok(None) => {
+            // Display-only badge: a profile mid-write or awaiting recovery reads as
+            // "not applied" until the next locked read, which reports real failures.
+            snapshot.applied_profile_id = profiles::applied_id(&snapshot).unwrap_or(None);
+            Ok(())
+        }
+        Err(error) => Err(error.to_string()),
+    }
+    .err();
+    Ok(snapshot)
+}
+
+/// Caller holds RepoLock.
+fn capture_locked(snapshot: &mut HostsSnapshot) -> Result<(), String> {
+    crate::core::cloud_sync::recover_for_user_config().map_err(|e| format!("{e:#}"))?;
+    snapshot.applied_profile_id = profiles::applied_id(snapshot)?;
+    archive::capture(snapshot, false)
 }
 
 fn validate(content: &str) -> Result<(), String> {

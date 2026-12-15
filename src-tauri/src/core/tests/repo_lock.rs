@@ -97,3 +97,22 @@ fn blocking_acquire_waits_then_times_out_and_recovers() {
 
     central_repo::set_test_base_dir_override(None);
 }
+
+/// A bounded acquire reports a long holder as `None`, not as an error, and
+/// still takes the lock once it is free.
+#[test]
+fn bounded_acquire_returns_none_while_held_and_the_lock_once_free() {
+    let _guard = central_repo::test_base_dir_lock();
+    let tmp = tempdir().unwrap();
+    central_repo::set_test_base_dir_override(Some(tmp.path().join("base")));
+
+    let held = RepoLock::acquire("holder").unwrap();
+    let busy = RepoLock::acquire_within("reader", Duration::from_millis(100)).unwrap();
+    assert!(busy.is_none(), "a held lock should yield None");
+    drop(held);
+    let free = RepoLock::acquire_within("reader", Duration::from_millis(100)).unwrap();
+    assert!(free.is_some(), "a free lock should be acquired");
+    drop(free);
+
+    central_repo::set_test_base_dir_override(None);
+}
