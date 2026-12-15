@@ -3250,6 +3250,8 @@
     "advanced": "Advanced",
     "projectMissing": "Project unavailable",
     "invalidCommand": "Enter a shortcut name and body. For an Agent shortcut, select an Agent.",
+    "currentConversationHelp": "Send to the selected Agent conversation using its existing context.",
+    "selectAnyConversation": "Select an Agent conversation in the current checkout to send the prompt.",
     "selectAgentConversation": "Select an open conversation for this Agent in the current checkout.",
     "agentNotReady": "Delivery could not be confirmed. Check the original conversation.",
     "commandPlaceholder": "For example, git worktree prune --dry-run",

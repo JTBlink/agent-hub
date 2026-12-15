@@ -3191,6 +3191,8 @@
     "advanced": "進階",
     "projectMissing": "專案無法使用",
     "invalidCommand": "請填寫快捷指令的名稱與內容。Agent 指令也需要選擇 Agent。",
+    "currentConversationHelp": "傳送至目前選取的 Agent 對話，沿用既有上下文。",
+    "selectAnyConversation": "請在目前的工作樹選取一個 Agent 對話，再傳送提示詞。",
     "selectAgentConversation": "請在目前的工作樹選取此 Agent 的對話，再執行快速指令。",
     "agentNotReady": "這次訊息未確認送達，請檢查原對話狀態。",
     "commandPlaceholder": "例如 git worktree prune --dry-run",

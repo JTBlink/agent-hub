@@ -16,7 +16,6 @@ import { selectedLaunchScheme } from "../../lib/agentLaunchConfig";
 import { createEditorResume } from "../../lib/editorResume";
 import { rebaseProjectShortcutDraft } from "../../lib/projectShortcutDraft";
 import { herdrAgents, installedTerminalAgents } from "../../lib/terminalAgents";
-import type { TerminalQuickLaunch } from "../../lib/terminalApi";
 import { worktreeDirectoryName } from "../../lib/worktreeApi";
 import {
   defaultTerminalToolbar,
@@ -25,6 +24,7 @@ import {
   terminalLaunchFor,
   toolbarActions,
   type ProjectShortcuts,
+  type ShortcutIntent,
   type ToolbarEntry,
   type ToolbarPreferences,
 } from "../../lib/terminalToolbar";
@@ -68,7 +68,7 @@ export function useTerminalQuickToolbar({
   onClipboardHistory?: () => void;
   onLaunch: (
     entry: ToolbarEntry,
-    launch: TerminalQuickLaunch,
+    launch: ShortcutIntent,
     schemeName?: string,
   ) => void | Promise<unknown>;
 }) {
@@ -210,6 +210,7 @@ export function useTerminalQuickToolbar({
         herdrAgents.find(({ id }) => id === entry.agent)?.label ?? entry.agent
       );
     const item = toolbarActions.find(({ action }) => action === entry.action);
+    if (entry.action === "prompt") return t("terminalToolbar.prompt");
     return item ? t(item.key) : entry.action;
   };
   const scheme = (entry: ToolbarEntry) => {
@@ -226,6 +227,8 @@ export function useTerminalQuickToolbar({
       if (scoped.error) return scoped.error;
       if (scoped.loading) return t("common.loading");
     }
+    if (entry.action === "prompt")
+      return entry.prompt?.trim() ? "" : t("terminalToolbar.unavailable");
     if (entry.action === "command")
       return entry.command && canAdd ? "" : t("terminalToolbar.unavailable");
     if (entry.action === "agent") {
@@ -355,7 +358,7 @@ export function useTerminalQuickToolbar({
                   }
                   const agentDriven = entry.action === "agent";
                   const busy = launchingId === entry.id;
-                  const named = agentDriven || !!entry.command;
+                  const named = isToolbarLaunch(entry);
                   const projectChange = projectChanges.has(entry.id);
                   const projectOverride =
                     projectChange &&

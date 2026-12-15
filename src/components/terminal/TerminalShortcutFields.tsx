@@ -51,6 +51,7 @@ export function TerminalShortcutFields({
     if (focusName) name.current?.focus({ preventScroll: true });
   }, [focusName]);
   const isAgent = entry.action === "agent";
+  const isPrompt = entry.action === "prompt";
   const isCommand = entry.action === "command";
   const launch = isToolbarLaunch(entry);
   const agentId = entry.agent ?? "";
@@ -167,38 +168,34 @@ export function TerminalShortcutFields({
             <div className="w-fit rounded-md border border-border-subtle bg-bg-secondary p-0.5">
               <SingleChoiceGroup
                 label={t("terminalToolbar.type")}
-                value={isCommand ? "command" : "agent"}
+                value={entry.action}
                 options={[
                   {
                     value: "command",
                     label: t("terminalToolbar.shellCommand"),
                   },
+                  { value: "prompt", label: t("terminalToolbar.prompt") },
                   { value: "agent", label: t("terminalToolbar.agent") },
                 ]}
                 onChange={(action) => {
                   if (action === entry.action) return;
-                  update(
-                    action === "agent"
-                      ? {
-                          action,
-                          icon: "agent",
-                          agent: agents[0]?.agent,
-                          target: "embedded",
-                          prompt: text,
-                          command: undefined,
-                        }
-                      : {
-                          action,
-                          icon: "terminal",
-                          command: text,
-                          agent: undefined,
-                          target: undefined,
-                          scheme_id: undefined,
-                          prompt: undefined,
-                          fresh_context: undefined,
-                          dedicated_tab: undefined,
-                        },
-                  );
+                  update({
+                    action,
+                    icon:
+                      action === "agent"
+                        ? "agent"
+                        : action === "prompt"
+                          ? "spark"
+                          : "terminal",
+                    agent: action === "agent" ? agents[0]?.agent : undefined,
+                    target: action === "agent" ? "embedded" : undefined,
+                    command: action === "command" ? text : undefined,
+                    prompt: action === "command" ? undefined : text,
+                    scheme_id: undefined,
+                    new_tab: action === "prompt" ? undefined : entry.new_tab,
+                    fresh_context: undefined,
+                    dedicated_tab: undefined,
+                  });
                 }}
               />
             </div>
@@ -339,7 +336,12 @@ export function TerminalShortcutFields({
           />
         </label>
       )}
-      {launch && (
+      {isPrompt && (
+        <p className="text-xs text-secondary">
+          {t("terminalToolbar.currentConversationHelp")}
+        </p>
+      )}
+      {launch && (!isPrompt || hasScope) && (
         <details className="group rounded-lg border border-border-subtle bg-bg-secondary">
           <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 text-sm outline-none hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-accent">
             {t("terminalToolbar.advanced")}
@@ -385,7 +387,9 @@ export function TerminalShortcutFields({
                 </div>
               </div>
             )}
-            <TerminalShortcutRunMode entry={entry} onChange={update} />
+            {!isPrompt && (
+              <TerminalShortcutRunMode entry={entry} onChange={update} />
+            )}
           </div>
         </details>
       )}

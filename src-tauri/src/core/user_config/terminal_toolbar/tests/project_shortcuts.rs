@@ -13,6 +13,23 @@ fn base() -> Toolbar {
 }
 
 #[test]
+fn current_session_prompts_clear_agent_settings_and_reject_launch_flags() {
+    let original = &base().entries[0];
+    let patch = json!({"action":"prompt","agent":null,"target":null,"new_tab":false});
+    let prompt = overlay(original, patch.as_object().unwrap()).unwrap();
+    assert_eq!(prompt.prompt, original.prompt);
+    assert!(prompt.is_launch());
+    for invalid in [
+        json!({"agent":"claude"}),
+        json!({"new_tab":true}),
+        json!({"prompt":" "}),
+        json!({"command":"echo hello"}),
+    ] {
+        assert!(overlay(&prompt, invalid.as_object().unwrap()).is_err());
+    }
+}
+
+#[test]
 fn reads_multiple_field_overrides_and_project_only_shortcuts() {
     let worktree = tempfile::tempdir().unwrap();
     let root = worktree.path();

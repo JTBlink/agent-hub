@@ -2,9 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { getErrorMessage } from "../../lib/error";
-import type { TerminalQuickLaunch } from "../../lib/terminalApi";
 import {
   terminalLaunchFor,
+  type ShortcutIntent,
   type ToolbarEntry,
 } from "../../lib/terminalToolbar";
 import {
@@ -23,7 +23,7 @@ interface Request {
 export function useExternalTerminalShortcut(
   ready: boolean,
   path: string | undefined,
-  launch: (entry: ToolbarEntry, request: TerminalQuickLaunch) => Promise<void>,
+  launch: (entry: ToolbarEntry, request: ShortcutIntent) => Promise<void>,
   onError: (message: string) => void,
 ) {
   const [request, setRequest] = useState<Request | null>(null);

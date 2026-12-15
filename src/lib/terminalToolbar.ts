@@ -118,14 +118,19 @@ export const toolbarTextLimit = 8192;
 
 /** Both Agent launchers and saved commands belong before pane actions. */
 export const isToolbarLaunch = ({ action }: ToolbarEntry) =>
-  action === "agent" || action === "command";
+  action === "agent" || action === "command" || action === "prompt";
 
 export const isCodexGoal = (agent?: string, prompt?: string) =>
   agent === "codex" && !!prompt?.startsWith("/goal ");
 
+export type ShortcutIntent =
+  TerminalQuickLaunch | { kind: "prompt"; prompt: string };
+
 export function terminalLaunchFor(
   entry: ToolbarEntry,
-): TerminalQuickLaunch | undefined {
+): ShortcutIntent | undefined {
+  if (entry.action === "prompt" && entry.prompt?.trim())
+    return { kind: "prompt", prompt: entry.prompt };
   if (entry.action === "command" && entry.command)
     return { kind: "command", command: entry.command };
   const agent = herdrAgents.find(({ id }) => id === entry.agent);

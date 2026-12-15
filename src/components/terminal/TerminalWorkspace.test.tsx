@@ -1552,16 +1552,24 @@ it.each([
   "done-seen",
   "blocked",
   "other-agent",
+  "prompt-claude",
+  "prompt-codex",
+  "prompt-shell",
   "closed",
 ])(
   "checks the selected live Core conversation before sending (%s)",
   async (status) => {
     const project = { ...makeProject(), path: "/projects/demo" };
+    const unbound = status.startsWith("prompt-");
+    const app =
+      status === "other-agent" || status === "prompt-claude"
+        ? "claude"
+        : "codex";
     const shortcut = {
       id: "build-cleanup",
-      action: "agent",
-      agent: "codex",
-      target: "embedded",
+      ...(unbound
+        ? { action: "prompt" }
+        : { action: "agent", agent: "codex", target: "embedded" }),
       label: "Clean build cache",
       prompt: "Report eligible files",
       icon: "terminal",
@@ -1574,19 +1582,22 @@ it.each([
       workspace_id: "hc:space/project",
       cwd: project.path,
       revision: 4,
-      agent: status === "other-agent" ? "claude" : "codex",
+      agent: status === "prompt-shell" ? null : app,
       agent_status: status.startsWith("done")
         ? "done"
         : status.startsWith("idle")
           ? "idle"
-          : status,
+          : unbound
+            ? "idle"
+            : status,
       display_status:
         status === "idle-unseen"
           ? "done"
           : status === "done-seen"
             ? "idle"
             : undefined,
-      agent_session: { app: "codex", identity: "incarnation" },
+      agent_session:
+        status === "prompt-shell" ? null : { app, identity: "incarnation" },
       desktop_owned: true,
     };
     let markedSeen = false;
@@ -1676,6 +1687,8 @@ it.each([
         [
           "idle",
           "idle-unseen",
+          "prompt-claude",
+          "prompt-codex",
           "done-seen",
           "done-to-idle",
           "done",
@@ -1702,6 +1715,10 @@ it.each([
       else {
         expect(sends).toEqual([]);
       }
+      if (status === "prompt-shell")
+        expect(host.textContent).toContain(
+          "terminalToolbar.selectAnyConversation",
+        );
       if (status === "other-agent" || status === "closed")
         expect(host.textContent).toContain(
           "terminalToolbar.selectAgentConversation",

@@ -27,11 +27,12 @@ import {
 } from "../../integrations/herdr/contracts";
 import { getErrorMessage } from "../../lib/error";
 import type { HerdrAgent } from "../../lib/terminalAgents";
+import { submitTerminalAgentPrompt } from "../../lib/terminalApi";
 import {
-  submitTerminalAgentPrompt,
-  type TerminalQuickLaunch,
-} from "../../lib/terminalApi";
-import { isCodexGoal, type ToolbarEntry } from "../../lib/terminalToolbar";
+  isCodexGoal,
+  type ShortcutIntent,
+  type ToolbarEntry,
+} from "../../lib/terminalToolbar";
 import { createTerminalTab, type TerminalTab } from "../../lib/terminalLayout";
 import type { PaneControl } from "./TerminalPane";
 import { terminalPaneProps } from "./terminalPaneProps";
@@ -159,13 +160,20 @@ export function useTerminalTabCreation({
   };
   const repeatShortcut = async (
     entry: ToolbarEntry,
-    launch: Extract<TerminalQuickLaunch, { kind: "agent" }>,
+    launch: Exclude<ShortcutIntent, { kind: "command" }>,
     prompt: string,
   ) => {
     const inScope = (tab: TerminalTab) =>
       tab.projectId === target && tab.worktreePath === path;
+    const bound = launch.kind === "agent" ? launch : undefined;
+    const fresh = bound && entry.fresh_context;
     const expectedAgent =
-      launch.agent === "claude_teams" ? "claude" : launch.agent;
+      bound?.agent === "claude_teams" ? "claude" : bound?.agent;
+    const selectConversation = t(
+      bound
+        ? "terminalToolbar.selectAgentConversation"
+        : "terminalToolbar.selectAnyConversation",
+    );
     const send = async (
       session: string,
       core: boolean,
@@ -176,10 +184,10 @@ export function useTerminalTabCreation({
         status === HERDR_AGENT_DONE || status === HERDR_AGENT_WORKING;
       if (
         !agent?.agent_session ||
-        agent.agent !== expectedAgent ||
+        (expectedAgent && agent.agent !== expectedAgent) ||
         (agent.agent_status !== HERDR_AGENT_IDLE &&
           agent.agent_status !== HERDR_AGENT_DONE &&
-          (entry.fresh_context || agent.agent_status !== HERDR_AGENT_WORKING))
+          (fresh || agent.agent_status !== HERDR_AGENT_WORKING))
       ) {
         onError(t(AGENT_NOT_READY_KEY));
         return;
@@ -198,7 +206,7 @@ export function useTerminalTabCreation({
           !current ||
           current.workspace_id !== target.workspace_id ||
           current.revision !== target.revision ||
-          current.agent !== expectedAgent ||
+          current.agent !== agent.agent ||
           herdrDirectoryKey(current.cwd) !== herdrDirectoryKey(agent.cwd) ||
           JSON.stringify(current.agent_session) !==
             JSON.stringify(target.agent_session)
@@ -208,7 +216,7 @@ export function useTerminalTabCreation({
         }
         if (
           current.agent_status !== HERDR_AGENT_IDLE &&
-          (entry.fresh_context || !acceptsFollowUp(current.agent_status))
+          (fresh || !acceptsFollowUp(current.agent_status))
         ) {
           onError(t(AGENT_NOT_READY_KEY));
           return;
@@ -216,17 +224,13 @@ export function useTerminalTabCreation({
       }
       await runHerdrAction(
         target,
-        entry.fresh_context
-          ? "fresh_codex_prompt"
-          : core
-            ? "continue_prompt"
-            : "prompt",
+        fresh ? "fresh_codex_prompt" : core ? "continue_prompt" : "prompt",
         prompt,
       );
     };
-    if (!entry.fresh_context) {
+    if (!fresh) {
       if (!activeTab) {
-        onError(t("terminalToolbar.selectAgentConversation"));
+        onError(selectConversation);
         return true;
       }
       const pane = activeTab.activePane;
@@ -235,7 +239,7 @@ export function useTerminalTabCreation({
         selected.projectId !== target ||
         herdrDirectoryKey(selected.worktreePath) !== herdrDirectoryKey(path)
       ) {
-        onError(t("terminalToolbar.selectAgentConversation"));
+        onError(selectConversation);
         return true;
       }
       const control = controls.current.get(pane);
@@ -251,17 +255,22 @@ export function useTerminalTabCreation({
           controls.current.get(pane) === control;
         if (!isCurrent()) return true;
         if (
-          agent?.agent !== expectedAgent ||
+          !agent?.agent ||
+          (expectedAgent && agent.agent !== expectedAgent) ||
           herdrDirectoryKey(agent.cwd) !== herdrDirectoryKey(path) ||
-          (launch.core_session && !found?.core)
+          (bound?.core_session && !found?.core)
         ) {
-          onError(t("terminalToolbar.selectAgentConversation"));
+          onError(selectConversation);
         } else {
           reveal(activeTab);
           await send(identity.session, !!found?.core, isCurrent, agent);
         }
-      } else if (selected.agent !== launch.agent || launch.core_session) {
-        onError(t("terminalToolbar.selectAgentConversation"));
+      } else if (
+        !selected.agent ||
+        (bound && selected.agent !== bound.agent) ||
+        bound?.core_session
+      ) {
+        onError(selectConversation);
       } else if (!control) {
         onError(t(AGENT_NOT_READY_KEY));
       } else {
@@ -275,7 +284,7 @@ export function useTerminalTabCreation({
       (tab) =>
         inScope(tab) &&
         tab.quickEntryId === entry.id &&
-        tab.agent === launch.agent,
+        tab.agent === bound.agent,
     );
     if (existing) {
       reveal(existing);
@@ -299,7 +308,7 @@ export function useTerminalTabCreation({
     }
 
     if (!herdrEnabled || !path) return false;
-    const session = coreSession ?? launch.core_session ?? DEFAULT_HERDR_SESSION;
+    const session = coreSession ?? bound.core_session ?? DEFAULT_HERDR_SESSION;
     const snapshot = await getHerdrSnapshot(session).catch(() => undefined);
     if (snapshot?.version !== HERDR_CORE_VERSION) return false;
     const matches = snapshot.panes.filter(
@@ -334,18 +343,22 @@ export function useTerminalTabCreation({
   };
   const quickLaunch = async (
     entry: ToolbarEntry,
-    launch: TerminalQuickLaunch,
+    launch: ShortcutIntent,
     schemeName?: string,
   ) => {
     if (entry.project_id && entry.project_id !== target) return;
-    const prompt = launch.kind === "agent" ? launch.prompt : undefined;
+    const prompt = launch.kind === "command" ? undefined : launch.prompt;
     const goal = launch.kind === "agent" && isCodexGoal(launch.agent, prompt);
     if (entry.dedicated_tab && launch.kind === "agent" && prompt) {
       return runDedicated(entry, launch, prompt);
     }
     if (launching.current) return;
     onError("");
-    if (!goal && !entry.new_tab && prompt && launch.kind === "agent") {
+    if (
+      prompt &&
+      launch.kind !== "command" &&
+      (launch.kind === "prompt" || (!goal && !entry.new_tab))
+    ) {
       launching.current = true;
       try {
         if (await repeatShortcut(entry, launch, prompt)) return;
@@ -356,6 +369,7 @@ export function useTerminalTabCreation({
         launching.current = false;
       }
     }
+    if (launch.kind === "prompt") return;
     // Prompt shortcuts start in a directly owned Agent tab.
     const pane = prompt || entry.new_tab ? undefined : activeTarget.current;
     if (pane?.tryQuickLaunch) {

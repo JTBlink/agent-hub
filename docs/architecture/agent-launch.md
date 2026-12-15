@@ -35,7 +35,7 @@ v1 `instructions` 在读取时无损转换为每个 Agent 的 `default` 方案�
 
 本地交互入口通过 `terminal_create` 提交 Agent、工作树和可选方案 ID。`core::agent_launcher::InteractiveAgent::prepare` 解析指令并交由共享终端启动器处理。安装 HC 时通过 `hc connect` 调用 `terminal.run`，发布共享标签并挂接查看器。未安装 HC 时，自动模式使用内嵌 PTY。显式 HC 会话先核验会话身份，再执行同一启动流程。
 
-底部工具栏保存普通 Agent 启动入口、Shell 命令和 Agent 提示词。快捷指令可以只在指定项目中显示，并随 `user-config/terminal-toolbar.json` 自动备份和同步。本次运行的参数与提示词不写入终端布局，恢复时不重放。
+底部工具栏支持「终端」「提示词」和「Agent」。选择「提示词」（`action: "prompt"`）时，只需填写名称和提示词。点击后发送到当前工作树选中的 Agent 会话，可跨 Agent 复用。普通 Shell 无法接收提示词。需要指定 Agent 或启动方案时选择「Agent」。快捷指令可以只在指定项目中显示，并随 `user-config/terminal-toolbar.json` 自动备份和同步。本次运行的参数与提示词不写入终端布局，恢复时不重放。
 
 「项目快捷指令」在同一批保存中支持多条覆盖和项目专用指令。当前工作树根目录的 `.agent-hub/shortcuts.json` 可随项目 Git 提交。`overrides` 以已保存快捷指令的稳定 ID 为键，只存覆盖字段。可以修改提示词、Shell 命令、Agent、启动方案、运行方式、名称、图标和显隐。未覆盖的字段继续继承。可选文本字段用 `null` 清除，布尔值可直接设为 `false`。`entries` 保存项目专用指令，顺序跟随文件列表。
 

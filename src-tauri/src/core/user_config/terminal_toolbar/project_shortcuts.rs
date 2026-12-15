@@ -133,7 +133,7 @@ fn overlay(entry: &Entry, patch: &Fields) -> Result<Entry> {
         .with_context(|| format!("Invalid project shortcut override: {}", entry.id))?;
     ensure!(
         result.is_launch(),
-        "Project shortcut {} must launch an Agent or command",
+        "Unsupported project shortcut action: {}",
         entry.id
     );
     validate_entry(&result)

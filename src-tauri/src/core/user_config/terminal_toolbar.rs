@@ -115,7 +115,7 @@ impl Toolbar {
 
 impl Entry {
     pub fn is_launch(&self) -> bool {
-        matches!(self.action.as_str(), "agent" | "command")
+        matches!(self.action.as_str(), "agent" | "command" | "prompt")
     }
 
     fn shortcut_in(&self, project_id: Option<&str>) -> bool {
@@ -180,13 +180,18 @@ fn validate_entry(entry: &Entry) -> Result<()> {
             entry.agent.is_none()
                 && entry.target.is_none()
                 && entry.scheme_id.is_none()
-                && entry.prompt.is_none()
+                && (entry.action == "prompt" || entry.prompt.is_none())
                 && !entry.fresh_context
                 && !entry.dedicated_tab,
             "Toolbar action has unexpected launch settings"
         );
         ensure!(
-            if entry.action == "command" {
+            if entry.action == "prompt" {
+                entry.prompt.is_some()
+                    && entry.command.is_none()
+                    && !entry.new_tab
+                    && !entry.label.trim().is_empty()
+            } else if entry.action == "command" {
                 entry.command.is_some() && !entry.label.trim().is_empty()
             } else {
                 entry.command.is_none() && entry.project_id.is_none() && !entry.new_tab

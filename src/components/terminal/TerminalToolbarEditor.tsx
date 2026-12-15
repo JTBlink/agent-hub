@@ -185,6 +185,7 @@ function TerminalToolbarEditorForm({
     const choice = herdrAgents.find(({ id }) => id === entry.agent);
     let kind =
       entry.action === "command" ? t("terminalToolbar.commandBody") : undefined;
+    if (entry.action === "prompt") kind = t("terminalToolbar.prompt");
     let schemeName: string | undefined;
     if (entry.action === "agent") {
       const schemes = schemesFor(entry);
@@ -276,6 +277,8 @@ function TerminalToolbarEditorForm({
     const invalid = draft.entries.find(
       (entry) =>
         (projectMode && !isOverride(entry) && !entry.label.trim()) ||
+        (entry.action === "prompt" &&
+          (!entry.label.trim() || !entry.prompt?.trim())) ||
         (entry.action === "command" &&
           (!entry.label.trim() || !entry.command?.trim())) ||
         (entry.action === "agent" &&
