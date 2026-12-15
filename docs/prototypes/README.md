@@ -17,15 +17,20 @@
 
 ## 已退役的原型
 
-旧演示的源码与界面保存在 [Git 历史](https://github.com/JTBlink/agent-hub/tree/2ec6f12f16a094a03447ddbfba862a688af5bee8/docs/prototypes)。核对当前行为时使用对应的正式说明与验收入口。
+旧演示的源码与界面保存在 [Git 历史](https://github.com/JTBlink/agent-hub/tree/2ec6f12f16a094a03447ddbfba862a688af5bee8/docs/prototypes)，之后退役的原型附各自的固定版本。核对当前行为时使用对应的正式说明与验收入口。
 
-| 原型        | 当前行为与验收入口                                                                                                |
-| ----------- | ----------------------------------------------------------------------------------------------------------------- |
-| 任务与终端  | [终端架构与基准](../architecture/terminal.md)、[任务面板验收](../../tests/browser/task-panel.mjs)                 |
-| Herdr 侧栏  | [Herdr 架构](../architecture/herdr.md)、[侧栏验收](../../tests/browser/herdr-sidebar.mjs)                         |
-| 发现与安装  | [自动化包](../product/automation-packages.md)、[发现页布局验收](../../tests/browser/discovery-layout.mjs)         |
-| Hosts 方案  | [Hosts 验收](../../tests/browser/settings-hosts.mjs)、[交付记录](https://github.com/JTBlink/agent-hub/issues/271) |
-| Runner 管理 | [领域上下文](../../CONTEXT.md)、[任务面板 Runner 测试](../../src/components/tasks/TaskBrowser.test.tsx)           |
+| 原型         | 当前行为与验收入口                                                                                                |
+| ------------ | ----------------------------------------------------------------------------------------------------------------- |
+| 任务与终端   | [终端架构与基准](../architecture/terminal.md)、[任务面板验收](../../tests/browser/task-panel.mjs)                 |
+| Herdr 侧栏   | [Herdr 架构](../architecture/herdr.md)、[侧栏验收](../../tests/browser/herdr-sidebar.mjs)                         |
+| 发现与安装   | [自动化包](../product/automation-packages.md)、[发现页布局验收](../../tests/browser/discovery-layout.mjs)         |
+| Hosts 方案   | [Hosts 验收](../../tests/browser/settings-hosts.mjs)、[交付记录](https://github.com/JTBlink/agent-hub/issues/271) |
+| Runner 管理  | [领域上下文](../../CONTEXT.md)、[任务面板 Runner 测试](../../src/components/tasks/TaskBrowser.test.tsx)           |
+| 终端首次打开 | [#238 不实施][issue-238]、[欢迎页测试][first-entry-test]、[原型固定版本][first-entry]                             |
+
+[issue-238]: https://github.com/JTBlink/agent-hub/issues/238
+[first-entry-test]: ../../src/components/terminal/TerminalWorkspace.test.tsx
+[first-entry]: https://github.com/JTBlink/agent-hub/tree/4076027671f101a0d92e61766485c0476c4243b7/docs/prototypes/terminal-first-entry
 
 ## 维护规则
 
