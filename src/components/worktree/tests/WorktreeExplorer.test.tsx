@@ -3,17 +3,17 @@ import { act } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { WorktreeExplorer } from "./WorktreeExplorer";
-import { getWorktreeFiles } from "../../lib/worktreeApi";
+import { WorktreeExplorer } from "../WorktreeExplorer";
+import { getWorktreeFiles } from "../../../lib/worktreeApi";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import type { GitFile } from "../../lib/gitApi";
+import type { GitFile } from "../../../lib/gitApi";
 
-vi.mock("../../lib/worktreeApi", async (original) => ({
-  ...(await original<typeof import("../../lib/worktreeApi")>()),
+vi.mock("../../../lib/worktreeApi", async (original) => ({
+  ...(await original<typeof import("../../../lib/worktreeApi")>()),
   getWorktreeFiles: vi.fn(),
 }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
-vi.mock("../../hooks/useWorktreeDocument", () => ({
+vi.mock("../../../hooks/useWorktreeDocument", () => ({
   hasPendingWorktreeDocument: vi.fn(),
 }));
 const t = (key: string, options?: { count: number }) =>
@@ -119,6 +119,96 @@ it("requests Git status refresh alongside the file listing", async () => {
   } finally {
     window.removeEventListener("project-git-changed", refresh);
   }
+});
+
+it("drops a folder deleted on disk and re-reads the tree when the window regains focus", async () => {
+  let deleted = false;
+  vi.mocked(getWorktreeFiles).mockImplementation(async (_id, _root, path) => {
+    if (path === "docs")
+      return [
+        ...(deleted
+          ? []
+          : [
+              {
+                name: "beta",
+                path: "docs/beta",
+                is_dir: true,
+                is_symlink: false,
+              },
+            ]),
+        { name: "a.zip", path: "docs/a.zip", is_dir: false, is_symlink: false },
+      ];
+    if (path === "docs/beta") throw new Error("No such file or directory");
+    return [{ name: "docs", path: "docs", is_dir: true, is_symlink: false }];
+  });
+  await act(async () =>
+    root.render(
+      <MemoryRouter>
+        <WorktreeExplorer
+          projectId="demo"
+          worktreePath="<workspace>/demo"
+          onSelect={vi.fn()}
+        />
+      </MemoryRouter>,
+    ),
+  );
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[title="docs"]')!.click(),
+  );
+  deleted = true;
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[title="docs/beta"]')!.click(),
+  );
+  expect(host.querySelector('[title="docs/beta"]')).toBeNull();
+  expect(host.textContent).not.toContain(
+    "worktree.missingDirectory.accessDescription",
+  );
+  expect(host.querySelector('[title="docs/a.zip"]')).not.toBeNull();
+
+  vi.mocked(getWorktreeFiles).mockClear();
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  expect(
+    vi
+      .mocked(getWorktreeFiles)
+      .mock.calls.map((call) => call[2])
+      .sort(),
+  ).toEqual(["", "docs"]);
+});
+
+it("keeps an unreadable folder listed with an indented error and re-reads its parent once", async () => {
+  vi.mocked(getWorktreeFiles).mockImplementation(async (_id, _root, path) => {
+    if (path === "locked") throw new Error("Permission denied");
+    return [
+      { name: "locked", path: "locked", is_dir: true, is_symlink: false },
+    ];
+  });
+  await act(async () =>
+    root.render(
+      <MemoryRouter>
+        <WorktreeExplorer
+          projectId="demo"
+          worktreePath="<workspace>/demo"
+          onSelect={vi.fn()}
+        />
+      </MemoryRouter>,
+    ),
+  );
+  vi.mocked(getWorktreeFiles).mockClear();
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[title="locked"]')!.click(),
+  );
+  expect(host.querySelector('[title="locked"]')).not.toBeNull();
+  const message = host.querySelector<HTMLElement>('[role="status"]');
+  expect(message?.textContent).toContain(
+    "worktree.missingDirectory.accessDescription",
+  );
+  expect(message?.style.paddingLeft).toBe("40px");
+  expect(
+    vi
+      .mocked(getWorktreeFiles)
+      .mock.calls.map((call) => call[2])
+      .sort(),
+  ).toEqual(["", "locked"]);
 });
 
 it("keeps ignored folders and their children browsable and explains their state", async () => {

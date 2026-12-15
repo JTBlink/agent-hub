@@ -65,8 +65,18 @@ export function WorktreeExplorer(props: Props) {
         setOpen(true);
       }
     };
+    // Files changed outside the app (agents, terminals, Finder) show up on return.
+    const reload = () => {
+      if (!document.hidden) setRevision((value) => value + 1);
+    };
     window.addEventListener(WORKTREE_FILES_CHANGED, changed);
-    return () => window.removeEventListener(WORKTREE_FILES_CHANGED, changed);
+    window.addEventListener("focus", reload);
+    document.addEventListener("visibilitychange", reload);
+    return () => {
+      window.removeEventListener(WORKTREE_FILES_CHANGED, changed);
+      window.removeEventListener("focus", reload);
+      document.removeEventListener("visibilitychange", reload);
+    };
   }, [props.projectId, props.worktreePath]);
   const refresh = () => {
     setRevision((value) => value + 1);
@@ -149,6 +159,9 @@ export function WorktreeExplorer(props: Props) {
   );
 }
 
+/** Left inset of a row without a chevron (files and status messages) at this tree depth. */
+const leafIndent = (depth: number) => 28 + depth * 12;
+
 function DirectoryLoading() {
   const { t } = useTranslation();
   return (
@@ -163,6 +176,7 @@ function DirectoryLoading() {
 
 function Directory({
   onLoadingChange,
+  onStale,
   path,
   depth,
   collapse,
@@ -172,6 +186,8 @@ function Directory({
   depth: number;
   collapse: number;
   onLoadingChange: (loading: boolean) => void;
+  /** Ask the parent listing to reload once, dropping entries removed on disk. */
+  onStale?: () => void;
 }) {
   const { t } = useTranslation();
   const [files, setFiles] = useState<WorktreeFileEntry[]>([]);
@@ -181,6 +197,9 @@ function Directory({
   const describeError = useEffectEvent((cause: unknown) =>
     getErrorMessage(cause, t("common.error")),
   );
+  // The parent re-reads without changing this listing's inputs, so this runs once per failure.
+  const reportStale = useEffectEvent(() => onStale?.());
+  const reloadListing = () => setAttempt((value) => value + 1);
   useEffect(() => {
     let cancelled = false;
     onLoadingChange(true);
@@ -196,6 +215,7 @@ function Directory({
           if (!cancelled) {
             setError(describeError(cause));
             if (!path) window.dispatchEvent(new Event("project-git-changed"));
+            else reportStale();
           }
         },
       )
@@ -232,7 +252,11 @@ function Directory({
     );
   if (error)
     return (
-      <div role="status" className="px-2 py-1.5 text-xs text-muted">
+      <div
+        role="status"
+        style={{ paddingLeft: leafIndent(depth) }}
+        className="py-1.5 pr-2 text-xs text-muted"
+      >
         <p className="break-words">
           {t("worktree.missingDirectory.accessDescription")}
         </p>
@@ -250,7 +274,10 @@ function Directory({
     );
   if (!files.length)
     return (
-      <p className="px-2 py-1.5 text-xs text-muted">
+      <p
+        style={{ paddingLeft: leafIndent(depth) }}
+        className="py-1.5 pr-2 text-xs text-muted"
+      >
         {t("worktree.emptyDirectory")}
       </p>
     );
@@ -266,6 +293,7 @@ function Directory({
                 file={file}
                 depth={depth}
                 collapse={collapse}
+                onStale={reloadListing}
               />
             ) : (
               <WorktreeEntryMenu
@@ -288,7 +316,7 @@ function Directory({
                     if (!props.selection.selectEntry(file.path, event))
                       props.onSelect(file.path);
                   }}
-                  style={{ paddingLeft: 28 + depth * 12 }}
+                  style={{ paddingLeft: leafIndent(depth) }}
                   className={cn(
                     "flex h-[22px] w-full select-none min-w-0 items-center gap-1 pr-2 text-left text-[13px] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent disabled:opacity-40",
                     props.selection.selectedPaths.has(file.path)
@@ -325,8 +353,14 @@ function FolderEntry({
   file,
   depth,
   collapse,
+  onStale,
   ...props
-}: TreeProps & { file: WorktreeFileEntry; depth: number; collapse: number }) {
+}: TreeProps & {
+  file: WorktreeFileEntry;
+  depth: number;
+  collapse: number;
+  onStale: () => void;
+}) {
   const { t } = useTranslation();
   const decoration = props.decorations.get(file.path);
   const [open, setOpen] = useState(false);
@@ -406,6 +440,7 @@ function FolderEntry({
           {...props}
           path={file.path}
           onLoadingChange={setLoading}
+          onStale={onStale}
           depth={depth + 1}
           collapse={collapse}
         />
