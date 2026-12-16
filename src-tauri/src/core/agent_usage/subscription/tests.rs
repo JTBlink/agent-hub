@@ -57,7 +57,10 @@ fn missing_or_invalid_subscription_metadata_is_optional() {
 async fn missing_and_oversized_credential_files_do_not_expose_metadata() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("auth.json");
-    assert!(credentials::read_json_file(&path).await.unwrap().is_none());
+    assert!(credentials::read_bounded_file(&path)
+        .await
+        .unwrap()
+        .is_none());
     std::fs::write(&path, vec![b' '; 1024 * 1024 + 1]).unwrap();
-    assert!(credentials::read_json_file(&path).await.is_err());
+    assert!(credentials::read_bounded_file(&path).await.is_err());
 }

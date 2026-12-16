@@ -5,7 +5,7 @@ use serde_json::Value;
 
 pub(super) async fn read(account: &Value) -> Option<SubscriptionPeriod> {
     let directory = credentials::config_directory("CODEX_HOME", ".codex").ok()?;
-    let bytes = credentials::read_json_file(&directory.join("auth.json"))
+    let bytes = credentials::read_bounded_file(&directory.join("auth.json"))
         .await
         .ok()??;
     parse(&bytes, account)

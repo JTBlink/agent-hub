@@ -1,7 +1,12 @@
-use super::{credentials, valid_percent, ProviderUsage, UsageProvider, UsageStatus, UsageWindow};
+use super::{
+    credentials::{self, KeychainItem},
+    reclaude, valid_percent, ProviderUsage, UsageProvider, UsageStatus, UsageWindow,
+};
 use serde_json::Value;
-use std::time::Duration;
+use std::{path::Path, time::Duration};
 
+const CONFIG_DIR_VARIABLE: &str = "CLAUDE_CONFIG_DIR";
+const DEFAULT_HOME: &str = ".claude";
 const USAGE_URL: &str = "https://api.anthropic.com/api/oauth/usage";
 const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
 
@@ -22,19 +27,69 @@ async fn fetch(proxy: Option<&str>) -> Result<ProviderUsage, UsageStatus> {
     {
         return Err(UsageStatus::Unsupported);
     }
-    let config = credentials::config_directory("CLAUDE_CONFIG_DIR", ".claude")?;
-    if credentials::claude_uses_api_config(&config).await? {
-        return Err(UsageStatus::Unsupported);
-    }
-    let token = credentials::claude_token(&config).await?;
+    let Account { token, route } = signed_in_account().await?;
     let mut builder = reqwest::Client::builder()
         .timeout(Duration::from_secs(12))
         .redirect(reqwest::redirect::Policy::none());
+    // reclaude's proxy reaches the service itself; the app proxy would bypass the token swap.
+    let proxy = route.as_ref().map(|route| route.proxy.as_str()).or(proxy);
     if let Some(proxy) = proxy {
         builder = builder.proxy(reqwest::Proxy::all(proxy).map_err(|_| UsageStatus::NetworkError)?);
     }
+    if let Some(route) = &route {
+        let ca = reqwest::Certificate::from_pem(&route.ca_pem)
+            .map_err(|_| UsageStatus::CredentialsUnavailable)?;
+        builder = builder.add_root_certificate(ca);
+    }
     let client = builder.build().map_err(|_| UsageStatus::NetworkError)?;
     request_usage(&client, USAGE_URL, &token).await
+}
+
+/// A signed-in Claude account, and reclaude's route when reclaude signed it in.
+struct Account {
+    token: String,
+    route: Option<reclaude::Route>,
+}
+
+async fn signed_in_account() -> Result<Account, UsageStatus> {
+    let config = credentials::config_directory(CONFIG_DIR_VARIABLE, DEFAULT_HOME)?;
+    if let Some(route) = reclaude::for_config(&config).await {
+        let route = route?;
+        // Claude hashes the path exactly as CLAUDE_CONFIG_DIR spells it.
+        let token = account_token(&config, KeychainItem::PerConfig).await?;
+        return Ok(Account {
+            token,
+            route: Some(route),
+        });
+    }
+    let custom = std::env::var_os(CONFIG_DIR_VARIABLE).is_some_and(|v| !v.is_empty());
+    let item = if custom {
+        KeychainItem::PerConfig
+    } else {
+        KeychainItem::Default
+    };
+    match account_token(&config, item).await {
+        // A desktop app never inherits the CLAUDE_CONFIG_DIR reclaude sets.
+        Err(UsageStatus::SignedOut) if !custom => {
+            let route = reclaude::current().await.ok_or(UsageStatus::SignedOut)??;
+            let token = account_token(&route.config, KeychainItem::PerConfig).await?;
+            Ok(Account {
+                token,
+                route: Some(route),
+            })
+        }
+        token => Ok(Account {
+            token: token?,
+            route: None,
+        }),
+    }
+}
+
+async fn account_token(config: &Path, item: KeychainItem) -> Result<String, UsageStatus> {
+    if credentials::claude_uses_api_config(config).await? {
+        return Err(UsageStatus::Unsupported);
+    }
+    credentials::claude_token(config, item).await
 }
 
 async fn request_usage(

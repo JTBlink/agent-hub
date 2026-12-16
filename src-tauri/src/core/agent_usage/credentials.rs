@@ -18,6 +18,15 @@ fn keychain_account(candidate: Option<String>) -> String {
         .unwrap_or_else(|| "claude-code-user".into())
 }
 
+/// Which Keychain item Claude keeps its login in for a configuration home.
+#[derive(Clone, Copy)]
+pub(super) enum KeychainItem {
+    /// The default `~/.claude` home.
+    Default,
+    /// A home set through `CLAUDE_CONFIG_DIR`, scoped by a hash of its path.
+    PerConfig,
+}
+
 pub(super) fn config_directory(variable: &str, default: &str) -> Result<PathBuf, UsageStatus> {
     agent_home(variable, default).ok_or(UsageStatus::CredentialsUnavailable)
 }
@@ -34,7 +43,7 @@ fn token_from_json(bytes: &[u8]) -> Result<Option<String>, UsageStatus> {
     }
 }
 
-pub(super) async fn read_json_file(path: &Path) -> Result<Option<Vec<u8>>, UsageStatus> {
+pub(super) async fn read_bounded_file(path: &Path) -> Result<Option<Vec<u8>>, UsageStatus> {
     let metadata = match tokio::fs::metadata(path).await {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -58,14 +67,14 @@ pub(super) async fn read_json_file(path: &Path) -> Result<Option<Vec<u8>>, Usage
 }
 
 async fn file_token(path: &Path) -> Result<Option<String>, UsageStatus> {
-    match read_json_file(path).await? {
+    match read_bounded_file(path).await? {
         Some(bytes) => token_from_json(&bytes),
         None => Ok(None),
     }
 }
 
 pub(super) async fn claude_uses_api_config(config: &Path) -> Result<bool, UsageStatus> {
-    let Some(bytes) = read_json_file(&config.join("settings.json")).await? else {
+    let Some(bytes) = read_bounded_file(&config.join("settings.json")).await? else {
         return Ok(false);
     };
     let settings: serde_json::Value =
@@ -91,11 +100,10 @@ pub(super) async fn claude_uses_api_config(config: &Path) -> Result<bool, UsageS
 }
 
 #[cfg(target_os = "macos")]
-async fn keychain_token(config: &Path) -> Result<Option<String>, UsageStatus> {
+async fn keychain_token(config: &Path, item: KeychainItem) -> Result<Option<String>, UsageStatus> {
     use sha2::{Digest, Sha256};
     use unicode_normalization::UnicodeNormalization;
-    // Claude scopes custom config directories to a different Keychain service.
-    let service = if std::env::var_os("CLAUDE_CONFIG_DIR").is_some_and(|v| !v.is_empty()) {
+    let service = if matches!(item, KeychainItem::PerConfig) {
         let normalized: String = config.to_string_lossy().nfc().collect();
         let hash = format!("{:x}", Sha256::digest(normalized.as_bytes()));
         format!("Claude Code-credentials-{}", &hash[..8])
@@ -133,9 +141,11 @@ async fn keychain_token(config: &Path) -> Result<Option<String>, UsageStatus> {
     .map_err(|_| UsageStatus::CredentialsUnavailable)?
 }
 
-pub(super) async fn claude_token(config: &Path) -> Result<String, UsageStatus> {
+pub(super) async fn claude_token(config: &Path, item: KeychainItem) -> Result<String, UsageStatus> {
     #[cfg(target_os = "macos")]
-    let keychain = keychain_token(config).await;
+    let keychain = keychain_token(config, item).await;
+    #[cfg(not(target_os = "macos"))]
+    let _ = item;
     #[cfg(not(target_os = "macos"))]
     let keychain: Result<Option<String>, UsageStatus> = Ok(None);
     if let Ok(Some(token)) = &keychain {

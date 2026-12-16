@@ -14,7 +14,7 @@ use std::{
 };
 
 pub(crate) mod claude;
-mod reclaude;
+pub(crate) mod reclaude;
 
 /// One Agent's user-level configuration layout.
 pub(crate) struct AgentLayout {

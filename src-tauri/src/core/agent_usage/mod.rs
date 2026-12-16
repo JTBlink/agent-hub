@@ -3,6 +3,7 @@
 mod claude;
 mod codex;
 mod credentials;
+mod reclaude;
 mod reset;
 mod subscription;
 pub use reset::{ResetOutcome, ResetResult};
