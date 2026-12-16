@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import { herdrDirectoryKey } from "../integrations/herdr/contracts";
 import type { Project } from "./tauri";
 
 export interface AgentContextSection {
@@ -58,6 +59,87 @@ export function agentPageRequest({
       },
     ],
   };
+}
+
+export interface AgentSidebarTarget {
+  projectId: string;
+  worktreePath: string;
+}
+
+type ProjectCheckouts = (
+  projectId: string,
+) => readonly { path: string; available: boolean }[];
+
+/**
+ * Picks the default delivery checkout. A request bound to a registered project
+ * runs in that repository, whichever project is open. The open worktree is kept
+ * only when the request names the same project's root; unbound requests fall
+ * back to the open workspace.
+ */
+export function agentSidebarTarget(
+  requested: AgentSidebarRequest["workspace"],
+  projects: readonly Project[],
+  active: { project?: Project; path?: string },
+  checkouts: ProjectCheckouts = () => [],
+): AgentSidebarTarget | undefined {
+  const bound = requested && boundCheckout(requested, projects, checkouts);
+  if (bound) {
+    const { project, path } = bound;
+    return {
+      projectId: project.id,
+      worktreePath:
+        path ??
+        (active.project?.id === project.id && active.path
+          ? active.path
+          : project.path),
+    };
+  }
+  return active.project
+    ? {
+        projectId: active.project.id,
+        worktreePath: active.path ?? active.project.path,
+      }
+    : undefined;
+}
+
+/** `path` is set only when the request names a checkout other than the root. */
+function boundCheckout(
+  { projectId, path }: NonNullable<AgentSidebarRequest["workspace"]>,
+  projects: readonly Project[],
+  checkouts: ProjectCheckouts,
+): { project: Project; path?: string } | undefined {
+  const key = herdrDirectoryKey(path) ?? "";
+  if (projectId) {
+    const project = projects.find(({ id }) => id === projectId);
+    return (
+      project && {
+        project,
+        path: key === herdrDirectoryKey(project.path) ? undefined : path,
+      }
+    );
+  }
+  // Task directories may be a linked worktree or a folder inside a checkout.
+  let best: { project: Project; dir: string; root: boolean } | undefined;
+  for (const project of projects) {
+    const root = herdrDirectoryKey(project.path) ?? "";
+    const dirs = [
+      root,
+      ...checkouts(project.id).flatMap(({ path, available }) =>
+        available ? [herdrDirectoryKey(path) ?? ""] : [],
+      ),
+    ];
+    for (const dir of dirs) {
+      if (
+        dir &&
+        (key === dir || key.startsWith(`${dir}/`)) &&
+        dir.length > (best?.dir.length ?? 0)
+      )
+        best = { project, dir, root: dir === root };
+    }
+  }
+  return (
+    best && { project: best.project, path: best.root ? undefined : best.dir }
+  );
 }
 
 export function agentContextText(sections: readonly AgentContextSection[]) {

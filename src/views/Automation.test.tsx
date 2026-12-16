@@ -608,6 +608,56 @@ it("defaults to the open worktree and retains a manually selected workspace when
   expect(trigger?.getAttribute("title")).toBe(other.path);
 });
 
+it("targets the automation's repository instead of the open project", async () => {
+  const bound = makeProject();
+  const open = { ...bound, id: "open", name: "Open", path: "/workspace/open" };
+  visibleProjects = [open, bound];
+  const task: api.AutomationTask = {
+    ...native,
+    status: "error",
+    project: `${bound.path}/`,
+  };
+  vi.mocked(api.getAutomationOverview).mockResolvedValue({
+    tasks: [task],
+    issues: [],
+    hermes_installed: false,
+  });
+  vi.mocked(api.getAutomationHistory).mockResolvedValue({
+    kind: "executions",
+    limited: false,
+    runs: [],
+  });
+  await act(async () =>
+    root.render(
+      <MemoryRouter
+        initialEntries={[`/automation?task=${encodeURIComponent(task.id)}`]}
+      >
+        <WorkspaceFilesContext.Provider
+          value={{
+            checkout: { projectId: open.id, worktreePath: open.path },
+            files: {},
+            setFiles: vi.fn(),
+            setCheckout: vi.fn(),
+          }}
+        >
+          <DiagnosisWorkbench />
+        </WorkspaceFilesContext.Provider>
+      </MemoryRouter>,
+    ),
+  );
+  await click("用 Agent 排查");
+  const panel = container.querySelector("aside")!;
+  expect(
+    panel.querySelector<HTMLSelectElement>('select[aria-label="项目工作区"]')!
+      .value,
+  ).toBe(bound.id);
+  expect(
+    panel
+      .querySelector('[role="combobox"][aria-label="项目工作区"]')
+      ?.getAttribute("title"),
+  ).toBe(bound.path);
+});
+
 it("disables context capture on pages without a registered context", async () => {
   await act(async () =>
     root.render(

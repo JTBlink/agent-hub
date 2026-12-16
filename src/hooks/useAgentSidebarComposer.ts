@@ -3,11 +3,13 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { getHerdrInventory } from "@app/herdr";
 import { useActiveWorkspace } from "./useActiveWorkspace";
+import { cachedProjectWorktrees } from "./useProjectWorktrees";
 import { useDefaultAgentKey } from "./useDefaultAgentKey";
 import { useAgentSidebarImages } from "./useAgentSidebarImages";
 import type { ActiveCheckout } from "./useWorkspaceFiles";
 import {
   agentContextText,
+  agentSidebarTarget,
   type AgentContextSection,
   type AgentSidebarEvidence,
   type AgentSidebarRequest,
@@ -130,41 +132,27 @@ export function useAgentSidebarComposer(
     };
   }, [loadContext, retry, fallback, capturedMessage, unavailableMessage]);
 
-  const suppliedWorkspace = request.workspace;
-  const suggestedProject =
-    suppliedWorkspace &&
-    projects.find((item) =>
-      suppliedWorkspace.projectId
-        ? suppliedWorkspace.projectId === item.id
-        : herdrDirectoryKey(suppliedWorkspace.path) ===
-          herdrDirectoryKey(item.path),
-    );
   const workspace =
     selectedWorkspace !== undefined
       ? selectedWorkspace
-      : activeWorkspace.project
-        ? {
-            projectId: activeWorkspace.project.id,
-            worktreePath: activeWorkspace.path ?? activeWorkspace.project.path,
-          }
-        : suggestedProject && {
-            projectId: suggestedProject.id,
-            worktreePath: suppliedWorkspace?.path ?? suggestedProject.path,
-          };
+      : agentSidebarTarget(
+          request.workspace,
+          projects,
+          activeWorkspace,
+          cachedProjectWorktrees,
+        );
   const project = projects.find(({ id }) => id === workspace?.projectId);
   const path = project && workspace?.worktreePath;
   const selectProject = (id: string) => {
     const project = projects.find((item) => item.id === id);
     setSelectedWorkspace(
-      project
-        ? {
-            projectId: project.id,
-            worktreePath:
-              activeWorkspace.project?.id === id
-                ? (activeWorkspace.path ?? project.path)
-                : project.path,
-          }
-        : null,
+      (project &&
+        agentSidebarTarget(
+          { projectId: id, path: project.path },
+          projects,
+          activeWorkspace,
+        )) ??
+        null,
     );
   };
   const agents = installedTerminalAgents(enabledInstalledAgents(tools));
@@ -252,6 +240,16 @@ export function useAgentSidebarComposer(
       return;
     }
     resetContextEvidence();
+    // A manual target belongs to the previous object; a request bound to
+    // another repository starts from that repository again.
+    const bound = agentSidebarTarget(
+      next.workspace,
+      projects,
+      {},
+      cachedProjectWorktrees,
+    );
+    if (bound && bound.projectId !== selectedWorkspace?.projectId)
+      setSelectedWorkspace(undefined);
     onContextChange(next);
     if (next.loadContext) {
       announceCapture.current = true;

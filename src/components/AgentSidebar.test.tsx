@@ -15,6 +15,9 @@ vi.mock("@app/herdr", () => ({
 vi.mock("../hooks/useDefaultAgentKey", () => ({
   useDefaultAgentKey: () => "",
 }));
+vi.mock("../hooks/useProjectWorktrees", () => ({
+  cachedProjectWorktrees: () => [],
+}));
 vi.mock("../lib/deliveryImages", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/deliveryImages")>()),
   readImageAsPng: vi.fn(),
