@@ -11,6 +11,11 @@
 //! Only links that point at a skill AgentHub manages are ever replaced or
 //! removed. Real directories, files and links pointing elsewhere belong to the
 //! user and are reported as conflicts.
+//!
+//! Every reconcile holds the library lock. Each process reindexes the database
+//! from sync metadata under that lock and parks every skill's `central_path`
+//! on a placeholder while doing so; a reconcile reading that state would see
+//! no deployed skill and remove every mirror link.
 
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -24,6 +29,7 @@ use std::{
 use super::{
     agent_homes, central_repo,
     path_guard::is_link_or_reparse_point,
+    repo_lock::RepoLock,
     scenario_service::is_skill_path_within_root,
     skill_store::{SkillRecord, SkillStore, SkillTargetRecord},
     sync_engine::{self, ReplacePolicy, ReplaceRefused, SyncMode, TargetState},
@@ -33,6 +39,13 @@ use super::{
 /// Serializes reconciles within one process. Separate processes converge
 /// because every step re-checks what is on disk.
 static RECONCILE: Mutex<()> = Mutex::new(());
+
+const LOCK_OPERATION: &str = "mirror skill deployments";
+
+/// How long a one-shot reconcile (after a CLI command) waits for another
+/// process to release the library. Whoever holds it reconciles afterwards or,
+/// for the desktop app, retries on its next tick.
+const COMMAND_LOCK_WAIT: Duration = Duration::from_secs(5);
 
 /// The other skills directories one tool's global deployments are mirrored to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,11 +61,13 @@ pub(crate) struct MirrorReport {
     pub removed: usize,
     pub conflicts: Vec<PathBuf>,
     pub failures: usize,
+    /// The library was locked by another operation, so nothing was touched.
+    pub busy: bool,
 }
 
 /// Bring every mirror in line with the current deployments.
 pub(crate) fn reconcile(store: &SkillStore) -> MirrorReport {
-    reconcile_plans(store, &plans(store))
+    reconcile_plans(store, &plans(store), COMMAND_LOCK_WAIT)
 }
 
 /// Mirror directories for every tool that has any. A directory is skipped
@@ -107,12 +122,25 @@ fn identity(path: &Path) -> PathBuf {
         .unwrap_or_else(|| path.to_path_buf())
 }
 
-pub(crate) fn reconcile_plans(store: &SkillStore, plans: &[MirrorPlan]) -> MirrorReport {
+/// Reconcile `plans`, waiting up to `lock_wait` for the library lock.
+pub(crate) fn reconcile_plans(
+    store: &SkillStore,
+    plans: &[MirrorPlan],
+    lock_wait: Duration,
+) -> MirrorReport {
     let mut report = MirrorReport::default();
     if plans.is_empty() {
         return report;
     }
     let _guard = RECONCILE.lock().unwrap_or_else(|error| error.into_inner());
+    let _library = match RepoLock::acquire_blocking(LOCK_OPERATION, lock_wait) {
+        Ok(lock) => lock,
+        Err(error) => {
+            log::debug!("skill mirror: deferred ({error:#})");
+            report.busy = true;
+            return report;
+        }
+    };
     let (skills, targets) = match (store.get_all_skills(), store.get_all_targets()) {
         (Ok(skills), Ok(targets)) => (skills, targets),
         (Err(error), _) | (_, Err(error)) => {
@@ -357,7 +385,9 @@ impl MirrorWatch {
             self.replan(plans(store), now);
         }
         if std::mem::take(&mut self.dirty) {
-            reconcile_plans(store, &self.plans);
+            // Never wait here: the watcher loop serves the whole app. A busy
+            // library is retried on the next tick.
+            self.dirty = reconcile_plans(store, &self.plans, Duration::ZERO).busy;
         }
     }
 

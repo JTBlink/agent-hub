@@ -145,7 +145,11 @@ mod disk {
         }
 
         fn reconcile(&self) -> MirrorReport {
-            reconcile_plans(&self.store, std::slice::from_ref(&self.plan))
+            reconcile_plans(
+                &self.store,
+                std::slice::from_ref(&self.plan),
+                Duration::ZERO,
+            )
         }
     }
 
@@ -233,6 +237,22 @@ mod disk {
 
         fixture.reconcile();
         assert!(synced.is_dir());
+    }
+
+    #[test]
+    fn leaves_mirrors_alone_while_the_library_is_locked() {
+        let fixture = Fixture::new();
+        fixture.deploy("demo");
+        assert_eq!(fixture.reconcile().linked, 1);
+
+        // A reindex holds the lock while every central path is parked.
+        let reindex = RepoLock::acquire("reindex sync metadata").unwrap();
+        fixture.store.park_central_paths_for_reindex().unwrap();
+        let report = fixture.reconcile();
+        assert!(report.busy);
+        assert_eq!(report.removed, 0);
+        assert!(fixture.mirror("demo").join("SKILL.md").is_file());
+        drop(reindex);
     }
 
     #[test]
