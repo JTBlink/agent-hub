@@ -130,6 +130,7 @@ fn unlabelled_task_history_matches_only_the_recorded_previous_run() {
         address: "t8",
         token: "r8",
         identity: "i8",
+        checkout: None,
     };
     let task = Some("ah-auto-a");
     assert!(is_task_history(
@@ -157,4 +158,42 @@ fn unlabelled_task_history_matches_only_the_recorded_previous_run() {
         Some(&previous)
     ));
     assert!(!is_task_history(&row("t8", "i8", "r8"), cwd, task, None));
+}
+
+#[test]
+fn recorded_previous_run_is_history_in_its_own_checkout() {
+    let folder = tempfile::tempdir().unwrap();
+    let cwd = folder.path().join("main");
+    let worktree = folder.path().join("worktree");
+    std::fs::create_dir_all(&cwd).unwrap();
+    std::fs::create_dir_all(&worktree).unwrap();
+    let worktree = worktree.canonicalize().unwrap();
+    let checkpoint = json!({"address": "t8", "token": "r8", "identity": "i8", "cwd": worktree});
+    let previous = RecordedRun::from_checkpoint(&checkpoint).unwrap();
+    assert_eq!(previous.checkout_or(&cwd), worktree.as_path());
+    let row = |checkout: &Path, task: &str| {
+        json!({"address": "t8", "identity": "i8", "state": "finished", "keep": false,
+            "labels": {RUN_LABEL: "r8", CHECKOUT_LABEL: checkout, TASK_LABEL: task}})
+    };
+    let task = Some("ah-auto-a");
+    assert!(is_task_history(
+        &row(&worktree, "ah-auto-a"),
+        &cwd,
+        task,
+        Some(&previous)
+    ));
+    // Without the checkpoint, a finished run in another checkout stays untouched.
+    assert!(!is_task_history(
+        &row(&worktree, "ah-auto-a"),
+        &cwd,
+        task,
+        None
+    ));
+    let elsewhere = folder.path().join("elsewhere");
+    assert!(!is_task_history(
+        &row(&elsewhere, "ah-auto-a"),
+        &cwd,
+        task,
+        Some(&previous)
+    ));
 }

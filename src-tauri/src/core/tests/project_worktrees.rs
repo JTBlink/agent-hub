@@ -376,3 +376,24 @@ fn finishing_an_accepted_commit_is_pinned_and_removes_only_its_checkout() {
     assert!(!checkout.exists());
     assert_eq!(list(&store, "demo").unwrap().len(), 1);
 }
+
+#[test]
+fn generated_ignored_files_count_as_local_only_when_requested() {
+    let temp = tempdir().unwrap();
+    git2::Repository::init(temp.path()).unwrap();
+    std::fs::write(temp.path().join(".gitignore"), "build/\n").unwrap();
+    let repo = git2::Repository::open(temp.path()).unwrap();
+    let mut index = repo.index().unwrap();
+    index.add_path(Path::new(".gitignore")).unwrap();
+    index.write().unwrap();
+    let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
+    let signature = git2::Signature::now("Example", "user@example.invalid").unwrap();
+    repo.commit(Some("HEAD"), &signature, &signature, "initial", &tree, &[])
+        .unwrap();
+    std::fs::create_dir(temp.path().join("build")).unwrap();
+    std::fs::write(temp.path().join("build/out.bin"), "generated").unwrap();
+    assert!(!has_local_files(temp.path(), false).unwrap());
+    assert!(has_local_files(temp.path(), true).unwrap());
+    std::fs::write(temp.path().join("draft.txt"), "user").unwrap();
+    assert!(has_local_files(temp.path(), false).unwrap());
+}

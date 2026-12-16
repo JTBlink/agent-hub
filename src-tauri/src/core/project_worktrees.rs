@@ -2,6 +2,7 @@
 mod finish;
 mod removal;
 pub(crate) use finish::{bind, finish};
+pub(crate) use removal::{has_local_files, linked_checkout};
 pub use removal::{remove, validate_removal};
 
 use anyhow::{bail, Context, Result};

@@ -100,6 +100,8 @@ struct RecordedRun<'a> {
     address: &'a str,
     token: &'a str,
     identity: &'a str,
+    /// The run's own checkout; a later run of the task may use another one.
+    checkout: Option<PathBuf>,
 }
 
 impl<'a> RecordedRun<'a> {
@@ -108,7 +110,14 @@ impl<'a> RecordedRun<'a> {
             address: checkpoint["address"].as_str()?,
             token: checkpoint["token"].as_str()?,
             identity: checkpoint["identity"].as_str()?,
+            checkout: checkpoint["cwd"]
+                .as_str()
+                .and_then(|path| Path::new(path).canonicalize().ok()),
         })
+    }
+
+    fn checkout_or<'b>(&'b self, cwd: &'b Path) -> &'b Path {
+        self.checkout.as_deref().unwrap_or(cwd)
     }
 }
 
@@ -125,6 +134,7 @@ pub(crate) fn release_accepted_terminal(checkpoint: &Value, cwd: &Path) -> Resul
         identity: checkpoint["identity"]
             .as_str()
             .context("Missing managed terminal identity")?,
+        checkout: None,
     };
     check_token(run.token)?;
     check_terminal(run.address)?;
@@ -182,17 +192,19 @@ fn is_task_history(
     task: Option<&str>,
     previous: Option<&RecordedRun>,
 ) -> bool {
+    let in_checkout = |path: &Path| row["labels"][CHECKOUT_LABEL].as_str() == path.to_str();
     let labelled = task.is_some()
         && row["labels"][TASK_LABEL].as_str() == task
-        && row["labels"][RUN_LABEL].is_string();
+        && row["labels"][RUN_LABEL].is_string()
+        && in_checkout(cwd);
     let recorded = previous.is_some_and(|run| {
         row["address"] == run.address
             && row["identity"].as_str() == Some(run.identity)
             && row["labels"][RUN_LABEL].as_str() == Some(run.token)
+            && in_checkout(run.checkout_or(cwd))
     });
     row["state"] == "finished"
         && row["keep"] == false
-        && row["labels"][CHECKOUT_LABEL].as_str() == cwd.to_str()
         && row["address"].as_str().is_some_and(super::local_address)
         && (labelled || recorded)
 }
@@ -226,7 +238,9 @@ fn retire_previous_runs(
         .and_then(|checkpoint| Some((checkpoint, RecordedRun::from_checkpoint(checkpoint)?)))
         .filter(|(_, run)| run.address != terminal && super::local_address(run.address));
     if let Some((checkpoint, run)) = &previous {
-        if stop_accepted_terminal(core, checkpoint, cwd, run)? {
+        // The accepted run may have used another checkout, such as an isolated worktree;
+        // releasing it there lets that checkout be cleaned up.
+        if stop_accepted_terminal(core, checkpoint, run.checkout_or(cwd), run)? {
             wait_until_stopped(core, run.address)?;
         }
     }

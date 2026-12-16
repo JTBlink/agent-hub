@@ -104,8 +104,14 @@ impl<'a> AcceptedCheckout<'a> {
             .path
             .to_str()
             .context("Worktree path must be Unicode")?;
+        // The verifier checks the committed tip and may clear the run's generated
+        // ignored files, so ignored files must be gone only when finishing.
         let target =
-            project_worktrees::validate_removal(&self.store, &self.options.project_id, path)?;
+            project_worktrees::linked_checkout(&self.store, &self.options.project_id, path)?;
+        ensure!(
+            !project_worktrees::has_local_files(&target, false)?,
+            "Worktree contains local changes or untracked files; it was retained"
+        );
         let repo = git2::Repository::open(&target)?;
         let head = repo.head()?;
         ensure!(

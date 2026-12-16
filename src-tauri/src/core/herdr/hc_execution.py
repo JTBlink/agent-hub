@@ -153,6 +153,26 @@ def retire_previous(call, state, previous, request):
         print(f"已收起上次任务面板，清理 {removed} 个已结束终端；本任务保持一个面板。", flush=True)
 
 
+def settle_completed(call, previous, core_id, cwd):
+    """Archive a completed receipt whose terminal can no longer be reused here.
+
+    A completed run has no pending work. When the Core or checkout changed, or Core no longer
+    lists its terminal, the receipt is archived so the next scheduled run can start.
+    Returns the receipt that stays current and the archive path, if any.
+    """
+    if previous.get("phase") != "completed":
+        return previous, None
+    same_place = previous.get("core_id") == core_id and previous.get("cwd") == str(cwd)
+    if same_place and any(row.get("labels", {}).get("agenthub.run") == previous["token"]
+                          for row in call("find", token=previous["token"])["terminals"]):
+        return previous, None
+    archive = STATE_DIR / ("previous-agent-" + uuid.uuid4().hex + ".json")
+    save_state(previous, archive)
+    print("上次 Herdr Core 回合已完成，" + ("其终端已不存在" if same_place else "Core 或检出已变化")
+          + "；归档原回执后新建任务。", flush=True)
+    return {}, archive
+
+
 def run(bridge, previous, config, kind, arguments, prompt, cwd, title, request):
     def call(op, **args):
         return bridge_call(bridge, op, **args)
@@ -175,6 +195,10 @@ def run(bridge, previous, config, kind, arguments, prompt, cwd, title, request):
             migrated = STATE_DIR / ("previous-agent-" + uuid.uuid4().hex + ".json")
             save_state(previous, migrated)
         previous = {}
+    accepted = previous
+    if previous and not (observe_only or continuation or recovery or request.get("rejection_log")):
+        previous, archived = settle_completed(call, previous, core_id, cwd)
+        migrated = archived or migrated
     if previous:
         if previous.get("core_id") != core_id or previous.get("cwd") != str(cwd):
             raise HerdrError("原 Herdr Core 或项目发生变化，保留原任务回执。")
@@ -232,5 +256,5 @@ def run(bridge, previous, config, kind, arguments, prompt, cwd, title, request):
     row = resolve_terminal(call, state)
     if recovery:
         return 0
-    retire_previous(call, state, previous, request)
+    retire_previous(call, state, accepted, request)
     return collect(call, state, row, timeout, False)

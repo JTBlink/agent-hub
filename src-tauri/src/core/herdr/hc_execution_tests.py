@@ -188,6 +188,77 @@ class CoreExecution(unittest.TestCase):
         self.assertNotEqual(retired[0]["token"], "token")
         self.assertEqual(self.saved[-1]["phase"], "completed")
 
+    def start_fresh(self, previous, terminals):
+        """Run a scheduled execution and record the Core calls it makes."""
+        retired = []
+
+        def send(bridge, op, **args):
+            if op == "find" and args["token"] == "token":
+                self.calls.append(op)
+                return {"terminals": terminals}
+            if op == "start":
+                self.calls.append(op)
+                return {"address": "t1"}
+            if op == "retire":
+                self.calls.append(op)
+                retired.append(args)
+                return {"removed": []}
+            return self.scenario(op, **args)
+
+        with patch.dict(self.run.__globals__, {"bridge_call": send}):
+            result = self.run("bridge", previous, self.config, "codex", [], "prompt",
+                              self.cwd, "task", {"config_file": "agent.json"})
+        return result, retired
+
+    def test_completed_run_in_another_checkout_is_archived_and_retired(self):
+        previous = {**self.state, "phase": "completed", "cwd": str(self.cwd / "worktree"),
+                    "address": "t0", "identity": "old", "completion_seq": 1}
+        result, retired = self.start_fresh(previous, [])
+        self.assertEqual(result, 0)
+        self.assertEqual(self.calls, ["status", "start", "find", "retire", "read"])
+        archive = self.saved[0]
+        self.assertEqual(archive["cwd"], str(self.cwd / "worktree"))
+        current = self.saved[-1]
+        self.assertEqual(current["cwd"], str(self.cwd))
+        self.assertTrue(current["previous_checkpoint"].startswith(str(self.cwd / "previous-agent-")))
+        self.assertEqual(retired[0]["previous"]["address"], "t0")
+
+    def test_completed_run_from_another_core_is_archived(self):
+        previous = {**self.state, "phase": "completed", "core_id": "replaced-core"}
+        result, _ = self.start_fresh(previous, [])
+        self.assertEqual(result, 0)
+        self.assertIn("start", self.calls)
+        self.assertEqual(self.saved[0]["core_id"], "replaced-core")
+
+    def test_completed_run_whose_terminal_is_gone_is_archived(self):
+        previous = {**self.state, "phase": "completed", "address": "t0", "identity": "old"}
+        result, _ = self.start_fresh(previous, [])
+        self.assertEqual(result, 0)
+        self.assertEqual(self.calls[:3], ["status", "find", "start"])
+        self.assertEqual(self.saved[0]["address"], "t0")
+        self.assertIn("previous_checkpoint", self.saved[-1])
+
+    def test_unfinished_run_in_another_checkout_still_blocks(self):
+        previous = {**self.state, "cwd": str(self.cwd / "worktree")}
+        with patch.dict(self.run.__globals__, {
+            "bridge_call": lambda bridge, op, **args: self.scenario(op, **args),
+        }):
+            with self.assertRaisesRegex(ExecutionError, "发生变化"):
+                self.run("bridge", previous, self.config, "codex", [], "prompt",
+                         self.cwd, "task", {"config_file": "agent.json"})
+        self.assertEqual(self.calls, ["status"])
+        self.assertEqual(self.saved, [])
+
+    def test_observation_of_completed_run_in_another_checkout_archives_nothing(self):
+        previous = {**self.state, "phase": "completed", "cwd": str(self.cwd / "worktree")}
+        with patch.dict(self.run.__globals__, {
+            "bridge_call": lambda bridge, op, **args: self.scenario(op, **args),
+        }):
+            with self.assertRaises(ExecutionError):
+                self.run("bridge", previous, self.config, "codex", [], "prompt",
+                         self.cwd, "task", {"reconcile_only": True})
+        self.assertEqual(self.saved, [])
+
 
 if __name__ == "__main__":
     unittest.main()
