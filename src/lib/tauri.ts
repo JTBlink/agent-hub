@@ -444,6 +444,14 @@ export interface ProjectSkill {
   sync_status:
     "project_only" | "in_sync" | "project_newer" | "center_newer" | "diverged";
   center_skill_id: string | null;
+  /** Equal values mean equal bytes, e.g. agents symlinked to one directory. */
+  content_hash?: string | null;
+  /** Latest content mtime in milliseconds. */
+  last_modified_at?: number | null;
+  /** Canonical directory; agents sharing one directory report the same. */
+  real_path?: string | null;
+  /** This copy is a symlink to another directory. */
+  is_symlink?: boolean;
 }
 
 /** An enabled skill as the `$` picker offers it, read from frontmatter only. */

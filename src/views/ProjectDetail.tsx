@@ -35,7 +35,8 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { MultiSelectToolbar } from "../components/MultiSelectToolbar";
 import { ProjectBatchAgentDialog } from "../components/ProjectBatchAgentDialog";
 import { BatchTagDialog } from "../components/BatchTagDialog";
-import { uploadProjectSkillToGroup } from "../lib/projectSkillUpload";
+import { useProjectCenterUpload } from "../hooks/useProjectCenterUpload";
+import { canUploadToCenter } from "../lib/projectSkillUpload";
 import { ProjectSkillConflictPreview } from "../components/ProjectSkillConflictPreview";
 import { SkillGroupBar } from "../components/SkillGroupBar";
 import { pruneStaleTagFilters, UNTAGGED_FILTER } from "../lib/skillTags";
@@ -95,20 +96,6 @@ export function ProjectDetail({ projectId }: { projectId?: string } = {}) {
   const [detailSkill, setDetailSkill] = useState<ProjectSkillEntry | null>(
     null,
   );
-  const [updatingCenterSkill, setUpdatingCenterSkill] = useState<string | null>(
-    null,
-  );
-  const [batchUpdatingCenter, setBatchUpdatingCenter] = useState(false);
-  const [centerConflict, setCenterConflict] = useState<{
-    skill: ProjectSkillEntry;
-    variants: ProjectSkill[];
-  } | null>(null);
-  const [centerConflictAgent, setCenterConflictAgent] = useState<string | null>(
-    null,
-  );
-  const [centerConflictGroup, setCenterConflictGroup] = useState<
-    string | undefined
-  >();
   const [togglingSkill, setTogglingSkill] = useState<string | null>(null);
   const [togglingAgentTarget, setTogglingAgentTarget] = useState<{
     skillKey: string;
@@ -530,12 +517,7 @@ export function ProjectDetail({ projectId }: { projectId?: string } = {}) {
   // actually touch, which is rarely the whole selection.
   const updatableCenterCount = useMemo(
     () =>
-      selectedSkills.filter(
-        (skill) =>
-          skill.status === "project_only" ||
-          skill.status === "project_newer" ||
-          skill.status === "diverged",
-      ).length,
+      selectedSkills.filter((skill) => canUploadToCenter(skill.status)).length,
     [selectedSkills],
   );
   const updatableProjectCount = useMemo(
@@ -552,139 +534,17 @@ export function ProjectDetail({ projectId }: { projectId?: string } = {}) {
     setDetailSkill(skill);
   };
 
-  // Push one variant to the center, then realign the rest from it.
-  //
-  // in_sync is the only status that proves a variant holds nothing of its own:
-  // it is a content-hash match. center_newer does NOT prove it —
-  // classify_sync_status reaches that status only after the hashes already
-  // differed, then picks a side by mtime — and project_only was never pushed at
-  // all. So any variant that is not in_sync may carry unique content.
-  //
-  // With more than one such variant there is no safe push. Writing the center
-  // rebuilds its directory and moves its mtime to now, so every other unproven
-  // variant re-reads as center_newer; the card then drops "update to center"
-  // (which needs project_only/project_newer/diverged) and offers only "update
-  // to project", which overwrites every variant — and the backend refuses only
-  // project_newer, so nothing stops it. Refuse and name the conflict instead,
-  // the way 1.34.0 answers a write that would destroy something.
-  const pushSkillToCenterAndAlign = async (
-    skill: ProjectSkillEntry,
-    selectedWinner?: ProjectSkill,
-    targetGroup?: string,
-  ): Promise<{ alignFailed: number; conflicting: number }> => {
-    if (!id) return { alignFailed: 0, conflicting: 0 };
-
-    const unproven = skill.variants.filter((v) => v.sync_status !== "in_sync");
-    if (unproven.length > 1 && !selectedWinner) {
-      return { alignFailed: 0, conflicting: unproven.length };
-    }
-
-    const winner = selectedWinner ?? unproven[0] ?? skill.primaryVariant;
-    if (!skill.variants.some((variant) => variant === winner)) {
-      throw new Error("Selected project skill variant is no longer available");
-    }
-    await uploadProjectSkillToGroup(id, winner, targetGroup, t);
-
-    // Every remaining variant is in_sync, so pulling the freshly written center
-    // over it discards nothing — and it keeps a multi-agent group from flipping
-    // to "center_newer" off the stale-but-clean siblings right after the user
-    // updated *to* center. Serially: two agents' skills roots can be symlinks
-    // onto one real directory, and each realign removes and rebuilds its
-    // target, so concurrent calls on one path make a call fail for no reason.
-    let alignFailed = 0;
-    for (const variant of skill.variants.filter((v) => v !== winner)) {
-      try {
-        await api.updateProjectSkillFromCenter(
-          id,
-          variant.relative_path,
-          variant.agent,
-        );
-      } catch {
-        alignFailed += 1;
-      }
-    }
-    return { alignFailed, conflicting: 0 };
-  };
-
-  const handleUpdateCenter = async (skill: ProjectSkillEntry) => {
-    if (!id) return;
-    setUpdatingCenterSkill(getSkillKey(skill));
-    try {
-      const { alignFailed, conflicting } =
-        await pushSkillToCenterAndAlign(skill);
-      if (conflicting > 0) {
-        const variants = skill.variants.filter(
-          (variant) => variant.sync_status !== "in_sync",
-        );
-        setCenterConflictGroup(undefined);
-        setCenterConflict({ skill, variants });
-        setCenterConflictAgent(variants[0]?.agent ?? null);
-        return;
-      } else if (alignFailed > 0) {
-        toast.warning(
-          t("project.updateCenterAlignFailed", {
-            name: skill.name,
-            count: alignFailed,
-          }),
-        );
-      } else {
-        toast.success(t("project.updateCenterSuccess", { name: skill.name }));
-      }
+  const centerUpload = useProjectCenterUpload({
+    projectId: id,
+    managedSkills,
+    onChanged: async () => {
       await Promise.all([
         refreshManagedSkills(),
         refreshSkillGroups(),
         loadSkills(),
       ]);
-    } catch (error: unknown) {
-      toast.error(getErrorMessage(error, t("common.error")));
-    } finally {
-      setUpdatingCenterSkill(null);
-    }
-  };
-
-  const handleConfirmCenterConflict = async () => {
-    if (!centerConflict || !centerConflictAgent) return false;
-    const winner = centerConflict.variants.find(
-      (variant) => variant.agent === centerConflictAgent,
-    );
-    if (!winner || !id) return false;
-
-    setUpdatingCenterSkill(getSkillKey(centerConflict.skill));
-    try {
-      const { alignFailed } = await pushSkillToCenterAndAlign(
-        centerConflict.skill,
-        winner,
-        centerConflictGroup ??
-          managedSkills.find((skill) => skill.id === winner.center_skill_id)
-            ?.skill_group_ids[0] ??
-          "",
-      );
-      if (alignFailed > 0) {
-        toast.warning(
-          t("project.updateCenterAlignFailed", {
-            name: centerConflict.skill.name,
-            count: alignFailed,
-          }),
-        );
-      } else {
-        toast.success(
-          t("project.updateCenterSuccess", { name: centerConflict.skill.name }),
-        );
-      }
-      await Promise.all([
-        refreshManagedSkills(),
-        refreshSkillGroups(),
-        loadSkills(),
-      ]);
-      setCenterConflict(null);
-      setCenterConflictAgent(null);
-    } catch (error: unknown) {
-      toast.error(getErrorMessage(error, t("common.error")));
-      return false;
-    } finally {
-      setUpdatingCenterSkill(null);
-    }
-  };
+    },
+  });
 
   const handleUpdateProject = restore.request;
 
@@ -806,58 +666,6 @@ export function ProjectDetail({ projectId }: { projectId?: string } = {}) {
     exitMultiSelect();
     setBatchDeleteConfirm(false);
     await Promise.all([loadSkills(), refreshProjects()]);
-  };
-
-  const handleBatchUpdateCenter = async () => {
-    if (!id) return;
-    setBatchUpdatingCenter(true);
-    try {
-      let updated = 0;
-      let failed = 0;
-      let conflicting = 0;
-      for (const skill of selectedSkills) {
-        const canUpdateCenter =
-          skill.status === "project_only" ||
-          skill.status === "project_newer" ||
-          skill.status === "diverged";
-        if (!canUpdateCenter) continue;
-        try {
-          const { alignFailed, conflicting: conflictingForSkill } =
-            await pushSkillToCenterAndAlign(skill);
-          // Refused outright: neither written nor failed, so it is counted on
-          // its own rather than folded into either total.
-          if (conflictingForSkill > 0) {
-            conflicting += 1;
-            continue;
-          }
-          // The push landed but some sibling failed to realign → the group is
-          // not fully in sync, so count it as failed rather than reporting a
-          // clean success.
-          if (alignFailed > 0) failed++;
-          else updated++;
-        } catch {
-          failed++;
-        }
-      }
-      if (updated > 0) {
-        toast.success(t("project.batchUpdatedCenter", { count: updated }));
-      }
-      if (conflicting > 0) {
-        toast.warning(
-          t("project.batchUpdateCenterConflict", { count: conflicting }),
-        );
-      }
-      if (failed > 0) {
-        toast.error(t("project.batchUpdateCenterFailed", { count: failed }));
-      }
-      await Promise.all([
-        refreshManagedSkills(),
-        refreshSkillGroups(),
-        loadSkills(),
-      ]);
-    } finally {
-      setBatchUpdatingCenter(false);
-    }
   };
 
   const handleBatchUpdateProject = () => restore.requestBatch(selectedSkills);
@@ -1258,8 +1066,8 @@ export function ProjectDetail({ projectId }: { projectId?: string } = {}) {
                       count: updatableCenterCount,
                     }),
                     icon: <Upload className="h-3.5 w-3.5" />,
-                    busy: batchUpdatingCenter,
-                    onSelect: handleBatchUpdateCenter,
+                    busy: centerUpload.batchUpdating,
+                    onSelect: () => void centerUpload.batch(selectedSkills),
                   },
                 ]
               : []),
@@ -1340,7 +1148,7 @@ export function ProjectDetail({ projectId }: { projectId?: string } = {}) {
           viewMode={viewMode}
           isMultiSelect={isMultiSelect}
           selectedIds={selectedIds}
-          updatingCenterSkill={updatingCenterSkill}
+          updatingCenterSkill={centerUpload.updatingSkill}
           updatingProjectSkill={updatingProjectSkill}
           togglingSkill={togglingSkill}
           togglingAgentTarget={togglingAgentTarget}
@@ -1351,7 +1159,7 @@ export function ProjectDetail({ projectId }: { projectId?: string } = {}) {
           supportsToggle={project.supports_skill_toggle}
           onSelect={toggleSelect}
           onOpenDetail={handleOpenDetail}
-          onUpdateCenter={handleUpdateCenter}
+          onUpdateCenter={centerUpload.request}
           onUpdateProject={handleUpdateProject}
           onGroupClick={handleGroupBadgeClick}
           onToggleAgent={handleToggleDetailAgent}
@@ -1367,9 +1175,11 @@ export function ProjectDetail({ projectId }: { projectId?: string } = {}) {
           key={getSkillKey(detailSkill)}
           projectId={project.id}
           skill={detailSkill}
-          updatingCenter={updatingCenterSkill === getSkillKey(detailSkill)}
+          updatingCenter={
+            centerUpload.updatingSkill === getSkillKey(detailSkill)
+          }
           updatingProject={updatingProjectSkill === getSkillKey(detailSkill)}
-          onUpdateCenter={() => void handleUpdateCenter(detailSkill)}
+          onUpdateCenter={() => void centerUpload.request(detailSkill)}
           onUpdateProject={() => void handleUpdateProject(detailSkill)}
           onClose={() => setDetailSkill(null)}
         />
@@ -1423,33 +1233,36 @@ export function ProjectDetail({ projectId }: { projectId?: string } = {}) {
         onApply={handleBatchEditTags}
       />
 
-      {centerConflict && (
+      {centerUpload.choice && (
         <ConfirmDialog
           open={true}
-          title={t("project.updateCenterConflictTitle")}
-          message={t("project.updateCenterConflictMessage", {
-            name: centerConflict.skill.name,
+          size="lg"
+          title={t("project.updateCenterChooseTitle")}
+          message={t("project.updateCenterChooseMessage", {
+            name: centerUpload.choice.skill.name,
+            versions: centerUpload.choice.versions.length,
           })}
-          details={centerConflict.variants.map(
-            (variant) => variant.agent_display_name,
-          )}
           tone="warning"
-          confirmLabel={t("project.updateCenterOverwrite")}
-          onClose={() => {
-            setCenterConflict(null);
-            setCenterConflictAgent(null);
-          }}
-          onConfirm={handleConfirmCenterConflict}
+          confirmLabel={t("project.updateCenterUploadAndSync", {
+            count: new Set(
+              centerUpload.choice.skill.variants.map(
+                (variant) => variant.agent,
+              ),
+            ).size,
+          })}
+          pendingLabel={t("project.updateCenterUploading")}
+          onClose={centerUpload.cancel}
+          onConfirm={centerUpload.confirm}
         >
           <ProjectSkillConflictPreview
             projectId={id ?? ""}
-            variants={centerConflict.variants}
-            selectedAgent={centerConflictAgent}
+            versions={centerUpload.choice.versions}
+            selectedKey={centerUpload.choice.versionKey}
             managedSkills={managedSkills}
             skillGroups={skillGroups}
-            selectedGroup={centerConflictGroup}
-            onSelectGroup={setCenterConflictGroup}
-            onSelectAgent={setCenterConflictAgent}
+            selectedGroup={centerUpload.choice.group}
+            onSelectGroup={centerUpload.selectGroup}
+            onSelectVersion={centerUpload.selectVersion}
           />
         </ConfirmDialog>
       )}

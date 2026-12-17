@@ -16,6 +16,8 @@ interface Props {
   details?: string[];
   children?: ReactNode;
   confirmLabel?: string;
+  /** Button text while onConfirm runs; defaults to the generic loading text. */
+  pendingLabel?: string;
   secondaryAction?: ReactNode;
   confirmDisabled?: boolean;
   initialFocusRef?: RefObject<HTMLElement | null>;
@@ -34,6 +36,7 @@ export function ConfirmDialog({
   details,
   children,
   confirmLabel,
+  pendingLabel,
   secondaryAction,
   confirmDisabled = false,
   initialFocusRef,
@@ -202,7 +205,9 @@ export function ConfirmDialog({
                 : "px-3 py-1.5 rounded-lg bg-red-600/90 hover:bg-red-500 text-white text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed border border-red-500/50 outline-none"
             }
           >
-            {loading ? t("common.loading") : confirmLabel || t("common.delete")}
+            {loading
+              ? (pendingLabel ?? t("common.loading"))
+              : confirmLabel || t("common.delete")}
           </button>
         </div>
       </div>

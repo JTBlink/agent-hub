@@ -90,6 +90,8 @@ fn sample_project_skill(
         center_skill_id: Some("skill-1".to_string()),
         last_modified_at,
         content_hash,
+        real_path: None,
+        is_symlink: false,
     }
 }
 
@@ -117,6 +119,8 @@ fn project_skill_with_dir(
         center_skill_id: None,
         last_modified_at: Some(1_000),
         content_hash,
+        real_path: None,
+        is_symlink: false,
     }
 }
 

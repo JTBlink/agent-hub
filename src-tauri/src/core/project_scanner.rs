@@ -44,10 +44,62 @@ pub struct ProjectSkillInfo {
     pub sync_status: String,
     #[serde(default)]
     pub center_skill_id: Option<String>,
-    #[serde(skip_serializing)]
+    /// Latest content mtime in milliseconds. The UI shows it so the user can
+    /// tell which of several differing copies was edited last.
     pub last_modified_at: Option<i64>,
-    #[serde(skip_serializing)]
+    /// Content fingerprint. Copies with the same value hold the same bytes, so
+    /// the UI can tell "agents share one directory" apart from a real conflict.
     pub content_hash: Option<String>,
+    /// Canonical directory holding the content. Agents whose copies resolve to
+    /// one directory share it, so the UI writes that directory only once.
+    #[serde(default)]
+    pub real_path: Option<String>,
+    /// True when this copy is itself a symlink to another directory. Restoring
+    /// it would replace the link instead of the content it points at.
+    #[serde(default)]
+    pub is_symlink: bool,
+}
+
+/// Content fingerprint, latest mtime and real location of one skill directory.
+#[derive(Clone, Default)]
+struct ContentSummary {
+    hash: Option<String>,
+    last_modified_at: Option<i64>,
+    real_path: Option<String>,
+}
+
+/// Fingerprints already computed during one scan, keyed by canonical path.
+///
+/// Agents commonly share one physical directory through symlinks (for example
+/// `.claude/skills/x -> ../../.agents/skills/x`). Without this cache a project
+/// with five agents hashed every shared file five times per scan.
+#[derive(Default)]
+struct ContentCache(std::collections::HashMap<PathBuf, ContentSummary>);
+
+impl ContentCache {
+    fn summarize(&mut self, path: &Path) -> ContentSummary {
+        let Ok(canonical) = std::fs::canonicalize(path) else {
+            return summarize_content(path);
+        };
+        self.0
+            .entry(canonical)
+            .or_insert_with_key(|canonical| ContentSummary {
+                real_path: Some(canonical.to_string_lossy().to_string()),
+                ..summarize_content(canonical)
+            })
+            .clone()
+    }
+}
+
+/// One recursive walk feeds both the content hash and the last-modified time
+/// (#248), instead of separate walks that each canonicalized every node.
+fn summarize_content(path: &Path) -> ContentSummary {
+    let entries = content_hash::list_content_files(path);
+    ContentSummary {
+        hash: Some(content_hash::hash_entries(&entries)),
+        last_modified_at: content_hash::latest_modified_ms(&entries),
+        real_path: None,
+    }
 }
 
 /// Read skills from all configured agents' project-level skill directories.
@@ -56,6 +108,7 @@ pub fn read_project_skills(
     agent_configs: &[AgentSkillConfig],
 ) -> Vec<ProjectSkillInfo> {
     let mut skills = Vec::new();
+    let mut cache = ContentCache::default();
 
     for config in agent_configs {
         let skills_dir = portable_join(project_path, &config.relative_skills_dir);
@@ -71,6 +124,7 @@ pub fn read_project_skills(
             &config.display_name,
             &mut skills,
             true,
+            &mut cache,
         );
         read_skills_from_dir(
             &disabled_dir,
@@ -79,6 +133,7 @@ pub fn read_project_skills(
             &config.display_name,
             &mut skills,
             true,
+            &mut cache,
         );
     }
 
@@ -94,6 +149,7 @@ pub fn read_linked_workspace_skills(
     recursive: bool,
 ) -> Vec<ProjectSkillInfo> {
     let mut skills = Vec::new();
+    let mut cache = ContentCache::default();
     read_skills_from_dir(
         skills_root,
         true,
@@ -101,6 +157,7 @@ pub fn read_linked_workspace_skills(
         agent_display_name,
         &mut skills,
         recursive,
+        &mut cache,
     );
     if let Some(disabled_root) = disabled_root {
         read_skills_from_dir(
@@ -110,6 +167,7 @@ pub fn read_linked_workspace_skills(
             agent_display_name,
             &mut skills,
             recursive,
+            &mut cache,
         );
     }
     skills.sort_by_key(|a| a.name.to_lowercase());
@@ -136,6 +194,7 @@ fn read_skills_from_dir(
     agent_display_name: &str,
     skills: &mut Vec<ProjectSkillInfo>,
     recursive: bool,
+    cache: &mut ContentCache,
 ) {
     for_each_skill_dir(dir, recursive, &mut |path, relative_path| {
         let SkillHeader {
@@ -144,15 +203,10 @@ fn read_skills_from_dir(
             description,
         } = skill_header(path);
         let files = list_files(path);
-
-        // One recursive walk feeds both the content hash and the
-        // last-modified time (#248). Previously this ran three separate
-        // walks per skill: `hash_directory`, plus `latest_modified_millis`
-        // which called `canonicalize()` on every node, so the workspace
-        // scan cost scaled at ~3× the necessary syscalls per skill.
-        let content_entries = content_hash::list_content_files(path);
-        let content_hash = Some(content_hash::hash_entries(&content_entries));
-        let last_modified_at = content_hash::latest_modified_ms(&content_entries);
+        let summary = cache.summarize(path);
+        let is_symlink = path
+            .symlink_metadata()
+            .is_ok_and(|meta| meta.file_type().is_symlink());
 
         skills.push(ProjectSkillInfo {
             name,
@@ -168,8 +222,10 @@ fn read_skills_from_dir(
             in_center: false,
             sync_status: "project_only".to_string(),
             center_skill_id: None,
-            last_modified_at,
-            content_hash,
+            last_modified_at: summary.last_modified_at,
+            content_hash: summary.hash,
+            real_path: summary.real_path,
+            is_symlink,
         });
     });
 }
@@ -350,4 +406,5 @@ fn list_files(dir: &Path) -> Vec<String> {
 }
 
 #[cfg(test)]
+#[path = "tests/project_scanner.rs"]
 mod tests;

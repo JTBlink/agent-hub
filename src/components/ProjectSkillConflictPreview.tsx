@@ -1,211 +1,198 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import * as api from "../lib/tauri";
-import type { ManagedSkill, ProjectSkill, SkillGroup } from "../lib/tauri";
+import { useSkillVersionFiles } from "../hooks/useSkillVersionFiles";
+import { formatGitCommitTime } from "../lib/gitTime";
+import type { ManagedSkill, SkillGroup } from "../lib/tauri";
+import {
+  versionAgentNames,
+  type SkillContentVersion,
+} from "../lib/projectSkillUpload";
 import { cn } from "../utils";
 import { DocumentDiffViewer } from "./DocumentDiffViewer";
 import { ProjectSkillUploadTarget } from "./ProjectSkillUploadTarget";
 
+/**
+ * Pick which content to upload when a skill's project copies differ. Agents
+ * holding the same content are one choice, so the list shows real
+ * alternatives only.
+ */
 export function ProjectSkillConflictPreview({
   projectId,
-  variants,
-  selectedAgent,
+  versions,
+  selectedKey,
   managedSkills,
   skillGroups,
   selectedGroup,
   onSelectGroup,
-  onSelectAgent,
+  onSelectVersion,
 }: {
   projectId: string;
-  variants: ProjectSkill[];
-  selectedAgent: string | null;
+  versions: SkillContentVersion[];
+  selectedKey: string;
   managedSkills: ManagedSkill[];
   skillGroups: SkillGroup[];
   selectedGroup?: string;
   onSelectGroup: (groupId: string) => void;
-  onSelectAgent: (agent: string) => void;
+  onSelectVersion: (key: string) => void;
 }) {
-  const { t } = useTranslation();
-  const [compareAgent, setCompareAgent] = useState<string | null>(null);
+  const { t, i18n } = useTranslation();
+  const [compareKey, setCompareKey] = useState<string | null>(null);
   const [activeFile, setActiveFile] = useState<string | null>(null);
-  const requestKey = [
-    projectId,
-    ...variants.map((variant) => `${variant.agent}:${variant.relative_path}`),
-  ].join("\u0000");
-  const [fileState, setFileState] = useState<{
-    key: string;
-    files: Record<string, Record<string, string>>;
-  } | null>(null);
+  const versionFiles = useSkillVersionFiles(projectId, versions);
+  const filesByVersion =
+    versionFiles.status === "ready" ? versionFiles.files : null;
 
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all(
-      variants.map(async (variant) => {
-        try {
-          const files = await api.getProjectSkillFiles(
-            projectId,
-            variant.relative_path,
-            variant.agent,
-          );
-          return [
-            variant.agent,
-            Object.fromEntries(
-              files.map((file) => [file.filename, file.content]),
-            ),
-          ] as const;
-        } catch {
-          return [variant.agent, {}] as const;
-        }
-      }),
-    ).then((entries) => {
-      if (cancelled) return;
-      setFileState({ key: requestKey, files: Object.fromEntries(entries) });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId, requestKey, variants]);
-
-  const loading = fileState?.key !== requestKey;
-  const filesByAgent = fileState?.key === requestKey ? fileState.files : {};
-  const fallbackCompareAgent =
-    variants.find((variant) => variant.agent !== selectedAgent)?.agent ?? null;
-  const effectiveCompareAgent =
-    compareAgent && variants.some((variant) => variant.agent === compareAgent)
-      ? compareAgent
-      : fallbackCompareAgent;
-
-  const selectedVariant = variants.find(
-    (variant) => variant.agent === selectedAgent,
-  );
-  const compareVariant = variants.find(
-    (variant) => variant.agent === effectiveCompareAgent,
-  );
-  const selectedFiles = selectedVariant
-    ? (filesByAgent[selectedVariant.agent] ?? {})
-    : {};
-  const compareFiles = compareVariant
-    ? (filesByAgent[compareVariant.agent] ?? {})
-    : {};
-  const filenames = Array.from(
+  const selected = versions.find((version) => version.key === selectedKey);
+  const others = versions.filter((version) => version.key !== selectedKey);
+  const compare =
+    others.find((version) => version.key === compareKey) ?? others[0];
+  const selectedFiles = (selected && filesByVersion?.[selected.key]) || {};
+  const compareFiles = (compare && filesByVersion?.[compare.key]) || {};
+  const changedFiles = Array.from(
     new Set([...Object.keys(selectedFiles), ...Object.keys(compareFiles)]),
-  ).sort();
-  const changedFiles = filenames.filter(
-    (filename) => selectedFiles[filename] !== compareFiles[filename],
-  );
+  )
+    .sort()
+    .filter((name) => selectedFiles[name] !== compareFiles[name]);
   const file =
-    activeFile && filenames.includes(activeFile)
+    activeFile && changedFiles.includes(activeFile)
       ? activeFile
-      : (changedFiles[0] ?? filenames[0] ?? null);
+      : (changedFiles[0] ?? null);
 
   return (
-    <div className="space-y-3">
-      {selectedVariant && (
+    <div className="space-y-4">
+      <div
+        role="radiogroup"
+        aria-label={t("project.updateCenterChooseTitle")}
+        className="space-y-2"
+      >
+        {versions.map((version, index) => {
+          const checked = version.key === selectedKey;
+          const modified =
+            version.lastModifiedAt === null
+              ? null
+              : formatGitCommitTime(
+                  version.lastModifiedAt / 1000,
+                  i18n.language,
+                );
+          return (
+            <label
+              key={version.key}
+              className={cn(
+                "flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 transition-colors",
+                checked
+                  ? "border-accent-border bg-accent/10"
+                  : "border-border-subtle hover:bg-surface-hover",
+              )}
+            >
+              <input
+                type="radio"
+                name="center-upload-version"
+                className="mt-0.5"
+                checked={checked}
+                onChange={() => onSelectVersion(version.key)}
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block break-words text-sm font-medium text-primary">
+                  {versionAgentNames(version)}
+                </span>
+                {modified && (
+                  <span className="mt-0.5 block text-xs text-muted">
+                    {t("project.updateCenterVersionModified", {
+                      time: modified,
+                    })}
+                  </span>
+                )}
+              </span>
+              {index === 0 && version.lastModifiedAt !== null && (
+                <span className="shrink-0 rounded-full bg-accent/15 px-2 py-0.5 text-xs text-accent-light">
+                  {t("project.updateCenterVersionLatest")}
+                </span>
+              )}
+            </label>
+          );
+        })}
+      </div>
+
+      <section className="space-y-2">
+        {others.length > 1 && (
+          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+            <span>{t("project.updateCenterCompareWith")}</span>
+            {others.map((version) => (
+              <button
+                key={version.key}
+                type="button"
+                aria-pressed={version === compare}
+                onClick={() => setCompareKey(version.key)}
+                className={cn(
+                  "max-w-full truncate rounded-full px-2 py-0.5",
+                  version === compare
+                    ? "bg-accent text-[var(--color-on-accent)]"
+                    : "bg-surface-hover text-secondary",
+                )}
+              >
+                {versionAgentNames(version)}
+              </button>
+            ))}
+          </div>
+        )}
+        {versionFiles.status === "error" ? (
+          <div
+            role="alert"
+            className="rounded-lg border border-border-subtle px-3 py-4 text-center text-xs text-muted"
+          >
+            {t("project.updateCenterPreviewFailed")}
+          </div>
+        ) : filesByVersion === null ? (
+          <div className="flex items-center justify-center gap-2 py-6 text-xs text-muted">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            {t("common.loading")}
+          </div>
+        ) : file && compare ? (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+              <div className="flex max-h-16 flex-wrap gap-1 overflow-y-auto">
+                {changedFiles.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-pressed={file === name}
+                    onClick={() => setActiveFile(name)}
+                    className={cn(
+                      "rounded px-2 py-0.5 font-mono",
+                      file === name
+                        ? "bg-accent text-[var(--color-on-accent)]"
+                        : "bg-surface-hover text-secondary",
+                    )}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+              <span>{t("project.updateCenterDiffLegend")}</span>
+            </div>
+            <DocumentDiffViewer
+              original={compareFiles[file] ?? ""}
+              updated={selectedFiles[file] ?? ""}
+              className="max-h-64 overflow-y-auto"
+            />
+          </>
+        ) : (
+          <div className="rounded-lg border border-border-subtle px-3 py-4 text-center text-xs text-muted">
+            {t("project.updateCenterNoDiff")}
+          </div>
+        )}
+      </section>
+
+      {selected && (
         <ProjectSkillUploadTarget
-          variant={selectedVariant}
+          variant={selected.variants[0]}
           managedSkills={managedSkills}
           skillGroups={skillGroups}
           selectedGroup={selectedGroup}
           onSelectGroup={onSelectGroup}
         />
       )}
-      <p className="text-xs leading-5 text-muted">
-        {t("project.updateCenterConflictHint")}
-      </p>
-      <div className="space-y-1.5">
-        {variants.map((variant) => (
-          <label
-            key={variant.agent}
-            className="flex cursor-pointer items-center gap-2 rounded-lg border border-border-subtle px-3 py-2 text-xs text-secondary hover:bg-surface-hover"
-          >
-            <input
-              type="radio"
-              name="center-conflict-source"
-              checked={selectedAgent === variant.agent}
-              onChange={() => onSelectAgent(variant.agent)}
-            />
-            <span className="font-medium">{variant.agent_display_name}</span>
-            <span className="ml-auto text-muted">
-              {variant.sync_status === "project_only"
-                ? t("project.syncStatus.projectOnly")
-                : t("project.syncStatus.diverged")}
-            </span>
-          </label>
-        ))}
-      </div>
-      {loading ? (
-        <div className="flex items-center justify-center gap-2 py-4 text-xs text-muted">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          {t("common.loading")}
-        </div>
-      ) : selectedVariant && compareVariant ? (
-        <>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-            <span className="rounded bg-accent/10 px-2 py-1 text-accent">
-              {t("project.updateCenterSelectedVersion", {
-                agent: selectedVariant.agent_display_name,
-              })}
-            </span>
-            <span>{t("project.updateCenterDiffLabel")}</span>
-            {variants
-              .filter((variant) => variant.agent !== selectedAgent)
-              .map((variant) => (
-                <button
-                  key={variant.agent}
-                  type="button"
-                  onClick={() => setCompareAgent(variant.agent)}
-                  className={cn(
-                    "rounded-full px-2 py-0.5",
-                    compareAgent === variant.agent
-                      ? "bg-accent text-white"
-                      : "bg-surface-hover text-secondary",
-                  )}
-                >
-                  {variant.agent_display_name}
-                </button>
-              ))}
-          </div>
-          {changedFiles.length > 0 ? (
-            <>
-              <div className="flex max-h-20 flex-wrap gap-1 overflow-y-auto">
-                {changedFiles.map((filename) => (
-                  <button
-                    key={filename}
-                    type="button"
-                    onClick={() => setActiveFile(filename)}
-                    className={cn(
-                      "rounded px-2 py-1 font-mono text-xs",
-                      file === filename
-                        ? "bg-accent text-white"
-                        : "bg-surface-hover text-secondary",
-                    )}
-                  >
-                    {filename}
-                  </button>
-                ))}
-              </div>
-              {file ? (
-                <div>
-                  <div className="mb-1.5 flex items-center justify-between text-xs text-muted">
-                    <span className="font-mono">{file}</span>
-                    <span>{t("project.updateCenterDiffLegend")}</span>
-                  </div>
-                  <DocumentDiffViewer
-                    original={compareFiles[file] ?? ""}
-                    updated={selectedFiles[file] ?? ""}
-                    className="max-h-64 overflow-y-auto"
-                  />
-                </div>
-              ) : null}
-            </>
-          ) : (
-            <div className="rounded-lg border border-border-subtle px-3 py-4 text-center text-xs text-muted">
-              {t("project.updateCenterNoDiff")}
-            </div>
-          )}
-        </>
-      ) : null}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { Download, Loader2, RotateCcw, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { ProjectSkill } from "../lib/tauri";
+import { canUploadToCenter } from "../lib/projectSkillUpload";
 import { cn } from "../utils";
 
 /** Shared sync controls for cards, list rows and the detail header. */
@@ -20,9 +21,7 @@ export function ProjectSkillSyncActions({
   variant?: "card" | "list";
 }) {
   const { t } = useTranslation();
-  const canUpload = ["project_only", "project_newer", "diverged"].includes(
-    status,
-  );
+  const canUpload = canUploadToCenter(status);
   const canPull = ["project_newer", "center_newer", "diverged"].includes(
     status,
   );

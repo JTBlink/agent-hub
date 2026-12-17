@@ -207,6 +207,8 @@ fn enriching_agent_local_skills_copies_center_tags() {
         center_skill_id: None,
         last_modified_at: None,
         content_hash: Some("same-hash".to_string()),
+        real_path: None,
+        is_symlink: false,
     };
 
     let managed = SkillRecord {

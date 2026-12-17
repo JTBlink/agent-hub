@@ -30,6 +30,56 @@ fn reads_nested_project_skills_recursively() {
     assert_eq!(skills[0].name, "Web Search");
 }
 
+#[cfg(unix)]
+#[test]
+fn agents_sharing_one_directory_report_one_fingerprint() {
+    let tmp = tempdir().unwrap();
+    let shared = tmp.path().join(".agents").join("skills").join("radar");
+    fs::create_dir_all(&shared).unwrap();
+    fs::write(shared.join("SKILL.md"), "---\nname: radar\n---\n").unwrap();
+    let claude_root = tmp.path().join(".claude").join("skills");
+    fs::create_dir_all(&claude_root).unwrap();
+    std::os::unix::fs::symlink("../../.agents/skills/radar", claude_root.join("radar")).unwrap();
+    let copy = tmp.path().join(".codex").join("skills").join("radar");
+    fs::create_dir_all(&copy).unwrap();
+    fs::write(copy.join("SKILL.md"), "---\nname: radar\n---\nedited\n").unwrap();
+
+    let configs = [
+        ("agents", ".agents/skills"),
+        ("claude_code", ".claude/skills"),
+        ("codex", ".codex/skills"),
+    ]
+    .map(|(key, dir)| AgentSkillConfig {
+        key: key.to_string(),
+        display_name: key.to_string(),
+        relative_skills_dir: dir.to_string(),
+    });
+
+    let skills = read_project_skills(tmp.path(), &configs);
+    let hash_of = |agent: &str| {
+        skills
+            .iter()
+            .find(|skill| skill.agent == agent)
+            .and_then(|skill| skill.content_hash.clone())
+            .unwrap()
+    };
+    assert_eq!(hash_of("agents"), hash_of("claude_code"));
+    assert_ne!(hash_of("agents"), hash_of("codex"));
+
+    let skill_of = |agent: &str| skills.iter().find(|skill| skill.agent == agent).unwrap();
+    assert!(skill_of("claude_code").is_symlink);
+    assert!(!skill_of("agents").is_symlink);
+    assert_eq!(
+        skill_of("agents").real_path,
+        skill_of("claude_code").real_path
+    );
+    assert_ne!(skill_of("agents").real_path, skill_of("codex").real_path);
+
+    let json = serde_json::to_value(&skills[0]).unwrap();
+    assert!(json["content_hash"].is_string());
+    assert!(json["last_modified_at"].is_i64());
+}
+
 #[test]
 fn prefers_skill_dir_over_namespace_parent_dir() {
     let tmp = tempdir().unwrap();
