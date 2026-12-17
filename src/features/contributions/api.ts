@@ -1,4 +1,4 @@
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import type { TaskProvider } from "../../lib/taskBrowserApi";
 import type { Report, SyncSettings } from "./report";
 
@@ -24,19 +24,48 @@ export type ContributionProgress =
       finished: RepositoryProgress[];
     };
 
-export const getContributionReport = (
-  provider: TaskProvider,
-  requestId: string,
-  onProgress: (progress: ContributionProgress) => void,
-) =>
-  invoke<Report>("contribution_report", {
-    provider,
-    requestId,
-    progress: new Channel(onProgress),
-  });
+/** A running sync as the backend holds it; `finished` is the whole list for the current host. */
+export type SyncSnapshot = {
+  sequence: number;
+  started_at: number;
+  scan_started_at: number | null;
+  progress: ContributionProgress | null;
+  finished: RepositoryProgress[];
+};
 
-export const cancelContributionReport = (requestId: string) =>
-  invoke<void>("cancel_contribution_report", { requestId });
+export type ContributionState = {
+  sequence: number;
+  report: Report | null;
+  sync: SyncSnapshot | null;
+  failed: boolean;
+  synced_at: number | null;
+};
+
+/** `sequence` orders every change of one platform, so late or repeated events can be dropped. */
+export type ContributionSyncEvent = {
+  provider: TaskProvider;
+  sequence: number;
+} & (
+  | { kind: "started"; started_at: number }
+  | { kind: "progress"; progress: ContributionProgress }
+  | { kind: "finished"; failed: boolean }
+);
+
+export const contributionSyncEvent = "contribution-sync";
+
+/** Tell the backend the page opened: it returns what to show now and syncs when stale. */
+export const openContributions = (provider: TaskProvider) =>
+  invoke<ContributionState>("contribution_open", { provider });
+
+/** Read the latest report and any running sync without contacting the platform. */
+export const getContributionState = (provider: TaskProvider) =>
+  invoke<ContributionState>("contribution_state", { provider });
+
+/** Start a sync that keeps running after the page closes, or join the running one. */
+export const startContributionSync = (
+  provider: TaskProvider,
+  restart: boolean,
+) => invoke<SyncSnapshot>("contribution_sync", { provider, restart });
 
 export const getContributionSyncSettings = (provider: TaskProvider) =>
   invoke<SyncSettings>("contribution_sync_settings", { provider });

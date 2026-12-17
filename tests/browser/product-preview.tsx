@@ -493,6 +493,11 @@ const contributionSyncSettings = new Map<
   { schedule: "daily" | "six_hours" | "paused"; concurrency: number }
 >();
 const previewCallbacks = new Map<number, (message: unknown) => void>();
+const previewEventListeners = new Map<string, number[]>();
+/** Platforms whose `?sync=demo` run has finished and now have a report to show. */
+const previewSynced = new Set<"github" | "gitlab">();
+/** Orders preview sync changes the way the backend does, across repeated syncs. */
+let previewSyncSequence = 0;
 let nextPreviewCallback = 1;
 const demoNames = [
   "orbit/gateway",
@@ -507,17 +512,34 @@ const demoNames = [
   "data/warehouse-jobs",
 ];
 /** `?sync=demo` streams scanning progress like a real multi-repository sync. */
-async function streamPreviewSync(channel: number, host: string) {
-  const send = (index: number, message: unknown) =>
-    previewCallbacks.get(channel)?.({ index, message });
+async function streamPreviewSync(provider: "github" | "gitlab", host: string) {
+  const emit = (sequence: number, change: object) =>
+    previewEventListeners.get("contribution-sync")?.forEach((listener) =>
+      previewCallbacks.get(listener)?.({
+        event: "contribution-sync",
+        id: listener,
+        payload: { provider, sequence, ...change },
+      }),
+    );
+  const send = (progress: unknown) =>
+    emit(++previewSyncSequence, { kind: "progress", progress });
+  const finish = () => {
+    previewSynced.add(provider);
+    emit(++previewSyncSequence, { kind: "finished", failed: false });
+  };
+  // Without `?sync=demo` a refresh completes at once, as an unchanged platform would.
+  if (previewParams.get("sync") !== "demo") {
+    await Promise.resolve();
+    finish();
+    return;
+  }
   const outcomes = ["synced", "unchanged", "idle", "idle", "synced", "failed"];
   const names = Array.from(
     { length: 48 },
     (_, index) =>
       `${demoNames[index % demoNames.length]}${index < demoNames.length ? "" : `-${Math.floor(index / demoNames.length) + 1}`}`,
   );
-  let index = 0;
-  send(index++, { stage: "discovering", host });
+  send({ stage: "discovering", host });
   await new Promise((done) => setTimeout(done, 1200));
   for (let completed = 0; completed <= names.length; completed += 2) {
     const finished = names
@@ -533,7 +555,7 @@ async function streamPreviewSync(channel: number, host: string) {
           failure: outcome === "failed" ? "rate_limit" : null,
         };
       });
-    send(index++, {
+    send({
       stage: "scanning",
       host,
       completed,
@@ -543,8 +565,23 @@ async function streamPreviewSync(channel: number, host: string) {
     });
     await new Promise((done) => setTimeout(done, 450));
   }
-  send(index++, { stage: "finalizing", host });
+  send({ stage: "finalizing", host });
   await new Promise((done) => setTimeout(done, 600));
+  finish();
+}
+/** Register a preview sync the way the backend does: its snapshot first, then its events. */
+function startPreviewSync(provider: "github" | "gitlab") {
+  const snapshot = {
+    sequence: ++previewSyncSequence,
+    started_at: Date.now(),
+    scan_started_at: null,
+    progress: null,
+    finished: [],
+  };
+  setTimeout(
+    () => void streamPreviewSync(provider, `${provider}.example.invalid`),
+  );
+  return snapshot;
 }
 Object.assign(window, {
   __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
@@ -563,7 +600,8 @@ Object.assign(window, {
         ids?: string[];
         draft?: AutomationDraft;
         provider?: "github" | "gitlab";
-        progress?: { id: number };
+        event?: string;
+        handler?: number;
         settings?: {
           schedule: "daily" | "six_hours" | "paused";
           concurrency: number;
@@ -575,21 +613,36 @@ Object.assign(window, {
       const taskPreview = taskTerminalFixture(command, args);
       if (taskPreview.handled) return taskPreview.value;
       switch (command) {
-        case "contribution_report": {
+        case "contribution_sync":
+          return startPreviewSync(args?.provider ?? "github");
+        case "contribution_open":
+        case "contribution_state": {
           const provider = args?.provider ?? "github";
           const github = provider === "github";
           const date = "2026-12-12T02:41:00Z";
-          if (previewParams.get("sync") === "demo" && args?.progress)
-            await streamPreviewSync(
-              args.progress.id,
-              github ? "github.example.invalid" : "gitlab.example.invalid",
-            );
+          // `?sync=demo` opens without a report, so the page syncs before showing one.
+          if (
+            previewParams.get("sync") === "demo" &&
+            !previewSynced.has(provider)
+          ) {
+            const sync =
+              command === "contribution_open"
+                ? startPreviewSync(provider)
+                : null;
+            return {
+              sequence: previewSyncSequence,
+              report: null,
+              sync,
+              failed: false,
+              synced_at: null,
+            };
+          }
           const author = {
             id: "account:1",
             name: "Demo contributor",
             login: "demo",
           };
-          return {
+          const report = {
             provider,
             anchor: "2026-12-12",
             sources: [
@@ -630,6 +683,13 @@ Object.assign(window, {
                 ],
               },
             ],
+          };
+          return {
+            sequence: previewSyncSequence,
+            report,
+            sync: null,
+            failed: false,
+            synced_at: Date.now(),
           };
         }
         case "contribution_sync_settings":
@@ -923,9 +983,15 @@ Object.assign(window, {
           return { is_repo: false };
         case "check_all_skill_updates":
         case "log_startup_event":
-        case "plugin:event|listen":
         case "plugin:event|unlisten":
           return null;
+        case "plugin:event|listen":
+          if (args?.event && args.handler !== undefined)
+            previewEventListeners.set(args.event, [
+              ...(previewEventListeners.get(args.event) ?? []),
+              args.handler,
+            ]);
+          return args?.handler ?? null;
         default:
           throw new Error(`Documentation preview does not support: ${command}`);
       }

@@ -16,11 +16,11 @@ static ACCOUNT_REVISIONS: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)
 
 #[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
 pub(crate) fn authorization_revision(provider: Provider) -> u64 {
-    ACCOUNT_REVISIONS[usize::from(provider == Provider::Gitlab)].load(Ordering::Acquire)
+    ACCOUNT_REVISIONS[provider.index()].load(Ordering::Acquire)
 }
 
 pub(crate) fn advance_authorization_revision(provider: Provider) {
-    ACCOUNT_REVISIONS[usize::from(provider == Provider::Gitlab)].fetch_add(1, Ordering::AcqRel);
+    ACCOUNT_REVISIONS[provider.index()].fetch_add(1, Ordering::AcqRel);
 }
 
 pub(crate) struct AccountAdapter {

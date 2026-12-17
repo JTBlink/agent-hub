@@ -1,15 +1,20 @@
 import { listen } from "@tauri-apps/api/event";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { TaskProvider } from "../../lib/taskBrowserApi";
 import {
-  cancelContributionReport,
-  getContributionReport,
+  contributionSyncEvent,
+  getContributionState,
+  openContributions,
+  startContributionSync,
   type ContributionProgress,
+  type ContributionState,
+  type ContributionSyncEvent,
   type RepositoryProgress,
+  type SyncSnapshot,
 } from "./api";
 import type { Report } from "./report";
 
-/** Live state of one sync request; `finished` accumulates per host in completion order. */
+/** Live state of one sync; `finished` accumulates per host in completion order. */
 export type ContributionSync = {
   progress?: ContributionProgress;
   finished: RepositoryProgress[];
@@ -17,6 +22,7 @@ export type ContributionSync = {
   scanStartedAt?: number;
 };
 
+/** Mirrors the backend's per-host accumulation, applied here to the deltas events carry. */
 function advance(
   sync: ContributionSync,
   next: ContributionProgress,
@@ -42,77 +48,164 @@ function advance(
   };
 }
 
+const attach = (snapshot: SyncSnapshot): ContributionSync => ({
+  progress: snapshot.progress ?? undefined,
+  finished: snapshot.finished,
+  startedAt: snapshot.started_at,
+  scanStartedAt: snapshot.scan_started_at ?? undefined,
+});
+
+type Screen = {
+  report: (report: Report | undefined) => void;
+  sync: (
+    next:
+      | ContributionSync
+      | undefined
+      | ((sync: ContributionSync | undefined) => ContributionSync),
+  ) => void;
+  failed: (failed: boolean) => void;
+  /** No sync is running any more, so a user-requested sync view can close. */
+  settled: () => void;
+};
+
+/**
+ * Keeps one page in step with the backend's sync for a platform.
+ *
+ * Events carry a per-platform sequence. A state read replaces everything up to its sequence, so
+ * events are held while a read is in flight, late ones are dropped, and a gap triggers a read.
+ * Reading and following stay in one closure because they share that sequence state and call
+ * each other; splitting them would only pass the same four variables back and forth.
+ */
+function followSync(provider: TaskProvider, screen: Screen) {
+  let live = true;
+  let sequence = -1;
+  let reported = -1;
+  let held: ContributionSyncEvent[] | undefined;
+  let unlisten: (() => void) | undefined;
+
+  const read = async (fetch: typeof getContributionState) => {
+    held ??= [];
+    const state: ContributionState | undefined = await fetch(provider).catch(
+      () => undefined,
+    );
+    const waiting = held ?? [];
+    held = undefined;
+    if (!live) return;
+    if (!state) screen.failed(true);
+    // The report follows the newest read even when a sync started meanwhile.
+    if (state && state.sequence > reported) {
+      reported = state.sequence;
+      screen.report(state.report ?? undefined);
+    }
+    if (state && state.sequence >= sequence) {
+      sequence = state.sequence;
+      screen.failed(state.failed);
+      screen.sync(state.sync ? attach(state.sync) : undefined);
+      if (!state.sync) screen.settled();
+    }
+    waiting.forEach(follow);
+  };
+  const follow = (event: ContributionSyncEvent) => {
+    if (!live || event.provider !== provider) return;
+    if (held) return void held.push(event);
+    if (event.sequence <= sequence) return;
+    if (sequence >= 0 && event.sequence !== sequence + 1) {
+      // An event went missing; the state has everything the lost ones carried.
+      held = [event];
+      return void read(getContributionState);
+    }
+    sequence = event.sequence;
+    if (event.kind === "started") {
+      screen.failed(false);
+      screen.sync({ finished: [], startedAt: event.started_at });
+    } else if (event.kind === "progress") {
+      screen.sync((sync) =>
+        advance(
+          sync ?? { finished: [], startedAt: Date.now() },
+          event.progress,
+        ),
+      );
+    } else {
+      screen.sync(undefined);
+      screen.failed(event.failed);
+      screen.settled();
+      // The report is read once per finished sync rather than carried by the event. A failed
+      // sync is read too, so a report the account can no longer show is dropped.
+      void read(getContributionState);
+    }
+  };
+
+  return {
+    /** Subscribe before the first read so no event falls between the two. */
+    async connect() {
+      const stop = await listen<ContributionSyncEvent>(
+        contributionSyncEvent,
+        ({ payload }) => follow(payload),
+      ).catch(() => undefined);
+      if (!live) return stop?.();
+      unlisten = stop;
+      await read(openContributions);
+    },
+    async start(restart: boolean) {
+      screen.failed(false);
+      try {
+        const snapshot = await startContributionSync(provider, restart);
+        if (!live || snapshot.sequence < sequence) return;
+        sequence = snapshot.sequence;
+        screen.sync(attach(snapshot));
+      } catch {
+        if (!live) return;
+        screen.failed(true);
+        screen.settled();
+      }
+    },
+    dispose() {
+      live = false;
+      unlisten?.();
+    },
+  };
+}
+
+/**
+ * The platform's latest report plus the sync the backend may be running for it.
+ *
+ * The backend owns the sync and decides when opening the page needs one, so leaving the page
+ * does not stop it and coming back attaches to the same progress.
+ */
 export function useContributionReport(provider: TaskProvider) {
   const [report, setReport] = useState<Report>();
-  const [busy, setBusy] = useState(true);
+  const [sync, setSync] = useState<ContributionSync>();
   const [failed, setFailed] = useState(false);
-  const [sync, setSync] = useState<ContributionSync>(() => ({
-    finished: [],
-    startedAt: Date.now(),
-  }));
   // A sync the user started stays in view until it ends; background syncs do not.
   const [watching, setWatching] = useState(false);
-  const activeRequest = useRef<{ id?: string }>({});
-  const update = useCallback(async () => {
-    const active = activeRequest.current;
-    if (active.id) void cancelContributionReport(active.id).catch(() => {});
-    const requestId = crypto.randomUUID();
-    active.id = requestId;
-    setBusy(true);
-    setFailed(false);
-    setSync({ finished: [], startedAt: Date.now() });
-    try {
-      const result = await getContributionReport(
-        provider,
-        requestId,
-        (next) => {
-          if (active.id === requestId) setSync((sync) => advance(sync, next));
-        },
-      );
-      if (active.id === requestId && result.provider === provider)
-        setReport(result);
-    } catch {
-      if (active.id === requestId) setFailed(true);
-    } finally {
-      if (active.id === requestId) {
-        active.id = undefined;
-        setBusy(false);
-        setWatching(false);
-      }
-    }
-  }, [provider]);
+  const feed = useRef<ReturnType<typeof followSync>>(undefined);
   useEffect(() => {
-    const active = activeRequest.current;
-    let disposed = false;
-    void update();
-    const listener = listen<TaskProvider>(
-      "contribution-report-updated",
-      ({ payload }) => {
-        if (!disposed && payload === provider && !active.id) void update();
-      },
-    ).catch(() => undefined);
-    return () => {
-      disposed = true;
-      if (active.id) void cancelContributionReport(active.id).catch(() => {});
-      active.id = undefined;
-      void listener.then((unlisten) => unlisten?.());
-    };
-  }, [provider, update]);
+    const next = followSync(provider, {
+      report: setReport,
+      sync: setSync,
+      failed: setFailed,
+      settled: () => setWatching(false),
+    });
+    feed.current = next;
+    void next.connect();
+    return () => next.dispose();
+  }, [provider]);
+
   return {
     report,
-    busy,
+    busy: sync !== undefined,
     failed,
     sync,
     watching,
-    update,
-    /** Refresh on the user's request, keeping the sync view in front until it ends. */
+    /** Sync on the user's request, keeping the sync view in front until it ends. */
     refresh: () => {
       setWatching(true);
-      void update();
+      void feed.current?.start(false);
     },
+    /** Sync again for a changed account, dropping what the previous one could read. */
     refreshIdentity: () => {
       setReport(undefined);
-      void update();
+      void feed.current?.start(true);
     },
   };
 }

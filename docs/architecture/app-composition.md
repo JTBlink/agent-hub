@@ -75,7 +75,7 @@ React 工作台仍通过共享 Vite 工程构建。SDK 注册表候选将桌面�
 
 GitHub 与 GitLab 的后端实现分别位于 `core/platforms/github/` 与 `core/platforms/gitlab/`，任务领域只保留共享模型、验证与有界结果解析。GitHub 的凭据、备份 HTTP 接口、更新源与引导连接归 GitHub 模块，通用 Git 备份命令不依赖它。平台类型保留用于兼容已有绑定，实际查询在平台不可用时先拒绝，不执行外部 CLI；列表不展示不可用绑定，原始数据不删除。
 
-代码贡献由产品的 `contributions` 能力独立启用，选择 `github`、`gitlab` 或两者提供数据。关闭 `contributions` 会移除该功能的路由、侧栏入口、IPC 和后台同步。统计模块通过平台适配器读取远端数据，共用平台账号服务；页面复用任务面板的账号入口、`PlatformAccountsProvider` 和账号弹窗，分别保存各平台的同步频率和并行仓库数。
+代码贡献由产品的 `contributions` 能力独立启用，选择 `github`、`gitlab` 或两者提供数据。关闭 `contributions` 会移除该功能的路由、侧栏入口、IPC 和后台同步。统计模块通过平台适配器读取远端数据，共用平台账号服务；页面复用任务面板的账号入口、`PlatformAccountsProvider` 和账号弹窗，分别保存各平台的同步频率和并行仓库数。每个平台同一时间只运行一次同步，由后端 `core/contributions/live` 持有当前进度和最近一次的统计结果；页面通过 `contribution_state` 读取、`contribution_sync` 发起，并订阅 `contribution-sync` 事件，离开页面不影响同步。应用启动时不扫描：页面首次打开时调用 `contribution_open`，由后端判断是否需要同步（无结果、结果超过 10 分钟或账号已变更），此后定时同步才会运行。结果只保存在进程内存中，账号变更后失效。
 
 平台账号服务位于 `core/platforms/accounts.rs`，CLI 进程调用由 `core/platforms/cli.rs` 与仓库任务共用；GitHub／GitLab 在各自 `accounts.rs` 定义登录、查询、切换命令和安全字段解析。GitHub 使用 CLI 原生已保存账号切换；GitLab 每个主机独立保存登录，同一主机更换身份通过重新登录完成。Token 仅通过标准输入交给 CLI，应用不持久化凭据、不返回原始登录诊断。`platform_account_hosts_v1` 仅保存已验证站点的主机与来源元数据，默认空，最多 64 项；账号弹窗可移除站点记录，不执行 CLI 登出。
 

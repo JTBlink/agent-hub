@@ -147,8 +147,8 @@ function ContributionWorkspace({
     () => report && filterReport(report, days),
     [report, days],
   );
-  // First loads and user refreshes take the centre; background refreshes keep the report visible.
-  const staged = busy && (!data || watching);
+  // First loads and user refreshes take the centre; background syncs keep the report visible.
+  const staged = sync !== undefined && (!data || watching);
   const request = requestType(platform.id);
   const sidebar = useContext(SidebarVisibilityContext)?.routeSidebarContainer;
   const returnFocus = useRef<HTMLButtonElement>(null);
@@ -261,7 +261,7 @@ function ContributionWorkspace({
             <span className="text-xs text-secondary">{platform.label}</span>
           )}
         </WorkspaceToolbar>
-        {busy && !staged && (
+        {sync && !staged && (
           <ContributionSyncStrip platform={platform.label} sync={sync} />
         )}
         <div className="contribution-body flex min-h-0 min-w-0 flex-1 gap-3">
@@ -269,7 +269,7 @@ function ContributionWorkspace({
             className="contribution-scroll workbench-page-scroll min-h-0 min-w-0 flex-1 space-y-3 overflow-auto"
             ref={content}
           >
-            {staged && (
+            {sync && staged && (
               <div className="contribution-sync-frame">
                 <ContributionSyncStage
                   platform={platform.label}

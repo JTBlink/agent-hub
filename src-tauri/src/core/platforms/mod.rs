@@ -10,6 +10,14 @@ pub(crate) mod hosts;
 pub mod schedules;
 use crate::core::task_browser::{Provider, TaskFailure};
 impl Provider {
+    /// Position of this provider in a per-provider table.
+    pub(crate) const fn index(self) -> usize {
+        match self {
+            Self::Github => 0,
+            Self::Gitlab => 1,
+        }
+    }
+
     /// Whether this provider implementation is included in the current product.
     pub fn enabled(self) -> bool {
         match self {

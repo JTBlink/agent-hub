@@ -24,8 +24,8 @@ const REQUEST_OVERLAP_MINUTES: i64 = 10;
 /// Slack between the platform's push time and the local clock that stamped the cached read.
 const CLOCK_SKEW_MINUTES: i64 = 5;
 
-/// Progress scoped to a report request and, after discovery starts, its current host.
-#[derive(Serialize)]
+/// Progress scoped to one sync and, after discovery starts, its current host.
+#[derive(Clone, Serialize)]
 #[serde(tag = "stage", rename_all = "snake_case")]
 pub enum Progress {
     Waiting,
@@ -40,6 +40,17 @@ pub enum Progress {
     Finalizing {
         host: String,
     },
+}
+
+impl Progress {
+    pub(super) fn host(&self) -> Option<&str> {
+        match self {
+            Self::Waiting => None,
+            Self::Discovering { host }
+            | Self::Scanning { host, .. }
+            | Self::Finalizing { host } => Some(host),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -64,7 +75,7 @@ pub struct RepositoryProgress {
 }
 
 /// One scanning update, before the caller attaches its host.
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct ScanStep {
     pub completed: usize,
     pub total: usize,

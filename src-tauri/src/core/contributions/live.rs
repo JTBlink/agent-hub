@@ -1,0 +1,330 @@
+//! The one sync a platform runs at a time and its latest report, shared by every window.
+//!
+//! A sync belongs to the application rather than to the page that asked for it, so leaving the
+//! page keeps it running and a page opened later attaches to the same progress.
+use super::{
+    scan::{Progress, RepositoryProgress},
+    settings::due,
+    snapshot::{self, Report},
+};
+use crate::core::{
+    platforms::accounts::authorization_revision,
+    skill_store::SkillStore,
+    task_browser::{Provider, TaskFailure},
+};
+use chrono::Utc;
+use serde::Serialize;
+use std::{
+    panic::{catch_unwind, AssertUnwindSafe},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, MutexGuard,
+    },
+};
+
+/// Opening the page again within this time shows the last report without another sync.
+const FRESH_MS: i64 = 10 * 60_000;
+/// A scheduled sync that failed waits this long, so an offline platform is not retried every tick.
+const RETRY_MS: i64 = 30 * 60_000;
+
+static SLOTS: [Mutex<Slot>; 2] = [Mutex::new(Slot::EMPTY), Mutex::new(Slot::EMPTY)];
+
+struct Slot {
+    /// Counts every change of this platform, across syncs, so windows can spot a late or missing event.
+    sequence: u64,
+    /// Whether the page has been opened in this process. Until then nothing scans, so starting
+    /// the application never launches a sync.
+    opened: bool,
+    failed: bool,
+    synced_at: Option<i64>,
+    retry_after: Option<i64>,
+    report: Option<Arc<Report>>,
+    running: Option<Running>,
+}
+
+struct Running {
+    /// Also identifies the sync: a job is current while the slot holds its flag.
+    cancel: Arc<AtomicBool>,
+    view: SyncView,
+}
+
+impl Slot {
+    const EMPTY: Self = Self {
+        sequence: 0,
+        opened: false,
+        failed: false,
+        synced_at: None,
+        retry_after: None,
+        report: None,
+        running: None,
+    };
+
+    /// The report still readable with the current authorization, and when it was read.
+    fn current_report(&self, provider: Provider) -> Option<(Arc<Report>, i64)> {
+        let revision = authorization_revision(provider);
+        self.report
+            .clone()
+            .filter(|report| report.revision == revision)
+            .zip(self.synced_at)
+    }
+
+    fn state(&self, provider: Provider) -> SyncState {
+        let (report, synced_at) = self.current_report(provider).unzip();
+        SyncState {
+            sequence: self.sequence,
+            report,
+            sync: self.running.as_ref().map(|running| running.view.clone()),
+            failed: self.failed,
+            synced_at,
+        }
+    }
+}
+
+fn slot(provider: Provider) -> MutexGuard<'static, Slot> {
+    SLOTS[provider.index()]
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+}
+
+fn now_ms() -> i64 {
+    Utc::now().timestamp_millis()
+}
+
+/// A running sync as a window attaching to it needs it. Times are Unix milliseconds.
+#[derive(Clone, Serialize)]
+pub struct SyncView {
+    pub sequence: u64,
+    pub started_at: i64,
+    pub scan_started_at: Option<i64>,
+    pub progress: Option<Progress>,
+    /// Repositories finished on the host being scanned, in completion order.
+    pub finished: Vec<RepositoryProgress>,
+}
+
+impl SyncView {
+    fn advance(&mut self, mut next: Progress, now: i64) {
+        let same_scan = matches!(
+            (&self.progress, next.host()),
+            (Some(Progress::Scanning { host, .. }), Some(next)) if host == next
+        );
+        match &mut next {
+            Progress::Scanning { step, .. } => {
+                if !same_scan {
+                    self.finished.clear();
+                    self.scan_started_at = Some(now);
+                }
+                // The view carries the whole list, so the stored step keeps no second copy.
+                self.finished.append(&mut step.finished);
+            }
+            Progress::Finalizing { .. } if same_scan => {}
+            _ => {
+                self.finished.clear();
+                self.scan_started_at = None;
+            }
+        }
+        self.progress = Some(next);
+    }
+}
+
+/// What a window needs to show the page without waiting for the platform.
+#[derive(Serialize)]
+pub struct SyncState {
+    pub sequence: u64,
+    /// The latest report read with the current authorization, when this process has one.
+    #[serde(serialize_with = "serialize_report")]
+    pub report: Option<Arc<Report>>,
+    pub sync: Option<SyncView>,
+    /// Whether the last finished sync ended without a report.
+    pub failed: bool,
+    pub synced_at: Option<i64>,
+}
+
+fn serialize_report<S: serde::Serializer>(
+    report: &Option<Arc<Report>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    report.as_deref().serialize(serializer)
+}
+
+#[derive(Clone, Serialize)]
+pub struct SyncEvent {
+    pub provider: Provider,
+    pub sequence: u64,
+    #[serde(flatten)]
+    pub change: SyncChange,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SyncChange {
+    Started { started_at: i64 },
+    Progress { progress: Progress },
+    Finished { failed: bool },
+}
+
+/// Read the latest report and any running sync without contacting the platform.
+pub fn state(provider: Provider) -> Result<SyncState, TaskFailure> {
+    provider.require()?;
+    Ok(slot(provider).state(provider))
+}
+
+/// The page was opened: sync unless a sync is running or the report is fresh, and let the
+/// schedule run from now on. The caller runs the returned job.
+pub fn open(
+    provider: Provider,
+    notify: &dyn Fn(SyncEvent),
+) -> Result<(SyncState, Option<Job>), TaskFailure> {
+    provider.require()?;
+    let stale = {
+        let mut slot = slot(provider);
+        slot.opened = true;
+        slot.running.is_none()
+            && slot
+                .current_report(provider)
+                .map_or(true, |(_, synced_at)| now_ms() - synced_at >= FRESH_MS)
+    };
+    let job = if stale {
+        begin(provider, false, notify)?.1
+    } else {
+        None
+    };
+    Ok((slot(provider).state(provider), job))
+}
+
+/// A registered sync. Dropping it without running releases the platform for the next sync.
+pub struct Job {
+    provider: Provider,
+    cancel: Arc<AtomicBool>,
+}
+
+/// Join the running sync, or register a new one for the caller to run.
+///
+/// `restart` replaces a running sync, for when its account is no longer the one to read.
+pub fn begin(
+    provider: Provider,
+    restart: bool,
+    notify: &dyn Fn(SyncEvent),
+) -> Result<(SyncView, Option<Job>), TaskFailure> {
+    provider.require()?;
+    let (view, job) = {
+        let mut slot = slot(provider);
+        if let Some(running) = &slot.running {
+            if !restart {
+                return Ok((running.view.clone(), None));
+            }
+            running.cancel.store(true, Ordering::Release);
+        }
+        slot.sequence += 1;
+        slot.failed = false;
+        let job = Job {
+            provider,
+            cancel: Arc::new(AtomicBool::new(false)),
+        };
+        let view = SyncView {
+            sequence: slot.sequence,
+            started_at: now_ms(),
+            scan_started_at: None,
+            progress: None,
+            finished: Vec::new(),
+        };
+        slot.running = Some(Running {
+            cancel: job.cancel.clone(),
+            view: view.clone(),
+        });
+        (view, job)
+    };
+    notify(SyncEvent {
+        provider,
+        sequence: view.sequence,
+        change: SyncChange::Started {
+            started_at: view.started_at,
+        },
+    });
+    Ok((view, Some(job)))
+}
+
+impl Job {
+    /// Scan the platform, publishing progress and the outcome unless a newer sync replaced this one.
+    pub fn run(self, store: &SkillStore, notify: &dyn Fn(SyncEvent)) {
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            snapshot::report(store, self.provider, &self.cancel, |progress| {
+                self.publish(notify, |slot| {
+                    let event = progress.clone();
+                    if let Some(running) = &mut slot.running {
+                        running.view.advance(progress, now_ms());
+                    }
+                    SyncChange::Progress { progress: event }
+                });
+            })
+        }));
+        let report = result.ok().and_then(Result::ok).map(Arc::new);
+        let failed = report.is_none();
+        self.publish(notify, |slot| {
+            slot.running = None;
+            slot.failed = failed;
+            slot.retry_after = failed.then(|| now_ms() + RETRY_MS);
+            if let Some(report) = report {
+                slot.synced_at = Some(now_ms());
+                slot.report = Some(report);
+            }
+            SyncChange::Finished { failed }
+        });
+    }
+
+    fn current(&self, slot: &Slot) -> bool {
+        slot.running
+            .as_ref()
+            .is_some_and(|running| Arc::ptr_eq(&running.cancel, &self.cancel))
+    }
+
+    /// Apply a change of this sync and announce it, unless the sync was replaced.
+    fn publish(&self, notify: &dyn Fn(SyncEvent), change: impl FnOnce(&mut Slot) -> SyncChange) {
+        let event = {
+            let mut slot = slot(self.provider);
+            if !self.current(&slot) {
+                return;
+            }
+            slot.sequence += 1;
+            let sequence = slot.sequence;
+            if let Some(running) = &mut slot.running {
+                running.view.sequence = sequence;
+            }
+            SyncEvent {
+                provider: self.provider,
+                sequence,
+                change: change(&mut slot),
+            }
+        };
+        notify(event);
+    }
+}
+
+impl Drop for Job {
+    fn drop(&mut self) {
+        let mut slot = slot(self.provider);
+        if self.current(&slot) {
+            slot.running = None;
+        }
+    }
+}
+
+/// Run the scheduled sync when it is due and the page has been opened since the application started.
+pub fn sync_if_due(store: &SkillStore, provider: Provider, notify: &dyn Fn(SyncEvent)) {
+    {
+        let slot = slot(provider);
+        let waiting = slot.retry_after.is_some_and(|time| now_ms() < time);
+        if !slot.opened || slot.running.is_some() || waiting {
+            return;
+        }
+    }
+    if !due(store, provider) {
+        return;
+    }
+    if let Ok((_, Some(job))) = begin(provider, false, notify) {
+        job.run(store, notify);
+    }
+}
+
+#[cfg(all(test, feature = "github", feature = "gitlab"))]
+#[path = "tests/live.rs"]
+mod tests;

@@ -104,24 +104,25 @@ pub(super) fn mark_attempt(
     store.set_setting(&last_attempt_key(provider), &now.to_rfc3339())
 }
 
-pub(super) fn due_settings(store: &SkillStore, provider: Provider) -> Option<SyncSettings> {
-    let configured = read(store, provider).ok()?;
+/// Whether the scheduled sync should run now.
+pub(super) fn due(store: &SkillStore, provider: Provider) -> bool {
+    let Ok(configured) = read(store, provider) else {
+        return false;
+    };
     let last = store
         .get_setting(&last_attempt_key(provider))
         .ok()
         .flatten()
         .and_then(|value| DateTime::parse_from_rfc3339(&value).ok());
     if configured.is_none() && last.is_none() {
-        return None;
+        return false;
     }
-    let settings = configured.unwrap_or_default();
-    let delay = match settings.schedule {
+    let delay = match configured.unwrap_or_default().schedule {
         Schedule::SixHours => Duration::hours(6),
         Schedule::Daily => Duration::days(1),
-        Schedule::Paused => return None,
+        Schedule::Paused => return false,
     };
     last.map_or(true, |last| Utc::now().signed_duration_since(last) >= delay)
-        .then_some(settings)
 }
 
 #[cfg(all(test, feature = "github", feature = "gitlab"))]

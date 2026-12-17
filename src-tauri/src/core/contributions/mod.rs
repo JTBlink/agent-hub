@@ -1,4 +1,5 @@
 //! Read-only contribution reports scoped to the enabled provider and its active CLI accounts.
+mod live;
 pub mod model;
 mod scan;
 mod settings;
@@ -10,9 +11,8 @@ use model::{ChangeRequest, Commit, Lines, Repository};
 use serde_json::Value;
 use std::collections::HashMap;
 
-pub use scan::Progress;
+pub use live::{begin, open, state, sync_if_due, Job, SyncEvent, SyncState, SyncView};
 pub use settings::{load as load_sync_settings, save as save_sync_settings, SyncSettings};
-pub use snapshot::{report, report_if_due, Report};
 
 pub(crate) type ReadApi<'a> = dyn FnMut(String) -> Result<Value, TaskFailure> + 'a;
 

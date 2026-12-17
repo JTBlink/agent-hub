@@ -8,7 +8,6 @@ import i18n, { i18nReady } from "../../../i18n";
 import { ContributionPage } from "../ContributionPage";
 
 vi.mock("@tauri-apps/api/core", () => ({
-  Channel: class {},
   invoke: vi.fn().mockResolvedValue(null),
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
@@ -38,7 +37,14 @@ beforeEach(async () => {
   document.body.append(host);
   root = createRoot(host);
   vi.mocked(invoke).mockImplementation(async (command, args) => {
-    if (command === "contribution_report") return new Promise(() => {});
+    if (command === "contribution_open")
+      return {
+        sequence: 0,
+        report: null,
+        sync: null,
+        failed: false,
+        synced_at: Date.now(),
+      };
     if (command === "platform_account_contexts") return contexts;
     if (command === "platform_account_list") {
       const { target } = args as { target: { provider: string } };

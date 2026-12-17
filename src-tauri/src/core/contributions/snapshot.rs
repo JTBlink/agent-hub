@@ -2,7 +2,7 @@ use super::{
     adapter, invalid_response,
     model::RepositoryActivity,
     scan::{ensure_running, Progress, Scan, CACHE_DAYS},
-    settings::{due_settings, load, mark_attempt, SyncSettings},
+    settings::{load, mark_attempt, SyncSettings},
     Adapter,
 };
 use crate::core::{
@@ -59,6 +59,9 @@ pub struct Report {
     pub provider: Provider,
     pub anchor: NaiveDate,
     pub sources: Vec<Source>,
+    /// Authorization the report was read with; a later account change retires it.
+    #[serde(skip)]
+    pub(super) revision: u64,
 }
 
 fn provider_lock(provider: Provider) -> &'static Mutex<()> {
@@ -92,7 +95,7 @@ fn wait_for_provider(
 }
 
 /// Refresh the enabled platform and report progress as each host is scanned.
-pub fn report(
+pub(super) fn report(
     store: &SkillStore,
     provider: Provider,
     cancel: &AtomicBool,
@@ -100,18 +103,6 @@ pub fn report(
 ) -> Result<Report, TaskFailure> {
     let _run = wait_for_provider(provider, cancel, &mut progress)?;
     scan_report(store, provider, load(store, provider)?, cancel, progress)
-}
-
-/// Refresh a due platform if another scan is not already running.
-pub fn report_if_due(store: &SkillStore, provider: Provider) -> bool {
-    let _run = match provider_lock(provider).try_lock() {
-        Ok(guard) => guard,
-        Err(TryLockError::Poisoned(error)) => error.into_inner(),
-        Err(TryLockError::WouldBlock) => return false,
-    };
-    due_settings(store, provider).is_some_and(|settings| {
-        scan_report(store, provider, settings, &AtomicBool::new(false), |_| {}).is_ok()
-    })
 }
 
 fn scan_report(
@@ -165,6 +156,7 @@ fn scan_report(
         provider,
         anchor,
         sources,
+        revision: run.revision,
     })
 }
 
