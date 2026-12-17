@@ -925,6 +925,21 @@ Object.assign(window, {
             issues: [],
             hermes_installed: !previewParams.has("no-hermes"),
           };
+        case "agent_launch_settings":
+          return {
+            document: { schema_version: 1, default_agent: "claude_code" },
+            revision: "preview",
+            defaults: {},
+          };
+        case "terminal_toolbar_settings":
+          return { document: null, revision: "preview" };
+        case "terminal_project_shortcuts":
+          return {
+            revision: "preview",
+            entries: [],
+            changes: [],
+            unmatched_override_ids: [],
+          };
         case "get_settings":
           return (
             (
@@ -1291,6 +1306,10 @@ if (previewParams.has("capture")) {
       all.click();
     }
     if (view === "worktree") {
+      const files = await waitFor(() =>
+        document.querySelector<HTMLElement>('[aria-label="项目工作区"]'),
+      );
+      files.click();
       const readme = await waitFor(
         () =>
           document.querySelector<HTMLElement>(
@@ -1302,6 +1321,7 @@ if (previewParams.has("capture")) {
           null,
       );
       readme.click();
+      readme.blur();
     }
     if (view === "git") {
       const graph = await waitFor(() =>
