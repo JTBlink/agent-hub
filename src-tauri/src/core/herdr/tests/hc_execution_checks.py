@@ -127,7 +127,7 @@ class CoreExecution(unittest.TestCase):
             "Herdr 任务未完成：t1 is done, not idle。保留现有会话，不自动重发或回答审批。",
             "AGENT_PROMPT_AUDIT " + json.dumps(dict(audit, type="result", cli_exit_code=1,
                                                     continuation_status="uncertain")),
-        ]))
+        ]), encoding="utf-8")
         with patch.dict(self.run.__globals__, {"bridge_call": lambda bridge, op, **args: self.scenario(op, **args)}):
             self.assertEqual(self.run("bridge", self.state, self.config, "codex", [],
                                       "prompt", self.cwd, "task",
