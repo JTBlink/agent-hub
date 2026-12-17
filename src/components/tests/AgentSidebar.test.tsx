@@ -3,8 +3,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
-import { MAX_DELIVERY_IMAGES, readImageAsPng } from "../lib/deliveryImages";
-import { AgentSidebar } from "./AgentSidebar";
+import { MAX_DELIVERY_IMAGES, readImageAsPng } from "../../lib/deliveryImages";
+import { AgentSidebar } from "../AgentSidebar";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -12,14 +12,14 @@ vi.mock("react-i18next", () => ({
 vi.mock("@app/herdr", () => ({
   getHerdrInventory: vi.fn().mockResolvedValue({ core_installed: false }),
 }));
-vi.mock("../hooks/useDefaultAgentKey", () => ({
+vi.mock("../../hooks/useDefaultAgentKey", () => ({
   useDefaultAgentKey: () => "",
 }));
-vi.mock("../hooks/useProjectWorktrees", () => ({
+vi.mock("../../hooks/useProjectWorktrees", () => ({
   cachedProjectWorktrees: () => [],
 }));
-vi.mock("../lib/deliveryImages", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../lib/deliveryImages")>()),
+vi.mock("../../lib/deliveryImages", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../lib/deliveryImages")>()),
   readImageAsPng: vi.fn(),
 }));
 

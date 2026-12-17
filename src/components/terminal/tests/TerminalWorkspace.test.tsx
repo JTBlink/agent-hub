@@ -5,29 +5,29 @@ import { Link, MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import type { AgentLaunchSchemes } from "../../lib/agentLaunchConfig";
-import type { Project } from "../../lib/tauri";
-import { makeProject, makeTool } from "../../../tests/fixtures/workspace";
+import type { AgentLaunchSchemes } from "../../../lib/agentLaunchConfig";
+import type { Project } from "../../../lib/tauri";
+import { makeProject, makeTool } from "../../../../tests/fixtures/workspace";
 import {
   createTerminalTab,
   writeTerminalLayout,
-} from "../../lib/terminalLayout";
-import { TerminalWorkspace } from "./TerminalWorkspace";
-import { splitTerminalPane } from "../../lib/terminalPaneLayout";
-import { TerminalSessions } from "./TerminalSessions";
-import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
+} from "../../../lib/terminalLayout";
+import { TerminalWorkspace } from "../TerminalWorkspace";
+import { splitTerminalPane } from "../../../lib/terminalPaneLayout";
+import { TerminalSessions } from "../TerminalSessions";
+import { SidebarVisibilityContext } from "../../../hooks/sidebarVisibility";
 import {
   AgentSidebarContext,
   useAgentSidebarController,
-} from "../../hooks/useAgentSidebar";
-import { agentContextText } from "../../lib/agentSidebarContext";
-import type { TerminalEvent } from "../../lib/terminalApi";
+} from "../../../hooks/useAgentSidebar";
+import { agentContextText } from "../../../lib/agentSidebarContext";
+import type { TerminalEvent } from "../../../lib/terminalApi";
 
 const launchSchemes = vi.hoisted(() => ({
   value: {} as Record<string, AgentLaunchSchemes>,
 }));
 
-vi.mock("../../hooks/useAgentLaunchSettings", () => ({
+vi.mock("../../../hooks/useAgentLaunchSettings", () => ({
   useAgentLaunchSettings: () => ({
     snapshot: {
       revision: "test",
@@ -53,12 +53,12 @@ vi.mock("react-i18next", () => ({
       key === "terminal.copyPaneId" ? `Copy terminal ID ${args?.id}` : key,
   }),
 }));
-vi.mock("../../hooks/useDefaultAgentKey", () => ({
+vi.mock("../../../hooks/useDefaultAgentKey", () => ({
   useDefaultAgentKey: () => "",
 }));
 
 vi.mock("@xterm/xterm", async () => ({
-  Terminal: (await import("../../test/terminalEmulator")).TerminalEmulator,
+  Terminal: (await import("../../../test/terminalEmulator")).TerminalEmulator,
 }));
 vi.mock("@xterm/addon-fit", () => ({
   FitAddon: class {
@@ -732,7 +732,7 @@ it("routes sidebar and pane actions to their own split panes", async () => {
 });
 
 it("closes old tabs and splits when switching worktrees and preserves the current checkout on other pages", async () => {
-  const { makeProject } = await import("../../../tests/fixtures/workspace");
+  const { makeProject } = await import("../../../../tests/fixtures/workspace");
   const project = makeProject();
   let next = 0;
   vi.mocked(invoke).mockImplementation(async (command, args) => {
@@ -1918,7 +1918,7 @@ it("starts a script once in a new pane and never persists its execution intent",
 
 it("runs development services in the background and hides logs without restarting or stopping the PTY", async () => {
   const { startDevelopment, hideDevelopmentLogs } =
-    await import("../../lib/developmentPreview");
+    await import("../../../lib/developmentPreview");
   const project = makeProject();
   vi.mocked(invoke).mockImplementation(async (command) =>
     command === "terminal_list"
@@ -2059,7 +2059,7 @@ it("runs development services in the background and hides logs without restartin
 });
 
 it("reveals the development logs when readiness fails without starting another service", async () => {
-  const { startDevelopment } = await import("../../lib/developmentPreview");
+  const { startDevelopment } = await import("../../../lib/developmentPreview");
   const project = makeProject();
   vi.mocked(invoke).mockImplementation(async (command) => {
     if (command === "terminal_list") return [];

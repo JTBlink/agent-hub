@@ -1,4 +1,7 @@
-"""Regression checks for Core delivery and reconciliation without starting an Agent."""
+"""Regression checks for Core delivery and reconciliation without starting an Agent.
+
+Run by `cargo test` (agent_execution tests) or directly with `python3 <this file>`.
+"""
 import runpy
 import subprocess
 import json
@@ -18,7 +21,7 @@ class CoreExecution(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.cwd = Path(self.directory.name)
         self.saved = []
-        runtime = Path(__file__).with_name("hc_execution.py")
+        runtime = Path(__file__).resolve().parents[1] / "hc_execution.py"
         module = runpy.run_path(runtime, init_globals={
             "HerdrError": ExecutionError,
             "save_state": lambda state, path=None: self.saved.append(dict(state)),

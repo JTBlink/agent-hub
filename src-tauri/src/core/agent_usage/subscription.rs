@@ -53,4 +53,5 @@ fn parse(bytes: &[u8], account: &Value) -> Option<SubscriptionPeriod> {
 }
 
 #[cfg(test)]
+#[path = "tests/subscription.rs"]
 mod tests;

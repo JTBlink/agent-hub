@@ -4,8 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { createInstance } from "i18next";
 import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import * as api from "../lib/tauri";
-import zh from "../i18n/zh.json";
+import * as api from "../../lib/tauri";
+import zh from "../../i18n/zh.json";
 import {
   MemoryRouter,
   Link,
@@ -14,16 +14,19 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
-import { Automation } from "./Automation";
-import { automationOverviewCache } from "../lib/automationOverviewCache";
+import { Automation } from "../Automation";
+import { automationOverviewCache } from "../../lib/automationOverviewCache";
 import {
   readAutomationOverviewSummary,
   saveAutomationOverviewSummary,
-} from "../lib/automationOverviewStorage";
-import { getAgentIconSrc } from "../lib/agentIcons";
+} from "../../lib/automationOverviewStorage";
+import { getAgentIconSrc } from "../../lib/agentIcons";
 import { open } from "@tauri-apps/plugin-dialog";
-import { codeEditor, installCodeEditorGeometry } from "../test/codeEditor";
-import { openDirectoryInVscode, openFileInVscode } from "../lib/openInVscode";
+import { codeEditor, installCodeEditorGeometry } from "../../test/codeEditor";
+import {
+  openDirectoryInVscode,
+  openFileInVscode,
+} from "../../lib/openInVscode";
 import {
   getHerdrInventory,
   getHerdrSnapshot,
@@ -31,21 +34,21 @@ import {
   runHerdrAction,
   startHerdrAgent,
 } from "@app/herdr";
-import { AgentSidebar } from "../components/AgentSidebar";
-import { WindowTitleBar } from "../components/WindowTitleBar";
+import { AgentSidebar } from "../../components/AgentSidebar";
+import { WindowTitleBar } from "../../components/WindowTitleBar";
 import {
   AgentSidebarContext,
   useAgentContextSource,
   useAgentSidebarController,
-} from "../hooks/useAgentSidebar";
-import { makeProject } from "../../tests/fixtures/workspace";
-import { WorkspaceFilesContext } from "../hooks/useWorkspaceFiles";
+} from "../../hooks/useAgentSidebar";
+import { makeProject } from "../../../tests/fixtures/workspace";
+import { WorkspaceFilesContext } from "../../hooks/useWorkspaceFiles";
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
-vi.mock("../context/AppContext", () => ({
+vi.mock("../../context/AppContext", () => ({
   useApp: () => ({ tools: localTools, projects: visibleProjects }),
 }));
-vi.mock("../lib/openInVscode", () => ({
+vi.mock("../../lib/openInVscode", () => ({
   openDirectoryInVscode: vi.fn(),
   openFileInVscode: vi.fn(),
 }));
@@ -58,7 +61,7 @@ vi.mock("@app/herdr", async (importOriginal) => ({
   startHerdrAgent: vi.fn(),
 }));
 
-vi.mock("../lib/tauri", () => ({
+vi.mock("../../lib/tauri", () => ({
   openAutomationWorkspace: vi.fn().mockResolvedValue("workspace-automations"),
   getAutomationWorkspacePath: vi
     .fn()
@@ -90,7 +93,7 @@ await i18n.init({ lng: "zh", resources: { zh: { translation: zh } } });
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: i18n.t.bind(i18n), i18n }),
 }));
-vi.mock("../i18n", () => ({ default: { t: (key: string) => i18n.t(key) } }));
+vi.mock("../../i18n", () => ({ default: { t: (key: string) => i18n.t(key) } }));
 Object.defineProperties(HTMLDialogElement.prototype, {
   showModal: {
     configurable: true,

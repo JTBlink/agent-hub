@@ -29,7 +29,7 @@
 | 终端首次打开 | [#238 不实施][issue-238]、[欢迎页测试][first-entry-test]、[原型固定版本][first-entry]                             |
 
 [issue-238]: https://github.com/JTBlink/agent-hub/issues/238
-[first-entry-test]: ../../src/components/terminal/TerminalWorkspace.test.tsx
+[first-entry-test]: ../../src/components/terminal/tests/TerminalWorkspace.test.tsx
 [first-entry]: https://github.com/JTBlink/agent-hub/tree/4076027671f101a0d92e61766485c0476c4243b7/docs/prototypes/terminal-first-entry
 
 ## 维护规则
