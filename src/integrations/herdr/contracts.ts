@@ -95,7 +95,6 @@ export function herdrDirectoryKey(path?: string | null): string | undefined {
 
 /** Which local HC sessions hold each registered project open. */
 export interface HerdrProjectMembership {
-  labels(path: string): readonly string[];
   /** Undefined when the side panel's local session has no confirmed membership. */
   inCurrent(path: string): boolean | undefined;
   /** Those of `checkouts` the side panel's session has open; undefined when unconfirmed. */

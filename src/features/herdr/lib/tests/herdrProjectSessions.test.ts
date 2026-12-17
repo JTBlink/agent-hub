@@ -20,10 +20,9 @@ describe("herdrProjectMembership", () => {
     expect(membership.inCurrent("/home/me")).toBe(false);
     expect(membership.inCurrent("/home/me/app/")).toBe(true);
     expect(membership.inCurrent("/home/me/app/packages/ui")).toBe(true);
-    expect(membership.labels("/home/me")).toEqual([]);
   });
 
-  it("disambiguates repeated labels and leaves unknown sessions unfiltered", () => {
+  it("leaves unknown sessions unfiltered", () => {
     const membership = herdrProjectMembership(
       [
         {
@@ -48,11 +47,6 @@ describe("herdrProjectMembership", () => {
       projects,
       "hc:missing",
     );
-    expect(membership.labels("/home/me/app")).toEqual([
-      "Team (default)",
-      "Team (hc:team)",
-    ]);
-    expect(membership.labels("/home/me")).toEqual(["Docs"]);
     expect(membership.inCurrent("/home/me/app")).toBeUndefined();
     expect(
       herdrProjectMembership([], projects, undefined).inCurrent("/home/me"),

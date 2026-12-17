@@ -471,7 +471,6 @@
     "copied": "已复制",
     "workspaceUnavailable": "暂时无法打开该工作空间，请检查本地目录后重试。",
     "sessionUnavailable": "暂时无法读取 Herdr 会话，请刷新重试。",
-    "projectSessions": "HC · {{sessions}}",
     "worktreeActions": "工作树操作",
     "openProject": "打开项目",
     "openWorktree": "打开工作树",

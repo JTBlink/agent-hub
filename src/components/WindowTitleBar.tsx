@@ -66,9 +66,6 @@ export function WindowTitleBar({
       item.id === selectedProject?.id ||
       herdrSessions?.inCurrent(item.path) !== false,
   );
-  const projectSessions = new Map(
-    recent.map((item) => [item.id, herdrSessions?.labels(item.path)]),
-  );
   const pageTitles: Record<string, string> = {
     "/": t("sidebar.dashboard"),
     "/tasks": t("tasks.title"),
@@ -119,14 +116,6 @@ export function WindowTitleBar({
           value={selectedProject?.id ?? ""}
           disabled={!projects.length}
           onOpen={refreshHerdrSessions}
-          optionTrailing={(id) => {
-            const sessions = projectSessions.get(id);
-            return sessions?.length ? (
-              <span className="ml-auto max-w-[60%] rounded border border-border-subtle px-1.5 text-xs text-muted [overflow-wrap:anywhere]">
-                {t("herdr.projectSessions", { sessions: sessions.join(", ") })}
-              </span>
-            ) : undefined;
-          }}
           optionAction={(id) => {
             const target = projects.find((item) => item.id === id);
             return target

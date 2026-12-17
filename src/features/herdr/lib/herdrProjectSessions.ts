@@ -32,13 +32,9 @@ export function herdrProjectMembership(
   const projects = projectPaths.flatMap(
     (path) => herdrDirectoryKey(path) ?? [],
   );
-  const repeatedLabels = new Map<string, number>();
-  for (const { label } of sessions)
-    repeatedLabels.set(label, (repeatedLabels.get(label) ?? 0) + 1);
-  const owned = sessions.map(({ name, label, opened, main_checkouts }) => ({
+  const owned = sessions.map(({ name, opened, main_checkouts }) => ({
     name,
     opened,
-    display: repeatedLabels.get(label) === 1 ? label : `${label} (${name})`,
     projects: new Set(
       [...opened, ...main_checkouts].flatMap((directory) => {
         const key = herdrDirectoryKey(directory);
@@ -48,12 +44,6 @@ export function herdrProjectMembership(
   }));
   const selected = owned.find((session) => session.name === current);
   return {
-    labels: (path) => {
-      const key = herdrDirectoryKey(path);
-      return owned
-        .filter((session) => key && session.projects.has(key))
-        .map((session) => session.display);
-    },
     inCurrent: (path) => {
       const key = herdrDirectoryKey(path);
       return selected && !!key && selected.projects.has(key);

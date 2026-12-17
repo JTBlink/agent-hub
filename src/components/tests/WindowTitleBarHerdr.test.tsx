@@ -20,8 +20,7 @@ vi.mock("../../lib/settingsApi", () => ({
 vi.mock("../../i18n", () => ({ default: { t: (key: string) => key } }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, values?: { sessions?: string }) =>
-      key === "herdr.projectSessions" ? `HC · ${values?.sessions}` : key,
+    t: (key: string) => key,
   }),
 }));
 
@@ -36,7 +35,7 @@ function Attachment() {
   return <output>{JSON.stringify(state?.herdrAttachment)}</output>;
 }
 
-it("lists only projects open in the side panel's HC session, labels their sessions and opens the selected named session", async () => {
+it("lists only projects open in the side panel's HC session without session badges and opens the selected named session", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const sessions = [
     { name: "default", backend: "core", running: true, default: true },
@@ -117,9 +116,7 @@ it("lists only projects open in the side panel's HC session, labels their sessio
     );
     expect(membership).not.toHaveBeenCalled();
     await click(projectMenu);
-    expect(options().map((option) => option.textContent)).toEqual([
-      "DemoHC · default, Team Review",
-    ]);
+    expect(options().map((option) => option.textContent)).toEqual(["Demo"]);
     expect(options().every((option) => !option.disabled)).toBe(true);
     expect(opened).not.toHaveBeenCalled();
     await click(projectMenu);
@@ -139,8 +136,8 @@ it("lists only projects open in the side panel's HC session, labels their sessio
     await click(projectMenu);
     expect(membership).toHaveBeenCalledTimes(2);
     expect(options().map((option) => option.textContent)).toEqual([
-      "DemoHC · default, Team Review",
-      "ReviewHC · Team Review",
+      "Demo",
+      "Review",
     ]);
     await click(projectMenu);
     // Without membership for the current session, no project is hidden.
