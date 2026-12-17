@@ -3,6 +3,7 @@
 //! A sync belongs to the application rather than to the page that asked for it, so leaving the
 //! page keeps it running and a page opened later attaches to the same progress.
 use super::{
+    persist,
     scan::{Progress, RepositoryProgress},
     settings::due,
     snapshot::{self, Report},
@@ -35,6 +36,11 @@ struct Slot {
     /// Whether the page has been opened in this process. Until then nothing scans, so starting
     /// the application never launches a sync.
     opened: bool,
+    /// Whether the stored report was read from disk yet; that happens on first use, not at startup.
+    loaded: bool,
+    /// The report came from an earlier run, so the account it was read with is unconfirmed until
+    /// this process syncs once.
+    restored: bool,
     failed: bool,
     synced_at: Option<i64>,
     retry_after: Option<i64>,
@@ -52,6 +58,8 @@ impl Slot {
     const EMPTY: Self = Self {
         sequence: 0,
         opened: false,
+        loaded: false,
+        restored: false,
         failed: false,
         synced_at: None,
         retry_after: None,
@@ -80,10 +88,51 @@ impl Slot {
     }
 }
 
+/// The platform's slot, holding the stored report from the first access on. Call [`preload`]
+/// off the UI thread at startup so that first read never blocks a command.
 fn slot(provider: Provider) -> MutexGuard<'static, Slot> {
-    SLOTS[provider.index()]
+    let mut slot = SLOTS[provider.index()]
         .lock()
-        .unwrap_or_else(|error| error.into_inner())
+        .unwrap_or_else(|error| error.into_inner());
+    let revision = authorization_revision(provider);
+    if !slot.loaded {
+        slot.loaded = true;
+        if let Some(stored) = persist::read(provider) {
+            snapshot::restore(provider, stored.baselines);
+            slot.report = Some(Arc::new(Report {
+                provider,
+                anchor: stored.anchor,
+                sources: stored.sources,
+                revision,
+            }));
+            slot.synced_at = Some(stored.synced_at);
+            slot.restored = true;
+        }
+    }
+    // Signed in to another account or out: the report, kept or not, belongs to the old one.
+    if slot
+        .report
+        .as_ref()
+        .is_some_and(|report| report.revision != revision)
+    {
+        slot.report = None;
+        slot.synced_at = None;
+        slot.restored = false;
+        persist::remove(provider);
+    }
+    slot
+}
+
+/// Keep reports in the application cache, outside the backed-up library. Call once at startup.
+pub fn keep_reports() {
+    persist::keep_in(crate::core::central_repo::cache_dir().join("contributions"));
+}
+
+/// Read the stored report now, so the first page request finds it in memory.
+pub fn preload(provider: Provider) {
+    if provider.enabled() {
+        drop(slot(provider));
+    }
 }
 
 fn now_ms() -> i64 {
@@ -179,9 +228,10 @@ pub fn open(
         let mut slot = slot(provider);
         slot.opened = true;
         slot.running.is_none()
-            && slot
-                .current_report(provider)
-                .map_or(true, |(_, synced_at)| now_ms() - synced_at >= FRESH_MS)
+            && (slot.restored
+                || slot
+                    .current_report(provider)
+                    .map_or(true, |(_, synced_at)| now_ms() - synced_at >= FRESH_MS))
     };
     let job = if stale {
         begin(provider, false, notify)?.1
@@ -259,16 +309,33 @@ impl Job {
         }));
         let report = result.ok().and_then(Result::ok).map(Arc::new);
         let failed = report.is_none();
-        self.publish(notify, |slot| {
+        let synced_at = now_ms();
+        let kept = report.clone();
+        let applied = self.publish(notify, |slot| {
             slot.running = None;
             slot.failed = failed;
             slot.retry_after = failed.then(|| now_ms() + RETRY_MS);
             if let Some(report) = report {
-                slot.synced_at = Some(now_ms());
+                slot.synced_at = Some(synced_at);
                 slot.report = Some(report);
+                slot.restored = false;
             }
             SyncChange::Finished { failed }
         });
+        // A replaced sync, or one read for an account since signed out, keeps nothing.
+        if let Some(report) = kept
+            .filter(|report| applied && report.revision == authorization_revision(self.provider))
+        {
+            persist::write(
+                self.provider,
+                &persist::Kept {
+                    synced_at,
+                    anchor: report.anchor,
+                    sources: &report.sources,
+                    baselines: &snapshot::baselines(self.provider),
+                },
+            );
+        }
     }
 
     fn current(&self, slot: &Slot) -> bool {
@@ -278,11 +345,15 @@ impl Job {
     }
 
     /// Apply a change of this sync and announce it, unless the sync was replaced.
-    fn publish(&self, notify: &dyn Fn(SyncEvent), change: impl FnOnce(&mut Slot) -> SyncChange) {
+    fn publish(
+        &self,
+        notify: &dyn Fn(SyncEvent),
+        change: impl FnOnce(&mut Slot) -> SyncChange,
+    ) -> bool {
         let event = {
             let mut slot = slot(self.provider);
             if !self.current(&slot) {
-                return;
+                return false;
             }
             slot.sequence += 1;
             let sequence = slot.sequence;
@@ -296,6 +367,7 @@ impl Job {
             }
         };
         notify(event);
+        true
     }
 }
 

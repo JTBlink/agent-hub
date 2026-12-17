@@ -490,7 +490,11 @@ const projects: Project[] = (
 }));
 const contributionSyncSettings = new Map<
   "github" | "gitlab",
-  { schedule: "daily" | "six_hours" | "paused"; concurrency: number }
+  {
+    schedule: "daily" | "six_hours" | "paused";
+    concurrency: number;
+    vendor_directories: string[];
+  }
 >();
 const previewCallbacks = new Map<number, (message: unknown) => void>();
 const previewEventListeners = new Map<string, number[]>();
@@ -605,6 +609,7 @@ Object.assign(window, {
         settings?: {
           schedule: "daily" | "six_hours" | "paused";
           concurrency: number;
+          vendor_directories: string[];
         };
       },
     ) => {
@@ -668,6 +673,7 @@ Object.assign(window, {
                         date,
                         author,
                         lines: { additions: github ? 43 : 200, deletions: 9 },
+                        vendor: { additions: 0, deletions: 0 },
                       },
                     ],
                     requests: [
@@ -697,6 +703,7 @@ Object.assign(window, {
             contributionSyncSettings.get(args?.provider ?? "github") ?? {
               schedule: "daily",
               concurrency: 4,
+              vendor_directories: ["third_party", "vendor", "Pods"],
             }
           );
         case "save_contribution_sync_settings":

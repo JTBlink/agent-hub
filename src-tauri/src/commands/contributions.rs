@@ -96,10 +96,12 @@ pub fn save_contribution_sync_settings(
 }
 
 pub(crate) fn start_background(app: AppHandle, store: Arc<SkillStore>) {
+    contributions::keep_reports();
     for provider in [Provider::Github, Provider::Gitlab]
         .into_iter()
         .filter(|provider| provider.enabled())
     {
+        tauri::async_runtime::spawn_blocking(move || contributions::preload(provider));
         let notify = notifier(app.clone());
         let store = store.clone();
         tauri::async_runtime::spawn(async move {

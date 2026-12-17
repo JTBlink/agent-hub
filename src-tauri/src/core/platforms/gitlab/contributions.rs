@@ -2,18 +2,22 @@ use crate::core::{
     contributions::{
         invalid_response,
         model::{account, date, git_author, lines, ChangeRequest, Commit, Lines, Repository},
-        pages, Adapter, ReadApi,
+        pages,
+        vendor::{vendor_lines, FileChange, VendorRules},
+        Adapter, Measured, ReadApi,
     },
     task_browser::TaskFailure,
 };
 use chrono::{DateTime, Duration, Utc};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
 pub(crate) const ADAPTER: Adapter = Adapter {
     repositories,
     tip,
     commits,
+    measure,
     requests,
+    ranges: true,
 };
 
 fn repositories(read: &mut ReadApi<'_>, host: &str) -> Result<Vec<Repository>, TaskFailure> {
@@ -71,34 +75,100 @@ fn tip(
 fn commits(
     read: &mut ReadApi<'_>,
     repo: &Repository,
-    tip: &str,
+    revision: &str,
     since: DateTime<Utc>,
-    _: &HashMap<String, Lines>,
 ) -> Result<Vec<Commit>, TaskFailure> {
     let mut commits = Vec::new();
     let mut seen = HashSet::new();
     let endpoint = format!(
         "projects/{}/repository/commits?with_stats=true&ref_name={}&since={}",
         repo.id,
-        urlencoding::encode(tip),
+        urlencoding::encode(revision),
         urlencoding::encode(&since.to_rfc3339())
     );
     pages(read, &endpoint, |item| {
         let parents = item["parent_ids"].as_array().ok_or_else(invalid_response)?;
         let sha = item["id"].as_str().ok_or_else(invalid_response)?;
-        let date = date(&item["committed_date"]).ok_or_else(invalid_response)?;
-        if parents.len() <= 1 && date >= since && seen.insert(sha.to_owned()) {
+        let committed = date(&item["committed_date"]).ok_or_else(invalid_response)?;
+        if parents.len() <= 1 && committed >= since && seen.insert(sha.to_owned()) {
             commits.push(Commit {
                 sha: sha.to_owned(),
                 title: item["title"].as_str().unwrap_or_default().to_owned(),
-                date,
+                date: committed,
+                authored_at: date(&item["authored_date"]),
                 author: git_author(&item["author_name"], &item["author_email"]),
                 lines: lines(&item["stats"]),
+                vendor: None,
             });
         }
         Ok(true)
     })?;
     Ok(commits)
+}
+
+/// GitLab has no per-file counts, so the third-party share comes from the commit's diff.
+fn measure(
+    read: &mut ReadApi<'_>,
+    repo: &Repository,
+    commit: &Commit,
+    rules: &VendorRules,
+) -> Result<Measured, TaskFailure> {
+    let mut files = Vec::new();
+    pages(
+        read,
+        &format!(
+            "projects/{}/repository/commits/{}/diff",
+            repo.id,
+            urlencoding::encode(&commit.sha)
+        ),
+        |item| {
+            let diff = item["diff"].as_str().unwrap_or_default();
+            // An empty diff of a file GitLab collapsed hides its size; a binary file has none.
+            let omitted = diff.is_empty()
+                && (item["too_large"].as_bool() == Some(true)
+                    || item["collapsed"].as_bool() == Some(true));
+            files.push((
+                item["new_path"].as_str().unwrap_or_default().to_owned(),
+                item["old_path"].as_str().unwrap_or_default().to_owned(),
+                (!omitted).then(|| diff_lines(diff)),
+            ));
+            Ok(true)
+        },
+    )?;
+    let total = commit.lines.clone().unwrap_or_else(|| {
+        let mut sum = Lines::default();
+        for lines in files.iter().filter_map(|file| file.2.as_ref()) {
+            sum += lines;
+        }
+        sum
+    });
+    let vendor = vendor_lines(
+        rules,
+        &total,
+        files.iter().map(|(new, old, lines)| FileChange {
+            paths: [new, old],
+            lines: lines.clone(),
+        }),
+        true,
+    );
+    Ok(Measured {
+        lines: total,
+        vendor,
+    })
+}
+
+/// Count added and removed lines in a file's diff. GitLab sends hunks only, without the
+/// `---`/`+++` file headers, so a removed `-- comment` or added `++i` line counts too.
+pub(crate) fn diff_lines(diff: &str) -> Lines {
+    let mut lines = Lines::default();
+    for line in diff.lines() {
+        if line.starts_with('+') {
+            lines.additions += 1;
+        } else if line.starts_with('-') {
+            lines.deletions += 1;
+        }
+    }
+    lines
 }
 
 fn requests(
@@ -126,6 +196,7 @@ fn requests(
                 author: account(&item["author"], "username").ok_or_else(invalid_response)?,
                 opened_at,
                 merged_at,
+                target: item["target_branch"].as_str().map(str::to_owned),
             });
         }
         Ok(true)

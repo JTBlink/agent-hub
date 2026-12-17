@@ -1,29 +1,33 @@
 //! Read-only contribution reports scoped to the enabled provider and its active CLI accounts.
+mod history;
 mod live;
 pub mod model;
+mod persist;
 mod scan;
 mod settings;
 mod snapshot;
+pub mod vendor;
 
 use crate::core::task_browser::{Provider, TaskFailure};
 use chrono::{DateTime, Utc};
 use model::{ChangeRequest, Commit, Lines, Repository};
 use serde_json::Value;
-use std::collections::HashMap;
+use vendor::VendorRules;
 
-pub use live::{begin, open, state, sync_if_due, Job, SyncEvent, SyncState, SyncView};
+pub use live::{
+    begin, keep_reports, open, preload, state, sync_if_due, Job, SyncEvent, SyncState, SyncView,
+};
 pub use settings::{load as load_sync_settings, save as save_sync_settings, SyncSettings};
 
 pub(crate) type ReadApi<'a> = dyn FnMut(String) -> Result<Value, TaskFailure> + 'a;
 
 type ReadTip = fn(&mut ReadApi<'_>, &Repository, &str) -> Result<Option<String>, TaskFailure>;
-type ReadCommits = fn(
-    &mut ReadApi<'_>,
-    &Repository,
-    &str,
-    DateTime<Utc>,
-    &HashMap<String, Lines>,
-) -> Result<Vec<Commit>, TaskFailure>;
+/// Commits reachable from a revision and committed since the date. Line counts may be missing.
+type ReadCommits =
+    fn(&mut ReadApi<'_>, &Repository, &str, DateTime<Utc>) -> Result<Vec<Commit>, TaskFailure>;
+/// One commit's line counts and the share inside third-party directories.
+type MeasureCommit =
+    fn(&mut ReadApi<'_>, &Repository, &Commit, &VendorRules) -> Result<Measured, TaskFailure>;
 type ReadChangeRequests = fn(
     &mut ReadApi<'_>,
     &Repository,
@@ -35,7 +39,15 @@ pub(crate) struct Adapter {
     pub repositories: fn(&mut ReadApi<'_>, &str) -> Result<Vec<Repository>, TaskFailure>,
     pub tip: ReadTip,
     pub commits: ReadCommits,
+    pub measure: MeasureCommit,
     pub requests: ReadChangeRequests,
+    /// Whether `commits` accepts an `old..new` range, so a moved branch reads only its new commits.
+    pub ranges: bool,
+}
+
+pub(crate) struct Measured {
+    pub lines: Lines,
+    pub vendor: Lines,
 }
 
 fn adapter(provider: Provider) -> Result<Adapter, TaskFailure> {

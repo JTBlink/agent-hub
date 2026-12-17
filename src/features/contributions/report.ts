@@ -4,7 +4,21 @@ export type Schedule = "six_hours" | "daily" | "paused";
 export interface SyncSettings {
   schedule: Schedule;
   concurrency: number;
+  /** Directory names whose changes count as third-party code. */
+  vendor_directories: string[];
 }
+/** Names separated by lines or commas, without blanks or repeats. */
+export function directoryNames(text: string) {
+  return [
+    ...new Set(
+      text
+        .split(/[\n,，]/)
+        .map((name) => name.trim().replace(/^\/+|\/+$/g, ""))
+        .filter(Boolean),
+    ),
+  ];
+}
+
 export type Days = 7 | 30 | 90;
 export type Metric = "commits" | "lines" | "requests";
 export type View = "overview" | "repositories" | "issues";
@@ -24,6 +38,8 @@ interface Commit {
   date: string;
   author: Author;
   lines: Lines | null;
+  /** The part of `lines` inside third-party directories, once measured. */
+  vendor?: Lines | null;
 }
 interface Request {
   number: number;
@@ -56,11 +72,13 @@ export interface Report {
   sources: Source[];
 }
 
+/** Line totals cover the contributors' own code; third-party directories count in `vendor`. */
 export interface Totals {
   count: number;
   additions: number;
   deletions: number;
   changed: number;
+  vendor: number;
   measured: number;
   opened: number;
   merged: number;
@@ -76,6 +94,7 @@ export interface Entry {
   date: string;
   kind: "commit" | "opened" | "merged";
   lines?: Lines | null;
+  vendor?: Lines | null;
 }
 
 export interface RepoRow extends Totals {
@@ -110,6 +129,7 @@ const emptyTotals: Totals = {
   additions: 0,
   deletions: 0,
   changed: 0,
+  vendor: 0,
   measured: 0,
   opened: 0,
   merged: 0,
@@ -122,10 +142,12 @@ export function summarize(entries: Entry[]) {
     if (entry.kind === "merged") total.merged++;
     if (entry.kind !== "commit") continue;
     total.count++;
-    if (!entry.lines) continue;
+    // Without its third-party share a commit's lines cannot be split, so they stay unknown.
+    if (!entry.lines || !entry.vendor) continue;
     total.measured++;
-    total.additions += entry.lines.additions;
-    total.deletions += entry.lines.deletions;
+    total.additions += entry.lines.additions - entry.vendor.additions;
+    total.deletions += entry.lines.deletions - entry.vendor.deletions;
+    total.vendor += entry.vendor.additions + entry.vendor.deletions;
   }
   total.changed = total.additions + total.deletions;
   return total;
@@ -228,3 +250,42 @@ export function filterReport(report: Report, days: Days) {
 }
 
 export type ReportView = ReturnType<typeof filterReport>;
+
+export interface RepositoryShare extends Totals {
+  key: string;
+  name: string;
+}
+
+/** One person's entries per repository, largest own change first. */
+export function byRepository(entries: Entry[]): RepositoryShare[] {
+  const groups = new Map<string, Entry[]>();
+  for (const entry of entries) {
+    const group = groups.get(entry.key);
+    if (group) group.push(entry);
+    else groups.set(entry.key, [entry]);
+  }
+  return [...groups]
+    .map(([key, group]) => ({
+      ...summarize(group),
+      key,
+      name: group[0].repo,
+    }))
+    .sort(
+      (left, right) =>
+        right.changed - left.changed ||
+        right.count - left.count ||
+        right.merged + right.opened - left.merged - left.opened ||
+        left.name.localeCompare(right.name),
+    );
+}
+
+/** Whole numbers below ten thousand, compact above (12.3K, 1.2万), so wide columns stay legible. */
+export function contributionNumber(language: string) {
+  const exact = new Intl.NumberFormat(language, { maximumFractionDigits: 0 });
+  const compact = new Intl.NumberFormat(language, {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  });
+  return (value: number) =>
+    Math.abs(value) >= 10_000 ? compact.format(value) : exact.format(value);
+}

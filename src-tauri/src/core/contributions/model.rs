@@ -21,21 +21,39 @@ pub struct Author {
     pub id: String,
     pub name: String,
     pub login: Option<String>,
+    /// Digest of a Git identity's email user part, so a commit can be matched to the platform
+    /// account of the same user name without keeping the address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alias: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct Lines {
     pub additions: u64,
     pub deletions: u64,
+}
+
+impl std::ops::AddAssign<&Lines> for Lines {
+    fn add_assign(&mut self, other: &Lines) {
+        self.additions += other.additions;
+        self.deletions += other.deletions;
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Commit {
     pub sha: String,
     pub title: String,
+    /// When the commit was made on its branch; filters the reporting window.
     pub date: DateTime<Utc>,
+    /// When the change was first written. A cherry-pick keeps it, which identifies the copy.
+    #[serde(default)]
+    pub authored_at: Option<DateTime<Utc>>,
     pub author: Author,
     pub lines: Option<Lines>,
+    /// The part of `lines` inside third-party directories, once measured with the current rules.
+    #[serde(default)]
+    pub vendor: Option<Lines>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -45,6 +63,9 @@ pub struct ChangeRequest {
     pub author: Author,
     pub opened_at: DateTime<Utc>,
     pub merged_at: Option<DateTime<Utc>>,
+    /// Branch the request merges into; merged targets join the branches whose commits count.
+    #[serde(default)]
+    pub target: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -53,7 +74,8 @@ pub struct RepositoryActivity {
     pub commits: Option<Vec<Commit>>,
     pub requests: Option<Vec<ChangeRequest>>,
     pub failure: Option<String>,
-    #[serde(skip)]
+    /// Kept with the baseline on disk; the page ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) commit_snapshot: Option<CommitSnapshot>,
     #[serde(skip)]
     pub(crate) commit_retryable: bool,
@@ -61,12 +83,25 @@ pub struct RepositoryActivity {
     pub(crate) request_retryable: bool,
 }
 
-#[derive(Clone, Debug)]
+/// What a commit history read covered, so the next sync reads only what moved.
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub(super) struct CommitSnapshot {
+    /// Counted branches and the tip each had, sorted by branch.
+    pub tips: Vec<BranchTip>,
+    pub since: DateTime<Utc>,
+    /// When the tips were last confirmed.
+    pub fetched_at: DateTime<Utc>,
+    /// When every branch was last read in full; incremental reads stop after `CACHE_DAYS`.
+    pub complete_at: DateTime<Utc>,
+    /// Third-party rules the commits' `vendor` counts were measured with.
+    #[serde(default)]
+    pub rules: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub(super) struct BranchTip {
     pub branch: String,
     pub tip: String,
-    pub since: DateTime<Utc>,
-    pub fetched_at: DateTime<Utc>,
 }
 
 pub(crate) fn date(value: &Value) -> Option<DateTime<Utc>> {
@@ -81,6 +116,7 @@ pub(crate) fn account(author: &Value, login_key: &str) -> Option<Author> {
         id: format!("account:{}", author["id"].as_u64()?),
         name: author["name"].as_str().unwrap_or(login).to_owned(),
         login: Some(login.to_owned()),
+        alias: None,
     })
 }
 
@@ -89,15 +125,21 @@ pub(crate) fn git_author(name: &Value, email: &Value) -> Author {
         .as_str()
         .filter(|value| !value.is_empty())
         .unwrap_or("Unknown author");
-    let identity = email
-        .as_str()
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or(name);
+    let email = email.as_str().filter(|value| !value.trim().is_empty());
+    let identity = email.unwrap_or(name);
     Author {
         id: format!("git:{:x}", Sha256::digest(identity.trim().to_lowercase())),
         name: name.to_owned(),
         login: None,
+        alias: email
+            .and_then(|email| email.trim().split_once('@'))
+            .map(|(user, _)| alias(user)),
     }
+}
+
+/// The digest a platform user name and an email user part share when they name the same person.
+pub(crate) fn alias(user: &str) -> String {
+    format!("{:x}", Sha256::digest(user.trim().to_lowercase()))
 }
 
 pub(crate) fn lines(value: &Value) -> Option<Lines> {

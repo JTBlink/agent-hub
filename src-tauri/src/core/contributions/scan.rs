@@ -1,16 +1,18 @@
 use super::{
-    model::{ChangeRequest, Commit, CommitSnapshot, Repository, RepositoryActivity},
-    Adapter, ReadApi,
+    history::{branches, commit_history, reuse_measurements},
+    model::{ChangeRequest, Commit, CommitSnapshot, Lines, Repository, RepositoryActivity},
+    vendor::VendorRules,
+    Adapter, Measured, ReadApi,
 };
 use crate::core::task_browser::TaskFailure;
 use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
 use serde_json::Value;
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     sync::{
-        atomic::{AtomicBool, AtomicUsize, Ordering},
-        mpsc,
+        atomic::{AtomicBool, Ordering},
+        mpsc, Condvar, Mutex,
     },
     time::{Duration as Elapsed, Instant},
 };
@@ -19,10 +21,10 @@ pub(super) const CACHE_DAYS: i64 = 7;
 const PROGRESS_INTERVAL: Elapsed = Elapsed::from_millis(100);
 /// Idle wait between worker reports when no progress update is pending.
 const IDLE_WAIT: Elapsed = Elapsed::from_secs(3600);
+/// How often an idle worker looks again for cancellation while others prepare repositories.
+const WORKER_WAIT: Elapsed = Elapsed::from_millis(100);
 /// Re-read change requests slightly before the previous check to cover platform indexing delay.
 const REQUEST_OVERLAP_MINUTES: i64 = 10;
-/// Slack between the platform's push time and the local clock that stamped the cached read.
-const CLOCK_SKEW_MINUTES: i64 = 5;
 
 /// Progress scoped to one sync and, after discovery starts, its current host.
 #[derive(Clone, Serialize)]
@@ -95,7 +97,51 @@ pub(super) struct Scan<'a> {
     pub since: DateTime<Utc>,
     pub previous: &'a HashMap<u64, &'a RepositoryActivity>,
     pub checked_at: Option<DateTime<Utc>>,
+    pub rules: &'a VendorRules,
     pub cancel: &'a AtomicBool,
+}
+
+/// A repository whose history is read and whose commits still wait for line counts.
+struct Prepared {
+    activity: RepositoryActivity,
+    reused: bool,
+    waiting: usize,
+    /// A measurement hit a failure that would repeat for every remaining commit.
+    stopped: bool,
+}
+
+/// Work shared by the workers. Measuring comes first, so a started repository finishes before
+/// another one begins.
+struct Work {
+    measure: VecDeque<(usize, usize)>,
+    next: usize,
+    preparing: usize,
+    prepared: HashMap<usize, Prepared>,
+}
+
+enum Task {
+    Prepare(usize),
+    Measure(usize, usize),
+}
+
+/// Failures that would repeat for every remaining commit of a repository.
+const STOPPING_FAILURES: [&str; 4] = ["authentication", "rate_limit", "network", "cancelled"];
+
+/// Counts one repository as being prepared until dropped, also when preparing it panics, so
+/// idle workers stop waiting for measurements it can no longer queue.
+struct Preparing<'a> {
+    work: &'a Mutex<Work>,
+    ready: &'a Condvar,
+}
+
+impl Drop for Preparing<'_> {
+    fn drop(&mut self) {
+        self.work
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .preparing -= 1;
+        self.ready.notify_all();
+    }
 }
 
 impl Scan<'_> {
@@ -117,30 +163,43 @@ impl Scan<'_> {
             finished: Vec::new(),
         });
         let limited = AtomicBool::new(false);
-        let next = AtomicUsize::new(0);
+        let work = Mutex::new(Work {
+            measure: VecDeque::new(),
+            next: 0,
+            preparing: 0,
+            prepared: HashMap::new(),
+        });
+        let ready = Condvar::new();
         std::thread::scope(|scope| {
             let (sender, receiver) = mpsc::channel();
-            let workers: Vec<_> = (0..concurrency.clamp(1, total))
+            let workers: Vec<_> = (0..concurrency.max(1))
                 .map(|_| {
-                    let (sender, limited, next) = (sender.clone(), &limited, &next);
+                    let (sender, limited, work, ready) = (sender.clone(), &limited, &work, &ready);
                     scope.spawn(move || {
                         let mut read = |endpoint| read_with_limit(read, limited, endpoint);
-                        while !self.cancel.load(Ordering::Acquire) {
-                            let index = next.fetch_add(1, Ordering::Relaxed);
-                            let Some(repository) = repos.get(index) else {
-                                break;
+                        while let Some(task) = self.claim(work, ready, total) {
+                            let done = match task {
+                                Task::Prepare(index) => {
+                                    if sender.send(WorkerEvent::Started(index)).is_err() {
+                                        break;
+                                    }
+                                    let _preparing = Preparing { work, ready };
+                                    let prepared = self.prepare(&repos[index], &mut read);
+                                    self.queue(work, ready, index, prepared)
+                                }
+                                Task::Measure(index, commit) => {
+                                    self.measure(work, index, commit, &mut read)
+                                }
                             };
-                            if sender.send(WorkerEvent::Started(index)).is_err() {
-                                break;
-                            }
-                            let (activity, outcome) = self.repository(repository, &mut read);
-                            if sender
-                                .send(WorkerEvent::Finished(index, Box::new(activity), outcome))
-                                .is_err()
-                            {
-                                break;
+                            if let Some((index, activity, outcome)) = done {
+                                let event =
+                                    WorkerEvent::Finished(index, Box::new(activity), outcome);
+                                if sender.send(event).is_err() {
+                                    break;
+                                }
                             }
                         }
+                        ready.notify_all();
                     })
                 })
                 .collect();
@@ -157,53 +216,171 @@ impl Scan<'_> {
         })
     }
 
-    fn repository(
+    /// The next task, waiting while other workers may still queue measurements.
+    fn claim(&self, work: &Mutex<Work>, ready: &Condvar, total: usize) -> Option<Task> {
+        let mut state = work.lock().unwrap_or_else(|error| error.into_inner());
+        loop {
+            if self.cancel.load(Ordering::Acquire) {
+                return None;
+            }
+            if let Some((index, commit)) = state.measure.pop_front() {
+                return Some(Task::Measure(index, commit));
+            }
+            if state.next < total {
+                state.next += 1;
+                state.preparing += 1;
+                return Some(Task::Prepare(state.next - 1));
+            }
+            if state.preparing == 0 {
+                return None;
+            }
+            state = ready
+                .wait_timeout(state, WORKER_WAIT)
+                .unwrap_or_else(|error| error.into_inner())
+                .0;
+        }
+    }
+
+    /// Queue a prepared repository's measurements, or return it finished when it needs none.
+    fn queue(
         &self,
-        repository: &Repository,
-        read: &mut ReadApi<'_>,
-    ) -> (RepositoryActivity, Outcome) {
-        let cached = self.previous.get(&repository.id).copied();
-        let commits = commit_history(self.platform, read, repository, self.since, cached);
-        let (requests, requests_reused) = match self.requests(repository, cached, read) {
-            Ok((requests, reused)) => (Ok(requests), reused),
-            Err(error) => (Err(error), false),
+        work: &Mutex<Work>,
+        ready: &Condvar,
+        index: usize,
+        mut prepared: Prepared,
+    ) -> Option<(usize, RepositoryActivity, Outcome)> {
+        let waiting: Vec<_> = prepared
+            .activity
+            .commits
+            .iter()
+            .flatten()
+            .enumerate()
+            .filter(|(_, commit)| commit.lines.is_none() || commit.vendor.is_none())
+            .map(|(position, _)| position)
+            .collect();
+        prepared.waiting = waiting.len();
+        // Measuring reads the platform, so the repository is no longer unchanged.
+        prepared.reused &= waiting.is_empty();
+        let mut state = work.lock().unwrap_or_else(|error| error.into_inner());
+        let finished = if waiting.is_empty() {
+            Some(prepared)
+        } else {
+            state
+                .measure
+                .extend(waiting.into_iter().map(|position| (index, position)));
+            state.prepared.insert(index, prepared);
+            None
         };
-        let commit_error = commits.as_ref().err();
+        drop(state);
+        ready.notify_all();
+        finished.map(|prepared| finish(index, prepared))
+    }
+
+    fn measure(
+        &self,
+        work: &Mutex<Work>,
+        index: usize,
+        position: usize,
+        read: &mut ReadApi<'_>,
+    ) -> Option<(usize, RepositoryActivity, Outcome)> {
+        let (repository, commit, stopped) = {
+            let state = work.lock().unwrap_or_else(|error| error.into_inner());
+            let prepared = state.prepared.get(&index)?;
+            let commit = prepared.activity.commits.as_ref()?.get(position)?.clone();
+            (
+                prepared.activity.repository.clone(),
+                commit,
+                prepared.stopped,
+            )
+        };
+        let result = (!stopped)
+            .then(|| measure_commit(self.platform, read, &repository, &commit, self.rules));
+        let mut state = work.lock().unwrap_or_else(|error| error.into_inner());
+        let prepared = state.prepared.get_mut(&index)?;
+        match result {
+            Some(Ok(measured)) => {
+                if let Some(entry) = prepared
+                    .activity
+                    .commits
+                    .as_mut()
+                    .and_then(|commits| commits.get_mut(position))
+                {
+                    entry.lines = Some(measured.lines);
+                    entry.vendor = Some(measured.vendor);
+                }
+            }
+            Some(Err(error)) => {
+                prepared.stopped |= STOPPING_FAILURES.contains(&error.kind.as_str());
+            }
+            None => {}
+        }
+        prepared.waiting -= 1;
+        if prepared.waiting > 0 {
+            return None;
+        }
+        let prepared = state.prepared.remove(&index)?;
+        drop(state);
+        Some(finish(index, prepared))
+    }
+
+    fn prepare(&self, repository: &Repository, read: &mut ReadApi<'_>) -> Prepared {
+        let cached = self.previous.get(&repository.id).copied();
+        let requests = self.requests(repository, cached, read);
+        // Without this sync's requests, the last known ones still name the merged branches.
+        let known_requests = match &requests {
+            Ok((requests, _)) => requests.as_slice(),
+            Err(_) => cached
+                .and_then(|entry| entry.requests.as_deref())
+                .unwrap_or_default(),
+        };
+        let branches = branches(repository, known_requests, self.since);
+        let history = commit_history(
+            self.platform,
+            read,
+            repository,
+            &branches,
+            self.since,
+            cached,
+        );
+        let requests_reused = requests.as_ref().is_ok_and(|(_, reused)| *reused);
+        let requests = requests.map(|(requests, _)| requests);
+        let commit_error = history.as_ref().err();
         let request_error = requests.as_ref().err();
         let failure = commit_error
             .or(request_error)
             .map(|error| error.kind.clone());
         let commit_retryable = commit_error.is_some_and(|error| retryable(&error.kind));
         let request_retryable = request_error.is_some_and(|error| retryable(&error.kind));
-        let (commits, commit_snapshot) = commits.ok().unzip();
-        let commit_snapshot = commit_snapshot.flatten();
-        let commits_reused = commit_snapshot.as_ref().is_some_and(|snapshot| {
-            cached
-                .and_then(|entry| entry.commit_snapshot.as_ref())
-                .is_some_and(|old| old.fetched_at == snapshot.fetched_at)
-        });
-        let requests = requests.ok();
-        let outcome = if failure.is_some() {
-            Outcome::Failed
-        } else if commits.as_ref().is_some_and(Vec::is_empty)
-            && requests.as_ref().is_some_and(Vec::is_empty)
-        {
-            Outcome::Idle
-        } else if commits_reused && requests_reused {
-            Outcome::Unchanged
-        } else {
-            Outcome::Synced
+        let (commits, commit_snapshot, commits_reused) = match history {
+            Ok(history) => {
+                let mut commits = history.commits;
+                let mut snapshot = history.snapshot;
+                let fingerprint = self.rules.fingerprint();
+                let same_rules = snapshot
+                    .as_ref()
+                    .is_some_and(|snapshot| snapshot.rules == fingerprint);
+                reuse_measurements(&mut commits, cached, same_rules);
+                if let Some(snapshot) = &mut snapshot {
+                    snapshot.rules = fingerprint;
+                }
+                (Some(commits), snapshot, history.reused && same_rules)
+            }
+            Err(_) => (None, None::<CommitSnapshot>, false),
         };
-        let activity = RepositoryActivity {
-            repository: repository.clone(),
-            failure,
-            commit_snapshot,
-            commit_retryable,
-            request_retryable,
-            commits,
-            requests,
-        };
-        (activity, outcome)
+        Prepared {
+            activity: RepositoryActivity {
+                repository: repository.clone(),
+                failure,
+                commit_snapshot,
+                commit_retryable,
+                request_retryable,
+                commits,
+                requests: requests.ok(),
+            },
+            reused: commits_reused && requests_reused,
+            waiting: 0,
+            stopped: false,
+        }
     }
 
     /// Returns the window's change requests and whether the platform reported no new activity.
@@ -241,79 +418,40 @@ impl Scan<'_> {
     }
 }
 
-pub(super) fn commit_history(
+/// Line counts and the third-party share of one commit. Known totals with nothing to split
+/// need no request.
+fn measure_commit(
     platform: &Adapter,
     read: &mut ReadApi<'_>,
     repository: &Repository,
-    since: DateTime<Utc>,
-    cached: Option<&RepositoryActivity>,
-) -> Result<(Vec<Commit>, Option<CommitSnapshot>), TaskFailure> {
-    let Some(branch) = &repository.branch else {
-        return Ok((Vec::new(), None));
-    };
-    // No branch update since the window opened means no commits can fall inside it.
-    if repository.last_push.is_some_and(|date| date < since) {
-        return Ok((Vec::new(), None));
-    }
-    let known = cached
-        .and_then(|entry| entry.commits.as_deref())
-        .unwrap_or_default();
-    let now = Utc::now();
-    // A snapshot of another branch (the default branch was switched) is never reused.
-    let snapshot = cached
-        .and_then(|entry| entry.commit_snapshot.as_ref())
-        .filter(|snapshot| &snapshot.branch == branch);
-    // A branch that has not moved since the cached read keeps its tip, so skip that request.
-    let unmoved = snapshot.filter(|snapshot| {
-        repository
-            .last_push
-            .is_some_and(|date| date + Duration::minutes(CLOCK_SKEW_MINUTES) < snapshot.fetched_at)
-    });
-    let tip = match unmoved {
-        Some(snapshot) => snapshot.tip.clone(),
-        None => match (platform.tip)(read, repository, branch)? {
-            Some(tip) => tip,
-            None => return Ok((Vec::new(), None)),
-        },
-    };
-    if let Some(snapshot) = snapshot {
-        if snapshot.tip == tip
-            && since >= snapshot.since
-            && now.signed_duration_since(snapshot.fetched_at) < Duration::days(CACHE_DAYS)
-            && known
-                .iter()
-                .all(|commit| commit.date < since || commit.lines.is_some())
-        {
-            let commits = known
-                .iter()
-                .filter(|commit| commit.date >= since)
-                .cloned()
-                .collect();
-            return Ok((
-                commits,
-                Some(CommitSnapshot {
-                    branch: branch.clone(),
-                    tip,
-                    since,
-                    fetched_at: snapshot.fetched_at,
-                }),
-            ));
+    commit: &Commit,
+    rules: &VendorRules,
+) -> Result<Measured, TaskFailure> {
+    if let Some(lines) = &commit.lines {
+        if rules.is_empty() || lines.additions + lines.deletions == 0 {
+            return Ok(Measured {
+                lines: lines.clone(),
+                vendor: Lines::default(),
+            });
         }
     }
-    let lines = known
-        .iter()
-        .filter_map(|commit| Some((commit.sha.clone(), commit.lines.clone()?)))
-        .collect();
-    let commits = (platform.commits)(read, repository, &tip, since, &lines)?;
-    Ok((
-        commits,
-        Some(CommitSnapshot {
-            branch: branch.clone(),
-            tip,
-            since,
-            fetched_at: now,
-        }),
-    ))
+    (platform.measure)(read, repository, commit, rules)
+}
+
+fn finish(index: usize, prepared: Prepared) -> (usize, RepositoryActivity, Outcome) {
+    let activity = prepared.activity;
+    let outcome = if activity.failure.is_some() {
+        Outcome::Failed
+    } else if activity.commits.as_ref().is_some_and(Vec::is_empty)
+        && activity.requests.as_ref().is_some_and(Vec::is_empty)
+    {
+        Outcome::Idle
+    } else if prepared.reused {
+        Outcome::Unchanged
+    } else {
+        Outcome::Synced
+    };
+    (index, activity, outcome)
 }
 
 fn read_with_limit(

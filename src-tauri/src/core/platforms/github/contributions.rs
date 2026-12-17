@@ -1,20 +1,27 @@
 use crate::core::{
     contributions::{
         invalid_response,
-        model::{account, date, git_author, lines, ChangeRequest, Commit, Lines, Repository},
-        pages, Adapter, ReadApi,
+        model::{account, date, git_author, lines, ChangeRequest, Commit, Repository},
+        pages,
+        vendor::{vendor_lines, FileChange, VendorRules},
+        Adapter, Measured, ReadApi,
     },
     task_browser::TaskFailure,
 };
 use chrono::{DateTime, Utc};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 pub(crate) const ADAPTER: Adapter = Adapter {
     repositories,
     tip,
     commits,
+    measure,
     requests,
+    ranges: false,
 };
+
+/// GitHub lists at most this many files of a commit on one page.
+const FILES_PER_PAGE: usize = 300;
 
 fn repositories(read: &mut ReadApi<'_>, _: &str) -> Result<Vec<Repository>, TaskFailure> {
     let mut repositories = Vec::new();
@@ -94,7 +101,6 @@ fn commits(
     repo: &Repository,
     tip: &str,
     since: DateTime<Utc>,
-    cached: &HashMap<String, Lines>,
 ) -> Result<Vec<Commit>, TaskFailure> {
     let path = path(repo)?;
     let mut commits = Vec::new();
@@ -110,8 +116,8 @@ fn commits(
             .as_str()
             .filter(|sha| valid_sha(sha))
             .ok_or_else(invalid_response)?;
-        let date = date(&item["commit"]["committer"]["date"]).ok_or_else(invalid_response)?;
-        if parents.len() <= 1 && date >= since && seen.insert(sha.to_owned()) {
+        let committed = date(&item["commit"]["committer"]["date"]).ok_or_else(invalid_response)?;
+        if parents.len() <= 1 && committed >= since && seen.insert(sha.to_owned()) {
             let git = &item["commit"]["author"];
             commits.push(Commit {
                 sha: sha.to_owned(),
@@ -120,35 +126,57 @@ fn commits(
                     .and_then(|message| message.lines().next())
                     .unwrap_or_default()
                     .to_owned(),
-                date,
+                date: committed,
+                authored_at: date(&git["date"]),
                 author: account(&item["author"], "login")
                     .unwrap_or_else(|| git_author(&git["name"], &git["email"])),
-                lines: cached.get(sha).cloned(),
+                lines: None,
+                vendor: None,
             });
         }
         Ok(true)
     });
     match result {
-        Ok(()) => {}
-        Err(error) if error.message.contains("Git Repository is empty") => return Ok(Vec::new()),
-        Err(error) => return Err(error),
+        Ok(()) => Ok(commits),
+        Err(error) if error.message.contains("Git Repository is empty") => Ok(Vec::new()),
+        Err(error) => Err(error),
     }
-    let mut stopped = false;
-    for commit in &mut commits {
-        if commit.lines.is_some() || stopped {
-            continue;
-        }
-        match read(format!("{path}/commits/{}?per_page=1", commit.sha)) {
-            Ok(response) => commit.lines = lines(&response["stats"]),
-            Err(error) => {
-                stopped = matches!(
-                    error.kind.as_str(),
-                    "authentication" | "rate_limit" | "network" | "cancelled"
-                )
-            }
-        }
-    }
-    Ok(commits)
+}
+
+fn measure(
+    read: &mut ReadApi<'_>,
+    repo: &Repository,
+    commit: &Commit,
+    rules: &VendorRules,
+) -> Result<Measured, TaskFailure> {
+    // Without third-party directories only the totals matter; skip the file patches.
+    let files_per_page = if rules.is_empty() { 1 } else { FILES_PER_PAGE };
+    let response = read(format!(
+        "{}/commits/{}?per_page={files_per_page}",
+        path(repo)?,
+        commit.sha
+    ))?;
+    let total = lines(&response["stats"]).ok_or_else(invalid_response)?;
+    let files = response["files"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let vendor = vendor_lines(
+        rules,
+        &total,
+        files.iter().map(|file| FileChange {
+            paths: [
+                file["filename"].as_str().unwrap_or_default(),
+                file["previous_filename"].as_str().unwrap_or_default(),
+            ],
+            lines: lines(file),
+        }),
+        files.len() < FILES_PER_PAGE,
+    );
+    Ok(Measured {
+        lines: total,
+        vendor,
+    })
 }
 
 fn requests(
@@ -184,6 +212,7 @@ fn requests(
                 }),
                 opened_at,
                 merged_at,
+                target: item["base"]["ref"].as_str().map(str::to_owned),
             });
         }
         Ok(true)

@@ -7,7 +7,7 @@ import {
   getContributionSyncSettings,
   saveContributionSyncSettings,
 } from "./api";
-import type { Schedule, SyncSettings } from "./report";
+import { directoryNames, type Schedule, type SyncSettings } from "./report";
 
 const schedules: Schedule[] = ["daily", "six_hours", "paused"];
 const workerCounts = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -22,13 +22,17 @@ export function ContributionSyncSettingsDialog({
   const { t, i18n } = useTranslation();
   const format = new Intl.NumberFormat(i18n.language).format;
   const [value, setValue] = useState<SyncSettings>();
+  // Edited as text, one directory name per line, and split again on save.
+  const [directories, setDirectories] = useState("");
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let disposed = false;
     void getContributionSyncSettings(provider).then(
       (settings) => {
-        if (!disposed) setValue(settings);
+        if (disposed) return;
+        setValue(settings);
+        setDirectories(settings.vendor_directories.join("\n"));
       },
       () => {
         if (!disposed) setFailed(true);
@@ -39,12 +43,19 @@ export function ContributionSyncSettingsDialog({
     };
   }, [provider]);
 
+  const names = directoryNames(directories);
+  // Each name matches one path segment, so a path would never match.
+  const nested = names.find((name) => /[/\\]/.test(name));
+
   const save = async () => {
-    if (!value) return;
+    if (!value || nested) return;
     setSaving(true);
     setFailed(false);
     try {
-      await saveContributionSyncSettings(provider, value);
+      await saveContributionSyncSettings(provider, {
+        ...value,
+        vendor_directories: names,
+      });
       close();
     } catch {
       setFailed(true);
@@ -107,6 +118,30 @@ export function ContributionSyncSettingsDialog({
           <p id="contribution-sync-concurrency-hint" className="text-muted">
             {t("contributions.concurrencyHint")}
           </p>
+          <label
+            htmlFor="contribution-vendor-directories"
+            className="mt-2 font-medium"
+          >
+            {t("contributions.vendorDirectories")}
+          </label>
+          <textarea
+            id="contribution-vendor-directories"
+            className="app-input min-h-24 px-2 py-1.5 font-mono"
+            aria-describedby="contribution-vendor-directories-hint"
+            aria-invalid={nested ? true : undefined}
+            spellCheck={false}
+            disabled={saving}
+            value={directories}
+            onChange={(event) => setDirectories(event.target.value)}
+          />
+          <p id="contribution-vendor-directories-hint" className="text-muted">
+            {t("contributions.vendorDirectoriesHint")}
+          </p>
+          {nested && (
+            <p role="alert" className="text-warning">
+              {t("contributions.vendorDirectoryNested", { name: nested })}
+            </p>
+          )}
         </div>
       )}
       {!value && !failed && (
@@ -126,7 +161,7 @@ export function ContributionSyncSettingsDialog({
         <button
           type="button"
           className="app-button-primary"
-          disabled={!value || saving}
+          disabled={!value || saving || !!nested}
           onClick={() => void save()}
         >
           {t("common.save")}

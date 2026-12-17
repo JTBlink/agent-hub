@@ -1,8 +1,6 @@
 use super::*;
-use chrono::Duration;
 use serde_json::json;
-#[cfg(feature = "github")]
-use std::cell::Cell;
+use std::collections::HashMap;
 
 fn since() -> DateTime<Utc> {
     DateTime::parse_from_rfc3339("2026-12-01T00:00:00Z")
@@ -10,79 +8,31 @@ fn since() -> DateTime<Utc> {
         .to_utc()
 }
 
-#[cfg(feature = "github")]
-#[test]
-fn refreshing_an_unchanged_branch_skips_commit_history_pages() {
-    let platform = adapter(Provider::Github).unwrap();
-    let repository = Repository {
-        id: 42,
-        name: "demo/workbench".into(),
-        branch: Some("main".into()),
-        last_push: None,
-        last_activity: None,
-    };
-    let requests = Cell::new(0);
-    let mut read = |path: String| {
-        requests.set(requests.get() + 1);
-        let response = if path.ends_with("/git/ref/heads/main") {
-            json!({"object":{"sha":"a".repeat(40)}})
-        } else if path.contains("/commits?sha=") {
-            json!([{"sha":"a".repeat(40),"parents":[],"author":{"id":9,"login":"author"},"commit":{"message":"Change","committer":{"date":"2026-12-02T00:00:00Z"}}}])
-        } else {
-            json!({"stats":{"additions":13,"deletions":2}})
-        };
-        Ok(response)
-    };
-    let (commits, commit_snapshot) =
-        scan::commit_history(&platform, &mut read, &repository, since(), None).unwrap();
-    let cached = model::RepositoryActivity {
-        repository: repository.clone(),
-        commits: Some(commits),
-        commit_snapshot,
-        requests: None,
-        failure: None,
-        commit_retryable: false,
-        request_retryable: false,
-    };
-    let (second, _) =
-        scan::commit_history(&platform, &mut read, &repository, since(), Some(&cached)).unwrap();
-    assert_eq!(second[0].lines.as_ref().unwrap().additions, 13);
-    assert_eq!(
-        requests.get(),
-        4,
-        "refresh should only check the branch tip"
-    );
-
-    let mut incomplete = cached;
-    incomplete.commits.as_mut().unwrap()[0].lines = None;
-    let (third, _) = scan::commit_history(
-        &platform,
-        &mut read,
-        &repository,
-        since(),
-        Some(&incomplete),
-    )
-    .unwrap();
-    assert_eq!(third[0].lines.as_ref().unwrap().additions, 13);
-    assert_eq!(requests.get(), 7, "retry missing line statistics");
+fn rules() -> VendorRules {
+    VendorRules::new(&["third_party".into()])
 }
 
 #[cfg(feature = "github")]
 #[test]
-fn github_uses_account_inventory_and_counts_prs_opened_before_the_window() {
+fn github_lists_commits_then_measures_each_one_with_its_third_party_share() {
     let provider = adapter(Provider::Github).unwrap();
     let mut endpoints = Vec::new();
     let mut read = |path: String| {
         let result = if path.starts_with("user/repos?") {
             json!([{ "id": 42, "full_name": "demo/workbench", "default_branch": "main" }])
         } else if path.contains("/pulls?") {
-            json!([{ "number": 2, "title": "A request", "created_at": "2026-11-12T00:00:00Z", "merged_at": "2026-12-02T00:00:00Z", "updated_at": "2026-12-02T00:00:00Z", "user": { "id": 9, "login": "author" } }])
+            json!([{ "number": 2, "title": "A request", "created_at": "2026-11-12T00:00:00Z", "merged_at": "2026-12-02T00:00:00Z", "updated_at": "2026-12-02T00:00:00Z", "user": { "id": 9, "login": "author" }, "base": { "ref": "next" } }])
         } else if path.ends_with("/git/ref/heads/main") {
             json!({"object":{"sha":"a".repeat(40)}})
         } else if path.contains("/commits?sha=aaaaaaaa") {
-            json!([{"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","parents":[],"author":{"id":9,"login":"author"},"commit":{"message":"Change\nBody","committer":{"date":"2026-12-02T00:00:00Z"}}}])
+            json!([{"sha":"a".repeat(40),"parents":[],"author":{"id":9,"login":"author"},"commit":{"message":"Change\nBody","committer":{"date":"2026-12-02T00:00:00Z"},"author":{"date":"2026-11-30T00:00:00Z"}}}])
+        } else if path.ends_with(&format!("/commits/{}?per_page=300", "a".repeat(40))) {
+            json!({"stats":{"additions":13,"deletions":2},"files":[
+                {"filename":"src/main.rs","additions":3,"deletions":2},
+                {"filename":"third_party/lib/a.c","additions":10,"deletions":0}
+            ]})
         } else {
-            panic!("a cached commit must not request diff stats: {path}");
+            panic!("unexpected endpoint: {path}");
         };
         endpoints.push(path);
         Ok(result)
@@ -90,24 +40,22 @@ fn github_uses_account_inventory_and_counts_prs_opened_before_the_window() {
     let repository = (provider.repositories)(&mut read, "github.example.invalid")
         .unwrap()
         .remove(0);
-    let cached = HashMap::from([(
-        "a".repeat(40),
-        Lines {
-            additions: 13,
-            deletions: 2,
-        },
-    )]);
     let tip = (provider.tip)(&mut read, &repository, "main")
         .unwrap()
         .unwrap();
-    let commits = (provider.commits)(&mut read, &repository, &tip, since(), &cached).unwrap();
-    let prs = (provider.requests)(&mut read, &repository, since(), since()).unwrap();
-    assert_eq!(endpoints.len(), 4);
-    assert_eq!(commits[0].lines.as_ref().unwrap().additions, 13);
+    let commits = (provider.commits)(&mut read, &repository, &tip, since()).unwrap();
+    assert!(commits[0].lines.is_none(), "listing reads no line counts");
     assert_eq!(commits[0].title, "Change");
+    assert!(commits[0].authored_at.unwrap() < commits[0].date);
+    let measured = (provider.measure)(&mut read, &repository, &commits[0], &rules()).unwrap();
+    assert_eq!(measured.lines.additions, 13);
+    assert_eq!(measured.vendor.additions, 10);
+    assert_eq!(measured.vendor.deletions, 0);
+    let prs = (provider.requests)(&mut read, &repository, since(), since()).unwrap();
+    assert_eq!(endpoints.len(), 5);
     assert_eq!(commits[0].author.id, prs[0].author.id);
+    assert_eq!(prs[0].target.as_deref(), Some("next"));
     assert!(prs[0].opened_at < since());
-    assert!(prs[0].merged_at.unwrap() >= since());
 }
 
 #[cfg(feature = "gitlab")]
@@ -123,12 +71,6 @@ fn gitlab_discovers_and_deduplicates_member_and_internal_projects() {
             Ok(
                 json!([{ "id": 42, "path_with_namespace": "demo/member", "default_branch": "main" }, { "id": 43, "path_with_namespace": "demo/internal", "default_branch": "main" }]),
             )
-        } else if path == "projects/42/repository/branches/main" {
-            Ok(json!({"commit":{"id":"abc"}}))
-        } else if path.starts_with("projects/42/repository/commits?with_stats=true&ref_name=abc") {
-            Ok(
-                json!([{ "id": "abc", "title": "Commit", "parent_ids": [], "author_name": "Contributor", "author_email": "author@example.invalid", "committed_date": "2026-12-02T00:00:00Z", "stats": { "additions": 4, "deletions": 2 } }]),
-            )
         } else {
             panic!("unexpected GitLab endpoint: {path}");
         }
@@ -138,9 +80,54 @@ fn gitlab_discovers_and_deduplicates_member_and_internal_projects() {
         projects.iter().map(|entry| entry.id).collect::<Vec<_>>(),
         [42, 43]
     );
-    let (commits, _) =
-        scan::commit_history(&provider, &mut read, &projects[0], since(), None).unwrap();
-    assert_eq!(commits[0].lines.as_ref().unwrap().deletions, 2);
+}
+
+#[cfg(feature = "gitlab")]
+#[test]
+fn gitlab_reads_a_moved_branch_as_a_range_and_splits_lines_from_the_diff() {
+    let provider = adapter(Provider::Gitlab).unwrap();
+    let repository = model::Repository {
+        id: 42,
+        name: "demo/member".into(),
+        branch: Some("main".into()),
+        last_push: None,
+        last_activity: None,
+    };
+    let mut endpoints = Vec::new();
+    let mut read = |path: String| {
+        endpoints.push(path.clone());
+        if path.starts_with("projects/42/repository/commits?with_stats=true&ref_name=old..new") {
+            Ok(
+                json!([{ "id": "abc", "title": "Commit", "parent_ids": ["old"], "author_name": "Contributor", "author_email": "author@example.invalid", "committed_date": "2026-12-02T00:00:00Z", "authored_date": "2026-12-01T00:00:00Z", "stats": { "additions": 30, "deletions": 2 } }]),
+            )
+        } else if path.starts_with("projects/42/repository/commits/abc/diff") {
+            Ok(json!([
+                { "new_path": "lib/a.dart", "old_path": "lib/a.dart", "diff": "@@ -1 +1,2 @@\n-x\n+y\n+z\n" },
+                { "new_path": "third_party/big.c", "old_path": "third_party/big.c", "diff": "", "too_large": true }
+            ]))
+        } else {
+            panic!("unexpected GitLab endpoint: {path}");
+        }
+    };
+    let commits = (provider.commits)(&mut read, &repository, "old..new", since()).unwrap();
+    assert_eq!(commits[0].lines.as_ref().unwrap().additions, 30);
+    assert!(commits[0].author.alias.is_some());
+    let measured = (provider.measure)(&mut read, &repository, &commits[0], &rules()).unwrap();
+    // The omitted third-party file takes what the itemized own file does not account for.
+    assert_eq!(measured.vendor.additions, 28);
+    assert_eq!(measured.vendor.deletions, 1);
+    assert_eq!(endpoints.len(), 2);
+}
+
+#[cfg(feature = "gitlab")]
+fn repository(id: u64) -> model::Repository {
+    model::Repository {
+        id,
+        name: format!("demo/repo-{id}"),
+        branch: Some("main".into()),
+        last_push: None,
+        last_activity: None,
+    }
 }
 
 #[cfg(feature = "gitlab")]
@@ -151,15 +138,7 @@ fn workers_claim_next_repository_while_an_earlier_one_is_slow() {
 
     let platform = adapter(Provider::Gitlab).unwrap();
     let cancel = AtomicBool::new(false);
-    let repositories: Vec<_> = (1..=4)
-        .map(|id| Repository {
-            id,
-            name: format!("demo/repo-{id}"),
-            branch: Some("main".into()),
-            last_push: None,
-            last_activity: None,
-        })
-        .collect();
+    let repositories: Vec<_> = (1..=4).map(repository).collect();
     let second_finished = (Mutex::new(false), Condvar::new());
     let read = |endpoint: String| {
         if endpoint == "projects/1/repository/branches/main" {
@@ -176,7 +155,7 @@ fn workers_claim_next_repository_while_an_earlier_one_is_slow() {
                 "repository 2 should run while repository 1 is waiting"
             );
         }
-        if endpoint.starts_with("projects/2/merge_requests?") {
+        if endpoint.starts_with("projects/2/repository/commits?") {
             let (finished, ready) = &second_finished;
             *finished.lock().unwrap() = true;
             ready.notify_all();
@@ -186,11 +165,13 @@ fn workers_claim_next_repository_while_an_earlier_one_is_slow() {
         }
         Ok(json!([]))
     };
+    let rules = rules();
     let scan = scan::Scan {
         platform: &platform,
         since: since(),
         previous: &HashMap::new(),
         checked_at: None,
+        rules: &rules,
         cancel: &cancel,
     };
     let mut progress = Vec::new();
@@ -232,6 +213,67 @@ fn workers_claim_next_repository_while_an_earlier_one_is_slow() {
 
 #[cfg(feature = "gitlab")]
 #[test]
+fn every_worker_measures_commits_and_a_cached_measurement_needs_no_request() {
+    use std::sync::{atomic::AtomicBool, Mutex};
+
+    let platform = adapter(Provider::Gitlab).unwrap();
+    let cancel = AtomicBool::new(false);
+    let calls = Mutex::new(Vec::new());
+    let read = |path: String| {
+        calls.lock().unwrap().push(path.clone());
+        if path.contains("/branches/") {
+            Ok(json!({"commit":{"id":"tip"}}))
+        } else if path.starts_with("projects/1/repository/commits?") {
+            Ok(json!((0..6).map(|index| json!({ "id": format!("c{index}"), "title": format!("Change {index}"), "parent_ids": [], "author_name": "A", "author_email": "a@example.invalid", "committed_date": "2026-12-02T00:00:00Z", "stats": { "additions": 5, "deletions": 1 } })).collect::<Vec<_>>()))
+        } else if path.contains("/diff") {
+            Ok(
+                json!([{ "new_path": "third_party/x.c", "old_path": "third_party/x.c", "diff": "+a\n+b\n+c\n+d\n+e\n-f\n" }]),
+            )
+        } else {
+            Ok(json!([]))
+        }
+    };
+    let rules = rules();
+    let mut scan = scan::Scan {
+        platform: &platform,
+        since: since(),
+        previous: &HashMap::new(),
+        checked_at: None,
+        rules: &rules,
+        cancel: &cancel,
+    };
+    let first = scan
+        .repositories(&[repository(1)], 3, &read, |_| {})
+        .unwrap();
+    let commits = first[0].commits.as_ref().unwrap();
+    assert_eq!(commits.len(), 6);
+    assert!(commits
+        .iter()
+        .all(|commit| commit.vendor.as_ref().unwrap().additions == 5));
+    let diffs = |calls: &Mutex<Vec<String>>| {
+        calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|path| path.contains("/diff"))
+            .count()
+    };
+    assert_eq!(diffs(&calls), 6);
+
+    // The tip moved, so history is read again, but every commit keeps its measurement.
+    let mut moved = first[0].clone();
+    moved.commit_snapshot.as_mut().unwrap().tips[0].tip = "older".into();
+    let previous = HashMap::from([(1, &moved)]);
+    scan.previous = &previous;
+    let second = scan
+        .repositories(&[repository(1)], 3, &read, |_| {})
+        .unwrap();
+    assert_eq!(second[0].commits.as_ref().unwrap().len(), 6);
+    assert_eq!(diffs(&calls), 6, "measurements carry over by commit");
+}
+
+#[cfg(feature = "gitlab")]
+#[test]
 fn quiet_projects_skip_history_and_merge_request_requests() {
     let platform = adapter(Provider::Gitlab).unwrap();
     let mut read = |path: String| {
@@ -257,11 +299,13 @@ fn quiet_projects_skip_history_and_merge_request_requests() {
         }
     };
     let cancel = std::sync::atomic::AtomicBool::new(false);
+    let rules = rules();
     let scan = scan::Scan {
         platform: &platform,
         since: since(),
         previous: &HashMap::new(),
         checked_at: None,
+        rules: &rules,
         cancel: &cancel,
     };
     let results = scan.repositories(&projects, 2, &read, |_| {}).unwrap();
@@ -274,76 +318,70 @@ fn quiet_projects_skip_history_and_merge_request_requests() {
     assert_eq!(
         calls.len(),
         3,
-        "the active project reads tip, commits and MRs"
+        "the active project reads MRs, tip and commits"
     );
 }
 
-#[cfg(feature = "github")]
 #[test]
-fn unmoved_branch_reuses_cached_tip_without_a_request() {
-    let platform = adapter(Provider::Github).unwrap();
-    let mut repository = Repository {
-        id: 42,
-        name: "demo/workbench".into(),
-        branch: Some("main".into()),
-        last_push: None,
-        last_activity: None,
-    };
-    let mut read = |path: String| {
-        if path.ends_with("/git/ref/heads/main") {
-            Ok(json!({"object":{"sha":"a".repeat(40)}}))
-        } else if path.contains("/commits?sha=") {
-            Ok(json!([]))
-        } else {
-            panic!("unexpected endpoint: {path}")
-        }
-    };
-    let (commits, commit_snapshot) =
-        scan::commit_history(&platform, &mut read, &repository, since(), None).unwrap();
-    let pushed = commit_snapshot.as_ref().unwrap().fetched_at - Duration::minutes(10);
-    let cached = model::RepositoryActivity {
-        repository: repository.clone(),
-        commits: Some(commits),
-        commit_snapshot,
-        requests: None,
-        failure: None,
-        commit_retryable: false,
-        request_retryable: false,
-    };
-    repository.last_push = Some(pushed);
-    let mut offline = |path: String| -> Result<Value, TaskFailure> {
-        panic!("an unmoved branch must not be read again: {path}")
-    };
-    let (_, snapshot) =
-        scan::commit_history(&platform, &mut offline, &repository, since(), Some(&cached)).unwrap();
-    assert_eq!(snapshot.unwrap().tip, "a".repeat(40));
-
-    let mut switched = repository.clone();
-    switched.branch = Some("develop".into());
-    let mut tip_reads = 0;
-    let mut read_switched = |path: String| {
-        if path.ends_with("/git/ref/heads/develop") {
-            tip_reads += 1;
-            Ok(json!({"object":{"sha":"b".repeat(40)}}))
-        } else if path.contains("/commits?sha=") {
-            Ok(json!([]))
-        } else {
-            panic!("unexpected endpoint: {path}")
-        }
-    };
-    let (_, snapshot) = scan::commit_history(
-        &platform,
-        &mut read_switched,
-        &switched,
-        since(),
-        Some(&cached),
+fn git_commits_join_the_account_whose_user_name_matches() {
+    let account = model::account(
+        &json!({"id": 2512, "username": "baiqichen", "name": "Bai"}),
+        "username",
     )
     .unwrap();
-    assert_eq!(tip_reads, 1, "a new default branch is read again");
-    assert_eq!(snapshot.unwrap().tip, "b".repeat(40));
+    let commit = |email: &str, name: &str| model::Commit {
+        sha: email.into(),
+        title: "Change".into(),
+        date: since(),
+        authored_at: None,
+        author: model::git_author(&json!(name), &json!(email)),
+        lines: None,
+        vendor: None,
+    };
+    let mut repositories = vec![model::RepositoryActivity {
+        repository: model::Repository {
+            id: 1,
+            name: "demo/app".into(),
+            branch: None,
+            last_push: None,
+            last_activity: None,
+        },
+        commits: Some(vec![
+            commit("BaiQiChen@example.invalid", "Someone"),
+            commit("other@example.invalid", "baiqichen"),
+            commit("stranger@example.invalid", "Stranger"),
+        ]),
+        requests: Some(vec![model::ChangeRequest {
+            number: 1,
+            title: "Request".into(),
+            author: account.clone(),
+            opened_at: since(),
+            merged_at: None,
+            target: None,
+        }]),
+        failure: None,
+        commit_snapshot: None,
+        commit_retryable: false,
+        request_retryable: false,
+    }];
+    snapshot::attribute_commits(&mut repositories);
+    let authors: Vec<_> = repositories[0]
+        .commits
+        .as_ref()
+        .unwrap()
+        .iter()
+        .map(|commit| commit.author.id.as_str())
+        .collect();
+    assert_eq!(authors[0], account.id, "email user part");
+    assert_eq!(authors[1], account.id, "author name");
+    assert!(authors[2].starts_with("git:"), "no matching account");
+}
 
-    repository.last_push = Some(since() - Duration::days(1));
-    let (empty, snapshot) =
-        scan::commit_history(&platform, &mut offline, &repository, since(), None).unwrap();
-    assert!(empty.is_empty() && snapshot.is_none());
+#[cfg(feature = "gitlab")]
+#[test]
+fn gitlab_diff_bodies_count_every_changed_line() {
+    use crate::core::platforms::gitlab::contributions::diff_lines;
+    let counted =
+        diff_lines("@@ -1,3 +1,3 @@\n context\n-old\n--- a removed SQL comment\n+new\n+++i;\n");
+    assert_eq!((counted.additions, counted.deletions), (2, 2));
 }

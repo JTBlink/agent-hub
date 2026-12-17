@@ -37,6 +37,7 @@ import { ContributionSyncSettingsDialog } from "./ContributionSyncSettingsDialog
 import {
   dayMs,
   filterReport,
+  contributionNumber,
   requestType,
   timeZone,
   type Days,
@@ -153,7 +154,7 @@ function ContributionWorkspace({
   const sidebar = useContext(SidebarVisibilityContext)?.routeSidebarContainer;
   const returnFocus = useRef<HTMLButtonElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  const format = new Intl.NumberFormat(i18n.language).format;
+  const format = contributionNumber(i18n.language);
   // Identities the last sync actually scanned; the account entry shows current CLI logins.
   const names =
     report?.sources.flatMap((source) =>

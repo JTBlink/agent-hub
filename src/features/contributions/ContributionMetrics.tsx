@@ -5,6 +5,7 @@ import {
   GitMerge,
   GitPullRequest,
   ListPlus,
+  Package,
   UsersRound,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -29,7 +30,8 @@ export function ContributionMetrics({
   request: RequestTerm;
   format: (value: number) => string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const exact = new Intl.NumberFormat(i18n.language).format;
   const { totals, readable, canReadRequests } = data;
   const knownLines = totals.measured > 0 || (readable && totals.count === 0);
   const codeCoverage = t("contributions.lineCoverage", {
@@ -39,13 +41,14 @@ export function ContributionMetrics({
   const metrics = [
     {
       name: t("contributions.commits"),
-      value: readable ? format(totals.count) : "—",
-      description: t("contributions.defaultBranch"),
+      amount: readable ? totals.count : null,
+      description: t("contributions.countedBranches", { request }),
       icon: GitCommitHorizontal,
     },
     {
       name: t("contributions.additions"),
-      value: knownLines ? `+${format(totals.additions)}` : "—",
+      amount: knownLines ? totals.additions : null,
+      sign: "+",
       description: codeCoverage,
       icon: ArrowUpRight,
       groupStart: true,
@@ -53,33 +56,41 @@ export function ContributionMetrics({
     },
     {
       name: t("contributions.deletions"),
-      value: knownLines ? `−${format(totals.deletions)}` : "—",
+      amount: knownLines ? totals.deletions : null,
+      sign: "−",
       description: codeCoverage,
       icon: ArrowDownLeft,
       tone: "text-danger",
     },
     {
       name: t("contributions.changed"),
-      value: knownLines ? format(totals.changed) : "—",
+      amount: knownLines ? totals.changed : null,
       description: t("contributions.changedFormula"),
       icon: ListPlus,
     },
     {
+      name: t("contributions.vendor"),
+      amount: knownLines ? totals.vendor : null,
+      description: t("contributions.vendorHint"),
+      icon: Package,
+      tone: "text-secondary",
+    },
+    {
       name: t("contributions.opened", { request }),
-      value: canReadRequests ? format(totals.opened) : "—",
+      amount: canReadRequests ? totals.opened : null,
       description: t("contributions.openedDate"),
       icon: GitPullRequest,
       groupStart: true,
     },
     {
       name: t("contributions.merged", { request }),
-      value: canReadRequests ? format(totals.merged) : "—",
+      amount: canReadRequests ? totals.merged : null,
       description: t("contributions.mergedDate"),
       icon: GitMerge,
     },
     {
       name: t("contributions.authors"),
-      value: format(data.authors.length),
+      amount: data.authors.length,
       description: t("contributions.activeAuthors"),
       icon: UsersRound,
       groupStart: true,
@@ -91,7 +102,15 @@ export function ContributionMetrics({
       aria-label={t("contributions.overview")}
     >
       {metrics.map(
-        ({ name, value, description, icon: Icon, tone, groupStart }) => (
+        ({
+          name,
+          amount,
+          sign = "",
+          description,
+          icon: Icon,
+          tone,
+          groupStart,
+        }) => (
           <div
             key={name}
             className="contribution-metric"
@@ -103,8 +122,9 @@ export function ContributionMetrics({
             </p>
             <strong
               className={`${tone ?? "text-primary"} text-2xl font-semibold tabular-nums`}
+              title={amount === null ? undefined : `${sign}${exact(amount)}`}
             >
-              {value}
+              {amount === null ? "—" : `${sign}${format(amount)}`}
             </strong>
             <p className="text-xs text-muted">{description}</p>
           </div>
@@ -157,6 +177,7 @@ export function ContributionTrend({
   format: (value: number) => string;
 }) {
   const { t, i18n } = useTranslation();
+  const exact = new Intl.NumberFormat(i18n.language).format;
   const available =
     metric === "commits"
       ? data.readable
@@ -213,7 +234,7 @@ export function ContributionTrend({
                 to - from === dayMs
                   ? describeDate.format(from)
                   : `${describeDate.format(from)} – ${describeDate.format(to - dayMs)}`;
-              const caption = `${date} · ${labels[metric][0]} ${format(first)}${labels[metric][1] ? ` · ${labels[metric][1]} ${format(second)}` : ""}`;
+              const caption = `${date} · ${labels[metric][0]} ${exact(first)}${labels[metric][1] ? ` · ${labels[metric][1]} ${exact(second)}` : ""}`;
               return (
                 <div
                   key={from}

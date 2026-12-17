@@ -8,55 +8,18 @@ import {
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SingleChoiceGroup } from "../../components/SingleChoiceGroup";
+import { AuthorRepositories } from "./ContributionAuthorRepos";
+import { columns, labels, metricValue, tones, type MetricKey } from "./metrics";
 import {
   timeZone,
   type AuthorRow,
   type RepoRow,
   type ReportView,
-  type Totals,
   type View,
 } from "./report";
 
 export type Selection = { type: "author" | "repo"; key: string };
-type MetricKey = Exclude<keyof Totals, "measured">;
 const views: View[] = ["overview", "repositories", "issues"];
-const columns: MetricKey[] = [
-  "count",
-  "additions",
-  "deletions",
-  "changed",
-  "opened",
-  "merged",
-];
-const labels: Record<MetricKey, string> = {
-  count: "commits",
-  additions: "additions",
-  deletions: "deletions",
-  changed: "changed",
-  opened: "opened",
-  merged: "merged",
-};
-
-function metricValue(
-  row: AuthorRow | RepoRow,
-  key: MetricKey,
-  format: (value: number) => string,
-) {
-  if (
-    "commitsReadable" in row &&
-    (key === "opened" || key === "merged"
-      ? !row.requestsReadable
-      : !row.commitsReadable)
-  )
-    return "—";
-  if (key === "additions" || key === "deletions" || key === "changed") {
-    if (row.count > 0 && !row.measured) return "—";
-    if (key === "additions") return `+${format(row[key])}`;
-    if (key === "deletions") return `−${format(row[key])}`;
-  }
-  return format(row[key]);
-}
-
 export function ContributionRows({
   data,
   view,
@@ -72,7 +35,8 @@ export function ContributionRows({
   format: (value: number) => string;
   select: (selection: Selection, trigger: HTMLButtonElement) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const exact = new Intl.NumberFormat(i18n.language).format;
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<{ key: MetricKey; descending: boolean }>({
     key: "count",
@@ -231,9 +195,10 @@ export function ContributionRows({
                     {columns.map((key) => (
                       <td
                         key={key}
-                        className={`numeric ${key === "additions" ? "text-success" : key === "deletions" ? "text-danger" : ""}`}
+                        className={`numeric ${tones[key] ?? ""}`}
+                        title={metricValue(row, key, exact) ?? undefined}
                       >
-                        {metricValue(row, key, format)}
+                        {metricValue(row, key, format) ?? "—"}
                       </td>
                     ))}
                     <td>
@@ -278,6 +243,7 @@ export function ContributionDetail({
   format: (value: number) => string;
 }) {
   const { t, i18n } = useTranslation();
+  const exact = new Intl.NumberFormat(i18n.language).format;
   const titleId = useId();
   const dateFormat = new Intl.DateTimeFormat(i18n.language, {
     month: "short",
@@ -323,12 +289,22 @@ export function ContributionDetail({
               <dt className="text-xs text-muted">
                 {t(`contributions.${labels[key]}`, { request })}
               </dt>
-              <dd className="text-sm font-semibold tabular-nums">
-                {metricValue(row, key, format)}
+              <dd
+                className="text-sm font-semibold tabular-nums"
+                title={metricValue(row, key, exact) ?? undefined}
+              >
+                {metricValue(row, key, format) ?? "—"}
               </dd>
             </div>
           ))}
         </dl>
+        {"author" in row && (
+          <AuthorRepositories
+            entries={row.entries}
+            request={request}
+            format={format}
+          />
+        )}
         <SingleChoiceGroup
           label={t("contributions.details")}
           value={kind}

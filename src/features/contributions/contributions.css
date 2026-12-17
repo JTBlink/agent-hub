@@ -6,7 +6,7 @@
 }
 .contribution-metrics {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
 }
 .contribution-metric {
   display: grid;
@@ -20,7 +20,7 @@
 .contribution-metric:first-child {
   border-inline-start-width: 0;
 }
-/* Commits, lines, change requests and authors read as four groups, not seven equal cells. */
+/* Commits, lines, change requests and authors read as four groups, not eight equal cells. */
 .contribution-metric[data-group-start] {
   border-inline-start-color: var(--color-border-subtle);
 }

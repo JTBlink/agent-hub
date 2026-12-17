@@ -1,6 +1,7 @@
 use super::{
     adapter, invalid_response,
-    model::RepositoryActivity,
+    model::{alias, Author, RepositoryActivity},
+    persist::Baseline,
     scan::{ensure_running, Progress, Scan, CACHE_DAYS},
     settings::{load, mark_attempt, SyncSettings},
     Adapter,
@@ -11,7 +12,7 @@ use crate::core::{
     task_browser::{Provider, TaskFailure},
 };
 use chrono::{DateTime, Duration, NaiveDate, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
     sync::{atomic::AtomicBool, Arc, Mutex, MutexGuard, OnceLock, TryLockError},
@@ -33,7 +34,7 @@ fn source_cache() -> &'static Mutex<HashMap<SourceKey, CachedSource>> {
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Source {
     pub host: String,
     pub username: Option<String>,
@@ -62,6 +63,40 @@ pub struct Report {
     /// Authorization the report was read with; a later account change retires it.
     #[serde(skip)]
     pub(super) revision: u64,
+}
+
+/// The verified data each host of the platform holds for the next incremental sync.
+pub(super) fn baselines(provider: Provider) -> Vec<Baseline> {
+    let revision = authorization_revision(provider);
+    source_cache()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .iter()
+        .filter(|((owner, _), entry)| *owner == provider && entry.revision == revision)
+        .map(|((_, host), entry)| Baseline {
+            host: host.clone(),
+            account: entry.id,
+            source: (*entry.source).clone(),
+        })
+        .collect()
+}
+
+/// Seed the incremental baseline from disk. A sync checks the account before reusing it, and
+/// data this process already read is never replaced.
+pub(super) fn restore(provider: Provider, baselines: Vec<Baseline>) {
+    let revision = authorization_revision(provider);
+    let mut cache = source_cache()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    for baseline in baselines {
+        cache
+            .entry((provider, baseline.host.to_ascii_lowercase()))
+            .or_insert_with(|| CachedSource {
+                id: baseline.account,
+                revision,
+                source: Arc::new(baseline.source),
+            });
+    }
 }
 
 fn provider_lock(provider: Provider) -> &'static Mutex<()> {
@@ -221,11 +256,13 @@ impl Refresh<'_> {
             .map(|entry| (entry.repository.id, entry))
             .collect();
         let checked_at = cached.as_ref().and_then(|source| source.updated_at);
+        let rules = self.settings.vendor_rules();
         let scan = Scan {
             platform: self.platform,
             since: self.since,
             previous: &previous,
             checked_at,
+            rules: &rules,
             cancel: self.cancel,
         };
         let repositories =
@@ -242,7 +279,7 @@ impl Refresh<'_> {
                 "The active platform account changed during sync",
             ));
         }
-        let source = Source {
+        let mut source = Source {
             host: host.clone(),
             username: Some(username),
             updated_at: Some(self.now),
@@ -254,7 +291,9 @@ impl Refresh<'_> {
         for entry in &mut retained.repositories {
             if let Some(old) = previous.get(&entry.repository.id) {
                 if entry.commits.is_none() && entry.commit_retryable {
+                    // The old tips describe the old commits; both stay for the next attempt.
                     entry.commits = old.commits.clone();
+                    entry.commit_snapshot = old.commit_snapshot.clone();
                 }
                 if entry.requests.is_none() && entry.request_retryable {
                     entry.requests = old.requests.clone();
@@ -275,7 +314,43 @@ impl Refresh<'_> {
                     source: Arc::new(retained),
                 },
             );
+        attribute_commits(&mut source.repositories);
         Ok(source)
+    }
+}
+
+/// Credit a commit made with a Git identity to the platform account whose user name matches the
+/// email user part or the author name, so one person's commits and requests share a row.
+/// Only accounts seen on this host's requests are candidates.
+pub(super) fn attribute_commits(repositories: &mut [RepositoryActivity]) {
+    let mut accounts: HashMap<String, Author> = HashMap::new();
+    for request in repositories
+        .iter()
+        .flat_map(|entry| entry.requests.iter().flatten())
+    {
+        if let Some(login) = &request.author.login {
+            accounts
+                .entry(alias(login))
+                .or_insert_with(|| request.author.clone());
+        }
+    }
+    if accounts.is_empty() {
+        return;
+    }
+    for commit in repositories
+        .iter_mut()
+        .flat_map(|entry| entry.commits.iter_mut().flatten())
+        .filter(|commit| commit.author.login.is_none())
+    {
+        let account = commit
+            .author
+            .alias
+            .as_ref()
+            .and_then(|alias| accounts.get(alias))
+            .or_else(|| accounts.get(&alias(&commit.author.name)));
+        if let Some(account) = account {
+            commit.author = account.clone();
+        }
     }
 }
 

@@ -1,3 +1,4 @@
+use super::vendor::{VendorRules, DEFAULT_DIRECTORIES};
 use crate::core::{
     skill_store::SkillStore,
     task_browser::{Provider, TaskFailure},
@@ -8,6 +9,8 @@ use serde::{Deserialize, Serialize};
 // Each request runs a platform CLI process, so scans are latency-bound rather than CPU-bound.
 const DEFAULT_CONCURRENCY: usize = 4;
 const MAX_CONCURRENCY: usize = 8;
+const MAX_DIRECTORIES: usize = 64;
+const MAX_DIRECTORY_LENGTH: usize = 100;
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -18,11 +21,21 @@ enum Schedule {
     Paused,
 }
 
-/// Per-platform refresh interval and maximum number of simultaneous repository scans.
-#[derive(Clone, Copy, Deserialize, Serialize)]
+/// Per-platform refresh interval, maximum number of simultaneous requests, and the directory
+/// names whose changes count as third-party code.
+#[derive(Clone, Deserialize, Serialize)]
 pub struct SyncSettings {
     schedule: Schedule,
     pub(super) concurrency: usize,
+    #[serde(default = "default_directories")]
+    pub(super) vendor_directories: Vec<String>,
+}
+
+fn default_directories() -> Vec<String> {
+    DEFAULT_DIRECTORIES
+        .iter()
+        .map(|name| (*name).to_owned())
+        .collect()
 }
 
 impl Default for SyncSettings {
@@ -30,7 +43,14 @@ impl Default for SyncSettings {
         Self {
             schedule: Schedule::default(),
             concurrency: DEFAULT_CONCURRENCY,
+            vendor_directories: default_directories(),
         }
+    }
+}
+
+impl SyncSettings {
+    pub(super) fn vendor_rules(&self) -> VendorRules {
+        VendorRules::new(&self.vendor_directories)
     }
 }
 
@@ -83,6 +103,23 @@ pub fn save(
         return Err(TaskFailure::new(
             "invalid_input",
             format!("Contribution sync concurrency must be between 1 and {MAX_CONCURRENCY}"),
+        ));
+    }
+    let names = &settings.vendor_directories;
+    if names.len() > MAX_DIRECTORIES
+        || names.iter().any(|name| {
+            let name = name.trim();
+            name.is_empty()
+                || name.len() > MAX_DIRECTORY_LENGTH
+                || name.contains(['/', '\\'])
+                || name.chars().any(char::is_control)
+        })
+    {
+        return Err(TaskFailure::new(
+            "invalid_input",
+            format!(
+                "Third-party directories must be up to {MAX_DIRECTORIES} plain directory names"
+            ),
         ));
     }
     store.set_setting(
