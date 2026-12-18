@@ -3,7 +3,6 @@ import type { TaskSkill } from "./taskPrompt";
 export interface TaskStartPreferences {
   session: string;
   sourcePath: string;
-  createNew: boolean;
   agentKind: string;
   skills: TaskSkill[];
   promptTemplate: string | null;
@@ -12,7 +11,6 @@ export interface TaskStartPreferences {
 export const defaultTaskStartPreferences: TaskStartPreferences = {
   session: "",
   sourcePath: "",
-  createNew: false,
   agentKind: "",
   skills: [],
   promptTemplate: null,
@@ -46,7 +44,6 @@ export function readTaskStartPreferences(
     return {
       session: typeof value.session === "string" ? value.session : "",
       sourcePath: typeof value.sourcePath === "string" ? value.sourcePath : "",
-      createNew: value.createNew === true,
       agentKind: typeof value.agentKind === "string" ? value.agentKind : "",
       promptTemplate:
         typeof value.promptTemplate === "string" ? value.promptTemplate : null,
@@ -64,21 +61,14 @@ export function saveTaskStartPreferences(
   preferences: TaskStartPreferences,
 ): boolean {
   try {
-    const {
-      session,
-      sourcePath,
-      createNew,
-      agentKind,
-      promptTemplate,
-      skills,
-    } = preferences;
+    const { session, sourcePath, agentKind, promptTemplate, skills } =
+      preferences;
     localStorage.setItem(
       key(projectId),
       JSON.stringify({
         version: 1,
         session,
         sourcePath,
-        createNew,
         agentKind,
         promptTemplate,
         skills: skills.map(({ id, name, entryPath, source }) => ({

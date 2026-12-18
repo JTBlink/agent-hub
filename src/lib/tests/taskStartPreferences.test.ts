@@ -4,7 +4,7 @@ import {
   defaultTaskStartPreferences,
   readTaskStartPreferences,
   saveTaskStartPreferences,
-} from "./taskStartPreferences";
+} from "../taskStartPreferences";
 
 afterEach(() => {
   localStorage.clear();
@@ -15,15 +15,15 @@ it("keeps reusable options scoped to a project and falls back from invalid stora
   saveTaskStartPreferences("demo", {
     ...defaultTaskStartPreferences,
     session: "runner",
-    createNew: true,
     promptTemplate: "Review acceptance",
   });
   expect(readTaskStartPreferences("demo")).toMatchObject({
     session: "runner",
-    createNew: true,
     promptTemplate: "Review acceptance",
   });
-  expect(readTaskStartPreferences("other").createNew).toBe(false);
+  expect(readTaskStartPreferences("other")).toEqual(
+    defaultTaskStartPreferences,
+  );
   localStorage.setItem(
     "agent-hub.taskStart:demo",
     '{"version":1,"createNew":"true","skills":[null,{},"bad"]}',

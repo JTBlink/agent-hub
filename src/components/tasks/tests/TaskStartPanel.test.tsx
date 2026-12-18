@@ -5,20 +5,20 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { toast } from "sonner";
-import { makeProject, makeTool } from "../../../tests/fixtures/workspace";
-import { makeRepositoryTask } from "../../../tests/fixtures/repositoryTask";
-import { createManagedSkill } from "../../../tests/fixtures/managedSkill";
+import { makeProject, makeTool } from "../../../../tests/fixtures/workspace";
+import { makeRepositoryTask } from "../../../../tests/fixtures/repositoryTask";
+import { createManagedSkill } from "../../../../tests/fixtures/managedSkill";
 import {
   readTaskStartPreferences,
   saveTaskStartPreferences,
   defaultTaskStartPreferences,
-} from "../../lib/taskStartPreferences";
-import TaskStartPanel from "./TaskStartPanel";
+} from "../../../lib/taskStartPreferences";
+import TaskStartPanel from "../TaskStartPanel";
 import type {
   RepositoryTask,
   IssuePromptLocation,
   IssuePromptSnapshot,
-} from "../../lib/taskBrowserApi";
+} from "../../../lib/taskBrowserApi";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -45,7 +45,7 @@ const source = {
   locked: false,
   available: true,
 };
-vi.mock("../../hooks/useProjectWorktrees", () => ({
+vi.mock("../../../hooks/useProjectWorktrees", () => ({
   useProjectWorktrees: () => ({
     worktrees: [source],
     loading: false,
@@ -54,6 +54,13 @@ vi.mock("../../hooks/useProjectWorktrees", () => ({
   refreshProjectWorktrees: vi.fn(async () => {}),
 }));
 const project = { ...makeProject(), path: source.path };
+const preferenceKey = `agent-hub.taskStart:${encodeURIComponent(project.id)}`;
+function seedLegacyWorktreePreference() {
+  localStorage.setItem(
+    preferenceKey,
+    JSON.stringify({ version: 1, createNew: true }),
+  );
+}
 const target = {
   session: "agent-hub-agents",
   workspace_id: "w1",
@@ -352,10 +359,7 @@ it("falls back to the current operation choices when a closed PR reopens", async
 });
 
 it("shows how to run the Goal manually when Codex cannot receive it from the launcher", async () => {
-  saveTaskStartPreferences(project.id, {
-    ...defaultTaskStartPreferences,
-    createNew: true,
-  });
+  seedLegacyWorktreePreference();
   const task = makeRepositoryTask({
     project_id: project.id,
     provider: "github",
@@ -409,12 +413,7 @@ it.each([
   "launches the %s issue in %s mode (declared Skill: %s)",
   async (provider, mode, declaredWorkflow) => {
     const directive = mode === "refine" ? "promptRefine" : "promptComplete";
-    if (mode === "refine") {
-      saveTaskStartPreferences(project.id, {
-        ...defaultTaskStartPreferences,
-        createNew: true,
-      });
-    }
+    seedLegacyWorktreePreference();
     const task = makeRepositoryTask({
       project_id: project.id,
       kind: "issue",
@@ -701,6 +700,9 @@ it("reuses a created worktree after preparation failure and blocks duplicate Age
   expect(deliveryPrompt).toContain("tasks.launch.promptIssueDelivery");
   expect(deliveryPrompt).toContain("tasks.launch.promptIssueWorktreeCleanup");
   await submit();
+  const saved = JSON.parse(localStorage.getItem(preferenceKey)!);
+  expect(saved).toHaveProperty("version", 1);
+  expect(saved).not.toHaveProperty("createNew");
   expect(toast.error).toHaveBeenCalledWith("Session not ready");
   await submit();
   expect(invoke).toHaveBeenCalledWith(

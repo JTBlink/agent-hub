@@ -92,18 +92,14 @@ export default function TaskStartPanel({
   const projectId = task.project_id;
   const settings = useTaskStartPreferences(projectId);
   const { preferences } = settings;
-  const {
-    session,
-    sourcePath,
-    createNew,
-    agentKind: selectedKind,
-  } = preferences;
+  const { session, sourcePath, agentKind: selectedKind } = preferences;
   const skills = useTaskStartSkills(projectId);
   const project = projects.find((project) => project.id === projectId);
   const trees = useProjectWorktrees(projectId);
   const source = sourcePath
     ? trees.worktrees.find((tree) => tree.path === sourcePath)
     : (trees.worktrees.find((tree) => tree.is_main) ?? trees.worktrees[0]);
+  const [createNew, setCreateNew] = useState(false);
   const [branch, setBranch] = useState(
     `${task.kind === "review" ? "review" : "issue"}-${task.number}`,
   );
@@ -419,7 +415,7 @@ export default function TaskStartPanel({
               branch={branch}
               autoCleanup={issue && ownsWorktree}
               onSourceChange={(sourcePath) => settings.update({ sourcePath })}
-              onCreateChange={(createNew) => settings.update({ createNew })}
+              onCreateChange={setCreateNew}
             />
             <TaskSkillPicker
               options={skills.options}
@@ -595,6 +591,7 @@ export default function TaskStartPanel({
               disabled={pathLocked}
               onClick={() => {
                 settings.reset(issue);
+                setCreateNew(false);
                 setOperationSkills(null);
               }}
             >
