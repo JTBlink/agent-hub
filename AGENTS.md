@@ -10,7 +10,7 @@
 - 新增或调整测试时，按[测试目录与命名](.agents/rules/project/coding-standards.md#测试目录与命名)将模块专用测试放在被测文件所在目录的 `tests/` 子目录。
 - 修改已知热点或处理性能回归时，查 [性能与资源通用规则](.agents/rules/performance.md)和 [AgentHub 性能入口](.agents/rules/project/coding-standards.md#性能与资源使用)。
 - 修改分支、准备合入或交付前，查 [Git 交付通用规则](.agents/rules/git-delivery.md) 和 [AgentHub Git 工作流](.agents/rules/project/git-workflow.md)。日常推送先[合入并核对本地 `main`](.agents/rules/project/git-workflow.md#先合入本地再推送)，再发布同一个 SHA。
-- 创建、复用或清理工作树前，查 [Worktree 通用规则](.agents/rules/worktree.md) 和 [AgentHub Worktree 目录与命名](.agents/rules/project/git-workflow.md#worktree-目录与命名)。
+- 默认在当前工作目录修改，确需隔离时才新建工作树。创建、复用或清理工作树前，查 [Worktree 通用规则](.agents/rules/worktree.md) 和 [AgentHub Worktree 目录与命名](.agents/rules/project/git-workflow.md#worktree-目录与命名)。
 - 验收后按[合入后自动清理](.agents/rules/project/git-workflow.md#合入后自动清理)收尾。
 
 ## Issue Skill 路由
