@@ -2,7 +2,7 @@
 //! previous result at once and the next sync only reads what changed.
 //!
 //! Nothing is kept until the application names a directory, so tests never touch user data.
-use super::snapshot::Source;
+use super::{snapshot::Source, RepositoryScope};
 use crate::core::task_browser::Provider;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
@@ -48,6 +48,8 @@ pub(super) struct Baseline {
 
 #[derive(Deserialize)]
 pub(super) struct Stored {
+    #[serde(default)]
+    pub scope: RepositoryScope,
     version: u32,
     pub synced_at: i64,
     pub anchor: NaiveDate,
@@ -58,6 +60,7 @@ pub(super) struct Stored {
 /// What one successful sync leaves behind: the report shown and the baselines it was read from.
 #[derive(Serialize)]
 pub(super) struct Kept<'a> {
+    pub scope: RepositoryScope,
     pub synced_at: i64,
     pub anchor: NaiveDate,
     pub sources: &'a [Source],

@@ -220,3 +220,101 @@ it("lets a first-time visitor select a discovered repository before the report i
   expect(picker?.textContent).toContain("demo/web");
   expect(host.querySelector('[role="progressbar"]')).not.toBeNull();
 });
+
+it("switches GitLab from member projects to accessible projects without retaining the old inventory", async () => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!;
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "contribution_open")
+      return {
+        sequence: 1,
+        report: null,
+        failed: false,
+        sync: {
+          sequence: 1,
+          started_at: Date.now(),
+          finished: [],
+          progress: null,
+          inventories: { "git.example.invalid": [{ id: 1, name: "team/old" }] },
+        },
+      };
+    if (command === "contribution_sync")
+      return {
+        sequence: 2,
+        scope: "accessible",
+        started_at: Date.now(),
+        finished: [],
+        progress: null,
+        inventories: { "git.example.invalid": [{ id: 2, name: "shared/web" }] },
+      };
+    return fallback(command, args);
+  });
+  await act(async () =>
+    root.render(
+      <MemoryRouter>
+        <ContributionPage />
+      </MemoryRouter>,
+    ),
+  );
+  const group = host.querySelector('[aria-label="Repository scope"]')!;
+  expect(group.querySelector('[aria-checked="true"]')?.textContent).toBe(
+    "Member projects",
+  );
+  await act(async () =>
+    group
+      .querySelector<HTMLButtonElement>('[aria-label="Accessible"]')!
+      .click(),
+  );
+  expect(invoke).toHaveBeenCalledWith("contribution_sync", {
+    provider: "gitlab",
+    restart: false,
+    scope: "accessible",
+  });
+  expect(group.querySelector('[aria-checked="true"]')?.textContent).toBe(
+    "Accessible",
+  );
+  expect(host.textContent).toContain("shared/web");
+  expect(host.textContent).not.toContain("team/old");
+});
+
+it("keeps member scope available when accessible discovery returns no usable account", async () => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!;
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command !== "contribution_open") return fallback(command, args);
+    return {
+      sequence: 1,
+      failed: false,
+      sync: null,
+      report: {
+        provider: "gitlab",
+        scope: "accessible",
+        anchor: "2026-12-12",
+        sources: [
+          {
+            host: "git.example.invalid",
+            username: null,
+            updated_at: null,
+            failure: "authentication",
+            repositories: [],
+          },
+        ],
+      },
+    };
+  });
+  await act(async () =>
+    root.render(
+      <MemoryRouter>
+        <ContributionPage />
+      </MemoryRouter>,
+    ),
+  );
+  const member = host.querySelector<HTMLButtonElement>(
+    'button[aria-label="Member projects"]',
+  );
+  expect(member?.disabled).toBe(false);
+  await act(async () => member!.click());
+  expect(invoke).toHaveBeenCalledWith("contribution_sync", {
+    provider: "gitlab",
+    restart: false,
+    scope: "member",
+  });
+});

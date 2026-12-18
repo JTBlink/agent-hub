@@ -121,7 +121,11 @@ fn requests(
     unreachable!("history never reads requests")
 }
 
-fn repositories(_: &mut ReadApi<'_>) -> Result<Vec<Repository>, TaskFailure> {
+fn repositories(
+    _: &mut ReadApi<'_>,
+    _: &str,
+    _: crate::core::contributions::RepositoryScope,
+) -> Result<Vec<Repository>, TaskFailure> {
     unreachable!()
 }
 

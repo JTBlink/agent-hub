@@ -4,7 +4,7 @@ use crate::core::{
         model::{account, date, git_author, lines, ChangeRequest, Commit, Lines, Repository},
         pages,
         vendor::{vendor_lines, FileChange, VendorRules},
-        Adapter, Measured, ReadApi,
+        Adapter, Measured, ReadApi, RepositoryScope,
     },
     task_browser::TaskFailure,
 };
@@ -21,8 +21,22 @@ pub(crate) const ADAPTER: Adapter = Adapter {
 };
 
 // A project visible to the whole instance is not necessarily one the account joined.
-fn repositories(read: &mut ReadApi<'_>) -> Result<Vec<Repository>, TaskFailure> {
-    let endpoint = "projects?membership=true&simple=true&order_by=id&sort=asc";
+fn repositories(
+    read: &mut ReadApi<'_>,
+    host: &str,
+    scope: RepositoryScope,
+) -> Result<Vec<Repository>, TaskFailure> {
+    // The public GitLab catalogue must never be scanned, including via an explicit port.
+    let hostname = host
+        .split_once(':')
+        .map_or(host, |(name, _)| name)
+        .trim_end_matches('.');
+    let endpoint =
+        if scope == RepositoryScope::Accessible && !hostname.eq_ignore_ascii_case("gitlab.com") {
+            "projects?simple=true&order_by=id&sort=asc"
+        } else {
+            "projects?membership=true&simple=true&order_by=id&sort=asc"
+        };
     let mut repositories = BTreeMap::new();
     pages(read, endpoint, |item| {
         let id = item["id"].as_u64().ok_or_else(invalid_response)?;

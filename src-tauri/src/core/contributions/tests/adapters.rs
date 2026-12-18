@@ -37,7 +37,10 @@ fn github_lists_commits_then_measures_each_one_with_its_third_party_share() {
         endpoints.push(path);
         Ok(result)
     };
-    let repository = (provider.repositories)(&mut read).unwrap().remove(0);
+    let repository =
+        (provider.repositories)(&mut read, "git.example.invalid", RepositoryScope::default())
+            .unwrap()
+            .remove(0);
     let tip = (provider.tip)(&mut read, &repository, "main")
         .unwrap()
         .unwrap();
@@ -77,7 +80,9 @@ fn gitlab_discovers_only_member_projects_on_every_page() {
             .map(|id| json!({"id":id,"path_with_namespace":format!("team/repo-{id}")}))
             .collect::<Vec<_>>()))
     };
-    let projects = (provider.repositories)(&mut read).unwrap();
+    let projects =
+        (provider.repositories)(&mut read, "git.example.invalid", RepositoryScope::default())
+            .unwrap();
     assert_eq!(projects.len(), 101);
     assert_eq!(projects.last().unwrap().id, 101);
 }
@@ -286,7 +291,9 @@ fn quiet_projects_skip_history_and_merge_request_requests() {
             panic!("listing only: {path}")
         }
     };
-    let projects = (platform.repositories)(&mut read).unwrap();
+    let projects =
+        (platform.repositories)(&mut read, "git.example.invalid", RepositoryScope::default())
+            .unwrap();
     let calls = std::sync::Mutex::new(Vec::new());
     let read = |path: String| {
         calls.lock().unwrap().push(path.clone());
@@ -383,4 +390,45 @@ fn gitlab_diff_bodies_count_every_changed_line() {
     let counted =
         diff_lines("@@ -1,3 +1,3 @@\n context\n-old\n--- a removed SQL comment\n+new\n+++i;\n");
     assert_eq!((counted.additions, counted.deletions), (2, 2));
+}
+
+#[cfg(feature = "gitlab")]
+#[test]
+fn accessible_scope_uses_the_authenticated_project_list_without_a_membership_filter() {
+    let provider = adapter(Provider::Gitlab).unwrap();
+    let mut read = |path: String| {
+        assert_eq!(
+            path,
+            "projects?simple=true&order_by=id&sort=asc&per_page=100&page=1"
+        );
+        Ok(json!([{"id":7,"path_with_namespace":"team/shared"}]))
+    };
+    let projects = (provider.repositories)(
+        &mut read,
+        "git.example.invalid",
+        RepositoryScope::Accessible,
+    )
+    .unwrap();
+    assert_eq!(projects[0].name, "team/shared");
+}
+
+#[cfg(feature = "gitlab")]
+#[test]
+fn public_gitlab_stays_member_only_even_with_an_explicit_port() {
+    let provider = adapter(Provider::Gitlab).unwrap();
+    for host in [
+        "gitlab.com",
+        "gitlab.com:443",
+        "GitLab.COM.",
+        "gitlab.com.:443",
+    ] {
+        let mut read = |path: String| {
+            assert!(
+                path.starts_with("projects?membership=true&"),
+                "{host}: {path}"
+            );
+            Ok(json!([]))
+        };
+        (provider.repositories)(&mut read, host, RepositoryScope::Accessible).unwrap();
+    }
 }

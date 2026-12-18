@@ -22,7 +22,16 @@ pub use settings::{load as load_sync_settings, save as save_sync_settings, SyncS
 
 pub(crate) type ReadApi<'a> = dyn FnMut(String) -> Result<Value, TaskFailure> + 'a;
 
-type ListRepositories = fn(&mut ReadApi<'_>) -> Result<Vec<Repository>, TaskFailure>;
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RepositoryScope {
+    #[default]
+    Member,
+    Accessible,
+}
+
+type ListRepositories =
+    fn(&mut ReadApi<'_>, &str, RepositoryScope) -> Result<Vec<Repository>, TaskFailure>;
 
 type ReadTip = fn(&mut ReadApi<'_>, &Repository, &str) -> Result<Option<String>, TaskFailure>;
 /// Commits reachable from a revision and committed since the date. Line counts may be missing.

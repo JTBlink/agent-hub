@@ -47,7 +47,7 @@ fn a_later_window_joins_the_running_sync_and_a_restart_retires_it() {
     let events = RefCell::new(Vec::new());
     let notify = |event: SyncEvent| events.borrow_mut().push(event.sequence);
 
-    let (started, first) = begin(provider, false, &notify).unwrap();
+    let (started, first) = begin(provider, false, None, &notify).unwrap();
     let first = first.expect("an idle platform starts a sync");
     first.publish(&notify, |slot| {
         let progress = scanning("git.example.invalid", 1, &["demo/first"]);
@@ -57,7 +57,7 @@ fn a_later_window_joins_the_running_sync_and_a_restart_retires_it() {
     });
 
     // Opening the page again attaches to the same sync with everything it has finished.
-    let (joined, job) = begin(provider, false, &notify).unwrap();
+    let (joined, job) = begin(provider, false, None, &notify).unwrap();
     assert!(job.is_none());
     assert_eq!(joined.started_at, started.started_at);
     assert_eq!(names(&joined), ["demo/first"]);
@@ -66,9 +66,26 @@ fn a_later_window_joins_the_running_sync_and_a_restart_retires_it() {
     assert!(job.is_none());
     assert_eq!(names(&opened.sync.unwrap()), ["demo/first"]);
 
+    // A broader inventory needs a new scan. Repeating that choice joins it.
+    assert_eq!(started.scope, RepositoryScope::Member);
+    let (expanded, broader) =
+        begin(provider, false, Some(RepositoryScope::Accessible), &notify).unwrap();
+    let broader = broader.expect("changing scope starts a new sync");
+    assert!(first.cancel.load(Ordering::Acquire));
+    assert_eq!(expanded.scope, RepositoryScope::Accessible);
+    assert!(expanded.inventories.is_empty());
+    assert!(
+        begin(provider, false, Some(RepositoryScope::Accessible), &notify)
+            .unwrap()
+            .1
+            .is_none()
+    );
+
     // An account change replaces the sync; the retired one can no longer publish anything.
-    let (_, second) = begin(provider, true, &notify).unwrap();
+    let (_, second) = begin(provider, true, None, &notify).unwrap();
     let second = second.expect("a restart registers a new sync");
+    assert!(broader.cancel.load(Ordering::Acquire));
+    drop(broader);
     assert!(first.cancel.load(Ordering::Acquire));
     let before = events.borrow().len();
     first.publish(&notify, |_| SyncChange::Finished { failed: true });
@@ -98,6 +115,7 @@ fn opening_syncs_only_when_the_report_is_missing_stale_or_from_another_account()
         let mut slot = slot(provider);
         slot.synced_at = Some(synced_at);
         slot.report = Some(Arc::new(Report {
+            scope: RepositoryScope::Member,
             provider,
             anchor: Utc::now().date_naive(),
             sources: Vec::new(),
@@ -138,6 +156,7 @@ fn opening_syncs_only_when_the_report_is_missing_stale_or_from_another_account()
 #[test]
 fn finished_repositories_accumulate_per_host() {
     let mut view = SyncView {
+        scope: RepositoryScope::Member,
         sequence: 0,
         started_at: 0,
         scan_started_at: None,

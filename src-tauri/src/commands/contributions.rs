@@ -66,10 +66,11 @@ pub fn contribution_sync(
     store: State<'_, Arc<SkillStore>>,
     provider: Provider,
     restart: bool,
+    scope: Option<contributions::RepositoryScope>,
 ) -> Result<SyncView, TaskFailure> {
     require_window(&window)?;
     let notify = notifier(app);
-    let (view, job) = contributions::begin(provider, restart, &notify)?;
+    let (view, job) = contributions::begin(provider, restart, scope, &notify)?;
     run_in_background(job, store.inner(), notify);
     Ok(view)
 }

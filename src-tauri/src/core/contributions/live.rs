@@ -8,6 +8,7 @@ use super::{
     scan::{Progress, RepositoryProgress},
     settings::due,
     snapshot::{self, Report},
+    RepositoryScope,
 };
 use crate::core::{
     platforms::accounts::authorization_revision,
@@ -101,6 +102,7 @@ fn slot(provider: Provider) -> MutexGuard<'static, Slot> {
         if let Some(stored) = persist::read(provider) {
             snapshot::restore(provider, stored.baselines);
             slot.report = Some(Arc::new(Report {
+                scope: stored.scope,
                 provider,
                 anchor: stored.anchor,
                 sources: stored.sources,
@@ -143,6 +145,7 @@ fn now_ms() -> i64 {
 /// A running sync as a window attaching to it needs it. Times are Unix milliseconds.
 #[derive(Clone, Serialize)]
 pub struct SyncView {
+    pub scope: RepositoryScope,
     pub sequence: u64,
     pub started_at: i64,
     pub scan_started_at: Option<i64>,
@@ -217,9 +220,16 @@ pub struct SyncEvent {
 #[derive(Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SyncChange {
-    Started { started_at: i64 },
-    Progress { progress: Progress },
-    Finished { failed: bool },
+    Started {
+        started_at: i64,
+        scope: RepositoryScope,
+    },
+    Progress {
+        progress: Progress,
+    },
+    Finished {
+        failed: bool,
+    },
 }
 
 /// Read the latest report and any running sync without contacting the platform.
@@ -245,7 +255,7 @@ pub fn open(
                     .map_or(true, |(_, synced_at)| now_ms() - synced_at >= FRESH_MS))
     };
     let job = if stale {
-        begin(provider, false, notify)?.1
+        begin(provider, false, None, notify)?.1
     } else {
         None
     };
@@ -254,6 +264,7 @@ pub fn open(
 
 /// A registered sync. Dropping it without running releases the platform for the next sync.
 pub struct Job {
+    scope: RepositoryScope,
     provider: Provider,
     cancel: Arc<AtomicBool>,
 }
@@ -264,13 +275,24 @@ pub struct Job {
 pub fn begin(
     provider: Provider,
     restart: bool,
+    requested: Option<RepositoryScope>,
     notify: &dyn Fn(SyncEvent),
 ) -> Result<(SyncView, Option<Job>), TaskFailure> {
     provider.require()?;
     let (view, job) = {
         let mut slot = slot(provider);
+        let scope = if provider == Provider::Gitlab && !restart {
+            requested
+                .or_else(|| {
+                    slot.current_report(provider)
+                        .map(|(report, _)| report.scope)
+                })
+                .unwrap_or_default()
+        } else {
+            RepositoryScope::Member
+        };
         if let Some(running) = &slot.running {
-            if !restart {
+            if !restart && (requested.is_none() || scope == running.view.scope) {
                 return Ok((running.view.clone(), None));
             }
             running.cancel.store(true, Ordering::Release);
@@ -278,10 +300,12 @@ pub fn begin(
         slot.sequence += 1;
         slot.failed = false;
         let job = Job {
+            scope,
             provider,
             cancel: Arc::new(AtomicBool::new(false)),
         };
         let view = SyncView {
+            scope,
             sequence: slot.sequence,
             started_at: now_ms(),
             scan_started_at: None,
@@ -299,6 +323,7 @@ pub fn begin(
         provider,
         sequence: view.sequence,
         change: SyncChange::Started {
+            scope: view.scope,
             started_at: view.started_at,
         },
     });
@@ -309,7 +334,7 @@ impl Job {
     /// Scan the platform, publishing progress and the outcome unless a newer sync replaced this one.
     pub fn run(self, store: &SkillStore, notify: &dyn Fn(SyncEvent)) {
         let result = catch_unwind(AssertUnwindSafe(|| {
-            snapshot::report(store, self.provider, &self.cancel, |progress| {
+            snapshot::report(store, self.provider, self.scope, &self.cancel, |progress| {
                 self.publish(notify, |slot| {
                     let event = progress.clone();
                     if let Some(running) = &mut slot.running {
@@ -341,6 +366,7 @@ impl Job {
             persist::write(
                 self.provider,
                 &persist::Kept {
+                    scope: report.scope,
                     synced_at,
                     anchor: report.anchor,
                     sources: &report.sources,
@@ -404,7 +430,7 @@ pub fn sync_if_due(store: &SkillStore, provider: Provider, notify: &dyn Fn(SyncE
     if !due(store, provider) {
         return;
     }
-    if let Ok((_, Some(job))) = begin(provider, false, notify) {
+    if let Ok((_, Some(job))) = begin(provider, false, None, notify) {
         job.run(store, notify);
     }
 }

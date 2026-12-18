@@ -150,6 +150,7 @@ function ContributionWorkspace({
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const {
     report,
+    scope: repositoryScope,
     busy,
     opening,
     failed,
@@ -167,9 +168,11 @@ function ContributionWorkspace({
   const staged = sync !== undefined && (!data || watching);
   const request = requestType(platform.id);
   const scope = t(
-    platform.id === "gitlab"
-      ? "contributions.memberScope"
-      : "contributions.remoteScope",
+    platform.id !== "gitlab"
+      ? "contributions.remoteScope"
+      : repositoryScope === "accessible"
+        ? "contributions.accessibleScope"
+        : "contributions.memberScope",
   );
   const sidebar = useContext(SidebarVisibilityContext)?.routeSidebarContainer;
   const returnFocus = useRef<HTMLButtonElement>(null);
@@ -204,6 +207,7 @@ function ContributionWorkspace({
       title: t("contributions.title"),
       fields: [
         { label: t("contributions.platform"), value: platform.label },
+        { label: t("contributions.repositoryScope"), value: scope },
         { label: t("agentSidebar.view"), value: t(`contributions.${view}`) },
         { label: t("contributions.syncStatus"), value: status },
         {
@@ -362,7 +366,9 @@ function ContributionWorkspace({
             <span className="text-xs text-secondary">{platform.label}</span>
           )}
         </WorkspaceToolbar>
-        {(busy || (data && names.length > 0)) && (
+        {(busy ||
+          repositoryScope === "accessible" ||
+          (data && names.length > 0)) && (
           <div className="shrink-0 space-y-2 pb-2">
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
               <SingleChoiceGroup
@@ -389,6 +395,13 @@ function ContributionWorkspace({
             </div>
 
             <ContributionFilters
+              scope={platform.id === "gitlab" ? repositoryScope : undefined}
+              onScopeChange={(next) => {
+                if (opening || next === repositoryScope) return;
+                setSelection(undefined);
+                setFilters(emptyFilters);
+                refresh(next);
+              }}
               options={options}
               filters={filters}
               onChange={(next) => {
@@ -396,6 +409,11 @@ function ContributionWorkspace({
                 setFilters(next);
               }}
             />
+            {platform.id === "gitlab" && repositoryScope === "accessible" && (
+              <p className="text-xs text-muted">
+                {t("contributions.accessibleHint")}
+              </p>
+            )}
             {busy && !options.repositories.size && (
               <p className="text-xs text-muted">
                 {t("contributions.filtersPending")}
@@ -462,7 +480,7 @@ function ContributionWorkspace({
                 </h2>
                 <p className="text-xs text-muted">
                   {t(
-                    platform.id === "gitlab"
+                    platform.id === "gitlab" && repositoryScope === "member"
                       ? "contributions.memberScopeHint"
                       : "contributions.scopeHint",
                   )}

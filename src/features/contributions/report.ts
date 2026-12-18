@@ -67,7 +67,10 @@ interface Source {
   failure: string | null;
   repositories: RepositoryActivity[];
 }
+export type RepositoryScope = "member" | "accessible";
+
 export interface Report {
+  scope?: RepositoryScope;
   provider: TaskProvider;
   anchor: string;
   sources: Source[];

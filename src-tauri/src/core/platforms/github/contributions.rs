@@ -4,7 +4,7 @@ use crate::core::{
         model::{account, date, git_author, lines, ChangeRequest, Commit, Repository},
         pages,
         vendor::{vendor_lines, FileChange, VendorRules},
-        Adapter, Measured, ReadApi,
+        Adapter, Measured, ReadApi, RepositoryScope,
     },
     task_browser::TaskFailure,
 };
@@ -23,7 +23,11 @@ pub(crate) const ADAPTER: Adapter = Adapter {
 /// GitHub lists at most this many files of a commit on one page.
 const FILES_PER_PAGE: usize = 300;
 
-fn repositories(read: &mut ReadApi<'_>) -> Result<Vec<Repository>, TaskFailure> {
+fn repositories(
+    read: &mut ReadApi<'_>,
+    _: &str,
+    _: RepositoryScope,
+) -> Result<Vec<Repository>, TaskFailure> {
     let mut repositories = Vec::new();
     pages(
         read,

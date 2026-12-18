@@ -502,6 +502,7 @@ const previewEventListeners = new Map<string, number[]>();
 const previewSynced = new Set<"github" | "gitlab">();
 /** Orders preview sync changes the way the backend does, across repeated syncs. */
 let previewSyncSequence = 0;
+let gitlabScope: "member" | "accessible" = "member";
 let nextPreviewCallback = 1;
 const demoNames = [
   "orbit/gateway",
@@ -581,6 +582,7 @@ async function streamPreviewSync(provider: "github" | "gitlab", host: string) {
 function startPreviewSync(provider: "github" | "gitlab") {
   const snapshot = {
     sequence: ++previewSyncSequence,
+    scope: provider === "gitlab" ? gitlabScope : "member",
     started_at: Date.now(),
     scan_started_at: null,
     progress: null,
@@ -608,6 +610,7 @@ Object.assign(window, {
         ids?: string[];
         draft?: AutomationDraft;
         provider?: "github" | "gitlab";
+        scope?: "member" | "accessible";
         event?: string;
         handler?: number;
         settings?: {
@@ -623,6 +626,8 @@ Object.assign(window, {
       if (taskPreview.handled) return taskPreview.value;
       switch (command) {
         case "contribution_sync":
+          if (args?.provider === "gitlab" && args.scope)
+            gitlabScope = args.scope;
           return startPreviewSync(args?.provider ?? "github");
         case "contribution_open":
         case "contribution_state": {
@@ -653,6 +658,7 @@ Object.assign(window, {
           };
           const report = {
             provider,
+            scope: github ? "member" : gitlabScope,
             anchor: "2026-12-12",
             sources: [
               {
@@ -700,6 +706,15 @@ Object.assign(window, {
               },
             ],
           };
+          if (!github && gitlabScope === "accessible") {
+            const projects = report.sources[0].repositories;
+            projects.push({
+              ...projects[0],
+              repository: { id: 2, name: "shared/components", branch: "main" },
+              commits: [],
+              requests: [],
+            });
+          }
           return {
             sequence: previewSyncSequence,
             report,

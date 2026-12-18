@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { TaskProvider } from "../../lib/taskBrowserApi";
-import type { Report, SyncSettings } from "./report";
+import type { Report, RepositoryScope, SyncSettings } from "./report";
 
 export type RepositoryOutcome = "synced" | "unchanged" | "idle" | "failed";
 
@@ -30,6 +30,7 @@ export type ContributionProgress =
 
 /** A running sync as the backend holds it; `finished` is the whole list for the current host. */
 export type SyncSnapshot = {
+  scope?: RepositoryScope;
   sequence: number;
   started_at: number;
   scan_started_at: number | null;
@@ -51,7 +52,7 @@ export type ContributionSyncEvent = {
   provider: TaskProvider;
   sequence: number;
 } & (
-  | { kind: "started"; started_at: number }
+  | { kind: "started"; started_at: number; scope?: RepositoryScope }
   | { kind: "progress"; progress: ContributionProgress }
   | { kind: "finished"; failed: boolean }
 );
@@ -70,7 +71,8 @@ export const getContributionState = (provider: TaskProvider) =>
 export const startContributionSync = (
   provider: TaskProvider,
   restart: boolean,
-) => invoke<SyncSnapshot>("contribution_sync", { provider, restart });
+  scope?: RepositoryScope,
+) => invoke<SyncSnapshot>("contribution_sync", { provider, restart, scope });
 
 export const getContributionSyncSettings = (provider: TaskProvider) =>
   invoke<SyncSettings>("contribution_sync_settings", { provider });

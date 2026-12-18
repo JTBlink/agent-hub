@@ -4,7 +4,7 @@ use super::{
     persist::Baseline,
     scan::{ensure_running, Progress, Scan, CACHE_DAYS},
     settings::{load, mark_attempt, SyncSettings},
-    Adapter,
+    Adapter, RepositoryScope,
 };
 use crate::core::{
     platforms::accounts::{authorization_revision, global_targets, AccountSession, AccountTarget},
@@ -57,6 +57,7 @@ impl Source {
 
 #[derive(Serialize)]
 pub struct Report {
+    pub scope: RepositoryScope,
     pub provider: Provider,
     pub anchor: NaiveDate,
     pub sources: Vec<Source>,
@@ -133,16 +134,25 @@ fn wait_for_provider(
 pub(super) fn report(
     store: &SkillStore,
     provider: Provider,
+    scope: RepositoryScope,
     cancel: &AtomicBool,
     mut progress: impl FnMut(Progress),
 ) -> Result<Report, TaskFailure> {
     let _run = wait_for_provider(provider, cancel, &mut progress)?;
-    scan_report(store, provider, load(store, provider)?, cancel, progress)
+    scan_report(
+        store,
+        provider,
+        scope,
+        load(store, provider)?,
+        cancel,
+        progress,
+    )
 }
 
 fn scan_report(
     store: &SkillStore,
     provider: Provider,
+    scope: RepositoryScope,
     settings: SyncSettings,
     cancel: &AtomicBool,
     mut progress: impl FnMut(Progress),
@@ -160,6 +170,7 @@ fn scan_report(
         .expect("fixed time zone")
         .to_utc();
     let run = Refresh {
+        scope,
         store,
         platform: &platform,
         since,
@@ -188,6 +199,7 @@ fn scan_report(
     ensure_authorization(provider, run.revision)?;
     mark_attempt(store, provider, now)?;
     Ok(Report {
+        scope,
         provider,
         anchor,
         sources,
@@ -196,6 +208,7 @@ fn scan_report(
 }
 
 struct Refresh<'a> {
+    scope: RepositoryScope,
     store: &'a SkillStore,
     platform: &'a Adapter,
     since: DateTime<Utc>,
@@ -240,7 +253,7 @@ impl Refresh<'_> {
             }
             cache.get(&key).map(|entry| entry.source.clone())
         };
-        let repos = match (self.platform.repositories)(&mut read) {
+        let repos = match (self.platform.repositories)(&mut read, host, self.scope) {
             Ok(repos) => repos,
             Err(error) => return Ok(Source::unavailable(host.clone(), Some(username), error)),
         };

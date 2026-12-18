@@ -12,10 +12,11 @@ import {
   type RepositoryProgress,
   type SyncSnapshot,
 } from "./api";
-import type { Report } from "./report";
+import type { Report, RepositoryScope } from "./report";
 
 /** Live state of one sync; `finished` accumulates per host in completion order. */
 export type ContributionSync = {
+  scope?: RepositoryScope;
   progress?: ContributionProgress;
   inventories?: SyncSnapshot["inventories"];
   finished: RepositoryProgress[];
@@ -53,6 +54,7 @@ function advance(
 }
 
 const attach = (snapshot: SyncSnapshot): ContributionSync => ({
+  scope: snapshot.scope,
   progress: snapshot.progress ?? undefined,
   inventories: snapshot.inventories,
   finished: snapshot.finished,
@@ -96,7 +98,13 @@ function followSync(provider: TaskProvider, screen: Screen) {
     const waiting = held ?? [];
     held = undefined;
     if (!live) return;
-    if (!state) screen.failed(true);
+    if (!state) {
+      screen.failed(true);
+      if (fetch === getContributionState && !waiting.length) {
+        screen.sync(undefined);
+        screen.settled();
+      }
+    }
     // The report follows the newest read even when a sync started meanwhile.
     if (state && state.sequence > reported) {
       reported = state.sequence;
@@ -122,7 +130,11 @@ function followSync(provider: TaskProvider, screen: Screen) {
     sequence = event.sequence;
     if (event.kind === "started") {
       screen.failed(false);
-      screen.sync({ finished: [], startedAt: event.started_at });
+      screen.sync({
+        scope: event.scope,
+        finished: [],
+        startedAt: event.started_at,
+      });
     } else if (event.kind === "progress") {
       screen.sync((sync) =>
         advance(
@@ -131,9 +143,8 @@ function followSync(provider: TaskProvider, screen: Screen) {
         ),
       );
     } else {
-      screen.sync(undefined);
-      screen.failed(event.failed);
-      screen.settled();
+      // Keep the current scope until the matching report arrives. Otherwise
+      // the prior scope's repositories briefly reappear between the two updates.
       // The report is read once per finished sync rather than carried by the event. A failed
       // sync is read too, so a report the account can no longer show is dropped.
       void read(getContributionState);
@@ -151,10 +162,10 @@ function followSync(provider: TaskProvider, screen: Screen) {
       unlisten = stop;
       await read(openContributions);
     },
-    async start(restart: boolean) {
+    async start(restart: boolean, scope?: RepositoryScope) {
       screen.failed(false);
       try {
-        const snapshot = await startContributionSync(provider, restart);
+        const snapshot = await startContributionSync(provider, restart, scope);
         if (!live || snapshot.sequence < sequence) return;
         sequence = snapshot.sequence;
         screen.sync(attach(snapshot));
@@ -199,17 +210,20 @@ export function useContributionReport(provider: TaskProvider) {
     return () => next.dispose();
   }, [provider]);
 
+  const scope = sync?.scope ?? report?.scope ?? "member";
+  // Never display the previous scope's inventory while replacing its report.
   return {
-    report,
+    scope,
+    report: scope === (report?.scope ?? "member") ? report : undefined,
     opening,
     busy: opening || watching || sync !== undefined,
     failed,
     sync,
     watching,
     /** Sync on the user's request, keeping the sync view in front until it ends. */
-    refresh: () => {
+    refresh: (nextScope?: RepositoryScope) => {
       setWatching(true);
-      void feed.current?.start(false);
+      void feed.current?.start(false, nextScope);
     },
     /** Sync again for a changed account, dropping what the previous one could read. */
     refreshIdentity: () => {

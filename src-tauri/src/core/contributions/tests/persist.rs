@@ -19,6 +19,7 @@ fn a_kept_report_reads_back_and_other_shapes_are_ignored() {
         directory.path(),
         Provider::Gitlab,
         &Kept {
+            scope: RepositoryScope::Accessible,
             synced_at: 42,
             anchor,
             sources: &[source("git.example.invalid")],
@@ -32,6 +33,7 @@ fn a_kept_report_reads_back_and_other_shapes_are_ignored() {
     .unwrap();
     let stored = read_from(directory.path(), Provider::Gitlab).unwrap();
     assert_eq!(stored.synced_at, 42);
+    assert_eq!(stored.scope, RepositoryScope::Accessible);
     assert_eq!(stored.anchor, anchor);
     assert_eq!(stored.sources[0].host, "git.example.invalid");
     assert_eq!(stored.baselines[0].account, 7);
