@@ -1,20 +1,15 @@
 import { FolderGit2, UsersRound, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { SingleChoiceGroup } from "../../components/SingleChoiceGroup";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { useRepositoryAction } from "./useRepositoryAction";
-import type { ReportFilters, RepositoryScope } from "./report";
+import type { ReportFilters } from "./report";
 import { emptyFilters, type filterOptions } from "./useContributionFilters";
 
 export function ContributionFilters({
-  scope,
-  onScopeChange,
   options,
   filters,
   onChange,
 }: {
-  scope?: RepositoryScope;
-  onScopeChange: (scope: RepositoryScope) => void;
   options: ReturnType<typeof filterOptions>;
   filters: ReportFilters;
   onChange: (next: ReportFilters) => void;
@@ -27,17 +22,6 @@ export function ContributionFilters({
   };
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-secondary">
-      {scope && (
-        <SingleChoiceGroup<RepositoryScope>
-          label={t("contributions.repositoryScope")}
-          value={scope}
-          onChange={onScopeChange}
-          options={[
-            { value: "member", label: t("contributions.memberOption") },
-            { value: "accessible", label: t("contributions.accessibleOption") },
-          ]}
-        />
-      )}
       {(["authors", "repositories"] as const).map((key) => {
         const people = key === "authors";
         const Icon = people ? UsersRound : FolderGit2;

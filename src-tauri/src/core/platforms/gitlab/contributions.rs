@@ -4,7 +4,7 @@ use crate::core::{
         model::{account, date, git_author, lines, ChangeRequest, Commit, Lines, Repository},
         pages,
         vendor::{vendor_lines, FileChange, VendorRules},
-        Adapter, Measured, ReadApi, RepositoryScope,
+        Adapter, Measured, ReadApi, RepositoryList,
     },
     task_browser::TaskFailure,
 };
@@ -24,7 +24,7 @@ pub(crate) const ADAPTER: Adapter = Adapter {
 fn repositories(
     read: &mut ReadApi<'_>,
     host: &str,
-    scope: RepositoryScope,
+    scope: RepositoryList,
 ) -> Result<Vec<Repository>, TaskFailure> {
     // The public GitLab catalogue must never be scanned, including via an explicit port.
     let hostname = host
@@ -32,7 +32,7 @@ fn repositories(
         .map_or(host, |(name, _)| name)
         .trim_end_matches('.');
     let endpoint =
-        if scope == RepositoryScope::Accessible && !hostname.eq_ignore_ascii_case("gitlab.com") {
+        if scope == RepositoryList::Accessible && !hostname.eq_ignore_ascii_case("gitlab.com") {
             "projects?simple=true&order_by=id&sort=asc"
         } else {
             "projects?membership=true&simple=true&order_by=id&sort=asc"
@@ -50,6 +50,11 @@ fn repositories(
                     .as_str()
                     .ok_or_else(invalid_response)?
                     .to_owned(),
+                description: item["description"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|text| !text.is_empty())
+                    .map(str::to_owned),
                 branch: item["default_branch"].as_str().map(str::to_owned),
                 last_push: activity,
                 last_activity: activity,

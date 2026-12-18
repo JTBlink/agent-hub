@@ -54,6 +54,7 @@ fn repository() -> Repository {
     Repository {
         id: 7,
         name: "demo/app".into(),
+        description: None,
         branch: Some("release".into()),
         last_push: None,
         last_activity: None,
@@ -124,7 +125,7 @@ fn requests(
 fn repositories(
     _: &mut ReadApi<'_>,
     _: &str,
-    _: crate::core::contributions::RepositoryScope,
+    _: crate::core::contributions::RepositoryList,
 ) -> Result<Vec<Repository>, TaskFailure> {
     unreachable!()
 }

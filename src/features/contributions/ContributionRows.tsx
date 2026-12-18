@@ -59,7 +59,7 @@ export function ContributionRows({
       (
         ("author" in row
           ? `${row.author.name} ${row.author.login ?? ""}`
-          : row.name) + ` ${row.host}`
+          : row.name + " " + (row.description ?? "")) + ` ${row.host}`
       )
         .toLowerCase()
         .includes(search),
@@ -205,6 +205,14 @@ export function ContributionRows({
                               {row.name}
                             </span>
                           )}
+                          {"name" in row && row.description && (
+                            <span
+                              className="block max-w-64 truncate font-normal text-secondary"
+                              title={row.description}
+                            >
+                              {row.description}
+                            </span>
+                          )}
                           {row.incomplete > 0 && (
                             <small className="block text-warning">
                               {t("contributions.status.partial")}
@@ -340,6 +348,11 @@ export function ContributionDetail({
         {"name" in row && <RepositoryLink host={row.host} name={row.name} />}
       </header>
       <div className="min-h-0 flex-1 overflow-auto p-3">
+        {"name" in row && row.description && (
+          <p className="mb-1 break-words text-xs text-secondary">
+            {row.description}
+          </p>
+        )}
         <p className="mb-3 text-xs text-muted">{row.host}</p>
         <p className="mb-2 text-xs text-muted">
           {t("contributions.opened", { request })} {format(row.opened)} ·{" "}

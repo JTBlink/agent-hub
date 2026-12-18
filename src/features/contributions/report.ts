@@ -50,6 +50,7 @@ interface Request {
   merged_at: string | null;
 }
 interface Repository {
+  description?: string | null;
   id: number;
   name: string;
   branch: string | null;
@@ -67,7 +68,15 @@ interface Source {
   failure: string | null;
   repositories: RepositoryActivity[];
 }
-export type RepositoryScope = "member" | "accessible";
+export type RepositoryScope = "member" | { selected: string[] };
+
+export function sameScope(a: RepositoryScope, b: RepositoryScope) {
+  if (a === "member" || b === "member") return a === b;
+  return (
+    a.selected.length === b.selected.length &&
+    a.selected.every((key, index) => key === b.selected[index])
+  );
+}
 
 export interface Report {
   scope?: RepositoryScope;
@@ -104,6 +113,7 @@ export interface Entry {
 }
 
 export interface RepoRow extends Totals {
+  description?: string | null;
   key: string;
   name: string;
   host: string;
@@ -206,6 +216,7 @@ function repositoryRow(
     key,
     name: activity.repository.name,
     host: source.host,
+    description: activity.repository.description?.trim(),
     branch: activity.repository.branch,
     entries,
     commitsReadable,

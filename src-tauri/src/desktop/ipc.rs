@@ -128,6 +128,8 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         #[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
         commands::contributions::contribution_sync,
         #[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
+        commands::contributions::contribution_repository_choices,
+        #[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
         commands::contributions::contribution_sync_settings,
         #[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
         commands::contributions::save_contribution_sync_settings,

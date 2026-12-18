@@ -4,7 +4,7 @@ use crate::core::{
         model::{account, date, git_author, lines, ChangeRequest, Commit, Repository},
         pages,
         vendor::{vendor_lines, FileChange, VendorRules},
-        Adapter, Measured, ReadApi, RepositoryScope,
+        Adapter, Measured, ReadApi, RepositoryList,
     },
     task_browser::TaskFailure,
 };
@@ -26,7 +26,7 @@ const FILES_PER_PAGE: usize = 300;
 fn repositories(
     read: &mut ReadApi<'_>,
     _: &str,
-    _: RepositoryScope,
+    _: RepositoryList,
 ) -> Result<Vec<Repository>, TaskFailure> {
     let mut repositories = Vec::new();
     pages(
@@ -39,6 +39,11 @@ fn repositories(
                     .as_str()
                     .ok_or_else(invalid_response)?
                     .to_owned(),
+                description: item["description"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|text| !text.is_empty())
+                    .map(str::to_owned),
                 branch: item["default_branch"].as_str().map(str::to_owned),
                 // Every branch update, including PR merges, moves `pushed_at`. Fork PRs do not.
                 last_push: date(&item["pushed_at"]),

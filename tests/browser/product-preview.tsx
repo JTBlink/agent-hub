@@ -502,7 +502,34 @@ const previewEventListeners = new Map<string, number[]>();
 const previewSynced = new Set<"github" | "gitlab">();
 /** Orders preview sync changes the way the backend does, across repeated syncs. */
 let previewSyncSequence = 0;
-let gitlabScope: "member" | "accessible" = "member";
+type PreviewScope = "member" | { selected: string[] };
+let gitlabScope: PreviewScope = "member";
+const previewRepos = {
+  host: "gitlab.example.invalid",
+  members: [
+    {
+      id: 1,
+      name: "orbit/gateway",
+      description: "API routing and service discovery",
+    },
+    { id: 3, name: "orbit/web-console", description: "Administration console" },
+    { id: 4, name: "platform/identity" },
+  ],
+  others: [
+    {
+      id: 2,
+      name: "shared/components",
+      description: "Shared interface components and design tokens",
+    },
+    { id: 5, name: "tools/release-scripts" },
+    {
+      id: 6,
+      name: "platform/search-indexer",
+      description: "Indexing and search for the developer portal",
+    },
+  ],
+  failure: null,
+};
 let nextPreviewCallback = 1;
 const demoNames = [
   "orbit/gateway",
@@ -610,7 +637,7 @@ Object.assign(window, {
         ids?: string[];
         draft?: AutomationDraft;
         provider?: "github" | "gitlab";
-        scope?: "member" | "accessible";
+        scope?: PreviewScope;
         event?: string;
         handler?: number;
         settings?: {
@@ -625,6 +652,8 @@ Object.assign(window, {
       const taskPreview = taskTerminalFixture(command, args);
       if (taskPreview.handled) return taskPreview.value;
       switch (command) {
+        case "contribution_repository_choices":
+          return [previewRepos];
         case "contribution_sync":
           if (args?.provider === "gitlab" && args.scope)
             gitlabScope = args.scope;
@@ -673,6 +702,7 @@ Object.assign(window, {
                     repository: {
                       id: 1,
                       name: github ? "atlas/workbench" : "orbit/gateway",
+                      description: previewRepos.members[0].description,
                       branch: "main",
                     },
                     failure: null,
@@ -706,14 +736,28 @@ Object.assign(window, {
               },
             ],
           };
-          if (!github && gitlabScope === "accessible") {
-            const projects = report.sources[0].repositories;
-            projects.push({
-              ...projects[0],
-              repository: { id: 2, name: "shared/components", branch: "main" },
-              commits: [],
-              requests: [],
-            });
+          if (!github) {
+            const scope = gitlabScope;
+            const first = report.sources[0].repositories[0];
+            const repos =
+              scope === "member"
+                ? previewRepos.members
+                : [...previewRepos.members, ...previewRepos.others].filter(
+                    (repo) =>
+                      scope.selected.includes(
+                        previewRepos.host + "/" + repo.id,
+                      ),
+                  );
+            report.sources[0].repositories = repos.map((repo) =>
+              repo.id === 1
+                ? first
+                : {
+                    ...first,
+                    repository: { ...repo, branch: "main" },
+                    commits: [],
+                    requests: [],
+                  },
+            );
           }
           return {
             sequence: previewSyncSequence,

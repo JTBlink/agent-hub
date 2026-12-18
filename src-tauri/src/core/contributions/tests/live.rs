@@ -11,6 +11,7 @@ fn scanning(host: &str, completed: usize, names: &[&str]) -> Progress {
         inventory: vec![Repository {
             id: 7,
             name: "demo/first".into(),
+            description: None,
             branch: None,
             last_push: None,
             last_activity: None,
@@ -44,10 +45,13 @@ fn names(view: &SyncView) -> Vec<&str> {
 #[test]
 fn a_later_window_joins_the_running_sync_and_a_restart_retires_it() {
     let provider = Provider::Gitlab;
+    let temp = tempfile::tempdir().unwrap();
+    let store = SkillStore::new(&temp.path().join("store.db")).unwrap();
+    let selected = RepositoryScope::Selected(["git.example.invalid/7".into()].into());
     let events = RefCell::new(Vec::new());
     let notify = |event: SyncEvent| events.borrow_mut().push(event.sequence);
 
-    let (started, first) = begin(provider, false, None, &notify).unwrap();
+    let (started, first) = begin(&store, provider, false, None, &notify).unwrap();
     let first = first.expect("an idle platform starts a sync");
     first.publish(&notify, |slot| {
         let progress = scanning("git.example.invalid", 1, &["demo/first"]);
@@ -57,34 +61,46 @@ fn a_later_window_joins_the_running_sync_and_a_restart_retires_it() {
     });
 
     // Opening the page again attaches to the same sync with everything it has finished.
-    let (joined, job) = begin(provider, false, None, &notify).unwrap();
+    let (joined, job) = begin(&store, provider, false, None, &notify).unwrap();
     assert!(job.is_none());
     assert_eq!(joined.started_at, started.started_at);
     assert_eq!(names(&joined), ["demo/first"]);
     assert_eq!(joined.inventories["git.example.invalid"][0].id, 7);
-    let (opened, job) = open(provider, &notify).unwrap();
+    let (opened, job) = open(&store, provider, &notify).unwrap();
     assert!(job.is_none());
     assert_eq!(names(&opened.sync.unwrap()), ["demo/first"]);
 
     // A broader inventory needs a new scan. Repeating that choice joins it.
     assert_eq!(started.scope, RepositoryScope::Member);
     let (expanded, broader) =
-        begin(provider, false, Some(RepositoryScope::Accessible), &notify).unwrap();
+        begin(&store, provider, false, Some(selected.clone()), &notify).unwrap();
     let broader = broader.expect("changing scope starts a new sync");
     assert!(first.cancel.load(Ordering::Acquire));
-    assert_eq!(expanded.scope, RepositoryScope::Accessible);
+    assert_eq!(expanded.scope, selected.clone());
     assert!(expanded.inventories.is_empty());
     assert!(
-        begin(provider, false, Some(RepositoryScope::Accessible), &notify)
+        begin(&store, provider, false, Some(selected.clone()), &notify)
             .unwrap()
             .1
             .is_none()
     );
 
+    broader.publish(&notify, |slot| {
+        slot.running = None;
+        slot.failed = true;
+        SyncChange::Finished { failed: true }
+    });
+    let failed = state(provider).unwrap();
+    assert!(failed.failed);
+    assert_eq!(failed.scope, selected);
+    let (retry, retry_job) = begin(&store, provider, false, None, &notify).unwrap();
+    assert_eq!(retry.scope, selected);
+    let retry_job = retry_job.unwrap();
     // An account change replaces the sync; the retired one can no longer publish anything.
-    let (_, second) = begin(provider, true, None, &notify).unwrap();
+    let (_, second) = begin(&store, provider, true, None, &notify).unwrap();
     let second = second.expect("a restart registers a new sync");
-    assert!(broader.cancel.load(Ordering::Acquire));
+    assert!(retry_job.cancel.load(Ordering::Acquire));
+    drop(retry_job);
     drop(broader);
     assert!(first.cancel.load(Ordering::Acquire));
     let before = events.borrow().len();
@@ -129,17 +145,17 @@ fn opening_syncs_only_when_the_report_is_missing_stale_or_from_another_account()
     });
     assert!(state(provider).unwrap().sync.is_none());
 
-    let (first, job) = open(provider, &notify).unwrap();
+    let (first, job) = open(&store, provider, &notify).unwrap();
     assert!(first.report.is_none() && first.sync.is_some());
     drop(job.expect("the first open syncs"));
 
     report(now_ms());
-    let (fresh, job) = open(provider, &notify).unwrap();
+    let (fresh, job) = open(&store, provider, &notify).unwrap();
     assert!(fresh.report.is_some() && fresh.sync.is_none() && job.is_none());
 
     report(now_ms() - FRESH_MS);
     drop(
-        open(provider, &notify)
+        open(&store, provider, &notify)
             .unwrap()
             .1
             .expect("a stale report syncs"),
@@ -148,7 +164,7 @@ fn opening_syncs_only_when_the_report_is_missing_stale_or_from_another_account()
     // A report read for another account is neither shown nor counted as fresh.
     report(now_ms());
     advance_authorization_revision(provider);
-    let (changed, job) = open(provider, &notify).unwrap();
+    let (changed, job) = open(&store, provider, &notify).unwrap();
     assert!(changed.report.is_none() && changed.synced_at.is_none());
     drop(job.expect("an account change syncs"));
 }

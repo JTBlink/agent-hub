@@ -19,7 +19,7 @@ fn github_lists_commits_then_measures_each_one_with_its_third_party_share() {
     let mut endpoints = Vec::new();
     let mut read = |path: String| {
         let result = if path.starts_with("user/repos?") {
-            json!([{ "id": 42, "full_name": "demo/workbench", "default_branch": "main" }])
+            json!([{ "id": 42, "full_name": "demo/workbench", "description":"  Editor  ", "default_branch": "main" }])
         } else if path.contains("/pulls?") {
             json!([{ "number": 2, "title": "A request", "created_at": "2026-11-12T00:00:00Z", "merged_at": "2026-12-02T00:00:00Z", "updated_at": "2026-12-02T00:00:00Z", "user": { "id": 9, "login": "author" }, "base": { "ref": "next" } }])
         } else if path.ends_with("/git/ref/heads/main") {
@@ -38,9 +38,10 @@ fn github_lists_commits_then_measures_each_one_with_its_third_party_share() {
         Ok(result)
     };
     let repository =
-        (provider.repositories)(&mut read, "git.example.invalid", RepositoryScope::default())
+        (provider.repositories)(&mut read, "git.example.invalid", RepositoryList::default())
             .unwrap()
             .remove(0);
+    assert_eq!(repository.description.as_deref(), Some("Editor"));
     let tip = (provider.tip)(&mut read, &repository, "main")
         .unwrap()
         .unwrap();
@@ -77,13 +78,17 @@ fn gitlab_discovers_only_member_projects_on_every_page() {
             100..=101
         };
         Ok(json!(ids
-            .map(|id| json!({"id":id,"path_with_namespace":format!("team/repo-{id}")}))
+            .map(|id| json!({"id":id,"path_with_namespace":format!("team/repo-{id}"),"description":"Project description"}))
             .collect::<Vec<_>>()))
     };
     let projects =
-        (provider.repositories)(&mut read, "git.example.invalid", RepositoryScope::default())
+        (provider.repositories)(&mut read, "git.example.invalid", RepositoryList::default())
             .unwrap();
     assert_eq!(projects.len(), 101);
+    assert_eq!(
+        projects[0].description.as_deref(),
+        Some("Project description")
+    );
     assert_eq!(projects.last().unwrap().id, 101);
 }
 
@@ -94,6 +99,7 @@ fn gitlab_reads_a_moved_branch_as_a_range_and_splits_lines_from_the_diff() {
     let repository = model::Repository {
         id: 42,
         name: "demo/member".into(),
+        description: None,
         branch: Some("main".into()),
         last_push: None,
         last_activity: None,
@@ -129,6 +135,7 @@ fn repository(id: u64) -> model::Repository {
     model::Repository {
         id,
         name: format!("demo/repo-{id}"),
+        description: None,
         branch: Some("main".into()),
         last_push: None,
         last_activity: None,
@@ -292,7 +299,7 @@ fn quiet_projects_skip_history_and_merge_request_requests() {
         }
     };
     let projects =
-        (platform.repositories)(&mut read, "git.example.invalid", RepositoryScope::default())
+        (platform.repositories)(&mut read, "git.example.invalid", RepositoryList::default())
             .unwrap();
     let calls = std::sync::Mutex::new(Vec::new());
     let read = |path: String| {
@@ -348,6 +355,7 @@ fn git_commits_join_the_account_whose_user_name_matches() {
         repository: model::Repository {
             id: 1,
             name: "demo/app".into(),
+            description: None,
             branch: None,
             last_push: None,
             last_activity: None,
@@ -403,12 +411,9 @@ fn accessible_scope_uses_the_authenticated_project_list_without_a_membership_fil
         );
         Ok(json!([{"id":7,"path_with_namespace":"team/shared"}]))
     };
-    let projects = (provider.repositories)(
-        &mut read,
-        "git.example.invalid",
-        RepositoryScope::Accessible,
-    )
-    .unwrap();
+    let projects =
+        (provider.repositories)(&mut read, "git.example.invalid", RepositoryList::Accessible)
+            .unwrap();
     assert_eq!(projects[0].name, "team/shared");
 }
 
@@ -429,6 +434,6 @@ fn public_gitlab_stays_member_only_even_with_an_explicit_port() {
             );
             Ok(json!([]))
         };
-        (provider.repositories)(&mut read, host, RepositoryScope::Accessible).unwrap();
+        (provider.repositories)(&mut read, host, RepositoryList::Accessible).unwrap();
     }
 }

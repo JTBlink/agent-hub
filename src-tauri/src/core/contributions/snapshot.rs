@@ -170,7 +170,7 @@ fn scan_report(
         .expect("fixed time zone")
         .to_utc();
     let run = Refresh {
-        scope,
+        scope: &scope,
         store,
         platform: &platform,
         since,
@@ -183,6 +183,9 @@ fn scan_report(
     let mut sources = Vec::new();
     for target in targets {
         ensure_running(cancel)?;
+        if !scope.includes_host(&target.host) {
+            continue;
+        }
         let key = (provider, target.host.to_ascii_lowercase());
         let snapshot = run.scan_source(target, &mut progress);
         sources.push(snapshot.unwrap_or_else(|failure| {
@@ -199,16 +202,16 @@ fn scan_report(
     ensure_authorization(provider, run.revision)?;
     mark_attempt(store, provider, now)?;
     Ok(Report {
+        revision: run.revision,
         scope,
         provider,
         anchor,
         sources,
-        revision: run.revision,
     })
 }
 
 struct Refresh<'a> {
-    scope: RepositoryScope,
+    scope: &'a RepositoryScope,
     store: &'a SkillStore,
     platform: &'a Adapter,
     since: DateTime<Utc>,
@@ -253,7 +256,7 @@ impl Refresh<'_> {
             }
             cache.get(&key).map(|entry| entry.source.clone())
         };
-        let repos = match (self.platform.repositories)(&mut read, host, self.scope) {
+        let repos = match self.scope.discover(self.platform, &mut read, host) {
             Ok(repos) => repos,
             Err(error) => return Ok(Source::unavailable(host.clone(), Some(username), error)),
         };
@@ -369,7 +372,7 @@ pub(super) fn attribute_commits(repositories: &mut [RepositoryActivity]) {
     }
 }
 
-fn ensure_authorization(provider: Provider, revision: u64) -> Result<(), TaskFailure> {
+pub(super) fn ensure_authorization(provider: Provider, revision: u64) -> Result<(), TaskFailure> {
     if authorization_revision(provider) != revision {
         Err(TaskFailure::new(
             "authentication",
@@ -380,7 +383,7 @@ fn ensure_authorization(provider: Provider, revision: u64) -> Result<(), TaskFai
     }
 }
 
-fn read_authorized(
+pub(super) fn read_authorized(
     session: &AccountSession,
     revision: u64,
     endpoint: String,

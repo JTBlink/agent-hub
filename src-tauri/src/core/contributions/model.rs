@@ -7,6 +7,8 @@ use sha2::{Digest, Sha256};
 pub struct Repository {
     pub id: u64,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     pub branch: Option<String>,
     /// Upper bound for the latest branch update, when the platform reports one.
     #[serde(skip)]

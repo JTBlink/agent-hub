@@ -46,7 +46,7 @@ pub fn contribution_open(
 ) -> Result<SyncState, TaskFailure> {
     require_window(&window)?;
     let notify = notifier(app);
-    let (state, job) = contributions::open(provider, &notify)?;
+    let (state, job) = contributions::open(&store, provider, &notify)?;
     run_in_background(job, store.inner(), notify);
     Ok(state)
 }
@@ -70,9 +70,25 @@ pub fn contribution_sync(
 ) -> Result<SyncView, TaskFailure> {
     require_window(&window)?;
     let notify = notifier(app);
-    let (view, job) = contributions::begin(provider, restart, scope, &notify)?;
+    let (view, job) = contributions::begin(&store, provider, restart, scope, &notify)?;
     run_in_background(job, store.inner(), notify);
     Ok(view)
+}
+
+/// Fetch only project metadata while the scan picker is open.
+#[tauri::command]
+pub async fn contribution_repository_choices(
+    window: Webview,
+    store: State<'_, Arc<SkillStore>>,
+    provider: Provider,
+) -> Result<Vec<contributions::RepositoryChoices>, TaskFailure> {
+    require_window(&window)?;
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        contributions::repository_choices(&store, provider)
+    })
+    .await
+    .map_err(|_| TaskFailure::new("internal", "Repository discovery failed"))?
 }
 
 #[tauri::command]

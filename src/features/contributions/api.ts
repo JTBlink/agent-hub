@@ -12,7 +12,20 @@ export type RepositoryProgress = {
   failure: string | null;
 };
 
-type DiscoveredRepository = { id: number; name: string };
+type DiscoveredRepository = {
+  id: number;
+  name: string;
+  description?: string | null;
+};
+export type RepositoryChoices = {
+  host: string;
+  members: DiscoveredRepository[];
+  others: DiscoveredRepository[];
+  failure: string | null;
+};
+export const repositoryChoices = (provider: TaskProvider) =>
+  invoke<RepositoryChoices[]>("contribution_repository_choices", { provider });
+
 export type Inventories = Record<string, DiscoveredRepository[]>;
 
 export type ContributionProgress =
@@ -40,6 +53,7 @@ export type SyncSnapshot = {
 };
 
 export type ContributionState = {
+  scope?: RepositoryScope;
   sequence: number;
   report: Report | null;
   sync: SyncSnapshot | null;

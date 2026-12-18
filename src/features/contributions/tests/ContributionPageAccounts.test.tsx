@@ -221,8 +221,10 @@ it("lets a first-time visitor select a discovered repository before the report i
   expect(host.querySelector('[role="progressbar"]')).not.toBeNull();
 });
 
-it("switches GitLab from member projects to accessible projects without retaining the old inventory", async () => {
+it("scans only saved choices, starting with joined projects checked", async () => {
   const fallback = vi.mocked(invoke).getMockImplementation()!;
+  let rejectSave = true;
+  const selected = { selected: ["git.example.invalid/2"] };
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === "contribution_open")
       return {
@@ -234,13 +236,26 @@ it("switches GitLab from member projects to accessible projects without retainin
           started_at: Date.now(),
           finished: [],
           progress: null,
-          inventories: { "git.example.invalid": [{ id: 1, name: "team/old" }] },
         },
       };
+    if (command === "contribution_repository_choices")
+      return [
+        {
+          host: "git.example.invalid",
+          members: [{ id: 1, name: "team/old" }],
+          others: [
+            { id: 2, name: "shared/web", description: "UI library" },
+            { id: 3, name: "shared/unused" },
+          ],
+          failure: null,
+        },
+      ];
+    if (command === "contribution_sync" && rejectSave)
+      throw new Error("write failed");
     if (command === "contribution_sync")
       return {
         sequence: 2,
-        scope: "accessible",
+        scope: selected,
         started_at: Date.now(),
         finished: [],
         progress: null,
@@ -255,50 +270,83 @@ it("switches GitLab from member projects to accessible projects without retainin
       </MemoryRouter>,
     ),
   );
-  const group = host.querySelector('[aria-label="Repository scope"]')!;
-  expect(group.querySelector('[aria-checked="true"]')?.textContent).toBe(
-    "Member projects",
+  const open = () =>
+    act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(
+          'button[aria-label="Configure scanned repositories"]',
+        )!
+        .click(),
+    );
+  const checks = () => [
+    ...host.querySelectorAll<HTMLInputElement>('dialog input[type="checkbox"]'),
+  ];
+  const click = async (text: string) =>
+    act(async () =>
+      [...host.querySelectorAll<HTMLButtonElement>("dialog button")]
+        .find((button) => button.textContent === text)!
+        .click(),
+    );
+  await open();
+  expect(checks().map((box) => box.checked)).toEqual([true, false, false]);
+  await act(async () => checks()[0].click());
+  expect(
+    host.querySelector<HTMLButtonElement>("dialog .app-button-primary")
+      ?.disabled,
+  ).toBe(true);
+  await act(async () => checks()[1].click());
+  await click("Cancel");
+  expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).not.toContain(
+    "contribution_sync",
   );
-  await act(async () =>
-    group
-      .querySelector<HTMLButtonElement>('[aria-label="Accessible"]')!
-      .click(),
-  );
+  await open();
+  await act(async () => checks()[0].click());
+  await act(async () => checks()[1].click());
+  expect(host.querySelector("dialog")?.textContent).toContain("UI library");
+  await click("Save and sync");
+  expect(host.querySelector('dialog [role="alert"]')).not.toBeNull();
+  expect(checks().map((box) => box.checked)).toEqual([false, true, false]);
+  rejectSave = false;
+  await click("Save and sync");
   expect(invoke).toHaveBeenCalledWith("contribution_sync", {
     provider: "gitlab",
     restart: false,
-    scope: "accessible",
+    scope: selected,
   });
-  expect(group.querySelector('[aria-checked="true"]')?.textContent).toBe(
-    "Accessible",
-  );
   expect(host.textContent).toContain("shared/web");
-  expect(host.textContent).not.toContain("team/old");
+  expect(host.textContent).not.toContain("shared/unused");
+  await open();
+  expect(checks().map((box) => box.checked)).toEqual([false, true, false]);
+  await click("Restore default");
+  await click("Save and sync");
+  expect(invoke).toHaveBeenCalledWith("contribution_sync", {
+    provider: "gitlab",
+    restart: false,
+    scope: "member",
+  });
 });
 
-it("keeps member scope available when accessible discovery returns no usable account", async () => {
+it("keeps the saved selection editable when a later scan fails", async () => {
   const fallback = vi.mocked(invoke).getMockImplementation()!;
   vi.mocked(invoke).mockImplementation(async (command, args) => {
-    if (command !== "contribution_open") return fallback(command, args);
-    return {
-      sequence: 1,
-      failed: false,
-      sync: null,
-      report: {
-        provider: "gitlab",
-        scope: "accessible",
-        anchor: "2026-12-12",
-        sources: [
-          {
-            host: "git.example.invalid",
-            username: null,
-            updated_at: null,
-            failure: "authentication",
-            repositories: [],
-          },
-        ],
-      },
-    };
+    if (command === "contribution_open")
+      return {
+        sequence: 3,
+        failed: true,
+        sync: null,
+        report: null,
+        scope: { selected: ["git.example.invalid/2"] },
+      };
+    if (command === "contribution_repository_choices")
+      return [
+        {
+          host: "git.example.invalid",
+          members: [{ id: 1, name: "org/app" }],
+          others: [{ id: 2, name: "org/common" }],
+          failure: null,
+        },
+      ];
+    return fallback(command, args);
   });
   await act(async () =>
     root.render(
@@ -307,14 +355,18 @@ it("keeps member scope available when accessible discovery returns no usable acc
       </MemoryRouter>,
     ),
   );
-  const member = host.querySelector<HTMLButtonElement>(
-    'button[aria-label="Member projects"]',
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        'button[aria-label="Configure scanned repositories"]',
+      )!
+      .click(),
   );
-  expect(member?.disabled).toBe(false);
-  await act(async () => member!.click());
-  expect(invoke).toHaveBeenCalledWith("contribution_sync", {
-    provider: "gitlab",
-    restart: false,
-    scope: "member",
-  });
+  expect(
+    [
+      ...host.querySelectorAll<HTMLInputElement>(
+        'dialog input[type="checkbox"]',
+      ),
+    ].map((box) => box.checked),
+  ).toEqual([false, true]);
 });

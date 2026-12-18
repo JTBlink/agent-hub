@@ -12,7 +12,7 @@ import {
   type RepositoryProgress,
   type SyncSnapshot,
 } from "./api";
-import type { Report, RepositoryScope } from "./report";
+import { sameScope, type Report, type RepositoryScope } from "./report";
 
 /** Live state of one sync; `finished` accumulates per host in completion order. */
 export type ContributionSync = {
@@ -63,6 +63,7 @@ const attach = (snapshot: SyncSnapshot): ContributionSync => ({
 });
 
 type Screen = {
+  scope: (scope: RepositoryScope) => void;
   report: (report: Report | undefined) => void;
   sync: (
     next:
@@ -112,6 +113,7 @@ function followSync(provider: TaskProvider, screen: Screen) {
     }
     if (state && state.sequence >= sequence) {
       sequence = state.sequence;
+      screen.scope(state.scope ?? state.report?.scope ?? "member");
       screen.failed(state.failed);
       screen.sync(state.sync ? attach(state.sync) : undefined);
       if (!state.sync) screen.settled();
@@ -166,13 +168,15 @@ function followSync(provider: TaskProvider, screen: Screen) {
       screen.failed(false);
       try {
         const snapshot = await startContributionSync(provider, restart, scope);
-        if (!live || snapshot.sequence < sequence) return;
+        if (!live || snapshot.sequence < sequence) return true;
         sequence = snapshot.sequence;
         screen.sync(attach(snapshot));
+        return true;
       } catch {
-        if (!live) return;
-        screen.failed(true);
+        if (!live) return false;
+        if (!scope) screen.failed(true);
         screen.settled();
+        return false;
       }
     },
     dispose() {
@@ -189,6 +193,7 @@ function followSync(provider: TaskProvider, screen: Screen) {
  * does not stop it and coming back attaches to the same progress.
  */
 export function useContributionReport(provider: TaskProvider) {
+  const [savedScope, setSavedScope] = useState<RepositoryScope>("member");
   const [opening, setOpening] = useState(true);
   const [report, setReport] = useState<Report>();
   const [sync, setSync] = useState<ContributionSync>();
@@ -199,6 +204,7 @@ export function useContributionReport(provider: TaskProvider) {
   useEffect(() => {
     const next = followSync(provider, {
       report: setReport,
+      scope: setSavedScope,
       sync: setSync,
       failed: setFailed,
       settled: () => setWatching(false),
@@ -210,20 +216,20 @@ export function useContributionReport(provider: TaskProvider) {
     return () => next.dispose();
   }, [provider]);
 
-  const scope = sync?.scope ?? report?.scope ?? "member";
+  const scope = sync?.scope ?? savedScope;
   // Never display the previous scope's inventory while replacing its report.
   return {
     scope,
-    report: scope === (report?.scope ?? "member") ? report : undefined,
+    report: sameScope(scope, report?.scope ?? "member") ? report : undefined,
     opening,
     busy: opening || watching || sync !== undefined,
     failed,
     sync,
     watching,
     /** Sync on the user's request, keeping the sync view in front until it ends. */
-    refresh: (nextScope?: RepositoryScope) => {
+    refresh: async (nextScope?: RepositoryScope) => {
       setWatching(true);
-      void feed.current?.start(false, nextScope);
+      return (await feed.current?.start(false, nextScope)) ?? false;
     },
     /** Sync again for a changed account, dropping what the previous one could read. */
     refreshIdentity: () => {
