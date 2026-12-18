@@ -161,6 +161,7 @@ function ContributionWorkspace({
   const { options, filters, data, setFilters } = useContributionFilters(
     report,
     days,
+    sync?.inventories,
   );
   // First loads and user refreshes take the centre; background syncs keep the report visible.
   const staged = sync !== undefined && (!data || watching);
@@ -224,7 +225,7 @@ function ContributionWorkspace({
           value:
             (visible &&
               filters.authors
-                .map((key) => options?.authors.get(key))
+                .map((key) => options.authors.get(key))
                 .join(", ")) ||
             undefined,
         },
@@ -233,7 +234,7 @@ function ContributionWorkspace({
           value:
             (visible &&
               filters.repositories
-                .map((key) => options?.repositories.get(key))
+                .map((key) => options.repositories.get(key))
                 .join(", ")) ||
             undefined,
         },
@@ -361,6 +362,47 @@ function ContributionWorkspace({
             <span className="text-xs text-secondary">{platform.label}</span>
           )}
         </WorkspaceToolbar>
+        {(busy || (data && names.length > 0)) && (
+          <div className="shrink-0 space-y-2 pb-2">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+              <SingleChoiceGroup
+                label={t("contributions.range")}
+                value={String(days)}
+                onChange={(value) => {
+                  const next = periods.find(
+                    (period) => String(period) === value,
+                  );
+                  if (next) setDays(next);
+                }}
+                options={periods.map((period) => ({
+                  value: String(period),
+                  label: t("contributions.days", { count: period }),
+                }))}
+              />
+              {data && (
+                <span className="flex items-center gap-1.5">
+                  <CalendarDays size={13} />
+                  {dateFormat.format(data.start)} –{" "}
+                  {dateFormat.format(data.end - dayMs)} · UTC+8
+                </span>
+              )}
+            </div>
+
+            <ContributionFilters
+              options={options}
+              filters={filters}
+              onChange={(next) => {
+                setSelection(undefined);
+                setFilters(next);
+              }}
+            />
+            {busy && !options.repositories.size && (
+              <p className="text-xs text-muted">
+                {t("contributions.filtersPending")}
+              </p>
+            )}
+          </div>
+        )}
         {sync && !staged && (
           <ContributionSyncStrip platform={platform.label} sync={sync} />
         )}
@@ -436,37 +478,6 @@ function ContributionWorkspace({
             )}
             {!staged && data && names.length > 0 && (
               <>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                  <SingleChoiceGroup
-                    label={t("contributions.range")}
-                    value={String(days)}
-                    onChange={(value) => {
-                      const next = periods.find(
-                        (period) => String(period) === value,
-                      );
-                      if (next) setDays(next);
-                    }}
-                    options={periods.map((period) => ({
-                      value: String(period),
-                      label: t("contributions.days", { count: period }),
-                    }))}
-                  />
-                  <span className="flex items-center gap-1.5">
-                    <CalendarDays size={13} />
-                    {dateFormat.format(data.start)} –{" "}
-                    {dateFormat.format(data.end - dayMs)} · UTC+8
-                  </span>
-                </div>
-                {options && (
-                  <ContributionFilters
-                    options={options}
-                    filters={filters}
-                    onChange={(next) => {
-                      setSelection(undefined);
-                      setFilters(next);
-                    }}
-                  />
-                )}
                 <p className="text-xs text-muted">
                   {t("contributions.codeScope")}
                 </p>

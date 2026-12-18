@@ -8,6 +8,13 @@ use std::cell::RefCell;
 fn scanning(host: &str, completed: usize, names: &[&str]) -> Progress {
     Progress::Scanning {
         host: host.into(),
+        inventory: vec![Repository {
+            id: 7,
+            name: "demo/first".into(),
+            branch: None,
+            last_push: None,
+            last_activity: None,
+        }],
         step: ScanStep {
             completed,
             total: 4,
@@ -54,6 +61,7 @@ fn a_later_window_joins_the_running_sync_and_a_restart_retires_it() {
     assert!(job.is_none());
     assert_eq!(joined.started_at, started.started_at);
     assert_eq!(names(&joined), ["demo/first"]);
+    assert_eq!(joined.inventories["git.example.invalid"][0].id, 7);
     let (opened, job) = open(provider, &notify).unwrap();
     assert!(job.is_none());
     assert_eq!(names(&opened.sync.unwrap()), ["demo/first"]);
@@ -67,7 +75,9 @@ fn a_later_window_joins_the_running_sync_and_a_restart_retires_it() {
     drop(first);
     assert_eq!(events.borrow().len(), before);
     let live = state(provider).unwrap();
-    assert!(live.sync.is_some_and(|view| view.finished.is_empty()));
+    assert!(live
+        .sync
+        .is_some_and(|view| view.finished.is_empty() && view.inventories.is_empty()));
     assert!(events
         .borrow()
         .windows(2)
@@ -132,6 +142,7 @@ fn finished_repositories_accumulate_per_host() {
         started_at: 0,
         scan_started_at: None,
         progress: None,
+        inventories: Default::default(),
         finished: Vec::new(),
     };
     view.advance(scanning("one.example.invalid", 1, &["demo/a"]), 5);
@@ -149,5 +160,6 @@ fn finished_repositories_accumulate_per_host() {
     assert_eq!(names(&view), ["demo/a", "demo/b"]);
     view.advance(scanning("two.example.invalid", 1, &["demo/c"]), 20);
     assert_eq!(names(&view), ["demo/c"]);
+    assert_eq!(view.inventories.len(), 2);
     assert_eq!(view.scan_started_at, Some(20));
 }

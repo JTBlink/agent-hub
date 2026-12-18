@@ -78,6 +78,7 @@
     "incompleteCode": "{{count}} 笔提交缺少完整的文件差异，仅统计已识别的代码行。请同步以更新旧数据。",
     "codeCommits": "源码提交数",
     "filteredScope": "符合筛选条件的仓库",
+    "filtersPending": "获取仓库清单后即可筛选，选择会应用到同步结果。",
     "allAuthors": "全部作者",
     "allRepositories": "全部仓库",
     "searchAuthors": "搜索姓名或账号",
@@ -2654,6 +2655,7 @@
     "chartMetrics": "趋势指标"
   },
   "common": {
+    "refresh": "刷新",
     "use": "使用",
     "openInVscode": "VS Code 打开",
     "openContainingDirectoryInVscode": "在 VS Code 中打开文件所在目录",

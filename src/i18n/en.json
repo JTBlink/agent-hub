@@ -81,6 +81,7 @@
     "incompleteCode": "{{count}} commits lack complete file details. Only identified code is counted. Sync to refresh older data.",
     "codeCommits": "Source commits",
     "filteredScope": "Repositories matching the filters",
+    "filtersPending": "Choose repositories once the list loads. Your selection will apply to the synced report.",
     "allAuthors": "All authors",
     "allRepositories": "All repositories",
     "searchAuthors": "Search by name or login",
@@ -2672,6 +2673,7 @@
     "chartMetrics": "Trend metric"
   },
   "common": {
+    "refresh": "Refresh",
     "use": "Use",
     "openInVscode": "Open in VS Code",
     "openContainingDirectoryInVscode": "Open the containing folder in VS Code",

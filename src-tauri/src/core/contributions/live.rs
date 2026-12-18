@@ -3,6 +3,7 @@
 //! A sync belongs to the application rather than to the page that asked for it, so leaving the
 //! page keeps it running and a page opened later attaches to the same progress.
 use super::{
+    model::Repository,
     persist,
     scan::{Progress, RepositoryProgress},
     settings::due,
@@ -146,6 +147,8 @@ pub struct SyncView {
     pub started_at: i64,
     pub scan_started_at: Option<i64>,
     pub progress: Option<Progress>,
+    /// Keep discovered repositories available when the page reattaches mid-scan.
+    pub inventories: std::collections::BTreeMap<String, Vec<Repository>>,
     /// Repositories finished on the host being scanned, in completion order.
     pub finished: Vec<RepositoryProgress>,
 }
@@ -157,7 +160,15 @@ impl SyncView {
             (Some(Progress::Scanning { host, .. }), Some(next)) if host == next
         );
         match &mut next {
-            Progress::Scanning { step, .. } => {
+            Progress::Scanning {
+                host,
+                step,
+                inventory,
+            } => {
+                if !inventory.is_empty() {
+                    self.inventories
+                        .insert(host.clone(), std::mem::take(inventory));
+                }
                 if !same_scan {
                     self.finished.clear();
                     self.scan_started_at = Some(now);
@@ -275,6 +286,7 @@ pub fn begin(
             started_at: now_ms(),
             scan_started_at: None,
             progress: None,
+            inventories: Default::default(),
             finished: Vec::new(),
         };
         slot.running = Some(Running {

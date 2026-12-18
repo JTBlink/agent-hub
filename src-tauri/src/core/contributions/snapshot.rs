@@ -265,10 +265,12 @@ impl Refresh<'_> {
             rules: &rules,
             cancel: self.cancel,
         };
+        let mut inventory = Some(unique.as_slice());
         let repositories =
             scan.repositories(&unique, self.settings.concurrency, &read, |step| {
                 progress(Progress::Scanning {
                     host: host.clone(),
+                    inventory: inventory.take().unwrap_or_default().to_vec(),
                     step,
                 });
             })?;

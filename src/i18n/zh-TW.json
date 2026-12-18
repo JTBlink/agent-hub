@@ -78,6 +78,7 @@
     "incompleteCode": "{{count}} 筆提交缺少完整的檔案差異，僅統計已識別的程式碼。請同步以更新舊資料。",
     "codeCommits": "原始碼提交數",
     "filteredScope": "符合篩選條件的儲存庫",
+    "filtersPending": "取得儲存庫清單後即可篩選，選擇會套用至同步結果。",
     "allAuthors": "全部作者",
     "allRepositories": "全部儲存庫",
     "searchAuthors": "搜尋姓名或帳號",
@@ -2626,6 +2627,7 @@
     "chartMetrics": "趨勢指標"
   },
   "common": {
+    "refresh": "重新整理",
     "use": "使用",
     "openInVscode": "VS Code 開啟",
     "openContainingDirectoryInVscode": "在 VS Code 中開啟檔案所在目錄",

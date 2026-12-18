@@ -175,3 +175,48 @@ it("captures the visible trend and updated period without treating an empty repo
   expect(await capture()).toContain("Last 7 days");
   expect(await capture()).not.toContain("Last 30 days");
 });
+
+it("lets a first-time visitor select a discovered repository before the report is ready", async () => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!;
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command !== "contribution_open") return fallback(command, args);
+    return {
+      sequence: 2,
+      report: null,
+      failed: false,
+      synced_at: null,
+      sync: {
+        sequence: 2,
+        started_at: Date.now(),
+        scan_started_at: Date.now(),
+        inventories: { "git.example.invalid": [{ id: 7, name: "demo/web" }] },
+        progress: {
+          stage: "scanning",
+          host: "git.example.invalid",
+          total: 1,
+          completed: 0,
+          active: [],
+          finished: [],
+        },
+        finished: [],
+      },
+    };
+  });
+  await act(async () =>
+    root.render(
+      <MemoryRouter>
+        <ContributionPage />
+      </MemoryRouter>,
+    ),
+  );
+  const picker = host.querySelector<HTMLButtonElement>(
+    'button[aria-label="All repositories"]',
+  );
+  expect(picker?.disabled).toBe(false);
+  await act(async () => picker!.click());
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>('button[role="option"]')!.click(),
+  );
+  expect(picker?.textContent).toContain("demo/web");
+  expect(host.querySelector('[role="progressbar"]')).not.toBeNull();
+});

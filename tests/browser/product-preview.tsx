@@ -564,6 +564,10 @@ async function streamPreviewSync(provider: "github" | "gitlab", host: string) {
       host,
       completed,
       total: names.length,
+      inventory:
+        completed === 0
+          ? names.map((name, index) => ({ id: index + 1, name }))
+          : undefined,
       active: names.slice(completed, completed + 4),
       finished,
     });

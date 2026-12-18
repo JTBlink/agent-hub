@@ -36,6 +36,9 @@ pub enum Progress {
     },
     Scanning {
         host: String,
+        /// Sent once per host, before any commit measurements.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        inventory: Vec<Repository>,
         #[serde(flatten)]
         step: ScanStep,
     },

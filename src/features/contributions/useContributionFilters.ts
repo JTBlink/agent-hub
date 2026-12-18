@@ -1,3 +1,4 @@
+import type { Inventories } from "./api";
 import { useMemo, useState } from "react";
 import {
   authorKey,
@@ -12,26 +13,36 @@ import {
 export const emptyFilters: ReportFilters = { authors: [], repositories: [] };
 
 /** Use the whole snapshot so changing the time range or another filter never hides a selection. */
-export function filterOptions(report: Report) {
+export function filterOptions(report?: Report, inventories: Inventories = {}) {
   const authors = new Map<string, string>();
   const repositories = new Map<string, string>();
   const targets = new Map<string, { host: string; name: string }>();
-  for (const source of report.sources) {
-    const { host } = source;
-    const suffix = report.sources.length > 1 ? ` · ${host}` : "";
-    for (const { repository, commits, requests } of source.repositories) {
-      const key = repositoryKey(host, repository.id);
-      repositories.set(key, repository.name + suffix);
-      targets.set(key, { host, name: repository.name });
+  const sources = report?.sources ?? [];
+  const hosts = new Set([
+    ...sources.map((source) => source.host),
+    ...Object.keys(inventories),
+  ]);
+  const suffix = (host: string) => (hosts.size > 1 ? ` · ${host}` : "");
+  const addRepository = (host: string, repo: { id: number; name: string }) => {
+    const key = repositoryKey(host, repo.id);
+    repositories.set(key, repo.name + suffix(host));
+    targets.set(key, { host, name: repo.name });
+  };
+  for (const { host, repositories: activities } of sources) {
+    for (const { repository, commits, requests } of activities) {
+      addRepository(host, repository);
       for (const items of [commits, requests]) {
         for (const { author } of items ?? []) {
           const key = authorKey(host, author.id);
           if (authors.has(key)) continue;
           const login = author.login ? ` @${author.login}` : "";
-          authors.set(key, author.name + login + suffix);
+          authors.set(key, author.name + login + suffix(host));
         }
       }
     }
+  }
+  for (const [host, list] of Object.entries(inventories)) {
+    for (const repo of list) addRepository(host, repo);
   }
   const sorted = (values: Map<string, string>) =>
     new Map([...values].sort((a, b) => a[1].localeCompare(b[1])));
@@ -42,16 +53,23 @@ export function filterOptions(report: Report) {
   };
 }
 
-export function useContributionFilters(report: Report | undefined, days: Days) {
+export function useContributionFilters(
+  report: Report | undefined,
+  days: Days,
+  inventories?: Inventories,
+) {
   const [selectedFilters, setFilters] = useState(emptyFilters);
-  const options = useMemo(() => report && filterOptions(report), [report]);
+  const options = useMemo(
+    () => filterOptions(report, inventories),
+    [report, inventories],
+  );
   const filters = useMemo(
     () => ({
       authors: selectedFilters.authors.filter((key) =>
-        options?.authors.has(key),
+        options.authors.has(key),
       ),
       repositories: selectedFilters.repositories.filter((key) =>
-        options?.repositories.has(key),
+        options.repositories.has(key),
       ),
     }),
     [selectedFilters, options],

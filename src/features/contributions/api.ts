@@ -12,12 +12,16 @@ export type RepositoryProgress = {
   failure: string | null;
 };
 
+type DiscoveredRepository = { id: number; name: string };
+export type Inventories = Record<string, DiscoveredRepository[]>;
+
 export type ContributionProgress =
   | { stage: "waiting" }
   | { stage: "discovering" | "finalizing"; host: string }
   | {
       stage: "scanning";
       host: string;
+      inventory?: DiscoveredRepository[];
       completed: number;
       total: number;
       active: string[];
@@ -30,6 +34,7 @@ export type SyncSnapshot = {
   started_at: number;
   scan_started_at: number | null;
   progress: ContributionProgress | null;
+  inventories?: Inventories;
   finished: RepositoryProgress[];
 };
 

@@ -17,6 +17,7 @@ import type { Report } from "./report";
 /** Live state of one sync; `finished` accumulates per host in completion order. */
 export type ContributionSync = {
   progress?: ContributionProgress;
+  inventories?: SyncSnapshot["inventories"];
   finished: RepositoryProgress[];
   startedAt: number;
   scanStartedAt?: number;
@@ -41,6 +42,9 @@ function advance(
   return {
     ...sync,
     progress: next,
+    inventories: next.inventory
+      ? { ...sync.inventories, [next.host]: next.inventory }
+      : sync.inventories,
     finished: continuing
       ? [...sync.finished, ...next.finished]
       : [...next.finished],
@@ -50,6 +54,7 @@ function advance(
 
 const attach = (snapshot: SyncSnapshot): ContributionSync => ({
   progress: snapshot.progress ?? undefined,
+  inventories: snapshot.inventories,
   finished: snapshot.finished,
   startedAt: snapshot.started_at,
   scanStartedAt: snapshot.scan_started_at ?? undefined,
