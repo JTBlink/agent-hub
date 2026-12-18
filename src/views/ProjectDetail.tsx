@@ -62,6 +62,8 @@ import {
 import { ProjectLibraryPanel } from "../components/ProjectLibraryPanel";
 import { AddSkillsSheet } from "../components/AddSkillsSheet";
 import { AgentIcon } from "../components/AgentIcon";
+import { useAgentContextSource } from "../hooks/useAgentSidebar";
+import { projectSkillsRequest } from "../lib/projectSkillsContext";
 import { SkillIcon } from "../components/SkillIcon";
 const projectLastUsedAgentsKey = (projectId: string) =>
   `project_last_used_export_agents:${projectId}`;
@@ -498,6 +500,35 @@ export function ProjectDetail({ projectId }: { projectId?: string } = {}) {
   const selectedSkills = useMemo(
     () => groupedSkills.filter((skill) => selectedIds.has(getSkillKey(skill))),
     [getSkillKey, groupedSkills, selectedIds],
+  );
+  // Outranks the terminal workspace this page is shown inside.
+  useAgentContextSource(
+    () =>
+      project
+        ? projectSkillsRequest(
+            {
+              project,
+              total: groupedSkills.length,
+              visible: filtered,
+              filters: [
+                search.trim(),
+                filterMode === "all" ? "" : t(`project.filters.${filterMode}`),
+                ...agentFilterOptions
+                  .filter(({ key }) => agentFilters.has(key))
+                  .map(({ displayName }) => displayName),
+                ...[...tagFilters].map((tag) =>
+                  tag === UNTAGGED_FILTER ? t("mySkills.tags.untagged") : tag,
+                ),
+                skillGroups.find((group) => group.id === groupFilter)?.name ??
+                  "",
+              ].filter(Boolean),
+              selected: isMultiSelect ? selectedSkills : [],
+              detail: detailSkill,
+            },
+            t,
+          )
+        : null,
+    { enabled: !!project, priority: 1 },
   );
   /**
    * Tags live on the central skill, and one selected row can map to several of

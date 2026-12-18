@@ -660,6 +660,11 @@
     "failed": "无法加载应用菜单，请重新启动应用。"
   },
   "agentSidebar": {
+    "filters": "筛选条件",
+    "selectedItems": "已选 {{count}} 项",
+    "moreItems": "另有 {{count}} 项未列出",
+    "skillEnabledIn": "已启用：{{agents}}",
+    "skillDisabled": "未启用",
     "composer": "自由指令",
     "promptTab": "指令",
     "restartAgent": "重新启动 Agent",

@@ -660,6 +660,11 @@
     "failed": "無法載入應用程式選單，請重新啟動應用程式。"
   },
   "agentSidebar": {
+    "filters": "篩選條件",
+    "selectedItems": "已選 {{count}} 項",
+    "moreItems": "另有 {{count}} 項未列出",
+    "skillEnabledIn": "已啟用：{{agents}}",
+    "skillDisabled": "未啟用",
     "composer": "自由指令",
     "promptTab": "指令",
     "restartAgent": "重新啟動 Agent",

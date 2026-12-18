@@ -666,6 +666,11 @@
     "failed": "Unable to load the application menu. Please restart the app."
   },
   "agentSidebar": {
+    "filters": "Filters",
+    "selectedItems": "{{count}} selected",
+    "moreItems": "{{count}} more not listed",
+    "skillEnabledIn": "Enabled for {{agents}}",
+    "skillDisabled": "Not enabled",
     "composer": "Freeform",
     "promptTab": "Prompt",
     "restartAgent": "Restart Agent",
