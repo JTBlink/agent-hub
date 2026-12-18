@@ -1210,4 +1210,5 @@ pub async fn delete_project_skill(
 }
 
 #[cfg(test)]
+#[path = "tests/projects.rs"]
 mod tests;

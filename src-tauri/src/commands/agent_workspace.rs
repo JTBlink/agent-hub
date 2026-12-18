@@ -696,4 +696,5 @@ fn delete_agent_local_skill(
 }
 
 #[cfg(test)]
+#[path = "tests/agent_workspace.rs"]
 mod tests;
