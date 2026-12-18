@@ -319,6 +319,7 @@ function reportView(
 export type ReportView = ReturnType<typeof filterReport>;
 
 export interface RepositoryShare extends Totals {
+  host: string;
   key: string;
   name: string;
 }
@@ -337,6 +338,7 @@ export function byRepository(entries: Entry[]): RepositoryShare[] {
       ...summarize(group),
       key,
       name: group[0].repo,
+      host: group[0].host,
     }))
     .sort(
       (left, right) =>

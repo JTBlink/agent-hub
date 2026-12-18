@@ -1,3 +1,4 @@
+import { RepositoryLink } from "./RepositoryLink";
 import { useTranslation } from "react-i18next";
 import {
   commitChange,
@@ -26,9 +27,14 @@ export function WorkSummary({ row }: { row: AuthorRow | RepoRow }) {
       <div className="truncate" title={largest.title}>
         {largest.title}
       </div>
-      <div className="truncate text-muted" title={largest.repo}>
-        {largest.repo.split("/").pop()} · {largest.id.slice(0, 7)} ·{" "}
-        {first.toLocaleString(i18n.language)}
+      <div className="flex items-center gap-1 text-muted">
+        <span className="truncate" title={largest.repo}>
+          {largest.repo.split("/").pop()} · {largest.id.slice(0, 7)} ·{" "}
+          {first.toLocaleString(i18n.language)}
+        </span>
+        {"author" in row && (
+          <RepositoryLink host={largest.host} name={largest.repo} />
+        )}
       </div>
       {row.count > 2 && !row.incomplete && (
         <div className="text-muted">

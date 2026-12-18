@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { labels, metricValue, tones, type MetricKey } from "./metrics";
+import { RepositoryLink } from "./RepositoryLink";
 import { byRepository, type Entry } from "./report";
 
 const shown: MetricKey[] = ["changed", "additions", "deletions", "tests"];
@@ -40,8 +41,13 @@ export function AuthorRepositories({
           <tbody>
             {shares.map((share) => (
               <tr key={share.key}>
-                <td className="max-w-40 truncate">
-                  <span title={share.name}>{share.name}</span>
+                <td>
+                  <div className="flex max-w-40 items-center gap-1">
+                    <span className="truncate" title={share.name}>
+                      {share.name}
+                    </span>
+                    <RepositoryLink host={share.host} name={share.name} />
+                  </div>
                 </td>
                 {shown.map((key) => (
                   <td

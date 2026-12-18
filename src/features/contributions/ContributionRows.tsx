@@ -8,6 +8,7 @@ import {
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SingleChoiceGroup } from "../../components/SingleChoiceGroup";
+import { RepositoryLink } from "./RepositoryLink";
 import { WorkSummary } from "./WorkSummary";
 import { AuthorRepositories } from "./ContributionAuthorRepos";
 import { columns, labels, metricValue, tones, type MetricKey } from "./metrics";
@@ -180,30 +181,47 @@ export function ContributionRows({
                 return (
                   <tr key={row.key}>
                     <td>
-                      <button
-                        type="button"
-                        className="text-left font-medium hover:text-accent-light hover:underline"
-                        onClick={(event) =>
-                          select(
-                            { type: author ? "author" : "repo", key: row.key },
-                            event.currentTarget,
-                          )
-                        }
-                      >
-                        {"author" in row ? row.author.name : row.name}
-                        {row.incomplete > 0 && (
-                          <small className="block text-warning">
-                            {t("contributions.status.partial")}
+                      <div className="flex items-start gap-1">
+                        <button
+                          type="button"
+                          className="text-left font-medium hover:text-accent-light hover:underline"
+                          onClick={(event) =>
+                            select(
+                              {
+                                type: author ? "author" : "repo",
+                                key: row.key,
+                              },
+                              event.currentTarget,
+                            )
+                          }
+                        >
+                          {"author" in row ? (
+                            row.author.name
+                          ) : (
+                            <span
+                              className="block max-w-64 truncate"
+                              title={row.name}
+                            >
+                              {row.name}
+                            </span>
+                          )}
+                          {row.incomplete > 0 && (
+                            <small className="block text-warning">
+                              {t("contributions.status.partial")}
+                            </small>
+                          )}
+                          <small className="block text-xs font-normal text-muted">
+                            {"author" in row
+                              ? row.author.login
+                                ? `@${row.author.login} · ${row.host}`
+                                : row.host
+                              : `${row.host}${row.branch ? ` / ${row.branch}` : ""}`}
                           </small>
+                        </button>
+                        {"name" in row && (
+                          <RepositoryLink host={row.host} name={row.name} />
                         )}
-                        <small className="block text-xs font-normal text-muted">
-                          {"author" in row
-                            ? row.author.login
-                              ? `@${row.author.login} · ${row.host}`
-                              : row.host
-                            : `${row.host}${row.branch ? ` / ${row.branch}` : ""}`}
-                        </small>
-                      </button>
+                      </div>
                     </td>
                     {view !== "issues" && (
                       <td>
@@ -307,7 +325,11 @@ export function ContributionDetail({
         >
           <ArrowLeft size={15} />
         </button>
-        <h2 className="truncate text-sm font-semibold" id={titleId}>
+        <h2
+          className="truncate text-sm font-semibold"
+          id={titleId}
+          title={"author" in row ? undefined : row.name}
+        >
           {"author" in row ? row.author.name : row.name}
           {row.incomplete > 0 && (
             <small className="block text-warning">
@@ -315,6 +337,7 @@ export function ContributionDetail({
             </small>
           )}
         </h2>
+        {"name" in row && <RepositoryLink host={row.host} name={row.name} />}
       </header>
       <div className="min-h-0 flex-1 overflow-auto p-3">
         <p className="mb-3 text-xs text-muted">{row.host}</p>
@@ -388,7 +411,7 @@ export function ContributionDetail({
                   <strong className="break-words font-medium">
                     {entry.title}
                   </strong>
-                  <div className="truncate text-muted">
+                  <div className="truncate text-muted" title={entry.repo}>
                     {entry.kind === "commit"
                       ? entry.repo
                       : t(`contributions.${entry.kind}`, { request }) +

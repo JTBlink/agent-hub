@@ -1,9 +1,14 @@
 // @vitest-environment jsdom
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { ContributionDetail, ContributionRows } from "../ContributionRows";
 import { filterReport } from "../report";
+
+vi.mock("@tauri-apps/plugin-opener", () => ({
+  openUrl: vi.fn().mockResolvedValue(undefined),
+}));
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
@@ -98,6 +103,73 @@ it("ranks source churn independently of merged requests, tests and raw totals an
         .click(),
     );
     expect(host.querySelector("li strong")?.textContent).toBe("Change 4");
+  } finally {
+    await act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+it("opens a nested repository in the system browser without opening its detail panel", async () => {
+  const data = filterReport(
+    {
+      provider: "gitlab",
+      anchor: "2026-12-12",
+      sources: [
+        {
+          host: "git.example.invalid:9443",
+          username: "demo",
+          updated_at: null,
+          failure: null,
+          repositories: [
+            {
+              repository: {
+                id: 7,
+                name: "org/subgroup/demo project",
+                branch: "main",
+              },
+              commits: [],
+              requests: [],
+              failure: null,
+            },
+          ],
+        },
+      ],
+    },
+    30,
+  );
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const select = vi.fn();
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  try {
+    await act(() =>
+      root.render(
+        <ContributionRows
+          data={data}
+          view="repositories"
+          onView={vi.fn()}
+          request="MR"
+          format={String}
+          select={select}
+        />,
+      ),
+    );
+    const link = host.querySelector<HTMLButtonElement>(
+      'tbody button[aria-label*="org/subgroup/demo project"]',
+    );
+    expect(link).not.toBeNull();
+    await act(() => link!.click());
+    expect(openUrl).toHaveBeenCalledWith(
+      "https://git.example.invalid:9443/org/subgroup/demo%20project",
+    );
+    expect(select).not.toHaveBeenCalled();
+    await act(() =>
+      host.querySelector<HTMLButtonElement>("tbody button")!.click(),
+    );
+    expect(select).toHaveBeenCalledWith(
+      { type: "repo", key: "git.example.invalid:9443/7" },
+      expect.anything(),
+    );
   } finally {
     await act(() => root.unmount());
     vi.unstubAllGlobals();

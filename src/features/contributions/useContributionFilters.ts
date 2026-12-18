@@ -15,14 +15,14 @@ export const emptyFilters: ReportFilters = { authors: [], repositories: [] };
 export function filterOptions(report: Report) {
   const authors = new Map<string, string>();
   const repositories = new Map<string, string>();
+  const targets = new Map<string, { host: string; name: string }>();
   for (const source of report.sources) {
     const { host } = source;
     const suffix = report.sources.length > 1 ? ` · ${host}` : "";
     for (const { repository, commits, requests } of source.repositories) {
-      repositories.set(
-        repositoryKey(host, repository.id),
-        repository.name + suffix,
-      );
+      const key = repositoryKey(host, repository.id);
+      repositories.set(key, repository.name + suffix);
+      targets.set(key, { host, name: repository.name });
       for (const items of [commits, requests]) {
         for (const { author } of items ?? []) {
           const key = authorKey(host, author.id);
@@ -35,7 +35,11 @@ export function filterOptions(report: Report) {
   }
   const sorted = (values: Map<string, string>) =>
     new Map([...values].sort((a, b) => a[1].localeCompare(b[1])));
-  return { authors: sorted(authors), repositories: sorted(repositories) };
+  return {
+    authors: sorted(authors),
+    repositories: sorted(repositories),
+    targets,
+  };
 }
 
 export function useContributionFilters(report: Report | undefined, days: Days) {

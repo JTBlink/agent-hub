@@ -1,6 +1,7 @@
 import { FolderGit2, UsersRound, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ThemedSelect } from "../../components/ThemedSelect";
+import { useRepositoryAction } from "./useRepositoryAction";
 import type { ReportFilters } from "./report";
 import { emptyFilters, type filterOptions } from "./useContributionFilters";
 
@@ -14,6 +15,11 @@ export function ContributionFilters({
   onChange: (next: ReportFilters) => void;
 }) {
   const { t } = useTranslation();
+  const repositoryAction = useRepositoryAction();
+  const actionFor = (key: string) => {
+    const target = options.targets.get(key);
+    return target && repositoryAction(target.host, target.name);
+  };
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-secondary">
       {(["authors", "repositories"] as const).map((key) => {
@@ -24,9 +30,12 @@ export function ContributionFilters({
           people ? "contributions.allAuthors" : "contributions.allRepositories",
         );
         return (
-          <div key={key} className="min-w-0 w-60 max-w-full">
+          <div key={key} className="min-w-0 max-w-60 flex-[1_1_9rem]">
             <ThemedSelect
               multiple
+              optionAction={people ? undefined : actionFor}
+              singleLineOptions={!people}
+              fitContent={!people}
               className="h-8 w-full px-2 text-xs"
               aria-label={label}
               value={values}
