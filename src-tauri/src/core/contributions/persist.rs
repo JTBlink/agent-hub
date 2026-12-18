@@ -12,8 +12,14 @@ use std::{
     sync::Mutex,
 };
 
-/// Bump when the stored shape changes; an older file is ignored and replaced by the next sync.
-const VERSION: u32 = 1;
+// GitLab v1 included non-member internal projects. Never display that report on startup.
+fn version(provider: Provider) -> u32 {
+    match provider {
+        Provider::Github => 1,
+        Provider::Gitlab => 2,
+    }
+}
+
 /// A report beyond this size is neither written nor read back; the next sync reads afresh.
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
 
@@ -86,7 +92,7 @@ pub(super) fn read_from(directory: &Path, provider: Provider) -> Option<Stored> 
     }
     let bytes = std::fs::read(&path).ok()?;
     match serde_json::from_slice::<Stored>(&bytes) {
-        Ok(stored) if stored.version == VERSION => Some(stored),
+        Ok(stored) if stored.version == version(provider) => Some(stored),
         Ok(_) => None,
         Err(error) => {
             log::warn!(
@@ -115,7 +121,7 @@ pub(super) fn write_to(directory: &Path, provider: Provider, kept: &Kept) -> any
     serde_json::to_writer(
         &mut temporary,
         &Versioned {
-            version: VERSION,
+            version: version(provider),
             kept,
         },
     )?;

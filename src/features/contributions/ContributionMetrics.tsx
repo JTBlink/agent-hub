@@ -258,10 +258,12 @@ export function ContributionTrend({
 }
 
 export function ContributionCoverage({
+  scope,
   data,
   onOpen,
 }: {
   data: ReportView;
+  scope: string;
   onOpen: (issues: boolean) => void;
 }) {
   const { t } = useTranslation();
@@ -282,11 +284,7 @@ export function ContributionCoverage({
     >
       <h2 className="text-sm font-semibold">{t("contributions.coverage")}</h2>
       <p className="text-xs text-muted">
-        {t(
-          data.filtered
-            ? "contributions.filteredScope"
-            : "contributions.remoteScope",
-        )}
+        {data.filtered ? t("contributions.filteredScope") : scope}
       </p>
       <p className="flex items-baseline gap-1 text-xs text-secondary">
         <strong className="text-3xl font-semibold text-primary tabular-nums">

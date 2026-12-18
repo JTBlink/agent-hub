@@ -16,7 +16,7 @@ fn rules() -> VendorRules {
 #[test]
 fn github_lists_commits_then_measures_each_one_with_its_third_party_share() {
     let provider = adapter(Provider::Github).unwrap();
-    let endpoints = std::sync::Mutex::new(Vec::new());
+    let mut endpoints = Vec::new();
     let mut read = |path: String| {
         let result = if path.starts_with("user/repos?") {
             json!([{ "id": 42, "full_name": "demo/workbench", "default_branch": "main" }])
@@ -34,12 +34,10 @@ fn github_lists_commits_then_measures_each_one_with_its_third_party_share() {
         } else {
             panic!("unexpected endpoint: {path}");
         };
-        endpoints.lock().unwrap().push(path);
+        endpoints.push(path);
         Ok(result)
     };
-    let repository = (provider.repositories)(&read, "github.example.invalid", 4)
-        .unwrap()
-        .remove(0);
+    let repository = (provider.repositories)(&mut read).unwrap().remove(0);
     let tip = (provider.tip)(&mut read, &repository, "main")
         .unwrap()
         .unwrap();
@@ -54,7 +52,7 @@ fn github_lists_commits_then_measures_each_one_with_its_third_party_share() {
     assert!(!measured.code.partial);
     assert_eq!(measured.vendor.deletions, 0);
     let prs = (provider.requests)(&mut read, &repository, since(), since()).unwrap();
-    assert_eq!(endpoints.into_inner().unwrap().len(), 5);
+    assert_eq!(endpoints.len(), 5);
     assert_eq!(commits[0].author.id, prs[0].author.id);
     assert_eq!(prs[0].target.as_deref(), Some("next"));
     assert!(prs[0].opened_at < since());
@@ -62,36 +60,26 @@ fn github_lists_commits_then_measures_each_one_with_its_third_party_share() {
 
 #[cfg(feature = "gitlab")]
 #[test]
-fn gitlab_discovers_and_deduplicates_member_and_internal_projects() {
-    use std::sync::{Condvar, Mutex};
-    let started = Mutex::new(0);
-    let both = Condvar::new();
+fn gitlab_discovers_only_member_projects_on_every_page() {
     let provider = adapter(Provider::Gitlab).unwrap();
-    let read = |path: String| {
-        let mut count = started.lock().unwrap();
-        *count += 1;
-        both.notify_all();
-        let (count, _) = both
-            .wait_timeout_while(count, std::time::Duration::from_secs(2), |n| *n < 2)
-            .unwrap();
-        assert_eq!(*count, 2, "both lists should be in flight");
-        if path.starts_with("projects?membership=true") {
-            Ok(
-                json!([{ "id": 42, "path_with_namespace": "demo/member", "default_branch": "main" }]),
-            )
-        } else if path.starts_with("projects?visibility=internal") {
-            Ok(
-                json!([{ "id": 42, "path_with_namespace": "demo/member", "default_branch": "main" }, { "id": 43, "path_with_namespace": "demo/internal", "default_branch": "main" }]),
-            )
+    let mut read = |path: String| {
+        assert!(
+            path.starts_with("projects?membership=true&"),
+            "unexpected discovery request: {path}"
+        );
+        let ids = if path.ends_with("&page=1") {
+            1..=100
         } else {
-            panic!("unexpected GitLab endpoint: {path}");
-        }
+            assert!(path.ends_with("&page=2"));
+            100..=101
+        };
+        Ok(json!(ids
+            .map(|id| json!({"id":id,"path_with_namespace":format!("team/repo-{id}")}))
+            .collect::<Vec<_>>()))
     };
-    let projects = (provider.repositories)(&read, "gitlab.example.invalid", 2).unwrap();
-    assert_eq!(
-        projects.iter().map(|entry| entry.id).collect::<Vec<_>>(),
-        [42, 43]
-    );
+    let projects = (provider.repositories)(&mut read).unwrap();
+    assert_eq!(projects.len(), 101);
+    assert_eq!(projects.last().unwrap().id, 101);
 }
 
 #[cfg(feature = "gitlab")]
@@ -288,19 +276,17 @@ fn every_worker_measures_commits_and_a_cached_measurement_needs_no_request() {
 #[test]
 fn quiet_projects_skip_history_and_merge_request_requests() {
     let platform = adapter(Provider::Gitlab).unwrap();
-    let read = |path: String| {
+    let mut read = |path: String| {
         if path.starts_with("projects?membership=true&simple=true") {
             Ok(json!([
                 { "id": 1, "path_with_namespace": "demo/stale", "default_branch": "main", "last_activity_at": "2026-10-01T00:00:00Z" },
                 { "id": 2, "path_with_namespace": "demo/active", "default_branch": "main", "last_activity_at": "2026-12-05T00:00:00Z" }
             ]))
-        } else if path.starts_with("projects?visibility=internal&simple=true") {
-            Ok(json!([]))
         } else {
             panic!("listing only: {path}")
         }
     };
-    let projects = (platform.repositories)(&read, "gitlab.example.invalid", 2).unwrap();
+    let projects = (platform.repositories)(&mut read).unwrap();
     let calls = std::sync::Mutex::new(Vec::new());
     let read = |path: String| {
         calls.lock().unwrap().push(path.clone());
@@ -397,24 +383,4 @@ fn gitlab_diff_bodies_count_every_changed_line() {
     let counted =
         diff_lines("@@ -1,3 +1,3 @@\n context\n-old\n--- a removed SQL comment\n+new\n+++i;\n");
     assert_eq!((counted.additions, counted.deletions), (2, 2));
-}
-
-#[cfg(feature = "gitlab")]
-#[test]
-fn discovery_respects_single_worker_and_public_gitlab_scope() {
-    let provider = adapter(Provider::Gitlab).unwrap();
-    let calls = std::sync::Mutex::new(Vec::new());
-    let caller = std::thread::current().id();
-    let read = |path: String| {
-        assert_eq!(std::thread::current().id(), caller);
-        calls.lock().unwrap().push(path);
-        Ok(json!([]))
-    };
-    (provider.repositories)(&read, "gitlab.example.invalid", 1).unwrap();
-    (provider.repositories)(&read, "gitlab.com", 8).unwrap();
-    let calls = calls.into_inner().unwrap();
-    assert_eq!(calls.len(), 3);
-    assert!(calls[0].contains("membership=true"));
-    assert!(calls[1].contains("visibility=internal"));
-    assert!(calls[2].contains("membership=true"));
 }

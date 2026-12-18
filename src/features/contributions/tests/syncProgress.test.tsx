@@ -41,7 +41,12 @@ vi.mock("@tauri-apps/api/event", () => ({
 function Workspace({ provider }: { provider: TaskProvider }) {
   const { sync, report } = useContributionReport(provider);
   return sync ? (
-    <ContributionSyncStage platform={provider} request="MR" sync={sync} />
+    <ContributionSyncStage
+      scope="My repositories"
+      platform={provider}
+      request="MR"
+      sync={sync}
+    />
   ) : (
     <p>{report?.provider}</p>
   );
@@ -269,7 +274,12 @@ it("shows only the newest finished repositories until expanded", async () => {
   try {
     await act(async () =>
       root.render(
-        <ContributionSyncStage platform="github" request="PR" sync={sync} />,
+        <ContributionSyncStage
+          scope="My repositories"
+          platform="github"
+          request="PR"
+          sync={sync}
+        />,
       ),
     );
     expect(rows()).toHaveLength(8);

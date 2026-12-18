@@ -4,6 +4,8 @@
     "overview": "貢獻概覽",
     "repositories": "儲存庫清單",
     "issues": "同步問題",
+    "memberScope": "我加入的儲存庫",
+    "memberScopeHint": "登入後只統計你加入的 GitLab 專案，無需複製到本機。",
     "remoteScope": "所有已授權的遠端儲存庫",
     "syncSettings": "同步設定",
     "schedule": "自動同步",

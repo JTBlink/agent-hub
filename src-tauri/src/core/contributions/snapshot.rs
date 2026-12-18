@@ -216,7 +216,7 @@ impl Refresh<'_> {
         });
         let provider = target.provider;
         let session = AccountSession::resolve(self.store, target)?;
-        let read = |endpoint| read_authorized(&session, self.revision, endpoint, self.cancel);
+        let mut read = |endpoint| read_authorized(&session, self.revision, endpoint, self.cancel);
         let identity = read("user".into())?;
         let account_id = identity["id"].as_u64().ok_or_else(invalid_response)?;
         let username = provider
@@ -240,7 +240,7 @@ impl Refresh<'_> {
             }
             cache.get(&key).map(|entry| entry.source.clone())
         };
-        let repos = match (self.platform.repositories)(&read, host, self.settings.concurrency) {
+        let repos = match (self.platform.repositories)(&mut read) {
             Ok(repos) => repos,
             Err(error) => return Ok(Source::unavailable(host.clone(), Some(username), error)),
         };

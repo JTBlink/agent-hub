@@ -4,7 +4,7 @@ use crate::core::{
         model::{account, date, git_author, lines, ChangeRequest, Commit, Lines, Repository},
         pages,
         vendor::{vendor_lines, FileChange, VendorRules},
-        Adapter, Measured, ReadApi, SharedReadApi,
+        Adapter, Measured, ReadApi,
     },
     task_browser::TaskFailure,
 };
@@ -20,49 +20,9 @@ pub(crate) const ADAPTER: Adapter = Adapter {
     ranges: true,
 };
 
-fn repositories(
-    mut read: &SharedReadApi<'_>,
-    host: &str,
-    concurrency: usize,
-) -> Result<Vec<Repository>, TaskFailure> {
-    const MEMBER: &str = "projects?membership=true&simple=true&order_by=id&sort=asc";
-    const INTERNAL: &str = "projects?visibility=internal&simple=true&order_by=id&sort=asc";
-    let projects = if host.eq_ignore_ascii_case("gitlab.com") {
-        project_list(&mut read, MEMBER)?
-    } else if concurrency < 2 {
-        let mut members = project_list(&mut read, MEMBER)?;
-        members.extend(project_list(&mut read, INTERNAL)?);
-        members
-    } else {
-        // Independent page cursors. Stop fetching further pages if either list fails.
-        let failure = std::sync::OnceLock::<TaskFailure>::new();
-        let list = |endpoint| {
-            let mut fetch = |path| match failure.get() {
-                Some(error) => Err(error.clone()),
-                None => read(path),
-            };
-            project_list(&mut fetch, endpoint)
-                .map_err(|error| failure.get_or_init(|| error).clone())
-        };
-        std::thread::scope(|scope| {
-            let internal = scope.spawn(|| list(INTERNAL));
-            let members = list(MEMBER);
-            let internal = internal
-                .join()
-                .map_err(|_| TaskFailure::new("internal", "Project discovery worker failed"))?;
-            let mut members = members?;
-            // Preserve the original order and duplicate precedence regardless of completion order.
-            members.extend(internal?);
-            Ok::<_, TaskFailure>(members)
-        })?
-    };
-    Ok(projects.into_values().collect())
-}
-
-fn project_list(
-    read: &mut ReadApi<'_>,
-    endpoint: &str,
-) -> Result<BTreeMap<u64, Repository>, TaskFailure> {
+// A project visible to the whole instance is not necessarily one the account joined.
+fn repositories(read: &mut ReadApi<'_>) -> Result<Vec<Repository>, TaskFailure> {
+    let endpoint = "projects?membership=true&simple=true&order_by=id&sort=asc";
     let mut repositories = BTreeMap::new();
     pages(read, endpoint, |item| {
         let id = item["id"].as_u64().ok_or_else(invalid_response)?;
@@ -83,7 +43,7 @@ fn project_list(
         );
         Ok(true)
     })?;
-    Ok(repositories)
+    Ok(repositories.into_values().collect())
 }
 
 fn tip(

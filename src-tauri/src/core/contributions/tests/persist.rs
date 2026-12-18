@@ -53,3 +53,17 @@ fn a_kept_report_reads_back_and_other_shapes_are_ignored() {
     assert!(!directory.path().join("gitlab.json").exists());
     remove_from(directory.path(), Provider::Gitlab);
 }
+
+#[test]
+fn old_visibility_based_gitlab_reports_are_ignored_without_resetting_github() {
+    let directory = tempfile::tempdir().unwrap();
+    for provider in [Provider::Github, Provider::Gitlab] {
+        std::fs::write(
+            file(directory.path(), provider),
+            r#"{"version":1,"synced_at":1,"anchor":"2026-12-17","sources":[],"baselines":[]}"#,
+        )
+        .unwrap();
+    }
+    assert!(read_from(directory.path(), Provider::Gitlab).is_none());
+    assert!(read_from(directory.path(), Provider::Github).is_some());
+}

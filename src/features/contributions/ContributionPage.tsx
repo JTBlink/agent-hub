@@ -75,11 +75,13 @@ export function ContributionPage() {
 
 function ContributionSidebar({
   platform,
+  scope,
   report,
   view,
   onView,
 }: {
   platform: string;
+  scope: string;
   report?: Report;
   view: View;
   onView: (view: View) => void;
@@ -112,7 +114,7 @@ function ContributionSidebar({
       />
       <div className="app-sidebar-footer">
         <strong className="block text-xs text-secondary">
-          {platform} · {t("contributions.remoteScope")}
+          {platform} · {scope}
         </strong>
         {report?.sources
           .filter((source) => source.username)
@@ -163,6 +165,11 @@ function ContributionWorkspace({
   // First loads and user refreshes take the centre; background syncs keep the report visible.
   const staged = sync !== undefined && (!data || watching);
   const request = requestType(platform.id);
+  const scope = t(
+    platform.id === "gitlab"
+      ? "contributions.memberScope"
+      : "contributions.remoteScope",
+  );
   const sidebar = useContext(SidebarVisibilityContext)?.routeSidebarContainer;
   const returnFocus = useRef<HTMLButtonElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -289,6 +296,7 @@ function ContributionWorkspace({
         {sidebar &&
           createPortal(
             <ContributionSidebar
+              scope={scope}
               platform={platform.label}
               report={report}
               view={view}
@@ -376,6 +384,7 @@ function ContributionWorkspace({
             {sync && staged && (
               <div className="contribution-sync-frame">
                 <ContributionSyncStage
+                  scope={scope}
                   platform={platform.label}
                   request={request}
                   sync={sync}
@@ -410,7 +419,11 @@ function ContributionWorkspace({
                   {t("contributions.signIn", { platform: platform.label })}
                 </h2>
                 <p className="text-xs text-muted">
-                  {t("contributions.scopeHint")}
+                  {t(
+                    platform.id === "gitlab"
+                      ? "contributions.memberScopeHint"
+                      : "contributions.scopeHint",
+                  )}
                 </p>
                 <button
                   type="button"
@@ -478,6 +491,7 @@ function ContributionWorkspace({
                     format={format}
                   />
                   <ContributionCoverage
+                    scope={scope}
                     data={data}
                     onOpen={(issues) =>
                       onView(issues ? "issues" : "repositories", true)

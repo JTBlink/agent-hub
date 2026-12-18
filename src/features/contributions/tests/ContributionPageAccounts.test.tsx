@@ -158,6 +158,8 @@ it("captures the visible trend and updated period without treating an empty repo
       </MemoryRouter>,
     ),
   );
+  expect(host.textContent).toContain(i18n.t("contributions.memberScope"));
+  expect(host.textContent).not.toContain(i18n.t("contributions.remoteScope"));
   const empty = i18n.t("contributions.noRepositories");
   expect(
     host.querySelector('[aria-label="Contribution trends"]')?.textContent,

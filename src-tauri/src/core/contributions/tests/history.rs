@@ -121,11 +121,7 @@ fn requests(
     unreachable!("history never reads requests")
 }
 
-fn repositories(
-    _: &crate::core::contributions::SharedReadApi<'_>,
-    _: &str,
-    _: usize,
-) -> Result<Vec<Repository>, TaskFailure> {
+fn repositories(_: &mut ReadApi<'_>) -> Result<Vec<Repository>, TaskFailure> {
     unreachable!()
 }
 

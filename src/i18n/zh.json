@@ -4,6 +4,8 @@
     "overview": "贡献概览",
     "repositories": "仓库清单",
     "issues": "同步问题",
+    "memberScope": "我加入的仓库",
+    "memberScopeHint": "登录后只统计你加入的 GitLab 项目，无需克隆。",
     "remoteScope": "全部授权远端仓库",
     "syncSettings": "同步设置",
     "schedule": "自动同步",

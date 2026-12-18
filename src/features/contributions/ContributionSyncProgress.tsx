@@ -155,10 +155,12 @@ function useNow() {
 
 /** Full-page sync view: which host, which repositories are being read, and what each one returned. */
 export function ContributionSyncStage({
+  scope,
   platform,
   request,
   sync,
 }: {
+  scope: string;
   platform: string;
   request: string;
   sync: ContributionSync;
@@ -188,7 +190,7 @@ export function ContributionSyncStage({
             {t("contributions.sync.title", { platform })}
           </h2>
           <p className="truncate text-xs text-muted" title={host}>
-            {host ?? t("contributions.remoteScope")}
+            {host ?? scope}
           </p>
         </div>
         <p className="shrink-0 text-end text-xs text-muted tabular-nums">

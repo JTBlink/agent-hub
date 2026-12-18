@@ -4,6 +4,8 @@
     "overview": "Contribution overview",
     "repositories": "Repositories",
     "issues": "Sync issues",
+    "memberScope": "Repositories I’ve joined",
+    "memberScopeHint": "Sign in to see contributions from GitLab projects you belong to, without cloning them.",
     "remoteScope": "All authorized remote repositories",
     "syncSettings": "Sync settings",
     "schedule": "Automatic sync",
