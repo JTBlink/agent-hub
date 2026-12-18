@@ -81,6 +81,8 @@ npm run release:cleanup-worktree -- --accepted-tag v<version>
 
 命令仅处理本仓库固定的桌面发布检出 `../agent-hub-release`。验收回执保存在该 worktree 的 Git 管理目录，并绑定标签及提交。通过 `lsof` 核对当前用户进程的工作目录和打开文件，通过 Git 核对检出的提交、锁和文件状态。正在使用、无法检查或含本地文件时保留，验收回执供下次发布前重试。命令使用常规 `git worktree remove`，并回读登记列表确认结果。SDK 和项目开发 worktree 由其所属任务管理。
 
+用户明确要求在公开验收前移除发布检出时，先在交付记录中保留候选 SHA 和发布进度，确认该提交已进入远端主线、没有发布步骤依赖该目录，再按[临时 Worktree 清理](git-workflow.md#临时-worktree-清理)核对占用、文件和锁，从主检出执行普通移除并回验。此操作不登记验收回执，不传 `--accepted-tag`。续发时按记录的 SHA 重建固定的 detached 检出，继续未完成的验收。
+
 ## 4. 创建并推送 tag
 
 在创建与推送前检查本地 tag、远端 tag 和对应 Release：
