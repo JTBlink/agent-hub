@@ -179,8 +179,16 @@ export function ThemedSelect(selection: Props) {
     trigger.current?.focus({ preventScroll: true });
   };
   useLayoutEffect(() => {
-    if (open) searchInput.current?.focus({ preventScroll: true });
-  }, [open]);
+    if (!open) return;
+    // A transformed modal clips fixed descendants and changes their origin.
+    // Keep the menu in the dialog's focus scope but position it in the top layer.
+    const menu = list.current;
+    if (menu?.showPopover && portalRoot instanceof HTMLDialogElement) {
+      menu.popover = "manual";
+      menu.showPopover();
+    }
+    searchInput.current?.focus({ preventScroll: true });
+  }, [open, portalRoot]);
   useLayoutEffect(() => {
     if (!open) return;
     const dismiss = (event: MouseEvent) => {
@@ -434,6 +442,8 @@ export function ThemedSelect(selection: Props) {
             }}
             className={cn(
               "z-[100] rounded-lg border border-border bg-surface p-1 shadow-xl",
+              portalRoot instanceof HTMLDialogElement &&
+                "bottom-auto right-auto m-0 text-inherit",
               menuOverflow ? "overflow-y-auto" : "overflow-hidden",
             )}
           >

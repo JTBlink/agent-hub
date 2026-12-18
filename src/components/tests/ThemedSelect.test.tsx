@@ -2,7 +2,7 @@
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ThemedSelect } from "./ThemedSelect";
+import { ThemedSelect } from "../ThemedSelect";
 
 let root: Root;
 let container: HTMLDivElement;
@@ -265,8 +265,25 @@ it("keeps menu options inside the native modal's interactive subtree", async () 
   );
   const trigger =
     container.querySelector<HTMLButtonElement>('[role="combobox"]')!;
-  await act(async () => trigger.click());
-  expect(container.querySelector('dialog [role="listbox"]')).not.toBeNull();
+  // jsdom has no top layer. Verify the modal menu requests it before interaction.
+  const show = vi.fn();
+  const prototype = HTMLDivElement.prototype;
+  const original = Object.getOwnPropertyDescriptor(prototype, "showPopover");
+  Object.defineProperty(prototype, "showPopover", {
+    configurable: true,
+    value: show,
+  });
+  try {
+    await act(async () => trigger.click());
+    const list = container.querySelector<HTMLElement>(
+      'dialog [role="listbox"]',
+    );
+    expect(list?.popover).toBe("manual");
+    expect(show.mock.contexts[0]).toBe(list);
+  } finally {
+    if (original) Object.defineProperty(prototype, "showPopover", original);
+    else Reflect.deleteProperty(prototype, "showPopover");
+  }
   await key(trigger, "End");
   await key(trigger, "Enter");
   expect(changed).toHaveBeenCalledExactlyOnceWith("hermes");
