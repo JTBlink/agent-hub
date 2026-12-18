@@ -1,8 +1,9 @@
 import {
+  ChevronDown,
   CircleAlert,
   GitCommitHorizontal,
   GitPullRequest,
-  LoaderCircle,
+  GitBranch,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -40,6 +41,43 @@ function useSyncLabel(platform: string, sync: ContributionSync) {
   return t("contributions.loading", { platform });
 }
 
+export function SyncActivity() {
+  return (
+    <span className="contribution-activity" aria-hidden="true">
+      {Array.from({ length: 5 }, (_, column) => (
+        <i key={column} style={{ animationDelay: `${column * 120}ms` }} />
+      ))}
+    </span>
+  );
+}
+
+function ActiveRepositories({
+  active,
+  className,
+}: {
+  active: string[];
+  className?: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <ul className={className}>
+      {active.map((name) => (
+        <li className="flex min-w-0 items-center gap-2" key={name} title={name}>
+          <GitBranch
+            size={13}
+            className="shrink-0 text-accent"
+            aria-hidden="true"
+          />
+          <span className="truncate">{name}</span>
+        </li>
+      ))}
+      {active.length === 0 && (
+        <li className="text-muted">{t("contributions.sync.waiting")}</li>
+      )}
+    </ul>
+  );
+}
+
 /** Thin status line for refreshes that should not replace the report on screen. */
 export function ContributionSyncStrip({
   platform,
@@ -51,26 +89,56 @@ export function ContributionSyncStrip({
   const { t } = useTranslation();
   const label = useSyncLabel(platform, sync);
   const { progress } = sync;
+  const scan =
+    progress?.stage === "scanning" && progress.total > 0 ? progress : undefined;
+  const [expanded, setExpanded] = useState(false);
   return (
     <div className="grid shrink-0 gap-2 border-b border-border-subtle px-4 py-2 text-xs text-muted">
-      <p role="status" className="break-words tabular-nums">
-        {label}
-      </p>
-      {progress?.stage === "scanning" && (
-        <div
-          className="h-1 overflow-hidden rounded-full bg-surface-active"
-          role="progressbar"
-          aria-label={t("contributions.syncStatus")}
-          aria-valuemin={0}
-          aria-valuemax={progress.total}
-          aria-valuenow={progress.completed}
-          aria-valuetext={label}
-        >
-          <div
-            className="h-full rounded-full bg-accent"
-            style={{ width: `${(100 * progress.completed) / progress.total}%` }}
-          />
-        </div>
+      <div className="flex items-center gap-2">
+        <SyncActivity />
+        <p role="status" className="min-w-0 break-words tabular-nums">
+          {label}
+        </p>
+        {scan && (
+          <button
+            type="button"
+            className="app-button-ghost ms-auto shrink-0 text-xs tabular-nums"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((value) => !value)}
+          >
+            {t("contributions.sync.reading")} {scan.active.length}
+            <ChevronDown
+              size={13}
+              aria-hidden="true"
+              className={expanded ? "rotate-180" : undefined}
+            />
+          </button>
+        )}
+      </div>
+      <div
+        className="contribution-sync-tape contribution-sync-compact"
+        data-indeterminate={!scan || undefined}
+        role="progressbar"
+        aria-label={t("contributions.syncStatus")}
+        aria-valuemin={0}
+        aria-valuemax={scan?.total}
+        aria-valuenow={scan?.completed}
+        aria-valuetext={label}
+      >
+        {scan ? (
+          <>
+            <i className="bg-accent" style={{ flexGrow: scan.completed }} />
+            <i style={{ flexGrow: scan.total - scan.completed }} />
+          </>
+        ) : (
+          <i data-outcome="active" />
+        )}
+      </div>
+      {scan && expanded && (
+        <ActiveRepositories
+          active={scan.active}
+          className="contribution-reading text-secondary"
+        />
       )}
     </div>
   );
@@ -115,7 +183,8 @@ export function ContributionSyncStage({
     >
       <header className="contribution-sync-head">
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-primary">
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-primary">
+            <SyncActivity />
             {t("contributions.sync.title", { platform })}
           </h2>
           <p className="truncate text-xs text-muted" title={host}>
@@ -209,23 +278,7 @@ export function ContributionSyncStage({
               {t("contributions.sync.reading")}
               <span className="tabular-nums">{format(active.length)}</span>
             </h3>
-            <ul>
-              {active.map((name) => (
-                <li key={name} title={name}>
-                  <LoaderCircle
-                    size={13}
-                    className="shrink-0 animate-spin text-accent motion-reduce:animate-none"
-                    aria-hidden="true"
-                  />
-                  <span className="truncate">{name}</span>
-                </li>
-              ))}
-              {active.length === 0 && (
-                <li className="text-muted">
-                  {t("contributions.sync.waiting")}
-                </li>
-              )}
-            </ul>
+            <ActiveRepositories active={active} />
           </section>
           <FinishedList finished={finished} request={request} />
         </div>

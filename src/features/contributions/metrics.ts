@@ -1,35 +1,20 @@
-import type { RepoRow, Totals } from "./report";
+import type { RepoRow, ReportView, Totals } from "./report";
 
-export type MetricKey = Exclude<keyof Totals, "measured">;
-
-export const columns: MetricKey[] = [
-  "count",
+export const columns = [
+  "changed",
   "additions",
   "deletions",
-  "changed",
-  "vendor",
-  "opened",
-  "merged",
-];
-
-/** Translation keys under `contributions.`. */
+  "tests",
+  "count",
+] as const;
+export type MetricKey = (typeof columns)[number];
 export const labels: Record<MetricKey, string> = {
-  count: "commits",
+  count: "codeCommits",
+  changed: "changed",
   additions: "additions",
   deletions: "deletions",
-  changed: "changed",
-  vendor: "vendor",
-  opened: "opened",
-  merged: "merged",
+  tests: "testLines",
 };
-
-/** Metrics measured in lines, unknown until a commit's lines are read. */
-const lineMetrics = new Set<MetricKey>([
-  "additions",
-  "deletions",
-  "changed",
-  "vendor",
-]);
 const signs: Partial<Record<MetricKey, string>> = {
   additions: "+",
   deletions: "−",
@@ -37,11 +22,10 @@ const signs: Partial<Record<MetricKey, string>> = {
 export const tones: Partial<Record<MetricKey, string>> = {
   additions: "text-success",
   deletions: "text-danger",
-  vendor: "text-muted",
+  tests: "text-muted",
 };
 
-type Row = Totals &
-  Partial<Pick<RepoRow, "commitsReadable" | "requestsReadable">>;
+type Row = Totals & Partial<Pick<RepoRow, "commitsReadable">>;
 
 /** The metric as shown, or `null` when it is unreadable or not yet measured. */
 export function metricValue(
@@ -49,12 +33,24 @@ export function metricValue(
   key: MetricKey,
   format: (value: number) => string,
 ) {
-  const requestMetric = key === "opened" || key === "merged";
-  if (
-    row.commitsReadable !== undefined &&
-    !(requestMetric ? row.requestsReadable : row.commitsReadable)
-  )
-    return null;
-  if (lineMetrics.has(key) && row.count > 0 && !row.measured) return null;
+  if (!hasCodeMetrics(row)) return null;
   return `${signs[key] ?? ""}${format(row[key])}`;
+}
+
+export function hasCodeMetrics(row: Row) {
+  return (
+    row.commitsReadable !== false &&
+    (!row.incomplete ||
+      row.scanned > row.incomplete ||
+      row.changed > 0 ||
+      row.tests > 0)
+  );
+}
+
+export function trendHint(data: ReportView) {
+  if (!data.repos.length) return "contributions.noRepositories";
+  if (!data.readable) return "contributions.noCommitData";
+  if (!hasCodeMetrics(data.totals)) return "contributions.needsDetails";
+  if (!data.totals.scanned) return "contributions.emptyRows";
+  return undefined;
 }

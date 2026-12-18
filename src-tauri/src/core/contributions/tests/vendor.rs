@@ -22,7 +22,7 @@ fn directories_match_any_path_segment_but_not_the_file_name() {
         "a file named like a directory"
     );
     assert!(!rules.matches("src/vendored/a.rs"));
-    assert!(VendorRules::new(&[]).is_empty());
+    assert!(!VendorRules::new(&[]).matches("src/main.rs"));
     assert_eq!(
         rules.fingerprint(),
         VendorRules::new(&["vendor".into(), "third_party".into()]).fingerprint()

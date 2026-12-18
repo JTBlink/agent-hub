@@ -4,7 +4,7 @@ use crate::core::{
         model::{account, date, git_author, lines, ChangeRequest, Commit, Repository},
         pages,
         vendor::{vendor_lines, FileChange, VendorRules},
-        Adapter, Measured, ReadApi,
+        Adapter, Measured, ReadApi, SharedReadApi,
     },
     task_browser::TaskFailure,
 };
@@ -23,10 +23,14 @@ pub(crate) const ADAPTER: Adapter = Adapter {
 /// GitHub lists at most this many files of a commit on one page.
 const FILES_PER_PAGE: usize = 300;
 
-fn repositories(read: &mut ReadApi<'_>, _: &str) -> Result<Vec<Repository>, TaskFailure> {
+fn repositories(
+    mut read: &SharedReadApi<'_>,
+    _: &str,
+    _: usize,
+) -> Result<Vec<Repository>, TaskFailure> {
     let mut repositories = Vec::new();
     pages(
-        read,
+        &mut read,
         "user/repos?affiliation=owner,collaborator,organization_member&sort=full_name",
         |item| {
             repositories.push(Repository {
@@ -132,6 +136,7 @@ fn commits(
                     .unwrap_or_else(|| git_author(&git["name"], &git["email"])),
                 lines: None,
                 vendor: None,
+                code: None,
             });
         }
         Ok(true)
@@ -149,10 +154,8 @@ fn measure(
     commit: &Commit,
     rules: &VendorRules,
 ) -> Result<Measured, TaskFailure> {
-    // Without third-party directories only the totals matter; skip the file patches.
-    let files_per_page = if rules.is_empty() { 1 } else { FILES_PER_PAGE };
     let response = read(format!(
-        "{}/commits/{}?per_page={files_per_page}",
+        "{}/commits/{}?per_page={FILES_PER_PAGE}",
         path(repo)?,
         commit.sha
     ))?;
@@ -161,20 +164,20 @@ fn measure(
         .as_array()
         .map(Vec::as_slice)
         .unwrap_or_default();
-    let vendor = vendor_lines(
-        rules,
-        &total,
+    let changes = || {
         files.iter().map(|file| FileChange {
             paths: [
                 file["filename"].as_str().unwrap_or_default(),
                 file["previous_filename"].as_str().unwrap_or_default(),
             ],
             lines: lines(file),
-        }),
-        files.len() < FILES_PER_PAGE,
-    );
+        })
+    };
+    let code = crate::core::contributions::code::code_lines(rules, &total, changes());
+    let vendor = vendor_lines(rules, &total, changes(), files.len() < FILES_PER_PAGE);
     Ok(Measured {
         lines: total,
+        code,
         vendor,
     })
 }

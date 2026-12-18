@@ -250,12 +250,16 @@ pub(super) fn reuse_measurements(
     for commit in commits {
         if !same_rules {
             commit.vendor = None;
+            commit.code = None;
         }
         let Some(old) = known.get(commit.sha.as_str()) else {
             continue;
         };
         if commit.lines.is_none() {
             commit.lines = old.lines.clone();
+        }
+        if same_rules && commit.code.is_none() {
+            commit.code = old.code.clone();
         }
         if same_rules && commit.vendor.is_none() {
             commit.vendor = old.vendor.clone();

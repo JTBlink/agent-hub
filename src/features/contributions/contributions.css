@@ -6,7 +6,7 @@
 }
 .contribution-metrics {
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 .contribution-metric {
   display: grid;
@@ -20,7 +20,6 @@
 .contribution-metric:first-child {
   border-inline-start-width: 0;
 }
-/* Commits, lines, change requests and authors read as four groups, not eight equal cells. */
 .contribution-metric[data-group-start] {
   border-inline-start-color: var(--color-border-subtle);
 }
@@ -50,7 +49,7 @@
 }
 .contribution-chart-axis {
   display: grid;
-  grid-template-rows: repeat(4, 1fr) 0;
+  grid-template-rows: repeat(3, 1fr) 0;
   transform: translateY(-0.5em);
   text-align: end;
 }
@@ -167,12 +166,12 @@
 }
 @container contribution-scroll (max-width: 940px) {
   .contribution-metrics {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .contribution-metric:nth-child(n + 5) {
+  .contribution-metric:nth-child(n + 4) {
     border-block-start-width: 1px;
   }
-  .contribution-metric:nth-child(5) {
+  .contribution-metric:nth-child(4) {
     border-inline-start-width: 0;
   }
 }
@@ -199,13 +198,13 @@
   }
 }
 /* Sync stage: centered in the report column while a visible sync runs. */
-/* Sits directly on the page, aligned a little above centre where the report will appear. */
+/* Keep the heading fixed as completed repositories fill the list. */
 .contribution-sync-frame {
   display: grid;
   min-height: 100%;
   justify-items: center;
-  align-content: center;
-  padding: 32px 0 12vh;
+  align-content: start;
+  padding: clamp(24px, 9vh, 96px) 0 32px;
 }
 .contribution-sync-stage {
   --synced: var(--color-accent);
@@ -366,6 +365,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .contribution-sync-tape > [data-outcome="active"],
   .contribution-sync-tape > i,
   .contribution-sync-tape[data-indeterminate] > i {
     animation: none;
@@ -376,4 +376,55 @@
   .contribution-sync-lists {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* A compact contribution grid stays visible between repository events. */
+.contribution-activity {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  color: var(--color-accent);
+}
+.contribution-activity i {
+  width: 4px;
+  height: 4px;
+  margin-block: 6px;
+  border-radius: 1px;
+  background: currentColor;
+  box-shadow:
+    0 -6px,
+    0 6px;
+  opacity: 0.35;
+}
+.contribution-activity i:nth-child(even) {
+  box-shadow: 0 -6px;
+  opacity: 0.8;
+}
+.contribution-activity i:nth-child(3) {
+  box-shadow: 0 6px;
+}
+.contribution-sync-compact {
+  height: 4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .contribution-activity i {
+    animation: contribution-column 1.8s ease-in-out infinite both;
+  }
+}
+@keyframes contribution-column {
+  0%,
+  65%,
+  100% {
+    opacity: 0.25;
+  }
+  25% {
+    opacity: 1;
+  }
+}
+.contribution-reading {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 6px 16px;
+  max-height: min(24vh, 160px);
+  overflow-y: auto;
 }

@@ -1,4 +1,5 @@
 import { taskPlatforms } from "@app/platforms";
+import { trendHint } from "../metrics";
 import { describe, expect, it } from "vitest";
 import {
   byRepository,
@@ -36,6 +37,7 @@ function report(): Report {
                 date,
                 author,
                 lines: { additions: 43, deletions: 9 },
+                code: { additions: 13, deletions: 8, tests: 0, partial: false },
                 vendor: { additions: 30, deletions: 1 },
               },
               { sha: "b", title: "Large change", date, author, lines: null },
@@ -72,14 +74,15 @@ function report(): Report {
 describe("remote contributions", () => {
   it("keeps missing line counts and repository permissions distinct from zero activity", () => {
     const view = filterReport(report(), 7);
-    // Third-party lines leave the own-code totals and count on their own.
+    // Only itemized code counts, including when raw commit stats are available.
     expect(view.totals).toEqual({
-      count: 2,
+      count: 1,
       additions: 13,
       deletions: 8,
       changed: 21,
-      vendor: 31,
-      measured: 1,
+      tests: 0,
+      scanned: 2,
+      incomplete: 1,
       opened: 0,
       merged: 1,
     });
@@ -109,6 +112,7 @@ describe("remote contributions", () => {
           title: "Tooling",
           date,
           author,
+          code: { additions: 100, deletions: 0, tests: 12, partial: false },
           lines: { additions: 100, deletions: 0 },
           vendor: { additions: 0, deletions: 0 },
         },
@@ -117,25 +121,25 @@ describe("remote contributions", () => {
     const view = filterReport(data, 7);
     const shares = byRepository(view.authors[0].entries);
     expect(
-      shares.map(({ name, count, changed, vendor, merged }) => ({
+      shares.map(({ name, count, changed, tests }) => ({
         name,
         count,
         changed,
-        vendor,
-        merged,
+        tests,
       })),
     ).toEqual([
-      { name: "demo/tools", count: 1, changed: 100, vendor: 0, merged: 0 },
-      { name: "demo/desktop", count: 2, changed: 21, vendor: 31, merged: 1 },
+      { name: "demo/tools", count: 1, changed: 100, tests: 12 },
+      { name: "demo/desktop", count: 1, changed: 21, tests: 0 },
     ]);
   });
 
-  it("leaves a commit unmeasured until its third-party share is known", () => {
+  it("never substitutes raw totals or MR activity for missing source measurements", () => {
     const data = report();
     const commits = data.sources[0].repositories[0].commits!;
-    commits[0] = { ...commits[0], vendor: null };
-    const { totals } = filterReport(data, 7);
-    expect(totals).toMatchObject({ measured: 0, changed: 0, vendor: 0 });
+    commits[0] = { ...commits[0], code: null };
+    const { totals, authors } = filterReport(data, 7);
+    expect(authors).toHaveLength(0);
+    expect(totals).toMatchObject({ incomplete: 2, changed: 0, count: 0 });
   });
 
   it("keeps small numbers whole and shortens large ones", () => {
@@ -159,4 +163,17 @@ describe("remote contributions", () => {
       directoryNames(" third_party/ \n\nvendor, /Pods/，vendor\n  "),
     ).toEqual(["third_party", "vendor", "Pods"]);
   });
+});
+
+it("distinguishes missing details, empty ranges and unreadable commits from usable partial data", () => {
+  const input = report();
+  const repo = input.sources[0].repositories[0];
+  const hint = () => trendHint(filterReport(input, 7));
+  expect(hint()).toBeUndefined();
+  repo.commits = repo.commits!.slice(1);
+  expect(hint()).toBe("contributions.needsDetails");
+  repo.commits = [];
+  expect(hint()).toBe("contributions.emptyRows");
+  repo.commits = null;
+  expect(hint()).toBe("contributions.noCommitData");
 });

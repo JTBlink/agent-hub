@@ -30,6 +30,7 @@ fn commit(sha: &str, day: u32, title: &str, authored: Option<u32>) -> Commit {
             deletions: 0,
         }),
         vendor: None,
+        code: None,
     }
 }
 
@@ -120,7 +121,11 @@ fn requests(
     unreachable!("history never reads requests")
 }
 
-fn repositories(_: &mut ReadApi<'_>, _: &str) -> Result<Vec<Repository>, TaskFailure> {
+fn repositories(
+    _: &crate::core::contributions::SharedReadApi<'_>,
+    _: &str,
+    _: usize,
+) -> Result<Vec<Repository>, TaskFailure> {
     unreachable!()
 }
 

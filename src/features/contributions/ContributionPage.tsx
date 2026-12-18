@@ -17,6 +17,7 @@ import { PlatformAccountsProvider } from "../../components/accounts/PlatformAcco
 import { SingleChoiceGroup } from "../../components/SingleChoiceGroup";
 import { WorkspaceToolbar } from "../../components/WorkspaceToolbar";
 import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
+import { useAgentPageContext } from "../../hooks/useAgentSidebar";
 import type { TaskPlatform } from "../../integrations/platforms/types";
 import type { TaskProvider } from "../../lib/taskBrowserApi";
 import {
@@ -32,6 +33,7 @@ import {
 import {
   ContributionSyncStage,
   ContributionSyncStrip,
+  SyncActivity,
 } from "./ContributionSyncProgress";
 import { ContributionSyncSettingsDialog } from "./ContributionSyncSettingsDialog";
 import {
@@ -45,6 +47,7 @@ import {
   type Report,
   type View,
 } from "./report";
+import { trendHint } from "./metrics";
 import { useContributionReport } from "./useContributionReport";
 import "./contributions.css";
 
@@ -135,15 +138,23 @@ function ContributionWorkspace({
 }) {
   const { t, i18n } = useTranslation();
   const [days, setDays] = useState<Days>(30);
-  const [metric, setMetric] = useState<Metric>("commits");
+  const [metric, setMetric] = useState<Metric>("lines");
   const [view, setView] = useState<View>("overview");
   const [selection, setSelection] = useState<Selection>();
   // Bumped by the refresh button so it re-checks CLI identities like the task panel.
   const [accountRefresh, setAccountRefresh] = useState(0);
   const [accountsOpen, setAccountsOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
-  const { report, busy, failed, sync, watching, refresh, refreshIdentity } =
-    useContributionReport(platform.id);
+  const {
+    report,
+    busy,
+    opening,
+    failed,
+    sync,
+    watching,
+    refresh,
+    refreshIdentity,
+  } = useContributionReport(platform.id);
   const data = useMemo(
     () => report && filterReport(report, days),
     [report, days],
@@ -166,6 +177,67 @@ function ContributionWorkspace({
     selection?.type === "author"
       ? data?.authors.find((row) => row.key === selection.key)
       : data?.repos.find((row) => row.key === selection?.key);
+  useAgentPageContext(() => {
+    const visible = !staged && names.length ? data : undefined;
+    const hint = visible && trendHint(visible);
+    const platformName = { platform: platform.label };
+    const status = busy
+      ? t("contributions.sync.title", platformName)
+      : failed
+        ? t("contributions.failed", platformName)
+        : !data
+          ? t("contributions.loading", platformName)
+          : !names.length
+            ? t("contributions.signIn", platformName)
+            : undefined;
+    return {
+      id: `contributions:${platform.id}:${view}`,
+      title: t("contributions.title"),
+      fields: [
+        { label: t("contributions.platform"), value: platform.label },
+        { label: t("agentSidebar.view"), value: t(`contributions.${view}`) },
+        { label: t("contributions.syncStatus"), value: status },
+        {
+          label: t("contributions.range"),
+          value: visible && t("contributions.days", { count: days }),
+        },
+        {
+          label: t("contributions.trend"),
+          value:
+            visible &&
+            t(
+              metric === "lines"
+                ? "contributions.changed"
+                : "contributions.codeCommits",
+            ),
+        },
+        { label: t("contributions.coverage"), value: visible?.repos.length },
+        {
+          label: t("contributions.issues"),
+          value:
+            visible &&
+            sourceFailures.length +
+              visible.repos.filter((repo) => repo.status !== "complete").length,
+        },
+        { label: t("contributions.details"), value: hint && t(hint) },
+        {
+          label: t("contributions.changed"),
+          value: !hint ? visible?.totals.changed : undefined,
+        },
+        {
+          label: t("contributions.codeCommits"),
+          value: !hint ? visible?.totals.count : undefined,
+        },
+        {
+          label: t("agentSidebar.item"),
+          value:
+            visible &&
+            detail &&
+            ("author" in detail ? detail.author.name : detail.name),
+        },
+      ],
+    };
+  });
   const onView = (next: View, scroll = false) => {
     setSelection(undefined);
     setView(next);
@@ -267,9 +339,21 @@ function ContributionWorkspace({
         )}
         <div className="contribution-body flex min-h-0 min-w-0 flex-1 gap-3">
           <div
+            aria-busy={busy}
             className="contribution-scroll workbench-page-scroll min-h-0 min-w-0 flex-1 space-y-3 overflow-auto"
             ref={content}
           >
+            {opening && !sync && (
+              <div className="contribution-sync-frame">
+                <p
+                  role="status"
+                  className="flex items-center gap-2 text-sm text-secondary"
+                >
+                  <SyncActivity />
+                  {t("contributions.loading", { platform: platform.label })}
+                </p>
+              </div>
+            )}
             {sync && staged && (
               <div className="contribution-sync-frame">
                 <ContributionSyncStage
@@ -341,6 +425,16 @@ function ContributionWorkspace({
                     {dateFormat.format(data.end - dayMs)} · UTC+8
                   </span>
                 </div>
+                <p className="text-xs text-muted">
+                  {t("contributions.codeScope")}
+                </p>
+                {data.totals.incomplete > 0 && (
+                  <p className="text-xs text-warning">
+                    {t("contributions.incompleteCode", {
+                      count: data.totals.incomplete,
+                    })}
+                  </p>
+                )}
                 <ContributionMetrics
                   data={data}
                   request={request}
@@ -352,7 +446,6 @@ function ContributionWorkspace({
                     days={days}
                     metric={metric}
                     onMetric={setMetric}
-                    request={request}
                     format={format}
                   />
                   <ContributionCoverage

@@ -1,4 +1,5 @@
 //! Read-only contribution reports scoped to the enabled provider and its active CLI accounts.
+pub(crate) mod code;
 mod history;
 mod live;
 pub mod model;
@@ -21,6 +22,9 @@ pub use settings::{load as load_sync_settings, save as save_sync_settings, SyncS
 
 pub(crate) type ReadApi<'a> = dyn FnMut(String) -> Result<Value, TaskFailure> + 'a;
 
+pub(crate) type SharedReadApi<'a> = dyn Fn(String) -> Result<Value, TaskFailure> + Sync + 'a;
+type ListRepositories = fn(&SharedReadApi<'_>, &str, usize) -> Result<Vec<Repository>, TaskFailure>;
+
 type ReadTip = fn(&mut ReadApi<'_>, &Repository, &str) -> Result<Option<String>, TaskFailure>;
 /// Commits reachable from a revision and committed since the date. Line counts may be missing.
 type ReadCommits =
@@ -36,7 +40,7 @@ type ReadChangeRequests = fn(
 ) -> Result<Vec<ChangeRequest>, TaskFailure>;
 
 pub(crate) struct Adapter {
-    pub repositories: fn(&mut ReadApi<'_>, &str) -> Result<Vec<Repository>, TaskFailure>,
+    pub repositories: ListRepositories,
     pub tip: ReadTip,
     pub commits: ReadCommits,
     pub measure: MeasureCommit,
@@ -48,6 +52,7 @@ pub(crate) struct Adapter {
 pub(crate) struct Measured {
     pub lines: Lines,
     pub vendor: Lines,
+    pub code: model::CodeLines,
 }
 
 fn adapter(provider: Provider) -> Result<Adapter, TaskFailure> {

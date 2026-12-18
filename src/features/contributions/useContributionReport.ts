@@ -173,6 +173,7 @@ function followSync(provider: TaskProvider, screen: Screen) {
  * does not stop it and coming back attaches to the same progress.
  */
 export function useContributionReport(provider: TaskProvider) {
+  const [opening, setOpening] = useState(true);
   const [report, setReport] = useState<Report>();
   const [sync, setSync] = useState<ContributionSync>();
   const [failed, setFailed] = useState(false);
@@ -187,13 +188,16 @@ export function useContributionReport(provider: TaskProvider) {
       settled: () => setWatching(false),
     });
     feed.current = next;
-    void next.connect();
+    void next.connect().then(() => {
+      if (feed.current === next) setOpening(false);
+    });
     return () => next.dispose();
   }, [provider]);
 
   return {
     report,
-    busy: sync !== undefined,
+    opening,
+    busy: opening || watching || sync !== undefined,
     failed,
     sync,
     watching,

@@ -255,7 +255,9 @@ impl Scan<'_> {
             .iter()
             .flatten()
             .enumerate()
-            .filter(|(_, commit)| commit.lines.is_none() || commit.vendor.is_none())
+            .filter(|(_, commit)| {
+                commit.code.is_none() || commit.lines.is_none() || commit.vendor.is_none()
+            })
             .map(|(position, _)| position)
             .collect();
         prepared.waiting = waiting.len();
@@ -307,6 +309,7 @@ impl Scan<'_> {
                 {
                     entry.lines = Some(measured.lines);
                     entry.vendor = Some(measured.vendor);
+                    entry.code = Some(measured.code);
                 }
             }
             Some(Err(error)) => {
@@ -428,10 +431,11 @@ fn measure_commit(
     rules: &VendorRules,
 ) -> Result<Measured, TaskFailure> {
     if let Some(lines) = &commit.lines {
-        if rules.is_empty() || lines.additions + lines.deletions == 0 {
+        if lines.additions + lines.deletions == 0 {
             return Ok(Measured {
                 lines: lines.clone(),
                 vendor: Lines::default(),
+                code: Default::default(),
             });
         }
     }

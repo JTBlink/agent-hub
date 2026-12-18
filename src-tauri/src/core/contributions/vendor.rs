@@ -38,11 +38,10 @@ impl VendorRules {
 
     /// Identifies the rules a measurement was made with; other rules need a new measurement.
     pub fn fingerprint(&self) -> String {
-        format!("{:x}", Sha256::digest(self.names.join("\n")))
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.names.is_empty()
+        format!(
+            "{:x}",
+            Sha256::digest(format!("source-v1\n{}", self.names.join("\n")))
+        )
     }
 
     pub fn matches(&self, path: &str) -> bool {

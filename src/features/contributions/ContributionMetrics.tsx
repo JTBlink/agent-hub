@@ -2,14 +2,13 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   GitCommitHorizontal,
-  GitMerge,
-  GitPullRequest,
   ListPlus,
   Package,
   UsersRound,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { SingleChoiceGroup } from "../../components/SingleChoiceGroup";
+import { hasCodeMetrics, trendHint } from "./metrics";
 import {
   dayMs,
   summarize,
@@ -32,16 +31,23 @@ export function ContributionMetrics({
 }) {
   const { t, i18n } = useTranslation();
   const exact = new Intl.NumberFormat(i18n.language).format;
-  const { totals, readable, canReadRequests } = data;
-  const knownLines = totals.measured > 0 || (readable && totals.count === 0);
+  const { totals, readable } = data;
+  const knownLines = readable && hasCodeMetrics(totals);
   const codeCoverage = t("contributions.lineCoverage", {
-    measured: format(totals.measured),
-    total: format(totals.count),
+    measured: format(totals.scanned - totals.incomplete),
+    total: format(totals.scanned),
   });
   const metrics = [
     {
-      name: t("contributions.commits"),
-      amount: readable ? totals.count : null,
+      name: t("contributions.changed"),
+      amount: knownLines ? totals.changed : null,
+      description: t("contributions.changedFormula"),
+      icon: ListPlus,
+    },
+
+    {
+      name: t("contributions.codeCommits"),
+      amount: knownLines ? totals.count : null,
       description: t("contributions.countedBranches", { request }),
       icon: GitCommitHorizontal,
     },
@@ -63,34 +69,14 @@ export function ContributionMetrics({
       tone: "text-danger",
     },
     {
-      name: t("contributions.changed"),
-      amount: knownLines ? totals.changed : null,
-      description: t("contributions.changedFormula"),
-      icon: ListPlus,
-    },
-    {
-      name: t("contributions.vendor"),
-      amount: knownLines ? totals.vendor : null,
-      description: t("contributions.vendorHint"),
+      name: t("contributions.testLines"),
+      amount: knownLines ? totals.tests : null,
+      description: t("contributions.testHint"),
       icon: Package,
-      tone: "text-secondary",
-    },
-    {
-      name: t("contributions.opened", { request }),
-      amount: canReadRequests ? totals.opened : null,
-      description: t("contributions.openedDate"),
-      icon: GitPullRequest,
-      groupStart: true,
-    },
-    {
-      name: t("contributions.merged", { request }),
-      amount: canReadRequests ? totals.merged : null,
-      description: t("contributions.mergedDate"),
-      icon: GitMerge,
     },
     {
       name: t("contributions.authors"),
-      amount: data.authors.length,
+      amount: knownLines ? data.authors.length : null,
       description: t("contributions.activeAuthors"),
       icon: UsersRound,
       groupStart: true,
@@ -155,9 +141,7 @@ function trendBuckets(data: ReportView, days: Days, metric: Metric) {
     const totals = summarize(entries);
     if (metric === "commits")
       return { from, to, first: totals.count, second: 0 };
-    if (metric === "lines")
-      return { from, to, first: totals.additions, second: totals.deletions };
-    return { from, to, first: totals.opened, second: totals.merged };
+    return { from, to, first: totals.additions, second: totals.deletions };
   });
 }
 
@@ -166,25 +150,17 @@ export function ContributionTrend({
   days,
   metric,
   onMetric,
-  request,
   format,
 }: {
   data: ReportView;
   days: Days;
   metric: Metric;
   onMetric: (value: Metric) => void;
-  request: RequestTerm;
   format: (value: number) => string;
 }) {
   const { t, i18n } = useTranslation();
   const exact = new Intl.NumberFormat(i18n.language).format;
-  const available =
-    metric === "commits"
-      ? data.readable
-      : metric === "requests"
-        ? data.canReadRequests
-        : data.readable &&
-          (data.totals.count === 0 || data.totals.measured > 0);
+  const hint = trendHint(data);
   const buckets = trendBuckets(data, days, metric);
   const maximum = Math.max(
     4,
@@ -193,12 +169,8 @@ export function ContributionTrend({
     ) * 4,
   );
   const labels: Record<Metric, string[]> = {
-    commits: [t("contributions.commits")],
+    commits: [t("contributions.codeCommits")],
     lines: [t("contributions.additions"), t("contributions.deletions")],
-    requests: [
-      t("contributions.opened", { request }),
-      t("contributions.merged", { request }),
-    ],
   };
   const describeDate = new Intl.DateTimeFormat(i18n.language, {
     month: "numeric",
@@ -206,9 +178,8 @@ export function ContributionTrend({
     timeZone,
   });
   const options = [
-    { value: "commits" as const, label: t("contributions.commits") },
+    { value: "commits" as const, label: t("contributions.codeCommits") },
     { value: "lines" as const, label: t("contributions.changed") },
-    { value: "requests" as const, label: request },
   ];
   return (
     <section className="app-panel p-3" aria-label={t("contributions.trend")}>
@@ -221,7 +192,7 @@ export function ContributionTrend({
           options={options}
         />
       </header>
-      {available ? (
+      {!hint ? (
         <div className="contribution-chart" data-metric={metric}>
           <div className="contribution-chart-axis" aria-hidden="true">
             {[4, 3, 2, 1, 0].map((tick) => (
@@ -280,9 +251,7 @@ export function ContributionTrend({
           </div>
         </div>
       ) : (
-        <p className="my-8 text-center text-xs text-muted">
-          {t("contributions.status.unavailable")}
-        </p>
+        <p className="my-8 text-center text-xs text-muted">{t(hint)}</p>
       )}
     </section>
   );

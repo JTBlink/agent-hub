@@ -4,6 +4,10 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  AgentSidebarContext,
+  useAgentSidebarController,
+} from "../../../hooks/useAgentSidebar";
 import i18n, { i18nReady } from "../../../i18n";
 import { ContributionPage } from "../ContributionPage";
 
@@ -100,4 +104,72 @@ it("reuses the task panel account entry and dialog", async () => {
   ).toContain("GitLab");
   // The dialog reads the page's shared snapshot instead of querying again.
   expect(contextQueries()).toHaveLength(1);
+});
+
+it("captures the visible trend and updated period without treating an empty report as a failure", async () => {
+  const invokeDefault = vi.mocked(invoke).getMockImplementation()!;
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command !== "contribution_open") return invokeDefault(command, args);
+    return {
+      sequence: 1,
+      failed: false,
+      sync: null,
+      report: {
+        provider: "gitlab",
+        anchor: "2026-12-12",
+        sources: [
+          {
+            host: "git.example.invalid",
+            username: "demo",
+            repositories: [],
+            failure: null,
+            updated_at: null,
+          },
+        ],
+      },
+    };
+  });
+  const captured = vi.fn();
+  async function capture() {
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>("[data-capture]")!.click(),
+    );
+    return captured.mock.lastCall?.[0];
+  }
+  function Workbench() {
+    const sidebar = useAgentSidebarController();
+    const read = () =>
+      sidebar
+        .readContext(sidebar.route)
+        ?.sections?.[0].fields?.map((field) => field.value) ?? [];
+    return (
+      <AgentSidebarContext.Provider value={sidebar}>
+        <button data-capture onClick={() => captured(read())}>
+          Capture
+        </button>
+        <ContributionPage />
+      </AgentSidebarContext.Provider>
+    );
+  }
+  await act(async () =>
+    root.render(
+      <MemoryRouter>
+        <Workbench />
+      </MemoryRouter>,
+    ),
+  );
+  const empty = i18n.t("contributions.noRepositories");
+  expect(
+    host.querySelector('[aria-label="Contribution trends"]')?.textContent,
+  ).toContain(empty);
+  expect(await capture()).toEqual(
+    expect.arrayContaining(["GitLab", "Last 30 days", empty]),
+  );
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>('[aria-label="Last 7 days"]')!
+      .click(),
+  );
+  expect(await capture()).toContain("Last 7 days");
+  expect(await capture()).not.toContain("Last 30 days");
 });

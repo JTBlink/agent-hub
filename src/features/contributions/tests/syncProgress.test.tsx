@@ -11,7 +11,10 @@ import type {
   ContributionSyncEvent,
   RepositoryProgress,
 } from "../api";
-import { ContributionSyncStage } from "../ContributionSyncProgress";
+import {
+  ContributionSyncStage,
+  ContributionSyncStrip,
+} from "../ContributionSyncProgress";
 import type { Report } from "../report";
 import {
   type ContributionSync,
@@ -285,6 +288,56 @@ it("shows only the newest finished repositories until expanded", async () => {
 
     await act(async () => toggle?.click());
     expect(rows()).toHaveLength(8);
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+it("shows background activity before totals arrive and identifies the active repository", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  await i18nReady;
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const sync: ContributionSync = { startedAt: Date.now(), finished: [] };
+  const render = (progress?: ContributionProgress) =>
+    act(async () =>
+      root.render(
+        <ContributionSyncStrip
+          platform="GitLab"
+          sync={{ ...sync, progress }}
+        />,
+      ),
+    );
+  const meter = () => container.querySelector('[role="progressbar"]');
+  try {
+    await render();
+    expect(meter()?.hasAttribute("aria-valuenow")).toBe(false);
+    await render({
+      stage: "scanning",
+      host: "git.example.invalid",
+      completed: 42,
+      total: 171,
+      active: ["demo/api", "demo/web"],
+      finished: [],
+    });
+    expect(meter()?.getAttribute("aria-valuenow")).toBe("42");
+    expect(meter()?.getAttribute("aria-valuemax")).toBe("171");
+    const toggle = container.querySelector("button")!;
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => toggle.click());
+    expect(container.textContent).toContain("demo/api");
+    expect(container.textContent).toContain("demo/web");
+    await render({
+      stage: "scanning",
+      host: "git.example.invalid",
+      completed: 43,
+      total: 171,
+      active: ["demo/web"],
+      finished: [],
+    });
+    expect(container.textContent).not.toContain("demo/api");
+    expect(container.textContent).toContain("demo/web");
   } finally {
     await act(async () => root.unmount());
     vi.unstubAllGlobals();

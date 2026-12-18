@@ -8,9 +8,12 @@ import {
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SingleChoiceGroup } from "../../components/SingleChoiceGroup";
+import { WorkSummary } from "./WorkSummary";
 import { AuthorRepositories } from "./ContributionAuthorRepos";
 import { columns, labels, metricValue, tones, type MetricKey } from "./metrics";
 import {
+  commitChange,
+  isCode,
   timeZone,
   type AuthorRow,
   type RepoRow,
@@ -39,7 +42,7 @@ export function ContributionRows({
   const exact = new Intl.NumberFormat(i18n.language).format;
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<{ key: MetricKey; descending: boolean }>({
-    key: "count",
+    key: "changed",
     descending: true,
   });
   const people = view === "overview";
@@ -62,7 +65,9 @@ export function ContributionRows({
     )
     .sort(
       (left, right) =>
-        (sort.descending ? -1 : 1) * (left[sort.key] - right[sort.key]),
+        (sort.descending ? -1 : 1) * (left[sort.key] - right[sort.key]) ||
+        right.additions - left.additions ||
+        left.key.localeCompare(right.key),
     );
   const names = {
     overview: t("contributions.byAuthor"),
@@ -121,6 +126,9 @@ export function ContributionRows({
                       : "contributions.repository",
                   )}
                 </th>
+                {view !== "issues" && (
+                  <th scope="col">{t("contributions.sample")}</th>
+                )}
                 {columns.map((key) => {
                   const active = sort.key === key;
                   const Icon = !active
@@ -183,6 +191,11 @@ export function ContributionRows({
                         }
                       >
                         {"author" in row ? row.author.name : row.name}
+                        {row.incomplete > 0 && (
+                          <small className="block text-warning">
+                            {t("contributions.status.partial")}
+                          </small>
+                        )}
                         <small className="block text-xs font-normal text-muted">
                           {"author" in row
                             ? row.author.login
@@ -192,6 +205,11 @@ export function ContributionRows({
                         </small>
                       </button>
                     </td>
+                    {view !== "issues" && (
+                      <td>
+                        <WorkSummary row={row} />
+                      </td>
+                    )}
                     {columns.map((key) => (
                       <td
                         key={key}
@@ -253,9 +271,21 @@ export function ContributionDetail({
   const entries = [...row.entries].sort((left, right) =>
     right.date.localeCompare(left.date),
   );
-  const commits = entries.filter(({ kind }) => kind === "commit").slice(0, 10);
-  const reviews = entries.filter(({ kind }) => kind !== "commit").slice(0, 10);
-  const [kind, setKind] = useState<"commits" | "requests">("commits");
+  const [kind, setKind] = useState<"commits" | "largest" | "requests">(
+    "commits",
+  );
+  const commits = entries.filter(isCode);
+  const largest =
+    kind === "largest"
+      ? commits
+          .filter((entry) => (commitChange(entry) ?? 0) > 0)
+          .sort((a, b) => commitChange(b)! - commitChange(a)!)
+      : [];
+
+  const reviews = entries.filter(({ kind }) => kind !== "commit");
+  const visible = (
+    kind === "requests" ? reviews : kind === "largest" ? largest : commits
+  ).slice(0, 10);
   return (
     <aside
       className="app-panel contribution-detail"
@@ -279,10 +309,19 @@ export function ContributionDetail({
         </button>
         <h2 className="truncate text-sm font-semibold" id={titleId}>
           {"author" in row ? row.author.name : row.name}
+          {row.incomplete > 0 && (
+            <small className="block text-warning">
+              {t("contributions.status.partial")}
+            </small>
+          )}
         </h2>
       </header>
       <div className="min-h-0 flex-1 overflow-auto p-3">
         <p className="mb-3 text-xs text-muted">{row.host}</p>
+        <p className="mb-2 text-xs text-muted">
+          {t("contributions.opened", { request })} {format(row.opened)} ·{" "}
+          {t("contributions.merged", { request })} {format(row.merged)}
+        </p>
         <dl className="mb-3 grid grid-cols-3 gap-2">
           {columns.map((key) => (
             <div key={key}>
@@ -311,12 +350,13 @@ export function ContributionDetail({
           onChange={setKind}
           options={[
             { value: "commits", label: t("contributions.commits") },
+            { value: "largest", label: t("contributions.largest") },
             { value: "requests", label: request },
           ]}
         />
-        {(kind === "commits" ? commits : reviews).length ? (
+        {visible.length ? (
           <ul className="mt-2 divide-y divide-border-subtle">
-            {(kind === "commits" ? commits : reviews).map((entry) => (
+            {visible.map((entry) => (
               <li
                 key={`${entry.key}/${entry.kind}/${entry.id}`}
                 className="flex items-start gap-2 py-2 text-xs"
@@ -327,6 +367,24 @@ export function ContributionDetail({
                     : `${request === "PR" ? "#" : "!"}${entry.id}`}
                 </code>
                 <div className="min-w-0 flex-1">
+                  {entry.kind === "commit" && (
+                    <div className="text-secondary tabular-nums">
+                      {t("contributions.changed")}{" "}
+                      {exact(commitChange(entry) ?? 0)} · +
+                      {exact(entry.code?.additions ?? 0)} / −
+                      {exact(entry.code?.deletions ?? 0)}
+                      {!!entry.code?.tests && (
+                        <>
+                          {" "}
+                          · {t("contributions.testLines")}{" "}
+                          {exact(entry.code.tests)}
+                        </>
+                      )}
+                      {entry.code?.partial && (
+                        <> · {t("contributions.status.partial")}</>
+                      )}
+                    </div>
+                  )}
                   <strong className="break-words font-medium">
                     {entry.title}
                   </strong>

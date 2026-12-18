@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { labels, metricValue, tones, type MetricKey } from "./metrics";
 import { byRepository, type Entry } from "./report";
 
-const shown: MetricKey[] = ["count", "changed", "vendor", "merged"];
+const shown: MetricKey[] = ["changed", "additions", "deletions", "tests"];
 
 /** One person's contribution split by repository, so a large total can be traced to its source. */
 export function AuthorRepositories({

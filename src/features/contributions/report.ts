@@ -20,7 +20,7 @@ export function directoryNames(text: string) {
 }
 
 export type Days = 7 | 30 | 90;
-export type Metric = "commits" | "lines" | "requests";
+export type Metric = "commits" | "lines";
 export type View = "overview" | "repositories" | "issues";
 
 export interface Author {
@@ -40,6 +40,7 @@ interface Commit {
   lines: Lines | null;
   /** The part of `lines` inside third-party directories, once measured. */
   vendor?: Lines | null;
+  code?: (Lines & { tests: number; partial: boolean }) | null;
 }
 interface Request {
   number: number;
@@ -72,14 +73,15 @@ export interface Report {
   sources: Source[];
 }
 
-/** Line totals cover the contributors' own code; third-party directories count in `vendor`. */
+/** Production source changes and test churn are counted separately. */
 export interface Totals {
   count: number;
   additions: number;
   deletions: number;
   changed: number;
-  vendor: number;
-  measured: number;
+  tests: number;
+  incomplete: number;
+  scanned: number;
   opened: number;
   merged: number;
 }
@@ -95,6 +97,7 @@ export interface Entry {
   kind: "commit" | "opened" | "merged";
   lines?: Lines | null;
   vendor?: Lines | null;
+  code?: (Lines & { tests: number; partial: boolean }) | null;
 }
 
 export interface RepoRow extends Totals {
@@ -129,11 +132,16 @@ const emptyTotals: Totals = {
   additions: 0,
   deletions: 0,
   changed: 0,
-  vendor: 0,
-  measured: 0,
+  tests: 0,
+  incomplete: 0,
+  scanned: 0,
   opened: 0,
   merged: 0,
 };
+
+export function commitChange(entry: Entry) {
+  return entry.code ? entry.code.additions + entry.code.deletions : null;
+}
 
 export function summarize(entries: Entry[]) {
   const total = { ...emptyTotals };
@@ -141,13 +149,14 @@ export function summarize(entries: Entry[]) {
     if (entry.kind === "opened") total.opened++;
     if (entry.kind === "merged") total.merged++;
     if (entry.kind !== "commit") continue;
-    total.count++;
-    // Without its third-party share a commit's lines cannot be split, so they stay unknown.
-    if (!entry.lines || !entry.vendor) continue;
-    total.measured++;
-    total.additions += entry.lines.additions - entry.vendor.additions;
-    total.deletions += entry.lines.deletions - entry.vendor.deletions;
-    total.vendor += entry.vendor.additions + entry.vendor.deletions;
+    total.scanned++;
+    if (!entry.code || entry.code.partial) total.incomplete++;
+    if (!entry.code) continue;
+    const { additions, deletions, tests } = entry.code;
+    if (additions + deletions > 0) total.count++;
+    total.additions += additions;
+    total.deletions += deletions;
+    total.tests += tests;
   }
   total.changed = total.additions + total.deletions;
   return total;
@@ -191,7 +200,7 @@ function repositoryRow(
   const commitsReadable = activity.commits !== null;
   const requestsReadable = activity.requests !== null;
   const status =
-    commitsReadable && requestsReadable && totals.count === totals.measured
+    commitsReadable && requestsReadable && !totals.incomplete
       ? "complete"
       : commitsReadable || requestsReadable
         ? "partial"
@@ -210,6 +219,13 @@ function repositoryRow(
   };
 }
 
+export function isCode(entry: Entry) {
+  return (
+    !!entry.code &&
+    entry.code.additions + entry.code.deletions + entry.code.tests > 0
+  );
+}
+
 export function filterReport(report: Report, days: Days) {
   const end = reportEnd(report);
   const start = end - days * dayMs;
@@ -226,14 +242,16 @@ export function filterReport(report: Report, days: Days) {
     if (previous) previous.push(entry);
     else groups.set(key, [entry]);
   }
-  const authors = [...groups].map(([key, group]): AuthorRow => ({
-    ...summarize(group),
-    key,
-    author: group[0].author,
-    host: group[0].host,
-    entries: group,
-    repositories: new Set(group.map(({ key }) => key)).size,
-  }));
+  const authors = [...groups]
+    .map(([key, group]): AuthorRow => ({
+      ...summarize(group),
+      key,
+      author: group[0].author,
+      host: group[0].host,
+      entries: group,
+      repositories: new Set(group.filter(isCode).map(({ key }) => key)).size,
+    }))
+    .filter((row) => row.changed || row.tests);
   const readable = repos.some((repo) => repo.commitsReadable);
   const canReadRequests = repos.some((repo) => repo.requestsReadable);
   const totals = summarize(entries);
@@ -260,6 +278,7 @@ export interface RepositoryShare extends Totals {
 export function byRepository(entries: Entry[]): RepositoryShare[] {
   const groups = new Map<string, Entry[]>();
   for (const entry of entries) {
+    if (!isCode(entry)) continue;
     const group = groups.get(entry.key);
     if (group) group.push(entry);
     else groups.set(entry.key, [entry]);
@@ -274,7 +293,6 @@ export function byRepository(entries: Entry[]): RepositoryShare[] {
       (left, right) =>
         right.changed - left.changed ||
         right.count - left.count ||
-        right.merged + right.opened - left.merged - left.opened ||
         left.name.localeCompare(right.name),
     );
 }

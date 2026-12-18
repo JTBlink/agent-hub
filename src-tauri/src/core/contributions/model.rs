@@ -40,6 +40,14 @@ impl std::ops::AddAssign<&Lines> for Lines {
     }
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize, Default)]
+pub struct CodeLines {
+    #[serde(flatten)]
+    pub lines: Lines,
+    pub tests: u64,
+    pub partial: bool,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Commit {
     pub sha: String,
@@ -54,6 +62,8 @@ pub struct Commit {
     /// The part of `lines` inside third-party directories, once measured with the current rules.
     #[serde(default)]
     pub vendor: Option<Lines>,
+    #[serde(default)]
+    pub code: Option<CodeLines>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

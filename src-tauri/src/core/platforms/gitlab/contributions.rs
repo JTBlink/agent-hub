@@ -4,7 +4,7 @@ use crate::core::{
         model::{account, date, git_author, lines, ChangeRequest, Commit, Lines, Repository},
         pages,
         vendor::{vendor_lines, FileChange, VendorRules},
-        Adapter, Measured, ReadApi,
+        Adapter, Measured, ReadApi, SharedReadApi,
     },
     task_browser::TaskFailure,
 };
@@ -20,9 +20,51 @@ pub(crate) const ADAPTER: Adapter = Adapter {
     ranges: true,
 };
 
-fn repositories(read: &mut ReadApi<'_>, host: &str) -> Result<Vec<Repository>, TaskFailure> {
+fn repositories(
+    mut read: &SharedReadApi<'_>,
+    host: &str,
+    concurrency: usize,
+) -> Result<Vec<Repository>, TaskFailure> {
+    const MEMBER: &str = "projects?membership=true&simple=true&order_by=id&sort=asc";
+    const INTERNAL: &str = "projects?visibility=internal&simple=true&order_by=id&sort=asc";
+    let projects = if host.eq_ignore_ascii_case("gitlab.com") {
+        project_list(&mut read, MEMBER)?
+    } else if concurrency < 2 {
+        let mut members = project_list(&mut read, MEMBER)?;
+        members.extend(project_list(&mut read, INTERNAL)?);
+        members
+    } else {
+        // Independent page cursors. Stop fetching further pages if either list fails.
+        let failure = std::sync::OnceLock::<TaskFailure>::new();
+        let list = |endpoint| {
+            let mut fetch = |path| match failure.get() {
+                Some(error) => Err(error.clone()),
+                None => read(path),
+            };
+            project_list(&mut fetch, endpoint)
+                .map_err(|error| failure.get_or_init(|| error).clone())
+        };
+        std::thread::scope(|scope| {
+            let internal = scope.spawn(|| list(INTERNAL));
+            let members = list(MEMBER);
+            let internal = internal
+                .join()
+                .map_err(|_| TaskFailure::new("internal", "Project discovery worker failed"))?;
+            let mut members = members?;
+            // Preserve the original order and duplicate precedence regardless of completion order.
+            members.extend(internal?);
+            Ok::<_, TaskFailure>(members)
+        })?
+    };
+    Ok(projects.into_values().collect())
+}
+
+fn project_list(
+    read: &mut ReadApi<'_>,
+    endpoint: &str,
+) -> Result<BTreeMap<u64, Repository>, TaskFailure> {
     let mut repositories = BTreeMap::new();
-    let mut collect = |item: serde_json::Value| {
+    pages(read, endpoint, |item| {
         let id = item["id"].as_u64().ok_or_else(invalid_response)?;
         // GitLab refreshes `last_activity_at` at most hourly, so allow that much later activity.
         let activity = date(&item["last_activity_at"]).map(|date| date + Duration::hours(1));
@@ -40,20 +82,8 @@ fn repositories(read: &mut ReadApi<'_>, host: &str) -> Result<Vec<Repository>, T
             },
         );
         Ok(true)
-    };
-    pages(
-        read,
-        "projects?membership=true&simple=true&order_by=id&sort=asc",
-        &mut collect,
-    )?;
-    if !host.eq_ignore_ascii_case("gitlab.com") {
-        pages(
-            read,
-            "projects?visibility=internal&simple=true&order_by=id&sort=asc",
-            collect,
-        )?;
-    }
-    Ok(repositories.into_values().collect())
+    })?;
+    Ok(repositories)
 }
 
 fn tip(
@@ -99,6 +129,7 @@ fn commits(
                 author: git_author(&item["author_name"], &item["author_email"]),
                 lines: lines(&item["stats"]),
                 vendor: None,
+                code: None,
             });
         }
         Ok(true)
@@ -142,17 +173,17 @@ fn measure(
         }
         sum
     });
-    let vendor = vendor_lines(
-        rules,
-        &total,
+    let changes = || {
         files.iter().map(|(new, old, lines)| FileChange {
             paths: [new, old],
             lines: lines.clone(),
-        }),
-        true,
-    );
+        })
+    };
+    let code = crate::core::contributions::code::code_lines(rules, &total, changes());
+    let vendor = vendor_lines(rules, &total, changes(), true);
     Ok(Measured {
         lines: total,
+        code,
         vendor,
     })
 }
