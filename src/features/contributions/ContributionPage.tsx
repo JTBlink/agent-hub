@@ -7,7 +7,7 @@ import {
   Settings2,
   TriangleAlert,
 } from "lucide-react";
-import { useContext, useMemo, useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
@@ -38,7 +38,6 @@ import {
 import { ContributionSyncSettingsDialog } from "./ContributionSyncSettingsDialog";
 import {
   dayMs,
-  filterReport,
   contributionNumber,
   requestType,
   timeZone,
@@ -47,6 +46,8 @@ import {
   type Report,
   type View,
 } from "./report";
+import { ContributionFilters } from "./ContributionFilters";
+import { emptyFilters, useContributionFilters } from "./useContributionFilters";
 import { trendHint } from "./metrics";
 import { useContributionReport } from "./useContributionReport";
 import "./contributions.css";
@@ -155,9 +156,9 @@ function ContributionWorkspace({
     refresh,
     refreshIdentity,
   } = useContributionReport(platform.id);
-  const data = useMemo(
-    () => report && filterReport(report, days),
-    [report, days],
+  const { options, filters, data, setFilters } = useContributionFilters(
+    report,
+    days,
   );
   // First loads and user refreshes take the centre; background syncs keep the report visible.
   const staged = sync !== undefined && (!data || watching);
@@ -210,6 +211,24 @@ function ContributionWorkspace({
                 ? "contributions.changed"
                 : "contributions.codeCommits",
             ),
+        },
+        {
+          label: t("contributions.author"),
+          value:
+            (visible &&
+              filters.authors
+                .map((key) => options?.authors.get(key))
+                .join(", ")) ||
+            undefined,
+        },
+        {
+          label: t("contributions.repository"),
+          value:
+            (visible &&
+              filters.repositories
+                .map((key) => options?.repositories.get(key))
+                .join(", ")) ||
+            undefined,
         },
         { label: t("contributions.coverage"), value: visible?.repos.length },
         {
@@ -425,6 +444,16 @@ function ContributionWorkspace({
                     {dateFormat.format(data.end - dayMs)} · UTC+8
                   </span>
                 </div>
+                {options && (
+                  <ContributionFilters
+                    options={options}
+                    filters={filters}
+                    onChange={(next) => {
+                      setSelection(undefined);
+                      setFilters(next);
+                    }}
+                  />
+                )}
                 <p className="text-xs text-muted">
                   {t("contributions.codeScope")}
                 </p>
@@ -484,6 +513,8 @@ function ContributionWorkspace({
           <PlatformAccountsDialog
             initialProvider={platform.id}
             onChanged={async () => {
+              setFilters(emptyFilters);
+              setSelection(undefined);
               refreshIdentity();
             }}
             onClose={() => setAccountsOpen(false)}

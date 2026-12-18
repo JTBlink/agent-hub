@@ -168,7 +168,7 @@ function repositoryRow(
   start: number,
   end: number,
 ): RepoRow {
-  const key = `${source.host}/${activity.repository.id}`;
+  const key = repositoryKey(source.host, activity.repository.id);
   const context = { key, host: source.host, repo: activity.repository.name };
   const commits = (activity.commits ?? []).map((commit): Entry => ({
     ...context,
@@ -196,17 +196,10 @@ function repositoryRow(
     const timestamp = Date.parse(date);
     return timestamp >= start && timestamp < end;
   });
-  const totals = summarize(entries);
   const commitsReadable = activity.commits !== null;
   const requestsReadable = activity.requests !== null;
-  const status =
-    commitsReadable && requestsReadable && !totals.incomplete
-      ? "complete"
-      : commitsReadable || requestsReadable
-        ? "partial"
-        : "unavailable";
   return {
-    ...totals,
+    ...repositoryTotals(entries, commitsReadable, requestsReadable),
     key,
     name: activity.repository.name,
     host: source.host,
@@ -215,7 +208,6 @@ function repositoryRow(
     commitsReadable,
     requestsReadable,
     failure: activity.failure,
-    status,
   };
 }
 
@@ -226,6 +218,53 @@ export function isCode(entry: Entry) {
   );
 }
 
+function repositoryTotals(
+  entries: Entry[],
+  commitsReadable: boolean,
+  requestsReadable: boolean,
+) {
+  const totals = summarize(entries);
+  const status: RepoRow["status"] =
+    commitsReadable && requestsReadable && !totals.incomplete
+      ? "complete"
+      : commitsReadable || requestsReadable
+        ? "partial"
+        : "unavailable";
+  return { ...totals, status };
+}
+
+export type ReportFilters = { authors: string[]; repositories: string[] };
+export const authorKey = (host: string, id: string) => `${host}/${id}`;
+export const repositoryKey = (host: string, id: number) => `${host}/${id}`;
+
+/** Reuse the dated entries across filter changes, including opened and merged requests. */
+export function scopeReport(
+  base: ReportView,
+  filters: ReportFilters,
+): ReportView {
+  if (!filters.authors.length && !filters.repositories.length) return base;
+  const authors = new Set(filters.authors);
+  const repositories = new Set(filters.repositories);
+  const repos: RepoRow[] = [];
+  for (const repo of base.repos) {
+    if (repositories.size && !repositories.has(repo.key)) continue;
+    if (!authors.size) {
+      repos.push(repo);
+      continue;
+    }
+    const entries = repo.entries.filter((entry) =>
+      authors.has(authorKey(entry.host, entry.author.id)),
+    );
+    if (!entries.length) continue;
+    repos.push({
+      ...repo,
+      entries,
+      ...repositoryTotals(entries, repo.commitsReadable, repo.requestsReadable),
+    });
+  }
+  return reportView(base.start, base.end, repos, true);
+}
+
 export function filterReport(report: Report, days: Days) {
   const end = reportEnd(report);
   const start = end - days * dayMs;
@@ -234,10 +273,19 @@ export function filterReport(report: Report, days: Days) {
       repositoryRow(source, repository, start, end),
     ),
   );
+  return reportView(start, end, repos);
+}
+
+function reportView(
+  start: number,
+  end: number,
+  repos: RepoRow[],
+  filtered = false,
+) {
   const entries = repos.flatMap((repo) => repo.entries);
   const groups = new Map<string, Entry[]>();
   for (const entry of entries) {
-    const key = `${entry.host}/${entry.author.id}`;
+    const key = authorKey(entry.host, entry.author.id);
     const previous = groups.get(key);
     if (previous) previous.push(entry);
     else groups.set(key, [entry]);
@@ -258,6 +306,7 @@ export function filterReport(report: Report, days: Days) {
   return {
     start,
     end,
+    filtered,
     repos,
     authors,
     entries,

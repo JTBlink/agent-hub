@@ -281,7 +281,13 @@ export function ContributionCoverage({
       aria-label={t("contributions.coverage")}
     >
       <h2 className="text-sm font-semibold">{t("contributions.coverage")}</h2>
-      <p className="text-xs text-muted">{t("contributions.remoteScope")}</p>
+      <p className="text-xs text-muted">
+        {t(
+          data.filtered
+            ? "contributions.filteredScope"
+            : "contributions.remoteScope",
+        )}
+      </p>
       <p className="flex items-baseline gap-1 text-xs text-secondary">
         <strong className="text-3xl font-semibold text-primary tabular-nums">
           {complete}

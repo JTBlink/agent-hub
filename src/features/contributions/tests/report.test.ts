@@ -6,6 +6,7 @@ import {
   contributionNumber,
   directoryNames,
   filterReport,
+  scopeReport,
   requestType,
   type Report,
 } from "../report";
@@ -176,4 +177,41 @@ it("distinguishes missing details, empty ranges and unreadable commits from usab
   expect(hint()).toBe("contributions.emptyRows");
   repo.commits = null;
   expect(hint()).toBe("contributions.noCommitData");
+});
+
+it("intersects multi-select authors and repositories without mixing hosts or other people's changes", () => {
+  const input = report();
+  const source = input.sources[0];
+  const first = source.repositories[0];
+  const other = { ...author, id: "account:11", login: "second" };
+  first.commits![1].author = other;
+  source.repositories.push({
+    ...first,
+    repository: { ...repository, id: 6, name: "demo/web" },
+    commits: [{ ...first.commits![0], author: other }],
+    requests: [],
+  });
+  input.sources.push({ ...source, host: "other.example.invalid" });
+  const base = filterReport(input, 7);
+  const authors = [host + "/" + author.id];
+  const repositories = [host + "/4", host + "/6"];
+  const mine = scopeReport(base, { authors, repositories: [] });
+  expect(mine.repos.map((row) => row.key)).toEqual([host + "/4"]);
+  expect(mine.totals).toMatchObject({ changed: 21, incomplete: 0, merged: 1 });
+  expect(mine.repos[0].status).toBe("complete");
+  expect(mine.authors[0].entries).toEqual(mine.entries);
+  const both = scopeReport(base, {
+    authors: [...authors, host + "/" + other.id],
+    repositories,
+  });
+  expect(both.totals.changed).toBe(42);
+  expect(both.authors).toHaveLength(2);
+  expect(
+    scopeReport(base, { authors, repositories: [host + "/6"] }).entries,
+  ).toHaveLength(0);
+  expect(
+    scopeReport(base, { authors: [], repositories: [host + "/5"] }).repos[0]
+      .status,
+  ).toBe("unavailable");
+  expect(base.repos).toHaveLength(6);
 });

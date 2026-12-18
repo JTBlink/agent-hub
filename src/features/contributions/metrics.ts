@@ -48,7 +48,10 @@ export function hasCodeMetrics(row: Row) {
 }
 
 export function trendHint(data: ReportView) {
-  if (!data.repos.length) return "contributions.noRepositories";
+  if (!data.repos.length)
+    return data.filtered
+      ? "contributions.emptyRows"
+      : "contributions.noRepositories";
   if (!data.readable) return "contributions.noCommitData";
   if (!hasCodeMetrics(data.totals)) return "contributions.needsDetails";
   if (!data.totals.scanned) return "contributions.emptyRows";
