@@ -129,6 +129,13 @@ it("ranks source churn independently of merged requests, tests and raw totals an
     const vendorHeading = host.querySelectorAll("thead th")[vendorColumn];
     await act(() => vendorHeading.querySelector("button")!.click());
     expect(host.querySelector("tbody button")?.textContent).toContain("Steady");
+    const merged = host.querySelector("thead th:last-child")!;
+    await act(() => merged.querySelector("button")!.click());
+    expect(merged.getAttribute("aria-sort")).toBe("descending");
+    expect(host.querySelector("tbody button")?.textContent).toContain("Burst");
+    await act(() => merged.querySelector("button")!.click());
+    expect(merged.getAttribute("aria-sort")).toBe("ascending");
+    expect(host.querySelector("tbody button")?.textContent).toContain("Steady");
     await act(() =>
       root.render(
         <ContributionDetail
@@ -234,6 +241,70 @@ it("opens a nested repository in the system browser without opening its detail p
       { type: "repo", key: "git.example.invalid:9443/7" },
       expect.anything(),
     );
+  } finally {
+    await act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+it("sorts repository merge counts numerically and keeps unavailable counts last", async () => {
+  const data = filterReport(
+    {
+      provider: "gitlab",
+      anchor: "2026-12-12",
+      sources: [
+        {
+          host: "git.example.invalid",
+          username: "demo",
+          updated_at: null,
+          failure: null,
+          repositories: [null, 0, 2, 10].map((count, id) => ({
+            repository: { id, name: "demo/" + id, branch: "main" },
+            commits: [],
+            failure: null,
+            requests:
+              count === null
+                ? null
+                : Array.from({ length: count }, (_, number) => ({
+                    number,
+                    title: "Change",
+                    author: { name: "Demo", id: "1", login: null },
+                    opened_at: "2026-12-10T00:00:00Z",
+                    merged_at: "2026-12-11T00:00:00Z",
+                  })),
+          })),
+        },
+      ],
+    },
+    7,
+  );
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  try {
+    await act(() =>
+      root.render(
+        <ContributionRows
+          data={data}
+          view="repositories"
+          request="MR"
+          onView={vi.fn()}
+          select={vi.fn()}
+          format={String}
+        />,
+      ),
+    );
+    const heading = host.querySelector<HTMLButtonElement>(
+      "thead th:last-child button",
+    )!;
+    const counts = () =>
+      [...host.querySelectorAll("tbody td:last-child")].map(
+        (node) => node.textContent,
+      );
+    await act(() => heading.click());
+    expect(counts()).toEqual(["10", "2", "0", "—"]);
+    await act(() => heading.click());
+    expect(counts()).toEqual(["0", "2", "10", "—"]);
   } finally {
     await act(() => root.unmount());
     vi.unstubAllGlobals();

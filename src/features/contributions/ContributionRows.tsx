@@ -29,6 +29,7 @@ import {
 } from "./report";
 
 export type Selection = { type: "author" | "repo"; key: string };
+type SortKey = MetricKey | "merged";
 const views: View[] = ["overview", "repositories", "issues"];
 export function ContributionRows({
   data,
@@ -48,12 +49,46 @@ export function ContributionRows({
   const { t, i18n } = useTranslation();
   const exact = new Intl.NumberFormat(i18n.language).format;
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<{ key: MetricKey; descending: boolean }>({
+  const [sort, setSort] = useState<{ key: SortKey; descending: boolean }>({
     key: "changed",
     descending: true,
   });
   const people = view === "overview";
   const search = query.trim().toLowerCase();
+  function sortHeading(key: SortKey) {
+    const active = sort.key === key;
+    const Icon = !active ? ArrowDownUp : sort.descending ? ArrowDown : ArrowUp;
+    return (
+      <th
+        key={key}
+        className="numeric"
+        scope="col"
+        aria-sort={
+          active ? (sort.descending ? "descending" : "ascending") : undefined
+        }
+      >
+        <button
+          type="button"
+          className="inline-flex items-center gap-1 rounded-sm px-1"
+          onClick={() =>
+            setSort({
+              key,
+              descending: !active || !sort.descending,
+            })
+          }
+        >
+          {key === "merged"
+            ? t("contributions.requestReference", { request })
+            : t(`contributions.${labels[key]}`, { request })}
+          <Icon size={11} aria-hidden="true" />
+        </button>
+      </th>
+    );
+  }
+  const requestsReadable = (row: RepoRow | AuthorRow) =>
+    "requestsReadable" in row
+      ? row.requestsReadable
+      : data.requestCoverage.hosts.has(row.host);
   const rows = (
     people
       ? data.authors
@@ -72,6 +107,8 @@ export function ContributionRows({
     )
     .sort(
       (left, right) =>
+        (sort.key === "merged" &&
+          Number(requestsReadable(right)) - Number(requestsReadable(left))) ||
         (sort.descending ? -1 : 1) * (left[sort.key] - right[sort.key]) ||
         right.additions - left.additions ||
         left.key.localeCompare(right.key),
@@ -136,42 +173,7 @@ export function ContributionRows({
                 {view !== "issues" && (
                   <th scope="col">{t("contributions.sample")}</th>
                 )}
-                {columns.map((key) => {
-                  const active = sort.key === key;
-                  const Icon = !active
-                    ? ArrowDownUp
-                    : sort.descending
-                      ? ArrowDown
-                      : ArrowUp;
-                  return (
-                    <th
-                      key={key}
-                      className="numeric"
-                      scope="col"
-                      aria-sort={
-                        active
-                          ? sort.descending
-                            ? "descending"
-                            : "ascending"
-                          : undefined
-                      }
-                    >
-                      <button
-                        type="button"
-                        className="inline-flex items-center gap-1 rounded-sm px-1"
-                        onClick={() =>
-                          setSort({
-                            key,
-                            descending: !active || !sort.descending,
-                          })
-                        }
-                      >
-                        {t(`contributions.${labels[key]}`, { request })}
-                        <Icon size={11} aria-hidden="true" />
-                      </button>
-                    </th>
-                  );
-                })}
+                {columns.map(sortHeading)}
                 <th scope="col">
                   {t(
                     people
@@ -179,11 +181,7 @@ export function ContributionRows({
                       : "contributions.syncStatus",
                   )}
                 </th>
-                {people && (
-                  <th scope="col" className="numeric">
-                    {t("contributions.requestReference", { request })}
-                  </th>
-                )}
+                {sortHeading("merged")}
               </tr>
             </thead>
             <tbody>
@@ -274,15 +272,9 @@ export function ContributionRows({
                         </div>
                       )}
                     </td>
-                    {people && (
-                      <td className="numeric text-secondary">
-                        {mergedRequestValue(
-                          row,
-                          data.requestCoverage.hosts.has(row.host),
-                          exact,
-                        )}
-                      </td>
-                    )}
+                    <td className="numeric text-secondary">
+                      {mergedRequestValue(row, requestsReadable(row), exact)}
+                    </td>
                   </tr>
                 );
               })}
