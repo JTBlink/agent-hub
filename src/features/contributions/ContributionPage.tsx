@@ -174,25 +174,27 @@ function ContributionWorkspace({
   // First loads and user refreshes take the centre; background syncs keep the report visible.
   const staged = sync !== undefined && (!data || watching);
   const request = requestType(platform.id);
-  const scope =
-    platform.id !== "gitlab"
-      ? t("contributions.remoteScope")
-      : repositoryScope === "member"
-        ? t("contributions.memberScope")
-        : t("contributions.customScope", {
-            count: repositoryScope.selected.length,
-          });
   const sidebar = useContext(SidebarVisibilityContext)?.routeSidebarContainer;
   const returnFocus = useRef<HTMLButtonElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const format = contributionNumber(i18n.language);
   const exact = new Intl.NumberFormat(i18n.language).format;
-  const diffCoverage =
+  const scopeLabel = (display: (n: number) => string) =>
+    platform.id !== "gitlab"
+      ? t("contributions.remoteScope")
+      : repositoryScope === "member"
+        ? t("contributions.memberScope")
+        : t("contributions.customScope", {
+            value: display(repositoryScope.selected.length),
+          });
+  const scope = scopeLabel(format);
+  const coverageLabel = (display: (n: number) => string) =>
     data && data.totals.incomplete > 0
       ? t("contributions.incompleteCode", {
-          count: data.totals.incomplete,
+          value: display(data.totals.incomplete),
         })
       : undefined;
+  const diffCoverage = coverageLabel(format);
   // Identities the last sync actually scanned; the account entry shows current CLI logins.
   const names =
     report?.sources.flatMap((source) =>
@@ -227,7 +229,7 @@ function ContributionWorkspace({
       title: t("contributions.title"),
       fields: [
         { label: t("contributions.platform"), value: platform.label },
-        { label: t("contributions.repositoryScope"), value: scope },
+        { label: t("contributions.repositoryScope"), value: scopeLabel(exact) },
         { label: t("agentSidebar.view"), value: t(`contributions.${view}`) },
         { label: t("contributions.syncStatus"), value: status },
         {
@@ -271,7 +273,7 @@ function ContributionWorkspace({
               t,
               request,
               exact,
-              diffCoverage,
+              diffCoverage: coverageLabel(exact),
               failedHosts: sourceFailures.length,
             })
           : []),
@@ -509,6 +511,7 @@ function ContributionWorkspace({
                   <ContributionCoverage
                     scope={scope}
                     data={data}
+                    format={format}
                     onOpen={(issues) =>
                       onView(issues ? "issues" : "repositories", true)
                     }

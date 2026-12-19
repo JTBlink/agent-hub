@@ -225,7 +225,7 @@ export function ContributionRows({
                           {author && row.incomplete > 0 && (
                             <small className="block text-warning">
                               {t("contributions.incompleteDiffs", {
-                                count: row.incomplete,
+                                value: format(row.incomplete),
                               })}
                             </small>
                           )}
@@ -244,7 +244,7 @@ export function ContributionRows({
                     </td>
                     {view !== "issues" && (
                       <td>
-                        <WorkSummary row={row} />
+                        <WorkSummary row={row} format={format} />
                       </td>
                     )}
                     {columns.map((key) => (
@@ -337,7 +337,7 @@ export function ContributionDetail({
           {!repository && row.incomplete > 0 && (
             <small className="block text-warning">
               {t("contributions.incompleteDiffs", {
-                count: row.incomplete,
+                value: format(row.incomplete),
               })}
             </small>
           )}

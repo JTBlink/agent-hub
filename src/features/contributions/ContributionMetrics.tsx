@@ -125,8 +125,8 @@ export function ContributionMetrics({
         {data.requestCoverage.readable < data.requestCoverage.total && (
           <span className="text-warning">
             {t("contributions.requestCoverage", {
-              readable: exact(data.requestCoverage.readable),
-              total: exact(data.requestCoverage.total),
+              readable: format(data.requestCoverage.readable),
+              total: format(data.requestCoverage.total),
               request,
             })}
           </span>
@@ -139,10 +139,12 @@ export function ContributionMetrics({
 export function ContributionCoverage({
   scope,
   data,
+  format,
   onOpen,
 }: {
   data: ReportView;
   scope: string;
+  format: (value: number) => string;
   onOpen: (issues: boolean) => void;
 }) {
   const { t } = useTranslation();
@@ -167,9 +169,9 @@ export function ContributionCoverage({
       </p>
       <p className="flex items-baseline gap-1 text-xs text-secondary">
         <strong className="text-3xl font-semibold text-primary tabular-nums">
-          {complete}
+          {format(complete)}
         </strong>{" "}
-        / {data.repos.length}
+        / {format(data.repos.length)}
       </p>
       <div className="contribution-coverage-track" aria-hidden="true">
         {statuses
@@ -184,7 +186,7 @@ export function ContributionCoverage({
             <i className={`contribution-status-dot ${status}`} />
             {t(`contributions.status.${status}`)}
             <strong className="ml-auto tabular-nums text-primary">
-              {count}
+              {format(count)}
             </strong>
           </li>
         ))}

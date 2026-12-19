@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import type { RepoRow } from "./report";
+import { contributionNumber, type RepoRow } from "./report";
 
 export function ContributionFailure({ failure }: { failure: string | null }) {
   const { t } = useTranslation();
@@ -15,9 +15,10 @@ export function ContributionSyncNotes({
   row: RepoRow;
   request: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   if (row.status === "complete") return null;
 
+  const format = contributionNumber(i18n.language);
   return (
     <ul className="mt-1 space-y-0.5 text-xs text-warning">
       {!row.commitsReadable && <li>{t("contributions.unreadableCommits")}</li>}
@@ -32,7 +33,7 @@ export function ContributionSyncNotes({
       {row.incomplete > 0 && (
         <li>
           {t("contributions.incompleteDiffs", {
-            count: row.incomplete,
+            value: format(row.incomplete),
           })}
         </li>
       )}

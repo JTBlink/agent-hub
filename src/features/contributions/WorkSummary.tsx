@@ -8,7 +8,13 @@ import {
 } from "./report";
 
 /** Show the biggest change and how much the two largest commits explain. */
-export function WorkSummary({ row }: { row: AuthorRow | RepoRow }) {
+export function WorkSummary({
+  row,
+  format,
+}: {
+  row: AuthorRow | RepoRow;
+  format: (value: number) => string;
+}) {
   const { t, i18n } = useTranslation();
   let largest: Entry | undefined;
   let first = 0,
@@ -30,7 +36,7 @@ export function WorkSummary({ row }: { row: AuthorRow | RepoRow }) {
       <div className="flex items-center gap-1 text-muted">
         <span className="truncate" title={largest.repo}>
           {largest.repo.split("/").pop()} · {largest.id.slice(0, 7)} ·{" "}
-          {first.toLocaleString(i18n.language)}
+          {format(first)}
         </span>
         {"author" in row && (
           <RepositoryLink host={largest.host} name={largest.repo} />

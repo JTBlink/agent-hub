@@ -148,7 +148,7 @@ function ActivityItem({
               </>
             )}
             {incomplete && (
-              <> · {t("contributions.incompleteDiffs", { count: 1 })}</>
+              <> · {t("contributions.incompleteDiffs", { value: format(1) })}</>
             )}
           </div>
         )}
