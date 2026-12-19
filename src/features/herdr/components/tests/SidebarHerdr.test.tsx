@@ -433,6 +433,80 @@ it.each([
   },
 );
 
+it("switches to a Core terminal before the sidebar snapshot reflects its new tab", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  localStorage.clear();
+  const { makeProject } =
+    await import("../../../../../tests/fixtures/workspace");
+  const project = { ...makeProject(), id: "demo", path: "/projects/demo" };
+  app.projects.push(project);
+  const workspaceId = "hc:space/empty";
+  const opened: api.HerdrOpenedWorkspace = {
+    project_id: project.id,
+    path: project.path,
+    target: {
+      session: "default",
+      workspace_id: workspaceId,
+      pane_id: "hc:t2",
+      terminal_id: "hc:identity",
+      revision: 1,
+      agent_session: null,
+    },
+  };
+  vi.mocked(api.getHerdrInventory).mockResolvedValue({
+    installed: true,
+    core: true,
+    sessions: [
+      { name: "default", default: true, running: true, backend: "core" },
+    ],
+  });
+  vi.mocked(api.getHerdrSnapshot).mockResolvedValueOnce({
+    version: "herdr-core",
+    workspaces: [
+      {
+        workspace_id: workspaceId,
+        label: "Empty",
+        directory: project.path,
+        active_tab_id: "",
+        branch: null,
+      },
+    ],
+    panes: [],
+    tabs: [],
+    agents: [],
+  });
+  vi.mocked(api.getHerdrSnapshot).mockImplementation(
+    () => new Promise(() => {}),
+  );
+  vi.mocked(api.openHerdrWorkspace).mockResolvedValue(opened);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <SidebarHerdr active />
+          <Location />
+        </MemoryRouter>,
+      ),
+    );
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(
+          `[data-herdr-workspace="${workspaceId}"]`,
+        )!
+        .click(),
+    );
+    const route = host.querySelector("output")!;
+    expect(route.textContent).toBe("/project/demo?worktree=%2Fprojects%2Fdemo");
+    expect(JSON.parse(route.dataset.attachment!)).toEqual(opened);
+  } finally {
+    await act(async () => root.unmount());
+    app.projects.length = 0;
+    vi.unstubAllGlobals();
+  }
+});
+
 it("opens the current checkout in the selected running session from More", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(document, "hasFocus").mockReturnValue(true);

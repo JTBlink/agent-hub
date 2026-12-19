@@ -380,7 +380,9 @@ export function SidebarHerdr({
         if (
           scope.session === latest.current.session &&
           scope.route === latest.current.route &&
-          (await move(value))
+          // The resolved target can attach immediately. Terminal sync fills in
+          // any tabs or panes absent from the last sidebar snapshot.
+          (await move(value, { snapshotOnly: true }))
         )
           onOpened?.(value);
       },

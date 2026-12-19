@@ -1,7 +1,7 @@
 //! Place interactive Core terminals in the persisted desktop layout without a GUI dependency.
 use super::hc::{checkout, desktop_directory};
 use super::hc_layout::{terminal_addresses, terminal_tab, valid_id, SPACE_PREFIX};
-use super::hc_management::Document;
+use super::hc_management::{tabs_mut, Document};
 use crate::core::herdr::hc::{local_address, Core};
 use crate::core::terminal::interactive::SourcePane;
 use anyhow::{ensure, Context, Result};
@@ -21,6 +21,7 @@ pub(super) enum Placement<'a> {
     Checkout,
     FromPane(&'a SourcePane),
     Managed(&'a str),
+    Workspace(&'a str),
     After {
         workspace: &'a str,
         terminal: &'a str,
@@ -391,6 +392,51 @@ fn place_beside(
     ))
 }
 
+fn place_in_workspace(
+    document: &mut Document,
+    workspace: &str,
+    folder: &Path,
+    address: &str,
+    token: &str,
+) -> Result<(SharedTerminal, bool)> {
+    let index = document.index(workspace)?;
+    let space = &document.spaces()[index];
+    ensure!(
+        space["machine"].is_null()
+            && space["folder"].as_str().and_then(checkout).as_deref() == Some(folder),
+        "Herdr workspace directory changed; refresh the sidebar"
+    );
+    let id = space["id"]
+        .as_str()
+        .context("Missing workspace ID")?
+        .to_owned();
+    for (owner, space) in document.spaces().iter().enumerate() {
+        for tab in space["tabs"].as_array().into_iter().flatten() {
+            if addresses(tab).iter().any(|value| value == address) {
+                ensure!(
+                    owner == index,
+                    "The shell was placed in another Herdr workspace"
+                );
+                let tab = tab["id"]
+                    .as_str()
+                    .filter(|id| valid_id(id))
+                    .context("Invalid Herdr tab ID")?;
+                return Ok((
+                    SharedTerminal {
+                        space: id,
+                        tab: tab.to_owned(),
+                    },
+                    false,
+                ));
+            }
+        }
+    }
+    let tab = format!("tb{token}");
+    let tabs = tabs_mut(&mut document.spaces_mut()?[index])?;
+    tabs.push(terminal_tab(&tab, &format!("p{token}"), "", address));
+    Ok((SharedTerminal { space: id, tab }, true))
+}
+
 pub(super) fn split_node(
     node: &mut Value,
     anchor: &str,
@@ -654,6 +700,9 @@ fn place_running_terminal(
                 &token,
                 name.unwrap_or_default(),
             ),
+            Placement::Workspace(workspace) => {
+                place_in_workspace(document, workspace, &checkout, address, &token)
+            }
             Placement::After {
                 workspace,
                 terminal,

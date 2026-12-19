@@ -46,6 +46,8 @@ impl DesktopLayout {
 pub(super) struct Space {
     pub id: String,
     #[serde(default)]
+    pub machine: Option<Value>,
+    #[serde(default)]
     pub name: String,
     #[serde(default)]
     pub folder: String,

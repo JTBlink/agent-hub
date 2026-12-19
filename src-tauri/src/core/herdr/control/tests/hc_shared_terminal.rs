@@ -1,6 +1,29 @@
 use super::*;
 
 #[test]
+fn places_a_shell_in_the_requested_space_even_when_another_space_has_the_same_checkout() {
+    let folder = tempfile::tempdir().unwrap();
+    let checkout = folder.path().canonicalize().unwrap();
+    let mut document = Document::for_test(json!({"spaces": [
+        {"id":"existing", "folder":checkout, "tabs":[terminal_tab("first", "pane", "", "t1")]},
+        {"id":"selected", "folder":checkout},
+    ]}));
+    let (placed, changed) =
+        place_in_workspace(&mut document, "hc:space/selected", &checkout, "t2", "probe").unwrap();
+    assert!(changed);
+    assert_eq!(placed.workspace_id(), "hc:space/selected");
+    assert_eq!(addresses(&document.spaces()[0]["tabs"][0]), ["t1"]);
+    assert_eq!(addresses(&document.spaces()[1]["tabs"][0]), ["t2"]);
+    let (adopted, changed) =
+        place_in_workspace(&mut document, "hc:space/selected", &checkout, "t2", "retry").unwrap();
+    assert!(!changed);
+    assert_eq!(adopted.tab, placed.tab);
+    assert!(
+        place_in_workspace(&mut document, "hc:space/selected", &checkout, "t1", "retry").is_err()
+    );
+}
+
+#[test]
 fn managed_panes_use_balanced_rows_and_keep_titles_and_ids() {
     for (count, widths) in [(5, vec![3, 2]), (10, vec![4, 3, 3])] {
         let children = (1..=count)

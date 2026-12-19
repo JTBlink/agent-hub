@@ -14,7 +14,7 @@ pub(super) use restore::{open_space, prepare_checkout};
 use super::{
     hc::{checkout, desktop_directory},
     hc_layout::{terminal_addresses, terminal_tab, IMPORT, SPACE_PREFIX, TERMINAL_LABEL},
-    hc_management::{Document, EDIT},
+    hc_management::{tabs_mut, Document, EDIT},
     HerdrControl, Snapshot,
 };
 use crate::core::herdr::hc::{local_address, Core};
@@ -130,15 +130,6 @@ fn display_name(name: &str) -> String {
         .filter(|character| !character.is_control())
         .take(80)
         .collect()
-}
-
-fn tabs_mut(space: &mut Value) -> Result<&mut Vec<Value>> {
-    if space["tabs"].is_null() {
-        space["tabs"] = json!([]);
-    }
-    space["tabs"]
-        .as_array_mut()
-        .context("Unsupported Herdr App tabs")
 }
 
 /// The checkout a Space shows in the sidebar: Core's live projection first,

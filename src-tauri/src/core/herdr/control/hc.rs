@@ -6,8 +6,8 @@ use super::hc_layout::{
 use super::hc_lookup::terminal_address;
 use super::hc_shared_terminal::{publish_at, Placement};
 use super::{
-    bindings, snapshot, Action, ActionResult, AttentionKind, Layout, OpenedWorkspace, Pane,
-    SessionInfo, Snapshot, Tab, Target, Workspace, CORE_SNAPSHOT_VERSION,
+    snapshot, Action, ActionResult, AttentionKind, Layout, OpenedWorkspace, Pane, SessionInfo,
+    Snapshot, Tab, Target, Workspace, CORE_SNAPSHOT_VERSION,
 };
 use crate::core::{
     agent_launcher::{codex_goal_command, is_codex_goal},
@@ -440,6 +440,12 @@ pub(super) fn project_snapshot_rows(result: Value, layout: DesktopLayout) -> Res
 
     let mut unplaced = BTreeMap::new();
     for row in rows.iter().filter(|row| row["state"] == "live") {
+        let Some(address) = row["address"].as_str().filter(|id| local_address(id)) else {
+            continue;
+        };
+        if placed.contains(&format!("{PREFIX}{address}")) {
+            continue;
+        }
         let Some(directory) = directory(row) else {
             continue;
         };
@@ -519,40 +525,6 @@ impl Core {
         DesktopLayout::from_document(document)
     }
 
-    pub(super) fn open(
-        &self,
-        store: &SkillStore,
-        session: &str,
-        workspace: &str,
-        requested: Option<&str>,
-    ) -> Result<OpenedWorkspace> {
-        let snapshot = self.snapshot(session)?;
-        let active_tab = snapshot
-            .workspaces
-            .iter()
-            .find(|candidate| candidate.workspace_id == workspace)
-            .map(|candidate| candidate.active_tab_id.as_str());
-        let selected = snapshot
-            .panes
-            .iter()
-            .filter(|pane| {
-                pane.workspace_id == workspace && requested.map_or(true, |id| id == pane.pane_id)
-            })
-            .min_by_key(|pane| Some(pane.tab_id.as_str()) != active_tab)
-            .context("Herdr Core terminal no longer exists; refresh the sidebar")?;
-        let directory = Path::new(
-            selected
-                .cwd
-                .as_deref()
-                .context("Terminal directory is unavailable")?,
-        );
-        Ok(OpenedWorkspace {
-            project_id: bindings::resolve_project(store, directory)?,
-            path: directory.to_string_lossy().into_owned(),
-            target: Target::from_pane(session, selected),
-        })
-    }
-
     pub(super) fn ensure(
         &self,
         store: &SkillStore,
@@ -593,7 +565,7 @@ impl Core {
         self.launch_at(directory, &[], None, None, json!({}), Placement::Checkout)
     }
 
-    fn launch_at(
+    pub(super) fn launch_at(
         &self,
         directory: &Path,
         argv: &[String],
@@ -602,11 +574,18 @@ impl Core {
         env: Value,
         placement: Placement<'_>,
     ) -> Result<Target> {
+        let mut labels = json!({(CHECKOUT): directory, (SEEN): "0"});
+        if let Placement::Workspace(space) = &placement {
+            let id = space
+                .strip_prefix(SPACE_PREFIX)
+                .context("Invalid Herdr App workspace")?;
+            labels[super::hc_layout::SPACE_LABEL] = json!(id);
+        }
         let address = self.run(
             directory,
             argv,
             name,
-            json!({(CHECKOUT): directory, (SEEN): "0"}),
+            labels,
             match env {
                 Value::Object(mut env) => {
                     env.entry("TERM_PROGRAM").or_insert_with(|| json!("herdr"));

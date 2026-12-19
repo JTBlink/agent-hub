@@ -46,6 +46,15 @@ pub(super) struct Document {
     value: Value,
 }
 
+pub(super) fn tabs_mut(space: &mut Value) -> Result<&mut Vec<Value>> {
+    if space["tabs"].is_null() {
+        space["tabs"] = json!([]);
+    }
+    space["tabs"]
+        .as_array_mut()
+        .context("Unsupported Herdr App tabs")
+}
+
 impl Document {
     #[cfg(test)]
     pub(super) fn for_test(value: Value) -> Self {

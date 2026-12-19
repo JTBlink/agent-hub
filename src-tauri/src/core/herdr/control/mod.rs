@@ -6,6 +6,10 @@ mod hc_layout;
 mod hc_lookup;
 pub(crate) mod hc_management;
 pub(crate) mod hc_migration;
+mod hc_open;
+#[cfg(all(test, unix))]
+#[path = "tests/hc_open.rs"]
+mod hc_open_tests;
 pub(crate) mod hc_shared_terminal;
 use super::hc::Core;
 mod models;
@@ -525,12 +529,12 @@ fn open_core(
             Err(error) => {
                 log::warn!("Could not restore imported Herdr TUI tabs: {error:#}");
                 return core
-                    .open(store, session, workspace_id, pane_id)
+                    .open(store, session, workspace_id, pane_id, false)
                     .map_err(|_| error);
             }
         }
     }
-    core.open(store, session, workspace_id, pane_id)
+    core.open(store, session, workspace_id, pane_id, true)
 }
 
 /// Open a checkout in Core after restoring imported tabs bound to it.
