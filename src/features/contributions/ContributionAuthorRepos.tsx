@@ -4,7 +4,13 @@ import { labels, metricValue, tones, type MetricKey } from "./metrics";
 import { RepositoryLink } from "./RepositoryLink";
 import { byRepository, type Entry } from "./report";
 
-const shown: MetricKey[] = ["changed", "additions", "deletions", "tests"];
+const shown: MetricKey[] = [
+  "changed",
+  "additions",
+  "deletions",
+  "tests",
+  "vendor",
+];
 
 /** One person's contribution split by repository, so a large total can be traced to its source. */
 export function AuthorRepositories({

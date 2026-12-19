@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ContributionFailure } from "./ContributionSyncNotes";
 import type { RepositoryProgress } from "./api";
 import {
   clock,
@@ -361,9 +362,7 @@ function FinishedRow({
       <span className="flex min-w-0 items-center gap-1 text-danger">
         <CircleAlert size={12} className="shrink-0" aria-hidden="true" />
         <span className="truncate">
-          {t(`contributions.failure.${entry.failure}`, {
-            defaultValue: t("contributions.failure.other"),
-          })}
+          <ContributionFailure failure={entry.failure} />
         </span>
       </span>
     );

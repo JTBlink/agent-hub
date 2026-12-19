@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import type { RepoRow, ReportView, Totals } from "./report";
 
 export const columns = [
@@ -5,6 +6,7 @@ export const columns = [
   "additions",
   "deletions",
   "tests",
+  "vendor",
   "count",
 ] as const;
 export type MetricKey = (typeof columns)[number];
@@ -14,6 +16,7 @@ export const labels: Record<MetricKey, string> = {
   additions: "additions",
   deletions: "deletions",
   tests: "testLines",
+  vendor: "vendor",
 };
 const signs: Partial<Record<MetricKey, string>> = {
   additions: "+",
@@ -23,6 +26,7 @@ export const tones: Partial<Record<MetricKey, string>> = {
   additions: "text-success",
   deletions: "text-danger",
   tests: "text-muted",
+  vendor: "text-secondary",
 };
 
 type Row = Totals & Partial<Pick<RepoRow, "commitsReadable">>;
@@ -33,8 +37,23 @@ export function metricValue(
   key: MetricKey,
   format: (value: number) => string,
 ) {
+  if (key === "vendor") {
+    if (row.commitsReadable === false || (row.scanned && !row.vendorMeasured))
+      return null;
+    const uncertain = row.incomplete > 0 || row.vendorMeasured < row.scanned;
+    if (uncertain && !row.vendor) return null;
+    return `${uncertain ? "≈" : ""}${format(row.vendor)}`;
+  }
   if (!hasCodeMetrics(row)) return null;
   return `${signs[key] ?? ""}${format(row[key])}`;
+}
+
+export function mergedRequestValue(
+  row: Pick<Totals, "merged">,
+  readable: boolean,
+  format: (value: number) => string,
+) {
+  return readable ? format(row.merged) : "—";
 }
 
 export function hasCodeMetrics(row: Row) {
@@ -56,4 +75,59 @@ export function trendHint(data: ReportView) {
   if (!hasCodeMetrics(data.totals)) return "contributions.needsDetails";
   if (!data.totals.scanned) return "contributions.emptyRows";
   return undefined;
+}
+
+export function contributionSummaryFields(
+  data: ReportView,
+  {
+    t,
+    request,
+    exact,
+    diffCoverage,
+    failedHosts,
+  }: {
+    t: TFunction;
+    request: string;
+    exact: (value: number) => string;
+    diffCoverage?: string;
+    failedHosts: number;
+  },
+) {
+  const hint = trendHint(data);
+  const { repos, totals, requestCoverage } = data;
+  return [
+    { label: t("contributions.coverage"), value: exact(repos.length) },
+    {
+      label: t("contributions.issues"),
+      value: t("contributions.issueSummary", {
+        repositories: exact(
+          repos.filter((repo) => repo.status !== "complete").length,
+        ),
+        hosts: exact(failedHosts),
+      }),
+    },
+    {
+      label: t("contributions.details"),
+      value:
+        [hint && t(hint), diffCoverage].filter(Boolean).join(" ") || undefined,
+    },
+    {
+      label: t("contributions.changed"),
+      value: hint ? undefined : exact(totals.changed),
+    },
+    {
+      label: t("contributions.codeCommits"),
+      value: hint ? undefined : exact(totals.count),
+    },
+    {
+      label: t("contributions.vendor"),
+      value: data.readable
+        ? (metricValue(totals, "vendor", exact) ?? "—")
+        : undefined,
+    },
+    {
+      label: t("contributions.requestReference", { request }),
+      value: mergedRequestValue(totals, requestCoverage.readable > 0, exact),
+    },
+  ];
 }

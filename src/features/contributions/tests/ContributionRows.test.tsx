@@ -11,7 +11,10 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 }));
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
+  useTranslation: () => ({
+    t: (key: string) => key,
+    i18n: { language: "en" },
+  }),
 }));
 
 it("ranks source churn independently of merged requests, tests and raw totals and traces the largest own changes", async () => {
@@ -33,7 +36,7 @@ it("ranks source churn independently of merged requests, tests and raw totals an
   );
   const data = filterReport(
     {
-      provider: "github",
+      provider: "gitlab",
       anchor: "2026-12-12",
       sources: [
         {
@@ -44,7 +47,22 @@ it("ranks source churn independently of merged requests, tests and raw totals an
           repositories: [
             {
               repository: { id: 1, name: "demo", branch: "main" },
-              commits,
+              commits: [
+                ...commits,
+                ...Array.from({ length: 10 }, (_, index) => ({
+                  ...commits[3],
+                  sha: `vendor-${index}`,
+                  title: `Dependency update ${index}`,
+                  code: {
+                    additions: 0,
+                    deletions: 0,
+                    tests: 0,
+                    partial: false,
+                  },
+                  vendor: { additions: 0, deletions: 1 },
+                  lines: { additions: 0, deletions: 1 },
+                })),
+              ],
               requests: [
                 {
                   number: 1,
@@ -52,6 +70,13 @@ it("ranks source churn independently of merged requests, tests and raw totals an
                   author: commits[0].author,
                   opened_at: commits[4].date,
                   merged_at: commits[3].date,
+                },
+                {
+                  number: 2,
+                  title: "Proposed",
+                  author: commits[3].author,
+                  opened_at: commits[3].date,
+                  merged_at: null,
                 },
               ],
               failure: null,
@@ -72,28 +97,51 @@ it("ranks source churn independently of merged requests, tests and raw totals an
           data={data}
           view="overview"
           onView={vi.fn()}
-          request="PR"
+          request="MR"
           format={String}
           select={vi.fn()}
         />,
       ),
     );
     expect(host.querySelector("tbody button")?.textContent).toContain("Steady");
+    const vendorColumn = [...host.querySelectorAll("thead th")].findIndex(
+      (heading) => heading.textContent === "contributions.vendor",
+    );
+    expect(
+      [...host.querySelectorAll("tbody tr")].map(
+        (row) => row.querySelectorAll("td")[vendorColumn]?.textContent,
+      ),
+    ).toEqual(["110", "0"]);
+    expect(host.querySelector("thead th:last-child")?.textContent).toBe(
+      "contributions.requestReference",
+    );
+    expect(
+      [...host.querySelectorAll("tbody td:last-child")].map(
+        (node) => node.textContent,
+      ),
+    ).toEqual(["0", "1"]);
     await act(() =>
       host
         .querySelector<HTMLButtonElement>('th[aria-sort="descending"] button')!
         .click(),
     );
     expect(host.querySelector("tbody button")?.textContent).toContain("Burst");
+    const vendorHeading = host.querySelectorAll("thead th")[vendorColumn];
+    await act(() => vendorHeading.querySelector("button")!.click());
+    expect(host.querySelector("tbody button")?.textContent).toContain("Steady");
     await act(() =>
       root.render(
         <ContributionDetail
           row={data.authors[1]}
-          request="PR"
+          request="MR"
+          requestsReadable
           close={vi.fn()}
           format={String}
         />,
       ),
+    );
+    expect(host.querySelector("aside")?.textContent).toContain(
+      "contributions.requestReference0",
     );
     await act(() =>
       host
@@ -103,6 +151,22 @@ it("ranks source churn independently of merged requests, tests and raw totals an
         .click(),
     );
     expect(host.querySelector("li strong")?.textContent).toBe("Change 4");
+    await act(() =>
+      host
+        .querySelector<HTMLButtonElement>(
+          '[aria-label="contributions.vendor"]',
+        )!
+        .click(),
+    );
+    expect(host.querySelector("li strong")?.textContent).toBe("Change 3");
+    expect(host.querySelector("li")?.textContent).toContain("100 · +100 / −0");
+    const more = [...host.querySelectorAll("button")].find(
+      (button) => button.textContent === "contributions.moreCommits",
+    );
+    expect(host.textContent).not.toContain("Dependency update 9");
+    await act(() => more!.click());
+    expect(host.textContent).toContain("Dependency update 9");
+    expect(host.textContent).not.toContain("contributions.moreCommits");
   } finally {
     await act(() => root.unmount());
     vi.unstubAllGlobals();

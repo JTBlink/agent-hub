@@ -9,6 +9,7 @@ import {
 import { useContext, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { ContributionFailure } from "./ContributionSyncNotes";
 import { useSearchParams } from "react-router-dom";
 import { PlatformAccountButton } from "../../components/accounts/PlatformAccountButton";
 import { PlatformAccountsDialog } from "../../components/accounts/PlatformAccountsDialog";
@@ -48,7 +49,7 @@ import {
 import { ScanRepositoryPicker } from "./ScanRepositoryPicker";
 import { ContributionFilters } from "./ContributionFilters";
 import { emptyFilters, useContributionFilters } from "./useContributionFilters";
-import { trendHint } from "./metrics";
+import { contributionSummaryFields } from "./metrics";
 import { useContributionReport } from "./useContributionReport";
 import { ContributionPeriod } from "./ContributionPeriod";
 import "./contributions.css";
@@ -185,20 +186,32 @@ function ContributionWorkspace({
   const returnFocus = useRef<HTMLButtonElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const format = contributionNumber(i18n.language);
+  const exact = new Intl.NumberFormat(i18n.language).format;
+  const diffCoverage =
+    data && data.totals.incomplete > 0
+      ? t("contributions.incompleteCode", {
+          count: data.totals.incomplete,
+        })
+      : undefined;
   // Identities the last sync actually scanned; the account entry shows current CLI logins.
   const names =
     report?.sources.flatMap((source) =>
       source.username ? [source.username] : [],
     ) ?? [];
+  const selectedHosts = new Set(
+    filters.repositories.map((key) => options.targets.get(key)?.host),
+  );
   const sourceFailures =
-    report?.sources.filter((source) => source.failure) ?? [];
+    report?.sources.filter(
+      ({ failure, host }) =>
+        failure && (!selectedHosts.size || selectedHosts.has(host)),
+    ) ?? [];
   const detail =
     selection?.type === "author"
       ? data?.authors.find((row) => row.key === selection.key)
       : data?.repos.find((row) => row.key === selection?.key);
   useAgentPageContext(() => {
     const visible = !staged && names.length ? data : undefined;
-    const hint = visible && trendHint(visible);
     const platformName = { platform: platform.label };
     const status = busy
       ? t("contributions.sync.title", platformName)
@@ -253,23 +266,15 @@ function ContributionWorkspace({
                 .join(", ")) ||
             undefined,
         },
-        { label: t("contributions.coverage"), value: visible?.repos.length },
-        {
-          label: t("contributions.issues"),
-          value:
-            visible &&
-            sourceFailures.length +
-              visible.repos.filter((repo) => repo.status !== "complete").length,
-        },
-        { label: t("contributions.details"), value: hint && t(hint) },
-        {
-          label: t("contributions.changed"),
-          value: !hint ? visible?.totals.changed : undefined,
-        },
-        {
-          label: t("contributions.codeCommits"),
-          value: !hint ? visible?.totals.count : undefined,
-        },
+        ...(visible
+          ? contributionSummaryFields(visible, {
+              t,
+              request,
+              exact,
+              diffCoverage,
+              failedHosts: sourceFailures.length,
+            })
+          : []),
         {
           label: t("agentSidebar.item"),
           value:
@@ -455,10 +460,7 @@ function ContributionWorkspace({
               >
                 {sourceFailures.map(({ host, failure }) => (
                   <li key={host}>
-                    {host} ·{" "}
-                    {t(`contributions.failure.${failure}`, {
-                      defaultValue: t("contributions.failure.other"),
-                    })}
+                    {host} · <ContributionFailure failure={failure} />
                   </li>
                 ))}
               </ul>
@@ -489,12 +491,8 @@ function ContributionWorkspace({
                 <p className="text-xs text-muted">
                   {t("contributions.codeScope")}
                 </p>
-                {data.totals.incomplete > 0 && (
-                  <p className="text-xs text-warning">
-                    {t("contributions.incompleteCode", {
-                      count: data.totals.incomplete,
-                    })}
-                  </p>
+                {diffCoverage && (
+                  <p className="text-xs text-warning">{diffCoverage}</p>
                 )}
                 <ContributionMetrics
                   data={data}
@@ -536,6 +534,11 @@ function ContributionWorkspace({
               key={detail.key}
               row={detail}
               request={request}
+              requestsReadable={
+                "author" in detail
+                  ? (data?.requestCoverage.hosts.has(detail.host) ?? false)
+                  : detail.requestsReadable
+              }
               format={format}
               close={closeDetail}
             />

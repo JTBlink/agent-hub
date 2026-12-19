@@ -106,6 +106,158 @@ it("reuses the task panel account entry and dialog", async () => {
   expect(contextQueries()).toHaveLength(1);
 });
 
+it("shows sync issues only for hosts covered by the repository filter", async () => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!;
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command !== "contribution_open") return fallback(command, args);
+    return {
+      sequence: 1,
+      failed: false,
+      sync: null,
+      report: {
+        provider: "gitlab",
+        anchor: "2026-12-19",
+        sources: [
+          {
+            host: "gitlab.com",
+            username: null,
+            repositories: [],
+            failure: "authentication",
+            updated_at: null,
+          },
+          {
+            host: "git.example.invalid",
+            username: "demo",
+            failure: null,
+            updated_at: null,
+            repositories: [
+              {
+                repository: { id: 42, name: "team/browser", branch: "master" },
+                failure: null,
+                commits: [],
+                requests: [],
+              },
+              {
+                repository: { id: 43, name: "team/tools", branch: "main" },
+                failure: "permission",
+                commits: null,
+                requests: [
+                  {
+                    number: 1,
+                    title: "Update tooling",
+                    author: { id: "account:1", name: "Demo", login: "demo" },
+                    opened_at: "2026-12-18T00:00:00Z",
+                    merged_at: "2026-12-19T00:00:00Z",
+                  },
+                ],
+              },
+              {
+                repository: { id: 44, name: "team/shared", branch: "main" },
+                failure: "permission",
+                commits: [],
+                requests: null,
+              },
+            ],
+          },
+        ],
+      },
+    };
+  });
+  const capture = vi.fn();
+  function Workbench() {
+    const sidebar = useAgentSidebarController();
+    return (
+      <AgentSidebarContext.Provider value={sidebar}>
+        <button
+          data-capture
+          onClick={() =>
+            capture(
+              sidebar
+                .readContext(sidebar.route)
+                ?.sections?.[0].fields?.find(
+                  (field) => field.label === i18n.t("contributions.issues"),
+                )?.value,
+            )
+          }
+        >
+          Capture
+        </button>
+        <ContributionPage />
+      </AgentSidebarContext.Provider>
+    );
+  }
+  await act(async () =>
+    root.render(
+      <MemoryRouter>
+        <Workbench />
+      </MemoryRouter>,
+    ),
+  );
+  async function expectIssues(repositories: number, hosts: number) {
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>("[data-capture]")!.click(),
+    );
+    expect(capture).toHaveBeenLastCalledWith(
+      `${repositories} repositories with incomplete data · ${hosts} host read failures`,
+    );
+  }
+  const warning = () => host.querySelector('ul[aria-label="Sync issues"]');
+  const metrics = () =>
+    host.querySelector('section[aria-label="Contribution overview"]');
+  expect(warning()?.textContent).toContain("gitlab.com");
+  await expectIssues(2, 1);
+  expect(host.querySelector("tbody tr")?.textContent).toContain("Demo");
+  expect(host.querySelector("tbody td:last-child")?.textContent).toBe("1");
+  expect(metrics()?.textContent).toContain("Merged MR count (reference)1");
+  expect(metrics()?.textContent).not.toContain("MRs opened");
+  expect(metrics()?.textContent).toContain("MR data from 2 / 3 repositories");
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        '[role="radio"][aria-label="Sync issues"]',
+      )!
+      .click(),
+  );
+  const issueRows = [...host.querySelectorAll("tbody tr")];
+  const commitIssue = issueRows.find((row) =>
+    row.textContent?.includes("team/tools"),
+  );
+  expect(commitIssue?.textContent).toContain("Commit history unavailable");
+  expect(commitIssue?.textContent).toContain(
+    "The account cannot read this data",
+  );
+  expect(
+    issueRows.find((row) => row.textContent?.includes("team/shared"))
+      ?.textContent,
+  ).toContain("MR data unavailable");
+
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        '[role="combobox"][aria-label="All repositories"]',
+      )!
+      .click(),
+  );
+  const option = [
+    ...document.querySelectorAll<HTMLElement>('[role="option"]'),
+  ].find((node) => node.textContent?.includes("team/browser"));
+  expect(option).toBeDefined();
+  await act(async () => option!.click());
+  expect(warning()).toBeNull();
+  await expectIssues(0, 0);
+  expect(metrics()?.textContent).toContain("Merged MR count (reference)0");
+  expect(metrics()?.textContent).not.toContain("MR data from");
+  expect(host.textContent).toContain(i18n.t("contributions.emptyRows"));
+
+  const clear = [...host.querySelectorAll("button")].find(
+    (node) => node.textContent === i18n.t("contributions.clearFilters"),
+  );
+  expect(clear).toBeDefined();
+  await act(async () => clear!.click());
+  expect(warning()?.textContent).toContain("gitlab.com");
+  await expectIssues(2, 1);
+});
+
 it("captures the visible trend and updated period without treating an empty report as a failure", async () => {
   const invokeDefault = vi.mocked(invoke).getMockImplementation()!;
   vi.mocked(invoke).mockImplementation(async (command, args) => {

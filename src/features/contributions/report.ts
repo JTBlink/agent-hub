@@ -86,13 +86,15 @@ export interface Report {
   sources: Source[];
 }
 
-/** Production source changes and test churn are counted separately. */
+/** Source, test and third-party changes are counted independently. */
 export interface Totals {
   count: number;
   additions: number;
   deletions: number;
   changed: number;
   tests: number;
+  vendor: number;
+  vendorMeasured: number;
   incomplete: number;
   scanned: number;
   opened: number;
@@ -130,6 +132,7 @@ export interface AuthorRow extends Totals {
   key: string;
   author: Author;
   host: string;
+  commitsReadable: boolean;
   entries: Entry[];
   repositories: number;
 }
@@ -162,6 +165,8 @@ const emptyTotals: Totals = {
   deletions: 0,
   changed: 0,
   tests: 0,
+  vendor: 0,
+  vendorMeasured: 0,
   incomplete: 0,
   scanned: 0,
   opened: 0,
@@ -172,6 +177,10 @@ export function commitChange(entry: Entry) {
   return entry.code ? entry.code.additions + entry.code.deletions : null;
 }
 
+export function vendorChange(entry: Entry) {
+  return entry.vendor ? entry.vendor.additions + entry.vendor.deletions : null;
+}
+
 export function summarize(entries: Entry[]) {
   const total = { ...emptyTotals };
   for (const entry of entries) {
@@ -179,6 +188,11 @@ export function summarize(entries: Entry[]) {
     if (entry.kind === "merged") total.merged++;
     if (entry.kind !== "commit") continue;
     total.scanned++;
+    const vendor = vendorChange(entry);
+    if (vendor !== null) {
+      total.vendor += vendor;
+      total.vendorMeasured++;
+    }
     if (!entry.code || entry.code.partial) total.incomplete++;
     if (!entry.code) continue;
     const { additions, deletions, tests } = entry.code;
@@ -248,6 +262,10 @@ export function isCode(entry: Entry) {
   );
 }
 
+function hasChanges(row: Totals) {
+  return row.changed > 0 || row.tests > 0 || row.vendor > 0;
+}
+
 function repositoryTotals(
   entries: Entry[],
   commitsReadable: boolean,
@@ -275,9 +293,16 @@ export function scopeReport(
   if (!filters.authors.length && !filters.repositories.length) return base;
   const authors = new Set(filters.authors);
   const repositories = new Set(filters.repositories);
+  const authorHosts = new Set(
+    filters.authors.map((key) => key.split("/", 1)[0]),
+  );
+  const selected = base.repos.filter(
+    (repo) =>
+      (!repositories.size || repositories.has(repo.key)) &&
+      (!authorHosts.size || authorHosts.has(repo.host)),
+  );
   const repos: RepoRow[] = [];
-  for (const repo of base.repos) {
-    if (repositories.size && !repositories.has(repo.key)) continue;
+  for (const repo of selected) {
     if (!authors.size) {
       repos.push(repo);
       continue;
@@ -292,7 +317,7 @@ export function scopeReport(
       ...repositoryTotals(entries, repo.commitsReadable, repo.requestsReadable),
     });
   }
-  return reportView(base.start, base.end, repos, true);
+  return reportView(base.start, base.end, repos, true, selected);
 }
 
 export function filterReport(report: Report, period: Period) {
@@ -308,7 +333,10 @@ export function filterReport(report: Report, period: Period) {
   return reportView(start, end, repos);
 }
 
-export function byAuthor(entries: Entry[]): AuthorRow[] {
+export function byAuthor(
+  entries: Entry[],
+  unreadableRepos?: ReadonlySet<string>,
+): AuthorRow[] {
   const groups = new Map<string, Entry[]>();
   for (const entry of entries) {
     const key = authorKey(entry.host, entry.author.id);
@@ -323,9 +351,19 @@ export function byAuthor(entries: Entry[]): AuthorRow[] {
       author: group[0].author,
       host: group[0].host,
       entries: group,
-      repositories: new Set(group.filter(isCode).map(({ key }) => key)).size,
+      commitsReadable: group.some((entry) => !unreadableRepos?.has(entry.key)),
+      repositories: new Set(
+        group
+          .filter(
+            (entry) =>
+              entry.kind === "merged" ||
+              isCode(entry) ||
+              (vendorChange(entry) ?? 0) > 0,
+          )
+          .map(({ key }) => key),
+      ).size,
     }))
-    .filter((row) => row.changed || row.tests);
+    .filter((row) => hasChanges(row) || row.merged > 0);
 }
 
 function reportView(
@@ -333,11 +371,21 @@ function reportView(
   end: number,
   repos: RepoRow[],
   filtered = false,
+  requestScope = repos,
 ) {
   const entries = repos.flatMap((repo) => repo.entries);
-  const authors = byAuthor(entries);
+  const unreadableRepos = new Set(
+    repos.filter((repo) => !repo.commitsReadable).map((repo) => repo.key),
+  );
+  const authors = byAuthor(entries, unreadableRepos);
   const readable = repos.some((repo) => repo.commitsReadable);
-  const canReadRequests = repos.some((repo) => repo.requestsReadable);
+  // A repository with unreadable requests can have activity by the selected author.
+  const readableRequests = requestScope.filter((repo) => repo.requestsReadable);
+  const requestCoverage = {
+    readable: readableRequests.length,
+    total: requestScope.length,
+    hosts: new Set(readableRequests.map((repo) => repo.host)),
+  };
   const totals = summarize(entries);
   return {
     start,
@@ -348,7 +396,7 @@ function reportView(
     entries,
     totals,
     readable,
-    canReadRequests,
+    requestCoverage,
   };
 }
 
@@ -364,7 +412,7 @@ export interface RepositoryShare extends Totals {
 export function byRepository(entries: Entry[]): RepositoryShare[] {
   const groups = new Map<string, Entry[]>();
   for (const entry of entries) {
-    if (!isCode(entry)) continue;
+    if (entry.kind !== "commit") continue;
     const group = groups.get(entry.key);
     if (group) group.push(entry);
     else groups.set(entry.key, [entry]);
@@ -376,6 +424,7 @@ export function byRepository(entries: Entry[]): RepositoryShare[] {
       name: group[0].repo,
       host: group[0].host,
     }))
+    .filter(hasChanges)
     .sort(
       (left, right) =>
         right.changed - left.changed ||

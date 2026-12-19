@@ -1,5 +1,5 @@
 import { taskPlatforms } from "@app/platforms";
-import { trendHint } from "../metrics";
+import { mergedRequestValue, metricValue, trendHint } from "../metrics";
 import { describe, expect, it } from "vitest";
 import {
   byRepository,
@@ -82,6 +82,8 @@ describe("remote contributions", () => {
       deletions: 8,
       changed: 21,
       tests: 0,
+      vendor: 31,
+      vendorMeasured: 1,
       scanned: 2,
       incomplete: 1,
       opened: 0,
@@ -91,7 +93,14 @@ describe("remote contributions", () => {
       "partial",
       "unavailable",
     ]);
+    expect(
+      view.repos.map((row) =>
+        mergedRequestValue(row, row.requestsReadable, String),
+      ),
+    ).toEqual(["1", "—"]);
     expect(view.authors).toHaveLength(1);
+    expect(metricValue(view.totals, "vendor", String)).toBe("≈31");
+    expect(metricValue(view.repos[1], "vendor", String)).toBeNull();
     expect(view.authors[0]).toMatchObject({
       repositories: 1,
       merged: 1,
@@ -139,8 +148,40 @@ describe("remote contributions", () => {
     const commits = data.sources[0].repositories[0].commits!;
     commits[0] = { ...commits[0], code: null };
     const { totals, authors } = filterReport(data, 7);
-    expect(authors).toHaveLength(0);
+    expect(authors).toHaveLength(1);
+    expect(metricValue(authors[0], "changed", String)).toBeNull();
+    expect(metricValue(authors[0], "vendor", String)).toBe("≈31");
     expect(totals).toMatchObject({ incomplete: 2, changed: 0, count: 0 });
+  });
+
+  it("lists third-party-only changes without counting them as source commits", () => {
+    const input = report();
+    const repo = input.sources[0].repositories[0];
+    const commit = repo.commits![0];
+    repo.commits = [
+      {
+        ...commit,
+        code: { additions: 0, deletions: 0, tests: 0, partial: false },
+        vendor: commit.lines,
+      },
+    ];
+    const view = filterReport(input, 7);
+    expect(view.authors[0]).toMatchObject({
+      vendor: 52,
+      repositories: 1,
+      changed: 0,
+      count: 0,
+    });
+    expect(byRepository(view.authors[0].entries)[0].vendor).toBe(52);
+    expect(metricValue(view.repos[0], "vendor", String)).toBe("52");
+    repo.commits[0].vendor = null;
+    expect(
+      metricValue(filterReport(input, 7).repos[0], "vendor", String),
+    ).toBeNull();
+    repo.commits[0].vendor = { additions: 0, deletions: 0 };
+    expect(metricValue(filterReport(input, 7).repos[0], "vendor", String)).toBe(
+      "0",
+    );
   });
 
   it("keeps small numbers whole and shortens large ones", () => {
@@ -197,6 +238,11 @@ it("intersects multi-select authors and repositories without mixing hosts or oth
   const repositories = [host + "/4", host + "/6"];
   const mine = scopeReport(base, { authors, repositories: [] });
   expect(mine.repos.map((row) => row.key)).toEqual([host + "/4"]);
+  expect(mine.requestCoverage).toEqual({
+    readable: 2,
+    total: 3,
+    hosts: new Set([host]),
+  });
   expect(mine.totals).toMatchObject({ changed: 21, incomplete: 0, merged: 1 });
   expect(mine.repos[0].status).toBe("complete");
   expect(mine.authors[0].entries).toEqual(mine.entries);
@@ -205,6 +251,11 @@ it("intersects multi-select authors and repositories without mixing hosts or oth
     repositories,
   });
   expect(both.totals.changed).toBe(42);
+  expect(both.requestCoverage).toEqual({
+    readable: 2,
+    total: 2,
+    hosts: new Set([host]),
+  });
   expect(both.authors).toHaveLength(2);
   expect(
     scopeReport(base, { authors, repositories: [host + "/6"] }).entries,
@@ -232,4 +283,36 @@ it("includes both boundaries of a single UTC+8 day for commits and requests", ()
   expect(view.totals.opened).toBe(1);
   expect(view.totals.merged).toBe(0);
   expect(view.totals.changed).toBe(21);
+});
+
+it("keeps a merged request author visible even when the commit history is unreadable", () => {
+  const input = report();
+  input.sources[0].repositories[0].commits = null;
+  const view = filterReport(input, 7);
+  expect(view.authors[0]).toMatchObject({
+    merged: 1,
+    count: 0,
+    repositories: 1,
+  });
+  expect(metricValue(view.authors[0], "changed", String)).toBeNull();
+});
+
+it("does not use an unrelated host to fill in unreadable request counts", () => {
+  const input = report();
+  const source = input.sources[0];
+  const [first] = source.repositories;
+  first.requests = null;
+  input.sources.push({
+    ...source,
+    host: "other.example.invalid",
+    repositories: [{ ...first, requests: [] }],
+  });
+  const mine = scopeReport(filterReport(input, 7), {
+    authors: [host + "/" + author.id],
+    repositories: [],
+  });
+  expect(mine.requestCoverage).toMatchObject({ readable: 0, total: 2 });
+  expect(
+    mergedRequestValue(mine.totals, mine.requestCoverage.readable > 0, String),
+  ).toBe("—");
 });

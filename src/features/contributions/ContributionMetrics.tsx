@@ -7,7 +7,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { hasCodeMetrics } from "./metrics";
+import { hasCodeMetrics, mergedRequestValue, metricValue } from "./metrics";
 import type { ReportView } from "./report";
 
 type RequestTerm = "PR" | "MR";
@@ -68,7 +68,9 @@ export function ContributionMetrics({
     },
     {
       name: t("contributions.authors"),
-      amount: knownLines ? data.authors.length : null,
+      amount: knownLines
+        ? data.authors.filter((row) => row.changed || row.tests).length
+        : null,
       description: t("contributions.activeAuthors"),
       icon: UsersRound,
       groupStart: true,
@@ -108,6 +110,28 @@ export function ContributionMetrics({
           </div>
         ),
       )}
+      <div className="col-span-full flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t border-border-subtle px-2.5 py-2 text-xs text-secondary">
+        <span className="text-muted">
+          {t("contributions.requestReference", { request })}
+        </span>
+        <strong className="font-medium tabular-nums">
+          {mergedRequestValue(totals, data.requestCoverage.readable > 0, exact)}
+        </strong>
+        <span className="text-muted">{t("contributions.vendor")}</span>
+        <strong className="font-medium tabular-nums">
+          {readable ? (metricValue(totals, "vendor", exact) ?? "—") : "—"}
+        </strong>
+        <span className="text-muted">{t("contributions.vendorHint")}</span>
+        {data.requestCoverage.readable < data.requestCoverage.total && (
+          <span className="text-warning">
+            {t("contributions.requestCoverage", {
+              readable: exact(data.requestCoverage.readable),
+              total: exact(data.requestCoverage.total),
+              request,
+            })}
+          </span>
+        )}
+      </div>
     </section>
   );
 }
