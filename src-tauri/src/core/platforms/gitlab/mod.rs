@@ -2,6 +2,8 @@
 pub(crate) mod accounts;
 pub(crate) mod cli;
 #[cfg(feature = "contributions")]
+pub(crate) mod contribution_git;
+#[cfg(feature = "contributions")]
 pub(crate) mod contributions;
 pub(crate) mod schedule_management;
 pub(crate) mod schedules;

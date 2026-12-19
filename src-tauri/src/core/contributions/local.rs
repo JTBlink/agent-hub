@@ -55,7 +55,7 @@ impl<'a> Checkouts<'a> {
     ) -> Option<Measured> {
         let total = commit.lines.as_ref()?;
         let sha = &commit.sha;
-        if !matches!(sha.len(), 40 | 64) || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
+        if !super::model::full_object_id(sha) {
             return None;
         }
         let key = format!("{}/{}", host.to_ascii_lowercase(), repo.name);
@@ -64,21 +64,8 @@ impl<'a> Checkouts<'a> {
             let mut command = project_git::git_command(path);
             command
                 .env("GIT_NO_LAZY_FETCH", "1")
-                .env("GIT_ALLOW_PROTOCOL", "")
-                .args([
-                    "--no-replace-objects",
-                    "diff-tree",
-                    "--root",
-                    "-r",
-                    "--no-commit-id",
-                    "--no-ext-diff",
-                    "--no-textconv",
-                    "-M",
-                    "--numstat",
-                    "-z",
-                    sha,
-                    "--",
-                ]);
+                .env("GIT_ALLOW_PROTOCOL", "");
+            diff_command(&mut command, sha);
             let (output, _) =
                 cli_process::capture_prepared(command, "git", 15, Some(cancel)).ok()?;
             numstat(&output, total, rules)
@@ -86,7 +73,24 @@ impl<'a> Checkouts<'a> {
     }
 }
 
-fn numstat(output: &str, total: &Lines, rules: &VendorRules) -> Option<Measured> {
+pub(crate) fn diff_command(command: &mut std::process::Command, sha: &str) {
+    command.args([
+        "--no-replace-objects",
+        "diff-tree",
+        "--root",
+        "-r",
+        "--no-commit-id",
+        "--no-ext-diff",
+        "--no-textconv",
+        "-M",
+        "--numstat",
+        "-z",
+        sha,
+        "--",
+    ]);
+}
+
+pub(crate) fn numstat(output: &str, total: &Lines, rules: &VendorRules) -> Option<Measured> {
     let mut entries = output.strip_suffix('\0')?.split('\0');
     let mut files = Vec::new();
     while let Some(record) = entries.next() {

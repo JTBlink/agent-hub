@@ -296,12 +296,6 @@ impl Refresh<'_> {
                 });
             })?;
         progress(Progress::Finalizing { host: host.clone() });
-        if read("user".into())?["id"].as_u64() != Some(account_id) {
-            return Err(TaskFailure::new(
-                "authentication",
-                "The active platform account changed during sync",
-            ));
-        }
         let mut source = Source {
             host: host.clone(),
             username: Some(username),
@@ -309,6 +303,25 @@ impl Refresh<'_> {
             failure: None,
             repositories,
         };
+        super::history::repair_mirrors(&mut source.repositories);
+        #[cfg(feature = "gitlab")]
+        if provider == Provider::Gitlab {
+            crate::core::platforms::gitlab::contribution_git::repair(
+                &session,
+                self.revision,
+                &mut source.repositories,
+                &rules,
+                self.cancel,
+            );
+            // A Git measurement in this round can resolve another repository's partial.
+            super::history::repair_mirrors(&mut source.repositories);
+        }
+        if read("user".into())?["id"].as_u64() != Some(account_id) {
+            return Err(TaskFailure::new(
+                "authentication",
+                "The active platform account changed during sync",
+            ));
+        }
         // Keep verified baseline data available for retries. A failed stream never exposes old titles.
         let mut retained = source.clone();
         for entry in &mut retained.repositories {

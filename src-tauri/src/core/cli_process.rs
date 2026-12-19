@@ -70,11 +70,48 @@ pub(crate) fn capture_prepared(
 
 /// Provide a file-backed request to a bounded child without pipe deadlocks.
 pub(crate) fn capture_prepared_with_input(
+    command: Command,
+    program: &str,
+    timeout_seconds: u64,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+    input: Option<std::fs::File>,
+) -> Result<(String, String), String> {
+    capture_while(command, program, timeout_seconds, cancel, input, || true)
+}
+
+fn terminate(child: &mut std::process::Child) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // A Git transfer can leave credential and transport helpers running.
+        if let Ok(mut tree) = Command::new("taskkill")
+            .args(["/PID", &child.id().to_string(), "/T", "/F"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(0x08000000)
+            .spawn()
+        {
+            let start = Instant::now();
+            while matches!(tree.try_wait(), Ok(None)) && start.elapsed() < Duration::from_secs(3) {
+                std::thread::sleep(Duration::from_millis(30));
+            }
+            let _ = tree.kill();
+            let _ = tree.wait();
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// Stop the entire child process group when the caller's resource budget is exhausted.
+pub(crate) fn capture_while(
     mut command: Command,
     program: &str,
     timeout_seconds: u64,
     cancel: Option<&std::sync::atomic::AtomicBool>,
     input: Option<std::fs::File>,
+    within_budget: impl Fn() -> bool,
 ) -> Result<(String, String), String> {
     let mut stdout = tempfile::tempfile().map_err(|e| e.to_string())?;
     let mut stderr = tempfile::tempfile().map_err(|e| e.to_string())?;
@@ -97,17 +134,17 @@ pub(crate) fn capture_prepared_with_input(
     let _group = CancelGroup(cancel.map(|_| child.id()));
     let started = Instant::now();
     let status = loop {
-        if cancel.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Acquire)) {
-            let _ = child.kill();
-            let _ = child.wait();
+        if !within_budget()
+            || cancel.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Acquire))
+        {
+            terminate(&mut child);
             return Err("Query cancelled".into());
         }
         if cancel.is_some()
             && (stdout.metadata().map_err(|e| e.to_string())?.len() > 4 * 1024 * 1024
                 || stderr.metadata().map_err(|e| e.to_string())?.len() > 4 * 1024 * 1024)
         {
-            let _ = child.kill();
-            let _ = child.wait();
+            terminate(&mut child);
             return Err("Query output exceeds 4 MiB".into());
         }
         match child.try_wait() {
@@ -116,8 +153,7 @@ pub(crate) fn capture_prepared_with_input(
                 std::thread::sleep(Duration::from_millis(30))
             }
             result => {
-                let _ = child.kill();
-                let _ = child.wait();
+                terminate(&mut child);
                 return Err(match result {
                     Err(e) => format!("{program}: {e}"),
                     _ => format!("{program}: query timed out"),

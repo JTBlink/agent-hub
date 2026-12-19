@@ -2,7 +2,7 @@
 pub(crate) mod code;
 mod history;
 mod live;
-mod local;
+pub(crate) mod local;
 pub mod model;
 mod persist;
 mod scan;

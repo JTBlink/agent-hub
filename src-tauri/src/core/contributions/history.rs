@@ -267,6 +267,60 @@ pub(super) fn reuse_measurements(
     }
 }
 
+/// Reconcile only visible measurements within one account's source. A mirror keeps
+/// its own attribution and repository counts, even when another copy supplies the diff.
+pub(super) fn repair_mirrors(repositories: &mut [RepositoryActivity]) {
+    let missing: HashSet<_> = repositories
+        .iter()
+        .flat_map(|repo| repo.commits.iter().flatten())
+        .filter(|c| !c.code.as_ref().is_some_and(|code| !code.partial) && c.lines.is_some())
+        .map(|c| c.sha.clone())
+        .collect();
+    if missing.is_empty() {
+        return;
+    }
+
+    // Index only affected SHAs. Collect targets separately so order and worker timing
+    // cannot affect which repositories can be repaired.
+    let mut known = HashMap::new();
+    let mut pending = Vec::new();
+    for repo in repositories {
+        let Some(snapshot) = repo
+            .commit_snapshot
+            .as_ref()
+            .filter(|s| !s.rules.is_empty())
+        else {
+            continue;
+        };
+        for commit in repo.commits.iter_mut().flatten() {
+            let sha = commit.sha.as_str();
+            if !missing.contains(sha) || !super::model::full_object_id(sha) {
+                continue;
+            }
+            let Some(lines) = &commit.lines else { continue };
+            let key = (
+                sha,
+                snapshot.rules.as_str(),
+                lines.additions,
+                lines.deletions,
+            );
+            if commit.code.as_ref().is_some_and(|code| !code.partial) {
+                if let (Some(code), Some(vendor)) = (&commit.code, &commit.vendor) {
+                    known.insert(key, (code, vendor));
+                }
+            } else {
+                pending.push((key, &mut commit.code, &mut commit.vendor));
+            }
+        }
+    }
+    for (key, code, vendor) in pending {
+        if let Some(&(complete, third_party)) = known.get(&key) {
+            *code = Some(complete.clone());
+            *vendor = Some(third_party.clone());
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "tests/history.rs"]
 mod tests;

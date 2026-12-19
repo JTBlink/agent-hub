@@ -31,7 +31,7 @@ impl PlatformCli<'_> {
     pub fn command(&self, args: &[String]) -> Result<(PathBuf, Vec<String>), TaskFailure> {
         self.command_with_cancel(args, &AtomicBool::new(false))
     }
-    fn command_with_cancel(
+    pub(super) fn command_with_cancel(
         &self,
         args: &[String],
         cancel: &AtomicBool,

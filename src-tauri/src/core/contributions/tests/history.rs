@@ -374,3 +374,68 @@ fn a_moved_branch_read_whole_drops_commits_rewritten_away_and_keeps_the_rules() 
     assert!(!history.reused);
     assert_eq!(history.snapshot.unwrap().rules, "rules");
 }
+
+#[test]
+fn mirror_repairs_only_matching_diffs_and_keeps_each_repository_identity() {
+    use crate::core::contributions::model::CodeLines;
+    let mut original = commit(&"a".repeat(40), 1, "Change", None);
+    original.code = Some(CodeLines {
+        lines: original.lines.clone().unwrap(),
+        ..Default::default()
+    });
+    original.vendor = Some(Lines::default());
+    let mut partial = original.clone();
+    partial.author.id = "account:7".into();
+    partial.code = Some(CodeLines {
+        partial: true,
+        retry_after: Some(Utc::now() + Duration::days(7)),
+        ..Default::default()
+    });
+    partial.vendor = Some(Lines {
+        additions: 1,
+        deletions: 0,
+    });
+    let repo = |id, rules: &str, commit: Commit| {
+        let mut item = activity(History {
+            commits: vec![commit],
+            snapshot: Some(CommitSnapshot {
+                tips: vec![],
+                since: since(),
+                fetched_at: at(1),
+                complete_at: at(1),
+                rules: rules.into(),
+            }),
+            reused: true,
+        });
+        item.repository.id = id;
+        item
+    };
+    let mut wrong_total = partial.clone();
+    wrong_total.lines.as_mut().unwrap().deletions = 1;
+    let mut other_sha = partial.clone();
+    other_sha.sha = "b".repeat(40);
+    let mut repos = vec![
+        repo(1, "current", partial.clone()),
+        repo(2, "previous", partial.clone()),
+        repo(3, "current", wrong_total),
+        repo(4, "current", other_sha),
+        repo(5, "current", original),
+    ];
+    repair_mirrors(&mut repos);
+    let repaired = &repos[0].commits.as_ref().unwrap()[0];
+    assert_eq!(repaired.author.id, "account:7");
+    assert_eq!(repaired.vendor.as_ref().unwrap().additions, 0);
+    let code = repaired.code.as_ref().unwrap();
+    assert!(!code.partial && code.retry_after.is_none());
+    assert_eq!(code.lines.additions, 1);
+    for repo in &repos[1..4] {
+        assert!(
+            repo.commits.as_ref().unwrap()[0]
+                .code
+                .as_ref()
+                .unwrap()
+                .partial
+        );
+    }
+    assert_eq!(repos[4].commits.as_ref().unwrap()[0].author.id, "git:a");
+}

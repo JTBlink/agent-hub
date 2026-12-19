@@ -275,7 +275,7 @@ impl AccountSession {
             proxy_url: store.proxy_url(),
         })
     }
-    fn cli(&self) -> PlatformCli<'_> {
+    pub(crate) fn cli(&self) -> PlatformCli<'_> {
         PlatformCli {
             provider: self.target.provider,
             host: &self.target.host,

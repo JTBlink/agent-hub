@@ -95,7 +95,12 @@ pub(super) fn read_from(directory: &Path, provider: Provider) -> Option<Stored> 
     }
     let bytes = std::fs::read(&path).ok()?;
     match serde_json::from_slice::<Stored>(&bytes) {
-        Ok(stored) if stored.version == version(provider) => Some(stored),
+        Ok(mut stored) if stored.version == version(provider) => {
+            for source in &mut stored.sources {
+                super::history::repair_mirrors(&mut source.repositories);
+            }
+            Some(stored)
+        }
         Ok(_) => None,
         Err(error) => {
             log::warn!(

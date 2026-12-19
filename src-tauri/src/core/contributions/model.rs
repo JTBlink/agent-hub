@@ -51,6 +51,24 @@ pub struct CodeLines {
     /// Back off after an unsuccessful recovery. Older cached partials are due immediately.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) retry_after: Option<DateTime<Utc>>,
+    /// The Git fallback is tried once per partial measurement, including old cached ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) git_failure: Option<GitFailure>,
+}
+
+/// Persist only the failed step, never platform or Git diagnostics.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum GitFailure {
+    Unsupported,
+    Fetch,
+    Diff,
+    Totals,
+    SizeLimit,
+}
+
+pub(crate) fn full_object_id(sha: &str) -> bool {
+    matches!(sha.len(), 40 | 64) && sha.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
