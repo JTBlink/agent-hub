@@ -157,7 +157,9 @@ it("ranks source churn independently of merged requests, tests and raw totals an
         )!
         .click(),
     );
-    expect(host.querySelector("li strong")?.textContent).toBe("Change 4");
+    expect(host.querySelector("aside > div > ul li strong")?.textContent).toBe(
+      "Change 4",
+    );
     await act(() =>
       host
         .querySelector<HTMLButtonElement>(
@@ -165,8 +167,12 @@ it("ranks source churn independently of merged requests, tests and raw totals an
         )!
         .click(),
     );
-    expect(host.querySelector("li strong")?.textContent).toBe("Change 3");
-    expect(host.querySelector("li")?.textContent).toContain("100 · +100 / −0");
+    expect(host.querySelector("aside > div > ul li strong")?.textContent).toBe(
+      "Change 3",
+    );
+    expect(host.querySelector("aside > div > ul li")?.textContent).toContain(
+      "100 · +100 / −0",
+    );
     const more = [...host.querySelectorAll("button")].find(
       (button) => button.textContent === "contributions.moreCommits",
     );

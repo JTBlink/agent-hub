@@ -101,7 +101,9 @@ export interface Totals {
   merged: number;
 }
 
+type Readability = { commitsReadable: boolean; requestsReadable: boolean };
 export interface Entry {
+  readability?: Readability;
   id: string;
   key: string;
   title: string;
@@ -212,7 +214,16 @@ function repositoryRow(
   end: number,
 ): RepoRow {
   const key = repositoryKey(source.host, activity.repository.id);
-  const context = { key, host: source.host, repo: activity.repository.name };
+  const readability = {
+    commitsReadable: activity.commits !== null,
+    requestsReadable: activity.requests !== null,
+  };
+  const context = {
+    key,
+    host: source.host,
+    repo: activity.repository.name,
+    readability,
+  };
   const commits = (activity.commits ?? []).map((commit): Entry => ({
     ...context,
     ...commit,
@@ -239,8 +250,7 @@ function repositoryRow(
     const timestamp = Date.parse(date);
     return timestamp >= start && timestamp < end;
   });
-  const commitsReadable = activity.commits !== null;
-  const requestsReadable = activity.requests !== null;
+  const { commitsReadable, requestsReadable } = readability;
   return {
     ...repositoryTotals(entries, commitsReadable, requestsReadable),
     key,
@@ -402,7 +412,7 @@ function reportView(
 
 export type ReportView = ReturnType<typeof filterReport>;
 
-export interface RepositoryShare extends Totals {
+export interface RepositoryShare extends Totals, Partial<Readability> {
   host: string;
   key: string;
   name: string;
@@ -412,7 +422,7 @@ export interface RepositoryShare extends Totals {
 export function byRepository(entries: Entry[]): RepositoryShare[] {
   const groups = new Map<string, Entry[]>();
   for (const entry of entries) {
-    if (entry.kind !== "commit") continue;
+    if (entry.kind === "opened") continue;
     const group = groups.get(entry.key);
     if (group) group.push(entry);
     else groups.set(entry.key, [entry]);
@@ -421,10 +431,11 @@ export function byRepository(entries: Entry[]): RepositoryShare[] {
     .map(([key, group]) => ({
       ...summarize(group),
       key,
+      ...group[0].readability,
       name: group[0].repo,
       host: group[0].host,
     }))
-    .filter(hasChanges)
+    .filter((row) => hasChanges(row) || row.merged > 0)
     .sort(
       (left, right) =>
         right.changed - left.changed ||
