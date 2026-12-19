@@ -27,6 +27,7 @@ git diff --check
 
 - 根据影响选择检查；文档改动不必编译应用。仓库要求提交拉取请求前执行 Rust 全量测试、格式和 Clippy 检查。
 - 同一检出内串行运行 `npm test`、`npm run build` 和其他会重建[帮助文档生成目录](help-maintenance.md#自动检查与生成物)的命令。开发服务器监听帮助正文和 `CHANGELOG.md`，改动触发的生成结束后再启动这些检查。
+- 独立检出复用 Rust 构建缓存时，把 `CARGO_TARGET_DIR` 限定在 Cargo 命令和对应的[产物清理](development.md#构建产物保留规范)中。前端测试继承其他检出的缓存路径时，[CLI 构建测试](../../../scripts/app/run-rust-cli.test.mjs)可能将该路径与当前检出的默认目录比较。遇到此类路径断言失败，用 `env -u CARGO_TARGET_DIR npm test -- scripts/app/run-rust-cli.test.mjs` 复验，再在相同环境下运行完整前端测试。保留显式指定缓存路径的测试覆盖。
 - 全量前端测试报帮助生成目录 `ENOTEMPTY` 或生成文件（如 `src/generated/help/catalog.ts`）`ENOENT` 时，先核对同一检出内的生成进程。等其他生成命令结束后，用 `npm test -- --no-file-parallelism` 复验完整测试集，记录原失败与复验结果。串行仍缺文件时检查生成步骤和引用路径。
 - 每个缺陷修复添加能重现问题的回归测试。模块专用测试放在被测文件所在目录的 `tests/` 子目录，跨模块流程使用对应集成测试入口。目录、命名和清理要求见[测试与变更范围](coding-standards.md#测试与变更范围)。
 - 测试描述行为，避免只匹配实现细节。确认通过后不无故重复同一检查。
