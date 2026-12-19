@@ -24,6 +24,17 @@ function worktrees(root) {
     });
 }
 
+function releaseCheckout(root) {
+  return join(dirname(realpathSync(root)), "agent-hub-release");
+}
+
+function checkoutPresent(root, checkout) {
+  return (
+    worktrees(root).some(([path]) => path === checkout) ||
+    Boolean(lstatSync(checkout, { throwIfNoEntry: false }))
+  );
+}
+
 function inside(path, parent) {
   const child = relative(parent, path);
   return (
@@ -60,13 +71,17 @@ export function cleanupReleaseWorktree({
     throw new Error("Expected an accepted desktop release tag (v<version>)");
   }
   root = realpathSync(root);
-  const checkout = join(dirname(root), "agent-hub-release");
+  const checkout = releaseCheckout(root);
   const [primary, ...entries] = worktrees(root);
   if (primary?.[0] !== root) {
     throw new Error("Run cleanup from the primary repository checkout");
   }
   const entry = entries.find(([path]) => path === checkout);
-  if (!entry) return "No registered desktop release checkout";
+  if (!entry) {
+    return lstatSync(checkout, { throwIfNoEntry: false })
+      ? "Kept desktop release checkout: unregistered path exists"
+      : "No registered desktop release checkout";
+  }
   if (
     !entry.includes("detached") ||
     entry.some((field) => /^(locked|prunable)( |$)/.test(field))
@@ -162,8 +177,8 @@ export function cleanupReleaseWorktree({
   )
     return "Kept desktop release checkout: Git state changed";
   git(root, "worktree", "remove", checkout);
-  if (worktrees(root).some(([path]) => path === entry[0])) {
-    throw new Error("Desktop release checkout still registered after removal");
+  if (checkoutPresent(root, checkout)) {
+    throw new Error("Desktop release checkout still present after removal");
   }
   return `Removed desktop release checkout for ${receipt.tag}`;
 }
@@ -188,6 +203,11 @@ if (
       ? worktrees(repositoryRoot)[0]?.[0]
       : repositoryRoot;
     const result = cleanupReleaseWorktree({ root, acceptedTag: args[1] });
+    if (
+      args[0] === "--accepted-tag" &&
+      checkoutPresent(root, releaseCheckout(root))
+    )
+      process.exitCode = 2;
     if (!postCommit || !result.startsWith("No registered "))
       console.log(result);
   } catch (error) {

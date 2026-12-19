@@ -26,7 +26,7 @@ node scripts/release/select-release-version.mjs --remote <remote>
 5. 检查本次改动与需求是否一致；文档检查结构、引用和隐私，执行 `git diff --check`。workflow 改动运行 `npm test -- scripts/checks/workflow-contract.test.mjs`，发布脚本改动运行对应测试；完整前端 / Rust 检查由第 3 步候选执行。
 6. 用中文 Conventional Commits 标题提交，正文写明 Issue 编号或链接、变更与验证结果；不提交个人信息、凭据或本机绝对路径。通过 [PR 自动合入](ci-cd.md#pr-自动合入) 交付，读回 GitHub 的合入结果并将实际合入 SHA 固定为发布 SHA。
 
-集成完成后，按[发布检出清理规则](#发布检出清理规则)清理 worktree。本次创建且无人使用的本地分支可用 `git branch -d` 清理；删除远端分支前确认无独有改动，并用预期 SHA 的 lease 防止误删已前进的分支。
+发布准备 PR 合入后，按[合入后自动清理](git-workflow.md#合入后自动清理)处理来源分支和临时开发检出。固定发布检出留给候选验证和公开验收。
 
 ## 3. 验证同一 SHA 的候选
 
@@ -70,7 +70,7 @@ main 在等待期间前进时，已有候选仍只证明原 SHA。原 SHA 没有
 
 ### 发布检出清理规则
 
-桌面发布开始和验收成功后，从主仓库运行清理命令。运行发布检出内的命令时使用 `git -C`、`npm --prefix` 或子 shell，使命令结束后终端回到主工作区。
+桌面发布开始时重试延期清理。公开成品验收通过后，发布执行者在报告完成前自动从主仓库运行带验收标签的命令，无需再次确认。运行发布检出内的命令时使用 `git -C`、`npm --prefix` 或子 shell，使命令结束后终端回到主工作区。
 
 ```bash
 # 发布前重试上次延期的清理
@@ -79,7 +79,7 @@ npm run release:cleanup-worktree
 npm run release:cleanup-worktree -- --accepted-tag v<version>
 ```
 
-命令仅处理本仓库固定的桌面发布检出 `../agent-hub-release`。验收回执保存在该 worktree 的 Git 管理目录，并绑定标签及提交。通过 `lsof` 核对当前用户进程的工作目录和打开文件，通过 Git 核对检出的提交、锁和文件状态。正在使用、无法检查或含本地文件时保留，验收回执供下次发布前重试。命令使用常规 `git worktree remove`，并回读登记列表确认结果。SDK 和项目开发 worktree 由其所属任务管理。
+命令仅处理本仓库固定的桌面发布检出 `../agent-hub-release`。验收回执保存在该 worktree 的 Git 管理目录，并绑定标签及提交。通过 `lsof` 核对当前用户进程的工作目录和打开文件，通过 Git 核对检出的提交、锁和文件状态。正在使用、无法检查或含本地文件时保留，有回执时可在提交后或下次发布前自动重试。锁定等原因导致回执未写入时，解除阻塞并复核原验收记录后，带原 `--accepted-tag` 重试。命令使用常规 `git worktree remove`，回验 Git 登记和磁盘路径。带 `--accepted-tag` 时，退出码 0 表示两处均已移除或原本不存在，2 表示保留检出，其他非零值表示检查或操作失败。未清理时报告「已发布，清理待办」、路径和原因，按[临时 Worktree 清理](git-workflow.md#临时-worktree-清理)跟进。SDK 和项目开发 worktree 由其所属任务管理。
 
 用户明确要求在公开验收前移除发布检出时，先在交付记录中保留候选 SHA 和发布进度，确认该提交已进入远端主线、没有发布步骤依赖该目录，再按[临时 Worktree 清理](git-workflow.md#临时-worktree-清理)核对占用、文件和锁，从主检出执行普通移除并回验。此操作不登记验收回执，不传 `--accepted-tag`。续发时按记录的 SHA 重建固定的 detached 检出，继续未完成的验收。
 

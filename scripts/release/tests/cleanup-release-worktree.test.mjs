@@ -1,5 +1,6 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -9,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { cleanupReleaseWorktree } from "./cleanup-release-worktree.mjs";
+import { cleanupReleaseWorktree } from "../cleanup-release-worktree.mjs";
 
 const roots = [];
 afterEach(() => {
@@ -102,4 +103,33 @@ it("preserves a locked checkout or one that no longer matches the accepted tag",
     cleanupReleaseWorktree({ ...options, acceptedTag: "v1.0.0" }),
   ).toContain("different commit");
   expect(existsSync(options.checkout)).toBe(true);
+});
+
+it("signals pending cleanup only for explicit acceptance and checks the disk", () => {
+  const { root, checkout } = fixture();
+  for (const file of [
+    "release/cleanup-release-worktree.mjs",
+    "shared/paths.mjs",
+  ]) {
+    const destination = join(root, "scripts", file);
+    mkdirSync(join(destination, ".."), { recursive: true });
+    copyFileSync(new URL("../../" + file, import.meta.url), destination);
+  }
+  const run = (...args) =>
+    spawnSync(
+      process.execPath,
+      ["scripts/release/cleanup-release-worktree.mjs", ...args],
+      { cwd: root, encoding: "utf8" },
+    );
+  const accept = () => run("--accepted-tag", "v1.0.0");
+  git(root, "worktree", "lock", checkout);
+  expect(run().status).toBe(0);
+  expect(run("--post-commit").status).toBe(0);
+  expect(accept().status).toBe(2);
+  git(root, "worktree", "unlock", checkout);
+  git(root, "worktree", "remove", checkout);
+  expect(accept().status).toBe(0);
+  mkdirSync(checkout);
+  expect(accept().status).toBe(2);
+  expect(existsSync(checkout)).toBe(true);
 });

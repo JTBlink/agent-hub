@@ -32,11 +32,11 @@ metadata:
 
 - 桌面版按 tag 的推送事件及固定 SHA 跟进 `build-installers.yml` 和 `deploy-pages.yml`。安装包流程成功后，从公开 Release 下载全部附件并运行 `npm run release:verify`，核对发行正文与说明文件，同时回验官网与文档。按正式 CI 证据记录签名、公证和安装启动验收。
 - SDK 按 `sdk-v<version>` 和固定 SHA 跟进 `sdk-release.yml`。核实五个 crate 的目标版本均可从 crates.io 获取，以及 CI 中禁用 Git 的安装检查成功。有本机定制产品配置时，按 SDK 文档同步其依赖及锁文件并验证。定制产品仓库的提交与推送遵循该项目的授权。
-- 分别更新对应 GitHub Issue 和里程碑。记录版本、标签解引用 SHA、候选和正式 run、下载入口及实际验证。所请求的发布线达到各自的成品验收条件后报告完成。
+- 分别更新对应 GitHub Issue 和里程碑。记录版本、标签解引用 SHA、候选和正式 run、下载入口及实际验证。验收通过后进入[自动清理](#自动清理本地产物)，回验清理结果后再报告。
 
 ## 自动清理本地产物
 
-- 桌面版验收通过后，清理本次创建的下载和解包目录，从主仓库运行 `npm run release:cleanup-worktree -- --accepted-tag v<version>`。SDK 清理该次发布的临时归档及其已确认闲置的临时检出，保留 Cargo 的共享依赖缓存。记录清理结果及仍占用的目录。
+- 桌面版清理本次下载和解包目录，按[发布检出清理规则](../../../.agents/rules/project/release-flow.md#发布检出清理规则)自动登记验收并移除固定检出。SDK 清理该次发布的临时归档及其已确认闲置的临时检出，保留 Cargo 的共享依赖缓存。记录清理结果及仍占用的目录。
 - 桌面发布在主仓库运行 `npm run app:prune -- --latest-release-only`，指定了独立产品时加 `--product <product>`。每个产品的本地正式安装包只保留最高的一个版本，保留该版本的多个架构和格式，淘汰旧版安装包及其签名。
 - 若清理因编译活动延后，等待空闲后补跑。用相同参数加 `--dry-run` 核对清理结果。清理范围限本地产物，GitHub Releases、Git 标签和 crates.io 版本保留。
 
