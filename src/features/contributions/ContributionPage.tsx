@@ -22,8 +22,8 @@ import type { TaskProvider } from "../../lib/taskBrowserApi";
 import {
   ContributionCoverage,
   ContributionMetrics,
-  ContributionTrend,
 } from "./ContributionMetrics";
+import { ContributionTrend } from "./ContributionTrend";
 import {
   ContributionDetail,
   ContributionRows,

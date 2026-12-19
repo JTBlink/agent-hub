@@ -29,72 +29,97 @@
   gap: 12px;
 }
 .contribution-chart {
-  --first: var(--color-accent);
-  --second: var(--color-brand-teal);
+  --bar-additions: var(--color-accent);
+  --bar-removals: var(--color-danger);
   display: grid;
+  container: contribution-chart / inline-size;
   grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: 160px auto auto;
-  gap: 5px 8px;
-  margin-top: 14px;
-  color: var(--color-text-muted);
-  font-size: 11px;
+  grid-template-rows: 11rem auto auto;
+  gap: 8px 10px;
+  margin-top: 20px;
+  color: var(--color-text-secondary);
+  font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
 }
 .contribution-chart[data-metric="lines"] {
-  --first: var(--color-success);
-  --second: var(--color-danger);
-}
-.contribution-chart[data-metric="requests"] {
-  --first: var(--color-brand-violet);
+  --bar-additions: var(--color-success);
 }
 .contribution-chart-axis {
   display: grid;
-  grid-template-rows: repeat(3, 1fr) 0;
+  grid-template-rows: repeat(4, 1fr) 0;
   transform: translateY(-0.5em);
   text-align: end;
+  line-height: 1;
 }
-.contribution-chart-bars {
-  display: flex;
+.contribution-chart-plot {
+  position: relative;
+  display: grid;
   min-width: 0;
-  border-block-end: 1px solid var(--color-border-faint);
+  border-block-end: 1px solid var(--color-border-subtle);
+  border-radius: 4px 4px 0 0;
   background: repeating-linear-gradient(
-    180deg,
+    to bottom,
     var(--color-border-faint) 0 1px,
     transparent 1px 25%
   );
 }
 .contribution-chart-bar {
+  cursor: pointer;
   display: flex;
-  flex: 1 1 0;
-  min-width: 0;
-  flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  border-radius: 2px;
+  min-width: 0;
+  flex-direction: column;
+  border-radius: 4px 4px 0 0;
 }
-.contribution-chart-bar:hover {
+.contribution-chart-bar[data-active] {
   background: var(--color-accent-bg);
+  box-shadow: inset 0 -2px var(--color-accent);
 }
-.contribution-chart-bar > span {
-  width: 70%;
-  max-width: 24px;
+.contribution-chart-bar:focus-visible {
+  outline: 1px solid var(--color-accent);
+  outline-offset: -1px;
 }
-.contribution-chart .bar-first {
-  background: var(--first);
+.contribution-chart-stack {
+  display: flex;
+  overflow: hidden;
+  flex-direction: column;
+  width: 68%;
+  max-width: 2.25rem;
+  border-radius: 4px 4px 0 0;
 }
-.contribution-chart .bar-second {
-  background: var(--second);
+.contribution-chart-additions {
+  background: var(--bar-additions);
 }
-.contribution-chart-dates,
+.contribution-chart-removals {
+  background: var(--bar-removals);
+}
+.contribution-chart-dates {
+  display: grid;
+  grid-column: 2;
+  align-items: start;
+}
+.contribution-chart-dates span {
+  grid-row: 1;
+  justify-self: center;
+  white-space: nowrap;
+}
+.contribution-chart-dates [data-edge="start"] {
+  justify-self: start;
+}
+.contribution-chart-dates [data-edge="end"] {
+  justify-self: end;
+}
+@container contribution-chart (max-width: 340px) {
+  .contribution-chart-dates [data-secondary] {
+    display: none;
+  }
+}
 .contribution-chart-legend {
   grid-column: 2;
   display: flex;
-  justify-content: space-between;
-  gap: 6px;
-}
-.contribution-chart-legend {
-  justify-content: center;
   gap: 12px;
+  padding-top: 3px;
 }
 .contribution-chart-legend span {
   display: flex;
@@ -106,6 +131,44 @@
   width: 7px;
   height: 7px;
   border-radius: 2px;
+}
+.contribution-chart-tooltip {
+  --tooltip-width: min(14rem, 75%);
+  position: absolute;
+  z-index: 1;
+  top: 6px;
+  width: var(--tooltip-width);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 8px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card-hover);
+  padding: 8px 10px;
+  pointer-events: none;
+}
+.contribution-chart-tooltip-date {
+  color: var(--color-text-secondary);
+}
+.contribution-chart-tooltip-total,
+.contribution-chart-tooltip-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+}
+.contribution-chart-tooltip-total {
+  margin-top: 2px;
+  color: var(--color-text-primary);
+  font-size: 0.75rem;
+}
+.contribution-chart-tooltip-total strong {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.contribution-chart-tooltip-breakdown {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid var(--color-border-faint);
 }
 .contribution-coverage-track {
   display: flex;

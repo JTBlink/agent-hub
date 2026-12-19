@@ -308,13 +308,7 @@ export function filterReport(report: Report, period: Period) {
   return reportView(start, end, repos);
 }
 
-function reportView(
-  start: number,
-  end: number,
-  repos: RepoRow[],
-  filtered = false,
-) {
-  const entries = repos.flatMap((repo) => repo.entries);
+export function byAuthor(entries: Entry[]): AuthorRow[] {
   const groups = new Map<string, Entry[]>();
   for (const entry of entries) {
     const key = authorKey(entry.host, entry.author.id);
@@ -322,7 +316,7 @@ function reportView(
     if (previous) previous.push(entry);
     else groups.set(key, [entry]);
   }
-  const authors = [...groups]
+  return [...groups]
     .map(([key, group]): AuthorRow => ({
       ...summarize(group),
       key,
@@ -332,6 +326,16 @@ function reportView(
       repositories: new Set(group.filter(isCode).map(({ key }) => key)).size,
     }))
     .filter((row) => row.changed || row.tests);
+}
+
+function reportView(
+  start: number,
+  end: number,
+  repos: RepoRow[],
+  filtered = false,
+) {
+  const entries = repos.flatMap((repo) => repo.entries);
+  const authors = byAuthor(entries);
   const readable = repos.some((repo) => repo.commitsReadable);
   const canReadRequests = repos.some((repo) => repo.requestsReadable);
   const totals = summarize(entries);
