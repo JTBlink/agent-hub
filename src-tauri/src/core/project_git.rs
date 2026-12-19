@@ -8,6 +8,8 @@ mod remotes;
 mod repository_actions;
 pub(crate) mod status_files;
 mod tag_actions;
+#[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
+pub(crate) use actions::git_command;
 pub use actions::{commit, discard, set_staged};
 pub(crate) use actions::{run_git, validate_branch_name};
 use anyhow::{bail, Result};

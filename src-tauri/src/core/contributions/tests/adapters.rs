@@ -116,6 +116,8 @@ fn gitlab_reads_a_moved_branch_as_a_range_and_splits_lines_from_the_diff() {
                 { "new_path": "lib/a.dart", "old_path": "lib/a.dart", "diff": "@@ -1 +1,2 @@\n-x\n+y\n+z\n" },
                 { "new_path": "third_party/big.c", "old_path": "third_party/big.c", "diff": "", "too_large": true }
             ]))
+        } else if path == "projects/42/repository/files/third_party%2Fbig.c?ref=abc%5E" {
+            Err(TaskFailure::new("permission", "unavailable"))
         } else {
             panic!("unexpected GitLab endpoint: {path}");
         }
@@ -127,7 +129,8 @@ fn gitlab_reads_a_moved_branch_as_a_range_and_splits_lines_from_the_diff() {
     // The omitted third-party file takes what the itemized own file does not account for.
     assert_eq!(measured.vendor.additions, 28);
     assert_eq!(measured.vendor.deletions, 1);
-    assert_eq!(endpoints.len(), 2);
+    assert!(measured.code.partial);
+    assert_eq!(endpoints.len(), 3);
 }
 
 #[cfg(feature = "gitlab")]
@@ -179,6 +182,7 @@ fn workers_claim_next_repository_while_an_earlier_one_is_slow() {
     };
     let rules = rules();
     let scan = scan::Scan {
+        checkouts: None,
         platform: &platform,
         since: since(),
         previous: &HashMap::new(),
@@ -247,6 +251,7 @@ fn every_worker_measures_commits_and_a_cached_measurement_needs_no_request() {
     };
     let rules = rules();
     let mut scan = scan::Scan {
+        checkouts: None,
         platform: &platform,
         since: since(),
         previous: &HashMap::new(),
@@ -313,6 +318,7 @@ fn quiet_projects_skip_history_and_merge_request_requests() {
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let rules = rules();
     let scan = scan::Scan {
+        checkouts: None,
         platform: &platform,
         since: since(),
         previous: &HashMap::new(),
@@ -436,4 +442,182 @@ fn public_gitlab_stays_member_only_even_with_an_explicit_port() {
         };
         (provider.repositories)(&mut read, host, RepositoryList::Accessible).unwrap();
     }
+}
+
+#[cfg(feature = "gitlab")]
+#[test]
+fn gitlab_recovers_omitted_files_only_when_both_totals_match() {
+    let platform = adapter(Provider::Gitlab).unwrap();
+    let repo = repository(1);
+    let sha = "a".repeat(40);
+    let mut commit = (platform.commits)(
+        &mut |_| {
+            Ok(json!([{
+                "id":sha, "parent_ids":["old"], "committed_date":"2026-12-02T00:00:00Z",
+                "stats":{"additions":3,"deletions":1}
+            }]))
+        },
+        &repo,
+        &sha,
+        since(),
+    )
+    .unwrap()
+    .remove(0);
+    let mut read = |path: String| {
+        if path.contains("/diff?") {
+            return Ok(json!([
+                {"new_path":"src/a.rs","old_path":"src/a.rs","diff":"+ok\n"},
+                {"new_path":"src/b.rs","old_path":"tests/b.rs","diff":"","too_large":true},
+                {"new_path":"third_party/c.c","old_path":"third_party/c.c","diff":"","collapsed":true,"new_file":true}
+            ]));
+        }
+        let content = if path.ends_with(&format!("tests%2Fb.rs?ref={sha}%5E")) {
+            "b2xkCg=="
+        } else if path.ends_with(&format!("src%2Fb.rs?ref={sha}"))
+            || path.ends_with(&format!("third_party%2Fc.c?ref={sha}"))
+        {
+            "bmV3Cg=="
+        } else {
+            panic!("unexpected file read {path}")
+        };
+        Ok(json!({"encoding":"base64","content":content,"size":4}))
+    };
+    let result = (platform.measure)(&mut read, &repo, &commit, &rules()).unwrap();
+    assert!(!result.code.partial);
+    assert_eq!(result.code.lines.additions, 2);
+    assert_eq!(result.code.tests, 1);
+    assert_eq!(result.vendor.additions, 1);
+
+    commit.lines.as_mut().unwrap().deletions = 2;
+    let result = (platform.measure)(&mut read, &repo, &commit, &rules()).unwrap();
+    assert!(result.code.partial);
+    assert_eq!(result.code.lines.additions, 1, "keep only verified hunks");
+}
+
+#[cfg(feature = "gitlab")]
+#[test]
+fn gitlab_refreshes_old_partial_measurements_without_rereading_complete_or_recent_ones() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    let platform = adapter(Provider::Gitlab).unwrap();
+    let cancel = AtomicBool::new(false);
+    let calls = AtomicUsize::new(0);
+    let read = |path: String| {
+        if path.contains("/branches/") {
+            return Ok(json!({"commit":{"id":"tip"}}));
+        }
+        if path.contains("/commits?") {
+            return Ok(json!(["good", "old", "retry", "backoff"].map(
+                |sha| json!({
+                    "id":sha,"parent_ids":[],"committed_date":"2026-12-02T00:00:00Z",
+                    "stats":{"additions":2,"deletions":0}
+                })
+            )));
+        }
+        if path.contains("/diff?") {
+            calls.fetch_add(1, Ordering::Relaxed);
+            if path.contains("/backoff/") {
+                return Ok(json!([{"new_path":"src/a.rs","diff":"+a"},
+                    {"new_path":"src/b.rs","new_file":true,"too_large":true,"diff":""}]));
+            }
+            let diff = if path.contains("/retry/") {
+                "+a"
+            } else {
+                "+a\n+b"
+            };
+            return Ok(json!([{"new_path":"src/a.rs","diff":diff}]));
+        }
+        if path.contains("/repository/files/") {
+            return Err(TaskFailure::new("rate_limit", "retry later"));
+        }
+        Ok(json!([]))
+    };
+    let rules = rules();
+    let temp = tempfile::tempdir().unwrap();
+    let store = crate::core::skill_store::SkillStore::new(&temp.path().join("store.db")).unwrap();
+    let local = local::Checkouts::new(&store);
+    let mut scan = scan::Scan {
+        checkouts: Some((&local, "git.example.invalid")),
+        platform: &platform,
+        since: since(),
+        previous: &HashMap::new(),
+        checked_at: None,
+        rules: &rules,
+        cancel: &cancel,
+    };
+    let mut first = scan
+        .repositories(&[repository(1)], 1, &read, |_| {})
+        .unwrap();
+    let old = first[0]
+        .commits
+        .as_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|c| c.sha == "old")
+        .unwrap();
+    old.code = Some(model::CodeLines {
+        partial: true,
+        ..Default::default()
+    });
+    let previous = HashMap::from([(1, &first[0])]);
+    scan.previous = &previous;
+    let next = scan
+        .repositories(&[repository(1)], 1, &read, |_| {})
+        .unwrap();
+    let commits = next[0].commits.as_ref().unwrap();
+    let limited = commits
+        .iter()
+        .find(|c| c.sha == "backoff")
+        .unwrap()
+        .code
+        .as_ref()
+        .unwrap();
+    assert_eq!(limited.lines.additions, 1);
+    assert!(limited.partial && limited.retry_after.is_none());
+    assert_eq!(calls.load(Ordering::Relaxed), 6);
+    assert_eq!(
+        commits
+            .iter()
+            .filter(|c| c.code.as_ref().unwrap().partial)
+            .count(),
+        2
+    );
+}
+
+#[cfg(feature = "gitlab")]
+#[test]
+fn gitlab_missing_default_branch_is_idle_only_for_a_confirmed_empty_project() {
+    let platform = adapter(Provider::Gitlab).unwrap();
+    let repo = repository(42);
+    for empty in [json!(true), json!(false), json!(null)] {
+        let mut read = |path: String| match path.as_str() {
+            "projects/42/repository/branches/main" => {
+                Err(TaskFailure::cli("404 Branch Not Found".into()))
+            }
+            "projects/42" => Ok(json!({"id":42, "default_branch":"main", "empty_repo":empty})),
+            _ => panic!("unexpected request {path}"),
+        };
+        let history =
+            history::commit_history(&platform, &mut read, &repo, &["main".into()], since(), None);
+        if empty == true {
+            let result = history.unwrap();
+            assert!(result.commits.is_empty() && result.snapshot.is_none());
+        } else {
+            assert_eq!(history.err().unwrap().kind, "permission");
+        }
+    }
+    let mut unavailable = |path: String| match path.as_str() {
+        "projects/42" => Err(TaskFailure::new("network", "timeout")),
+        _ => Err(TaskFailure::cli("404 Branch Not Found".into())),
+    };
+    assert_eq!(
+        (platform.tip)(&mut unavailable, &repo, "main")
+            .unwrap_err()
+            .kind,
+        "network"
+    );
+    let mut denied = |_: String| Err(TaskFailure::cli("403 Forbidden".into()));
+    assert_eq!(
+        (platform.tip)(&mut denied, &repo, "main").unwrap_err().kind,
+        "permission"
+    );
 }

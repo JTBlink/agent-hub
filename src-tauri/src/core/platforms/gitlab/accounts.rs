@@ -3,6 +3,10 @@ use crate::core::task_browser::TaskFailure;
 use serde_json::Value;
 /// glab has one active identity per host. Switching requires its interactive login flow.
 pub const ADAPTER: AccountAdapter = AccountAdapter {
+    #[cfg(feature = "contributions")]
+    default_host: "gitlab.com",
+    #[cfg(feature = "contributions")]
+    always_scan_default: false,
     status_args: |host| {
         let mut args = vec!["api".into(), "--method".into(), "GET".into()];
         if !host.contains(':') {

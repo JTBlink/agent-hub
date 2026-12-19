@@ -8,6 +8,7 @@ use crate::core::{
     },
     task_browser::TaskFailure,
 };
+use base64::Engine;
 use chrono::{DateTime, Duration, Utc};
 use std::collections::{BTreeMap, HashSet};
 
@@ -70,11 +71,28 @@ fn tip(
     repo: &Repository,
     branch: &str,
 ) -> Result<Option<String>, TaskFailure> {
-    let reference = read(format!(
+    let endpoint = format!(
         "projects/{}/repository/branches/{}",
         repo.id,
         urlencoding::encode(branch)
-    ))?;
+    );
+    let reference = match read(endpoint) {
+        Ok(reference) => reference,
+        // An empty GitLab project can advertise a default branch before its first
+        // commit. A 404 alone is ambiguous, so confirm it against the full project.
+        Err(error)
+            if repo.branch.as_deref() == Some(branch)
+                && error.kind == "permission"
+                && error.message.contains("404") =>
+        {
+            let project = read(format!("projects/{}", repo.id))?;
+            if project["id"] == repo.id && project["empty_repo"] == true {
+                return Ok(None);
+            }
+            return Err(error);
+        }
+        Err(error) => return Err(error),
+    };
     reference["commit"]["id"]
         .as_str()
         .map(|sha| Some(sha.to_owned()))
@@ -116,7 +134,14 @@ fn commits(
     Ok(commits)
 }
 
-/// GitLab has no per-file counts, so the third-party share comes from the commit's diff.
+struct DiffFile {
+    new: String,
+    old: String,
+    lines: Option<Lines>,
+    added: bool,
+    deleted: bool,
+}
+
 fn measure(
     read: &mut ReadApi<'_>,
     repo: &Repository,
@@ -124,46 +149,108 @@ fn measure(
     rules: &VendorRules,
 ) -> Result<Measured, TaskFailure> {
     let mut files = Vec::new();
+    let sha = urlencoding::encode(&commit.sha);
     pages(
         read,
-        &format!(
-            "projects/{}/repository/commits/{}/diff",
-            repo.id,
-            urlencoding::encode(&commit.sha)
-        ),
+        &format!("projects/{}/repository/commits/{sha}/diff", repo.id),
         |item| {
-            let diff = item["diff"].as_str().unwrap_or_default();
-            // An empty diff of a file GitLab collapsed hides its size; a binary file has none.
-            let omitted = diff.is_empty()
-                && (item["too_large"].as_bool() == Some(true)
-                    || item["collapsed"].as_bool() == Some(true));
-            files.push((
-                item["new_path"].as_str().unwrap_or_default().to_owned(),
-                item["old_path"].as_str().unwrap_or_default().to_owned(),
-                (!omitted).then(|| diff_lines(diff)),
-            ));
+            let diff = item["diff"].as_str();
+            let omitted =
+                diff == Some("") && (item["too_large"] == true || item["collapsed"] == true);
+            files.push(DiffFile {
+                new: item["new_path"].as_str().unwrap_or_default().to_owned(),
+                old: item["old_path"].as_str().unwrap_or_default().to_owned(),
+                lines: diff.filter(|_| !omitted).map(diff_lines),
+                added: item["new_file"] == true,
+                deleted: item["deleted_file"] == true,
+            });
             Ok(true)
         },
     )?;
     let total = commit.lines.clone().unwrap_or_else(|| {
         let mut sum = Lines::default();
-        for lines in files.iter().filter_map(|file| file.2.as_ref()) {
+        for lines in files.iter().filter_map(|file| file.lines.as_ref()) {
             sum += lines;
         }
         sum
     });
+    let initial = measure_files(&files, &total, rules);
+    if initial.code.partial
+        && commit.lines.is_some()
+        && recover_files(read, repo.id, &sha, &mut files)
+    {
+        let recovered = measure_files(&files, &total, rules);
+        if !recovered.code.partial {
+            return Ok(recovered);
+        }
+    }
+    Ok(initial)
+}
+
+fn measure_files(files: &[DiffFile], total: &Lines, rules: &VendorRules) -> Measured {
     let changes = || {
-        files.iter().map(|(new, old, lines)| FileChange {
-            paths: [new, old],
-            lines: lines.clone(),
+        files.iter().map(|file| FileChange {
+            paths: [&file.new, &file.old],
+            lines: file.lines.clone(),
         })
     };
-    let code = crate::core::contributions::code::code_lines(rules, &total, changes());
-    let vendor = vendor_lines(rules, &total, changes(), true);
-    Ok(Measured {
-        lines: total,
-        code,
-        vendor,
+    Measured {
+        lines: total.clone(),
+        code: crate::core::contributions::code::code_lines(rules, total, changes()),
+        vendor: vendor_lines(rules, total, changes(), true),
+    }
+}
+
+// Avoid downloading a whole repository for bulk changes. The CLI also caps each response
+// at 4 MiB. Never infer the contents of a file missing from the list itself.
+fn recover_files(read: &mut ReadApi<'_>, project: u64, sha: &str, files: &mut [DiffFile]) -> bool {
+    const MAX_READS: usize = 6;
+    let reads: usize = files
+        .iter()
+        .filter(|file| file.lines.is_none())
+        .map(|f| usize::from(!f.added) + usize::from(!f.deleted))
+        .sum();
+    if !(1..=MAX_READS).contains(&reads) {
+        return false;
+    }
+    for file in files.iter_mut().filter(|file| file.lines.is_none()) {
+        file.lines = recover_file(read, project, sha, file);
+        if file.lines.is_none() {
+            return false;
+        }
+    }
+    true
+}
+
+fn recover_file(read: &mut ReadApi<'_>, project: u64, sha: &str, file: &DiffFile) -> Option<Lines> {
+    let mut contents = |path: &str, revision: &str, absent: bool| {
+        if absent {
+            return Some(Vec::new());
+        }
+        if path.is_empty() {
+            return None;
+        }
+        let path = urlencoding::encode(path);
+        let response = read(format!(
+            "projects/{project}/repository/files/{path}?ref={revision}"
+        ))
+        .ok()?;
+        let size = response["size"].as_u64()?;
+        if size > 2 * 1024 * 1024 || response["encoding"] != "base64" {
+            return None;
+        }
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(response["content"].as_str()?)
+            .ok()?;
+        (bytes.len() as u64 == size).then_some(bytes)
+    };
+    let old = contents(&file.old, &format!("{sha}%5E"), file.added)?;
+    let new = contents(&file.new, sha, file.deleted)?;
+    let patch = git2::Patch::from_buffers(&old, None, &new, None, None).ok()?;
+    let (_, additions, deletions) = patch.line_stats().ok()?;
+    Some(Lines {
+        additions: additions as u64,
+        deletions: deletions as u64,
     })
 }
 

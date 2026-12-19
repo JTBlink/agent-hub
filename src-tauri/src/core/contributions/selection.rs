@@ -118,7 +118,7 @@ pub fn repository_choices(
     let platform = adapter(provider)?;
     let revision = authorization_revision(provider);
     let mut lists = Vec::new();
-    for target in global_targets(store, provider)? {
+    for target in global_targets(store, provider, |_| false)? {
         let host = target.host.clone();
         lists.push(
             choices_for_host(store, &platform, target, revision).unwrap_or_else(|error| {

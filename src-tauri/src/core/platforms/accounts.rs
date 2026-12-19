@@ -24,6 +24,10 @@ pub(crate) fn advance_authorization_revision(provider: Provider) {
 }
 
 pub(crate) struct AccountAdapter {
+    #[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
+    pub default_host: &'static str,
+    #[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
+    pub always_scan_default: bool,
     pub status_args: fn(&str) -> Vec<String>,
     pub login_args: fn(&str) -> Vec<String>,
     pub token_args: fn(&str) -> Vec<String>,
@@ -175,23 +179,38 @@ fn provider_name(provider: Provider) -> &'static str {
     }
 }
 
+#[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
 pub(crate) fn global_targets(
     store: &SkillStore,
     provider: Provider,
+    explicitly_selected: impl FnOnce(&str) -> bool,
 ) -> Result<Vec<AccountTarget>, TaskFailure> {
-    let (program, default_host) = match provider {
-        Provider::Github => (provider.cli()?, "github.com"),
-        Provider::Gitlab => (provider.cli()?, "gitlab.com"),
-    };
-    let mut hosts: std::collections::BTreeSet<_> = super::hosts::known_hosts(program, default_host)
-        .into_iter()
-        .collect();
+    let mut hosts = super::hosts::cli_hosts(provider.cli()?);
+    let default_host = provider.account_adapter()?.default_host;
+    if explicitly_selected(default_host) {
+        hosts.insert(default_host.into());
+    }
+    global_targets_with_hosts(store, provider, hosts)
+}
+
+#[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
+fn global_targets_with_hosts(
+    store: &SkillStore,
+    provider: Provider,
+    discovered: std::collections::HashSet<String>,
+) -> Result<Vec<AccountTarget>, TaskFailure> {
+    let mut hosts: std::collections::BTreeSet<_> = discovered.into_iter().collect();
     hosts.extend(
         remembered(store)?
             .into_iter()
             .filter(|target| target.provider == provider)
             .map(|target| target.host.to_ascii_lowercase()),
     );
+    // Retain the initial login prompt if the CLI found no configured accounts.
+    let adapter = provider.account_adapter()?;
+    if adapter.always_scan_default || hosts.is_empty() {
+        hosts.insert(adapter.default_host.into());
+    }
     Ok(hosts
         .into_iter()
         .map(|host| AccountTarget {
@@ -442,4 +461,5 @@ pub fn forget(store: &SkillStore, target: &AccountTarget) -> Result<()> {
 }
 
 #[cfg(all(test, unix, any(feature = "github", feature = "gitlab")))]
+#[path = "tests/accounts.rs"]
 mod tests;

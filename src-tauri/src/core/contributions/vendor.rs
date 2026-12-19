@@ -55,6 +55,7 @@ impl VendorRules {
 }
 
 /// Lines of one changed file, or `None` when the platform omitted its diff.
+#[derive(Clone)]
 pub struct FileChange<'a> {
     pub paths: [&'a str; 2],
     pub lines: Option<Lines>,

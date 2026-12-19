@@ -28,7 +28,7 @@ pub(crate) fn validate_branch_name(branch: &str) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn git_command(root: &Path) -> Command {
+pub(crate) fn git_command(root: &Path) -> Command {
     let mut command = Command::new("git");
     command
         .arg("--literal-pathspecs")

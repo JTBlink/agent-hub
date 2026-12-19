@@ -170,6 +170,7 @@ fn scan_report(
         .expect("fixed time zone")
         .to_utc();
     let run = Refresh {
+        checkouts: (provider == Provider::Gitlab).then(|| super::local::Checkouts::new(store)),
         scope: &scope,
         store,
         platform: &platform,
@@ -179,7 +180,9 @@ fn scan_report(
         cancel,
         settings,
     };
-    let targets = global_targets(store, provider)?;
+    let targets = global_targets(store, provider, |host| {
+        matches!(&scope, RepositoryScope::Selected(_)) && scope.includes_host(host)
+    })?;
     let mut sources = Vec::new();
     for target in targets {
         ensure_running(cancel)?;
@@ -211,6 +214,7 @@ fn scan_report(
 }
 
 struct Refresh<'a> {
+    checkouts: Option<super::local::Checkouts<'a>>,
     scope: &'a RepositoryScope,
     store: &'a SkillStore,
     platform: &'a Adapter,
@@ -274,6 +278,7 @@ impl Refresh<'_> {
         let checked_at = cached.as_ref().and_then(|source| source.updated_at);
         let rules = self.settings.vendor_rules();
         let scan = Scan {
+            checkouts: self.checkouts.as_ref().map(|index| (index, host.as_str())),
             platform: self.platform,
             since: self.since,
             previous: &previous,

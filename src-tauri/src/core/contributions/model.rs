@@ -48,6 +48,9 @@ pub struct CodeLines {
     pub lines: Lines,
     pub tests: u64,
     pub partial: bool,
+    /// Back off after an unsuccessful recovery. Older cached partials are due immediately.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) retry_after: Option<DateTime<Utc>>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

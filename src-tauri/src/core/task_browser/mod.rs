@@ -112,6 +112,10 @@ pub fn remove_binding(store: &super::skill_store::SkillStore, id: &str) -> Resul
 }
 pub fn remotes(store: &super::skill_store::SkillStore, project_id: &str) -> Result<Vec<String>> {
     let directory = super::project_paths::project_directory(store, project_id)?;
+    remotes_at(&directory)
+}
+
+pub(crate) fn remotes_at(directory: &std::path::Path) -> Result<Vec<String>> {
     let repo = git2::Repository::discover(directory)?;
     let mut result = Vec::new();
     for name in repo.remotes()?.iter().flatten() {

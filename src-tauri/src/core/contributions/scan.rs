@@ -97,6 +97,7 @@ enum WorkerEvent {
 
 pub(super) struct Scan<'a> {
     pub platform: &'a Adapter,
+    pub checkouts: Option<(&'a super::local::Checkouts<'a>, &'a str)>,
     pub since: DateTime<Utc>,
     pub previous: &'a HashMap<u64, &'a RepositoryActivity>,
     pub checked_at: Option<DateTime<Utc>>,
@@ -252,6 +253,7 @@ impl Scan<'_> {
         index: usize,
         mut prepared: Prepared,
     ) -> Option<(usize, RepositoryActivity, Outcome)> {
+        let now = Utc::now();
         let waiting: Vec<_> = prepared
             .activity
             .commits
@@ -259,7 +261,13 @@ impl Scan<'_> {
             .flatten()
             .enumerate()
             .filter(|(_, commit)| {
-                commit.code.is_none() || commit.lines.is_none() || commit.vendor.is_none()
+                commit.code.is_none()
+                    || commit.lines.is_none()
+                    || commit.vendor.is_none()
+                    || (self.checkouts.is_some()
+                        && commit.code.as_ref().is_some_and(|code| {
+                            code.partial && code.retry_after.map_or(true, |after| after <= now)
+                        }))
             })
             .map(|(position, _)| position)
             .collect();
@@ -298,12 +306,27 @@ impl Scan<'_> {
                 prepared.stopped,
             )
         };
-        let result = (!stopped)
-            .then(|| measure_commit(self.platform, read, &repository, &commit, self.rules));
+        // A supplemental read may fail after valid hunks were counted. Keep those
+        // counts but stop this repository and retry transient failures next sync.
+        let mut interrupted = false;
+        let result = (!stopped).then(|| {
+            let mut track = |endpoint| {
+                let response = read(endpoint);
+                interrupted |= response
+                    .as_ref()
+                    .is_err_and(|error| STOPPING_FAILURES.contains(&error.kind.as_str()));
+                response
+            };
+            self.measure_commit(&mut track, &repository, &commit)
+        });
         let mut state = work.lock().unwrap_or_else(|error| error.into_inner());
         let prepared = state.prepared.get_mut(&index)?;
+        prepared.stopped |= interrupted;
         match result {
-            Some(Ok(measured)) => {
+            Some(Ok(mut measured)) => {
+                if measured.code.partial && self.checkouts.is_some() && !interrupted {
+                    measured.code.retry_after = Some(Utc::now() + Duration::days(CACHE_DAYS));
+                }
                 if let Some(entry) = prepared
                     .activity
                     .commits
@@ -327,6 +350,43 @@ impl Scan<'_> {
         let prepared = state.prepared.remove(&index)?;
         drop(state);
         Some(finish(index, prepared))
+    }
+
+    fn measure_commit(
+        &self,
+        read: &mut ReadApi<'_>,
+        repository: &Repository,
+        commit: &Commit,
+    ) -> Result<Measured, TaskFailure> {
+        if commit
+            .lines
+            .as_ref()
+            .is_some_and(|lines| lines.additions == 0 && lines.deletions == 0)
+            && !commit.code.as_ref().is_some_and(|code| code.partial)
+        {
+            return Ok(Measured {
+                lines: Lines::default(),
+                vendor: Lines::default(),
+                code: Default::default(),
+            });
+        }
+        let local = || {
+            let (index, host) = self.checkouts?;
+            index.measure(host, repository, commit, self.rules, self.cancel)
+        };
+        let retry = commit.code.as_ref().is_some_and(|code| code.partial);
+        if retry {
+            if let Some(complete) = local() {
+                return Ok(complete);
+            }
+        }
+        let result = (self.platform.measure)(read, repository, commit, self.rules)?;
+        if result.code.partial && !retry {
+            if let Some(complete) = local() {
+                return Ok(complete);
+            }
+        }
+        Ok(result)
     }
 
     fn prepare(&self, repository: &Repository, read: &mut ReadApi<'_>) -> Prepared {
@@ -422,27 +482,6 @@ impl Scan<'_> {
         requests.extend(updates.into_iter().map(|entry| (entry.number, entry)));
         Ok((requests.into_values().collect(), unchanged))
     }
-}
-
-/// Line counts and the third-party share of one commit. Known totals with nothing to split
-/// need no request.
-fn measure_commit(
-    platform: &Adapter,
-    read: &mut ReadApi<'_>,
-    repository: &Repository,
-    commit: &Commit,
-    rules: &VendorRules,
-) -> Result<Measured, TaskFailure> {
-    if let Some(lines) = &commit.lines {
-        if lines.additions + lines.deletions == 0 {
-            return Ok(Measured {
-                lines: lines.clone(),
-                vendor: Lines::default(),
-                code: Default::default(),
-            });
-        }
-    }
-    (platform.measure)(read, repository, commit, rules)
 }
 
 fn finish(index: usize, prepared: Prepared) -> (usize, RepositoryActivity, Outcome) {

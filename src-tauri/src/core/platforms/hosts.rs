@@ -49,6 +49,13 @@ pub(crate) fn known_hosts(program: &str, default_host: &str) -> HashSet<String> 
     {
         return HashSet::new();
     }
+    let mut hosts = cli_hosts(program);
+    hosts.insert(default_host.into());
+    hosts
+}
+
+/// Only hosts confirmed by the CLI. The default login option is added by known_hosts.
+pub(super) fn cli_hosts(program: &str) -> HashSet<String> {
     let _probe = HOST_PROBES[usize::from(program == "glab")]
         .lock()
         .unwrap_or_else(|e| e.into_inner());
@@ -67,7 +74,7 @@ pub(crate) fn known_hosts(program: &str, default_host: &str) -> HashSet<String> 
         }
     }
     let generation = HOST_GENERATION.load(Ordering::Acquire);
-    let mut hosts = HashSet::from([default_host.into()]);
+    let mut hosts = HashSet::new();
     if let Some(launcher) = launcher {
         let mut args = launcher.args.iter().map(String::as_str).collect::<Vec<_>>();
         args.extend(if program == "glab" {

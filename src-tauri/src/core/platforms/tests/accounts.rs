@@ -235,3 +235,35 @@ fn project_launchers_remain_distinct_and_cannot_be_retargeted_to_another_host() 
     )
     .is_err());
 }
+
+#[cfg(all(feature = "gitlab", feature = "contributions"))]
+#[test]
+fn gitlab_global_targets_exclude_unconfigured_public_host_but_keep_saved_accounts() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = SkillStore::new(&temp.path().join("store.db")).unwrap();
+    let provider = Provider::Gitlab;
+    let targets = |status: &str| {
+        global_targets_with_hosts(&store, provider, super::super::hosts::status_hosts(status))
+            .unwrap()
+            .into_iter()
+            .map(|target| target.host)
+            .collect::<Vec<_>>()
+    };
+    let private = "Logged in to git.example.invalid as demo";
+    assert_eq!(targets(""), ["gitlab.com"]);
+    assert_eq!(targets(private), ["git.example.invalid"]);
+    assert_eq!(
+        targets(&format!("{private}\nLogged in to gitlab.com as demo")),
+        ["git.example.invalid", "gitlab.com"]
+    );
+    remember(
+        &store,
+        &AccountTarget {
+            context_id: "default-gitlab".into(),
+            provider,
+            host: "gitlab.com".into(),
+        },
+    )
+    .unwrap();
+    assert_eq!(targets(private), ["git.example.invalid", "gitlab.com"]);
+}

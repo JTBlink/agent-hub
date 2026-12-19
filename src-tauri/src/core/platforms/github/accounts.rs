@@ -2,6 +2,10 @@ use super::super::accounts::{AccountAdapter, LoginAccount};
 use crate::core::task_browser::TaskFailure;
 use serde_json::Value;
 pub const ADAPTER: AccountAdapter = AccountAdapter {
+    #[cfg(feature = "contributions")]
+    default_host: "github.com",
+    #[cfg(feature = "contributions")]
+    always_scan_default: true,
     status_args: |host| {
         vec![
             "auth".into(),
