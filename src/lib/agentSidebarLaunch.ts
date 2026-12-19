@@ -62,7 +62,7 @@ export async function sendAgentSidebarTerminalPrompt(
   target: AgentSidebarTerminalTarget,
   prompt: string,
   notReady: string,
-) {
+): Promise<AgentSidebarLaunchResult | void> {
   const identity = terminal.coreTerminal;
   if (!identity) return submitTerminalAgentPrompt(terminal.sessionId, prompt);
 
@@ -75,11 +75,17 @@ export async function sendAgentSidebarTerminalPrompt(
     !canContinue(pane, agent, target.path)
   )
     throw new Error(notReady);
-  await runHerdrAction(
-    herdrTarget(identity.session, pane),
-    "continue_prompt",
-    prompt,
-  );
+  const current = herdrTarget(identity.session, pane);
+  await runHerdrAction(current, "continue_prompt", prompt);
+  return {
+    attachment: {
+      project_id: target.projectId,
+      path: target.path,
+      target: current,
+      tab_id: pane.tab_id,
+    },
+    warning: null,
+  };
 }
 
 export async function sendAgentSidebarRequest(input: {

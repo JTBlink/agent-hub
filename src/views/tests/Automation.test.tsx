@@ -182,6 +182,7 @@ beforeEach(() => {
   vi.mocked(runHerdrAction).mockReset();
   vi.mocked(startHerdrAgent).mockReset();
   localStorage.removeItem("agent-hub:agent-sidebar-width");
+  localStorage.removeItem("agent-hub:sidebar-agents");
   localStorage.removeItem("agent-hub:tool-order");
   localStorage.removeItem("agent-hub:lobster-tool-order");
   vi.mocked(api.getToolStatus).mockReset().mockResolvedValue(localTools);
@@ -988,27 +989,34 @@ it("continues the side panel conversation and starts a new one after the origina
     warning: null,
   });
   vi.mocked(runHerdrAction).mockResolvedValue({ output: null, target: null });
-  await act(async () =>
-    root.render(
-      <MemoryRouter initialEntries={["/example"]}>
-        <WorkspaceFilesContext.Provider
-          value={{
-            checkout: { projectId: project.id, worktreePath: project.path },
-            files: {},
-            setFiles: vi.fn(),
-            setCheckout: vi.fn(),
-          }}
-        >
-          <DiagnosisWorkbench />
-        </WorkspaceFilesContext.Provider>
-      </MemoryRouter>,
-    ),
-  );
+  const renderWindow = (key: string) =>
+    act(async () =>
+      root.render(
+        <MemoryRouter key={key} initialEntries={["/example"]}>
+          <WorkspaceFilesContext.Provider
+            value={{
+              checkout: { projectId: project.id, worktreePath: project.path },
+              files: {},
+              setFiles: vi.fn(),
+              setCheckout: vi.fn(),
+            }}
+          >
+            <DiagnosisWorkbench />
+          </WorkspaceFilesContext.Provider>
+        </MemoryRouter>,
+      ),
+    );
+  await renderWindow("initial");
   await click("Agent 侧栏");
   await input("给 Agent 的请求", "检查执行结果");
   await click("发送给 Agent");
   expect(startHerdrAgent).toHaveBeenCalledTimes(1);
 
+  // The WebView can be recreated while the Core terminal remains alive.
+  await renderWindow("reloaded");
+  await click("Agent 侧栏");
+  expect(getHerdrSnapshot).not.toHaveBeenCalled();
+  expect(runHerdrAction).not.toHaveBeenCalled();
   await refreshAgentContext();
   await click("清空上下文");
   await input("给 Agent 的请求", "继续调查");

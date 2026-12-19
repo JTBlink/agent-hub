@@ -14,6 +14,10 @@ import {
   type AgentSidebarEvidence,
   type AgentSidebarRequest,
 } from "../lib/agentSidebarContext";
+import {
+  readSidebarBinding,
+  saveSidebarBinding,
+} from "../lib/agentSidebarBindings";
 import { agentDeliveryTabTitle } from "../lib/agentDelivery";
 import { enabledInstalledAgents } from "../lib/agentAvailability";
 import {
@@ -328,15 +332,21 @@ export function useAgentSidebarComposer(
     const conversationNotReady = t("agentSidebar.conversationNotReady");
     try {
       const deliveryPrompt = await images.preparePrompt(prompt);
+      let result: AgentSidebarLaunchResult | void;
       if (terminal) {
-        await sendAgentSidebarTerminalPrompt(
+        result = await sendAgentSidebarTerminalPrompt(
           terminal,
           terminalTarget,
           deliveryPrompt,
           conversationNotReady,
         );
       } else {
-        const result = await sendAgentSidebarRequest({
+        const conversation =
+          conversations?.get(key) ?? readSidebarBinding(terminalTarget);
+        // Keep the original terminal reachable if the live Agent needs attention.
+        if (conversation && mounted.current)
+          setDelivery({ key, result: conversation });
+        result = await sendAgentSidebarRequest({
           projectId,
           path,
           agent,
@@ -346,12 +356,17 @@ export function useAgentSidebarComposer(
           }),
           prompt: deliveryPrompt,
           coreRequired: t("agentSidebar.coreRequired"),
-          conversation: conversations?.get(key),
+          conversation,
           conversationNotReady,
           unconfirmed: t("agentSidebar.unconfirmed"),
           launchSettingsBusy: t("agentSidebar.launchSettingsBusy"),
         });
-        if (!result.warning) conversations?.set(key, result);
+      }
+      if (result) {
+        if (!result.warning) {
+          conversations?.set(key, result);
+          saveSidebarBinding(key, result);
+        }
         if (mounted.current) setDelivery({ key, result });
         if (result.warning) return;
       }

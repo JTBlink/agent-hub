@@ -210,7 +210,7 @@ function ContributionWorkspace({
             ? t("contributions.signIn", platformName)
             : undefined;
     return {
-      id: `contributions:${platform.id}:${view}`,
+      id: "contributions",
       title: t("contributions.title"),
       fields: [
         { label: t("contributions.platform"), value: platform.label },
