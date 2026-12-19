@@ -215,3 +215,21 @@ it("intersects multi-select authors and repositories without mixing hosts or oth
   ).toBe("unavailable");
   expect(base.repos).toHaveLength(6);
 });
+
+it("includes both boundaries of a single UTC+8 day for commits and requests", () => {
+  const snapshot = report();
+  snapshot.sources[0].repositories[0].requests![0].opened_at =
+    "2026-12-04T15:59:59Z";
+  const commits = snapshot.sources[0].repositories[0].commits!;
+  commits[0].date = "2026-12-03T16:00:00Z";
+  commits[1].date = "2026-12-04T16:00:00Z";
+  const view = filterReport(snapshot, { from: "2026-12-04", to: "2026-12-04" });
+  expect(
+    view.entries
+      .filter((entry) => entry.kind === "commit")
+      .map((entry) => entry.id),
+  ).toEqual(["a", "c"]);
+  expect(view.totals.opened).toBe(1);
+  expect(view.totals.merged).toBe(0);
+  expect(view.totals.changed).toBe(21);
+});

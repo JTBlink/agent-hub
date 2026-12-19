@@ -174,6 +174,36 @@ it("captures the visible trend and updated period without treating an empty repo
   );
   expect(await capture()).toContain("Last 7 days");
   expect(await capture()).not.toContain("Last 30 days");
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[aria-label="Custom"]')!.click(),
+  );
+  const [start, end] =
+    host.querySelectorAll<HTMLInputElement>('input[type="date"]');
+  expect(start.min).toBe("2026-09-14");
+  expect(end.max).toBe("2026-12-12");
+  async function change(input: HTMLInputElement, date: string) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(input, date);
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  }
+  await change(end, "2026-12-01");
+  expect(host.querySelector('[role="alert"]')).toBeTruthy();
+  expect(await capture()).toContain("2026-12-06 – 2026-12-12 · UTC+8");
+  await change(start, "2026-12-01");
+  expect(await capture()).toContain("2026-12-01 – 2026-12-01 · UTC+8");
+  await change(start, "2026-09-13");
+  expect(await capture()).toContain("2026-12-01 – 2026-12-01 · UTC+8");
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>('[aria-label="Last 30 days"]')!
+      .click(),
+  );
+  expect(host.querySelector('input[type="date"]')).toBeNull();
+  expect(await capture()).toContain("Last 30 days");
 });
 
 it("lets a first-time visitor select a discovered repository before the report is ready", async () => {

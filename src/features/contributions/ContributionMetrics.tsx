@@ -13,7 +13,6 @@ import {
   dayMs,
   summarize,
   timeZone,
-  type Days,
   type Metric,
   type ReportView,
 } from "./report";
@@ -120,8 +119,9 @@ export function ContributionMetrics({
   );
 }
 
-function trendBuckets(data: ReportView, days: Days, metric: Metric) {
-  const interval = days === 90 ? 7 : 1;
+function trendBuckets(data: ReportView, metric: Metric) {
+  const days = (data.end - data.start) / dayMs;
+  const interval = days > 31 ? 7 : 1;
   const buckets: {
     from: number;
     to: number;
@@ -147,13 +147,11 @@ function trendBuckets(data: ReportView, days: Days, metric: Metric) {
 
 export function ContributionTrend({
   data,
-  days,
   metric,
   onMetric,
   format,
 }: {
   data: ReportView;
-  days: Days;
   metric: Metric;
   onMetric: (value: Metric) => void;
   format: (value: number) => string;
@@ -161,7 +159,7 @@ export function ContributionTrend({
   const { t, i18n } = useTranslation();
   const exact = new Intl.NumberFormat(i18n.language).format;
   const hint = trendHint(data);
-  const buckets = trendBuckets(data, days, metric);
+  const buckets = trendBuckets(data, metric);
   const maximum = Math.max(
     4,
     Math.ceil(

@@ -1,6 +1,5 @@
 import { taskPlatforms } from "@app/platforms";
 import {
-  CalendarDays,
   ChartNoAxesCombined,
   FolderGit2,
   RefreshCw,
@@ -37,11 +36,11 @@ import {
 } from "./ContributionSyncProgress";
 import { ContributionSyncSettingsDialog } from "./ContributionSyncSettingsDialog";
 import {
-  dayMs,
+  containsPeriod,
   contributionNumber,
+  reportPeriod,
   requestType,
-  timeZone,
-  type Days,
+  type Period,
   type Metric,
   type Report,
   type View,
@@ -51,9 +50,9 @@ import { ContributionFilters } from "./ContributionFilters";
 import { emptyFilters, useContributionFilters } from "./useContributionFilters";
 import { trendHint } from "./metrics";
 import { useContributionReport } from "./useContributionReport";
+import { ContributionPeriod } from "./ContributionPeriod";
 import "./contributions.css";
 
-const periods: Days[] = [7, 30, 90];
 /** GitLab is the primary contribution source; GitHub stays one click away. */
 const defaultPlatform: TaskProvider = "gitlab";
 
@@ -141,7 +140,7 @@ function ContributionWorkspace({
   onPlatform: (provider: TaskProvider) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const [days, setDays] = useState<Days>(30);
+  const [selectedPeriod, setPeriod] = useState<Period>(30);
   const [metric, setMetric] = useState<Metric>("lines");
   const [view, setView] = useState<View>("overview");
   const [selection, setSelection] = useState<Selection>();
@@ -160,9 +159,15 @@ function ContributionWorkspace({
     refresh,
     refreshIdentity,
   } = useContributionReport(platform.id);
+  // A refreshed snapshot may no longer contain the previously selected dates.
+  const period =
+    typeof selectedPeriod !== "number" &&
+    (!report || !containsPeriod(reportPeriod(report.anchor), selectedPeriod))
+      ? 30
+      : selectedPeriod;
   const { options, filters, data, setFilters } = useContributionFilters(
     report,
-    days,
+    period,
     sync?.inventories,
   );
   // First loads and user refreshes take the centre; background syncs keep the report visible.
@@ -214,7 +219,11 @@ function ContributionWorkspace({
         { label: t("contributions.syncStatus"), value: status },
         {
           label: t("contributions.range"),
-          value: visible && t("contributions.days", { count: days }),
+          value:
+            visible &&
+            (typeof period === "number"
+              ? t("contributions.days", { count: period })
+              : `${period.from} – ${period.to} · UTC+8`),
         },
         {
           label: t("contributions.trend"),
@@ -290,12 +299,6 @@ function ContributionWorkspace({
       returnFocus.current?.focus({ preventScroll: true }),
     );
   };
-  const dateFormat = new Intl.DateTimeFormat(i18n.language, {
-    month: "short",
-    day: "numeric",
-    timeZone,
-  });
-
   return (
     // Same account entry and dialog as the task panel, sharing one identity snapshot.
     <PlatformAccountsProvider refreshKey={accountRefresh}>
@@ -374,27 +377,11 @@ function ContributionWorkspace({
           (data && names.length > 0)) && (
           <div className="shrink-0 space-y-2 pb-2">
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-              <SingleChoiceGroup
-                label={t("contributions.range")}
-                value={String(days)}
-                onChange={(value) => {
-                  const next = periods.find(
-                    (period) => String(period) === value,
-                  );
-                  if (next) setDays(next);
-                }}
-                options={periods.map((period) => ({
-                  value: String(period),
-                  label: t("contributions.days", { count: period }),
-                }))}
+              <ContributionPeriod
+                anchor={report?.anchor}
+                value={period}
+                onChange={setPeriod}
               />
-              {data && (
-                <span className="flex items-center gap-1.5">
-                  <CalendarDays size={13} />
-                  {dateFormat.format(data.start)} –{" "}
-                  {dateFormat.format(data.end - dayMs)} · UTC+8
-                </span>
-              )}
               {platform.id === "gitlab" && (
                 <ScanRepositoryPicker
                   scope={repositoryScope}
@@ -517,7 +504,6 @@ function ContributionWorkspace({
                 <div className="contribution-analysis">
                   <ContributionTrend
                     data={data}
-                    days={days}
                     metric={metric}
                     onMetric={setMetric}
                     format={format}

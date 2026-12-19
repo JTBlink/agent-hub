@@ -4,7 +4,7 @@ import {
   authorKey,
   filterReport,
   scopeReport,
-  type Days,
+  type Period,
   repositoryKey,
   type Report,
   type ReportFilters,
@@ -55,7 +55,7 @@ export function filterOptions(report?: Report, inventories: Inventories = {}) {
 
 export function useContributionFilters(
   report: Report | undefined,
-  days: Days,
+  range: Period,
   inventories?: Inventories,
 ) {
   const [selectedFilters, setFilters] = useState(emptyFilters);
@@ -75,8 +75,8 @@ export function useContributionFilters(
     [selectedFilters, options],
   );
   const period = useMemo(
-    () => report && filterReport(report, days),
-    [report, days],
+    () => report && filterReport(report, range),
+    [report, range],
   );
   const data = useMemo(
     () => period && scopeReport(period, filters),

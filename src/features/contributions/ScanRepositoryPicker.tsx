@@ -1,4 +1,4 @@
-import { ChevronDown, FolderGit2, Search } from "lucide-react";
+import { ChevronDown, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppDialog } from "../../components/AppDialog";
@@ -23,17 +23,19 @@ export function ScanRepositoryPicker({
     <>
       <button
         type="button"
-        className="app-button-secondary ml-auto h-8 max-w-full text-xs"
+        className="app-button-ghost ml-auto h-8 min-w-0 max-w-full gap-1.5 px-1 text-xs"
         aria-haspopup="dialog"
+        aria-expanded={open}
         aria-label={t("contributions.configureScan")}
         title={t("contributions.configureScan")}
         disabled={disabled}
         onClick={() => setOpen(true)}
       >
-        <FolderGit2 size={14} aria-hidden="true" />
-        <span className="text-muted">{t("contributions.repositoryScope")}</span>
+        <span className="shrink-0 text-muted">
+          {t("contributions.repositoryScope")}
+        </span>
         <span className="truncate">{label}</span>
-        <ChevronDown size={13} aria-hidden="true" />
+        <ChevronDown className="shrink-0" size={13} aria-hidden="true" />
       </button>
       {open && (
         <ScanDialog

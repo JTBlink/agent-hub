@@ -19,7 +19,8 @@ export function directoryNames(text: string) {
   ];
 }
 
-export type Days = 7 | 30 | 90;
+export type CustomPeriod = { from: string; to: string };
+export type Period = 7 | 30 | 90 | CustomPeriod;
 export type Metric = "commits" | "lines";
 export type View = "overview" | "repositories" | "issues";
 
@@ -135,8 +136,23 @@ export interface AuthorRow extends Totals {
 
 export const dayMs = 86_400_000;
 export const timeZone = "Asia/Shanghai";
-export const reportEnd = (report: Report) =>
-  Date.parse(`${report.anchor}T00:00:00+08:00`) + dayMs;
+const midnight = (date: string) => Date.parse(`${date}T00:00:00+08:00`);
+export function daysEndingOn(anchor: string, days: number): CustomPeriod {
+  const first = Date.parse(anchor) - (days - 1) * dayMs;
+  return { from: new Date(first).toISOString().slice(0, 10), to: anchor };
+}
+// Match the history retained by the contribution snapshot.
+export const reportPeriod = (anchor: string) => daysEndingOn(anchor, 90);
+
+export function containsPeriod(bounds: CustomPeriod, period: CustomPeriod) {
+  return (
+    period.from.length === 10 &&
+    period.to.length === 10 &&
+    bounds.from <= period.from &&
+    period.from <= period.to &&
+    period.to <= bounds.to
+  );
+}
 export const requestType = (provider: TaskProvider) =>
   provider === "github" ? "PR" : "MR";
 
@@ -279,9 +295,11 @@ export function scopeReport(
   return reportView(base.start, base.end, repos, true);
 }
 
-export function filterReport(report: Report, days: Days) {
-  const end = reportEnd(report);
-  const start = end - days * dayMs;
+export function filterReport(report: Report, period: Period) {
+  const { from, to } =
+    typeof period === "number" ? daysEndingOn(report.anchor, period) : period;
+  const start = midnight(from);
+  const end = midnight(to) + dayMs;
   const repos = report.sources.flatMap((source) =>
     source.repositories.map((repository) =>
       repositoryRow(source, repository, start, end),
