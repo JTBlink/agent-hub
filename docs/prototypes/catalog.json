@@ -2,11 +2,11 @@
   {
     "id": "contribution-dashboard",
     "title": "代码贡献看板",
-    "description": "通过独立活动栏入口分平台查看全部授权远端仓库的提交、增删行、变动行和 PR 或 MR。",
+    "description": "通过独立活动栏入口分平台查看扫描范围内仓库的提交、增删行、变动行和 PR 或 MR。",
     "status": "已有实现",
     "path": "/docs/prototypes/contribution-dashboard/",
     "source": "docs/prototypes/contribution-dashboard/",
-    "implementation": "正式工作台按现有 GitHub、GitLab 功能开关独立发现仓库、缓存和同步统计。此原型使用演示数据展示交互。"
+    "implementation": "正式工作台按现有 GitHub、GitLab 功能开关独立发现仓库、缓存和同步统计。GitLab 默认扫描已加入的项目，手动保存后只扫描勾选的仓库。原型使用演示数据展示交互。"
   },
   {
     "id": "fleet-monitor",
