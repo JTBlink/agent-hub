@@ -17,6 +17,12 @@
 4. 只读检查不足时，可对单个只读编辑器做临时挂载探针并捕获异常；说明其内存副作用，结束后销毁或重建该编辑器。禁止在 Console 执行未经核实的远端写入、文件写入或安全配置修改。
 5. 修复后在同一文件、同一布局验证用户可见效果，再补充主题、缩放和交互检查。区分测试通过、实际窗口复验、提交和发布。
 
+## Agent 侧栏重复开标签
+
+两个表单的按钮都叫「发送给 Agent」。先按页面和表单核对入口。自由指令从 `AgentSidebar` 进入 `useAgentSidebarComposer`，任务启动从 `TaskStartPanel` 进入 `launchTaskAgent`。
+
+排查[自由指令续发](../../../docs/architecture/agent-sidebar.md#发送与结果)时，固定项目、工作树和 Agent，分别验证同页追问、切换视图后重新获取上下文、重载窗口后追问。对照上下文 ID、窗格与终端标识和实际启动次数，区分上下文变化、关联丢失和终端已关闭。
+
 ## CodeMirror / Vite 依赖实例冲突
 
 典型信号：语言模块加载成功，但编辑器没有 language facet、语法树为空；挂载扩展时报 `Unrecognized extension value`，并提示存在多个 `@codemirror/state` 实例。
