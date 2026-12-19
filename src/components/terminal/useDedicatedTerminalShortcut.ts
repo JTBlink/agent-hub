@@ -12,6 +12,7 @@ import {
   HERDR_AGENT_IDLE,
   HERDR_CORE_VERSION,
   herdrDirectoryKey,
+  herdrRefusedStartupSend,
   herdrTarget,
   sameHerdrPane,
   type HerdrOpenedWorkspace,
@@ -27,6 +28,7 @@ import { terminalPaneProps } from "./terminalPaneProps";
 
 const REPEAT_INTERVAL_MS = 1000;
 const START_TIMEOUT_MS = 60_000;
+const MAX_STARTUP_RETRIES = 2;
 
 type AgentLaunch = Extract<TerminalQuickLaunch, { kind: "agent" }>;
 type ShortcutRun = {
@@ -41,6 +43,43 @@ function ready(pane?: HerdrPane) {
     (pane.agent_status === HERDR_AGENT_IDLE ||
       pane.agent_status === HERDR_AGENT_DONE)
   );
+}
+
+async function submitDedicated(
+  run: ShortcutRun,
+  target: HerdrTarget,
+  prompt: string,
+  freshGoal: boolean,
+  nextPane: () => Promise<HerdrPane | undefined>,
+  expectedAgent: string,
+) {
+  for (let retry = 0; ; retry++) {
+    run.submitted = target;
+    try {
+      await runHerdrAction(
+        target,
+        freshGoal ? "fresh_codex_prompt" : "dedicated_prompt",
+        prompt,
+      );
+      return;
+    } catch (error) {
+      // A fresh goal can already have sent /clear. Never replay that sequence.
+      if (freshGoal || !herdrRefusedStartupSend(error, target)) throw error;
+      run.submitted = undefined;
+      if (retry >= MAX_STARTUP_RETRIES || target.revision !== 0) throw error;
+      const latest = await nextPane();
+      // Resubmit the original target so Core also verifies its agent session.
+      if (
+        !latest?.agent_session ||
+        latest.agent !== expectedAgent ||
+        latest.agent_status !== HERDR_AGENT_IDLE ||
+        latest.workspace_id !== target.workspace_id ||
+        latest.revision !== target.revision ||
+        !sameHerdrPane(latest, target)
+      )
+        throw error;
+    }
+  }
 }
 
 /** Reuse one agent tab per shortcut and checkout and ignore repeat submissions. */
@@ -120,6 +159,16 @@ export function useDedicatedTerminalShortcut({
     onError("");
     try {
       let pane = await read();
+      let createdTabId: string | undefined;
+      const stillOpen = () =>
+        current() &&
+        (!createdTabId || tabs.current.some(({ id }) => id === createdTabId));
+      const nextPane = async () => {
+        await new Promise((resolve) => setTimeout(resolve, REPEAT_INTERVAL_MS));
+        if (!stillOpen()) return;
+        const latest = await read();
+        return stillOpen() ? latest : undefined;
+      };
       if (!current()) return;
       const freshGoal = !!pane && isCodexGoal(launch.agent, prompt);
       if (pane) {
@@ -170,18 +219,14 @@ export function useDedicatedTerminalShortcut({
           tab_title: entry.label,
           prompt: undefined,
         };
+        createdTabId = tab.id;
         open(tab);
         const deadline = performance.now() + START_TIMEOUT_MS;
         while (!ready(pane)) {
           if (pane?.attention_kind === "error" || performance.now() >= deadline)
             throw unavailable();
-          await new Promise((resolve) =>
-            setTimeout(resolve, REPEAT_INTERVAL_MS),
-          );
-          if (!current() || !tabs.current.some(({ id }) => id === tab.id))
-            return;
-          pane = await read();
-          if (!current()) return;
+          pane = await nextPane();
+          if (!stillOpen()) return;
         }
       }
 
@@ -193,13 +238,13 @@ export function useDedicatedTerminalShortcut({
         pane.revision <= run.submitted.revision
       )
         return;
-      // A successful delivery may still look idle until Core observes its turn.
-      // Keep the receipt even if the send outcome is unclear.
-      run.submitted = herdrTarget(session, pane);
-      await runHerdrAction(
-        run.submitted,
-        freshGoal ? "fresh_codex_prompt" : "dedicated_prompt",
+      await submitDedicated(
+        run,
+        herdrTarget(session, pane),
         prompt,
+        freshGoal,
+        nextPane,
+        expectedAgent,
       );
     } catch (error) {
       if (current()) onError(getErrorMessage(error, unavailable().message));

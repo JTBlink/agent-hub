@@ -1,9 +1,12 @@
+import { isAppError } from "../../lib/error";
+
 /** Shared wire contracts for optional workspace integrations and saved layouts. */
 export const HERDR_CORE_VERSION = "herdr-core";
 export const HERDR_AGENT_IDLE = "idle";
 export const HERDR_AGENT_WORKING = "working";
 export const HERDR_AGENT_DONE = "done";
 export const HERDR_MARK_SEEN = "mark_seen";
+const STARTUP_UNSETTLED = "is still starting: its output has not settled";
 
 export interface HerdrSessionInfo {
   name: string;
@@ -87,6 +90,18 @@ export function herdrTarget(session: string, pane: HerdrPane): HerdrTarget {
 
 export function isHerdrCoreTarget(target?: HerdrTarget): boolean {
   return target?.pane_id.startsWith("hc:") ?? false;
+}
+
+// HC rejects this exact send before typing anything. Other failures can
+// follow dispatch, including a lost reply, so keep their delivery receipt.
+export function herdrRefusedStartupSend(error: unknown, target: HerdrTarget) {
+  const address = /^hc:(t[a-z0-9]+)$/.exec(target.pane_id)?.[1];
+  return (
+    !!address &&
+    isAppError(error) &&
+    error.kind === "io" &&
+    error.message === `${address} ${STARTUP_UNSETTLED}`
+  );
 }
 
 export function herdrDirectoryKey(path?: string | null): string | undefined {
