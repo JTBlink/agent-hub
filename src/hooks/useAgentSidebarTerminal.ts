@@ -1,4 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getHerdrSnapshot } from "@app/herdr";
+import {
+  HERDR_CORE_VERSION,
+  sameHerdrPane,
+} from "../integrations/herdr/contracts";
+import { readSidebarBinding } from "../lib/agentSidebarBindings";
 import type {
   AgentSidebarLaunchResult,
   AgentSidebarTerminalSession,
@@ -34,11 +40,18 @@ export function useAgentSidebarTerminal(
     view?.attachment && ((matches && result?.attachment) || view.attachment);
   const direct = matches && !attachment;
 
+  const retryAttachment = useAttachmentRetry(
+    attachment,
+    finished && matches && tab === "terminal",
+  );
   const selectTab = (next: Tab) => {
     if (next === "terminal" && !matches) {
       if (busy) return;
       if (target) {
-        setView({ target, attachment: result?.attachment, attempt: 0 });
+        // Opening the terminal before the first post-reload send must attach
+        // the same saved pane. Core checks the checkout and identity on attach.
+        const conversation = result ?? readSidebarBinding(target);
+        setView({ target, attachment: conversation?.attachment, attempt: 0 });
         setSession(undefined);
         setFinished(false);
       }
@@ -52,7 +65,12 @@ export function useAgentSidebarTerminal(
   const restart = () => {
     setFinished(false);
     setView(
-      (current) => current && { ...current, attempt: current.attempt + 1 },
+      (current) =>
+        current && {
+          ...current,
+          attachment: retryAttachment ? attachment : undefined,
+          attempt: current.attempt + 1,
+        },
     );
   };
 
@@ -62,14 +80,56 @@ export function useAgentSidebarTerminal(
     matches,
     target: view?.target,
     attachment,
-    paneKey: view && JSON.stringify([view.target.key, view.attempt]),
+    paneKey:
+      view &&
+      JSON.stringify([
+        view.target.key,
+        view.attempt,
+        attachment?.target.pane_id,
+        attachment?.target.terminal_id,
+      ]),
     direct,
     session: direct ? session : undefined,
     finished,
     finish,
     restart,
+    retryAttachment,
     onReady: (control: AgentSidebarTerminalSession | null) => {
-      if (control && !view?.attachment) setSession(control);
+      if (!control) return;
+      setFinished(false);
+      if (!view?.attachment) setSession(control);
     },
   };
+}
+
+function useAttachmentRetry(
+  attachment: TerminalView["attachment"],
+  verify: boolean,
+) {
+  const [closed, setClosed] = useState<typeof attachment>();
+  useEffect(() => {
+    if (!verify || !attachment) return;
+    let current = true;
+    const saved = attachment.target;
+    // An attach error alone does not prove that starting another Agent is safe.
+    void getHerdrSnapshot(saved.session).then(
+      (snapshot) => {
+        if (
+          current &&
+          snapshot.version === HERDR_CORE_VERSION &&
+          !snapshot.panes.some((pane) => sameHerdrPane(saved, pane))
+        ) {
+          setClosed(attachment);
+        }
+      },
+      () => {
+        /* Allow retrying the same attachment if Core is unavailable. */
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [attachment, verify]);
+
+  return !!attachment && attachment !== closed;
 }

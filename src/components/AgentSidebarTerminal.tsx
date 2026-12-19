@@ -54,13 +54,17 @@ export function AgentSidebarTerminal({
               onExit={terminal.finish}
               onStartError={terminal.finish}
             />
-            {terminal.finished && !attachment && (
+            {terminal.finished && (
               <button
                 type="button"
                 className="app-button-secondary m-2 self-start"
                 onClick={terminal.restart}
               >
-                {t("agentSidebar.restartAgent")}
+                {t(
+                  terminal.retryAttachment
+                    ? "common.retry"
+                    : "agentSidebar.restartAgent",
+                )}
               </button>
             )}
           </Suspense>

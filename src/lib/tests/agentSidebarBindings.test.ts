@@ -62,3 +62,14 @@ it("treats corrupt data as missing and tolerates storage errors after delivery",
   });
   expect(() => saveSidebarBinding(destination.key, result)).not.toThrow();
 });
+
+it("recovers an older contribution title-bar binding only for its original destination", () => {
+  const key = (scope: string, agent = "codex") =>
+    JSON.stringify([scope, destination.projectId, destination.path, agent]);
+  saveSidebarBinding(key("workbench-agent:/contributions"), result);
+  const lookup = (scope: string, agent?: string) =>
+    readSidebarBinding({ ...destination, key: key(scope, agent) });
+  expect(lookup("contributions")?.attachment.target).toEqual(target);
+  expect(lookup("contributions", "claude")).toBeUndefined();
+  expect(lookup("workbench-agent:/git")).toBeUndefined();
+});

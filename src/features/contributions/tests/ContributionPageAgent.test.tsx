@@ -15,6 +15,7 @@ import {
   AgentSidebarContext,
   useAgentSidebarController,
 } from "../../../hooks/useAgentSidebar";
+import { useAgentSidebarTerminal } from "../../../hooks/useAgentSidebarTerminal";
 import { useAgentSidebarComposer } from "../../../hooks/useAgentSidebarComposer";
 import i18n, { i18nReady } from "../../../i18n";
 import {
@@ -22,7 +23,10 @@ import {
   herdrTarget,
   type HerdrPane,
 } from "../../../integrations/herdr/contracts";
-import type { AgentSidebarRequest } from "../../../lib/agentSidebarContext";
+import {
+  workbenchAgentRequest,
+  type AgentSidebarRequest,
+} from "../../../lib/agentSidebarContext";
 import type { Project } from "../../../lib/tauri";
 import { ContributionPage } from "../ContributionPage";
 
@@ -80,8 +84,39 @@ function Composer({
     sidebar.setContext,
     sidebar.conversations,
   );
+  const terminal = useAgentSidebarTerminal(
+    composer.terminalTarget,
+    composer.result,
+    composer.busy,
+  );
   return (
     <>
+      <button onClick={() => terminal.selectTab("terminal")}>Open agent</button>
+      <button onClick={terminal.finish}>Attach failed</button>
+      <button onClick={terminal.restart}>Retry</button>
+      <button onClick={() => terminal.onReady({ sessionId: "reconnected" })}>
+        Ready
+      </button>
+      {terminal.finished && <output data-finished />}
+      <output data-terminal>
+        {terminal.direct ? "new" : terminal.attachment?.target.pane_id}
+      </output>
+      <button
+        onClick={() => {
+          composer.captureContext(
+            workbenchAgentRequest(
+              project,
+              project.path,
+              i18n.t,
+              "/contributions",
+              "Code contributions",
+            ),
+          );
+          composer.setInstruction("Follow up before the dashboard loads");
+        }}
+      >
+        Capture fallback
+      </button>
       <button
         onClick={() => {
           composer.captureContext(sidebar.readContext(sidebar.route));
@@ -100,7 +135,7 @@ function Composer({
   );
 }
 
-it("continues the contribution conversation after changing view or platform", async () => {
+it("reuses the contribution pane across reload, title-bar fallback, view and platform changes", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   await i18nReady;
   await i18n.changeLanguage("en");
@@ -161,6 +196,25 @@ it("continues the contribution conversation after changing view or platform", as
     );
     await click("Capture");
     await click("Send");
+    // Recreate the window without the in-memory conversation map.
+    await act(async () =>
+      root.render(
+        <MemoryRouter key="reloaded">
+          <Workbench />
+        </MemoryRouter>,
+      ),
+    );
+    await click("Capture");
+    await click("Open agent");
+    expect(host.querySelector("[data-terminal]")?.textContent).toBe(
+      pane.pane_id,
+    );
+    expect(runHerdrAction).not.toHaveBeenCalled();
+    await click("Capture fallback");
+    expect(host.querySelector("[data-terminal]")?.textContent).toBe(
+      pane.pane_id,
+    );
+    await click("Send");
     await click("Capture");
     await click("Send");
     await click("Repositories", navigation);
@@ -170,9 +224,9 @@ it("continues the contribution conversation after changing view or platform", as
     await click("Capture");
     await click("Send");
     expect(startHerdrAgent).toHaveBeenCalledTimes(1);
-    expect(runHerdrAction).toHaveBeenCalledTimes(3);
+    expect(runHerdrAction).toHaveBeenCalledTimes(4);
     expect(runHerdrAction).toHaveBeenNthCalledWith(
-      2,
+      3,
       target,
       "continue_prompt",
       expect.stringContaining("View: Repositories"),
@@ -182,8 +236,29 @@ it("continues the contribution conversation after changing view or platform", as
       "continue_prompt",
       expect.stringContaining("Reporting platform: GitHub"),
     );
+    vi.mocked(getHerdrSnapshot).mockRejectedValueOnce(new Error("offline"));
+    await click("Attach failed");
+    expect(host.querySelector("[data-finished]")).toBeTruthy();
+    await click("Retry");
+    expect(host.querySelector("[data-terminal]")?.textContent).toBe(
+      pane.pane_id,
+    );
+    await click("Attach failed");
+    await click("Ready");
+    expect(host.querySelector("[data-finished]")).toBeNull();
+    vi.mocked(getHerdrSnapshot).mockResolvedValueOnce({
+      version: HERDR_CORE_VERSION,
+      workspaces: [],
+      tabs: [],
+      panes: [],
+      agents: [],
+    });
+    await click("Attach failed");
+    await click("Retry");
+    expect(host.querySelector("[data-terminal]")?.textContent).toBe("new");
   } finally {
     await act(async () => root.unmount());
+    localStorage.clear();
     host.remove();
     navigation.remove();
     vi.unstubAllGlobals();

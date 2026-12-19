@@ -17,6 +17,7 @@ import {
 import {
   readSidebarBinding,
   saveSidebarBinding,
+  sidebarConversationKey,
 } from "../lib/agentSidebarBindings";
 import { agentDeliveryTabTitle } from "../lib/agentDelivery";
 import { enabledInstalledAgents } from "../lib/agentAvailability";
@@ -33,7 +34,6 @@ import {
   type HerdrAgent,
 } from "../lib/terminalAgents";
 import type { Project, ToolInfo } from "../lib/tauri";
-import { herdrDirectoryKey } from "../integrations/herdr/contracts";
 
 const PROMPT_LIMIT = 32 * 1024;
 
@@ -166,12 +166,12 @@ export function useAgentSidebarComposer(
   const terminalTarget =
     project && path && selected
       ? {
-          key: JSON.stringify([
+          key: sidebarConversationKey(
             request.id,
             project.id,
-            herdrDirectoryKey(path),
+            path,
             selected.id,
-          ]),
+          ),
           projectId: project.id,
           path,
           agent: selected.id,
