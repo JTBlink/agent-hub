@@ -37,11 +37,8 @@ import {
 } from "./ContributionSyncProgress";
 import { ContributionSyncSettingsDialog } from "./ContributionSyncSettingsDialog";
 import {
-  containsPeriod,
   contributionNumber,
-  reportPeriod,
   requestType,
-  type Period,
   type Metric,
   type Report,
   type View,
@@ -51,6 +48,7 @@ import { ContributionFilters } from "./ContributionFilters";
 import { emptyFilters, useContributionFilters } from "./useContributionFilters";
 import { contributionSummaryFields } from "./metrics";
 import { useContributionReport } from "./useContributionReport";
+import { useContributionPeriod } from "./useContributionPeriod";
 import { ContributionPeriod } from "./ContributionPeriod";
 import "./contributions.css";
 
@@ -141,7 +139,6 @@ function ContributionWorkspace({
   onPlatform: (provider: TaskProvider) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const [selectedPeriod, setPeriod] = useState<Period>(30);
   const [metric, setMetric] = useState<Metric>("lines");
   const [view, setView] = useState<View>("overview");
   const [selection, setSelection] = useState<Selection>();
@@ -160,12 +157,8 @@ function ContributionWorkspace({
     refresh,
     refreshIdentity,
   } = useContributionReport(platform.id);
-  // A refreshed snapshot may no longer contain the previously selected dates.
-  const period =
-    typeof selectedPeriod !== "number" &&
-    (!report || !containsPeriod(reportPeriod(report.anchor), selectedPeriod))
-      ? 30
-      : selectedPeriod;
+  const { bounds, period, pending, expired, selectPeriod } =
+    useContributionPeriod(report, busy, refresh);
   const { options, filters, data, setFilters } = useContributionFilters(
     report,
     period,
@@ -385,9 +378,10 @@ function ContributionWorkspace({
           <div className="shrink-0 space-y-2 pb-2">
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
               <ContributionPeriod
-                anchor={report?.anchor}
+                bounds={bounds}
                 value={period}
-                onChange={setPeriod}
+                pending={pending}
+                onChange={selectPeriod}
               />
               {platform.id === "gitlab" && (
                 <ScanRepositoryPicker
@@ -403,6 +397,31 @@ function ContributionWorkspace({
                 />
               )}
             </div>
+            {expired && (
+              <p role="status" className="text-xs text-muted">
+                {t("contributions.periodExpired")}
+              </p>
+            )}
+            {pending && (
+              <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+                <span role="status">
+                  {t(
+                    busy
+                      ? "contributions.periodSyncing"
+                      : "contributions.periodSyncPending",
+                  )}
+                </span>
+                {!busy && (
+                  <button
+                    type="button"
+                    className="app-button-ghost"
+                    onClick={() => void refresh()}
+                  >
+                    {t("common.retry")}
+                  </button>
+                )}
+              </div>
+            )}
             <ContributionFilters
               options={options}
               filters={filters}

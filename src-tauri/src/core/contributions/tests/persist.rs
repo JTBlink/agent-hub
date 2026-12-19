@@ -5,6 +5,7 @@ fn source(host: &str) -> Source {
         host: host.into(),
         username: Some("demo".into()),
         updated_at: None,
+        requests_since: None,
         failure: None,
         repositories: Vec::new(),
     }
@@ -22,6 +23,7 @@ fn a_kept_report_reads_back_and_other_shapes_are_ignored() {
             scope: RepositoryScope::Selected(["git.example.invalid/7".into()].into()),
             synced_at: 42,
             anchor,
+            window_start: Some(anchor - chrono::Duration::days(179)),
             sources: &[source("git.example.invalid")],
             baselines: &[Baseline {
                 host: "git.example.invalid".into(),
@@ -38,6 +40,10 @@ fn a_kept_report_reads_back_and_other_shapes_are_ignored() {
         RepositoryScope::Selected(["git.example.invalid/7".into()].into())
     );
     assert_eq!(stored.anchor, anchor);
+    assert_eq!(
+        stored.window_start,
+        Some(anchor - chrono::Duration::days(179))
+    );
     assert_eq!(stored.sources[0].host, "git.example.invalid");
     assert_eq!(stored.baselines[0].account, 7);
     assert!(
@@ -70,5 +76,10 @@ fn old_visibility_based_gitlab_reports_are_ignored_without_resetting_github() {
         .unwrap();
     }
     assert!(read_from(directory.path(), Provider::Gitlab).is_none());
-    assert!(read_from(directory.path(), Provider::Github).is_some());
+    assert_eq!(
+        read_from(directory.path(), Provider::Github)
+            .unwrap()
+            .window_start,
+        None,
+    );
 }

@@ -110,6 +110,7 @@ fn slot(provider: Provider) -> MutexGuard<'static, Slot> {
                 scope: stored.scope,
                 provider,
                 anchor: stored.anchor,
+                window_start: stored.window_start,
                 sources: stored.sources,
                 revision,
             }));
@@ -376,6 +377,7 @@ impl Job {
                     scope: report.scope.clone(),
                     synced_at,
                     anchor: report.anchor,
+                    window_start: report.window_start,
                     sources: &report.sources,
                     baselines: &snapshot::baselines(self.provider),
                 },

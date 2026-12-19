@@ -134,6 +134,7 @@ fn opening_syncs_only_when_the_report_is_missing_stale_or_from_another_account()
             scope: RepositoryScope::Member,
             provider,
             anchor: Utc::now().date_naive(),
+            window_start: None,
             sources: Vec::new(),
             revision: authorization_revision(provider),
         }));

@@ -20,7 +20,9 @@ export function directoryNames(text: string) {
 }
 
 export type CustomPeriod = { from: string; to: string };
-export type Period = 7 | 30 | 90 | CustomPeriod;
+export const periodPresets = [7, 30, 90] as const;
+export const contributionHistoryDays = 180;
+export type Period = (typeof periodPresets)[number] | CustomPeriod;
 export type Metric = "commits" | "lines";
 export type View = "overview" | "repositories" | "issues";
 
@@ -83,6 +85,7 @@ export interface Report {
   scope?: RepositoryScope;
   provider: TaskProvider;
   anchor: string;
+  window_start?: string;
   sources: Source[];
 }
 
@@ -146,8 +149,12 @@ export function daysEndingOn(anchor: string, days: number): CustomPeriod {
   const first = Date.parse(anchor) - (days - 1) * dayMs;
   return { from: new Date(first).toISOString().slice(0, 10), to: anchor };
 }
-// Match the history retained by the contribution snapshot.
-export const reportPeriod = (anchor: string) => daysEndingOn(anchor, 90);
+export function reportPeriod({ anchor, window_start }: Report): CustomPeriod {
+  return {
+    from: window_start ?? daysEndingOn(anchor, 90).from,
+    to: anchor,
+  };
+}
 
 export function containsPeriod(bounds: CustomPeriod, period: CustomPeriod) {
   return (

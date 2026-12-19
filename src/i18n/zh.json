@@ -54,7 +54,7 @@
       "outcome": {
         "synced": "已更新",
         "unchanged": "无变化",
-        "idle": "近 90 天无活动",
+        "idle": "同步范围内无活动",
         "failed": "读取失败"
       }
     },
@@ -64,7 +64,16 @@
     "customPeriod": "自定义",
     "startDate": "开始日期",
     "endDate": "结束日期",
-    "invalidPeriod": "请按先后顺序选择 {{from}} 至 {{to}} 内的日期。当前仍按上次有效范围统计。",
+    "quickPeriods": "快捷日期",
+    "halfYear": "近半年",
+    "periodNeedsHistory": "所选范围需要补齐历史数据。",
+    "applyPeriodAndSync": "同步并应用",
+    "periodExpired": "所选日期已超出同步范围，请重新选择。",
+    "periodSyncing": "正在同步历史数据，完成后自动应用所选范围。",
+    "periodSyncPending": "所选范围还在等待历史数据。",
+    "previousMonth": "上个月",
+    "nextMonth": "下个月",
+    "applyPeriod": "应用",
     "range": "统计时间范围",
     "days": "近 {{count}} 天",
     "commits": "提交数",

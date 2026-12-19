@@ -9,12 +9,24 @@ import {
   useAgentSidebarController,
 } from "../../../hooks/useAgentSidebar";
 import i18n, { i18nReady } from "../../../i18n";
+import type { ContributionState, ContributionSyncEvent } from "../api";
 import { ContributionPage } from "../ContributionPage";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn().mockResolvedValue(null),
 }));
-vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
+const syncEvents = vi.hoisted(() => ({
+  emit: vi.fn<(event: ContributionSyncEvent) => void>(),
+}));
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: async (
+    _name: string,
+    handler: (event: { payload: ContributionSyncEvent }) => void,
+  ) => {
+    syncEvents.emit.mockImplementation((payload) => handler({ payload }));
+    return () => {};
+  },
+}));
 
 const contexts = [
   { id: "default-github", provider: "github", host: "github.com" },
@@ -269,6 +281,7 @@ it("captures the visible trend and updated period without treating an empty repo
       report: {
         provider: "gitlab",
         anchor: "2026-12-12",
+        window_start: "2026-06-16",
         sources: [
           {
             host: "git.example.invalid",
@@ -319,43 +332,159 @@ it("captures the visible trend and updated period without treating an empty repo
   expect(await capture()).toEqual(
     expect.arrayContaining(["GitLab", "Last 30 days", empty]),
   );
-  await act(async () =>
-    host
-      .querySelector<HTMLButtonElement>('[aria-label="Last 7 days"]')!
-      .click(),
-  );
+  async function click(label: string, scope: ParentNode = host) {
+    const button = [...scope.querySelectorAll("button")].find(
+      (node) => (node.getAttribute("aria-label") ?? node.textContent) === label,
+    );
+    expect(button, label).toBeTruthy();
+    await act(async () => button!.click());
+  }
+  await click("Last 7 days");
   expect(await capture()).toContain("Last 7 days");
   expect(await capture()).not.toContain("Last 30 days");
-  await act(async () =>
-    host.querySelector<HTMLButtonElement>('[aria-label="Custom"]')!.click(),
+  const opener = [...host.querySelectorAll("button")].find(
+    (button) => button.textContent === "Custom",
+  )!;
+  opener.focus();
+  await click("Custom");
+  let dialog = host.querySelector("dialog[open]")!;
+  expect(document.activeElement?.textContent).toContain("2026-12-06");
+  expect(
+    dialog.querySelector<HTMLButtonElement>(
+      '[aria-label="Sunday, December 13, 2026"]',
+    )?.disabled,
+  ).toBe(true);
+  const day = dialog.querySelector<HTMLButtonElement>(
+    '[aria-label="Sunday, December 6, 2026"]',
+  )!;
+  day.focus();
+  await act(async () => {
+    day.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }),
+    );
+  });
+  expect(document.activeElement?.getAttribute("aria-label")).toBe(
+    "Sunday, November 29, 2026",
   );
-  const [start, end] =
-    host.querySelectorAll<HTMLInputElement>('input[type="date"]');
-  expect(start.min).toBe("2026-09-14");
-  expect(end.max).toBe("2026-12-12");
-  async function change(input: HTMLInputElement, date: string) {
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype,
-        "value",
-      )!.set!.call(input, date);
-      input.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-  }
-  await change(end, "2026-12-01");
-  expect(host.querySelector('[role="alert"]')).toBeTruthy();
-  expect(await capture()).toContain("2026-12-06 – 2026-12-12 · UTC+8");
-  await change(start, "2026-12-01");
+  await click("Last 6 months", dialog);
+  expect(await capture()).toContain("Last 7 days");
+  await click("Cancel", dialog);
+  expect(document.activeElement).toBe(opener);
+  expect(await capture()).toContain("Last 7 days");
+  await click("Custom");
+  dialog = host.querySelector("dialog[open]")!;
+  await click("Last 6 months", dialog);
+  await click("Apply", dialog);
+  expect(await capture()).toContain("2026-06-16 – 2026-12-12 · UTC+8");
+  await click("Custom");
+  dialog = host.querySelector("dialog[open]")!;
+  await click("Last 7 days", dialog);
+  const endDate = dialog.querySelector<HTMLButtonElement>(
+    '[aria-pressed="true"].app-input',
+  )!;
+  const startDate = [
+    ...dialog.querySelectorAll<HTMLButtonElement>("button.app-input"),
+  ].find((button) => button !== endDate)!;
+  await act(async () => startDate.click());
+  await click("Tuesday, December 1, 2026", dialog);
+  await click("Tuesday, December 1, 2026", dialog);
+  await click("Apply", dialog);
   expect(await capture()).toContain("2026-12-01 – 2026-12-01 · UTC+8");
-  await change(start, "2026-09-13");
-  expect(await capture()).toContain("2026-12-01 – 2026-12-01 · UTC+8");
-  await act(async () =>
-    host
-      .querySelector<HTMLButtonElement>('[aria-label="Last 30 days"]')!
-      .click(),
-  );
-  expect(host.querySelector('input[type="date"]')).toBeNull();
+  await click("Last 30 days");
+  expect(host.querySelector("dialog[open]")).toBeNull();
   expect(await capture()).toContain("Last 30 days");
+});
+
+it("queues a six-month selection from an older cache and applies it once history arrives", async () => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!;
+  const legacyReport = {
+    provider: "gitlab" as const,
+    anchor: "2026-12-12",
+    sources: [
+      {
+        host: "git.example.invalid",
+        username: "demo",
+        repositories: [],
+        failure: null,
+        updated_at: null,
+      },
+    ],
+  };
+  let state: ContributionState = {
+    sequence: 1,
+    failed: false,
+    synced_at: null,
+    sync: null,
+    report: legacyReport,
+  };
+  const syncs = vi.fn();
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "contribution_open" || command === "contribution_state")
+      return state;
+    if (command === "contribution_sync") {
+      syncs();
+      return {
+        sequence: state.sequence + 1,
+        started_at: Date.now(),
+        scan_started_at: null,
+        progress: { stage: "waiting" },
+        finished: [],
+      };
+    }
+    return fallback(command, args);
+  });
+  await act(async () =>
+    root.render(
+      <MemoryRouter>
+        <ContributionPage />
+      </MemoryRouter>,
+    ),
+  );
+  const click = async (name: string, target: ParentNode = host) => {
+    const button = [...target.querySelectorAll("button")].find(
+      (node) => node.textContent === name,
+    );
+    expect(button?.disabled, name).toBe(false);
+    await act(async () => button!.click());
+  };
+  await click("Custom");
+  const dialog = host.querySelector("dialog[open]")!;
+  await click("Last 6 months", dialog);
+  expect(dialog.textContent).toContain("2026-06-16");
+  expect(syncs).not.toHaveBeenCalled();
+  await click("Sync and apply", dialog);
+  expect(syncs).toHaveBeenCalledTimes(1);
+  expect(host.textContent).toContain(i18n.t("contributions.periodSyncing"));
+  expect(host.textContent).not.toContain("Jun 16");
+
+  async function finish(failed: boolean) {
+    state = {
+      ...state,
+      sequence: state.sequence + 2,
+      failed,
+      report: failed
+        ? legacyReport
+        : { ...legacyReport, anchor: "2026-12-13", window_start: "2026-06-17" },
+    };
+    await act(async () =>
+      syncEvents.emit({
+        provider: "gitlab",
+        kind: "finished",
+        sequence: state.sequence,
+        failed,
+      }),
+    );
+  }
+  await finish(true);
+  expect(host.textContent).toContain(i18n.t("contributions.periodSyncPending"));
+  await click(i18n.t("common.retry"));
+  expect(syncs).toHaveBeenCalledTimes(2);
+  await finish(false);
+  expect(host.textContent).toContain("Jun 17");
+  expect(host.textContent).toContain("Dec 13");
+  expect(host.textContent).not.toContain(
+    i18n.t("contributions.periodSyncPending"),
+  );
 });
 
 it("lets a first-time visitor select a discovered repository before the report is ready", async () => {

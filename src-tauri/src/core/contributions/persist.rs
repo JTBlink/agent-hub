@@ -53,6 +53,8 @@ pub(super) struct Stored {
     version: u32,
     pub synced_at: i64,
     pub anchor: NaiveDate,
+    #[serde(default)]
+    pub window_start: Option<NaiveDate>,
     pub sources: Vec<Source>,
     pub baselines: Vec<Baseline>,
 }
@@ -63,6 +65,7 @@ pub(super) struct Kept<'a> {
     pub scope: RepositoryScope,
     pub synced_at: i64,
     pub anchor: NaiveDate,
+    pub window_start: Option<NaiveDate>,
     pub sources: &'a [Source],
     pub baselines: &'a [Baseline],
 }

@@ -18,7 +18,7 @@ use std::{
     sync::{atomic::AtomicBool, Arc, Mutex, MutexGuard, OnceLock, TryLockError},
 };
 
-const WINDOW_DAYS: i64 = 90;
+const WINDOW_DAYS: i64 = 180;
 static GITHUB: Mutex<()> = Mutex::new(());
 static GITLAB: Mutex<()> = Mutex::new(());
 type SourceKey = (Provider, String);
@@ -39,16 +39,29 @@ pub struct Source {
     pub host: String,
     pub username: Option<String>,
     pub updated_at: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) requests_since: Option<DateTime<Utc>>,
     pub failure: Option<String>,
     pub repositories: Vec<RepositoryActivity>,
 }
 
 impl Source {
+    fn request_checkpoint(&self, since: DateTime<Utc>) -> Option<DateTime<Utc>> {
+        self.requests_since.filter(|start| *start <= since)?;
+        self.updated_at
+    }
+
+    fn retain_request_window(&mut self, old: &Self, since: DateTime<Utc>) {
+        self.updated_at = old.updated_at;
+        self.requests_since = old.requests_since.map(|start| start.max(since));
+    }
+
     fn unavailable(host: String, username: Option<String>, failure: TaskFailure) -> Self {
         Self {
             host,
             username,
             updated_at: None,
+            requests_since: None,
             failure: Some(failure.kind),
             repositories: Vec::new(),
         }
@@ -60,6 +73,8 @@ pub struct Report {
     pub scope: RepositoryScope,
     pub provider: Provider,
     pub anchor: NaiveDate,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window_start: Option<NaiveDate>,
     pub sources: Vec<Source>,
     /// Authorization the report was read with; a later account change retires it.
     #[serde(skip)]
@@ -162,7 +177,8 @@ fn scan_report(
     let now = Utc::now();
     let timezone = chrono::FixedOffset::east_opt(8 * 3600).expect("valid UTC+8 offset");
     let anchor = now.with_timezone(&timezone).date_naive();
-    let since = (anchor - Duration::days(WINDOW_DAYS - 1))
+    let window_start = anchor - Duration::days(WINDOW_DAYS - 1);
+    let since = window_start
         .and_hms_opt(0, 0, 0)
         .expect("valid midnight")
         .and_local_timezone(timezone)
@@ -209,6 +225,7 @@ fn scan_report(
         scope,
         provider,
         anchor,
+        window_start: Some(window_start),
         sources,
     })
 }
@@ -275,7 +292,11 @@ impl Refresh<'_> {
             .flat_map(|source| &source.repositories)
             .map(|entry| (entry.repository.id, entry))
             .collect();
-        let checked_at = cached.as_ref().and_then(|source| source.updated_at);
+        // An older or shorter baseline can still provide commit measurements by SHA.
+        // Read requests in full if it does not cover the new window.
+        let checked_at = cached
+            .as_ref()
+            .and_then(|source| source.request_checkpoint(self.since));
         let rules = self.settings.vendor_rules();
         let scan = Scan {
             checkouts: self.checkouts.as_ref().map(|index| (index, host.as_str())),
@@ -300,6 +321,7 @@ impl Refresh<'_> {
             host: host.clone(),
             username: Some(username),
             updated_at: Some(self.now),
+            requests_since: Some(self.since),
             failure: None,
             repositories,
         };
@@ -324,6 +346,7 @@ impl Refresh<'_> {
         }
         // Keep verified baseline data available for retries. A failed stream never exposes old titles.
         let mut retained = source.clone();
+        let mut retained_requests = false;
         for entry in &mut retained.repositories {
             if let Some(old) = previous.get(&entry.repository.id) {
                 if entry.commits.is_none() && entry.commit_retryable {
@@ -333,10 +356,13 @@ impl Refresh<'_> {
                 }
                 if entry.requests.is_none() && entry.request_retryable {
                     entry.requests = old.requests.clone();
-                    if entry.requests.is_some() {
-                        retained.updated_at = checked_at;
-                    }
+                    retained_requests |= entry.requests.is_some();
                 }
+            }
+        }
+        if retained_requests {
+            if let Some(old_source) = &cached {
+                retained.retain_request_window(old_source, self.since);
             }
         }
         source_cache()
@@ -413,3 +439,7 @@ pub(super) fn read_authorized(
     ensure_authorization(provider, revision)?;
     Ok(response)
 }
+
+#[cfg(test)]
+#[path = "tests/snapshot.rs"]
+mod tests;
