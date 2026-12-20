@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useApp } from "../../../context/AppContext";
+import { useHerdrPaneHistory } from "../hooks/useHerdrPaneHistory";
 import { useHerdrSnapshot } from "../hooks/useHerdrSnapshot";
 import { useActiveHerdrTerminal } from "../../../lib/activeHerdrTerminal";
 import { isHerdrCoreTarget } from "../../../integrations/herdr/contracts";
@@ -12,7 +13,10 @@ import { useHerdrSidebarProject } from "../hooks/useHerdrSidebarProject";
 import { useHerdrFollowProject } from "../hooks/useHerdrFollowProject";
 import { useHerdrProjectWorkspace } from "../hooks/useHerdrProjectWorkspace";
 import { HerdrSettingsPanel } from "./HerdrSettingsPanel";
-import { herdrWorkspaceAttachment } from "../lib/herdrWorkspaceTabs";
+import {
+  herdrWorkspaceAttachment,
+  sessionWorkspace,
+} from "../lib/herdrWorkspaceTabs";
 import {
   herdrDirectoryKey as normalized,
   isHerdrAppSpace,
@@ -107,7 +111,7 @@ export function SidebarHerdr({
   }, []);
   const inFlight = useRef(false);
   const sessionSwitch = useRef(0);
-  const lastPanes = useRef(new Map<string, string>());
+  const panes = useHerdrPaneHistory(activeTerminal);
   const latest = useRef({ session, route: location.key });
   useLayoutEffect(() => {
     latest.current = { session, route: location.key };
@@ -145,6 +149,7 @@ export function SidebarHerdr({
       replace?: boolean;
       stillSelected?: () => boolean;
       snapshotOnly?: boolean;
+      restoreSession?: boolean;
     },
   ) => {
     const scope = latest.current;
@@ -176,14 +181,17 @@ export function SidebarHerdr({
         .getHerdrSnapshot(value.target.session)
         .catch(() => null);
       if (!isCurrent()) return;
+      if (navigation?.restoreSession && fresh)
+        value = sessionWorkspace(
+          fresh,
+          value,
+          panes.last(value.target.session, value.target.workspace_id),
+        );
       attachment = herdrWorkspaceAttachment(fresh, value);
     }
     setNotice("");
     setOpened(value);
-    lastPanes.current.set(
-      `${value.target.session}:${value.target.workspace_id}`,
-      value.target.pane_id,
-    );
+    panes.remember(value.target);
     navigate(worktreeUrl(value.project_id, value.path), {
       replace: navigation?.replace,
       state: {
@@ -276,7 +284,7 @@ export function SidebarHerdr({
         ...(session === DEFAULT_HERDR_SESSION ? [] : [session]),
       );
       if (action.action === "close") {
-        lastPanes.current.delete(`${session}:${action.workspace_id}`);
+        panes.forget(session, action.workspace_id);
         setOpened((value) =>
           value?.target.session === session &&
           value.target.workspace_id === action.workspace_id
@@ -327,13 +335,13 @@ export function SidebarHerdr({
     if (
       !project ||
       unavailable ||
-      projectFiles.loading ||
       !selected?.backend ||
       !previous?.backend ||
       name === session ||
       (!selected.running && selected.backend !== "core")
     )
       return;
+    // The backend validates the checkout even during a background worktree refresh.
     const stillSelected = () =>
       mounted.current &&
       sessionSwitch.current === request &&
@@ -341,7 +349,8 @@ export function SidebarHerdr({
     void api
       .ensureHerdrWorkspace(name, project.id, path)
       .then((value) => {
-        if (stillSelected()) return move(value, { stillSelected });
+        if (stillSelected())
+          return move(value, { stillSelected, restoreSession: true });
       })
       .catch((cause) => {
         if (stillSelected())
@@ -400,18 +409,7 @@ export function SidebarHerdr({
     onError: (cause) => toast.error(getErrorMessage(cause, t("common.error"))),
   });
   const openSpace = (id: string) => {
-    const last = lastPanes.current.get(`${session}:${id}`);
-    const directory = snapshot?.workspaces.find(
-      (space) => space.workspace_id === id,
-    )?.directory;
-    const matchesDirectory = snapshot?.panes.some(
-      (pane) =>
-        pane.pane_id === last && normalized(pane.cwd) === normalized(directory),
-    );
-    void open(
-      id,
-      !isHerdrAppSpace(id) || !directory || matchesDirectory ? last : undefined,
-    );
+    void open(id, panes.forSpace(session, id, snapshot));
   };
   const machineSidebar = useMachineSidebar(
     active,

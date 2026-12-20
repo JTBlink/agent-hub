@@ -4,7 +4,11 @@ import {
 } from "../../integrations/herdr/contracts";
 import { useCoreTerminalActions } from "./useCoreTerminalActions";
 import { TerminalTabPanes } from "./TerminalTabPanes";
-import { selectedTerminalPaneId, terminalPaneProps } from "./terminalPaneProps";
+import {
+  selectedTerminalPaneId,
+  sessionTabs,
+  terminalPaneProps,
+} from "./terminalPaneProps";
 import { usePreviewAgentTerminal } from "./usePreviewAgentTerminal";
 import {
   splitTerminalPane,
@@ -251,18 +255,9 @@ export function TerminalWorkspace({
       replace: true,
     });
   }, [visible, ready, legacy, tabs.length, location.state, projects, navigate]);
-  const selectedTui = scopedTabs.some(
-    (tab) =>
-      tab.id === activeId &&
-      isHerdrTuiTarget(terminalPaneProps(tab, tab.activePane).herdrTarget),
-  );
   const { visibleTabs, active, hideService, revealService } =
     useDevelopmentTabs(
-      selectedTui
-        ? scopedTabs.filter(
-            (tab) => tab.id === activeId || hasSharedHerdrTab(tab),
-          )
-        : scopedTabs,
+      sessionTabs(scopedTabs, activeId, owned),
       activeId,
       setTabs,
       setActiveId,

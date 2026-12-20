@@ -2,6 +2,7 @@ import {
   herdrTarget,
   type HerdrOpenedWorkspace,
   type HerdrSnapshot,
+  type HerdrTarget,
 } from "./herdrControlApi";
 import {
   sameHerdrPane,
@@ -66,4 +67,29 @@ export function herdrWorkspaceAttachment(
     }),
   );
   return { ...attachment, workspaceTabs };
+}
+
+/** A session switch has no explicit pane. Prefer the local selection if it is still live. */
+export function sessionWorkspace(
+  snapshot: HerdrSnapshot,
+  opened: HerdrOpenedWorkspace,
+  previous?: Pick<HerdrTarget, "pane_id" | "terminal_id">,
+): HerdrOpenedWorkspace {
+  const { session, workspace_id } = opened.target;
+  const path = herdrDirectoryKey(opened.path);
+  const panes = snapshot.panes.filter(
+    (pane) =>
+      pane.workspace_id === workspace_id &&
+      herdrDirectoryKey(pane.cwd) === path,
+  );
+  const remembered =
+    previous && panes.find((pane) => sameHerdrPane(pane, previous));
+  const activeTab = snapshot.workspaces.find(
+    (space) => space.workspace_id === workspace_id,
+  )?.active_tab_id;
+  const pane =
+    remembered ??
+    panes.find((pane) => pane.tab_id === activeTab && pane.focused) ??
+    panes.find((pane) => pane.tab_id === activeTab);
+  return pane ? { ...opened, target: herdrTarget(session, pane) } : opened;
 }
