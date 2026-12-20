@@ -33,7 +33,7 @@
     "status": "已有实现",
     "path": "/docs/prototypes/terminal-toolbar/",
     "source": "docs/prototypes/terminal-toolbar/",
-    "implementation": "项目终端已接入右侧图标工具栏、多启动入口、自定义图标、顺序、显隐及统一备份与云同步。此原型仍使用演示数据。"
+    "implementation": "正式终端左侧显示项目指令和当前工作树的覆盖，底部显示其余全局指令和窗格操作。原型保留右侧布局，用演示数据核对多入口、图标、排序、显隐及备份与同步交互。"
   },
   {
     "id": "terminal-agent-indicator",
