@@ -367,13 +367,6 @@ export function AutomationEditor({
                     onChange={(script_dir) => update({ script_dir })}
                   />
                 )}
-              {!externalNative && (!task || task.is_package) && (
-                <AutomationActionsEditor
-                  draft={draft}
-                  disabled={busy}
-                  onChange={update}
-                />
-              )}
               <AutomationScheduleInput
                 schedule={schedule}
                 provider={draft.provider}
@@ -401,6 +394,13 @@ export function AutomationEditor({
                     : "automation.nativeHelp",
                 )}
               </p>
+              {!externalNative && (!task || task.is_package) && (
+                <AutomationActionsEditor
+                  draft={draft}
+                  disabled={busy}
+                  onChange={update}
+                />
+              )}
             </fieldset>
           </div>
         )}

@@ -201,6 +201,17 @@ export function automationSchedule(task: AutomationTask, t: TFunction): string {
     : task.schedule || t("automation.unknown");
 }
 
+export const MAX_DAILY_TIMES = 48;
+export function formatLocalTime({
+  hour,
+  minute,
+}: {
+  hour: number;
+  minute: number;
+}) {
+  return [hour, minute].map((n) => String(n).padStart(2, "0")).join(":");
+}
+
 export function formatAutomationSchedule(
   schedule: AutomationSchedule,
   t: TFunction,
@@ -213,5 +224,6 @@ export function formatAutomationSchedule(
     return t("automation.hourlyAt", {
       minute: String(schedule.minute).padStart(2, "0"),
     });
-  return `${t(schedule.weekdays ? "automation.schedules.weekdays" : "automation.schedules.daily")} ${String(schedule.hour).padStart(2, "0")}:${String(schedule.minute).padStart(2, "0")}`;
+  const times = schedule.kind === "daily" ? [schedule] : schedule.times;
+  return `${t(schedule.weekdays ? "automation.schedules.weekdays" : "automation.schedules.daily")} ${times.map(formatLocalTime).sort().join(t("automation.timeSeparator"))}`;
 }

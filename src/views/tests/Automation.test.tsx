@@ -2040,6 +2040,11 @@ it("edits an agent prompt directly in the unified layout with a one-line launche
   await render();
   await openBackupRestore();
   await ariaClick("每小时维护检查（Herdr）");
+  const advanced = Array.from(container.querySelectorAll("summary")).find(
+    (summary) => summary.textContent === "高级设置",
+  );
+  expect(advanced?.closest("details")?.open).toBe(false);
+  expect(advanced?.closest("details")?.textContent).toContain("自定义操作");
   const prompt =
     container.querySelector<HTMLTextAreaElement>('[aria-label="提示词"]')!;
   expect(prompt.value).toBe("检查项目，只报告问题");

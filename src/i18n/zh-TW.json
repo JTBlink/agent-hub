@@ -994,6 +994,12 @@
       "custom": "自訂運算式",
       "hourly": "每小時"
     },
+    "addTime": "新增時間",
+    "timeNumber": "執行時間 {{number}}",
+    "removeTime": "移除時間 {{time}}",
+    "duplicateTime": "時間重複，請修改或移除。",
+    "timeSeparator": "、",
+    "runsPerDay": "每天 {{count}} 次 · ",
     "localTime": "本機時間",
     "intervalMinutes": "間隔（分鐘）",
     "expression": "排程運算式",

@@ -93,28 +93,27 @@ pub(super) fn launchd(task: &ManagedAutomation, wrapper: &Path) -> Result<Vec<u8
                     plist::Value::Dictionary(calendar),
                 );
             }
-            Schedule::Daily {
-                hour,
-                minute,
-                weekdays,
-            } => {
-                let calendar = |day: Option<u8>| {
+            Schedule::Daily { weekdays, .. } | Schedule::DailyTimes { weekdays, .. } => {
+                let mut calendars = Vec::new();
+                for time in task.draft.schedule.daily_slots() {
                     let mut d = plist::Dictionary::new();
-                    d.insert("Hour".into(), u64::from(hour).into());
-                    d.insert("Minute".into(), u64::from(minute).into());
-                    if let Some(day) = day {
-                        d.insert("Weekday".into(), u64::from(day).into());
-                    }
-                    plist::Value::Dictionary(d)
-                };
-                fields.insert(
-                    "StartCalendarInterval".into(),
+                    d.insert("Hour".into(), u64::from(time.hour).into());
+                    d.insert("Minute".into(), u64::from(time.minute).into());
                     if weekdays {
-                        plist::Value::Array((1..=5).map(|d| calendar(Some(d))).collect())
+                        for day in 1..=5 {
+                            d.insert("Weekday".into(), plist::Value::Integer(day.into()));
+                            calendars.push(plist::Value::Dictionary(d.clone()));
+                        }
                     } else {
-                        calendar(None)
-                    },
-                );
+                        calendars.push(plist::Value::Dictionary(d));
+                    }
+                }
+                let value = if calendars.len() == 1 {
+                    calendars.remove(0)
+                } else {
+                    plist::Value::Array(calendars)
+                };
+                fields.insert("StartCalendarInterval".into(), value);
             }
         }
     }
@@ -138,14 +137,19 @@ pub(super) fn systemd_timer(task: &ManagedAutomation) -> String {
             format!("OnActiveSec={minutes}min\nOnUnitInactiveSec={minutes}min\n")
         }
         Schedule::Hourly { minute } => format!("OnCalendar=*-*-* *:{minute:02}:00\n"),
-        Schedule::Daily {
-            hour,
-            minute,
-            weekdays,
-        } => format!(
-            "OnCalendar={}*-*-* {hour:02}:{minute:02}:00\n",
-            if weekdays { "Mon..Fri " } else { "" }
-        ),
+        Schedule::Daily { weekdays, .. } | Schedule::DailyTimes { weekdays, .. } => task
+            .draft
+            .schedule
+            .daily_slots()
+            .map(|time| {
+                format!(
+                    "OnCalendar={}*-*-* {:02}:{:02}:00\n",
+                    if weekdays { "Mon..Fri " } else { "" },
+                    time.hour,
+                    time.minute
+                )
+            })
+            .collect(),
     };
     format!("[Unit]\nDescription=AgentHub automation\n[Timer]\n{trigger}AccuracySec=1s\n[Install]\nWantedBy=timers.target\n")
 }
@@ -161,7 +165,12 @@ pub(super) fn windows(task: &ManagedAutomation, wrapper: &Path, sid: &str) -> Ve
             Schedule::Manual | Schedule::Custom { .. } => String::new(),
             Schedule::Interval { minutes } => format!("<TimeTrigger><Repetition><Interval>PT{minutes}M</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition><StartBoundary>{}</StartBoundary><Enabled>true</Enabled></TimeTrigger>", (chrono::Local::now() + chrono::Duration::minutes(i64::from(minutes))).format("%Y-%m-%dT%H:%M:%S")),
             Schedule::Hourly { minute } => format!("<TimeTrigger><Repetition><Interval>PT1H</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition><StartBoundary>{}</StartBoundary><Enabled>true</Enabled></TimeTrigger>", next_hourly(chrono::Local::now().naive_local(), minute).format("%Y-%m-%dT%H:%M:%S")),
-            Schedule::Daily { hour, minute, weekdays } => format!("<CalendarTrigger><StartBoundary>{date}T{hour:02}:{minute:02}:00</StartBoundary><Enabled>true</Enabled>{}</CalendarTrigger>", if weekdays { "<ScheduleByWeek><WeeksInterval>1</WeeksInterval><DaysOfWeek><Monday/><Tuesday/><Wednesday/><Thursday/><Friday/></DaysOfWeek></ScheduleByWeek>" } else { "<ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay>" }),
+            Schedule::Daily { weekdays, .. } | Schedule::DailyTimes { weekdays, .. } => {
+                task.draft.schedule.daily_slots().map(|time| {
+                let (hour,minute)=(time.hour,time.minute);
+                format!("<CalendarTrigger><StartBoundary>{date}T{hour:02}:{minute:02}:00</StartBoundary><Enabled>true</Enabled>{}</CalendarTrigger>", if weekdays { "<ScheduleByWeek><WeeksInterval>1</WeeksInterval><DaysOfWeek><Monday/><Tuesday/><Wednesday/><Thursday/><Friday/></DaysOfWeek></ScheduleByWeek>" } else { "<ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay>" })
+                }).collect()
+            }
         };
     }
     let xml = format!(
@@ -190,4 +199,5 @@ fn next_hourly(now: chrono::NaiveDateTime, minute: u8) -> chrono::NaiveDateTime 
 }
 
 #[cfg(test)]
+#[path = "tests/render.rs"]
 mod tests;

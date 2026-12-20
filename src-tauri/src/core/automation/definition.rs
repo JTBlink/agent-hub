@@ -7,6 +7,13 @@ pub(super) const MAX_TASK_FILES: usize = 64;
 pub(super) const MAX_PROMPT_BYTES: usize = 65536;
 const MAX_DESCRIPTION_BYTES: usize = 1000;
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(deny_unknown_fields)]
+pub struct LocalTime {
+    pub hour: u8,
+    pub minute: u8,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Schedule {
@@ -20,6 +27,10 @@ pub enum Schedule {
     Hourly {
         minute: u8,
     },
+    DailyTimes {
+        times: Vec<LocalTime>,
+        weekdays: bool,
+    },
     Daily {
         hour: u8,
         minute: u8,
@@ -28,6 +39,21 @@ pub enum Schedule {
 }
 
 impl Schedule {
+    pub(super) fn daily_slots(&self) -> impl Iterator<Item = LocalTime> + '_ {
+        let single = match self {
+            Self::Daily { hour, minute, .. } => Some(LocalTime {
+                hour: *hour,
+                minute: *minute,
+            }),
+            _ => None,
+        };
+        let multiple = match self {
+            Self::DailyTimes { times, .. } => times.as_slice(),
+            _ => &[],
+        };
+        single.into_iter().chain(multiple.iter().copied())
+    }
+
     pub(super) fn validate(&self) -> Result<(), String> {
         match self {
             Self::Custom { expression }
@@ -41,7 +67,18 @@ impl Schedule {
                 Err("Interval must be between 1 and 525600 minutes".into())
             }
             Self::Hourly { minute } if *minute > 59 => Err("Invalid minute of hour".into()),
-            Self::Daily { hour, minute, .. } if *hour > 23 || *minute > 59 => {
+            Self::DailyTimes { times, .. }
+                if !(2..=48).contains(&times.len())
+                    || times
+                        .iter()
+                        .enumerate()
+                        .any(|(i, t)| times[..i].contains(t)) =>
+            {
+                Err("Choose 2–48 distinct local times".into())
+            }
+            Self::Daily { .. } | Self::DailyTimes { .. }
+                if self.daily_slots().any(|t| t.hour > 23 || t.minute > 59) =>
+            {
                 Err("Invalid local time".into())
             }
             _ => Ok(()),
@@ -53,6 +90,15 @@ impl Schedule {
             Self::Custom { expression } => expression.clone(),
             Self::Interval { minutes } => format!("every {minutes}m"),
             Self::Hourly { minute } => format!("{minute} * * * *"),
+            Self::DailyTimes { times, weekdays } => format!(
+                "{} {}",
+                if *weekdays { "Mon-Fri" } else { "Daily" },
+                times
+                    .iter()
+                    .map(|t| format!("{:02}:{:02}", t.hour, t.minute))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
             Self::Daily {
                 hour,
                 minute,
@@ -177,6 +223,12 @@ impl AutomationDraft {
             return Err("Command or prompt must contain 1–65536 bytes without NUL".into());
         }
         self.schedule.validate()?;
+        if let Schedule::DailyTimes { times, .. } = &mut self.schedule {
+            if self.provider != Provider::System {
+                return Err("Multiple daily times require the system scheduler".into());
+            }
+            times.sort_unstable();
+        }
         if self.provider == Provider::System && matches!(self.schedule, Schedule::Custom { .. }) {
             return Err("Custom expressions are supported by Hermes only".into());
         }

@@ -50,6 +50,11 @@ export type AutomationSchedule =
   | { kind: "interval"; minutes: number }
   | { kind: "hourly"; minute: number }
   | { kind: "daily"; hour: number; minute: number; weekdays: boolean }
+  | {
+      kind: "daily_times";
+      times: { hour: number; minute: number }[];
+      weekdays: boolean;
+    }
   | { kind: "custom"; expression: string };
 export interface AutomationScriptFile {
   path: string;

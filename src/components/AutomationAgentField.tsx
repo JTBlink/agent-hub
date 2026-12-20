@@ -279,9 +279,11 @@ export function AutomationAgentField({
               key={tool.key}
               value={tool.value}
               disabled={
-                providerLocked &&
-                (draft.provider === "hermes") !==
-                  (tool.value === "native-hermes")
+                (tool.value === "native-hermes" &&
+                  draft.schedule.kind === "daily_times") ||
+                (providerLocked &&
+                  (draft.provider === "hermes") !==
+                    (tool.value === "native-hermes"))
               }
             >
               {tool.display_name}

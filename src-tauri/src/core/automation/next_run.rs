@@ -5,7 +5,10 @@ use chrono::{DateTime, Datelike, Duration, TimeZone, Timelike, Utc};
 
 fn calendar<Tz: TimeZone>(schedule: &Schedule, now: &DateTime<Tz>) -> Option<DateTime<Tz>> {
     if schedule.validate().is_err()
-        || !matches!(schedule, Schedule::Hourly { .. } | Schedule::Daily { .. })
+        || !matches!(
+            schedule,
+            Schedule::Hourly { .. } | Schedule::Daily { .. } | Schedule::DailyTimes { .. }
+        )
     {
         return None;
     }
@@ -22,14 +25,11 @@ fn calendar<Tz: TimeZone>(schedule: &Schedule, now: &DateTime<Tz>) -> Option<Dat
         let local = candidate.with_timezone(&zone);
         let matches = match schedule {
             Schedule::Hourly { minute } => local.minute() == u32::from(*minute),
-            Schedule::Daily {
-                hour,
-                minute,
-                weekdays,
-            } => {
-                local.hour() == u32::from(*hour)
-                    && local.minute() == u32::from(*minute)
-                    && (!weekdays || local.weekday().num_days_from_monday() < 5)
+            Schedule::Daily { weekdays, .. } | Schedule::DailyTimes { weekdays, .. } => {
+                (!weekdays || local.weekday().num_days_from_monday() < 5)
+                    && schedule.daily_slots().any(|t| {
+                        local.hour() == u32::from(t.hour) && local.minute() == u32::from(t.minute)
+                    })
             }
             _ => false,
         };
@@ -62,4 +62,5 @@ pub(super) fn fill<Tz: TimeZone>(report: &mut AutomationOverview, now: &DateTime
 }
 
 #[cfg(test)]
+#[path = "tests/next_run.rs"]
 mod tests;

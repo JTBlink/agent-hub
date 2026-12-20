@@ -1001,6 +1001,12 @@
       "custom": "Custom expression",
       "hourly": "Hourly"
     },
+    "addTime": "Add time",
+    "timeNumber": "Run time {{number}}",
+    "removeTime": "Remove time {{time}}",
+    "duplicateTime": "Change or remove the duplicate time.",
+    "timeSeparator": ", ",
+    "runsPerDay": "{{count}} runs per day · ",
     "localTime": "Local time",
     "intervalMinutes": "Interval (minutes)",
     "expression": "Schedule expression",

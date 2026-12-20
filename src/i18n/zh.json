@@ -994,6 +994,12 @@
       "custom": "自定义表达式",
       "hourly": "每小时"
     },
+    "addTime": "添加时间",
+    "timeNumber": "执行时间 {{number}}",
+    "removeTime": "移除时间 {{time}}",
+    "duplicateTime": "时间重复，请修改或移除。",
+    "timeSeparator": "、",
+    "runsPerDay": "每天 {{count}} 次 · ",
     "localTime": "本地时间",
     "intervalMinutes": "间隔（分钟）",
     "expression": "日程表达式",

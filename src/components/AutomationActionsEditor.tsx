@@ -31,11 +31,22 @@ export function AutomationActionsEditor({
     /\.(sh|ps1|py)$/.test(file.path),
   );
   return (
-    <details className="rounded-lg border border-border-subtle bg-surface p-4">
+    <details
+      className="border-t border-border-subtle pt-3"
+      open={invalid || undefined}
+    >
       <summary className="cursor-pointer text-xs font-medium text-secondary">
-        {t("automation.customActions.title")}
+        {t("settings.advancedSettings")}
+        {actions.length > 0 && (
+          <span className="ml-2 text-muted">
+            {t("automation.customActions.title")} ({actions.length})
+          </span>
+        )}
       </summary>
       <div className="mt-3 space-y-4">
+        <h3 className="text-xs font-medium text-secondary">
+          {t("automation.customActions.title")}
+        </h3>
         <p className="text-xs leading-6 text-muted">
           {t("automation.customActions.help")}
         </p>

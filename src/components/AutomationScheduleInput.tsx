@@ -1,3 +1,4 @@
+import { AutomationDailyTimes } from "./AutomationDailyTimes";
 import { useTranslation } from "react-i18next";
 import { ThemedSelect } from "./ThemedSelect";
 import type { AutomationSchedule } from "../lib/tauri";
@@ -14,9 +15,16 @@ export function AutomationScheduleInput({
   onChange: (schedule: AutomationSchedule) => void;
 }) {
   const { t } = useTranslation();
-  const mode =
-    schedule.kind === "daily" && schedule.weekdays ? "weekdays" : schedule.kind;
+  const daily =
+    schedule.kind === "daily" || schedule.kind === "daily_times"
+      ? schedule
+      : null;
+  const mode = daily ? (daily.weekdays ? "weekdays" : "daily") : schedule.kind;
   const changeMode = (mode: string) => {
+    if (daily && (mode === "daily" || mode === "weekdays")) {
+      onChange({ ...daily, weekdays: mode === "weekdays" });
+      return;
+    }
     const schedule: AutomationSchedule =
       mode === "hourly"
         ? { kind: "hourly", minute: 15 }
@@ -63,23 +71,13 @@ export function AutomationScheduleInput({
           ))}
         </ThemedSelect>
       </label>
-      {schedule.kind === "daily" && (
-        <label className="block space-y-2">
-          <span className="text-xs font-medium text-muted">
-            {t("automation.localTime")}
-          </span>
-          <input
-            type="time"
-            required
-            aria-label={t("automation.localTime")}
-            value={`${String(schedule.hour).padStart(2, "0")}:${String(schedule.minute).padStart(2, "0")}`}
-            onChange={(e) => {
-              const [hour, minute] = e.target.value.split(":").map(Number);
-              onChange({ ...schedule, hour, minute });
-            }}
-            className="app-input w-full"
-          />
-        </label>
+      {daily && (
+        <AutomationDailyTimes
+          key={provider}
+          schedule={daily}
+          multiple={provider === "system" && allowManual}
+          onChange={onChange}
+        />
       )}
       {schedule.kind === "interval" && (
         <label className="block space-y-2">
@@ -136,6 +134,8 @@ export function AutomationScheduleInput({
         </label>
       )}
       <p className="text-xs leading-5 text-muted">
+        {schedule.kind === "daily_times" &&
+          t("automation.runsPerDay", { count: schedule.times.length })}
         {Intl.DateTimeFormat().resolvedOptions().timeZone}
       </p>
     </div>

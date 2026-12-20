@@ -127,3 +127,46 @@ fn wrapper_preserves_multiline_commands_quoted_paths_and_exit_status() {
         .unwrap()
         .is_empty());
 }
+
+#[test]
+fn multiple_times_render_independent_triggers_and_validate_before_saving() {
+    let mut task = task(
+        serde_json::from_value(serde_json::json!({
+            "kind":"daily_times","weekdays":true,
+            "times":[{"hour":11,"minute":15},{"hour":6,"minute":0}]
+        }))
+        .unwrap(),
+    );
+    task.draft.validate().unwrap();
+    assert_eq!(task.draft.schedule.display(), "Mon-Fri 06:00, 11:15");
+    let data = plist::Value::from_reader(std::io::Cursor::new(
+        launchd(&task, Path::new("/tmp/run.sh")).unwrap(),
+    ))
+    .unwrap();
+    let entries = data.as_dictionary().unwrap()["StartCalendarInterval"]
+        .as_array()
+        .unwrap();
+    assert_eq!(entries.len(), 10);
+    for (i, item) in entries.iter().enumerate() {
+        let entry = item.as_dictionary().unwrap();
+        assert_eq!(
+            entry["Weekday"].as_unsigned_integer(),
+            Some((i % 5 + 1) as u64)
+        );
+        assert_eq!(
+            entry["Hour"].as_unsigned_integer(),
+            Some(if i < 5 { 6 } else { 11 })
+        );
+        assert_eq!(
+            entry["Minute"].as_unsigned_integer(),
+            Some(if i < 5 { 0 } else { 15 })
+        );
+    }
+    assert!(systemd_timer(&task)
+        .contains("OnCalendar=Mon..Fri *-*-* 06:00:00\nOnCalendar=Mon..Fri *-*-* 11:15:00"));
+    let xml = decode_windows_xml(&windows(&task, Path::new("demo.ps1"), "S-1-5-21-1000"));
+    assert_eq!(xml.matches("<CalendarTrigger>").count(), 2);
+    assert!(xml.contains("T06:00:00") && xml.contains("T11:15:00"));
+    task.draft.provider = super::super::super::definition::Provider::Hermes;
+    assert!(task.draft.validate().is_err());
+}

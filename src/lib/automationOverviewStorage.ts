@@ -5,6 +5,8 @@ import type {
 } from "./tauri";
 import { automationTaskAgentKind } from "./automationAgents";
 
+import { MAX_DAILY_TIMES } from "./automation";
+
 const KEY = "agent-hub:automation-overview:v1";
 const MAX_BYTES = 512 * 1024;
 const MAX_AGE = 24 * 60 * 60 * 1000;
@@ -49,6 +51,21 @@ function schedule(value: unknown): value is AutomationSchedule | null {
       return integer(value.minutes, 1, 525600);
     case "hourly":
       return integer(value.minute, 0, 59);
+    case "daily_times":
+      return (
+        typeof value.weekdays === "boolean" &&
+        Array.isArray(value.times) &&
+        value.times.length >= 2 &&
+        value.times.length <= MAX_DAILY_TIMES &&
+        value.times.every(
+          (time) =>
+            object(time) &&
+            integer(time.hour, 0, 23) &&
+            integer(time.minute, 0, 59),
+        ) &&
+        new Set(value.times.map((time) => time.hour * 60 + time.minute))
+          .size === value.times.length
+      );
     case "daily":
       return (
         integer(value.hour, 0, 23) &&

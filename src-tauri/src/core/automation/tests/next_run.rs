@@ -148,3 +148,36 @@ fn retains_native_provider_timestamps_and_does_not_predict_unknown_registration_
         Some("2026-11-01T09:00:00Z")
     );
 }
+
+#[test]
+fn multiple_times_take_the_next_slot_and_skip_weekends() {
+    let mut schedule = serde_json::json!({"kind":"daily_times","weekdays":true,
+        "times":[{"hour":6,"minute":0},{"hour":11,"minute":15}]});
+    for (now, expected) in [
+        ("2026-10-30T06:00:00+08:00", "2026-10-30T11:15:00+08:00"),
+        ("2026-10-30T11:15:00+08:00", "2026-11-02T06:00:00+08:00"),
+    ] {
+        assert_eq!(
+            calendar(
+                &serde_json::from_value(schedule.clone()).unwrap(),
+                &time(now)
+            ),
+            Some(time(expected))
+        );
+    }
+    schedule["weekdays"] = false.into();
+    assert_eq!(
+        calendar(
+            &serde_json::from_value(schedule.clone()).unwrap(),
+            &time("2026-10-30T12:00:00+08:00")
+        ),
+        Some(time("2026-10-31T06:00:00+08:00"))
+    );
+    for hour in [6, 24] {
+        schedule["times"][1] = serde_json::json!({"hour":hour,"minute":0});
+        assert!(serde_json::from_value::<Schedule>(schedule.clone())
+            .unwrap()
+            .validate()
+            .is_err());
+    }
+}
