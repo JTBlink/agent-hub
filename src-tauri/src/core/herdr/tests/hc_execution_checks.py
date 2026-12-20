@@ -50,6 +50,98 @@ class CoreExecution(unittest.TestCase):
             return {"text": "output"}
         raise AssertionError(op)
 
+    def run_polling(self, failures, *, replacement=None, timeout=60, timed_out=False):
+        self.config["execution"]["wait_timeout_seconds"] = timeout
+
+        def bridge(argv, *, input, **kwargs):
+            envelope = json.loads(input)
+            self.assertEqual(envelope["session"], self.state["session"])
+            request = envelope["request"]
+            op = request.pop("op")
+            if op == "find":
+                self.assertEqual(request["token"], self.state["token"])
+            result = self.scenario(op, **request)
+            if op == "find" and self.calls.count("find") == 1:
+                result["terminals"][0]["status"]["state"] = "running"
+            elif failures and failures[0] == op:
+                failures.pop(0)
+                if timed_out:
+                    raise subprocess.TimeoutExpired(argv, 20)
+                return subprocess.CompletedProcess(argv, 1, "", "private diagnostic")
+            elif replacement == "core" and op == "status" and self.calls.count("status") > 1:
+                result["core"]["id"] = "replacement"
+            elif replacement == "terminal" and op == "find":
+                result["terminals"][0]["identity"] = "replacement"
+            elif replacement == "turn" and op == "find" and "read" in self.calls:
+                result["terminals"][0]["turn"] += 1
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"result": result}), "")
+
+        with patch("subprocess.run", side_effect=bridge), patch("time.sleep"):
+            return self.run("bridge", self.state, self.config, "codex", [],
+                            "prompt", self.cwd, "task", {})
+
+    def test_poll_failure_recovers_the_same_turn_without_resubmitting(self):
+        self.assertEqual(self.run_polling(["find"]), 0)
+        self.assertEqual(self.calls, ["status", "find", "find", "status", "find", "read"])
+        self.assertEqual(self.saved[-1]["phase"], "completed")
+        self.assertEqual(self.saved[-1]["completion_seq"], 2)
+
+    def test_failed_read_rechecks_ownership_before_collecting_output(self):
+        self.assertEqual(self.run_polling(["read"]), 0)
+        self.assertEqual(self.calls[-4:], ["read", "status", "find", "read"])
+        self.assertEqual(self.saved[-1]["completion_seq"], 2)
+
+    def test_timeout_during_poll_and_revalidation_still_checks_core(self):
+        self.assertEqual(self.run_polling(["find", "status"], timed_out=True), 0)
+        self.assertEqual(self.calls[-4:], ["status", "status", "find", "read"])
+        self.assertEqual(self.saved[-1]["phase"], "completed")
+
+    def test_retry_refuses_a_replaced_core(self):
+        with self.assertRaisesRegex(ExecutionError, "Core 发生变化"):
+            self.run_polling(["find"], replacement="core")
+        self.assertEqual(self.calls[-1], "status")
+        self.assertEqual(self.saved[-1]["phase"], "submitted")
+
+    def test_retry_refuses_a_replaced_terminal(self):
+        with self.assertRaisesRegex(ExecutionError, "身份发生变化"):
+            self.run_polling(["find"], replacement="terminal")
+        self.assertNotIn("read", self.calls)
+        self.assertEqual(self.saved[-1]["phase"], "submitted")
+
+    def test_retry_does_not_collect_a_later_turn(self):
+        with self.assertRaisesRegex(ExecutionError, "回合发生变化"):
+            self.run_polling(["read"], replacement="turn")
+        self.assertEqual(self.calls.count("read"), 1)
+        self.assertEqual(self.saved[-1]["phase"], "submitted")
+
+    def test_persistent_poll_failure_preserves_receipt_after_two_retries(self):
+        with self.assertRaisesRegex(ExecutionError, "find.*退出码 1"):
+            self.run_polling(["find"] * 3)
+        self.assertEqual(self.calls.count("find"), 4)
+        self.assertEqual(self.saved[-1]["phase"], "submitted")
+
+    def test_retry_does_not_extend_original_wait(self):
+        with self.assertRaisesRegex(ExecutionError, "未确认"):
+            self.run_polling(["read"], timeout=1)
+        self.assertEqual(self.calls, ["status", "find", "find", "read"])
+        self.assertEqual(self.saved[-1]["phase"], "submitted")
+
+    def test_retry_stops_when_status_consumes_the_remaining_budget(self):
+        clock = [0]
+        original = self.scenario
+
+        def slow_status(op, **args):
+            result = original(op, **args)
+            if op == "status" and self.calls.count("status") == 2:
+                clock[0] = 4
+            return result
+
+        with patch.object(self, "scenario", slow_status), patch("time.monotonic", side_effect=lambda: clock[0]):
+            with self.assertRaisesRegex(ExecutionError, "等待期限"):
+                self.run_polling(["find"], timeout=3)
+        self.assertEqual(self.calls, ["status", "find", "find", "status"])
+        self.assertEqual(self.saved[-1]["phase"], "submitted")
+
     def test_recovers_launch_receipt_and_reads_the_original_turn(self):
         with patch.dict(self.run.__globals__, {
             "bridge_call": lambda bridge, op, **args: self.scenario(op, **args),

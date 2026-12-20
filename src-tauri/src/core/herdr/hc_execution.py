@@ -4,22 +4,36 @@ import re
 import subprocess
 import time
 import uuid
+from functools import partial
 from pathlib import Path
 
 
 DEFAULT_SESSION = "default"
 SERVICE_SESSION = "agent-hub"
+POLL_INTERVAL = 2
+MAX_POLL_RETRIES = 2
 
 
-def bridge_call(bridge, op, *, session, **args):
+class BridgeFailure(HerdrError):
+    """The CLI exited without confirming the request."""
+
+
+def bridge_call(bridge, op, *, session, retry_deadline=None, **args):
     # An older bridge must reject the envelope instead of ignoring the session.
     encoded = json.dumps({"session": session, "request": {"op": op, **args}}, ensure_ascii=False)
+    timeout = 20
+    if retry_deadline is not None:
+        timeout = min(timeout, retry_deadline - time.monotonic())
+        if timeout <= 0:
+            raise HerdrError("已到原 Herdr Core 等待期限，保留原任务回执。")
     result = subprocess.run(
         [bridge, "--json", "agents", "launch", "core-request"],
-        input=encoded, capture_output=True, text=True, encoding="utf-8", timeout=20,
+        input=encoded, capture_output=True, text=True, encoding="utf-8", timeout=timeout,
     )
+    if retry_deadline is not None and time.monotonic() >= retry_deadline:
+        raise HerdrError("已到原 Herdr Core 等待期限，保留原任务回执。")
     if result.returncode:
-        raise HerdrError("Herdr Core 请求结果未确认，保留原任务回执。")
+        raise BridgeFailure(f"Herdr Core 请求结果未确认（{op}，退出码 {result.returncode}），保留原任务回执。")
     response = json.loads(result.stdout)
     if response.get("error"):
         raise HerdrError(response["error"]["message"])
@@ -50,17 +64,46 @@ def terminal_status(row):
     return status.get("state") if isinstance(status, dict) and row.get("reported") is True else None
 
 
+def poll_turn(call, state, row, deadline):
+    """Retry only observation. A failed read must revalidate the original turn too."""
+    reading_turn = None
+    for attempt in range(MAX_POLL_RETRIES + 1):
+        try:
+            query = partial(call, retry_deadline=deadline) if attempt else call
+            if attempt and current_core_id(query) != state["core_id"]:
+                raise HerdrError("原 Herdr Core 发生变化，保留原任务回执。")
+            if row is None:
+                row = resolve_terminal(query, state)
+            ready = (row.get("state") == "live" and terminal_status(row) in ("idle", "done")
+                     and (row.get("turn") or 0) > state["baseline_turn"])
+            if reading_turn is not None and (not ready or row.get("turn") != reading_turn):
+                raise HerdrError("读取期间原 Herdr Core 回合发生变化，保留原任务回执。")
+            if not ready:
+                return row, None
+            reading_turn = row["turn"]
+            return row, query("read", terminal=state["address"])
+        except (BridgeFailure, subprocess.TimeoutExpired) as error:
+            if attempt == MAX_POLL_RETRIES or time.monotonic() + POLL_INTERVAL >= deadline:
+                raise
+            reason = "Herdr Core 查询超时。" if isinstance(error, subprocess.TimeoutExpired) else str(error)
+            print(f"{reason} 将重新核对原回合（{attempt + 1}/{MAX_POLL_RETRIES}）。", flush=True)
+            time.sleep(POLL_INTERVAL)
+            if time.monotonic() >= deadline:
+                raise
+            row = None
+
+
 def collect(call, state, row, timeout, observe_only):
-    deadline = time.monotonic() + timeout
+    deadline = time.monotonic() + (0 if observe_only else timeout)
     while True:
+        row, output = poll_turn(call, state, row, deadline)
         status = terminal_status(row)
         if row.get("state") != "live" or status in ("blocked", "error"):
             state["phase"] = "attention"
             save_state(state)
             print("Herdr Core 终端已退出、报错或等待确认。", flush=True)
             return 1
-        if status in ("idle", "done") and (row.get("turn") or 0) > state["baseline_turn"]:
-            output = call("read", terminal=state["address"])
+        if output is not None:
             print(output.get("text", ""), flush=True)
             state.update(phase="completed", completion_seq=row["turn"])
             if state.get("continuation"):
@@ -70,8 +113,8 @@ def collect(call, state, row, timeout, observe_only):
         if observe_only or time.monotonic() >= deadline:
             print("原 Herdr Core 回合尚无完成证据，保留终端，不重复发起。", flush=True)
             return 1
-        time.sleep(2)
-        row = resolve_terminal(call, state)
+        time.sleep(POLL_INTERVAL)
+        row = None
 
 
 def send(call, state, row, prompt, continuation_id=None):
