@@ -253,7 +253,57 @@ it("opens a nested repository in the system browser without opening its detail p
   }
 });
 
-it("sorts repository merge counts numerically and keeps unavailable counts last", async () => {
+function repositoryWithMetrics(
+  id: number,
+  {
+    changed,
+    vendor,
+    merged,
+  }: {
+    changed: number | null;
+    vendor: number | null;
+    merged: number | null;
+  },
+) {
+  const author = { name: "Demo", id: "1", login: null };
+  const date = "2026-12-11T00:00:00Z";
+  return {
+    repository: { id, name: "demo/" + id, branch: "main" },
+    failure: null,
+    commits:
+      changed === null
+        ? null
+        : [
+            {
+              sha: String(id),
+              title: "Change",
+              author,
+              date,
+              lines: { additions: changed + (vendor ?? 0), deletions: 0 },
+              code: {
+                additions: changed,
+                deletions: 0,
+                tests: 0,
+                partial: false,
+              },
+              vendor:
+                vendor === null ? null : { additions: vendor, deletions: 0 },
+            },
+          ],
+    requests:
+      merged === null
+        ? null
+        : Array.from({ length: merged }, (_, number) => ({
+            number,
+            title: "Change",
+            author,
+            opened_at: "2026-12-10T00:00:00Z",
+            merged_at: date,
+          })),
+  };
+}
+
+it("sorts repository metrics numerically and keeps unavailable values last", async () => {
   const data = filterReport(
     {
       provider: "gitlab",
@@ -264,21 +314,20 @@ it("sorts repository merge counts numerically and keeps unavailable counts last"
           username: "demo",
           updated_at: null,
           failure: null,
-          repositories: [null, 0, 2, 10].map((count, id) => ({
-            repository: { id, name: "demo/" + id, branch: "main" },
-            commits: [],
-            failure: null,
-            requests:
-              count === null
-                ? null
-                : Array.from({ length: count }, (_, number) => ({
-                    number,
-                    title: "Change",
-                    author: { name: "Demo", id: "1", login: null },
-                    opened_at: "2026-12-10T00:00:00Z",
-                    merged_at: "2026-12-11T00:00:00Z",
-                  })),
-          })),
+          repositories: [
+            repositoryWithMetrics(1, {
+              changed: null,
+              vendor: null,
+              merged: 2,
+            }),
+            repositoryWithMetrics(2, { changed: 0, vendor: 0, merged: 0 }),
+            repositoryWithMetrics(3, { changed: 2, vendor: 2, merged: 10 }),
+            repositoryWithMetrics(4, {
+              changed: 10,
+              vendor: null,
+              merged: null,
+            }),
+          ],
         },
       ],
     },
@@ -300,17 +349,24 @@ it("sorts repository merge counts numerically and keeps unavailable counts last"
         />,
       ),
     );
-    const heading = host.querySelector<HTMLButtonElement>(
-      "thead th:last-child button",
-    )!;
-    const counts = () =>
-      [...host.querySelectorAll("tbody td:last-child")].map(
-        (node) => node.textContent,
-      );
-    await act(() => heading.click());
-    expect(counts()).toEqual(["10", "2", "0", "—"]);
-    await act(() => heading.click());
-    expect(counts()).toEqual(["0", "2", "10", "—"]);
+    for (const [label, descending, ascending] of [
+      ["changed", ["10", "2", "0", "—"], ["0", "2", "10", "—"]],
+      ["vendor", ["2", "0", "—", "—"], ["0", "2", "—", "—"]],
+      ["requestReference", ["10", "2", "0", "—"], ["0", "2", "10", "—"]],
+    ] as const) {
+      const heading = [
+        ...host.querySelectorAll<HTMLTableCellElement>("thead th"),
+      ].find((cell) => cell.textContent === `contributions.${label}`)!;
+      const values = () =>
+        [...host.querySelectorAll<HTMLTableRowElement>("tbody tr")].map(
+          (row) => row.cells[heading.cellIndex].textContent,
+        );
+      const toggle = () => act(() => heading.querySelector("button")!.click());
+      if (label !== "changed") await toggle();
+      expect(values()).toEqual(descending);
+      await toggle();
+      expect(values()).toEqual(ascending);
+    }
   } finally {
     await act(() => root.unmount());
     vi.unstubAllGlobals();

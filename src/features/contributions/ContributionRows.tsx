@@ -15,6 +15,7 @@ import { AuthorRepositories } from "./ContributionAuthorRepos";
 import { ContributionSyncNotes } from "./ContributionSyncNotes";
 import {
   columns,
+  hasMetric,
   labels,
   mergedRequestValue,
   metricValue,
@@ -89,6 +90,8 @@ export function ContributionRows({
     "requestsReadable" in row
       ? row.requestsReadable
       : data.requestCoverage.hosts.has(row.host);
+  const sortable = (row: RepoRow | AuthorRow) =>
+    sort.key === "merged" ? requestsReadable(row) : hasMetric(row, sort.key);
   const rows = (
     people
       ? data.authors
@@ -107,8 +110,7 @@ export function ContributionRows({
     )
     .sort(
       (left, right) =>
-        (sort.key === "merged" &&
-          Number(requestsReadable(right)) - Number(requestsReadable(left))) ||
+        Number(sortable(right)) - Number(sortable(left)) ||
         (sort.descending ? -1 : 1) * (left[sort.key] - right[sort.key]) ||
         right.additions - left.additions ||
         left.key.localeCompare(right.key),

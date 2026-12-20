@@ -31,20 +31,29 @@ export const tones: Partial<Record<MetricKey, string>> = {
 
 type Row = Totals & Partial<Pick<RepoRow, "commitsReadable">>;
 
+function uncertainVendor(row: Row) {
+  return row.incomplete > 0 || row.vendorMeasured < row.scanned;
+}
+
+/** Keep missing values distinct from measured zeroes in both sorting and display. */
+export function hasMetric(row: Row, key: MetricKey) {
+  if (key !== "vendor") return hasCodeMetrics(row);
+  return (
+    row.commitsReadable !== false &&
+    (!row.scanned || row.vendorMeasured > 0) &&
+    (!uncertainVendor(row) || row.vendor > 0)
+  );
+}
+
 /** The metric as shown, or `null` when it is unreadable or not yet measured. */
 export function metricValue(
   row: Row,
   key: MetricKey,
   format: (value: number) => string,
 ) {
-  if (key === "vendor") {
-    if (row.commitsReadable === false || (row.scanned && !row.vendorMeasured))
-      return null;
-    const uncertain = row.incomplete > 0 || row.vendorMeasured < row.scanned;
-    if (uncertain && !row.vendor) return null;
-    return `${uncertain ? "≈" : ""}${format(row.vendor)}`;
-  }
-  if (!hasCodeMetrics(row)) return null;
+  if (!hasMetric(row, key)) return null;
+  if (key === "vendor")
+    return `${uncertainVendor(row) ? "≈" : ""}${format(row.vendor)}`;
   return `${signs[key] ?? ""}${format(row[key])}`;
 }
 
