@@ -69,6 +69,22 @@ function fingerprint(
   utimesSync(dirname(path), time, time);
 }
 
+function coreMarker(
+  root,
+  hash,
+  time,
+  { legacy = true, profile = 1, path = 42, digest = "0123456789abcdef" } = {},
+) {
+  const fingerprintDir = legacy
+    ? join(root, "debug/.fingerprint", `agent-hub-core-${hash}`)
+    : join(root, "debug/build/agent-hub-core", hash, "fingerprint");
+  const marker = join(fingerprintDir, "lib-agent_hub_core");
+  file(marker, digest, time);
+  file(`${marker}.json`, `{"profile":${profile},"path":${path}}`, time);
+  utimesSync(fingerprintDir, time, time);
+  return marker;
+}
+
 // Rust archives on macOS use BSD extended names; GNU uses a string table.
 function archive(path, name, gnu = false) {
   const member = (label, body) => {
@@ -212,15 +228,17 @@ describe("build cache retention", () => {
     ) => {
       const hash = id.repeat(16);
       const unit = join(root, "debug/build/agent-hub-core", hash);
-      const fingerprintDir = legacy
-        ? join(root, "debug/.fingerprint", `agent-hub-core-${hash}`)
-        : join(unit, "fingerprint");
       const output = legacy ? join(root, "debug/deps") : join(unit, "out");
-      const marker = join(fingerprintDir, "lib-agent_hub_core");
       const stamp = Buffer.alloc(8);
       stamp.writeBigUInt64LE(BigInt(source) + BigInt(id));
-      file(marker, stamp.toString("hex"), time);
-      file(`${marker}.json`, `{"profile":${profile},"path":${path}}`, time);
+      const fingerprintDir = dirname(
+        coreMarker(root, hash, time, {
+          legacy,
+          profile,
+          path,
+          digest: stamp.toString("hex"),
+        }),
+      );
       const stem = `agent_hub_core-${hash}`;
       const member = `${stem}.unit.current.rcgu.o`;
       const library = join(
@@ -231,7 +249,6 @@ describe("build cache retention", () => {
       else archive(library, member);
       const currentObject = file(join(output, member));
       const staleObject = file(join(output, `${stem}.unit.old.rcgu.o`));
-      utimesSync(fingerprintDir, time, time);
       if (!legacy) {
         utimesSync(output, time, time);
         utimesSync(unit, time, time);
@@ -293,6 +310,44 @@ describe("build cache retention", () => {
       shared,
       consumer,
     ])
+      expect(existsSync(path)).toBe(true);
+    expect(pruneBuildCache(options)).toEqual([]);
+  });
+
+  it("uses a retained legacy Core archive to prune only unreferenced object sessions", () => {
+    const root = fixture();
+    const hash = "1111111111111111";
+    const marker = coreMarker(root, hash, 20);
+    const deps = join(root, "debug/deps");
+    const stem = `agent_hub_core-${hash}`;
+    const library = join(deps, `lib${stem}.rlib`);
+    const current = file(join(deps, `${stem}.unit.live.rcgu.o`), "reused", 5);
+    const stale = file(join(deps, `${stem}.unit.old.rcgu.o`));
+    const unknown = file(join(deps, `${stem}.unknown`));
+    const options = { targetDir: root, before: 50000 };
+    archive(library, `${stem}.unit.live.rcgu.o`);
+    expect(pruneBuildCache(options)).toEqual([]);
+    rmSync(unknown);
+    utimesSync(deps, 10, 10);
+    expect(
+      pruneBuildCache({ ...options, activeExecutables: () => [current] }),
+    ).toEqual([]);
+    let checks = 0;
+    expect(
+      pruneBuildCache({
+        ...options,
+        activeExecutables: () => {
+          if (++checks === 2) file(unknown);
+          return [];
+        },
+      }),
+    ).toEqual([]);
+    expect(existsSync(stale)).toBe(true);
+    rmSync(unknown);
+    expect(pruneBuildCache({ ...options, dryRun: true })).toEqual([stale]);
+    expect(existsSync(stale)).toBe(true);
+    expect(pruneBuildCache(options)).toEqual([stale]);
+    for (const path of [library, current, marker])
       expect(existsSync(path)).toBe(true);
     expect(pruneBuildCache(options)).toEqual([]);
   });
@@ -853,6 +908,54 @@ describe("build cache retention", () => {
     expect(pruneBuildCache(options)).toEqual(expect.arrayContaining(oldCheck));
     for (const path of oldCheck) expect(existsSync(path)).toBe(false);
     expect(existsSync(latestCheck)).toBe(true);
+    expect(pruneBuildCache(options)).toEqual([]);
+  });
+
+  it("compares Core sessions within each workspace by output time despite directory changes", () => {
+    const root = fixture();
+    const hash = "1111111111111111";
+    coreMarker(root, hash, 30);
+    const metadata = file(
+      join(root, "debug/deps", `libagent_hub_core-${hash}.rmeta`),
+    );
+    const base = join(root, "debug/incremental/agent_hub_core-one");
+    const old = join(base, "s-old-seed-cache");
+    const oldLock = file(join(base, "s-old-seed.lock"));
+    file(join(old, "dep-graph.bin"), "old", 10);
+    utimesSync(old, 40, 40);
+    const current = file(
+      join(base, "s-new-seed-cache/dep-graph.bin"),
+      "latest",
+      20,
+    );
+    linkSync(metadata, join(dirname(current), "metadata.rmeta"));
+    const foreign = join(root, "debug/incremental/agent_hub_core-two");
+    const other = file(join(foreign, "s-abc-def-cache/dep-graph.bin"));
+    const otherNew = file(
+      join(foreign, "s-xyz-def-cache/dep-graph.bin"),
+      "new",
+      25,
+    );
+    const otherLock = file(join(foreign, "s-abc-def.lock"));
+    const unknown = file(join(base, "s-unknown-seed-cache/notes"));
+    file(join(dirname(unknown), "dep-graph.bin"));
+    const tied = file(join(base, "s-tied-seed-cache/dep-graph.bin"), "tie", 20);
+    const options = { targetDir: root, before: 50000 };
+    let checks = 0;
+    expect(
+      pruneBuildCache({
+        ...options,
+        activeExecutables: () => {
+          if (++checks === 2) file(current, "changed", 21);
+          return [];
+        },
+      }),
+    ).toEqual([]);
+    expect(existsSync(old)).toBe(true);
+    utimesSync(current, 20, 20);
+    expect(pruneBuildCache(options)).toEqual([old, oldLock]);
+    for (const path of [current, other, otherNew, otherLock, unknown, tied])
+      expect(existsSync(path)).toBe(true);
     expect(pruneBuildCache(options)).toEqual([]);
   });
 

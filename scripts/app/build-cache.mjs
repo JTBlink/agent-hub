@@ -334,7 +334,7 @@ function pruneLegacyExamples(
   return blocked;
 }
 
-function pruneProfile(profile, canRemove, remove, readLinkedObjects) {
+function pruneProfile(profile, canRemove, remove, readLinkedObjects, evidence) {
   const deps = join(profile, "deps");
   const allFingerprints = fingerprints(
     join(profile, ".fingerprint"),
@@ -395,6 +395,8 @@ function pruneProfile(profile, canRemove, remove, readLinkedObjects) {
     names.add(target).add(`lib${target}`);
     targets.set(hash, names);
   }
+  const depsStat = lstatSync(deps, { throwIfNoEntry: false });
+  if (depsStat?.isDirectory()) evidence.push({ path: deps, stat: depsStat });
   const files = entries(deps);
   const completedLibraries = new Set(
     retained
@@ -523,8 +525,9 @@ function pruneProfile(profile, canRemove, remove, readLinkedObjects) {
   }
   for (const record of retained)
     if (record.nested && !record.appLibrary)
-      pruneNestedObjects(record, remove, readLinkedObjects);
-  pruneIncremental(profile, records, remove);
+      pruneObjectSessions(record, remove, readLinkedObjects, evidence);
+  const metadata = coreMetadata(allFingerprints);
+  pruneIncremental(profile, records, metadata, remove, evidence);
   return allFingerprints;
 }
 
@@ -600,21 +603,54 @@ function recordCoreOutputs(records, deps, files) {
   }
   for (const { record, paths, library } of legacy.values())
     if (library && lstatSync(library).mtimeMs <= record.time) {
+      record.legacyDeps = deps;
       record.outputs = [record.directory, ...paths];
       record.outputKind = libraryKind(library);
     }
 }
 
-function pruneNestedObjects(
-  { directory, stamp, target, hash, time, coreLibrary },
+// A crate name alone cannot distinguish different Core sources or profiles.
+// Match rustc's incremental metadata to a successful Cargo output by inode.
+function coreMetadata(records) {
+  const metadata = new Map();
+  for (const record of records) {
+    if (
+      !record.coreLibrary ||
+      !record.outputs ||
+      !record.soleOwner ||
+      !record.source
+    )
+      continue;
+    const output = record.legacyDeps ?? join(record.directory, "out");
+    const path = join(output, `libagent_hub_core-${record.hash}.rmeta`);
+    const stat = lstatSync(path, { throwIfNoEntry: false });
+    if (
+      !stat?.isFile() ||
+      !stat.size ||
+      stat.nlink < 2 ||
+      stat.mtimeMs > record.time
+    )
+      continue;
+    const key = fileIdentity(stat);
+    metadata.set(key, metadata.has(key) ? null : { path, stat });
+  }
+  return metadata;
+}
+
+function pruneObjectSessions(
+  { directory, stamp, target, hash, time, coreLibrary, legacyDeps, outputs },
   remove,
   readLinkedObjects,
+  evidence,
 ) {
-  const output = join(directory, "out");
+  // Legacy Core outputs were already grouped and checked for ambiguous siblings.
+  const output = legacyDeps ?? join(directory, "out");
   const files = new Set(
-    entries(output)
-      .filter((entry) => entry.isFile())
-      .map((entry) => entry.name),
+    legacyDeps
+      ? outputs.slice(1).map((path) => basename(path))
+      : entries(output)
+          .filter((entry) => entry.isFile())
+          .map((entry) => entry.name),
   );
   const stem =
     coreLibrary || stamp.startsWith("test-") ? `${target}-${hash}` : target;
@@ -632,8 +668,11 @@ function pruneNestedObjects(
   // mtimes as older sessions. Preserve ambiguous or unavailable sessions.
   const archive = `lib${coreLibrary ? stem : target}.rlib`;
   let references;
-  if (files.has(archive) && lstatSync(join(output, archive)).mtimeMs <= time) {
-    references = archiveMembers(join(output, archive));
+  const path = join(output, archive);
+  const stat = files.has(archive) && lstatSync(path);
+  if (stat && stat.mtimeMs <= time) {
+    evidence.push({ path, stat });
+    references = archiveMembers(path);
   } else if (files.has(stem) && lstatSync(join(output, stem)).mtimeMs <= time) {
     const canonicalOutput = realpathSync(output);
     references = readLinkedObjects(join(output, stem))
@@ -660,7 +699,7 @@ function modifiedTime(path) {
 }
 
 const incrementalOutput =
-  /^(?:dep-graph\.bin|query-cache\.bin|work-products\.bin|.+\.(?:o|obj))$/;
+  /^(?:dep-graph\.bin|query-cache\.bin|work-products\.bin|metadata\.rmeta|.+\.(?:o|obj))$/;
 
 function incrementalSessions(directory) {
   return entries(directory)
@@ -671,21 +710,27 @@ function incrementalSessions(directory) {
       if (!match) return [];
       const path = join(directory, entry.name);
       const working = entry.name.endsWith("-working");
-      if (
-        !working &&
-        !entries(path).some(
-          (entry) =>
-            entry.isFile() &&
-            incrementalOutput.test(entry.name) &&
-            lstatSync(join(path, entry.name)).size > 0,
+      // Restores and maintenance can touch a directory long after compilation.
+      // Only a nonempty compiler output can establish a completed session.
+      let completion;
+      for (const file of entries(path)) {
+        if (!file.isFile() || !incrementalOutput.test(file.name)) return [];
+        if (working || file.name === "metadata.rmeta") continue;
+        const output = join(path, file.name);
+        const stat = lstatSync(output);
+        if (
+          stat.size &&
+          (!completion || stat.mtimeMs > completion.stat.mtimeMs)
         )
-      )
-        return [];
+          completion = { path: output, stat };
+      }
+      if (!working && !completion) return [];
       return [
         {
           path,
           lock: join(directory, `${match[1]}.lock`),
-          time: modifiedTime(path),
+          completion,
+          time: completion?.stat.mtimeMs ?? -Infinity,
           working,
         },
       ];
@@ -693,7 +738,7 @@ function incrementalSessions(directory) {
     .sort((a, b) => b.time - a.time || a.path.localeCompare(b.path));
 }
 
-function pruneIncremental(profile, records, remove) {
+function pruneIncremental(profile, records, metadata, remove, evidence) {
   const directory = join(profile, "incremental");
   // build_script_build is shared by multiple packages and does not identify
   // which package owns a cache directory.
@@ -708,11 +753,22 @@ function pruneIncremental(profile, records, remove) {
     const name =
       entry.isDirectory() &&
       entry.name.match(/^([a-zA-Z0-9_]+)-[a-z0-9]+$/)?.[1];
-    if (!known.has(name)) continue;
+    const core = name === "agent_hub_core";
+    if (core ? !metadata.size : !known.has(name)) continue;
     const path = join(directory, entry.name);
     const sessions = incrementalSessions(path);
     if (!sessions.length) continue;
     const completed = sessions.find((session) => !session.working);
+    if (core) {
+      if (!completed || sessions.length < 2) continue;
+      const file = join(completed.path, "metadata.rmeta");
+      const stat = lstatSync(file, { throwIfNoEntry: false });
+      const owner = stat?.isFile() && metadata.get(fileIdentity(stat));
+      if (!owner) continue;
+      evidence.push(owner, { path: file, stat }, completed.completion);
+      retireIncrementalSessions({ path, sessions }, completed, remove);
+      continue;
+    }
     const group = groups.get(name) ?? [];
     group.push({
       path,
@@ -726,6 +782,7 @@ function pruneIncremental(profile, records, remove) {
     group.sort((a, b) => b.time - a.time || a.path.localeCompare(b.path));
     const retained = group[0].completed;
     if (!retained) continue;
+    evidence.push(retained.completion);
     for (const workspace of group)
       retireIncrementalSessions(workspace, retained, remove);
   }
@@ -735,7 +792,7 @@ function retireIncrementalSessions({ path, sessions }, retained, remove) {
   const directories = new Set(sessions.map((session) => session.path));
   const locks = new Set(sessions.map((session) => session.lock));
   if (
-    !directories.has(retained.path) &&
+    sessions.every((session) => session.time < retained.time) &&
     entries(path).every((entry) =>
       entry.isDirectory()
         ? directories.has(join(path, entry.name))
@@ -746,7 +803,7 @@ function retireIncrementalSessions({ path, sessions }, retained, remove) {
     return;
   }
   for (const session of sessions) {
-    if (session === retained) continue;
+    if (session.time >= retained.time) continue;
     const lock = lstatSync(session.lock, { throwIfNoEntry: false });
     const retireLock = session.lock !== retained.lock && lock?.isFile();
     if (lock && !lock.isFile()) continue;
@@ -896,13 +953,11 @@ function activeArtifacts(executables) {
   return { paths, files };
 }
 
-function completionChanged({ completion }) {
-  if (!completion) return false;
-  const { path, stat } = completion;
+function evidenceChanged({ path, stat }) {
   const current = lstatSync(path, { throwIfNoEntry: false });
   return (
-    !current?.isFile() ||
-    ["dev", "ino", "size", "mtimeMs", "ctimeMs"].some(
+    !current ||
+    ["dev", "ino", "mode", "size", "mtimeMs", "ctimeMs"].some(
       (field) => current[field] !== stat[field],
     )
   );
@@ -953,6 +1008,7 @@ export function pruneBuildCache({
     pruneOldReleaseBundles([targetDir, ...variants], remove);
   const architectures = [undefined];
   const profiles = [];
+  const evidence = [];
   for (const entry of entries(targetDir))
     if (
       entry.isDirectory() &&
@@ -965,7 +1021,7 @@ export function pruneBuildCache({
       const profile = matchingProfile(targetDir, architecture, name);
       if (!profile) continue;
       profiles.push(
-        pruneProfile(profile, canRemove, remove, readLinkedObjects),
+        pruneProfile(profile, canRemove, remove, readLinkedObjects, evidence),
       );
       const hasDesktop = entries(profile).some(
         (entry) => entry.isFile() && /^agent-hub(?:\.exe)?$/.test(entry.name),
@@ -994,15 +1050,26 @@ export function pruneBuildCache({
   );
   const retired = pruneReferencedUnits(remainingProfiles, canRemove, remove);
   if (!retired) return defer("构建产物状态有变化");
-  for (const profile of profiles)
-    for (const record of profile)
-      if (
-        record.nested &&
-        ((record.coreLibrary && record.outputs) ||
-          (record.appLibrary && record.time !== undefined)) &&
-        !retired.has(record)
-      )
-        pruneNestedObjects(record, remove, readLinkedObjects);
+  const legacyMembers = [];
+  for (const profile of profiles) {
+    for (const record of profile) {
+      if (record.completion) evidence.push(record.completion);
+      if (retired.has(record)) continue;
+      const core = record.coreLibrary && record.outputs;
+      const app = record.nested && record.appLibrary && record.completion;
+      if (!core && !app) continue;
+      if (record.legacyDeps) {
+        if (
+          !record.source ||
+          record.outputKind !== "build" ||
+          !record.outputs.every(canRemove)
+        )
+          continue;
+        legacyMembers.push(...record.outputs);
+      }
+      pruneObjectSessions(record, remove, readLinkedObjects, evidence);
+    }
+  }
   // Plan first: an unreadable archive/fingerprint must not cause a partial
   // cleanup. Never remove an entry updated since the invoking build started.
   const paths = [...removed];
@@ -1013,7 +1080,8 @@ export function pruneBuildCache({
     paths.some((path) => !canRemoveWith(path, current)) ||
     (!dryRun &&
       paths.length &&
-      profiles.some((profile) => profile.some(completionChanged)))
+      (evidence.some(evidenceChanged) ||
+        legacyMembers.some((path) => !canRemoveWith(path, current))))
   )
     return defer("构建产物状态有变化");
   if (!dryRun)
