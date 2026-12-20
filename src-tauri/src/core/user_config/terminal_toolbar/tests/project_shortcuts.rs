@@ -57,7 +57,11 @@ fn reads_multiple_field_overrides_and_project_only_shortcuts() {
         .snapshot(base(), "app", "global")
         .unwrap();
     assert_eq!(snapshot.unmatched_override_ids, ["codex"]);
-    assert!(snapshot.entries.iter().all(|entry| entry.id != "codex"));
+    assert!(snapshot.entries.iter().all(|item| item.entry.id != "codex"));
+    assert_eq!(snapshot.entries[0].scope, "project");
+    assert!(snapshot.entries[0].overridden);
+    assert_eq!(snapshot.entries[2].scope, "project");
+    assert!(!snapshot.entries[2].overridden);
     assert_eq!(
         effective_at(tempfile::tempdir().unwrap().path(), base(), "other")
             .unwrap()
@@ -102,11 +106,15 @@ fn turns_an_editor_draft_into_only_changed_fields_and_restores_entries_independe
         vec![saved.changes[1].clone()],
     )
     .unwrap();
+    assert_eq!(restored.entries[0].scope, "global");
     assert_eq!(
-        restored.entries[0].prompt.as_deref(),
+        restored.entries[0].entry.prompt.as_deref(),
         Some("Review the diff")
     );
-    assert_eq!(restored.entries[1].command.as_deref(), Some("cargo test"));
+    assert_eq!(
+        restored.entries[1].entry.command.as_deref(),
+        Some("cargo test")
+    );
 }
 
 #[test]

@@ -118,7 +118,7 @@ impl Entry {
         matches!(self.action.as_str(), "agent" | "command" | "prompt")
     }
 
-    fn shortcut_in(&self, project_id: Option<&str>) -> bool {
+    pub(crate) fn shortcut_in(&self, project_id: Option<&str>) -> bool {
         self.is_launch() && (self.project_id.is_none() || self.project_id.as_deref() == project_id)
     }
 }

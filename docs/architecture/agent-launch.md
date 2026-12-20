@@ -69,7 +69,7 @@ Codex 的默认启动方案包含 `-c check_for_update_on_startup=false`。在 A
 
 终端操作中的粘贴按钮可长按或右键打开剪贴板列表。列表打开时读取当前系统剪贴板，合并当前窗口在终端复制、粘贴或查看过的最近 20 条去重文本。历史仅保存在窗口内存，每条最多 64 Ki 个 UTF-16 代码单元。选中文本时在原窗格通过现有的 xterm 粘贴入口插入，并保留系统剪贴板内容。图片入口使用当前系统剪贴板。
 
-CLI `shortcuts list` 和 `shortcuts show` 加上 `--project` 或 `--worktree` 可查看生效指令。`shortcuts run <ID 或名称>` 从当前目录匹配已登记的项目和 worktree，也可显式指定这两个参数。目标作用域内有重名指令时用 ID 选择。默认通过桌面控制通道交给主工作区，沿用快捷工具栏的窗格和 Agent 会话复用逻辑。返回 `requested` 表示桌面已收件。`--here` 在当前终端前台执行并透传退出码，仅使用 HC 的指令走桌面入口。
+CLI `shortcuts list` 和 `shortcuts show` 加上 `--project` 或 `--worktree` 可查看生效指令。返回的 `scope` 对应项目左栏（`project`）或全局底栏（`global`），`overridden` 表示当前工作树是否覆盖了同 ID 的原指令。用 `shortcuts list --worktree . --scope project` 筛选项目指令。`shortcuts run <ID 或名称>` 从当前目录匹配已登记的项目和 worktree，也可显式指定这两个参数。目标作用域内有重名指令时用 ID 选择。默认通过桌面控制通道交给主工作区，沿用快捷工具栏的窗格和 Agent 会话复用逻辑。返回 `requested` 表示桌面已收件。`--here` 在当前终端前台执行并透传退出码，仅使用 HC 的指令走桌面入口。
 
 点击普通 Agent 启动入口或 Shell 命令时，优先通过 `terminal_quick_launch_in_pane` 在当前可见终端里选中的空闲 Shell 窗格中执行。内嵌 PTY 在入队时校验提示符、输入修订和前台所有权，HC 校验终端身份及前台 Shell 后协调输入。当前页面未显示终端、窗格忙碌或指令需要多行参数时，新建终端标签。「复用标签页，继续对话」验证当前 worktree 中选中的终端窗格与快捷指令配置的 Agent 一致，再向该会话发送提示词。如果当前窗格没有匹配的会话，提示用户选择，无需创建标签。发送结果未知时显示错误，保留原会话供检查。
 

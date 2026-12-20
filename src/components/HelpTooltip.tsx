@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type ButtonHTMLAttributes,
 } from "react";
 import { createPortal } from "react-dom";
 import { CircleHelp } from "lucide-react";
@@ -17,12 +18,19 @@ export function HelpTooltip({
   children,
   triggerContent,
   triggerClassName,
+  triggerProps,
+  placement = "bottom",
   onActivate,
 }: {
   label: string;
   children: ReactNode;
   triggerContent?: ReactNode;
   triggerClassName?: string;
+  placement?: "bottom" | "right";
+  triggerProps?: Pick<
+    ButtonHTMLAttributes<HTMLButtonElement>,
+    "aria-description" | "aria-busy" | "aria-disabled" | "onPointerDown"
+  >;
   onActivate?: () => void;
 }) {
   const id = useId();
@@ -51,6 +59,23 @@ export function HelpTooltip({
       const rect = trigger.current.getBoundingClientRect();
       const height = panel.current.getBoundingClientRect().height / scale;
       const width = panel.current.getBoundingClientRect().width / scale;
+      const right = rect.right / scale + 6;
+      if (
+        placement === "right" &&
+        right + width + 8 <= window.innerWidth / scale
+      ) {
+        setPosition({
+          left: right,
+          top: Math.max(
+            8,
+            Math.min(
+              (rect.top + rect.height / 2) / scale - height / 2,
+              window.innerHeight / scale - height - 8,
+            ),
+          ),
+        });
+        return;
+      }
       const bottom = rect.bottom / scale + 6;
       setPosition({
         left: Math.max(
@@ -79,7 +104,7 @@ export function HelpTooltip({
     };
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        event.stopPropagation();
+        if (trigger.current === document.activeElement) event.stopPropagation();
         cancelClose();
         setOpen(false);
       }
@@ -93,10 +118,11 @@ export function HelpTooltip({
       document.removeEventListener("mousedown", dismiss);
       document.removeEventListener("keydown", escape, true);
     };
-  }, [open]);
+  }, [open, placement]);
   return (
     <>
       <button
+        {...triggerProps}
         ref={trigger}
         type="button"
         aria-label={label}
@@ -128,7 +154,12 @@ export function HelpTooltip({
             ref={panel}
             id={id}
             role="tooltip"
-            className="fixed z-[200] w-72 max-w-[calc(100vw-1rem)] whitespace-normal rounded-md border border-border bg-surface px-3 py-2 text-xs font-normal leading-5 text-secondary shadow-card"
+            className={cn(
+              "fixed z-[200] max-w-[calc(100vw-1rem)] whitespace-normal rounded-md border border-border bg-surface text-xs font-normal leading-5 text-secondary shadow-card",
+              placement === "right"
+                ? "w-max break-words px-2 py-1"
+                : "w-72 px-3 py-2",
+            )}
             style={position}
             onMouseEnter={cancelClose}
             onMouseLeave={hideSoon}

@@ -1,11 +1,5 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import {
-  FolderCog,
-  LoaderCircle,
-  Rows2,
-  SlidersHorizontal,
-} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { herdrEnabled } from "@app/herdr";
 import { queuePreviewWeb } from "../../features/preview/shared/openRequests";
@@ -19,6 +13,7 @@ import { herdrAgents, installedTerminalAgents } from "../../lib/terminalAgents";
 import { worktreeDirectoryName } from "../../lib/worktreeApi";
 import {
   defaultTerminalToolbar,
+  groupShortcuts,
   isCodexGoal,
   isToolbarLaunch,
   terminalLaunchFor,
@@ -29,8 +24,7 @@ import {
   type ToolbarPreferences,
 } from "../../lib/terminalToolbar";
 import type { RenderTerminalToolbar } from "./TerminalActionBar";
-import { TerminalPasteButton } from "./TerminalPasteButton";
-import { TerminalShortcutIcon } from "./TerminalShortcutIcon";
+import { TerminalShortcutBars } from "./TerminalShortcutBars";
 import { TerminalToolbarEditor } from "./TerminalToolbarEditor";
 import type { ToolbarScope } from "./TerminalToolbarScopeControl";
 
@@ -315,160 +309,20 @@ export function useTerminalQuickToolbar({
         visible: true,
       });
     return (
-      <nav
-        aria-label={t("terminalToolbar.title")}
-        className="flex min-w-0 shrink-0 items-center gap-2 border-t border-border-subtle bg-bg-secondary px-2 py-1"
-      >
-        <div className="scrollbar-hide flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
-          {[true, false].map((agentGroup) => {
-            const closeControl = agentGroup ? null : paneActions?.closeControl;
-            const groupEntries = entries.filter(
-              (entry) => isToolbarLaunch(entry) === agentGroup,
-            );
-            if (!groupEntries.length && !closeControl) return null;
-            const group = t(
-              agentGroup
-                ? "terminalToolbar.agents"
-                : "terminalToolbar.operations",
-            );
-            return (
-              <div
-                key={String(agentGroup)}
-                role="group"
-                aria-label={group}
-                className="flex shrink-0 items-center gap-0.5"
-              >
-                {closeControl}
-                {groupEntries.map((entry) => {
-                  const reason = unavailable(entry, paneActions);
-                  const name = label(entry);
-                  if (entry.action === "paste" && onClipboardHistory) {
-                    return (
-                      <TerminalPasteButton
-                        key={entry.id}
-                        label={name}
-                        title={`${name} · ${reason || t("terminal.clipboardHistoryHint")}`}
-                        unavailable={!!reason}
-                        onPaste={() => run(entry, paneActions)}
-                        onHistory={onClipboardHistory}
-                      >
-                        <TerminalShortcutIcon entry={entry} />
-                      </TerminalPasteButton>
-                    );
-                  }
-                  const agentDriven = entry.action === "agent";
-                  const busy = launchingId === entry.id;
-                  const named = isToolbarLaunch(entry);
-                  const projectChange = projectChanges.has(entry.id);
-                  const projectOverride =
-                    projectChange &&
-                    (!!document?.entries.some(({ id }) => id === entry.id) ||
-                      !entry.project_id);
-                  const projectStatus = projectChange
-                    ? t(
-                        projectOverride
-                          ? "terminalToolbar.projectOverride"
-                          : "terminalToolbar.projectOnly",
-                      )
-                    : undefined;
-                  const tooltip = [
-                    name,
-                    projectStatus,
-                    agentDriven && t("terminalToolbar.agentDriven"),
-                    reason,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ");
-                  return (
-                    <button
-                      key={
-                        entry.action === "split_down"
-                          ? "pane:split_down"
-                          : entry.id
-                      }
-                      type="button"
-                      className={`app-button-ghost flex h-8 shrink-0 items-center justify-center aria-disabled:opacity-50 ${named ? "gap-1 px-2 text-xs" : "w-8 p-0"}`}
-                      aria-label={name}
-                      aria-description={projectStatus}
-                      title={tooltip}
-                      aria-disabled={!!reason}
-                      aria-busy={busy || undefined}
-                      aria-pressed={
-                        entry.action === "sidebar"
-                          ? paneActions?.sidebarOpen
-                          : undefined
-                      }
-                      onPointerDown={(event) => {
-                        if (
-                          event.button === 0 &&
-                          isToolbarLaunch(entry) &&
-                          hasFocusedPane?.()
-                        )
-                          event.preventDefault();
-                      }}
-                      onClick={() => run(entry, paneActions)}
-                    >
-                      {entry.action === "split_down" ? (
-                        <Rows2
-                          size={15}
-                          aria-hidden="true"
-                          className="shrink-0"
-                        />
-                      ) : busy ? (
-                        <LoaderCircle
-                          size={15}
-                          aria-hidden="true"
-                          className="shrink-0 text-accent-light motion-safe:animate-spin"
-                        />
-                      ) : (
-                        <TerminalShortcutIcon
-                          entry={entry}
-                          markAgent
-                          markOverride={projectOverride}
-                        />
-                      )}
-                      {named && (
-                        <span className="max-w-32 truncate">{name}</span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })}
-          {paneActions?.controls}
-        </div>
-        {(settings.error || scoped.error) && (
-          <span
-            className="max-w-36 min-w-0 truncate text-xs text-danger"
-            role="alert"
-            title={settings.error || scoped.error}
-          >
-            {settings.error || scoped.error}
-          </span>
-        )}
-        {scoped.enabled && (
-          <button
-            type="button"
-            className="app-button-ghost flex size-8 shrink-0 items-center justify-center p-0"
-            title={t("terminalToolbar.projectTitle")}
-            aria-label={t("terminalToolbar.projectTitle")}
-            disabled={scoped.loading}
-            onClick={() => openEditor("project")}
-          >
-            <FolderCog size={15} aria-hidden="true" />
-          </button>
-        )}
-        <button
-          type="button"
-          className="app-button-ghost flex size-8 shrink-0 items-center justify-center p-0"
-          title={t("terminalToolbar.title")}
-          aria-label={t("terminalToolbar.title")}
-          onClick={() => openEditor("global")}
-        >
-          <SlidersHorizontal size={15} aria-hidden="true" />
-        </button>
-      </nav>
+      <TerminalShortcutBars
+        {...groupShortcuts(entries, projectChanges, savedIds)}
+        paneActions={paneActions}
+        launchingId={launchingId}
+        error={settings.error || scoped.error}
+        label={label}
+        unavailable={unavailable}
+        run={run}
+        hasFocusedPane={hasFocusedPane}
+        onClipboardHistory={onClipboardHistory}
+        projectEnabled={scoped.enabled}
+        projectLoading={scoped.loading}
+        openEditor={openEditor}
+      />
     );
   };
   const editor = editorSession &&

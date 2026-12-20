@@ -57,10 +57,36 @@ struct Config {
     document: Document,
 }
 
+pub(crate) const GLOBAL: &str = "global";
+pub(crate) const PROJECT: &str = "project";
+
+/// Read-only metadata shared by the desktop and CLI. Editors persist only the entry.
+#[derive(Serialize)]
+pub(crate) struct Scoped<T> {
+    #[serde(flatten)]
+    pub entry: T,
+    pub scope: &'static str,
+    pub overridden: bool,
+}
+
+impl Entry {
+    pub(crate) fn scoped<T>(&self, overridden: bool, entry: T) -> Scoped<T> {
+        Scoped {
+            entry,
+            scope: if overridden || self.project_id.is_some() {
+                PROJECT
+            } else {
+                GLOBAL
+            },
+            overridden,
+        }
+    }
+}
+
 #[derive(Serialize)]
 pub struct Snapshot {
     revision: String,
-    entries: Vec<Entry>,
+    entries: Vec<Scoped<Entry>>,
     changes: Vec<Entry>,
     unmatched_override_ids: Vec<String>,
 }
@@ -215,7 +241,12 @@ impl Config {
             revision: self.revision(revision),
             entries: effective
                 .project_shortcuts(Some(project_id))
-                .map(|(_, entry)| entry.clone())
+                .map(|(_, entry)| {
+                    entry.scoped(
+                        self.document.overrides.contains_key(&entry.id),
+                        entry.clone(),
+                    )
+                })
                 .collect(),
             changes,
             unmatched_override_ids,
@@ -310,10 +341,19 @@ pub(crate) fn apply_definition(
     })
 }
 
+/// Resolve entries and their override IDs from a single worktree snapshot.
+pub(crate) fn effective_with_overrides(
+    root: &Path,
+    toolbar: Toolbar,
+    project_id: &str,
+) -> Result<(Toolbar, HashSet<String>)> {
+    let config = read(root)?;
+    let (toolbar, _) = config.effective(toolbar, project_id)?;
+    Ok((toolbar, config.document.overrides.into_keys().collect()))
+}
+
 pub(super) fn effective_at(root: &Path, toolbar: Toolbar, project_id: &str) -> Result<Toolbar> {
-    read(root)?
-        .effective(toolbar, project_id)
-        .map(|(toolbar, _)| toolbar)
+    effective_with_overrides(root, toolbar, project_id).map(|(toolbar, _)| toolbar)
 }
 
 pub fn load_for_worktree(store: &SkillStore, worktree: Worktree) -> Result<Snapshot> {

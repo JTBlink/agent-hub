@@ -84,6 +84,84 @@ const globalSettings = {
   document: { schema_version: 1, show_labels: true, entries: [review, check] },
 };
 
+it("keeps saved project launches separate from global shortcuts without a worktree", async () => {
+  const scoped = { ...check, id: "local", project_id: "app", label: "Local" };
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "terminal_toolbar_settings")
+      return {
+        ...globalSettings,
+        document: {
+          ...globalSettings.document,
+          entries: [review, scoped, check],
+        },
+      };
+  });
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const render = (projectId: string) =>
+    act(async () =>
+      root.render(
+        <MemoryRouter>
+          <TerminalQuickToolbar
+            tools={[]}
+            projectId={projectId}
+            canAdd
+            onLaunch={() => {}}
+          />
+        </MemoryRouter>,
+      ),
+    );
+  try {
+    await render("app");
+    const labels = (scope: string) =>
+      [
+        ...host.querySelectorAll(
+          `nav[aria-label="terminalToolbar.${scope}"] button`,
+        ),
+      ].map((b) => b.getAttribute("aria-label"));
+    expect(labels("projectTitle")).toEqual(["Local"]);
+    const icon = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Local"]',
+    )!;
+    expect(icon.textContent).toBe("");
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    await act(async () =>
+      icon.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })),
+    );
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(
+      "Local",
+    );
+    const terminal = document.createElement("textarea");
+    const escape = vi.fn();
+    terminal.onkeydown = escape;
+    document.body.append(terminal);
+    try {
+      terminal.focus();
+      await act(async () =>
+        terminal.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        ),
+      );
+      expect(escape).toHaveBeenCalledOnce();
+    } finally {
+      terminal.remove();
+    }
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    expect(labels("title").slice(0, 2)).toEqual(["Review", "Check"]);
+    await render("other");
+    expect(host.querySelector('button[aria-label="Local"]')).toBeNull();
+    expect(host.querySelectorAll("nav")).toHaveLength(1);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
 it("hides an implicit Agent button when its project override has no saved base", async () => {
   const projectCheck = {
     ...check,
@@ -177,6 +255,13 @@ it("refreshes the toolbar and a clean project editor after saving the workspace 
         </MemoryRouter>,
       ),
     );
+    const rail = () =>
+      host.querySelector('nav[aria-label="terminalToolbar.projectTitle"]');
+    expect(rail()?.contains(button("Project review")!)).toBe(true);
+    expect(rail()?.contains(button("Check")!)).toBe(false);
+    expect(
+      host.querySelectorAll('button[aria-label="Project review"]'),
+    ).toHaveLength(1);
     expect(button("Project review")?.getAttribute("aria-description")).toBe(
       "terminalToolbar.projectOverride",
     );
@@ -193,6 +278,10 @@ it("refreshes the toolbar and a clean project editor after saving the workspace 
       notifyWorktreeFileSaved(projectShortcutFileScope("app", "/work/topic"));
     });
     expect(button("Project review")).toBeNull();
+    expect(rail()).toBeNull();
+    expect(button("Review")?.closest("nav")?.getAttribute("aria-label")).toBe(
+      "terminalToolbar.title",
+    );
     expect(button("Review")?.getAttribute("aria-description")).toBeNull();
     expect(host.querySelector("dialog textarea")).toBeNull();
     expect(host.querySelector("dialog")?.textContent).toContain(

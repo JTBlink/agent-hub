@@ -63,6 +63,12 @@ fn lists_and_runs_multiple_worktree_overrides_and_project_only_shortcuts() {
         args.extend_from_slice(scope);
         json(cwd, &args);
     }
+    let global = json(cwd, &["--json", "shortcuts", "list", "--scope", "global"]);
+    assert_eq!(global.as_array().unwrap().len(), 1);
+    assert_eq!(global[0]["scope"], "global");
+    let local = json(cwd, &["--json", "shortcuts", "list", "--scope", "project"]);
+    assert_eq!(local.as_array().unwrap().len(), 1);
+    assert_eq!(local[0]["id"], "app-check");
     let path = project.to_str().unwrap();
     let show_config = ["--json", "shortcuts", "config", "show", "--worktree", path];
     let before = json(cwd, &show_config);
@@ -110,6 +116,23 @@ fn lists_and_runs_multiple_worktree_overrides_and_project_only_shortcuts() {
     assert_eq!(entries[0]["id"], "global-check");
     assert_eq!(entries[1]["id"], "app-check");
     assert_eq!(entries[2]["id"], "lint");
+    assert_eq!(entries[0]["scope"], "project");
+    assert_eq!(entries[0]["overridden"], true);
+    assert_eq!(entries[1]["overridden"], true);
+    assert_eq!(entries[2]["overridden"], false);
+    let globals = json(
+        cwd,
+        &[
+            "--json",
+            "shortcuts",
+            "list",
+            "--worktree",
+            path,
+            "--scope",
+            "global",
+        ],
+    );
+    assert_eq!(globals, serde_json::json!([]));
     assert!(
         !cli(cwd, &["shortcuts", "show", "Check", "--worktree", path])
             .status
@@ -127,6 +150,8 @@ fn lists_and_runs_multiple_worktree_overrides_and_project_only_shortcuts() {
         ],
     );
     assert_eq!(shown["command"], "echo worktree-global");
+    assert_eq!(shown["scope"], "project");
+    assert_eq!(shown["overridden"], true);
     for (args, expected) in [
         (&["app-check", "--project", "App"][..], "worktree-check"),
         (&["global-check", "--project", "App"][..], "worktree-global"),

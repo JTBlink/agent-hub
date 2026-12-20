@@ -41,9 +41,14 @@ export interface ShortcutWorktree {
   worktree_path: string;
 }
 
+export interface ResolvedShortcut extends ToolbarEntry {
+  scope?: "project" | "global";
+  overridden?: boolean;
+}
+
 export interface ProjectShortcuts {
   revision: string;
-  entries: ToolbarEntry[];
+  entries: ResolvedShortcut[];
   changes: ToolbarEntry[];
   unmatched_override_ids: string[];
 }
@@ -119,6 +124,33 @@ export const toolbarTextLimit = 8192;
 /** Both Agent launchers and saved commands belong before pane actions. */
 export const isToolbarLaunch = ({ action }: ToolbarEntry) =>
   action === "agent" || action === "command" || action === "prompt";
+
+/** Older desktop snapshots omit scope and expose only the original change list. */
+export function groupShortcuts(
+  entries: ResolvedShortcut[],
+  changes: ReadonlySet<string>,
+  savedIds: ReadonlySet<string>,
+) {
+  const projectEntries: ResolvedShortcut[] = [];
+  const globalEntries: ToolbarEntry[] = [];
+  const operations: ToolbarEntry[] = [];
+  for (const entry of entries) {
+    const changed = changes.has(entry.id);
+    const project = entry.scope
+      ? entry.scope === "project"
+      : entry.project_id || changed;
+    if (!isToolbarLaunch(entry)) operations.push(entry);
+    else if (project)
+      projectEntries.push({
+        ...entry,
+        overridden:
+          entry.overridden ??
+          (changed && (savedIds.has(entry.id) || !entry.project_id)),
+      });
+    else globalEntries.push(entry);
+  }
+  return { projectEntries, globalEntries, operations };
+}
 
 export const isCodexGoal = (agent?: string, prompt?: string) =>
   agent === "codex" && !!prompt?.startsWith("/goal ");

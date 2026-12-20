@@ -7,11 +7,14 @@ use crate::core::{
 };
 use anyhow::{bail, ensure, Context, Result};
 use clap::{Args, Subcommand, ValueEnum};
+#[path = "shortcut_view.rs"]
+mod view;
 use serde_json::json;
 use std::{
     io::Read,
     path::{Path, PathBuf},
 };
+use view::ShortcutView;
 
 #[derive(Args, Debug)]
 pub struct ShortcutArgs {
@@ -21,10 +24,13 @@ pub struct ShortcutArgs {
 
 #[derive(Subcommand, Debug)]
 enum ShortcutCommand {
-    /// 列出已保存的快捷指令。
+    /// 列出快捷指令。指定项目或工作树时显示覆盖后的有效指令。
     List {
         #[command(flatten)]
         scope: WorktreeScope,
+        /// 按工具栏位置筛选：project 左侧（含项目覆盖），global 底部。
+        #[arg(long = "scope", value_parser = [project_shortcuts::PROJECT, project_shortcuts::GLOBAL])]
+        filter: Option<String>,
     },
     /// 查看指令及完整内容，支持 ID 或准确名称。
     Show {
@@ -118,23 +124,16 @@ struct WorktreeScope {
 }
 
 impl WorktreeScope {
-    fn request(&self) -> Result<execution::RunRequest> {
-        Ok(execution::RunRequest {
+    fn resolve(&self) -> Result<(String, PathBuf)> {
+        let store = app_state::initialize_cli_store()?;
+        let request = execution::RunRequest {
             reference: String::new(),
             project: self.project.clone(),
             worktree: self.worktree.clone(),
             current_dir: std::env::current_dir()?,
-        })
-    }
-
-    fn effective(&self, toolbar: Toolbar) -> Result<(Toolbar, Option<String>)> {
-        if self.project.is_none() && self.worktree.is_none() {
-            return Ok((toolbar, None));
-        }
-        let store = app_state::initialize_cli_store()?;
-        let (toolbar, project, _) =
-            execution::effective_toolbar(&store, toolbar, &self.request()?, true)?;
-        Ok((toolbar, project))
+        };
+        let (project, root) = execution::resolve_location(&store, &request, true)?;
+        Ok((project.context("请指定已登记的项目")?, root))
     }
 }
 
@@ -142,9 +141,7 @@ fn project_config(command: &ProjectConfigCommand) -> Result<project_shortcuts::D
     let scope = match command {
         ProjectConfigCommand::Show { scope } | ProjectConfigCommand::Apply { scope, .. } => scope,
     };
-    let store = app_state::initialize_cli_store()?;
-    let (project, root) = execution::resolve_location(&store, &scope.request()?, true)?;
-    let project = project.context("请指定已登记的项目")?;
+    let (project, root) = scope.resolve()?;
     match command {
         ProjectConfigCommand::Show { .. } => project_shortcuts::read_definition(&root),
         ProjectConfigCommand::Apply { file, revision, .. } => {
@@ -385,38 +382,14 @@ pub fn run(args: &ShortcutArgs, json_output: bool, isolated: bool) -> Result<()>
     let snapshot = toolbar::load()?;
     let mut document = snapshot.document.unwrap_or_else(Toolbar::empty);
     let result = match &args.command {
-        ShortcutCommand::List { scope } => {
-            let (document, project) = scope.effective(document)?;
-            let effective: Vec<_> = match project.as_deref() {
-                Some(id) => document
-                    .project_shortcuts(Some(id))
-                    .map(|(_, entry)| entry)
-                    .collect(),
-                None => document
-                    .entries
-                    .iter()
-                    .filter(|entry| entry.is_launch())
-                    .collect(),
-            };
-            let entries: Vec<_> = effective.into_iter().map(|entry| json!({
-                "id": entry.id, "name": entry.label, "kind": entry.action,
-                "agent": entry.agent, "project_id": entry.project_id, "visible": entry.visible
-            })).collect();
-            super::print_json(&entries, json_output);
+        ShortcutCommand::List { scope, filter } => {
+            let view = ShortcutView::load(scope, document)?;
+            super::print_json(&view.list(filter.as_deref()), json_output);
             return Ok(());
         }
         ShortcutCommand::Show { reference, scope } => {
-            let (document, project) = scope.effective(document)?;
-            let index = match project.as_deref() {
-                Some(id) => document.project_shortcut_index(reference, Some(id))?,
-                None => document.shortcut_index(reference)?,
-            };
-            let entry = &document.entries[index];
-            ensure!(
-                project.is_none() || entry.project_id.is_none() || entry.project_id == project,
-                "该快捷指令属于其他项目"
-            );
-            super::print_json(entry, json_output);
+            let view = ShortcutView::load(scope, document)?;
+            super::print_json(&view.show(reference)?, json_output);
             return Ok(());
         }
         ShortcutCommand::Add { id, name, edit } => {
