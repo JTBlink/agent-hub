@@ -1,6 +1,6 @@
 import { useDefaultAgentKey } from "../../hooks/useDefaultAgentKey";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useOpenAgentTerminal } from "../../hooks/useNavigateWorkspace";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import * as api from "../../lib/tauri";
@@ -44,7 +44,6 @@ import {
 } from "../../hooks/useProjectWorktrees";
 import {
   createProjectWorktree,
-  worktreeUrl,
   type ProjectWorktree,
 } from "../../lib/worktreeApi";
 import { getErrorMessage } from "../../lib/error";
@@ -87,7 +86,7 @@ export default function TaskStartPanel({
   onBusyChange?: (busy: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
+  const openAgentTerminal = useOpenAgentTerminal();
   const errorFallback = t("common.error");
   const projectId = task.project_id;
   const settings = useTaskStartPreferences(projectId);
@@ -248,16 +247,12 @@ export default function TaskStartPanel({
     };
   }, [retry, errorFallback]);
   const openTerminal = (attachment: HerdrOpenedWorkspace) => {
-    navigate(worktreeUrl(attachment.project_id, attachment.path), {
-      state: {
-        preserveSidebar: true,
-        herdrAttachment: attachment,
-        projectId: attachment.project_id,
-        context: detail
-          ? taskContext(detail.summary, detail.body, detail.development)
-          : undefined,
-      },
-    });
+    openAgentTerminal(
+      attachment,
+      detail
+        ? taskContext(detail.summary, detail.body, detail.development)
+        : undefined,
+    );
   };
   const currentAttachment =
     agentRun?.path && !result?.warning

@@ -7,6 +7,9 @@ pub(crate) struct TabOptions {
     pub tab_title: Option<String>,
     #[cfg(feature = "herdr")]
     pub source_pane: Option<SourcePane>,
+    #[cfg(feature = "herdr")]
+    #[serde(default)]
+    pub sidebar_agent: bool,
 }
 
 #[cfg(feature = "herdr")]
@@ -29,8 +32,14 @@ pub(crate) fn prepare(
     #[cfg(feature = "herdr")]
     {
         use crate::core::herdr::{hc, session_sources};
+        anyhow::ensure!(
+            !_tab.sidebar_agent
+                || (_agent.is_some() && core_session.is_none() && _tab.source_pane.is_none()),
+            "The Agent tab requires its own Core session"
+        );
         let core = match core_session {
             Some(session) => Some(session_sources::core(session)?),
+            None if _tab.sidebar_agent => session_sources::sidebar_core()?,
             None => hc::Core::discover(),
         };
         if let Some(core) = core {
@@ -48,3 +57,7 @@ pub(crate) fn prepare(
     );
     Ok(spec.into())
 }
+
+#[cfg(all(test, unix, feature = "herdr"))]
+#[path = "tests/interactive.rs"]
+mod tests;

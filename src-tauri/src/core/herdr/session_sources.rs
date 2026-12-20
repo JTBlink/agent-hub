@@ -8,6 +8,18 @@ use crate::core::error::AppError;
 
 const TUI_PREFIX: &str = "tui:";
 
+/// Only an explicit Agent tab launch may provision this named session.
+pub(crate) fn sidebar_core() -> anyhow::Result<Option<Core>> {
+    static START: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let Some(core) = Core::discover() else {
+        return Ok(None);
+    };
+    let core = core.scoped("sidebar")?;
+    let _guard = START.lock().unwrap_or_else(|error| error.into_inner());
+    core.start_service_session()?;
+    Ok(Some(core))
+}
+
 pub(super) fn tui_key(name: &str) -> String {
     format!("{TUI_PREFIX}{name}")
 }

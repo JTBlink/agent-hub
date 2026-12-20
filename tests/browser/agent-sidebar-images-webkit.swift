@@ -3,7 +3,11 @@ import Cocoa
 import WebKit
 
 final class SidebarTest: NSObject, WKNavigationDelegate {
-    let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 900, height: 740))
+    let web: WKWebView = {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        return WKWebView(frame: NSRect(x: 0, y: 0, width: 900, height: 740), configuration: configuration)
+    }()
     var resultPoll: Timer?
     let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 900, height: 740),
                           styleMask: [.titled], backing: .buffered, defer: false)
@@ -46,7 +50,7 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
         const check = (test, label) => { if (!test) throw Error(label); };
         const toggle = await waitFor("Agent sidebar toggle", () => query('button[aria-label="Agent 侧栏"]'));
         const target = {session: "default", workspace_id: "qa", pane_id: "hc:qa", terminal_id: "qa", revision: 1, agent_session: null};
-        const directCore = {session: "default", pane_id: "hc:direct", terminal_id: "direct"};
+        const directCore = {...target, session: "hc:sidebar"};
         const useCore = new URLSearchParams(location.search).get("theme") === "light";
         const expectedAgent = useCore ? "claude" : "codex";
         const expectedAgentLabel = useCore ? "Claude Code" : "Codex";
@@ -60,6 +64,7 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
         const terminalOutput = new Set();
         const skillRequests = [];
         const skill = name => ({name, dir_name: name, description: "Synthetic Skill " + name});
+        let sentWorkspace;
         let settle;
         window.__TAURI_INTERNALS__.invoke = async (command, args, options) => {
           switch (command) {
@@ -75,7 +80,10 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
               return args.agent === "codex" ? [skill("review-project")] : [skill("other-agent")];
             }
             case "herdr_inventory": return { installed: true, core_installed: true, sessions: [] };
-            case "herdr_ensure": return {project_id: args.projectId, path: args.worktreePath, target};
+            case "herdr_ensure":
+              check(args.session === "default", "Instructions must use the project session");
+              sentWorkspace = {project_id: args.projectId, path: args.worktreePath, target};
+              return sentWorkspace;
             case "terminal_create": {
               const session = await baseline(command, args, options);
               if (args.launch?.kind === "agent") {
@@ -86,22 +94,9 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
             }
             case "terminal_ack": terminalOutput.add(args.id); return baseline(command, args, options);
             case "terminal_agent_prompt": terminalPrompts.push(args); return;
-            case "herdr_snapshot": {
-              if (useCore && (args.session ?? "default") === "default" && terminalLaunches.length) {
-                const pane = {...target, ...directCore, tab_id: "direct-tab",
-                  cwd: terminalLaunches[0].args.worktreePath, agent: expectedAgent, agent_status: "idle",
-                  agent_session: {id: "direct-agent"}};
-                return {version: "herdr-core", panes: [pane], agents: [pane], tabs: [], workspaces: []};
-              }
+            case "herdr_action":
+              if (args.action === "continue_prompt") throw Error("Unexpected prompt to the Agent tab");
               return baseline(command, args, options);
-            }
-            case "herdr_action": {
-              if (args.action === "continue_prompt") {
-                terminalPrompts.push({id: args.target.terminal_id, prompt: args.text});
-                return {};
-              }
-              return baseline(command, args, options);
-            }
             case "herdr_terminal_create": {
               terminalAttachments.push(args.request.target);
               return baseline("terminal_create", {events: args.events, worktreePath: args.request.worktree_path}, options);
@@ -111,6 +106,10 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
               return { context_path: "/tmp/sidebar-qa/context.md" };
             }
             case "herdr_start_agent": {
+              if (args.input.prompt.includes("Keep this draft")) {
+                terminalPrompts.push({id: args.target.session, prompt: args.input.prompt});
+                return {target, warning: null};
+              }
               launches.push(args.input.prompt);
               if (launches.length === 1) await new Promise((_, reject) => {
                 settle = () => reject(Error("AGENT_LAUNCH_SETTINGS_RECOVERY_BUSY"));
@@ -163,8 +162,8 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
           .catch(error => { throw Error(error.message + ": " + JSON.stringify({launches: terminalLaunches.length, panel: terminalPanel().textContent})); });
         check(actionsPanel().getBoundingClientRect().height === 0 && terminalPanel().getBoundingClientRect().height > 0 &&
           terminalLaunches[0].args.launch.agent === expectedAgent && terminalLaunches[0].args.worktreePath === expectedWorktree &&
-          terminalLaunches[0].args.launch.core_session === undefined &&
-          launches.length === 0 && location.href === sidebarRoute, "Expected the default Agent terminal in the selected workspace");
+          terminalLaunches[0].args.launch.sidebar_agent === true && terminalLaunches[0].args.launch.core_session === undefined &&
+          launches.length === 0 && location.href === sidebarRoute, "Expected an independent sidebar Agent in the selected workspace");
         check(headerStaysFixed(), "Switching to the Agent changed the header height");
         actions.click();
         check(directDraft.value === "Keep this draft while inspecting the terminal", "Tab switch lost the draft");
@@ -177,10 +176,10 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
         check(terminalLaunches.length === 1, "Reopening the sidebar started a second Agent");
         tab("指令").click();
         directDraft.form.requestSubmit();
-        await waitFor("prompt sent to the embedded Agent", () => terminalPrompts.length === 1 && directDraft.value === "");
-        check(terminalPrompts[0].id === (useCore ? directCore.terminal_id : terminalLaunches[0].id) &&
+        await waitFor("instruction sent", () => terminalPrompts.length === 1 && directDraft.value === "");
+        check(terminalPrompts[0].id === (useCore ? "default" : terminalLaunches[0].id) &&
           terminalPrompts[0].prompt.includes("Keep this draft") &&
-          launches.length === 0, "The action card opened a second Agent instead of using the terminal");
+          launches.length === 0, "The instruction went to the wrong session");
         tab("Agent").click();
         toggle.click();
         await waitFor("sidebar hidden while changing settings", () => sidebarHeader.getBoundingClientRect().height === 0);
@@ -386,10 +385,18 @@ final class SidebarTest: NSObject, WKNavigationDelegate {
         check(deliveries.length === 1 && launches.length === 2, "Retry did not reuse delivery packet");
         const openTerminal = await waitFor("open sent Agent", () => query('button[aria-label="打开终端"]'));
         openTerminal.click();
-        await waitFor("attached terminal in the sidebar", () => terminalAttachments.some(item => item.terminal_id === target.terminal_id));
-        check(tab("Agent").getAttribute("aria-selected") === "true" && terminalLaunches.length === 1 &&
-          location.href === sidebarRoute, "Opening a sent Agent must attach it inside the sidebar");
-        return "PASS: Embedded launch, tab and draft persistence, same-terminal send, Herdr attachment, Skill selection, image delivery, retry";
+        await waitFor("project terminal attached", () => terminalAttachments.some(item =>
+          item.session === target.session && item.pane_id === target.pane_id && item.terminal_id === target.terminal_id));
+        const route = new URL(query("#preview-route").textContent, location.origin);
+        check(route.pathname === "/project/" + sentWorkspace.project_id &&
+          route.searchParams.get("worktree") === sentWorkspace.path &&
+          tab("指令").getAttribute("aria-selected") === "true" && terminalLaunches.length === 1 &&
+          launches.length === 2, "Opening the sent terminal replaced the Agent tab");
+        tab("Agent").click();
+        await waitFor("independent Agent after sending", () => terminalLaunches.length === 2);
+        check(terminalLaunches[1].args.launch.sidebar_agent === true && launches.length === 2,
+          "Agent tab reused the project terminal or resent its prompt");
+        return "PASS: Independent Agent tab, project attachment, draft, Skill selection, image delivery, retry";
         };
         window.agentSidebarResult = null;
         void run().then(

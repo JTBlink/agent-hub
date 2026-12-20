@@ -86,12 +86,26 @@ function Composer({
   );
   const terminal = useAgentSidebarTerminal(
     composer.terminalTarget,
-    composer.result,
     composer.busy,
   );
   return (
     <>
       <button onClick={() => terminal.selectTab("terminal")}>Open agent</button>
+      <button
+        onClick={() =>
+          terminal.onReady({
+            sessionId: "viewer",
+            coreTerminal: {
+              session: "hc:sidebar",
+              workspace_id: pane.workspace_id,
+              pane_id: "hc:independent",
+              terminal_id: "sidebar-instance",
+            },
+          })
+        }
+      >
+        Connect sidebar
+      </button>
       <button onClick={terminal.finish}>Attach failed</button>
       <button onClick={terminal.restart}>Retry</button>
       <button onClick={() => terminal.onReady({ sessionId: "reconnected" })}>
@@ -99,7 +113,7 @@ function Composer({
       </button>
       {terminal.finished && <output data-finished />}
       <output data-terminal>
-        {terminal.direct ? "new" : terminal.attachment?.target.pane_id}
+        {terminal.attachment?.target.pane_id ?? "new"}
       </output>
       <button
         onClick={() => {
@@ -127,7 +141,7 @@ function Composer({
       </button>
       <button
         disabled={!composer.canCompose}
-        onClick={() => void composer.submit()}
+        onClick={() => void composer.submit(terminal.nativeSessionId)}
       >
         Send
       </button>
@@ -135,7 +149,7 @@ function Composer({
   );
 }
 
-it("reuses the contribution pane across reload, title-bar fallback, view and platform changes", async () => {
+it("keeps the Agent tab independent of contribution sends across reload and view changes", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   await i18nReady;
   await i18n.changeLanguage("en");
@@ -206,13 +220,20 @@ it("reuses the contribution pane across reload, title-bar fallback, view and pla
     );
     await click("Capture");
     await click("Open agent");
-    expect(host.querySelector("[data-terminal]")?.textContent).toBe(
-      pane.pane_id,
-    );
+    expect(host.querySelector("[data-terminal]")?.textContent).toBe("new");
     expect(runHerdrAction).not.toHaveBeenCalled();
+    await click("Connect sidebar");
+    await act(async () =>
+      root.render(
+        <MemoryRouter key="both">
+          <Workbench />
+        </MemoryRouter>,
+      ),
+    );
     await click("Capture fallback");
+    await click("Open agent");
     expect(host.querySelector("[data-terminal]")?.textContent).toBe(
-      pane.pane_id,
+      "hc:independent",
     );
     await click("Send");
     await click("Capture");
@@ -241,7 +262,7 @@ it("reuses the contribution pane across reload, title-bar fallback, view and pla
     expect(host.querySelector("[data-finished]")).toBeTruthy();
     await click("Retry");
     expect(host.querySelector("[data-terminal]")?.textContent).toBe(
-      pane.pane_id,
+      "hc:independent",
     );
     await click("Attach failed");
     await click("Ready");
@@ -254,6 +275,26 @@ it("reuses the contribution pane across reload, title-bar fallback, view and pla
       agents: [],
     });
     await click("Attach failed");
+    await click("Retry");
+    expect(host.querySelector("[data-terminal]")?.textContent).toBe("new");
+    await act(async () =>
+      root.render(
+        <MemoryRouter key="removed">
+          <Workbench />
+        </MemoryRouter>,
+      ),
+    );
+    await click("Capture");
+    await click("Open agent");
+    expect(host.querySelector("[data-terminal]")?.textContent).toBe(
+      "hc:independent",
+    );
+    vi.mocked(getHerdrSnapshot).mockRejectedValueOnce({
+      kind: "not_found",
+      message: "Session removed",
+    });
+    await click("Attach failed");
+    expect(getHerdrSnapshot).toHaveBeenLastCalledWith("hc:sidebar");
     await click("Retry");
     expect(host.querySelector("[data-terminal]")?.textContent).toBe("new");
   } finally {

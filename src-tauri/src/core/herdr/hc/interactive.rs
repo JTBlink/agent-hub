@@ -83,7 +83,7 @@ pub(crate) fn prepare(
             session: session.clone(),
             pane_id: pane_id.clone(),
             terminal_id: terminal_id.clone(),
-            workspace_id,
+            workspace_id: workspace_id.clone(),
             revision: 0,
             agent_session: None,
         };
@@ -97,6 +97,7 @@ pub(crate) fn prepare(
         spec,
         resource: Some(Box::new(owned)),
         core_terminal: Some(CoreTerminalIdentity {
+            workspace_id: tab.sidebar_agent.then_some(workspace_id),
             session,
             pane_id,
             terminal_id,

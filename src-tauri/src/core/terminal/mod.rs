@@ -81,6 +81,8 @@ impl From<TerminalSpec> for PreparedTerminal {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct CoreTerminalIdentity {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workspace_id: Option<String>,
     pub session: String,
     pub pane_id: String,
     pub terminal_id: String,

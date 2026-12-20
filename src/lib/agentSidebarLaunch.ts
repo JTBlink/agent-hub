@@ -45,6 +45,10 @@ export interface AgentSidebarTerminalTarget {
   agent: HerdrAgent;
 }
 
+function isInstructionTarget(target: HerdrTarget) {
+  return isHerdrCoreTarget(target) && target.session === DEFAULT_HERDR_SESSION;
+}
+
 function canContinue(pane: HerdrPane, agent: string, path: string) {
   return (
     pane.agent === agent &&
@@ -57,92 +61,76 @@ function canContinue(pane: HerdrPane, agent: string, path: string) {
   );
 }
 
-export async function sendAgentSidebarTerminalPrompt(
-  terminal: AgentSidebarTerminalSession,
-  target: AgentSidebarTerminalTarget,
-  prompt: string,
-  notReady: string,
-): Promise<AgentSidebarLaunchResult | void> {
-  const identity = terminal.coreTerminal;
-  if (!identity) return submitTerminalAgentPrompt(terminal.sessionId, prompt);
-
-  const snapshot = await getHerdrSnapshot(identity.session);
-  const pane = snapshot.panes.find((pane) => sameHerdrPane(identity, pane));
-  const agent = target.agent === "claude_teams" ? "claude" : target.agent;
-  if (
-    snapshot.version !== HERDR_CORE_VERSION ||
-    !pane ||
-    !canContinue(pane, agent, target.path)
-  )
-    throw new Error(notReady);
-  const current = herdrTarget(identity.session, pane);
-  await runHerdrAction(current, "continue_prompt", prompt);
-  return {
-    attachment: {
-      project_id: target.projectId,
-      path: target.path,
-      target: current,
-      tab_id: pane.tab_id,
-    },
-    warning: null,
-  };
-}
-
-export async function sendAgentSidebarRequest(input: {
-  projectId: string;
-  path: string;
-  agent: HerdrAgent;
+interface SidebarSend {
+  target: AgentSidebarTerminalTarget;
   title: string;
   prompt: string;
+  nativeSessionId?: string;
   conversation?: AgentSidebarLaunchResult;
   coreRequired: string;
   conversationNotReady: string;
   unconfirmed: string;
   launchSettingsBusy: string;
-}): Promise<AgentSidebarLaunchResult> {
-  const kind = input.agent === "claude_teams" ? "claude" : input.agent;
-  const previous = input.conversation;
-  if (previous) {
-    const { target: saved, path } = previous.attachment;
+}
+
+export async function sendAgentSidebarRequest(
+  input: SidebarSend,
+): Promise<AgentSidebarLaunchResult | void> {
+  const { nativeSessionId, target, conversation, conversationNotReady } = input;
+  if (nativeSessionId)
+    return submitTerminalAgentPrompt(nativeSessionId, input.prompt);
+  const kind = target.agent === "claude_teams" ? "claude" : target.agent;
+  if (conversation) {
+    const saved = conversation.attachment.target;
+    if (!isInstructionTarget(saved)) throw new Error(conversationNotReady);
     const snapshot = await getHerdrSnapshot(saved.session);
     if (snapshot.version !== HERDR_CORE_VERSION)
       throw new Error(input.coreRequired);
     const pane = snapshot.panes.find((pane) => sameHerdrPane(saved, pane));
     if (pane) {
+      const expected = saved.agent_session;
       if (
-        !canContinue(pane, kind, path) ||
-        (saved.agent_session &&
-          JSON.stringify(saved.agent_session) !==
-            JSON.stringify(pane.agent_session))
-      ) {
-        throw new Error(input.conversationNotReady);
-      }
+        !canContinue(pane, kind, target.path) ||
+        (expected &&
+          JSON.stringify(expected) !== JSON.stringify(pane.agent_session))
+      )
+        throw new Error(conversationNotReady);
 
-      const target = herdrTarget(saved.session, pane);
       const attachment = {
-        ...previous.attachment,
-        target,
+        ...conversation.attachment,
+        target: herdrTarget(saved.session, pane),
         tab_id: pane.tab_id,
       };
       try {
-        await runHerdrAction(target, "continue_prompt", input.prompt);
-        return { ...previous, attachment, warning: null };
+        await runHerdrAction(
+          attachment.target,
+          "continue_prompt",
+          input.prompt,
+        );
+        return { ...conversation, attachment, warning: null };
       } catch (cause) {
         return {
-          ...previous,
+          ...conversation,
           attachment,
           warning: getErrorMessage(cause, input.unconfirmed),
         };
       }
     }
   }
+  return launchSidebarAgent(input, kind);
+}
 
+async function launchSidebarAgent(
+  input: SidebarSend,
+  kind: string,
+): Promise<AgentSidebarLaunchResult> {
   const workspace = await ensureHerdrWorkspace(
     DEFAULT_HERDR_SESSION,
-    input.projectId,
-    input.path,
+    input.target.projectId,
+    input.target.path,
   );
-  if (!isHerdrCoreTarget(workspace.target)) throw new Error(input.coreRequired);
+  if (!isInstructionTarget(workspace.target))
+    throw new Error(input.coreRequired);
   const launchedWorkspace = (target: HerdrTarget): HerdrOpenedWorkspace => ({
     project_id: workspace.project_id,
     path: workspace.path,
@@ -155,7 +143,7 @@ export async function sendAgentSidebarRequest(input: {
       workspace.target,
       {
         kind,
-        ...(input.agent === "claude_teams" ? { teams: true } : {}),
+        ...(input.target.agent === "claude_teams" ? { teams: true } : {}),
         name: `agent-${crypto.randomUUID().slice(0, 12)}`,
         direction: "tab",
         tab_label: input.title,
@@ -163,9 +151,11 @@ export async function sendAgentSidebarRequest(input: {
         prompt: input.prompt,
       },
       (target) => {
-        attachment = launchedWorkspace(target);
+        if (isInstructionTarget(target)) attachment = launchedWorkspace(target);
       },
     );
+    if (!isInstructionTarget(result.target))
+      return { attachment, warning: input.unconfirmed };
     return {
       attachment: launchedWorkspace(result.target),
       warning: result.warning,

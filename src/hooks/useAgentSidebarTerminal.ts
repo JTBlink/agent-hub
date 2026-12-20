@@ -1,10 +1,15 @@
 import { useEffect, useState } from "react";
+import { getErrorKind } from "../lib/error";
 import { getHerdrSnapshot } from "@app/herdr";
 import {
   HERDR_CORE_VERSION,
   sameHerdrPane,
 } from "../integrations/herdr/contracts";
-import { readSidebarBinding } from "../lib/agentSidebarBindings";
+import {
+  readSidebarBinding,
+  saveSidebarBinding,
+  SIDEBAR_SESSION,
+} from "../lib/agentSidebarBindings";
 import type {
   AgentSidebarLaunchResult,
   AgentSidebarTerminalSession,
@@ -20,12 +25,11 @@ interface TerminalView {
 
 export function useAgentSidebarTerminal(
   target: AgentSidebarTerminalTarget | undefined,
-  result: AgentSidebarLaunchResult | undefined,
   busy: boolean,
 ) {
   const [tab, setTab] = useState<Tab>("actions");
   const [view, setView] = useState<TerminalView>();
-  const [session, setSession] = useState<AgentSidebarTerminalSession>();
+  const [nativeSessionId, setNativeSessionId] = useState<string>();
   const [finished, setFinished] = useState(false);
   const [agent, setAgent] = useState(target?.agent);
 
@@ -36,9 +40,7 @@ export function useAgentSidebarTerminal(
   }
 
   const matches = !!view && view.target.key === target?.key;
-  const attachment =
-    view?.attachment && ((matches && result?.attachment) || view.attachment);
-  const direct = matches && !attachment;
+  const attachment = view?.attachment;
 
   const retryAttachment = useAttachmentRetry(
     attachment,
@@ -50,16 +52,16 @@ export function useAgentSidebarTerminal(
       if (target) {
         // Opening the terminal before the first post-reload send must attach
         // the same saved pane. Core checks the checkout and identity on attach.
-        const conversation = result ?? readSidebarBinding(target);
+        const conversation = readSidebarBinding(target, SIDEBAR_SESSION);
         setView({ target, attachment: conversation?.attachment, attempt: 0 });
-        setSession(undefined);
+        setNativeSessionId(undefined);
         setFinished(false);
       }
     }
     setTab(next);
   };
   const finish = () => {
-    setSession(undefined);
+    setNativeSessionId(undefined);
     setFinished(true);
   };
   const restart = () => {
@@ -88,8 +90,7 @@ export function useAgentSidebarTerminal(
         attachment?.target.pane_id,
         attachment?.target.terminal_id,
       ]),
-    direct,
-    session: direct ? session : undefined,
+    nativeSessionId: matches ? nativeSessionId : undefined,
     finished,
     finish,
     restart,
@@ -97,7 +98,29 @@ export function useAgentSidebarTerminal(
     onReady: (control: AgentSidebarTerminalSession | null) => {
       if (!control) return;
       setFinished(false);
-      if (!view?.attachment) setSession(control);
+      if (!view || view.attachment) return;
+      const core = control.coreTerminal;
+      if (!core) {
+        setNativeSessionId(control.sessionId);
+        return;
+      }
+      if (core.session !== SIDEBAR_SESSION || !core.workspace_id) return;
+      const { key, projectId, path } = view.target;
+      saveSidebarBinding(key, {
+        warning: null,
+        attachment: {
+          project_id: projectId,
+          path,
+          target: {
+            session: core.session,
+            workspace_id: core.workspace_id,
+            pane_id: core.pane_id,
+            terminal_id: core.terminal_id,
+            revision: 0,
+            agent_session: null,
+          },
+        },
+      });
     },
   };
 }
@@ -122,8 +145,11 @@ function useAttachmentRetry(
           setClosed(attachment);
         }
       },
-      () => {
-        /* Allow retrying the same attachment if Core is unavailable. */
+      (error) => {
+        // A deleted session or uninstalled Core needs an explicit fresh launch.
+        // Temporary RPC failures must keep the original terminal retryable.
+        if (current && getErrorKind(error) === "not_found")
+          setClosed(attachment);
       },
     );
     return () => {

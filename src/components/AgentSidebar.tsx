@@ -2,7 +2,6 @@ import { useContext, useEffect, useRef, useState } from "react";
 import {
   Bot,
   FileText,
-  FolderOpen,
   ImagePlus,
   LoaderCircle,
   Plus,
@@ -15,19 +14,19 @@ import type { AgentSidebarRequest } from "../lib/agentSidebarContext";
 import { DELIVERY_IMAGE_TYPES } from "../lib/deliveryImages";
 import { AgentSidebarContext } from "../hooks/useAgentSidebar";
 import { SidebarVisibilityContext } from "../hooks/sidebarVisibility";
+import { useOpenAgentTerminal } from "../hooks/useNavigateWorkspace";
 import { useAgentSidebarTerminal } from "../hooks/useAgentSidebarTerminal";
 import {
   useAgentSidebarComposer,
   type AgentSidebarNote,
 } from "../hooks/useAgentSidebarComposer";
 import type { Project, ToolInfo } from "../lib/tauri";
-import { worktreeDirectoryName } from "../lib/worktreeApi";
+import { AgentSidebarWorkspace } from "./AgentSidebarWorkspace";
 import { AgentIcon } from "./AgentIcon";
 import { AgentSelect } from "./AgentSelect";
 import {
   AgentDeliveryCard,
   AgentDeliveryFooter,
-  AgentDeliveryOpenTerminal,
   AgentDeliverySend,
 } from "./AgentDeliveryFooter";
 import { AgentContextCard } from "./AgentContextCard";
@@ -39,7 +38,6 @@ import { AgentSidebarPromptInput } from "./AgentSidebarPromptInput";
 import { AgentSidebarTerminal } from "./AgentSidebarTerminal";
 import { CardActionMenu } from "./CardActionMenu";
 import { SegmentedTabPanel, SegmentedTabs } from "./SegmentedTabs";
-import { ThemedSelect } from "./ThemedSelect";
 import "./AgentSidebar.css";
 
 export function AgentSidebar({
@@ -117,11 +115,12 @@ export function AgentSidebar({
     onContextChange,
     sidebar?.conversations,
   );
-  const terminal = useAgentSidebarTerminal(terminalTarget, result, busy);
+  const openAgentTerminal = useOpenAgentTerminal();
+  const terminal = useAgentSidebarTerminal(terminalTarget, busy);
   const { tab } = terminal;
   const actionsActive = tab === "actions";
   const canSend =
-    canCompose && (terminal.direct ? !!terminal.session : core === "ready");
+    canCompose && (!!terminal.nativeSessionId || core === "ready");
   useEffect(() => {
     if (visible && actionsActive)
       (composer.current?.disabled ? heading : composer).current?.focus();
@@ -134,7 +133,6 @@ export function AgentSidebar({
     !!contextError;
   const clearLabel = t("agentSidebar.clearContext");
   const sidebarLabel = t("agentSidebar.title");
-  const workspaceLabel = t("agentSidebar.workspace");
   const removeContextSection = (sectionId: string) => {
     removeSection(sectionId);
     if (editingNote?.id === sectionId) setEditingNote(undefined);
@@ -264,50 +262,21 @@ export function AgentSidebar({
           </AgentContextCard>
         )}
       </div>
-      <div className="flex min-w-0 shrink-0 items-center gap-2 px-3 pt-1">
-        {(result || terminal.direct) && (
-          <AgentDeliveryOpenTerminal
-            command={result?.launchCommand}
-            className=""
-            onOpen={() => terminal.selectTab("terminal")}
-          />
-        )}
-        <div className="ml-auto min-w-0">
-          <ThemedSelect
-            aria-label={workspaceLabel}
-            title={path ?? workspaceLabel}
-            renderValue={(_, name) =>
-              path && path !== project?.path
-                ? `${name} · ${worktreeDirectoryName(path)}`
-                : name
-            }
-            leadingIcon={
-              <FolderOpen
-                size={13}
-                className="shrink-0 text-muted"
-                aria-hidden="true"
-              />
-            }
-            className="h-7 min-w-0 max-w-full gap-1.5 rounded-md border-transparent bg-transparent px-1.5 py-0 text-xs text-secondary hover:bg-surface-hover"
-            value={project?.id ?? ""}
-            disabled={locked || !projects.length}
-            onChange={(event) => selectProject(event.target.value)}
-          >
-            <option value="">{t("agentSidebar.chooseWorkspace")}</option>
-            {projects.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.name}
-              </option>
-            ))}
-          </ThemedSelect>
-        </div>
-      </div>
+      <AgentSidebarWorkspace
+        projects={projects}
+        project={project}
+        path={path}
+        locked={locked}
+        selectProject={selectProject}
+        onOpen={result ? () => openAgentTerminal(result.attachment) : undefined}
+        command={result?.launchCommand}
+      />
       <form
         className="shrink-0 space-y-2 px-3 pb-3 pt-1.5"
         aria-busy={busy}
         onSubmit={(event) => {
           event.preventDefault();
-          if (canSend && !editingNote) void submit(terminal.session);
+          if (canSend && !editingNote) void submit(terminal.nativeSessionId);
         }}
       >
         <AgentDeliveryCard className="agent-sidebar-composer">
@@ -516,7 +485,7 @@ export function AgentSidebar({
             </div>
           </AgentDeliveryFooter>
         </AgentDeliveryCard>
-        {core === "unavailable" && !terminal.direct && (
+        {core === "unavailable" && !terminal.nativeSessionId && (
           <p role="status" className="text-xs text-muted">
             {t("agentSidebar.coreRequired")}
           </p>

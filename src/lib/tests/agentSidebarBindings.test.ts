@@ -73,3 +73,22 @@ it("recovers an older contribution title-bar binding only for its original desti
   expect(lookup("contributions", "claude")).toBeUndefined();
   expect(lookup("workbench-agent:/git")).toBeUndefined();
 });
+
+it("keeps equal pane identities in the Agent tab and project separate", () => {
+  const save = (session: string) =>
+    saveSidebarBinding(destination.key, {
+      ...result,
+      attachment: { ...result.attachment, target: { ...target, session } },
+    });
+  save("hc:sidebar");
+  expect(readSidebarBinding(destination)).toBeUndefined();
+  save("default");
+  save("hc:other");
+  expect(readSidebarBinding(destination)?.attachment.target).toEqual(target);
+  expect(
+    readSidebarBinding(destination, "hc:sidebar")?.attachment.target,
+  ).toEqual({
+    ...target,
+    session: "hc:sidebar",
+  });
+});

@@ -19,6 +19,7 @@ export interface TerminalSession {
   cwd: string;
   exited: boolean;
   core_terminal?: {
+    workspace_id?: string;
     session: string;
     pane_id: string;
     terminal_id: string;
@@ -37,6 +38,7 @@ export type TerminalQuickLaunch =
       agent: HerdrAgent;
       scheme_id?: string;
       core_session?: string;
+      sidebar_agent?: true;
       source_pane?: Pick<HerdrTarget, "pane_id" | "terminal_id">;
       prompt?: string;
       shortcut_id?: string;

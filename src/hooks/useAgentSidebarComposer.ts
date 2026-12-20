@@ -23,9 +23,8 @@ import { agentDeliveryTabTitle } from "../lib/agentDelivery";
 import { enabledInstalledAgents } from "../lib/agentAvailability";
 import {
   sendAgentSidebarRequest,
-  sendAgentSidebarTerminalPrompt,
   type AgentSidebarLaunchResult,
-  type AgentSidebarTerminalSession,
+  type AgentSidebarTerminalTarget,
 } from "../lib/agentSidebarLaunch";
 import { getErrorMessage } from "../lib/error";
 import {
@@ -163,7 +162,7 @@ export function useAgentSidebarComposer(
   const selected =
     agents.find(({ id }) => id === agent) ??
     defaultTerminalAgent(agents, defaultAgent);
-  const terminalTarget =
+  const terminalTarget: AgentSidebarTerminalTarget | undefined =
     project && path && selected
       ? {
           key: sidebarConversationKey(
@@ -315,11 +314,11 @@ export function useAgentSidebarComposer(
       if (isCurrent()) setOutputLoading(false);
     }
   };
-  const submit = async (terminal?: AgentSidebarTerminalSession) => {
+  const submit = async (nativeSessionId?: string) => {
     if (
       !canCompose ||
       !terminalTarget ||
-      (!terminal && core !== "ready") ||
+      (!nativeSessionId && core !== "ready") ||
       pending.current ||
       images.pending.current
     )
@@ -328,47 +327,36 @@ export function useAgentSidebarComposer(
     setBusy(true);
     onBusyChange(true);
     setError("");
-    const { key, projectId, path, agent } = terminalTarget;
-    const conversationNotReady = t("agentSidebar.conversationNotReady");
+    const { key, agent } = terminalTarget;
     try {
       const deliveryPrompt = await images.preparePrompt(prompt);
-      let result: AgentSidebarLaunchResult | void;
-      if (terminal) {
-        result = await sendAgentSidebarTerminalPrompt(
-          terminal,
-          terminalTarget,
-          deliveryPrompt,
-          conversationNotReady,
-        );
-      } else {
-        const conversation =
-          conversations?.get(key) ?? readSidebarBinding(terminalTarget);
-        // Keep the original terminal reachable if the live Agent needs attention.
-        if (conversation && mounted.current)
-          setDelivery({ key, result: conversation });
-        result = await sendAgentSidebarRequest({
-          projectId,
-          path,
-          agent,
-          title: agentDeliveryTabTitle({
-            id: request.id,
-            title: request.subject || selected?.label || agent,
-          }),
-          prompt: deliveryPrompt,
-          coreRequired: t("agentSidebar.coreRequired"),
-          conversation,
-          conversationNotReady,
-          unconfirmed: t("agentSidebar.unconfirmed"),
-          launchSettingsBusy: t("agentSidebar.launchSettingsBusy"),
-        });
-      }
-      if (result) {
-        if (!result.warning) {
-          conversations?.set(key, result);
-          saveSidebarBinding(key, result);
+      const conversation = nativeSessionId
+        ? undefined
+        : (result ?? readSidebarBinding(terminalTarget));
+      // Keep the original terminal reachable if the live Agent needs attention.
+      if (conversation && mounted.current)
+        setDelivery({ key, result: conversation });
+      const sent = await sendAgentSidebarRequest({
+        target: terminalTarget,
+        nativeSessionId,
+        conversation,
+        title: agentDeliveryTabTitle({
+          id: request.id,
+          title: request.subject || selected?.label || agent,
+        }),
+        prompt: deliveryPrompt,
+        coreRequired: t("agentSidebar.coreRequired"),
+        conversationNotReady: t("agentSidebar.conversationNotReady"),
+        unconfirmed: t("agentSidebar.unconfirmed"),
+        launchSettingsBusy: t("agentSidebar.launchSettingsBusy"),
+      });
+      if (sent) {
+        if (!sent.warning) {
+          conversations?.set(key, sent);
+          saveSidebarBinding(key, sent);
         }
-        if (mounted.current) setDelivery({ key, result });
-        if (result.warning) return;
+        if (mounted.current) setDelivery({ key, result: sent });
+        if (sent.warning) return;
       }
       if (mounted.current) {
         setInstruction("");

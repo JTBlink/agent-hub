@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { useAgentSidebarTerminal } from "../hooks/useAgentSidebarTerminal";
 import { SegmentedTabPanel } from "./SegmentedTabs";
@@ -22,6 +22,13 @@ export function AgentSidebarTerminal({
 }) {
   const { t } = useTranslation();
   const { tab, target, attachment } = terminal;
+  const launch = useMemo(
+    () =>
+      target && !attachment
+        ? ({ kind: "agent", agent: target.agent, sidebar_agent: true } as const)
+        : undefined,
+    [target, attachment],
+  );
   const active = tab === "terminal";
   const terminalVisible = active && visible && terminal.matches;
   return (
@@ -46,7 +53,7 @@ export function AgentSidebarTerminal({
               key={terminal.paneKey}
               projectId={attachment?.project_id ?? target.projectId}
               worktreePath={attachment?.path ?? target.path}
-              agent={attachment ? undefined : target.agent}
+              quickLaunch={launch}
               herdrTarget={attachment?.target}
               active={terminalVisible}
               visible={terminalVisible}

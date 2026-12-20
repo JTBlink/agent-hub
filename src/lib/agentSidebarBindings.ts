@@ -12,7 +12,14 @@ import { workbenchModules } from "../app/product/workbench";
 import { workspaceStorageKey } from "./workspaceWindow";
 
 const MAX_SIDEBAR_BINDINGS = 99;
-const storageKey = () => workspaceStorageKey("agent-hub:sidebar-agents");
+export const SIDEBAR_SESSION = "hc:sidebar";
+type SidebarSession = typeof DEFAULT_HERDR_SESSION | typeof SIDEBAR_SESSION;
+const storageKey = (session: SidebarSession) =>
+  workspaceStorageKey(
+    session === SIDEBAR_SESSION
+      ? "agent-hub:sidebar-terminals"
+      : "agent-hub:sidebar-agents",
+  );
 
 // The title bar can capture the route before the lazy page registers its
 // richer context. Both describe the same conversation, even after a reload.
@@ -45,11 +52,11 @@ function storedKey(key: string) {
   return key;
 }
 
-function readBindings(): Map<string, unknown> {
+function readBindings(session: SidebarSession): Map<string, unknown> {
   const bindings = new Map<string, unknown>();
   try {
     const stored: unknown = JSON.parse(
-      localStorage.getItem(storageKey()) ?? "[]",
+      localStorage.getItem(storageKey(session)) ?? "[]",
     );
     if (Array.isArray(stored)) {
       for (const entry of stored) {
@@ -66,14 +73,15 @@ function readBindings(): Map<string, unknown> {
 /** An explicit send must still verify this locator against the live Core snapshot. */
 export function readSidebarBinding(
   destination: AgentSidebarTerminalTarget,
+  session: SidebarSession = DEFAULT_HERDR_SESSION,
 ): AgentSidebarLaunchResult | undefined {
   const attachment = parseHerdrNavigation({
-    herdrAttachment: readBindings().get(destination.key),
+    herdrAttachment: readBindings(session).get(destination.key),
   });
   if (
     !attachment ||
     !isHerdrCoreTarget(attachment.target) ||
-    attachment.target.session !== DEFAULT_HERDR_SESSION ||
+    attachment.target.session !== session ||
     attachment.project_id !== destination.projectId ||
     herdrDirectoryKey(attachment.path) !== herdrDirectoryKey(destination.path)
   )
@@ -86,13 +94,19 @@ export function saveSidebarBinding(
   result: AgentSidebarLaunchResult,
 ) {
   const { project_id, path, target } = result.attachment;
-  if (result.warning || !isHerdrCoreTarget(target)) return;
-  const bindings = readBindings();
+  if (
+    result.warning ||
+    !isHerdrCoreTarget(target) ||
+    (target.session !== DEFAULT_HERDR_SESSION &&
+      target.session !== SIDEBAR_SESSION)
+  )
+    return;
+  const bindings = readBindings(target.session);
   bindings.delete(key);
   bindings.set(key, { project_id, path, target });
   try {
     localStorage.setItem(
-      storageKey(),
+      storageKey(target.session),
       JSON.stringify([...bindings].slice(-MAX_SIDEBAR_BINDINGS)),
     );
   } catch {
