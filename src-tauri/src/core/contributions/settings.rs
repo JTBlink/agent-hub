@@ -1,4 +1,4 @@
-use super::vendor::{VendorRules, DEFAULT_DIRECTORIES};
+use super::vendor::{VendorRules, ORIGINAL_DIRECTORIES, PREBUILT_DIRECTORIES};
 use crate::core::{
     skill_store::SkillStore,
     task_browser::{Provider, TaskFailure},
@@ -32,8 +32,9 @@ pub struct SyncSettings {
 }
 
 fn default_directories() -> Vec<String> {
-    DEFAULT_DIRECTORIES
+    ORIGINAL_DIRECTORIES
         .iter()
+        .chain(PREBUILT_DIRECTORIES)
         .map(|name| (*name).to_owned())
         .collect()
 }
@@ -54,10 +55,20 @@ impl SyncSettings {
     }
 }
 
+// Keep the migration marker on disk only. A later explicit opt-out may
+// exactly match the old defaults and must survive the next launch.
+#[derive(Deserialize, Serialize)]
+struct SavedSettings {
+    #[serde(flatten)]
+    settings: SyncSettings,
+    #[serde(default)]
+    vendor_defaults_version: u8,
+}
+
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum StoredSettings {
-    Current(SyncSettings),
+    Current(SavedSettings),
     Legacy(Schedule),
 }
 
@@ -74,10 +85,16 @@ fn read(store: &SkillStore, provider: Provider) -> anyhow::Result<Option<SyncSet
     };
     let settings = match serde_json::from_str(&value)? {
         // Stored values may predate the current range, so keep them within it.
-        StoredSettings::Current(settings) => SyncSettings {
-            concurrency: settings.concurrency.clamp(1, MAX_CONCURRENCY),
-            ..settings
-        },
+        StoredSettings::Current(saved) => {
+            let mut settings = saved.settings;
+            settings.concurrency = settings.concurrency.clamp(1, MAX_CONCURRENCY);
+            if saved.vendor_defaults_version == 0
+                && settings.vendor_directories == ORIGINAL_DIRECTORIES
+            {
+                settings.vendor_directories = default_directories();
+            }
+            settings
+        }
         StoredSettings::Legacy(schedule) => SyncSettings {
             schedule,
             ..SyncSettings::default()
@@ -124,7 +141,11 @@ pub fn save(
     }
     store.set_setting(
         settings_key(provider),
-        &serde_json::to_string(&settings).map_err(anyhow::Error::from)?,
+        &serde_json::to_string(&SavedSettings {
+            settings,
+            vendor_defaults_version: 1,
+        })
+        .map_err(anyhow::Error::from)?,
     )?;
     Ok(())
 }

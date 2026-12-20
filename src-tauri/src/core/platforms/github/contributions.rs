@@ -129,6 +129,7 @@ fn commits(
         if parents.len() <= 1 && committed >= since && seen.insert(sha.to_owned()) {
             let git = &item["commit"]["author"];
             commits.push(Commit {
+                is_root: parents.is_empty(),
                 sha: sha.to_owned(),
                 title: item["commit"]["message"]
                     .as_str()

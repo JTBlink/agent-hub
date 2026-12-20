@@ -75,6 +75,9 @@ pub(crate) fn full_object_id(sha: &str) -> bool {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Commit {
+    /// True only when the platform reported an empty parent list.
+    #[serde(default)]
+    pub is_root: bool,
     pub sha: String,
     pub title: String,
     /// When the commit was made on its branch; filters the reporting window.

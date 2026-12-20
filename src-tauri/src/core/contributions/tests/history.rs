@@ -15,6 +15,7 @@ fn at(day: u32) -> DateTime<Utc> {
 
 fn commit(sha: &str, day: u32, title: &str, authored: Option<u32>) -> Commit {
     Commit {
+        is_root: false,
         sha: sha.into(),
         title: title.into(),
         date: at(day),

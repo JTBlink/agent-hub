@@ -316,3 +316,37 @@ it("does not use an unrelated host to fill in unreadable request counts", () => 
     mergedRequestValue(mine.totals, mine.requestCoverage.readable > 0, String),
   ).toBe("—");
 });
+
+it("counts shared commits once after filtering while keeping repository and MR totals independent", () => {
+  const input = report();
+  input.provider = "gitlab";
+  const repos = input.sources[0].repositories;
+  const first = repos[0];
+  const commit = { ...first.commits![0], sha: "a".repeat(40) };
+  first.commits = [commit];
+  repos[1] = {
+    ...first,
+    repository: { ...repository, id: 5, name: "demo/mirror" },
+  };
+  const view = filterReport(input, 7);
+  expect(view.totals).toMatchObject({
+    count: 1,
+    changed: 21,
+    vendor: 31,
+    merged: 2,
+    scanned: 1,
+  });
+  expect(view.entries.filter((e) => e.kind === "commit")).toHaveLength(1);
+  expect(view.authors[0]).toMatchObject({ count: 1, changed: 21, merged: 2 });
+  expect(view.repos.map((r) => r.changed)).toEqual([21, 21]);
+  expect(
+    scopeReport(view, {
+      authors: [host + "/" + author.id],
+      repositories: [host + "/5"],
+    }).totals,
+  ).toMatchObject({ changed: 21, merged: 1 });
+  first.commits = [{ ...commit, code: null, vendor: null }];
+  const repaired = filterReport(input, 7);
+  expect(repaired.totals).toMatchObject({ changed: 21, incomplete: 0 });
+  expect(repaired.repos[0].status).toBe("partial");
+});

@@ -21,16 +21,17 @@ it("ranks source churn independently of merged requests, tests and raw totals an
   const commits = ["Burst", "Burst", "Burst", "Steady", "Steady"].map(
     (name, i) => ({
       sha: String(i),
+      is_root: i === 4,
       title: "Change " + i,
       date: i === 4 ? "2026-12-11T00:00:00Z" : "2026-12-12T00:00:00Z",
       author: { id: name, name, login: null },
       code: {
-        additions: i === 4 ? 200 : 10,
+        additions: i === 4 ? 10_000 : 10,
         deletions: 0,
         tests: i === 0 ? 9000 : 0,
         partial: false,
       },
-      lines: { additions: 110 - i, deletions: 0 },
+      lines: { additions: i === 4 ? 10_000 : 110 - i, deletions: 0 },
       vendor: { additions: i === 3 ? 100 : 0, deletions: 0 },
     }),
   );
@@ -159,6 +160,9 @@ it("ranks source churn independently of merged requests, tests and raw totals an
     );
     expect(host.querySelector("aside > div > ul li strong")?.textContent).toBe(
       "Change 4",
+    );
+    expect(host.querySelector("aside > div > ul li")?.textContent).toContain(
+      "contributions.largeInitialCommit",
     );
     await act(() =>
       host

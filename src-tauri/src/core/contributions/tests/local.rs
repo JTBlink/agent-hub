@@ -48,6 +48,7 @@ fn registered_checkout_requires_matching_host_project_and_commit() {
         last_activity: None,
     };
     let mut commit = Commit {
+        is_root: false,
         sha: sha.to_string(),
         title: String::new(),
         date: chrono::Utc::now(),
@@ -85,4 +86,24 @@ fn registered_checkout_requires_matching_host_project_and_commit() {
     assert!(local
         .measure(host, &repo, &commit, &rules, &cancel)
         .is_none());
+}
+
+#[test]
+fn default_rules_separate_prebuilt_headers_from_application_source() {
+    let rules = crate::core::contributions::SyncSettings::default().vendor_rules();
+    let measured = numstat(
+        concat!(
+            "14000\t0\tlinux/prebuilt/include/lib.h\0",
+            "7\t1\tsrc/feature.cpp\0"
+        ),
+        &Lines {
+            additions: 14007,
+            deletions: 1,
+        },
+        &rules,
+    )
+    .unwrap();
+    assert_eq!(measured.vendor.additions, 14000);
+    assert_eq!(measured.code.lines.additions, 7);
+    assert_eq!(measured.code.lines.deletions, 1);
 }

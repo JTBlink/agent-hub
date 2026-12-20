@@ -12,11 +12,12 @@ use std::{
     sync::Mutex,
 };
 
-// GitLab v1 included non-member internal projects. Never display that report on startup.
+// GitLab v1 included non-members and v2 had no deletion status. Neither can
+// be used to determine the current member inventory offline.
 fn version(provider: Provider) -> u32 {
     match provider {
         Provider::Github => 1,
-        Provider::Gitlab => 2,
+        Provider::Gitlab => 3,
     }
 }
 

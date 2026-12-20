@@ -37,6 +37,7 @@ interface Lines {
 }
 interface Commit {
   sha: string;
+  is_root?: boolean;
   title: string;
   date: string;
   author: Author;
@@ -115,6 +116,7 @@ export interface Entry {
   author: Author;
   date: string;
   kind: "commit" | "opened" | "merged";
+  is_root?: boolean;
   lines?: Lines | null;
   vendor?: Lines | null;
   code?: (Lines & { tests: number; partial: boolean }) | null;
@@ -383,6 +385,38 @@ export function byAuthor(
     .filter((row) => hasChanges(row) || row.merged > 0);
 }
 
+// Only full Git object IDs identify a change across repositories. Request
+// numbers are local, and a filter can leave any mirror as the sole copy.
+function overviewEntries(repos: RepoRow[]) {
+  if (repos.length === 1) return repos[0].entries;
+  const entries: Entry[] = [];
+  const positions = new Map<string, number>();
+  for (const repo of repos) {
+    for (const entry of repo.entries) {
+      if (
+        entry.kind === "commit" &&
+        /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(entry.id)
+      ) {
+        const sha = entry.id.toLowerCase();
+        const index = positions.get(sha);
+        if (index !== undefined) {
+          if (measurementQuality(entry) > measurementQuality(entries[index]))
+            entries[index] = entry;
+          continue;
+        }
+        positions.set(sha, entries.length);
+      }
+      entries.push(entry);
+    }
+  }
+  return entries;
+}
+
+function measurementQuality(entry: Entry) {
+  const code = !entry.code ? 0 : entry.code.partial ? 1 : 2;
+  return code * 2 + Number(!!entry.vendor);
+}
+
 function reportView(
   start: number,
   end: number,
@@ -390,7 +424,7 @@ function reportView(
   filtered = false,
   requestScope = repos,
 ) {
-  const entries = repos.flatMap((repo) => repo.entries);
+  const entries = overviewEntries(repos);
   const unreadableRepos = new Set(
     repos.filter((repo) => !repo.commitsReadable).map((repo) => repo.key),
   );

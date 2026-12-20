@@ -61,3 +61,38 @@ fn upgrades_saved_intervals_and_keeps_platform_settings_independent() {
         "stored values outside the range are clamped"
     );
 }
+
+#[test]
+fn upgrades_only_legacy_defaults_and_respects_an_explicit_opt_out() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = SkillStore::new(&temp.path().join("store.db")).unwrap();
+    let provider = Provider::Gitlab;
+    let old = SyncSettings {
+        vendor_directories: ORIGINAL_DIRECTORIES.iter().map(|s| s.to_string()).collect(),
+        ..SyncSettings::default()
+    };
+    let set_old = |settings: &SyncSettings| {
+        store
+            .set_setting(
+                settings_key(provider),
+                &serde_json::to_string(settings).unwrap(),
+            )
+            .unwrap()
+    };
+    set_old(&old);
+    let rules = load(&store, provider).unwrap().vendor_rules();
+    assert!(rules.matches("linux/PREBUILT/include/lib.h"));
+    assert!(rules.matches("prebuilts/linux/include/api.hpp"));
+    assert!(!rules.matches("linux/src/prebuilt.cpp"));
+    assert_ne!(rules.fingerprint(), old.vendor_rules().fingerprint());
+    set_old(&SyncSettings {
+        vendor_directories: vec!["deps".into()],
+        ..old.clone()
+    });
+    assert_eq!(load(&store, provider).unwrap().vendor_directories, ["deps"]);
+    save(&store, provider, old).unwrap();
+    assert_eq!(
+        load(&store, provider).unwrap().vendor_directories,
+        ORIGINAL_DIRECTORIES
+    );
+}

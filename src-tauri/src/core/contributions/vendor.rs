@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 
 /// Directory names that hold copied dependencies in common ecosystems. Names such as
 /// `external` also hold a project's own code, so they are left for users to add.
-pub const DEFAULT_DIRECTORIES: &[&str] = &[
+pub(super) const ORIGINAL_DIRECTORIES: &[&str] = &[
     "third_party",
     "third-party",
     "thirdparty",
@@ -17,6 +17,9 @@ pub const DEFAULT_DIRECTORIES: &[&str] = &[
     "Carthage",
     "node_modules",
 ];
+
+pub(super) const PREBUILT_DIRECTORIES: &[&str] =
+    &["prebuilt", "prebuilts", "prebuilt_deps", "prebuilt-deps"];
 
 /// Directory names whose contents count as third-party, matched against any path segment.
 #[derive(Clone, Debug)]

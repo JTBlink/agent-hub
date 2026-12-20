@@ -47,6 +47,7 @@ fn github_lists_commits_then_measures_each_one_with_its_third_party_share() {
         .unwrap();
     let commits = (provider.commits)(&mut read, &repository, &tip, since()).unwrap();
     assert!(commits[0].lines.is_none(), "listing reads no line counts");
+    assert!(commits[0].is_root);
     assert_eq!(commits[0].title, "Change");
     assert!(commits[0].authored_at.unwrap() < commits[0].date);
     let measured = (provider.measure)(&mut read, &repository, &commits[0], &rules()).unwrap();
@@ -60,6 +61,24 @@ fn github_lists_commits_then_measures_each_one_with_its_third_party_share() {
     assert_eq!(commits[0].author.id, prs[0].author.id);
     assert_eq!(prs[0].target.as_deref(), Some("next"));
     assert!(prs[0].opened_at < since());
+}
+
+#[cfg(feature = "gitlab")]
+#[test]
+fn gitlab_member_inventory_excludes_deletion_marks_but_keeps_archives() {
+    let provider = adapter(Provider::Gitlab).unwrap();
+    let mut read = |path: String| {
+        assert!(!path.contains("simple=true"));
+        Ok(json!([
+            {"id":1,"path_with_namespace":"demo/old","marked_for_deletion_on":"2026-12-01"},
+            {"id":2,"path_with_namespace":"demo/other","marked_for_deletion_at":"2026-12-02"},
+            {"id":3,"path_with_namespace":"demo/archived","archived":true,"marked_for_deletion_on":null},
+            {"id":4,"path_with_namespace":"demo/active"}
+        ]))
+    };
+    let projects =
+        (provider.repositories)(&mut read, "git.example.invalid", RepositoryList::Member).unwrap();
+    assert_eq!(projects.iter().map(|p| p.id).collect::<Vec<_>>(), [3, 4]);
 }
 
 #[cfg(feature = "gitlab")]
@@ -124,6 +143,7 @@ fn gitlab_reads_a_moved_branch_as_a_range_and_splits_lines_from_the_diff() {
     };
     let commits = (provider.commits)(&mut read, &repository, "old..new", since()).unwrap();
     assert_eq!(commits[0].lines.as_ref().unwrap().additions, 30);
+    assert!(!commits[0].is_root);
     assert!(commits[0].author.alias.is_some());
     let measured = (provider.measure)(&mut read, &repository, &commits[0], &rules()).unwrap();
     // The omitted third-party file takes what the itemized own file does not account for.
@@ -294,7 +314,7 @@ fn every_worker_measures_commits_and_a_cached_measurement_needs_no_request() {
 fn quiet_projects_skip_history_and_merge_request_requests() {
     let platform = adapter(Provider::Gitlab).unwrap();
     let mut read = |path: String| {
-        if path.starts_with("projects?membership=true&simple=true") {
+        if path.starts_with("projects?membership=true&") {
             Ok(json!([
                 { "id": 1, "path_with_namespace": "demo/stale", "default_branch": "main", "last_activity_at": "2026-10-01T00:00:00Z" },
                 { "id": 2, "path_with_namespace": "demo/active", "default_branch": "main", "last_activity_at": "2026-12-05T00:00:00Z" }
@@ -348,6 +368,7 @@ fn git_commits_join_the_account_whose_user_name_matches() {
     )
     .unwrap();
     let commit = |email: &str, name: &str| model::Commit {
+        is_root: false,
         sha: email.into(),
         title: "Change".into(),
         date: since(),

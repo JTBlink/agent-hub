@@ -36,10 +36,23 @@ fn repositories(
         if scope == RepositoryList::Accessible && !hostname.eq_ignore_ascii_case("gitlab.com") {
             "projects?simple=true&order_by=id&sort=asc"
         } else {
-            "projects?membership=true&simple=true&order_by=id&sort=asc"
+            // The simple projection omits deletion status. Explicit selections may still
+            // include any accessible project, even when pending deletion.
+            "projects?membership=true&order_by=id&sort=asc"
         };
     let mut repositories = BTreeMap::new();
-    pages(read, endpoint, |item| {
+    read_pages(read, endpoint, true, |item| {
+        if scope == RepositoryList::Member
+            && ["marked_for_deletion_on", "marked_for_deletion_at"]
+                .iter()
+                .any(|key| {
+                    item[*key]
+                        .as_str()
+                        .is_some_and(|date| !date.trim().is_empty())
+                })
+        {
+            return Ok(true);
+        }
         let id = item["id"].as_u64().ok_or_else(invalid_response)?;
         // GitLab refreshes `last_activity_at` at most hourly, so allow that much later activity.
         let activity = date(&item["last_activity_at"]).map(|date| date + Duration::hours(1));
@@ -119,6 +132,7 @@ fn commits(
         let committed = date(&item["committed_date"]).ok_or_else(invalid_response)?;
         if parents.len() <= 1 && committed >= since && seen.insert(sha.to_owned()) {
             commits.push(Commit {
+                is_root: parents.is_empty(),
                 sha: sha.to_owned(),
                 title: item["title"].as_str().unwrap_or_default().to_owned(),
                 date: committed,

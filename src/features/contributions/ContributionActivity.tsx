@@ -13,6 +13,7 @@ import {
 
 type ActivityKind = "commits" | "largest" | "vendor" | "requests";
 const pageSize = 10;
+const largeInitialLines = 10_000;
 
 function activityEntries(entries: Entry[], kind: ActivityKind) {
   switch (kind) {
@@ -147,6 +148,13 @@ function ActivityItem({
                 · {t("contributions.testLines")} {format(entry.code.tests)}
               </>
             )}
+            {!vendor &&
+              entry.is_root &&
+              (commitChange(entry) ?? 0) >= largeInitialLines && (
+                <span className="ml-2 text-accent-light">
+                  {t("contributions.largeInitialCommit")}
+                </span>
+              )}
             {incomplete && (
               <> · {t("contributions.incompleteDiffs", { value: format(1) })}</>
             )}

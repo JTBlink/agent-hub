@@ -76,6 +76,12 @@ fn old_visibility_based_gitlab_reports_are_ignored_without_resetting_github() {
         .unwrap();
     }
     assert!(read_from(directory.path(), Provider::Gitlab).is_none());
+    std::fs::write(
+        file(directory.path(), Provider::Gitlab),
+        r#"{"version":2,"synced_at":1,"anchor":"2026-12-17","sources":[],"baselines":[]}"#,
+    )
+    .unwrap();
+    assert!(read_from(directory.path(), Provider::Gitlab).is_none());
     assert_eq!(
         read_from(directory.path(), Provider::Github)
             .unwrap()
