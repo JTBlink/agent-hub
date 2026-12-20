@@ -128,12 +128,13 @@ pub(super) fn run_prompt(
         worktree_acceptance: None,
     };
     let mut output = String::new();
-    let result = agent_execution::run(&request, |line| {
-        if output.len() < 4096 {
-            output.push_str(&log_sanitize::sanitize(line));
-            output.push('\n');
-        }
-    })?;
+    let result =
+        agent_execution::run_with_origin(&request, agent_execution::Origin::Desktop, |line| {
+            if output.len() < 4096 {
+                output.push_str(&log_sanitize::sanitize(line));
+                output.push('\n');
+            }
+        })?;
     Ok((result.exit_code, output.trim().to_owned()))
 }
 

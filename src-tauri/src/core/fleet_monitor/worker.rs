@@ -7,7 +7,10 @@ use super::{
 use super::{service::dispatch, Alert, FleetMonitor};
 use crate::core::{
     central_repo, cli_bridge,
-    herdr::{control::hc_shared_terminal, hc::Core},
+    herdr::{
+        control::hc_shared_terminal,
+        hc::{sessions::SERVICE as SESSION, Core},
+    },
 };
 #[cfg(feature = "companion-cli")]
 use crate::core::{skill_store::SkillStore, system_load::SystemLoad};
@@ -28,7 +31,6 @@ use std::{
 #[cfg(feature = "companion-cli")]
 use std::{net::TcpListener, sync::Arc};
 
-const SESSION: &str = "agent-hub";
 const TERMINAL: &str = "fleet-monitor";
 const PROTOCOL: u32 = 1;
 #[cfg(feature = "companion-cli")]

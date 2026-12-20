@@ -79,7 +79,21 @@ pub fn python_module() -> Result<PathBuf> {
 }
 
 /// Run once and stream output. A timeout/unknown backend result never means permission to retry.
-pub fn run(request: &ExecutionRequest, mut output: impl FnMut(&str)) -> Result<ExecutionResult> {
+pub fn run(request: &ExecutionRequest, output: impl FnMut(&str)) -> Result<ExecutionResult> {
+    run_with_origin(request, Origin::Automation, output)
+}
+
+pub(crate) enum Origin {
+    Automation,
+    #[cfg(feature = "herdr")]
+    Desktop,
+}
+
+pub(crate) fn run_with_origin(
+    request: &ExecutionRequest,
+    origin: Origin,
+    mut output: impl FnMut(&str),
+) -> Result<ExecutionResult> {
     anyhow::ensure!(
         request
             .rejection_log
@@ -167,7 +181,19 @@ pub fn run(request: &ExecutionRequest, mut output: impl FnMut(&str)) -> Result<E
             .stdin
             .take()
             .context("Agent request input is unavailable")?;
-        serde_json::to_writer(&mut stdin, request)?;
+        #[derive(Serialize)]
+        struct RuntimeRequest<'a> {
+            #[serde(flatten)]
+            request: &'a ExecutionRequest,
+            desktop_session: bool,
+        }
+        serde_json::to_writer(
+            &mut stdin,
+            &RuntimeRequest {
+                request,
+                desktop_session: !matches!(origin, Origin::Automation),
+            },
+        )?;
         stdin.flush()?;
         Ok(())
     })();

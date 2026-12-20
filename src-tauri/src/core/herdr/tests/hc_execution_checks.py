@@ -30,14 +30,14 @@ class CoreExecution(unittest.TestCase):
         self.run = module["run"]
         self.config = {"launch": {}, "execution": {"wait_timeout_seconds": 0}}
         self.state = {
-            "backend": "hc", "core_id": "example-core", "cwd": str(self.cwd),
+            "backend": "hc", "core_id": "example-core", "session": "agent-hub", "cwd": str(self.cwd),
             "token": "token", "phase": "submitted", "baseline_turn": 0,
         }
         self.calls = []
 
     def scenario(self, op, **args):
         self.calls.append(op)
-        if op == "status":
+        if op in ("status", "prepare"):
             return {"core": {"id": "example-core"}}
         if op == "find":
             return {"terminals": [{
@@ -79,7 +79,7 @@ class CoreExecution(unittest.TestCase):
             self.assertEqual(pending["phase"], "submitted")
             self.assertEqual(self.run("bridge", pending, self.config, "codex", [],
                                       "prompt", self.cwd, "task", {"reconcile_only": True}), 0)
-        self.assertEqual(self.calls, ["status", "start", "status", "find", "read"])
+        self.assertEqual(self.calls, ["prepare", "start", "status", "find", "read"])
         self.assertEqual(self.saved[-1]["phase"], "completed")
 
     def test_rejects_reused_terminal_identity_before_continuing(self):
@@ -213,12 +213,89 @@ class CoreExecution(unittest.TestCase):
                               self.cwd, "task", {"config_file": "agent.json"})
         return result, retired
 
+    def test_empty_reconciliation_never_prepares_a_core(self):
+        with patch.dict(self.run.__globals__, {"bridge_call": lambda *_a, **_k: self.fail("unexpected Core request")}):
+            self.assertEqual(self.run("bridge", {}, self.config, "codex", [], "prompt", self.cwd,
+                                      "task", {"reconcile_only": True}), 0)
+
+    def test_desktop_installation_stays_on_default(self):
+        def desktop(bridge, op, **args):
+            self.assertEqual(args.pop("session"), "default")
+            if op == "start":
+                return {"address": "t1"}
+            if op == "retire":
+                return {}
+            return self.scenario(op, **args)
+        with patch.dict(self.run.__globals__, {"bridge_call": desktop}):
+            self.assertEqual(self.run("bridge", {}, self.config, "codex", [], "prompt", self.cwd,
+                                      "install", {"desktop_session": True}), 0)
+        self.assertEqual(self.saved[-1]["session"], "default")
+
+    def test_new_task_uses_service_session_and_never_retires_a_default_terminal(self):
+        previous = {**self.state, "session": "default", "phase": "completed",
+                    "core_id": "desktop-core", "address": "t1", "identity": "old"}
+        for receipt in ({}, previous):
+            with self.subTest(legacy=bool(receipt)):
+                result, retired = self.start_fresh(receipt, [])
+                self.assertEqual(result, 0)
+                self.assertEqual(self.saved[-1]["session"], "agent-hub")
+                self.assertIsNone(retired[0]["previous"])
+
+    def test_pending_legacy_task_is_read_only_in_its_original_session(self):
+        for session in ("default", None):
+            state = dict(self.state)
+            state.pop("session")
+            if session:
+                state["session"] = session
+            def read(bridge, op, **args):
+                self.assertEqual(args.pop("session"), "default")
+                return self.scenario(op, **args)
+            with patch.dict(self.run.__globals__, {"bridge_call": read}):
+                self.assertEqual(self.run("bridge", state, self.config, "codex", [], "prompt",
+                                          self.cwd, "task", {}), 0)
+        self.assertEqual(self.calls, ["status", "find", "read"] * 2)
+
+    def test_recovery_checks_old_terminal_before_creating_service_replacement(self):
+        previous = {**self.state, "session": "default", "phase": "completed",
+                    "address": "t1", "identity": "example-process"}
+        calls = []
+
+        def recover(bridge, op, **args):
+            session = args.pop("session")
+            calls.append((session, op))
+            if op == "start":
+                return {"address": "t1"}
+            response = self.scenario(op, **args)
+            if op == "find" and session == "default":
+                response["terminals"][0]["state"] = "finished"
+            if op == "prepare" and session == "agent-hub":
+                response["core"]["id"] = "service-core"
+            return response
+
+        with patch.dict(self.run.__globals__, {"bridge_call": recover}):
+            self.assertEqual(self.run("bridge", previous, self.config, "codex", [], "prompt",
+                                      self.cwd, "task", {"reconcile_only": True, "recover_closed": True,
+                                                        "continuation_prompt": "resume", "continuation_id": "new"}), 0)
+        self.assertEqual(calls, [("default", "status"), ("default", "find"),
+                                 ("agent-hub", "prepare"), ("agent-hub", "start"), ("agent-hub", "find")])
+        self.assertEqual(self.saved[-1]["core_id"], "service-core")
+
+    def test_service_failure_does_not_fall_back_to_the_desktop(self):
+        def unavailable(bridge, op, **args):
+            self.assertEqual((op, args["session"]), ("prepare", "agent-hub"))
+            raise ExecutionError("unavailable")
+
+        with patch.dict(self.run.__globals__, {"bridge_call": unavailable}):
+            with self.assertRaisesRegex(ExecutionError, "unavailable"):
+                self.run("bridge", {}, self.config, "codex", [], "prompt", self.cwd, "task", {})
+        self.assertEqual(self.saved, [])
+
     def test_completed_run_in_another_checkout_is_archived_and_retired(self):
         previous = {**self.state, "phase": "completed", "cwd": str(self.cwd / "worktree"),
                     "address": "t0", "identity": "old", "completion_seq": 1}
         result, retired = self.start_fresh(previous, [])
         self.assertEqual(result, 0)
-        self.assertEqual(self.calls, ["status", "start", "find", "retire", "read"])
+        self.assertEqual(self.calls, ["prepare", "start", "find", "retire", "read"])
         archive = self.saved[0]
         self.assertEqual(archive["cwd"], str(self.cwd / "worktree"))
         current = self.saved[-1]
@@ -237,7 +314,7 @@ class CoreExecution(unittest.TestCase):
         previous = {**self.state, "phase": "completed", "address": "t0", "identity": "old"}
         result, _ = self.start_fresh(previous, [])
         self.assertEqual(result, 0)
-        self.assertEqual(self.calls[:3], ["status", "find", "start"])
+        self.assertEqual(self.calls[:3], ["prepare", "find", "start"])
         self.assertEqual(self.saved[0]["address"], "t0")
         self.assertIn("previous_checkpoint", self.saved[-1])
 

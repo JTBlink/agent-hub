@@ -1,5 +1,5 @@
 //! CLI bridge for managed tasks. The persisted execution policy lives in agent_execution.
-use super::Core;
+use super::{sessions, Core};
 use crate::core::automation::agent_activity;
 use crate::core::herdr::control::hc_shared_terminal;
 use anyhow::{bail, ensure, Context, Result};
@@ -9,9 +9,28 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 #[derive(Deserialize)]
-#[serde(tag = "op", rename_all = "snake_case")]
+#[serde(untagged, deny_unknown_fields)]
 pub enum Request {
+    Scoped { session: String, request: Operation },
+    // Already running executors and older task adapters use the desktop Core.
+    Legacy(Operation),
+}
+
+fn managed_core(session: &str) -> Result<Core> {
+    ensure!(
+        matches!(session, sessions::DEFAULT | sessions::SERVICE),
+        "Unknown managed Core session"
+    );
+    Core::discover()
+        .context("Herdr Core (hc) is not installed")?
+        .scoped(session)
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Operation {
     Status,
+    Prepare,
     Find {
         token: String,
     },
@@ -123,7 +142,16 @@ impl<'a> RecordedRun<'a> {
 
 /// Release only the ephemeral terminal for the accepted turn of this managed run.
 pub(crate) fn release_accepted_terminal(checkpoint: &Value, cwd: &Path) -> Result<()> {
-    let core = Core::discover().context("Herdr Core is unavailable for worktree closeout")?;
+    let session = match checkpoint.get("session") {
+        None => sessions::DEFAULT,
+        Some(value) => value.as_str().context("Invalid managed session")?,
+    };
+    let core = managed_core(session)?;
+    let status = core.call("server.status", json!({}))?;
+    ensure!(
+        checkpoint["core_id"].is_string() && checkpoint["core_id"] == status["core"]["id"],
+        "The managed Core changed; its worktree was retained"
+    );
     let run = RecordedRun {
         token: checkpoint["token"]
             .as_str()
@@ -303,25 +331,34 @@ fn managed_tab_id(config_file: Option<&Path>) -> Result<Option<String>> {
 }
 
 pub fn execute(request: Request) -> Result<Value> {
-    let core = Core::discover().context("Herdr Core (hc) is not installed")?;
+    let (session, request) = match request {
+        Request::Scoped { session, request } => (session, request),
+        Request::Legacy(request) => (sessions::DEFAULT.to_owned(), request),
+    };
+    let core = managed_core(&session)?;
     match request {
-        Request::Status => core.call("server.status", json!({})),
-        Request::Find { token } => {
+        Operation::Prepare => {
+            ensure!(session == sessions::SERVICE, "Expected the automation Core");
+            core.start_service_session()?;
+            core.call("server.status", json!({}))
+        }
+        Operation::Status => core.call("server.status", json!({})),
+        Operation::Find { token } => {
             check_token(&token)?;
             core.call(
                 "terminal.list",
                 json!({"all": true, "labels": {RUN_LABEL: token}}),
             )
         }
-        Request::Get { terminal } => {
+        Operation::Get { terminal } => {
             check_terminal(&terminal)?;
             core.call("terminal.get", json!({"terminal": terminal}))
         }
-        Request::Read { terminal } => {
+        Operation::Read { terminal } => {
             check_terminal(&terminal)?;
             core.call("terminal.read", json!({"terminal": terminal, "lines": 0}))
         }
-        Request::Start {
+        Operation::Start {
             cwd,
             token,
             title,
@@ -385,7 +422,7 @@ pub fn execute(request: Request) -> Result<Value> {
             };
             Ok(json!({"address": address, "workspace_id": workspace_id}))
         }
-        Request::Publish {
+        Operation::Publish {
             terminal,
             identity,
             cwd,
@@ -419,7 +456,7 @@ pub fn execute(request: Request) -> Result<Value> {
             )?;
             Ok(json!({"address": terminal, "workspace_id": workspace_id}))
         }
-        Request::Arrange {
+        Operation::Arrange {
             terminal,
             identity,
             cwd,
@@ -442,7 +479,7 @@ pub fn execute(request: Request) -> Result<Value> {
                 owns_managed_terminal(row, &cwd, &token, Some(&identity))
             })
         }
-        Request::Send {
+        Operation::Send {
             terminal,
             identity,
             cwd,
@@ -481,7 +518,7 @@ pub fn execute(request: Request) -> Result<Value> {
             }
             Ok(result)
         }
-        Request::Retire {
+        Operation::Retire {
             terminal,
             token,
             cwd,

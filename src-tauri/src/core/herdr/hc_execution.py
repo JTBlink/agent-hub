@@ -7,8 +7,13 @@ import uuid
 from pathlib import Path
 
 
-def bridge_call(bridge, op, **args):
-    encoded = json.dumps({"op": op, **args}, ensure_ascii=False)
+DEFAULT_SESSION = "default"
+SERVICE_SESSION = "agent-hub"
+
+
+def bridge_call(bridge, op, *, session, **args):
+    # An older bridge must reject the envelope instead of ignoring the session.
+    encoded = json.dumps({"session": session, "request": {"op": op, **args}}, ensure_ascii=False)
     result = subprocess.run(
         [bridge, "--json", "agents", "launch", "core-request"],
         input=encoded, capture_output=True, text=True, encoding="utf-8", timeout=20,
@@ -139,9 +144,15 @@ def reconcile_rejection(path, state, row):
     raise HerdrError("日志未证明该续作被 Core 明确拒绝，保留原回执。")
 
 
+def checkpoint_session(checkpoint):
+    return checkpoint.get("session", DEFAULT_SESSION)
+
+
 def retire_previous(call, state, previous, request):
     """Leave one pane per task: stop the accepted previous run and drop finished history."""
-    accepted = previous if previous.get("phase") == "completed" else None
+    accepted = previous if (previous.get("phase") == "completed"
+                            and previous.get("core_id") == state["core_id"]
+                            and checkpoint_session(previous) == state["session"]) else None
     try:
         retired = call("retire", terminal=state["address"], token=state["token"], cwd=state["cwd"],
                        config_file=request.get("config_file"), previous=accepted)
@@ -153,7 +164,7 @@ def retire_previous(call, state, previous, request):
         print(f"已收起上次任务面板，清理 {removed} 个已结束终端；本任务保持一个面板。", flush=True)
 
 
-def settle_completed(call, previous, core_id, cwd):
+def settle_completed(call, previous, core_id, cwd, session):
     """Archive a completed receipt whose terminal can no longer be reused here.
 
     A completed run has no pending work. When the Core or checkout changed, or Core no longer
@@ -162,7 +173,8 @@ def settle_completed(call, previous, core_id, cwd):
     """
     if previous.get("phase") != "completed":
         return previous, None
-    same_place = previous.get("core_id") == core_id and previous.get("cwd") == str(cwd)
+    same_place = (checkpoint_session(previous) == session
+                  and previous.get("core_id") == core_id and previous.get("cwd") == str(cwd))
     if same_place and any(row.get("labels", {}).get("agenthub.run") == previous["token"]
                           for row in call("find", token=previous["token"])["terminals"]):
         return previous, None
@@ -173,13 +185,14 @@ def settle_completed(call, previous, core_id, cwd):
     return {}, archive
 
 
-def run(bridge, previous, config, kind, arguments, prompt, cwd, title, request):
-    def call(op, **args):
-        return bridge_call(bridge, op, **args)
-
-    core_id = call("status").get("core", {}).get("id")
+def current_core_id(call, prepare=False):
+    core_id = call("prepare" if prepare else "status").get("core", {}).get("id")
     if not core_id:
         raise HerdrError("Herdr Core 没有返回可核实的身份。")
+    return core_id
+
+
+def run(bridge, previous, config, kind, arguments, prompt, cwd, title, request):
     continuation = request.get("continuation_prompt", "")
     continuation_id = request.get("continuation_id", "")
     observe_only = request.get("reconcile_only", False)
@@ -195,9 +208,19 @@ def run(bridge, previous, config, kind, arguments, prompt, cwd, title, request):
             migrated = STATE_DIR / ("previous-agent-" + uuid.uuid4().hex + ".json")
             save_state(previous, migrated)
         previous = {}
+    # Only an explicit new run may prepare a missing service session.
+    resume = previous and (previous.get("phase") != "completed" or observe_only
+                           or continuation or recovery or request.get("rejection_log"))
+    destination = DEFAULT_SESSION if request.get("desktop_session") else SERVICE_SESSION
+    session = checkpoint_session(previous) if resume else destination
+
+    def call(op, **args):
+        return bridge_call(bridge, op, session=session, **args)
+
+    core_id = current_core_id(call, prepare=not resume and session == SERVICE_SESSION)
     accepted = previous
-    if previous and not (observe_only or continuation or recovery or request.get("rejection_log")):
-        previous, archived = settle_completed(call, previous, core_id, cwd)
+    if previous and not resume:
+        previous, archived = settle_completed(call, previous, core_id, cwd, session)
         migrated = archived or migrated
     if previous:
         if previous.get("core_id") != core_id or previous.get("cwd") != str(cwd):
@@ -235,8 +258,12 @@ def run(bridge, previous, config, kind, arguments, prompt, cwd, title, request):
     elif observe_only:
         return 1 if continuation else 0
 
+    # Only recovery can reach a new launch after checking a legacy terminal.
+    if session != destination:
+        session = destination
+        core_id = current_core_id(call, prepare=session == SERVICE_SESSION)
     state = {
-        "backend": "hc", "core_id": core_id, "cwd": str(cwd), "session": "default",
+        "backend": "hc", "core_id": core_id, "cwd": str(cwd), "session": session,
         "token": str(uuid.uuid4()), "phase": "submitted", "prompt_attempted": True,
         "baseline_turn": 0, "agent_started_at": int(time.time()),
     }

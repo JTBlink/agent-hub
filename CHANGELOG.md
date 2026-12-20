@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- 自动化新建的 Herdr Core 终端统一放在 `agent-hub` 会话，避免改变默认会话的工作空间列表。已有任务继续在原会话中跟进。
+
 - 项目快捷指令在终端左侧显示图标，悬停或聚焦可查看名称。全局指令保留在底部。CLI 可用 `shortcuts list --worktree . --scope project` 或 `--scope global` 分开查看。
 
 - 代码贡献的作者详情新增仓库分布环形图，可切换源码变动行、源码提交数和已合并 MR／PR 数，查看各仓库的数值与占比。

@@ -105,7 +105,7 @@ CLI 的 `agents launch schemes list|add|update|delete|set-default` 与桌面共�
 
 ## 受管理的 Agent 执行
 
-新的 Herdr Core 执行会将同一终端加入项目的共享 Space，标签使用任务配置的标题。共享布局写入失败时保留已启动的终端和执行回执，可按原终端身份补挂。
+自动化通过共享执行器新建 Herdr Core 终端时，统一使用 `agent-hub` 会话，在该会话中按项目目录放置共享 Space，标签使用任务配置的标题。默认会话的工作空间列表和焦点保持不变。服务会话不可用时报告错误。旧回执的观察、续作和验收清理由原会话处理，未记录会话的旧 HC 回执按 `default` 核验。确认原终端已结束后，新建的恢复终端也进入 `agent-hub`。共享布局写入失败时保留已启动的终端和执行回执，可按原终端身份补挂。
 
 需要完整执行与恢复的入口调用 `core/agent_execution::run`；CLI 使用 `agents launch execute`，从 stdin 接收 `ExecutionRequest` JSON。请求显式提供配置文件、提示词文件、状态目录、身份目录、项目目录和本次上下文，不依赖自动化任务类型。`agents launch status --state-directory <directory>` 只读检查旧记录。 `agents launch reconcile` 接收同一请求格式并强制仅收回已有结果；共享执行器将该模式传给后端，所有创建面板、启动 Agent、投递提示词和首次终端降级路径均被排除，即使旧面板在检查期间消失也不会新建执行。GUI 可在阻塞线程调用同一核心入口；普通打开终端或挂接 Herdr 不强制创建执行记录。
 

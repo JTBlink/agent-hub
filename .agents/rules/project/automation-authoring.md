@@ -35,6 +35,7 @@
 
 - `runner.kind: default` 使用全局默认 Agent；明确的类型使用该 Agent 的全局启动指令。
 - `launch.arguments` 是按字面传递的参数数组，追加在全局启动参数之后。每个元素都是一个 argv，不做 Shell 或引号解析。
+- 新的受管 Herdr Core 执行统一进入 `agent-hub` 会话。历史任务按检查点中的会话、Core 身份和终端身份核对，不能仅凭终端编号跨会话操作。`runner.session` 供旧版 Herdr TUI 使用。
 - `execution.wait_timeout_seconds` 的范围为 60–7200 秒，默认 1800 秒；超时只停止等待并保留会话。
 - `execution.session_reuse_seconds` 可选，范围 0–86400 秒，默认 0（每轮换新 Agent）。设为正数时，上一轮已确认完成且原 Agent 空闲、会话未超过该时长，下一轮在原会话继续；超过时长后在原标签页换新 Agent 并重新计时。仍在执行、等待输入或结果不明时照常保留现场，不打断、不重发。执行日志每轮注明会话开始时间、换新时间，以及本轮是否新建标签页。
 - 模型使用 Agent 自身默认值，只追加用户明确指定的参数。任务不得改写 Agent 的全局默认值，升级时保留已有显式参数。

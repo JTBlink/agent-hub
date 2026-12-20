@@ -1,6 +1,28 @@
 use super::*;
 
 #[test]
+fn managed_requests_distinguish_scoped_operations_from_old_desktop_clients() {
+    let operation = json!({"op": "get", "terminal": "t1"});
+    let request = serde_json::from_value::<Request>(json!({
+        "session": sessions::SERVICE, "request": operation
+    }))
+    .unwrap();
+    assert!(
+        matches!(request, Request::Scoped { session, request: Operation::Get { .. } }
+        if session == "agent-hub")
+    );
+    assert!(matches!(
+        serde_json::from_value::<Request>(operation).unwrap(),
+        Request::Legacy(Operation::Get { .. })
+    ));
+    assert!(managed_core("other-project").is_err());
+    assert!(serde_json::from_value::<Request>(json!({
+        "op": "get", "session": sessions::SERVICE, "terminal": "t1"
+    }))
+    .is_err());
+}
+
+#[test]
 fn publishing_requires_the_original_caller_token_checkout_and_terminal_identity() {
     let folder = tempfile::tempdir().unwrap();
     let cwd = folder.path();
