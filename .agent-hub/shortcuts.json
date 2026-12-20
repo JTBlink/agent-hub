@@ -1,13 +1,3 @@
 {
-  "schema_version": 1,
-  "entries": [
-    {
-      "id": "user-commit-push",
-      "action": "prompt",
-      "label": "提交 push",
-      "icon": "commit",
-      "visible": true,
-      "prompt": "按仓库规范验证、提交并推送本次改动，禁止强推。告诉我提交号、推送结果和 CI 状态。"
-    }
-  ]
+  "schema_version": 1
 }
