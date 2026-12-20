@@ -239,6 +239,8 @@ impl TaskFailure {
         let lower = message.to_ascii_lowercase();
         let kind = if lower.contains("cancelled") {
             "cancelled"
+        } else if lower.ends_with("query output exceeds 4 mib") {
+            "incomplete"
         } else if lower.contains("rate limit") || lower.contains("429") {
             "rate_limit"
         } else if lower.contains("401")

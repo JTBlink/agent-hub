@@ -7,6 +7,7 @@ use crate::core::{
         local,
         model::{full_object_id, Commit, GitFailure, RepositoryActivity},
         vendor::VendorRules,
+        Measured,
     },
     platforms::accounts::{authorization_revision, AccountSession},
     project_git,
@@ -20,48 +21,50 @@ use std::{
     time::{Duration, Instant},
 };
 
-const MAX_COMMITS: usize = 32;
 const BATCH_SIZE: usize = 8;
+const BINARY_EXTENSIONS: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "ico", "bmp", "pdf", "mp3", "mp4", "mov", "wav", "zip",
+    "gz", "7z", "rar", "jar", "aar", "apk", "har", "tgz", "a", "lib", "so", "o", "dylib", "dll",
+    "exe", "pdb", "bin", "ttf", "otf", "woff", "woff2", "dat", "db",
+];
 const PACK_LIMIT: u64 = 128 * 1024 * 1024;
 const SYNC_LIMIT: u64 = 384 * 1024 * 1024;
+const LARGE_LIMIT: u64 = 1024 * 1024 * 1024;
 const TIME_LIMIT: Duration = Duration::from_secs(120);
 
-/// Select the most recent unresolved commits first, even on the first sync
-/// after upgrading a cache with a future API retry date.
+/// Include missing API results as well as partial ones. Let the transfer
+/// and time budgets bound the scan, so a long history need not wait for
+/// another manual refresh after a fixed number of small commits.
 fn batches(repositories: &[RepositoryActivity]) -> BTreeMap<usize, Vec<usize>> {
-    let mut pending = Vec::new();
+    let mut groups = BTreeMap::<usize, Vec<usize>>::new();
+    let mut seen = HashSet::new();
     for (r, repo) in repositories.iter().enumerate() {
-        for (c, commit) in repo.commits.iter().flatten().enumerate() {
-            if commit
-                .code
-                .as_ref()
-                .is_some_and(|code| code.partial && code.git_failure.is_none())
-                // The temporary bare repository uses SHA-1.
-                && commit.sha.len()==40 && full_object_id(&commit.sha)
+        let Some(commits) = &repo.commits else {
+            continue;
+        };
+        for (c, commit) in commits.iter().enumerate() {
+            let Some(lines) = &commit.lines else { continue };
+            // The temporary bare repository uses SHA-1. Mirror measurements
+            // are shared only for the same identity and both matching totals.
+            if commit.sha.len() == 40
+                && commit.code.as_ref().map_or(true, |code| {
+                    code.partial && matches!(code.git_failure, None | Some(GitFailure::SizeLimit))
+                })
+                && full_object_id(&commit.sha)
+                && seen.insert((commit.sha.as_str(), lines.additions, lines.deletions))
             {
-                if let Some(lines) = &commit.lines {
-                    pending.push((
-                        std::cmp::Reverse(commit.date),
-                        r,
-                        c,
-                        commit.sha.as_str(),
-                        lines.additions,
-                        lines.deletions,
-                    ));
-                }
+                groups.entry(r).or_default().push(c);
             }
         }
-    }
-    pending.sort_unstable();
-    let mut groups = BTreeMap::<usize, Vec<usize>>::new();
-    // Each scan uses one rule set. Only one copy needs a transfer.
-    let mut seen = HashSet::new();
-    for (_, r, c, _, _, _) in pending
-        .into_iter()
-        .filter(|&(_, _, _, sha, added, deleted)| seen.insert((sha, added, deleted)))
-        .take(MAX_COMMITS)
-    {
-        groups.entry(r).or_default().push(c);
+        // A bulk import shouldn't consume the budget ahead of small changes.
+        if let Some(indices) = groups.get_mut(&r) {
+            indices.sort_by_key(|&i| {
+                commits[i]
+                    .lines
+                    .as_ref()
+                    .map(|lines| lines.additions.saturating_add(lines.deletions))
+            });
+        }
     }
     groups
 }
@@ -91,36 +94,17 @@ pub(crate) fn repair(
     let helper = format!("credential.helper=!f() {{ if test \"$1\" = get; then {get}; fi; }}; f");
     let host = &session.target.host;
     let start = Instant::now();
-    let mut remaining = SYNC_LIMIT;
     let active = || {
         !cancel.load(Ordering::Acquire)
             && start.elapsed() < TIME_LIMIT
             && authorization_revision(Provider::Gitlab) == revision
     };
-    // Each batch gets a fresh object store so a few bulk imports cannot consume
-    // the budget for every subsequent commit in that repository.
-    for (r, positions) in groups
-        .iter()
-        .flat_map(|(&r, selected)| selected.chunks(BATCH_SIZE).map(move |chunk| (r, chunk)))
-    {
-        if !active() || remaining == 0 {
-            break;
-        }
-        let repo = &mut repositories[r];
-        let Some(url) = remote_url(host, &repo.repository.name) else {
-            continue;
-        };
-        let Some(commits) = &mut repo.commits else {
-            continue;
-        };
-        let Ok(dir) = tempfile::tempdir() else { break };
-        let Ok(git) = git2::Repository::init_bare(dir.path()) else {
-            break;
-        };
-        if git.remote("origin", &url).is_err() {
-            continue;
-        }
-        let limit = remaining.min(PACK_LIMIT);
+    let run = |repo: &mut RepositoryActivity, positions: &[usize], limit: u64| -> Option<u64> {
+        let url = remote_url(host, &repo.repository.name)?;
+        let commits = repo.commits.as_mut()?;
+        let dir = tempfile::tempdir().ok()?;
+        let git = git2::Repository::init_bare(dir.path()).ok()?;
+        git.remote("origin", &url).ok()?;
         let batch = Batch {
             path: dir.path(),
             protocol: "https",
@@ -131,7 +115,64 @@ pub(crate) fn repair(
             active: &active,
         };
         batch.run(commits, positions, rules);
-        remaining = remaining.saturating_sub(pack_size(dir.path()).unwrap_or(limit));
+        Some(pack_size(dir.path()).unwrap_or(limit))
+    };
+    run_batches(repositories, groups, active, run);
+}
+
+/// Round-robin normal work first. Keep a separate, single-commit retry
+/// for an oversized change, under the same cancellation and time guards.
+fn run_batches(
+    repositories: &mut [RepositoryActivity],
+    groups: BTreeMap<usize, Vec<usize>>,
+    active: impl Fn() -> bool,
+    mut run: impl FnMut(&mut RepositoryActivity, &[usize], u64) -> Option<u64>,
+) {
+    let mut remaining = SYNC_LIMIT;
+    let oversized = |c: &Commit| {
+        matches!(
+            c.code.as_ref().and_then(|v| v.git_failure),
+            Some(GitFailure::SizeLimit)
+        )
+    };
+    let mut normal = Vec::new();
+    let mut large = None;
+    for (r, selected) in groups {
+        let Some(commits) = &repositories[r].commits else {
+            continue;
+        };
+        let mut indices = Vec::new();
+        for i in selected {
+            if oversized(&commits[i]) {
+                large.get_or_insert((r, i));
+            } else {
+                indices.push(i);
+            }
+        }
+        for (round, chunk) in indices.chunks(BATCH_SIZE).enumerate() {
+            normal.push((round, r, chunk.to_vec()));
+        }
+    }
+    normal.sort_by_key(|&(round, _, _)| round);
+    for (_, r, indices) in normal {
+        if !active() || remaining == 0 {
+            break;
+        }
+        let repo = &mut repositories[r];
+        if let Some(size) = run(repo, &indices, remaining.min(PACK_LIMIT)) {
+            remaining = remaining.saturating_sub(size);
+            if let Some(commits) = &repo.commits {
+                large = large.or_else(|| {
+                    indices
+                        .into_iter()
+                        .find(|&i| oversized(&commits[i]))
+                        .map(|i| (r, i))
+                });
+            }
+        }
+    }
+    if let Some((r, i)) = large.filter(|_| active()) {
+        run(&mut repositories[r], &[i], LARGE_LIMIT);
     }
 }
 
@@ -162,6 +203,8 @@ fn pack_size(path: &Path) -> Option<u64> {
 fn diff_failure(limit: u64, before: u64, size: u64) -> Option<GitFailure> {
     if size < limit {
         Some(GitFailure::Diff)
+    } else if limit == LARGE_LIMIT {
+        Some(GitFailure::FilteredSizeLimit)
     } else if limit == PACK_LIMIT && before < PACK_LIMIT / 2 {
         Some(GitFailure::SizeLimit)
     } else {
@@ -226,7 +269,8 @@ impl Batch<'_> {
         if !allowed() {
             return None;
         }
-        cli_process::capture_while(cmd, "git", 30, Some(self.cancel), None, allowed).ok()
+        let timeout = if self.limit == LARGE_LIMIT { 90 } else { 30 };
+        cli_process::capture_while(cmd, "git", timeout, Some(self.cancel), None, allowed).ok()
     }
 
     fn prepare(&self, commits: &[Commit], positions: &[usize]) -> Result<(), GitFailure> {
@@ -260,6 +304,65 @@ impl Batch<'_> {
         Ok(())
     }
 
+    /// Use tree entries to discard exact moves before Git prefetches blobs.
+    /// Extension hints only affect the first attempt. Accept it exclusively
+    /// when both line totals match, otherwise measure the unrestricted diff.
+    fn text_diff(&self, commit: &Commit, rules: &VendorRules, threshold: &str) -> Option<Measured> {
+        let total = commit.lines.as_ref()?;
+        let mut names = self.command();
+        names.env("GIT_NO_LAZY_FETCH", "1").args([
+            "--no-replace-objects",
+            "diff-tree",
+            "--root",
+            "-r",
+            "--no-commit-id",
+            "--no-ext-diff",
+            "--no-textconv",
+            "-M100%",
+            "--diff-filter=ADMT",
+            "--name-only",
+            "-z",
+            &commit.sha,
+            "--",
+        ]);
+        let (paths, _) = self.capture(names)?;
+        let mut cmd = self.command();
+        // Large text exports can be reported as binary by the server.
+        // Use the smaller threshold only if both totals corroborate it.
+        cmd.arg("-c")
+            .arg(format!("core.bigFileThreshold={threshold}"));
+        let candidates: Vec<_> = paths
+            .split_terminator('\0')
+            .filter(|path| {
+                !path.rsplit_once('.').is_some_and(|(_, suffix)| {
+                    BINARY_EXTENSIONS
+                        .iter()
+                        .any(|ext| suffix.eq_ignore_ascii_case(ext))
+                })
+            })
+            .collect();
+        // Keep argv below the OS command line limit. For very large file lists,
+        // exclude common binaries with a constant number of trusted pathspecs.
+        let max_bytes = if cfg!(windows) { 12000 } else { 96000 };
+        if candidates.is_empty() {
+            return None;
+        }
+        if candidates.iter().map(|p| p.len() + 3).sum::<usize>() < max_bytes {
+            cmd.arg("--literal-pathspecs");
+            local::diff_command(&mut cmd, &commit.sha);
+            cmd.args(candidates);
+        } else {
+            local::diff_command(&mut cmd, &commit.sha);
+            cmd.args(
+                BINARY_EXTENSIONS
+                    .iter()
+                    .map(|ext| format!(":(exclude,icase)*.{ext}")),
+            );
+        }
+        let (output, _) = self.capture(cmd)?;
+        local::numstat(&output, total, rules)
+    }
+
     fn run(&self, commits: &mut [Commit], positions: &[usize], rules: &VendorRules) {
         if let Err(reason) = self.prepare(commits, positions) {
             if (self.active)()
@@ -280,6 +383,11 @@ impl Batch<'_> {
             let Some(before) = pack_size(self.path).filter(|n| *n < self.limit) else {
                 break;
             };
+            if let Some(measured) = self.text_diff(commit, rules, "50m") {
+                commit.code = Some(measured.code);
+                commit.vendor = Some(measured.vendor);
+                continue;
+            }
             let mut cmd = self.command();
             local::diff_command(&mut cmd, &commit.sha);
             let Some((output, _)) = self.capture(cmd) else {
@@ -291,8 +399,10 @@ impl Batch<'_> {
                 let Some(size) = pack_size(self.path) else {
                     break;
                 };
-                if let Some(code) = &mut commit.code {
-                    code.git_failure = diff_failure(self.limit, before, size);
+                if let Some(reason) = diff_failure(self.limit, before, size) {
+                    let code = commit.code.get_or_insert_with(Default::default);
+                    code.partial = true;
+                    code.git_failure = Some(reason);
                 }
                 if size >= self.limit {
                     break;

@@ -253,7 +253,17 @@ impl Refresh<'_> {
         });
         let provider = target.provider;
         let session = AccountSession::resolve(self.store, target)?;
-        let mut read = |endpoint| read_authorized(&session, self.revision, endpoint, self.cancel);
+        let blocked = AtomicBool::new(false);
+        let mut read = |endpoint| {
+            let response = read_authorized(&session, self.revision, endpoint, self.cancel);
+            if response
+                .as_ref()
+                .is_err_and(|error| super::scan::STOPPING_FAILURES.contains(&error.kind.as_str()))
+            {
+                blocked.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            response
+        };
         let identity = read("user".into())?;
         let account_id = identity["id"].as_u64().ok_or_else(invalid_response)?;
         let username = provider
@@ -327,7 +337,7 @@ impl Refresh<'_> {
         };
         super::history::repair_mirrors(&mut source.repositories);
         #[cfg(feature = "gitlab")]
-        if provider == Provider::Gitlab {
+        if provider == Provider::Gitlab && !blocked.load(std::sync::atomic::Ordering::Relaxed) {
             crate::core::platforms::gitlab::contribution_git::repair(
                 &session,
                 self.revision,

@@ -64,7 +64,9 @@ pub(crate) enum GitFailure {
     Fetch,
     Diff,
     Totals,
+    /// Older clients downloaded binary assets before checking text changes.
     SizeLimit,
+    FilteredSizeLimit,
 }
 
 pub(crate) fn full_object_id(sha: &str) -> bool {

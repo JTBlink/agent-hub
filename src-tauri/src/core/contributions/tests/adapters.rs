@@ -621,3 +621,152 @@ fn gitlab_missing_default_branch_is_idle_only_for_a_confirmed_empty_project() {
         "permission"
     );
 }
+
+#[cfg(feature = "gitlab")]
+#[test]
+fn gitlab_diff_failures_are_isolated_but_repeated_outages_stop_the_queue() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    let platform = adapter(Provider::Gitlab).unwrap();
+    let scan = scan::Scan {
+        checkouts: None,
+        platform: &platform,
+        since: since(),
+        previous: &HashMap::new(),
+        checked_at: None,
+        rules: &rules(),
+        cancel: &AtomicBool::new(false),
+    };
+    let run = |errors: &[&str]| {
+        let calls = AtomicUsize::new(0);
+        let read = |path: String| {
+            if path.contains("/branches/") {
+                return Ok(json!({"commit":{"id":"tip"}}));
+            }
+            if path.contains("/commits?") {
+                let commits = (1..=6).map(|i| {
+                    json!({
+                        "id": format!("{i:040x}"),
+                        "parent_ids": [],
+                        "committed_date": format!("2026-12-02T00:00:0{i}Z"),
+                        "stats": {"additions":1,"deletions":0}
+                    })
+                });
+                return Ok(Value::Array(commits.collect()));
+            }
+            if path.contains("/diff?") {
+                let i = calls.fetch_add(1, Ordering::Relaxed);
+                if let Some(&error) = errors.get(i).filter(|e| !e.is_empty()) {
+                    return Err(TaskFailure::cli(error.to_string()));
+                }
+                return Ok(json!([{"new_path":"src/a.rs","diff":"+a"}]));
+            }
+            Ok(json!([]))
+        };
+        let mut results = scan
+            .repositories(&[repository(1)], 1, &read, |_| {})
+            .unwrap();
+        (calls.into_inner(), results.remove(0).commits.unwrap())
+    };
+    let timeout = "glab: query timed out";
+    let (calls, commits) = run(&[timeout, timeout, "", timeout]);
+    assert_eq!(calls, 6, "a successful diff breaks a streak of timeouts");
+    assert_eq!(commits.iter().filter(|c| c.code.is_some()).count(), 3);
+    assert_eq!(run(&[timeout; 6]).0, 3);
+    for error in [
+        "401 Unauthorized",
+        "429 Too Many Requests",
+        "Query cancelled",
+    ] {
+        assert_eq!(run(&[error]).0, 1);
+    }
+    let (calls, commits) = run(&[
+        "Query output exceeds 4 MiB",
+        "Query output exceeds 4 MiB",
+        "glab: query output exceeds 4 MiB",
+        "glab: query output exceeds 4 MiB",
+    ]);
+    assert_eq!(calls, 8, "one smaller page attempt per oversized diff");
+    let codes: Vec<_> = commits.iter().map(|c| c.code.as_ref().unwrap()).collect();
+    assert!(codes[..2]
+        .iter()
+        .all(|c| c.partial && c.lines.additions == 0));
+    assert!(codes[2..]
+        .iter()
+        .all(|c| !c.partial && c.lines.additions == 1));
+}
+
+#[cfg(feature = "gitlab")]
+#[test]
+fn gitlab_oversized_diff_keeps_verified_pages_and_requires_known_totals() {
+    let platform = adapter(Provider::Gitlab).unwrap();
+    let repo = repository(1);
+    let mut commit: Commit = serde_json::from_value(json!({
+        "sha":"a".repeat(40), "title":"Change", "date":"2026-12-02T00:00:00Z",
+        "author":{"name":"Demo","id":"git:1"},
+        "lines":{"additions":150,"deletions":1}
+    }))
+    .unwrap();
+    let mut read = |path: String| {
+        if path.ends_with("&page=1") {
+            return Ok(Value::Array(
+                (0..100)
+                    .map(|n| {
+                        json!({
+                            "new_path":format!("src/file{n}.rs"), "diff":"+ok"
+                        })
+                    })
+                    .collect(),
+            ));
+        }
+        Err(TaskFailure::cli("Query output exceeds 4 MiB".into()))
+    };
+    let mut measure = |commit: &Commit| (platform.measure)(&mut read, &repo, commit, &rules());
+    let result = measure(&commit).unwrap();
+    assert!(result.code.partial);
+    assert_eq!(result.code.lines.additions, 100);
+    assert_eq!(result.lines.additions, 150);
+    commit.code = Some(result.code);
+    assert!(
+        measure(&commit).is_err(),
+        "preserve the previous measurement"
+    );
+    commit.code = None;
+    commit.lines = None;
+    assert!(
+        measure(&commit).is_err(),
+        "never infer missing commit totals"
+    );
+}
+
+#[cfg(feature = "gitlab")]
+#[test]
+fn gitlab_resumes_oversized_diff_at_the_first_unread_file() {
+    let platform = adapter(Provider::Gitlab).unwrap();
+    let commit: Commit = serde_json::from_value(json!({
+        "sha":"a".repeat(40), "title":"Change", "date":"2026-12-02T00:00:00Z",
+        "author":{"name":"Demo","id":"git:1"},
+        "lines":{"additions":125,"deletions":1}
+    }))
+    .unwrap();
+    let mut read = |path: String| {
+        let files = |start, end| {
+            Value::Array(
+                (start..end)
+                    .map(|n| json!({"new_path":format!("src/file{n}.rs"),"diff":"+ok"}))
+                    .collect(),
+            )
+        };
+        match path.split_once('?').unwrap().1 {
+            "per_page=100&page=1" => Ok(files(0, 100)),
+            "per_page=100&page=2" => Err(TaskFailure::cli("Query output exceeds 4 MiB".into())),
+            "per_page=25&page=5" => Ok(files(100, 125)),
+            "per_page=25&page=6" => Ok(json!([{"old_path":"third_party/a.c","diff":"-old"}])),
+            _ => panic!("wrong offset: {path}"),
+        }
+    };
+    let result = (platform.measure)(&mut read, &repository(1), &commit, &rules()).unwrap();
+    assert!(!result.code.partial);
+    assert_eq!(result.code.lines.additions, 125);
+    assert_eq!(result.vendor.deletions, 1);
+}

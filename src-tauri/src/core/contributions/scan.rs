@@ -112,6 +112,7 @@ struct Prepared {
     waiting: usize,
     /// A measurement hit a failure that would repeat for every remaining commit.
     stopped: bool,
+    network_failures: usize,
 }
 
 /// Work shared by the workers. Measuring comes first, so a started repository finishes before
@@ -129,7 +130,9 @@ enum Task {
 }
 
 /// Failures that would repeat for every remaining commit of a repository.
-const STOPPING_FAILURES: [&str; 4] = ["authentication", "rate_limit", "network", "cancelled"];
+pub(super) const STOPPING_FAILURES: [&str; 3] = ["authentication", "rate_limit", "cancelled"];
+// A slow diff can time out even when the following commits are readable.
+const MAX_NETWORK_FAILURES: usize = 3;
 
 /// Counts one repository as being prepared until dropped, also when preparing it panics, so
 /// idle workers stop waiting for measurements it can no longer queue.
@@ -306,25 +309,34 @@ impl Scan<'_> {
                 prepared.stopped,
             )
         };
-        // A supplemental read may fail after valid hunks were counted. Keep those
-        // counts but stop this repository and retry transient failures next sync.
-        let mut interrupted = false;
+        // Supplemental reads may fail after valid hunks were counted. Keep those
+        // counts and make transient failures eligible for retry on the next sync.
+        let mut stop = false;
+        let mut network_failure = false;
+        let mut queried = false;
         let result = (!stopped).then(|| {
             let mut track = |endpoint| {
+                queried = true;
                 let response = read(endpoint);
-                interrupted |= response
-                    .as_ref()
-                    .is_err_and(|error| STOPPING_FAILURES.contains(&error.kind.as_str()));
+                if let Err(error) = &response {
+                    stop |= STOPPING_FAILURES.contains(&error.kind.as_str());
+                    network_failure |= error.kind == "network";
+                }
                 response
             };
             self.measure_commit(&mut track, &repository, &commit)
         });
         let mut state = work.lock().unwrap_or_else(|error| error.into_inner());
         let prepared = state.prepared.get_mut(&index)?;
-        prepared.stopped |= interrupted;
+        if network_failure {
+            prepared.network_failures += 1;
+        } else if queried {
+            prepared.network_failures = 0;
+        }
+        prepared.stopped |= stop || prepared.network_failures >= MAX_NETWORK_FAILURES;
         match result {
             Some(Ok(mut measured)) => {
-                if measured.code.partial && self.checkouts.is_some() && !interrupted {
+                if measured.code.partial && self.checkouts.is_some() && !stop && !network_failure {
                     measured.code.retry_after = Some(Utc::now() + Duration::days(CACHE_DAYS));
                 }
                 if let Some(entry) = prepared
@@ -446,6 +458,7 @@ impl Scan<'_> {
             reused: commits_reused && requests_reused,
             waiting: 0,
             stopped: false,
+            network_failures: 0,
         }
     }
 

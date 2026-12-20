@@ -2,7 +2,7 @@ use crate::core::{
     contributions::{
         invalid_response,
         model::{account, date, git_author, lines, ChangeRequest, Commit, Lines, Repository},
-        pages,
+        pages, read_pages,
         vendor::{vendor_lines, FileChange, VendorRules},
         Adapter, Measured, ReadApi, RepositoryList,
     },
@@ -150,9 +150,10 @@ fn measure(
 ) -> Result<Measured, TaskFailure> {
     let mut files = Vec::new();
     let sha = urlencoding::encode(&commit.sha);
-    pages(
+    let response = read_pages(
         read,
         &format!("projects/{}/repository/commits/{sha}/diff", repo.id),
+        commit.lines.is_some(),
         |item| {
             let diff = item["diff"].as_str();
             let omitted =
@@ -166,7 +167,20 @@ fn measure(
             });
             Ok(true)
         },
-    )?;
+    );
+    if let Err(error) = response {
+        // A page can exceed the CLI output limit. Keep verified pages and let
+        // local/Git recovery check both totals, without erasing a prior measurement.
+        if error.kind != "incomplete" || commit.code.is_some() {
+            return Err(error);
+        }
+        let Some(total) = &commit.lines else {
+            return Err(error);
+        };
+        let mut measured = measure_files(&files, total, rules);
+        measured.code.partial = true;
+        return Ok(measured);
+    }
     let total = commit.lines.clone().unwrap_or_else(|| {
         let mut sum = Lines::default();
         for lines in files.iter().filter_map(|file| file.lines.as_ref()) {

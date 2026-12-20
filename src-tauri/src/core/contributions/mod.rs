@@ -101,13 +101,31 @@ const PAGE_SIZE: usize = 100;
 pub(crate) fn pages(
     read: &mut ReadApi<'_>,
     endpoint: &str,
+    consume: impl FnMut(Value) -> Result<bool, TaskFailure>,
+) -> Result<(), TaskFailure> {
+    read_pages(read, endpoint, false, consume)
+}
+
+pub(crate) fn read_pages(
+    read: &mut ReadApi<'_>,
+    endpoint: &str,
+    retry_oversized: bool,
     mut consume: impl FnMut(Value) -> Result<bool, TaskFailure>,
 ) -> Result<(), TaskFailure> {
     let delimiter = if endpoint.contains('?') { '&' } else { '?' };
-    for page in 1..=1000 {
-        let response = read(format!(
-            "{endpoint}{delimiter}per_page={PAGE_SIZE}&page={page}"
-        ))?;
+    let mut size = PAGE_SIZE;
+    let mut offset = 0;
+    for _ in 0..1000 {
+        let page = offset / size + 1;
+        let response = match read(format!("{endpoint}{delimiter}per_page={size}&page={page}")) {
+            // A smaller page must divide the original size so the first unread
+            // file stays at a page boundary. Count the retry against the same cap.
+            Err(error) if retry_oversized && size == PAGE_SIZE && error.kind == "incomplete" => {
+                size = PAGE_SIZE / 4;
+                continue;
+            }
+            result => result?,
+        };
         let Value::Array(items) = response else {
             return Err(invalid_response());
         };
@@ -117,9 +135,10 @@ pub(crate) fn pages(
                 return Ok(());
             }
         }
-        if count < PAGE_SIZE {
+        if count < size {
             return Ok(());
         }
+        offset += size;
     }
     Err(TaskFailure::new(
         "incomplete",
