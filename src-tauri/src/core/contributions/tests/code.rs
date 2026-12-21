@@ -32,3 +32,12 @@ fn only_itemized_source_and_tests_count() {
     assert_eq!(code.tests, 2);
     assert!(code.partial);
 }
+
+#[test]
+fn license_documents_do_not_inflate_source_changes() {
+    assert!(!source("app/licenses/Third-Party-Notices.html"));
+    assert!(!source("LICENSES/components/index.HTML"));
+    assert!(!source("docs/third_party_notices.html"));
+    assert!(source("src/licenses/reader.rs"));
+    assert!(source("web/index.html"));
+}

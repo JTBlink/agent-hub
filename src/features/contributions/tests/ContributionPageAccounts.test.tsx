@@ -325,12 +325,14 @@ it("captures the visible trend and updated period without treating an empty repo
   );
   expect(host.textContent).toContain(i18n.t("contributions.memberScope"));
   expect(host.textContent).not.toContain(i18n.t("contributions.remoteScope"));
+  const lastMonth = "Last 30 days · 2026-11-13 – 2026-12-12 · UTC+8";
+  const lastWeek = "Last 7 days · 2026-12-06 – 2026-12-12 · UTC+8";
   const empty = i18n.t("contributions.noRepositories");
   expect(
     host.querySelector('[aria-label="Contribution trends"]')?.textContent,
   ).toContain(empty);
   expect(await capture()).toEqual(
-    expect.arrayContaining(["GitLab", "Last 30 days", empty]),
+    expect.arrayContaining(["GitLab", "All authors", lastMonth, empty]),
   );
   async function click(label: string, scope: ParentNode = host) {
     const button = [...scope.querySelectorAll("button")].find(
@@ -340,8 +342,8 @@ it("captures the visible trend and updated period without treating an empty repo
     await act(async () => button!.click());
   }
   await click("Last 7 days");
-  expect(await capture()).toContain("Last 7 days");
-  expect(await capture()).not.toContain("Last 30 days");
+  expect(await capture()).toContain(lastWeek);
+  expect(await capture()).not.toContain(lastMonth);
   const opener = [...host.querySelectorAll("button")].find(
     (button) => button.textContent === "Custom",
   )!;
@@ -367,10 +369,10 @@ it("captures the visible trend and updated period without treating an empty repo
     "Sunday, November 29, 2026",
   );
   await click("Last 6 months", dialog);
-  expect(await capture()).toContain("Last 7 days");
+  expect(await capture()).toContain(lastWeek);
   await click("Cancel", dialog);
   expect(document.activeElement).toBe(opener);
-  expect(await capture()).toContain("Last 7 days");
+  expect(await capture()).toContain(lastWeek);
   await click("Custom");
   dialog = host.querySelector("dialog[open]")!;
   await click("Last 6 months", dialog);
@@ -392,7 +394,7 @@ it("captures the visible trend and updated period without treating an empty repo
   expect(await capture()).toContain("2026-12-01 – 2026-12-01 · UTC+8");
   await click("Last 30 days");
   expect(host.querySelector("dialog[open]")).toBeNull();
-  expect(await capture()).toContain("Last 30 days");
+  expect(await capture()).toContain(lastMonth);
 });
 
 it("queues a six-month selection from an older cache and applies it once history arrives", async () => {

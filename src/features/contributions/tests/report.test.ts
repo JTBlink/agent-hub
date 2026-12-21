@@ -5,6 +5,7 @@ import {
   byRepository,
   contributionNumber,
   directoryNames,
+  contributionContext,
   filterReport,
   scopeReport,
   requestType,
@@ -349,4 +350,28 @@ it("counts shared commits once after filtering while keeping repository and MR t
   const repaired = filterReport(input, 7);
   expect(repaired.totals).toMatchObject({ changed: 21, incomplete: 0 });
   expect(repaired.repos[0].status).toBe("partial");
+});
+
+it("scopes Agent totals to the open detail and restores all authors on close", () => {
+  const input = report();
+  const repo = input.sources[0].repositories[0];
+  const other = { id: "account:11", name: "Other", login: null };
+  repo.commits!.push({ ...repo.commits![0], author: other, sha: "d" });
+  repo.requests!.push({ ...repo.requests![0], author: other, number: 92 });
+  const base = filterReport(input, 7);
+  const filters = { authors: [], repositories: [] };
+  const detail = base.authors.find((row) => row.author.id === other.id)!;
+  const focused = contributionContext(base, filters, detail);
+  expect(focused.filters.authors).toEqual([detail.key]);
+  expect(focused.data?.totals).toMatchObject({
+    changed: 21,
+    count: 1,
+    merged: 1,
+    incomplete: 0,
+  });
+  expect(contributionContext(base, filters).data?.totals).toMatchObject({
+    changed: 42,
+    count: 2,
+    merged: 2,
+  });
 });

@@ -37,6 +37,8 @@ import {
 } from "./ContributionSyncProgress";
 import { ContributionSyncSettingsDialog } from "./ContributionSyncSettingsDialog";
 import {
+  contributionContext,
+  daysEndingOn,
   contributionNumber,
   requestType,
   type Metric,
@@ -181,10 +183,10 @@ function ContributionWorkspace({
             value: display(repositoryScope.selected.length),
           });
   const scope = scopeLabel(format);
-  const coverageLabel = (display: (n: number) => string) =>
-    data && data.totals.incomplete > 0
+  const coverageLabel = (display: (n: number) => string, target = data) =>
+    target && target.totals.incomplete > 0
       ? t("contributions.incompleteCode", {
-          value: display(data.totals.incomplete),
+          value: display(target.totals.incomplete),
         })
       : undefined;
   const diffCoverage = coverageLabel(format);
@@ -206,7 +208,15 @@ function ContributionWorkspace({
       ? data?.authors.find((row) => row.key === selection.key)
       : data?.repos.find((row) => row.key === selection?.key);
   useAgentPageContext(() => {
-    const visible = !staged && names.length ? data : undefined;
+    const { data: visible, filters: scopeFilters } = contributionContext(
+      !staged && names.length ? data : undefined,
+      filters,
+      detail,
+    );
+    const range =
+      typeof period === "number"
+        ? report && daysEndingOn(report.anchor, period)
+        : period;
     const platformName = { platform: platform.label };
     const status = busy
       ? t("contributions.sync.title", platformName)
@@ -229,9 +239,14 @@ function ContributionWorkspace({
           label: t("contributions.range"),
           value:
             visible &&
-            (typeof period === "number"
-              ? t("contributions.days", { count: period })
-              : `${period.from} – ${period.to} · UTC+8`),
+            range &&
+            [
+              typeof period === "number" &&
+                t("contributions.days", { count: period }),
+              `${range.from} – ${range.to} · UTC+8`,
+            ]
+              .filter(Boolean)
+              .join(" · "),
         },
         {
           label: t("contributions.trend"),
@@ -246,17 +261,18 @@ function ContributionWorkspace({
         {
           label: t("contributions.author"),
           value:
-            (visible &&
-              filters.authors
-                .map((key) => options.authors.get(key))
-                .join(", ")) ||
-            undefined,
+            visible &&
+            (scopeFilters.authors.length
+              ? scopeFilters.authors
+                  .map((key) => options.authors.get(key) ?? key)
+                  .join(", ")
+              : t("contributions.allAuthors")),
         },
         {
           label: t("contributions.repository"),
           value:
             (visible &&
-              filters.repositories
+              scopeFilters.repositories
                 .map((key) => options.repositories.get(key))
                 .join(", ")) ||
             undefined,
@@ -266,7 +282,7 @@ function ContributionWorkspace({
               t,
               request,
               exact,
-              diffCoverage: coverageLabel(exact),
+              diffCoverage: coverageLabel(exact, visible),
               failedHosts: sourceFailures.length,
             })
           : []),

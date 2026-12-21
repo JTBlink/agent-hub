@@ -339,6 +339,28 @@ export function scopeReport(
   return reportView(base.start, base.end, repos, true, selected);
 }
 
+/** The Agent summary follows the open detail within the current filters. */
+export function contributionContext(
+  data: ReportView | undefined,
+  filters: ReportFilters,
+  detail?: AuthorRow | RepoRow,
+) {
+  if (!data || !detail) return { data, filters };
+  const scope =
+    "author" in detail
+      ? { authors: [detail.key], repositories: [] }
+      : { authors: [], repositories: [detail.key] };
+  return {
+    data: scopeReport(data, scope),
+    filters: {
+      authors: scope.authors.length ? scope.authors : filters.authors,
+      repositories: scope.repositories.length
+        ? scope.repositories
+        : filters.repositories,
+    },
+  };
+}
+
 export function filterReport(report: Report, period: Period) {
   const { from, to } =
     typeof period === "number" ? daysEndingOn(report.anchor, period) : period;
