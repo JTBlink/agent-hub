@@ -1,3 +1,19 @@
 {
-  "schema_version": 1
+  "schema_version": 1,
+  "overrides": {
+    "user-agent-instructions-audit": {
+      "label": "审计规范（测试）",
+      "prompt": "只读检查当前工作树的 AGENTS.md 和 .agents/rules/project/README.md，核对两份文件中的本地链接是否有效。第一行输出「AgentHub 项目覆盖测试」，再列出失效链接及所在行号。没有问题时报告检查通过。不要修改文件、提交或推送。"
+    }
+  },
+  "entries": [
+    {
+      "id": "agenthub-fast-forward",
+      "action": "prompt",
+      "label": "快进",
+      "icon": "merge",
+      "visible": true,
+      "prompt": "按仓库 Git 工作流，仅将当前任务已验收的提交用 git merge --ff-only 快进合入本地 main，核对并报告合入结果和 main 的 SHA。若无法确认范围或无法安全快进，停止并说明原因。不要推送。"
+    }
+  ]
 }

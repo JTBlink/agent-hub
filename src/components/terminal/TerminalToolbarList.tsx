@@ -46,7 +46,12 @@ export function TerminalToolbarList({
   query: string;
   full: boolean;
   label: (entry: ToolbarEntry) => string;
-  detail: (entry: ToolbarEntry) => { subtitle: string; schemeName?: string };
+  detail: (entry: ToolbarEntry) => {
+    subtitle: string;
+    schemeName?: string;
+    scopeLabel: string;
+    overridden?: boolean;
+  };
   onQuery: (query: string) => void;
   onSelect: (id: string) => void;
   onAdd: (entry: ToolbarEntry) => void;
@@ -71,7 +76,7 @@ export function TerminalToolbarList({
   const visible = term
     ? entries.filter((entry) => {
         const { subtitle, schemeName } = detail(entry);
-        return [label(entry), subtitle, schemeName]
+        return [entry.id, label(entry), subtitle, schemeName]
           .join(" ")
           .toLocaleLowerCase()
           .includes(term);
@@ -241,7 +246,7 @@ export function TerminalToolbarList({
               <ul className="space-y-0.5">
                 {items.map((item) => {
                   const title = label(item);
-                  const { subtitle } = detail(item);
+                  const { subtitle, scopeLabel, overridden } = detail(item);
                   const active = item.id === selected;
                   const canDrag = canReorder(item);
                   const canDrop =
@@ -311,9 +316,8 @@ export function TerminalToolbarList({
                           <TerminalShortcutIcon
                             entry={item}
                             markAgent
-                            markOverride={inherited.some(
-                              ({ id }) => id === item.id,
-                            )}
+                            markProject={!!scopeLabel}
+                            markOverride={overridden}
                           />
                         </span>
                         <span className="min-w-0 flex-1">

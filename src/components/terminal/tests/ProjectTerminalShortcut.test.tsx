@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { invoke } from "@tauri-apps/api/core";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
@@ -14,6 +15,7 @@ import {
 } from "../../../lib/terminalToolbar";
 import { notifyWorktreeFileSaved } from "../../../lib/worktreeFileEvents";
 
+vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
 vi.mock("../../../i18n", () => ({ default: { t: (key: string) => key } }));
@@ -84,7 +86,7 @@ const globalSettings = {
   document: { schema_version: 1, show_labels: true, entries: [review, check] },
 };
 
-it("keeps saved project launches separate from global shortcuts without a worktree", async () => {
+it("keeps labeled project and global shortcuts in their configured order", async () => {
   const scoped = { ...check, id: "local", project_id: "app", label: "Local" };
   vi.mocked(invoke).mockImplementation(async (command) => {
     if (command === "terminal_toolbar_settings")
@@ -113,17 +115,21 @@ it("keeps saved project launches separate from global shortcuts without a worktr
     );
   try {
     await render("app");
-    const labels = (scope: string) =>
+    const toolbar = host.querySelector(
+      'nav[aria-label="terminalToolbar.title"]',
+    )!;
+    const labels = () =>
       [
-        ...host.querySelectorAll(
-          `nav[aria-label="terminalToolbar.${scope}"] button`,
+        ...toolbar.querySelectorAll(
+          '[role="group"][aria-label="terminalToolbar.agents"] button',
         ),
       ].map((b) => b.getAttribute("aria-label"));
-    expect(labels("projectTitle")).toEqual(["Local"]);
-    const icon = host.querySelector<HTMLButtonElement>(
+    expect(labels()).toEqual(["Review", "Local", "Check"]);
+    const local = host.querySelector<HTMLButtonElement>(
       'button[aria-label="Local"]',
     )!;
-    expect(icon.textContent).toBe("");
+    expect(local.textContent).toBe("Local");
+    expect(local.querySelector(".terminal-project-mark")).not.toBeNull();
     vi.stubGlobal(
       "ResizeObserver",
       class {
@@ -132,7 +138,7 @@ it("keeps saved project launches separate from global shortcuts without a worktr
       },
     );
     await act(async () =>
-      icon.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })),
+      local.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })),
     );
     expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(
       "Local",
@@ -153,8 +159,8 @@ it("keeps saved project launches separate from global shortcuts without a worktr
       terminal.remove();
     }
     expect(document.querySelector('[role="tooltip"]')).toBeNull();
-    expect(labels("title").slice(0, 2)).toEqual(["Review", "Check"]);
     await render("other");
+    expect(labels()).toEqual(["Review", "Check"]);
     expect(host.querySelector('button[aria-label="Local"]')).toBeNull();
     expect(host.querySelectorAll("nav")).toHaveLength(1);
   } finally {
@@ -255,10 +261,13 @@ it("refreshes the toolbar and a clean project editor after saving the workspace 
         </MemoryRouter>,
       ),
     );
-    const rail = () =>
-      host.querySelector('nav[aria-label="terminalToolbar.projectTitle"]');
-    expect(rail()?.contains(button("Project review")!)).toBe(true);
-    expect(rail()?.contains(button("Check")!)).toBe(false);
+    expect(button("Project review")?.closest("nav")).toBe(
+      button("Check")?.closest("nav"),
+    );
+    expect(button("terminalToolbar.projectTitle")?.closest("nav")).toBe(
+      button("terminalToolbar.title")?.closest("nav"),
+    );
+    expect(button("Check")?.getAttribute("aria-description")).toBeNull();
     expect(
       host.querySelectorAll('button[aria-label="Project review"]'),
     ).toHaveLength(1);
@@ -278,7 +287,6 @@ it("refreshes the toolbar and a clean project editor after saving the workspace 
       notifyWorktreeFileSaved(projectShortcutFileScope("app", "/work/topic"));
     });
     expect(button("Project review")).toBeNull();
-    expect(rail()).toBeNull();
     expect(button("Review")?.closest("nav")?.getAttribute("aria-label")).toBe(
       "terminalToolbar.title",
     );
@@ -591,6 +599,7 @@ it("switches the toolbar dialog to project shortcuts and saves a project-only co
           <TerminalQuickToolbar
             tools={[{ key: "codex", installed: true }]}
             projectId="app"
+            projects={[{ id: "app", name: "App" }]}
             worktreePath="/work/project-main"
             canAdd
             onLaunch={() => {}}
@@ -616,6 +625,30 @@ it("switches the toolbar dialog to project shortcuts and saves a project-only co
     ).toBeNull();
     await act(async () => button("terminalToolbar.title").click());
     const dialog = host.querySelector("dialog")!;
+    const selectedId = () => dialog.querySelector("code")?.textContent;
+    expect(selectedId()).toBe(review.id);
+    expect(
+      dialog.querySelector('li button[title^="Review ·"]')?.textContent,
+    ).toContain("terminalToolbar.overriddenHere");
+    expect(
+      dialog.querySelector(
+        'li button[title^="Review ·"] .terminal-project-override-mark',
+      ),
+    ).not.toBeNull();
+    expect(
+      dialog.querySelector("h3 .terminal-project-override-mark"),
+    ).not.toBeNull();
+    expect(
+      dialog.querySelector(
+        'li button[title^="Check ·"] .terminal-project-mark',
+      ),
+    ).toBeNull();
+    expect(
+      dialog.querySelector('button[aria-label="terminalToolbar.scope"]'),
+    ).toBeNull();
+    expect(
+      dialog.querySelector('li button[title^="Project check ·"]'),
+    ).toBeNull();
     const global = button("terminalToolbar.global");
     await act(async () => {
       global.focus();
@@ -633,12 +666,38 @@ it("switches the toolbar dialog to project shortcuts and saves a project-only co
     ).toBe("true");
     expect(document.activeElement).toBe(button("terminalToolbar.projectScope"));
     expect(dialog.textContent).toContain("project-main");
+    expect(selectedId()).toBe(projectEntry.id);
+    await act(async () => button("terminalToolbar.copyId").click());
+    expect(writeText).toHaveBeenCalledWith(projectEntry.id);
+    expect(
+      dialog.querySelector(
+        'li button[title^="Project check ·"] .terminal-project-mark',
+      ),
+    ).not.toBeNull();
+    expect(
+      dialog.querySelector("h3 .terminal-project-override-mark"),
+    ).toBeNull();
+    expect(dialog.querySelector("h3 .terminal-project-mark")).not.toBeNull();
+    expect(dialog.textContent).toContain(".agent-hub/shortcuts.json");
     const reviewRow = dialog.querySelector<HTMLButtonElement>(
       'li button[title^="Review ·"]',
     )!;
     expect(
       reviewRow.querySelector(".terminal-project-override-mark svg"),
     ).not.toBeNull();
+    await act(async () => reviewRow.click());
+    expect(selectedId()).toBe(review.id);
+    expect(
+      dialog.querySelector('[aria-label="terminalToolbar.details"]')
+        ?.textContent,
+    ).toContain("terminalToolbar.projectOverride");
+    await act(async () =>
+      dialog
+        .querySelector<HTMLButtonElement>(
+          'li button[title^="Project check ·"]',
+        )!
+        .click(),
+    );
     const input = dialog.querySelector<HTMLTextAreaElement>("textarea")!;
     expect(input.value).toBe("cargo fmt --check");
     await act(async () => {

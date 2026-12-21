@@ -26,7 +26,7 @@ export function HelpTooltip({
   children: ReactNode;
   triggerContent?: ReactNode;
   triggerClassName?: string;
-  placement?: "bottom" | "right";
+  placement?: "bottom" | "right" | "top";
   triggerProps?: Pick<
     ButtonHTMLAttributes<HTMLButtonElement>,
     "aria-description" | "aria-busy" | "aria-disabled" | "onPointerDown"
@@ -77,17 +77,16 @@ export function HelpTooltip({
         return;
       }
       const bottom = rect.bottom / scale + 6;
+      const top = rect.top / scale - height - 6;
+      const above =
+        (placement === "top" && top >= 8) ||
+        bottom + height > window.innerHeight / scale - 8;
       setPosition({
         left: Math.max(
           8,
           Math.min(rect.left / scale, window.innerWidth / scale - width - 8),
         ),
-        top: Math.max(
-          8,
-          bottom + height <= window.innerHeight / scale - 8
-            ? bottom
-            : rect.top / scale - height - 6,
-        ),
+        top: Math.max(8, above ? top : bottom),
       });
     };
     place();
@@ -155,8 +154,8 @@ export function HelpTooltip({
             id={id}
             role="tooltip"
             className={cn(
-              "fixed z-[200] max-w-[calc(100vw-1rem)] whitespace-normal rounded-md border border-border bg-surface text-xs font-normal leading-5 text-secondary shadow-card",
-              placement === "right"
+              "fixed z-[200] max-w-[calc(100vw/var(--app-scale)-1rem)] whitespace-normal rounded-md border border-border bg-surface text-xs font-normal leading-5 text-secondary shadow-card",
+              placement !== "bottom"
                 ? "w-max break-words px-2 py-1"
                 : "w-72 px-3 py-2",
             )}

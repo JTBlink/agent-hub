@@ -258,10 +258,22 @@ pub fn save(document: Toolbar, revision: &str) -> Result<Snapshot> {
     validate(&document)?;
     let _lock = RepoLock::acquire_foreground("save terminal toolbar")?;
     cloud_sync::recover_for_user_config()?;
+    let previous = read_local()?;
     ensure!(
-        read_local()?.revision == revision,
+        previous.revision == revision,
         "Terminal toolbar changed. Reopen the editor before saving."
     );
+    // Preserve existing legacy bindings, but never create another project-local
+    // shortcut in the user toolbar (including from an older editor draft).
+    for entry in document.entries.iter().filter(|e| e.project_id.is_some()) {
+        ensure!(
+            previous.document.as_ref().is_some_and(|toolbar| toolbar
+                .entries
+                .iter()
+                .any(|saved| saved.id == entry.id && saved.project_id == entry.project_id)),
+            "Save project shortcuts in .agent-hub/shortcuts.json"
+        );
+    }
     let root = ensure_root().map_err(anyhow::Error::msg)?;
     let path = root.join(FILE);
     let bytes = serde_json::to_vec_pretty(&document)?;

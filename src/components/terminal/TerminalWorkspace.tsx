@@ -525,8 +525,8 @@ export function TerminalWorkspace({
           </TerminalTabBarActions>
         </TerminalToolbar>
       )}
-      <div className="relative grid min-h-0 min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]">
-        <div className="col-start-2 row-start-1 flex min-h-0 min-w-0 flex-col">
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {content}
           <div
             hidden={!shown}

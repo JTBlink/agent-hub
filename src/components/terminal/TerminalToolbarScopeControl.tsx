@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { FolderGit2, Globe2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { PROJECT_SHORTCUTS_FILE } from "../../lib/terminalToolbar";
 import { SingleChoiceGroup } from "../SingleChoiceGroup";
 
 export type ToolbarScope = "global" | "project";
@@ -66,9 +67,9 @@ export function TerminalToolbarScopeControl({
       {value === "project" ? (
         <span
           className="min-w-0 truncate text-xs text-secondary"
-          title={control.worktreePath}
+          title={control.worktreePath + "/" + PROJECT_SHORTCUTS_FILE}
         >
-          {control.worktreeName}
+          {control.worktreeName} · {PROJECT_SHORTCUTS_FILE}
         </span>
       ) : control.error && !control.projectReady ? (
         <div className="flex min-w-0 items-center gap-2">

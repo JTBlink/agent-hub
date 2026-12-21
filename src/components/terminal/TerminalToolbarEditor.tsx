@@ -44,8 +44,8 @@ interface EditorProps {
   defaults: ToolbarPreferences;
   choices: ToolbarEntry[];
   projects: readonly { id: string; name: string }[];
-  projectId?: string;
   inherited?: ToolbarEntry[];
+  projectChanges?: ReadonlySet<string>;
   scopeControl?: ToolbarScopeControl;
   focusScope?: boolean;
   revision: string;
@@ -97,8 +97,8 @@ function TerminalToolbarEditorForm({
   defaults,
   choices,
   projects,
-  projectId,
   inherited,
+  projectChanges,
   scopeControl,
   focusScope,
   revision,
@@ -204,22 +204,26 @@ function TerminalToolbarEditorForm({
       entry.project_id &&
       (projects.find(({ id }) => id === entry.project_id)?.name ??
         t("terminalToolbar.projectMissing"));
+    const overridden = projectMode
+      ? isOverride(entry)
+      : projectChanges?.has(entry.id);
+    const scopeLabel = projectMode
+      ? t(
+          overridden
+            ? "terminalToolbar.projectOverride"
+            : "terminalToolbar.projectOnly",
+        )
+      : [project, overridden && t("terminalToolbar.overriddenHere")]
+          .filter(Boolean)
+          .join(" · ");
     return {
-      subtitle: [
-        kind,
-        projectMode
-          ? t(
-              isOverride(entry)
-                ? "terminalToolbar.projectOverride"
-                : "terminalToolbar.projectOnly",
-            )
-          : project,
-      ]
-        .filter(Boolean)
-        .join(" · "),
+      subtitle: [kind, scopeLabel].filter(Boolean).join(" · "),
+      scopeLabel,
+      overridden,
       schemeName,
     };
   };
+  const activeDetail = active && detail(active);
   const select = (id: string | undefined, editName = false) => {
     setSelected(id);
     setFocusName(editName);
@@ -407,13 +411,12 @@ function TerminalToolbarEditorForm({
                 <TerminalShortcutFields
                   entry={active}
                   agents={choices.filter(({ agent }) => !!agent)}
-                  projects={projectMode ? [] : projects}
-                  projectId={projectMode ? undefined : projectId}
                   schemes={schemesFor(active)}
                   label={label}
                   focusName={focusName}
                   invalid={invalidEntry === active.id}
-                  projectOverride={isOverride(active)}
+                  projectOverride={activeDetail?.overridden}
+                  scopeLabel={activeDetail?.scopeLabel}
                   removeLabel={
                     projectMode
                       ? t(
@@ -425,7 +428,9 @@ function TerminalToolbarEditorForm({
                   }
                   update={(changes) => update(active.id, changes)}
                   duplicate={
-                    !full && isToolbarLaunch(active)
+                    !full &&
+                    isToolbarLaunch(active) &&
+                    (projectMode || !active.project_id)
                       ? () => add(active, true)
                       : undefined
                   }

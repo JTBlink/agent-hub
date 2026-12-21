@@ -131,25 +131,30 @@ export function groupShortcuts(
   changes: ReadonlySet<string>,
   savedIds: ReadonlySet<string>,
 ) {
-  const projectEntries: ResolvedShortcut[] = [];
-  const globalEntries: ToolbarEntry[] = [];
+  const shortcuts: ResolvedShortcut[] = [];
   const operations: ToolbarEntry[] = [];
   for (const entry of entries) {
+    if (!isToolbarLaunch(entry)) {
+      operations.push(entry);
+      continue;
+    }
     const changed = changes.has(entry.id);
     const project = entry.scope
       ? entry.scope === "project"
       : entry.project_id || changed;
-    if (!isToolbarLaunch(entry)) operations.push(entry);
-    else if (project)
-      projectEntries.push({
-        ...entry,
-        overridden:
-          entry.overridden ??
-          (changed && (savedIds.has(entry.id) || !entry.project_id)),
-      });
-    else globalEntries.push(entry);
+    shortcuts.push(
+      project
+        ? {
+            ...entry,
+            scope: "project",
+            overridden:
+              entry.overridden ??
+              (changed && (savedIds.has(entry.id) || !entry.project_id)),
+          }
+        : entry,
+    );
   }
-  return { projectEntries, globalEntries, operations };
+  return { shortcuts, operations };
 }
 
 export const isCodexGoal = (agent?: string, prompt?: string) =>

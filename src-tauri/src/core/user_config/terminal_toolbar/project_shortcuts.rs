@@ -318,6 +318,26 @@ pub(crate) fn read_definition(root: &Path) -> Result<Definition> {
     Ok(read(root)?.into_definition(&load()?.revision))
 }
 
+/// Edit only repository-owned entries. Overrides stay in the same revision-checked document.
+pub(crate) fn edit_entries<T>(
+    root: &Path,
+    project_id: &str,
+    edit: impl FnOnce(&mut Toolbar) -> Result<T>,
+) -> Result<T> {
+    let mut definition = read_definition(root)?;
+    let mut toolbar = Toolbar::empty();
+    toolbar.entries = std::mem::take(&mut definition.document.entries);
+    let result = edit(&mut toolbar)?;
+    definition.document.entries = toolbar.entries;
+    apply_definition(
+        root,
+        project_id,
+        &serde_json::to_string(&definition.document)?,
+        Some(&definition.revision),
+    )?;
+    Ok(result)
+}
+
 pub(crate) fn apply_definition(
     root: &Path,
     project_id: &str,

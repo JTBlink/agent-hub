@@ -7,7 +7,7 @@
   place-items: center;
 }
 
-.terminal-project-override-mark {
+.terminal-project-mark {
   pointer-events: none;
   position: absolute;
   inset: auto -2px -2px auto;

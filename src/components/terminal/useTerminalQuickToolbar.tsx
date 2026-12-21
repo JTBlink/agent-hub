@@ -319,6 +319,7 @@ export function useTerminalQuickToolbar({
         run={run}
         hasFocusedPane={hasFocusedPane}
         onClipboardHistory={onClipboardHistory}
+        projectKey={scoped.key}
         projectEnabled={scoped.enabled}
         projectLoading={scoped.loading}
         openEditor={openEditor}
@@ -348,7 +349,7 @@ export function useTerminalQuickToolbar({
         defaults={editProject ? { ...preferences, entries: [] } : defaults}
         choices={editProject ? choices.filter(isToolbarLaunch) : choices}
         projects={projects}
-        projectId={projectId}
+        projectChanges={projectChanges}
         inherited={
           editProject
             ? (document?.entries ?? []).filter(

@@ -28,7 +28,7 @@ enum ShortcutCommand {
     List {
         #[command(flatten)]
         scope: WorktreeScope,
-        /// 按工具栏位置筛选：project 左侧（含项目覆盖），global 底部。
+        /// 按作用域筛选：project 项目指令（含项目覆盖），global 全局指令。
         #[arg(long = "scope", value_parser = [project_shortcuts::PROJECT, project_shortcuts::GLOBAL])]
         filter: Option<String>,
     },
@@ -61,9 +61,15 @@ enum ShortcutCommand {
         reference: String,
         #[arg(long)]
         before: String,
+        #[command(flatten)]
+        scope: WorktreeScope,
     },
     /// 删除一条已保存的指令。
-    Delete { reference: String },
+    Delete {
+        reference: String,
+        #[command(flatten)]
+        scope: WorktreeScope,
+    },
     /// 读取或批量写入工作树的项目快捷指令配置。
     Config {
         #[command(subcommand)]
@@ -115,7 +121,7 @@ enum Agent {
 
 #[derive(Args, Debug)]
 struct WorktreeScope {
-    /// 已登记的项目 ID 或准确名称。
+    /// 已登记的项目 ID 或准确名称。增删改和排序只操作仓库 .agent-hub/shortcuts.json 的 entries。
     #[arg(long)]
     project: Option<String>,
     /// 指定工作树的路径。
@@ -201,10 +207,10 @@ struct Edit {
     /// 使用默认终端后端。
     #[arg(long)]
     embedded: bool,
-    /// 仅在该项目显示并运行。
-    #[arg(long, conflicts_with = "global")]
-    project: Option<String>,
-    #[arg(long)]
+    #[command(flatten)]
+    scope: WorktreeScope,
+    /// 解除旧版用户配置中的项目限制。
+    #[arg(long, conflicts_with_all = ["project", "worktree"])]
     global: bool,
     #[arg(long)]
     icon: Option<String>,
@@ -235,11 +241,6 @@ fn text_from(value: &Option<String>, file: Option<&Path>) -> Result<Option<Strin
     source.take(32769).read_to_string(&mut content)?;
     ensure!(content.len() <= 32768, "快捷指令内容过长");
     Ok(Some(content))
-}
-
-fn project_id(reference: &str) -> Result<String> {
-    let store = app_state::initialize_cli_store()?;
-    Ok(execution::find_project(&store, reference)?.id)
 }
 
 fn apply_edit(entry: &mut Entry, edit: &Edit) -> Result<()> {
@@ -291,9 +292,7 @@ fn apply_edit(entry: &mut Entry, edit: &Edit) -> Result<()> {
         }
     }
     ensure!(entry.is_launch(), "请指定 --command 或 --agent");
-    if let Some(project) = &edit.project {
-        entry.project_id = Some(project_id(project)?);
-    } else if edit.global {
+    if edit.global {
         entry.project_id = None;
     }
     if let Some(visible) = edit.visible {
@@ -379,19 +378,45 @@ pub fn run(args: &ShortcutArgs, json_output: bool, isolated: bool) -> Result<()>
         return Ok(());
     }
 
-    let snapshot = toolbar::load()?;
-    let mut document = snapshot.document.unwrap_or_else(Toolbar::empty);
-    let result = match &args.command {
+    let scope = match &args.command {
+        ShortcutCommand::Add { edit, .. } | ShortcutCommand::Update { edit, .. } => &edit.scope,
+        ShortcutCommand::Move { scope, .. } | ShortcutCommand::Delete { scope, .. } => scope,
         ShortcutCommand::List { scope, filter } => {
-            let view = ShortcutView::load(scope, document)?;
+            let view = ShortcutView::load(
+                scope,
+                toolbar::load()?.document.unwrap_or_else(Toolbar::empty),
+            )?;
             super::print_json(&view.list(filter.as_deref()), json_output);
             return Ok(());
         }
         ShortcutCommand::Show { reference, scope } => {
-            let view = ShortcutView::load(scope, document)?;
+            let view = ShortcutView::load(
+                scope,
+                toolbar::load()?.document.unwrap_or_else(Toolbar::empty),
+            )?;
             super::print_json(&view.show(reference)?, json_output);
             return Ok(());
         }
+        ShortcutCommand::Run { .. } | ShortcutCommand::Config { .. } => unreachable!(),
+    };
+    let result = if scope.project.is_some() || scope.worktree.is_some() {
+        let (project, root) = scope.resolve()?;
+        project_shortcuts::edit_entries(&root, &project, |document| {
+            edit_entries(&args.command, document)
+        })?
+    } else {
+        let snapshot = toolbar::load()?;
+        let mut document = snapshot.document.unwrap_or_else(Toolbar::empty);
+        let result = edit_entries(&args.command, &mut document)?;
+        toolbar::save(document, &snapshot.revision)?;
+        result
+    };
+    super::print_json(&result, json_output);
+    Ok(())
+}
+
+fn edit_entries(command: &ShortcutCommand, document: &mut Toolbar) -> Result<serde_json::Value> {
+    Ok(match command {
         ShortcutCommand::Add { id, name, edit } => {
             let mut entry = Entry {
                 id: id
@@ -431,7 +456,9 @@ pub fn run(args: &ShortcutArgs, json_output: bool, isolated: bool) -> Result<()>
             apply_edit(entry, edit)?;
             serde_json::to_value(&*entry)?
         }
-        ShortcutCommand::Move { reference, before } => {
+        ShortcutCommand::Move {
+            reference, before, ..
+        } => {
             let from = document.shortcut_index(reference)?;
             let to = document.shortcut_index(before)?;
             if from == to {
@@ -443,13 +470,10 @@ pub fn run(args: &ShortcutArgs, json_output: bool, isolated: bool) -> Result<()>
             document.entries.insert(to - usize::from(from < to), entry);
             output
         }
-        ShortcutCommand::Delete { reference } => {
+        ShortcutCommand::Delete { reference, .. } => {
             let entry = document.entries.remove(document.shortcut_index(reference)?);
             json!({"deleted":entry.id})
         }
-        ShortcutCommand::Run { .. } | ShortcutCommand::Config { .. } => unreachable!(),
-    };
-    toolbar::save(document, &snapshot.revision)?;
-    super::print_json(&result, json_output);
-    Ok(())
+        _ => unreachable!(),
+    })
 }

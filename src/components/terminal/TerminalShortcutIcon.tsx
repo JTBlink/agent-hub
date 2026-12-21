@@ -1,4 +1,4 @@
-import { Layers2, Sparkle, Terminal } from "lucide-react";
+import { Folder, Layers2, Sparkle, Terminal } from "lucide-react";
 import { herdrAgents } from "../../lib/terminalAgents";
 import type { ToolbarEntry } from "../../lib/terminalToolbar";
 import { cn } from "../../utils";
@@ -10,10 +10,12 @@ export function TerminalShortcutIcon({
   entry,
   markAgent = false,
   markOverride = false,
+  markProject = false,
 }: {
   entry: ToolbarEntry;
   markAgent?: boolean;
   markOverride?: boolean;
+  markProject?: boolean;
 }) {
   const agent =
     entry.icon === "agent"
@@ -34,7 +36,8 @@ export function TerminalShortcutIcon({
       className="shrink-0"
     />
   );
-  if (!marked && !markOverride) return icon;
+  if (!marked && !markOverride && !markProject) return icon;
+  const Badge = markOverride ? Layers2 : Folder;
   return (
     <span
       className={cn(
@@ -50,9 +53,14 @@ export function TerminalShortcutIcon({
           <Sparkle size={5} fill="currentColor" strokeWidth={1.5} />
         </span>
       )}
-      {markOverride && (
-        <span className="terminal-project-override-mark">
-          <Layers2 size={9} strokeWidth={2} />
+      {(markOverride || markProject) && (
+        <span
+          className={cn(
+            "terminal-project-mark",
+            markOverride && "terminal-project-override-mark",
+          )}
+        >
+          <Badge size={9} strokeWidth={2} />
         </span>
       )}
     </span>

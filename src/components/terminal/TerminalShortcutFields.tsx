@@ -8,6 +8,7 @@ import {
   type ToolbarEntry,
 } from "../../lib/terminalToolbar";
 import { cn } from "../../utils";
+import { CopyTextButton } from "../CopyTextButton";
 import { SingleChoiceGroup } from "../SingleChoiceGroup";
 import { ThemedSelect } from "../ThemedSelect";
 import { TerminalShortcutIcon } from "./TerminalShortcutIcon";
@@ -17,13 +18,12 @@ import { toolbarIcons } from "./terminalToolbarIcons";
 export function TerminalShortcutFields({
   entry,
   agents,
-  projects,
-  projectId,
   schemes,
   label,
   focusName,
   invalid,
   projectOverride,
+  scopeLabel,
   removeLabel,
   update,
   duplicate,
@@ -32,13 +32,12 @@ export function TerminalShortcutFields({
 }: {
   entry: ToolbarEntry;
   agents: ToolbarEntry[];
-  projects: readonly { id: string; name: string }[];
-  projectId?: string;
   schemes?: AgentLaunchSchemes;
   label: (entry: ToolbarEntry) => string;
   focusName: boolean;
   invalid: boolean;
   projectOverride?: boolean;
+  scopeLabel?: string;
   removeLabel?: string;
   update: (changes: Partial<ToolbarEntry>) => void;
   duplicate?: () => void;
@@ -56,7 +55,6 @@ export function TerminalShortcutFields({
   const launch = isToolbarLaunch(entry);
   const agentId = entry.agent ?? "";
   const selectedAgent = agents.find(({ agent }) => agent === agentId);
-  const project = entry.project_id ?? "";
   const text = isCommand ? entry.command : entry.prompt;
   const bodyLabel = t(
     isCommand ? "terminalToolbar.commandBody" : "terminalToolbar.prompt",
@@ -68,7 +66,6 @@ export function TerminalShortcutFields({
     ...(isAgent ? ["agent"] : []),
     ...toolbarIcons.map(({ id }) => id),
   ];
-  const hasScope = launch && (projects.length > 0 || !!project);
   const title = label(entry);
 
   return (
@@ -77,16 +74,32 @@ export function TerminalShortcutFields({
       aria-label={t("terminalToolbar.details")}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border-subtle pb-2">
-        <h3 className="flex min-w-0 flex-1 items-center gap-2 text-base font-semibold">
-          <TerminalShortcutIcon
-            entry={entry}
-            markAgent
-            markOverride={projectOverride}
-          />
-          <span className="truncate" title={title}>
-            {title}
-          </span>
-        </h3>
+        <div className="min-w-0 flex-[1_1_16rem]">
+          <h3 className="flex min-w-0 items-center gap-2 text-base font-semibold">
+            <TerminalShortcutIcon
+              entry={entry}
+              markAgent
+              markProject={!!scopeLabel}
+              markOverride={projectOverride}
+            />
+            <span className="truncate" title={title}>
+              {title}
+            </span>
+          </h3>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-secondary">
+            {scopeLabel && <span className="break-words">{scopeLabel}</span>}
+            <div className="flex min-w-0 items-center gap-1">
+              <span className="text-muted">{t("terminalToolbar.id")}</span>
+              <code className="min-w-0 select-all break-all">{entry.id}</code>
+              <CopyTextButton
+                text={entry.id}
+                label={t("terminalToolbar.copyId")}
+                copiedMessage={t("terminalToolbar.idCopied")}
+                className="size-6 justify-center text-muted hover:bg-surface-hover"
+              />
+            </div>
+          </div>
+        </div>
         <div className="flex shrink-0 gap-1">
           {duplicate && (
             <button
@@ -341,7 +354,7 @@ export function TerminalShortcutFields({
           {t("terminalToolbar.currentConversationHelp")}
         </p>
       )}
-      {launch && (!isPrompt || hasScope) && (
+      {launch && !isPrompt && (
         <details className="group rounded-lg border border-border-subtle bg-bg-secondary">
           <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 text-sm outline-none hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-accent">
             {t("terminalToolbar.advanced")}
@@ -351,45 +364,8 @@ export function TerminalShortcutFields({
               className="group-open:rotate-180"
             />
           </summary>
-          <div className="divide-y divide-border-subtle border-t border-border-subtle">
-            {hasScope && (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-2.5">
-                <span className="min-w-0 flex-[1_1_8rem] text-sm">
-                  {t("terminalToolbar.scope")}
-                </span>
-                <div className="min-w-0 flex-[2_1_16rem]">
-                  <ThemedSelect
-                    aria-label={t("terminalToolbar.scope")}
-                    value={project}
-                    className="min-h-9"
-                    onChange={(event) =>
-                      update({ project_id: event.target.value || undefined })
-                    }
-                  >
-                    <option value="">{t("terminalToolbar.global")}</option>
-                    {project && !projects.some(({ id }) => id === project) && (
-                      <option value={project} disabled>
-                        {t("terminalToolbar.projectMissing")}
-                      </option>
-                    )}
-                    {[...projects]
-                      .sort(
-                        (left, right) =>
-                          Number(right.id === projectId) -
-                          Number(left.id === projectId),
-                      )
-                      .map(({ id, name }) => (
-                        <option key={id} value={id}>
-                          {name}
-                        </option>
-                      ))}
-                  </ThemedSelect>
-                </div>
-              </div>
-            )}
-            {!isPrompt && (
-              <TerminalShortcutRunMode entry={entry} onChange={update} />
-            )}
+          <div className="border-t border-border-subtle">
+            <TerminalShortcutRunMode entry={entry} onChange={update} />
           </div>
         </details>
       )}

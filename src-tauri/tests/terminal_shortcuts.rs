@@ -67,22 +67,38 @@ fn lists_and_runs_multiple_worktree_overrides_and_project_only_shortcuts() {
     assert_eq!(global.as_array().unwrap().len(), 1);
     assert_eq!(global[0]["scope"], "global");
     let local = json(cwd, &["--json", "shortcuts", "list", "--scope", "project"]);
-    assert_eq!(local.as_array().unwrap().len(), 1);
-    assert_eq!(local[0]["id"], "app-check");
+    assert_eq!(local, serde_json::json!([]));
     let path = project.to_str().unwrap();
     let show_config = ["--json", "shortcuts", "config", "show", "--worktree", path];
     let before = json(cwd, &show_config);
-    assert_eq!(before["document"], serde_json::json!({"schema_version": 1}));
+    let mut app = before["document"]["entries"][0].clone();
+    assert_eq!(app["id"], "app-check");
+    assert!(app.get("project_id").is_none());
+    assert!(project.join(".agent-hub/shortcuts.json").is_file());
+    assert!(!cli(
+        cwd,
+        &[
+            "shortcuts",
+            "update",
+            "global-check",
+            "--project",
+            "App",
+            "--name",
+            "Wrong"
+        ]
+    )
+    .status
+    .success());
+    app["command"] = "echo worktree-check".into();
     let config_file = cwd.join("project-shortcuts.json");
     std::fs::write(
         &config_file,
         serde_json::json!({
             "schema_version": 1,
             "overrides": {
-                "app-check": { "command": "echo worktree-check" },
                 "global-check": { "command": "echo worktree-global" }
             },
-            "entries": [
+            "entries": [app,
                 { "id": "lint", "action": "command", "label": "Lint", "icon": "terminal", "visible": true, "command": "echo worktree-lint" }
             ]
         }).to_string(),
@@ -118,7 +134,7 @@ fn lists_and_runs_multiple_worktree_overrides_and_project_only_shortcuts() {
     assert_eq!(entries[2]["id"], "lint");
     assert_eq!(entries[0]["scope"], "project");
     assert_eq!(entries[0]["overridden"], true);
-    assert_eq!(entries[1]["overridden"], true);
+    assert_eq!(entries[1]["overridden"], false);
     assert_eq!(entries[2]["overridden"], false);
     let globals = json(
         cwd,
@@ -168,6 +184,45 @@ fn lists_and_runs_multiple_worktree_overrides_and_project_only_shortcuts() {
         );
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), expected);
     }
+    json(
+        cwd,
+        &[
+            "--json",
+            "shortcuts",
+            "update",
+            "app-check",
+            "--worktree",
+            path,
+            "--name",
+            "App only",
+        ],
+    );
+    json(
+        cwd,
+        &[
+            "--json",
+            "shortcuts",
+            "move",
+            "lint",
+            "--project",
+            "App",
+            "--before",
+            "app-check",
+        ],
+    );
+    let edited = json(cwd, &show_config);
+    assert_eq!(edited["document"]["entries"][1]["label"], "App only");
+    json(
+        cwd,
+        &["--json", "shortcuts", "delete", "lint", "--project", "App"],
+    );
+    let after = json(cwd, &show_config);
+    assert_eq!(after["document"]["entries"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        after["document"]["overrides"],
+        applied["document"]["overrides"]
+    );
+    assert_eq!(json(cwd, &["--json", "shortcuts", "list"]), global);
 }
 
 fn json(root: &Path, args: &[&str]) -> Value {

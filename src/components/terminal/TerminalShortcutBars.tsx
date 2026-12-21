@@ -1,10 +1,12 @@
 import {
+  ChevronUp,
   FolderCog,
   LoaderCircle,
   Rows2,
   SlidersHorizontal,
 } from "lucide-react";
 import type { PointerEvent } from "react";
+import { CardActionMenu } from "../CardActionMenu";
 import { HelpTooltip } from "../HelpTooltip";
 import { useTranslation } from "react-i18next";
 import {
@@ -17,6 +19,7 @@ import { cn } from "../../utils";
 import type { RenderTerminalToolbar } from "./TerminalActionBar";
 import { TerminalPasteButton } from "./TerminalPasteButton";
 import { TerminalShortcutIcon } from "./TerminalShortcutIcon";
+import { useShortcutFit } from "./useShortcutFit";
 import type { ToolbarScope } from "./TerminalToolbarScopeControl";
 
 type PaneActions = Parameters<RenderTerminalToolbar>[0];
@@ -30,6 +33,7 @@ interface Props extends ReturnType<typeof groupShortcuts> {
   run: (entry: ToolbarEntry, actions?: PaneActions) => void;
   hasFocusedPane?: () => boolean;
   onClipboardHistory?: () => void;
+  projectKey: string;
   projectEnabled: boolean;
   projectLoading: boolean;
   openEditor: (scope: ToolbarScope) => void;
@@ -38,11 +42,9 @@ interface Props extends ReturnType<typeof groupShortcuts> {
 function ShortcutIcon({
   entry,
   busy,
-  overridden,
 }: {
-  entry: ToolbarEntry;
+  entry: ResolvedShortcut;
   busy: boolean;
-  overridden: boolean;
 }) {
   if (entry.action === "split_down")
     return <Rows2 size={15} aria-hidden="true" className="shrink-0" />;
@@ -55,7 +57,12 @@ function ShortcutIcon({
       />
     );
   return (
-    <TerminalShortcutIcon entry={entry} markAgent markOverride={overridden} />
+    <TerminalShortcutIcon
+      entry={entry}
+      markAgent
+      markOverride={entry.overridden}
+      markProject={entry.scope === "project"}
+    />
   );
 }
 
@@ -64,19 +71,15 @@ function ShortcutButton({
   name,
   reason,
   busy,
-  project,
-  overridden,
   paneActions,
   onRun,
   onClipboardHistory,
   hasFocusedPane,
 }: Pick<Props, "paneActions" | "onClipboardHistory" | "hasFocusedPane"> & {
-  entry: ToolbarEntry;
+  entry: ResolvedShortcut;
   name: string;
   reason: string;
   busy: boolean;
-  project: boolean;
-  overridden: boolean;
   onRun: () => void;
 }) {
   const { t } = useTranslation();
@@ -94,9 +97,10 @@ function ShortcutButton({
     );
   }
   const named = isToolbarLaunch(entry);
+  const project = entry.scope === "project";
   const status = project
     ? t(
-        overridden
+        entry.overridden
           ? "terminalToolbar.projectOverride"
           : "terminalToolbar.projectOnly",
       )
@@ -109,8 +113,11 @@ function ShortcutButton({
   ]
     .filter(Boolean)
     .join(" · ");
-  const icon = (
-    <ShortcutIcon entry={entry} busy={busy} overridden={overridden} />
+  const content = (
+    <>
+      <ShortcutIcon entry={entry} busy={busy} />
+      {named && <span className="max-w-32 truncate">{name}</span>}
+    </>
   );
   const attributes = {
     "aria-description": status,
@@ -123,19 +130,19 @@ function ShortcutButton({
   };
   const buttonClass = cn(
     "app-button-ghost flex h-8 shrink-0 items-center justify-center aria-disabled:opacity-50",
-    named && !project ? "gap-1 px-2 text-xs" : "w-8 p-0",
+    named ? "gap-1 px-2 text-xs" : "w-8 p-0",
   );
-  if (project) {
+  if (named) {
     return (
       <HelpTooltip
         label={name}
-        placement="right"
+        placement="top"
         triggerProps={attributes}
         triggerClassName={buttonClass}
-        triggerContent={icon}
+        triggerContent={content}
         onActivate={onRun}
       >
-        <span className="block max-w-64">{tooltip}</span>
+        <span className="block max-w-64 break-words">{tooltip}</span>
       </HelpTooltip>
     );
   }
@@ -151,28 +158,18 @@ function ShortcutButton({
       }
       onClick={onRun}
     >
-      {icon}
-      {named && <span className="max-w-32 truncate">{name}</span>}
+      {content}
     </button>
   );
 }
 
 export function TerminalShortcutBars(props: Props) {
   const { t } = useTranslation();
-  const {
-    paneActions,
-    openEditor,
-    error,
-    projectEntries,
-    globalEntries,
-    operations,
-  } = props;
-  const button = (entry: ResolvedShortcut, project: boolean) => (
+  const { paneActions, openEditor, error, shortcuts, operations } = props;
+  const button = (entry: ResolvedShortcut) => (
     <ShortcutButton
       key={entry.action === "split_down" ? "pane:split_down" : entry.id}
       entry={entry}
-      project={project}
-      overridden={!!entry.overridden}
       name={props.label(entry)}
       reason={props.unavailable(entry, paneActions)}
       busy={props.launchingId === entry.id}
@@ -182,72 +179,131 @@ export function TerminalShortcutBars(props: Props) {
       hasFocusedPane={props.hasFocusedPane}
     />
   );
-  const projectSettings = props.projectEnabled && (
-    <ProjectSettings
-      loading={props.projectLoading}
-      onClick={() => openEditor("project")}
-    />
-  );
   return (
-    <>
-      {projectEntries.length > 0 && (
-        <nav
-          aria-label={t("terminalToolbar.projectTitle")}
-          className="col-start-1 row-start-1 flex min-h-0 flex-col items-center gap-1 border-r border-border-subtle bg-bg-secondary py-1"
-        >
-          <div className="scrollbar-hide flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1">
-            {projectEntries.map((entry) => button(entry, true))}
-          </div>
-          {projectSettings}
-        </nav>
+    <nav
+      aria-label={t("terminalToolbar.title")}
+      className="flex min-w-0 shrink-0 items-center gap-2 border-t border-border-subtle bg-bg-secondary px-2 py-1 [&_button:focus-visible]:ring-inset"
+    >
+      {shortcuts.length > 0 && (
+        <ShortcutStrip key={props.projectKey} {...props} />
       )}
-      <nav
-        aria-label={t("terminalToolbar.title")}
-        className="col-span-full row-start-2 flex min-w-0 shrink-0 items-center gap-2 border-t border-border-subtle bg-bg-secondary px-2 py-1"
-      >
-        <div className="scrollbar-hide flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
-          {globalEntries.length > 0 && (
-            <div
-              role="group"
-              aria-label={t("terminalToolbar.agents")}
-              className="flex shrink-0 items-center gap-0.5"
-            >
-              {globalEntries.map((entry) => button(entry, false))}
-            </div>
-          )}
-          {(operations.length > 0 || paneActions?.closeControl) && (
-            <div
-              role="group"
-              aria-label={t("terminalToolbar.operations")}
-              className="flex shrink-0 items-center gap-0.5"
-            >
-              {paneActions?.closeControl}
-              {operations.map((entry) => button(entry, false))}
-            </div>
-          )}
-          {paneActions?.controls}
-        </div>
-        {error && (
-          <span
-            className="max-w-36 min-w-0 truncate text-xs text-danger"
-            role="alert"
-            title={error}
+      <div className="terminal-shortcut-strip ml-auto flex min-w-0 max-w-[45%] items-center gap-2 overflow-x-auto">
+        {(operations.length > 0 || paneActions?.closeControl) && (
+          <div
+            role="group"
+            aria-label={t("terminalToolbar.operations")}
+            className="flex shrink-0 items-center gap-0.5"
           >
-            {error}
-          </span>
+            {paneActions?.closeControl}
+            {operations.map(button)}
+          </div>
         )}
-        {!projectEntries.length && projectSettings}
-        <button
-          type="button"
-          className="app-button-ghost flex size-8 shrink-0 items-center justify-center p-0"
-          title={t("terminalToolbar.title")}
-          aria-label={t("terminalToolbar.title")}
-          onClick={() => openEditor("global")}
+        {paneActions?.controls}
+      </div>
+      {error && (
+        <span
+          className="max-w-[min(9rem,15%)] min-w-0 truncate text-xs text-danger"
+          role="alert"
+          title={error}
         >
-          <SlidersHorizontal size={15} aria-hidden="true" />
-        </button>
-      </nav>
-    </>
+          {error}
+        </span>
+      )}
+      {props.projectEnabled && (
+        <ProjectSettings
+          loading={props.projectLoading}
+          onClick={() => openEditor("project")}
+        />
+      )}
+      <button
+        type="button"
+        className="app-button-ghost flex size-8 shrink-0 items-center justify-center p-0"
+        title={t("terminalToolbar.title")}
+        aria-label={t("terminalToolbar.title")}
+        onClick={() => openEditor("global")}
+      >
+        <SlidersHorizontal size={15} aria-hidden="true" />
+      </button>
+    </nav>
+  );
+}
+
+function ShortcutStrip({
+  shortcuts: entries,
+  label,
+  paneActions,
+  unavailable,
+  launchingId,
+  run,
+  hasFocusedPane,
+}: Props) {
+  const { t } = useTranslation();
+  const { strip, more, count } = useShortcutFit(entries);
+  const overflow = entries.slice(count);
+  const activate = (entry: ResolvedShortcut) => {
+    if (launchingId === entry.id || unavailable(entry, paneActions)) return;
+    run(entry, paneActions);
+  };
+  return (
+    <div
+      ref={strip}
+      role="group"
+      aria-label={t("terminalToolbar.agents")}
+      className="relative flex min-w-14 flex-1 items-center overflow-clip"
+    >
+      {entries.map((entry, index) => (
+        <div
+          key={entry.id}
+          inert={index >= count}
+          className={cn(
+            "flex shrink-0 pr-0.5",
+            index >= count && "invisible order-last",
+          )}
+        >
+          <ShortcutButton
+            entry={entry}
+            name={label(entry)}
+            reason={unavailable(entry, paneActions)}
+            busy={launchingId === entry.id}
+            onRun={() => activate(entry)}
+            hasFocusedPane={hasFocusedPane}
+          />
+        </div>
+      ))}
+      <div
+        ref={more}
+        className={cn(
+          "w-14 shrink-0",
+          !overflow.length && "invisible absolute",
+        )}
+      >
+        {overflow.length > 0 && (
+          <CardActionMenu
+            align="start"
+            label={t("terminalToolbar.moreShortcuts", {
+              count: overflow.length,
+            })}
+            triggerClassName="h-8 w-full gap-0.5 text-xs font-medium tabular-nums text-accent-light"
+            triggerIcon={
+              <>
+                +{overflow.length}
+                <ChevronUp size={12} aria-hidden="true" />
+              </>
+            }
+            actions={overflow.map((entry) => ({
+              key: entry.id,
+              label: label(entry),
+              icon: (
+                <ShortcutIcon entry={entry} busy={launchingId === entry.id} />
+              ),
+              disabled:
+                launchingId === entry.id || !!unavailable(entry, paneActions),
+              onSelect: () => activate(entry),
+            }))}
+          />
+        )}
+      </div>
+    </div>
   );
 }
 

@@ -4,8 +4,8 @@ import { createRoot } from "react-dom/client";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { TerminalQuickToolbar } from "./TerminalQuickToolbar";
-import type { ToolbarPreferences } from "../../lib/terminalToolbar";
+import { TerminalQuickToolbar } from "../TerminalQuickToolbar";
+import type { ToolbarPreferences } from "../../../lib/terminalToolbar";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(async () => undefined),
@@ -17,7 +17,7 @@ vi.mock("react-i18next", () => ({
       values?.name ? `${key} ${values.name}` : key,
   }),
 }));
-vi.mock("../../hooks/useAgentLaunchSettings", () => ({
+vi.mock("../../../hooks/useAgentLaunchSettings", () => ({
   useAgentLaunchSettings: () => ({
     snapshot: {
       document: {
@@ -192,7 +192,18 @@ it("keeps the configured shortcut names when selecting a launch scheme and dupli
     ]);
     expect(snapshot.document.entries[1].id).not.toBe("review");
     expect(button("Audit").textContent).toBe("Audit");
-    expect(button("Audit").title).toBe("Audit · terminalToolbar.agentDriven");
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    await act(async () => button("Audit").focus());
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(
+      "Audit · terminalToolbar.agentDriven",
+    );
+    await act(async () => button("Audit").blur());
     expect(
       button("Audit").querySelectorAll(".terminal-agent-mark svg"),
     ).toHaveLength(2);
@@ -373,6 +384,9 @@ it("searches the full saved list and adds a command from the same editor", async
         )!.set!.call(search, value);
         search.dispatchEvent(new Event("input", { bubbles: true }));
       });
+    await setSearch("ACTION-7");
+    expect(row("Task 7")).toBeDefined();
+    expect(row("Task 0")).toBeUndefined();
     await setSearch("Task 7");
     expect(row("Task 0")).toBeUndefined();
     await act(async () => row("Task 7")!.click());
