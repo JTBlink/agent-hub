@@ -8,55 +8,40 @@ pub(super) struct Target {
     pub name: String,
     pub connection: Connection,
     #[cfg(feature = "herdr")]
-    pub remote: crate::core::herdr::hc::remote::Machine,
+    pub remote: crate::core::machines::Machine,
 }
 
 pub(super) fn sources() -> Vec<Source> {
-    let default = Source {
-        id: DEFAULT_SESSION.to_owned(),
-        name: DEFAULT_SESSION.to_owned(),
-    };
     #[cfg(feature = "herdr")]
     {
-        use crate::core::herdr::hc::{sessions, Core};
-        if Core::discover().is_some() {
-            return std::iter::once(default)
-                .chain(sessions::named().into_iter().map(|name| Source {
-                    id: format!("{}{}", sessions::PREFIX, name),
-                    name,
-                }))
+        use crate::core::herdr::hc::sessions;
+        if crate::core::machines::available() {
+            return crate::core::machines::sources()
+                .into_iter()
+                .map(|id| {
+                    let name = id.strip_prefix(sessions::PREFIX).unwrap_or(&id).to_owned();
+                    Source { id, name }
+                })
                 .collect();
         }
     }
-    vec![default]
+    vec![Source {
+        id: DEFAULT_SESSION.to_owned(),
+        name: DEFAULT_SESSION.to_owned(),
+    }]
 }
 
 pub(super) fn inventory(session: &str, foreground: bool) -> Result<Vec<Target>> {
     #[cfg(feature = "herdr")]
     {
-        use crate::core::herdr::{
-            hc::{remote::connection_state, Core},
-            session_sources,
-        };
-        if Core::discover().is_some() {
-            let core = session_sources::core(session)?;
-            if !foreground
-                && core
-                    .status()?
-                    .get("pid")
-                    .and_then(|pid| pid.as_u64())
-                    .is_none()
-            {
-                bail!("The selected Herdr Core session is not running");
-            }
-            let mut inventory: Vec<_> = core
-                .remote_client()?
-                .machines()?
+        use crate::core::machines;
+        if machines::available() {
+            let mut inventory: Vec<_> = machines::monitor_list(session, foreground)?
                 .into_iter()
                 .map(|remote| Target {
                     id: format!("remote:{}", remote.id),
                     name: remote.name.clone(),
-                    connection: match connection_state(&remote.state) {
+                    connection: match machines::connection_state(&remote.state) {
                         "online" => Connection::Online,
                         "offline" => Connection::Offline,
                         _ => Connection::Unknown,

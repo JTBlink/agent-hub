@@ -66,15 +66,9 @@ pub(super) fn local() -> Target {
 pub(super) fn remotes(session: &str) -> (Vec<Target>, Option<String>) {
     #[cfg(feature = "herdr")]
     {
-        use crate::core::herdr::{
-            hc::{remote::connection_state, Core},
-            session_sources,
-        };
-        if Core::discover().is_some() {
-            return match session_sources::core(session)
-                .map_err(|error| anyhow::anyhow!(error.to_string()))
-                .and_then(|core| core.machines())
-            {
+        use crate::core::machines;
+        if machines::available() {
+            return match machines::list(session) {
                 Ok(machines) => (
                     machines
                         .into_iter()
@@ -82,7 +76,7 @@ pub(super) fn remotes(session: &str) -> (Vec<Target>, Option<String>) {
                             id: format!("remote:{}", machine.id),
                             name: machine.name.clone(),
                             online: machine.state == "connected",
-                            connection: connection_state(&machine.state),
+                            connection: machines::connection_state(&machine.state),
                             os: None,
                             arch: None,
                             local: false,

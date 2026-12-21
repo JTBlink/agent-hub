@@ -14,6 +14,8 @@ fn ssh_targets_and_aliases_reject_options_and_patterns() {
             name: None,
             session: None,
             install: false,
+            temporary: false,
+            via: None,
         }
         .validate()
         .is_err());

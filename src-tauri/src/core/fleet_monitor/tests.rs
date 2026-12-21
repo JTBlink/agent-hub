@@ -328,3 +328,44 @@ fn switching_one_window_does_not_stop_another_windows_source() {
     assert!(data.watches("two"));
     assert!(data.watches("three"));
 }
+
+#[cfg(all(feature = "herdr", feature = "companion-cli"))]
+#[test]
+fn cli_alerts_filter_source_and_machine_without_acknowledging() {
+    let temp = tempfile::tempdir().unwrap();
+    let db = temp.path().join("monitor.db");
+    assert!(remote_alerts(&db, "default", None, false)
+        .unwrap()
+        .is_empty());
+    assert!(!db.exists());
+    let store = SkillStore::new(&db).unwrap();
+    let now = now_ms();
+    let alert = |id: &str, source: &str, machine: &str, resolved_at: Option<i64>| Alert {
+        id: id.into(),
+        session: Some(source.into()),
+        machine_id: machine.into(),
+        machine_name: "build".into(),
+        kind: Kind::Disk,
+        started_at: now,
+        updated_at: now,
+        read: false,
+        resolved_at,
+        peak_percent: None,
+    };
+    let stored = Stored {
+        alerts: vec![
+            alert("a", "default", "remote:one", None),
+            alert("b", "hc:lab", "remote:one", None),
+            alert("c", "default", "remote:two", None),
+            alert("d", "default", "remote:one", Some(now)),
+        ],
+        ..Stored::default()
+    };
+    let saved = serde_json::to_string(&stored).unwrap();
+    store.set_setting(STORE_KEY, &saved).unwrap();
+    let active = remote_alerts(&db, "default", Some("one"), false).unwrap();
+    assert_eq!(active.len(), 1);
+    assert_eq!(active[0].id, "a");
+    assert_eq!(remote_alerts(&db, "default", None, true).unwrap().len(), 3);
+    assert_eq!(store.get_setting(STORE_KEY).unwrap(), Some(saved));
+}

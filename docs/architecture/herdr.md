@@ -71,6 +71,12 @@ Tauri 适配集中在 `src-tauri/src/commands/herdr/`，核心实现集中在 `s
 
 ## 远程机器
 
+桌面与配套 CLI 通过 [个人机器管理](../../src-tauri/src/core/machines.rs) 共享连接清单和变更操作。只有底层适配器与 Herdr Core 协议通信。各项目使用同一个人的已配对机器，不保存另一份 SSH 地址或凭据。自动化通过 `agent-hub-cli --json machines list` 获取远程机器，先核对来源、名称和 ID，包含多机器监控功能的构建再用 `machines inspect <ID>` 按需读取资源。使用非默认来源时，两条命令须传入相同的 `--source`。在线只表示连接可用，任务占用、工具链和桌面会话需要单独核实。详见[多机器监控](fleet-monitor.md)。
+
+自动化使用 `machines doctor <ID>` 核对登录需求、Core 版本和注销后存活能力。短命令用 `machines exec <ID> --cwd <远端目录> -- <程序> [参数...]`，默认超时 60 秒，最长 600 秒。程序正常返回时保留退出码，JSON 模式在标准输出中提供 `code`、`stdout`、`stderr`。长任务用 `machines run` 和相同的目录、参数格式启动独立终端，保存返回的完整地址，再用 `machines read <ID> <地址>` 回读状态和输出。结果不明时先核实原任务，避免重复构建。不同平台分别核对远端仓库、提交、工作区和工具链，本地文件不会自动同步。
+
+包含多机器监控的构建还支持 `machines processes <ID>` 和 `machines alerts [ID] [--all]`。告警查询按来源读取已保存的远端记录，默认仅显示未恢复项。查询不触发采样或标记已读。`machines update <ID>` 会复制并重启远端 Core。`machines add --temp` 标记临时登记，仍需手动移除。`--via` 接受可信的本机连接命令，需要 `--name`，与 SSH 目标互斥。
+
 Herdr Core 侧栏底部提供机器切换器。当前本机 Core 会话持有 SSH 连接清单，远程 Core 保存各自的 `herdr-app` 布局和终端。添加、重命名、重连、交互登录、更新和移除复用 Core 接口。需要输入 SSH 口令或确认主机密钥时，在 AgentHub 的交互终端完成。
 
 `hc/remote.rs` 核实 Core 身份和机器路由，`control/remote.rs` 投影目标机布局，并通过版本检查更新标签与分屏。远端终端的完整地址只用于传输，布局保存该机器原生 ID。远程读取使用独立 Core 连接，侧栏和工作台共用最近一次成功的快照。

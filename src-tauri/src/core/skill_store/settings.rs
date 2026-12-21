@@ -26,15 +26,34 @@ impl SkillStore {
             .filter(|value| !value.is_empty())
     }
 
-    pub fn get_setting(&self, key: &str) -> Result<Option<String>> {
-        let raw: Option<String> = self
-            .conn
-            .lock()
-            .unwrap()
+    /// Query a non-secret setting without initializing or migrating the skill library.
+    #[cfg(all(
+        feature = "herdr",
+        feature = "companion-cli",
+        feature = "fleet-monitor"
+    ))]
+    pub(crate) fn read_public_setting(path: &std::path::Path, key: &str) -> Result<Option<String>> {
+        anyhow::ensure!(!SENSITIVE_KEYS.contains(&key), "Expected a public setting");
+        if !path.try_exists()? {
+            return Ok(None);
+        }
+        let conn = rusqlite::Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )?;
+        Self::raw_setting(&conn, key)
+    }
+
+    fn raw_setting(conn: &rusqlite::Connection, key: &str) -> Result<Option<String>> {
+        Ok(conn
             .query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| {
                 row.get(0)
             })
-            .optional()?;
+            .optional()?)
+    }
+
+    pub fn get_setting(&self, key: &str) -> Result<Option<String>> {
+        let raw = Self::raw_setting(&self.conn.lock().unwrap(), key)?;
         raw.map(|value| self.decode_setting(key, value)).transpose()
     }
 
