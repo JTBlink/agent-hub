@@ -1347,38 +1347,44 @@ it("filters by project path alongside source and counts only matching hidden tas
   ]);
   vi.mocked(api.getAutomationOverview).mockResolvedValue({
     tasks: [
-      { ...native, project: "/one/app/" },
+      { ...native, project: "/one/app/", origin: "agent_hub" },
       { ...hermes, project: "/two/app" },
       { ...native, id: "local", name: "本机维护", project: null },
+      { ...native, id: "builtin", project: "/tools", is_builtin: true },
       { ...native, id: "hidden", project: "/one/app", is_builtin: true },
     ],
     issues: [],
     hermes_installed: true,
   });
   await render();
-  await select("任务创建者", "all");
   const projectHeader = container.querySelector(
     'thead th[aria-label="项目工作区"]',
   )!;
   const trigger = projectHeader.querySelector('button[aria-label="任务项目"]')!;
   expect(trigger.textContent).toBe("项目工作区");
-  const options = projectHeader.querySelectorAll("select option");
-  expect(Array.from(options, (option) => option.textContent)).toEqual([
-    "全部项目",
-    "—",
-    "app",
-    "Portal",
-  ]);
+  const labels = () =>
+    Array.from(
+      projectHeader.querySelectorAll("select option"),
+      (option) => option.textContent,
+    );
+  expect(labels()).toEqual(["全部项目", "Portal"]);
+  await select("任务创建者", "all");
+  expect(labels()).toEqual(["全部项目", "—", "app", "Portal"]);
+  await input(i18n.t("automation.search"), "本机维护");
+  expect(labels()).toEqual(["全部项目", "—"]);
+  await input(i18n.t("automation.search"), "");
   await select("任务项目", "path:/one/app");
   expect(trigger.textContent).toBe("Portal");
   expect(container.textContent).toContain("显示 1 个任务");
   expect(container.textContent).toContain("已隐藏 1 个系统内置任务");
   expect(container.querySelector("tbody")?.textContent).toContain("系统备份");
   await chooseSource("hermes");
-  expect(container.textContent).toContain("没有符合筛选条件的任务");
+  expect(labels()).toEqual(["全部项目", "app"]);
+  expect(trigger.textContent).toBe("项目工作区");
   await select("任务项目", "path:/two/app");
   expect(container.querySelector("tbody")?.textContent).toContain("仓库审计");
   await chooseSource("all");
+  expect(labels()).toEqual(["全部项目", "—", "app", "Portal"]);
   await select("任务项目", "none");
   expect(trigger.textContent).toBe("—");
   expect(container.querySelector("tbody td:nth-child(3)")?.textContent).toBe(

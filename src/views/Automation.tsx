@@ -1,6 +1,6 @@
 import { AutomationCustomActions } from "../components/AutomationCustomActions";
 import { runAutomationAction } from "../lib/tauri";
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { RefreshCw, Plus, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -164,9 +164,20 @@ export function Automation() {
   } = useAutomationTaskOrder(data?.tasks ?? EMPTY_TASKS);
   const currentSource =
     source === "hermes" && !data?.hermes_installed ? "all" : source;
-  const { options, hasUnassigned } = useMemo(
-    () => automationProjectOptions(sortedTasks, projects),
-    [sortedTasks, projects],
+  const matching = filterAutomationTasks(
+    sortedTasks,
+    query,
+    currentSource,
+    status,
+    projects,
+  ).filter((task) => origin === "all" || task.origin === origin);
+  const visible = hideBuiltin
+    ? matching.filter((task) => !task.is_builtin)
+    : matching;
+  // Apply every other filter first so each workspace has a visible task.
+  const { options, hasUnassigned } = automationProjectOptions(
+    visible,
+    projects,
   );
   const currentProject =
     (project === "none" && hasUnassigned) ||
@@ -183,22 +194,13 @@ export function Automation() {
   ) {
     setProject(currentProject);
   }
-  const matching = filterAutomationTasks(
-    sortedTasks,
-    query,
-    currentSource,
-    status,
-    projects,
-  ).filter(
-    (task) =>
-      (origin === "all" || task.origin === origin) &&
-      (currentProject === "all" ||
-        automationProjectKey(task.project) === currentProject),
-  );
-  const tasks = hideBuiltin
-    ? matching.filter((task) => !task.is_builtin)
-    : matching;
-  const hiddenCount = matching.length - tasks.length;
+  const matchesProject = (task: AutomationTask) =>
+    currentProject === "all" ||
+    automationProjectKey(task.project) === currentProject;
+  const tasks = visible.filter(matchesProject);
+  const hiddenCount = hideBuiltin
+    ? matching.filter((task) => task.is_builtin && matchesProject(task)).length
+    : 0;
   const selected = restored
     ? undefined
     : data?.tasks.find((task) => task.id === selectedId);

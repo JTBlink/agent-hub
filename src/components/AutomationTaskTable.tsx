@@ -37,13 +37,13 @@ const unassignedProject = "—";
 
 // Keep column boundaries independent of the filtered rows, including an empty result.
 const columns = [
-  ["name", "w-auto"],
-  ["schedule", "w-[9%]"],
-  ["project", "w-[13%]"],
-  ["agent", "w-[5.5rem]"],
+  ["name", "w-[clamp(13rem,20cqw,21rem)]"],
+  ["schedule", "w-auto"],
+  ["project", "w-[clamp(9rem,12cqw,13rem)]"],
+  ["agent", "w-[clamp(5.5rem,8cqw,9rem)]"],
   ["host", "w-[4.75rem]"],
-  ["nextRun", "w-[9%]"],
-  ["lastRun", "w-[9%]"],
+  ["nextRun", "w-auto"],
+  ["lastRun", "w-auto"],
   ["status", "w-[5.75rem]"],
   ["source", "w-[5.5rem]"],
 ] as const;
@@ -92,7 +92,7 @@ export function AutomationTaskTable({
   return (
     <div
       aria-busy={loading}
-      className="overflow-x-auto rounded-xl border border-border-subtle bg-surface"
+      className="overflow-x-auto rounded-xl border border-border-subtle bg-surface [container-type:inline-size]"
     >
       <table className="w-full min-w-[68rem] table-fixed border-collapse text-left text-xs">
         <caption className="sr-only">{t("automation.title")}</caption>
@@ -121,7 +121,7 @@ export function AutomationTaskTable({
                     }
                     fitContent
                     className={cn(
-                      "h-8 w-full cursor-pointer gap-1 border-0 bg-transparent px-0 align-middle text-xs font-medium hover:bg-transparent hover:text-primary",
+                      "h-8 w-fit max-w-full cursor-pointer gap-1 border-0 bg-transparent px-0 align-middle text-xs font-medium hover:bg-transparent hover:text-primary",
                       project === "all" ? "text-muted" : "text-accent",
                     )}
                   >
@@ -142,7 +142,11 @@ export function AutomationTaskTable({
                   </ThemedSelect>
                 </th>
               ) : (
-                <th key={key} scope="col" className="px-2 py-3 font-medium">
+                <th
+                  key={key}
+                  scope="col"
+                  className="px-2 py-3 font-medium first:pl-8"
+                >
                   {t(`automation.columns.${key}`)}
                 </th>
               ),
@@ -247,7 +251,7 @@ function AutomationTaskRow({
         onOpen(task.id);
       }}
     >
-      <td className="px-2 py-4">
+      <td className="px-2 py-3">
         <div className="flex min-w-0 items-center gap-1">
           {sortable ? (
             <button
@@ -278,7 +282,7 @@ function AutomationTaskRow({
               <span className="block truncate">{task.name}</span>
               {description && (
                 <span
-                  className="mt-0.5 block truncate text-xs font-normal text-muted"
+                  className="mt-0.5 block max-w-[14em] truncate text-xs font-normal text-muted"
                   title={description}
                 >
                   {description}
@@ -291,25 +295,25 @@ function AutomationTaskRow({
           </button>
         </div>
       </td>
-      <td className="truncate px-2 py-4 text-tertiary" title={task.schedule}>
+      <td className="truncate px-2 py-3 text-tertiary" title={task.schedule}>
         {automationSchedule(task, t)}
       </td>
       <td
-        className="truncate px-2 py-4 text-tertiary"
+        className="truncate px-2 py-3 text-tertiary"
         title={task.project ?? undefined}
       >
         {automationProjectName(task.project, projects) || unassignedProject}
       </td>
-      <td className="px-2 py-4 text-tertiary">
+      <td className="px-2 py-3 text-tertiary">
         <AutomationAgentCell agent={agent} task={task} />
       </td>
-      <td className="break-words px-2 py-4 text-tertiary">
+      <td className="break-words px-2 py-3 text-tertiary">
         {t("automation.localHost")}
       </td>
-      <td className="break-words px-2 py-4 text-tertiary">
+      <td className="break-words px-2 py-3 text-tertiary">
         {automationNextRun(task, i18n.language, t)}
       </td>
-      <td className="break-words px-2 py-4 text-tertiary">
+      <td className="break-words px-2 py-3 text-tertiary">
         {automationTime(task.last_run, i18n.language) ||
           t("automation.unknown")}
         {task.last_result && (
@@ -330,10 +334,10 @@ function AutomationTaskRow({
           </span>
         )}
       </td>
-      <td className="whitespace-nowrap px-2 py-4">
+      <td className="whitespace-nowrap px-2 py-3">
         <AutomationStatusBadge status={task.status} />
       </td>
-      <td className="break-words px-2 py-4 text-tertiary">
+      <td className="break-words px-2 py-3 text-tertiary">
         {t(`automation.sources.${task.source}`)}
       </td>
       <td className="pr-3">
