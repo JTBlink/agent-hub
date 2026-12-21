@@ -954,6 +954,9 @@
       "unknown": "建立者未知"
     },
     "originFilter": "任務建立者",
+    "projectFilter": "任務專案",
+    "allProjects": "全部專案",
+    "unassignedProject": "未指定專案",
     "allOrigins": "全部建立者",
     "allSources": "全部排程器",
     "shownCount": "顯示 {{count}} 個任務",

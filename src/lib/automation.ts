@@ -102,20 +102,52 @@ export function automationAgentConfig(draft: AutomationDraft) {
   }
 }
 
+function normalizeProjectPath(path: string) {
+  return path.replace(/\\/g, "/").replace(/\/+$/, "") || "/";
+}
+
 /** Prefer the registered workspace name; unregistered directories use their final segment. */
 export function automationProjectName(
   path: string | null,
   projects: Project[],
 ) {
   if (!path) return null;
-  const normalize = (value: string) =>
-    value.replace(/\\/g, "/").replace(/\/+$/, "");
-  const normalized = normalize(path);
+  const normalized = normalizeProjectPath(path);
   return (
-    projects.find((project) => normalize(project.path) === normalized)?.name ||
+    projects.find(
+      (project) => normalizeProjectPath(project.path) === normalized,
+    )?.name ||
     normalized.split("/").pop() ||
     path
   );
+}
+
+export function automationProjectKey(path: string | null) {
+  return path ? "path:" + normalizeProjectPath(path) : "none";
+}
+
+export function automationProjectOptions(
+  tasks: AutomationTask[],
+  projects: Project[],
+) {
+  const paths = new Set<string>();
+  let hasUnassigned = false;
+  for (const { project } of tasks) {
+    if (project) paths.add(normalizeProjectPath(project));
+    else hasUnassigned = true;
+  }
+  const names = new Map<string, number>();
+  const options = Array.from(paths, (path) => {
+    const name = automationProjectName(path, projects) ?? path;
+    names.set(name, (names.get(name) ?? 0) + 1);
+    return { value: automationProjectKey(path), name, path };
+  })
+    .map(({ value, name, path }) => ({
+      value,
+      label: names.get(name) === 1 ? name : `${name} (${path})`,
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+  return { hasUnassigned, options };
 }
 
 export type AutomationSourceFilter = "all" | "system" | "hermes";
@@ -125,13 +157,11 @@ export function filterAutomationTasks(
   query: string,
   source: AutomationSourceFilter,
   status: string,
-  hideBuiltin = true,
   projects: Project[] = [],
 ) {
   const search = query.trim().toLocaleLowerCase();
   return tasks.filter(
     (task) =>
-      (!hideBuiltin || !task.is_builtin) &&
       (source === "all" ||
         (source === "hermes") === (task.source === "hermes")) &&
       (status === "all" || task.status === status) &&

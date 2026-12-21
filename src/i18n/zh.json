@@ -954,6 +954,9 @@
       "unknown": "创建者未知"
     },
     "originFilter": "任务创建者",
+    "projectFilter": "任务项目",
+    "allProjects": "全部项目",
+    "unassignedProject": "未指定项目",
     "allOrigins": "全部创建者",
     "allSources": "全部调度器",
     "shownCount": "显示 {{count}} 个任务",

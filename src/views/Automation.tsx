@@ -1,6 +1,6 @@
 import { AutomationCustomActions } from "../components/AutomationCustomActions";
 import { runAutomationAction } from "../lib/tauri";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { RefreshCw, Plus, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -41,6 +41,8 @@ import {
 import { getErrorMessage } from "../lib/error";
 import {
   automationProjectName,
+  automationProjectKey,
+  automationProjectOptions,
   filterAutomationTasks,
   type AutomationSourceFilter,
 } from "../lib/automation";
@@ -88,6 +90,7 @@ export function Automation() {
     };
   }, [generation]);
   const [query, setQuery] = useState("");
+  const [project, setProject] = useState("all");
   const [source, setSource] = useState<AutomationSourceFilter>("all");
   const [status, setStatus] = useState("all");
   const [hideBuiltin, setHideBuiltin] = useState(true);
@@ -161,30 +164,41 @@ export function Automation() {
   } = useAutomationTaskOrder(data?.tasks ?? EMPTY_TASKS);
   const currentSource =
     source === "hermes" && !data?.hermes_installed ? "all" : source;
-  const baseTasks = filterAutomationTasks(
+  const { options, hasUnassigned } = useMemo(
+    () => automationProjectOptions(sortedTasks, projects),
+    [sortedTasks, projects],
+  );
+  const currentProject =
+    (project === "none" && hasUnassigned) ||
+    options.some((option) => option.value === project)
+      ? project
+      : "all";
+  if (
+    project !== currentProject &&
+    data &&
+    !loading &&
+    !restored &&
+    !error &&
+    !data.issues.length
+  ) {
+    setProject(currentProject);
+  }
+  const matching = filterAutomationTasks(
     sortedTasks,
     query,
     currentSource,
     status,
-    hideBuiltin,
     projects,
+  ).filter(
+    (task) =>
+      (origin === "all" || task.origin === origin) &&
+      (currentProject === "all" ||
+        automationProjectKey(task.project) === currentProject),
   );
-  const tasks = baseTasks.filter(
-    (task) => origin === "all" || task.origin === origin,
-  );
-  const hiddenCount = hideBuiltin
-    ? filterAutomationTasks(
-        data?.tasks ?? [],
-        query,
-        currentSource,
-        status,
-        false,
-        projects,
-      ).filter(
-        (task) =>
-          task.is_builtin && (origin === "all" || task.origin === origin),
-      ).length
-    : 0;
+  const tasks = hideBuiltin
+    ? matching.filter((task) => !task.is_builtin)
+    : matching;
+  const hiddenCount = matching.length - tasks.length;
   const selected = restored
     ? undefined
     : data?.tasks.find((task) => task.id === selectedId);
@@ -529,6 +543,10 @@ export function Automation() {
       <AutomationToolbar
         query={query}
         onQuery={setQuery}
+        project={currentProject}
+        projectOptions={options}
+        hasUnassigned={hasUnassigned}
+        onProject={setProject}
         source={currentSource}
         onSource={setSource}
         status={status}

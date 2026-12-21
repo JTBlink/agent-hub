@@ -1341,6 +1341,78 @@ it("shows a friendly name in the list and keeps searchable identifiers in detail
   expect(container.querySelector('[role="dialog"]')).toBeNull();
 });
 
+it("filters by project path alongside source and counts only matching hidden tasks", async () => {
+  vi.mocked(api.getProjects).mockResolvedValue([
+    { ...makeProject(), path: "/one/app", name: "Portal" },
+  ]);
+  vi.mocked(api.getAutomationOverview).mockResolvedValue({
+    tasks: [
+      { ...native, project: "/one/app/" },
+      { ...hermes, project: "/two/app" },
+      { ...native, id: "local", name: "本机维护", project: null },
+      { ...native, id: "hidden", project: "/one/app", is_builtin: true },
+    ],
+    issues: [],
+    hermes_installed: true,
+  });
+  await render();
+  await select("任务创建者", "all");
+  const options = container.querySelectorAll(
+    "select[aria-label='任务项目'] option",
+  );
+  expect(Array.from(options, (option) => option.textContent)).toEqual([
+    "全部项目",
+    "未指定项目",
+    "app",
+    "Portal",
+  ]);
+  await select("任务项目", "path:/one/app");
+  expect(container.textContent).toContain("显示 1 个任务");
+  expect(container.textContent).toContain("已隐藏 1 个系统内置任务");
+  expect(container.querySelector("tbody")?.textContent).toContain("系统备份");
+  await chooseSource("hermes");
+  expect(container.textContent).toContain("没有符合筛选条件的任务");
+  await select("任务项目", "path:/two/app");
+  expect(container.querySelector("tbody")?.textContent).toContain("仓库审计");
+  await chooseSource("all");
+  await select("任务项目", "none");
+  expect(container.querySelector("tbody")?.textContent).toContain("本机维护");
+  expect(container.textContent).not.toContain("已隐藏");
+  await select("任务项目", "all");
+  expect(container.querySelectorAll("tbody tr")).toHaveLength(3);
+});
+
+it("distinguishes same-named projects and clears a vanished selection on refresh", async () => {
+  const first = { ...native, project: "/one/app" };
+  const second = { ...hermes, project: "/two/app" };
+  const overview = {
+    tasks: [first, second],
+    issues: [],
+    hermes_installed: true,
+  };
+  vi.mocked(api.getAutomationOverview).mockResolvedValue(overview);
+  await render();
+  await select("任务创建者", "all");
+  const filter = container.querySelector<HTMLSelectElement>(
+    'select[aria-label="任务项目"]',
+  )!;
+  expect(Array.from(filter.options, (option) => option.textContent)).toEqual([
+    "全部项目",
+    "app (/one/app)",
+    "app (/two/app)",
+  ]);
+  await select("任务项目", "path:/one/app");
+  expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
+  vi.mocked(api.getAutomationOverview).mockResolvedValueOnce({
+    ...overview,
+    tasks: [second],
+  });
+  await click("刷新");
+  expect(filter.value).toBe("all");
+  await click("刷新");
+  expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
+});
+
 it("aggregates system and Hermes tasks and filters by source and status", async () => {
   await render();
   await select("任务创建者", "all");

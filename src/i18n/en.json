@@ -961,6 +961,9 @@
       "unknown": "Unknown creator"
     },
     "originFilter": "Task creator",
+    "projectFilter": "Task project",
+    "allProjects": "All projects",
+    "unassignedProject": "No project",
     "allOrigins": "All creators",
     "allSources": "All schedulers",
     "shownCount": "Showing {{count}} tasks",
