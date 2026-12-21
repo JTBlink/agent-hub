@@ -24,6 +24,14 @@ const pruneBuildCache = (options) =>
     ...options,
   });
 
+function changeBeforeDeletion(change) {
+  let checks = 0;
+  return () => {
+    if (++checks === 2) change();
+    return [];
+  };
+}
+
 const roots = [];
 afterEach(() =>
   roots.splice(0).forEach((p) => rmSync(p, { recursive: true, force: true })),
@@ -332,14 +340,10 @@ describe("build cache retention", () => {
     expect(
       pruneBuildCache({ ...options, activeExecutables: () => [current] }),
     ).toEqual([]);
-    let checks = 0;
     expect(
       pruneBuildCache({
         ...options,
-        activeExecutables: () => {
-          if (++checks === 2) file(unknown);
-          return [];
-        },
+        activeExecutables: changeBeforeDeletion(() => file(unknown)),
       }),
     ).toEqual([]);
     expect(existsSync(stale)).toBe(true);
@@ -941,22 +945,134 @@ describe("build cache retention", () => {
     file(join(dirname(unknown), "dep-graph.bin"));
     const tied = file(join(base, "s-tied-seed-cache/dep-graph.bin"), "tie", 20);
     const options = { targetDir: root, before: 50000 };
-    let checks = 0;
     expect(
       pruneBuildCache({
         ...options,
-        activeExecutables: () => {
-          if (++checks === 2) file(current, "changed", 21);
-          return [];
-        },
+        activeExecutables: changeBeforeDeletion(() =>
+          file(current, "changed", 21),
+        ),
       }),
     ).toEqual([]);
     expect(existsSync(old)).toBe(true);
     utimesSync(current, 20, 20);
+    const sibling = join(base, "s-restored-seed-cache");
+    expect(
+      pruneBuildCache({
+        ...options,
+        activeExecutables: changeBeforeDeletion(() => {
+          file(join(sibling, "dep-graph.bin"), "unverified", 25);
+          utimesSync(base, 25, 25);
+        }),
+      }),
+    ).toEqual([]);
+    expect(existsSync(old)).toBe(true);
+    rmSync(sibling, { recursive: true });
+    const extra = join(dirname(tied), "object.o");
+    expect(
+      pruneBuildCache({
+        ...options,
+        activeExecutables: changeBeforeDeletion(() =>
+          file(extra, "restored", 25),
+        ),
+      }),
+    ).toEqual([]);
+    expect(existsSync(old)).toBe(true);
+    expect(pruneBuildCache(options)).toEqual([]);
+    rmSync(extra);
     expect(pruneBuildCache(options)).toEqual([old, oldLock]);
     for (const path of [current, other, otherNew, otherLock, unknown, tied])
       expect(existsSync(path)).toBe(true);
     expect(pruneBuildCache(options)).toEqual([]);
+  });
+
+  it("replans when a restored output overtakes the retained session before deletion", () => {
+    const root = fixture();
+    const base = join(root, "debug/incremental/app_lib-cache");
+    const old = join(base, "s-old-seed-cache");
+    const current = join(base, "s-new-seed-cache");
+    const restored = file(join(old, "object.o"), "object", 5);
+    file(join(old, "dep-graph.bin"), "old", 10);
+    file(join(current, "dep-graph.bin"), "new", 20);
+    file(join(current, "metadata.rmeta"), "metadata", 40);
+    file(join(current, "empty.o"), "", 40);
+    utimesSync(old, 10, 10);
+    utimesSync(current, 20, 20);
+    const options = { targetDir: root, before: 50000 };
+    const onDeferred = vi.fn();
+    expect(
+      pruneBuildCache({
+        ...options,
+        onDeferred,
+        activeExecutables: changeBeforeDeletion(() =>
+          utimesSync(restored, 30, 30),
+        ),
+      }),
+    ).toEqual([]);
+    expect(onDeferred).toHaveBeenCalledOnce();
+    expect(existsSync(restored)).toBe(true);
+    const graph = join(current, "dep-graph.bin");
+    expect(
+      pruneBuildCache({
+        ...options,
+        activeExecutables: changeBeforeDeletion(() => file(graph, "", 20)),
+      }),
+    ).toEqual([]);
+    expect(existsSync(current)).toBe(true);
+    file(graph, "new", 20);
+    expect(pruneBuildCache(options)).toEqual([current]);
+    expect(existsSync(restored)).toBe(true);
+    expect(pruneBuildCache(options)).toEqual([]);
+  });
+
+  it("rechecks the replacement session even when it is in another workspace", () => {
+    const root = fixture();
+    const base = join(root, "debug/incremental");
+    const old = file(join(base, "app_lib-old/s-old-seed-cache/object.o"));
+    utimesSync(dirname(old), 10, 10);
+    utimesSync(dirname(dirname(old)), 10, 10);
+    const current = join(base, "app_lib-new/s-new-seed-cache");
+    file(join(current, "object.o"), "new", 20);
+    const onDeferred = vi.fn();
+    expect(
+      pruneBuildCache({
+        targetDir: root,
+        before: 50000,
+        onDeferred,
+        activeExecutables: changeBeforeDeletion(() =>
+          file(join(current, "notes")),
+        ),
+      }),
+    ).toEqual([]);
+    expect(onDeferred).toHaveBeenCalledOnce();
+    expect(existsSync(old)).toBe(true);
+  });
+
+  it("preserves a workspace restored with another session after planning", () => {
+    const root = fixture();
+    const base = join(root, "debug/incremental");
+    const old = join(base, "app_lib-old");
+    const restored = join(old, "s-restored-seed-cache");
+    const session = (path, time) => {
+      file(join(path, "object.o"), "object", time);
+      utimesSync(path, time, time);
+    };
+    session(join(old, "s-old-seed-cache"), 10);
+    session(join(base, "app_lib-new/s-new-seed-cache"), 20);
+    utimesSync(old, 10, 10);
+    const onDeferred = vi.fn();
+    expect(
+      pruneBuildCache({
+        targetDir: root,
+        before: 50000,
+        onDeferred,
+        activeExecutables: changeBeforeDeletion(() => {
+          session(restored, 30);
+          utimesSync(old, 30, 30);
+        }),
+      }),
+    ).toEqual([]);
+    expect(onDeferred).toHaveBeenCalledOnce();
+    expect(existsSync(restored)).toBe(true);
   });
 
   it("keeps only the latest completed incremental session and removes abandoned working sessions", () => {
@@ -1157,15 +1273,11 @@ describe("build cache retention", () => {
     const units = join(root, "debug/build/agent-hub");
     const latest = join(units, newer, "fingerprint/lib-app_lib");
     const onDeferred = vi.fn();
-    let snapshots = 0;
     expect(
       pruneBuildCache({
         targetDir: root,
         onDeferred,
-        activeExecutables: () => {
-          if (++snapshots === 2) file(latest, "", 30);
-          return [];
-        },
+        activeExecutables: changeBeforeDeletion(() => file(latest, "", 30)),
       }),
     ).toEqual([]);
     expect(onDeferred).toHaveBeenCalledOnce();

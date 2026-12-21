@@ -698,8 +698,13 @@ function modifiedTime(path) {
   return time;
 }
 
+const incrementalMetadata = "metadata.rmeta";
 const incrementalOutput =
-  /^(?:dep-graph\.bin|query-cache\.bin|work-products\.bin|metadata\.rmeta|.+\.(?:o|obj))$/;
+  /^(?:dep-graph\.bin|query-cache\.bin|work-products\.bin|.+\.(?:o|obj))$/;
+
+const isMetadata = (entry) => entry.name === incrementalMetadata;
+const isIncrementalFile = (entry) =>
+  entry.isFile() && (isMetadata(entry) || incrementalOutput.test(entry.name));
 
 function incrementalSessions(directory) {
   return entries(directory)
@@ -714,8 +719,8 @@ function incrementalSessions(directory) {
       // Only a nonempty compiler output can establish a completed session.
       let completion;
       for (const file of entries(path)) {
-        if (!file.isFile() || !incrementalOutput.test(file.name)) return [];
-        if (working || file.name === "metadata.rmeta") continue;
+        if (!isIncrementalFile(file)) return [];
+        if (working || isMetadata(file)) continue;
         const output = join(path, file.name);
         const stat = lstatSync(output);
         if (
@@ -756,23 +761,28 @@ function pruneIncremental(profile, records, metadata, remove, evidence) {
     const core = name === "agent_hub_core";
     if (core ? !metadata.size : !known.has(name)) continue;
     const path = join(directory, entry.name);
-    const sessions = incrementalSessions(path);
+    // A restore can insert a sibling session and reset the directory mtime.
+    const workspace = {
+      path,
+      stat: lstatSync(path),
+      sessions: incrementalSessions(path),
+    };
+    const { sessions } = workspace;
     if (!sessions.length) continue;
     const completed = sessions.find((session) => !session.working);
     if (core) {
       if (!completed || sessions.length < 2) continue;
-      const file = join(completed.path, "metadata.rmeta");
+      const file = join(completed.path, incrementalMetadata);
       const stat = lstatSync(file, { throwIfNoEntry: false });
       const owner = stat?.isFile() && metadata.get(fileIdentity(stat));
       if (!owner) continue;
       evidence.push(owner, { path: file, stat }, completed.completion);
-      retireIncrementalSessions({ path, sessions }, completed, remove);
+      retireIncrementalSessions(workspace, completed, remove, evidence);
       continue;
     }
     const group = groups.get(name) ?? [];
     group.push({
-      path,
-      sessions,
+      ...workspace,
       completed,
       time: completed?.time ?? -Infinity,
     });
@@ -784,11 +794,16 @@ function pruneIncremental(profile, records, metadata, remove, evidence) {
     if (!retained) continue;
     evidence.push(retained.completion);
     for (const workspace of group)
-      retireIncrementalSessions(workspace, retained, remove);
+      retireIncrementalSessions(workspace, retained, remove, evidence);
   }
 }
 
-function retireIncrementalSessions({ path, sessions }, retained, remove) {
+function retireIncrementalSessions(workspace, retained, remove, evidence) {
+  const { path, sessions } = workspace;
+  // The replacement may be in a different workspace from the stale sessions.
+  const hasOlder = sessions.some((session) => session.time < retained.time);
+  if (hasOlder || sessions.includes(retained)) evidence.push(workspace);
+  if (!hasOlder) return;
   const directories = new Set(sessions.map((session) => session.path));
   const locks = new Set(sessions.map((session) => session.lock));
   if (
@@ -953,13 +968,27 @@ function activeArtifacts(executables) {
   return { paths, files };
 }
 
-function evidenceChanged({ path, stat }) {
+// A restored output can reorder even tied, retained sessions without changing
+// the workspace mtime. Reuse the planner's recognition and ordering rules.
+function sessionsChanged(path, sessions) {
+  const current = incrementalSessions(path);
+  return (
+    current.length !== sessions.length ||
+    current.some(
+      (session, i) =>
+        session.path !== sessions[i].path || session.time !== sessions[i].time,
+    )
+  );
+}
+
+function evidenceChanged({ path, stat, sessions }) {
   const current = lstatSync(path, { throwIfNoEntry: false });
   return (
     !current ||
     ["dev", "ino", "mode", "size", "mtimeMs", "ctimeMs"].some(
       (field) => current[field] !== stat[field],
-    )
+    ) ||
+    (sessions !== undefined && sessionsChanged(path, sessions))
   );
 }
 
