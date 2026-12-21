@@ -9,7 +9,7 @@ use std::{
     sync::RwLock,
 };
 
-pub(crate) const SERVICE: &str = "agent-hub";
+pub(crate) const SERVICE: &str = "agent-core";
 pub(crate) const DEFAULT: &str = "default";
 pub(crate) const PREFIX: &str = "hc:";
 pub(super) static ACCESS: RwLock<()> = RwLock::new(());

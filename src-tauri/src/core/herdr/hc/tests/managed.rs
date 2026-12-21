@@ -9,7 +9,7 @@ fn managed_requests_distinguish_scoped_operations_from_old_desktop_clients() {
     .unwrap();
     assert!(
         matches!(request, Request::Scoped { session, request: Operation::Get { .. } }
-        if session == "agent-hub")
+        if session == "agent-core")
     );
     assert!(matches!(
         serde_json::from_value::<Request>(operation).unwrap(),

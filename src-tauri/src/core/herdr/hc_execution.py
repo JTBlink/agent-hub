@@ -9,7 +9,7 @@ from pathlib import Path
 
 
 DEFAULT_SESSION = "default"
-SERVICE_SESSION = "agent-hub"
+SERVICE_SESSION = "agent-core"
 POLL_INTERVAL = 2
 MAX_POLL_RETRIES = 2
 

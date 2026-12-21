@@ -30,7 +30,7 @@ class CoreExecution(unittest.TestCase):
         self.run = module["run"]
         self.config = {"launch": {}, "execution": {"wait_timeout_seconds": 0}}
         self.state = {
-            "backend": "hc", "core_id": "example-core", "session": "agent-hub", "cwd": str(self.cwd),
+            "backend": "hc", "core_id": "example-core", "session": "agent-core", "cwd": str(self.cwd),
             "token": "token", "phase": "submitted", "baseline_turn": 0,
         }
         self.calls = []
@@ -330,7 +330,7 @@ class CoreExecution(unittest.TestCase):
             with self.subTest(legacy=bool(receipt)):
                 result, retired = self.start_fresh(receipt, [])
                 self.assertEqual(result, 0)
-                self.assertEqual(self.saved[-1]["session"], "agent-hub")
+                self.assertEqual(self.saved[-1]["session"], "agent-core")
                 self.assertIsNone(retired[0]["previous"])
 
     def test_pending_legacy_task_is_read_only_in_its_original_session(self):
@@ -360,7 +360,7 @@ class CoreExecution(unittest.TestCase):
             response = self.scenario(op, **args)
             if op == "find" and session == "default":
                 response["terminals"][0]["state"] = "finished"
-            if op == "prepare" and session == "agent-hub":
+            if op == "prepare" and session == "agent-core":
                 response["core"]["id"] = "service-core"
             return response
 
@@ -369,12 +369,12 @@ class CoreExecution(unittest.TestCase):
                                       self.cwd, "task", {"reconcile_only": True, "recover_closed": True,
                                                         "continuation_prompt": "resume", "continuation_id": "new"}), 0)
         self.assertEqual(calls, [("default", "status"), ("default", "find"),
-                                 ("agent-hub", "prepare"), ("agent-hub", "start"), ("agent-hub", "find")])
+                                 ("agent-core", "prepare"), ("agent-core", "start"), ("agent-core", "find")])
         self.assertEqual(self.saved[-1]["core_id"], "service-core")
 
     def test_service_failure_does_not_fall_back_to_the_desktop(self):
         def unavailable(bridge, op, **args):
-            self.assertEqual((op, args["session"]), ("prepare", "agent-hub"))
+            self.assertEqual((op, args["session"]), ("prepare", "agent-core"))
             raise ExecutionError("unavailable")
 
         with patch.dict(self.run.__globals__, {"bridge_call": unavailable}):

@@ -15,7 +15,7 @@
 
 [监控服务](../../src-tauri/src/core/fleet_monitor/mod.rs)管理采样节奏、远端并发、退避、内存中的滚动历史和告警恢复判断。[桌面命令](../../src-tauri/src/commands/fleet_monitor.rs)提供快照、按需进程读取、未读、已读和设置接口。远程读数通过已核验的 Herdr 连接执行固定的只读探针。
 
-具备 HC 和配套 CLI 的桌面构建由 [HC 采集进程](../../src-tauri/src/core/fleet_monitor/worker.rs)持有监控服务。采集进程以 `fleet-monitor` 运行在固定的 `agent-hub` Core 会话中，标准版默认工作目录为 `~/.agent-hub`，并通过现有 HC 布局文档显示在工作空间中。桌面通过仅对本机开放的认证接口读取快照与修改设置。工作目录和采集进程的会话属于运行环境，远端机器的身份、连接和探针仍走各自配对时的 Core 来源。没有 HC 的构建由桌面持有同一服务。
+具备 HC 和配套 CLI 的桌面构建由 [HC 采集进程](../../src-tauri/src/core/fleet_monitor/worker.rs)持有监控服务。采集进程以 `fleet-monitor` 运行在固定的 `agent-core` Core 会话中，标准版默认工作目录为 `~/.agent-hub`，并通过现有 HC 布局文档显示在工作空间中。桌面通过仅对本机开放的认证接口读取快照与修改设置。工作目录和采集进程的会话属于运行环境，远端机器的身份、连接和探针仍走各自配对时的 Core 来源。没有 HC 的构建由桌面持有同一服务。
 
 系统盘占用按总容量减去当前用户可用容量计算，包含系统保留空间。Linux 读取根文件系统，Windows 读取系统驱动器，macOS 使用 APFS 共享容器可用空间，避免将只读系统卷本身的大小当作整盘占用。
 

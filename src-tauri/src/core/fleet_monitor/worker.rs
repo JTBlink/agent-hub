@@ -296,7 +296,7 @@ fn write_frame(stream: &mut TcpStream, value: &impl Serialize) -> Result<()> {
 pub(crate) fn run(workspace: &Path, database: &Path) -> Result<()> {
     ensure!(
         std::env::var("HC_SESSION").as_deref() == Ok(SESSION),
-        "Run the fleet monitor in the agent-hub HC session"
+        "Run the fleet monitor in the {SESSION} HC session"
     );
     ensure!(
         workspace.is_absolute() && database.is_absolute(),
