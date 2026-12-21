@@ -11,18 +11,18 @@ import {
 } from "react-router-dom";
 import { toast } from "sonner";
 import { expect, it, vi } from "vitest";
-import { SidebarVisibilityContext } from "../hooks/sidebarVisibility";
+import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
 import {
   GitEditorVisibilityContext,
   GitEditorTabsContext,
-} from "../hooks/gitEditorVisibility";
-import { Git } from "./Git";
-import { WorkspaceFilesProvider } from "../components/worktree/WorkspaceFilesContext";
-import { WorktreeCheckoutSwitcher } from "../components/worktree/WorktreeCheckoutSwitcher";
+} from "../../hooks/gitEditorVisibility";
+import { Git } from ".././Git";
+import { WorkspaceFilesProvider } from "../../components/worktree/WorkspaceFilesContext";
+import { WorktreeCheckoutSwitcher } from "../../components/worktree/WorktreeCheckoutSwitcher";
 import {
   useWorkspaceFiles,
   WorkspaceFilesContext,
-} from "../hooks/useWorkspaceFiles";
+} from "../../hooks/useWorkspaceFiles";
 import {
   commitProjectGit,
   runProjectGitAction,
@@ -35,10 +35,10 @@ import {
   getProjectGitStatus,
   getProjectGitGraph,
   type GitStatus,
-} from "../lib/gitApi";
-import { getProjectGitStatus as readGitStatus } from "../lib/projectGitStatus";
-import { makeProject } from "../../tests/fixtures/workspace";
-import { installCodeEditorGeometry } from "../test/codeEditor";
+} from "../../lib/gitApi";
+import { getProjectGitStatus as readGitStatus } from "../../lib/projectGitStatus";
+import { makeProject } from "../../../tests/fixtures/workspace";
+import { installCodeEditorGeometry } from "../../test/codeEditor";
 
 vi.mock("sonner", () => ({
   toast: {
@@ -82,8 +82,8 @@ const translate = (key: string) => key;
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: translate, i18n: { language: "en" } }),
 }));
-vi.mock("../i18n", () => ({ default: { t: (key: string) => key } }));
-vi.mock("../context/AppContext", () => ({
+vi.mock("../../i18n", () => ({ default: { t: (key: string) => key } }));
+vi.mock("../../context/AppContext", () => ({
   useApp: () => ({
     loading: emptyState.loading,
     appError: emptyState.appError,
@@ -99,7 +99,7 @@ vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tauri-apps/api/core")>()),
   invoke: vi.fn(),
 }));
-vi.mock("../lib/gitApi", () => ({
+vi.mock("../../lib/gitApi", () => ({
   getProjectGitRemotes: vi.fn().mockResolvedValue([]),
   commitProjectGit: vi.fn(),
   runProjectGitAction: vi.fn(),
@@ -798,12 +798,12 @@ it("requires confirmation before discarding a folder and keeps failures retryabl
       .click();
   const dialogButton = (label: string) =>
     [
-      ...host.querySelectorAll<HTMLButtonElement>(
+      ...document.querySelectorAll<HTMLButtonElement>(
         '[role="alertdialog"] button',
       ),
     ].find((button) => button.textContent === label)!;
   await act(async () => open());
-  expect(host.querySelector('[role="alertdialog"]')?.textContent).toContain(
+  expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
     "src/demo.ts",
   );
   expect(discardProjectGitChanges).not.toHaveBeenCalled();
@@ -811,7 +811,7 @@ it("requires confirmation before discarding a folder and keeps failures retryabl
   expect(discardProjectGitChanges).not.toHaveBeenCalled();
   await act(async () => open());
   await act(async () => dialogButton("git.discardChanges").click());
-  expect(host.querySelector('[role="alertdialog"]')?.textContent).toContain(
+  expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
     "Unable to restore",
   );
   await act(async () => dialogButton("git.discardChanges").click());
@@ -820,7 +820,7 @@ it("requires confirmation before discarding a folder and keeps failures retryabl
     "<workspace>/demo",
     ["src/demo.ts"],
   );
-  expect(host.querySelector('[role="alertdialog"]')).toBeNull();
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
   await act(async () => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
@@ -1194,9 +1194,9 @@ it("uses a Git-specific empty state when no projects are available", async () =>
     expect(host.textContent).toContain("git.noProjects");
     expect(host.textContent).not.toContain("terminal.noProjects");
     for (const resource of [
-      await import("../i18n/zh.json"),
-      await import("../i18n/en.json"),
-      await import("../i18n/zh-TW.json"),
+      await import("../../i18n/zh.json"),
+      await import("../../i18n/en.json"),
+      await import("../../i18n/zh-TW.json"),
     ]) {
       expect(resource.default.git.noProjects).toBeTruthy();
       expect(resource.default.git.noProjects).not.toBe("git.noProjects");

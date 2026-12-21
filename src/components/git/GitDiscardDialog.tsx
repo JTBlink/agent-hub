@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { createPortal } from "react-dom";
 import { ConfirmDialog } from "../ConfirmDialog";
 
 export function GitDiscardDialog({
@@ -13,7 +14,9 @@ export function GitDiscardDialog({
   onConfirm: () => Promise<void | false>;
 }) {
   const { t } = useTranslation();
-  return (
+  // The Git editor stays mounted but hidden while a terminal tab is active.
+  // Its sidebar is portaled separately, so its dialogs must escape that host too.
+  return createPortal(
     <ConfirmDialog
       open={!!paths}
       title={t("git.discardChanges")}
@@ -28,6 +31,7 @@ export function GitDiscardDialog({
           {error}
         </p>
       )}
-    </ConfirmDialog>
+    </ConfirmDialog>,
+    document.body,
   );
 }
