@@ -1365,7 +1365,7 @@ it("filters by project path alongside source and counts only matching hidden tas
   const options = projectHeader.querySelectorAll("select option");
   expect(Array.from(options, (option) => option.textContent)).toEqual([
     "全部项目",
-    "未指定项目",
+    "—",
     "app",
     "Portal",
   ]);
@@ -1380,6 +1380,10 @@ it("filters by project path alongside source and counts only matching hidden tas
   expect(container.querySelector("tbody")?.textContent).toContain("仓库审计");
   await chooseSource("all");
   await select("任务项目", "none");
+  expect(trigger.textContent).toBe("—");
+  expect(container.querySelector("tbody td:nth-child(3)")?.textContent).toBe(
+    trigger.textContent,
+  );
   expect(container.querySelector("tbody")?.textContent).toContain("本机维护");
   expect(container.textContent).not.toContain("已隐藏");
   await select("任务项目", "all");
