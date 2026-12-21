@@ -91,6 +91,7 @@
     "vendorDirectoriesHint": "Changes in these directories count as third-party lines, not as lines added or removed. One directory name per line, matched at any depth. Takes effect at the next sync.",
     "vendorDirectoryNested": "“{{name}}” contains a path separator. Enter directory names only, such as vendor; each matches at any depth.",
     "changedFormula": "Source additions + deletions, once per SHA",
+    "repositoryOnly": "Sync or migration · repository only",
     "largeInitialCommit": "Large initial commit",
     "lineCoverage": "Line counts for {{measured}} / {{total}} commits",
     "opened": "{{request}}s opened",

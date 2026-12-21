@@ -160,6 +160,11 @@ function ActivityItem({
             )}
           </div>
         )}
+        {entry.repositoryOnly && (
+          <span className="me-2 text-secondary">
+            {t("contributions.repositoryOnly")}
+          </span>
+        )}
         <strong className="break-words font-medium">{entry.title}</strong>
         <div className="truncate text-muted" title={entry.repo}>
           {entry.kind === "commit"

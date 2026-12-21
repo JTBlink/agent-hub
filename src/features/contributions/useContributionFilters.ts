@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import {
   authorKey,
   filterReport,
+  isRepositoryTransfer,
   scopeReport,
   type Period,
   repositoryKey,
@@ -32,9 +33,9 @@ export function filterOptions(report?: Report, inventories: Inventories = {}) {
     for (const { repository, commits, requests } of activities) {
       addRepository(host, repository);
       for (const items of [commits, requests]) {
-        for (const { author } of items ?? []) {
+        for (const { author, title } of items ?? []) {
           const key = authorKey(host, author.id);
-          if (authors.has(key)) continue;
+          if (authors.has(key) || isRepositoryTransfer(title)) continue;
           const login = author.login ? ` @${author.login}` : "";
           authors.set(key, author.name + login + suffix(host));
         }

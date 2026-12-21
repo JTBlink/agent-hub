@@ -116,6 +116,7 @@ export interface Entry {
   author: Author;
   date: string;
   kind: "commit" | "opened" | "merged";
+  repositoryOnly?: boolean;
   is_root?: boolean;
   lines?: Lines | null;
   vendor?: Lines | null;
@@ -216,6 +217,36 @@ export function summarize(entries: Entry[]) {
   return total;
 }
 
+// Squashed branch transfers can have just one parent. Require an explicit
+// transfer in the title, never a line threshold or "merge" prefix alone.
+export function isRepositoryTransfer(title: string) {
+  const subject = title
+    .trim()
+    .replace(
+      /^(?:merge|sync|chore|migrate|import)(?:\([^)]*\))?!?[:：]\s*/i,
+      "",
+    );
+  const branch =
+    /^(?:main|master|dev|develop|release|stable|stabilize|staging|hotfix|feature)(?:[-_./][\w./-]+)?$/i;
+  const pair = subject.match(
+    /^(?:同步|合并|合併|sync|merge)\s*(?:branch\s+)?['"]?([\w./-]+)['"]?(?:\s*分支)?(?:\s*[到至入]\s*|\s+(?:into|to)\s+)['"]?([\w./-]+|[\u4e00-\u9fff]{0,10}分支)/i,
+  );
+  if (pair) {
+    return (
+      (branch.test(pair[1]) && branch.test(pair[2])) ||
+      /分支\s*[到至入]/.test(subject) ||
+      pair[2].endsWith("分支") ||
+      /^(?:merge|sync)\s+branch\s/i.test(subject)
+    );
+  }
+
+  const chineseTransfer =
+    /^(?:同步分支|分支同步|(?:整体|整库|全量)?(?:迁移|导入)(?:旧|历史|原有)?(?:代码仓库|仓库代码|代码库|仓库历史|历史代码|仓库)|(?:仓库|代码库)(?:整体|全量)?迁移)(?:$|[\s:：，,]|到|至|自)/;
+  const englishTransfer =
+    /^(?:(?:import|migrate) (?:the )?(?:legacy |existing |entire )?(?:repository|repo|codebase|git history)|branch sync|repository migration)(?:$|[:,]| (?:from|to|into) )/i;
+  return chineseTransfer.test(subject) || englishTransfer.test(subject);
+}
+
 function repositoryRow(
   source: Source,
   activity: RepositoryActivity,
@@ -237,12 +268,14 @@ function repositoryRow(
     ...context,
     ...commit,
     id: commit.sha,
+    repositoryOnly: isRepositoryTransfer(commit.title),
     kind: "commit",
   }));
   const requests = (activity.requests ?? []).flatMap((request): Entry[] => {
     const fields = {
       ...context,
       id: String(request.number),
+      repositoryOnly: isRepositoryTransfer(request.title),
       title: request.title,
       author: request.author,
     };
@@ -326,8 +359,10 @@ export function scopeReport(
       repos.push(repo);
       continue;
     }
-    const entries = repo.entries.filter((entry) =>
-      authors.has(authorKey(entry.host, entry.author.id)),
+    const entries = repo.entries.filter(
+      (entry) =>
+        !entry.repositoryOnly &&
+        authors.has(authorKey(entry.host, entry.author.id)),
     );
     if (!entries.length) continue;
     repos.push({
@@ -380,6 +415,7 @@ export function byAuthor(
 ): AuthorRow[] {
   const groups = new Map<string, Entry[]>();
   for (const entry of entries) {
+    if (entry.repositoryOnly) continue;
     const key = authorKey(entry.host, entry.author.id);
     const previous = groups.get(key);
     if (previous) previous.push(entry);

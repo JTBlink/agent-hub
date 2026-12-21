@@ -7,10 +7,12 @@ import {
   directoryNames,
   contributionContext,
   filterReport,
+  isRepositoryTransfer,
   scopeReport,
   requestType,
   type Report,
 } from "../report";
+import { filterOptions } from "../useContributionFilters";
 import { contributionRoutes } from "../routes";
 
 const author = { id: "account:10", name: "Contributor", login: "contributor" };
@@ -374,4 +376,68 @@ it("scopes Agent totals to the open detail and restores all authors on close", (
     count: 2,
     merged: 2,
   });
+});
+
+it("keeps branch transfers in repository history but out of personal totals and Agent detail", () => {
+  const input = report();
+  const repo = input.sources[0].repositories[0];
+  const transfer = {
+    ...repo.commits![0],
+    sha: "sync",
+    title: "merge: 同步 release 到稳态分支并保留新功能",
+    code: { additions: 64000, deletions: 19000, tests: 240000, partial: false },
+  };
+  repo.commits = [repo.commits![0], transfer];
+  repo.requests![0].title =
+    "merge: 同步 release 到 stabilize_release，整合功能";
+  const base = filterReport(input, 7);
+  expect(base.repos[0]).toMatchObject({ changed: 83021, count: 2, merged: 1 });
+  expect(base.totals.changed).toBe(83021);
+  const personal = {
+    changed: 21,
+    count: 1,
+    tests: 0,
+    vendor: 31,
+    merged: 0,
+    opened: 0,
+  };
+  expect(base.authors[0]).toMatchObject(personal);
+  const filters = { authors: [base.authors[0].key], repositories: [] };
+  expect(scopeReport(base, filters).totals).toMatchObject(personal);
+  expect(
+    contributionContext(
+      base,
+      { authors: [], repositories: [] },
+      base.authors[0],
+    ).data?.totals,
+  ).toMatchObject(personal);
+  expect(filterOptions(input).authors.size).toBe(1);
+  repo.commits = [transfer];
+  expect(filterOptions(input).authors.size).toBe(0);
+  expect(filterReport(input, 7).authors).toHaveLength(0);
+});
+
+it("distinguishes repository transfers from feature work", () => {
+  for (const title of [
+    "同步 release_main 至稳态分支",
+    "Merge branch 'release' into 'main'",
+    "sync dev to main",
+    "同步 release 分支到 main 分支",
+    "Sync branch 'qa' into 'production'",
+    "chore: 导入旧代码库",
+    "Import legacy repository",
+  ]) {
+    expect(isRepositoryTransfer(title), title).toBe(true);
+  }
+  for (const title of [
+    "feat: 支持分支同步",
+    "同步用户数据到云端",
+    "同步分支选择器状态",
+    "merge: resolve editor conflicts",
+    "Migrate database schema",
+    "fix: 同步 release 版本号",
+    "Sync release app and example fixes",
+  ]) {
+    expect(isRepositoryTransfer(title), title).toBe(false);
+  }
 });
