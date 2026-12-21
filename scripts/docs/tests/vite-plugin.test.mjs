@@ -1,4 +1,5 @@
 import {
+  existsSync,
   mkdtempSync,
   mkdirSync,
   readFileSync,
@@ -8,11 +9,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createServer } from "vite";
+import { createServer, resolveConfig } from "vite";
 import { expect, it } from "vitest";
-import { helpContentPlugin } from "./vite-plugin.mjs";
+import { helpContentPlugin } from "../vite-plugin.mjs";
 
-it("resolves the offline catalog on a direct Vite start with no generated files", async () => {
+it("generates offline help on server start but leaves it untouched during dependency probes", async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "agenthub-vite-help-")));
   mkdirSync(join(root, "docs/help/zh"), { recursive: true });
   mkdirSync(join(root, "public/icons"), { recursive: true });
@@ -39,18 +40,20 @@ it("resolves the offline catalog on a direct Vite start with no generated files"
     join(root, "src/entry.ts"),
     'import catalog from "./generated/help/catalog"; export default catalog;\n',
   );
-  expect(() =>
-    readFileSync(join(root, "src/generated/help/catalog.ts")),
-  ).toThrow();
-  const server = await createServer({
+  const config = {
     root,
     configFile: false,
     logLevel: "silent",
     plugins: [helpContentPlugin(root)],
     server: { host: "127.0.0.1", port: 0, fs: { allow: [root] } },
     optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  };
+  let server;
   try {
+    // Dependency probes can resolve the config while another worker serves the app.
+    await resolveConfig(config, "serve");
+    expect(existsSync(join(root, "src/generated/help/catalog.ts"))).toBe(false);
+    server = await createServer(config);
     await server.listen();
     await expect(
       server.transformRequest("/src/entry.ts"),
@@ -61,7 +64,7 @@ it("resolves the offline catalog on a direct Vite start with no generated files"
       readFileSync(join(root, "src/generated/help/catalog.ts"), "utf8"),
     ).toContain("Read offline.");
   } finally {
-    await server.close();
+    await server?.close();
     rmSync(root, { recursive: true, force: true });
   }
 });

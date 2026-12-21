@@ -5,11 +5,13 @@ import { buildHelp } from "./build-help.mjs";
 export function helpContentPlugin(root) {
   return {
     name: "agenthub-help-content",
-    configResolved() {
-      // Direct Vite starts bypass npm's predev hook, including fresh checkouts.
-      buildHelp(root);
+    configResolved(config) {
+      // Dependency probes resolve serve configs without starting a server.
+      if (config.command === "build") buildHelp(root);
     },
     configureServer(server) {
+      // Direct Vite starts bypass npm's predev hook, including fresh checkouts.
+      buildHelp(root);
       const source = join(root, "docs/help");
       const changelog = join(root, "CHANGELOG.md");
       server.watcher.add([source, changelog]);
