@@ -786,6 +786,13 @@ it("closes old tabs and splits when switching worktrees and preserves the curren
       .mocked(invoke)
       .mock.calls.filter(([command]) => command === "terminal_create");
   const initialCreations = creations().length;
+  expect(creations().at(-1)?.[1]).toMatchObject({
+    trace: {
+      source: "workspace",
+      tab: expect.any(String),
+      pane: expect.any(String),
+    },
+  });
   await click('[data-nav="main"]');
   await click('[data-nav="main"]');
   expect(creations()).toHaveLength(initialCreations);
@@ -797,6 +804,9 @@ it("closes old tabs and splits when switching worktrees and preserves the curren
     host.querySelector('[aria-label="terminal.chooseProject"]'),
   ).toBeNull();
   await click('[aria-label="terminal.splitHorizontal"]');
+  expect(creations().at(-1)?.[1]).toMatchObject({
+    trace: { source: "split", parent: expect.any(String) },
+  });
   const original = inputs();
   expect(original).toHaveLength(2);
   original[1].value = "unfinished command";
@@ -1301,6 +1311,11 @@ it.each([
     const launch = [
       "terminal_create",
       expect.objectContaining({
+        trace: expect.objectContaining(
+          reuseConversation
+            ? { source: "menu" }
+            : { source: "toolbar", shortcut: "finish" },
+        ),
         launch: {
           kind: "agent",
           agent: "codex",

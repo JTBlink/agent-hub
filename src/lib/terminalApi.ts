@@ -63,6 +63,7 @@ export async function createTerminal(
   display?: TerminalDisplay,
   agentCoreSession?: string,
   quickLaunch?: TerminalQuickLaunch,
+  trace?: import("./terminalLayout").TerminalTrace,
 ) {
   // A tab can be closed and replaced before its PTY close IPC has completed.
   await Promise.all(closingTerminals);
@@ -75,12 +76,14 @@ export async function createTerminal(
       herdrTarget,
       size,
       events,
+      trace,
     );
   return invoke<TerminalSession>("terminal_create", {
     projectId,
     worktreePath,
     size,
     events,
+    ...(trace ? { trace } : {}),
     ...(display ? { display } : {}),
     ...(quickLaunch
       ? { launch: quickLaunch }

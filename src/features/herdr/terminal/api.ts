@@ -13,8 +13,10 @@ export const createHerdrTerminal = (
   target: HerdrTarget,
   size: TerminalSize,
   events: Channel<TerminalEvent>,
+  trace?: import("../../../lib/terminalLayout").TerminalTrace,
 ) =>
   invoke<TerminalSession>("herdr_terminal_create", {
+    ...(trace ? { trace } : {}),
     request: {
       project_id: projectId,
       worktree_path: worktreePath ?? "",

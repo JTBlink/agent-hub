@@ -163,6 +163,11 @@ export function TerminalTabPanes({
             ) : (
               <TerminalPane
                 {...paneProps(tab, pane)}
+                trace={{
+                  ...(tab.origins?.[pane] ?? { source: "restore" }),
+                  tab: tab.id,
+                  pane,
+                }}
                 scriptPath={pane === tab.panes[0] ? tab.scriptPath : undefined}
                 nativeTask={tab.nativeTask}
                 nativeAgent={tab.nativeAgent}

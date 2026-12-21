@@ -36,6 +36,7 @@ import { cn } from "../../utils";
 import { projectWorkspaceRoute, worktreeUrl } from "../../lib/worktreeApi";
 import {
   terminalScopeKey,
+  createTerminalPane,
   TERMINAL_PANE_LIMIT,
   type TerminalTab as Tab,
 } from "../../lib/terminalLayout";
@@ -392,7 +393,7 @@ export function TerminalWorkspace({
       void coreActions.run({ ...tab, activePane: pane }, direction);
       return;
     }
-    const newPane = crypto.randomUUID();
+    const newPane = createTerminalPane();
     setTabs((previous) =>
       previous.map((item) =>
         item.id === tab.id && item.panes.includes(pane)
@@ -468,7 +469,10 @@ export function TerminalWorkspace({
                     ) {
                       onSelectTerminal?.();
                       void coreActions.run(tab);
-                    } else add();
+                    } else
+                      add(undefined, undefined, undefined, false, {
+                        source: "tab_menu",
+                      });
                   }
                 : undefined
             }

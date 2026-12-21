@@ -67,7 +67,9 @@ export function useDevelopmentTerminal({
           );
           return;
         }
-        const tab = createTerminalTab(projectId, undefined, path);
+        const tab = createTerminalTab(projectId, undefined, path, {
+          source: "development",
+        });
         tab.title = t("fileTree.developmentTerminal");
         let settled = false;
         const failed = (reason: unknown) => {

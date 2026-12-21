@@ -50,6 +50,7 @@ export function AgentSidebarTerminal({
             }
           >
             <TerminalPane
+              trace={{ source: "sidebar" }}
               key={terminal.paneKey}
               projectId={attachment?.project_id ?? target.projectId}
               worktreePath={attachment?.path ?? target.path}

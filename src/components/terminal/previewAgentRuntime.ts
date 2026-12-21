@@ -188,7 +188,9 @@ export class PreviewAgentRuntime {
           )
             throw Error("PREVIEW_AGENT_PANE_CHANGED");
           return {
-            ...createTerminalTab(projectId, undefined, path),
+            ...createTerminalTab(projectId, undefined, path, {
+              source: "preview",
+            }),
             title: agentDeliveryTabTitle(page, choice.label),
             agent: choice.id,
             previewPageId: pageKey,
@@ -356,7 +358,7 @@ export class PreviewAgentRuntime {
       throw Error("PREVIEW_AGENT_LIMIT");
     const title = agentDeliveryTabTitle(page, choice.label);
     const tab = {
-      ...createTerminalTab(projectId, undefined, path),
+      ...createTerminalTab(projectId, undefined, path, { source: "preview" }),
       title,
       previewPageId: pageKey,
       agent: choice.id,

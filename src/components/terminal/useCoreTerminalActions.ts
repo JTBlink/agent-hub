@@ -9,6 +9,7 @@ import {
 import { getHerdrSnapshot, moveHerdrCoreTab, runHerdrAction } from "@app/herdr";
 import {
   createTerminalTab,
+  createTerminalPane,
   TERMINAL_PANE_LIMIT,
   type TerminalTab,
 } from "../../lib/terminalLayout";
@@ -43,10 +44,11 @@ export function openCorePane(
 type CreatedTerminal = {
   source: TerminalTab;
   target: NonNullable<TerminalTab["herdrTarget"]>;
-  next: TerminalTab;
   sharedTab?: { tab_id: string; label: string };
-  direction?: TerminalTab["direction"];
-};
+} & (
+  | { next: TerminalTab; direction?: undefined }
+  | { next: string; direction: TerminalTab["direction"] }
+);
 
 function coreClient(
   tabs: TerminalTab[],
@@ -100,7 +102,7 @@ function attachCreatedTerminal(
         item.id === tab.id
           ? openCorePane(
               { ...item, activePane: tab.activePane },
-              next.activePane,
+              next,
               target,
               direction,
             )
@@ -213,11 +215,17 @@ export function useCoreTerminalActions(
         ? undefined
         : await getHerdrSnapshot(target.session).catch(() => undefined);
       const sharedTab = snapshot && herdrTabForTarget(snapshot, target);
-      const next = createTerminalTab(tab.projectId, undefined, path);
+      const creation = direction
+        ? { direction, next: createTerminalPane() }
+        : {
+            next: createTerminalTab(tab.projectId, undefined, path, {
+              source: "tab_menu",
+            }),
+          };
       const apply = (tabs: TerminalTab[]) =>
         attachCreatedTerminal(
           tabs,
-          { source: tab, target, next, sharedTab, direction },
+          { source: tab, target, sharedTab, ...creation },
           controls,
         );
       setTabs((tabs) => apply(tabs).tabs);

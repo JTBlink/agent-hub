@@ -46,12 +46,15 @@ pub enum TerminalLaunch {
     },
 }
 
+// Keep the existing IPC keys compatible with clients that omit diagnostic metadata.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn terminal_create(
     window: Webview,
     project_id: String,
     worktree_path: Option<String>,
     launch: Option<TerminalLaunch>,
+    trace: Option<terminal::trace::Origin>,
     size: TerminalSize,
     display: Option<TerminalDisplay>,
     events: Channel<TerminalEvent>,
@@ -59,7 +62,16 @@ pub async fn terminal_create(
     let owner = owner(&window)?;
     let store = window.state::<Arc<SkillStore>>().inner().clone();
     let manager = window.state::<Arc<TerminalManager>>().inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    let kind = match &launch {
+        Some(TerminalLaunch::Agent(agent)) => agent.kind(),
+        Some(TerminalLaunch::NativeAgent { agent, .. }) => agent.kind(),
+        Some(TerminalLaunch::Command { .. }) => "command",
+        Some(TerminalLaunch::Script { .. }) => "script",
+        Some(TerminalLaunch::Development { .. }) => "development",
+        None => "shell",
+    };
+    let event = terminal::trace::Event::new(trace, &project_id, kind);
+    let result = tauri::async_runtime::spawn_blocking(move || {
         let output = events.clone();
         let owned_agent = matches!(
             &launch,
@@ -140,7 +152,9 @@ pub async fn terminal_create(
         }
         Ok(session)
     })
-    .await?
+    .await?;
+    event.record(&result);
+    result
 }
 #[tauri::command]
 pub async fn terminal_agent_prompt(

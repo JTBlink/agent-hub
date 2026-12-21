@@ -6,6 +6,7 @@ import {
 import type { HerdrOpenedWorkspace, HerdrTarget } from "../lib/herdrControlApi";
 import {
   createTerminalTab,
+  createTerminalPane,
   TERMINAL_PANE_LIMIT,
   terminalHerdrSession,
   type TerminalTab,
@@ -297,7 +298,7 @@ export function attachHerdrClient(
             existing?.pane ??
             (preferred?.tab.id === group.id
               ? preferred.pane
-              : crypto.randomUUID()),
+              : createTerminalPane()),
         }
       : undefined;
   const reusable =
@@ -313,7 +314,9 @@ export function attachHerdrClient(
     existing ??
     reusable ??
     (() => {
-      const tab = createTerminalTab(opened.project_id, undefined, opened.path);
+      const tab = createTerminalTab(opened.project_id, undefined, opened.path, {
+        source: "herdr",
+      });
       return { tab, pane: tab.activePane };
     })();
   const next = tabs.flatMap((tab) => {
@@ -332,7 +335,7 @@ export function attachHerdrClient(
     if (!value.panes.length) return [];
     if (value.id === client.tab.id) {
       if (!value.panes.includes(client.pane))
-        value = splitTerminalPane(value, client.pane, value.direction);
+        value = splitTerminalPane(value, client.pane, value.direction, "herdr");
       value = {
         ...value,
         ...(isHerdrTuiTarget(opened.target)

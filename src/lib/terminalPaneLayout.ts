@@ -6,6 +6,7 @@ export type TerminalPaneLayout =
   | { direction: "horizontal" | "vertical"; children: TerminalPaneLayout[] };
 
 type Tab = {
+  origins?: Record<string, import("./terminalLayout").TerminalOrigin>;
   panes: string[];
   activePane: string;
   direction: "horizontal" | "vertical";
@@ -67,6 +68,7 @@ export function splitTerminalPane<T extends Tab>(
   tab: T,
   pane: string,
   direction: Tab["direction"],
+  source: "herdr" | "split" = "split",
 ): T {
   const index = tab.panes.indexOf(tab.activePane);
   if (index < 0 || tab.panes.includes(pane)) return tab;
@@ -78,6 +80,7 @@ export function splitTerminalPane<T extends Tab>(
       : { ...node, children: node.children.map(split) };
   return {
     ...tab,
+    origins: { ...tab.origins, [pane]: { source, parent: tab.activePane } },
     layout: split(layoutFor(tab)),
     activePane: pane,
     panes: [
@@ -101,10 +104,13 @@ export function removeTerminalPane<T extends Tab>(tab: T, pane: string): T {
         ? { ...node, children }
         : undefined;
   };
+  const origins = { ...tab.origins };
+  delete origins[pane];
   const panes = tab.panes.filter((id) => id !== pane);
   return {
     ...tab,
     panes,
+    ...(tab.origins && { origins }),
     layout: prune(layoutFor(tab)),
     activePane: panes.includes(tab.activePane) ? tab.activePane : panes[0],
   };

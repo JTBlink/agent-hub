@@ -14,6 +14,8 @@ mod preview_cli;
 mod project;
 #[path = "agent-hub-cli/shortcuts.rs"]
 mod shortcuts;
+#[path = "agent-hub-cli/terminal_trace.rs"]
+mod terminal_trace;
 use help::localize_command;
 
 use std::path::{Path, PathBuf};
@@ -55,6 +57,8 @@ struct Cli {
 
 #[derive(Subcommand, Debug)]
 enum Commands {
+    /// 追踪终端 Tab 和 Pane 的创建、共享布局和挂接来源。
+    TerminalTrace(terminal_trace::TraceArgs),
     /// 在 AgentHub 主窗口中打开本地文件，或将目录添加为项目并打开。
     Open(open_cli::OpenArgs),
     /// 显示产品身份及编译时启用的功能。
@@ -923,6 +927,12 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         }
         return open_cli::run(args, cli.json);
     }
+    if let Commands::TerminalTrace(args) = &cli.command {
+        if cli.skills_root.is_some() {
+            bail!("终端诊断使用桌面应用日志，不能与 --skills-root 同用")
+        }
+        return terminal_trace::run(args, cli.json);
+    }
     if matches!(cli.command, Commands::BuildInfo) {
         print_json(&crate::product::current(), cli.json);
         return Ok(());
@@ -1046,7 +1056,9 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             unreachable!()
         }
         Commands::Open(_) => unreachable!("handled before opening the store"),
-        Commands::BuildInfo => unreachable!("handled before opening the store"),
+        Commands::TerminalTrace(_) | Commands::BuildInfo => {
+            unreachable!("handled before opening the store")
+        }
         Commands::PublishCliBridge => unreachable!("handled before opening the store"),
         #[cfg(all(feature = "fleet-monitor", feature = "herdr"))]
         Commands::FleetMonitorWorker { .. } => unreachable!("handled before opening the store"),

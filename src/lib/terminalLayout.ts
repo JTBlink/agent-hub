@@ -25,7 +25,32 @@ export interface CorePaneAppearance {
   title?: string;
 }
 
+export type TerminalOrigin = {
+  source:
+    | "menu"
+    | "tab_menu"
+    | "toolbar"
+    | "external"
+    | "workspace"
+    | "restore"
+    | "split"
+    | "herdr"
+    | "preview"
+    | "script"
+    | "development"
+    | "sidebar";
+  shortcut?: string;
+  parent?: string;
+};
+export type TerminalTrace = TerminalOrigin & { tab?: string; pane?: string };
+
+export function createTerminalPane() {
+  return crypto.randomUUID();
+}
+
 export interface TerminalTab {
+  // Runtime only. Restoring a layout must never replay the original trigger.
+  origins?: Record<string, TerminalOrigin>;
   id: string;
   projectId: string;
   worktreePath?: string;
@@ -95,10 +120,12 @@ export function createTerminalTab(
   projectId: string,
   context?: TerminalTaskContext,
   worktreePath?: string,
+  origin?: TerminalOrigin,
 ): TerminalTab {
-  const pane = crypto.randomUUID();
+  const pane = createTerminalPane();
   return {
     id: crypto.randomUUID(),
+    ...(origin && { origins: { [pane]: origin } }),
     projectId,
     worktreePath,
     panes: [pane],

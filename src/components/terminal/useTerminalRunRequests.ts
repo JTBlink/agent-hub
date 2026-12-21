@@ -88,7 +88,9 @@ export function useTerminalRunRequests({
       onError(t("worktree.terminalLimit"));
       return;
     }
-    const tab = createTerminalTab(projectId, undefined, path);
+    const tab = createTerminalTab(projectId, undefined, path, {
+      source: "script",
+    });
     tab.scriptPath = request.scriptPath;
     tab.title = request.scriptPath.split("/").at(-1);
     setTabs((previous) => [...previous, tab]);

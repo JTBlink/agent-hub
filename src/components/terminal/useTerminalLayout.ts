@@ -164,7 +164,11 @@ export function useTerminalLayout(
       if (cancelled) return;
       const opened = existing?.tabId
         ? existing.tabs
-        : [createTerminalTab(projectId, undefined, path)];
+        : [
+            createTerminalTab(projectId, undefined, path, {
+              source: "workspace",
+            }),
+          ];
       const selected = existing?.tabId ?? opened[0].id;
       setInitializedScopes((previous) => [...previous, scopeKey]);
       setTabs((previous) => [...previous, ...opened]);

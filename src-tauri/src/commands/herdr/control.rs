@@ -1,3 +1,4 @@
+use crate::core::terminal::trace;
 use crate::core::{
     error::AppError,
     herdr::{
@@ -313,14 +314,46 @@ pub async fn herdr_action(
     tauri::async_runtime::spawn_blocking(move || {
         let route = SessionRoute::open(&tools, &target.session)?;
         let target = route.native_target(target);
-        route
+        let kind = match action {
+            Action::NewTab => Some(trace::NEW_TAB),
+            Action::SplitRight => Some(trace::SPLIT_RIGHT),
+            Action::SplitDown => Some(trace::SPLIT_DOWN),
+            _ => None,
+        };
+        let result = route
             .control
             .action(&target, action, text.as_deref())
             .map(|mut result| {
                 result.target = result.target.map(|target| route.target(target));
                 result
             })
-            .map_err(AppError::io)
+            .map_err(AppError::io);
+        // Polling may attach the new target before the UI receives this response.
+        if let Some(kind) = kind {
+            let created = result.as_ref().ok().and_then(|value| value.target.as_ref());
+            trace::Event {
+                origin: trace::Origin {
+                    source: Some(trace::DESKTOP_ACTION.into()),
+                    parent: Some(target.pane_id),
+                    ..Default::default()
+                },
+                operation: trace::CREATE.into(),
+                kind: Some(kind.into()),
+                result: if result.is_ok() {
+                    trace::OK
+                } else {
+                    trace::FAILED
+                }
+                .into(),
+                hc_session: Some(created.map_or(target.session, |item| item.session.clone())),
+                hc_pane: created.map(|item| item.pane_id.clone()),
+                terminal: created.map(|item| item.terminal_id.clone()),
+                error: result.as_ref().err().map(|e| format!("{:?}", e.kind)),
+                ..Default::default()
+            }
+            .emit();
+        }
+        result
     })
     .await?
 }
@@ -358,13 +391,19 @@ pub async fn herdr_terminal_create(
     store: State<'_, Arc<SkillStore>>,
     manager: State<'_, Arc<TerminalManager>>,
     request: TerminalAttachmentRequest,
+    trace: Option<trace::Origin>,
     events: Channel<TerminalEvent>,
 ) -> Result<TerminalSession, AppError> {
     let owner = crate::commands::terminal::owner(&window)?;
     let store = store.inner().clone();
     let manager = manager.inner().clone();
     let tools = tools_for(&window);
-    tauri::async_runtime::spawn_blocking(move || {
+    let mut event = trace::Event::new(trace, &request.project_id, "viewer");
+    event.operation = trace::ATTACH.into();
+    event.hc_session = Some(request.target.session.clone());
+    event.hc_pane = Some(request.target.pane_id.clone());
+    event.terminal = Some(request.target.terminal_id.clone());
+    let result = tauri::async_runtime::spawn_blocking(move || {
         let TerminalAttachmentRequest {
             project_id,
             worktree_path,
@@ -391,7 +430,9 @@ pub async fn herdr_terminal_create(
             )
             .map_err(AppError::io)
     })
-    .await?
+    .await?;
+    event.record(&result);
+    result
 }
 #[derive(Deserialize)]
 pub struct TerminalAttachmentRequest {

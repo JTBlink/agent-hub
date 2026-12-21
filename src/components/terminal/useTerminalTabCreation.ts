@@ -33,7 +33,11 @@ import {
   type ShortcutIntent,
   type ToolbarEntry,
 } from "../../lib/terminalToolbar";
-import { createTerminalTab, type TerminalTab } from "../../lib/terminalLayout";
+import {
+  createTerminalTab,
+  type TerminalOrigin,
+  type TerminalTab,
+} from "../../lib/terminalLayout";
 import type { PaneControl } from "./TerminalPane";
 import { terminalPaneProps } from "./terminalPaneProps";
 import { useDedicatedTerminalShortcut } from "./useDedicatedTerminalShortcut";
@@ -147,9 +151,10 @@ export function useTerminalTabCreation({
     schemeId?: string,
     schemeName?: string,
     requireCore = false,
+    origin: TerminalOrigin = { source: "menu" },
   ) => {
     if (!canAdd) return;
-    const tab = createTerminalTab(target, undefined, path);
+    const tab = createTerminalTab(target, undefined, path, origin);
     tab.agent = agent;
     if (agent)
       tab.agentCoreSession =
@@ -345,12 +350,14 @@ export function useTerminalTabCreation({
     entry: ToolbarEntry,
     launch: ShortcutIntent,
     schemeName?: string,
+    source: "toolbar" | "external" = "toolbar",
   ) => {
+    const origin = { source, shortcut: entry.id };
     if (entry.project_id && entry.project_id !== target) return;
     const prompt = launch.kind === "command" ? undefined : launch.prompt;
     const goal = launch.kind === "agent" && isCodexGoal(launch.agent, prompt);
     if (entry.dedicated_tab && launch.kind === "agent" && prompt) {
-      return runDedicated(entry, launch, prompt);
+      return runDedicated(entry, launch, prompt, origin);
     }
     if (launching.current) return;
     onError("");
@@ -389,10 +396,16 @@ export function useTerminalTabCreation({
       return;
     }
     if (launch.kind === "agent" && !launch.prompt) {
-      add(launch.agent, launch.scheme_id, schemeName, !!launch.core_session);
+      add(
+        launch.agent,
+        launch.scheme_id,
+        schemeName,
+        !!launch.core_session,
+        origin,
+      );
       return;
     }
-    const tab = createTerminalTab(target, undefined, path);
+    const tab = createTerminalTab(target, undefined, path, origin);
     tab.title = entry.label;
     tab.quickLaunch = launch;
     if (launch.kind === "agent") {
@@ -410,7 +423,12 @@ export function useTerminalTabCreation({
     }
     open(tab);
   };
-  useExternalTerminalShortcut(ready, path, quickLaunch, onError);
+  useExternalTerminalShortcut(
+    ready,
+    path,
+    (entry, intent) => quickLaunch(entry, intent, undefined, "external"),
+    onError,
+  );
   return {
     add,
     quickLaunch,

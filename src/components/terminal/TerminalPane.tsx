@@ -59,6 +59,7 @@ export interface PaneControl {
   closeOwnedCore?: () => Promise<void>;
 }
 interface Props {
+  trace?: import("../../lib/terminalLayout").TerminalTrace;
   projectId: string;
   createSession?: (
     size: api.TerminalSize,
@@ -87,6 +88,7 @@ interface Props {
 
 /** Owns one emulator and one PTY. Visibility changes never recreate either. */
 export function TerminalPane({
+  trace,
   projectId,
   createSession,
   onExit,
@@ -125,7 +127,7 @@ export function TerminalPane({
   const showNow = useRef<() => void>(() => {});
   const translate = useRef(t);
   const generation = useRef(0);
-  const launch = useRef({ projectId, worktreePath, herdrTarget });
+  const launch = useRef({ projectId, worktreePath, herdrTarget, trace });
   const liveControl = useRef<PaneControl | null>(null);
   const attachmentKey = isHerdrCoreTarget(herdrTarget)
     ? (herdrTarget?.terminal_id ?? "")
@@ -136,9 +138,9 @@ export function TerminalPane({
   const restartProject = tui ? undefined : projectId;
   const restartPath = tui ? undefined : worktreePath;
   useLayoutEffect(() => {
-    launch.current = { projectId, worktreePath, herdrTarget };
+    launch.current = { projectId, worktreePath, herdrTarget, trace };
     if (liveControl.current) liveControl.current.herdrTarget = herdrTarget;
-  }, [projectId, worktreePath, herdrTarget]);
+  }, [projectId, worktreePath, herdrTarget, trace]);
   useLayoutEffect(() => {
     translate.current = t;
   }, [t]);
@@ -387,6 +389,7 @@ export function TerminalPane({
               terminalDisplay(terminal.options.theme ?? {}),
               agentCoreSession,
               quickLaunch,
+              request.trace,
             );
         return session
           .then((session) => {

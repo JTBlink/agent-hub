@@ -114,7 +114,12 @@ export function useDedicatedTerminalShortcut({
     };
   }, [projectId, path]);
 
-  return async (entry: ToolbarEntry, launch: AgentLaunch, prompt: string) => {
+  return async (
+    entry: ToolbarEntry,
+    launch: AgentLaunch,
+    prompt: string,
+    origin: import("../../lib/terminalLayout").TerminalOrigin,
+  ) => {
     const unavailable = () =>
       new Error(t("terminalToolbar.dedicatedUnavailable"));
     if (!herdrEnabled || !path) {
@@ -209,7 +214,7 @@ export function useDedicatedTerminalShortcut({
           return;
         }
         if (!canAdd()) throw new Error(t("worktree.terminalLimit"));
-        const tab = createTerminalTab(projectId, undefined, path);
+        const tab = createTerminalTab(projectId, undefined, path, origin);
         tab.title = entry.label;
         tab.agent = launch.agent;
         tab.quickLaunch = {

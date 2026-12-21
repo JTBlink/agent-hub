@@ -20,6 +20,9 @@ pub struct InteractiveAgent {
 }
 
 impl InteractiveAgent {
+    pub(crate) fn kind(&self) -> &'static str {
+        self.agent.kind()
+    }
     pub(crate) fn has_prompt(&self) -> bool {
         self.prompt.as_ref().is_some_and(|text| !text.is_empty())
     }

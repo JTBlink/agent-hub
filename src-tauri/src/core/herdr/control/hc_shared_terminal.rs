@@ -3,7 +3,7 @@ use super::hc::{checkout, desktop_directory};
 use super::hc_layout::{terminal_addresses, terminal_tab, valid_id, SPACE_PREFIX};
 use super::hc_management::{tabs_mut, Document};
 use crate::core::herdr::hc::{local_address, Core};
-use crate::core::terminal::interactive::SourcePane;
+use crate::core::terminal::{interactive::SourcePane, trace};
 use anyhow::{ensure, Context, Result};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -660,7 +660,16 @@ fn place_running_terminal(
         .and_then(checkout)
         .context("Workspace directory is unavailable")?;
     let token = uuid::Uuid::new_v4().simple().to_string();
-    Document::update(core, |document| {
+    let kind = match &placement {
+        Placement::Checkout => "checkout",
+        Placement::FromPane(_) => "from_pane",
+        Placement::Managed(_) => trace::MANAGED,
+        Placement::Workspace(_) => "workspace",
+        Placement::After { .. } => trace::NEW_TAB,
+        Placement::Split { axis: "row", .. } => trace::SPLIT_RIGHT,
+        Placement::Split { .. } => trace::SPLIT_DOWN,
+    };
+    let result = Document::update(core, |document| {
         let snapshot = core.call("terminal.list", json!({}))?;
         let live = snapshot["terminals"]
             .as_array()
@@ -714,7 +723,24 @@ fn place_running_terminal(
             } => place_beside(document, workspace, terminal, address, &token, Some(axis)),
         }?;
         Ok(((placement, format!("hc:{identity}")), changed))
-    })
+    });
+    trace::Event {
+        operation: trace::PUBLISH.into(),
+        kind: Some(kind.into()),
+        hc_session: Some(core.session_key()),
+        hc_pane: Some(format!("hc:{address}")),
+        hc_tab: result.as_ref().ok().map(|(p, _)| p.tab.clone()),
+        terminal: result.as_ref().ok().map(|(_, id)| id.clone()),
+        result: if result.is_ok() {
+            trace::OK
+        } else {
+            trace::FAILED
+        }
+        .into(),
+        ..Default::default()
+    }
+    .emit();
+    result
 }
 
 /// Keep only live panes in a managed task tab, so each task shows one pane per running Agent.

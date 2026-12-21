@@ -5,6 +5,7 @@ pub(crate) mod interactive;
 pub(crate) mod launch_command;
 mod process;
 mod script;
+pub mod trace;
 pub use script::prepare_script;
 mod session;
 mod shell;
