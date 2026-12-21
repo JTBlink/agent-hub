@@ -1357,9 +1357,12 @@ it("filters by project path alongside source and counts only matching hidden tas
   });
   await render();
   await select("任务创建者", "all");
-  const options = container.querySelectorAll(
-    "select[aria-label='任务项目'] option",
-  );
+  const projectHeader = container.querySelector(
+    'thead th[aria-label="项目工作区"]',
+  )!;
+  const trigger = projectHeader.querySelector('button[aria-label="任务项目"]')!;
+  expect(trigger.textContent).toBe("项目工作区");
+  const options = projectHeader.querySelectorAll("select option");
   expect(Array.from(options, (option) => option.textContent)).toEqual([
     "全部项目",
     "未指定项目",
@@ -1367,6 +1370,7 @@ it("filters by project path alongside source and counts only matching hidden tas
     "Portal",
   ]);
   await select("任务项目", "path:/one/app");
+  expect(trigger.textContent).toBe("Portal");
   expect(container.textContent).toContain("显示 1 个任务");
   expect(container.textContent).toContain("已隐藏 1 个系统内置任务");
   expect(container.querySelector("tbody")?.textContent).toContain("系统备份");
@@ -1379,6 +1383,7 @@ it("filters by project path alongside source and counts only matching hidden tas
   expect(container.querySelector("tbody")?.textContent).toContain("本机维护");
   expect(container.textContent).not.toContain("已隐藏");
   await select("任务项目", "all");
+  expect(trigger.textContent).toBe("项目工作区");
   expect(container.querySelectorAll("tbody tr")).toHaveLength(3);
 });
 

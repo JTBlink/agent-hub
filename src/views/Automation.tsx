@@ -543,10 +543,6 @@ export function Automation() {
       <AutomationToolbar
         query={query}
         onQuery={setQuery}
-        project={currentProject}
-        projectOptions={options}
-        hasUnassigned={hasUnassigned}
-        onProject={setProject}
         source={currentSource}
         onSource={setSource}
         status={status}
@@ -562,6 +558,10 @@ export function Automation() {
       />
       {feedback}
       <AutomationTaskTable
+        project={currentProject}
+        projectOptions={options}
+        hasUnassigned={hasUnassigned}
+        onProject={setProject}
         tasks={tasks}
         projects={projects}
         tools={tools}

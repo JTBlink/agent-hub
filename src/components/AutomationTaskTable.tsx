@@ -26,6 +26,7 @@ import {
   automationSchedule,
   automationTime,
 } from "../lib/automation";
+import { ThemedSelect } from "./ThemedSelect";
 import { AutomationOriginBadge } from "./AutomationOriginBadge";
 import { AutomationStatusBadge } from "./AutomationStatusBadge";
 import { AutomationTaskIcon } from "./AutomationTaskIcon";
@@ -47,6 +48,10 @@ const columns = [
 export function AutomationTaskTable({
   tasks,
   projects,
+  project,
+  projectOptions,
+  hasUnassigned,
+  onProject,
   tools,
   loading,
   emptyMessage,
@@ -57,6 +62,10 @@ export function AutomationTaskTable({
 }: {
   tasks: AutomationTask[];
   projects: Project[];
+  project: string;
+  projectOptions: { value: string; label: string }[];
+  hasUnassigned: boolean;
+  onProject: (value: string) => void;
   tools: readonly ToolInfo[];
   loading: boolean;
   emptyMessage: string;
@@ -86,11 +95,46 @@ export function AutomationTaskTable({
         <caption className="sr-only">{t("automation.title")}</caption>
         <thead className="border-b border-border-subtle bg-bg-secondary text-muted">
           <tr>
-            {columns.map((key) => (
-              <th key={key} scope="col" className="px-4 py-3 font-medium">
-                {t(`automation.columns.${key}`)}
-              </th>
-            ))}
+            {columns.map((key) =>
+              key === "project" ? (
+                <th
+                  key={key}
+                  scope="col"
+                  aria-label={t("automation.columns.project")}
+                  className="px-4 py-1 font-medium"
+                >
+                  <ThemedSelect
+                    value={project}
+                    onChange={(event) => onProject(event.target.value)}
+                    aria-label={t("automation.projectFilter")}
+                    renderValue={(value, label) =>
+                      value === "all" ? t("automation.columns.project") : label
+                    }
+                    fitContent
+                    className={cn(
+                      "h-8 w-fit max-w-36 cursor-pointer gap-1 border-0 bg-transparent px-0 align-middle text-xs font-medium hover:bg-transparent hover:text-primary",
+                      project === "all" ? "text-muted" : "text-accent",
+                    )}
+                  >
+                    <option value="all">{t("automation.allProjects")}</option>
+                    {hasUnassigned && (
+                      <option value="none">
+                        {t("automation.unassignedProject")}
+                      </option>
+                    )}
+                    {projectOptions.map(({ value, label }) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </ThemedSelect>
+                </th>
+              ) : (
+                <th key={key} scope="col" className="px-4 py-3 font-medium">
+                  {t(`automation.columns.${key}`)}
+                </th>
+              ),
+            )}
             <th scope="col">
               <span className="sr-only">{t("automation.details")}</span>
             </th>

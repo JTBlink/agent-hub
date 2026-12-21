@@ -10,10 +10,6 @@ export type AutomationOriginFilter = "all" | AutomationTaskOrigin;
 export function AutomationToolbar({
   query,
   onQuery,
-  project,
-  projectOptions,
-  hasUnassigned,
-  onProject,
   source,
   onSource,
   status,
@@ -28,10 +24,6 @@ export function AutomationToolbar({
   searchRef,
 }: {
   query: string;
-  project: string;
-  projectOptions: { value: string; label: string }[];
-  hasUnassigned: boolean;
-  onProject: (value: string) => void;
   onQuery: (value: string) => void;
   source: AutomationSourceFilter;
   onSource: (value: AutomationSourceFilter) => void;
@@ -69,22 +61,6 @@ export function AutomationToolbar({
             className="app-input w-full pl-9"
           />
         </label>
-        <ThemedSelect
-          value={project}
-          onChange={(event) => onProject(event.target.value)}
-          aria-label={t("automation.projectFilter")}
-          className="app-input max-w-52"
-        >
-          <option value="all">{t("automation.allProjects")}</option>
-          {hasUnassigned && (
-            <option value="none">{t("automation.unassignedProject")}</option>
-          )}
-          {projectOptions.map(({ value, label }) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </ThemedSelect>
         <ThemedSelect
           value={origin}
           onChange={(e) => {
