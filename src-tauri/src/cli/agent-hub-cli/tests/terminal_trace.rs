@@ -46,3 +46,38 @@ fn selects_exact_ids_across_rotation_and_omits_untrusted_fields() {
     args.id = Some("t25".into());
     assert!(read_events(dir.path(), &args).unwrap().is_empty());
 }
+
+#[test]
+fn follows_an_interrupted_launch_from_core_address_to_desktop_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let line = |event: Value| {
+        format!(
+        "2026-12-21T19:20:31.661+08:00 INFO  [app_lib::core::terminal::trace] {MARKER}{event}\n"
+    )
+    };
+    let request = line(
+        json!({"operation":"request","result":"pending","request":"r1","source":"workspace","pid":"123"}),
+    );
+    let spawned = line(
+        json!({"operation":"spawn","result":"ok","request":"r1","source":"workspace","hc_pane":"hc:t259","hc_session":"default","pid":"123"}),
+    );
+    fs::write(
+        dir.path()
+            .join(format!("{}.log", central_repo::APP_LOG_FILE_STEM)),
+        request + &spawned,
+    )
+    .unwrap();
+    let mut args = TraceArgs {
+        id: Some("t259".into()),
+        limit: 10,
+    };
+    let events = read_events(dir.path(), &args).unwrap();
+    assert_eq!(events[0]["request"], "r1");
+    assert_eq!(events[0]["pid"], "123");
+    assert!(events[0]["explanation"].as_str().unwrap().contains("HC"));
+    args.id = Some("r1".into());
+    let events = read_events(dir.path(), &args).unwrap();
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0]["operation"], "request");
+    assert_eq!(events[1]["source"], "workspace");
+}

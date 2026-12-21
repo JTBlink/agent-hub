@@ -50,12 +50,24 @@ pub(crate) fn prepare(
     if let Some(id) = tab.shortcut_id {
         labels[SHORTCUT] = json!(id);
     }
+    if let Some(trace) = &tab.trace {
+        // Keep provenance on the live terminal even when desktop logs rotate.
+        let fields = trace.fields();
+        for key in ["request", "source", "pid"] {
+            if let Some(value) = fields.get(key) {
+                labels[format!("agenthub.launch.{key}")] = value.clone();
+            }
+        }
+    }
     let address = core.run_terminal(json!({
         "cwd": cwd, "argv": argv, "env": env,
         "size": spec.size, "display": display,
         "labels": labels,
         "no_parent": true, "no_notify": true, "rm": true,
     }))?;
+    if let Some(trace) = tab.trace {
+        trace.spawned(core.session_key(), &address);
+    }
     let preserve_on_detach = Arc::new(AtomicBool::new(false));
     let mut owned = OwnedTerminal {
         core,

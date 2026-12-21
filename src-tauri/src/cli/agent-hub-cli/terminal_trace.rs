@@ -14,7 +14,7 @@ use std::{
 
 #[derive(clap::Args, Debug)]
 pub(super) struct TraceArgs {
-    /// 精确匹配终端、Tab、Pane、会话或快捷指令 ID，如 t250。
+    /// 精确匹配终端、Tab、Pane、会话、请求或快捷指令 ID，如 t250。
     id: Option<String>,
     /// 最多返回多少条最近事件。
     #[arg(long, default_value_t=50,value_parser=clap::value_parser!(u16).range(1..=500))]
@@ -26,6 +26,8 @@ fn explanation(event: &Value) -> &'static str {
         return "操作失败，不能据此认定已创建";
     }
     match event["operation"].as_str() {
+        Some(trace::REQUEST) => "桌面收到创建请求，尚未确认启动",
+        Some(trace::SPAWN) => "HC 已启动终端，尚未确认布局发布和桌面挂接",
         Some(trace::ATTACH) => "挂接已有终端，不能据此推断创建来源",
         Some(trace::PUBLISH) => match event["kind"].as_str() {
             Some(trace::MANAGED) => "受管任务写入共享布局",
@@ -90,6 +92,7 @@ fn read_events(dir: &Path, args: &TraceArgs) -> Result<VecDeque<Value>> {
             let mut fields = event.fields();
             if let Some(id) = &args.id {
                 if ![
+                    "request",
                     "tab",
                     "pane",
                     "session",

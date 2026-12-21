@@ -70,7 +70,8 @@ pub async fn terminal_create(
         Some(TerminalLaunch::Development { .. }) => "development",
         None => "shell",
     };
-    let event = terminal::trace::Event::new(trace, &project_id, kind);
+    let event = terminal::trace::Event::new(trace, &project_id, kind).begin();
+    let launch_trace = event.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         let output = events.clone();
         let owned_agent = matches!(
@@ -90,7 +91,13 @@ pub async fn terminal_create(
                     let shell = launch.is_none();
                     let (command, integration) = match launch {
                         Some(TerminalLaunch::Agent(request)) => {
-                            return request.prepare(project_id, cwd, size, display.as_ref());
+                            return request.prepare(
+                                project_id,
+                                cwd,
+                                size,
+                                display.as_ref(),
+                                launch_trace,
+                            );
                         }
                         Some(TerminalLaunch::NativeAgent {
                             agent,
@@ -135,7 +142,10 @@ pub async fn terminal_create(
                             None,
                             display.as_ref(),
                             None,
-                            Default::default(),
+                            terminal::interactive::TabOptions {
+                                trace: Some(Box::new(launch_trace)),
+                                ..Default::default()
+                            },
                             None,
                         )
                     } else {

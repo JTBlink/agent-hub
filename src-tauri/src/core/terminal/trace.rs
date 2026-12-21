@@ -3,6 +3,8 @@ use super::TerminalSession;
 use crate::core::error::AppError;
 use serde::{Deserialize, Serialize};
 
+pub const REQUEST: &str = "request";
+pub const SPAWN: &str = "spawn";
 pub const CREATE: &str = "create";
 pub const ATTACH: &str = "attach";
 pub const PUBLISH: &str = "publish";
@@ -15,7 +17,7 @@ pub const MANAGED: &str = "managed";
 pub const DESKTOP_ACTION: &str = "desktop_action";
 pub const MARKER: &str = "terminal.lifecycle ";
 
-#[derive(Default, Deserialize, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize)]
 pub struct Origin {
     pub source: Option<String>,
     pub tab: Option<String>,
@@ -24,10 +26,12 @@ pub struct Origin {
     pub shortcut: Option<String>,
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Event {
     #[serde(flatten)]
     pub origin: Origin,
+    pub request: Option<String>,
+    pub pid: Option<String>,
     pub operation: String,
     pub result: String,
     pub project: Option<String>,
@@ -49,6 +53,27 @@ impl Event {
             kind: Some(kind.into()),
             ..Self::default()
         }
+    }
+
+    pub fn begin(mut self) -> Self {
+        self.request = Some(uuid::Uuid::new_v4().to_string());
+        self.pid = Some(std::process::id().to_string());
+        Self {
+            operation: REQUEST.into(),
+            result: "pending".into(),
+            ..self.clone()
+        }
+        .emit();
+        self
+    }
+
+    #[cfg(feature = "herdr")]
+    pub(crate) fn spawned(mut self, session: String, address: &str) {
+        self.operation = SPAWN.into();
+        self.result = OK.into();
+        self.hc_session = Some(session);
+        self.hc_pane = Some(format!("hc:{address}"));
+        self.emit();
     }
 
     pub fn record(mut self, result: &Result<TerminalSession, AppError>) {

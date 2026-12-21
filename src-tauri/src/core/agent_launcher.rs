@@ -75,12 +75,14 @@ impl InteractiveAgent {
     }
 
     pub(crate) fn prepare(
-        self,
+        mut self,
         project_id: String,
         cwd: PathBuf,
         size: TerminalSize,
         display: Option<&TerminalDisplay>,
+        trace: terminal::trace::Event,
     ) -> Result<PreparedTerminal> {
+        self.tab.trace = Some(Box::new(trace));
         if let Some(id) = &self.tab.shortcut_id {
             anyhow::ensure!(
                 (self.has_prompt() || self.core_session.is_some())

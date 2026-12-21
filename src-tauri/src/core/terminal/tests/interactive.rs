@@ -10,6 +10,15 @@ fn agent_tab_provisions_only_the_sidebar_session() -> Result<()> {
     assert!(state.is_absolute() && state.join(".agenthub-sidebar-test").is_file());
     assert!(!state.join("herdr-core").exists());
     let checkout = tempfile::tempdir()?;
+    let trace = crate::core::terminal::trace::Event::new(
+        Some(crate::core::terminal::trace::Origin {
+            source: Some("sidebar".into()),
+            ..Default::default()
+        }),
+        "demo",
+        "codex",
+    )
+    .begin();
     let launch = || {
         let mut command = CommandBuilder::new("/bin/sleep");
         command.arg("30");
@@ -24,7 +33,10 @@ fn agent_tab_provisions_only_the_sidebar_session() -> Result<()> {
             Some("codex"),
             None,
             None,
-            serde_json::from_str(r#"{"sidebar_agent":true}"#)?,
+            TabOptions {
+                trace: Some(Box::new(trace.clone())),
+                ..serde_json::from_str(r#"{"sidebar_agent":true}"#)?
+            },
             None,
         )
     };
@@ -39,6 +51,17 @@ fn agent_tab_provisions_only_the_sidebar_session() -> Result<()> {
             .is_some_and(|id| id.starts_with("hc:space/")));
         let core = session_sources::core("hc:sidebar")?;
         assert_eq!(core.live_addresses()?.len(), 1);
+        let address = identity.pane_id.strip_prefix("hc:").unwrap();
+        let row = core.live_terminal(address)?.unwrap();
+        assert_eq!(row["labels"]["agenthub.launch.source"], "sidebar");
+        assert_eq!(
+            row["labels"]["agenthub.launch.request"],
+            trace.request.as_deref().unwrap()
+        );
+        assert_eq!(
+            row["labels"]["agenthub.launch.pid"],
+            std::process::id().to_string()
+        );
         drop(terminal);
         assert!(core.live_addresses()?.is_empty());
     }

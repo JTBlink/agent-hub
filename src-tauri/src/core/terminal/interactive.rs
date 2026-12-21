@@ -3,6 +3,8 @@ use anyhow::Result;
 
 #[derive(Default, serde::Deserialize)]
 pub(crate) struct TabOptions {
+    #[serde(skip)]
+    pub trace: Option<Box<super::trace::Event>>,
     pub shortcut_id: Option<String>,
     pub tab_title: Option<String>,
     #[cfg(feature = "herdr")]
