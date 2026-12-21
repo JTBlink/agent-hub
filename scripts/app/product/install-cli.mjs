@@ -17,6 +17,19 @@ import {
   productArguments,
 } from "../../../packages/agent-hub-core/build/config.mjs";
 
+export function isProductBuildCli(targetDir, previous) {
+  const scope = relative(targetDir, previous);
+  const suffix = process.platform === "win32" ? ".exe" : "";
+  return (
+    !!scope &&
+    scope !== ".." &&
+    !scope.startsWith("../") &&
+    !scope.startsWith("..\\") &&
+    !isAbsolute(scope) &&
+    basename(previous) === `${DEFAULT_CLI_NAME}${suffix}`
+  );
+}
+
 /** Update the PATH-facing development link after a successful build. */
 export function linkDevelopmentCli(
   product,
@@ -50,15 +63,9 @@ export function linkDevelopmentCli(
       throw new Error("Refusing to replace an existing CLI file");
     }
     const previous = resolve(dirname(link), readlinkSync(link));
-    const scope = relative(product.targetDir, previous);
     if (
       !replaceForeignSymlink &&
-      (!scope ||
-        scope === ".." ||
-        scope.startsWith("../") ||
-        scope.startsWith("..\\") ||
-        isAbsolute(scope) ||
-        basename(previous) !== cargoBinary)
+      !isProductBuildCli(product.targetDir, previous)
     )
       throw new Error(
         "Refusing to replace a CLI link outside this product build directory",

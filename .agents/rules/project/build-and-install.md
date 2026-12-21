@@ -51,7 +51,20 @@ macOS 开发启动会生成完整的 `.app`，使用本机 ad-hoc 签名并验�
 - 默认本机开发和调试打包的配套 CLI 共用 `target/debug`。正式发布及显式指定目标（含 Universal）的配套 CLI 仍使用目标架构目录。
 - sidecar 暂存于 `src-tauri/binaries/`，由脚本生成，不手动维护。
 
-macOS 可打开生成的 DMG，将应用拖入 Applications；Windows 运行生成的安装程序；Linux 使用生成的 deb/rpm 或 AppImage。`./agent-hub.sh install` 的含义是**构建安装包**，需要随后手动安装桌面应用。
+### macOS 一键安装或升级
+
+```bash
+./agent-hub.sh install
+./agent-hub.sh install --product personal
+```
+
+`install` 在本机编译 release 版应用和配套 CLI，直接生成并安装 `.app`。默认路径为 `/Applications/AgentHub.app`，需要对安装目录有写权限。使用 `--product` 时按产品名称和应用标识区分版本。
+
+安装前脚本核对新包标识、版本和 CLI 构建信息。缺少完整包签名时用本机 ad-hoc 签名，已有包签名时保留原签名。严格校验通过后，请求同产品的已安装实例正常退出。退出超时或目标是同名的其他应用时停止安装。替换时暂存旧应用，CLI 更新失败时回退应用，成功后删除整个旧包。项目、设置和终端数据保持原样。安装完成后按需打开新版。
+
+脚本更新应用的 CLI bridge。标准版还会通过 Cargo 更新由当前仓库安装的 `agent-hub-cli`。没有 PATH 入口时在 Cargo bin 目录创建指向应用内 CLI 的链接，已有本项目的开发链接会切换到安装版。其他来源的普通文件和链接会保留并给出提示。
+
+只生成安装包或需要自定义 Tauri 参数时用 `./agent-hub.sh build`。macOS 也可打开 DMG，将应用拖入 Applications。Windows 和 Linux 的 `install` 仍只打包，随后运行安装程序或安装 deb/rpm、使用 AppImage。
 
 Unix 开发环境只更新 CLI 时可执行：
 
@@ -66,7 +79,7 @@ Unix 开发环境只更新 CLI 时可执行：
 
 ## CLI 自动更新
 
-项目入口编译 CLI 成功后会自动验证并更新 `~/.agent-hub/bin/agent-hub-cli` 与版本戳；已有的本仓库开发软链接也会指向本次产物。首次创建 PATH 软链接仍使用 `install --dev`。普通文件、其他项目的软链接保持原样，不会被自动覆盖。
+项目入口编译 CLI 成功后会自动验证并更新 `~/.agent-hub/bin/agent-hub-cli` 与版本戳；已有的本仓库开发软链接也会指向本次产物。创建指向开发产物的 PATH 软链接使用 `install --dev`。普通文件、其他项目的软链接保持原样，不会被自动覆盖。
 
 ```bash
 npm run cli:build                       # debug 编译并更新本机 CLI

@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- macOS 上运行 `./agent-hub.sh install` 会自动打包并安装 release 版应用，替换旧版本并更新配套 CLI。只需打包时使用 `./agent-hub.sh build`。
+
 - 新增 `agent-hub-cli terminal-trace`，可按终端、标签或窗格 ID 追查创建来源，区分分屏、自动恢复和挂接已有终端。
 
 - 自动化列表支持按项目筛选，也可单独查看未指定项目的任务。

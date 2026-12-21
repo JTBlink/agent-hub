@@ -21,6 +21,22 @@ export function builtCliPath({ targetDir, target, profile = "debug" }) {
   );
 }
 
+export function publishCliBridge(binary, env, runner = spawnSync) {
+  const result = runner(binary, ["--json", "publish-cli-bridge"], {
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
+    encoding: "utf8",
+  });
+  if (result.error || result.status !== 0)
+    throw new Error(
+      `CLI bridge update failed: ${result.error?.message ?? result.stderr ?? result.status}`,
+    );
+  const report = JSON.parse(result.stdout);
+  if (!report.ok || !report.path)
+    throw new Error("CLI publication did not return a verified bridge path");
+  return report.path;
+}
+
 export function publishBuiltCli({
   targetDir,
   target,
@@ -44,18 +60,7 @@ export function publishBuiltCli({
     }
   }
   const binary = builtCliPath({ targetDir, target, profile });
-  const result = runner(binary, ["--json", "publish-cli-bridge"], {
-    env,
-    stdio: ["ignore", "pipe", "pipe"],
-    encoding: "utf8",
-  });
-  if (result.error || result.status !== 0)
-    throw new Error(
-      `CLI bridge update failed: ${result.error?.message ?? result.stderr ?? result.status}`,
-    );
-  const report = JSON.parse(result.stdout);
-  if (!report.ok || !report.path)
-    throw new Error("CLI publication did not return a verified bridge path");
+  publishCliBridge(binary, env, runner);
   const link = resolve(
     env.AGENT_HUB_CLI_BIN_DIR ||
       resolve(env.CARGO_HOME || resolve(homedir(), ".cargo"), "bin"),

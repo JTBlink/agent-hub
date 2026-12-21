@@ -189,6 +189,31 @@ function workingDirectories(processes, root, runner) {
 const sleep = (ms) =>
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
+export function stopInstalledMacApp(
+  id,
+  {
+    runner = spawnSync,
+    quitInstalled = quitInstalledMacApp,
+    pause = sleep,
+    installedGraceMs = 15000,
+  } = {},
+) {
+  const pids = new Set(quitInstalled(productBundleIdentifier(id), runner));
+  if (pids.size) {
+    console.log("等待当前产品的 AgentHub 安装版退出…");
+    const deadline = Date.now() + installedGraceMs;
+    while (
+      processSnapshot(runner).some(
+        (item) => pids.has(item.pid) && !item.stat.startsWith("Z"),
+      )
+    ) {
+      if (Date.now() >= deadline)
+        throw new Error("AgentHub 安装版未退出，停止操作。");
+      pause(100);
+    }
+  }
+}
+
 /** Stop launchers first so their watchers cannot respawn the old application. */
 export function stopDev({
   root = resolve(repositoryRoot),
@@ -201,24 +226,13 @@ export function stopDev({
   quitInstalled = quitInstalledMacApp,
   installedGraceMs = 15000,
 } = {}) {
-  if (platform === "darwin") {
-    const pids = new Set(
-      quitInstalled(productBundleIdentifier(product?.id), runner),
-    );
-    if (pids.size) {
-      console.log("等待当前产品的 AgentHub 安装版退出…");
-      const deadline = Date.now() + installedGraceMs;
-      while (
-        processSnapshot(runner).some(
-          (item) => pids.has(item.pid) && !item.stat.startsWith("Z"),
-        )
-      ) {
-        if (Date.now() >= deadline)
-          throw new Error("AgentHub 安装版未退出，停止启动。");
-        pause(100);
-      }
-    }
-  }
+  if (platform === "darwin")
+    stopInstalledMacApp(product?.id, {
+      runner,
+      quitInstalled,
+      pause,
+      installedGraceMs,
+    });
   root = realpathSync(root);
   const snapshot = processSnapshot(runner);
   const targets = devProcesses(

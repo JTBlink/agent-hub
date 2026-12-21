@@ -8,6 +8,7 @@ import {
   productArguments,
   loadProduct,
 } from "../../packages/agent-hub-core/build/config.mjs";
+import { installMacApp } from "./install-macos.mjs";
 import { installDevelopmentCli } from "./product/install-cli.mjs";
 
 export const ROOT_DIR = resolve(repositoryRoot);
@@ -26,12 +27,13 @@ export function usage() {
   test      运行前端和 Rust 测试
   lint      运行 ESLint 和 Cargo Clippy
   version   显示应用版本号
-  install                      构建当前平台安装包（./agent-hub.sh）
+  install                      macOS 构建并安装 release 应用、更新 CLI，其他平台仅打包
   install --dev [debug|release] 编译并软链接开发 CLI（仅开发模式）
   help      显示此帮助
 
 产品选择: --product standard（默认，全功能）、--product personal 或 --product agent-flow（定制版）
-示例: ./agent-hub.sh build --product personal
+示例: ./agent-hub.sh install
+      ./agent-hub.sh build --product personal
       ./agent-hub.sh dev --product personal
       ./agent-hub.sh install --dev debug --product personal
 `;
@@ -207,9 +209,20 @@ export function runCommand(
       }
       return runNpm(["run", "tauri", "--", "dev", ...args], runner);
     case "install":
-      return args.includes("--dev")
-        ? installDevelopmentCli(args.filter((arg) => arg !== "--dev"))
-        : runNpm(["run", "tauri", "--", "build", ...args], runner);
+      if (args.includes("--dev"))
+        return installDevelopmentCli(args.filter((arg) => arg !== "--dev"));
+      if (process.platform !== "darwin")
+        return runNpm(["run", "tauri", "--", "build", ...args], runner);
+      try {
+        return installMacApp(args, (buildArgs, env) =>
+          runNpm(["run", "tauri", "--", ...buildArgs], (cmd, argv, options) =>
+            runner(cmd, argv, { ...options, env }),
+          ),
+        );
+      } catch (error) {
+        console.error("安装失败：", error.message);
+        return 1;
+      }
     case "build":
       return runNpm(["run", "tauri", "--", "build", ...args], runner);
     case "clean":
