@@ -11,6 +11,7 @@ import { HelpTooltip } from "../HelpTooltip";
 import { useTranslation } from "react-i18next";
 import {
   isToolbarLaunch,
+  shortcutScopeKey,
   type ToolbarEntry,
   type ResolvedShortcut,
   type groupShortcuts,
@@ -98,13 +99,7 @@ function ShortcutButton({
   }
   const named = isToolbarLaunch(entry);
   const project = entry.scope === "project";
-  const status = project
-    ? t(
-        entry.overridden
-          ? "terminalToolbar.projectOverride"
-          : "terminalToolbar.projectOnly",
-      )
-    : undefined;
+  const status = project ? t(shortcutScopeKey(entry)) : undefined;
   const tooltip = [
     name,
     status,

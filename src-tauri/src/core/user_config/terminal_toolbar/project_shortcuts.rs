@@ -11,6 +11,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod layers;
+use layers::Base;
+pub(crate) use layers::Roots;
+
 const FILE: &str = ".agent-hub/shortcuts.json";
 const LIMIT: usize = 64;
 const FIELDS: &[&str] = &[
@@ -37,8 +41,10 @@ pub struct Worktree {
 }
 
 impl Worktree {
-    fn directory(&self, store: &SkillStore) -> Result<PathBuf> {
-        project_worktrees::directory(store, &self.project_id, Some(&self.worktree_path))
+    fn roots(&self, store: &SkillStore) -> Result<Roots> {
+        let current =
+            project_worktrees::directory(store, &self.project_id, Some(&self.worktree_path))?;
+        Roots::new(store, &self.project_id, current)
     }
 }
 
@@ -67,10 +73,11 @@ pub(crate) struct Scoped<T> {
     pub entry: T,
     pub scope: &'static str,
     pub overridden: bool,
+    pub inherited: bool,
 }
 
 impl Entry {
-    pub(crate) fn scoped<T>(&self, overridden: bool, entry: T) -> Scoped<T> {
+    pub(crate) fn scoped<T>(&self, overridden: bool, inherited: bool, entry: T) -> Scoped<T> {
         Scoped {
             entry,
             scope: if overridden || self.project_id.is_some() {
@@ -79,6 +86,7 @@ impl Entry {
                 GLOBAL
             },
             overridden,
+            inherited,
         }
     }
 }
@@ -88,6 +96,8 @@ pub struct Snapshot {
     revision: String,
     entries: Vec<Scoped<Entry>>,
     changes: Vec<Entry>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parent_changes: Option<Vec<Entry>>,
     unmatched_override_ids: Vec<String>,
 }
 
@@ -227,32 +237,6 @@ impl Config {
         }
     }
 
-    fn snapshot(&self, toolbar: Toolbar, project_id: &str, revision: &str) -> Result<Snapshot> {
-        let (effective, changes) = self.effective(toolbar, project_id)?;
-        let changed_ids: HashSet<_> = changes.iter().map(|entry| entry.id.as_str()).collect();
-        let unmatched_override_ids = self
-            .document
-            .overrides
-            .keys()
-            .filter(|id| !changed_ids.contains(id.as_str()))
-            .cloned()
-            .collect();
-        Ok(Snapshot {
-            revision: self.revision(revision),
-            entries: effective
-                .project_shortcuts(Some(project_id))
-                .map(|(_, entry)| {
-                    entry.scoped(
-                        self.document.overrides.contains_key(&entry.id),
-                        entry.clone(),
-                    )
-                })
-                .collect(),
-            changes,
-            unmatched_override_ids,
-        })
-    }
-
     fn with_changes(
         &self,
         toolbar: &Toolbar,
@@ -285,6 +269,15 @@ impl Config {
             );
             entry.project_id = None;
             validate_entry(&entry)?;
+            if self
+                .document
+                .entries
+                .iter()
+                .any(|local| local.id == entry.id)
+            {
+                document.entries.push(entry);
+                continue;
+            }
             if let Some(original) = toolbar.entries.iter().find(|base| base.id == entry.id) {
                 ensure!(
                     original.shortcut_in(Some(project_id)),
@@ -314,17 +307,17 @@ fn revision(global_revision: &str, project_content: Option<&str>) -> String {
     hex::encode(digest.finalize())
 }
 
-pub(crate) fn read_definition(root: &Path) -> Result<Definition> {
-    Ok(read(root)?.into_definition(&load()?.revision))
+pub(crate) fn read_definition(root: &Roots, project_id: &str) -> Result<Definition> {
+    Ok(read(&root.current)?.into_definition(&root.base(load()?, project_id)?.revision))
 }
 
 /// Edit only repository-owned entries. Overrides stay in the same revision-checked document.
 pub(crate) fn edit_entries<T>(
-    root: &Path,
+    root: &Roots,
     project_id: &str,
     edit: impl FnOnce(&mut Toolbar) -> Result<T>,
 ) -> Result<T> {
-    let mut definition = read_definition(root)?;
+    let mut definition = read_definition(root, project_id)?;
     let mut toolbar = Toolbar::empty();
     toolbar.entries = std::mem::take(&mut definition.document.entries);
     let result = edit(&mut toolbar)?;
@@ -339,51 +332,32 @@ pub(crate) fn edit_entries<T>(
 }
 
 pub(crate) fn apply_definition(
-    root: &Path,
+    root: &Roots,
     project_id: &str,
     input: &str,
     expected: Option<&str>,
 ) -> Result<Definition> {
     let document = serde_json::from_str(input).context("Invalid project shortcuts JSON")?;
     let _lock = RepoLock::acquire_foreground("save project shortcuts")?;
-    let existing = project_file_edit::read_config(root, FILE)?;
-    let global = super::read_local()?;
+    let existing = project_file_edit::read_config(&root.current, FILE)?;
+    let base = root.base(super::read_local()?, project_id)?;
     if let Some(expected) = expected {
         ensure!(
-            revision(&global.revision, existing.as_deref()) == expected,
+            revision(&base.revision, existing.as_deref()) == expected,
             "Shortcut settings changed. Read the revision again before applying."
         );
     }
-    let (config, snapshot) = persist(root, project_id, global, existing.as_deref(), document)?;
+    let (config, snapshot) = persist(root, project_id, base, existing.as_deref(), document)?;
     Ok(Definition {
         revision: snapshot.revision,
         document: config.document,
     })
 }
 
-/// Resolve entries and their override IDs from a single worktree snapshot.
-pub(crate) fn effective_with_overrides(
-    root: &Path,
-    toolbar: Toolbar,
-    project_id: &str,
-) -> Result<(Toolbar, HashSet<String>)> {
-    let config = read(root)?;
-    let (toolbar, _) = config.effective(toolbar, project_id)?;
-    Ok((toolbar, config.document.overrides.into_keys().collect()))
-}
-
-pub(super) fn effective_at(root: &Path, toolbar: Toolbar, project_id: &str) -> Result<Toolbar> {
-    effective_with_overrides(root, toolbar, project_id).map(|(toolbar, _)| toolbar)
-}
-
 pub fn load_for_worktree(store: &SkillStore, worktree: Worktree) -> Result<Snapshot> {
-    let root = worktree.directory(store)?;
-    let global = load()?;
-    read(&root)?.snapshot(
-        global.document.unwrap_or_else(Toolbar::empty),
-        &worktree.project_id,
-        &global.revision,
-    )
+    let root = worktree.roots(store)?;
+    let base = root.base(load()?, &worktree.project_id)?;
+    read(&root.current)?.snapshot(base, &worktree.project_id)
 }
 
 pub(crate) fn watch_for_worktree(
@@ -391,37 +365,48 @@ pub(crate) fn watch_for_worktree(
     worktree: Worktree,
     on_change: impl Fn(bool) + Send + 'static,
 ) -> Result<notify::RecommendedWatcher> {
-    let root = worktree.directory(store)?;
+    let root = worktree.roots(store)?;
     watch_shortcut_file(&root, on_change)
 }
 
 fn watch_shortcut_file(
-    root: &Path,
+    roots: &Roots,
     on_change: impl Fn(bool) + Send + 'static,
 ) -> Result<notify::RecommendedWatcher> {
     use notify::{RecursiveMode, Watcher};
-    let file = project_worktrees::file_path(root, FILE)?;
-    let directory = file
-        .parent()
-        .context("Missing shortcut settings directory")?
-        .to_owned();
-    let watched_directory = directory.clone();
+    let roots = std::iter::once(&roots.current).chain(roots.parent.iter());
+    let mut targets = Vec::new();
+    for root in roots {
+        let file = project_worktrees::file_path(root, FILE)?;
+        let directory = file
+            .parent()
+            .context("Missing shortcut settings directory")?
+            .to_owned();
+        targets.push((root.clone(), directory, file));
+    }
+    let watched = targets.clone();
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
         if let Ok(event) = event {
             if event.kind.is_access() {
                 return;
             }
-            let directory_changed = event.paths.contains(&watched_directory) || event.need_rescan();
-            if directory_changed || event.paths.contains(&file) {
+            let directory_changed =
+                event.need_rescan() || watched.iter().any(|(_, dir, _)| event.paths.contains(dir));
+            if directory_changed
+                || watched
+                    .iter()
+                    .any(|(_, _, file)| event.paths.contains(file))
+            {
                 on_change(directory_changed);
             }
         }
     })?;
-    // A newly created config directory must be detected even before it can be watched.
-    watcher.watch(root, RecursiveMode::NonRecursive)?;
-    if let Ok(meta) = directory.symlink_metadata() {
-        if meta.is_dir() && !crate::core::path_guard::is_link_or_reparse_point(&meta) {
-            watcher.watch(&directory, RecursiveMode::NonRecursive)?;
+    for (root, directory, _) in targets {
+        watcher.watch(&root, RecursiveMode::NonRecursive)?;
+        if let Ok(meta) = directory.symlink_metadata() {
+            if meta.is_dir() && !crate::core::path_guard::is_link_or_reparse_point(&meta) {
+                watcher.watch(&directory, RecursiveMode::NonRecursive)?;
+            }
         }
     }
     Ok(watcher)
@@ -433,7 +418,7 @@ pub fn save(
     revision: String,
     changes: Vec<Entry>,
 ) -> Result<Snapshot> {
-    let root = worktree.directory(store)?;
+    let root = worktree.roots(store)?;
     let _lock = RepoLock::acquire_foreground("save project shortcuts")?;
     save_at(
         &root,
@@ -445,37 +430,30 @@ pub fn save(
 }
 
 fn save_at(
-    root: &Path,
+    root: &Roots,
     project_id: &str,
     global: ToolbarSnapshot,
     revision: &str,
     changes: Vec<Entry>,
 ) -> Result<Snapshot> {
-    let config = read(root)?;
+    let config = read(&root.current)?;
+    let base = root.base(global, project_id)?;
     ensure!(
-        config.revision(&global.revision) == revision,
+        config.revision(&base.revision) == revision,
         "Shortcut settings changed. Reopen the editor before saving."
     );
-    let empty = Toolbar::empty();
-    let document = config.with_changes(
-        global.document.as_ref().unwrap_or(&empty),
-        project_id,
-        changes,
-    )?;
-    let (_, snapshot) = persist(
-        root,
-        project_id,
-        global,
-        config.content.as_deref(),
-        document,
-    )?;
+    if changes.is_empty() && config.content.is_none() {
+        return config.snapshot(base, project_id);
+    }
+    let document = config.with_changes(&base.toolbar, project_id, changes)?;
+    let (_, snapshot) = persist(root, project_id, base, config.content.as_deref(), document)?;
     Ok(snapshot)
 }
 
 fn persist(
-    root: &Path,
+    root: &Roots,
     project_id: &str,
-    global: ToolbarSnapshot,
+    base: Base,
     previous: Option<&str>,
     document: Document,
 ) -> Result<(Config, Snapshot)> {
@@ -485,17 +463,13 @@ fn persist(
         content: Some(content),
         document,
     };
-    let snapshot = config.snapshot(
-        global.document.unwrap_or_else(Toolbar::empty),
-        project_id,
-        &global.revision,
-    )?;
+    let snapshot = config.snapshot(base, project_id)?;
     if let Some(content) = config
         .content
         .as_deref()
         .filter(|content| Some(*content) != previous)
     {
-        project_file_edit::save_config(root, FILE, previous, content)?;
+        project_file_edit::save_config(&root.current, FILE, previous, content)?;
     }
     Ok((config, snapshot))
 }

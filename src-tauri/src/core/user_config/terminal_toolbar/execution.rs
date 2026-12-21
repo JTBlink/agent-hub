@@ -143,7 +143,11 @@ pub fn effective_toolbar(
 ) -> Result<(Toolbar, Option<String>, PathBuf)> {
     let (project_id, directory) = resolve_location(store, request, require_workspace)?;
     let toolbar = match project_id.as_deref() {
-        Some(id) => project_shortcuts::effective_at(&directory, toolbar, id)?,
+        Some(id) => {
+            project_shortcuts::Roots::new(store, id, directory.clone())?
+                .resolve(toolbar, id)?
+                .toolbar
+        }
         None => toolbar,
     };
     Ok((toolbar, project_id, directory))

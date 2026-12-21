@@ -2,6 +2,20 @@ use super::*;
 use serde_json::json;
 use std::{fs, sync::mpsc, time::Duration};
 
+fn roots(path: &Path) -> Roots {
+    Roots {
+        current: path.to_owned(),
+        parent: None,
+    }
+}
+
+fn global() -> ToolbarSnapshot {
+    ToolbarSnapshot {
+        document: Some(base()),
+        revision: "global".into(),
+    }
+}
+
 fn base() -> Toolbar {
     serde_json::from_value(json!({
         "schema_version": 1, "show_labels": true,
@@ -43,7 +57,7 @@ fn reads_multiple_field_overrides_and_project_only_shortcuts() {
         },
         "entries": [{ "id": "lint", "action": "command", "label": "Lint", "icon": "terminal", "visible": true, "command": "cargo clippy" }]
     }).to_string()).unwrap();
-    let resolved = effective_at(root, base(), "app").unwrap();
+    let resolved = roots(root).resolve(base(), "app").unwrap().toolbar;
     assert_eq!(resolved.entries.len(), 3);
     let review = &resolved.entries[0];
     assert_eq!(review.prompt.as_deref(), Some("Review API compatibility"));
@@ -54,7 +68,7 @@ fn reads_multiple_field_overrides_and_project_only_shortcuts() {
     assert_eq!(resolved.entries[2].project_id.as_deref(), Some("app"));
     let snapshot = read(root)
         .unwrap()
-        .snapshot(base(), "app", "global")
+        .snapshot(roots(root).base(global(), "app").unwrap(), "app")
         .unwrap();
     assert_eq!(snapshot.unmatched_override_ids, ["codex"]);
     assert!(snapshot.entries.iter().all(|item| item.entry.id != "codex"));
@@ -63,8 +77,10 @@ fn reads_multiple_field_overrides_and_project_only_shortcuts() {
     assert_eq!(snapshot.entries[2].scope, "project");
     assert!(!snapshot.entries[2].overridden);
     assert_eq!(
-        effective_at(tempfile::tempdir().unwrap().path(), base(), "other")
+        roots(tempfile::tempdir().unwrap().path())
+            .resolve(base(), "other")
             .unwrap()
+            .toolbar
             .entries
             .len(),
         2
@@ -76,17 +92,13 @@ fn turns_an_editor_draft_into_only_changed_fields_and_restores_entries_independe
     let worktree = tempfile::tempdir().unwrap();
     let root = worktree.path();
     let config = read(root).unwrap();
-    let global = || ToolbarSnapshot {
-        document: Some(base()),
-        revision: "global".into(),
-    };
     let revision = config.revision("global");
     let mut drafts = base().entries;
     drafts[0].prompt = None;
     drafts[0].new_tab = false;
     drafts[1].command = Some("cargo test".into());
-    let saved = save_at(root, "app", global(), &revision, drafts).unwrap();
-    assert!(save_at(root, "app", global(), &revision, Vec::new()).is_err());
+    let saved = save_at(&roots(root), "app", global(), &revision, drafts).unwrap();
+    assert!(save_at(&roots(root), "app", global(), &revision, Vec::new()).is_err());
     let updated = read(root).unwrap().document;
     let patch = &updated.overrides["review"];
     assert_eq!(
@@ -99,7 +111,7 @@ fn turns_an_editor_draft_into_only_changed_fields_and_restores_entries_independe
     );
 
     let restored = save_at(
-        root,
+        &roots(root),
         "app",
         global(),
         &saved.revision,
@@ -126,7 +138,12 @@ fn notices_an_atomic_save_of_worktree_shortcuts() {
     project_file_edit::save_config(&root, FILE, None, initial).unwrap();
 
     let (changed, events) = mpsc::sync_channel(1);
-    let _watcher = watch_shortcut_file(&root, move |directory_changed| {
+    let child = tempfile::tempdir().unwrap();
+    let linked = Roots {
+        current: child.path().canonicalize().unwrap(),
+        parent: Some(root.clone()),
+    };
+    let _watcher = watch_shortcut_file(&linked, move |directory_changed| {
         if !directory_changed {
             let _ = changed.try_send(());
         }
@@ -139,4 +156,57 @@ fn notices_an_atomic_save_of_worktree_shortcuts() {
         read(&root).unwrap().document.overrides["codex"]["visible"],
         json!(false)
     );
+}
+
+#[test]
+fn desktop_edits_only_local_fields_and_restores_the_project_base() {
+    let main = tempfile::tempdir().unwrap();
+    let child = tempfile::tempdir().unwrap();
+    let roots = Roots {
+        current: child.path().to_owned(),
+        parent: Some(main.path().to_owned()),
+    };
+    let parent = r#"{"schema_version":1,"overrides":{"review":{"prompt":"Project review"},"missing":{"visible":false}},"entries":[{"id":"lint","action":"command","label":"Lint","icon":"terminal","visible":true,"command":"cargo clippy"}]}"#;
+    project_file_edit::save_config(main.path(), FILE, None, parent).unwrap();
+    let load = || {
+        read(child.path())
+            .unwrap()
+            .snapshot(roots.base(global(), "app").unwrap(), "app")
+            .unwrap()
+    };
+    let initial = load();
+    assert!(initial.changes.is_empty());
+    save_at(&roots, "app", global(), &initial.revision, vec![]).unwrap();
+    assert!(!child.path().join(FILE).exists());
+    assert_eq!(initial.unmatched_override_ids, ["missing"]);
+    assert!(initial.entries[0].inherited && initial.entries[0].overridden);
+    let mut edits = initial.parent_changes.unwrap();
+    assert_eq!(edits.len(), 2);
+    edits[0].label = "Child review".into();
+    edits[1].visible = false;
+    let saved = save_at(&roots, "app", global(), &initial.revision, edits).unwrap();
+    assert!(!saved.entries[0].inherited);
+    assert!(saved.entries[2].overridden);
+    let doc = read(child.path()).unwrap().document;
+    assert_eq!(
+        serde_json::to_value(doc).unwrap(),
+        json!({"schema_version":1,"overrides":{"review":{"label":"Child review"},"lint":{"visible":false}}})
+    );
+    let changed = parent.replace("Project review", "Revised");
+    project_file_edit::save_config(main.path(), FILE, Some(parent), &changed).unwrap();
+    assert!(save_at(&roots, "app", global(), &saved.revision, vec![]).is_err());
+    let updated = load();
+    assert_eq!(updated.entries[0].entry.prompt.as_deref(), Some("Revised"));
+    let restored = save_at(&roots, "app", global(), &updated.revision, vec![]).unwrap();
+    assert!(restored.entries[0].inherited);
+    assert!(restored.entries[2].entry.visible);
+    assert_eq!(fs::read_to_string(main.path().join(FILE)).unwrap(), changed);
+    // A checked-in file present in both working trees must not duplicate entries.
+    fs::write(child.path().join(FILE), parent).unwrap();
+    let copied = load();
+    assert_eq!(copied.entries.len(), 3);
+    assert!(!copied.entries[2].inherited);
+    assert_eq!(copied.parent_changes.as_ref().unwrap()[1].id, "lint");
+    save_at(&roots, "app", global(), &copied.revision, copied.changes).unwrap();
+    assert_eq!(read(child.path()).unwrap().document.entries.len(), 1);
 }

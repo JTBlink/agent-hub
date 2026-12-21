@@ -753,3 +753,77 @@ it("switches the toolbar dialog to project shortcuts and saves a project-only co
     host.remove();
   }
 });
+
+it("shows project-root shortcuts in a linked checkout and saves only local edits", async () => {
+  const audit = { ...review, prompt: "Check the project rules" };
+  const lint = { ...check, id: "lint", project_id: "app", label: "Lint" };
+  const snapshot = {
+    revision: "linked",
+    changes: [],
+    parent_changes: [audit, lint],
+    entries: [
+      { ...audit, scope: "project", inherited: true, overridden: true },
+      check,
+      { ...lint, scope: "project", inherited: true, overridden: false },
+    ],
+    unmatched_override_ids: [],
+  };
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "terminal_toolbar_settings") return globalSettings;
+    if (command.includes("terminal_project_shortcuts")) return snapshot;
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const button = (name: string) =>
+    host.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <TerminalQuickToolbar
+            tools={[{ key: "codex", installed: true }]}
+            projectId="app"
+            worktreePath="/work/child"
+            canAdd
+            onLaunch={() => {}}
+          />
+        </MemoryRouter>,
+      ),
+    );
+    expect(button("Review").getAttribute("aria-description")).toBe(
+      "terminalToolbar.fromProjectRoot",
+    );
+    await act(async () => button("terminalToolbar.projectTitle").click());
+    const dialog = host.querySelector("dialog")!;
+    expect(dialog.querySelectorAll("li")).toHaveLength(2);
+    expect(dialog.textContent).toContain("terminalToolbar.editInherited");
+    const input = dialog.querySelector("textarea")!;
+    expect(input.value).toBe(audit.prompt);
+    const change = (value: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(
+          HTMLTextAreaElement.prototype,
+          "value",
+        )?.set?.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    await change("Check local rules");
+    expect(dialog.textContent).toContain("terminalToolbar.worktreeOverride");
+    const restore = [...dialog.querySelectorAll("button")].find(
+      (item) => item.textContent === "terminalToolbar.restoreInherited",
+    )!;
+    await act(async () => restore.click());
+    expect(input.value).toBe(audit.prompt);
+    await change("Use this worktree");
+    await act(async () => button("common.save").click());
+    expect(invoke).toHaveBeenCalledWith("save_terminal_project_shortcuts", {
+      worktree: { project_id: "app", worktree_path: "/work/child" },
+      revision: "linked",
+      changes: [{ ...audit, prompt: "Use this worktree" }],
+    });
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});

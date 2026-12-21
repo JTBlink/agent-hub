@@ -79,6 +79,9 @@ export function useTerminalQuickToolbar({
   );
   const projectSettings = scoped.snapshot;
   const projectChanges = new Set(projectSettings?.changes.map(({ id }) => id));
+  const effectiveChanges = new Set(projectChanges);
+  for (const entry of projectSettings?.parent_changes ?? [])
+    effectiveChanges.add(entry.id);
   const unmatchedOverrides = new Set(projectSettings?.unmatched_override_ids);
   const savedIds = new Set(document?.entries.map(({ id }) => id));
   const [editing, setEditing] = useState<ToolbarEdit>();
@@ -259,7 +262,7 @@ export function useTerminalQuickToolbar({
     if (request) {
       if (launchingId === entry.id) return;
       const launched = onLaunch(
-        projectChanges.has(entry.id)
+        effectiveChanges.has(entry.id)
           ? { ...entry, project_id: projectId }
           : entry,
         request,
@@ -310,7 +313,12 @@ export function useTerminalQuickToolbar({
       });
     return (
       <TerminalShortcutBars
-        {...groupShortcuts(entries, projectChanges, savedIds)}
+        {...groupShortcuts(
+          entries,
+          effectiveChanges,
+          savedIds,
+          projectSettings?.parent_changes ? projectChanges : undefined,
+        )}
         paneActions={paneActions}
         launchingId={launchingId}
         error={settings.error || scoped.error}
@@ -349,7 +357,9 @@ export function useTerminalQuickToolbar({
         defaults={editProject ? { ...preferences, entries: [] } : defaults}
         choices={editProject ? choices.filter(isToolbarLaunch) : choices}
         projects={projects}
-        projectChanges={projectChanges}
+        projectSnapshot={
+          editProject ? editorSession.projectSnapshot : projectSettings
+        }
         inherited={
           editProject
             ? (document?.entries ?? []).filter(

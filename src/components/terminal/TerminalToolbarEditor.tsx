@@ -10,6 +10,7 @@ import {
   toolbarEntryLimit,
   isToolbarLaunch,
   type ToolbarEntry,
+  type ProjectShortcuts,
   type ToolbarPreferences,
 } from "../../lib/terminalToolbar";
 import { AppDialog } from "../AppDialog";
@@ -17,6 +18,7 @@ import { ConfirmDialog } from "../ConfirmDialog";
 import type { useAgentLaunchSettings } from "../../hooks/useAgentLaunchSettings";
 import { AgentLaunchBackup } from "../settings/AgentLaunchBackup";
 import { TerminalShortcutFields } from "./TerminalShortcutFields";
+import { shortcutEditorRows } from "../../lib/shortcutEditorRows";
 import { TerminalToolbarList } from "./TerminalToolbarList";
 import {
   TerminalToolbarScopeControl,
@@ -45,7 +47,7 @@ interface EditorProps {
   choices: ToolbarEntry[];
   projects: readonly { id: string; name: string }[];
   inherited?: ToolbarEntry[];
-  projectChanges?: ReadonlySet<string>;
+  projectSnapshot?: ProjectShortcuts;
   scopeControl?: ToolbarScopeControl;
   focusScope?: boolean;
   revision: string;
@@ -98,7 +100,7 @@ function TerminalToolbarEditorForm({
   choices,
   projects,
   inherited,
-  projectChanges,
+  projectSnapshot,
   scopeControl,
   focusScope,
   revision,
@@ -122,8 +124,12 @@ function TerminalToolbarEditorForm({
   const [draft, setDraft] = useState(() =>
     initialDraft ? groupEntries(initialDraft) : initial,
   );
+  const projectMode = inherited !== undefined;
+  const parentChanges = projectSnapshot?.parent_changes;
+  const { parent, rows, fromParent, isOverride, scopeDetail } =
+    shortcutEditorRows(draft.entries, inherited, projectSnapshot);
   const [selected, setSelected] = useState<string | undefined>(
-    () => selectedId ?? draft.entries[0]?.id,
+    () => selectedId ?? rows[0]?.id,
   );
   const [query, setQuery] = useState("");
   const [focusName, setFocusName] = useState(false);
@@ -135,8 +141,7 @@ function TerminalToolbarEditorForm({
   const [pendingScope, setPendingScope] = useState<ToolbarScope>();
   const [error, setError] = useState("");
   const [invalidEntry, setInvalidEntry] = useState<string>();
-  const active = draft.entries.find((entry) => entry.id === selected);
-  const projectMode = inherited !== undefined;
+  const active = rows.find((entry) => entry.id === selected);
   const scope: ToolbarScope = projectMode ? "project" : "global";
   const requestScope = (next: ToolbarScope) => {
     if (next === scope || !scopeControl) return;
@@ -144,8 +149,6 @@ function TerminalToolbarEditorForm({
       setPendingScope(next);
     else scopeControl.onChange(next);
   };
-  const isOverride = (entry: ToolbarEntry) =>
-    inherited?.some(({ id }) => entry.id === id);
   const agent = herdrAgents.find(({ id }) => id === active?.agent);
   const full = draft.entries.length >= toolbarEntryLimit;
   useEffect(() => {
@@ -204,18 +207,10 @@ function TerminalToolbarEditorForm({
       entry.project_id &&
       (projects.find(({ id }) => id === entry.project_id)?.name ??
         t("terminalToolbar.projectMissing"));
-    const overridden = projectMode
-      ? isOverride(entry)
-      : projectChanges?.has(entry.id);
-    const scopeLabel = projectMode
-      ? t(
-          overridden
-            ? "terminalToolbar.projectOverride"
-            : "terminalToolbar.projectOnly",
-        )
-      : [project, overridden && t("terminalToolbar.overriddenHere")]
-          .filter(Boolean)
-          .join(" · ");
+    const { key, overridden } = scopeDetail(entry);
+    const scopeLabel = [!projectMode && project, key && t(key)]
+      .filter(Boolean)
+      .join(" · ");
     return {
       subtitle: [kind, scopeLabel].filter(Boolean).join(" · "),
       scopeLabel,
@@ -231,12 +226,21 @@ function TerminalToolbarEditorForm({
   };
   const update = (id: string, changes: Partial<ToolbarEntry>) => {
     if (invalidEntry === id) setInvalidEntry(undefined);
-    setDraft((previous) => ({
-      ...previous,
-      entries: previous.entries.map((entry) =>
-        entry.id === id ? { ...entry, ...changes } : entry,
-      ),
-    }));
+    setDraft((previous) => {
+      const source = projectMode && parent.get(id);
+      if (source && !previous.entries.some((entry) => entry.id === id)) {
+        return {
+          ...previous,
+          entries: [...previous.entries, { ...source, ...changes }],
+        };
+      }
+      return {
+        ...previous,
+        entries: previous.entries.map((entry) =>
+          entry.id === id ? { ...entry, ...changes } : entry,
+        ),
+      };
+    });
   };
   const move = (fromId: string, toId: string) => {
     setDraft((previous) => {
@@ -365,7 +369,7 @@ function TerminalToolbarEditorForm({
             )}
           >
             <TerminalToolbarList
-              entries={draft.entries}
+              entries={rows}
               choices={choices}
               selected={selected}
               query={query}
@@ -406,6 +410,11 @@ function TerminalToolbarEditorForm({
               <ArrowLeft size={16} aria-hidden="true" />
               {t("terminalToolbar.backToEntries")}
             </button>
+            {projectMode && active && fromParent(active) && (
+              <p className="mb-3 text-xs text-secondary">
+                {t("terminalToolbar.editInherited")}
+              </p>
+            )}
             <fieldset disabled={saving} className="min-w-0">
               {active ? (
                 <TerminalShortcutFields
@@ -434,14 +443,23 @@ function TerminalToolbarEditorForm({
                       ? () => add(active, true)
                       : undefined
                   }
-                  remove={() => {
-                    const index = draft.entries.indexOf(active);
-                    const entries = draft.entries.filter(
-                      ({ id }) => id !== active.id,
-                    );
-                    setDraft({ ...draft, entries });
-                    select(entries[Math.min(index, entries.length - 1)]?.id);
-                  }}
+                  remove={
+                    projectMode && fromParent(active)
+                      ? undefined
+                      : () => {
+                          const index = draft.entries.indexOf(active);
+                          const entries = draft.entries.filter(
+                            ({ id }) => id !== active.id,
+                          );
+                          setDraft({ ...draft, entries });
+                          select(
+                            parent.has(active.id)
+                              ? active.id
+                              : (entries[Math.min(index, entries.length - 1)]
+                                  ?.id ?? parentChanges?.[0]?.id),
+                          );
+                        }
+                  }
                   manage={() => {
                     if (agent) onManage(agent.toolKey, draft, active.id);
                   }}
@@ -487,12 +505,14 @@ function TerminalToolbarEditorForm({
                   setDraft(initial);
                   setInvalidEntry(undefined);
                   setQuery("");
-                  select(initial.entries[0]?.id);
+                  select(initial.entries[0]?.id ?? parentChanges?.[0]?.id);
                 }}
               >
                 {t(
                   projectMode
-                    ? "terminalToolbar.resetProject"
+                    ? parentChanges
+                      ? "terminalToolbar.resetWorktree"
+                      : "terminalToolbar.resetProject"
                     : "terminalToolbar.reset",
                 )}
               </button>

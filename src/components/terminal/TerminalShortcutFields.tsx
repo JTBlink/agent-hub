@@ -41,7 +41,7 @@ export function TerminalShortcutFields({
   removeLabel?: string;
   update: (changes: Partial<ToolbarEntry>) => void;
   duplicate?: () => void;
-  remove: () => void;
+  remove?: () => void;
   manage: () => void;
 }) {
   const { t } = useTranslation();
@@ -111,14 +111,16 @@ export function TerminalShortcutFields({
               {t("terminalToolbar.duplicate")}
             </button>
           )}
-          <button
-            type="button"
-            className="app-button-ghost min-h-8 text-xs text-danger"
-            onClick={remove}
-          >
-            <Trash2 size={14} aria-hidden="true" />
-            {removeLabel ?? t("terminalToolbar.remove")}
-          </button>
+          {remove && (
+            <button
+              type="button"
+              className="app-button-ghost min-h-8 text-xs text-danger"
+              onClick={remove}
+            >
+              <Trash2 size={14} aria-hidden="true" />
+              {removeLabel ?? t("terminalToolbar.remove")}
+            </button>
+          )}
         </div>
       </div>
       {invalid && (

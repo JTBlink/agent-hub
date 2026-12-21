@@ -130,7 +130,7 @@ struct WorktreeScope {
 }
 
 impl WorktreeScope {
-    fn resolve(&self) -> Result<(String, PathBuf)> {
+    fn resolve(&self) -> Result<(String, project_shortcuts::Roots)> {
         let store = app_state::initialize_cli_store()?;
         let request = execution::RunRequest {
             reference: String::new(),
@@ -139,7 +139,9 @@ impl WorktreeScope {
             current_dir: std::env::current_dir()?,
         };
         let (project, root) = execution::resolve_location(&store, &request, true)?;
-        Ok((project.context("请指定已登记的项目")?, root))
+        let project = project.context("请指定已登记的项目")?;
+        let roots = project_shortcuts::Roots::new(&store, &project, root)?;
+        Ok((project, roots))
     }
 }
 
@@ -149,7 +151,7 @@ fn project_config(command: &ProjectConfigCommand) -> Result<project_shortcuts::D
     };
     let (project, root) = scope.resolve()?;
     match command {
-        ProjectConfigCommand::Show { .. } => project_shortcuts::read_definition(&root),
+        ProjectConfigCommand::Show { .. } => project_shortcuts::read_definition(&root, &project),
         ProjectConfigCommand::Apply { file, revision, .. } => {
             let source: Box<dyn Read> = if file == Path::new("-") {
                 Box::new(std::io::stdin())

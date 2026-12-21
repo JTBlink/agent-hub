@@ -37,6 +37,8 @@ v1 `instructions` 在读取时无损转换为每个 Agent 的 `default` 方案�
 
 底部工具栏支持「终端」「提示词」和「Agent」。选择「提示词」（`action: "prompt"`）时，只需填写名称和提示词。点击后发送到当前工作树选中的 Agent 会话，可跨 Agent 复用。普通 Shell 无法接收提示词。需要指定 Agent 或启动方案时选择「Agent」。全局指令随 `user-config/terminal-toolbar.json` 自动备份和同步。项目专用指令保存在当前仓库中，随 Git 分发。本次运行的参数与提示词不写入终端布局，恢复时不重放。
 
+快捷指令依次读取全局配置、已登记的项目主目录和当前工作树。主目录与当前工作树相同时只读取一次。子工作树的 `overrides` 按字段覆盖主目录的有效指令，其他字段继续继承。若两个检出随 Git 带有同 ID 的完整 `entries`，使用当前工作树的完整定义，只显示一次。项目文件中的完整定义仍不能占用全局指令 ID。
+
 「项目快捷指令」在同一批保存中支持多条覆盖和项目专用指令。当前工作树根目录的 `.agent-hub/shortcuts.json` 可随项目 Git 提交。`overrides` 以已保存快捷指令的稳定 ID 为键，只存覆盖字段。可以修改提示词、Shell 命令、Agent、启动方案、运行方式、名称、图标和显隐。未覆盖的字段继续继承。可选文本字段用 `null` 清除，布尔值可直接设为 `false`。`entries` 保存项目专用指令，顺序跟随文件列表。CLI 的 `shortcuts add/update/move/delete` 指定 `--project` 或 `--worktree` 后只编辑该文件的 `entries`，不会修改全局定义和 `overrides`。通过 `shortcuts config show/apply` 管理覆盖。
 
 ```json
@@ -61,7 +63,7 @@ v1 `instructions` 在读取时无损转换为每个 Agent 的 `default` 方案�
 
 编辑器可逐条恢复继承或移除项目专用指令。同名但 ID 不同的指令可并存。未匹配到当前用户已保存指令的覆盖留在项目文件中，待对应指令可用后生效。
 
-CLI 的 `shortcuts config show` 返回工作树配置和 `revision`。将返回的 `document` 编辑后交给 `shortcuts config apply --file <JSON>`，也可以使用 `--file -` 从标准输入读取。应用时替换整份项目配置。传入 `--revision <revision>` 可以防止覆盖读取后发生的变更。命令默认选择当前已登记的工作树，也支持 `--project` 和 `--worktree`。确认生效内容可用 `shortcuts show <ID> --worktree <路径>`。
+CLI 的 `shortcuts config show` 只返回当前工作树文件的配置和 `revision`。修订号同时校验全局、主目录和当前工作树的版本。将返回的 `document` 编辑后交给 `shortcuts config apply --file <JSON>`，也可以使用 `--file -` 从标准输入读取。应用时替换整份项目配置。传入 `--revision <revision>` 可以防止覆盖读取后发生的变更。命令默认选择当前已登记的工作树，也支持 `--project` 和 `--worktree`。确认生效内容可用 `shortcuts show <ID> --worktree <路径>`。
 
 Codex 快捷指令的提示词可以以 `/goal ` 开头，后面填写目标和完成条件，支持多行编写。桌面为每次运行使用独立的 Codex 对话，等待 Codex 空闲后把压成一行的命令交给输入框。选择「复用专用标签页」时，新对话在原标签内开启。其余运行方式新建标签，并按本次启动 ID 将共享终端关联到该标签。此功能需要 Herdr Core 和支持 Goals 的 Codex。投递失败时在同一个终端标签显示原因，并保留终端供检查。
 
@@ -69,7 +71,7 @@ Codex 的默认启动方案包含 `-c check_for_update_on_startup=false`。在 A
 
 终端操作中的粘贴按钮可长按或右键打开剪贴板列表。列表打开时读取当前系统剪贴板，合并当前窗口在终端复制、粘贴或查看过的最近 20 条去重文本。历史仅保存在窗口内存，每条最多 64 Ki 个 UTF-16 代码单元。选中文本时在原窗格通过现有的 xterm 粘贴入口插入，并保留系统剪贴板内容。图片入口使用当前系统剪贴板。
 
-CLI `shortcuts list` 和 `shortcuts show` 加上 `--project` 或 `--worktree` 可查看生效指令。返回的 `scope` 表示指令作用域为项目（`project`）或全局（`global`），两种指令在底部工具栏按配置顺序混排，`overridden` 表示当前工作树是否覆盖了同 ID 的原指令。用 `shortcuts list --worktree . --scope project` 筛选项目指令。`shortcuts run <ID 或名称>` 从当前目录匹配已登记的项目和 worktree，也可显式指定这两个参数。目标作用域内有重名指令时用 ID 选择。默认通过桌面控制通道交给主工作区，沿用快捷工具栏的窗格和 Agent 会话复用逻辑。返回 `requested` 表示桌面已收件。`--here` 在当前终端前台执行并透传退出码，仅使用 HC 的指令走桌面入口。
+CLI `shortcuts list` 和 `shortcuts show` 加上 `--project` 或 `--worktree` 可查看生效指令。返回的 `scope` 表示指令作用域为项目（`project`）或全局（`global`），两种指令在底部工具栏按配置顺序混排，`overridden` 表示指令是否应用了字段覆盖，`inherited=true` 表示当前工作树沿用主目录的指令。子工作树自行覆盖部分字段后，`inherited` 为 `false`，其他字段仍可继承。用 `shortcuts list --worktree . --scope project` 筛选项目指令。`shortcuts run <ID 或名称>` 从当前目录匹配已登记的项目和 worktree，也可显式指定这两个参数。目标作用域内有重名指令时用 ID 选择。默认通过桌面控制通道交给主工作区，沿用快捷工具栏的窗格和 Agent 会话复用逻辑。返回 `requested` 表示桌面已收件。`--here` 在当前终端前台执行并透传退出码，仅使用 HC 的指令走桌面入口。
 
 点击普通 Agent 启动入口或 Shell 命令时，优先通过 `terminal_quick_launch_in_pane` 在当前可见终端里选中的空闲 Shell 窗格中执行。内嵌 PTY 在入队时校验提示符、输入修订和前台所有权，HC 校验终端身份及前台 Shell 后协调输入。当前页面未显示终端、窗格忙碌或指令需要多行参数时，新建终端标签。「复用标签页，继续对话」验证当前 worktree 中选中的终端窗格与快捷指令配置的 Agent 一致，再向该会话发送提示词。如果当前窗格没有匹配的会话，提示用户选择，无需创建标签。发送结果未知时显示错误，保留原会话供检查。
 

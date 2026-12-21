@@ -344,3 +344,110 @@ fn manages_shortcuts_and_runs_the_saved_shell_command_in_the_current_directory()
         .status
         .success());
 }
+
+fn register_linked_checkout(cwd: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
+    let skills = cwd.join("skills");
+    let project = cwd.join("main");
+    let child = cwd.join("child");
+    std::fs::create_dir(&skills).unwrap();
+    let repo = git2::Repository::init(&project).unwrap();
+    let author = git2::Signature::now("Test", "test@example.invalid").unwrap();
+    let tree = repo
+        .find_tree(repo.index().unwrap().write_tree().unwrap())
+        .unwrap();
+    repo.commit(Some("HEAD"), &author, &author, "init", &tree, &[])
+        .unwrap();
+    repo.worktree("child", &child, None).unwrap();
+    let state = central_repo::external_base_dir(&skills);
+    std::fs::create_dir_all(&state).unwrap();
+    SkillStore::new(&state.join("agent-hub.db"))
+        .unwrap()
+        .insert_project(&ProjectRecord {
+            id: "app".into(),
+            name: "App".into(),
+            path: project.to_string_lossy().into(),
+            workspace_type: "regular".into(),
+            linked_agent_key: None,
+            linked_agent_name: None,
+            disabled_path: None,
+            sort_order: 0,
+            created_at: 0,
+            updated_at: 0,
+            visited_at: None,
+        })
+        .unwrap();
+    (project, child)
+}
+
+#[test]
+fn linked_checkout_inherits_project_commands_and_only_writes_local_changes() {
+    let temp = tempfile::tempdir().unwrap();
+    let cwd = temp.path();
+    let (project, child) = register_linked_checkout(cwd);
+    json(
+        cwd,
+        &[
+            "--json",
+            "shortcuts",
+            "add",
+            "--id",
+            "check",
+            "--name",
+            "Check",
+            "--command",
+            "echo global",
+        ],
+    );
+    let parent_file = project.join(".agent-hub/shortcuts.json");
+    std::fs::create_dir(project.join(".agent-hub")).unwrap();
+    let parent = r#"{"schema_version":1,"overrides":{"check":{"command":"echo parent"}},"entries":[{"id":"lint","label":"Lint","action":"command","command":"echo lint","visible":true,"icon":"terminal"}]}"#;
+    std::fs::write(&parent_file, parent).unwrap();
+    let path = child.to_str().unwrap();
+    let show = ["--json", "shortcuts", "show", "check", "--worktree", path];
+    let inherited = json(cwd, &show);
+    assert_eq!(inherited["command"], "echo parent");
+    assert_eq!(inherited["inherited"], true);
+    assert_eq!(inherited["overridden"], true);
+    let run = cli(
+        cwd,
+        &["shortcuts", "run", "lint", "--worktree", path, "--here"],
+    );
+    assert_eq!(String::from_utf8_lossy(&run.stdout).trim(), "lint");
+    let config = ["--json", "shortcuts", "config", "show", "--worktree", path];
+    let before = json(cwd, &config);
+    assert_eq!(before["document"], serde_json::json!({"schema_version":1}));
+    let input = cwd.join("input.json");
+    std::fs::write(
+        &input,
+        r#"{"schema_version":1,"overrides":{"check":{"label":"Local"},"lint":{"visible":false}}}"#,
+    )
+    .unwrap();
+    let apply = [
+        "--json",
+        "shortcuts",
+        "config",
+        "apply",
+        "--worktree",
+        path,
+        "--file",
+        input.to_str().unwrap(),
+        "--revision",
+        before["revision"].as_str().unwrap(),
+    ];
+    std::fs::write(&parent_file, parent.replace("echo parent", "echo updated")).unwrap();
+    assert!(!cli(cwd, &apply).status.success());
+    assert!(!child.join(".agent-hub/shortcuts.json").exists());
+    json(cwd, &apply[..apply.len() - 2]);
+    let local = json(cwd, &show);
+    assert_eq!(local["command"], "echo updated");
+    assert_eq!(local["label"], "Local");
+    assert_eq!(local["inherited"], false);
+    assert_eq!(
+        json(cwd, &config)["document"]["overrides"]["check"],
+        serde_json::json!({"label":"Local"})
+    );
+    assert_eq!(
+        std::fs::read_to_string(parent_file).unwrap(),
+        parent.replace("echo parent", "echo updated")
+    );
+}

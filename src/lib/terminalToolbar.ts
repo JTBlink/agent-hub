@@ -44,12 +44,15 @@ export interface ShortcutWorktree {
 export interface ResolvedShortcut extends ToolbarEntry {
   scope?: "project" | "global";
   overridden?: boolean;
+  inherited?: boolean;
+  worktreeLocal?: boolean;
 }
 
 export interface ProjectShortcuts {
   revision: string;
   entries: ResolvedShortcut[];
   changes: ToolbarEntry[];
+  parent_changes?: ToolbarEntry[];
   unmatched_override_ids: string[];
 }
 
@@ -125,11 +128,27 @@ export const toolbarTextLimit = 8192;
 export const isToolbarLaunch = ({ action }: ToolbarEntry) =>
   action === "agent" || action === "command" || action === "prompt";
 
+export function shortcutScopeKey({
+  inherited,
+  overridden,
+  worktreeLocal,
+}: Pick<ResolvedShortcut, "inherited" | "overridden" | "worktreeLocal">) {
+  if (inherited) return "terminalToolbar.fromProjectRoot";
+  if (worktreeLocal)
+    return overridden
+      ? "terminalToolbar.worktreeOverride"
+      : "terminalToolbar.worktreeOnly";
+  return overridden
+    ? "terminalToolbar.projectOverride"
+    : "terminalToolbar.projectOnly";
+}
+
 /** Older desktop snapshots omit scope and expose only the original change list. */
 export function groupShortcuts(
   entries: ResolvedShortcut[],
   changes: ReadonlySet<string>,
   savedIds: ReadonlySet<string>,
+  worktreeChanges?: ReadonlySet<string>,
 ) {
   const shortcuts: ResolvedShortcut[] = [];
   const operations: ToolbarEntry[] = [];
@@ -147,6 +166,7 @@ export function groupShortcuts(
         ? {
             ...entry,
             scope: "project",
+            worktreeLocal: worktreeChanges?.has(entry.id),
             overridden:
               entry.overridden ??
               (changed && (savedIds.has(entry.id) || !entry.project_id)),

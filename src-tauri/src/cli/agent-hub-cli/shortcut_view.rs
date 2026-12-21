@@ -1,7 +1,4 @@
-use super::{
-    project_shortcuts::{self, Scoped},
-    Entry, Toolbar, WorktreeScope,
-};
+use super::{project_shortcuts::Scoped, Entry, Toolbar, WorktreeScope};
 use anyhow::{ensure, Result};
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -10,6 +7,7 @@ pub(super) struct ShortcutView {
     toolbar: Toolbar,
     project: Option<String>,
     overrides: HashSet<String>,
+    inherited: HashSet<String>,
 }
 
 impl ShortcutView {
@@ -19,15 +17,16 @@ impl ShortcutView {
                 toolbar,
                 project: None,
                 overrides: HashSet::new(),
+                inherited: HashSet::new(),
             });
         }
         let (project, root) = scope.resolve()?;
-        let (toolbar, overrides) =
-            project_shortcuts::effective_with_overrides(&root, toolbar, &project)?;
+        let resolved = root.resolve(toolbar, &project)?;
         Ok(Self {
-            toolbar,
+            toolbar: resolved.toolbar,
             project: Some(project),
-            overrides,
+            overrides: resolved.overrides,
+            inherited: resolved.inherited,
         })
     }
 
@@ -44,10 +43,15 @@ impl ShortcutView {
             .iter()
             .filter(|entry| self.includes(entry))
             .map(|entry| {
-                entry.scoped(self.overrides.contains(&entry.id), json!({
-                "id": entry.id, "name": entry.label, "kind": entry.action,
-                "agent": entry.agent, "project_id": entry.project_id, "visible": entry.visible
-            }))
+                let summary = json!({
+                    "id": entry.id, "name": entry.label, "kind": entry.action,
+                    "agent": entry.agent, "project_id": entry.project_id, "visible": entry.visible
+                });
+                entry.scoped(
+                    self.overrides.contains(&entry.id),
+                    self.inherited.contains(&entry.id),
+                    summary,
+                )
             })
             .filter(|item| filter.is_none() || filter == Some(item.scope))
             .collect()
@@ -60,6 +64,10 @@ impl ShortcutView {
         };
         let entry = &self.toolbar.entries[index];
         ensure!(self.includes(entry), "该快捷指令属于其他项目");
-        Ok(entry.scoped(self.overrides.contains(&entry.id), entry))
+        Ok(entry.scoped(
+            self.overrides.contains(&entry.id),
+            self.inherited.contains(&entry.id),
+            entry,
+        ))
     }
 }
