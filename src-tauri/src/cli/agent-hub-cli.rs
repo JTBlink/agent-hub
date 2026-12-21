@@ -6,6 +6,9 @@ mod help;
 mod hosts_cli;
 #[path = "agent-hub-cli/launch.rs"]
 mod launch_cli;
+#[cfg(feature = "herdr")]
+#[path = "agent-hub-cli/machines.rs"]
+mod machines_cli;
 #[path = "agent-hub-cli/open.rs"]
 mod open_cli;
 #[path = "agent-hub-cli/preview.rs"]
@@ -57,6 +60,10 @@ struct Cli {
 
 #[derive(Subcommand, Debug)]
 enum Commands {
+    /// 管理个人远程机器、连接状态和资源探测。
+    #[cfg(feature = "herdr")]
+    #[command(alias = "machine")]
+    Machines(machines_cli::MachineArgs),
     /// 追踪终端 Tab 和 Pane 的创建、共享布局和挂接来源。
     TerminalTrace(terminal_trace::TraceArgs),
     /// 在 AgentHub 主窗口中打开本地文件，或将目录添加为项目并打开。
@@ -921,6 +928,13 @@ pub fn main() {
 }
 
 fn run(cli: Cli) -> anyhow::Result<()> {
+    #[cfg(feature = "herdr")]
+    if let Commands::Machines(args) = &cli.command {
+        if cli.skills_root.is_some() {
+            bail!("远程机器使用本机连接，不能与 --skills-root 同用");
+        }
+        return machines_cli::run(args, cli.json);
+    }
     if let Commands::Open(args) = &cli.command {
         if cli.skills_root.is_some() {
             bail!("打开文件或项目使用桌面应用的数据，不能与 --skills-root 同用");
@@ -1052,7 +1066,9 @@ fn run(cli: Cli) -> anyhow::Result<()> {
 
     let result = match cli.command {
         #[cfg(feature = "herdr")]
-        Commands::ApplyApplicationPermit { .. } | Commands::BuildToolsRemote { .. } => {
+        Commands::Machines(_)
+        | Commands::ApplyApplicationPermit { .. }
+        | Commands::BuildToolsRemote { .. } => {
             unreachable!()
         }
         Commands::Open(_) => unreachable!("handled before opening the store"),

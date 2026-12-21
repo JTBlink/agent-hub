@@ -8,12 +8,12 @@ const HOST_LIMIT: usize = 200;
 
 #[derive(Clone, Default, Serialize)]
 pub(crate) struct SshHost {
-    alias: String,
+    pub(crate) alias: String,
     hostname: Option<String>,
     user: Option<String>,
     port: Option<u16>,
     identity: Option<String>,
-    connection_key: Option<String>,
+    pub(crate) connection_key: Option<String>,
     #[serde(skip)]
     identity_files: Vec<String>,
     #[serde(skip)]

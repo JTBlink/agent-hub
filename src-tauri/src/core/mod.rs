@@ -50,6 +50,8 @@ pub mod hosts;
 pub mod install_cancel;
 pub mod installer;
 pub mod log_sanitize;
+#[cfg(feature = "herdr")]
+pub(crate) mod machines;
 #[cfg(feature = "cloud-sync")]
 pub mod merge;
 pub mod migrations;

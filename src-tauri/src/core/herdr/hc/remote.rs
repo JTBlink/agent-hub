@@ -43,14 +43,37 @@ impl Machine {
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct AddMachine {
-    target: String,
+    pub(crate) target: String,
     name: Option<String>,
-    session: Option<String>,
+    pub(crate) session: Option<String>,
     #[serde(default)]
     install: bool,
+    #[serde(skip)]
+    temporary: bool,
+    #[serde(skip)]
+    pub(crate) via: Option<String>,
 }
 
 impl AddMachine {
+    #[cfg(feature = "companion-cli")]
+    pub(crate) fn new(
+        target: String,
+        name: Option<String>,
+        session: Option<String>,
+        install: bool,
+        temporary: bool,
+        via: Option<String>,
+    ) -> Self {
+        Self {
+            target,
+            name,
+            session,
+            install,
+            temporary,
+            via,
+        }
+    }
+
     fn cli_args(&self) -> Vec<&str> {
         let mut args = vec!["machine", "add"];
         if let Some(name) = self.name.as_deref() {
@@ -62,21 +85,35 @@ impl AddMachine {
         if self.install {
             args.push("--install");
         }
-        args.extend(["--", &self.target]);
+        if self.temporary {
+            args.push("--temp");
+        }
+        if let Some(via) = &self.via {
+            args.extend(["--via", via]);
+        } else {
+            args.extend(["--", &self.target]);
+        }
         args
     }
 }
 
 impl AddMachine {
-    fn validate(&self) -> Result<()> {
-        ensure!(
-            !self.target.is_empty()
-                && self.target.len() <= 255
-                && !self.target.starts_with('-')
-                && self.target.bytes().all(|byte| byte.is_ascii_alphanumeric()
-                    || matches!(byte, b'_' | b'-' | b'.' | b'@' | b':' | b'[' | b']')),
-            "Use an SSH host alias or user@host[:port]"
-        );
+    pub(crate) fn validate(&self) -> Result<()> {
+        if let Some(via) = &self.via {
+            ensure!(
+                self.target.is_empty() && self.name.is_some() && !via.trim().is_empty(),
+                "Use --via with --name and no SSH target"
+            );
+        } else {
+            ensure!(
+                !self.target.is_empty()
+                    && self.target.len() <= 255
+                    && !self.target.starts_with('-')
+                    && self.target.bytes().all(|byte| byte.is_ascii_alphanumeric()
+                        || matches!(byte, b'_' | b'-' | b'.' | b'@' | b':' | b'[' | b']')),
+                "Use an SSH host alias or user@host[:port]"
+            );
+        }
         if let Some(name) = &self.name {
             validate_name(name)?;
         }
@@ -191,7 +228,7 @@ impl RemoteClient<'_> {
         match action {
             MachineAction::Add { input } => {
                 input.validate()?;
-                if input.install {
+                if input.install || input.temporary || input.via.is_some() {
                     let mut command =
                         super::control_command(&self.core.executable, self.core.session.as_deref());
                     command.arg("--json").args(input.cli_args());
@@ -220,6 +257,74 @@ impl RemoteClient<'_> {
             }
         }
         self.machines()
+    }
+
+    #[cfg(feature = "companion-cli")]
+    pub(crate) fn update_machine(&mut self, target: &MachineRef) -> Result<Vec<Machine>> {
+        let current = self.resolve(target)?;
+        let mut command =
+            super::control_command(&self.core.executable, self.core.session.as_deref());
+        command.args(["--json", "machine", "update", "--", &current.name]);
+        crate::core::cli_process::capture_prepared(command, "Herdr Core", 120, None)
+            .map_err(anyhow::Error::msg)?;
+        self.machines()
+    }
+
+    #[cfg(feature = "companion-cli")]
+    pub(crate) fn local_version(&self) -> &semver::Version {
+        &self.core.version
+    }
+
+    #[cfg(feature = "companion-cli")]
+    pub(crate) fn start_program(
+        &mut self,
+        target: &MachineRef,
+        cwd: Option<&str>,
+        argv: &[String],
+    ) -> Result<String> {
+        let machine = self.connected(target)?;
+        let row = self.call(
+            "terminal.run",
+            json!({
+                "on": machine.name, "cwd": cwd, "argv": argv, "no_parent": true, "no_notify": true
+            }),
+        )?;
+        ensure!(row["reason"] != "spawn_pending", "Startup still pending");
+        let address = row["address"]
+            .as_str()
+            .context("Missing terminal address")?;
+        ensure!(
+            address
+                .split_once('/')
+                .is_some_and(|(route, id)| route == machine.name && local_address(id)),
+            "Unexpected terminal address"
+        );
+        Ok(address.to_owned())
+    }
+
+    #[cfg(feature = "companion-cli")]
+    pub(crate) fn read_program(
+        &mut self,
+        target: &MachineRef,
+        address: &str,
+        lines: u32,
+    ) -> Result<Value> {
+        let machine = self.connected(target)?;
+        ensure!(
+            address
+                .split_once('/')
+                .is_some_and(|(route, id)| route == machine.name && local_address(id)),
+            "Unexpected terminal address"
+        );
+        let params = json!({"terminal":address});
+        let row = self.call("terminal.get", params)?;
+        ensure!(row["address"] == address, "Unexpected terminal response");
+        let output = self.call("terminal.read", json!({"terminal":address,"lines":lines}))?;
+        let text = output["text"].as_str().context("Missing terminal output")?;
+        Ok(
+            json!({"address":address, "state":row["state"], "reason":row["reason"],
+            "code":row["code"], "signal":row["signal"], "text":text}),
+        )
     }
 
     pub(crate) fn interactive(&mut self, action: InteractiveAction) -> Result<CommandBuilder> {

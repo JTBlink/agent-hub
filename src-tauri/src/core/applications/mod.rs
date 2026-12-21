@@ -97,15 +97,10 @@ fn default_session() -> String {
 }
 
 fn session_choices() -> Vec<String> {
-    #[allow(unused_mut)]
-    let mut sessions = vec!["default".into()];
     #[cfg(feature = "herdr")]
-    sessions.extend(
-        crate::core::herdr::hc::sessions::named()
-            .into_iter()
-            .map(|name| format!("hc:{name}")),
-    );
-    sessions
+    return crate::core::machines::sources();
+    #[cfg(not(feature = "herdr"))]
+    vec![default_session()]
 }
 
 #[derive(Serialize)]

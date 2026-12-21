@@ -6,12 +6,9 @@ use crate::core::{
             SpawnRequest, TabMove,
         },
         control::remote_resources::{files, git},
-        hc::{
-            remote::{InteractiveAction, Machine, MachineAction, MachineRef},
-            ssh_inventory::{ssh_hosts, SshHost},
-        },
         session_sources,
     },
+    machines::{self, InteractiveAction, Machine, MachineAction, MachineRef, SshHost},
     terminal::{TerminalEvent, TerminalManager, TerminalSession, TerminalSize, TerminalSpec},
 };
 use portable_pty::CommandBuilder;
@@ -25,12 +22,7 @@ pub(crate) async fn herdr_machines(
     session: String,
 ) -> Result<Vec<Machine>, AppError> {
     crate::commands::terminal::owner(&window)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        session_sources::core(&session)?
-            .machines()
-            .map_err(AppError::io)
-    })
-    .await?
+    tauri::async_runtime::spawn_blocking(move || machines::list(&session)).await?
 }
 
 #[tauri::command]
@@ -40,18 +32,13 @@ pub(crate) async fn herdr_machine_manage(
     action: MachineAction,
 ) -> Result<Vec<Machine>, AppError> {
     crate::commands::terminal::owner(&window)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let core = session_sources::core(&session)?;
-        let mut client = core.remote_client().map_err(AppError::io)?;
-        client.manage(action).map_err(AppError::io)
-    })
-    .await?
+    tauri::async_runtime::spawn_blocking(move || machines::manage(&session, action)).await?
 }
 
 #[tauri::command]
 pub(crate) async fn herdr_machine_ssh_hosts(window: Webview) -> Result<Vec<SshHost>, AppError> {
     crate::commands::terminal::owner(&window)?;
-    Ok(tauri::async_runtime::spawn_blocking(ssh_hosts).await?)
+    Ok(tauri::async_runtime::spawn_blocking(machines::ssh_hosts).await?)
 }
 
 #[tauri::command]
@@ -258,9 +245,7 @@ pub(crate) async fn herdr_machine_terminal(
     let manager = manager.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         terminal(&manager, &owner, size, events, || {
-            let core = session_sources::core(&session)?;
-            let mut client = core.remote_client().map_err(AppError::io)?;
-            client.interactive(action).map_err(AppError::io)
+            machines::interactive(&session, action)
         })
     })
     .await?
