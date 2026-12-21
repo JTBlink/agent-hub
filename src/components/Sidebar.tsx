@@ -6,8 +6,8 @@ import {
   useRef,
   useLayoutEffect,
 } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Bell, PanelLeftClose } from "lucide-react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { PanelLeftClose } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../utils";
 import { useApp } from "../context/AppContext";
@@ -370,22 +370,6 @@ export function Sidebar() {
                 {panelTitle}
               </h2>
               <div className="flex shrink-0 items-center gap-1">
-                {fleetMonitorPanel && (
-                  <Link
-                    to={{
-                      pathname: `${workbenchModules["fleet-monitor"].path}/alerts`,
-                      search: location.search,
-                    }}
-                    className="app-button-ghost rounded p-1"
-                    aria-label={t("fleetMonitor.alerts")}
-                    title={t("fleetMonitor.alerts")}
-                    aria-current={
-                      location.pathname.endsWith("/alerts") ? "page" : undefined
-                    }
-                  >
-                    <Bell className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Link>
-                )}
                 <button
                   type="button"
                   onClick={() => {

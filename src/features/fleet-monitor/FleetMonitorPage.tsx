@@ -1,7 +1,12 @@
 import { useAgentPageContext } from "../../hooks/useAgentSidebar";
 import { useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, Bell, RefreshCw } from "lucide-react";
+import {
+  ArrowLeft,
+  PanelLeftOpen,
+  RefreshCw,
+  TriangleAlert,
+} from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { HerdrMachineSidebarControls } from "@app/herdr";
@@ -10,7 +15,8 @@ import { workbenchModules } from "../../app/product/workbench";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
 import { getErrorMessage } from "../../lib/error";
-import { markFleetAlertsRead, type FleetAlert } from "./api";
+import { markFleetAlertsRead, type FleetAlert, type FleetMachine } from "./api";
+import { FleetOverview } from "./FleetOverview";
 import { FleetMachineDetails } from "./FleetMachineDetails";
 import { FleetAlertRows } from "./FleetMonitorRows";
 import { FleetSettingsControl } from "./FleetSettingsControl";
@@ -19,8 +25,24 @@ import { metricKeys, type MetricKey } from "./timeline";
 import { useFleetSnapshot } from "./useFleetSnapshot";
 import "./fleet-monitor.css";
 
+const lowDiskThresholdBytes = 10 * 1024 ** 3;
+
+function hasLowDiskSpace(machine: FleetMachine) {
+  if (machine.connection !== "online" || machine.sampling !== "fresh")
+    return false;
+  const total = machine.sample?.disk_total_bytes;
+  const used = machine.sample?.disk_used_bytes;
+  return (
+    total != null &&
+    used != null &&
+    total > 0 &&
+    used >= 0 &&
+    used <= total &&
+    total - used < lowDiskThresholdBytes
+  );
+}
+
 type Sort = "attention" | MetricKey;
-const overviewStatuses = ["all", "online", "attention", "offline"] as const;
 const dashboardPath = workbenchModules["fleet-monitor"].path;
 const sortModes: Sort[] = ["attention", ...metricKeys];
 
@@ -88,16 +110,27 @@ export function FleetMonitorPage({
     machines.map((machine) => [machine.id, machine]),
   );
   const sourceNames = new Map(sources?.map(({ id, name }) => [id, name]));
-  const activeAlerts = new Map(
-    alarms
-      .filter(
-        (alert) =>
-          alert.resolved_at === null &&
-          (alert.session === null || alert.session === source),
-      )
-      .map((alert) => [alert.machine_id, alert]),
-  );
-  const activeAlarms = new Set(activeAlerts.keys());
+  const activeAlarms = new Map<string, string[]>();
+  for (const alert of alarms) {
+    const machine = machinesById.get(alert.machine_id);
+    if (
+      !machine ||
+      alert.resolved_at !== null ||
+      alert.session !== (machine.local ? null : source)
+    )
+      continue;
+    const reasons = activeAlarms.get(machine.id) ?? [];
+    reasons.push(alertLabels[alert.kind]);
+    activeAlarms.set(machine.id, reasons);
+  }
+  for (const machine of machines) {
+    if (hasLowDiskSpace(machine)) {
+      activeAlarms.set(machine.id, [
+        t("fleetMonitor.lowDiskSpace"),
+        ...(activeAlarms.get(machine.id) ?? []),
+      ]);
+    }
+  }
   const matchingQuery = query.trim().toLowerCase();
   const localName = t("fleetMonitor.local", "This machine");
   const selected = machineId === null ? undefined : machinesById.get(machineId);
@@ -187,7 +220,10 @@ export function FleetMonitorPage({
         .includes(alertQuery.trim().toLowerCase());
     })
     .sort(
-      (a, b) => Number(a.read) - Number(b.read) || b.updated_at - a.updated_at,
+      (a, b) =>
+        Number(a.resolved_at !== null) - Number(b.resolved_at !== null) ||
+        Number(a.read) - Number(b.read) ||
+        b.updated_at - a.updated_at,
     );
 
   function updateRoute(values: Record<string, string | null>) {
@@ -275,21 +311,39 @@ export function FleetMonitorPage({
 
   const sidebarMachines = visible.map((machine) => {
     const online = machine.connection === "online";
-    const alert = activeAlerts.get(machine.id);
-    const samplingIssue = online && machine.sampling !== "fresh";
+    const reasons = activeAlarms.get(machine.id);
     return {
       id: machine.id,
       name: machineName(machine, localName),
       local: machine.local,
       online,
-      warning:
-        (samplingIssue && machine.sampling !== "pending") ||
-        (online && alert !== undefined),
-      status: samplingIssue
-        ? samplingLabels[machine.sampling]
-        : online && alert
-          ? alertLabels[alert.kind]
-          : connectionLabels[machine.connection],
+      status: connectionLabels[machine.connection],
+      description: [machine.os, machine.arch].filter(Boolean).join(" "),
+      detail: (reasons || (online && machine.sampling !== "fresh")) && (
+        <>
+          {online && machine.sampling !== "fresh" && (
+            <span
+              className={
+                machine.sampling === "pending"
+                  ? "block text-muted"
+                  : "block text-warning"
+              }
+            >
+              {samplingLabels[machine.sampling]}
+            </span>
+          )}
+          {reasons && (
+            <span className="mt-1 flex items-start gap-1 text-warning">
+              <TriangleAlert
+                size={13}
+                className="mt-0.5 shrink-0"
+                aria-hidden="true"
+              />
+              <span className="min-w-0 break-words">{reasons.join(" / ")}</span>
+            </span>
+          )}
+        </>
+      ),
     };
   });
   const sourceKnown = sources?.some(({ id }) => id === source);
@@ -410,7 +464,7 @@ export function FleetMonitorPage({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {!sidebar && !showAlerts && sourceSelect}
-          {showAlerts ? (
+          {showAlerts && (
             <Link
               className="app-button-secondary"
               to={{
@@ -421,20 +475,22 @@ export function FleetMonitorPage({
               <ArrowLeft size={14} aria-hidden="true" />
               {t("fleetMonitor.overview", "Monitor overview")}
             </Link>
-          ) : (
-            (!sidebar || !sidebarContext?.resourcePanelVisible) && (
-              <Link
-                className="app-button-secondary"
-                to={{
-                  pathname: `${dashboardPath}/alerts`,
-                  search: params.toString(),
-                }}
-              >
-                <Bell size={14} aria-hidden="true" />
-                {labels.alerts}
-              </Link>
-            )
           )}
+          {sidebarContext &&
+            (!sidebar || !sidebarContext.resourcePanelVisible) && (
+              <button
+                type="button"
+                className="app-button-secondary"
+                onClick={() =>
+                  sidebarContext.openSidebarPanel
+                    ? sidebarContext.openSidebarPanel("fleet-monitor")
+                    : sidebarContext.setResourcePanelVisible(true)
+                }
+              >
+                <PanelLeftOpen size={14} aria-hidden="true" />
+                {t("fleetMonitor.targetMachines")}
+              </button>
+            )}
           <button
             type="button"
             className="app-button-secondary"
@@ -506,24 +562,7 @@ export function FleetMonitorPage({
         </section>
       ) : (
         <>
-          <section
-            className="app-panel p-4"
-            aria-label={t("fleetMonitor.overview", "Monitor overview")}
-          >
-            <h2 className="mb-3 text-sm font-semibold">
-              {t("fleetMonitor.overview", "Monitor overview")}
-            </h2>
-            <dl className="fleet-overview-counts grid gap-y-3">
-              {overviewStatuses.map((value) => (
-                <div key={value} className="min-w-0">
-                  <dt className="text-xs text-muted">{labels[value]}</dt>
-                  <dd className="mt-0.5 text-xl font-semibold tabular-nums">
-                    {counts[value]}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </section>
+          <FleetOverview counts={counts} labels={labels} />
           {selected ? (
             <FleetMachineDetails
               key={`${source}/${selected.id}`}

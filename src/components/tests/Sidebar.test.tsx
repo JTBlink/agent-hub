@@ -16,6 +16,7 @@ import {
   writeTerminalLayout,
 } from "../../lib/terminalLayout";
 import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
+import * as fleetMonitor from "@app/fleet-monitor";
 import { Sidebar } from "../Sidebar";
 import { WindowTitleBar } from "../WindowTitleBar";
 import { getSettings } from "../../lib/settingsApi";
@@ -1237,7 +1238,7 @@ it.each([
         title
           ?.closest("header")
           ?.querySelector('a[href="/fleet-monitor/alerts"]'),
-      ).not.toBeNull();
+      ).toBeNull();
     }
     expect(collapse).toBeTruthy();
     await act(async () => collapse?.click());
@@ -1247,6 +1248,31 @@ it.each([
     expect(entry.getAttribute("aria-expanded")).toBe("true");
   },
 );
+
+it("only shows a clickable fleet badge for active alerts", async () => {
+  const count = vi
+    .spyOn(fleetMonitor, "useFleetMonitorActiveCount")
+    .mockReturnValue(0);
+  try {
+    await render("/fleet-monitor");
+    const badge = () =>
+      container.querySelector<HTMLAnchorElement>(
+        'a[href="/fleet-monitor/alerts"]',
+      );
+    expect(badge()).toBeNull();
+    count.mockReturnValue(2);
+    await click(
+      container.querySelector<HTMLAnchorElement>('a[href="/applications"]')!,
+    );
+    expect(badge()?.textContent).toBe("2");
+    expect(badge()?.getAttribute("aria-label")).toContain("2 条未恢复");
+    count.mockReturnValue(0);
+    await click(badge()!);
+    expect(badge()).toBeNull();
+  } finally {
+    count.mockRestore();
+  }
+});
 
 it("restores monitor source, machine and view after visiting application management", async () => {
   await render(

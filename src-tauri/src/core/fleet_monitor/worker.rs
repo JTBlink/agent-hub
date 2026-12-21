@@ -32,7 +32,7 @@ use std::{
 use std::{net::TcpListener, sync::Arc};
 
 const TERMINAL: &str = "fleet-monitor";
-const PROTOCOL: u32 = 1;
+const PROTOCOL: u32 = 2;
 #[cfg(feature = "companion-cli")]
 const REQUEST_LIMIT: u64 = 128 * 1024;
 const REPLY_LIMIT: u64 = 32 * 1024 * 1024;

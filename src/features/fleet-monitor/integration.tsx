@@ -72,13 +72,13 @@ export function useFleetMonitorActivityUrl(): string {
   return current ?? last;
 }
 
-export function useFleetMonitorUnread(): number {
+export function useFleetMonitorActiveCount(): number {
   const [count, setCount] = useState(0);
   useEffect(() => {
     let closed = false;
     let received = false;
     let unlisten: (() => void) | undefined;
-    void listen<number>("fleet-monitor-updated", ({ payload }) => {
+    void listen<number>("fleet-monitor-active", ({ payload }) => {
       received = true;
       if (!closed) setCount(payload);
     })
@@ -87,9 +87,11 @@ export function useFleetMonitorUnread(): number {
         else unlisten = dispose;
       })
       .catch(() => {})
-      .then(() => (closed ? undefined : invoke<number>("fleet_monitor_unread")))
-      .then((unread) => {
-        if (!closed && !received && unread !== undefined) setCount(unread);
+      .then(() =>
+        closed ? undefined : invoke<number>("fleet_monitor_active_count"),
+      )
+      .then((active) => {
+        if (!closed && !received && active !== undefined) setCount(active);
       })
       .catch(() => {});
     return () => {

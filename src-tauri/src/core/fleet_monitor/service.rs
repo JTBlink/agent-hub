@@ -24,6 +24,7 @@ pub(crate) enum Request {
         background: Option<bool>,
         notifications: Option<bool>,
     },
+    ActiveCount,
     Unread,
     MarkRead(Option<Vec<String>>),
     Poll,
@@ -34,9 +35,14 @@ pub(crate) enum Reply {
     Snapshot(Box<Snapshot>, Vec<Alert>),
     Processes(Vec<Process>),
     Settings(Settings),
+    ActiveCount(usize),
     Unread(usize),
     MarkedRead,
-    Poll { unread: usize, started: Vec<Alert> },
+    Poll {
+        active: usize,
+        unread: usize,
+        started: Vec<Alert>,
+    },
 }
 
 pub(crate) enum Service {
@@ -98,6 +104,7 @@ pub(super) fn dispatch(
             background,
             notifications,
         } => Reply::Settings(monitor.settings(background, notifications)?),
+        Request::ActiveCount => Reply::ActiveCount(monitor.active_count()),
         Request::Unread => Reply::Unread(monitor.unread()),
         Request::MarkRead(ids) => {
             monitor.mark_read(ids.as_deref())?;
@@ -106,6 +113,7 @@ pub(super) fn dispatch(
         Request::Poll => {
             let started = poll();
             Reply::Poll {
+                active: monitor.active_count(),
                 unread: monitor.unread(),
                 started,
             }

@@ -365,6 +365,15 @@ impl FleetMonitor {
         Ok(data.stored.settings)
     }
 
+    pub(crate) fn active_count(&self) -> usize {
+        lock(&self.data)
+            .stored
+            .alerts
+            .iter()
+            .filter(|alert| alert.resolved_at.is_none())
+            .count()
+    }
+
     pub(crate) fn unread(&self) -> usize {
         lock(&self.data)
             .stored

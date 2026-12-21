@@ -10,7 +10,7 @@ export function fleetMonitorMachineUrl(
   return undefined;
 }
 
-export function useFleetMonitorUnread(): number {
+export function useFleetMonitorActiveCount(): number {
   return 0;
 }
 

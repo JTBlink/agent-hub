@@ -4,21 +4,21 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { expect, it, vi } from "vitest";
-import i18n, { i18nReady } from "../../i18n";
-import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
-import { FleetMonitorPage } from "./FleetMonitorPage";
+import i18n, { i18nReady } from "../../../i18n";
+import { SidebarVisibilityContext } from "../../../hooks/sidebarVisibility";
+import { FleetMonitorPage } from "../FleetMonitorPage";
 import {
   fleetMonitorProcesses,
   fleetMonitorSnapshot,
   markFleetAlertsRead,
   type FleetSnapshot,
-} from "./api";
+} from "../api";
 
 vi.mock("@app/herdr", () => ({ HerdrMachineSidebarControls: () => null }));
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn().mockResolvedValue(() => {}),
 }));
-vi.mock("./api", () => ({
+vi.mock("../api", () => ({
   fleetMonitorProcesses: vi.fn(),
   fleetMonitorSnapshot: vi.fn(),
   markFleetAlertsRead: vi.fn(),
@@ -129,6 +129,7 @@ it("locates an alert in its original Core and preserves the stale reading", asyn
     expect(fleetMonitorSnapshot).toHaveBeenCalledWith("default", true, false);
     expect(host.querySelector("h1")?.textContent).toBe("Alerts");
     expect(host.querySelector('[aria-label="Monitor overview"]')).toBeNull();
+    expect(sidebar.textContent).not.toContain("High CPU usage");
     const notice = [...host.querySelectorAll("li button")].find((button) =>
       button.textContent?.includes("High CPU usage"),
     ) as HTMLButtonElement | undefined;
@@ -159,6 +160,11 @@ it("locates an alert in its original Core and preserves the stale reading", asyn
     );
 
     expect(sidebar.textContent).toContain("Last known readings");
+    expect(sidebar.textContent).toContain("High CPU usage");
+    expect(sidebar.textContent).toContain("linux");
+    expect(
+      host.querySelector('header a[href^="/fleet-monitor/alerts"]'),
+    ).toBeNull();
     const overview = host.querySelector('[aria-label="Monitor overview"]');
     expect(
       Array.from(

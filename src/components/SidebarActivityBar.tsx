@@ -1,7 +1,7 @@
 import { Fragment, useId } from "react";
 import {
   useFleetMonitorActivityUrl,
-  useFleetMonitorUnread,
+  useFleetMonitorActiveCount,
 } from "@app/fleet-monitor";
 import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -38,7 +38,7 @@ export function SidebarActivityBar({
   const { visiblePrimary, visibleBottom } = useSidebarPreferences();
   const { pathname } = useLocation();
   const routePanel = activeSidebarPanel(pathname);
-  const fleetUnread = useFleetMonitorUnread();
+  const fleetActiveCount = useFleetMonitorActiveCount();
   const fleetActivityUrl = useFleetMonitorActivityUrl();
   const automationStatusId = useId();
   const panelActive = routePanel !== null || (panelOpen && manualSelection);
@@ -150,8 +150,10 @@ export function SidebarActivityBar({
         )}
       </Link>
     );
-    if (ownedPanel !== "fleet-monitor" || fleetUnread === 0) return link;
-    const openAlerts = t("fleetMonitor.openAlerts", { count: fleetUnread });
+    if (ownedPanel !== "fleet-monitor" || fleetActiveCount === 0) return link;
+    const openAlerts = t("fleetMonitor.openAlerts", {
+      count: fleetActiveCount,
+    });
     return (
       <div className="relative">
         {link}
@@ -159,9 +161,9 @@ export function SidebarActivityBar({
           to={`${item.path}/alerts`}
           aria-label={openAlerts}
           title={openAlerts}
-          className="activity-bar-count absolute z-10 flex items-center justify-center rounded-full bg-accent text-white tabular-nums focus-visible:ring-2 focus-visible:ring-accent"
+          className="activity-bar-count absolute z-10 flex items-center justify-center rounded-full bg-warning text-background font-semibold tabular-nums focus-visible:ring-2 focus-visible:ring-accent"
         >
-          {fleetUnread > 99 ? "99+" : fleetUnread}
+          {fleetActiveCount > 99 ? "99+" : fleetActiveCount}
         </Link>
       </div>
     );

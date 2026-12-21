@@ -13,6 +13,7 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tauri_plugin_notification::NotificationExt;
 
+const ACTIVE: &str = "fleet-monitor-active";
 const UPDATED: &str = "fleet-monitor-updated";
 
 async fn request(
@@ -51,10 +52,29 @@ pub async fn fleet_monitor_snapshot(
     let Reply::Snapshot(snapshot, started) = reply else {
         return Err(AppError::io("Invalid fleet snapshot response"));
     };
+    if foreground.unwrap_or(true) {
+        let active = snapshot
+            .alerts
+            .iter()
+            .filter(|alert| alert.resolved_at.is_none())
+            .count();
+        let _ = app.emit(ACTIVE, active);
+    }
     if !started.is_empty() {
         publish(&app, snapshot.unread, &started);
     }
     Ok(*snapshot)
+}
+
+#[tauri::command]
+pub async fn fleet_monitor_active_count(
+    monitor: State<'_, Arc<Service>>,
+    local: State<'_, Arc<Mutex<SystemLoad>>>,
+) -> Result<usize, AppError> {
+    match request(monitor, local, Request::ActiveCount).await? {
+        Reply::ActiveCount(count) => Ok(count),
+        _ => Err(AppError::io("Invalid fleet active count response")),
+    }
 }
 
 #[tauri::command]
@@ -151,7 +171,12 @@ pub(crate) fn start_background(app: AppHandle) {
             })
             .await
             {
-                Ok(Ok(Reply::Poll { unread, started })) => {
+                Ok(Ok(Reply::Poll {
+                    active,
+                    unread,
+                    started,
+                })) => {
+                    let _ = app.emit(ACTIVE, active);
                     if previous != Some(unread) || !started.is_empty() {
                         publish(&app, unread, &started);
                         previous = Some(unread);

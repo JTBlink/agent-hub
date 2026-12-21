@@ -43,6 +43,8 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         #[cfg(feature = "fleet-monitor")]
         commands::fleet_monitor::fleet_monitor_snapshot,
         #[cfg(feature = "fleet-monitor")]
+        commands::fleet_monitor::fleet_monitor_active_count,
+        #[cfg(feature = "fleet-monitor")]
         commands::fleet_monitor::fleet_monitor_unread,
         #[cfg(feature = "fleet-monitor")]
         commands::fleet_monitor::fleet_monitor_mark_read,

@@ -10,6 +10,7 @@ export interface MachineListItem {
   status: string;
   warning?: boolean;
   description?: string;
+  detail?: ReactNode;
 }
 
 export function MachineList<T extends MachineListItem>({
@@ -58,7 +59,7 @@ export function MachineList<T extends MachineListItem>({
     const button = (
       <button
         type="button"
-        className={buttonClassName}
+        className={cn(buttonClassName, machine.detail && "flex-wrap gap-y-0")}
         aria-current={
           selectedId === id ? (currentPage ? "page" : true) : undefined
         }
@@ -76,6 +77,9 @@ export function MachineList<T extends MachineListItem>({
           )}
         </span>
         {showStatus && status}
+        {machine.detail && (
+          <span className="min-w-0 basis-full pl-6">{machine.detail}</span>
+        )}
       </button>
     );
     return (
