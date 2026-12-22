@@ -1,7 +1,8 @@
 use std::{env, fs, path::PathBuf, process::Command};
 
 fn main() -> std::io::Result<()> {
-    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let manifest =
+        PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("Cargo manifest directory"));
     let output = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo output directory"));
     let bundled = manifest.join("registry-sdk.json");
     println!("cargo:rustc-check-cfg=cfg(registry_sdk)");

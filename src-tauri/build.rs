@@ -3,12 +3,14 @@ mod default_content;
 #[path = "build/product.rs"]
 mod product;
 
-use std::path::Path;
+use std::path::PathBuf;
 
 fn main() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    product::prepare(root);
-    default_content::prepare(root);
+    // A shared target directory can reuse this executable across worktrees.
+    let root =
+        PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("Cargo manifest directory"));
+    product::prepare(&root);
+    default_content::prepare(&root);
     println!("cargo:rustc-check-cfg=cfg(agent_hub_desktop_plugin)");
     println!("cargo:rerun-if-env-changed=AGENT_HUB_DESKTOP_PLUGIN");
     if std::env::var("AGENT_HUB_DESKTOP_PLUGIN").as_deref() == Ok("1") {
