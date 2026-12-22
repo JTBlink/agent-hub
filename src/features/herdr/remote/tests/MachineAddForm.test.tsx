@@ -2,8 +2,9 @@
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { MachineAddDialog } from "./MachineAddDialog";
-import type { Machine } from "./api";
+import { useSshHosts } from "../useSshHosts";
+import { MachineAddForm } from "../MachineAddForm";
+import type { Machine } from "../api";
 
 const actions = vi.hoisted(() => ({
   hosts: vi.fn(),
@@ -12,8 +13,8 @@ const actions = vi.hoisted(() => ({
   list: vi.fn(),
   copy: vi.fn(),
 }));
-vi.mock("./api", async (load) => ({
-  ...(await load<typeof import("./api")>()),
+vi.mock("../api", async (load) => ({
+  ...(await load<typeof import("../api")>()),
   sshHosts: actions.hosts,
   manageMachine: actions.manage,
   listMachines: actions.list,
@@ -21,7 +22,7 @@ vi.mock("./api", async (load) => ({
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
   writeText: actions.copy,
 }));
-vi.mock("../../../lib/openInVscode", () => ({
+vi.mock("../../../../lib/openInVscode", () => ({
   openPathInVscode: actions.vscode,
 }));
 vi.mock("react-i18next", async (load) => ({
@@ -32,13 +33,6 @@ vi.mock("react-i18next", async (load) => ({
   }),
 }));
 
-const methods = {
-  showModal: Object.getOwnPropertyDescriptor(
-    HTMLDialogElement.prototype,
-    "showModal",
-  ),
-  close: Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "close"),
-};
 const hostEntry = {
   alias: "fixture",
   hostname: "build.example.invalid",
@@ -65,20 +59,6 @@ const onTerminal = vi.fn();
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  Object.defineProperties(HTMLDialogElement.prototype, {
-    showModal: {
-      configurable: true,
-      value(this: HTMLDialogElement) {
-        this.setAttribute("open", "");
-      },
-    },
-    close: {
-      configurable: true,
-      value(this: HTMLDialogElement) {
-        this.removeAttribute("open");
-      },
-    },
-  });
   actions.hosts.mockResolvedValue([hostEntry]);
   actions.list.mockResolvedValue([]);
   actions.vscode.mockResolvedValue(undefined);
@@ -90,11 +70,6 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
-  for (const [name, descriptor] of Object.entries(methods)) {
-    if (descriptor)
-      Object.defineProperty(HTMLDialogElement.prototype, name, descriptor);
-    else Reflect.deleteProperty(HTMLDialogElement.prototype, name);
-  }
   vi.unstubAllGlobals();
 });
 
@@ -102,10 +77,12 @@ async function renderDialog(initial: Machine[] = []) {
   function Fixture() {
     const [machines, setMachines] = useState(initial);
     return (
-      <MachineAddDialog
+      <MachineAddForm
+        inventory={useSshHosts()}
+        onBusyChange={() => {}}
         session="default"
         machines={machines}
-        onClose={() => {}}
+        onRegistered={() => {}}
         onAdded={setMachines}
         onUse={useConnection}
         onTerminal={onTerminal}

@@ -1,15 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Pin, Plus, RefreshCw } from "lucide-react";
+import { lt, valid } from "semver";
+import { CircleArrowUp, Pin, Plus, RefreshCw } from "lucide-react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useTranslation } from "react-i18next";
 import { AppDialog } from "../../../components/AppDialog";
-import { ConfirmDialog } from "../../../components/ConfirmDialog";
-import { CardActionMenu } from "../../../components/CardActionMenu";
 import {
   MachineList,
   type MachineListItem,
 } from "../../../components/MachineList";
-import { SidebarSettingsPage } from "../../../components/SidebarSettingsPage";
 import { getErrorMessage } from "../../../lib/error";
 import { openPathInVscode } from "../../../lib/openInVscode";
 import { VscodeButton } from "../../../components/VscodeButton";
@@ -19,8 +17,12 @@ import {
   manageMachine,
   type Interactive,
   type Machine,
+  type MachineRef,
 } from "./api";
-import { MachineAddDialog } from "./MachineAddDialog";
+import { MachineAddForm } from "./MachineAddForm";
+import { MachineDetails } from "./MachineDetails";
+import { machineEndpoint, useSshHosts } from "./useSshHosts";
+
 import { forgetMachinePin, type useMachinePins } from "./useMachinePins";
 import { machineStatus } from "./machineStatus";
 
@@ -42,11 +44,9 @@ function recoveryCommand(session: string, action: Interactive) {
   return `${prefix}hc ${args.map(quote).join(" ")}`;
 }
 
-type Dialog =
-  | { kind: "add" }
-  | { kind: "rename" | "remove" | "update"; machine: Machine }
-  | { kind: "terminal"; action: Interactive }
-  | { kind: "details"; row: MachineListItem & { remote?: Machine } };
+function rowId(machine: MachineRef) {
+  return JSON.stringify([machine.id, machine.session, machine.name]);
+}
 
 export function MachineManagerPanel({
   session,
@@ -58,7 +58,8 @@ export function MachineManagerPanel({
   onUse,
   onBack,
   refresh,
-  addOnly = false,
+  startAdding = false,
+  initialMachine,
   renderTerminal,
 }: {
   session: string;
@@ -70,50 +71,74 @@ export function MachineManagerPanel({
   onUse: (machine: Machine) => void;
   onBack: () => void;
   refresh: () => void;
-  addOnly?: boolean;
+  startAdding?: boolean;
+  initialMachine?: MachineRef;
   renderTerminal: (action: Interactive) => ReactNode;
 }) {
   const { t } = useTranslation();
-  const [dialog, setDialog] = useState<Dialog | null>(
-    addOnly ? { kind: "add" } : null,
+  const inventory = useSshHosts();
+  const [selection, setSelection] = useState(() =>
+    startAdding
+      ? "add"
+      : initialMachine
+        ? rowId(initialMachine)
+        : machines[0]
+          ? rowId(machines[0])
+          : undefined,
   );
-  const [name, setName] = useState("");
+  const [terminal, setTerminal] = useState<Interactive>();
+  const [busy, setBusy] = useState(false);
+  const [pinFailure, setPinFailure] = useState<{
+    id: string;
+    message: string;
+  }>();
   const [failure, setFailure] = useState("");
-  const [reconnecting, setReconnecting] = useState<string>();
   const [copied, setCopied] = useState(false);
+  const [detection, setDetection] = useState(0);
   const [version, setVersion] = useState("");
   useEffect(() => {
-    if (addOnly) return;
     let stale = false;
     void detectHerdr()
       .then((value) => {
         if (!stale) setVersion(value?.version ?? "");
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!stale) setVersion("");
+      });
     return () => {
       stale = true;
     };
-  }, [addOnly, session]);
+  }, [session, detection]);
 
-  function close() {
-    setDialog(null);
+  function select(id: string | undefined) {
     setFailure("");
-    setCopied(false);
-    refresh();
-    if (addOnly) onBack();
+    setSelection(id);
   }
   async function apply(action: Parameters<typeof manageMachine>[1]) {
+    setFailure("");
+    setBusy(true);
     try {
-      onChange(await manageMachine(session, action));
-      setFailure("");
+      const values = await manageMachine(session, action);
+      onChange(values);
+      if (action.action === "rename")
+        select(rowId({ ...action.machine, name: action.name }));
+      else if (action.action === "remove") {
+        select(undefined);
+        try {
+          await forgetMachinePin(session, action.machine);
+        } catch {
+          // The connection was removed even if local storage is unavailable.
+        }
+      } else setFailure("");
       return true;
     } catch (cause) {
       setFailure(getErrorMessage(cause, t("common.error")));
       refresh();
       return false;
+    } finally {
+      setBusy(false);
     }
   }
-  const terminal = dialog?.kind === "terminal" ? dialog.action : undefined;
 
   function pinButton(machine: Machine) {
     const pinned = pins.has(machine);
@@ -121,16 +146,21 @@ export function MachineManagerPanel({
     return (
       <button
         type="button"
-        className="app-button-ghost inline-flex size-6 shrink-0 items-center justify-center p-0 text-muted aria-pressed:text-accent"
+        className="app-button-ghost inline-flex size-8 shrink-0 items-center justify-center p-0 text-muted aria-pressed:text-accent"
         title={label}
         aria-label={`${label} ${machine.name}`}
         aria-pressed={pinned}
         onClick={async () => {
           try {
             await pins.toggle(machine);
-            setFailure("");
+            setPinFailure((previous) =>
+              previous?.id === rowId(machine) ? undefined : previous,
+            );
           } catch (cause) {
-            setFailure(getErrorMessage(cause, t("common.error")));
+            setPinFailure({
+              id: rowId(machine),
+              message: getErrorMessage(cause, t("common.error")),
+            });
           }
         }}
       >
@@ -143,16 +173,31 @@ export function MachineManagerPanel({
     );
   }
 
+  const localVersion = valid(version);
   const rows: (MachineListItem & { remote?: Machine })[] = [
     {
       id: "local",
       name: t("herdr.remote.local"),
+      description: version ? "Core " + version : undefined,
       local: true,
       online: localRunning,
       status: t(localRunning ? "applications.online" : machineStatus()),
     },
     ...machines.map((remote) => ({
-      id: JSON.stringify([remote.id, remote.session, remote.name]),
+      id: rowId(remote),
+      detail:
+        localVersion &&
+        valid(remote.version) &&
+        lt(remote.version, localVersion) ? (
+          <span className="mt-1 inline-flex flex-wrap items-center gap-x-1.5 text-xs font-medium text-warning">
+            <CircleArrowUp size={13} aria-hidden />
+            <span>{t("herdr.remote.olderCore")}</span>
+            <span className="break-all font-mono">
+              {remote.version} → {version}
+            </span>
+          </span>
+        ) : undefined,
+      description: machineEndpoint(remote.target, inventory.hosts).description,
       name: remote.name,
       local: false,
       online: remote.state === "connected",
@@ -167,244 +212,40 @@ export function MachineManagerPanel({
     })),
   ];
 
+  const adding = selection === "add";
+  const selected =
+    rows.find((row) => row.id === selection) ?? rows[1] ?? rows[0];
+  const machine = selected.remote;
   return (
-    <>
-      {!addOnly && (
-        <SidebarSettingsPage title={t("herdr.remote.manage")} onBack={onBack}>
-          <div className="mb-2 flex items-center justify-end gap-1.5">
-            <VscodeButton
-              variant="ghost"
-              label={t("herdr.remote.sshConfigLabel")}
-              title={t("herdr.remote.openSshConfig")}
-              ariaLabel={t("herdr.remote.openSshConfig")}
-              onOpen={() => openPathInVscode("~/.ssh/config")}
-            />
-            <VscodeButton
-              key={session}
-              variant="ghost"
-              label={t("herdr.remote.coreConfigLabel")}
-              title={t("herdr.remote.openCoreConfig")}
-              ariaLabel={t("herdr.remote.openCoreConfig")}
-              onOpen={async () => {
-                const path = await machineConfigPath(session);
-                if (!path) throw new Error(t("herdr.remote.noCoreConfig"));
-                await openPathInVscode(path);
-              }}
-            />
+    <AppDialog
+      title={t("herdr.remote.manage")}
+      className="max-h-[calc(90vh/var(--app-scale))] max-w-5xl md:min-h-[min(37rem,calc(90vh/var(--app-scale)))] md:p-7"
+      busy={busy}
+      onClose={onBack}
+      closeOnBackdrop={!terminal}
+    >
+      {terminal ? (
+        <>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h3 className="truncate text-sm font-medium">
+              {t("herdr.remote.connectionTerminal")} ·{" "}
+              {terminal.action === "add"
+                ? terminal.input.target
+                : terminal.machine.name}
+            </h3>
             <button
-              type="button"
-              className="app-button-ghost p-1.5"
-              aria-label={t("common.retry")}
-              onClick={refresh}
+              className="app-button-secondary"
+              onClick={() => {
+                setTerminal(undefined);
+                setCopied(false);
+                setFailure("");
+                refresh();
+              }}
             >
-              <RefreshCw size={14} />
+              {t("common.back")}
             </button>
           </div>
-          {(error || (!dialog && failure)) && (
-            <p role="alert" className="mb-3 break-words text-xs text-danger">
-              {failure || error}
-            </p>
-          )}
-          <ul className="divide-y divide-border-subtle rounded-md border border-border-subtle bg-bg-secondary">
-            <MachineList
-              machines={rows}
-              selectedId={dialog?.kind === "details" ? dialog.row.id : null}
-              buttonClassName="applications-sidebar-item min-w-0 text-xs"
-              onSelect={(id) => {
-                const row = rows.find((item) => item.id === id);
-                if (row) setDialog({ kind: "details", row });
-              }}
-              renderRow={({ remote: machine }, { button }) => (
-                <li className="flex min-w-0 items-center gap-1 p-1">
-                  {button}
-                  {machine && pinButton(machine)}
-                  {machine && (
-                    <CardActionMenu
-                      label={machine.name}
-                      triggerClassName="h-6 w-6 shrink-0"
-                      actions={[
-                        {
-                          key: "reconnect",
-                          label: t("herdr.remote.reconnect"),
-                          disabled: !!reconnecting,
-                          onSelect: () => {
-                            setReconnecting(machine.name);
-                            void apply({
-                              action: "reconnect",
-                              machine,
-                            }).finally(() => setReconnecting(undefined));
-                          },
-                        },
-                        {
-                          key: "login",
-                          label: t("herdr.remote.login"),
-                          onSelect: () =>
-                            setDialog({
-                              kind: "terminal",
-                              action: { action: "login", machine },
-                            }),
-                        },
-                        {
-                          key: "update",
-                          label: t("herdr.remote.update"),
-                          onSelect: () =>
-                            setDialog({ kind: "update", machine }),
-                        },
-                        {
-                          key: "rename",
-                          label: t("herdr.remote.rename"),
-                          separatorBefore: true,
-                          onSelect: () => {
-                            setName(machine.name);
-                            setDialog({ kind: "rename", machine });
-                          },
-                        },
-                        {
-                          key: "remove",
-                          label: t("herdr.remote.remove"),
-                          danger: true,
-                          onSelect: () =>
-                            setDialog({ kind: "remove", machine }),
-                        },
-                      ]}
-                    />
-                  )}
-                </li>
-              )}
-            />
-            <li className="p-2">
-              <button
-                type="button"
-                className="app-button-ghost inline-flex items-center gap-1 px-1.5 py-1 text-xs"
-                onClick={() => setDialog({ kind: "add" })}
-              >
-                <Plus size={14} />
-                {t("herdr.remote.add")}
-              </button>
-            </li>
-          </ul>
-        </SidebarSettingsPage>
-      )}
-      {dialog?.kind === "details" && (
-        <AppDialog title={dialog.row.name} onClose={() => setDialog(null)}>
-          <div className="space-y-2 break-words text-sm text-secondary">
-            <p>{dialog.row.status}</p>
-            {dialog.row.remote ? (
-              <>
-                <p>{dialog.row.remote.target}</p>
-                {dialog.row.remote.session && (
-                  <p>Herdr Core / {dialog.row.remote.session}</p>
-                )}
-                {dialog.row.remote.version && (
-                  <p>HC {dialog.row.remote.version}</p>
-                )}
-                {dialog.row.remote.temporary && (
-                  <p>{t("herdr.remote.temporary")}</p>
-                )}
-                {dialog.row.remote.why && <p>{dialog.row.remote.why}</p>}
-                {dialog.row.remote.keeps_running_after_logout === false && (
-                  <p className="text-warning">
-                    {t("herdr.remote.logoutStops")}
-                  </p>
-                )}
-              </>
-            ) : (
-              version && <p>HC {version}</p>
-            )}
-          </div>
-        </AppDialog>
-      )}
-      {dialog?.kind === "add" && (
-        <MachineAddDialog
-          session={session}
-          machines={machines}
-          onClose={close}
-          onAdded={onChange}
-          onUse={(machine) => {
-            onUse(machine);
-            onBack();
-          }}
-          onTerminal={(input) =>
-            setDialog({ kind: "terminal", action: { action: "add", input } })
-          }
-        />
-      )}
-      {dialog &&
-        (dialog.kind === "rename" ||
-          dialog.kind === "remove" ||
-          dialog.kind === "update") && (
-          <ConfirmDialog
-            open
-            title={t(`herdr.remote.${dialog.kind}`)}
-            confirmLabel={t(
-              dialog.kind === "rename"
-                ? "common.save"
-                : `herdr.remote.${dialog.kind}`,
-            )}
-            confirmDisabled={
-              dialog.kind === "rename" &&
-              (!name.trim() || name.trim() === dialog.machine.name)
-            }
-            tone={dialog.kind === "remove" ? "danger" : "warning"}
-            message={t(`herdr.remote.${dialog.kind}Help`, {
-              machine: dialog.machine.name,
-            })}
-            onClose={close}
-            onConfirm={async () => {
-              if (dialog.kind === "update") {
-                setDialog({
-                  kind: "terminal",
-                  action: { action: "update", machine: dialog.machine },
-                });
-                // Keep the successor dialog open when ConfirmDialog completes.
-                return false;
-              }
-              const action =
-                dialog.kind === "rename"
-                  ? {
-                      action: "rename" as const,
-                      machine: dialog.machine,
-                      name: name.trim(),
-                    }
-                  : {
-                      action: "remove" as const,
-                      machine: dialog.machine,
-                      confirmed: true as const,
-                    };
-              if (!(await apply(action))) return false;
-              if (action.action === "remove") {
-                try {
-                  await forgetMachinePin(session, action.machine);
-                } catch {
-                  // The machine is already removed. Never retry its removal for a storage error.
-                }
-              }
-            }}
-          >
-            {dialog.kind === "rename" && (
-              <input
-                className="app-input w-full"
-                aria-label={t("herdr.remote.name")}
-                maxLength={32}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
-            )}
-            {failure && (
-              <p role="alert" className="mt-2 break-words text-xs text-danger">
-                {failure}
-              </p>
-            )}
-          </ConfirmDialog>
-        )}
-      {terminal && (
-        <AppDialog
-          title={t("herdr.remote.connectionTerminal")}
-          className="max-w-3xl"
-          onClose={close}
-          closeOnBackdrop={false}
-        >
-          <div className="flex h-[22rem] max-h-[46vh] min-h-0 flex-col overflow-hidden rounded border border-border">
+          <div className="flex h-[26rem] max-h-[calc(60vh/var(--app-scale))] min-h-0 flex-col overflow-hidden rounded border border-border">
             {renderTerminal(terminal)}
           </div>
           <div className="mt-3 flex justify-end">
@@ -426,13 +267,149 @@ export function MachineManagerPanel({
               )}
             </button>
           </div>
-          {failure && (
-            <p role="alert" className="break-words text-xs text-danger">
-              {failure}
-            </p>
-          )}
-        </AppDialog>
+        </>
+      ) : (
+        <fieldset
+          disabled={busy}
+          className="grid min-w-0 gap-5 text-sm md:gap-7 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+        >
+          <div className="flex min-w-0 flex-col gap-4">
+            <div className="flex items-center justify-end gap-1">
+              <h3 className="mr-auto text-sm font-medium">
+                {t("fleetMonitor.machine")} · {rows.length}
+              </h3>
+              <VscodeButton
+                variant="ghost"
+                label={t("herdr.remote.sshConfigLabel")}
+                title={t("herdr.remote.openSshConfig")}
+                ariaLabel={t("herdr.remote.openSshConfig")}
+                onOpen={() => openPathInVscode("~/.ssh/config")}
+              />
+              <VscodeButton
+                key={session}
+                variant="ghost"
+                label={t("herdr.remote.coreConfigLabel")}
+                title={t("herdr.remote.openCoreConfig")}
+                ariaLabel={t("herdr.remote.openCoreConfig")}
+                onOpen={async () => {
+                  const path = await machineConfigPath(session);
+                  if (!path) throw new Error(t("herdr.remote.noCoreConfig"));
+                  await openPathInVscode(path);
+                }}
+              />
+              <button
+                type="button"
+                className="app-button-ghost p-1.5"
+                aria-label={t("common.retry")}
+                onClick={() => {
+                  refresh();
+                  inventory.reload();
+                  setDetection((value) => value + 1);
+                }}
+              >
+                <RefreshCw size={14} aria-hidden />
+              </button>
+            </div>
+
+            <ul className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-border-subtle bg-bg-secondary p-1.5 md:max-h-[min(24rem,calc(90vh/var(--app-scale)-14rem))]">
+              <MachineList
+                machines={rows}
+                selectedId={adding ? null : selected.id}
+                currentPage
+                buttonClassName="applications-sidebar-item min-w-0 py-2.5 text-sm [&_small]:text-xs"
+                onSelect={select}
+                renderRow={({ remote, id }, { button }) => (
+                  <li>
+                    <div className="flex min-w-0 items-center gap-1">
+                      {button}
+                      {remote && pinButton(remote)}
+                    </div>
+                    {pinFailure?.id === id && (
+                      <p
+                        role="alert"
+                        className="break-words px-2 text-xs text-danger"
+                      >
+                        {pinFailure.message}
+                      </p>
+                    )}
+                  </li>
+                )}
+              />
+            </ul>
+            <button
+              className="app-button-primary min-h-9 w-full"
+              aria-pressed={adding}
+              onClick={() => select("add")}
+            >
+              <Plus size={15} aria-hidden />
+              {t("herdr.remote.add")}
+            </button>
+          </div>
+          <section className="min-w-0 space-y-5 md:space-y-6 md:border-l md:border-border-subtle md:pl-7">
+            <div className="flex min-h-8 items-center justify-between gap-3">
+              <h3 className="min-w-0 break-all text-base font-semibold">
+                {adding ? t("herdr.remote.add") : selected.name}
+              </h3>
+              {!adding && (
+                <span
+                  className={
+                    selected.online
+                      ? "shrink-0 text-success"
+                      : "shrink-0 text-muted"
+                  }
+                >
+                  {selected.status}
+                </span>
+              )}
+            </div>
+            {adding ? (
+              <MachineAddForm
+                inventory={inventory}
+                onBusyChange={setBusy}
+                session={session}
+                machines={machines}
+                onRegistered={(added) =>
+                  select(added ? rowId(added) : undefined)
+                }
+                onAdded={onChange}
+                onUse={(value) => {
+                  onUse(value);
+                  onBack();
+                }}
+                onTerminal={(input) => setTerminal({ action: "add", input })}
+              />
+            ) : machine ? (
+              <MachineDetails
+                key={selected.id}
+                machine={machine}
+                versionHint={selected.detail}
+                hosts={inventory.hosts}
+                apply={apply}
+                onTerminal={setTerminal}
+              />
+            ) : (
+              <div className="space-y-3 rounded-lg border border-border-subtle bg-bg-secondary p-4">
+                <p>
+                  {t("herdr.remote.coreSession")} ·{" "}
+                  {session.replace(/^hc:/, "")}
+                </p>
+                <p>
+                  {t("herdr.remote.coreVersion")} · {version || "—"}
+                </p>
+                {!machines.length && (
+                  <p className="text-muted">{t("herdr.remote.noMachines")}</p>
+                )}
+              </div>
+            )}
+            {busy && <p role="status">{t("common.loading")}</p>}
+          </section>
+        </fieldset>
       )}
-    </>
+      {(failure || error || (!adding && inventory.configError)) && (
+        <p role="alert" className="mt-3 break-words text-xs text-danger">
+          {failure || error || inventory.configError}
+        </p>
+      )}
+    </AppDialog>
   );
 }

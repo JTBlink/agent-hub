@@ -43,11 +43,10 @@ type Add = { action: "add"; input: MachineInput };
 type Manage =
   | Add
   | { action: "rename"; machine: MachineRef; name: string }
-  | { action: "reconnect"; machine: MachineRef }
+  | { action: "reconnect" | "update"; machine: MachineRef }
   | { action: "remove"; machine: MachineRef; confirmed: true };
 
-export type Interactive =
-  Add | { action: "login" | "update"; machine: MachineRef };
+export type Interactive = Add | { action: "login"; machine: MachineRef };
 
 export interface RemotePane {
   address: string;

@@ -148,6 +148,9 @@ pub(crate) enum MachineAction {
         machine: MachineRef,
         name: String,
     },
+    Update {
+        machine: MachineRef,
+    },
     Reconnect {
         machine: MachineRef,
     },
@@ -162,7 +165,6 @@ pub(crate) enum MachineAction {
 pub(crate) enum InteractiveAction {
     Add { input: AddMachine },
     Login { machine: MachineRef },
-    Update { machine: MachineRef },
 }
 
 /// An isolated control connection keeps slow remote calls off the local PTY control path.
@@ -260,6 +262,7 @@ impl RemoteClient<'_> {
                     json!({"machine": current.name, "new_name": name}),
                 )?;
             }
+            MachineAction::Update { machine } => return self.update_machine(&machine),
             MachineAction::Reconnect { machine } => {
                 let current = self.resolve(&machine)?;
                 self.call("machine.connect", json!({"machine": current.name}))?;
@@ -273,7 +276,6 @@ impl RemoteClient<'_> {
         self.machines()
     }
 
-    #[cfg(feature = "companion-cli")]
     pub(crate) fn update_machine(&mut self, target: &MachineRef) -> Result<Vec<Machine>> {
         let current = self.resolve(target)?;
         let mut command =
@@ -341,10 +343,6 @@ impl RemoteClient<'_> {
             InteractiveAction::Login { machine } => {
                 let current = self.resolve(&machine)?;
                 command.args(["machine", "login", &current.name]);
-            }
-            InteractiveAction::Update { machine } => {
-                let current = self.resolve(&machine)?;
-                command.args(["machine", "update", &current.name]);
             }
         }
         Ok(command)

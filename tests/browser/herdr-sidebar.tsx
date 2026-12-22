@@ -54,6 +54,7 @@ const secondRemoteMachine = {
   ...remoteMachine,
   id: "second-fixture",
   name: "test-host",
+  version: "0.1.9",
   target: "test.example.invalid",
 };
 let fixtureMachines = [remoteMachine, secondRemoteMachine];
@@ -264,6 +265,13 @@ Object.assign(window, {
         return remoteCase ? fixtureMachines : [];
       if (command === "herdr_machine_ssh_hosts")
         return [
+          {
+            alias: "build.example.invalid",
+            hostname: "192.0.2.42",
+            user: "developer",
+            port: 2222,
+            identity: null,
+          },
           {
             alias: "spare-host",
             hostname: "spare.example.invalid",

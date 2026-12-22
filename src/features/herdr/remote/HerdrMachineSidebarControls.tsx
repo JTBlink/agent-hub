@@ -1,6 +1,6 @@
-import { useContext, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { SidebarVisibilityContext } from "../../../hooks/sidebarVisibility";
+import { MachineManager } from "./MachineManager";
 import type { HerdrMachineSidebarControlsProps } from "../../../integrations/herdr/contracts";
 import { getHerdrInventory } from "../lib/herdrControlApi";
 import { MachineControls } from "./MachineControls";
@@ -13,46 +13,66 @@ export function HerdrMachineSidebarControls({
   onMachinesChanged,
 }: HerdrMachineSidebarControlsProps) {
   const { t } = useTranslation();
-  const controls = useContext(SidebarVisibilityContext);
-  const [installed, setInstalled] = useState(false);
-  const canOpenPanel = !!controls?.openSidebarPanel;
-  const available = installed && canOpenPanel;
-  const { machines } = useMachines(available, session);
-
+  const [inventory, setInventory] =
+    useState<Awaited<ReturnType<typeof getHerdrInventory>>>();
+  const [dialog, setDialog] = useState<"add" | "manage">();
+  const available = !!(inventory?.core_installed ?? inventory?.core);
+  const data = useMachines(available, session);
+  const { machines } = data;
   useEffect(() => {
-    if (!canOpenPanel) return;
     let closed = false;
     void getHerdrInventory()
       .then((inventory) => {
-        if (!closed)
-          setInstalled(inventory.core_installed ?? inventory.core ?? false);
+        if (!closed) setInventory(inventory);
       })
       .catch(() => {});
     return () => {
       closed = true;
     };
-  }, [canOpenPanel]);
+  }, []);
 
   if (!available) return null;
-  const open = (view: string) =>
-    controls?.openSidebarPanel?.("herdr", view, {
-      source: session,
-      onChange: onMachinesChanged,
-    });
+  const selected = machines.find(({ id }) => `remote:${id}` === selectedId);
   return (
-    <MachineControls
-      machines={machines}
-      selected={machines.find(({ id }) => `remote:${id}` === selectedId)}
-      overview={{
-        active: selectedId === null,
-        label: t("applications.all"),
-        onSelect: () => onSelect(null),
-      }}
-      onSelect={(machine) =>
-        onSelect(machine ? `remote:${machine.id}` : "local")
-      }
-      onAdd={() => open("add-machine")}
-      onManage={() => open("manage-machines")}
-    />
+    <>
+      <MachineControls
+        machines={machines}
+        selected={selected}
+        overview={{
+          active: selectedId === null,
+          label: t("applications.all"),
+          onSelect: () => onSelect(null),
+        }}
+        onSelect={(machine) =>
+          onSelect(machine ? `remote:${machine.id}` : "local")
+        }
+        onAdd={() => setDialog("add")}
+        onManage={() => setDialog("manage")}
+      />
+      {dialog && (
+        <MachineManager
+          key={session}
+          session={session}
+          machines={machines}
+          pins={data.pins}
+          error={data.error}
+          localRunning={
+            !!inventory?.sessions.some(
+              (item) => item.name === session && item.running,
+            )
+          }
+          initialMachine={selected}
+          startAdding={dialog === "add"}
+          refresh={data.refresh}
+          onBack={() => setDialog(undefined)}
+          onUse={(machine) => onSelect(`remote:${machine.id}`)}
+          onChange={(values) => {
+            data.accept(values);
+            data.refresh();
+            onMachinesChanged?.();
+          }}
+        />
+      )}
+    </>
   );
 }

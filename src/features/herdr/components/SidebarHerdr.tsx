@@ -411,18 +411,12 @@ export function SidebarHerdr({
   const openSpace = (id: string) => {
     void open(id, panes.forSpace(session, id, snapshot));
   };
-  const machineSidebar = useMachineSidebar(
-    active,
-    remote,
-    source,
-    {
-      spaces,
-      disabled: busy,
-      onOpen: openSpace,
-      onCreate: compact ? createSpace : undefined,
-    },
-    panelRequest,
-  );
+  const machineSidebar = useMachineSidebar(active, remote, source, {
+    spaces,
+    disabled: busy,
+    onOpen: openSpace,
+    onCreate: compact ? createSpace : undefined,
+  });
   if (machineSidebar.content) return machineSidebar.content;
   return (
     <>
