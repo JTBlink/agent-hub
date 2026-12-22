@@ -72,7 +72,7 @@ fn verified_inventory_filter_reuse_and_safe_failures() {
         inventory(&["reconnect", "changed", "--json"])[2]["connection"],
         "online"
     );
-    let data = home.join(".agent-hub");
+    let data = app_lib::product::home_directory(home);
     fs::create_dir_all(&data).unwrap();
     let db = rusqlite::Connection::open(data.join("agent-hub.db")).unwrap();
     db.execute(
