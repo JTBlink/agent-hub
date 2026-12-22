@@ -472,6 +472,7 @@ fn split_tree_branch_path_trailing_slash() {
 
 #[test]
 fn repo_cache_dir_is_deterministic() {
+    let _lock = central_repo::test_base_dir_lock();
     let a = repo_cache_dir("https://github.com/acme/skills.git");
     let b = repo_cache_dir("https://github.com/acme/skills.git");
     assert_eq!(a, b);
@@ -479,6 +480,7 @@ fn repo_cache_dir_is_deterministic() {
 
 #[test]
 fn repo_cache_dir_differs_for_different_urls() {
+    let _lock = central_repo::test_base_dir_lock();
     let a = repo_cache_dir("https://github.com/acme/skills.git");
     let b = repo_cache_dir("https://github.com/acme/other.git");
     assert_ne!(a, b);
@@ -486,6 +488,7 @@ fn repo_cache_dir_differs_for_different_urls() {
 
 #[test]
 fn repo_cache_dir_canonicalizes_dot_git_suffix() {
+    let _lock = central_repo::test_base_dir_lock();
     // `…/y` and `…/y.git` clone the same repo; they must share a cache slot.
     let a = repo_cache_dir("https://github.com/acme/skills");
     let b = repo_cache_dir("https://github.com/acme/skills.git");
@@ -494,6 +497,7 @@ fn repo_cache_dir_canonicalizes_dot_git_suffix() {
 
 #[test]
 fn repo_cache_dir_canonicalizes_trailing_slash() {
+    let _lock = central_repo::test_base_dir_lock();
     let a = repo_cache_dir("https://github.com/acme/skills/");
     let b = repo_cache_dir("https://github.com/acme/skills");
     assert_eq!(a, b);
@@ -501,6 +505,7 @@ fn repo_cache_dir_canonicalizes_trailing_slash() {
 
 #[test]
 fn repo_cache_dir_canonicalizes_dot_git_with_trailing_slash() {
+    let _lock = central_repo::test_base_dir_lock();
     // `.git` after a trailing slash strip — must collapse to the same key.
     let a = repo_cache_dir("https://github.com/acme/skills.git/");
     let b = repo_cache_dir("https://github.com/acme/skills");
@@ -535,6 +540,7 @@ fn cleanup_temp_removes_non_cache_dir() {
 
 #[test]
 fn sparse_slot_is_separate_from_the_full_slot() {
+    let _lock = central_repo::test_base_dir_lock();
     let url = "https://github.com/acme/skills";
     assert_ne!(
         repo_cache_dir_for(url, true),
