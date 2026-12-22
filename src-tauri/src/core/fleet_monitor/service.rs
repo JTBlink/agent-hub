@@ -1,5 +1,5 @@
 //! One owner of monitor state, shared by desktop callers and the HC worker.
-use super::{Alert, FleetMonitor, Process, Settings, Snapshot, SnapshotRequest};
+use super::{lock, Alert, FleetMonitor, Process, Settings, Snapshot, SnapshotRequest};
 use crate::core::{skill_store::SkillStore, system_load::SystemLoad};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -127,10 +127,12 @@ pub(super) fn dispatch(
             Reply::MarkedRead
         }
         Request::Poll => {
-            let started = poll();
+            let mut started = poll();
+            let data = lock(&monitor.data);
+            data.stored.retain_notifications(&mut started);
             Reply::Poll {
-                active: monitor.active_count(),
-                unread: monitor.unread(),
+                active: data.stored.active_count(),
+                unread: data.stored.unread(),
                 started,
             }
         }

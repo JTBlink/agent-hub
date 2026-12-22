@@ -3,6 +3,7 @@ mod alerts;
 mod collect;
 mod probes;
 pub(crate) mod service;
+mod stored;
 mod types;
 mod volumes;
 #[cfg(feature = "herdr")]
@@ -10,13 +11,13 @@ pub(crate) mod worker;
 
 use crate::core::{skill_store::SkillStore, system_load::SystemLoad};
 use anyhow::{bail, Result};
-use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::{Arc, Condvar, Mutex, MutexGuard},
     time::{Duration, Instant},
 };
 
+use stored::Stored;
 use types::{
     buckets, Connection, CpuTopology, Kind, Machine, Point, SampleError, Sampling, THRESHOLDS,
 };
@@ -58,7 +59,7 @@ pub(crate) fn remote_alerts(
         .map(|s| serde_json::from_str(&s))
         .transpose()?
         .unwrap_or_default();
-    alerts::trim(&mut stored.alerts, now_ms());
+    stored.restore(now_ms());
     stored.alerts.retain(|a| {
         a.session.as_deref() == Some(source)
             && (all || a.resolved_at.is_none())
@@ -85,14 +86,6 @@ fn now_ms() -> i64 {
 
 fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
     value.lock().unwrap_or_else(|error| error.into_inner())
-}
-
-#[derive(Default, Deserialize, Serialize)]
-#[serde(default)]
-struct Stored {
-    settings: Settings,
-    active_session: Option<String>,
-    alerts: Vec<Alert>,
 }
 
 struct Entry {
@@ -326,8 +319,8 @@ impl FleetMonitor {
     }
 
     fn from_state(store: Option<Arc<SkillStore>>, mut stored: Stored) -> Self {
-        alerts::trim(&mut stored.alerts, now_ms());
-        Self {
+        let migrated = stored.restore(now_ms());
+        let monitor = Self {
             data: Mutex::new(Runtime {
                 local: Entry::new("local".into(), "Local".into(), true, now_ms()),
                 scopes: HashMap::new(),
@@ -338,7 +331,11 @@ impl FleetMonitor {
             remote_slots: RemoteSlots::default(),
             processes: Mutex::new(()),
             store,
+        };
+        if migrated {
+            monitor.save_runtime(&lock(&monitor.data).stored);
         }
+        monitor
     }
 
     fn persist(&self, stored: &Stored) -> Result<()> {
@@ -370,21 +367,11 @@ impl FleetMonitor {
     }
 
     pub(crate) fn active_count(&self) -> usize {
-        lock(&self.data)
-            .stored
-            .alerts
-            .iter()
-            .filter(|alert| alert.resolved_at.is_none())
-            .count()
+        lock(&self.data).stored.active_count()
     }
 
     pub(crate) fn unread(&self) -> usize {
-        lock(&self.data)
-            .stored
-            .alerts
-            .iter()
-            .filter(|entry| !entry.read)
-            .count()
+        lock(&self.data).stored.unread()
     }
 
     pub(crate) fn mark_read(&self, ids: Option<&[String]>) -> Result<()> {
@@ -483,7 +470,7 @@ impl FleetMonitor {
             }
         }
         let alerts = data.stored.alerts.clone();
-        let unread = alerts.iter().filter(|entry| !entry.read).count();
+        let unread = data.stored.unread();
         Ok((
             Snapshot {
                 session: session.to_owned(),

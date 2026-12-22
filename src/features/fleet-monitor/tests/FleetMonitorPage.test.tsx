@@ -90,7 +90,7 @@ it("locates an alert in its original Core and preserves the stale reading", asyn
     session: "hc:demo",
     loaded: true,
     refreshing: false,
-    thresholds: { cpu: 90, memory: 95, disk: 90 },
+    thresholds: { cpu: 90, memory: 95, disk_free_bytes: 10 * 1024 ** 3 },
     sources: [
       { id: "default", name: "Default Core" },
       { id: "hc:demo", name: "Demo Core" },
@@ -279,7 +279,7 @@ it("starts with all machines and polls processes only on demand", async () => {
     session: "default",
     loaded: true,
     refreshing: false,
-    thresholds: { cpu: 90, memory: 95, disk: 90 },
+    thresholds: { cpu: 90, memory: 95, disk_free_bytes: 10 * 1024 ** 3 },
     sources: [{ id: "default", name: "Default Core" }],
     machines: [
       {
@@ -484,7 +484,7 @@ it("keeps a manual refresh queued when a passive alert update arrives", async ()
     sources: [{ id: "default", name: "Default Core" }],
     loaded: false,
     refreshing: false,
-    thresholds: { cpu: 90, memory: 95, disk: 90 },
+    thresholds: { cpu: 90, memory: 95, disk_free_bytes: 10 * 1024 ** 3 },
     machines: [],
     alerts: [],
     unread: 0,
@@ -575,7 +575,7 @@ it("shows cached readings while entering a source whose probes are still running
     session: "default",
     loaded: true,
     refreshing: false,
-    thresholds: { cpu: 90, memory: 95, disk: 90 },
+    thresholds: { cpu: 90, memory: 95, disk_free_bytes: 10 * 1024 ** 3 },
     sources: [{ id: "default", name: "Default Core" }],
     machines: [
       {

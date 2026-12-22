@@ -35,6 +35,12 @@ pub(crate) struct Point {
 }
 
 impl Point {
+    pub(super) fn disk_free_bytes(self) -> Option<u64> {
+        self.disk_total_bytes
+            .filter(|&total| total > 0)?
+            .checked_sub(self.disk_used_bytes?)
+    }
+
     pub(super) fn gap(at: i64) -> Self {
         Self {
             at,
@@ -132,7 +138,6 @@ pub(crate) struct Machine {
     pub sampling: Sampling,
     pub os: Option<String>,
     pub arch: Option<String>,
-    #[serde(default)]
     pub hostname: Option<String>,
     #[serde(default)]
     pub ip_addresses: Vec<std::net::IpAddr>,
@@ -182,13 +187,13 @@ pub(crate) struct Source {
 pub(crate) struct Thresholds {
     pub cpu: f32,
     pub memory: f32,
-    pub disk: f32,
+    pub disk_free_bytes: u64,
 }
 
 pub(super) const THRESHOLDS: Thresholds = Thresholds {
     cpu: 90.0,
     memory: 95.0,
-    disk: 90.0,
+    disk_free_bytes: 10 * 1024 * 1024 * 1024,
 };
 
 #[derive(Deserialize, Serialize)]

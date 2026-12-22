@@ -67,6 +67,50 @@ fn sustained_resource_alert_deduplicates_and_recovers_after_two_readings() {
 }
 
 #[test]
+fn disk_alerts_use_free_bytes_and_clear_at_ten_gib() {
+    const GIB: u64 = 1024 * 1024 * 1024;
+    let mut machine = Entry::new("local".into(), "Local".into(), true, 0);
+    let mut alerts = Vec::new();
+    let mut started = Vec::new();
+    let mut observe = |at, total, free: Option<u64>| {
+        let mut point = Point::gap(at);
+        point.disk_total_bytes = Some(total);
+        point.disk_used_bytes = free.map(|bytes| total - bytes);
+        point.disk_percent = point
+            .disk_used_bytes
+            .map(|used| (used as f64 * 100.0 / total as f64) as f32);
+        machine.sampled(point);
+        assess(
+            &mut machine,
+            &mut alerts,
+            None,
+            true,
+            false,
+            at,
+            &mut started,
+        );
+    };
+
+    // Even 99% usage is safe when exactly 10 GiB is still available.
+    for at in [0, 60_000, 120_000] {
+        observe(at, 1000 * GIB, Some(10 * GIB));
+    }
+    let low = Some(10 * GIB - 1);
+    observe(180_000, 20 * GIB, low);
+    observe(240_000, 20 * GIB, None);
+    for at in [300_000, 360_000, 420_000, 480_000] {
+        observe(at, 20 * GIB, low);
+    }
+    observe(540_000, 20 * GIB, Some(10 * GIB));
+
+    assert_eq!(started.len(), 1);
+    assert_eq!(started[0].kind, Kind::Disk);
+    assert_eq!(started[0].started_at, 300_000);
+    assert_eq!(started[0].updated_at, 420_000);
+    assert_eq!(alerts[0].resolved_at, Some(540_000));
+}
+
+#[test]
 fn missing_readings_end_the_contiguous_resource_interval() {
     let mut machine = Entry::new("local".into(), "Local".into(), true, 0);
     let mut alerts = Vec::new();
@@ -319,6 +363,7 @@ fn cli_alerts_filter_source_and_machine_without_acknowledging() {
         peak_percent: None,
     };
     let stored = Stored {
+        disk_free_threshold_bytes: Some(THRESHOLDS.disk_free_bytes),
         alerts: vec![
             alert("a", "default", "remote:one", None),
             alert("b", "hc:lab", "remote:one", None),

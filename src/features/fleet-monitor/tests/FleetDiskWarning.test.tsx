@@ -46,7 +46,7 @@ it("warns on fresh disk readings below 10 GiB and clears at the threshold", asyn
     history: [],
     sample: {
       at: now,
-      cpu_percent: null,
+      cpu_percent: 12,
       memory_percent: null,
       memory_pressure: null,
       memory_used_bytes: null,
@@ -57,18 +57,32 @@ it("warns on fresh disk readings below 10 GiB and clears at the threshold", asyn
     },
   });
   let localUsed = 10 * gib + 1;
+  let remoteUsed: number | null = 20 * gib;
   vi.mocked(fleetMonitorSnapshot).mockImplementation(async () => ({
     session: "default",
     loaded: true,
     refreshing: false,
-    thresholds: { cpu: 90, memory: 95, disk: 90 },
+    thresholds: { cpu: 90, memory: 95, disk_free_bytes: 10 * 1024 ** 3 },
     sources: [],
-    alerts: [],
+    alerts: [
+      {
+        id: "low-disk",
+        machine_id: "remote",
+        machine_name: "remote",
+        session: "default",
+        kind: "disk" as const,
+        peak_percent: 100,
+        started_at: now - 120_000,
+        updated_at: now,
+        resolved_at: null,
+        read: true,
+      },
+    ],
     unread: 0,
     error: null,
     machines: [
       machine("local", localUsed),
-      machine("remote", 20 * gib),
+      machine("remote", remoteUsed),
       machine("missing", null),
       machine("above", 9 * gib),
       { ...machine("stale", 19 * gib), sampling: "stale" as const },
@@ -98,9 +112,14 @@ it("warns on fresh disk readings below 10 GiB and clears at the threshold", asyn
           button.querySelector("[title]")?.getAttribute("title"),
         );
     expect(warnings()).toEqual(["Local", "remote"]);
+    expect(sidebar.textContent).not.toContain("System disk alert");
     localUsed = 10 * gib;
     await act(async () => vi.advanceTimersByTimeAsync(10_000));
     expect(warnings()).toEqual(["remote"]);
+    remoteUsed = null;
+    await act(async () => vi.advanceTimersByTimeAsync(10_000));
+    expect(warnings()).toEqual([]);
+    expect(sidebar.textContent).toContain("System disk alert");
   } finally {
     await act(async () => root.unmount());
     vi.useRealTimers();

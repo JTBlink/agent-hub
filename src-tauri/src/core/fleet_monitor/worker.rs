@@ -32,7 +32,7 @@ use std::{
 use std::{net::TcpListener, sync::Arc};
 
 const TERMINAL: &str = "fleet-monitor";
-const PROTOCOL: u32 = 2;
+const PROTOCOL: u32 = 3;
 // Bump when a same-version desktop needs new behavior on the existing wire protocol.
 const COLLECTOR_REVISION: u32 = 7;
 #[cfg(feature = "companion-cli")]

@@ -26,21 +26,18 @@ import { fleetSummary, machineRequest } from "./agentContext";
 import { useFleetSnapshot } from "./useFleetSnapshot";
 import "./fleet-monitor.css";
 
-const lowDiskThresholdBytes = 10 * 1024 ** 3;
-
-function hasLowDiskSpace(machine: FleetMachine) {
+function freshDiskFreeBytes(machine: FleetMachine) {
   if (machine.connection !== "online" || machine.sampling !== "fresh")
-    return false;
+    return null;
   const total = machine.sample?.disk_total_bytes;
   const used = machine.sample?.disk_used_bytes;
-  return (
-    total != null &&
+  return total != null &&
     used != null &&
     total > 0 &&
     used >= 0 &&
-    used <= total &&
-    total - used < lowDiskThresholdBytes
-  );
+    used <= total
+    ? total - used
+    : null;
 }
 
 const dashboardPath = workbenchModules["fleet-monitor"].path;
@@ -94,7 +91,7 @@ export function FleetMonitorPage({
   const alertLabels: Record<FleetAlert["kind"], string> = {
     cpu: t("fleetMonitor.alertCpu", "High CPU usage"),
     memory: t("fleetMonitor.alertMemory", "High memory usage"),
-    disk: t("fleetMonitor.alertDisk", "High disk usage"),
+    disk: t("fleetMonitor.alertDisk", "System disk alert"),
     sampling: t("fleetMonitor.alertSampling", "Sampling interrupted"),
     offline: t("fleetMonitor.alertOffline", "Machine offline"),
   };
@@ -112,6 +109,7 @@ export function FleetMonitorPage({
     if (
       !machine ||
       alert.resolved_at !== null ||
+      (alert.kind === "disk" && freshDiskFreeBytes(machine) !== null) ||
       alert.session !== (machine.local ? null : source)
     )
       continue;
@@ -120,9 +118,16 @@ export function FleetMonitorPage({
     activeAlarms.set(machine.id, reasons);
   }
   for (const machine of machines) {
-    if (hasLowDiskSpace(machine)) {
+    const free = freshDiskFreeBytes(machine);
+    if (
+      snapshot &&
+      free !== null &&
+      free < snapshot.thresholds.disk_free_bytes
+    ) {
       activeAlarms.set(machine.id, [
-        t("fleetMonitor.lowDiskSpace"),
+        t("fleetMonitor.lowDiskSpace", {
+          limit: snapshot.thresholds.disk_free_bytes / 1024 ** 3,
+        }),
         ...(activeAlarms.get(machine.id) ?? []),
       ]);
     }

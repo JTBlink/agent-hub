@@ -61,12 +61,17 @@ pub(super) fn rules(
                 90.0,
             ),
         },
-        resource(
-            Kind::Disk,
-            sample.and_then(|s| s.disk_percent),
-            THRESHOLDS.disk,
-            87.0,
-        ),
+        Rule {
+            kind: Kind::Disk,
+            observation: match sample.and_then(|point| point.disk_free_bytes()) {
+                Some(free) if free < THRESHOLDS.disk_free_bytes => {
+                    Observation::Bad(sample.and_then(|point| point.disk_percent))
+                }
+                Some(_) => Observation::Good,
+                None => Observation::Unknown,
+            },
+            delay: 120_000,
+        },
         Rule {
             kind: Kind::Sampling,
             observation: match machine.connection {
@@ -130,7 +135,7 @@ pub(super) fn apply(
         }
         Observation::Good => {
             if let Some(alert) = active {
-                if rule.delay == 120_000 {
+                if matches!(rule.kind, Kind::Cpu | Kind::Memory) {
                     let entry = pending.entry(rule.kind).or_default();
                     if entry.count != 0 && at.saturating_sub(entry.last) > MAX_GAP {
                         entry.count = 0;

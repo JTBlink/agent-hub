@@ -17,4 +17,8 @@ export const metricKeys = [
   "disk_percent",
 ] as const;
 export type MetricKey = (typeof metricKeys)[number];
-export type MetricThresholds = Record<"cpu" | "memory" | "disk", number>;
+export interface MetricThresholds {
+  cpu: number;
+  memory: number;
+  disk_free_bytes: number;
+}

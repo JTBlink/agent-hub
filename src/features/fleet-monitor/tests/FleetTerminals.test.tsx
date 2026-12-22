@@ -93,7 +93,7 @@ async function mount(withCheckout = false, sort = "attention") {
         sampling: "unavailable",
       },
     ],
-    thresholds: { cpu: 90, memory: 95, disk: 90 },
+    thresholds: { cpu: 90, memory: 95, disk_free_bytes: 10 * 1024 ** 3 },
     unread: 0,
     alerts: [],
     error: null,
