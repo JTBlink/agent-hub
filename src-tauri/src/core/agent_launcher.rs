@@ -45,16 +45,11 @@ impl InteractiveAgent {
             self.prompt.as_deref(),
             self.scheme_id.as_deref(),
         )?;
-        let mut argv: Vec<_> = command
-            .get_argv()
-            .iter()
-            .map(|argument| {
-                argument
-                    .to_str()
-                    .map(str::to_owned)
-                    .context("Invalid launch argument")
-            })
-            .collect::<Result<_>>()?;
+        let mut argv = Vec::with_capacity(command.get_argv().len());
+        for argument in command.get_argv() {
+            let value = argument.to_str().context("Invalid launch argument")?;
+            argv.push(value.to_owned());
+        }
         #[cfg(feature = "herdr")]
         if core {
             crate::core::herdr::hc::configure_interactive_agent(Some(self.agent.kind()), &mut argv);

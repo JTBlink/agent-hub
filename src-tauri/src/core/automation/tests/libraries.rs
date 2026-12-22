@@ -39,7 +39,9 @@ fn library_backup_round_trip_uses_declared_files_and_excludes_runtime() {
     assert!(!published.join(".local").exists());
     assert!(!published.join("unlisted.py").exists());
     let restored = temp.path().join("restored");
+    assert!(differs(&metadata, &restored).unwrap());
     super::super::backup::repository::import(&repository, &restored).unwrap();
+    assert!(!differs(&metadata, &restored).unwrap());
     assert_eq!(backup::read(&restored).unwrap()["platform"], package());
     assert!(super::super::backup::read(&restored).unwrap().is_empty());
 }
@@ -146,7 +148,7 @@ fn python_loader_retains_an_inflight_snapshot_without_task_module_copies() {
     let temp = tempfile::tempdir().unwrap();
     let loader = temp.path().join("loader.py");
     let checks = temp.path().join("checks.py");
-    fs::write(&loader, include_str!("loader.py")).unwrap();
+    fs::write(&loader, include_str!("../libraries/loader.py")).unwrap();
     fs::write(&checks, include_str!("fixtures/loader_checks.py")).unwrap();
     let output = std::process::Command::new(python)
         .arg(checks)

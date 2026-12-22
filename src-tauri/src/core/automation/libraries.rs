@@ -2,6 +2,7 @@
 pub(crate) mod backup;
 mod storage;
 #[cfg(test)]
+#[path = "tests/libraries.rs"]
 mod tests;
 
 use super::{package::Dependency, store, AutomationScriptFile};
