@@ -227,7 +227,7 @@ export function useTerminalQuickToolbar({
     paneActions?: PinnedTerminalActions,
   ) => {
     if (isToolbarLaunch(entry)) {
-      if (!settings.snapshot)
+      if (!settings.snapshot || settings.loading || settings.error)
         return toolbarError(settings.error) || t("common.loading");
       if (projectError) return projectError;
       if (scoped.loading) return t("common.loading");
@@ -330,6 +330,15 @@ export function useTerminalQuickToolbar({
         paneActions={paneActions}
         launchingId={launchingId}
         error={toolbarError(settings.error) || projectError}
+        onRetry={
+          settings.error
+            ? settings.loading
+              ? undefined
+              : settings.reload
+            : scoped.loading
+              ? undefined
+              : scoped.reload
+        }
         label={label}
         unavailable={unavailable}
         run={run}

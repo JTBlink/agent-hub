@@ -29,6 +29,7 @@ interface Props extends ReturnType<typeof groupShortcuts> {
   paneActions?: PaneActions;
   launchingId?: string;
   error?: string;
+  onRetry?: () => void;
   label: (entry: ToolbarEntry) => string;
   unavailable: (entry: ToolbarEntry, actions?: PaneActions) => string;
   run: (entry: ToolbarEntry, actions?: PaneActions) => void;
@@ -203,6 +204,16 @@ export function TerminalShortcutBars(props: Props) {
         >
           {error}
         </span>
+      )}
+      {error && props.onRetry && (
+        <button
+          type="button"
+          className="app-button-ghost shrink-0 px-2 text-xs"
+          aria-label={t("common.retry")}
+          onClick={props.onRetry}
+        >
+          {t("common.retry")}
+        </button>
       )}
       {props.projectEnabled && (
         <ProjectSettings

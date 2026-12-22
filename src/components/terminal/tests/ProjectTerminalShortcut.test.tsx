@@ -18,7 +18,13 @@ import { notifyWorktreeFileSaved } from "../../../lib/worktreeFileEvents";
 
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
+const events = new EventTarget();
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: async (name: string, refresh: () => void) => {
+    events.addEventListener(name, refresh);
+    return () => events.removeEventListener(name, refresh);
+  },
+}));
 vi.mock("../../../i18n", () => ({ default: { t: (key: string) => key } }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -832,6 +838,64 @@ it("shows project-root shortcuts in a linked checkout and saves only local edits
   } finally {
     await act(async () => root.unmount());
     host.remove();
+  }
+});
+
+it("blocks a previously loaded command until the restored toolbar is verified", async () => {
+  vi.useFakeTimers();
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const launch = vi.fn();
+  let phase = "initial";
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command !== "terminal_toolbar_settings") return;
+    if (phase === "pending") throw new Error("USER_CONFIG_RECOVERY_PENDING");
+    if (phase === "invalid") throw new Error("Invalid toolbar");
+    if (phase === "initial") return globalSettings;
+    return {
+      revision: "restored",
+      document: {
+        ...globalSettings.document,
+        entries: [{ ...check, command: "npm run lint" }],
+      },
+    };
+  });
+  const button = () =>
+    host.querySelector<HTMLButtonElement>('button[aria-label="Check"]')!;
+  const refresh = async () => {
+    await act(async () => {
+      events.dispatchEvent(new Event("backup-auto-completed"));
+    });
+  };
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <TerminalQuickToolbar tools={[]} canAdd onLaunch={launch} />
+        </MemoryRouter>,
+      ),
+    );
+    expect(button().getAttribute("aria-disabled")).toBe("false");
+    phase = "pending";
+    await refresh();
+    await act(async () => button().click());
+    expect(launch).not.toHaveBeenCalled();
+    phase = "invalid";
+    await act(async () => vi.advanceTimersByTimeAsync(250));
+    await act(async () => button().click());
+    expect(launch).not.toHaveBeenCalled();
+    phase = "restored";
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>('button[aria-label="common.retry"]')!
+        .click(),
+    );
+    await act(async () => button().click());
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(launch.mock.calls[0][0]).toMatchObject({ command: "npm run lint" });
+  } finally {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
   }
 });
 

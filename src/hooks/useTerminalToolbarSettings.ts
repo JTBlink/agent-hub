@@ -13,11 +13,13 @@ const savedEvent = new EventTarget();
 
 export function useTerminalToolbarSettings() {
   const [snapshot, setSnapshot] = useState<ToolbarSnapshot>();
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const generation = useRef(0);
 
   const reload = useCallback(async () => {
     const request = ++generation.current;
+    setLoading(true);
     try {
       const value = await readToolbarWithRetry(
         loadTerminalToolbar,
@@ -30,6 +32,8 @@ export function useTerminalToolbarSettings() {
     } catch (reason) {
       if (request === generation.current)
         setError(getErrorMessage(reason, String(reason)));
+    } finally {
+      if (request === generation.current) setLoading(false);
     }
   }, []);
 
@@ -59,5 +63,5 @@ export function useTerminalToolbarSettings() {
     savedEvent.dispatchEvent(new Event("saved"));
   };
 
-  return { snapshot, error, reload, save };
+  return { snapshot, loading, error, reload, save };
 }
