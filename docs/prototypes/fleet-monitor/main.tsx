@@ -22,10 +22,12 @@ import {
 import { FleetMachineSidebar } from "./FleetMachineSidebar";
 import {
   demoRemoteMachines,
+  demoSession,
   monitorMachines,
   supportsDemoManagement,
 } from "./machineDemo";
 import type { Machine as RemoteMachine } from "../../../src/features/herdr/remote/api";
+import { useOrderedMachines } from "../../../src/features/herdr/remote/useMachines";
 import { FleetActivityBar } from "./FleetActivityBar";
 import { MachineDetail } from "./MachineDetail";
 import { MetricReading } from "./readings";
@@ -63,7 +65,12 @@ export function App() {
   const [sort, setSort] = useState<(typeof sorts)[number]>("异常优先");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState("build-linux");
-  const [remotes, setRemotes] = useState(demoRemoteMachines);
+  const [inventory, setRemotes] = useState(demoRemoteMachines);
+  const { machines: remotes, pins } = useOrderedMachines(
+    inventory,
+    demoSession,
+    supportsDemoManagement,
+  );
   const [sidebarOpen, setSidebarOpen] = useState(
     () => window.innerWidth >= 1100,
   );
@@ -257,6 +264,7 @@ export function App() {
         />
         {managing ? (
           <DemoHerdrMachineManagement
+            pins={pins}
             machines={remotes}
             update={updateMachines}
             select={selectSidebarMachine}
@@ -306,6 +314,7 @@ export function App() {
         )}
         {management === "add" && (
           <DemoHerdrMachineManagement
+            pins={pins}
             addOnly
             machines={remotes}
             update={updateMachines}

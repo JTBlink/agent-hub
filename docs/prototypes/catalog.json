@@ -15,7 +15,7 @@
     "status": "已有实现",
     "path": "/docs/prototypes/fleet-monitor/",
     "source": "docs/prototypes/fleet-monitor/",
-    "implementation": "正式工作台已接入本机和 Herdr 远程机器监控、资源趋势、进程详情和提醒。此原型以演示数据保留界面与交互设计对照。"
+    "implementation": "正式工作台以全机总览展示本机和 Herdr 远程机器的资源用量，支持按需查看进程和提醒。原型用演示数据保留单机趋势图和应用管理联动，供设计对照。"
   },
   {
     "id": "remote-machines",

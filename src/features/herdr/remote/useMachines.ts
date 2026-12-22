@@ -9,6 +9,24 @@ const names = new Intl.Collator(undefined, {
   sensitivity: "base",
 });
 
+export function useOrderedMachines(
+  inventory: readonly Machine[] | undefined,
+  session: string,
+  active: boolean,
+) {
+  const pins = useMachinePins(session, active);
+  const machines = useMemo(
+    () =>
+      [...(inventory ?? [])].sort(
+        (a, b) =>
+          Number(pins.has(b)) - Number(pins.has(a)) ||
+          names.compare(a.name, b.name),
+      ),
+    [inventory, pins],
+  );
+  return { machines, pins };
+}
+
 export function useMachines(active: boolean, session: string) {
   const [revision, refresh] = useReducer((value: number) => value + 1, 0);
   const [data, setData] = useState<{
@@ -44,19 +62,9 @@ export function useMachines(active: boolean, session: string) {
     };
   }, [active, session, revision]);
   const current = data?.session === session ? data : undefined;
-  const pins = useMachinePins(session, active);
-  const machines = useMemo(
-    () =>
-      [...(current?.machines ?? [])].sort(
-        (a, b) =>
-          Number(pins.has(b)) - Number(pins.has(a)) ||
-          names.compare(a.name, b.name),
-      ),
-    [current?.machines, pins],
-  );
+  const ordered = useOrderedMachines(current?.machines, session, active);
   return {
-    machines,
-    pins,
+    ...ordered,
     error: current?.error,
     ready: !!current,
     refresh,

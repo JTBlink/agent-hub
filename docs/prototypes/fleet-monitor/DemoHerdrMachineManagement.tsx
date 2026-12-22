@@ -1,28 +1,28 @@
 import { I18nextProvider } from "react-i18next";
 import { MachineManagerPanel } from "../../../src/features/herdr/remote/MachineManagerPanel";
-import { useMachinePins } from "../../../src/features/herdr/remote/useMachinePins";
+import type { useMachinePins } from "../../../src/features/herdr/remote/useMachinePins";
 import type { Machine } from "../../../src/features/herdr/remote/api";
 import {
   demoMachineI18n,
   demoRemoteMachines,
   demoSession,
-  supportsDemoManagement,
 } from "./machineDemo";
 
 export function DemoHerdrMachineManagement({
+  pins,
   machines,
   addOnly = false,
   update,
   select,
   back,
 }: {
+  pins: ReturnType<typeof useMachinePins>;
   machines: Machine[];
   addOnly?: boolean;
   update: (machines: Machine[]) => void;
   select: (id: string) => void;
   back: () => void;
 }) {
-  const pins = useMachinePins(demoSession, supportsDemoManagement);
   const manager = (
     <I18nextProvider i18n={demoMachineI18n}>
       <MachineManagerPanel
