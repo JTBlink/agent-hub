@@ -43,7 +43,7 @@ impl VendorRules {
     pub fn fingerprint(&self) -> String {
         format!(
             "{:x}",
-            Sha256::digest(format!("source-v3\n{}", self.names.join("\n")))
+            Sha256::digest(format!("source-v4\n{}", self.names.join("\n")))
         )
     }
 

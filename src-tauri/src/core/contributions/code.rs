@@ -73,6 +73,8 @@ fn source(path: &str) -> bool {
                 | "scala"
                 | "groovy"
                 | "dart"
+                | "ets"
+                | "qml"
                 | "js"
                 | "jsx"
                 | "ts"
@@ -136,6 +138,7 @@ fn test_file(path: &str) -> bool {
                 | "__mocks__"
         )
     }) || stem.starts_with("test_")
+        || (lower.ends_with(".qml") && stem.starts_with("tst_"))
         || ["_test", ".test", ".spec", "_spec", ".tests"]
             .iter()
             .any(|suffix| stem.ends_with(suffix))

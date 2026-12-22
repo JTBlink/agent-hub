@@ -31,10 +31,13 @@ pub struct SyncSettings {
     pub(super) vendor_directories: Vec<String>,
 }
 
+const VENDOR_DEFAULTS_VERSION: u8 = 2;
+
 fn default_directories() -> Vec<String> {
     ORIGINAL_DIRECTORIES
         .iter()
         .chain(PREBUILT_DIRECTORIES)
+        .chain(["oh_modules"].iter())
         .map(|name| (*name).to_owned())
         .collect()
 }
@@ -88,9 +91,18 @@ fn read(store: &SkillStore, provider: Provider) -> anyhow::Result<Option<SyncSet
         StoredSettings::Current(saved) => {
             let mut settings = saved.settings;
             settings.concurrency = settings.concurrency.clamp(1, MAX_CONCURRENCY);
-            if saved.vendor_defaults_version == 0
-                && settings.vendor_directories == ORIGINAL_DIRECTORIES
-            {
+            let legacy_defaults =
+                match saved.vendor_defaults_version {
+                    0 => settings.vendor_directories == ORIGINAL_DIRECTORIES,
+                    1 => settings.vendor_directories.iter().map(String::as_str).eq(
+                        ORIGINAL_DIRECTORIES
+                            .iter()
+                            .chain(PREBUILT_DIRECTORIES)
+                            .copied(),
+                    ),
+                    _ => false,
+                };
+            if legacy_defaults {
                 settings.vendor_directories = default_directories();
             }
             settings
@@ -143,7 +155,7 @@ pub fn save(
         settings_key(provider),
         &serde_json::to_string(&SavedSettings {
             settings,
-            vendor_defaults_version: 1,
+            vendor_defaults_version: VENDOR_DEFAULTS_VERSION,
         })
         .map_err(anyhow::Error::from)?,
     )?;

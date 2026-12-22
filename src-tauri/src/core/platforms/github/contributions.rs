@@ -1,15 +1,15 @@
 use crate::core::{
     contributions::{
         invalid_response,
-        model::{account, date, git_author, lines, ChangeRequest, Commit, Repository},
+        model::{account, date, git_author, lines, ChangeRequest, Commit, Lines, Repository},
         pages,
         vendor::{vendor_lines, FileChange, VendorRules},
-        Adapter, Measured, ReadApi, RepositoryList,
+        Adapter, Measured, ReadApi, RepositoryList, INCOMPLETE, PAGE_SIZE, SMALL_PAGE_SIZE,
     },
     task_browser::TaskFailure,
 };
 use chrono::{DateTime, Utc};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 pub(crate) const ADAPTER: Adapter = Adapter {
     repositories,
@@ -20,8 +20,11 @@ pub(crate) const ADAPTER: Adapter = Adapter {
     ranges: false,
 };
 
-/// GitHub lists at most this many files of a commit on one page.
-const FILES_PER_PAGE: usize = 300;
+const MAX_COMMIT_FILES: usize = 3_000;
+
+#[cfg(test)]
+#[path = "tests/contributions.rs"]
+mod tests;
 
 fn repositories(
     read: &mut ReadApi<'_>,
@@ -160,27 +163,61 @@ fn measure(
     commit: &Commit,
     rules: &VendorRules,
 ) -> Result<Measured, TaskFailure> {
-    let response = read(format!(
-        "{}/commits/{}?per_page={FILES_PER_PAGE}",
-        path(repo)?,
-        commit.sha
-    ))?;
-    let total = lines(&response["stats"]).ok_or_else(invalid_response)?;
-    let files = response["files"]
-        .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default();
+    let endpoint = format!("{}/commits/{}", path(repo)?, commit.sha);
+    let mut files = HashMap::new();
+    let mut total = None;
+    let mut seen = Lines::default();
+    let mut size = PAGE_SIZE;
+    let mut complete = false;
+    while files.len() < MAX_COMMIT_FILES {
+        let page = files.len() / size + 1;
+        let mut url = format!("{endpoint}?per_page={size}");
+        if page > 1 {
+            url.push_str(&format!("&page={page}"));
+        }
+        let response = match read(url) {
+            Ok(response) => response,
+            // Reduce by an exact divisor to resume at the first unread file.
+            Err(error) if error.kind == INCOMPLETE && size > SMALL_PAGE_SIZE => {
+                size = SMALL_PAGE_SIZE;
+                continue;
+            }
+            Err(_) if !files.is_empty() && commit.code.is_none() => break,
+            Err(error) => return Err(error),
+        };
+        let stats = total.get_or_insert(lines(&response["stats"]).ok_or_else(invalid_response)?);
+        let batch = response["files"].as_array().ok_or_else(invalid_response)?;
+        for file in batch {
+            let name = file["filename"].as_str().ok_or_else(invalid_response)?;
+            let old = file["previous_filename"].as_str().unwrap_or_default();
+            let counts = lines(file);
+            if let Some(counts) = &counts {
+                seen += counts;
+            }
+            // Drop patches and other response metadata before requesting another page.
+            if files
+                .insert(name.to_owned(), (old.to_owned(), counts))
+                .is_some()
+            {
+                return Err(invalid_response());
+            }
+        }
+        if batch.len() < size
+            || (seen.additions == stats.additions && seen.deletions == stats.deletions)
+        {
+            complete = true;
+            break;
+        }
+    }
+    let total = total.ok_or_else(invalid_response)?;
     let changes = || {
-        files.iter().map(|file| FileChange {
-            paths: [
-                file["filename"].as_str().unwrap_or_default(),
-                file["previous_filename"].as_str().unwrap_or_default(),
-            ],
-            lines: lines(file),
+        files.iter().map(|(name, (old, counts))| FileChange {
+            paths: [name, old],
+            lines: counts.clone(),
         })
     };
     let code = crate::core::contributions::code::code_lines(rules, &total, changes());
-    let vendor = vendor_lines(rules, &total, changes(), files.len() < FILES_PER_PAGE);
+    let vendor = vendor_lines(rules, &total, changes(), complete);
     Ok(Measured {
         lines: total,
         code,

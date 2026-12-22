@@ -325,6 +325,33 @@ fn a_deleted_merge_target_is_skipped_but_a_missing_default_branch_fails() {
 }
 
 #[test]
+fn cached_history_drops_commits_unique_to_a_removed_target() {
+    let mut read = |_: String| -> Result<serde_json::Value, TaskFailure> { unreachable!() };
+    let repo = repository();
+    let names = ["next".to_owned(), "release".into()];
+    set_tips(&[("release", "r1"), ("next", "n1")]);
+    let cached =
+        activity(commit_history(&PLATFORM, &mut read, &repo, &names, since(), None).unwrap());
+    assert_eq!(cached.commits.as_ref().unwrap().len(), 2);
+
+    set_tips(&[("release", "r1")]);
+    for remaining in [&names[..], &names[1..]] {
+        let current = commit_history(
+            &PLATFORM,
+            &mut read,
+            &repo,
+            remaining,
+            since(),
+            Some(&cached),
+        )
+        .unwrap();
+        let shas: Vec<_> = current.commits.iter().map(|c| c.sha.as_str()).collect();
+        assert_eq!(shas, ["a"]);
+        assert!(!current.reused);
+    }
+}
+
+#[test]
 fn a_moved_branch_read_whole_drops_commits_rewritten_away_and_keeps_the_rules() {
     let mut read = |_: String| -> Result<serde_json::Value, TaskFailure> { unreachable!() };
     let whole = Adapter {

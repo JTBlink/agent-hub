@@ -95,7 +95,9 @@ pub(crate) fn invalid_response() -> TaskFailure {
 }
 
 /// Both platforms accept 100 items per page; larger pages halve CLI round trips.
-const PAGE_SIZE: usize = 100;
+pub(crate) const PAGE_SIZE: usize = 100;
+pub(crate) const SMALL_PAGE_SIZE: usize = PAGE_SIZE / 4;
+pub(crate) const INCOMPLETE: &str = "incomplete";
 
 /// Fetch pages until the endpoint is exhausted or a descending list reaches its cutoff.
 pub(crate) fn pages(
@@ -120,8 +122,8 @@ pub(crate) fn read_pages(
         let response = match read(format!("{endpoint}{delimiter}per_page={size}&page={page}")) {
             // A smaller page must divide the original size so the first unread
             // file stays at a page boundary. Count the retry against the same cap.
-            Err(error) if retry_oversized && size == PAGE_SIZE && error.kind == "incomplete" => {
-                size = PAGE_SIZE / 4;
+            Err(error) if retry_oversized && size == PAGE_SIZE && error.kind == INCOMPLETE => {
+                size = SMALL_PAGE_SIZE;
                 continue;
             }
             result => result?,
@@ -141,7 +143,7 @@ pub(crate) fn read_pages(
         offset += size;
     }
     Err(TaskFailure::new(
-        "incomplete",
+        INCOMPLETE,
         "The platform history exceeded the pagination limit",
     ))
 }

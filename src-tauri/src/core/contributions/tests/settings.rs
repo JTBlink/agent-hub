@@ -81,10 +81,38 @@ fn upgrades_only_legacy_defaults_and_respects_an_explicit_opt_out() {
     };
     set_old(&old);
     let rules = load(&store, provider).unwrap().vendor_rules();
+    assert!(rules.matches("entry/oh_modules/library/index.ets"));
     assert!(rules.matches("linux/PREBUILT/include/lib.h"));
     assert!(rules.matches("prebuilts/linux/include/api.hpp"));
     assert!(!rules.matches("linux/src/prebuilt.cpp"));
     assert_ne!(rules.fingerprint(), old.vendor_rules().fingerprint());
+    let previous = SyncSettings {
+        vendor_directories: ORIGINAL_DIRECTORIES
+            .iter()
+            .chain(PREBUILT_DIRECTORIES)
+            .map(|s| s.to_string())
+            .collect(),
+        ..old.clone()
+    };
+    store
+        .set_setting(
+            settings_key(provider),
+            &serde_json::to_string(&SavedSettings {
+                settings: previous.clone(),
+                vendor_defaults_version: 1,
+            })
+            .unwrap(),
+        )
+        .unwrap();
+    assert!(load(&store, provider)
+        .unwrap()
+        .vendor_rules()
+        .matches("oh_modules/lib/index.ts"));
+    save(&store, provider, previous.clone()).unwrap();
+    assert_eq!(
+        load(&store, provider).unwrap().vendor_directories,
+        previous.vendor_directories
+    );
     set_old(&SyncSettings {
         vendor_directories: vec!["deps".into()],
         ..old.clone()

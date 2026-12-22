@@ -73,8 +73,18 @@ pub(super) fn commit_history(
     if tips.is_empty() {
         return Ok(History::empty());
     }
-    let moved = tips.iter().any(Tip::moved);
-    let commits = match read_new(platform, read, repository, &tips, since)? {
+    // The cache combines all branches. If a target disappears, we cannot
+    // tell which commits are still reachable without reading the remaining tips.
+    let lost_branch = snapshot.is_some_and(|old| {
+        tips.iter().filter(|tip| tip.previous.is_some()).count() < old.tips.len()
+    });
+    let incremental = if lost_branch {
+        None
+    } else {
+        read_new(platform, read, repository, &tips, since)?
+    };
+    let reused = snapshot.is_some() && !lost_branch && !tips.iter().any(Tip::moved);
+    let commits = match incremental {
         Some(new) => {
             let known = snapshot
                 .and_then(|_| cached?.commits.clone())
@@ -101,7 +111,7 @@ pub(super) fn commit_history(
                 .map(|snapshot| snapshot.rules.clone())
                 .unwrap_or_default(),
         }),
-        reused: snapshot.is_some() && !moved,
+        reused,
     })
 }
 

@@ -2,7 +2,7 @@ use super::{
     history::{branches, commit_history, reuse_measurements},
     model::{ChangeRequest, Commit, CommitSnapshot, Lines, Repository, RepositoryActivity},
     vendor::VendorRules,
-    Adapter, Measured, ReadApi,
+    Adapter, Measured, ReadApi, INCOMPLETE,
 };
 use crate::core::task_browser::TaskFailure;
 use chrono::{DateTime, Duration, Utc};
@@ -267,10 +267,9 @@ impl Scan<'_> {
                 commit.code.is_none()
                     || commit.lines.is_none()
                     || commit.vendor.is_none()
-                    || (self.checkouts.is_some()
-                        && commit.code.as_ref().is_some_and(|code| {
-                            code.partial && code.retry_after.map_or(true, |after| after <= now)
-                        }))
+                    || commit.code.as_ref().is_some_and(|code| {
+                        code.partial && code.retry_after.map_or(true, |after| after <= now)
+                    })
             })
             .map(|(position, _)| position)
             .collect();
@@ -336,7 +335,7 @@ impl Scan<'_> {
         prepared.stopped |= stop || prepared.network_failures >= MAX_NETWORK_FAILURES;
         match result {
             Some(Ok(mut measured)) => {
-                if measured.code.partial && self.checkouts.is_some() && !stop && !network_failure {
+                if measured.code.partial && !stop && !network_failure {
                     measured.code.retry_after = Some(Utc::now() + Duration::days(CACHE_DAYS));
                 }
                 if let Some(entry) = prepared
@@ -351,6 +350,19 @@ impl Scan<'_> {
                 }
             }
             Some(Err(error)) => {
+                // Keep verified counts when even the smallest page exceeds the limit.
+                if error.kind == INCOMPLETE && !stop && !network_failure {
+                    if let Some(code) = prepared
+                        .activity
+                        .commits
+                        .as_mut()
+                        .and_then(|entries| entries.get_mut(position))
+                        .and_then(|entry| entry.code.as_mut())
+                        .filter(|code| code.partial)
+                    {
+                        code.retry_after = Some(Utc::now() + Duration::days(CACHE_DAYS));
+                    }
+                }
                 prepared.stopped |= STOPPING_FAILURES.contains(&error.kind.as_str());
             }
             None => {}
@@ -535,7 +547,7 @@ fn read_with_limit(
 }
 
 fn retryable(kind: &str) -> bool {
-    matches!(kind, "network" | "rate_limit" | "incomplete")
+    matches!(kind, "network" | "rate_limit" | INCOMPLETE)
 }
 
 /// Gather worker reports and emit at most one progress update per interval.

@@ -26,7 +26,7 @@ fn github_lists_commits_then_measures_each_one_with_its_third_party_share() {
             json!({"object":{"sha":"a".repeat(40)}})
         } else if path.contains("/commits?sha=aaaaaaaa") {
             json!([{"sha":"a".repeat(40),"parents":[],"author":{"id":9,"login":"author"},"commit":{"message":"Change\nBody","committer":{"date":"2026-12-02T00:00:00Z"},"author":{"date":"2026-11-30T00:00:00Z"}}}])
-        } else if path.ends_with(&format!("/commits/{}?per_page=300", "a".repeat(40))) {
+        } else if path.ends_with(&format!("/commits/{}?per_page=100", "a".repeat(40))) {
             json!({"stats":{"additions":13,"deletions":2},"files":[
                 {"filename":"src/main.rs","additions":3,"deletions":2},
                 {"filename":"third_party/lib/a.c","additions":10,"deletions":0}
@@ -153,7 +153,7 @@ fn gitlab_reads_a_moved_branch_as_a_range_and_splits_lines_from_the_diff() {
     assert_eq!(endpoints.len(), 3);
 }
 
-#[cfg(feature = "gitlab")]
+#[cfg(any(feature = "gitlab", feature = "github"))]
 fn repository(id: u64) -> model::Repository {
     model::Repository {
         id,
@@ -790,4 +790,64 @@ fn gitlab_resumes_oversized_diff_at_the_first_unread_file() {
     assert!(!result.code.partial);
     assert_eq!(result.code.lines.additions, 125);
     assert_eq!(result.vendor.deletions, 1);
+}
+
+#[cfg(feature = "github")]
+#[test]
+fn github_remote_partial_retries_after_rate_limit_then_backs_off_on_oversize() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    let platform = adapter(Provider::Github).unwrap();
+    let calls = AtomicUsize::new(0);
+    let sha = "a".repeat(40);
+    let read = |path: String| {
+        if path.contains("/git/ref/") {
+            return Ok(json!({"object":{"sha":sha}}));
+        }
+        if path.contains("/commits?") {
+            return Ok(json!([{"sha":sha,"parents":[],
+                "commit":{"committer":{"date":"2026-12-02T00:00:00Z"}}}]));
+        }
+        if path.contains("/commits/") {
+            match calls.fetch_add(1, Ordering::Relaxed) {
+                0 | 2 => {
+                    let files: Vec<_> = (0..100)
+                        .map(|i| {
+                            json!({
+                                "filename":format!("src/{i}.rs"),"additions":1,"deletions":0
+                            })
+                        })
+                        .collect();
+                    return Ok(json!({"stats":{"additions":101,"deletions":0},"files":files}));
+                }
+                1 => return Err(TaskFailure::new("rate_limit", "retry later")),
+                _ => return Err(TaskFailure::new("incomplete", "too large")),
+            }
+        }
+        Ok(json!([]))
+    };
+    let sync = |previous: &HashMap<_, _>| {
+        scan::Scan {
+            checkouts: None,
+            platform: &platform,
+            since: since(),
+            previous,
+            checked_at: None,
+            rules: &rules(),
+            cancel: &AtomicBool::new(false),
+        }
+        .repositories(&[repository(1)], 1, &read, |_| {})
+        .unwrap()
+        .remove(0)
+    };
+    let limited = sync(&HashMap::new());
+    let code = |activity: &model::RepositoryActivity| {
+        activity.commits.as_ref().unwrap()[0].code.clone().unwrap()
+    };
+    assert!(code(&limited).partial && code(&limited).retry_after.is_none());
+    let oversized = sync(&HashMap::from([(1, &limited)]));
+    assert_eq!(code(&oversized).lines.additions, 100);
+    assert!(code(&oversized).retry_after.unwrap() > Utc::now());
+    assert_eq!(calls.load(Ordering::Relaxed), 5);
+    sync(&HashMap::from([(1, &oversized)]));
+    assert_eq!(calls.load(Ordering::Relaxed), 5);
 }

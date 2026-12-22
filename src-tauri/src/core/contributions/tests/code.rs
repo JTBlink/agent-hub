@@ -1,6 +1,35 @@
 use super::*;
 
 #[test]
+fn arkts_and_qml_count_as_source_but_installed_modules_do_not() {
+    let changes = [
+        ("entry/src/main/ets/Home.ets", 12),
+        ("qt/resources/Window.qml", 7),
+        ("qmltests/tst_login.qml", 3),
+        ("entry/src/test/Login.test.ets", 5),
+        ("oh_modules/library/index.ts", 200),
+        ("oh_modules/library/index.ets", 100),
+    ];
+    let code = code_lines(
+        &crate::core::contributions::SyncSettings::default().vendor_rules(),
+        &Lines {
+            additions: 327,
+            deletions: 0,
+        },
+        changes.into_iter().map(|(path, additions)| FileChange {
+            paths: [path, path],
+            lines: Some(Lines {
+                additions,
+                deletions: 0,
+            }),
+        }),
+    );
+    assert_eq!(code.lines.additions, 19);
+    assert_eq!(code.tests, 8);
+    assert!(!code.partial);
+}
+
+#[test]
 fn only_itemized_source_and_tests_count() {
     let rules = VendorRules::new(&["deps".into()]);
     let paths = [
