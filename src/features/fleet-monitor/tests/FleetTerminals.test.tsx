@@ -59,7 +59,7 @@ const scope = JSON.stringify(["demo", "/workspace/demo"]);
 const setFiles = vi.fn();
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
-async function mount(withCheckout = false) {
+async function mount(withCheckout = false, sort = "attention") {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   await i18nReady;
   await i18n.changeLanguage("en");
@@ -70,7 +70,21 @@ async function mount(withCheckout = false) {
     refreshing: false,
     machines: [
       local,
-      remote,
+      {
+        ...remote,
+        sampling: "fresh",
+        sample: {
+          at: now,
+          cpu_percent: 97,
+          memory_percent: 64,
+          disk_percent: 78,
+          memory_pressure: null,
+          memory_used_bytes: null,
+          memory_total_bytes: null,
+          disk_used_bytes: null,
+          disk_total_bytes: null,
+        },
+      },
       {
         ...remote,
         id: "remote:down",
@@ -93,7 +107,9 @@ async function mount(withCheckout = false) {
   root = createRoot(host);
   await act(async () =>
     root.render(
-      <MemoryRouter initialEntries={["/fleet-monitor?source=hc%3Alab"]}>
+      <MemoryRouter
+        initialEntries={[`/fleet-monitor?source=hc%3Alab&sort=${sort}`]}
+      >
         <WorkspaceFilesContext.Provider
           value={
             withCheckout
@@ -135,6 +151,22 @@ function terminal(name: string) {
     `button[aria-label="Open terminal on ${name}"]`,
   )!;
 }
+
+it.each(["attention", "cpu_percent", "memory_percent", "disk_percent"])(
+  "pins the local machine and sorts only the peers by %s",
+  async (sort) => {
+    await mount(false, sort);
+    const order = [...host.querySelectorAll("li")].map((item) =>
+      item.getAttribute("aria-label"),
+    );
+    expect(order).toEqual([
+      "Local",
+      ...(sort === "attention"
+        ? ["Offline host", remote.name]
+        : [remote.name, "Offline host"]),
+    ]);
+  },
+);
 
 it("opens the selected Core's exact remote session only after checking the inventory", async () => {
   const address = await mount();

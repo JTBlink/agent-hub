@@ -4,6 +4,7 @@ import { diskCapacity, loadPercent } from "../../lib/systemLoad";
 import type { FleetMachine } from "./api";
 import { availableCapacity } from "./capacity";
 import type { formatPercent } from "./format";
+import { ResourceChart } from "./ResourceChart";
 import { metricKeys, type MetricKey } from "./timeline";
 
 const icons = {
@@ -62,11 +63,9 @@ export function FleetResourceMeters({
                 aria-valuenow={value}
                 aria-valuetext={display}
               >
+                <ResourceChart metric={key} value={value} />
                 <span className={fresh ? "font-semibold" : "text-muted"}>
                   {display}
-                </span>
-                <span className="fleet-scale" aria-hidden="true">
-                  <span style={{ width: value + "%" }} />
                 </span>
               </div>
             )}

@@ -138,6 +138,7 @@ export function FleetMonitorPage({
         .includes(matchingQuery),
     )
     .sort((a, b) => {
+      if (a.local !== b.local) return a.local ? -1 : 1;
       if (sort !== "attention") {
         const metric = (b.sample?.[sort] ?? -1) - (a.sample?.[sort] ?? -1);
         if (metric) return metric;
@@ -146,7 +147,6 @@ export function FleetMonitorPage({
         Number(activeAlarms.has(b.id)) - Number(activeAlarms.has(a.id)) ||
         Number(b.connection === "offline") -
           Number(a.connection === "offline") ||
-        Number(b.local) - Number(a.local) ||
         a.name.localeCompare(b.name)
       );
     });
