@@ -124,7 +124,7 @@ fn wait_for_lock(file: &File, timeout: Duration) -> std::io::Result<()> {
 }
 
 /// Whether a locking error means another holder, on every platform.
-fn is_contention(err: &std::io::Error) -> bool {
+pub(crate) fn is_contention(err: &std::io::Error) -> bool {
     err.kind() == std::io::ErrorKind::WouldBlock
         || err.raw_os_error() == fs2::lock_contended_error().raw_os_error()
 }

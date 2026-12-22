@@ -1,4 +1,6 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, type InvokeArgs } from "@tauri-apps/api/core";
+import i18n from "../../i18n";
+import { isAppError } from "../../lib/error";
 import type { FleetSample, MetricThresholds } from "./timeline";
 
 export interface FleetVolume {
@@ -60,12 +62,26 @@ export interface FleetProcess {
   memory_bytes: number | null;
 }
 
+async function fleetRequest<T>(command: string, args: InvokeArgs) {
+  try {
+    return await invoke<T>(command, args);
+  } catch (error) {
+    if (
+      isAppError(error) &&
+      error.kind === "io" &&
+      error.message === "fleet_monitor.collector_busy"
+    )
+      throw { ...error, message: i18n.t("fleetMonitor.collectorBusy") };
+    throw error;
+  }
+}
+
 export function fleetMonitorSnapshot(
   session?: string,
   foreground = true,
   force = false,
 ) {
-  return invoke<FleetSnapshot>("fleet_monitor_snapshot", {
+  return fleetRequest<FleetSnapshot>("fleet_monitor_snapshot", {
     session,
     foreground,
     force,
@@ -73,11 +89,11 @@ export function fleetMonitorSnapshot(
 }
 
 export function markFleetAlertsRead(ids?: readonly string[]) {
-  return invoke<void>("fleet_monitor_mark_read", { ids });
+  return fleetRequest<void>("fleet_monitor_mark_read", { ids });
 }
 
 export function fleetMonitorProcesses(session: string, machineId: string) {
-  return invoke<FleetProcess[]>("fleet_monitor_processes", {
+  return fleetRequest<FleetProcess[]>("fleet_monitor_processes", {
     session,
     machineId,
   });
@@ -89,5 +105,5 @@ export interface FleetSettings {
 }
 
 export function fleetMonitorSettings(settings: Partial<FleetSettings> = {}) {
-  return invoke<FleetSettings>("fleet_monitor_settings", { ...settings });
+  return fleetRequest<FleetSettings>("fleet_monitor_settings", { ...settings });
 }

@@ -114,22 +114,55 @@ fn live_old_protocol_requires_a_different_bridge_before_restarting() {
 fn incompatible_collector_in_another_session_blocks_replacement_until_released() {
     let dir = tempfile::tempdir().unwrap();
     let old = claim_collector(dir.path()).unwrap();
-    assert!(claim_collector(dir.path()).is_err());
+    let should_start = || {
+        prepare_launch(dir.path(), "current", None, |_| {
+            panic!("no terminal to stop")
+        })
+    };
+    assert_eq!(
+        should_start().unwrap_err().to_string(),
+        "fleet_monitor.collector_busy"
+    );
     let endpoint = Endpoint {
         port: 0,
         token: uuid::Uuid::new_v4(),
         protocol: PROTOCOL - 1,
         generation: "previous".into(),
     };
-    fs::write(
-        dir.path().join(ENDPOINT),
-        serde_json::to_vec(&endpoint).unwrap(),
-    )
-    .unwrap();
-    let error = claim_collector(dir.path()).unwrap_err();
-    assert!(error.to_string().contains("previous HC session"));
+    let path = dir.path().join(ENDPOINT);
+    fs::write(&path, serde_json::to_vec(&endpoint).unwrap()).unwrap();
+    assert!(open_endpoint(&path, "current").unwrap().is_none());
+    assert_eq!(
+        should_start().unwrap_err().to_string(),
+        "fleet_monitor.collector_busy"
+    );
     drop(old);
+    assert!(should_start().unwrap());
     assert!(claim_collector(dir.path()).is_ok());
+}
+
+#[test]
+fn only_replaces_an_outdated_collector_owned_by_this_service() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut terminal = json!({"address":"t7","labels":{"agenthub.service":"other"}});
+    let plan = |row: &serde_json::Value| {
+        prepare_launch(dir.path(), "current", Some(row), |_| {
+            panic!("unexpected stop")
+        })
+    };
+    assert!(plan(&terminal).is_err());
+    terminal["labels"] =
+        json!({"agenthub.service":"fleet-monitor","agenthub.generation":"current"});
+    assert!(!plan(&terminal).unwrap());
+    let mut stopped = None;
+    assert!(
+        prepare_launch(dir.path(), "new", Some(&terminal), |address| {
+            stopped = Some(address.to_owned());
+            Ok(())
+        })
+        .unwrap()
+    );
+    assert_eq!(stopped.as_deref(), Some("t7"));
 }
 
 #[test]

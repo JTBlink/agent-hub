@@ -2521,6 +2521,7 @@
     "sortByUsage": "Sort by highest {{metric}} usage",
     "clearFilters": "Clear filters",
     "terminalOffline": "Terminal unavailable while the machine is offline or its connection is unknown.",
+    "collectorBusy": "Another collector is using this workspace. Check the previous HC session, stop only its fleet-monitor collector, then refresh.",
     "searchMachines": "Search machines",
     "searchAlerts": "Search alerts",
     "title": "Fleet Monitor",

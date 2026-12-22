@@ -32,7 +32,8 @@ use std::{
 use std::{net::TcpListener, sync::Arc};
 
 const ENDPOINT: &str = "endpoint.json";
-const TERMINAL: &str = "fleet-monitor";
+const SERVICE_LABEL: &str = "fleet-monitor";
+const TERMINAL: &str = SERVICE_LABEL;
 const PROTOCOL: u32 = 3;
 // Bump when a same-version desktop needs new behavior on the existing wire protocol.
 const COLLECTOR_REVISION: u32 = 7;
@@ -111,7 +112,7 @@ impl Client {
             .context("The collector terminal has exited")?;
         let managed = |row: &serde_json::Value| {
             row["name"] == self.terminal
-                && row["labels"]["agenthub.service"] == "fleet-monitor"
+                && row["labels"]["agenthub.service"] == SERVICE_LABEL
                 && row["labels"]["agenthub.generation"] == self.generation
         };
         ensure!(managed(&terminal), "The collector ownership changed");
@@ -129,7 +130,7 @@ impl Client {
         )?;
         let previous = core.call(
             "terminal.list",
-            json!({"all": true, "labels": {"agenthub.service": "fleet-monitor"}}),
+            json!({"all": true, "labels": {"agenthub.service": SERVICE_LABEL}}),
         )?;
         for row in previous["terminals"].as_array().into_iter().flatten() {
             if row["name"] == self.terminal && row["state"] == "finished" {
@@ -161,33 +162,15 @@ impl Client {
 
         let core = self.core.clone().scoped(SESSION)?;
         core.start_service_session()?;
-        let launch = if let Some(terminal) = core.live_terminal(&self.terminal)? {
-            ensure!(
-                terminal["labels"]["agenthub.service"] == "fleet-monitor",
-                "The fleet-monitor terminal name is already in use"
-            );
-            if terminal["labels"]["agenthub.generation"] == self.generation
-                && !needs_upgrade(
-                    &path,
-                    &self.generation,
-                    &collector_path(&directory),
-                    cli_bridge::validated_path,
-                )?
-            {
-                Ok(())
-            } else {
-                let address = terminal["address"]
-                    .as_str()
-                    .context("The collector address is unavailable")?;
-                core.stop_terminal(address)?;
+        let terminal = core.live_terminal(&self.terminal)?;
+        let launch =
+            if prepare_launch(&directory, &self.generation, terminal.as_ref(), |address| {
+                core.stop_terminal(address)
+            })? {
                 self.launch(&core)
-            }
-        } else {
-            // A collector left in another HC session can still own this workspace.
-            // Do not stage a replacement over its binary or terminate that session.
-            drop(claim_collector(&directory)?);
-            self.launch(&core)
-        };
+            } else {
+                Ok(())
+            };
         let deadline = Instant::now() + Duration::from_secs(5);
         while Instant::now() < deadline {
             if let Some(connection) = open_endpoint(&path, &self.generation)? {
@@ -214,7 +197,7 @@ impl Client {
             &argv,
             Some(&self.terminal),
             json!({
-                "agenthub.service": "fleet-monitor",
+                "agenthub.service": SERVICE_LABEL,
                 "agenthub.generation": self.generation,
             }),
             json!({}),
@@ -253,25 +236,62 @@ fn prepare_state(workspace: &Path) -> Result<PathBuf> {
     Ok(directory)
 }
 
-fn open_lock(directory: &Path, filename: &str) -> Result<fs::File> {
-    Ok(OpenOptions::new()
+fn open_lock(directory: &Path, filename: &str) -> std::io::Result<fs::File> {
+    OpenOptions::new()
         .read(true)
         .write(true)
         .create(true)
         .truncate(false)
-        .open(directory.join(filename))?)
+        .open(directory.join(filename))
 }
 
 fn collector_path(directory: &Path) -> PathBuf {
     directory.join(format!("collector{}", std::env::consts::EXE_SUFFIX))
 }
 
-fn claim_collector(directory: &Path) -> Result<fs::File> {
+fn claim_collector(directory: &Path) -> std::io::Result<fs::File> {
     let authority = open_lock(directory, "collector.lock")?;
-    FileExt::try_lock_exclusive(&authority).context(
-        "Cannot acquire the fleet collector lock. Check for a running fleet-monitor in a previous HC session and stop only that collector before retrying.",
-    )?;
+    FileExt::try_lock_exclusive(&authority)?;
     Ok(authority)
+}
+
+// A collector from another HC session may still own this workspace. Only
+// replace a terminal if its identity in the current session is verified.
+fn prepare_launch(
+    directory: &Path,
+    generation: &str,
+    terminal: Option<&serde_json::Value>,
+    stop: impl FnOnce(&str) -> Result<()>,
+) -> Result<bool> {
+    let Some(terminal) = terminal else {
+        return match claim_collector(directory) {
+            Ok(_) => Ok(true),
+            Err(error) if crate::core::repo_lock::is_contention(&error) => {
+                Err(error).context("fleet_monitor.collector_busy")
+            }
+            Err(error) => Err(error.into()),
+        };
+    };
+    ensure!(
+        terminal["labels"]["agenthub.service"] == SERVICE_LABEL,
+        "The fleet-monitor terminal name is already in use"
+    );
+    if terminal["labels"]["agenthub.generation"] == generation
+        && !needs_upgrade(
+            &directory.join(ENDPOINT),
+            generation,
+            &collector_path(directory),
+            cli_bridge::validated_path,
+        )?
+    {
+        return Ok(false);
+    }
+    stop(
+        terminal["address"]
+            .as_str()
+            .context("The collector address is unavailable")?,
+    )?;
+    Ok(true)
 }
 
 fn stage_collector(workspace: &Path) -> Result<PathBuf> {
@@ -365,7 +385,8 @@ pub(crate) fn run(workspace: &Path, database: &Path) -> Result<()> {
         "Fleet monitor paths must be absolute"
     );
     let directory = prepare_state(workspace)?;
-    let _authority = claim_collector(&directory)?;
+    let _authority =
+        claim_collector(&directory).context("Cannot acquire the fleet collector lock")?;
 
     let monitor = Arc::new(FleetMonitor::new(Arc::new(SkillStore::new(
         &database.to_path_buf(),

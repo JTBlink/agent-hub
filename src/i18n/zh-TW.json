@@ -2484,6 +2484,7 @@
     "sortByUsage": "按{{metric}}使用率從高到低排序",
     "clearFilters": "清除篩選",
     "terminalOffline": "機器離線或連線未知，暫時無法開啟終端機。",
+    "collectorBusy": "另一個收集器正在使用此工作目錄。請檢查先前的 HC 工作階段，僅停止其中的 fleet-monitor 收集器，然後重新整理。",
     "searchMachines": "搜尋機器",
     "searchAlerts": "搜尋提醒",
     "title": "多機器監控",
