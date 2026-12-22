@@ -1,5 +1,6 @@
 //! Desktop composition; shared behavior is configured before the host runs it.
 
+mod dropped_files;
 mod ipc;
 pub(crate) mod lifecycle;
 mod startup;
@@ -8,6 +9,7 @@ pub(crate) mod workspaces;
 
 use std::sync::Arc;
 use std::time::Instant;
+use tauri::Manager;
 
 use crate::{commands, core};
 use lifecycle::restore_main_window;
@@ -31,6 +33,23 @@ pub fn builder() -> anyhow::Result<tauri::Builder<tauri::Wry>> {
     let builder_start = Instant::now();
     let builder = tauri::Builder::default()
         .manage(workspaces::WorkspaceWindows::default())
+        .manage(dropped_files::DroppedFiles::default())
+        .on_window_event(|window, event| match event {
+            tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
+                if let Some(view) = window.get_webview(window.label()) {
+                    dropped_files::receive(&view, paths);
+                }
+            }
+            tauri::WindowEvent::Destroyed => window
+                .state::<dropped_files::DroppedFiles>()
+                .forget(window.label()),
+            _ => {}
+        })
+        .on_webview_event(|view, event| {
+            if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+                dropped_files::receive(view, paths);
+            }
+        })
         .manage(store)
         .manage(agent_hub_core::skill_source::SkillSourceRegistry::default())
         .manage(cancel_registry)

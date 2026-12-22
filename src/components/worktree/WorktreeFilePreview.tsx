@@ -1,3 +1,4 @@
+import { DROPPED_FILE_PROJECT } from "../../lib/droppedFiles";
 import { useWorktreePreviews } from "../../hooks/worktreePreviewsContext";
 import { useWorktreeBrowserPreview } from "../../hooks/useWorktreeBrowserPreview";
 import { useState } from "react";
@@ -50,7 +51,8 @@ function WorktreeTextPreview({
   toolbarContainer?: HTMLElement | null;
 }) {
   const { t } = useTranslation();
-  const readOnly = isGitMetadataPath(path);
+  const standalone = projectId === DROPPED_FILE_PROJECT;
+  const readOnly = isGitMetadataPath(path.replaceAll("\\", "/"));
   const previews = useWorktreePreviews();
   const [previewError, setPreviewError] = useState("");
   const browserPreview = useWorktreeBrowserPreview(
@@ -104,18 +106,23 @@ function WorktreeTextPreview({
       {document.draft !== undefined && (
         <FileContent
           file={{ path, content: document.draft }}
-          localPath={`${worktreePath.replace(/[\\/]+$/, "")}/${path}`}
+          localPath={
+            standalone ? path : `${worktreePath.replace(/[\\/]+$/, "")}/${path}`
+          }
           location={location}
           toolbarContainer={toolbarContainer}
           showOpenInVscode={false}
           defaultSource
           onPreview={
-            previews && !readOnly ? () => void openPreview() : undefined
+            !standalone && previews && !readOnly
+              ? () => void openPreview()
+              : undefined
           }
           maxLength={1024 * 1024}
           actions={
             <div className="flex items-center gap-1 text-xs">
               {!readOnly &&
+                !standalone &&
                 canPreviewDocument(path) &&
                 !/\.(md|markdown)$/i.test(path) && (
                   <button

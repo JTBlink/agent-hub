@@ -1,3 +1,5 @@
+import { EDITOR_PATH } from "../lib/droppedFiles";
+import { DroppedFileEditors } from "./worktree/DroppedFileEditors";
 import { featureSettingsPath } from "../lib/featureSettingsNavigation";
 import { embeddedAgentDeliveryAdapter } from "../lib/previewAgentDelivery";
 import { PreviewHost } from "../features/preview/PreviewHost";
@@ -155,6 +157,7 @@ export function Layout() {
   const discoveryPage = pathname === "/discover" || pathname === "/install";
   const remoteHerdrPage = pathname.startsWith("/herdr/remote/");
   const fullHeightPage =
+    pathname === EDITOR_PATH ||
     projectSkillsPage ||
     remoteHerdrPage ||
     discoveryPage ||
@@ -289,6 +292,7 @@ export function Layout() {
                     />
                   ) : null}
                   {started && pathname !== "/git" && <Outlet />}
+                  {started && <DroppedFileEditors projects={projects} />}
                   {started && (
                     <PreviewHost
                       active={pathname === "/preview"}

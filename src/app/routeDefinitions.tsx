@@ -1,3 +1,4 @@
+import { EDITOR_PATH } from "../lib/droppedFiles";
 import { featureModules } from "@app/features";
 import { createRoutesFromElements, Route } from "react-router-dom";
 import type { RouteObject } from "react-router-dom";
@@ -66,6 +67,7 @@ export function createAppRoutes(
       />
       <Route path={workbenchModules.tasks.path} element={<Tasks />} />
       <Route path={workbenchModules.git.path} element={<Git />} />
+      <Route path={EDITOR_PATH} element={null} />
       <Route path="/terminal" element={null} />
       <Route path={workbenchModules.preview.path} element={null} />
       <Route path={workbenchModules.automation.path} element={<Automation />} />

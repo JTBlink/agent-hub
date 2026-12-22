@@ -386,6 +386,9 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         #[cfg(feature = "herdr")]
         commands::herdr::control::herdr_delete_worktree,
         commands::project_worktrees::get_worktree_files,
+        super::dropped_files::read_dropped_image,
+        super::dropped_files::read_dropped_file,
+        super::dropped_files::write_dropped_file,
         commands::project_worktrees::read_worktree_file,
         commands::project_worktrees::write_worktree_file,
         commands::project_worktrees::modify_worktree_entry,

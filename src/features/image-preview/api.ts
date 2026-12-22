@@ -1,3 +1,4 @@
+import { DROPPED_FILE_PROJECT } from "../../lib/droppedFiles";
 import { invoke } from "@tauri-apps/api/core";
 
 export type ImageRevision = "working" | "index" | "head" | "commit" | "parent";
@@ -34,7 +35,10 @@ export const isPreviewableImage = (path: string) => !!imageMimeType(path);
 export async function readProjectImage(
   source: ImageSource,
 ): Promise<Blob | null> {
-  const bytes = await invoke<ArrayBuffer>("read_project_image", { ...source });
+  const bytes =
+    source.projectId === DROPPED_FILE_PROJECT
+      ? await invoke<ArrayBuffer>("read_dropped_image", { path: source.path })
+      : await invoke<ArrayBuffer>("read_project_image", { ...source });
   return bytes.byteLength === 0
     ? null
     : new Blob([bytes], { type: imageMimeType(source.path) });

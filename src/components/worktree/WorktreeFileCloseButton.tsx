@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { TabCloseButton } from "../TabCloseButton";
-import { useWorktreeDocument } from "../../hooks/useWorktreeDocument";
+import { useWorktreeDocumentSnapshot } from "../../hooks/useWorktreeDocument";
 import { SaveWorktreeChangesDialog } from "./SaveWorktreeChangesDialog";
 
 export function WorktreeFileCloseButton({
@@ -16,7 +16,7 @@ export function WorktreeFileCloseButton({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const document = useWorktreeDocument(projectId, worktreePath, path);
+  const document = useWorktreeDocumentSnapshot(projectId, worktreePath, path);
   const [confirming, setConfirming] = useState(false);
   return (
     <>

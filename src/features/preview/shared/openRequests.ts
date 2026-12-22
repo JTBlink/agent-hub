@@ -1,4 +1,5 @@
 import type { PreviewDocument } from "../api";
+export const PREVIEW_TAB_LIMIT = 12;
 export const PREVIEW_OPEN_EVENT = "agent-hub:open-preview";
 export interface PreviewViewport {
   width: number;
@@ -20,7 +21,8 @@ function enqueue(key: string, request: PreviewOpenRequest) {
     for (const listener of listeners) listener(request);
   } else {
     pending.set(key, request);
-    if (pending.size > 12) pending.delete(pending.keys().next().value!);
+    if (pending.size > PREVIEW_TAB_LIMIT)
+      pending.delete(pending.keys().next().value!);
   }
   window.dispatchEvent(new Event(PREVIEW_OPEN_EVENT));
 }

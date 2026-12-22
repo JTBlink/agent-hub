@@ -1,3 +1,4 @@
+import { DROPPED_FILE_PROJECT } from "./droppedFiles";
 import { invoke } from "@tauri-apps/api/core";
 import { notifyWorktreeFileSaved } from "./worktreeFileEvents";
 
@@ -75,11 +76,13 @@ export const readWorktreeFile = (
   worktreePath: string,
   relativePath: string,
 ) =>
-  invoke<string>("read_worktree_file", {
-    projectId,
-    worktreePath,
-    relativePath,
-  });
+  projectId === DROPPED_FILE_PROJECT
+    ? invoke<string>("read_dropped_file", { path: relativePath })
+    : invoke<string>("read_worktree_file", {
+        projectId,
+        worktreePath,
+        relativePath,
+      });
 
 export function worktreeDirectoryName(path: string) {
   return (
@@ -107,13 +110,20 @@ export const writeWorktreeFile = async (
   expectedContent: string,
   content: string,
 ) => {
-  await invoke<void>("write_worktree_file", {
-    projectId,
-    worktreePath,
-    relativePath,
-    expectedContent,
-    content,
-  });
+  if (projectId === DROPPED_FILE_PROJECT) {
+    await invoke<void>("write_dropped_file", {
+      path: relativePath,
+      expectedContent,
+      content,
+    });
+  } else
+    await invoke<void>("write_worktree_file", {
+      projectId,
+      worktreePath,
+      relativePath,
+      expectedContent,
+      content,
+    });
   notifyWorktreeFileSaved({ projectId, worktreePath, relativePath });
 };
 

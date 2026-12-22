@@ -10,12 +10,15 @@ import {
   useLocation,
 } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { Layout } from "./Layout";
-import { SettingsTabs } from "./settings/SettingsTabs";
-import type { TerminalStartupState } from "./terminal/useTerminalLayout";
-import type { Project } from "../lib/tauri";
-import { createTerminalTab, writeTerminalLayout } from "../lib/terminalLayout";
-import { makeProject } from "../../tests/fixtures/workspace";
+import { Layout } from "../Layout";
+import { SettingsTabs } from "../settings/SettingsTabs";
+import type { TerminalStartupState } from "../terminal/useTerminalLayout";
+import type { Project } from "../../lib/tauri";
+import {
+  createTerminalTab,
+  writeTerminalLayout,
+} from "../../lib/terminalLayout";
+import { makeProject } from "../../../tests/fixtures/workspace";
 
 const state = vi.hoisted(() => ({
   loading: true,
@@ -27,25 +30,22 @@ const state = vi.hoisted(() => ({
   dashboardMounts: 0,
   projects: [] as Project[],
 }));
-vi.mock("../context/AppContext", () => ({ useApp: () => state }));
-vi.mock("react-i18next", () => ({
+vi.mock("../../context/AppContext", () => ({ useApp: () => state }));
+vi.mock("react-i18next", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-i18next")>()),
   useTranslation: () => ({ t: (key: string) => key }),
 }));
-vi.mock("../hooks/useApplicationMenu", () => ({
+vi.mock("../../hooks/useApplicationMenu", () => ({
   useApplicationMenu: () => {},
 }));
-vi.mock("./Sidebar", () => ({ Sidebar: () => null }));
-vi.mock("./WindowTitleBar", () => ({ WindowTitleBar: () => null }));
-vi.mock("./statusbar/WorkbenchStatusBar", () => ({
+vi.mock("../Sidebar", () => ({ Sidebar: () => null }));
+vi.mock("../WindowTitleBar", () => ({ WindowTitleBar: () => null }));
+vi.mock("../statusbar/WorkbenchStatusBar", () => ({
   WorkbenchStatusBar: () => null,
 }));
-vi.mock("./AddProjectDialog", () => ({ AddProjectDialog: () => null }));
-vi.mock("./CommandPalette", () => ({ CommandPalette: () => null }));
-vi.mock("./worktree/WorkspaceFilesContext", () => ({
-  WorkspaceFilesProvider: ({ children }: { children: React.ReactNode }) =>
-    children,
-}));
-vi.mock("./worktree/ProjectWorkspace", () => ({
+vi.mock("../AddProjectDialog", () => ({ AddProjectDialog: () => null }));
+vi.mock("../CommandPalette", () => ({ CommandPalette: () => null }));
+vi.mock("../worktree/ProjectWorkspace", () => ({
   ProjectWorkspace: ({
     onStartupStateChange,
   }: {
