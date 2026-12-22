@@ -89,7 +89,7 @@ fn live_collector_projects_into_the_agent_hub_workspace() {
 #[test]
 fn live_old_protocol_requires_a_different_bridge_before_restarting() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("endpoint.json");
+    let path = dir.path().join(ENDPOINT);
     let staged = dir.path().join("collector");
     let bridge = dir.path().join("bridge");
     let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
@@ -108,6 +108,28 @@ fn live_old_protocol_requires_a_different_bridge_before_restarting() {
     assert!(needs_upgrade(&path, "current", &staged, || Ok(bridge.clone())).is_err());
     drop(listener);
     assert!(!needs_upgrade(&path, "current", &staged, || panic!()).unwrap());
+}
+
+#[test]
+fn incompatible_collector_in_another_session_blocks_replacement_until_released() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = claim_collector(dir.path()).unwrap();
+    assert!(claim_collector(dir.path()).is_err());
+    let endpoint = Endpoint {
+        port: 0,
+        token: uuid::Uuid::new_v4(),
+        protocol: PROTOCOL - 1,
+        generation: "previous".into(),
+    };
+    fs::write(
+        dir.path().join(ENDPOINT),
+        serde_json::to_vec(&endpoint).unwrap(),
+    )
+    .unwrap();
+    let error = claim_collector(dir.path()).unwrap_err();
+    assert!(error.to_string().contains("previous HC session"));
+    drop(old);
+    assert!(claim_collector(dir.path()).is_ok());
 }
 
 #[test]

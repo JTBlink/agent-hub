@@ -31,6 +31,7 @@ use std::{
 #[cfg(feature = "companion-cli")]
 use std::{net::TcpListener, sync::Arc};
 
+const ENDPOINT: &str = "endpoint.json";
 const TERMINAL: &str = "fleet-monitor";
 const PROTOCOL: u32 = 3;
 // Bump when a same-version desktop needs new behavior on the existing wire protocol.
@@ -146,7 +147,7 @@ impl Client {
     }
 
     fn connect(&self) -> Result<(TcpStream, uuid::Uuid)> {
-        let path = state_dir(&self.workspace).join("endpoint.json");
+        let path = state_dir(&self.workspace).join(ENDPOINT);
         if let Some(connection) = open_endpoint(&path, &self.generation)? {
             return Ok(connection);
         }
@@ -182,6 +183,9 @@ impl Client {
                 self.launch(&core)
             }
         } else {
+            // A collector left in another HC session can still own this workspace.
+            // Do not stage a replacement over its binary or terminate that session.
+            drop(claim_collector(&directory)?);
             self.launch(&core)
         };
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -260,6 +264,14 @@ fn open_lock(directory: &Path, filename: &str) -> Result<fs::File> {
 
 fn collector_path(directory: &Path) -> PathBuf {
     directory.join(format!("collector{}", std::env::consts::EXE_SUFFIX))
+}
+
+fn claim_collector(directory: &Path) -> Result<fs::File> {
+    let authority = open_lock(directory, "collector.lock")?;
+    FileExt::try_lock_exclusive(&authority).context(
+        "Cannot acquire the fleet collector lock. Check for a running fleet-monitor in a previous HC session and stop only that collector before retrying.",
+    )?;
+    Ok(authority)
 }
 
 fn stage_collector(workspace: &Path) -> Result<PathBuf> {
@@ -353,9 +365,7 @@ pub(crate) fn run(workspace: &Path, database: &Path) -> Result<()> {
         "Fleet monitor paths must be absolute"
     );
     let directory = prepare_state(workspace)?;
-    let authority = open_lock(&directory, "collector.lock")?;
-    FileExt::try_lock_exclusive(&authority)
-        .context("A fleet collector already owns this workspace")?;
+    let _authority = claim_collector(&directory)?;
 
     let monitor = Arc::new(FleetMonitor::new(Arc::new(SkillStore::new(
         &database.to_path_buf(),
@@ -375,7 +385,7 @@ pub(crate) fn run(workspace: &Path, database: &Path) -> Result<()> {
         },
     )?;
     endpoint
-        .persist(directory.join("endpoint.json"))
+        .persist(directory.join(ENDPOINT))
         .map_err(|error| error.error)?;
 
     {

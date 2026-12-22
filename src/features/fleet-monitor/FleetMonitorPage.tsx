@@ -402,6 +402,19 @@ export function FleetMonitorPage({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {!sidebar && !showAlerts && sourceSelect}
+          {!showAlerts &&
+            alarms.length > 0 &&
+            alarms.every((alarm) => alarm.resolved_at !== null) && (
+              <Link
+                className="app-button-secondary"
+                to={{
+                  pathname: `${dashboardPath}/alerts`,
+                  search: dashboardSearch().toString(),
+                }}
+              >
+                {labels.alerts}
+              </Link>
+            )}
           {showAlerts && (
             <Link
               className="app-button-secondary"

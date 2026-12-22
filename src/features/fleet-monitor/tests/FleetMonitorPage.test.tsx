@@ -266,6 +266,64 @@ it("locates an alert in its original Core and preserves the stale reading", asyn
   }
 });
 
+it("keeps recovered alerts accessible when the activity badge disappears", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  await i18nReady;
+  await i18n.changeLanguage("en");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  vi.mocked(fleetMonitorSnapshot).mockResolvedValue({
+    session: "default",
+    loaded: true,
+    refreshing: false,
+    thresholds: { cpu: 90, memory: 95, disk_free_bytes: 10 * 1024 ** 3 },
+    sources: [{ id: "default", name: "Default Core" }],
+    machines: [],
+    alerts: [
+      {
+        id: "recovered",
+        machine_id: "local",
+        machine_name: "demo-host",
+        session: null,
+        kind: "cpu",
+        started_at: 1000,
+        updated_at: 2000,
+        resolved_at: 2000,
+        peak_percent: 95,
+        read: false,
+      },
+    ],
+    unread: 1,
+    error: null,
+  });
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter initialEntries={["/fleet-monitor"]}>
+          <Routes>
+            <Route path="/fleet-monitor" element={<FleetMonitorPage />} />
+            <Route
+              path="/fleet-monitor/alerts"
+              element={<FleetMonitorPage alertsOnly />}
+            />
+          </Routes>
+        </MemoryRouter>,
+      ),
+    );
+    const history = host.querySelector<HTMLAnchorElement>(
+      'a[href^="/fleet-monitor/alerts"]',
+    );
+    expect(history).not.toBeNull();
+    await act(async () => history!.click());
+    expect(host.querySelector("h1")?.textContent).toBe("Alerts");
+    expect(host.textContent).toContain("High CPU usage");
+    expect(host.textContent).toContain("Local · Resolved · 95%");
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
 it("starts with all machines and polls processes only on demand", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   await i18nReady;
