@@ -7,6 +7,7 @@ import {
 import {
   projectShortcutFileScope,
   readProjectShortcuts,
+  readToolbarWithRetry,
   saveProjectShortcuts,
   watchProjectShortcuts,
   type ProjectShortcuts,
@@ -42,10 +43,14 @@ export function useProjectShortcuts(
     const refresh = () => {
       setRevision((value) => value + 1);
     };
-    void readProjectShortcuts({
-      project_id: projectId,
-      worktree_path: path,
-    }).then(
+    void readToolbarWithRetry(
+      () =>
+        readProjectShortcuts({
+          project_id: projectId,
+          worktree_path: path,
+        }),
+      () => active,
+    ).then(
       (value) => {
         if (active)
           setResult({ key, revision, globalRevision, snapshot: value });

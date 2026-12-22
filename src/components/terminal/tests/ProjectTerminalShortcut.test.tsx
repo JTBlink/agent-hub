@@ -827,3 +827,65 @@ it("shows project-root shortcuts in a linked checkout and saves only local edits
     host.remove();
   }
 });
+
+it.each(["terminal_toolbar_settings", "terminal_project_shortcuts"])(
+  "recovers from busy %s without launching an unverified fallback",
+  async (blocked) => {
+    vi.useFakeTimers();
+    const rootEl = document.createElement("div");
+    const root = createRoot(rootEl);
+    const onLaunch = vi.fn();
+    let busy = true;
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (busy && command === blocked)
+        throw {
+          kind: "io",
+          message:
+            command === "terminal_toolbar_settings"
+              ? "USER_CONFIG_RECOVERY_PENDING"
+              : "skills repository is busy: read terminal toolbar",
+        };
+      if (command === "terminal_toolbar_settings") return globalSettings;
+      if (command === "terminal_project_shortcuts") {
+        return {
+          revision: "work",
+          changes: [],
+          entries: [{ ...review, prompt: "Project instructions" }],
+        };
+      }
+    });
+    const shortcut = () =>
+      rootEl.querySelector<HTMLButtonElement>('button[aria-label="Review"]')!;
+    try {
+      await act(async () =>
+        root.render(
+          <MemoryRouter>
+            <TerminalQuickToolbar
+              tools={[{ key: "codex", installed: true }]}
+              projectId="app"
+              worktreePath="/work"
+              canAdd
+              onLaunch={onLaunch}
+            />
+          </MemoryRouter>,
+        ),
+      );
+      expect(shortcut().getAttribute("aria-disabled")).toBe("true");
+      await act(async () => shortcut().click());
+      expect(onLaunch).not.toHaveBeenCalled();
+      busy = false;
+      await act(async () => vi.advanceTimersByTimeAsync(1000));
+      expect(shortcut().getAttribute("aria-disabled")).toBe("false");
+      await act(async () => shortcut().click());
+      expect(onLaunch).toHaveBeenCalledTimes(1);
+      expect(onLaunch).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "review" }),
+        expect.objectContaining({ prompt: "Project instructions" }),
+        undefined,
+      );
+    } finally {
+      act(() => root.unmount());
+      vi.useRealTimers();
+    }
+  },
+);

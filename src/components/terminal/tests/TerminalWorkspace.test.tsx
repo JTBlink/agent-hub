@@ -1049,6 +1049,8 @@ it("starts the pinned Agent in the selected split after focus moves to the toolb
   let reusable = true;
   vi.mocked(invoke).mockImplementation(async (command) => {
     if (command === "terminal_list") return [];
+    if (command === "terminal_toolbar_settings")
+      return { revision: "initial", document: null };
     if (command === "terminal_create")
       return { id: `pty-${++launches}`, cwd: project.path };
     if (command === "terminal_quick_launch_in_pane") return reusable;

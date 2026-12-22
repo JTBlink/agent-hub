@@ -8,6 +8,7 @@ use std::{
     fs,
     io::{Read, Write},
     path::Path,
+    time::Duration,
 };
 
 const FILE: &str = "terminal-toolbar.json";
@@ -246,11 +247,27 @@ fn read_local() -> Result<Snapshot> {
 }
 
 pub fn load() -> Result<Snapshot> {
+    load_with_timeout(crate::core::repo_lock::FOREGROUND_WAIT)
+}
+
+/// The toolbar UI can retry a pending read without blocking other commands.
+pub(crate) fn load_for_ui() -> Result<Snapshot> {
+    load_with_timeout(Duration::from_millis(250))
+}
+
+fn load_with_timeout(timeout: Duration) -> Result<Snapshot> {
     if let Ok(snapshot) = read_local() {
         return Ok(snapshot);
     }
-    let _lock = RepoLock::acquire_foreground("read terminal toolbar")?;
-    cloud_sync::recover_for_user_config()?;
+    // Only publication recovery needs the repository lock. A backup can keep
+    // holding it for network I/O after the new configuration is already stable.
+    if super::publication_pending()? {
+        if let Some(_lock) = RepoLock::acquire_within("read terminal toolbar", timeout)? {
+            cloud_sync::recover_for_user_config()?;
+        }
+    }
+    // Re-check the journal and both revisions even after lock contention.
+    // This also preserves real parse or validation errors on the read path.
     read_local()
 }
 
@@ -297,3 +314,7 @@ pub fn save(document: Toolbar, revision: &str) -> Result<Snapshot> {
         revision: hex::encode(Sha256::digest(bytes)),
     })
 }
+
+#[cfg(test)]
+#[path = "tests/terminal_toolbar.rs"]
+mod tests;

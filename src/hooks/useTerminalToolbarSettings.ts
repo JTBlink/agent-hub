@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getErrorMessage } from "../lib/error";
 import {
   loadTerminalToolbar,
+  readToolbarWithRetry,
   saveTerminalToolbar,
   type ToolbarPreferences,
   type ToolbarSnapshot,
@@ -18,7 +19,10 @@ export function useTerminalToolbarSettings() {
   const reload = useCallback(async () => {
     const request = ++generation.current;
     try {
-      const value = await loadTerminalToolbar();
+      const value = await readToolbarWithRetry(
+        loadTerminalToolbar,
+        () => request === generation.current,
+      );
       if (request === generation.current) {
         setSnapshot(value);
         setError("");

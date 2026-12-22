@@ -301,7 +301,8 @@ pub async fn terminal_project_directory(
 
 #[tauri::command]
 pub async fn terminal_toolbar_settings() -> Result<terminal_toolbar::Snapshot, AppError> {
-    tauri::async_runtime::spawn_blocking(|| terminal_toolbar::load().map_err(AppError::io)).await?
+    tauri::async_runtime::spawn_blocking(|| terminal_toolbar::load_for_ui().map_err(AppError::io))
+        .await?
 }
 
 #[tauri::command]

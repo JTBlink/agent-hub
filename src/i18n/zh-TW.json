@@ -3215,6 +3215,7 @@
     "commandTask": "命令任務"
   },
   "terminalToolbar": {
+    "recoveryPending": "快捷指令設定正在復原，請稍後再試。",
     "runMode": "執行方式",
     "reuseConversationHelp": "將提示詞傳送到目前相符的 Agent 工作階段。",
     "useCurrentPane": "優先在目前窗格執行",

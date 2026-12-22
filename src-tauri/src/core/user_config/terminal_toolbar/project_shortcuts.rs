@@ -356,7 +356,7 @@ pub(crate) fn apply_definition(
 
 pub fn load_for_worktree(store: &SkillStore, worktree: Worktree) -> Result<Snapshot> {
     let root = worktree.roots(store)?;
-    let base = root.base(load()?, &worktree.project_id)?;
+    let base = root.base(super::load_for_ui()?, &worktree.project_id)?;
     read(&root.current)?.snapshot(base, &worktree.project_id)
 }
 

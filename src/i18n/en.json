@@ -3274,6 +3274,7 @@
     "commandTask": "Command task"
   },
   "terminalToolbar": {
+    "recoveryPending": "Shortcut settings are being restored. Try again shortly.",
     "runMode": "Run mode",
     "reuseConversationHelp": "Send the prompt to the current matching Agent session.",
     "useCurrentPane": "Prefer the current pane",

@@ -18,6 +18,7 @@ import {
   isToolbarLaunch,
   terminalLaunchFor,
   toolbarActions,
+  TOOLBAR_RECOVERY_PENDING,
   type ProjectShortcuts,
   type ShortcutIntent,
   type ToolbarEntry,
@@ -77,6 +78,11 @@ export function useTerminalQuickToolbar({
     worktreePath,
     settings.snapshot?.revision,
   );
+  const toolbarError = (message?: string) =>
+    message === TOOLBAR_RECOVERY_PENDING
+      ? t("terminalToolbar.recoveryPending")
+      : message;
+  const projectError = toolbarError(scoped.error);
   const projectSettings = scoped.snapshot;
   const projectChanges = new Set(projectSettings?.changes.map(({ id }) => id));
   const effectiveChanges = new Set(projectChanges);
@@ -221,7 +227,9 @@ export function useTerminalQuickToolbar({
     paneActions?: PinnedTerminalActions,
   ) => {
     if (isToolbarLaunch(entry)) {
-      if (scoped.error) return scoped.error;
+      if (!settings.snapshot)
+        return toolbarError(settings.error) || t("common.loading");
+      if (projectError) return projectError;
       if (scoped.loading) return t("common.loading");
     }
     if (entry.action === "prompt")
@@ -321,7 +329,7 @@ export function useTerminalQuickToolbar({
         )}
         paneActions={paneActions}
         launchingId={launchingId}
-        error={settings.error || scoped.error}
+        error={toolbarError(settings.error) || projectError}
         label={label}
         unavailable={unavailable}
         run={run}
@@ -348,7 +356,7 @@ export function useTerminalQuickToolbar({
                 worktreeName: worktreeDirectoryName(worktreePath),
                 projectReady: Boolean(projectSettings) || editProject,
                 loading: scoped.loading,
-                error: scoped.error,
+                error: projectError,
                 onRetry: scoped.reload,
                 onChange: (scope) => openEditor(scope, true),
               }

@@ -3255,6 +3255,7 @@
     "commandTask": "命令任务"
   },
   "terminalToolbar": {
+    "recoveryPending": "快捷指令配置正在恢复，请稍后重试。",
     "runMode": "运行方式",
     "reuseConversationHelp": "将提示词发送到当前匹配的 Agent 会话。",
     "useCurrentPane": "优先在当前窗格运行",

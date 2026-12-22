@@ -1,4 +1,5 @@
 import { Channel, Resource, invoke, isTauri } from "@tauri-apps/api/core";
+import { getErrorMessage } from "./error";
 import { DEFAULT_HERDR_SESSION } from "@app/herdr";
 import type { TerminalQuickLaunch } from "./terminalApi";
 import { herdrAgents } from "./terminalAgents";
@@ -54,6 +55,34 @@ export interface ProjectShortcuts {
   changes: ToolbarEntry[];
   parent_changes?: ToolbarEntry[];
   unmatched_override_ids: string[];
+}
+
+export const TOOLBAR_RECOVERY_PENDING = "USER_CONFIG_RECOVERY_PENDING";
+
+// Only retry reads. A retry of a launch or save could repeat a user action.
+const recoveryDelays = [250, 750, 1500, 3000, 5000, 10000];
+
+export async function readToolbarWithRetry<T>(
+  read: () => Promise<T>,
+  current: () => boolean,
+): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await read();
+    } catch (error) {
+      const message = getErrorMessage(error, "");
+      if (
+        message !== TOOLBAR_RECOVERY_PENDING &&
+        message !== "skills repository is busy: read terminal toolbar"
+      )
+        throw error;
+      if (!current()) throw error;
+      const delay = recoveryDelays[attempt];
+      if (delay === undefined) throw new Error(TOOLBAR_RECOVERY_PENDING);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      if (!current()) throw error;
+    }
+  }
 }
 
 export const readProjectShortcuts = (worktree: ShortcutWorktree) =>
