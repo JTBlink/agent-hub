@@ -1,10 +1,4 @@
-import {
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import {
   Bot,
   FileText,
@@ -15,10 +9,12 @@ import {
   Trash2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useLocation } from "react-router-dom";
 import type { AgentSidebarRequest } from "../lib/agentSidebarContext";
 import { DELIVERY_IMAGE_TYPES } from "../lib/deliveryImages";
-import { AgentSidebarContext } from "../hooks/useAgentSidebar";
+import {
+  AgentSidebarContext,
+  useAgentContextCapture,
+} from "../hooks/useAgentSidebar";
 import { SidebarVisibilityContext } from "../hooks/sidebarVisibility";
 import { useOpenAgentTerminal } from "../hooks/useNavigateWorkspace";
 import { useAgentSidebarTerminal } from "../hooks/useAgentSidebarTerminal";
@@ -70,8 +66,6 @@ export function AgentSidebar({
   const openSidebarPanel = useContext(
     SidebarVisibilityContext,
   )?.openSidebarPanel;
-  const { key } = useLocation();
-  const canCaptureContext = sidebar?.hasContextSource(key) ?? false;
   const heading = useRef<HTMLHeadingElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
@@ -149,22 +143,11 @@ export function AgentSidebar({
     composer.current?.focus();
   };
 
-  useLayoutEffect(
-    () =>
-      sidebar?.registerCapture?.((next) => {
-        captureContext(next);
-        terminal.selectTab("actions");
-      }),
-    [sidebar, captureContext, terminal],
+  const onCaptureContext = useAgentContextCapture(
+    captureContext,
+    terminal.selectTab,
+    locked,
   );
-
-  const onCaptureContext =
-    canCaptureContext && !locked
-      ? () => {
-          captureContext(sidebar?.readContext(key) ?? null);
-          terminal.selectTab("actions");
-        }
-      : undefined;
   const actionsPanel = (
     <SegmentedTabPanel
       id={id}

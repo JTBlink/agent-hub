@@ -5,6 +5,10 @@ import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import { MAX_DELIVERY_IMAGES, readImageAsPng } from "../../lib/deliveryImages";
 import { AgentSidebar } from "../AgentSidebar";
+import {
+  AgentSidebarContext,
+  useAgentSidebarController,
+} from "../../hooks/useAgentSidebar";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -22,6 +26,57 @@ vi.mock("../../lib/deliveryImages", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../lib/deliveryImages")>()),
   readImageAsPng: vi.fn(),
 }));
+
+it("keeps the composer draft when a machine replaces the captured context", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  function Workbench() {
+    const sidebar = useAgentSidebarController();
+    return (
+      <AgentSidebarContext.Provider value={sidebar}>
+        <button
+          onClick={(event) =>
+            sidebar.openContext(
+              {
+                id: "machine",
+                sections: [{ id: "machine", title: "Build host", fields: [] }],
+              },
+              event.currentTarget,
+            )
+          }
+        >
+          Use machine
+        </button>
+        <AgentSidebar
+          id={sidebar.panelId}
+          visible
+          request={sidebar.request ?? { id: "initial", instruction: "Draft" }}
+          projects={[]}
+          tools={[]}
+          onClose={sidebar.hide}
+          onBusyChange={sidebar.setBusy}
+          onContextChange={sidebar.setContext}
+        />
+      </AgentSidebarContext.Provider>
+    );
+  }
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <Workbench />
+        </MemoryRouter>,
+      ),
+    );
+    await act(async () => container.querySelector("button")!.click());
+    expect(container.textContent).toContain("Build host");
+    expect(container.querySelector("textarea")?.value).toBe("Draft");
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
 
 it("attaches each distinct image once per paste, regardless of file name", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

@@ -192,6 +192,28 @@ export function useAgentSidebarController(): AgentSidebarController {
   };
 }
 
+/** Both page actions and manual capture update the existing composer draft. */
+export function useAgentContextCapture(
+  capture: (request: AgentSidebarRequest | null) => void,
+  selectTab: (tab: "actions") => void,
+  locked: boolean,
+) {
+  const sidebar = useContext(AgentSidebarContext);
+  const register = sidebar?.registerCapture;
+  const apply = useCallback(
+    (next: AgentSidebarRequest | null) => {
+      if (locked) return;
+      capture(next);
+      selectTab("actions");
+    },
+    [capture, selectTab, locked],
+  );
+  useLayoutEffect(() => register?.(apply), [register, apply]);
+  return !locked && sidebar?.hasContextSource(sidebar.route)
+    ? () => apply(sidebar.readContext(sidebar.route))
+    : undefined;
+}
+
 /** Register the active panel's selection for on-demand reading. */
 export function useAgentContextSource(
   read: ReadContext,
