@@ -38,6 +38,7 @@ pub fn prepare(source: &Path) {
         .join(digest);
     let entries: BTreeMap<String, String> =
         serde_json::from_slice(&snapshot).expect("parse default content snapshot");
+    let slugs = automation_slugs(&entries);
     for (name, content) in entries {
         let path = Path::new(&name);
         assert!(
@@ -54,8 +55,35 @@ pub fn prepare(source: &Path) {
             .expect("create default content directory");
         fs::write(target, content).expect("write default content file");
     }
+    fs::write(
+        root.join("automation-slugs.json"),
+        serde_json::to_vec(&slugs).expect("encode task directory names"),
+    )
+    .expect("write task directory names");
     println!(
         "cargo:rustc-env=AGENT_HUB_DEFAULT_CONTENT_DIR={}",
         root.display()
     );
+}
+
+// Backups and legacy directories need stable names even on products that
+// exclude the corresponding executable templates.
+fn automation_slugs(entries: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    let mut slugs = BTreeMap::new();
+    for (path, content) in entries {
+        if !path.starts_with("automations/") || !path.ends_with("/config/catalog.json") {
+            continue;
+        }
+        let catalog: serde_json::Value = serde_json::from_str(content).expect("parse task catalog");
+        let id = catalog["id"].as_str().expect("task catalog ID");
+        let titles = catalog["title"].as_object().expect("task titles").values();
+        let aliases = catalog["aliases"].as_array().into_iter().flatten();
+        for value in titles.chain(aliases).chain([&catalog["id"]]) {
+            let name = value.as_str().expect("task display name");
+            if let Some(previous) = slugs.insert(name.to_owned(), id.to_owned()) {
+                assert_eq!(previous, id, "ambiguous task name in {path}");
+            }
+        }
+    }
+    slugs
 }

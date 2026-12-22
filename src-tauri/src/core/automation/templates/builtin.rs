@@ -5,6 +5,10 @@ use crate::core::automation::Schedule;
 use crate::core::automation::{AutomationDraft, AutomationScriptFile, Provider};
 use serde::Deserialize;
 
+#[cfg(all(test, not(feature = "herdr")))]
+#[path = "tests/builtin.rs"]
+mod tests;
+
 #[derive(Deserialize)]
 struct Text {
     en: String,
@@ -21,8 +25,6 @@ impl Text {
 struct Manifest {
     id: String,
     title: Text,
-    #[serde(default)]
-    aliases: Vec<String>,
     description: Text,
     entrypoint: Option<String>,
     prompt: Option<Text>,
@@ -496,19 +498,15 @@ const BUNDLES: &[Bundle] = &[
 
 /// Resolve localized built-in display names to their stable English catalog ID.
 pub(in crate::core::automation) fn directory_slug(name: &str) -> Option<String> {
-    BUNDLES.iter().find_map(|(catalog, _, _)| {
-        let catalog: Manifest = serde_json::from_str(catalog).ok()?;
-        let matches = [
-            catalog.id.as_str(),
-            &catalog.title.en,
-            &catalog.title.zh,
-            &catalog.title.tw,
-        ]
-        .into_iter()
-        .chain(catalog.aliases.iter().map(String::as_str))
-        .any(|candidate| candidate == name.trim());
-        matches.then_some(catalog.id)
-    })
+    use std::{collections::BTreeMap, sync::OnceLock};
+    static SLUGS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+    SLUGS
+        .get_or_init(|| {
+            serde_json::from_str(crate::default_content!("automation-slugs.json"))
+                .expect("generated task directory names")
+        })
+        .get(name.trim())
+        .cloned()
 }
 
 pub(super) fn templates(locale: &str, hermes: bool, shell: &str) -> Vec<AutomationTemplate> {
