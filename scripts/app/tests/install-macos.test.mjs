@@ -79,6 +79,30 @@ it("refuses to replace symlinks", () => {
   expect(existsSync(staged)).toBe(true);
 });
 
+it("reports the published bridge when PATH fails and the previous app is restored", () => {
+  const { root, destination, staged } = fixture();
+  mkdirSync(destination);
+  writeFileSync(join(destination, "version"), "old");
+  const blocked = join(root, "not-a-directory");
+  writeFileSync(blocked, "preserve");
+  const bridge = join(root, "bridge");
+  const product = {
+    environment: { AGENT_HUB_CLI_BIN_DIR: blocked },
+    cliName: "agent-hub-cli",
+  };
+  expect(() =>
+    replaceApp(staged, destination, () =>
+      installCompanion(product, join(destination, product.cliName), () => {
+        writeFileSync(bridge, "new");
+        return bridge;
+      }),
+    ),
+  ).toThrow(/bridge.*PATH.*重试/);
+  expect(readFileSync(join(destination, "version"), "utf8")).toBe("old");
+  expect(readFileSync(bridge, "utf8")).toBe("new");
+  expect(readFileSync(blocked, "utf8")).toBe("preserve");
+});
+
 it("replaces the whole bundle and removes obsolete files only after success", () => {
   const { root, staged, destination } = fixture();
   mkdirSync(destination);

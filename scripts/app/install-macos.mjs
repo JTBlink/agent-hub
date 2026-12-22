@@ -86,7 +86,16 @@ export function installCompanion(product, binary, publish = publishCliBridge) {
   // Publish first. A rejected bridge must never change a Cargo install or
   // leave a dangling PATH link after the app is rolled back.
   const bridge = publish(binary, product.environment);
-  updatePathCli(product, binary);
+  try {
+    updatePathCli(product, binary);
+  } catch (cause) {
+    // The publisher has released its lock. Replacing its files here could
+    // overwrite a newer publication from another process.
+    throw new Error(
+      `CLI bridge 已更新到 ${bridge}，但 PATH 更新失败。请修复下列错误后重试安装，期间请勿混用不同版本的 CLI 和桌面应用。\n${cause.message}`,
+      { cause },
+    );
+  }
   console.log(`已更新配套 CLI：${bridge}`);
 }
 
