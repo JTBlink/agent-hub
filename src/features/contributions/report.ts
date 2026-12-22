@@ -117,7 +117,6 @@ export interface Entry {
   date: string;
   kind: "commit" | "opened" | "merged";
   repositoryOnly?: boolean;
-  is_root?: boolean;
   lines?: Lines | null;
   vendor?: Lines | null;
   code?: (Lines & { tests: number; partial: boolean }) | null;
@@ -130,6 +129,8 @@ export interface RepoRow extends Totals {
   host: string;
   branch: string | null;
   entries: Entry[];
+  /** Visible in repository history only, never in contribution aggregates. */
+  excludedInitials: ReadonlySet<Entry>;
   commitsReadable: boolean;
   requestsReadable: boolean;
   failure: string | null;
@@ -185,8 +186,33 @@ const emptyTotals: Totals = {
   merged: 0,
 };
 
-export function commitChange(entry: Entry) {
+export function commitChange(entry: Pick<Commit, "code">) {
   return entry.code ? entry.code.additions + entry.code.deletions : null;
+}
+
+const largeInitialLines = 10_000;
+const fullSha = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
+
+/** A mirror can supply the source measurement missing from a confirmed root, or vice versa. */
+export function initialCommitFilter(sources: Source[]) {
+  const roots = new Set<string | Commit>();
+  const large = new Set<string | Commit>();
+  const key = (commit: Commit) =>
+    fullSha.test(commit.sha) ? commit.sha.toLowerCase() : commit;
+  for (const source of sources) {
+    for (const repo of source.repositories) {
+      for (const commit of repo.commits ?? []) {
+        if (commit.is_root) roots.add(key(commit));
+        if ((commitChange(commit) ?? 0) >= largeInitialLines) {
+          large.add(key(commit));
+        }
+      }
+    }
+  }
+  return (commit: Commit) => {
+    const id = key(commit);
+    return roots.has(id) && large.has(id);
+  };
 }
 
 export function vendorChange(entry: Entry) {
@@ -252,6 +278,7 @@ function repositoryRow(
   activity: RepositoryActivity,
   start: number,
   end: number,
+  isInitial: (commit: Commit) => boolean,
 ): RepoRow {
   const key = repositoryKey(source.host, activity.repository.id);
   const readability = {
@@ -264,14 +291,28 @@ function repositoryRow(
     repo: activity.repository.name,
     readability,
   };
-  const commits = (activity.commits ?? []).map((commit): Entry => ({
-    ...context,
-    ...commit,
-    id: commit.sha,
-    repositoryOnly: isRepositoryTransfer(commit.title),
-    kind: "commit",
-  }));
-  const requests = (activity.requests ?? []).flatMap((request): Entry[] => {
+  const inPeriod = (date: string) => {
+    const timestamp = Date.parse(date);
+    return timestamp >= start && timestamp < end;
+  };
+  const entries: Entry[] = [];
+  const excludedInitials = new Set<Entry>();
+  for (const commit of activity.commits ?? []) {
+    if (!inPeriod(commit.date)) continue;
+    const entry: Entry = {
+      ...context,
+      ...commit,
+      id: commit.sha,
+      kind: "commit",
+    };
+    if (isInitial(commit)) {
+      excludedInitials.add(entry);
+    } else {
+      entry.repositoryOnly = isRepositoryTransfer(commit.title);
+      entries.push(entry);
+    }
+  }
+  for (const request of activity.requests ?? []) {
     const fields = {
       ...context,
       id: String(request.number),
@@ -279,19 +320,13 @@ function repositoryRow(
       title: request.title,
       author: request.author,
     };
-    const opened: Entry = {
-      ...fields,
-      date: request.opened_at,
-      kind: "opened",
-    };
-    return request.merged_at
-      ? [opened, { ...fields, date: request.merged_at, kind: "merged" }]
-      : [opened];
-  });
-  const entries = [...commits, ...requests].filter(({ date }) => {
-    const timestamp = Date.parse(date);
-    return timestamp >= start && timestamp < end;
-  });
+    if (inPeriod(request.opened_at)) {
+      entries.push({ ...fields, date: request.opened_at, kind: "opened" });
+    }
+    if (request.merged_at && inPeriod(request.merged_at)) {
+      entries.push({ ...fields, date: request.merged_at, kind: "merged" });
+    }
+  }
   const { commitsReadable, requestsReadable } = readability;
   return {
     ...repositoryTotals(entries, commitsReadable, requestsReadable),
@@ -301,6 +336,7 @@ function repositoryRow(
     description: activity.repository.description?.trim(),
     branch: activity.repository.branch,
     entries,
+    excludedInitials,
     commitsReadable,
     requestsReadable,
     failure: activity.failure,
@@ -368,6 +404,7 @@ export function scopeReport(
     repos.push({
       ...repo,
       entries,
+      excludedInitials: new Set(),
       ...repositoryTotals(entries, repo.commitsReadable, repo.requestsReadable),
     });
   }
@@ -401,9 +438,10 @@ export function filterReport(report: Report, period: Period) {
     typeof period === "number" ? daysEndingOn(report.anchor, period) : period;
   const start = midnight(from);
   const end = midnight(to) + dayMs;
+  const isInitial = initialCommitFilter(report.sources);
   const repos = report.sources.flatMap((source) =>
     source.repositories.map((repository) =>
-      repositoryRow(source, repository, start, end),
+      repositoryRow(source, repository, start, end, isInitial),
     ),
   );
   return reportView(start, end, repos);
@@ -451,10 +489,7 @@ function overviewEntries(repos: RepoRow[]) {
   const positions = new Map<string, number>();
   for (const repo of repos) {
     for (const entry of repo.entries) {
-      if (
-        entry.kind === "commit" &&
-        /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(entry.id)
-      ) {
+      if (entry.kind === "commit" && fullSha.test(entry.id)) {
         const sha = entry.id.toLowerCase();
         const index = positions.get(sha);
         if (index !== undefined) {

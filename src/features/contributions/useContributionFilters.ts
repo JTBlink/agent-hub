@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import {
   authorKey,
   filterReport,
+  initialCommitFilter,
   isRepositoryTransfer,
   scopeReport,
   type Period,
@@ -19,6 +20,7 @@ export function filterOptions(report?: Report, inventories: Inventories = {}) {
   const repositories = new Map<string, string>();
   const targets = new Map<string, { host: string; name: string }>();
   const sources = report?.sources ?? [];
+  const isInitial = initialCommitFilter(sources);
   const hosts = new Set([
     ...sources.map((source) => source.host),
     ...Object.keys(inventories),
@@ -33,9 +35,15 @@ export function filterOptions(report?: Report, inventories: Inventories = {}) {
     for (const { repository, commits, requests } of activities) {
       addRepository(host, repository);
       for (const items of [commits, requests]) {
-        for (const { author, title } of items ?? []) {
+        for (const item of items ?? []) {
+          const { author, title } = item;
           const key = authorKey(host, author.id);
-          if (authors.has(key) || isRepositoryTransfer(title)) continue;
+          if (
+            authors.has(key) ||
+            ("sha" in item && isInitial(item)) ||
+            isRepositoryTransfer(title)
+          )
+            continue;
           const login = author.login ? ` @${author.login}` : "";
           authors.set(key, author.name + login + suffix(host));
         }

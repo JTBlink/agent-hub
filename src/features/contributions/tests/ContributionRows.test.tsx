@@ -104,7 +104,8 @@ it("ranks source churn independently of merged requests, tests and raw totals an
         />,
       ),
     );
-    expect(host.querySelector("tbody button")?.textContent).toContain("Steady");
+    expect(host.querySelector("tbody button")?.textContent).toContain("Burst");
+    expect(host.textContent).not.toContain("Change 4");
     const vendorColumn = [...host.querySelectorAll("thead th")].findIndex(
       (heading) => heading.textContent === "contributions.vendor",
     );
@@ -112,7 +113,7 @@ it("ranks source churn independently of merged requests, tests and raw totals an
       [...host.querySelectorAll("tbody tr")].map(
         (row) => row.querySelectorAll("td")[vendorColumn]?.textContent,
       ),
-    ).toEqual(["110", "0"]);
+    ).toEqual(["0", "110"]);
     expect(host.querySelector("thead th:last-child")?.textContent).toBe(
       "contributions.requestReference",
     );
@@ -120,13 +121,13 @@ it("ranks source churn independently of merged requests, tests and raw totals an
       [...host.querySelectorAll("tbody td:last-child")].map(
         (node) => node.textContent,
       ),
-    ).toEqual(["0", "1"]);
+    ).toEqual(["1", "0"]);
     await act(() =>
       host
         .querySelector<HTMLButtonElement>('th[aria-sort="descending"] button')!
         .click(),
     );
-    expect(host.querySelector("tbody button")?.textContent).toContain("Burst");
+    expect(host.querySelector("tbody button")?.textContent).toContain("Steady");
     const vendorHeading = host.querySelectorAll("thead th")[vendorColumn];
     await act(() => vendorHeading.querySelector("button")!.click());
     expect(host.querySelector("tbody button")?.textContent).toContain("Steady");
@@ -159,11 +160,9 @@ it("ranks source churn independently of merged requests, tests and raw totals an
         .click(),
     );
     expect(host.querySelector("aside > div > ul li strong")?.textContent).toBe(
-      "Change 4",
+      "Change 3",
     );
-    expect(host.querySelector("aside > div > ul li")?.textContent).toContain(
-      "contributions.largeInitialCommit",
-    );
+    expect(host.textContent).not.toContain("Change 4");
     await act(() =>
       host
         .querySelector<HTMLButtonElement>(
@@ -184,6 +183,31 @@ it("ranks source churn independently of merged requests, tests and raw totals an
     await act(() => more!.click());
     expect(host.textContent).toContain("Dependency update 9");
     expect(host.textContent).not.toContain("contributions.moreCommits");
+    await act(() =>
+      root.render(
+        <ContributionDetail
+          key="repository"
+          row={data.repos[0]}
+          request="MR"
+          requestsReadable
+          close={vi.fn()}
+          format={String}
+        />,
+      ),
+    );
+    const initial = [...host.querySelectorAll("aside li")].find((item) =>
+      item.textContent?.includes("Change 4"),
+    );
+    expect(initial?.textContent).toContain("contributions.largeInitialCommit");
+    expect(initial?.textContent).toContain("10000 · +10000 / −0");
+    await act(() =>
+      host
+        .querySelector<HTMLButtonElement>(
+          '[aria-label="contributions.largest"]',
+        )!
+        .click(),
+    );
+    expect(host.textContent).not.toContain("Change 4");
   } finally {
     await act(() => root.unmount());
     vi.unstubAllGlobals();

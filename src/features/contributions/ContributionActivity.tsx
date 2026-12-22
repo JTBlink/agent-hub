@@ -13,7 +13,6 @@ import {
 
 type ActivityKind = "commits" | "largest" | "vendor" | "requests";
 const pageSize = 10;
-const largeInitialLines = 10_000;
 
 function activityEntries(entries: Entry[], kind: ActivityKind) {
   switch (kind) {
@@ -31,6 +30,18 @@ function activityEntries(entries: Entry[], kind: ActivityKind) {
   }
 }
 
+function defaultActivity(row: RepoRow | AuthorRow): ActivityKind {
+  if (
+    row.changed ||
+    row.tests ||
+    ("excludedInitials" in row && row.excludedInitials.size)
+  ) {
+    return "commits";
+  }
+  if (row.vendor) return "vendor";
+  return row.merged ? "requests" : "commits";
+}
+
 export function ContributionActivity({
   row,
   request,
@@ -46,21 +57,16 @@ export function ContributionActivity({
     day: "numeric",
     timeZone,
   });
-  const [kind, setKind] = useState<ActivityKind>(
-    row.changed || row.tests
-      ? "commits"
-      : row.vendor
-        ? "vendor"
-        : row.merged
-          ? "requests"
-          : "commits",
-  );
+  const [kind, setKind] = useState(() => defaultActivity(row));
   const entries = [...row.entries].sort((left, right) =>
     right.date.localeCompare(left.date),
   );
   const [limit, setLimit] = useState(pageSize);
   const matches = activityEntries(entries, kind);
   const visible = matches.slice(0, limit);
+  // Keep the original import visible below recent work, outside all rankings.
+  const excluded = "excludedInitials" in row ? row.excludedInitials : undefined;
+  if (kind === "commits" && excluded) visible.push(...excluded);
   return (
     <>
       <div className="overflow-x-auto">
@@ -85,6 +91,7 @@ export function ContributionActivity({
             <ActivityItem
               key={`${entry.key}/${entry.kind}/${entry.id}`}
               entry={entry}
+              excluded={excluded?.has(entry)}
               vendor={kind === "vendor"}
               request={request}
               format={format}
@@ -114,12 +121,14 @@ export function ContributionActivity({
 
 function ActivityItem({
   entry,
+  excluded,
   vendor,
   request,
   format,
   dateFormat,
 }: {
   entry: Entry;
+  excluded?: boolean;
   vendor: boolean;
   request: string;
   format: (value: number) => string;
@@ -148,17 +157,15 @@ function ActivityItem({
                 · {t("contributions.testLines")} {format(entry.code.tests)}
               </>
             )}
-            {!vendor &&
-              entry.is_root &&
-              (commitChange(entry) ?? 0) >= largeInitialLines && (
-                <span className="ml-2 text-accent-light">
-                  {t("contributions.largeInitialCommit")}
-                </span>
-              )}
             {incomplete && (
               <> · {t("contributions.incompleteDiffs", { value: format(1) })}</>
             )}
           </div>
+        )}
+        {excluded && (
+          <span className="me-2 text-accent-light">
+            {t("contributions.largeInitialCommit")}
+          </span>
         )}
         {entry.repositoryOnly && (
           <span className="me-2 text-secondary">

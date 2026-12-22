@@ -378,6 +378,110 @@ it("scopes Agent totals to the open detail and restores all authors on close", (
   });
 });
 
+it("excludes large initial imports from contribution totals without losing later work or MRs", () => {
+  const input = report();
+  input.provider = "gitlab";
+  const repo = input.sources[0].repositories[0];
+  const change = repo.commits![0];
+  const initial = {
+    ...change,
+    sha: "d".repeat(40),
+    title: "chore(repo): 初始化完整源码",
+    is_root: true,
+    lines: { additions: 400_000, deletions: 0 },
+    code: { additions: 300_000, deletions: 0, tests: 90_000, partial: false },
+    vendor: { additions: 10_000, deletions: 0 },
+  };
+  repo.commits = [initial, change];
+  const view = filterReport(input, 7);
+  const expected = {
+    count: 1,
+    additions: 13,
+    deletions: 8,
+    changed: 21,
+    tests: 0,
+    vendor: 31,
+    merged: 1,
+  };
+  expect(view.totals).toMatchObject(expected);
+  expect(view.repos[0]).toMatchObject(expected);
+  expect(view.authors[0]).toMatchObject(expected);
+  expect(byRepository(view.entries)[0]).toMatchObject(expected);
+  const filters = { authors: [], repositories: [] };
+  expect(
+    contributionContext(view, filters, view.authors[0]).data?.totals,
+  ).toMatchObject(expected);
+  repo.commits = [initial];
+  repo.requests = [];
+  expect(filterReport(input, 7).authors).toHaveLength(0);
+  expect(filterOptions(input).authors.size).toBe(0);
+});
+
+it("uses measured source and confirmed parentage to distinguish imports from regular work", () => {
+  const input = report();
+  const repo = input.sources[0].repositories[0];
+  const change = repo.commits![0];
+  const large = {
+    ...change,
+    title: "Initialize source",
+    lines: { additions: 100_000, deletions: 0 },
+    vendor: { additions: 0, deletions: 0 },
+    code: { additions: 10_000, deletions: 0, tests: 900, partial: false },
+  };
+  repo.commits = [
+    { ...large, sha: "root", is_root: true },
+    { ...large, sha: "feature", is_root: false },
+    { ...large, sha: "legacy" },
+    {
+      ...large,
+      sha: "small",
+      is_root: true,
+      code: { ...large.code, additions: 9_999 },
+    },
+    { ...large, sha: "unknown", is_root: true, code: null },
+  ];
+  const view = filterReport(input, 7);
+  expect(view.totals).toMatchObject({
+    changed: 29_999,
+    count: 3,
+    tests: 2700,
+    incomplete: 1,
+  });
+  expect(view.repos[0].status).toBe("partial");
+});
+
+it("combines root and source evidence only across mirrors with the same full SHA", () => {
+  const input = report();
+  const repos = input.sources[0].repositories;
+  const initial = {
+    ...repos[0].commits![0],
+    sha: "e".repeat(40),
+    lines: { additions: 30_000, deletions: 0 },
+    vendor: { additions: 0, deletions: 0 },
+    code: { additions: 30_000, deletions: 0, tests: 0, partial: false },
+  };
+  repos[0].commits = [initial];
+  repos[0].requests = [];
+  repos[1] = {
+    ...repos[0],
+    repository: repos[1].repository,
+    commits: [
+      {
+        ...initial,
+        is_root: true,
+        code: { ...initial.code, additions: 200, partial: true },
+      },
+    ],
+  };
+  const view = filterReport(input, 7);
+  expect(view.totals).toMatchObject({ count: 0, changed: 0 });
+  expect(view.authors).toHaveLength(0);
+  expect(filterOptions(input).authors.size).toBe(0);
+  expect(view.repos.map((row) => row.changed)).toEqual([0, 0]);
+  for (const repo of repos) repo.commits![0].sha = "abc1234";
+  expect(filterReport(input, 7).totals.changed).toBe(30_200);
+});
+
 it("keeps branch transfers in repository history but out of personal totals and Agent detail", () => {
   const input = report();
   const repo = input.sources[0].repositories[0];
