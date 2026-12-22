@@ -217,12 +217,16 @@ describe("build cache retention", () => {
     const alias = join(root, "debug/agent-hub");
     linkSync(executable, alias);
 
-    const options = { targetDir: root, activeExecutables: () => [alias] };
+    // Only the running process should protect the unit, not a recent directory mtime.
+    utimesSync(dirname(executable), 10, 10);
+    utimesSync(oldUnit, 10, 10);
+    const inactive = { targetDir: root, before: 30_000 };
+    const options = { ...inactive, activeExecutables: () => [alias] };
     expect(pruneBuildCache({ ...options, dryRun: true })).toEqual([]);
     expect(pruneBuildCache(options)).toEqual([]);
     expect(existsSync(executable)).toBe(true);
 
-    expect(pruneBuildCache({ targetDir: root })).toEqual([oldUnit]);
+    expect(pruneBuildCache(inactive)).toEqual([oldUnit]);
     expect(existsSync(alias)).toBe(true);
   });
 
