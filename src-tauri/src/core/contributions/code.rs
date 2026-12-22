@@ -8,18 +8,6 @@ fn source(path: &str) -> bool {
     let path = path.to_ascii_lowercase();
     let mut parts = path.rsplit('/');
     let name = parts.next().unwrap_or_default();
-    // Generated license notices are documents even when rendered as HTML.
-    if name.ends_with(".html")
-        && (matches!(
-            name,
-            "license.html"
-                | "licenses.html"
-                | "third-party-notices.html"
-                | "third_party_notices.html"
-        ) || parts.clone().any(|part| part == "licenses"))
-    {
-        return false;
-    }
     if parts.any(|part| {
         matches!(
             part,
@@ -99,7 +87,6 @@ fn source(path: &str) -> bool {
                 | "scss"
                 | "less"
                 | "sass"
-                | "html"
                 | "py"
                 | "pyx"
                 | "rb"
