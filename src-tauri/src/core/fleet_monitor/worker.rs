@@ -156,6 +156,7 @@ impl Client {
         let directory = prepare_state(&self.workspace)?;
         let launcher = open_lock(&directory, "launcher.lock")?;
         FileExt::lock_exclusive(&launcher)?;
+        let _launcher = FleetLock(launcher);
         if let Some(connection) = open_endpoint(&path, &self.generation)? {
             return Ok(connection);
         }
@@ -249,10 +250,19 @@ fn collector_path(directory: &Path) -> PathBuf {
     directory.join(format!("collector{}", std::env::consts::EXE_SUFFIX))
 }
 
-fn claim_collector(directory: &Path) -> std::io::Result<fs::File> {
+struct FleetLock(fs::File);
+
+impl Drop for FleetLock {
+    fn drop(&mut self) {
+        // A child spawned by another thread may still hold a duplicate until exec.
+        let _ = FileExt::unlock(&self.0);
+    }
+}
+
+fn claim_collector(directory: &Path) -> std::io::Result<FleetLock> {
     let authority = open_lock(directory, "collector.lock")?;
     FileExt::try_lock_exclusive(&authority)?;
-    Ok(authority)
+    Ok(FleetLock(authority))
 }
 
 // A collector from another HC session may still own this workspace. Only

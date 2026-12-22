@@ -39,9 +39,18 @@ fn desktop_clients_share_one_hc_collector() {
         let Reply::Snapshot(snapshot, _) = reply else {
             panic!("Expected a monitoring snapshot")
         };
-        snapshot.machines[0].sample.unwrap().at
+        snapshot
     };
-    assert_eq!(read(&first), read(&second));
+    // The worker can already be sampling in the background when its endpoint
+    // opens. Like the desktop, only retry an explicitly in-progress first read.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut initial = read(&first);
+    while initial.refreshing && initial.machines[0].sample.is_none() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(100));
+        initial = read(&first);
+    }
+    let at = initial.machines[0].sample.expect("first local sample").at;
+    assert_eq!(at, read(&second).machines[0].sample.unwrap().at);
     let rows = core
         .scoped(SESSION)
         .unwrap()
@@ -136,6 +145,9 @@ fn incompatible_collector_in_another_session_blocks_replacement_until_released()
         should_start().unwrap_err().to_string(),
         "fleet_monitor.collector_busy"
     );
+    // A concurrently spawned process can keep the same file description until exec.
+    #[cfg(unix)]
+    let _inherited = old.0.try_clone().unwrap();
     drop(old);
     assert!(should_start().unwrap());
     assert!(claim_collector(dir.path()).is_ok());
