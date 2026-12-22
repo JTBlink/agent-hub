@@ -17,6 +17,7 @@ export function HerdrDeleteSession({
   const { t } = useTranslation();
   const [target, setTarget] = useState<HerdrSessionInfo | null>(null);
   const [error, setError] = useState("");
+  const isCore = target?.backend === "core";
   const protectedSession = session?.default || session?.name === "default";
   return (
     <>
@@ -38,9 +39,7 @@ export function HerdrDeleteSession({
         open={target !== null}
         title={t("herdr.deleteSession")}
         message={t(
-          target?.backend === "core"
-            ? "herdr.deleteCoreSessionHelp"
-            : "herdr.deleteSessionHelp",
+          isCore ? "herdr.deleteCoreSessionHelp" : "herdr.deleteSessionHelp",
           {
             name: target?.label ?? target?.name,
           },
@@ -59,9 +58,19 @@ export function HerdrDeleteSession({
         }}
       >
         {error && (
-          <p role="alert" className="text-xs text-danger whitespace-pre-wrap">
-            {error}
-          </p>
+          <div role="alert" className="text-xs text-danger whitespace-pre-wrap">
+            {isCore ? (
+              <>
+                {t("herdr.deleteCoreSessionFailed")}
+                <details>
+                  <summary>{t("herdr.remote.errorDetails")}</summary>
+                  {error}
+                </details>
+              </>
+            ) : (
+              error
+            )}
+          </div>
         )}
       </ConfirmDialog>
     </>

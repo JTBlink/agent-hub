@@ -1,18 +1,36 @@
 //! Named HC instances use separate state directories and the HC_SESSION namespace.
-use super::Core;
+use super::{Core, FINISHED, LIVE, TERMINAL_KILL, TERMINAL_LIST};
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 use std::{
     fs,
     io::Read,
     path::{Path, PathBuf},
-    sync::RwLock,
+    sync::{Arc, Mutex, OnceLock, RwLock, Weak},
 };
 
 pub(crate) const SERVICE: &str = "agent-core";
 pub(crate) const DEFAULT: &str = "default";
 pub(crate) const PREFIX: &str = "hc:";
-pub(super) static ACCESS: RwLock<()> = RwLock::new(());
+
+pub(super) type Access = Arc<RwLock<()>>;
+
+// Independently discovered handles for the same local session share a gate.
+fn session_access(name: &str) -> Access {
+    type Gates = std::collections::HashMap<String, Weak<RwLock<()>>>;
+    static GATES: OnceLock<Mutex<Gates>> = OnceLock::new();
+    let mut gates = GATES
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if let Some(gate) = gates.get(name).and_then(Weak::upgrade) {
+        return gate;
+    }
+    gates.retain(|_, gate| gate.strong_count() > 0);
+    let gate = Access::default();
+    gates.insert(name.to_owned(), Arc::downgrade(&gate));
+    gate
+}
 
 pub(crate) fn valid_name(name: &str) -> bool {
     !name.is_empty()
@@ -150,9 +168,47 @@ fn names_in(root: &Path) -> Vec<String> {
     names
 }
 
+fn stop_session_terminals(mut call: impl FnMut(&str, Value) -> Result<Value>) -> Result<()> {
+    fn live(call: &mut impl FnMut(&str, Value) -> Result<Value>) -> Result<Vec<String>> {
+        let snapshot = call(TERMINAL_LIST, json!({}))?;
+        snapshot["terminals"]
+            .as_array()
+            .context("Herdr Core did not return terminals")?
+            .iter()
+            .filter(|row| row["state"] != FINISHED)
+            .map(|row| {
+                ensure!(row["state"] == LIVE, "Unexpected HC terminal state");
+                row["address"]
+                    .as_str()
+                    .filter(|address| super::local_address(address))
+                    .map(str::to_owned)
+                    .context("Invalid local HC terminal address")
+            })
+            .collect()
+    }
+    for address in live(&mut call)? {
+        if let Err(error) = call(TERMINAL_KILL, json!({"terminal": address})) {
+            // A child or ephemeral terminal may already have exited.
+            if live(&mut call)?.contains(&address) {
+                return Err(error).with_context(|| format!("Could not stop HC terminal {address}"));
+            }
+        }
+    }
+    ensure!(
+        live(&mut call)?.is_empty(),
+        "HC session still has running terminals"
+    );
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "tests/session_shutdown.rs"]
+mod shutdown_tests;
+
 impl Core {
     pub(crate) fn scoped(mut self, name: &str) -> Result<Self> {
         ensure!(valid_name(name), "Invalid Herdr Core session");
+        self.access = session_access(name);
         self.session = (name != DEFAULT).then(|| name.to_owned());
         Ok(self)
     }
@@ -168,18 +224,13 @@ impl Core {
             .session
             .as_deref()
             .context("The default HC session is protected")?;
-        let _guard = ACCESS.write().unwrap_or_else(|error| error.into_inner());
+        let _guard = self
+            .access
+            .write()
+            .unwrap_or_else(|error| error.into_inner());
         let root = state_root().context("Herdr Core session directory is unavailable")?;
         let directory =
             session_directory(&root, name).context("Herdr Core session no longer exists")?;
-        let terminals = super::rpc::call(&self.executable, Some(name), "terminal.list", json!({}))?;
-        let rows = terminals["terminals"]
-            .as_array()
-            .context("Herdr Core did not return terminals")?;
-        ensure!(
-            rows.iter().all(|row| row["state"] == "finished"),
-            "Close all running terminals in this HC session first"
-        );
         let archive = root.join(".archived");
         match fs::create_dir(&archive) {
             Ok(()) => {}
@@ -187,6 +238,11 @@ impl Core {
                 if error.kind() == std::io::ErrorKind::AlreadyExists
                     && archive.symlink_metadata()?.file_type().is_dir() => {}
             Err(error) => return Err(error).context("Cannot prepare the HC session archive"),
+        }
+        // Keep the shutdown sequence off the shared connection used by other sessions.
+        {
+            let mut connection = super::rpc::Connection::open(&self.executable, Some(name))?;
+            stop_session_terminals(|method, params| connection.invoke(method, params))?;
         }
         let mut command = super::control_command(&self.executable, Some(name));
         command.args(["server", "stop", "--json"]);
@@ -208,93 +264,5 @@ impl Core {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn lists_named_session_directories_without_opening_them() {
-        let root = tempfile::tempdir().unwrap();
-        for name in ["default", "review", "build-other", "-invalid", "unrelated"] {
-            fs::create_dir(root.path().join(name)).unwrap();
-            if name != "unrelated" {
-                fs::write(root.path().join(name).join("core.json"), "{}").unwrap();
-            }
-        }
-        assert_eq!(names_in(root.path()), ["build-other", "review"]);
-        assert!(!valid_name("../review"));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    #[ignore = "requires an isolated HC wrapper and XDG_STATE_HOME"]
-    fn named_core_sessions_keep_equal_terminal_addresses_and_layouts_separate() {
-        use crate::core::herdr::control::{hc_shared_terminal, HerdrControl};
-        use serde_json::json;
-        let expected = std::env::var_os("AGENT_HUB_HC_ISOLATED_EXE")
-            .expect("provide an isolated Core wrapper");
-        let default = Core::discover().unwrap();
-        assert_eq!(
-            std::fs::canonicalize(default.installation().unwrap().path).unwrap(),
-            std::fs::canonicalize(expected).unwrap()
-        );
-        let review = default.clone().scoped("review").unwrap();
-        review.status().unwrap();
-        let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().canonicalize().unwrap();
-        let start = |core: &Core, label: &str| {
-            let address = core
-                .run(
-                    &path,
-                    &["/bin/sh".into(), "-c".into(), "sleep 30".into()],
-                    None,
-                    json!({"fixture":label}),
-                    json!({}),
-                )
-                .unwrap();
-            hc_shared_terminal::publish(core, &path, &address, Some(label), None, |row| {
-                row["labels"]["fixture"] == label
-            })
-            .unwrap();
-            address
-        };
-        let default_address = start(&default, "Default");
-        let review_address = start(&review, "Review");
-        assert_eq!(default_address, review_address);
-        assert!(named().iter().any(|name| name == "review"));
-        let review_controller = HerdrControl::for_core(review.clone());
-        assert!(review_controller.snapshot(DEFAULT).is_err());
-        assert_eq!(
-            review_controller.snapshot("hc:review").unwrap().tabs[0].label,
-            "Review"
-        );
-        assert_eq!(
-            HerdrControl::for_core(default.clone())
-                .snapshot(DEFAULT)
-                .unwrap()
-                .tabs[0]
-                .label,
-            "Default"
-        );
-        assert_eq!(
-            review
-                .attach(&review_address)
-                .unwrap()
-                .get_env("HC_SESSION"),
-            Some(std::ffi::OsStr::new("review"))
-        );
-        assert!(review
-            .archive_named_session()
-            .unwrap_err()
-            .to_string()
-            .contains("running terminals"));
-        assert!(default.archive_named_session().is_err());
-        review.stop_terminal(&review_address).unwrap();
-        review.archive_named_session().unwrap();
-        assert!(!named().iter().any(|name| name == "review"));
-        assert!(review.call("terminal.list", json!({})).is_err());
-        let archive = state_root().unwrap().join(".archived");
-        assert_eq!(fs::read_dir(archive).unwrap().count(), 1);
-        assert!(default.live_terminal(&default_address).unwrap().is_some());
-        default.stop_terminal(&default_address).unwrap();
-    }
-}
+#[path = "tests/sessions.rs"]
+mod tests;

@@ -20,6 +20,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub(crate) const VIEWER_ENV: &str = "AGENT_HUB_HC_VIEWER";
+const TERMINAL_LIST: &str = "terminal.list";
+const TERMINAL_KILL: &str = "terminal.kill";
+const LIVE: &str = "live";
+const FINISHED: &str = "finished";
 const CONTEXT: &[&str] = &[
     "HC_SOCKET",
     "HC_TERMINAL_SOCKET",
@@ -34,6 +38,7 @@ pub(crate) struct Core {
     version: semver::Version,
     managed: bool,
     session: Option<String>,
+    access: sessions::Access,
 }
 
 impl Core {
@@ -42,47 +47,52 @@ impl Core {
         discovery::discover()
     }
 
+    fn session_read(&self) -> Result<Option<std::sync::RwLockReadGuard<'_, ()>>> {
+        let Some(name) = &self.session else {
+            return Ok(None);
+        };
+        let guard = self
+            .access
+            .read()
+            .unwrap_or_else(|error| error.into_inner());
+        ensure!(
+            sessions::exists(name),
+            "Herdr Core session no longer exists"
+        );
+        Ok(Some(guard))
+    }
+
     pub(crate) fn call(&self, method: &str, params: Value) -> Result<Value> {
-        let _guard = self.session.as_ref().map(|_| {
-            sessions::ACCESS
-                .read()
-                .unwrap_or_else(|error| error.into_inner())
-        });
-        if let Some(session) = &self.session {
-            ensure!(
-                sessions::exists(session),
-                "Herdr Core session no longer exists"
-            );
-        }
+        let _guard = self.session_read()?;
         rpc::call(&self.executable, self.session.as_deref(), method, params)
     }
 
     fn terminal_stopped(&self, address: &str) -> bool {
-        self.call("terminal.list", json!({})).is_ok_and(|snapshot| {
+        self.call(TERMINAL_LIST, json!({})).is_ok_and(|snapshot| {
             snapshot["terminals"].as_array().is_some_and(|rows| {
                 !rows
                     .iter()
-                    .any(|row| row["address"] == address && row["state"] == "live")
+                    .any(|row| row["address"] == address && row["state"] == LIVE)
             })
         })
     }
 
     /// Addresses of the terminals that are still running.
     pub(crate) fn live_addresses(&self) -> Result<HashSet<String>> {
-        let snapshot = self.call("terminal.list", json!({}))?;
+        let snapshot = self.call(TERMINAL_LIST, json!({}))?;
         Ok(snapshot["terminals"]
             .as_array()
             .context("Herdr Core did not return terminals")?
             .iter()
-            .filter(|row| row["state"] == "live")
+            .filter(|row| row["state"] == LIVE)
             .filter_map(|row| row["address"].as_str().map(str::to_owned))
             .collect())
     }
 
     pub(crate) fn live_terminal(&self, address: &str) -> Result<Option<Value>> {
         match self.call("terminal.get", json!({"terminal": address})) {
-            Ok(row) if row["state"] == "live" => Ok(Some(row)),
-            Ok(row) if row["state"] == "finished" => Ok(None),
+            Ok(row) if row["state"] == LIVE => Ok(Some(row)),
+            Ok(row) if row["state"] == FINISHED => Ok(None),
             Ok(_) => bail!("Herdr Core did not return a terminal state"),
             Err(_) if self.terminal_stopped(address) => Ok(None),
             Err(error) => Err(error),
@@ -167,7 +177,7 @@ impl Core {
     }
 
     pub(crate) fn stop_terminal(&self, address: &str) -> Result<()> {
-        match self.call("terminal.kill", json!({"terminal": address})) {
+        match self.call(TERMINAL_KILL, json!({"terminal": address})) {
             Ok(_) => Ok(()),
             // Core occasionally removes an ephemeral terminal before replying.
             Err(_) if self.terminal_stopped(address) => Ok(()),
@@ -215,6 +225,10 @@ impl Core {
             .session
             .as_deref()
             .context("A named Core is required")?;
+        let _guard = self
+            .access
+            .read()
+            .unwrap_or_else(|error| error.into_inner());
         if sessions::exists(name) {
             return Ok(());
         }

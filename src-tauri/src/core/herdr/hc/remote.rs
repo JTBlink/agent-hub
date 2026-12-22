@@ -172,7 +172,7 @@ pub(crate) enum InteractiveAction {
 pub(crate) struct RemoteClient<'a> {
     core: &'a Core,
     connection: rpc::Connection,
-    _access: Option<std::sync::RwLockReadGuard<'static, ()>>,
+    _access: Option<std::sync::RwLockReadGuard<'a, ()>>,
 }
 
 impl Core {
@@ -181,17 +181,7 @@ impl Core {
     }
 
     pub(crate) fn remote_client(&self) -> Result<RemoteClient<'_>> {
-        let access = self.session.as_ref().map(|_| {
-            sessions::ACCESS
-                .read()
-                .unwrap_or_else(|error| error.into_inner())
-        });
-        if let Some(session) = &self.session {
-            ensure!(
-                sessions::exists(session),
-                "Herdr Core session no longer exists"
-            );
-        }
+        let access = self.session_read()?;
         Ok(RemoteClient {
             core: self,
             connection: rpc::Connection::open(&self.executable, self.session.as_deref())?,

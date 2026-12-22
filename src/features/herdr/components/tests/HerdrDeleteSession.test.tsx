@@ -2,9 +2,9 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { deleteHerdrSession } from "../lib/herdrControlApi";
-import { HerdrDeleteSession } from "./HerdrDeleteSession";
-vi.mock("../lib/herdrControlApi", () => ({ deleteHerdrSession: vi.fn() }));
+import { deleteHerdrSession } from "../../lib/herdrControlApi";
+import { HerdrDeleteSession } from "../HerdrDeleteSession";
+vi.mock("../../lib/herdrControlApi", () => ({ deleteHerdrSession: vi.fn() }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
@@ -14,11 +14,16 @@ it("protects default and allows cancel, retry after failure, and confirmed delet
   document.body.append(host);
   const root = createRoot(host);
   const onDeleted = vi.fn();
-  const render = (name: string) =>
+  const render = (name: string, backend: "core" | "tui" = "tui") =>
     act(async () =>
       root.render(
         <HerdrDeleteSession
-          session={{ name, running: true, default: name === "default" }}
+          session={{
+            name,
+            backend,
+            running: true,
+            default: name === "default",
+          }}
           disabled={false}
           onDeleted={onDeleted}
         />,
@@ -48,6 +53,20 @@ it("protects default and allows cancel, retry after failure, and confirmed delet
     expect(deleteHerdrSession).toHaveBeenLastCalledWith("demo");
     expect(onDeleted).toHaveBeenCalledOnce();
     expect(host.querySelector('[role="alertdialog"]')).toBeNull();
+
+    await render("hc:review", "core");
+    await click("herdr.deleteSession");
+    expect(host.textContent).toContain("herdr.deleteCoreSessionHelp");
+    vi.mocked(deleteHerdrSession).mockRejectedValueOnce(
+      new Error("still live"),
+    );
+    await click("common.delete");
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      "herdr.deleteCoreSessionFailed",
+    );
+    expect(host.querySelector("details")?.textContent).toContain("still live");
+    expect(deleteHerdrSession).toHaveBeenLastCalledWith("hc:review");
+    expect(onDeleted).toHaveBeenCalledOnce();
   } finally {
     await act(async () => root.unmount());
     host.remove();
