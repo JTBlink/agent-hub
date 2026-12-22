@@ -1,3 +1,5 @@
+import protectedGitDirectories from "../../shared/protected-git-directories.json";
+
 /** Display-only relative paths; filesystem operations still use backend path guards. */
 export function relativeDirectoryPath(
   base: string | null | undefined,
@@ -44,4 +46,20 @@ export function relativeDirectoryPath(
 /** Workspace file paths are slash-separated, including on Windows. */
 export function isGitMetadataPath(path: string): boolean {
   return path.split("/").some((part) => part.toLowerCase() === ".git");
+}
+
+export function canDeleteWorktreeEntry(
+  path: string,
+  directory: boolean,
+): boolean {
+  if (!path) return false;
+  if (!isGitMetadataPath(path)) return true;
+  const name = path.slice(".git/".length);
+  return (
+    directory &&
+    path.startsWith(".git/") &&
+    !!name &&
+    !/[/\\:~]|[. ]$/.test(name) &&
+    !protectedGitDirectories.includes(name.toLowerCase())
+  );
 }

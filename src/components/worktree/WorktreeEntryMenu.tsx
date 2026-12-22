@@ -34,7 +34,10 @@ import { hasPendingWorktreeDocument } from "../../hooks/useWorktreeDocument";
 import { canPreviewDocument } from "../../features/preview/shared/projectPreview";
 import { useWorktreeBrowserPreview } from "../../hooks/useWorktreeBrowserPreview";
 import { getErrorMessage } from "../../lib/error";
-import { isGitMetadataPath } from "../../lib/directoryPath";
+import {
+  canDeleteWorktreeEntry,
+  isGitMetadataPath,
+} from "../../lib/directoryPath";
 
 export interface WorktreeContextEntry {
   path: string;
@@ -372,8 +375,10 @@ export function WorktreeEntryMenu({
             icon: <Trash2 size={14} />,
             danger: true,
             disabled:
-              mutationsDisabled ||
-              targets.some((entry) => isGitMetadataPath(entry.path)),
+              symlink ||
+              targets.some(
+                (entry) => !canDeleteWorktreeEntry(entry.path, entry.directory),
+              ),
             onSelect: () => begin("delete"),
           },
         ]

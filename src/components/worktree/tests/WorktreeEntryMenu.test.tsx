@@ -721,3 +721,48 @@ it.each([
     });
   },
 );
+
+it("confirms deletion of selected tool folders under .git", async () => {
+  const paths = [".git/tool-cache", ".git/tool-state"];
+  await render(
+    paths[0],
+    true,
+    false,
+    false,
+    paths.map((path) => ({ path, directory: true })),
+  );
+  await open();
+  await choose("common.delete");
+  expect(modifyWorktreeEntry).not.toHaveBeenCalled();
+  const confirm = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
+    (item) => item.textContent === "common.delete",
+  )!;
+  await act(async () => confirm.click());
+  expect(
+    vi.mocked(modifyWorktreeEntry).mock.calls.map((call) => call[2]),
+  ).toEqual(paths);
+});
+
+it("keeps Git's own folders protected in mixed selections", async () => {
+  await render(".git/tool-cache", true, false, false, [
+    { path: ".git/tool-cache", directory: true },
+    { path: ".git/REFS", directory: true },
+  ]);
+  await open();
+  expect(
+    menuItems().find((item) => item.textContent === "common.delete")?.disabled,
+  ).toBe(true);
+});
+
+it("allows deleting a single tool folder but keeps other mutations disabled", async () => {
+  await render(".git/tool-cache", true);
+  await open();
+  for (const label of ["fileTree.paste", "fileTree.rename"]) {
+    expect(
+      menuItems().find((item) => item.textContent === label)?.disabled,
+    ).toBe(true);
+  }
+  expect(
+    menuItems().find((item) => item.textContent === "common.delete")?.disabled,
+  ).toBe(false);
+});

@@ -1,0 +1,20 @@
+[
+  ".git",
+  "branches",
+  "hooks",
+  "info",
+  "lfs",
+  "logs",
+  "lost-found",
+  "modules",
+  "objects",
+  "rebase-apply",
+  "rebase-merge",
+  "refs",
+  "reftable",
+  "remotes",
+  "rr-cache",
+  "sequencer",
+  "svn",
+  "worktrees"
+]

@@ -210,3 +210,37 @@ fn refuses_link_targets_and_ancestors_but_deletes_contained_links_without_follow
     apply(&root, "docs", FileAction::Delete).unwrap();
     assert_eq!(fs::read_to_string(outside.join("keep")).unwrap(), "keep");
 }
+
+#[test]
+fn deletes_only_auxiliary_directories_directly_under_git() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir_all(root.join(".git/tool-cache/data")).unwrap();
+    fs::write(root.join(".git/tool-cache/data/state"), "test").unwrap();
+    fs::write(root.join(".git/config"), "settings").unwrap();
+    for path in [
+        ".git/objects",
+        ".git/REFS",
+        ".git/worktrees",
+        ".git/hooks",
+        ".git/objects/pack",
+        "nested/.git/tool-cache",
+    ] {
+        fs::create_dir_all(root.join(path)).unwrap();
+        assert!(apply(root, path, FileAction::Delete).is_err(), "{path}");
+        assert!(root.join(path).exists());
+    }
+    assert!(apply(root, ".git/config", FileAction::Delete).is_err());
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(root.join(".git/objects"), root.join(".git/alias")).unwrap();
+        assert!(apply(root, ".git/alias", FileAction::Delete).is_err());
+        assert!(root.join(".git/objects").exists());
+    }
+    let cache = ".git/tool-cache";
+    assert!(existing_path(root, cache).is_err());
+    assert!(move_into(root, cache, "").is_err());
+    assert_eq!(apply(root, cache, FileAction::Delete).unwrap(), cache);
+    assert!(!root.join(cache).exists());
+    assert!(root.join(".git/config").exists());
+}

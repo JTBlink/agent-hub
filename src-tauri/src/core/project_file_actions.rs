@@ -21,6 +21,30 @@ pub enum FileAction {
 
 /// Reject links in every component, including links pointing inside the checkout.
 pub fn existing_path(root: &Path, relative: &str) -> Result<PathBuf> {
+    checked_path(root, relative, false)
+}
+
+// Only deletion can target an auxiliary directory directly inside the checkout's .git.
+fn auxiliary_git_directory(relative: &str) -> bool {
+    let Some(name) = relative.strip_prefix(".git/") else {
+        return false;
+    };
+    if name.is_empty() || name.contains(['/', '\\', ':', '~']) || name.ends_with(['.', ' ']) {
+        return false;
+    }
+    static PROTECTED: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    let protected = PROTECTED.get_or_init(|| {
+        serde_json::from_str(include_str!(
+            "../../../shared/protected-git-directories.json"
+        ))
+        .expect("valid protected Git directory list")
+    });
+    !protected
+        .iter()
+        .any(|reserved| reserved.eq_ignore_ascii_case(name))
+}
+
+fn checked_path(root: &Path, relative: &str, deleting: bool) -> Result<PathBuf> {
     let path = project_worktrees::file_path(root, relative)?;
     let mut current = root.to_path_buf();
     for part in Path::new(relative).components() {
@@ -28,6 +52,7 @@ pub fn existing_path(root: &Path, relative: &str) -> Result<PathBuf> {
             .as_os_str()
             .to_string_lossy()
             .eq_ignore_ascii_case(".git")
+            && !(deleting && auxiliary_git_directory(relative) && path.is_dir())
         {
             bail!("Git metadata cannot be changed as a workspace file");
         }
@@ -98,7 +123,7 @@ fn protect_repositories(path: &Path) -> Result<()> {
 pub fn apply(root: &Path, relative: &str, action: FileAction) -> Result<String> {
     static OPERATIONS: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = OPERATIONS.lock().unwrap_or_else(|error| error.into_inner());
-    let source = existing_path(root, relative)?;
+    let source = checked_path(root, relative, matches!(action, FileAction::Delete))?;
     let target = match action {
         FileAction::NewFile { name } => {
             let target = named_child(&source, &name)?;
