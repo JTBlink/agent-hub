@@ -51,15 +51,18 @@ fn verified_inventory_filter_reuse_and_safe_failures() {
         );
         serde_json::from_slice::<Value>(&out.stdout).unwrap()["machines"].clone()
     };
-    let added = inventory(&[
-        "add",
-        "fixture.invalid",
-        "--session",
-        "dev",
-        "--name",
-        "new",
-        "--json",
-    ]);
+    let add = |name: &str| {
+        inventory(&[
+            "add",
+            "fixture.invalid",
+            "--session",
+            "dev",
+            "--name",
+            name,
+            "--json",
+        ])
+    };
+    let added = add("new");
     assert_eq!(added[2]["session"], "dev");
     assert_eq!(
         inventory(&["rename", "key3", "changed", "--json"])[2]["name"],
@@ -134,15 +137,7 @@ fn verified_inventory_filter_reuse_and_safe_failures() {
         assert_eq!(fs::read(home.join("calls")).unwrap(), before);
         assert!(cli(&["alerts", "build", "--json"]).status.success());
     }
-    inventory(&[
-        "add",
-        "fixture.invalid",
-        "--session",
-        "dev",
-        "--name",
-        "again",
-        "--json",
-    ]);
+    add("again");
     db.execute(
         "UPDATE settings SET value = ?1 WHERE key = 'herdr_machine_pins:default'",
         [&pins],
@@ -151,6 +146,31 @@ fn verified_inventory_filter_reuse_and_safe_failures() {
     fs::write(home.join("fail-refresh"), "").unwrap();
     assert!(!cli(&["remove", "key3", "--yes"]).status.success());
     assert_eq!(saved("default"), "[]");
+    assert_eq!(inventory(&["list", "--json"]).as_array().unwrap().len(), 2);
+    fs::remove_file(home.join("fail-refresh")).unwrap();
+    add("again");
+    db.execute(
+        "UPDATE settings SET value = 'invalid-private-value' WHERE key = 'herdr_machine_pins:default'",
+        [],
+    )
+    .unwrap();
+    let removed = cli(&["remove", "key3", "--yes", "--json"]);
+    assert!(removed.status.success());
+    let result: Value = serde_json::from_slice(&removed.stdout).unwrap();
+    assert_eq!(result["machines"].as_array().unwrap().len(), 2);
+    let warning = String::from_utf8(removed.stderr).unwrap();
+    assert!(warning.contains("机器已移除"));
+    assert!(!warning.contains("private"));
+    assert_eq!(saved("default"), "invalid-private-value");
+    add("again");
+    fs::write(home.join("fail-refresh"), "").unwrap();
+    let failed = cli(&["remove", "key3", "--yes", "--json"]);
+    assert!(!failed.status.success());
+    assert!(failed.stdout.is_empty());
+    let report: Value = serde_json::from_slice(&failed.stderr).unwrap();
+    assert_eq!(report["ok"], false);
+    assert!(report["message"].as_str().unwrap().contains("机器已移除"));
+    assert!(!report.to_string().contains("private"));
     assert_eq!(inventory(&["list", "--json"]).as_array().unwrap().len(), 2);
 
     for args in [

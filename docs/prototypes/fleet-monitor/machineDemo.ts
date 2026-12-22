@@ -5,6 +5,7 @@ import type {
   MachineInput,
   MachineRef,
 } from "../../../src/features/herdr/remote/api";
+import { machinePinsKey } from "../../../src/features/herdr/remote/useMachinePins";
 import { machines, type Machine } from "./fixtures";
 
 export const demoMachineI18n = createInstance();
@@ -83,7 +84,7 @@ if (supportsDemoManagement) {
         switch (command) {
           case "get_settings":
           case "set_settings":
-            if (args?.key !== `herdr_machine_pins:${demoSession}`)
+            if (args?.key !== machinePinsKey(demoSession))
               throw new Error("无法识别演示设置。");
             if (command === "set_settings" && typeof args.value === "string")
               pins = args.value;

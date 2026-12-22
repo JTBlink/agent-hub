@@ -46,7 +46,12 @@ pub(crate) async fn herdr_machine_manage(
     action: MachineAction,
 ) -> Result<Vec<Machine>, AppError> {
     crate::commands::terminal::owner(&window)?;
-    tauri::async_runtime::spawn_blocking(move || machines::manage(&session, action)).await?
+    tauri::async_runtime::spawn_blocking(move || {
+        machines::manage(&session, action, |error| {
+            log::warn!("Machine removed but local pin cleanup failed: {error}");
+        })
+    })
+    .await?
 }
 
 #[tauri::command]

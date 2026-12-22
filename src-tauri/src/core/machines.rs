@@ -64,7 +64,11 @@ pub(crate) fn list(source: &str) -> Result<Vec<Machine>, AppError> {
         .map_err(AppError::io)
 }
 
-pub(crate) fn manage(source: &str, action: MachineAction) -> Result<Vec<Machine>, AppError> {
+pub(crate) fn manage(
+    source: &str,
+    action: MachineAction,
+    on_pin_cleanup_error: impl FnOnce(anyhow::Error),
+) -> Result<Vec<Machine>, AppError> {
     let core = session_sources::core(source)?;
     let mut client = core.remote_client().map_err(AppError::io)?;
     if let MachineAction::Add { input } = &action {
@@ -96,7 +100,7 @@ pub(crate) fn manage(source: &str, action: MachineAction) -> Result<Vec<Machine>
             machine.session.as_deref(),
         ) {
             // The remote operation already succeeded. Do not ask callers to repeat it.
-            log::warn!("Machine removed but local pin cleanup failed: {error}");
+            on_pin_cleanup_error(error);
         }
     }
     client.machines().map_err(AppError::io)

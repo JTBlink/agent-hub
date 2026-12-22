@@ -3,7 +3,8 @@ import { getSettings, setSettings } from "../../../lib/settingsApi";
 import type { MachineRef } from "./api";
 
 const changed = "agent-hub:machine-pins-changed";
-const setting = (session: string) => `herdr_machine_pins:${session}`;
+export const machinePinsKey = (session: string) =>
+  `herdr_machine_pins:${session}`;
 
 function identity(machine: MachineRef) {
   return JSON.stringify([machine.id, machine.session]);
@@ -17,7 +18,7 @@ function parse(value: string): Set<string> {
 }
 
 async function load(session: string) {
-  const key = setting(session);
+  const key = machinePinsKey(session);
   const stored = await getSettings(key);
   if (stored != null) return parse(stored);
 
@@ -48,7 +49,7 @@ function update(session: string, edit?: (pins: Set<string>) => void) {
       const before = pins.size;
       edit(pins);
       if (pins.size !== before)
-        await setSettings(setting(session), JSON.stringify([...pins]));
+        await setSettings(machinePinsKey(session), JSON.stringify([...pins]));
     }
     window.dispatchEvent(
       new CustomEvent(changed, { detail: { session, pins } }),

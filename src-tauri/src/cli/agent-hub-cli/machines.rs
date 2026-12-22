@@ -106,7 +106,15 @@ struct Program {
 
 pub(super) fn run(args: &MachineArgs, as_json: bool) -> Result<()> {
     use crate::core::error::{AppError, ErrorKind};
-    execute(args, as_json).map_err(|error| {
+    let mut pin_cleanup_failed = false;
+    let result = execute(args, as_json, &mut pin_cleanup_failed);
+    if pin_cleanup_failed {
+        if result.is_err() {
+            anyhow::bail!("机器已移除，但清理本机置顶设置和刷新清单均失败。请检查本机设置并重新查询清单，无需再次移除机器。");
+        }
+        eprintln!("机器已移除，但本机置顶设置清理失败。请检查本机设置，无需再次移除机器。");
+    }
+    result.map_err(|error| {
         // Never forward raw SSH or probe stderr to automation logs.
         if let Some(app) = error.downcast_ref::<AppError>() {
             if matches!(app.kind, ErrorKind::NotFound | ErrorKind::InvalidInput) {
@@ -133,9 +141,9 @@ pub(super) fn run(args: &MachineArgs, as_json: bool) -> Result<()> {
     })
 }
 
-fn execute(args: &MachineArgs, as_json: bool) -> Result<()> {
+fn execute(args: &MachineArgs, as_json: bool, pin_cleanup_failed: &mut bool) -> Result<()> {
     let source = args.source.as_str();
-    let change = |action| machines::manage(source, action);
+    let mut change = |action| machines::manage(source, action, |_| *pin_cleanup_failed = true);
     let inventory = match &args.command {
         Operation::Sources => {
             super::print_json(&json!({"sources": machines::sources()}), as_json);
