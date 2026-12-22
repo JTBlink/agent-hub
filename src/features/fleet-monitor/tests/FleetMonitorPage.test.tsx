@@ -168,7 +168,7 @@ it("locates an alert in its original Core and preserves the stale reading", asyn
     ).toEqual([
       ["CPU", "92%"],
       ["Memory", "37.5%"],
-      ["System disk", "22%"],
+      ["Disk", "22%"],
     ]);
     expect(detail?.textContent).toContain("10.0 GiB available");
     expect(detail?.textContent).toContain("78.0 GiB available");
@@ -307,7 +307,7 @@ it("starts with all machines and polls processes only on demand", async () => {
       "Waiting for sample",
     );
     expect(host.querySelector("li")?.textContent).toContain("Local");
-    expect(host.querySelector("li")?.textContent).toContain("System disk");
+    expect(host.querySelector("li")?.textContent).toContain("Disk");
     expect(host.querySelector('[role="meter"]')).toBeNull();
     expect(host.querySelector("dialog")).toBeNull();
     expect(readProcesses).not.toHaveBeenCalled();

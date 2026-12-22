@@ -24,3 +24,4 @@ export {
 } from "./deliveryAdapter";
 export { HerdrMachineSidebarControls } from "./remote/HerdrMachineSidebarControls";
 export { resolveRemoteMachineUrl } from "./remote/navigation";
+export { resolveMachineConnection } from "./remote/connection";

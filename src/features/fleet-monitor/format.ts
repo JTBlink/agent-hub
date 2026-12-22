@@ -4,6 +4,10 @@ export function machineName(machine: FleetMachine, localLabel: string) {
   return machine.local ? localLabel : machine.name;
 }
 
+export function remoteHostname(machine: FleetMachine) {
+  return machine.local ? null : machine.hostname?.trim() || null;
+}
+
 export function formatPercent(locale: string) {
   const percent = new Intl.NumberFormat(locale, {
     style: "percent",

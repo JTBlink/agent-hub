@@ -58,7 +58,12 @@ function activityUrl(search: string): string {
   if (view && ["online", "offline", "attention"].includes(view))
     remembered.set("view", view);
   if (query) remembered.set("q", query.slice(0, 250));
-  if (sort && ["cpu_percent", "memory_percent", "disk_percent"].includes(sort))
+  if (
+    sort &&
+    ["attention", "cpu_percent", "memory_percent", "disk_percent"].includes(
+      sort,
+    )
+  )
     remembered.set("sort", sort);
   return remembered.size ? `${pagePath}?${remembered}` : pagePath;
 }

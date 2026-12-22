@@ -23,6 +23,8 @@ interface ContextSourceOptions {
   priority?: number;
 }
 
+type CaptureRequest = (request: AgentSidebarRequest) => void;
+
 interface AgentSidebarController {
   route: string;
   panelId: string;
@@ -43,6 +45,8 @@ interface AgentSidebarController {
   registerTaskDetail: (route: string) => () => void;
   setBusy: (busy: boolean) => void;
   setContext: (request: AgentSidebarRequest) => void;
+  registerCapture: (capture: CaptureRequest) => () => void;
+  openContext: (request: AgentSidebarRequest, trigger: HTMLElement) => void;
   open: (
     request: AgentSidebarRequest,
     trigger?: HTMLElement,
@@ -93,6 +97,13 @@ export function useAgentSidebarController(): AgentSidebarController {
   if (taskLaunchRoute !== null && !taskLaunchAvailable)
     setTaskLaunchRoute(null);
   const trigger = useRef<HTMLElement>(null);
+  const capture = useRef<CaptureRequest | null>(null);
+  const registerCapture = useCallback((handler: CaptureRequest) => {
+    capture.current = handler;
+    return () => {
+      if (capture.current === handler) capture.current = null;
+    };
+  }, []);
   const [sources, setSources] = useState<ContextSource[]>([]);
   const registerContext = useCallback((source: ContextSource) => {
     setSources((current) => [...current, source]);
@@ -133,6 +144,16 @@ export function useAgentSidebarController(): AgentSidebarController {
     registerTaskDetail,
     setBusy,
     setContext: setRequest,
+    registerCapture,
+    // Reuse the composer's capture path so an explicit context change keeps drafts.
+    openContext(next, element) {
+      if (busy) return;
+      trigger.current = element;
+      if (capture.current) capture.current(next);
+      else setRequest(next);
+      setMode("composer");
+      setVisible(true);
+    },
     registerContext,
     hasContextSource: (route) =>
       sources.some((source) => source.route === route),

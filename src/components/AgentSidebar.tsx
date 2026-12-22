@@ -1,4 +1,10 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Bot,
   FileText,
@@ -142,6 +148,15 @@ export function AgentSidebar({
     removeAttachment();
     composer.current?.focus();
   };
+
+  useLayoutEffect(
+    () =>
+      sidebar?.registerCapture?.((next) => {
+        captureContext(next);
+        terminal.selectTab("actions");
+      }),
+    [sidebar, captureContext, terminal],
+  );
 
   const onCaptureContext =
     canCaptureContext && !locked

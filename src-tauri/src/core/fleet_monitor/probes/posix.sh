@@ -28,10 +28,3 @@ case "$os" in
         ;;
     *) exit 3 ;;
 esac
-disk_path=/
-if [ "$os" = Darwin ] && [ -d /System/Volumes/Data ]; then
-    disk_path=/System/Volumes/Data
-fi
-# APFS shares free space between volumes. Column 3 is the usage of just
-# the mounted volume, whereas columns 2 and 4 describe the shared capacity.
-df -Pk "$disk_path" | awk 'NR==2 && $2 ~ /^[0-9]+$/ && $4 ~ /^[0-9]+$/ {printf "disk_total=%.0f\ndisk_available=%.0f\n",$2*1024,$4*1024}'

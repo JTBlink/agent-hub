@@ -1,3 +1,4 @@
+use super::super::volumes;
 use super::{available_memory, capacity, disk_capacity, percent, process_name, sort_processes};
 use crate::core::{
     fleet_monitor::types::{CpuTopology, MemoryPressure, Point, Process},
@@ -10,8 +11,12 @@ use crate::core::{
 use anyhow::{bail, Context, Result};
 use std::collections::HashMap;
 
-const POSIX: &str = include_str!("posix.sh");
-const WINDOWS: &str = include_str!("windows.ps1");
+const POSIX: &str = concat!(include_str!("posix.sh"), "\n", include_str!("volumes.sh"));
+const WINDOWS: &str = concat!(
+    include_str!("windows.ps1"),
+    "\n",
+    include_str!("volumes.ps1")
+);
 const POSIX_PROCESSES: &str = include_str!("posix_processes.sh");
 const WINDOWS_PROCESSES: &str = include_str!("windows_processes.ps1");
 
@@ -38,6 +43,7 @@ pub(in crate::core::fleet_monitor) struct Reading {
     pub arch: Option<String>,
     pub cpu_topology: CpuTopology,
     pub point: Point,
+    pub volumes: Vec<volumes::Volume>,
     pub ticks: Option<Ticks>,
 }
 
@@ -145,6 +151,7 @@ fn run_verified(
 }
 
 fn parse_reading(output: &str, at: i64) -> Result<Reading> {
+    let volumes = volumes::parse(output.as_bytes());
     let values: HashMap<_, _> = output
         .lines()
         .take(16)
@@ -181,6 +188,7 @@ fn parse_reading(output: &str, at: i64) -> Result<Reading> {
         .map(|(total, idle)| Ticks { total, idle });
     if memory_percent.is_none()
         && disk_percent.is_none()
+        && volumes.is_empty()
         && cpu_percent.is_none()
         && ticks.is_none()
     {
@@ -197,6 +205,7 @@ fn parse_reading(output: &str, at: i64) -> Result<Reading> {
                 .get("cpu_physical")
                 .and_then(|value| value.parse().ok()),
         ),
+        volumes,
         point: Point {
             at,
             cpu_percent,

@@ -6,9 +6,6 @@ $os = Get-CimInstance Win32_OperatingSystem
 'arch=' + $env:PROCESSOR_ARCHITECTURE
 'memory_total=' + ([long]$os.TotalVisibleMemorySize * 1024).ToString($culture)
 'memory_available=' + ([long]$os.FreePhysicalMemory * 1024).ToString($culture)
-$volume = [System.IO.DriveInfo]::new($os.SystemDrive + '\')
-'disk_total=' + $volume.TotalSize.ToString($culture)
-'disk_available=' + $volume.AvailableFreeSpace.ToString($culture)
 $processors = @(Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue)
 if ($processors.Count -gt 0) {
     if (-not ($processors | Where-Object { -not $_.NumberOfLogicalProcessors })) {

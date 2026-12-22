@@ -1,4 +1,4 @@
-import { useAgentPageContext } from "../../hooks/useAgentSidebar";
+import { useAgentContextSource } from "../../hooks/useAgentSidebar";
 import { useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -16,11 +16,13 @@ import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
 import { getErrorMessage } from "../../lib/error";
 import { markFleetAlertsRead, type FleetAlert, type FleetMachine } from "./api";
 import { FleetOverview } from "./FleetOverview";
-import { fleetView, sortModes } from "./filters";
+import { fleetView, sortMachines, sortModes } from "./filters";
 import { FleetAlertRows } from "./FleetMonitorRows";
 import { FleetSettingsControl } from "./FleetSettingsControl";
 import { machineName } from "./format";
 import type { MetricKey } from "./timeline";
+import { agentPageRequest } from "../../lib/agentSidebarContext";
+import { fleetSummary, machineRequest } from "./agentContext";
 import { useFleetSnapshot } from "./useFleetSnapshot";
 import "./fleet-monitor.css";
 
@@ -48,7 +50,7 @@ export function FleetMonitorPage({
 }: {
   alertsOnly?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const sidebarContext = useContext(SidebarVisibilityContext);
   const sidebar = sidebarContext?.routeSidebarContainer;
   const navigate = useNavigate();
@@ -59,8 +61,7 @@ export function FleetMonitorPage({
   const showAlerts = alertsOnly || params.get("view") === "alerts";
   const alertQuery = params.get("alertQ") ?? "";
   const query = params.get("q") ?? "";
-  const sort =
-    sortModes.find((item) => item === params.get("sort")) ?? "attention";
+  const sort = sortModes.find((item) => item === params.get("sort")) ?? "name";
   const [readsInFlight, setReadsInFlight] = useState(0);
   const [actionError, setActionError] = useState<string>();
   const { snapshot, error, refresh, reload, sources } = useFleetSnapshot(
@@ -71,7 +72,7 @@ export function FleetMonitorPage({
   const metrics: Record<MetricKey, string> = {
     cpu_percent: "CPU",
     memory_percent: t("fleetMonitor.memory", "Memory"),
-    disk_percent: t("fleetMonitor.disk", "System disk"),
+    disk_percent: t("fleetMonitor.disk", "Disk"),
   };
   const labels = {
     all: t("fleetMonitor.all", "All"),
@@ -137,19 +138,7 @@ export function FleetMonitorPage({
         .toLowerCase()
         .includes(matchingQuery),
     )
-    .sort((a, b) => {
-      if (a.local !== b.local) return a.local ? -1 : 1;
-      if (sort !== "attention") {
-        const metric = (b.sample?.[sort] ?? -1) - (a.sample?.[sort] ?? -1);
-        if (metric) return metric;
-      }
-      return (
-        Number(activeAlarms.has(b.id)) - Number(activeAlarms.has(a.id)) ||
-        Number(b.connection === "offline") -
-          Number(a.connection === "offline") ||
-        a.name.localeCompare(b.name)
-      );
-    });
+    .sort(sortMachines(sort, activeAlarms));
   const displayed = visible.filter(
     (machine) =>
       view === "all" ||
@@ -174,47 +163,38 @@ export function FleetMonitorPage({
       .length,
     attention: machines.filter(({ id }) => activeAlarms.has(id)).length,
   };
-  useAgentPageContext(() => ({
-    id: `fleet:${source}:${showAlerts ? "alerts" : (selected?.id ?? "overview")}`,
-    title: t("fleetMonitor.title"),
-    fields: showAlerts
-      ? [
-          { label: t("fleetMonitor.alerts"), value: snapshot && alarms.length },
-          {
-            label: t("fleetMonitor.attention"),
-            value: snapshot && counts.attention,
-          },
-        ]
-      : selected
-        ? [
-            {
-              label: t("agentSidebar.item"),
-              value: machineName(selected, localName),
-            },
-            {
-              label: t("fleetMonitor.status"),
-              value: connectionLabels[selected.connection],
-            },
-            {
-              label: t("agentSidebar.system"),
-              value: [selected.os, selected.arch].filter(Boolean).join(" · "),
-            },
-          ]
-        : [
-            {
-              label: t("fleetMonitor.online"),
-              value: snapshot && counts.online,
-            },
-            {
-              label: t("fleetMonitor.offline"),
-              value: snapshot && counts.offline,
-            },
-            {
-              label: t("fleetMonitor.attention"),
-              value: snapshot && counts.attention,
-            },
-          ],
-  }));
+  useAgentContextSource(() => {
+    if (!showAlerts && selected)
+      return machineRequest(t, i18n.language, {
+        source,
+        machine: selected,
+        connection: connectionLabels[selected.connection],
+        sampling: samplingLabels[selected.sampling],
+        reasons: activeAlarms.get(selected.id),
+      });
+    const request = agentPageRequest({
+      id: `fleet:${source}:${showAlerts ? "alerts" : "overview"}`,
+      title: t("fleetMonitor.title"),
+      fields: [
+        { label: t("fleetMonitor.remoteSource"), value: source },
+        ...(showAlerts
+          ? [{ label: labels.alerts, value: snapshot && alarms.length }]
+          : [
+              { label: labels.online, value: snapshot && counts.online },
+              { label: labels.offline, value: snapshot && counts.offline },
+            ]),
+        { label: labels.attention, value: snapshot && counts.attention },
+      ],
+    });
+    if (!showAlerts && request.sections?.[0])
+      request.sections[0].items = fleetSummary(
+        t,
+        i18n.language,
+        displayed,
+        connectionLabels,
+      );
+    return request;
+  });
   const visibleAlarms = alarms
     .filter((alert) => {
       const name = alert.session ? alert.machine_name : localName;

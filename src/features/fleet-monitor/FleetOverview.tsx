@@ -9,12 +9,14 @@ import {
   WifiOff,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { AgentSidebarContext } from "../../hooks/useAgentSidebar";
+import { machineRequest } from "./agentContext";
 import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
 import type { FleetMachine } from "./api";
 import { MachineActions, type ProcessAction } from "./MachineActions";
 import { FleetProcessPanel } from "./FleetProcessPanel";
 import { useProcessPanel } from "./useProcessPanel";
-import { formatPercent, machineName } from "./format";
+import { formatPercent, machineName, remoteHostname } from "./format";
 import { useFleetTerminal } from "./useFleetTerminal";
 import {
   FleetMachineFilters,
@@ -47,8 +49,29 @@ export function FleetOverview(props: OverviewProps) {
   const { machines, labels, metrics, view, query, updateRoute } = props;
   const percent = formatPercent(i18n.language);
   const terminal = useFleetTerminal(props.source);
+  const sidebar = useContext(AgentSidebarContext);
   const board = useRef<HTMLDivElement>(null);
   const panel = useProcessPanel(props.source, machines, board);
+  const target = (machine: FleetMachine) => ({
+    machine,
+    source: props.source,
+    connection: labels[machine.connection],
+    sampling: props.samplingLabels[machine.sampling],
+    reasons: props.alarms.get(machine.id),
+  });
+  function ask(machine: FleetMachine, trigger: HTMLButtonElement) {
+    if (!sidebar || sidebar.busy) return;
+    const info =
+      panel.machine?.id === machine.id
+        ? sidebar.readContext(sidebar.route)
+        : null;
+    if (panel.machine) panel.close();
+    updateRoute({ machine: machine.id });
+    sidebar.openContext(
+      info ?? machineRequest(t, i18n.language, target(machine)),
+      trigger,
+    );
+  }
   const time = new Intl.DateTimeFormat(i18n.language, { timeStyle: "medium" });
   return (
     <section className="min-w-0" aria-label={t("fleetMonitor.overview")}>
@@ -75,6 +98,7 @@ export function FleetOverview(props: OverviewProps) {
                 selected={props.selectedId === machine.id}
                 inspecting={panel.machine?.id === machine.id}
                 docked={panel.docked}
+                ask={sidebar ? (trigger) => ask(machine, trigger) : undefined}
                 inspect={(trigger) => panel.inspect(machine.id, trigger)}
               />
             ))}
@@ -104,8 +128,10 @@ export function FleetOverview(props: OverviewProps) {
               panel.machine.id,
               panel.machine.connection,
             ])}
-            machine={panel.machine}
-            source={props.source}
+            {...target(panel.machine)}
+            ask={
+              sidebar ? (trigger) => ask(panel.machine!, trigger) : undefined
+            }
             docked={panel.docked}
             close={panel.close}
           />
@@ -199,6 +225,7 @@ function MachineCard({
   reasons,
   selected,
   inspecting,
+  ask,
   docked,
   inspect,
 }: CardProps) {
@@ -228,6 +255,7 @@ function MachineCard({
         <MachineActions
           machine={machine}
           source={source}
+          ask={ask}
           inspecting={inspecting}
           docked={docked}
           inspect={inspect}
@@ -266,7 +294,10 @@ function TerminalButton({
   const online = machine.connection === "online";
   const opening = terminal.opening === machine.id;
   const openLabel = t("fleetMonitor.openTerminal", { machine: name });
-  const platform = [machine.os, machine.arch].filter(Boolean).join(" · ");
+  const hostname = remoteHostname(machine);
+  const platform = [machine.os, machine.arch, hostname !== name && hostname]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <button
       type="button"

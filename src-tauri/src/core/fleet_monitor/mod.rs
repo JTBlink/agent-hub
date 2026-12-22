@@ -4,6 +4,7 @@ mod collect;
 mod probes;
 pub(crate) mod service;
 mod types;
+mod volumes;
 #[cfg(feature = "herdr")]
 pub(crate) mod worker;
 
@@ -16,10 +17,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub(crate) use types::{Alert, Process, Settings, Snapshot};
 use types::{
-    Bucket, Connection, CpuTopology, Kind, Machine, Point, SampleError, Sampling, THRESHOLDS,
+    buckets, Connection, CpuTopology, Kind, Machine, Point, SampleError, Sampling, THRESHOLDS,
 };
+pub(crate) use types::{Alert, Process, Settings, Snapshot};
 
 /// Explicit one-shot read. No worker, settings, alert creation or cached samples.
 #[cfg(all(feature = "herdr", feature = "companion-cli"))]
@@ -127,7 +128,9 @@ impl Entry {
                     .to_owned()
                 }),
                 arch: local.then(|| std::env::consts::ARCH.to_owned()),
+                hostname: local.then(|| gethostname::gethostname().to_string_lossy().into_owned()),
                 cpu_topology: CpuTopology::default(),
+                volumes: Vec::new(),
                 sample: None,
                 history: VecDeque::new(),
                 history_buckets: Vec::new(),
@@ -586,10 +589,12 @@ impl FleetMonitor {
                 (snapshot, CpuTopology::new(Some(logical), physical))
             };
             let point = probes::system_load(probes::system_volume(snapshot), initial);
+            let volumes = volumes::local();
             let mut data = lock(&self.data);
             let Runtime { local, stored, .. } = &mut *data;
             local.connection(Connection::Online, initial);
             local.machine.cpu_topology = cpu_topology;
+            local.machine.volumes = volumes;
             local.sampled(point);
             assess(
                 local,
@@ -705,9 +710,9 @@ impl FleetMonitor {
                             continue;
                         };
                         let at = now_ms();
-                        let measured = result
-                            .as_ref()
-                            .is_some_and(|reading| reading.point.has_value());
+                        let measured = result.as_ref().is_some_and(|reading| {
+                            reading.point.has_value() || !reading.volumes.is_empty()
+                        });
                         let failed = result.is_none();
                         if let Some(reading) = result {
                             entry.machine.os = Some(reading.os);
@@ -716,6 +721,7 @@ impl FleetMonitor {
                             entry.ticks = reading.ticks;
                             entry.last_tick_at = reading.ticks.map(|_| at);
                             if measured {
+                                entry.machine.volumes = reading.volumes;
                                 entry.sampled(reading.point);
                             } else {
                                 entry.machine.last_attempt_at = Some(at);
@@ -765,22 +771,6 @@ impl FleetMonitor {
         }
         new_alerts
     }
-}
-
-fn buckets(history: &VecDeque<Point>) -> Vec<Bucket> {
-    let mut buckets = std::collections::BTreeMap::<i64, Bucket>::new();
-    for point in history {
-        let at = point.at.div_euclid(60_000) * 60_000;
-        let bucket = buckets.entry(at).or_insert_with(|| Bucket {
-            at,
-            ..Default::default()
-        });
-        bucket.cpu.record(point.cpu_percent);
-        bucket.memory.record(point.memory_percent);
-        bucket.disk.record(point.disk_percent);
-        bucket.has_gap |= !point.has_value();
-    }
-    buckets.into_values().collect()
 }
 
 fn assess(

@@ -264,3 +264,13 @@ export interface HerdrMachineSidebarControlsProps {
   onSelect: (id: string | null) => void;
   onMachinesChanged?: () => void;
 }
+
+export interface MachineConnection {
+  machine_id: string;
+  name: string;
+  source: string;
+  session: string;
+  core_version?: string;
+  state: string;
+  ssh: { command: string; host: string; user?: string; port?: number };
+}

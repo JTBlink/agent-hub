@@ -149,3 +149,10 @@ export async function resolveRemoteMachineUrl(
   void args;
   return undefined;
 }
+
+export async function resolveMachineConnection(
+  ...args: [source: string, id: string]
+): Promise<import("./contracts").MachineConnection | undefined> {
+  void args;
+  return undefined;
+}

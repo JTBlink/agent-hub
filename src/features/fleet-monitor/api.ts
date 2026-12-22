@@ -1,10 +1,18 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { FleetSample, MetricThresholds } from "./timeline";
 
+export interface FleetVolume {
+  mount: string;
+  total_bytes: number;
+  available_bytes: number;
+}
+
 export interface FleetMachine {
+  volumes?: FleetVolume[];
   id: string;
   name: string;
   local: boolean;
+  hostname?: string | null;
   connection: "online" | "offline" | "unknown";
   sampling: "pending" | "fresh" | "stale" | "unavailable";
   os: string | null;

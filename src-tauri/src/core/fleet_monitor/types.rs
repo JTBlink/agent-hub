@@ -132,7 +132,11 @@ pub(crate) struct Machine {
     pub sampling: Sampling,
     pub os: Option<String>,
     pub arch: Option<String>,
+    #[serde(default)]
+    pub hostname: Option<String>,
     pub cpu_topology: CpuTopology,
+    #[serde(default)]
+    pub volumes: Vec<super::volumes::Volume>,
     pub sample: Option<Point>,
     pub history: VecDeque<Point>,
     pub history_buckets: Vec<Bucket>,
@@ -220,4 +224,20 @@ impl Default for Settings {
             notifications: false,
         }
     }
+}
+
+pub(super) fn buckets(history: &VecDeque<Point>) -> Vec<Bucket> {
+    let mut buckets = std::collections::BTreeMap::<i64, Bucket>::new();
+    for point in history {
+        let at = point.at.div_euclid(60_000) * 60_000;
+        let bucket = buckets.entry(at).or_insert_with(|| Bucket {
+            at,
+            ..Default::default()
+        });
+        bucket.cpu.record(point.cpu_percent);
+        bucket.memory.record(point.memory_percent);
+        bucket.disk.record(point.disk_percent);
+        bucket.has_gap |= !point.has_value();
+    }
+    buckets.into_values().collect()
 }

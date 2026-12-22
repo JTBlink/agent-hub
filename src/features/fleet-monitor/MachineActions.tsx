@@ -1,9 +1,11 @@
-import { AppWindow, ListTree } from "lucide-react";
+import { AppWindow, ListTree, MessageSquarePlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { FleetMachine } from "./api";
+import { CopyMachine } from "./CopyMachine";
 
 export interface ProcessAction {
+  ask?: (trigger: HTMLButtonElement) => void;
   docked: boolean;
   inspecting: boolean;
   inspect: (trigger: HTMLButtonElement) => void;
@@ -15,6 +17,7 @@ export function MachineActions({
   docked,
   inspecting,
   inspect,
+  ask,
 }: ProcessAction & {
   machine: FleetMachine;
   source: string;
@@ -38,6 +41,18 @@ export function MachineActions({
         <ListTree size={15} aria-hidden="true" />
         <span>{label}</span>
       </button>
+      <CopyMachine machine={machine} source={source} />
+      {ask && (
+        <button
+          type="button"
+          className="app-button-ghost"
+          aria-label={t("fleetMonitor.askAgent")}
+          title={t("fleetMonitor.askAgent")}
+          onClick={(e) => ask(e.currentTarget)}
+        >
+          <MessageSquarePlus size={16} aria-hidden="true" />
+        </button>
+      )}
       <Link
         to={`/applications?${applicationUrl}`}
         aria-label={apps}

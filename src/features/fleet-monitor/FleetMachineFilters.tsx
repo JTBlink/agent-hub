@@ -40,26 +40,28 @@ export function FleetMachineFilters({
       <ThemedSelect
         aria-label={t("fleetMonitor.sort")}
         title={
-          sort === "attention"
+          sort === "name" || sort === "attention"
             ? t("fleetMonitor.sort")
-            : t("fleetMonitor.sortByUsage", { metric: metrics[sort] })
+            : sort === "disk_percent"
+              ? t("fleetMonitor.sortByDisk")
+              : t("fleetMonitor.sortByUsage", { metric: metrics[sort] })
         }
         leadingIcon={<ArrowDownWideNarrow size={14} aria-hidden="true" />}
-        renderValue={(value, label) =>
-          value === "attention" ? t("fleetMonitor.sort") : label
-        }
         value={sort}
         fitContent
         onChange={(event) =>
           updateRoute({
-            sort:
-              event.target.value === "attention" ? null : event.target.value,
+            sort: event.target.value === "name" ? null : event.target.value,
           })
         }
       >
         {sortModes.map((item) => (
           <option key={item} value={item}>
-            {item === "attention" ? t("fleetMonitor.attention") : metrics[item]}
+            {item === "name"
+              ? t("fleetMonitor.sortByName")
+              : item === "attention"
+                ? t("fleetMonitor.attention")
+                : metrics[item]}
           </option>
         ))}
       </ThemedSelect>

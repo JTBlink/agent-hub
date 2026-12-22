@@ -55,8 +55,7 @@ export function remoteMachineId(id: string) {
 
 const lookups = new Map<string, ReturnType<typeof listMachines>>();
 
-/** Monitoring carries a Core-scoped id, but terminal routes also require the peer's own session. */
-export async function resolveRemoteMachineUrl(source: string, id: string) {
+export async function resolveRemoteMachine(source: string, id: string) {
   let inventory = lookups.get(source);
   if (!inventory) {
     inventory = listMachines(source).finally(() => lookups.delete(source));
@@ -65,7 +64,12 @@ export async function resolveRemoteMachineUrl(source: string, id: string) {
   const matches = (await inventory).filter(
     (machine) => remoteMachineId(machine.id) === id,
   );
-  if (matches.length !== 1 || matches[0].state !== "connected")
-    return undefined;
-  return remoteUrl({ session: source, machine: matches[0] });
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+/** Monitoring carries a Core-scoped id, but terminal routes also require the peer's own session. */
+export async function resolveRemoteMachineUrl(source: string, id: string) {
+  const machine = await resolveRemoteMachine(source, id);
+  if (machine?.state !== "connected") return undefined;
+  return remoteUrl({ session: source, machine });
 }

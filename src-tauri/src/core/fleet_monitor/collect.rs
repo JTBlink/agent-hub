@@ -73,6 +73,7 @@ pub(super) struct Reading {
     pub arch: Option<String>,
     pub cpu_topology: CpuTopology,
     pub point: Point,
+    pub volumes: Vec<super::volumes::Volume>,
     pub ticks: Option<Ticks>,
 }
 
@@ -93,6 +94,7 @@ pub(super) fn sample(
             arch: reading.arch,
             cpu_topology: reading.cpu_topology,
             point,
+            volumes: reading.volumes,
             ticks: reading.ticks,
         })
     }

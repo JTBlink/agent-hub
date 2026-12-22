@@ -2,7 +2,8 @@ import { Cpu, HardDrive, MemoryStick } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { diskCapacity, loadPercent } from "../../lib/systemLoad";
 import type { FleetMachine } from "./api";
-import { availableCapacity } from "./capacity";
+import { DiskVolumes } from "./DiskVolumes";
+import { availableCapacity, validVolume, volumePercent } from "./capacity";
 import type { formatPercent } from "./format";
 import { ResourceChart } from "./ResourceChart";
 import { metricKeys, type MetricKey } from "./timeline";
@@ -25,18 +26,33 @@ export function FleetResourceMeters({
   const { t } = useTranslation();
   const { sample } = machine;
   const fresh = machine.connection === "online" && machine.sampling === "fresh";
+  const volumes = machine.volumes?.filter(validVolume) ?? [];
+  const single = volumes.length === 1 ? volumes[0] : undefined;
   const free = availableCapacity(sample);
   return (
     <div
       className="fleet-resources"
+      data-multiple={volumes.length > 1}
       role="group"
       aria-label={t("fleetMonitor.metrics")}
     >
       {metricKeys.map((key) => {
+        if (key === "disk_percent" && volumes.length > 1)
+          return (
+            <DiskVolumes
+              key={key}
+              volumes={volumes}
+              percent={percent}
+              fresh={fresh}
+            />
+          );
+        const volume = key === "disk_percent" ? single : undefined;
         const Icon = icons[key];
-        const value = loadPercent(sample?.[key]);
+        const value = volume
+          ? volumePercent(volume)
+          : loadPercent(sample?.[key]);
         const display = percent(value);
-        const label = metrics[key];
+        const label = volume ? metrics[key] + " " + volume.mount : metrics[key];
         return (
           <div
             key={key}
@@ -47,9 +63,11 @@ export function FleetResourceMeters({
               key === "disk_percent" ? t("fleetMonitor.diskScope") : undefined
             }
           >
-            <div className="fleet-resource-label flex items-center gap-1.5 text-secondary">
-              <Icon size={15} aria-hidden="true" />
-              {label}
+            <div className="fleet-resource-label flex min-w-0 items-center gap-1.5 text-secondary">
+              <Icon size={15} className="shrink-0" aria-hidden="true" />
+              <span className="truncate" title={label}>
+                {label}
+              </span>
             </div>
             {value === null ? (
               <span className="fleet-missing text-muted">—</span>
@@ -69,7 +87,12 @@ export function FleetResourceMeters({
                 </span>
               </div>
             )}
-            <ResourceDetail metric={key} machine={machine} free={free[key]} />
+            <ResourceDetail
+              metric={key}
+              machine={machine}
+              free={volume ? diskCapacity(volume.available_bytes) : free[key]}
+              volume={volume}
+            />
           </div>
         );
       })}
@@ -81,10 +104,12 @@ function ResourceDetail({
   metric,
   machine,
   free,
+  volume,
 }: {
   metric: MetricKey;
   machine: FleetMachine;
   free: string | null;
+  volume?: import("./api").FleetVolume;
 }) {
   const { t } = useTranslation();
   if (metric === "cpu_percent") {
@@ -103,10 +128,18 @@ function ResourceDetail({
   const { sample } = machine;
   const disk = metric === "disk_percent";
   const used = diskCapacity(
-    disk ? sample?.disk_used_bytes : sample?.memory_used_bytes,
+    volume
+      ? volume.total_bytes - volume.available_bytes
+      : disk
+        ? sample?.disk_used_bytes
+        : sample?.memory_used_bytes,
   );
   const total = diskCapacity(
-    disk ? sample?.disk_total_bytes : sample?.memory_total_bytes,
+    volume
+      ? volume.total_bytes
+      : disk
+        ? sample?.disk_total_bytes
+        : sample?.memory_total_bytes,
   );
   const pressure = !disk && sample?.memory_pressure;
   return (
