@@ -6,6 +6,10 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import i18n, { i18nReady } from "../../../i18n";
 import { SidebarVisibilityContext } from "../../../hooks/sidebarVisibility";
+import {
+  AgentSidebarContext,
+  useAgentSidebarController,
+} from "../../../hooks/useAgentSidebar";
 import { FleetMonitorPage } from "../FleetMonitorPage";
 import {
   fleetMonitorProcesses,
@@ -52,6 +56,23 @@ it("locates an alert in its original Core and preserves the stale reading", asyn
   const sidebar = document.createElement("div");
   document.body.append(host, sidebar);
   const root = createRoot(host);
+  const capture = vi.fn();
+  function MachinePage() {
+    const agent = useAgentSidebarController();
+    return (
+      <AgentSidebarContext.Provider value={agent}>
+        <button
+          data-capture
+          onClick={() =>
+            capture(agent.readContext(agent.route)?.sections?.[0].fields)
+          }
+        >
+          Capture
+        </button>
+        <FleetMonitorPage />
+      </AgentSidebarContext.Provider>
+    );
+  }
   const now = 1_765_000_000_000;
   const sample = {
     at: now - 30_000,
@@ -78,6 +99,7 @@ it("locates an alert in its original Core and preserves the stale reading", asyn
       {
         id: "remote:one",
         name: "demo-node",
+        hostname: "build-42.example.invalid",
         local: false,
         os: "linux",
         arch: "x86_64",
@@ -116,6 +138,7 @@ it("locates an alert in its original Core and preserves the stale reading", asyn
             {
               ...snapshot.machines[0],
               name: "same-id-on-other-core",
+              hostname: null,
               sample: null,
             },
           ],
@@ -136,7 +159,7 @@ it("locates an alert in its original Core and preserves the stale reading", asyn
             }}
           >
             <Routes>
-              <Route path="/fleet-monitor" element={<FleetMonitorPage />} />
+              <Route path="/fleet-monitor" element={<MachinePage />} />
               <Route
                 path="/fleet-monitor/alerts"
                 element={<FleetMonitorPage alertsOnly />}
@@ -149,6 +172,7 @@ it("locates an alert in its original Core and preserves the stale reading", asyn
     expect(fleetMonitorSnapshot).toHaveBeenCalledWith("default", true, false);
     expect(host.querySelector("h1")?.textContent).toBe("Alerts");
     expect(host.querySelector('[aria-label="Monitor overview"]')).toBeNull();
+    expect(sidebar.textContent).toContain("same-id-on-other-core");
     expect(sidebar.textContent).not.toContain("High CPU usage");
     const notice = [...host.querySelectorAll("li button")].find((button) =>
       button.textContent?.includes("High CPU usage"),
@@ -159,6 +183,17 @@ it("locates an alert in its original Core and preserves the stale reading", asyn
     expect(fleetMonitorSnapshot).toHaveBeenCalledWith("hc:demo", true, false);
     const detail = host.querySelector('li[data-selected="true"]');
     expect(detail?.textContent).toContain("demo-node");
+    expect(detail?.textContent).toContain("build-42.example.invalid");
+    expect(sidebar.textContent).toContain("build-42.example.invalid");
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>("[data-capture]")!.click(),
+    );
+    expect(capture).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        { label: "Item", value: "demo-node" },
+        { label: "Hostname", value: "build-42.example.invalid" },
+      ]),
+    );
     expect(detail?.textContent).toContain("Last known readings");
     expect(
       Array.from(detail!.querySelectorAll('[role="meter"]'), (meter) => [
@@ -203,6 +238,17 @@ it("locates an alert in its original Core and preserves the stale reading", asyn
     expect(host.querySelector("table")).toBeNull();
 
     expect(host.querySelector("aside,dialog")).toBeNull();
+    const search = sidebar.querySelector<HTMLInputElement>(
+      'input[type="search"]',
+    )!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set?.call(search, "BUILD-42");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(search.value).toBe("BUILD-42");
     const machine = [...sidebar.querySelectorAll("button")].find((button) =>
       button.textContent?.includes("demo-node"),
     )!;

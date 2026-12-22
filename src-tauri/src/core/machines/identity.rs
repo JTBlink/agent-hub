@@ -1,7 +1,11 @@
-//! Parse remote host metadata for display only. Never use it to route commands.
+//! On-demand host information for the selected machine. Never used to route commands.
+use super::{remote_probe, MachineRef};
 use anyhow::{bail, Result};
 use serde::Serialize;
 use std::{collections::HashMap, net::IpAddr};
+
+const POSIX: &str = include_str!("identity.sh");
+const WINDOWS: &str = include_str!("identity.ps1");
 
 #[derive(Debug, Serialize)]
 pub(crate) struct MachineIdentity {
@@ -10,6 +14,24 @@ pub(crate) struct MachineIdentity {
     ip_kinds: HashMap<IpAddr, NetworkKind>,
     pub os: String,
     pub arch: Option<String>,
+}
+
+pub(crate) fn read(source: &str, machine: Option<&MachineRef>) -> Result<MachineIdentity> {
+    let output = if let Some(peer) = machine {
+        remote_probe(source, peer, None, POSIX, WINDOWS)?
+    } else {
+        #[cfg(windows)]
+        let (program, args) = (
+            "powershell",
+            &["-NoProfile", "-NonInteractive", "-Command", WINDOWS][..],
+        );
+        #[cfg(not(windows))]
+        let (program, args) = ("/bin/sh", &["-c", POSIX][..]);
+        crate::core::cli_process::command_with_timeout(program, args, &[], 6)
+            .map_err(anyhow::Error::msg)?
+            .into_bytes()
+    };
+    from_fields(&fields(&output))
 }
 
 #[cfg(feature = "fleet-monitor")]
@@ -148,3 +170,7 @@ fn addresses(raw: &str) -> (Vec<IpAddr>, HashMap<IpAddr, NetworkKind>) {
     kinds.retain(|ip, _| ips.contains(ip));
     (ips, kinds)
 }
+
+#[cfg(test)]
+#[path = "tests/identity.rs"]
+mod tests;

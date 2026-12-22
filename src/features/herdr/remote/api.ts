@@ -130,6 +130,19 @@ export type SpawnOutcome =
 export const listMachines = (session: string) =>
   invoke<Machine[]>("herdr_machines", { session });
 
+export interface MachineIdentity {
+  hostname: string | null;
+  ip_addresses: string[];
+  ip_kinds?: Partial<
+    Record<string, "wired" | "wifi" | "docker" | "virtual" | "vpn">
+  >;
+  os: string;
+  arch: string | null;
+}
+
+export const machineIdentity = (session: string, machine: MachineRef | null) =>
+  invoke<MachineIdentity>("herdr_machine_identity", { session, machine });
+
 export const manageMachine = (session: string, action: Manage) =>
   invoke<Machine[]>("herdr_machine_manage", { session, action });
 

@@ -1,6 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { lt, valid } from "semver";
-import { CircleArrowUp, Pin, Plus, RefreshCw } from "lucide-react";
+import { eq, lt, valid } from "semver";
+import {
+  CircleArrowUp,
+  LoaderCircle,
+  Pin,
+  Plus,
+  RefreshCw,
+} from "lucide-react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useTranslation } from "react-i18next";
 import { AppDialog } from "../../../components/AppDialog";
@@ -20,7 +26,9 @@ import {
   type MachineRef,
 } from "./api";
 import { MachineAddForm } from "./MachineAddForm";
+import { useMachineUpdates } from "./useMachineUpdates";
 import { MachineDetails } from "./MachineDetails";
+import { MachineFacts } from "./MachineFacts";
 import { machineEndpoint, useSshHosts } from "./useSshHosts";
 
 import { forgetMachinePin, type useMachinePins } from "./useMachinePins";
@@ -87,6 +95,7 @@ export function MachineManagerPanel({
           : undefined,
   );
   const [terminal, setTerminal] = useState<Interactive>();
+  const updates = useMachineUpdates(session, refresh);
   const [busy, setBusy] = useState(false);
   const [pinFailure, setPinFailure] = useState<{
     id: string;
@@ -186,9 +195,18 @@ export function MachineManagerPanel({
     ...machines.map((remote) => ({
       id: rowId(remote),
       detail:
-        localVersion &&
-        valid(remote.version) &&
-        lt(remote.version, localVersion) ? (
+        updates.get(remote)?.state === "updating" ? (
+          <span className="mt-1 inline-flex items-center gap-1.5 text-xs text-accent">
+            <LoaderCircle
+              size={13}
+              aria-hidden
+              className="motion-safe:animate-spin"
+            />
+            {t("herdr.coreUpdates.updating")}
+          </span>
+        ) : localVersion &&
+          valid(remote.version) &&
+          lt(remote.version, localVersion) ? (
           <span className="mt-1 inline-flex flex-wrap items-center gap-x-1.5 text-xs font-medium text-warning">
             <CircleArrowUp size={13} aria-hidden />
             <span>{t("herdr.remote.olderCore")}</span>
@@ -219,7 +237,7 @@ export function MachineManagerPanel({
   return (
     <AppDialog
       title={t("herdr.remote.manage")}
-      className="max-h-[calc(90vh/var(--app-scale))] max-w-5xl md:min-h-[min(37rem,calc(90vh/var(--app-scale)))] md:p-7"
+      className="h-[min(43rem,calc(90vh/var(--app-scale)))] max-h-[calc(90vh/var(--app-scale))] max-w-5xl flex-col open:flex md:p-7"
       busy={busy}
       onClose={onBack}
       closeOnBackdrop={!terminal}
@@ -245,7 +263,7 @@ export function MachineManagerPanel({
               {t("common.back")}
             </button>
           </div>
-          <div className="flex h-[26rem] max-h-[calc(60vh/var(--app-scale))] min-h-0 flex-col overflow-hidden rounded border border-border">
+          <div className="flex min-h-32 flex-1 flex-col overflow-hidden rounded border border-border">
             {renderTerminal(terminal)}
           </div>
           <div className="mt-3 flex justify-end">
@@ -271,9 +289,9 @@ export function MachineManagerPanel({
       ) : (
         <fieldset
           disabled={busy}
-          className="grid min-w-0 gap-5 text-sm md:gap-7 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+          className="grid min-h-0 min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)] gap-4 text-sm md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:grid-rows-[minmax(0,1fr)] md:gap-7"
         >
-          <div className="flex min-w-0 flex-col gap-4">
+          <div className="flex min-h-0 min-w-0 flex-col gap-2 md:gap-4">
             <div className="flex items-center justify-end gap-1">
               <h3 className="mr-auto text-sm font-medium">
                 {t("fleetMonitor.machine")} · {rows.length}
@@ -311,7 +329,7 @@ export function MachineManagerPanel({
               </button>
             </div>
 
-            <ul className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-border-subtle bg-bg-secondary p-1.5 md:max-h-[min(24rem,calc(90vh/var(--app-scale)-14rem))]">
+            <ul className="h-[min(8rem,calc(16vh/var(--app-scale)))] space-y-1 overflow-y-auto rounded-lg border border-border-subtle bg-bg-secondary p-1.5 md:h-auto md:flex-1">
               <MachineList
                 machines={rows}
                 selectedId={adding ? null : selected.id}
@@ -345,7 +363,10 @@ export function MachineManagerPanel({
               {t("herdr.remote.add")}
             </button>
           </div>
-          <section className="min-w-0 space-y-5 md:space-y-6 md:border-l md:border-border-subtle md:pl-7">
+          <section
+            key={adding ? "add" : selected.id}
+            className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto [scrollbar-gutter:stable] md:gap-4 md:border-l md:border-border-subtle md:pl-7 [&>:not(dl)]:shrink-0"
+          >
             <div className="flex min-h-8 items-center justify-between gap-3">
               <h3 className="min-w-0 break-all text-base font-semibold">
                 {adding ? t("herdr.remote.add") : selected.name}
@@ -380,26 +401,39 @@ export function MachineManagerPanel({
               />
             ) : machine ? (
               <MachineDetails
-                key={selected.id}
+                source={session}
+                revision={detection}
                 machine={machine}
                 versionHint={selected.detail}
+                upToDate={
+                  machine.state !== "needs_update" &&
+                  !!localVersion &&
+                  !!valid(machine.version) &&
+                  eq(machine.version, localVersion)
+                }
+                update={updates.get(machine)}
+                onUpdate={() => void updates.start(machine)}
                 hosts={inventory.hosts}
                 apply={apply}
                 onTerminal={setTerminal}
               />
             ) : (
-              <div className="space-y-3 rounded-lg border border-border-subtle bg-bg-secondary p-4">
-                <p>
-                  {t("herdr.remote.coreSession")} ·{" "}
-                  {session.replace(/^hc:/, "")}
-                </p>
-                <p>
-                  {t("herdr.remote.coreVersion")} · {version || "—"}
-                </p>
+              <>
+                <MachineFacts
+                  source={session}
+                  revision={detection}
+                  fields={[
+                    [
+                      t("herdr.remote.coreSession"),
+                      session.replace(/^hc:/, ""),
+                    ],
+                    [t("herdr.remote.coreVersion"), version || "—"],
+                  ]}
+                />
                 {!machines.length && (
                   <p className="text-muted">{t("herdr.remote.noMachines")}</p>
                 )}
-              </div>
+              </>
             )}
             {busy && <p role="status">{t("common.loading")}</p>}
           </section>

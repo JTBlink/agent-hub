@@ -5,6 +5,7 @@ import type { HerdrMachineSidebarControlsProps } from "../../../integrations/her
 import { getHerdrInventory } from "../lib/herdrControlApi";
 import { MachineControls } from "./MachineControls";
 import { remoteMachineId } from "./navigation";
+import { useMachineUpdateNotification } from "./useMachineUpdates";
 import { useMachines } from "./useMachines";
 
 export function HerdrMachineSidebarControls({
@@ -20,6 +21,7 @@ export function HerdrMachineSidebarControls({
   const available = !!(inventory?.core_installed ?? inventory?.core);
   const data = useMachines(available, session);
   const { machines } = data;
+  useMachineUpdateNotification(session, onMachinesChanged);
   useEffect(() => {
     let closed = false;
     void getHerdrInventory()

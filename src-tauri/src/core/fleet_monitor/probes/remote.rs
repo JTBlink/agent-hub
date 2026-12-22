@@ -1,13 +1,10 @@
 use super::super::volumes;
 use super::{available_memory, capacity, disk_capacity, percent, process_name, sort_processes};
-use crate::core::machines::identity;
 use crate::core::{
     fleet_monitor::types::{CpuTopology, MemoryPressure, Point, Process},
-    herdr::hc::{
-        remote::{Machine, MachineRef, RemoteClient},
-        remote_exec::ReplyUnavailable,
-    },
+    herdr::hc::remote::{Machine, MachineRef},
     herdr::session_sources,
+    machines::{identity, remote_probe},
 };
 use anyhow::{bail, Context, Result};
 
@@ -77,7 +74,7 @@ pub(in crate::core::fleet_monitor) fn sample(
     at: i64,
 ) -> Result<Reading> {
     let request = machine_ref(target);
-    let output = run(session, &request, os, POSIX, WINDOWS)?;
+    let output = remote_probe(session, &request, os, POSIX, WINDOWS)?;
     parse_reading(&output, at)
 }
 
@@ -100,14 +97,8 @@ pub(in crate::core::fleet_monitor) fn processes(
     if candidates.next().is_some() || machine.state != "connected" {
         bail!("Fleet machine connection is unavailable");
     }
-    let output = run_verified(
-        &mut client,
-        &machine,
-        os,
-        POSIX_PROCESSES,
-        WINDOWS_PROCESSES,
-    )?;
-    Ok(parse_processes(&output))
+    let output = client.probe(&machine, os, POSIX_PROCESSES, WINDOWS_PROCESSES)?;
+    Ok(parse_processes(std::str::from_utf8(&output)?))
 }
 
 fn machine_ref(machine: &Machine) -> MachineRef {
@@ -118,51 +109,9 @@ fn machine_ref(machine: &Machine) -> MachineRef {
     }
 }
 
-fn run(
-    session: &str,
-    request: &MachineRef,
-    os: Option<&str>,
-    posix: &str,
-    windows: &str,
-) -> Result<String> {
-    let core = session_sources::core(session)?;
-    let mut client = core.remote_client()?;
-    let machine = client.connected(request)?;
-    run_verified(&mut client, &machine, os, posix, windows)
-}
-
-fn run_verified(
-    client: &mut RemoteClient<'_>,
-    machine: &Machine,
-    os: Option<&str>,
-    posix: &str,
-    windows: &str,
-) -> Result<String> {
-    let mut execute = |argv: &[&str], timeout: u64| {
-        let output = client
-            .execute_in(machine, None, argv, None, timeout)?
-            .success()?;
-        Ok(String::from_utf8_lossy(&output).into_owned())
-    };
-    let powershell = [
-        "powershell",
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        windows,
-    ];
-    if os == Some("Windows") {
-        return execute(&powershell, 15);
-    }
-    match execute(&["sh", "-c", posix], 6) {
-        Err(error) if os.is_none() && !error.is::<ReplyUnavailable>() => execute(&powershell, 15),
-        result => result,
-    }
-}
-
-fn parse_reading(output: &str, at: i64) -> Result<Reading> {
-    let volumes = volumes::parse(output.as_bytes());
-    let values = identity::fields(output.as_bytes());
+fn parse_reading(output: impl AsRef<[u8]>, at: i64) -> Result<Reading> {
+    let volumes = volumes::parse(output.as_ref());
+    let values = identity::fields(output.as_ref());
     let system = identity::from_fields(&values)?;
     let number = |key: &str| values.get(key)?.parse::<u64>().ok();
     let memory_total = number("memory_total");
@@ -247,6 +196,10 @@ fn parse_processes(output: &str) -> Vec<Process> {
     sort_processes(&mut rows);
     rows
 }
+
+#[cfg(test)]
+#[path = "tests/hostname.rs"]
+mod hostname_tests;
 
 #[cfg(test)]
 #[path = "tests/addresses.rs"]

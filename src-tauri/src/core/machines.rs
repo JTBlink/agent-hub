@@ -11,8 +11,20 @@ pub(crate) use crate::core::herdr::hc::{
 #[cfg(feature = "companion-cli")]
 use serde::Serialize;
 
-#[cfg(feature = "fleet-monitor")]
 pub(crate) mod identity;
+
+pub(crate) fn remote_probe(
+    session: &str,
+    request: &MachineRef,
+    os: Option<&str>,
+    posix: &str,
+    windows: &str,
+) -> anyhow::Result<Vec<u8>> {
+    let core = session_sources::core(session)?;
+    let mut client = core.remote_client()?;
+    let machine = client.connected(request)?;
+    client.probe(&machine, os, posix, windows)
+}
 
 pub(crate) fn available() -> bool {
     crate::core::herdr::hc::Core::discover().is_some()

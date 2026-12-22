@@ -30,6 +30,36 @@ impl Output {
 }
 
 impl RemoteClient<'_> {
+    /// Run a fixed read-only probe on a verified peer without retrying an uncertain reply.
+    pub(crate) fn probe(
+        &mut self,
+        machine: &Machine,
+        os: Option<&str>,
+        posix: &str,
+        windows: &str,
+    ) -> Result<Vec<u8>> {
+        let mut execute = |argv: &[&str], timeout: u64| {
+            self.execute_in(machine, None, argv, None, timeout)?
+                .success()
+        };
+        let powershell = [
+            "powershell",
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            windows,
+        ];
+        if os == Some("Windows") {
+            return execute(&powershell, 15);
+        }
+        match execute(&["sh", "-c", posix], 6) {
+            Err(error) if os.is_none() && !error.is::<ReplyUnavailable>() => {
+                execute(&powershell, 15)
+            }
+            result => result,
+        }
+    }
+
     pub(crate) fn execute(
         &mut self,
         machine: &Machine,

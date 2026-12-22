@@ -75,6 +75,10 @@ Tauri 适配集中在 `src-tauri/src/commands/herdr/`，核心实现集中在 `s
 
 ## 远程机器
 
+「管理机器」右侧随选择显示本机或远端的系统主机名、IP 地址、系统与架构。打开详情和手动刷新时，`herdr_machine_identity` 通过已核验的连接读取所选在线机器，机器列表轮询不会重复查询。刷新期间保留当前机器的读数，弹窗高度随视口调整，机器列表和详情各自滚动。
+
+SSH 地址取自连接配置，离线时也可查看。其他 IP 按网卡名称和系统报告的类型归为有线网络、Wi-Fi、Docker、虚拟机、VPN 或隧道，缺少依据时标为未分类。分类仅用于展示，不根据 IP 网段推断用途或可达性，也不改变连接目标。
+
 机器置顶属于[本机偏好](../../.agents/rules/project/coding-standards.md#本机存储与云同步目录)。管理页、切换菜单和侧栏分组共用 `agent-hub.db` 的 `settings` 表，按 `herdr_machine_pins:<session>` 保存机器 ID 与远端会话组成的标识列表。默认无置顶，支持同时置顶多台，重命名保留，移除机器时清理。仅当数据库没有该键时，从当前 WebView 的 `agent-hub:herdr-machine-pins:<session>` 导入旧值。取消最后一台置顶后保留空数组，防止旧配置重新生效。
 
 桌面与配套 CLI 通过 [个人机器管理](../../src-tauri/src/core/machines.rs) 共享连接清单和变更操作。只有底层适配器与 Herdr Core 协议通信。各项目使用同一个人的已配对机器，不保存另一份 SSH 地址或凭据。自动化通过 `agent-hub-cli --json machines list` 获取远程机器，先核对来源、名称和 ID，包含多机器监控功能的构建再用 `machines inspect <ID>` 按需读取资源。使用非默认来源时，两条命令须传入相同的 `--source`。在线只表示连接可用，任务占用、工具链和桌面会话需要单独核实。详见[多机器监控](fleet-monitor.md)。

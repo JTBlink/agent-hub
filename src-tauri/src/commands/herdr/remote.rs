@@ -27,6 +27,19 @@ pub(crate) async fn herdr_machines(
 }
 
 #[tauri::command]
+pub(crate) async fn herdr_machine_identity(
+    window: Webview,
+    session: String,
+    machine: Option<MachineRef>,
+) -> Result<machines::identity::MachineIdentity, AppError> {
+    crate::commands::terminal::owner(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        machines::identity::read(&session, machine.as_ref()).map_err(AppError::io)
+    })
+    .await?
+}
+
+#[tauri::command]
 pub(crate) async fn herdr_machine_manage(
     window: Webview,
     session: String,

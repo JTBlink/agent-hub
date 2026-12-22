@@ -16,6 +16,7 @@ vi.mock("../../../../lib/settingsApi", () => ({
 }));
 
 const config = vi.hoisted(() => ({
+  identity: vi.fn().mockResolvedValue(null),
   path: vi.fn(),
   manage: vi.fn(),
   open: vi.fn(),
@@ -32,7 +33,14 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 vi.mock("../api", () => ({
+  machineIdentity: config.identity,
   sshHosts: async () => [
+    {
+      alias: "dev.example",
+      hostname: "2001:0DB8::00a",
+      user: "build",
+      port: 22,
+    },
     {
       alias: "runner-2.example",
       hostname: "192.0.2.42",
@@ -42,14 +50,14 @@ vi.mock("../api", () => ({
   ],
   manageMachine: config.manage,
   machineConfigPath: config.path,
-  listMachines: async () =>
+  listMachines: async (source: string) =>
     ["runner-10", "dev", "runner-2"].map((name, index) => ({
       version: ["unknown", "0.1.10", "0.1.9"][index],
       name,
       id: name,
       target: name + ".example",
       session: null,
-      state: "connected",
+      state: source === "hc:outdated" ? "needs_update" : "connected",
     })),
 }));
 
@@ -83,6 +91,107 @@ function Manager({ session }: { session: string }) {
     />
   );
 }
+
+test("shows the selected host and IPs separately from SSH settings and ignores late results", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  let finishFirst: (value: unknown) => void;
+  const first = new Promise((resolve) => {
+    finishFirst = resolve;
+  });
+  config.identity.mockImplementation(async (_source, machine) => {
+    if (machine?.id === "dev") return first;
+    if (machine?.id === "runner-10") throw new Error("Probe unavailable");
+    return {
+      hostname: machine ? "build-42" : "my-desktop",
+      ip_addresses: machine ? ["192.0.2.43", "2001:db8::9"] : ["192.0.2.10"],
+      os: "Linux",
+      arch: "x86_64",
+    };
+  });
+  const select = async (name: string) =>
+    act(async () =>
+      host.querySelector<HTMLElement>(`li [title="${name}"]`)!.click(),
+    );
+  const details = () => host.querySelector("section dl")!.textContent;
+  try {
+    await act(async () => root.render(<Manager session="hc:lab" />));
+    await select("runner-2");
+    expect(config.identity).toHaveBeenCalledWith("hc:lab", {
+      id: "runner-2",
+      name: "runner-2",
+      session: null,
+    });
+    for (const field of [
+      "build-42",
+      "192.0.2.43",
+      "2001:db8::9",
+      "Linux · x86_64",
+      "192.0.2.42",
+      "2222",
+    ]) {
+      expect(details()).toContain(field);
+    }
+    await act(async () =>
+      finishFirst({ hostname: "wrong-host", ip_addresses: [] }),
+    );
+    expect(details()).not.toContain("wrong-host");
+    config.identity.mockResolvedValueOnce({
+      hostname: "renamed-build-host",
+      ip_addresses: ["192.0.2.43", "192.0.2.42", "192.0.2.44", "192.0.2.45"],
+      ip_kinds: {
+        "192.0.2.42": "wifi",
+        "192.0.2.43": "wired",
+        "192.0.2.44": "docker",
+        "192.0.2.45": "virtual",
+      },
+      os: "Linux",
+    });
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>('button[aria-label="common.retry"]')!
+        .click(),
+    );
+    expect(details()).toContain("renamed-build-host");
+    const valueFor = (key: string) =>
+      Array.from(host.querySelectorAll("section dt")).find(
+        (label) => label.textContent === "herdr.remote." + key,
+      )?.nextElementSibling?.textContent;
+    expect(valueFor("hostAddress")).toContain("192.0.2.42");
+    expect(valueFor("hostAddress")).toContain("herdr.remote.networkKind.wifi");
+    expect(valueFor("otherAddresses")).not.toContain("192.0.2.42");
+    for (const kind of ["wired", "docker", "virtual"]) {
+      expect(valueFor("otherAddresses")).toContain(
+        "herdr.remote.networkKind." + kind,
+      );
+    }
+    expect(details()!.indexOf("192.0.2.42")).toBeLessThan(
+      details()!.indexOf("192.0.2.43"),
+    );
+    await select("runner-10");
+    expect(details()).not.toContain("renamed-build-host");
+    expect(details()).toContain("runner-10.example");
+    expect(details()).toContain("herdr.remote.identityFailed");
+    await select("herdr.remote.local");
+    expect(details()).toContain("my-desktop");
+    expect(details()).toContain("192.0.2.10");
+    expect(details()).not.toContain("runner-10.example");
+    config.identity.mockResolvedValueOnce({
+      hostname: "test-ipv6",
+      ip_addresses: ["2001:db8::a"],
+      ip_kinds: { "2001:db8::a": "wired" },
+    });
+    await select("dev");
+    expect(valueFor("hostAddress")).toContain("2001:0DB8::00a");
+    expect(valueFor("hostAddress")).toContain("herdr.remote.networkKind.wired");
+    expect(valueFor("otherAddresses")).toBeUndefined();
+  } finally {
+    act(() => root.unmount());
+    config.identity.mockReset().mockResolvedValue(null);
+    vi.unstubAllGlobals();
+  }
+});
 
 test("keeps local first and remembers pins per source with natural name order in each group", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -244,36 +353,79 @@ test("migrates WebView pins only after a successful save and respects an empty d
   }
 });
 
-test("updates from the selected local Core session without opening a terminal", async () => {
+test("keeps the dialog usable while only the requested machine updates", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
   const root = createRoot(host);
-  const update = async () => {
-    const button = [...host.querySelectorAll("button")].find(
-      (item) => item.textContent === "herdr.remote.update",
+  const render = (session: string) =>
+    act(async () => root.render(<Manager session={session} key={session} />));
+  const button = (label: string) =>
+    [...host.querySelectorAll("button")].find((item) =>
+      item.textContent?.includes(label),
     );
-    await act(async () => button!.click());
-  };
+  const click = (label: string) => act(async () => button(label)!.click());
+  const update = "herdr.remote.update";
+  let fail!: (error: Error) => void;
+  const pending = new Promise((_, reject) => {
+    fail = reject;
+  });
   try {
     config.manage.mockClear();
-    await act(async () => root.render(<Manager session="hc:lab" />));
-    await update();
+    config.manage.mockReturnValueOnce(pending);
+    await render("hc:lab");
+    expect(host.querySelector("dl")?.textContent).toContain(
+      "herdr.remote.coreUpToDate",
+    );
+    expect(button(update)).toBeUndefined();
+    await click("runner-2");
+    await click(update);
     expect(config.manage).not.toHaveBeenCalled();
-    config.manage.mockRejectedValueOnce(new Error("update failed"));
-    await update();
+    await click(update);
     expect(config.manage).toHaveBeenCalledWith("hc:lab", {
       action: "update",
-      machine: expect.objectContaining({ name: "dev" }),
+      machine: expect.objectContaining({ name: "runner-2" }),
     });
+    expect(host.querySelector("dialog")?.getAttribute("aria-busy")).toBe(
+      "false",
+    );
+    expect(
+      host.querySelector('button[aria-label="common.close"]:disabled'),
+    ).toBeNull();
+    expect(host.textContent).not.toContain("common.loading");
+    expect(button("runner-2")?.textContent).toContain(
+      "herdr.coreUpdates.updating",
+    );
+    expect(button(update)).toBeUndefined();
+    await click("dev");
+    expect(host.querySelector("dl")?.textContent).toContain("dev.example");
+    expect(
+      host.querySelector("button[aria-label='common.retry']:disabled"),
+    ).toBeNull();
+    await act(async () => root.render(null));
+    await render("default");
+    expect(button("runner-2")?.textContent).not.toContain(
+      "herdr.coreUpdates.updating",
+    );
+    await render("hc:lab");
+    expect(button("runner-2")?.textContent).toContain(
+      "herdr.coreUpdates.updating",
+    );
+    await act(async () => fail(new Error("update failed")));
+    expect(host.querySelector("section")?.textContent).not.toContain(
+      "update failed",
+    );
+    await click("runner-2");
     expect(host.textContent).toContain("update failed");
     expect(host.textContent).not.toContain("terminal fixture");
-    config.manage.mockResolvedValueOnce([
-      config.manage.mock.calls[0][1].machine,
-    ]);
-    await update();
+    config.manage.mockResolvedValueOnce([]);
+    await click(update);
+    await click(update);
+    expect(config.manage).toHaveBeenCalledTimes(2);
     expect(host.textContent).toContain("herdr.remote.updateDone");
     expect(host.textContent).not.toContain("update failed");
-    expect(host.querySelector("dl")).toBeTruthy();
+    await render("hc:outdated");
+    expect(host.textContent).not.toContain("herdr.remote.coreUpToDate");
+    expect(button(update)).toBeDefined();
   } finally {
     act(() => root.unmount());
     vi.unstubAllGlobals();
