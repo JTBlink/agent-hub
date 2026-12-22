@@ -1,14 +1,23 @@
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { useAutomationOverview } from "../hooks/useAutomationOverview";
 
-export function AutomationActivityBadge({ id }: { id: string }) {
+// Project navigation does not change the global scheduler error count.
+export const AutomationActivityBadge = memo(function AutomationActivityBadge({
+  id,
+}: {
+  id: string;
+}) {
   const { t, i18n } = useTranslation();
   const { data, restored } = useAutomationOverview(
     i18n.resolvedLanguage ?? i18n.language,
   );
   const count = restored
     ? 0
-    : (data?.tasks.filter((task) => task.status === "error").length ?? 0);
+    : (data?.tasks.reduce(
+        (total, task) => total + Number(task.status === "error"),
+        0,
+      ) ?? 0);
   const label = count > 0 ? t("automation.abnormalTasks", { count }) : "";
 
   return (
@@ -27,4 +36,4 @@ export function AutomationActivityBadge({ id }: { id: string }) {
       )}
     </>
   );
-}
+});

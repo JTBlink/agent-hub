@@ -66,6 +66,7 @@ vi.mock("../../lib/tauri", () => ({
   getAutomationWorkspacePath: vi
     .fn()
     .mockResolvedValue("/workspace/automations"),
+  getProjectMetadata: vi.fn(),
   getProjects: vi.fn(),
   getToolStatus: vi.fn(),
   getAgentLaunchSettings: vi.fn(),
@@ -193,6 +194,7 @@ beforeEach(() => {
       revision: "revision",
       defaults: { codex: "codex" },
     });
+  vi.mocked(api.getProjectMetadata).mockReset().mockResolvedValue([]);
   vi.mocked(api.getProjects).mockReset().mockResolvedValue([]);
   vi.mocked(api.getSettings).mockReset().mockResolvedValue(null);
   vi.mocked(api.setSettings).mockReset().mockResolvedValue(undefined);
@@ -705,7 +707,7 @@ it.each([null, "无法确认投递", "AGENT_LAUNCH_SETTINGS_RECOVERY_BUSY"])(
       project: project.path,
       last_result: "1",
     };
-    vi.mocked(api.getProjects).mockResolvedValue([project]);
+    vi.mocked(api.getProjectMetadata).mockResolvedValue([project]);
     vi.mocked(api.getAutomationOverview).mockResolvedValue({
       tasks: [task],
       issues: [],
@@ -1341,8 +1343,54 @@ it("shows a friendly name in the list and keeps searchable identifiers in detail
   expect(container.querySelector('[role="dialog"]')).toBeNull();
 });
 
+it("follows the active project and respects an explicit all-projects selection on refresh", async () => {
+  const first = { ...makeProject(), path: "/one/app" };
+  const second = { ...first, id: "second", path: "/two/app" };
+  visibleProjects = [first, second];
+  vi.mocked(api.getProjectMetadata).mockResolvedValue(visibleProjects);
+  vi.mocked(api.getAutomationOverview).mockResolvedValue({
+    tasks: [
+      { ...native, origin: "agent_hub", project: "/two/app/" },
+      { ...hermes, origin: "agent_hub", project: null },
+    ],
+    issues: [],
+    hermes_installed: true,
+  });
+  const showProject = async (project: api.Project) =>
+    act(async () =>
+      root.render(
+        <MemoryRouter initialEntries={["/automation"]}>
+          <WorkspaceFilesContext.Provider
+            value={{
+              checkout: { projectId: project.id, worktreePath: "/checkout" },
+              files: {},
+              setFiles: vi.fn(),
+              setCheckout: vi.fn(),
+            }}
+          >
+            <Automation />
+          </WorkspaceFilesContext.Provider>
+        </MemoryRouter>,
+      ),
+    );
+  await showProject(second);
+  expect(api.getProjects).not.toHaveBeenCalled();
+  const filter = container.querySelector<HTMLSelectElement>(
+    'select[aria-label="任务项目"]',
+  )!;
+  expect(filter.value).toBe("path:/two/app");
+  expect(container.querySelector("tbody")?.textContent).toContain(native.name);
+  expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
+  await select("任务项目", "all");
+  await click("刷新");
+  expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
+  await showProject(first);
+  expect(filter.value).toBe("path:/one/app");
+  expect(container.querySelector("[data-automation-id]")).toBeNull();
+});
+
 it("filters by project path alongside source and counts only matching hidden tasks", async () => {
-  vi.mocked(api.getProjects).mockResolvedValue([
+  vi.mocked(api.getProjectMetadata).mockResolvedValue([
     { ...makeProject(), path: "/one/app", name: "Portal" },
   ]);
   vi.mocked(api.getAutomationOverview).mockResolvedValue({
@@ -3216,7 +3264,7 @@ it("does not offer local data cleanup for unowned Hermes tasks", async () => {
 
 it("prefers the registered workspace name in the list, search and detail while retaining its path", async () => {
   const path = "/workspace/repository-folder";
-  vi.mocked(api.getProjects).mockResolvedValue([
+  vi.mocked(api.getProjectMetadata).mockResolvedValue([
     {
       id: "demo",
       name: "项目工作区 Demo",
@@ -3264,7 +3312,7 @@ it("prefers the registered workspace name in the list, search and detail while r
 });
 
 it("falls back to the final directory name if workspaces cannot be loaded", async () => {
-  vi.mocked(api.getProjects).mockRejectedValue(new Error("unavailable"));
+  vi.mocked(api.getProjectMetadata).mockRejectedValue(new Error("unavailable"));
   vi.mocked(api.getAutomationOverview).mockResolvedValue({
     tasks: [{ ...native, project: "C:\\projects\\demo", origin: "agent_hub" }],
     issues: [],

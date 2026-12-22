@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Link } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
-import { SidebarActivityBar } from "../../components/SidebarActivityBar";
-import { automationOverviewCache } from "../../lib/automationOverviewCache";
-import * as api from "../../lib/tauri";
+import { SidebarActivityBar } from "../../../components/SidebarActivityBar";
+import { automationOverviewCache } from "../../../lib/automationOverviewCache";
+import * as api from "../../../lib/tauri";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -14,7 +14,7 @@ vi.mock("react-i18next", () => ({
     i18n: { language: "en" },
   }),
 }));
-vi.mock("../../lib/tauri", () => ({
+vi.mock("../../../lib/tauri", () => ({
   getAutomationOverview: vi.fn(async () => ({
     tasks: [],
     issues: [],
@@ -83,8 +83,9 @@ it("dispatches an independently contributed panel without adding a builtin activ
   host.remove();
 });
 
-it("updates the automation entry when a task fails and clears it after recovery on another page", async () => {
+it("keeps global automation errors current across project switches without rescanning on navigation", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.clearAllMocks();
   vi.useFakeTimers();
   const task: api.AutomationTask = {
     id: "cleanup",
@@ -118,7 +119,12 @@ it("updates the automation entry when a task fails and clears it after recovery 
     .mockResolvedValueOnce(overview)
     .mockResolvedValueOnce({
       ...overview,
-      tasks: [{ ...task, status: "error" }],
+      tasks: [
+        { ...task, status: "error", project: "/one" },
+        { ...task, id: "second", status: "error", project: "/two" },
+        { ...task, id: "global", status: "error", project: null },
+        { ...task, id: "healthy", project: "/one" },
+      ],
     })
     .mockResolvedValueOnce(overview);
   const host = document.createElement("div");
@@ -126,7 +132,8 @@ it("updates the automation entry when a task fails and clears it after recovery 
   try {
     await act(async () =>
       root.render(
-        <MemoryRouter initialEntries={["/git"]}>
+        <MemoryRouter initialEntries={["/project/one"]}>
+          <Link to="/project/two">Switch</Link>
           <SidebarActivityBar
             panelOpen={false}
             panelId="panel"
@@ -148,7 +155,14 @@ it("updates the automation entry when a task fails and clears it after recovery 
       change?.();
       await vi.advanceTimersByTimeAsync(200);
     });
-    expect(reminder()).toBe("automation.abnormalTasks 1");
+    expect(reminder()).toBe("automation.abnormalTasks 3");
+    expect(api.getAutomationOverview).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(16000);
+      host.querySelector<HTMLAnchorElement>('a[href="/project/two"]')!.click();
+    });
+    expect(reminder()).toBe("automation.abnormalTasks 3");
+    expect(api.getAutomationOverview).toHaveBeenCalledTimes(2);
     await act(async () => {
       change?.();
       await vi.advanceTimersByTimeAsync(200);

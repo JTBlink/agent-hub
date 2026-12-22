@@ -30,14 +30,8 @@ export function AutomationDiscovery({
 }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage ?? i18n.language;
-  const overview = useAutomationOverview(locale);
-  const refreshOverview = overview.refresh;
+  const overview = useAutomationOverview(locale, active);
   const [installedIds, setInstalledIds] = useState<Record<string, string>>({});
-  const wasActive = useRef(active);
-  useEffect(() => {
-    if (active && !wasActive.current) refreshOverview();
-    wasActive.current = active;
-  }, [active, refreshOverview]);
   const [catalog, setCatalog] = useState<AutomationCatalog | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [catalogLoading, setCatalogLoading] = useState(false);

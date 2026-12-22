@@ -4,6 +4,7 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { RefreshCw, Plus, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useAutomationProjects } from "../hooks/useAutomationProjects";
 import { useAutomationNextRunRefresh } from "../hooks/useAutomationNextRunRefresh";
 import { useAutomationOverview } from "../hooks/useAutomationOverview";
 import { AutomationTaskDetail } from "../components/AutomationTaskDetail";
@@ -27,8 +28,6 @@ import { AutomationBackupNotice } from "../components/AutomationBackupNotice";
 import { AutomationConfigInfoDialog } from "../components/AutomationConfigInfoDialog";
 import { save as chooseExportFile } from "@tauri-apps/plugin-dialog";
 import {
-  getProjects,
-  type Project,
   saveAutomation,
   getAutomationCopyDraft,
   runAutomation,
@@ -58,7 +57,7 @@ import { automationOverviewRequest } from "../lib/automationContext";
 const EMPTY_TASKS: AutomationTask[] = [];
 
 export function Automation() {
-  const { tools } = useApp();
+  const { tools, projects: visibleProjects } = useApp();
   const agentSidebar = useContext(AgentSidebarContext);
   const [importing, setImporting] = useState(false);
   const { t, i18n } = useTranslation();
@@ -74,23 +73,9 @@ export function Automation() {
   const { data, loading, error, refresh, generation, restored } =
     useAutomationOverview(i18n.resolvedLanguage ?? i18n.language);
   useAutomationNextRunRefresh(data?.tasks, refresh);
-  const [projects, setProjects] = useState<Project[]>([]);
-  useEffect(() => {
-    let active = true;
-    void getProjects().then(
-      (value) => {
-        if (active) setProjects(value);
-      },
-      () => {
-        /* Directory names remain available when the project list cannot be read. */
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [generation]);
+  const { projects, activeProject, project, setProject } =
+    useAutomationProjects(visibleProjects, generation);
   const [query, setQuery] = useState("");
-  const [project, setProject] = useState("all");
   const [source, setSource] = useState<AutomationSourceFilter>("all");
   const [status, setStatus] = useState("all");
   const [hideBuiltin, setHideBuiltin] = useState(true);
@@ -174,10 +159,11 @@ export function Automation() {
   const visible = hideBuiltin
     ? matching.filter((task) => !task.is_builtin)
     : matching;
-  // Apply every other filter first so each workspace has a visible task.
+  // Keep the active project selectable even when other filters hide all its tasks.
   const { options, hasUnassigned } = automationProjectOptions(
     visible,
     projects,
+    activeProject?.path,
   );
   const currentProject =
     (project === "none" && hasUnassigned) ||

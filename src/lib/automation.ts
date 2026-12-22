@@ -129,8 +129,10 @@ export function automationProjectKey(path: string | null) {
 export function automationProjectOptions(
   tasks: AutomationTask[],
   projects: Project[],
+  activeProjectPath?: string,
 ) {
   const paths = new Set<string>();
+  if (activeProjectPath) paths.add(normalizeProjectPath(activeProjectPath));
   let hasUnassigned = false;
   for (const { project } of tasks) {
     if (project) paths.add(normalizeProjectPath(project));

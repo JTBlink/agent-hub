@@ -5,21 +5,24 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createInstance } from "i18next";
 import { open } from "@tauri-apps/plugin-dialog";
-import * as api from "../../lib/tauri";
-import { codeEditor, installCodeEditorGeometry } from "../../test/codeEditor";
-import { openPreviewInVscode } from "../../lib/openInVscode";
-import zh from "../../i18n/zh.json";
-import { AutomationDiscovery } from "./AutomationDiscovery";
-import { automationOverviewCache } from "../../lib/automationOverviewCache";
+import * as api from "../../../lib/tauri";
+import {
+  codeEditor,
+  installCodeEditorGeometry,
+} from "../../../test/codeEditor";
+import { openPreviewInVscode } from "../../../lib/openInVscode";
+import zh from "../../../i18n/zh.json";
+import { AutomationDiscovery } from "../AutomationDiscovery";
+import { automationOverviewCache } from "../../../lib/automationOverviewCache";
 const i18n = createInstance();
 await i18n.init({ lng: "zh", resources: { zh: { translation: zh } } });
 const translate = i18n.t.bind(i18n);
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: translate, i18n }),
 }));
-vi.mock("../../lib/openInVscode", () => ({ openPreviewInVscode: vi.fn() }));
+vi.mock("../../../lib/openInVscode", () => ({ openPreviewInVscode: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
-vi.mock("../../lib/tauri", () => ({
+vi.mock("../../../lib/tauri", () => ({
   getAutomationTemplates: vi.fn(),
   getProjects: vi.fn(),
   previewAutomationPackage: vi.fn(),
@@ -96,15 +99,23 @@ afterEach(async () => {
   host.remove();
   vi.unstubAllGlobals();
 });
-async function render(source: "recommended" | "git" | "local") {
+async function render(source: "recommended" | "git" | "local", active = true) {
   await act(async () =>
     root.render(
       <MemoryRouter>
-        <AutomationDiscovery active source={source} />
+        <AutomationDiscovery active={active} source={source} />
       </MemoryRouter>,
     ),
   );
 }
+it("waits for the automation tab before querying installed tasks", async () => {
+  await render("local", false);
+  expect(api.getAutomationOverview).not.toHaveBeenCalled();
+  expect(api.onAutomationChanged).not.toHaveBeenCalled();
+  await render("local");
+  expect(api.getAutomationOverview).toHaveBeenCalledOnce();
+});
+
 async function click(label: string) {
   const button = [
     ...document.querySelectorAll<HTMLButtonElement>("button"),
