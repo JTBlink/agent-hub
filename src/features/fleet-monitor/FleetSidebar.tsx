@@ -5,21 +5,18 @@ import {
   MachineList,
   type MachineListItem,
 } from "../../components/MachineList";
-import { ThemedSelect } from "../../components/ThemedSelect";
-import { sortModes } from "./filters";
-import type { MetricKey } from "./timeline";
+import {
+  FleetMachineFilters,
+  type MachineFilters,
+} from "./FleetMachineFilters";
 
-interface SidebarProps {
+interface SidebarProps extends MachineFilters {
   source: string;
   sourceSelect: ReactNode;
   machines: MachineListItem[];
   machineId: string | null;
   selectMachine: (id: string | null) => void;
   loaded: boolean;
-  query: string;
-  sort: (typeof sortModes)[number];
-  metrics: Record<MetricKey, string>;
-  updateRoute: (values: Record<string, string | null>) => void;
   refresh: () => void;
 }
 
@@ -46,12 +43,14 @@ export function FleetSidebar({
         <h2 className="px-2 py-1 text-xs font-semibold text-secondary">
           {t("fleetMonitor.targetMachines", "Target machines")}
         </h2>
-        <SidebarFilters
-          query={query}
-          sort={sort}
-          metrics={metrics}
-          updateRoute={updateRoute}
-        />
+        <div className="px-2 pb-1">
+          <FleetMachineFilters
+            query={query}
+            sort={sort}
+            metrics={metrics}
+            updateRoute={updateRoute}
+          />
+        </div>
         <MachineList
           machines={machines.filter(({ local }) => local)}
           selectedId={machineId}
@@ -82,48 +81,5 @@ export function FleetSidebar({
         onMachinesChanged={refresh}
       />
     </aside>
-  );
-}
-
-function SidebarFilters({
-  query,
-  sort,
-  metrics,
-  updateRoute,
-}: Pick<SidebarProps, "query" | "sort" | "metrics" | "updateRoute">) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex min-w-0 flex-wrap gap-2 px-2 pb-1">
-      <input
-        type="search"
-        className="app-input min-w-0 flex-1"
-        value={query}
-        onChange={(event) =>
-          updateRoute({
-            q: event.target.value || null,
-            machine: null,
-          })
-        }
-        aria-label={t("fleetMonitor.searchMachines")}
-        placeholder={t("fleetMonitor.searchMachines")}
-      />
-      <ThemedSelect
-        aria-label={t("fleetMonitor.sort", "Sort machines")}
-        value={sort}
-        fitContent
-        onChange={(event) =>
-          updateRoute({
-            sort:
-              event.target.value === "attention" ? null : event.target.value,
-          })
-        }
-      >
-        {sortModes.map((item) => (
-          <option key={item} value={item}>
-            {item === "attention" ? t("fleetMonitor.attention") : metrics[item]}
-          </option>
-        ))}
-      </ThemedSelect>
-    </div>
   );
 }

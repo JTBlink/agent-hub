@@ -1,26 +1,27 @@
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
 import {
-  ArrowDown,
-  ArrowDownUp,
   ArrowUpRight,
   LoaderCircle,
   SquareTerminal,
-  ChevronDown,
   Layers,
-  Search,
   TriangleAlert,
   Wifi,
   WifiOff,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { loadPercent } from "../../lib/systemLoad";
+import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
 import type { FleetMachine } from "./api";
-import { FleetMachineDetails } from "./FleetMachineDetails";
+import { MachineActions, type ProcessAction } from "./MachineActions";
+import { FleetProcessPanel } from "./FleetProcessPanel";
+import { useProcessPanel } from "./useProcessPanel";
 import { formatPercent, machineName } from "./format";
 import { useFleetTerminal } from "./useFleetTerminal";
-import { metricKeys, type MetricKey } from "./timeline";
+import {
+  FleetMachineFilters,
+  type MachineFilters,
+} from "./FleetMachineFilters";
 import { statuses } from "./filters";
-import { availableCapacity } from "./capacity";
+import { FleetResourceMeters } from "./FleetResourceMeters";
 
 const icons = {
   all: Layers,
@@ -29,20 +30,15 @@ const icons = {
   offline: WifiOff,
 };
 type Status = (typeof statuses)[number];
-interface OverviewProps {
+interface OverviewProps extends MachineFilters {
   machines: FleetMachine[];
   source: string;
   counts: Record<Status, number>;
   labels: Record<Status | "unknown", string>;
   samplingLabels: Record<FleetMachine["sampling"], string>;
-  metrics: Record<MetricKey, string>;
   alarms: ReadonlyMap<string, string[]>;
   selectedId: string | null;
-  onSelect: (id: string | null) => void;
   view: Status;
-  query: string;
-  sort: MetricKey | "attention";
-  updateRoute: (values: Record<string, string | null>) => void;
   showEmpty: boolean;
 }
 
@@ -51,19 +47,21 @@ export function FleetOverview(props: OverviewProps) {
   const { machines, labels, metrics, view, query, updateRoute } = props;
   const percent = formatPercent(i18n.language);
   const terminal = useFleetTerminal(props.source);
+  const board = useRef<HTMLDivElement>(null);
+  const panel = useProcessPanel(props.source, machines, board);
   const time = new Intl.DateTimeFormat(i18n.language, { timeStyle: "medium" });
   return (
-    <section
-      className="app-panel min-w-0"
-      aria-label={t("fleetMonitor.overview")}
-    >
+    <section className="min-w-0" aria-label={t("fleetMonitor.overview")}>
       <OverviewFilters {...props} />
-      {machines.length ? (
-        <>
-          <OverviewHeader {...props} />
-          <ul className="divide-y divide-border-subtle">
+      <div
+        ref={board}
+        className="fleet-board"
+        data-docked={!!panel.machine && panel.docked}
+      >
+        {machines.length ? (
+          <ul className="fleet-machines">
             {machines.map((machine) => (
-              <MachineRow
+              <MachineCard
                 key={JSON.stringify([props.source, machine.id])}
                 machine={machine}
                 terminal={terminal}
@@ -75,29 +73,44 @@ export function FleetOverview(props: OverviewProps) {
                 sampling={props.samplingLabels[machine.sampling]}
                 reasons={props.alarms.get(machine.id)}
                 selected={props.selectedId === machine.id}
-                onSelect={props.onSelect}
+                inspecting={panel.machine?.id === machine.id}
+                docked={panel.docked}
+                inspect={(trigger) => panel.inspect(machine.id, trigger)}
               />
             ))}
           </ul>
-        </>
-      ) : (
-        props.showEmpty && (
-          <div className="flex flex-wrap items-center justify-center gap-2 border-t border-border-subtle p-6 text-sm text-muted">
-            {t("fleetMonitor.noMachines")}
-            {(query || view !== "all") && (
-              <button
-                type="button"
-                className="app-button-secondary"
-                onClick={() =>
-                  updateRoute({ view: null, q: null, machine: null })
-                }
-              >
-                {t("fleetMonitor.clearFilters")}
-              </button>
-            )}
-          </div>
-        )
-      )}
+        ) : (
+          props.showEmpty && (
+            <div className="flex flex-wrap items-center justify-center gap-2 border-t border-border-subtle p-6 text-sm text-muted">
+              {t("fleetMonitor.noMachines")}
+              {(query || view !== "all") && (
+                <button
+                  type="button"
+                  className="app-button-secondary"
+                  onClick={() =>
+                    updateRoute({ view: null, q: null, machine: null })
+                  }
+                >
+                  {t("fleetMonitor.clearFilters")}
+                </button>
+              )}
+            </div>
+          )
+        )}
+        {panel.machine && (
+          <FleetProcessPanel
+            key={JSON.stringify([
+              props.source,
+              panel.machine.id,
+              panel.machine.connection,
+            ])}
+            machine={panel.machine}
+            source={props.source}
+            docked={panel.docked}
+            close={panel.close}
+          />
+        )}
+      </div>
     </section>
   );
 }
@@ -107,13 +120,18 @@ function OverviewFilters({
   labels,
   view,
   query,
+  sort,
+  metrics,
   updateRoute,
 }: OverviewProps) {
   const { t } = useTranslation();
+  const sidebar = useContext(SidebarVisibilityContext);
+  const sidebarVisible =
+    sidebar?.routeSidebarContainer && sidebar.resourcePanelVisible;
   return (
     <div className="fleet-filters">
       <div
-        className="flex min-w-0 flex-wrap gap-x-1"
+        className="fleet-filter-counts"
         role="group"
         aria-label={t("fleetMonitor.status")}
       >
@@ -145,75 +163,31 @@ function OverviewFilters({
           );
         })}
       </div>
-      <label className="relative min-w-0">
-        <Search
-          size={14}
-          aria-hidden="true"
-          className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-muted"
+      {!sidebarVisible && (
+        <FleetMachineFilters
+          query={query}
+          sort={sort}
+          metrics={metrics}
+          updateRoute={updateRoute}
         />
-        <input
-          type="search"
-          className="app-input w-full pl-7"
-          value={query}
-          onChange={(event) =>
-            updateRoute({ q: event.target.value || null, machine: null })
-          }
-          aria-label={t("fleetMonitor.searchMachines")}
-          placeholder={t("fleetMonitor.searchMachines")}
-        />
-      </label>
+      )}
     </div>
   );
 }
 
-function OverviewHeader({ labels, metrics, sort, updateRoute }: OverviewProps) {
-  const { t } = useTranslation();
-  return (
-    <div className="fleet-grid fleet-head">
-      <span>{t("fleetMonitor.machine")}</span>
-      <span>{t("fleetMonitor.status")}</span>
-      {metricKeys.map((key) => (
-        <button
-          key={key}
-          type="button"
-          className="flex items-center gap-1 hover:text-primary"
-          title={
-            sort === key
-              ? labels.attention
-              : t("fleetMonitor.sortByUsage", { metric: metrics[key] })
-          }
-          onClick={() => updateRoute({ sort: sort === key ? null : key })}
-        >
-          {metrics[key]}
-          {sort === key ? (
-            <ArrowDown
-              size={13}
-              className="text-accent"
-              aria-label={t("fleetMonitor.sortByUsage", {
-                metric: metrics[key],
-              })}
-            />
-          ) : (
-            <ArrowDownUp size={12} aria-hidden="true" />
-          )}
-        </button>
-      ))}
-    </div>
-  );
-}
+type CardProps = Pick<OverviewProps, "source" | "metrics"> &
+  ProcessAction & {
+    machine: FleetMachine;
+    terminal: ReturnType<typeof useFleetTerminal>;
+    percent: ReturnType<typeof formatPercent>;
+    time: Intl.DateTimeFormat;
+    connection: string;
+    sampling: string;
+    reasons?: string[];
+    selected: boolean;
+  };
 
-type RowProps = Pick<OverviewProps, "source" | "metrics" | "onSelect"> & {
-  machine: FleetMachine;
-  terminal: ReturnType<typeof useFleetTerminal>;
-  percent: ReturnType<typeof formatPercent>;
-  time: Intl.DateTimeFormat;
-  connection: string;
-  sampling: string;
-  reasons?: string[];
-  selected: boolean;
-};
-
-function MachineRow({
+function MachineCard({
   machine,
   source,
   terminal,
@@ -224,17 +198,26 @@ function MachineRow({
   sampling,
   reasons,
   selected,
-  onSelect,
-}: RowProps) {
+  inspecting,
+  docked,
+  inspect,
+}: CardProps) {
   const { t } = useTranslation();
-  const details = useRef<HTMLButtonElement>(null);
+  const card = useRef<HTMLLIElement>(null);
   const name = machineName(machine, t("fleetMonitor.local"));
   useEffect(() => {
-    if (selected) details.current?.scrollIntoView?.({ block: "nearest" });
+    if (selected) card.current?.scrollIntoView?.({ block: "nearest" });
   }, [selected]);
   return (
-    <li>
-      <div className="fleet-grid fleet-row" data-selected={selected}>
+    <li
+      ref={card}
+      aria-label={name}
+      className="fleet-machine app-panel min-w-0"
+      data-selected={selected}
+      data-inspecting={inspecting}
+      data-attention={!!reasons}
+    >
+      <div className="fleet-machine-header">
         <TerminalButton machine={machine} name={name} terminal={terminal} />
         <MachineStatus
           machine={machine}
@@ -242,50 +225,33 @@ function MachineRow({
           sampling={sampling}
           time={time}
         />
-        <ResourceMeters machine={machine} metrics={metrics} percent={percent} />
-        <button
-          type="button"
-          ref={details}
-          className="app-button-ghost fleet-disclosure"
-          aria-expanded={selected}
-          aria-label={t("fleetMonitor.machineDetails", { machine: name })}
-          title={t("fleetMonitor.machineDetails", { machine: name })}
-          onClick={() => onSelect(selected ? null : machine.id)}
-        >
-          <ChevronDown
-            size={16}
-            aria-hidden="true"
-            className={selected ? "rotate-180" : ""}
-          />
-        </button>
-        {terminal.failed === machine.id && (
-          <span className="col-span-full text-xs text-warning" role="alert">
-            {t(
-              machine.local
-                ? "terminal.chooseProject"
-                : "fleetMonitor.terminalError",
-            )}
-          </span>
-        )}
-        {reasons && (
-          <span className="col-span-full flex items-center gap-1 text-xs text-warning">
-            <TriangleAlert size={13} aria-hidden="true" />
-            {reasons.join(" / ")}
-          </span>
-        )}
-      </div>
-      {selected && (
-        <FleetMachineDetails
+        <MachineActions
           machine={machine}
           source={source}
-          metrics={metrics}
-          connection={connection}
-          sampling={sampling}
-          close={() => {
-            onSelect(null);
-            details.current?.focus();
-          }}
+          inspecting={inspecting}
+          docked={docked}
+          inspect={inspect}
         />
+      </div>
+      <FleetResourceMeters
+        machine={machine}
+        metrics={metrics}
+        percent={percent}
+      />
+      {terminal.failed === machine.id && (
+        <span className="fleet-notice text-xs text-warning" role="alert">
+          {t(
+            machine.local
+              ? "terminal.chooseProject"
+              : "fleetMonitor.terminalError",
+          )}
+        </span>
+      )}
+      {reasons && (
+        <span className="fleet-notice flex items-center gap-1.5 text-xs text-warning">
+          <TriangleAlert size={13} aria-hidden="true" />
+          {reasons.join(" / ")}
+        </span>
       )}
     </li>
   );
@@ -295,7 +261,7 @@ function TerminalButton({
   machine,
   name,
   terminal,
-}: Pick<RowProps, "machine" | "terminal"> & { name: string }) {
+}: Pick<CardProps, "machine" | "terminal"> & { name: string }) {
   const { t } = useTranslation();
   const online = machine.connection === "online";
   const opening = terminal.opening === machine.id;
@@ -319,8 +285,8 @@ function TerminalButton({
         )}
       </span>
       <span className="min-w-0">
-        <span className="flex items-center gap-1 font-semibold">
-          <span className="truncate">{name}</span>
+        <span className="fleet-name flex items-center gap-1 font-semibold">
+          <span className="min-w-0 break-words">{name}</span>
           {online && (
             <ArrowUpRight
               size={13}
@@ -329,7 +295,7 @@ function TerminalButton({
             />
           )}
         </span>
-        <span className="block truncate text-xs text-muted" title={platform}>
+        <span className="block break-words text-xs text-muted" title={platform}>
           {platform}
         </span>
       </span>
@@ -342,13 +308,13 @@ function MachineStatus({
   connection,
   sampling,
   time,
-}: Pick<RowProps, "machine" | "connection" | "sampling" | "time">) {
+}: Pick<CardProps, "machine" | "connection" | "sampling" | "time">) {
   const { t } = useTranslation();
   const online = machine.connection === "online";
   const fresh = online && machine.sampling === "fresh";
   const sample = machine.sample;
   return (
-    <div className="fleet-status min-w-0 text-xs">
+    <div className="fleet-status min-w-0 text-xs text-right">
       <span className={online ? "text-success" : "text-muted"}>
         <span
           className="mr-1.5 inline-block size-1.5 rounded-full bg-current align-middle"
@@ -357,7 +323,7 @@ function MachineStatus({
         {connection}
       </span>
       {!fresh && (online || sample) && (
-        <span className="block text-warning">{sampling}</span>
+        <span className="ml-1 text-warning">{sampling}</span>
       )}
       {sample && (
         <time
@@ -369,57 +335,11 @@ function MachineStatus({
             new Date(sample.at).toLocaleString()
           }
         >
-          {time.format(sample.at)}
+          {new Date(sample.at).toDateString() === new Date().toDateString()
+            ? time.format(sample.at)
+            : new Date(sample.at).toLocaleDateString()}
         </time>
       )}
     </div>
-  );
-}
-
-function ResourceMeters({
-  machine,
-  metrics,
-  percent,
-}: Pick<RowProps, "machine" | "metrics" | "percent">) {
-  const { t } = useTranslation();
-  const { sample } = machine;
-  const fresh = machine.connection === "online" && machine.sampling === "fresh";
-  const free = availableCapacity(sample);
-  return (
-    <>
-      {" "}
-      {metricKeys.map((key) => {
-        const value = loadPercent(sample?.[key]);
-        return (
-          <div
-            key={key}
-            className="fleet-meter min-w-0 tabular-nums"
-            role="group"
-            aria-label={metrics[key]}
-            data-metric={key}
-            data-live={fresh}
-          >
-            <span className="fleet-caption text-xs text-muted">
-              {metrics[key]}
-            </span>
-            <div className="fleet-values flex flex-wrap items-baseline justify-between gap-x-1">
-              <span className={fresh ? "font-semibold" : "text-muted"}>
-                {percent(value)}
-              </span>
-              {free[key] && (
-                <span className="text-xs text-secondary">
-                  {t("fleetMonitor.availableCapacity", {
-                    available: free[key],
-                  })}
-                </span>
-              )}
-            </div>
-            <span className="fleet-track" aria-hidden="true">
-              {value !== null && <span style={{ width: value + "%" }} />}
-            </span>
-          </div>
-        );
-      })}
-    </>
   );
 }

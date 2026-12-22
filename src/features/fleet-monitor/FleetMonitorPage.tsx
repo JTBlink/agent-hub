@@ -519,7 +519,6 @@ export function FleetMonitorPage({
           machines={displayed}
           selectedId={machineId}
           alarms={activeAlarms}
-          onSelect={selectMachine}
           view={view}
           query={query}
           sort={sort}

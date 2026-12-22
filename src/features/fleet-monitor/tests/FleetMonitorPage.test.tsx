@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { expect, it, vi } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import i18n, { i18nReady } from "../../../i18n";
 import { SidebarVisibilityContext } from "../../../hooks/sidebarVisibility";
 import { FleetMonitorPage } from "../FleetMonitorPage";
@@ -26,6 +26,23 @@ vi.mock("../api", () => ({
   fleetMonitorSnapshot: vi.fn(),
   markFleetAlertsRead: vi.fn(),
 }));
+
+const prototype = HTMLDialogElement.prototype;
+const originalDialog = {
+  showModal: prototype.showModal,
+  close: prototype.close,
+};
+beforeAll(() => {
+  prototype.showModal = function () {
+    this.open = true;
+  };
+  prototype.close = function () {
+    this.open = false;
+  };
+});
+afterAll(() => {
+  Object.assign(prototype, originalDialog);
+});
 
 it("locates an alert in its original Core and preserves the stale reading", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -140,22 +157,27 @@ it("locates an alert in its original Core and preserves the stale reading", asyn
     await act(async () => notice?.click());
     expect(markFleetAlertsRead).toHaveBeenCalledWith(["alert-one"]);
     expect(fleetMonitorSnapshot).toHaveBeenCalledWith("hc:demo", true, false);
-    const detail = host.querySelector("aside");
+    const detail = host.querySelector('li[data-selected="true"]');
     expect(detail?.textContent).toContain("demo-node");
     expect(detail?.textContent).toContain("Last known readings");
     expect(
-      Array.from(
-        detail!.querySelectorAll('[aria-label="Metrics"] strong'),
-        (value) => value.textContent,
-      ),
-    ).toEqual(["92%", "10.0 GiB available", "78.0 GiB available"]);
-    expect(detail?.textContent).toContain("37.5% used");
-    expect(detail?.textContent).toContain("22% used");
+      Array.from(detail!.querySelectorAll('[role="meter"]'), (meter) => [
+        meter.getAttribute("aria-label"),
+        meter.getAttribute("aria-valuetext"),
+      ]),
+    ).toEqual([
+      ["CPU", "92%"],
+      ["Memory", "37.5%"],
+      ["System disk", "22%"],
+    ]);
+    expect(detail?.textContent).toContain("10.0 GiB available");
+    expect(detail?.textContent).toContain("78.0 GiB available");
     expect(detail?.textContent).toContain("6.0 GiB used / 16.0 GiB total");
     expect(detail?.textContent).toContain(
       "22.0 GiB occupied / 100.0 GiB total",
     );
-    expect(detail?.textContent).toContain("8 logical cores · 4 physical cores");
+    expect(detail?.textContent).toContain("8 logical cores");
+    expect(detail?.textContent).toContain("4 physical cores");
     expect(detail?.textContent).not.toContain("Memory pressure normal");
     expect(detail?.querySelector("figure")).toBeNull();
     expect(detail?.querySelector("a")?.getAttribute("href")).toBe(
@@ -180,17 +202,14 @@ it("locates an alert in its original Core and preserves the stale reading", asyn
     );
     expect(host.querySelector("table")).toBeNull();
 
-    const close = host.querySelector<HTMLButtonElement>(
-      'aside button[aria-label="Close"]',
-    )!;
-    await act(async () => close.click());
-    expect(host.querySelector("aside")).toBeNull();
-
+    expect(host.querySelector("aside,dialog")).toBeNull();
     const machine = [...sidebar.querySelectorAll("button")].find((button) =>
       button.textContent?.includes("demo-node"),
     )!;
     await act(async () => machine.click());
-    expect(host.querySelector("aside")?.textContent).toContain("demo-node");
+    expect(
+      host.querySelector('li[data-selected="true"]')?.textContent,
+    ).toContain("demo-node");
     expect(machine.getAttribute("aria-current")).toBe("page");
     expect(host.querySelector("table")).toBeNull();
   } finally {
@@ -235,12 +254,36 @@ it("starts with all machines and polls processes only on demand", async () => {
     unread: 0,
     error: null,
   });
+  const observers = new Set<ResizeObserverCallback>();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      private callback: ResizeObserverCallback;
+      constructor(callback: ResizeObserverCallback) {
+        this.callback = callback;
+      }
+      observe() {
+        observers.add(this.callback);
+      }
+      disconnect() {
+        observers.delete(this.callback);
+      }
+    },
+  );
+  async function resize(width: number) {
+    await act(async () => {
+      for (const notify of observers)
+        notify(
+          [{ contentRect: { width } } as ResizeObserverEntry],
+          {} as ResizeObserver,
+        );
+    });
+  }
   const readProcesses = vi.mocked(fleetMonitorProcesses);
-  readProcesses
-    .mockClear()
-    .mockResolvedValue([
-      { pid: 42, name: "demo-process", cpu_percent: 5, memory_bytes: 1024 },
-    ]);
+  readProcesses.mockClear().mockResolvedValue([
+    { pid: 42, name: "demo-process", cpu_percent: 5, memory_bytes: 1024 },
+    { pid: 73, name: "memory-worker", cpu_percent: 2, memory_bytes: 8192 },
+  ]);
 
   try {
     await act(async () => {
@@ -263,42 +306,97 @@ it("starts with all machines and polls processes only on demand", async () => {
     expect(host.querySelector("li")?.textContent).toContain(
       "Waiting for sample",
     );
-    const details = host.querySelector<HTMLButtonElement>(
-      'button[aria-label="Details for Local"]',
-    )!;
-    await act(async () => details.click());
-    expect(
-      sidebar.querySelector('[aria-current="page"]')?.textContent,
-    ).toContain("Local");
-    expect(host.querySelector("aside h2")?.textContent).toBe("Local");
-    expect(
-      Array.from(
-        host.querySelectorAll('[aria-label="Metrics"] strong'),
-        (value) => value.textContent,
-      ),
-    ).toEqual(["—", "—", "—"]);
-    expect(host.querySelector("figure")).toBeNull();
+    expect(host.querySelector("li")?.textContent).toContain("Local");
+    expect(host.querySelector("li")?.textContent).toContain("System disk");
+    expect(host.querySelector('[role="meter"]')).toBeNull();
+    expect(host.querySelector("dialog")).toBeNull();
     expect(readProcesses).not.toHaveBeenCalled();
     const processes = host.querySelector<HTMLButtonElement>(
-      "aside button[aria-expanded]",
+      'button[aria-haspopup="dialog"]',
     )!;
+    processes.focus();
     await act(async () => processes.click());
-    expect(processes.getAttribute("aria-expanded")).toBe("true");
-    expect(host.querySelector("aside table")?.textContent).toContain(
-      "demo-process",
-    );
+    const dialog = host.querySelector("dialog")!;
+    expect(dialog.open).toBe(true);
+    const names = () =>
+      Array.from(dialog.querySelectorAll("tbody th"), (row) => row.textContent);
+    expect(names()).toEqual(["demo-processPID 42", "memory-workerPID 73"]);
+    const memory =
+      dialog.querySelectorAll<HTMLButtonElement>("thead button")[1];
+    await act(async () => memory.click());
+    expect(names()).toEqual(["memory-workerPID 73", "demo-processPID 42"]);
+    const query = dialog.querySelector<HTMLInputElement>(
+      'input[type="search"]',
+    )!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set?.call(query, "42");
+      query.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(names()).toEqual(["demo-processPID 42"]);
+    query.focus();
+    expect(document.activeElement).toBe(query);
     expect(readProcesses).toHaveBeenCalledExactlyOnceWith("default", "local");
-
-    await act(async () => processes.click());
+    readProcesses.mockRejectedValueOnce(new Error("probe unavailable"));
     await act(async () => vi.advanceTimersByTimeAsync(10_000));
-    expect(readProcesses).toHaveBeenCalledTimes(1);
-
-    const close = host.querySelector<HTMLButtonElement>(
-      'aside button[aria-label="Close"]',
+    expect(dialog.textContent).toContain("probe unavailable");
+    expect(document.activeElement).toBe(query);
+    let finishRetry!: () => void;
+    readProcesses.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishRetry = () =>
+          resolve([
+            {
+              pid: 42,
+              name: "demo-process",
+              cpu_percent: 4,
+              memory_bytes: 1024,
+            },
+          ]);
+      }),
+    );
+    const retry = [...dialog.querySelectorAll("button")].find(
+      (button) => button.textContent === "Retry",
     )!;
-    await act(async () => close.click());
-    expect(host.querySelector("aside")).toBeNull();
-    expect(sidebar.querySelector('[aria-current="page"]')).toBeNull();
+    await act(async () => retry.click());
+    expect(retry.disabled).toBe(true);
+    await act(async () => retry.click());
+    expect(readProcesses).toHaveBeenCalledTimes(3);
+    await act(async () => finishRetry());
+    expect(query.value).toBe("42");
+    expect(dialog.textContent).not.toContain("probe unavailable");
+    expect(memory.closest("th")?.getAttribute("aria-sort")).toBe("descending");
+    await act(async () => {
+      dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
+    });
+    expect(host.querySelector("dialog")).toBeNull();
+    expect(document.activeElement).toBe(processes);
+    await act(async () => vi.advanceTimersByTimeAsync(10_000));
+    expect(readProcesses).toHaveBeenCalledTimes(3);
+    await act(async () => processes.click());
+    const search = host.querySelector<HTMLInputElement>(
+      'dialog input[type="search"]',
+    )!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set?.call(search, "memory");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await resize(1500);
+    expect(host.querySelector("dialog")).toBeNull();
+    expect(
+      host.querySelector<HTMLInputElement>('aside input[type="search"]')?.value,
+    ).toBe("memory");
+    await resize(900);
+    expect(
+      host.querySelector<HTMLInputElement>('dialog input[type="search"]')
+        ?.value,
+    ).toBe("memory");
+    expect(readProcesses).toHaveBeenCalledTimes(4);
   } finally {
     await act(async () => root.unmount());
     host.remove();
