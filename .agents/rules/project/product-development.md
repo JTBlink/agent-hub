@@ -84,6 +84,26 @@ npm run build -- --product personal                  # 只构建前端
 
 也可将 `--product` 指向产品 JSON 文件。外部产品可通过清单的 `version` 设置桌面和 CLI 版本，省略时继承应用 `VERSION`。生成的配置、入口与缓存由脚本管理。
 
+### 定制产品升级源
+
+产品清单可通过 `updateSource` 指定自己的发布仓库；对应的 `gitlab` 或 `github` 特性必须启用。
+
+```json
+{
+  "updateSource": {
+    "provider": "gitlab",
+    "host": "gitlab.example.com",
+    "repository": "team/subgroup/desktop"
+  }
+}
+```
+
+`host` 填主机名，可带端口，不包含协议或路径。`repository` 填完整项目路径，支持 GitLab 子群组。凭据不写入清单；GitLab 复用应用的 glab 配置与该主机的登录身份，GitHub 显式源复用 gh 登录。私有发布页使用浏览器自己的登录状态。
+
+设置中的「检查更新」比较当前产品版本与 Release 稳定版本，发现更新后打开该产品发布页，由用户下载并安装对应平台安装包。GitLab 按 SemVer 选择最高稳定版本，忽略预发布、非版本标签和未来发布；只有 Git tag 而未创建 Release 的版本不可见。查询或鉴权失败会显示检查失败。
+
+配置随产品构建传入 Rust，修改后需重新构建桌面和配套 CLI。标准版未配置时保留官方公开 GitHub 源；其他产品未配置时显示暂无发布，不回退到标准版。SDK 宿主身份与编译身份不一致时不继承升级源，需使用自身产品清单重新构建。此配置不启用自动下载安装或自动重启。
+
 ## 仓库与升级入口
 
 | 仓库                                                                    | 维护范围                                                                    |

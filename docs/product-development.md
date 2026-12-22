@@ -10,6 +10,10 @@
 
 见 [现行章节](../.agents/rules/project/product-development.md#工作台预设)。
 
+### 定制产品升级源
+
+见 [现行章节](../.agents/rules/project/product-development.md#定制产品升级源)。
+
 ## 仓库与升级入口
 
 见 [现行章节](../.agents/rules/project/product-development.md#仓库与升级入口)。

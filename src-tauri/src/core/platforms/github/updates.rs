@@ -60,5 +60,43 @@ pub fn check_update(current: &str, proxy: Option<&str>) -> Result<AppUpdateInfo,
     release_info(current, fetch_release(&client, LATEST_RELEASE_API)?)
 }
 
+/// Explicit product feed; private repositories use the existing authenticated CLI.
+pub(crate) fn check_source(
+    current: &str,
+    proxy: Option<&str>,
+    source: &crate::core::app_updates::UpdateSource,
+) -> Result<AppUpdateInfo, AppError> {
+    use crate::core::platforms::{
+        cli::{api_arguments, PlatformCli},
+        contracts::Provider,
+    };
+    let cwd = crate::core::central_repo::home_base_dir();
+    let cli = PlatformCli {
+        provider: Provider::Github,
+        host: &source.host,
+        launcher: None,
+        cwd: &cwd,
+        proxy_url: proxy,
+    };
+    let endpoint = format!("repos/{}/releases/latest", source.repository);
+    let response = cli
+        .run(
+            &api_arguments(Provider::Github, &source.host, "GET", endpoint),
+            &std::sync::atomic::AtomicBool::new(false),
+        )
+        .map_err(|_| AppError::network("APP_UPDATE_CHECK_FAILED"))?;
+    let release: Release = serde_json::from_str(&response)
+        .map_err(|_| AppError::network("APP_UPDATE_INVALID_RELEASE"))?;
+    let tag = release.tag_name.trim().to_owned();
+    let mut info = release_info(current, release)?;
+    info.release_url = format!(
+        "https://{}/{}/releases/tag/{}",
+        source.host,
+        source.repository,
+        urlencoding::encode(&tag)
+    );
+    Ok(info)
+}
+
 #[cfg(test)]
 mod tests;

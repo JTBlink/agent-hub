@@ -437,3 +437,46 @@ it("lets a product select code contributions independently of its platform", () 
     rmSync(config, { recursive: true, force: true });
   }
 });
+
+it("validates and carries a private product release source into the Rust build", () => {
+  const updateSource = {
+    provider: "gitlab",
+    host: "gitlab.example.com:8443",
+    repository: "team/subgroup/desktop",
+  };
+  const features = { ...cargoFeatures, gitlab: [] };
+  expect(
+    resolveProduct({ ...base, features: ["gitlab"], updateSource }, features)
+      .updateSource,
+  ).toEqual(updateSource);
+  for (const invalid of [
+    { ...updateSource, host: "https://gitlab.example.com" },
+    { ...updateSource, repository: "team/../desktop" },
+    { ...updateSource, repository: "team/app?token=secret" },
+    { ...updateSource, token: "secret" },
+    { ...updateSource, provider: "other" },
+  ])
+    expect(() =>
+      resolveProduct(
+        { ...base, features: ["gitlab"], updateSource: invalid },
+        features,
+      ),
+    ).toThrow(/update source/);
+  expect(() => resolveProduct({ ...base, updateSource }, features)).toThrow(
+    /update source/,
+  );
+  const directory = mkdtempSync(join(tmpdir(), "agenthub-release-source-"));
+  try {
+    const manifest = join(directory, "product.json");
+    writeFileSync(
+      manifest,
+      JSON.stringify({ ...base, features: ["gitlab"], updateSource }),
+    );
+    const product = loadProduct(manifest);
+    expect(JSON.parse(product.environment.AGENT_HUB_UPDATE_SOURCE)).toEqual(
+      updateSource,
+    );
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

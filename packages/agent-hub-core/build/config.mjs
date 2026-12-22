@@ -135,6 +135,30 @@ export function resolveProduct(input, cargoFeatures) {
   )
     throw new Error("Invalid product icon directory");
   const selected = resolveFeatures(input.features, cargoFeatures);
+  const updateSource = input.updateSource;
+  if (updateSource !== undefined) {
+    if (
+      !updateSource ||
+      typeof updateSource !== "object" ||
+      !["github", "gitlab"].includes(updateSource.provider) ||
+      !selected.has(updateSource.provider) ||
+      typeof updateSource.host !== "string" ||
+      !/^[a-zA-Z0-9.-]+(?::[0-9]+)?$/.test(updateSource.host) ||
+      typeof updateSource.repository !== "string" ||
+      !/^[a-zA-Z0-9_.-]+(?:\/[a-zA-Z0-9_.-]+)+$/.test(
+        updateSource.repository,
+      ) ||
+      updateSource.repository
+        .split("/")
+        .some((part) => part === "." || part === "..") ||
+      Object.keys(updateSource).some(
+        (key) => !["provider", "host", "repository"].includes(key),
+      )
+    )
+      throw new Error(
+        "Invalid product update source or disabled provider feature",
+      );
+  }
   const pageOverrides = input.pageOverrides;
   if (
     pageOverrides !== undefined &&
@@ -208,6 +232,7 @@ export function resolveProduct(input, cargoFeatures) {
     throw new Error("Default sidebar panel must be an enabled panel");
   return {
     id: input.id,
+    ...(updateSource === undefined ? {} : { updateSource }),
     ...(input.dataId === undefined ? {} : { dataId: input.dataId }),
     ...(input.version === undefined ? {} : { version: input.version }),
     ...(input.productName === undefined
@@ -442,6 +467,7 @@ export function loadProduct(
     AGENT_HUB_PRODUCT_CONFIG: configPath,
     AGENT_HUB_PRODUCT_HASH: hash,
     AGENT_HUB_PRODUCT_VERSION: product.version,
+    AGENT_HUB_UPDATE_SOURCE: JSON.stringify(config.updateSource ?? null),
     AGENT_HUB_PRODUCT_CLI_NAME: product.cliName,
     AGENT_HUB_PRODUCT_FEATURES: config.features.join(","),
     AGENT_HUB_BASE_COMMIT: baseCommit,

@@ -9,6 +9,7 @@ fn main() {
     // A shared target directory can reuse this executable across worktrees.
     let root =
         PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("Cargo manifest directory"));
+    println!("cargo:rerun-if-changed=build/product.rs");
     product::prepare(&root);
     default_content::prepare(&root);
     println!("cargo:rustc-check-cfg=cfg(agent_hub_desktop_plugin)");

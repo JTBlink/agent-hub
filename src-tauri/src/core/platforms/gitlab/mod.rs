@@ -12,3 +12,5 @@ pub(crate) const CLI: &str = "glab";
 pub(crate) fn login_name(user: &serde_json::Value) -> Option<&str> {
     user["username"].as_str()
 }
+
+pub(crate) mod updates;

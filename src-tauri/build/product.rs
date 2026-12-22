@@ -9,6 +9,15 @@ pub fn prepare(root: &Path) {
         "Invalid product version"
     );
     println!("cargo:rustc-env=AGENT_HUB_PRODUCT_VERSION={version}");
+    println!("cargo:rerun-if-env-changed=AGENT_HUB_UPDATE_SOURCE");
+    let update_source = std::env::var("AGENT_HUB_UPDATE_SOURCE").unwrap_or_else(|_| "null".into());
+    let _: serde_json::Value =
+        serde_json::from_str(&update_source).expect("Invalid product update source");
+    assert!(
+        !update_source.chars().any(char::is_control),
+        "Invalid product update source"
+    );
+    println!("cargo:rustc-env=AGENT_HUB_UPDATE_SOURCE={update_source}");
     let revision_file = root.join("../SDK_REVISION");
     println!("cargo:rerun-if-changed={}", revision_file.display());
     let revision = std::fs::read_to_string(revision_file).unwrap_or_else(|_| "unknown".into());
