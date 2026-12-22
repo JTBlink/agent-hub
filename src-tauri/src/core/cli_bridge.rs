@@ -310,7 +310,7 @@ fn bridge_publish_lock() -> Result<File> {
     Ok(lock)
 }
 
-fn file_digest(path: &Path) -> Result<[u8; 32]> {
+pub(super) fn file_digest(path: &Path) -> Result<[u8; 32]> {
     let mut file = std::fs::File::open(path)?;
     let mut digest = Sha256::new();
     let mut buffer = [0u8; 8192];

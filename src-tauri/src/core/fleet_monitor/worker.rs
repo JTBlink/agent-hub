@@ -33,6 +33,8 @@ use std::{net::TcpListener, sync::Arc};
 
 const TERMINAL: &str = "fleet-monitor";
 const PROTOCOL: u32 = 2;
+// Bump when a same-version desktop needs new behavior on the existing wire protocol.
+const COLLECTOR_REVISION: u32 = 1;
 #[cfg(feature = "companion-cli")]
 const REQUEST_LIMIT: u64 = 128 * 1024;
 const REPLY_LIMIT: u64 = 32 * 1024 * 1024;
@@ -163,7 +165,14 @@ impl Client {
                 terminal["labels"]["agenthub.service"] == "fleet-monitor",
                 "The fleet-monitor terminal name is already in use"
             );
-            if terminal["labels"]["agenthub.generation"] == self.generation {
+            if terminal["labels"]["agenthub.generation"] == self.generation
+                && !needs_upgrade(
+                    &path,
+                    &self.generation,
+                    &collector_path(&directory),
+                    cli_bridge::validated_path,
+                )?
+            {
                 Ok(())
             } else {
                 let address = terminal["address"]
@@ -216,7 +225,10 @@ fn state_dir(workspace: &Path) -> PathBuf {
 
 fn generation(database: &Path) -> String {
     let path_hash = hex::encode(Sha256::digest(database.as_os_str().as_encoded_bytes()));
-    format!("{}:{PROTOCOL}:{path_hash}", crate::product::version())
+    format!(
+        "{}:{PROTOCOL}:{path_hash}:{COLLECTOR_REVISION}",
+        crate::product::version()
+    )
 }
 
 fn path_argument(path: &Path) -> Result<String> {
@@ -246,10 +258,14 @@ fn open_lock(directory: &Path, filename: &str) -> Result<fs::File> {
         .open(directory.join(filename))?)
 }
 
+fn collector_path(directory: &Path) -> PathBuf {
+    directory.join(format!("collector{}", std::env::consts::EXE_SUFFIX))
+}
+
 fn stage_collector(workspace: &Path) -> Result<PathBuf> {
     let source = cli_bridge::validated_path()?;
     let directory = prepare_state(workspace)?;
-    let destination = directory.join(format!("collector{}", std::env::consts::EXE_SUFFIX));
+    let destination = collector_path(&directory);
     // Windows holds the running executable open. Keep the public CLI bridge replaceable.
     let staged = tempfile::NamedTempFile::new_in(&directory)?;
     fs::copy(source, staged.path())?;
@@ -257,21 +273,55 @@ fn stage_collector(workspace: &Path) -> Result<PathBuf> {
     Ok(destination)
 }
 
-fn open_endpoint(path: &Path, generation: &str) -> Result<Option<(TcpStream, uuid::Uuid)>> {
+fn read_endpoint(path: &Path) -> Result<Option<Endpoint>> {
     let bytes = match fs::read(path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error.into()),
     };
-    let endpoint: Endpoint = serde_json::from_slice(&bytes)?;
-    if endpoint.protocol != PROTOCOL || endpoint.generation != generation {
-        return Ok(None);
+    Ok(Some(serde_json::from_slice(&bytes)?))
+}
+
+impl Endpoint {
+    fn compatible(&self, generation: &str) -> bool {
+        self.protocol == PROTOCOL && self.generation == generation
     }
-    let address = (Ipv4Addr::LOCALHOST, endpoint.port).into();
-    let Ok(stream) = TcpStream::connect_timeout(&address, Duration::from_millis(250)) else {
+
+    fn connect(&self) -> Option<TcpStream> {
+        let address = (Ipv4Addr::LOCALHOST, self.port).into();
+        TcpStream::connect_timeout(&address, Duration::from_millis(250)).ok()
+    }
+}
+
+// HC labels describe the launcher. A same-version CLI rebuild can leave a
+// worker speaking an older protocol even when its label matches the client.
+fn needs_upgrade(
+    path: &Path,
+    generation: &str,
+    staged: &Path,
+    bridge: impl FnOnce() -> Result<PathBuf>,
+) -> Result<bool> {
+    let Some(endpoint) = read_endpoint(path)? else {
+        return Ok(false);
+    };
+    if endpoint.compatible(generation) || endpoint.connect().is_none() {
+        return Ok(false);
+    }
+    ensure!(
+        cli_bridge::file_digest(staged)? != cli_bridge::file_digest(&bridge()?)?,
+        "Incompatible fleet collector. Update the AgentHub CLI bridge before retrying."
+    );
+    Ok(true)
+}
+
+fn open_endpoint(path: &Path, generation: &str) -> Result<Option<(TcpStream, uuid::Uuid)>> {
+    let Some(endpoint) = read_endpoint(path)? else {
         return Ok(None);
     };
-    Ok(Some((stream, endpoint.token)))
+    if !endpoint.compatible(generation) {
+        return Ok(None);
+    }
+    Ok(endpoint.connect().map(|stream| (stream, endpoint.token)))
 }
 
 fn read_frame<T: DeserializeOwned>(stream: &mut TcpStream, limit: u64) -> Result<T> {
@@ -378,4 +428,5 @@ fn serve(
 }
 
 #[cfg(test)]
+#[path = "tests/worker.rs"]
 mod tests;

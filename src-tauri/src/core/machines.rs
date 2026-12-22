@@ -38,7 +38,9 @@ pub(crate) fn monitor_list(source: &str, foreground: bool) -> anyhow::Result<Vec
         anyhow::bail!("The selected Herdr Core session is not running");
     }
     let mut client = core.remote_client()?;
-    client.machines()
+    let rows = client.monitor_machines()?;
+    core.schedule_machine_upgrade(&rows);
+    Ok(rows)
 }
 
 pub(crate) fn list(source: &str) -> Result<Vec<Machine>, AppError> {

@@ -1,4 +1,6 @@
 //! Herdr Core terminal control. Terminal rendering remains with the caller.
+#[cfg(feature = "fleet-monitor")]
+mod auto_update;
 mod discovery;
 pub(crate) mod install;
 pub(crate) mod interactive;

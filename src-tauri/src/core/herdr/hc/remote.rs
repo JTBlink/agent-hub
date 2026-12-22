@@ -27,6 +27,7 @@ pub(crate) struct MachineRef {
 }
 
 pub(crate) const ONLINE: &str = "online";
+pub(super) const NEEDS_UPDATE: &str = "needs_update";
 pub(crate) const NEEDS_LOGIN: &str = "needs_login";
 
 #[cfg(feature = "companion-cli")]
@@ -44,7 +45,7 @@ fn validate_remote_address(address: &str, machine: &str) -> Result<()> {
 pub(crate) fn connection_state(state: &str) -> &'static str {
     match state {
         "connected" => ONLINE,
-        NEEDS_LOGIN | "needs_update" | "unreachable" | "disconnected" | "offline" => "offline",
+        NEEDS_LOGIN | NEEDS_UPDATE | "unreachable" | "disconnected" | "offline" => "offline",
         _ => "unknown",
     }
 }
@@ -278,12 +279,17 @@ impl RemoteClient<'_> {
 
     pub(crate) fn update_machine(&mut self, target: &MachineRef) -> Result<Vec<Machine>> {
         let current = self.resolve(target)?;
+        self.run_update(&current)?;
+        self.machines()
+    }
+
+    pub(super) fn run_update(&self, current: &Machine) -> Result<()> {
         let mut command =
             super::control_command(&self.core.executable, self.core.session.as_deref());
         command.args(["--json", "machine", "update", "--", &current.name]);
         crate::core::cli_process::capture_prepared(command, "Herdr Core", 120, None)
             .map_err(anyhow::Error::msg)?;
-        self.machines()
+        Ok(())
     }
 
     #[cfg(feature = "companion-cli")]
@@ -353,7 +359,7 @@ fn parse_machines(mut response: Value) -> Result<Vec<Machine>> {
     Ok(serde_json::from_value(response["machines"].take())?)
 }
 
-fn resolve_machine(machines: Vec<Machine>, target: &MachineRef) -> Result<Machine> {
+pub(super) fn resolve_machine(machines: Vec<Machine>, target: &MachineRef) -> Result<Machine> {
     if let Some(route) = machines.iter().find(|machine| machine.name == target.name) {
         ensure!(
             route.matches(target),

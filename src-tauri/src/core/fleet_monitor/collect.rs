@@ -1,5 +1,7 @@
 use super::{probes, types::*};
-use anyhow::{bail, Result};
+#[cfg(not(feature = "herdr"))]
+use anyhow::bail;
+use anyhow::Result;
 
 pub(super) const DEFAULT_SESSION: &str = "default";
 
@@ -54,13 +56,6 @@ pub(super) fn inventory(session: &str, foreground: bool) -> Result<Vec<Target>> 
                     .cmp(&right.name)
                     .then_with(|| left.id.cmp(&right.id))
             });
-            let mut identities = std::collections::HashSet::new();
-            if inventory
-                .iter()
-                .any(|target| !identities.insert(&target.id))
-            {
-                bail!("Herdr Core returned duplicate machine identities");
-            }
             return Ok(inventory);
         }
     }

@@ -85,3 +85,40 @@ fn live_collector_projects_into_the_agent_hub_workspace() {
         .any(|tab| { tab.workspace_id == workspace.workspace_id && tab.label == TERMINAL }));
     println!("Verified the HC collector under the AgentHub workspace");
 }
+
+#[test]
+fn live_old_protocol_requires_a_different_bridge_before_restarting() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("endpoint.json");
+    let staged = dir.path().join("collector");
+    let bridge = dir.path().join("bridge");
+    let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let endpoint = Endpoint {
+        port: listener.local_addr().unwrap().port(),
+        token: uuid::Uuid::new_v4(),
+        protocol: PROTOCOL - 1,
+        generation: "previous".into(),
+    };
+    fs::write(&path, serde_json::to_vec(&endpoint).unwrap()).unwrap();
+    fs::write(&staged, b"old").unwrap();
+    fs::write(&bridge, b"new").unwrap();
+    assert!(open_endpoint(&path, "current").unwrap().is_none());
+    assert!(needs_upgrade(&path, "current", &staged, || Ok(bridge.clone())).unwrap());
+    fs::write(&bridge, b"old").unwrap();
+    assert!(needs_upgrade(&path, "current", &staged, || Ok(bridge.clone())).is_err());
+    drop(listener);
+    assert!(!needs_upgrade(&path, "current", &staged, || panic!()).unwrap());
+}
+
+#[test]
+fn a_pre_upgrade_v2_collector_is_not_reused() {
+    let database = Path::new("fixture.db");
+    let path_hash = hex::encode(Sha256::digest(database.as_os_str().as_encoded_bytes()));
+    let old = Endpoint {
+        port: 0,
+        token: uuid::Uuid::new_v4(),
+        protocol: 2,
+        generation: format!("{}:2:{path_hash}", crate::product::version()),
+    };
+    assert!(!old.compatible(&generation(database)));
+}
