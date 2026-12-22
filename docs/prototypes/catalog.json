@@ -33,7 +33,7 @@
     "status": "已有实现",
     "path": "/docs/prototypes/terminal-toolbar/",
     "source": "docs/prototypes/terminal-toolbar/",
-    "implementation": "正式终端左侧显示项目指令和当前工作树的覆盖，底部显示其余全局指令和窗格操作。原型保留右侧布局，用演示数据核对多入口、图标、排序、显隐及备份与同步交互。"
+    "implementation": "正式终端在底部同一行按配置顺序展示项目和全局指令，角标区分项目专用指令和覆盖指令，放不下的指令收进「+N」菜单。原型保留右侧布局，用演示数据核对多入口、图标、排序、显隐及备份与同步交互。"
   },
   {
     "id": "terminal-agent-indicator",
