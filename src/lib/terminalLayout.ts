@@ -48,7 +48,13 @@ export function createTerminalPane() {
   return crypto.randomUUID();
 }
 
+export interface PaneLaunch {
+  readonly paneId: string;
+}
+
 export interface TerminalTab {
+  /** Runtime only, shared by successive viewers of each local pane. */
+  launches?: Record<string, PaneLaunch>;
   // Runtime only. Restoring a layout must never replay the original trigger.
   origins?: Record<string, TerminalOrigin>;
   id: string;
@@ -125,7 +131,10 @@ export function createTerminalTab(
   const pane = createTerminalPane();
   return {
     id: crypto.randomUUID(),
-    ...(origin && { origins: { [pane]: origin } }),
+    ...(origin && {
+      origins: { [pane]: origin },
+      launches: { [pane]: { paneId: pane } },
+    }),
     projectId,
     worktreePath,
     panes: [pane],

@@ -163,6 +163,7 @@ export function TerminalTabPanes({
             ) : (
               <TerminalPane
                 {...paneProps(tab, pane)}
+                paneLaunch={tab.launches?.[pane]}
                 trace={{
                   ...(tab.origins?.[pane] ?? { source: "restore" }),
                   tab: tab.id,

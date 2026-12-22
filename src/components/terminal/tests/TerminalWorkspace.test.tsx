@@ -2133,3 +2133,109 @@ it("reveals the development logs when readiness fails without starting another s
     host.remove();
   }
 });
+
+it.each(["ready", "pending", "replaced", "closed"])(
+  "remounts a %s toolbar pane without launching Codex again",
+  async (state) => {
+    const { TerminalTabPanes } = await import("../TerminalTabPanes");
+    const { terminalPaneProps } = await import("../terminalPaneProps");
+    const project = makeProject();
+    const tab = createTerminalTab(project.id, undefined, project.path, {
+      source: "toolbar",
+      shortcut: "codex",
+    });
+    tab.agent = "codex";
+    const identity = {
+      session: "default",
+      pane_id: "hc:t264",
+      terminal_id: "hc:original",
+    };
+    const pane = {
+      ...identity,
+      workspace_id: "hc:space/demo",
+      revision: 1,
+      agent_session: null,
+    };
+    let finish!: () => void;
+    const started = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    if (state === "replaced") pane.terminal_id = "hc:unrelated";
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === "terminal_create") {
+        if (state === "pending" || state === "closed") await started;
+        return { id: "first", cwd: project.path, core_terminal: identity };
+      }
+      if (command === "herdr_lookup_pane")
+        return { version: "herdr-core", pane };
+      if (command === "herdr_terminal_create")
+        return { id: "viewer", cwd: project.path };
+    });
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const controls = { current: new Map() };
+    const mount = (key: string) =>
+      act(async () =>
+        root.render(
+          <TerminalTabPanes
+            key={key}
+            tab={{ ...tab }}
+            visible
+            zoomedPane=""
+            controls={controls}
+            activeTarget={{ current: null }}
+            setTabs={vi.fn()}
+            close={vi.fn()}
+            split={vi.fn()}
+            canSplit
+            toggleZoom={vi.fn()}
+            paneProps={terminalPaneProps}
+            onHerdrActivity={vi.fn()}
+          />,
+        ),
+      );
+    try {
+      await mount("original");
+      await mount("restored");
+      if (state === "closed") await act(async () => root.render(null));
+      await act(async () => finish());
+      expect(
+        vi
+          .mocked(invoke)
+          .mock.calls.filter(([cmd]) => cmd === "terminal_create"),
+      ).toHaveLength(1);
+      expect(invoke).toHaveBeenCalledWith("terminal_close", {
+        id: "first",
+        ...(state !== "closed" && { preserveCore: true }),
+      });
+      if (state === "closed")
+        expect(
+          vi
+            .mocked(invoke)
+            .mock.calls.some(([cmd]) => cmd === "herdr_lookup_pane"),
+        ).toBe(false);
+      if (state === "replaced" || state === "closed") {
+        expect(
+          vi
+            .mocked(invoke)
+            .mock.calls.some(([cmd]) => cmd === "herdr_terminal_create"),
+        ).toBe(false);
+        expect(controls.current.has(tab.activePane)).toBe(false);
+        return;
+      }
+      expect(invoke).toHaveBeenCalledWith(
+        "herdr_terminal_create",
+        expect.objectContaining({
+          request: expect.objectContaining({
+            target: expect.objectContaining(identity),
+          }),
+        }),
+      );
+      expect(controls.current.get(tab.activePane)?.sessionId).toBe("viewer");
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
+  },
+);

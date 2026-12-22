@@ -6,6 +6,7 @@ export type TerminalPaneLayout =
   | { direction: "horizontal" | "vertical"; children: TerminalPaneLayout[] };
 
 type Tab = {
+  launches?: Record<string, import("./terminalLayout").PaneLaunch>;
   origins?: Record<string, import("./terminalLayout").TerminalOrigin>;
   panes: string[];
   activePane: string;
@@ -80,6 +81,7 @@ export function splitTerminalPane<T extends Tab>(
       : { ...node, children: node.children.map(split) };
   return {
     ...tab,
+    launches: { ...tab.launches, [pane]: { paneId: pane } },
     origins: { ...tab.origins, [pane]: { source, parent: tab.activePane } },
     layout: split(layoutFor(tab)),
     activePane: pane,
@@ -104,12 +106,15 @@ export function removeTerminalPane<T extends Tab>(tab: T, pane: string): T {
         ? { ...node, children }
         : undefined;
   };
+  const launches = { ...tab.launches };
+  delete launches[pane];
   const origins = { ...tab.origins };
   delete origins[pane];
   const panes = tab.panes.filter((id) => id !== pane);
   return {
     ...tab,
     panes,
+    ...(tab.launches && { launches }),
     ...(tab.origins && { origins }),
     layout: prune(layoutFor(tab)),
     activePane: panes.includes(tab.activePane) ? tab.activePane : panes[0],

@@ -1,3 +1,4 @@
+import { claimPaneViewer, resumeOrLaunchPane } from "./corePaneLaunch";
 import {
   isHerdrCoreTarget,
   isHerdrTuiTarget,
@@ -59,6 +60,7 @@ export interface PaneControl {
   closeOwnedCore?: () => Promise<void>;
 }
 interface Props {
+  paneLaunch?: import("../../lib/terminalLayout").PaneLaunch;
   trace?: import("../../lib/terminalLayout").TerminalTrace;
   projectId: string;
   createSession?: (
@@ -88,6 +90,7 @@ interface Props {
 
 /** Owns one emulator and one PTY. Visibility changes never recreate either. */
 export function TerminalPane({
+  paneLaunch,
   trace,
   projectId,
   createSession,
@@ -139,7 +142,8 @@ export function TerminalPane({
   const restartPath = tui ? undefined : worktreePath;
   useLayoutEffect(() => {
     launch.current = { projectId, worktreePath, herdrTarget, trace };
-    if (liveControl.current) liveControl.current.herdrTarget = herdrTarget;
+    if (liveControl.current && herdrTarget)
+      liveControl.current.herdrTarget = herdrTarget;
   }, [projectId, worktreePath, herdrTarget, trace]);
   useLayoutEffect(() => {
     translate.current = t;
@@ -195,6 +199,17 @@ export function TerminalPane({
     const keyboard = bindTerminalTextInput(node, terminal);
     emulator.current = terminal;
     let disposed = false;
+    // Claim a pending launch before font loading. A viewer that unmounts
+    // before the response arrives must not keep the process alive.
+    const localLaunch =
+      !createSession &&
+      !attachmentKey &&
+      !development &&
+      !nativeTask &&
+      !scriptPath &&
+      paneLaunch
+        ? claimPaneViewer(paneLaunch)
+        : undefined;
     const copySelection = async () => {
       const text = terminal.getSelection();
       if (!text || disposed) return false;
@@ -372,29 +387,48 @@ export function TerminalPane({
           } else fail(new Error(event.message));
         };
         const request = launch.current;
+        let restoredTarget: HerdrTarget | undefined;
+        const create = (target?: HerdrTarget) => {
+          restoredTarget = target;
+          return api.createTerminal(
+            request.projectId,
+            size,
+            onEvent,
+            request.worktreePath,
+            agent,
+            target ?? (attachmentKey ? request.herdrTarget : undefined),
+            scriptPath,
+            development?.launch,
+            nativeTask?.prompt,
+            nativeAgent,
+            launchSchemeId,
+            terminalDisplay(terminal.options.theme ?? {}),
+            agentCoreSession,
+            quickLaunch,
+            target
+              ? { ...request.trace, source: "restore", shortcut: undefined }
+              : request.trace,
+          );
+        };
         const session = createSession
           ? createSession(size, onEvent)
-          : api.createTerminal(
-              request.projectId,
-              size,
-              onEvent,
-              request.worktreePath,
-              agent,
-              attachmentKey ? request.herdrTarget : undefined,
-              scriptPath,
-              development?.launch,
-              nativeTask?.prompt,
-              nativeAgent,
-              launchSchemeId,
-              terminalDisplay(terminal.options.theme ?? {}),
-              agentCoreSession,
-              quickLaunch,
-              request.trace,
-            );
+          : localLaunch
+            ? resumeOrLaunchPane(
+                localLaunch,
+                create,
+                () => new Error(translate.current("herdr.scopeChanged")),
+              )
+            : create();
         return session
           .then((session) => {
+            if (!session) return;
             if (disposed) {
-              void api.closeTerminal(session.id).catch(() => {});
+              void api
+                .closeTerminal(
+                  session.id,
+                  !!session.core_terminal && !!localLaunch?.state.viewer,
+                )
+                .catch(() => {});
               return;
             }
             sessionId = session.id;
@@ -429,7 +463,10 @@ export function TerminalPane({
                       session.id,
                       request,
                       projectId,
-                      attachmentKey ? launch.current.herdrTarget : undefined,
+                      restoredTarget ??
+                        (attachmentKey
+                          ? launch.current.herdrTarget
+                          : undefined),
                     )
                   : Promise.resolve(false),
               clear: () => {
@@ -444,9 +481,9 @@ export function TerminalPane({
                 terminal.paste(text);
                 rememberTerminalClipboardText(text);
               },
-              herdrTarget: attachmentKey
-                ? launch.current.herdrTarget
-                : undefined,
+              herdrTarget:
+                restoredTarget ??
+                (attachmentKey ? launch.current.herdrTarget : undefined),
               coreTerminal: session.core_terminal,
               closeOwnedCore: preserveCore
                 ? () => {
@@ -469,6 +506,7 @@ export function TerminalPane({
       .catch(fail);
     return () => {
       disposed = true;
+      localLaunch?.release();
       queueMicrotask(() => {
         if (lifecycle.current === currentGeneration)
           development?.failed(
@@ -501,6 +539,7 @@ export function TerminalPane({
         void api.closeTerminal(sessionId, preserveCore).catch(() => {});
     };
   }, [
+    paneLaunch,
     restartProject,
     createSession,
     restartPath,

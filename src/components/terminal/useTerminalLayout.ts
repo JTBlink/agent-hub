@@ -222,6 +222,9 @@ export function useTerminalLayout(
               // Keep local layout as the fallback until the live Core scope is checked.
               const restored = {
                 ...tab,
+                launches: Object.fromEntries(
+                  tab.panes.map((pane) => [pane, { paneId: pane }]),
+                ),
                 worktreePath: tab.worktreePath ?? project.path,
               };
               delete restored.herdrTarget;
