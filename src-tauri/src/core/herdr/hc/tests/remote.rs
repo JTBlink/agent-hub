@@ -89,3 +89,12 @@ fn distinguishes_indeterminate_connections_from_disconnected_machines() {
     assert_eq!(super::connection_state("connected"), "online");
     assert_eq!(super::connection_state("unreachable"), "offline");
 }
+
+#[cfg(feature = "companion-cli")]
+#[test]
+fn remote_addresses_require_the_selected_route_and_a_local_terminal_id() {
+    assert!(validate_remote_address("build/t123", "build").is_ok());
+    for address in ["other/t123", "t123", "build/t", "build/t1/t2"] {
+        assert!(validate_remote_address(address, "build").is_err());
+    }
+}

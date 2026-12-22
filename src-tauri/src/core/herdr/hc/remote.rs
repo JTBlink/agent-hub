@@ -26,11 +26,25 @@ pub(crate) struct MachineRef {
     pub session: Option<String>,
 }
 
+pub(crate) const ONLINE: &str = "online";
+pub(crate) const NEEDS_LOGIN: &str = "needs_login";
+
+#[cfg(feature = "companion-cli")]
+fn validate_remote_address(address: &str, machine: &str) -> Result<()> {
+    ensure!(
+        address
+            .split_once('/')
+            .is_some_and(|(route, id)| route == machine && local_address(id)),
+        "Unexpected terminal address"
+    );
+    Ok(())
+}
+
 /// Connection status shared by workbench views. Unrecognized Core states stay indeterminate.
 pub(crate) fn connection_state(state: &str) -> &'static str {
     match state {
-        "connected" => "online",
-        "needs_login" | "needs_update" | "unreachable" | "disconnected" | "offline" => "offline",
+        "connected" => ONLINE,
+        NEEDS_LOGIN | "needs_update" | "unreachable" | "disconnected" | "offline" => "offline",
         _ => "unknown",
     }
 }
@@ -293,12 +307,7 @@ impl RemoteClient<'_> {
         let address = row["address"]
             .as_str()
             .context("Missing terminal address")?;
-        ensure!(
-            address
-                .split_once('/')
-                .is_some_and(|(route, id)| route == machine.name && local_address(id)),
-            "Unexpected terminal address"
-        );
+        validate_remote_address(address, &machine.name)?;
         Ok(address.to_owned())
     }
 
@@ -310,12 +319,7 @@ impl RemoteClient<'_> {
         lines: u32,
     ) -> Result<Value> {
         let machine = self.connected(target)?;
-        ensure!(
-            address
-                .split_once('/')
-                .is_some_and(|(route, id)| route == machine.name && local_address(id)),
-            "Unexpected terminal address"
-        );
+        validate_remote_address(address, &machine.name)?;
         let params = json!({"terminal":address});
         let row = self.call("terminal.get", params)?;
         ensure!(row["address"] == address, "Unexpected terminal response");
@@ -385,5 +389,5 @@ pub(crate) fn error_kind(error: &anyhow::Error) -> Option<&str> {
 }
 
 #[cfg(test)]
-#[path = "remote_tests.rs"]
+#[path = "tests/remote.rs"]
 mod tests;

@@ -2,7 +2,7 @@
 //! Connections, persistence and authentication remain owned by the selected Core.
 use super::{error::AppError, herdr::session_sources};
 #[cfg(feature = "companion-cli")]
-pub(crate) use crate::core::herdr::hc::remote::AddMachine;
+pub(crate) use crate::core::herdr::hc::remote::{AddMachine, NEEDS_LOGIN, ONLINE};
 use crate::core::herdr::hc::sessions;
 pub(crate) use crate::core::herdr::hc::{
     remote::{connection_state, InteractiveAction, Machine, MachineAction, MachineRef},
@@ -193,8 +193,8 @@ pub(crate) mod commands {
             "source":source, "machine": Summary::from(&host),
             "local_version": version.to_string(),
             "version_matches": semver::Version::parse(&host.version).ok().map(|v| &v == version),
-            "needs_login": host.state == "needs_login",
-            "online": connection_state(&host.state) == "online",
+            "needs_login": host.state == NEEDS_LOGIN,
+            "online": connection_state(&host.state) == ONLINE,
             "keeps_running_after_logout": host.keeps_running_after_logout,
         }))
     }

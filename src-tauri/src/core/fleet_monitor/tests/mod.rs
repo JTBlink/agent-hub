@@ -232,7 +232,6 @@ fn minute_history_keeps_peaks_and_missing_last_values() {
     assert!(result[0].has_gap);
 }
 
-#[path = "tests/alert_counts.rs"]
 mod alert_counts;
 
 #[test]

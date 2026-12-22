@@ -277,7 +277,7 @@ fn execute(args: &MachineArgs, as_json: bool) -> Result<()> {
     let rows: Vec<_> = inventory
         .iter()
         .map(Summary::from)
-        .filter(|row| !online || row.connection == "online")
+        .filter(|row| !online || row.connection == machines::ONLINE)
         .collect();
     if as_json {
         super::print_json(&json!({"source":source,"machines":rows}), true);
