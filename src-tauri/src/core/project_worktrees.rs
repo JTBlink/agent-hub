@@ -323,23 +323,16 @@ fn mark_ignored(root: &Path, entries: &mut [WorktreeFileEntry]) {
         return;
     };
     let Ok(index) = repo.index() else { return };
-    let tracked: std::collections::HashSet<String> = index
-        .iter()
-        .flat_map(|entry| {
-            let path = String::from_utf8_lossy(&entry.path).into_owned();
-            let mut paths = vec![path.clone()];
-            let mut parent = Path::new(&path).parent();
-            while let Some(directory) = parent {
-                paths.push(directory.to_string_lossy().replace('\\', "/"));
-                parent = directory.parent();
-            }
-            paths
-        })
-        .collect();
     for entry in entries {
         let path = prefix.join(&entry.path);
+        if !repo.is_path_ignored(&path).unwrap_or(false) {
+            continue;
+        }
+        // Ignore rules do not override tracked files (including conflict stages)
+        // or folders containing tracked descendants. Query only visible rows.
         let key = path.to_string_lossy().replace('\\', "/");
-        entry.is_ignored = !tracked.contains(&key) && repo.is_path_ignored(&path).unwrap_or(false);
+        entry.is_ignored = !(0..=3).any(|stage| index.get_path(Path::new(&key), stage).is_some())
+            && index.find_prefix(format!("{key}/")).is_err();
     }
 }
 

@@ -14,8 +14,7 @@ export function useActiveWorkspace(projects: readonly Project[]) {
   const selected = projects.find(
     (project) => project.id === checkout?.projectId,
   );
+  if (selected) return { project: selected, path: checkout?.worktreePath };
   const previous = lastWorkspace(projects);
-  const project = selected ?? previous?.project;
-  const path = selected ? checkout?.worktreePath : previous?.path;
-  return { project, path };
+  return { project: previous?.project, path: previous?.path };
 }

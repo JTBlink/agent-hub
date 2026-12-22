@@ -129,7 +129,11 @@ export function ProjectWorkspace({
   const { files, setFiles, setCheckout } = useWorkspaceFiles();
   useEffect(() => {
     if (routeProjectId && path)
-      setCheckout({ projectId: routeProjectId, worktreePath: path });
+      setCheckout((current) =>
+        current?.projectId === routeProjectId && current.worktreePath === path
+          ? current
+          : { projectId: routeProjectId, worktreePath: path },
+      );
   }, [routeProjectId, path, setCheckout]);
   const file = files[scope];
   const selectWorkspacePreview = previews?.select;

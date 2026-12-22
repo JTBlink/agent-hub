@@ -133,6 +133,9 @@ pub(crate) fn capture_while(
     #[cfg(unix)]
     let _group = CancelGroup(cancel.map(|_| child.id()));
     let started = Instant::now();
+    // Short Git queries often finish in a few milliseconds. Back off to the
+    // normal polling interval for longer commands without busy waiting.
+    let mut poll = Duration::from_millis(2);
     let status = loop {
         if !within_budget()
             || cancel.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Acquire))
@@ -150,7 +153,8 @@ pub(crate) fn capture_while(
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) if started.elapsed() < Duration::from_secs(timeout_seconds) => {
-                std::thread::sleep(Duration::from_millis(30))
+                std::thread::sleep(poll);
+                poll = (poll * 2).min(Duration::from_millis(30));
             }
             result => {
                 terminate(&mut child);

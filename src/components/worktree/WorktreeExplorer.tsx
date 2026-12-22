@@ -20,6 +20,7 @@ import {
 import { FileTypeIcon } from "../FileTypeIcon";
 import { GitStatusIndicator } from "../git/GitStatusIndicator";
 import { WorkspaceUnavailable } from "./WorkspaceUnavailable";
+import { peekRootListing, rememberRootListing } from "./rootListing";
 import { useExplorerSelection } from "./useExplorerSelection";
 
 interface Props {
@@ -190,8 +191,10 @@ function Directory({
   onStale?: () => void;
 }) {
   const { t } = useTranslation();
-  const [files, setFiles] = useState<WorktreeFileEntry[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [files, setFiles] = useState<WorktreeFileEntry[] | undefined>(() =>
+    path ? undefined : peekRootListing(props.projectId, props.worktreePath),
+  );
+  const [loading, setLoading] = useState(files === undefined);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const describeError = useEffectEvent((cause: unknown) =>
@@ -203,10 +206,14 @@ function Directory({
   useEffect(() => {
     let cancelled = false;
     onLoadingChange(true);
+    if (!path && (props.revision || attempt))
+      rememberRootListing(props.projectId, props.worktreePath);
     getWorktreeFiles(props.projectId, props.worktreePath, path)
       .then(
         (entries) => {
           if (!cancelled) {
+            if (!path)
+              rememberRootListing(props.projectId, props.worktreePath, entries);
             setFiles(entries);
             setError("");
           }
@@ -214,8 +221,10 @@ function Directory({
         (cause) => {
           if (!cancelled) {
             setError(describeError(cause));
-            if (!path) window.dispatchEvent(new Event("project-git-changed"));
-            else reportStale();
+            if (!path) {
+              rememberRootListing(props.projectId, props.worktreePath);
+              window.dispatchEvent(new Event("project-git-changed"));
+            } else reportStale();
           }
         },
       )
@@ -272,7 +281,7 @@ function Directory({
         </button>
       </div>
     );
-  if (!files.length)
+  if (!files?.length)
     return (
       <p
         style={{ paddingLeft: leafIndent(depth) }}

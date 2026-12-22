@@ -504,3 +504,48 @@ it("uses the visible selection for right-click and keyboard menus and selects an
   expect(row("b.ts").getAttribute("aria-pressed")).toBe("true");
   expect(row("c.ts").getAttribute("aria-pressed")).toBe("false");
 });
+
+it("shows the returning checkout immediately and reconciles its root in the background", async () => {
+  const show = (id: string) =>
+    act(async () =>
+      root.render(
+        <MemoryRouter>
+          <WorktreeExplorer
+            key={id}
+            projectId={id}
+            worktreePath="/shared"
+            onSelect={vi.fn()}
+          />
+        </MemoryRouter>,
+      ),
+    );
+  const entry = (name: string) => ({
+    name,
+    path: name,
+    is_dir: false,
+    is_symlink: false,
+  });
+  const read = vi.mocked(getWorktreeFiles);
+  read
+    .mockResolvedValueOnce([entry("first.ts")])
+    .mockResolvedValueOnce([entry("second.ts")]);
+  await show("one");
+  await show("two");
+  let finish!: (files: ReturnType<typeof entry>[]) => void;
+  read.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  await show("one");
+  expect(host.textContent).toContain("first.ts");
+  expect(host.textContent).not.toContain("second.ts");
+  await show("two");
+  read.mockResolvedValueOnce([entry("updated.ts")]);
+  await show("one");
+  await act(async () => finish([entry("outdated.ts")]));
+  expect(host.textContent).not.toContain("outdated.ts");
+  expect(host.textContent).toContain("updated.ts");
+  expect(host.textContent).not.toContain("first.ts");
+});

@@ -268,7 +268,7 @@ fn file_entries_mark_ignored_paths_but_preserve_tracked_and_negated_entries() {
     let mut index = repo.index().unwrap();
     index.add_path(Path::new("src/tracked.txt")).unwrap();
     index.write().unwrap();
-    std::fs::write(root.join(".gitignore"), "cache/\n*.txt\n!keep.txt\n").unwrap();
+    std::fs::write(root.join(".gitignore"), "src/\ncache/\n*.txt\n!keep.txt\n").unwrap();
     std::fs::write(root.join(".git/info/exclude"), "private\n").unwrap();
     std::fs::write(root.join("private"), "local").unwrap();
     let listing = entries(root, "").unwrap();
