@@ -2594,6 +2594,8 @@
     "local": "本机",
     "remoteSource": "远程机器来源",
     "targetMachines": "目标机器",
+    "refreshing": "刷新中…",
+    "refreshProgress": "远程机器已检查 {{done}}/{{total}} 台 · 正在等待 {{names}}",
     "refreshingInventory": "正在刷新机器列表…",
     "memoryPressureWarning": "内存压力升高",
     "memoryPressureCritical": "内存压力严重"

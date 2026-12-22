@@ -6,13 +6,17 @@ import { fleetMonitorSnapshot, type FleetSnapshot } from "./api";
 export function useFleetSnapshot(session: string, fallbackError: string) {
   const [snapshot, setSnapshot] = useState<FleetSnapshot>();
   const [error, setError] = useState<{ session: string; message: string }>();
+  const [manual, setManual] = useState<{
+    session: string;
+    started: number | null;
+  }>();
   const refreshRef = useRef<(force: boolean) => void>(() => {});
   const refresh = useCallback(() => refreshRef.current(true), []);
   const reload = useCallback(() => refreshRef.current(false), []);
 
   useEffect(() => {
     let active = true;
-    let hasForegroundSnapshot = false;
+    let generation = 0;
     let running = false;
     let queued: boolean | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -24,6 +28,11 @@ export function useFleetSnapshot(session: string, fallbackError: string) {
       const force = queued ?? false;
       queued = undefined;
       running = true;
+      const current = ++generation;
+      if (force) {
+        setManual({ session, started: Date.now() });
+        cacheTimer = setTimeout(() => void readCached(current), 1000);
+      }
       let retryForce = false;
       try {
         const next = await fleetMonitorSnapshot(session, true, force);
@@ -31,16 +40,23 @@ export function useFleetSnapshot(session: string, fallbackError: string) {
           next.refreshing || (!next.loaded && !next.error) ? 1_000 : 10_000;
         retryForce = force && next.refreshing;
         if (active) {
-          hasForegroundSnapshot = true;
           setSnapshot(next);
           setError(undefined);
         }
       } catch (cause) {
         delay = 10_000;
-        if (active)
+        if (active) {
+          setSnapshot((previous) =>
+            previous?.session === session && previous.refreshing
+              ? { ...previous, refreshing: false }
+              : previous,
+          );
           setError({ session, message: getErrorMessage(cause, fallbackError) });
+        }
       } finally {
         running = false;
+        clearTimeout(cacheTimer);
+        if (active && force && !retryForce && !queued) setManual(undefined);
         if (active) {
           const delayUntilNextRead = queued === undefined ? delay : 0;
           if (retryForce) queued = true;
@@ -50,21 +66,23 @@ export function useFleetSnapshot(session: string, fallbackError: string) {
     };
 
     const request = (force: boolean) => {
+      if (force) setManual({ session, started: null });
       queued = queued || force;
       if (!running) void read();
     };
-    const readCached = async () => {
-      if (!active || hasForegroundSnapshot) return;
+    const readCached = async (current: number) => {
+      const pending = () => active && running && generation === current;
+      if (!pending()) return;
       try {
         const cached = await fleetMonitorSnapshot(session, false, false);
-        if (active && !hasForegroundSnapshot) {
-          setSnapshot({ ...cached, refreshing: running || cached.refreshing });
+        if (pending()) {
+          setSnapshot({ ...cached, refreshing: true });
         }
       } catch {
         // The foreground request owns error reporting.
       }
-      if (active && running && !hasForegroundSnapshot) {
-        cacheTimer = setTimeout(readCached, 1_000);
+      if (pending()) {
+        cacheTimer = setTimeout(() => void readCached(current), 1_000);
       }
     };
     refreshRef.current = request;
@@ -72,9 +90,10 @@ export function useFleetSnapshot(session: string, fallbackError: string) {
       if (active) request(false);
     }).catch(() => undefined);
     void read();
-    void readCached();
+    void readCached(generation);
     return () => {
       active = false;
+      setManual(undefined);
       clearTimeout(timer);
       clearTimeout(cacheTimer);
       void subscription.then((unlisten) => unlisten?.());
@@ -83,6 +102,7 @@ export function useFleetSnapshot(session: string, fallbackError: string) {
   }, [session, fallbackError]);
 
   return {
+    manual: manual?.session === session ? manual : undefined,
     snapshot: snapshot?.session === session ? snapshot : undefined,
     sources: snapshot?.sources,
     error: error?.session === session ? error.message : undefined,

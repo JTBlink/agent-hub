@@ -2605,6 +2605,8 @@
     "local": "Local",
     "remoteSource": "Remote machine source",
     "targetMachines": "Target machines",
+    "refreshing": "Refreshing…",
+    "refreshProgress": "Remote machines checked {{done}}/{{total}} · Waiting for {{names}}",
     "refreshingInventory": "Refreshing machine list…",
     "memoryPressureWarning": "Memory pressure elevated",
     "memoryPressureCritical": "Memory pressure critical"

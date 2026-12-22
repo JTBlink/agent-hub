@@ -684,6 +684,50 @@ it("shows cached readings while entering a source whose probes are still running
       finishRefresh(withCpu(26));
     });
     expect(host.querySelector("li")?.textContent).toContain("26%");
+
+    const button = [...host.querySelectorAll("button")].find(
+      (item) => item.textContent === "Refresh",
+    )!;
+    const manual = new Promise<FleetSnapshot>((resolve) => {
+      finishRefresh = resolve;
+    });
+    vi.mocked(fleetMonitorSnapshot).mockImplementation(
+      async (_source, foreground) => (foreground ? manual : lastSnapshot),
+    );
+    await act(async () => button.click());
+    expect(button.disabled).toBe(true);
+    expect(button.textContent).toContain("Refreshing");
+    button.click();
+    const remote = { ...cached.machines[0], local: false };
+    lastSnapshot = {
+      ...cached,
+      refreshing: true,
+      machines: [
+        ...cached.machines,
+        {
+          ...remote,
+          id: "a",
+          name: "alpha",
+          last_attempt_at: Date.now() + 500,
+        },
+        { ...remote, id: "b", name: "beta" },
+        { ...remote, id: "c", name: "gamma", connection: "offline" },
+      ],
+    };
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    expect(host.textContent).toContain("1/2");
+    expect(host.textContent).toContain("Waiting for beta");
+    await act(async () => finishRefresh(withCpu(30)));
+    expect(button.disabled).toBe(false);
+    expect(host.textContent).not.toContain("Waiting for beta");
+    expect(host.querySelector("li")?.textContent).toContain("30%");
+    vi.mocked(fleetMonitorSnapshot).mockRejectedValueOnce(
+      new Error("Probe timeout"),
+    );
+    await act(async () => button.click());
+    expect(button.disabled).toBe(false);
+    expect(host.textContent).toContain("Probe timeout");
+    expect(host.querySelector("li")?.textContent).toContain("30%");
   } finally {
     await act(async () => root.unmount());
     vi.useRealTimers();

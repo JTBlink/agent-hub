@@ -2566,6 +2566,8 @@
     "local": "本機",
     "remoteSource": "遠端機器來源",
     "targetMachines": "目標機器",
+    "refreshing": "重新整理中…",
+    "refreshProgress": "遠端機器已檢查 {{done}}/{{total}} 台 · 正在等待 {{names}}",
     "refreshingInventory": "正在重新整理機器清單…",
     "memoryPressureWarning": "記憶體壓力升高",
     "memoryPressureCritical": "記憶體壓力嚴重"

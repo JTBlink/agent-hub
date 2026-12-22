@@ -61,9 +61,20 @@ export function FleetMonitorPage({
   const sort = sortModes.find((item) => item === params.get("sort")) ?? "name";
   const [readsInFlight, setReadsInFlight] = useState(0);
   const [actionError, setActionError] = useState<string>();
-  const { snapshot, error, refresh, reload, sources } = useFleetSnapshot(
-    source,
-    t("fleetMonitor.readError", "Could not read machine status."),
+  const { snapshot, error, refresh, reload, sources, manual } =
+    useFleetSnapshot(
+      source,
+      t("fleetMonitor.readError", "Could not read machine status."),
+    );
+
+  const targets =
+    manual?.started != null
+      ? (snapshot?.machines.filter(
+          (machine) => !machine.local && machine.connection === "online",
+        ) ?? [])
+      : [];
+  const waiting = targets.filter(
+    (machine) => (machine.last_attempt_at ?? 0) < (manual?.started ?? 0),
   );
 
   const metrics: Record<MetricKey, string> = {
@@ -445,10 +456,18 @@ export function FleetMonitorPage({
           <button
             type="button"
             className="app-button-secondary"
+            disabled={!!manual}
+            aria-busy={!!manual}
             onClick={refresh}
           >
-            <RefreshCw size={14} aria-hidden="true" />
-            {t("fleetMonitor.refresh", "Refresh")}
+            <RefreshCw
+              className={manual ? "motion-safe:animate-spin" : undefined}
+              size={14}
+              aria-hidden="true"
+            />
+            {manual
+              ? t("fleetMonitor.refreshing")
+              : t("fleetMonitor.refresh", "Refresh")}
           </button>
           <FleetSettingsControl />
         </div>
@@ -463,12 +482,22 @@ export function FleetMonitorPage({
         </p>
       )}
 
-      {snapshot &&
+      {manual && waiting.length > 0 ? (
+        <p role="status" className="break-words text-xs text-muted">
+          {t("fleetMonitor.refreshProgress", {
+            done: targets.length - waiting.length,
+            total: targets.length,
+            names: waiting.map((machine) => machine.name).join(", "),
+          })}
+        </p>
+      ) : (
+        snapshot &&
         (snapshot.refreshing || (!snapshot.loaded && !snapshot.error)) && (
           <p className="text-xs text-muted" role="status">
             {t("fleetMonitor.refreshingInventory", "Refreshing machine list…")}
           </p>
-        )}
+        )
+      )}
       {!snapshot ? (
         <p role="status" className="p-3 text-sm text-muted">
           {error
