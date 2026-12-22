@@ -3,7 +3,7 @@ use super::hc::{checkout, desktop_directory};
 use super::hc_layout::{terminal_addresses, terminal_tab, valid_id, SPACE_PREFIX};
 use super::hc_management::{tabs_mut, Document};
 use crate::core::herdr::hc::{local_address, Core};
-use crate::core::terminal::interactive::SourcePane;
+use crate::core::terminal::{interactive::SourcePane, HC_TAB_PREFIX};
 use anyhow::{ensure, Context, Result};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -180,7 +180,7 @@ pub(crate) fn move_local_tab(core: &Core, action: CoreTabMove) -> Result<()> {
         .strip_prefix(SPACE_PREFIX)
         .filter(|id| valid_id(id))
         .context("Invalid Herdr Core workspace")?;
-    let prefix = format!("hc:tab/{space}/");
+    let prefix = format!("{HC_TAB_PREFIX}{space}/");
     let tab = shared_tab_id(&action.tab_id, &prefix)?;
     let anchor = shared_tab_id(&action.anchor_tab_id, &prefix)?;
     Document::update(core, |document| {

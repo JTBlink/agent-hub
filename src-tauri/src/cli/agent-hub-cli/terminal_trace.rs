@@ -1,7 +1,10 @@
 //! Read only the desktop lifecycle records, never raw terminal output.
 use crate::core::{
     central_repo,
-    terminal::trace::{self, Event, MARKER},
+    terminal::{
+        trace::{self, Event, MARKER},
+        HC_TAB_PREFIX,
+    },
 };
 use anyhow::{bail, Result};
 use serde_json::{json, Value};
@@ -11,6 +14,8 @@ use std::{
     io::{BufRead, BufReader},
     path::Path,
 };
+
+const SPACE_FIELD: &str = "hc_space";
 
 #[derive(clap::Args, Debug)]
 pub(super) struct TraceArgs {
@@ -72,9 +77,9 @@ fn matches_id(fields: &Value, id: &str) -> bool {
             .and_then(|pane| pane.strip_prefix("hc:"))
             == Some(id)
         || id
-            .strip_prefix("hc:tab/")
+            .strip_prefix(HC_TAB_PREFIX)
             .and_then(|path| path.split_once('/'))
-            .is_some_and(|(space, tab)| fields["hc_space"] == space && fields["hc_tab"] == tab)
+            .is_some_and(|(space, tab)| fields[SPACE_FIELD] == space && fields["hc_tab"] == tab)
 }
 
 fn read_events(dir: &Path, args: &TraceArgs) -> Result<VecDeque<Value>> {
@@ -122,7 +127,7 @@ fn read_events(dir: &Path, args: &TraceArgs) -> Result<VecDeque<Value>> {
                 continue;
             }
             if let Some(object) = fields.as_object_mut() {
-                object.remove("hc_space");
+                object.remove(SPACE_FIELD);
             }
             let Some(time) = header.split_whitespace().next() else {
                 continue;

@@ -14,6 +14,7 @@ use crate::core::{
     herdr::hc::{local_address, Core},
     project_worktrees,
     skill_store::SkillStore,
+    terminal::HC_TAB_PREFIX,
 };
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
@@ -356,7 +357,7 @@ pub(super) fn project_snapshot_rows(result: Value, layout: DesktopLayout) -> Res
             if !valid_id(&doc_tab.id) || !tab_ids.insert(doc_tab.id.clone()) {
                 continue;
             }
-            let tab_id = format!("hc:tab/{}/{}", space.id, doc_tab.id);
+            let tab_id = format!("{HC_TAB_PREFIX}{}/{}", space.id, doc_tab.id);
             let mut addresses = Vec::new();
             terminal_panes(&doc_tab.root, &mut addresses);
             let mut lead = None;

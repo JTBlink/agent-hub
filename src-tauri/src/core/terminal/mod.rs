@@ -22,6 +22,9 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+/// Prefix for a shared Core tab identified by workspace and tab ID.
+pub const HC_TAB_PREFIX: &str = "hc:tab/";
+
 /// Maximum number of active or reserved terminal panes per workspace window.
 pub const TERMINAL_PANE_LIMIT: usize = 99;
 
