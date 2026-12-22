@@ -16,7 +16,12 @@ import type { FleetMachine } from "./api";
 import { MachineActions, type ProcessAction } from "./MachineActions";
 import { FleetProcessPanel } from "./FleetProcessPanel";
 import { useProcessPanel } from "./useProcessPanel";
-import { formatPercent, machineName, machineHostname } from "./format";
+import {
+  formatPercent,
+  machineName,
+  machineHostname,
+  machineIps,
+} from "./format";
 import { useFleetTerminal } from "./useFleetTerminal";
 import {
   FleetMachineFilters,
@@ -245,7 +250,7 @@ function MachineCard({
       data-attention={!!reasons}
     >
       <div className="fleet-machine-header">
-        <TerminalButton machine={machine} name={name} terminal={terminal} />
+        <MachineIdentity machine={machine} name={name} terminal={terminal} />
         <MachineStatus
           machine={machine}
           connection={connection}
@@ -285,7 +290,7 @@ function MachineCard({
   );
 }
 
-function TerminalButton({
+function MachineIdentity({
   machine,
   name,
   terminal,
@@ -297,24 +302,25 @@ function TerminalButton({
   const platform = [machine.os, machine.arch, machineHostname(machine, name)]
     .filter(Boolean)
     .join(" · ");
+  const ips = machineIps(machine);
   return (
-    <button
-      type="button"
-      className="fleet-terminal flex min-w-0 items-center gap-2 rounded text-left disabled:cursor-not-allowed"
-      disabled={!online || opening}
-      aria-label={openLabel}
-      aria-busy={opening}
-      title={online ? openLabel : t("fleetMonitor.terminalOffline")}
-      onClick={() => void terminal.open(machine)}
-    >
-      <span aria-hidden="true" className="fleet-terminal-icon">
-        {opening ? (
-          <LoaderCircle size={17} className="motion-safe:animate-spin" />
-        ) : (
-          <SquareTerminal size={17} />
-        )}
-      </span>
-      <span className="min-w-0">
+    <div className="fleet-identity relative flex min-w-0 flex-wrap items-baseline gap-x-2">
+      <button
+        type="button"
+        className="fleet-terminal min-w-0 rounded text-left disabled:cursor-not-allowed"
+        disabled={!online || opening}
+        aria-label={openLabel}
+        aria-busy={opening}
+        title={online ? openLabel : t("fleetMonitor.terminalOffline")}
+        onClick={() => void terminal.open(machine)}
+      >
+        <span aria-hidden="true" className="fleet-terminal-icon">
+          {opening ? (
+            <LoaderCircle size={17} className="motion-safe:animate-spin" />
+          ) : (
+            <SquareTerminal size={17} />
+          )}
+        </span>
         <span className="fleet-name flex items-center gap-1 font-semibold">
           <span className="min-w-0 break-words">{name}</span>
           {online && (
@@ -325,11 +331,29 @@ function TerminalButton({
             />
           )}
         </span>
-        <span className="block break-words text-xs text-muted" title={platform}>
-          {platform}
+      </button>
+      {ips && (
+        <span className="min-w-0 break-words text-xs tabular-nums text-secondary">
+          <span className={ips.current ? "text-muted" : "text-warning"}>
+            {t(ips.label)}
+          </span>{" "}
+          {ips.addresses.map((ip, i) => (
+            <span key={ip}>
+              {i > 0 && " / "}
+              <bdi dir="ltr" className="select-all cursor-text">
+                {ip}
+              </bdi>
+            </span>
+          ))}
         </span>
+      )}
+      <span
+        className="min-w-0 basis-full break-words text-xs text-muted"
+        title={platform}
+      >
+        {platform}
       </span>
-    </button>
+    </div>
   );
 }
 

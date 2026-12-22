@@ -129,6 +129,7 @@ impl Entry {
                 }),
                 arch: local.then(|| std::env::consts::ARCH.to_owned()),
                 hostname: local.then(|| gethostname::gethostname().to_string_lossy().into_owned()),
+                ip_addresses: Vec::new(),
                 cpu_topology: CpuTopology::default(),
                 volumes: Vec::new(),
                 sample: None,
@@ -717,10 +718,12 @@ impl FleetMonitor {
                         if let Some(reading) = result {
                             entry.machine.os = Some(reading.os);
                             entry.machine.arch = reading.arch;
+                            entry.machine.hostname = reading.hostname;
                             entry.machine.cpu_topology = reading.cpu_topology;
                             entry.ticks = reading.ticks;
                             entry.last_tick_at = reading.ticks.map(|_| at);
                             if measured {
+                                entry.machine.ip_addresses = reading.ip_addresses;
                                 entry.machine.volumes = reading.volumes;
                                 entry.sampled(reading.point);
                             } else {

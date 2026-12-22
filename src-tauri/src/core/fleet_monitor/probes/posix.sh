@@ -1,6 +1,3 @@
-export LC_ALL=C
-os=$(uname -s) || exit 2
-printf 'os=%s\narch=%s\n' "$os" "$(uname -m)"
 case "$os" in
     Linux)
         awk '/^cpu / { total=0; for(i=2;i<=9;i++) total+=$i; printf "total=%.0f\nidle=%.0f\n",total,$5+$6; exit }' /proc/stat

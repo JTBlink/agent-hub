@@ -2458,6 +2458,8 @@
     "connectionCopied": "機器資訊已複製",
     "copyConnectionError": "無法複製，請重試。",
     "connectionMissing": "找不到唯一的 SSH 目標，請檢查機器設定。",
+    "ipAddress": "IP",
+    "lastIp": "上次 IP",
     "hostName": "主機名稱",
     "machineId": "機器 ID",
     "sshCommand": "連線命令",

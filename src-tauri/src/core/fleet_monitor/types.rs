@@ -134,6 +134,8 @@ pub(crate) struct Machine {
     pub arch: Option<String>,
     #[serde(default)]
     pub hostname: Option<String>,
+    #[serde(default)]
+    pub ip_addresses: Vec<std::net::IpAddr>,
     pub cpu_topology: CpuTopology,
     #[serde(default)]
     pub volumes: Vec<super::volumes::Volume>,

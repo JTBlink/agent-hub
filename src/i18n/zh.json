@@ -2486,6 +2486,8 @@
     "connectionCopied": "机器信息已复制",
     "copyConnectionError": "无法复制，请重试。",
     "connectionMissing": "未找到唯一的 SSH 目标，请检查机器配置。",
+    "ipAddress": "IP",
+    "lastIp": "上次 IP",
     "hostName": "主机名",
     "machineId": "机器 ID",
     "sshCommand": "连接命令",

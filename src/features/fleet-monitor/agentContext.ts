@@ -8,7 +8,12 @@ import {
 import { diskCapacity } from "../../lib/systemLoad";
 import type { FleetMachine } from "./api";
 import { validVolume, volumePercent } from "./capacity";
-import { machineName, formatPercent, processMemory } from "./format";
+import {
+  machineName,
+  formatPercent,
+  processMemory,
+  machineIps,
+} from "./format";
 import type { ProcessRow } from "./processRows";
 
 interface ContextTarget {
@@ -49,23 +54,32 @@ function diskSummary(t: TFunction, machine: FleetMachine, locale: string) {
     .join(" | ");
 }
 
+function ipField(t: TFunction, machine: FleetMachine) {
+  const ips = machineIps(machine);
+  return ips && { label: t(ips.label), value: ips.addresses.join(", ") };
+}
+
 export function fleetSummary(
   t: TFunction,
   locale: string,
   machines: readonly FleetMachine[],
   status: Record<FleetMachine["connection"], string>,
 ) {
-  return machines.slice(0, 50).map((machine) => ({
-    id: machine.id,
-    text: [
-      machineName(machine, t("fleetMonitor.local")),
-      machine.id,
-      status[machine.connection],
-      machine.sampling,
-      usage(t, machine, locale),
-      diskSummary(t, machine, locale),
-    ].join(" · "),
-  }));
+  return machines.slice(0, 50).map((machine) => {
+    const ip = ipField(t, machine);
+    return {
+      id: machine.id,
+      text: [
+        machineName(machine, t("fleetMonitor.local")),
+        machine.id,
+        status[machine.connection],
+        machine.sampling,
+        ...(ip ? [ip.label + " " + ip.value] : []),
+        usage(t, machine, locale),
+        diskSummary(t, machine, locale),
+      ].join(" · "),
+    };
+  });
 }
 
 export function machineRequest(
@@ -76,6 +90,7 @@ export function machineRequest(
 ): AgentSidebarRequest {
   const { machine, source, connection, sampling, reasons } = target;
   const name = machineName(machine, t("fleetMonitor.local"));
+  const ip = ipField(t, machine);
   const id = `fleet:${source}:${machine.id}`;
   const request = agentPageRequest({
     id,
@@ -85,6 +100,7 @@ export function machineRequest(
       { label: t("fleetMonitor.remoteSource"), value: source },
       { label: t("fleetMonitor.machineId"), value: machine.id },
       { label: t("fleetMonitor.hostName"), value: machine.hostname },
+      ...(ip ? [ip] : []),
       {
         label: t("fleetMonitor.status"),
         value: [connection, sampling].join(" · "),

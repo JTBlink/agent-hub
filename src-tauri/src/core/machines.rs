@@ -11,6 +11,9 @@ pub(crate) use crate::core::herdr::hc::{
 #[cfg(feature = "companion-cli")]
 use serde::Serialize;
 
+#[cfg(feature = "fleet-monitor")]
+pub(crate) mod identity;
+
 pub(crate) fn available() -> bool {
     crate::core::herdr::hc::Core::discover().is_some()
 }

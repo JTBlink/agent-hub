@@ -9,9 +9,27 @@ export function machineHostname(machine: FleetMachine, displayName: string) {
   return hostname && hostname !== displayName ? hostname : null;
 }
 
+/** Observed interfaces are display metadata, never SSH destinations. */
+export function machineIps(machine: FleetMachine) {
+  if (machine.local || !machine.ip_addresses?.length) return null;
+  const current =
+    machine.connection === "online" && machine.sampling === "fresh";
+  return {
+    addresses: machine.ip_addresses,
+    current,
+    label: current ? "fleetMonitor.ipAddress" : "fleetMonitor.lastIp",
+  };
+}
+
 export function machineSearchText(machine: FleetMachine, localLabel: string) {
   const name = machineName(machine, localLabel);
-  return [name, machine.os, machine.arch, machineHostname(machine, name)]
+  return [
+    name,
+    machine.os,
+    machine.arch,
+    machineHostname(machine, name),
+    ...(machineIps(machine)?.addresses ?? []),
+  ]
     .filter(Boolean)
     .join(" ")
     .toLowerCase();

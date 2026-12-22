@@ -4,6 +4,7 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useTranslation } from "react-i18next";
 import { resolveMachineConnection } from "@app/herdr";
 import type { FleetMachine } from "./api";
+import { machineIps } from "./format";
 
 type State = "ready" | "busy" | "copied" | "missing" | "failed";
 
@@ -56,11 +57,17 @@ export function CopyMachine({
         setState("missing");
         return;
       }
+      const ips = machineIps(machine);
       const text = JSON.stringify(
         {
           ...target,
           local: machine.local,
           hostname: machine.hostname || undefined,
+          ...(ips && {
+            [ips.current && target.state === "connected"
+              ? "ip_addresses"
+              : "last_known_ip_addresses"]: ips.addresses,
+          }),
           os: machine.os,
           arch: machine.arch,
         },

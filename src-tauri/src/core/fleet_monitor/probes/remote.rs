@@ -1,5 +1,6 @@
 use super::super::volumes;
 use super::{available_memory, capacity, disk_capacity, percent, process_name, sort_processes};
+use crate::core::machines::identity;
 use crate::core::{
     fleet_monitor::types::{CpuTopology, MemoryPressure, Point, Process},
     herdr::hc::{
@@ -9,10 +10,17 @@ use crate::core::{
     herdr::session_sources,
 };
 use anyhow::{bail, Context, Result};
-use std::collections::HashMap;
 
-const POSIX: &str = concat!(include_str!("posix.sh"), "\n", include_str!("volumes.sh"));
+const POSIX: &str = concat!(
+    include_str!("../../machines/identity.sh"),
+    "\n",
+    include_str!("posix.sh"),
+    "\n",
+    include_str!("volumes.sh")
+);
 const WINDOWS: &str = concat!(
+    include_str!("../../machines/identity.ps1"),
+    "\n",
     include_str!("windows.ps1"),
     "\n",
     include_str!("volumes.ps1")
@@ -41,6 +49,8 @@ impl Ticks {
 pub(in crate::core::fleet_monitor) struct Reading {
     pub os: String,
     pub arch: Option<String>,
+    pub hostname: Option<String>,
+    pub ip_addresses: Vec<std::net::IpAddr>,
     pub cpu_topology: CpuTopology,
     pub point: Point,
     pub volumes: Vec<volumes::Volume>,
@@ -132,7 +142,7 @@ fn run_verified(
         let output = client
             .execute_in(machine, None, argv, None, timeout)?
             .success()?;
-        Ok(String::from_utf8(output)?)
+        Ok(String::from_utf8_lossy(&output).into_owned())
     };
     let powershell = [
         "powershell",
@@ -152,27 +162,8 @@ fn run_verified(
 
 fn parse_reading(output: &str, at: i64) -> Result<Reading> {
     let volumes = volumes::parse(output.as_bytes());
-    let values: HashMap<_, _> = output
-        .lines()
-        .take(16)
-        .filter_map(|line| line.split_once('='))
-        .collect();
-    let os = match values.get("os") {
-        Some(&"Linux") => "Linux",
-        Some(&"Darwin") => "macOS",
-        Some(&"Windows") => "Windows",
-        _ => bail!("Unsupported fleet telemetry platform"),
-    };
-    let arch = values
-        .get("arch")
-        .filter(|value| {
-            !value.is_empty()
-                && value.len() <= 24
-                && value
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
-        })
-        .map(|value| (*value).to_string());
+    let values = identity::fields(output.as_bytes());
+    let system = identity::from_fields(&values)?;
     let number = |key: &str| values.get(key)?.parse::<u64>().ok();
     let memory_total = number("memory_total");
     let memory_available = available_memory(number("memory_available"), memory_total);
@@ -195,8 +186,10 @@ fn parse_reading(output: &str, at: i64) -> Result<Reading> {
         bail!("No fleet telemetry metrics were returned");
     }
     Ok(Reading {
-        os: os.to_string(),
-        arch,
+        ip_addresses: system.monitor_ips(),
+        os: system.os,
+        arch: system.arch,
+        hostname: system.hostname,
         cpu_topology: CpuTopology::new(
             values
                 .get("cpu_logical")
@@ -254,6 +247,10 @@ fn parse_processes(output: &str) -> Vec<Process> {
     sort_processes(&mut rows);
     rows
 }
+
+#[cfg(test)]
+#[path = "tests/addresses.rs"]
+mod address_tests;
 
 #[cfg(test)]
 mod tests {

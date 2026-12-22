@@ -71,6 +71,8 @@ pub(super) type Ticks = ();
 pub(super) struct Reading {
     pub os: String,
     pub arch: Option<String>,
+    pub hostname: Option<String>,
+    pub ip_addresses: Vec<std::net::IpAddr>,
     pub cpu_topology: CpuTopology,
     pub point: Point,
     pub volumes: Vec<super::volumes::Volume>,
@@ -92,6 +94,8 @@ pub(super) fn sample(
         Ok(Reading {
             os: reading.os,
             arch: reading.arch,
+            hostname: reading.hostname,
+            ip_addresses: reading.ip_addresses,
             cpu_topology: reading.cpu_topology,
             point,
             volumes: reading.volumes,

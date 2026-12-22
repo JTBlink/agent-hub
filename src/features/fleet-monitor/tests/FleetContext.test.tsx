@@ -50,6 +50,7 @@ vi.mock("../useFleetSnapshot", () => ({
           os: "Linux",
           arch: "x64",
           hostname: "build.lan",
+          ip_addresses: ["192.0.2.42", "192.0.2.43"],
           volumes: [
             {
               mount: "/work",
@@ -99,6 +100,32 @@ it("captures visible machines or a selected machine with source-checked SSH deta
       ),
     );
     expect(agentContextText(read().sections!)).toContain("Build");
+    expect(agentContextText(read().sections!)).toContain("192.0.2.42");
+    expect(host.querySelector('li[aria-label="Build"]')?.textContent).toContain(
+      "192.0.2.43",
+    );
+    expect(
+      host.querySelector('li[aria-label="Local"]')?.textContent,
+    ).not.toContain("192.0.2.");
+    const filter = host.querySelector<HTMLInputElement>(
+      'input[type="search"]',
+    )!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set?.call(filter, "192.0.2.43");
+      filter.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(host.querySelectorAll("li")).toHaveLength(1);
+    expect(host.querySelector("li")?.textContent).toContain("Build");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set?.call(filter, "");
+      filter.dispatchEvent(new Event("input", { bubbles: true }));
+    });
     expect(resolveMachineConnection).not.toHaveBeenCalled();
     const buttons = host.querySelectorAll<HTMLButtonElement>(
       'button[aria-label="Use in Agent sidebar"]',
@@ -110,6 +137,7 @@ it("captures visible machines or a selected machine with source-checked SSH deta
     const text = agentContextText(snapshot.sections);
     expect(text).toContain("/work 75%");
     expect(text).toContain("ssh build-node");
+    expect(text).toContain("192.0.2.43");
     expect(resolveMachineConnection).toHaveBeenCalledWith(
       "default",
       "remote:b",

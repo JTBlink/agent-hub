@@ -13,6 +13,7 @@ export interface FleetMachine {
   name: string;
   local: boolean;
   hostname?: string | null;
+  ip_addresses?: string[];
   connection: "online" | "offline" | "unknown";
   sampling: "pending" | "fresh" | "stale" | "unavailable";
   os: string | null;

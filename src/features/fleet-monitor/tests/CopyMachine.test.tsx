@@ -17,6 +17,7 @@ vi.mock("../../herdr/remote/api", () => ({
 const machine: FleetMachine = {
   name: "Build alias",
   id: "remote:id-9",
+  ip_addresses: ["192.0.2.42"],
   local: false,
   os: "Windows",
   arch: "x86_64",
@@ -76,6 +77,7 @@ it("copies an offline peer's actual SSH alias and config, omitting keys and unre
   expect(JSON.parse(value)).toMatchObject({
     source: "hc:lab",
     machine_id: "id-9",
+    last_known_ip_addresses: ["192.0.2.42"],
     session: "tools",
     ssh: {
       command: "ssh win-build",
@@ -86,6 +88,7 @@ it("copies an offline peer's actual SSH alias and config, omitting keys and unre
   });
   expect(value).not.toContain("not-for-clipboard");
   expect(value).not.toContain("private");
+  expect(JSON.parse(value)).not.toHaveProperty("ip_addresses");
 });
 it("uses the registered explicit port and rejects unsafe targets", async () => {
   vi.mocked(listMachines)
