@@ -38,7 +38,6 @@ import {
 import { ContributionSyncSettingsDialog } from "./ContributionSyncSettingsDialog";
 import {
   contributionContext,
-  daysEndingOn,
   contributionNumber,
   requestType,
   type Metric,
@@ -48,7 +47,7 @@ import {
 import { ScanRepositoryPicker } from "./ScanRepositoryPicker";
 import { ContributionFilters } from "./ContributionFilters";
 import { emptyFilters, useContributionFilters } from "./useContributionFilters";
-import { contributionSummaryFields } from "./metrics";
+import { contributionRangeLabel, contributionSummaryFields } from "./metrics";
 import { useContributionReport } from "./useContributionReport";
 import { useContributionPeriod } from "./useContributionPeriod";
 import { ContributionPeriod } from "./ContributionPeriod";
@@ -213,10 +212,6 @@ function ContributionWorkspace({
       filters,
       detail,
     );
-    const range =
-      typeof period === "number"
-        ? report && daysEndingOn(report.anchor, period)
-        : period;
     const platformName = { platform: platform.label };
     const status = busy
       ? t("contributions.sync.title", platformName)
@@ -237,16 +232,7 @@ function ContributionWorkspace({
         { label: t("contributions.syncStatus"), value: status },
         {
           label: t("contributions.range"),
-          value:
-            visible &&
-            range &&
-            [
-              typeof period === "number" &&
-                t("contributions.days", { count: period }),
-              `${range.from} – ${range.to} · UTC+8`,
-            ]
-              .filter(Boolean)
-              .join(" · "),
+          value: visible && contributionRangeLabel(t, period, report?.anchor),
         },
         {
           label: t("contributions.trend"),

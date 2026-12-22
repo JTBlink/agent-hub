@@ -1,5 +1,27 @@
 import type { TFunction } from "i18next";
-import type { RepoRow, ReportView, Totals } from "./report";
+import {
+  daysEndingOn,
+  type Period,
+  type RepoRow,
+  type ReportView,
+  type Totals,
+} from "./report";
+
+export function contributionRangeLabel(
+  t: TFunction,
+  period: Period,
+  anchor?: string,
+) {
+  const range =
+    typeof period === "number"
+      ? anchor && daysEndingOn(anchor, period)
+      : period;
+  if (!range) return undefined;
+  const dates = `${range.from} – ${range.to} · UTC+8`;
+  return typeof period === "number"
+    ? `${t("contributions.days", { count: period })} · ${dates}`
+    : dates;
+}
 
 export const columns = [
   "changed",
