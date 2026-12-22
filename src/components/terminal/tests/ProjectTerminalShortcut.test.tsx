@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { invokeArgs } from "../../../tests/invokeArgs";
 import { invoke } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { act } from "react";
@@ -275,7 +276,9 @@ it("refreshes the toolbar and a clean project editor after saving the workspace 
       "terminalToolbar.projectOverride",
     );
     await act(async () => button("terminalToolbar.projectTitle")?.click());
-    expect(host.querySelector("dialog textarea")?.value).toBe("Project prompt");
+    expect(
+      host.querySelector<HTMLTextAreaElement>("dialog textarea")?.value,
+    ).toBe("Project prompt");
 
     snapshot = {
       revision: "updated",
@@ -291,7 +294,9 @@ it("refreshes the toolbar and a clean project editor after saving the workspace 
       "terminalToolbar.title",
     );
     expect(button("Review")?.getAttribute("aria-description")).toBeNull();
-    expect(host.querySelector("dialog textarea")).toBeNull();
+    expect(
+      host.querySelector<HTMLTextAreaElement>("dialog textarea"),
+    ).toBeNull();
     expect(host.querySelector("dialog")?.textContent).toContain(
       "terminalToolbar.unmatchedOverrides",
     );
@@ -317,7 +322,7 @@ it("keeps edits and the latest unrelated changes when a project save starts from
     if (command === "terminal_toolbar_settings") return globalSettings;
     if (command === "terminal_project_shortcuts") return snapshot;
     if (command === "save_terminal_project_shortcuts") {
-      if (args?.revision !== snapshot.revision)
+      if (invokeArgs(args)?.revision !== snapshot.revision)
         throw new Error(
           "Shortcut settings changed. Reopen the editor before saving.",
         );
@@ -346,7 +351,7 @@ it("keeps edits and the latest unrelated changes when a project save starts from
     await act(async () => button("terminalToolbar.projectTitle")?.click());
     const dialog = host.querySelector("dialog");
     await act(async () => {
-      const input = host.querySelector("dialog textarea")!;
+      const input = host.querySelector<HTMLTextAreaElement>("dialog textarea")!;
       Object.getOwnPropertyDescriptor(
         HTMLTextAreaElement.prototype,
         "value",
@@ -364,7 +369,9 @@ it("keeps edits and the latest unrelated changes when a project save starts from
     expect(dialog?.textContent).toContain(
       "terminalToolbar.projectDraftRebased",
     );
-    expect(host.querySelector("dialog textarea")?.value).toBe("My draft");
+    expect(
+      host.querySelector<HTMLTextAreaElement>("dialog textarea")?.value,
+    ).toBe("My draft");
     await act(async () => button("common.save")?.click());
     expect(invoke).toHaveBeenCalledWith(
       "save_terminal_project_shortcuts",
@@ -393,7 +400,7 @@ it("launches resolved prompt and command overrides for the selected worktree", a
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === "terminal_toolbar_settings") return globalSettings;
     if (command === "terminal_project_shortcuts") {
-      const worktree = args?.worktree;
+      const worktree = invokeArgs(args)?.worktree;
       const isFeature =
         worktree &&
         typeof worktree === "object" &&
@@ -469,12 +476,12 @@ it("adds and saves several project overrides together, then restores one indepen
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === "terminal_toolbar_settings") return globalSettings;
     if (command === "save_terminal_project_shortcuts") {
-      expect(args?.revision).toBe(revision);
-      expect(args?.worktree).toEqual({
+      expect(invokeArgs(args)?.revision).toBe(revision);
+      expect(invokeArgs(args)?.worktree).toEqual({
         project_id: "app",
         worktree_path: "/work/main",
       });
-      changes = args?.changes as ToolbarEntry[];
+      changes = invokeArgs(args)?.changes as ToolbarEntry[];
       revision += "-saved";
     }
     if (command.includes("terminal_project_shortcuts"))
@@ -561,11 +568,11 @@ it("switches the toolbar dialog to project shortcuts and saves a project-only co
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === "terminal_toolbar_settings") return globalSettings;
     if (command === "read_worktree_file")
-      return args?.relativePath === otherPath
+      return invokeArgs(args)?.relativePath === otherPath
         ? "# Project"
         : JSON.stringify({ entries: changes });
     if (command === "save_terminal_project_shortcuts")
-      changes = args?.changes as ToolbarEntry[];
+      changes = invokeArgs(args)?.changes as ToolbarEntry[];
     if (command.includes("terminal_project_shortcuts"))
       return { changes, revision: "project", entries: [check, ...changes] };
   });
@@ -724,7 +731,7 @@ it("switches the toolbar dialog to project shortcuts and saves a project-only co
         .mock.calls.filter(
           ([command, args]) =>
             command === "read_worktree_file" &&
-            args?.relativePath === otherPath,
+            invokeArgs(args)?.relativePath === otherPath,
         ),
     ).toHaveLength(1);
     expect(invoke).toHaveBeenCalledWith(

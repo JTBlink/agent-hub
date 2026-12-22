@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { invokeArgs } from "../../../tests/invokeArgs";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
@@ -74,9 +75,9 @@ it("keeps the configured shortcut names when selecting a launch scheme and dupli
   let snapshot = { document: settings, revision: "original" };
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === "save_terminal_toolbar_settings") {
-      expect(args?.revision).toBe("original");
+      expect(invokeArgs(args)?.revision).toBe("original");
       snapshot = {
-        document: args?.document as ToolbarPreferences,
+        document: invokeArgs(args)?.document as ToolbarPreferences,
         revision: "saved",
       };
     }
@@ -148,7 +149,9 @@ it("keeps the configured shortcut names when selecting a launch scheme and dupli
     expect(
       shortcutPreview()?.querySelectorAll(".terminal-agent-mark svg"),
     ).toHaveLength(2);
-    await act(async () => host.querySelector("dialog summary")!.click());
+    await act(async () =>
+      host.querySelector<HTMLElement>("dialog summary")!.click(),
+    );
     const mode = button("terminalToolbar.runMode");
     expect(mode.textContent).toBe("terminalToolbar.useCurrentPane");
     await act(async () => mode.click());
@@ -244,7 +247,7 @@ it("shows a saved fresh-chat mode and clears it when switching to continued conv
         revision: "original",
       };
     if (command === "save_terminal_toolbar_settings")
-      return { document: args?.document, revision: "saved" };
+      return { document: invokeArgs(args)?.document, revision: "saved" };
   });
 
   const host = document.createElement("div");
@@ -265,7 +268,9 @@ it("shows a saved fresh-chat mode and clears it when switching to continued conv
       ),
     );
     await act(async () => button("terminalToolbar.title").click());
-    await act(async () => host.querySelector("dialog summary")!.click());
+    await act(async () =>
+      host.querySelector<HTMLElement>("dialog summary")!.click(),
+    );
     const mode = button("terminalToolbar.runMode");
     expect(mode.textContent).toBe("terminalToolbar.freshContext");
     expect(host.textContent).toContain(
@@ -344,7 +349,7 @@ it("searches the full saved list and adds a command from the same editor", async
         revision: "original",
       };
     if (command === "save_terminal_toolbar_settings")
-      return { document: args?.document, revision: "saved" };
+      return { document: invokeArgs(args)?.document, revision: "saved" };
   });
 
   const host = document.createElement("div");

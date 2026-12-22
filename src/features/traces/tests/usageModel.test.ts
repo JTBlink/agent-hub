@@ -96,15 +96,16 @@ it("keeps log sources distinct and groups missing effort with Default", () => {
     updated_at: 0,
     activity: [],
   };
+  const sessions: Session[] = [
+    session,
+    { ...session, id: "default", effort: "default" },
+    { ...session, id: "explicit-low", effort: "LOW" },
+    { ...session, id: "gateway", provider: "anthropic", effort: "high" },
+    { ...session, id: "codex", agent: "codex", effort: " " },
+    { ...session, id: "custom", agent: "codex", effort: " vendor-deep " },
+  ];
   const result = analyzeUsage(
-    [
-      session,
-      { ...session, id: "default", effort: "default" },
-      { ...session, id: "explicit-low", effort: "LOW" },
-      { ...session, id: "gateway", provider: "anthropic", effort: "high" },
-      { ...session, id: "codex", agent: "codex", effort: " " },
-      { ...session, id: "custom", agent: "codex", effort: " vendor-deep " },
-    ].map((item) => ({
+    sessions.map((item) => ({
       session: item,
       counts: { messages: 0, errors: 0, tools: 0, tokens: 100 },
       usage: null,

@@ -2,8 +2,9 @@
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import i18n from "../i18n";
-import { AutomationVariablesField } from "./AutomationVariablesField";
+import type { AutomationVariable } from "../../lib/automationPrompts";
+import i18n from "../../i18n";
+import { AutomationVariablesField } from "../AutomationVariablesField";
 
 it("requires confirmation before adding a variable and reports invalid drafts", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -102,7 +103,7 @@ it("edits an existing variable name, value, and description in the task draft", 
   document.body.append(host);
   const root = createRoot(host);
   function Fixture() {
-    const [variables, update] = useState([
+    const [variables, update] = useState<AutomationVariable[]>([
       { name: "scope", value: "all", description: "Every author" },
     ]);
     return (

@@ -11,6 +11,7 @@ const hidden = new Set(
 /** Default developer entry. Product builds replace this with their generated config. */
 export const productConfig = {
   id: "standard",
+  productName: "AgentHub",
   features,
   hash: "development",
   version: "",

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { invokeArgs } from "../../tests/invokeArgs";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
@@ -269,7 +270,8 @@ it("keeps source control open and reads fresh changes when switching worktrees f
         ...status,
         files: [
           {
-            path: args?.worktreePath === main ? mainFile : "topic.ts",
+            path:
+              invokeArgs(args)?.worktreePath === main ? mainFile : "topic.ts",
             old_path: null,
             status: "modified",
             staged: false,

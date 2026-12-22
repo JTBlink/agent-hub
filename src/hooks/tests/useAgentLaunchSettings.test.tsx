@@ -2,11 +2,14 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { useAgentLaunchSettings } from "./useAgentLaunchSettings";
-import { useDefaultAgentKey } from "./useDefaultAgentKey";
-import { AgentLaunchEditor } from "../components/settings/AgentLaunchEditor";
-import { getAgentLaunchSettings, saveAgentLaunchSettings } from "../lib/tauri";
-import type { AgentLaunchSnapshot } from "../lib/agentLaunchConfig";
+import { useAgentLaunchSettings } from "../useAgentLaunchSettings";
+import { useDefaultAgentKey } from "../useDefaultAgentKey";
+import { AgentLaunchEditor } from "../../components/settings/AgentLaunchEditor";
+import {
+  getAgentLaunchSettings,
+  saveAgentLaunchSettings,
+} from "../../lib/tauri";
+import type { AgentLaunchSnapshot } from "../../lib/agentLaunchConfig";
 
 const fileChanges = vi.hoisted(() => new Set<() => void>());
 vi.mock("@tauri-apps/api/event", () => ({
@@ -21,7 +24,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
-vi.mock("../lib/tauri", () => ({
+vi.mock("../../lib/tauri", () => ({
   getAgentLaunchSettings: vi.fn(),
   saveAgentLaunchSettings: vi.fn(),
 }));
@@ -129,7 +132,7 @@ it("queues a second save against the snapshot produced by the first save", async
     document: { schema_version: 1, default_agent: "codex", instructions: {} },
   };
   vi.mocked(getAgentLaunchSettings).mockResolvedValue(initial);
-  let releaseFirst!: (snapshot: AgentLaunchSnapshot) => void;
+  let releaseFirst!: () => void;
   let calls = 0;
   vi.mocked(saveAgentLaunchSettings).mockImplementation(async (document) => {
     calls += 1;

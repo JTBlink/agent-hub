@@ -801,6 +801,7 @@ it("filters workspaces by selection and restores all entries", async () => {
     agents: [
       {
         pane_id: "first:pending",
+        name: null,
         workspace_id: "first",
         tab_id: "first:t1",
         terminal_id: "first:terminal",
@@ -2002,6 +2003,8 @@ it("switches full sidebar views by icon or keyboard and clears a working Codex A
       {
         workspace_id: "hc:space/demo",
         label: "Demo",
+        directory: null,
+        branch: null,
         active_tab_id: "demo-tab",
       },
     ],

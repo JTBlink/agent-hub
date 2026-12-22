@@ -2,13 +2,13 @@
 import { act, type ComponentProps, createRef } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { TerminalTabPanes } from "./TerminalTabPanes";
-import type { PaneControl } from "./TerminalPane";
+import { TerminalTabPanes } from "../TerminalTabPanes";
+import type { PaneControl } from "../TerminalPane";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
-vi.mock("./TerminalPane", () => ({
+vi.mock("../TerminalPane", () => ({
   TerminalPane: ({
     visible,
     active,
@@ -26,12 +26,12 @@ it("suspends covered panes on zoom and restores them without removing panes", as
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const host = document.createElement("div");
   const root = createRoot(host);
-  const controls = createRef<Map<string, PaneControl>>();
-  controls.current = new Map();
+  const controls = { current: new Map<string, PaneControl>() };
   const target = createRef<PaneControl | null>();
   const tab: ComponentProps<typeof TerminalTabPanes>["tab"] = {
     id: "tab",
     projectId: "demo",
+    direction: "horizontal",
     panes: ["one", "two"],
     activePane: "two",
   };
@@ -47,6 +47,9 @@ it("suspends covered panes on zoom and restores them without removing panes", as
           activeTarget={target}
           setTabs={() => {}}
           close={() => {}}
+          split={() => {}}
+          canSplit
+          toggleZoom={() => {}}
           paneProps={(_tab, pane) => ({ projectId: pane })}
         />,
       ),
