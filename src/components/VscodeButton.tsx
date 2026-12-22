@@ -13,6 +13,7 @@ export function VscodeButton({
   iconOnly = false,
   variant = iconOnly ? "ghost" : "secondary",
   title,
+  label,
   ariaLabel,
   className,
   labelClassName,
@@ -24,6 +25,7 @@ export function VscodeButton({
   iconOnly?: boolean;
   variant?: "secondary" | "ghost";
   title?: string;
+  label?: string;
   ariaLabel?: string;
   className?: string;
   labelClassName?: string;
@@ -31,7 +33,7 @@ export function VscodeButton({
   onOpeningChange?: (opening: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const label = t("common.openInVscode");
+  const buttonLabel = label ?? t("common.openInVscode");
   const [opening, setOpening] = useState(false);
   const pending = useRef(false);
   const mounted = useRef(false);
@@ -67,8 +69,8 @@ export function VscodeButton({
     <button
       type="button"
       disabled={disabled || !onOpen || opening}
-      aria-label={ariaLabel ?? label}
-      title={title ?? label}
+      aria-label={ariaLabel ?? buttonLabel}
+      title={title ?? buttonLabel}
       aria-busy={opening}
       onClick={() => void open()}
       className={cn(
@@ -92,7 +94,7 @@ export function VscodeButton({
           style={{ fontSize: 14, lineHeight: 1 }}
         />
       )}
-      {!iconOnly && <span className={labelClassName}>{label}</span>}
+      {!iconOnly && <span className={labelClassName}>{buttonLabel}</span>}
     </button>
   );
 }

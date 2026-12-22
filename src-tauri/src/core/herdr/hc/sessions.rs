@@ -37,6 +37,44 @@ fn state_root() -> Option<PathBuf> {
     dirs::home_dir().map(|home| home.join(".local/state/herdr-core"))
 }
 
+/// Resolve only the selected local Core's existing machine inventory.
+pub(crate) fn machine_config_path(key: &str) -> Result<Option<PathBuf>> {
+    let root = state_root().context("Herdr Core session directory is unavailable")?;
+    machine_config_in(&root, key)
+}
+
+fn machine_config_in(root: &Path, key: &str) -> Result<Option<PathBuf>> {
+    let name = if key == DEFAULT {
+        DEFAULT
+    } else {
+        key.strip_prefix(PREFIX)
+            .filter(|name| *name != DEFAULT && valid_name(name))
+            .context("Invalid Herdr Core session")?
+    };
+    let directory = root.join(name);
+    let config = directory.join("machines.json");
+    for (path, is_dir) in [(&directory, true), (&config, false)] {
+        let kind = match path.symlink_metadata() {
+            Ok(metadata) => metadata.file_type(),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(err) => return Err(err.into()),
+        };
+        ensure!(
+            if is_dir {
+                kind.is_dir()
+            } else {
+                kind.is_file()
+            },
+            "Invalid Herdr Core machine configuration path"
+        );
+    }
+    Ok(Some(config))
+}
+
+#[cfg(test)]
+#[path = "tests/machine_config.rs"]
+mod machine_config_tests;
+
 pub(crate) fn named() -> Vec<String> {
     state_root().map_or_else(Vec::new, |root| names_in(&root))
 }

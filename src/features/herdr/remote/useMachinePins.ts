@@ -35,7 +35,8 @@ function identity(machine: MachineRef) {
   return JSON.stringify([machine.id, machine.session]);
 }
 
-const storageKey = (session: string) => `agent-hub:herdr-machine-pins:${session}`;
+const storageKey = (session: string) =>
+  `agent-hub:herdr-machine-pins:${session}`;
 
 function save(key: string, pins: Set<string>) {
   if (pins.size) localStorage.setItem(key, JSON.stringify([...pins]));

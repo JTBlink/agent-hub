@@ -6,11 +6,21 @@ import { MachineManagerPanel } from "../MachineManagerPanel";
 import { forgetMachinePin } from "../useMachinePins";
 import { useMachines } from "../useMachines";
 
+const config = vi.hoisted(() => ({
+  path: vi.fn(),
+  open: vi.fn(),
+  error: vi.fn(),
+}));
+vi.mock("../../../../lib/openInVscode", () => ({
+  openPathInVscode: config.open,
+}));
+vi.mock("sonner", () => ({ toast: { error: config.error } }));
 vi.mock("../../lib/herdrToolsApi", () => ({ detectHerdr: async () => null }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 vi.mock("../api", () => ({
+  machineConfigPath: config.path,
   listMachines: async () =>
     ["runner-10", "dev", "runner-2"].map((name) => ({
       name,
@@ -75,6 +85,41 @@ test("keeps local first and remembers pins per source with natural name order in
   } finally {
     act(() => root.unmount());
     localStorage.clear();
+    vi.unstubAllGlobals();
+  }
+});
+
+test("opens SSH and the selected Core inventory separately without creating a missing file", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const click = (key: string) =>
+    act(async () => {
+      host
+        .querySelector<HTMLButtonElement>(
+          `button[aria-label="herdr.remote.${key}"]`,
+        )!
+        .click();
+    });
+  try {
+    await act(async () => root.render(<Manager session="default" />));
+    await click("openSshConfig");
+    expect(config.open).toHaveBeenCalledWith("~/.ssh/config");
+    expect(config.path).not.toHaveBeenCalled();
+    config.path.mockResolvedValueOnce(null);
+    await click("openCoreConfig");
+    expect(config.path).toHaveBeenCalledWith("default");
+    expect(config.error).toHaveBeenCalledWith("herdr.remote.noCoreConfig");
+    expect(config.open).toHaveBeenCalledTimes(1);
+
+    await act(async () => root.render(<Manager session="hc:lab" />));
+    const path = "/state/herdr-core/lab/machines.json";
+    config.path.mockResolvedValueOnce(path);
+    await click("openCoreConfig");
+    expect(config.path).toHaveBeenLastCalledWith("hc:lab");
+    expect(config.open).toHaveBeenLastCalledWith(path);
+  } finally {
+    act(() => root.unmount());
     vi.unstubAllGlobals();
   }
 });

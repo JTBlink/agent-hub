@@ -134,6 +134,9 @@ export const listMachines = (session: string) =>
 export const manageMachine = (session: string, action: Manage) =>
   invoke<Machine[]>("herdr_machine_manage", { session, action });
 
+export const machineConfigPath = (session: string) =>
+  invoke<string | null>("herdr_machine_config_path", { session });
+
 export const sshHosts = () => invoke<SshHost[]>("herdr_machine_ssh_hosts");
 
 export const remoteSnapshot = (

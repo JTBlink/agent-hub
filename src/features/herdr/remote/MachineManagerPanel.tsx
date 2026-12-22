@@ -14,7 +14,12 @@ import { getErrorMessage } from "../../../lib/error";
 import { openPathInVscode } from "../../../lib/openInVscode";
 import { VscodeButton } from "../../../components/VscodeButton";
 import { detectHerdr } from "../lib/herdrToolsApi";
-import { manageMachine, type Interactive, type Machine } from "./api";
+import {
+  machineConfigPath,
+  manageMachine,
+  type Interactive,
+  type Machine,
+} from "./api";
 import { MachineAddDialog } from "./MachineAddDialog";
 import { forgetMachinePin, type useMachinePins } from "./useMachinePins";
 import { machineStatus } from "./machineStatus";
@@ -168,10 +173,23 @@ export function MachineManagerPanel({
         <SidebarSettingsPage title={t("herdr.remote.manage")} onBack={onBack}>
           <div className="mb-2 flex items-center justify-end gap-1.5">
             <VscodeButton
-              iconOnly
+              variant="ghost"
+              label={t("herdr.remote.sshConfigLabel")}
               title={t("herdr.remote.openSshConfig")}
               ariaLabel={t("herdr.remote.openSshConfig")}
               onOpen={() => openPathInVscode("~/.ssh/config")}
+            />
+            <VscodeButton
+              key={session}
+              variant="ghost"
+              label={t("herdr.remote.coreConfigLabel")}
+              title={t("herdr.remote.openCoreConfig")}
+              ariaLabel={t("herdr.remote.openCoreConfig")}
+              onOpen={async () => {
+                const path = await machineConfigPath(session);
+                if (!path) throw new Error(t("herdr.remote.noCoreConfig"));
+                await openPathInVscode(path);
+              }}
             />
             <button
               type="button"

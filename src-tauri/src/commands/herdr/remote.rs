@@ -6,6 +6,7 @@ use crate::core::{
             SpawnRequest, TabMove,
         },
         control::remote_resources::{files, git},
+        hc::sessions,
         session_sources,
     },
     machines::{self, InteractiveAction, Machine, MachineAction, MachineRef, SshHost},
@@ -33,6 +34,18 @@ pub(crate) async fn herdr_machine_manage(
 ) -> Result<Vec<Machine>, AppError> {
     crate::commands::terminal::owner(&window)?;
     tauri::async_runtime::spawn_blocking(move || machines::manage(&session, action)).await?
+}
+
+#[tauri::command]
+pub(crate) async fn herdr_machine_config_path(
+    window: Webview,
+    session: String,
+) -> Result<Option<std::path::PathBuf>, AppError> {
+    crate::commands::terminal::owner(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        sessions::machine_config_path(&session).map_err(AppError::io)
+    })
+    .await?
 }
 
 #[tauri::command]
