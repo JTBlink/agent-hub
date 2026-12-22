@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { act, StrictMode, useState } from "react";
+import { invokeArgs } from "../../../tests/invokeArgs";
+import {
+  act,
+  createRef,
+  StrictMode,
+  useImperativeHandle,
+  useState,
+} from "react";
 import { createRoot } from "react-dom/client";
 import { Link, MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -1184,13 +1191,12 @@ it("uses the same Core-first launch request for the toolbar and the new-tab menu
         )!
         .click(),
     );
-    const launches = vi
-      .mocked(invoke)
-      .mock.calls.flatMap(([command, args]) =>
-        command === "terminal_create" && args?.launch
-          ? [{ path: args.worktreePath, launch: args.launch }]
-          : [],
-      );
+    const launches = vi.mocked(invoke).mock.calls.flatMap(([command, args]) => {
+      const request = invokeArgs(args);
+      return command === "terminal_create" && request?.launch
+        ? [{ path: request.worktreePath, launch: request.launch }]
+        : [];
+    });
     expect(launches).toEqual(
       Array.from({ length: 2 }, () => ({
         path: topic,
@@ -1246,7 +1252,7 @@ it.each([
       return {
         id: `pty-${++created}`,
         cwd: project.path,
-        ...(warning && args?.launch
+        ...(warning && invokeArgs(args)?.launch
           ? {
               core_terminal: {
                 session: "default",
@@ -1308,7 +1314,8 @@ it.each([
     const launches = vi
       .mocked(invoke)
       .mock.calls.filter(
-        ([command, args]) => command === "terminal_create" && args?.launch,
+        ([command, args]) =>
+          command === "terminal_create" && invokeArgs(args)?.launch,
       );
     const launch = [
       "terminal_create",
@@ -1345,7 +1352,8 @@ it.each([
         vi
           .mocked(invoke)
           .mock.calls.filter(
-            ([command, args]) => command === "terminal_create" && args?.launch,
+            ([command, args]) =>
+              command === "terminal_create" && invokeArgs(args)?.launch,
           ),
       ).toEqual([
         launches[0],
@@ -1440,7 +1448,7 @@ it("reuses the dedicated tab and ignores repeat clicks during startup and a runn
         },
       };
     if (command === "terminal_create") {
-      if (args?.launch?.shortcut_id !== "finish")
+      if (invokeArgs(invokeArgs(args)?.launch)?.shortcut_id !== "finish")
         return { id: "shell", cwd: project.path };
       created = true;
       return { id: "finish-pty", cwd: project.path, core_terminal: identity };
@@ -1492,8 +1500,9 @@ it("reuses the dedicated tab and ignores repeat clicks during startup and a runn
       vi
         .mocked(invoke)
         .mock.calls.flatMap(([command, args]) =>
-          command === "herdr_action" && args?.action === "dedicated_prompt"
-            ? [args.target.revision]
+          command === "herdr_action" &&
+          invokeArgs(args)?.action === "dedicated_prompt"
+            ? [invokeArgs(invokeArgs(args)?.target)?.revision]
             : [],
         );
     await act(async () => {
@@ -1535,7 +1544,7 @@ it("reuses the dedicated tab and ignores repeat clicks during startup and a runn
         .mock.calls.filter(
           ([command, args]) =>
             command === "terminal_create" &&
-            args?.launch?.shortcut_id === "finish",
+            invokeArgs(invokeArgs(args)?.launch)?.shortcut_id === "finish",
         ),
     ).toEqual([
       [
@@ -1652,7 +1661,10 @@ it.each([
       }
       if (command === "herdr_terminal_create")
         return { id: "attached", cwd: project.path };
-      if (command === "herdr_action" && args?.action === "mark_seen") {
+      if (
+        command === "herdr_action" &&
+        invokeArgs(args)?.action === "mark_seen"
+      ) {
         markedSeen = true;
         return {};
       }
@@ -1686,7 +1698,8 @@ it.each([
         .mocked(invoke)
         .mock.calls.filter(
           ([command, args]) =>
-            command === "herdr_action" && args?.action === "continue_prompt",
+            command === "herdr_action" &&
+            invokeArgs(args)?.action === "continue_prompt",
         );
       expect(markedSeen).toBe(
         (status.startsWith("done") && status !== "done-seen") ||
@@ -2136,7 +2149,15 @@ it("reveals the development logs when readiness fails without starting another s
   }
 });
 
-it.each(["ready", "pending", "replaced", "closed"])(
+it.each([
+  "ready",
+  "pending",
+  "replaced",
+  "closed",
+  "closing",
+  "lookup failure",
+  "attach failure",
+])(
   "remounts a %s toolbar pane without launching Codex again",
   async (state) => {
     const { TerminalTabPanes } = await import("../TerminalTabPanes");
@@ -2162,46 +2183,101 @@ it.each(["ready", "pending", "replaced", "closed"])(
     const started = new Promise<void>((resolve) => {
       finish = resolve;
     });
+    let fail = state.endsWith("failure");
     if (state === "replaced") pane.terminal_id = "hc:unrelated";
     vi.mocked(invoke).mockImplementation(async (command) => {
       if (command === "terminal_create") {
         if (state === "pending" || state === "closed") await started;
         return { id: "first", cwd: project.path, core_terminal: identity };
       }
-      if (command === "herdr_lookup_pane")
+      if (command === "herdr_lookup_pane") {
+        if (state === "closing" || fail) await started;
+        if (fail && state === "lookup failure") throw new Error(state);
         return { version: "herdr-core", pane };
-      if (command === "herdr_terminal_create")
+      }
+      if (command === "herdr_terminal_create") {
+        if (fail && state === "attach failure") throw new Error(state);
         return { id: "viewer", cwd: project.path };
+      }
     });
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
     const controls = { current: new Map() };
+    const { useCoreTerminalActions } =
+      await import("../useCoreTerminalActions");
+    const close =
+      createRef<ReturnType<typeof useCoreTerminalActions>["close"]>();
+    const onError = vi.fn();
+    const setTabs = vi.fn();
+    function Actions() {
+      const actions = useCoreTerminalActions(
+        setTabs,
+        vi.fn(),
+        onError,
+        tab.id,
+        controls,
+        [tab],
+        vi.fn(),
+      );
+      useImperativeHandle(close, () => actions.close);
+      return null;
+    }
     const mount = (key: string) =>
       act(async () =>
         root.render(
-          <TerminalTabPanes
-            key={key}
-            tab={{ ...tab }}
-            visible
-            zoomedPane=""
-            controls={controls}
-            activeTarget={{ current: null }}
-            setTabs={vi.fn()}
-            close={vi.fn()}
-            split={vi.fn()}
-            canSplit
-            toggleZoom={vi.fn()}
-            paneProps={terminalPaneProps}
-            onHerdrActivity={vi.fn()}
-          />,
+          <>
+            <Actions />
+            <TerminalTabPanes
+              key={key}
+              tab={{ ...tab }}
+              visible
+              zoomedPane=""
+              controls={controls}
+              activeTarget={{ current: null }}
+              setTabs={vi.fn()}
+              close={vi.fn()}
+              split={vi.fn()}
+              canSplit
+              toggleZoom={vi.fn()}
+              paneProps={terminalPaneProps}
+              onHerdrActivity={vi.fn()}
+            />
+          </>,
         ),
       );
     try {
       await mount("original");
       await mount("restored");
       if (state === "closed") await act(async () => root.render(null));
+      const closing =
+        state === "closing" || fail ? close.current!(tab) : undefined;
       await act(async () => finish());
+      if (fail) {
+        expect(await closing).toBe(false);
+        expect(onError).toHaveBeenCalledWith(state);
+        expect(setTabs).not.toHaveBeenCalled();
+        expect(invoke).not.toHaveBeenCalledWith(
+          "herdr_action",
+          expect.anything(),
+        );
+        fail = false;
+        expect(await close.current!(tab)).toBe(true);
+        expect(invoke).toHaveBeenCalledWith("herdr_action", {
+          target: expect.objectContaining(identity),
+          action: "close",
+          text: undefined,
+        });
+        return;
+      }
+      if (closing) {
+        expect(await closing).toBe(true);
+        expect(invoke).toHaveBeenCalledWith("herdr_action", {
+          target: expect.objectContaining(identity),
+          action: "close",
+          text: undefined,
+        });
+      }
       expect(
         vi
           .mocked(invoke)

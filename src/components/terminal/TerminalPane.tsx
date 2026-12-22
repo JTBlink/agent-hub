@@ -499,11 +499,13 @@ export function TerminalPane({
             if (activeRef.current) focus();
           })
           .catch((error) => {
+            localLaunch?.failed(error);
             fail(error);
             if (!disposed) startErrorCallback.current?.();
           });
       })
-      .catch(fail);
+      .catch(fail)
+      .finally(localLaunch?.settled);
     return () => {
       disposed = true;
       localLaunch?.release();

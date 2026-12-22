@@ -11,7 +11,8 @@ fn selects_exact_ids_across_rotation_and_omits_untrusted_fields() {
     };
     fs::write(
         dir.path().join(format!("{stem}_2026-12-21_17-11-13.log")),
-        line(json!({"operation":"publish","result":"ok","hc_pane":"hc:t250","hc_tab":"tb1","hc_session":"default"})),
+        line(json!({"operation":"publish","result":"ok","hc_pane":"hc:t250","hc_tab":"tb1","hc_space":"first","hc_session":"default"}))
+            + &line(json!({"operation":"publish","result":"ok","hc_pane":"hc:t300","hc_tab":"tb1","hc_space":"second"})),
     )
     .unwrap();
     let created = line(
@@ -35,6 +36,12 @@ fn selects_exact_ids_across_rotation_and_omits_untrusted_fields() {
     assert_eq!(events[1]["source"], "external");
     assert!(events[1].get("prompt").is_none());
     assert!(events[1].get("project").is_none());
+    args.id = Some("hc:tab/first/tb1".into());
+    let first = read_events(dir.path(), &args).unwrap();
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0]["hc_pane"], "hc:t250");
+    args.id = Some("tb1".into());
+    assert_eq!(read_events(dir.path(), &args).unwrap().len(), 2);
     args.id = Some("default".into());
     assert_eq!(read_events(dir.path(), &args).unwrap().len(), 1);
     args.id = Some("t250".into());

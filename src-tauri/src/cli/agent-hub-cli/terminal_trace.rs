@@ -53,6 +53,30 @@ fn explanation(event: &Value) -> &'static str {
     }
 }
 
+fn matches_id(fields: &Value, id: &str) -> bool {
+    [
+        "request",
+        "tab",
+        "pane",
+        "session",
+        "hc_session",
+        "terminal",
+        "shortcut",
+        "hc_pane",
+        "hc_tab",
+    ]
+    .iter()
+    .any(|key| fields[*key] == id)
+        || fields["hc_pane"]
+            .as_str()
+            .and_then(|pane| pane.strip_prefix("hc:"))
+            == Some(id)
+        || id
+            .strip_prefix("hc:tab/")
+            .and_then(|path| path.split_once('/'))
+            .is_some_and(|(space, tab)| fields["hc_space"] == space && fields["hc_tab"] == tab)
+}
+
 fn read_events(dir: &Path, args: &TraceArgs) -> Result<VecDeque<Value>> {
     let stem = central_repo::APP_LOG_FILE_STEM;
     let current = format!("{stem}.log");
@@ -90,24 +114,15 @@ fn read_events(dir: &Path, args: &TraceArgs) -> Result<VecDeque<Value>> {
                 continue;
             };
             let mut fields = event.fields();
-            if let Some(id) = &args.id {
-                if ![
-                    "request",
-                    "tab",
-                    "pane",
-                    "session",
-                    "hc_session",
-                    "terminal",
-                    "shortcut",
-                    "hc_pane",
-                    "hc_tab",
-                ]
-                .iter()
-                .any(|k| fields[*k] == *id)
-                    && fields["hc_pane"] != format!("hc:{id}")
-                {
-                    continue;
-                }
+            if args
+                .id
+                .as_deref()
+                .is_some_and(|id| !matches_id(&fields, id))
+            {
+                continue;
+            }
+            if let Some(object) = fields.as_object_mut() {
+                object.remove("hc_space");
             }
             let Some(time) = header.split_whitespace().next() else {
                 continue;

@@ -24,6 +24,8 @@ import {
 } from "../../integrations/herdr/contracts";
 import { getErrorMessage } from "../../lib/error";
 import type { PaneControl } from "./TerminalPane";
+import { useTranslation } from "react-i18next";
+import { restoreForClose } from "./corePaneLaunch";
 
 export function openCorePane(
   tab: TerminalTab,
@@ -169,6 +171,7 @@ export function useCoreTerminalActions(
   tabs: TerminalTab[],
   refreshCoreTabs: () => void,
 ) {
+  const { t } = useTranslation();
   const pending = useRef(false);
   const selected = useRef(activeTabId);
   const [focusRequest, setFocusRequest] = useState<{
@@ -244,10 +247,19 @@ export function useCoreTerminalActions(
     try {
       const closed = await Promise.allSettled(
         (pane ? [pane] : tab.panes).map(async (id) => {
+          const launch = tab.launches?.[id];
+          const retryTarget =
+            launch && !controls.current.has(id)
+              ? await restoreForClose(
+                  launch,
+                  () => new Error(t("herdr.scopeChanged")),
+                )
+              : undefined;
           const control = controls.current.get(id);
           const shared = tab.herdrTab?.target;
           const target =
             tab.paneAttachments?.[id]?.target ??
+            retryTarget ??
             control?.herdrTarget ??
             (shared &&
             control?.coreTerminal?.session === shared.session &&

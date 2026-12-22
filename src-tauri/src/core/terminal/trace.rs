@@ -38,6 +38,7 @@ pub struct Event {
     pub session: Option<String>,
     pub hc_session: Option<String>,
     pub hc_pane: Option<String>,
+    pub hc_space: Option<String>,
     pub hc_tab: Option<String>,
     pub terminal: Option<String>,
     pub kind: Option<String>,
