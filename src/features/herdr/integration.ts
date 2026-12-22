@@ -23,3 +23,4 @@ export {
   embeddedWorkspaceAgent,
 } from "./deliveryAdapter";
 export { HerdrMachineSidebarControls } from "./remote/HerdrMachineSidebarControls";
+export { resolveRemoteMachineUrl } from "./remote/navigation";

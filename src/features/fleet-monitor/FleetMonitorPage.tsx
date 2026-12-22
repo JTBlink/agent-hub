@@ -9,19 +9,18 @@ import {
 } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { HerdrMachineSidebarControls } from "@app/herdr";
-import { MachineList } from "../../components/MachineList";
+import { FleetSidebar } from "./FleetSidebar";
 import { workbenchModules } from "../../app/product/workbench";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
 import { getErrorMessage } from "../../lib/error";
 import { markFleetAlertsRead, type FleetAlert, type FleetMachine } from "./api";
 import { FleetOverview } from "./FleetOverview";
-import { FleetMachineDetails } from "./FleetMachineDetails";
+import { fleetView, sortModes } from "./filters";
 import { FleetAlertRows } from "./FleetMonitorRows";
 import { FleetSettingsControl } from "./FleetSettingsControl";
 import { machineName } from "./format";
-import { metricKeys, type MetricKey } from "./timeline";
+import type { MetricKey } from "./timeline";
 import { useFleetSnapshot } from "./useFleetSnapshot";
 import "./fleet-monitor.css";
 
@@ -42,9 +41,7 @@ function hasLowDiskSpace(machine: FleetMachine) {
   );
 }
 
-type Sort = "attention" | MetricKey;
 const dashboardPath = workbenchModules["fleet-monitor"].path;
-const sortModes: Sort[] = ["attention", ...metricKeys];
 
 export function FleetMonitorPage({
   alertsOnly = false,
@@ -101,10 +98,8 @@ export function FleetMonitorPage({
     offline: t("fleetMonitor.alertOffline", "Machine offline"),
   };
   const machines = snapshot?.machines ?? [];
-  const machineId =
-    machineParam === null && !showAlerts
-      ? (machines.find(({ local }) => local)?.id ?? null)
-      : machineParam || null;
+  const machineId = machineParam || null;
+  const view = fleetView(params.get("view"));
   const alarms = snapshot?.alerts ?? [];
   const machinesById = new Map(
     machines.map((machine) => [machine.id, machine]),
@@ -133,7 +128,36 @@ export function FleetMonitorPage({
   }
   const matchingQuery = query.trim().toLowerCase();
   const localName = t("fleetMonitor.local", "This machine");
-  const selected = machineId === null ? undefined : machinesById.get(machineId);
+
+  const visible = machines
+    .filter((machine) =>
+      [machineName(machine, localName), machine.os, machine.arch]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(matchingQuery),
+    )
+    .sort((a, b) => {
+      if (sort !== "attention") {
+        const metric = (b.sample?.[sort] ?? -1) - (a.sample?.[sort] ?? -1);
+        if (metric) return metric;
+      }
+      return (
+        Number(activeAlarms.has(b.id)) - Number(activeAlarms.has(a.id)) ||
+        Number(b.connection === "offline") -
+          Number(a.connection === "offline") ||
+        Number(b.local) - Number(a.local) ||
+        a.name.localeCompare(b.name)
+      );
+    });
+  const displayed = visible.filter(
+    (machine) =>
+      view === "all" ||
+      (view === "attention"
+        ? activeAlarms.has(machine.id)
+        : machine.connection === view),
+  );
+  const selected = displayed.find((machine) => machine.id === machineId);
   function canLocateAlert(alert: FleetAlert) {
     return alert.session !== null && alert.session !== source
       ? sourceNames.has(alert.session)
@@ -191,27 +215,6 @@ export function FleetMonitorPage({
             },
           ],
   }));
-  const visible = machines
-    .filter((machine) =>
-      [machineName(machine, localName), machine.os, machine.arch]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase()
-        .includes(matchingQuery),
-    )
-    .sort((a, b) => {
-      if (sort !== "attention") {
-        const metric = (b.sample?.[sort] ?? -1) - (a.sample?.[sort] ?? -1);
-        if (metric) return metric;
-      }
-      return (
-        Number(activeAlarms.has(b.id)) - Number(activeAlarms.has(a.id)) ||
-        Number(b.connection === "offline") -
-          Number(a.connection === "offline") ||
-        Number(b.local) - Number(a.local) ||
-        a.name.localeCompare(b.name)
-      );
-    });
   const visibleAlarms = alarms
     .filter((alert) => {
       const name = alert.session ? alert.machine_name : localName;
@@ -239,18 +242,20 @@ export function FleetMonitorPage({
     const next = new URLSearchParams(params);
     next.delete("alertQ");
     next.delete("panel");
+    next.delete("machine");
     next.delete("view");
     return next;
   }
 
   function openMachine(id: string | null, machineSource = source) {
     if (!showAlerts) {
-      updateRoute({ machine: id ?? "" });
+      updateRoute({ machine: id });
       return;
     }
     const next = dashboardSearch();
     next.set("source", machineSource);
-    next.set("machine", id ?? "");
+    if (id) next.set("machine", id);
+    next.delete("q");
     void navigate({ pathname: dashboardPath, search: next.toString() });
   }
 
@@ -283,7 +288,9 @@ export function FleetMonitorPage({
   }
 
   function selectMachine(id: string | null) {
-    openMachine(id);
+    if (!showAlerts && id && !displayed.some((machine) => machine.id === id))
+      updateRoute({ machine: id, view: null, q: null });
+    else openMachine(id);
     if (id)
       void readAlerts(
         unreadForMachine(id, machinesById.get(id)?.local ? null : source),
@@ -357,11 +364,9 @@ export function FleetMonitorPage({
           onChange={(event) =>
             updateRoute({
               source: event.target.value,
-              machine: selected?.local
-                ? selected.id
-                : machineParam === ""
-                  ? ""
-                  : null,
+              machine: null,
+              q: null,
+              view: null,
             })
           }
         >
@@ -383,75 +388,19 @@ export function FleetMonitorPage({
     <main className="fleet-monitor flex min-w-0 flex-col gap-3">
       {sidebar &&
         createPortal(
-          <aside className="flex min-h-0 flex-1 flex-col">
-            <nav
-              aria-label={t("fleetMonitor.title", "Fleet monitor")}
-              className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-2"
-            >
-              <h2 className="px-2 py-1 text-xs font-semibold text-secondary">
-                {t("fleetMonitor.targetMachines", "Target machines")}
-              </h2>
-              <div className="flex min-w-0 flex-wrap gap-2 px-2 pb-1">
-                <input
-                  type="search"
-                  className="app-input min-w-0 flex-1"
-                  value={query}
-                  onChange={(event) =>
-                    updateRoute({ q: event.target.value || null })
-                  }
-                  aria-label={t("fleetMonitor.searchMachines")}
-                  placeholder={t("fleetMonitor.searchMachines")}
-                />
-                <ThemedSelect
-                  aria-label={t("fleetMonitor.sort", "Sort machines")}
-                  value={sort}
-                  fitContent
-                  onChange={(event) =>
-                    updateRoute({
-                      sort:
-                        event.target.value === "attention"
-                          ? null
-                          : event.target.value,
-                    })
-                  }
-                >
-                  {sortModes.map((item) => (
-                    <option key={item} value={item}>
-                      {item === "attention" ? labels.attention : metrics[item]}
-                    </option>
-                  ))}
-                </ThemedSelect>
-              </div>
-              <MachineList
-                machines={sidebarMachines.filter(({ local }) => local)}
-                selectedId={showAlerts ? null : machineId}
-                onSelect={selectMachine}
-                buttonClassName="applications-sidebar-item min-w-0 text-xs"
-                currentPage
-                renderRow={(_, { button }) => button}
-              />
-              <div className="px-2">{sourceSelect}</div>
-              <MachineList
-                machines={sidebarMachines.filter(({ local }) => !local)}
-                selectedId={showAlerts ? null : machineId}
-                onSelect={selectMachine}
-                buttonClassName="applications-sidebar-item min-w-0 text-xs"
-                currentPage
-                renderRow={(_, { button }) => button}
-              />
-              {snapshot?.loaded && sidebarMachines.length === 0 && (
-                <p className="px-2 py-1 text-xs text-muted">
-                  {t("fleetMonitor.noMachines", "No matching machines.")}
-                </p>
-              )}
-            </nav>
-            <HerdrMachineSidebarControls
-              session={source}
-              selectedId={machineId}
-              onSelect={selectMachine}
-              onMachinesChanged={refresh}
-            />
-          </aside>,
+          <FleetSidebar
+            source={source}
+            sourceSelect={sourceSelect}
+            machines={sidebarMachines}
+            machineId={showAlerts ? null : machineId}
+            selectMachine={selectMachine}
+            loaded={!!snapshot?.loaded}
+            query={query}
+            sort={sort}
+            metrics={metrics}
+            updateRoute={updateRoute}
+            refresh={refresh}
+          />,
           sidebar,
         )}
       <header className="app-page-header app-toolbar">
@@ -561,25 +510,22 @@ export function FleetMonitorPage({
           />
         </section>
       ) : (
-        <>
-          <FleetOverview counts={counts} labels={labels} />
-          {selected ? (
-            <FleetMachineDetails
-              key={`${source}/${selected.id}`}
-              machine={selected}
-              source={source}
-              metrics={metrics}
-              thresholds={snapshot.thresholds}
-              connection={connectionLabels[selected.connection]}
-              sampling={samplingLabels[selected.sampling]}
-              close={() => selectMachine(null)}
-            />
-          ) : (
-            <p className="self-start p-2 text-sm text-muted">
-              {t("fleetMonitor.selectMachine")}
-            </p>
-          )}
-        </>
+        <FleetOverview
+          counts={counts}
+          labels={connectionLabels}
+          samplingLabels={samplingLabels}
+          metrics={metrics}
+          source={source}
+          machines={displayed}
+          selectedId={machineId}
+          alarms={activeAlarms}
+          onSelect={selectMachine}
+          view={view}
+          query={query}
+          sort={sort}
+          updateRoute={updateRoute}
+          showEmpty={snapshot.loaded && !snapshot.error && !error}
+        />
       )}
     </main>
   );

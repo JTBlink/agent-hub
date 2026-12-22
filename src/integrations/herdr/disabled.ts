@@ -142,3 +142,10 @@ export function HerdrMachineSidebarControls(
   void _props;
   return null;
 }
+
+export async function resolveRemoteMachineUrl(
+  ...args: [source: string, id: string]
+): Promise<string | undefined> {
+  void args;
+  return undefined;
+}

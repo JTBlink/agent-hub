@@ -14,6 +14,9 @@ import {
   type FleetSnapshot,
 } from "../api";
 
+vi.mock("../../../context/AppContext", () => ({
+  useApp: () => ({ projects: [] }),
+}));
 vi.mock("@app/herdr", () => ({ HerdrMachineSidebarControls: () => null }));
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn().mockResolvedValue(() => {}),
@@ -154,7 +157,7 @@ it("locates an alert in its original Core and preserves the stale reading", asyn
     );
     expect(detail?.textContent).toContain("8 logical cores · 4 physical cores");
     expect(detail?.textContent).not.toContain("Memory pressure normal");
-    expect(detail?.querySelector("figure")?.textContent).toContain("Peak 92%");
+    expect(detail?.querySelector("figure")).toBeNull();
     expect(detail?.querySelector("a")?.getAttribute("href")).toBe(
       "/applications?machine=remote%3Aone&source=hc%3Ademo",
     );
@@ -168,21 +171,13 @@ it("locates an alert in its original Core and preserves the stale reading", asyn
     const overview = host.querySelector('[aria-label="Monitor overview"]');
     expect(
       Array.from(
-        overview!.querySelectorAll("dt, dd"),
+        overview!.querySelectorAll("[aria-pressed]"),
         (item) => item.textContent,
       ),
-    ).toEqual([
-      "All",
-      "1",
-      "Online",
-      "1",
-      "Needs attention",
-      "1",
-      "Offline",
-      "0",
-    ]);
-    expect(overview!.querySelector("button, a, [tabindex]")).toBeNull();
-    expect(overview!.querySelector('[role="tablist"]')).toBeNull();
+    ).toEqual(["All1", "Online1", "Needs attention1", "Offline0"]);
+    expect(overview!.querySelector("li")?.textContent).toContain(
+      "High CPU usage",
+    );
     expect(host.querySelector("table")).toBeNull();
 
     const close = host.querySelector<HTMLButtonElement>(
@@ -206,7 +201,7 @@ it("locates an alert in its original Core and preserves the stale reading", asyn
   }
 });
 
-it("opens the local machine on its trend tab and only polls processes while visible", async () => {
+it("starts with all machines and polls processes only on demand", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   await i18nReady;
   await i18n.changeLanguage("en");
@@ -263,6 +258,15 @@ it("opens the local machine on its trend tab and only polls processes while visi
         </MemoryRouter>,
       );
     });
+    expect(host.querySelector("aside")).toBeNull();
+    expect(sidebar.querySelector('[aria-current="page"]')).toBeNull();
+    expect(host.querySelector("li")?.textContent).toContain(
+      "Waiting for sample",
+    );
+    const details = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Details for Local"]',
+    )!;
+    await act(async () => details.click());
     expect(
       sidebar.querySelector('[aria-current="page"]')?.textContent,
     ).toContain("Local");
@@ -273,25 +277,19 @@ it("opens the local machine on its trend tab and only polls processes while visi
         (value) => value.textContent,
       ),
     ).toEqual(["—", "—", "—"]);
-    const [trend, processes] =
-      host.querySelectorAll<HTMLButtonElement>('aside [role="tab"]');
-    expect(trend.getAttribute("aria-selected")).toBe("true");
+    expect(host.querySelector("figure")).toBeNull();
     expect(readProcesses).not.toHaveBeenCalled();
-
-    await act(async () => {
-      trend.focus();
-      trend.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
-      );
-    });
-    expect(document.activeElement).toBe(processes);
-    expect(processes.getAttribute("aria-selected")).toBe("true");
-    expect(
-      host.querySelector('[role="tabpanel"]:not([hidden])')?.textContent,
-    ).toContain("demo-process");
+    const processes = host.querySelector<HTMLButtonElement>(
+      "aside button[aria-expanded]",
+    )!;
+    await act(async () => processes.click());
+    expect(processes.getAttribute("aria-expanded")).toBe("true");
+    expect(host.querySelector("aside table")?.textContent).toContain(
+      "demo-process",
+    );
     expect(readProcesses).toHaveBeenCalledExactlyOnceWith("default", "local");
 
-    await act(async () => trend.click());
+    await act(async () => processes.click());
     await act(async () => vi.advanceTimersByTimeAsync(10_000));
     expect(readProcesses).toHaveBeenCalledTimes(1);
 
@@ -375,6 +373,8 @@ it("keeps a manual refresh queued when a passive alert update arrives", async ()
       true,
       true,
     );
+    expect(host.textContent).toContain("Source unavailable");
+    expect(host.textContent).not.toContain("No matching machines");
     expect(
       host.querySelector('[role="combobox"]')?.getAttribute("aria-label"),
     ).toBe("Remote machine source");
@@ -458,15 +458,15 @@ it("shows cached readings while entering a source whose probes are still running
         </MemoryRouter>,
       );
     });
-    expect(host.querySelector("aside strong")?.textContent).toBe("18%");
-    expect(host.querySelector("figure")).not.toBeNull();
+    expect(host.querySelector("li")?.textContent).toContain("18%");
+    expect(host.querySelector("figure")).toBeNull();
     lastSnapshot = withCpu(21);
     await act(async () => vi.advanceTimersByTimeAsync(1_000));
-    expect(host.querySelector("aside strong")?.textContent).toBe("21%");
+    expect(host.querySelector("li")?.textContent).toContain("21%");
     await act(async () => {
       finishRefresh(withCpu(26));
     });
-    expect(host.querySelector("aside strong")?.textContent).toBe("26%");
+    expect(host.querySelector("li")?.textContent).toContain("26%");
   } finally {
     await act(async () => root.unmount());
     vi.useRealTimers();

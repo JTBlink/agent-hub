@@ -4,6 +4,7 @@ import { MachineManager } from "./MachineManager";
 import type { HerdrMachineSidebarControlsProps } from "../../../integrations/herdr/contracts";
 import { getHerdrInventory } from "../lib/herdrControlApi";
 import { MachineControls } from "./MachineControls";
+import { remoteMachineId } from "./navigation";
 import { useMachines } from "./useMachines";
 
 export function HerdrMachineSidebarControls({
@@ -32,7 +33,9 @@ export function HerdrMachineSidebarControls({
   }, []);
 
   if (!available) return null;
-  const selected = machines.find(({ id }) => `remote:${id}` === selectedId);
+  const selected = machines.find(
+    ({ id }) => remoteMachineId(id) === selectedId,
+  );
   return (
     <>
       <MachineControls
@@ -44,7 +47,7 @@ export function HerdrMachineSidebarControls({
           onSelect: () => onSelect(null),
         }}
         onSelect={(machine) =>
-          onSelect(machine ? `remote:${machine.id}` : "local")
+          onSelect(machine ? remoteMachineId(machine.id) : "local")
         }
         onAdd={() => setDialog("add")}
         onManage={() => setDialog("manage")}
@@ -65,7 +68,7 @@ export function HerdrMachineSidebarControls({
           startAdding={dialog === "add"}
           refresh={data.refresh}
           onBack={() => setDialog(undefined)}
-          onUse={(machine) => onSelect(`remote:${machine.id}`)}
+          onUse={(machine) => onSelect(remoteMachineId(machine.id))}
           onChange={(values) => {
             data.accept(values);
             data.refresh();

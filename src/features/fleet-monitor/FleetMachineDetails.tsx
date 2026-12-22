@@ -1,11 +1,7 @@
 import { useEffect, useId, useState } from "react";
-import { ExternalLink, X } from "lucide-react";
+import { ChevronDown, ExternalLink, ListTree, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import {
-  SegmentedTabPanel,
-  SegmentedTabs,
-} from "../../components/SegmentedTabs";
 import { getErrorMessage } from "../../lib/error";
 import { diskCapacity } from "../../lib/systemLoad";
 import {
@@ -14,8 +10,8 @@ import {
   type FleetProcess,
 } from "./api";
 import { formatPercent, machineName, processMemory } from "./format";
-import { MetricTrend } from "./MetricTrend";
-import { metricKeys, type MetricKey, type MetricThresholds } from "./timeline";
+import { availableCapacity } from "./capacity";
+import { metricKeys, type MetricKey } from "./timeline";
 
 export function FleetMachineDetails({
   machine,
@@ -24,7 +20,6 @@ export function FleetMachineDetails({
   metrics,
   connection,
   sampling,
-  thresholds,
 }: {
   machine: FleetMachine;
   source: string;
@@ -32,19 +27,16 @@ export function FleetMachineDetails({
   metrics: Record<MetricKey, string>;
   connection: string;
   sampling: string;
-  thresholds: MetricThresholds;
 }) {
   const { t, i18n } = useTranslation();
-  const tabsId = useId();
-  const [tab, setTab] = useState<"trend" | "processes">("trend");
-  const [metric, setMetric] = useState<MetricKey>("cpu_percent");
-  const [range, setRange] = useState(30);
+  const processesId = useId();
+  const [showProcesses, setShowProcesses] = useState(false);
   const percent = formatPercent(i18n.language);
   const name = machineName(machine, t("fleetMonitor.local", "This machine"));
   const title = t("fleetMonitor.machineDetails", "Details for {{machine}}", {
     machine: name,
   });
-  const last = machine.sample?.at ?? machine.history.at(-1)?.at;
+  const last = machine.sample?.at;
   const platform = [machine.os, machine.arch].filter(Boolean).join(" · ");
   const applicationUrl = new URLSearchParams({ machine: machine.id, source });
   const memoryPressure = machine.sample?.memory_pressure;
@@ -58,11 +50,6 @@ export function FleetMachineDetails({
       "Memory pressure critical",
     ),
   };
-  const currentTime = Math.max(
-    machine.observed_at,
-    machine.history.at(-1)?.at ?? 0,
-    machine.sample?.at ?? 0,
-  );
   const sample = machine.sample;
   const capacities = {
     cpu_percent: [null, null],
@@ -75,15 +62,7 @@ export function FleetMachineDetails({
       diskCapacity(sample?.disk_total_bytes),
     ],
   };
-  const diskAvailable =
-    sample?.disk_total_bytes != null && sample.disk_used_bytes != null
-      ? diskCapacity(sample.disk_total_bytes - sample.disk_used_bytes)
-      : null;
-  const available = {
-    cpu_percent: null,
-    memory_percent: diskCapacity(sample?.memory_available_bytes),
-    disk_percent: diskAvailable,
-  };
+  const available = availableCapacity(sample);
   const { logical, physical } = machine.cpu_topology ?? {};
   const cpuCounts = [
     logical ? t("fleetMonitor.logicalCores", { count: logical }) : null,
@@ -93,7 +72,10 @@ export function FleetMachineDetails({
     .join(" · ");
 
   return (
-    <aside className="app-panel min-w-0 p-4" aria-label={title}>
+    <aside
+      className="min-w-0 border-t border-border-subtle bg-background p-3"
+      aria-label={title}
+    >
       <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <div className="min-w-0 flex-1 basis-56">
           <h2 className="break-words text-base font-semibold text-primary">
@@ -152,18 +134,12 @@ export function FleetMachineDetails({
           const remaining = available[key];
 
           return (
-            <button
+            <div
               key={key}
-              type="button"
-              aria-pressed={tab === "trend" && key === metric}
               title={
                 key === "disk_percent" ? t("fleetMonitor.diskScope") : undefined
               }
-              className="flex min-w-0 flex-col gap-1 rounded-md border border-border-subtle bg-background px-3 py-2.5 text-left hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-accent aria-pressed:border-accent aria-pressed:bg-surface-active"
-              onClick={() => {
-                setMetric(key);
-                setTab("trend");
-              }}
+              className="flex min-w-0 flex-col gap-1 rounded-md border border-border-subtle bg-surface px-3 py-2.5"
             >
               <span className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm text-muted">
                 <span>{metrics[key]}</span>
@@ -197,94 +173,42 @@ export function FleetMachineDetails({
                     {pressureLabels[memoryPressure]}
                   </span>
                 )}
-            </button>
+            </div>
           );
         })}
       </div>
-      <div className="mt-4 min-w-0 rounded-md border border-border-subtle p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <SegmentedTabs
-            id={tabsId}
-            label={title}
-            selected={tab}
-            onSelect={setTab}
-            tabs={[
-              {
-                id: "trend",
-                label: t("fleetMonitor.trend", "Resource trends"),
-              },
-              {
-                id: "processes",
-                label: t("fleetMonitor.processes", "Processes"),
-              },
-            ]}
-          />
-          {tab === "trend" && (
-            <div
-              className="app-segmented"
-              role="group"
-              aria-label={t("fleetMonitor.timeRange", "Time range")}
-            >
-              {[30, 60].map((minutes) => (
-                <button
-                  key={minutes}
-                  type="button"
-                  className={`app-segmented-button ${range === minutes ? "app-segmented-button-active" : ""}`}
-                  aria-pressed={range === minutes}
-                  onClick={() => setRange(minutes)}
-                >
-                  {t("fleetMonitor.minutes", "{{count}} min", {
-                    count: minutes,
-                  })}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        <SegmentedTabPanel
-          id={tabsId}
-          tab="trend"
-          active={tab === "trend"}
-          className="mt-2"
-          tabIndex={tab === "trend" ? 0 : undefined}
-        >
-          {tab === "trend" && (
-            <MetricTrend
-              metric={metric}
-              titles={metrics}
-              thresholds={thresholds}
-              memoryPressureAvailable={memoryPressure != null}
-              history={machine.history}
-              range={range * 60_000}
-              end={currentTime}
-            />
-          )}
-        </SegmentedTabPanel>
-        <SegmentedTabPanel
-          id={tabsId}
-          tab="processes"
-          active={tab === "processes"}
-          className="mt-2"
-          tabIndex={tab === "processes" ? 0 : undefined}
-        >
+      <button
+        type="button"
+        className="app-button-ghost mt-2"
+        aria-expanded={showProcesses}
+        aria-controls={processesId}
+        onClick={() => setShowProcesses(!showProcesses)}
+      >
+        <ListTree size={15} aria-hidden="true" />
+        {t("fleetMonitor.processes")}
+        <ChevronDown
+          size={14}
+          aria-hidden="true"
+          className={showProcesses ? "rotate-180" : ""}
+        />
+      </button>
+      <div id={processesId} hidden={!showProcesses}>
+        {showProcesses && (
           <Processes
             key={machine.connection}
-            active={tab === "processes"}
             machine={machine}
             source={source}
           />
-        </SegmentedTabPanel>
+        )}
       </div>
     </aside>
   );
 }
 
 function Processes({
-  active,
   machine,
   source,
 }: {
-  active: boolean;
   machine: FleetMachine;
   source: string;
 }) {
@@ -296,7 +220,7 @@ function Processes({
   const online = machine.connection === "online";
 
   useEffect(() => {
-    if (!active || !online) return;
+    if (!online) return;
     let current = true;
     let timer: ReturnType<typeof setTimeout>;
     async function read() {
@@ -317,7 +241,7 @@ function Processes({
       current = false;
       clearTimeout(timer);
     };
-  }, [active, online, source, machine.id, revision, fallback]);
+  }, [online, source, machine.id, revision, fallback]);
 
   if (!online) {
     return (

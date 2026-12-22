@@ -8,6 +8,9 @@ import { SidebarVisibilityContext } from "../../../hooks/sidebarVisibility";
 import { FleetMonitorPage } from "../FleetMonitorPage";
 import { fleetMonitorSnapshot, type FleetSnapshot } from "../api";
 
+vi.mock("../../../context/AppContext", () => ({
+  useApp: () => ({ projects: [] }),
+}));
 vi.mock("@app/herdr", () => ({ HerdrMachineSidebarControls: () => null }));
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn().mockResolvedValue(() => {}),
