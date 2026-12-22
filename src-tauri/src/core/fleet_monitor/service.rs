@@ -4,7 +4,7 @@ use crate::core::{skill_store::SkillStore, system_load::SystemLoad};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::{
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
     time::Instant,
 };
 
@@ -45,7 +45,12 @@ pub(crate) enum Reply {
     },
 }
 
-pub(crate) enum Service {
+pub(crate) struct Service {
+    store: Arc<SkillStore>,
+    backend: OnceLock<Backend>,
+}
+
+pub(super) enum Backend {
     Desktop(Box<FleetMonitor>),
     #[cfg(feature = "herdr")]
     Managed(Box<super::worker::Client>),
@@ -53,20 +58,31 @@ pub(crate) enum Service {
 
 impl Service {
     pub(crate) fn new(store: Arc<SkillStore>) -> Self {
-        #[cfg(feature = "herdr")]
-        if let Some(core) = crate::core::herdr::hc::Core::discover() {
-            return Self::Managed(Box::new(super::worker::Client::new(core)));
+        Self {
+            store,
+            backend: OnceLock::new(),
         }
-        Self::Desktop(Box::new(FleetMonitor::new(store)))
+    }
+
+    // The builder runs before setup registers the bundled Core. Select the
+    // owner on the first blocking request, after registration, exactly once.
+    pub(super) fn backend(&self) -> &Backend {
+        self.backend.get_or_init(|| {
+            #[cfg(feature = "herdr")]
+            if let Some(core) = crate::core::herdr::hc::Core::discover() {
+                return Backend::Managed(Box::new(super::worker::Client::new(core)));
+            }
+            Backend::Desktop(Box::new(FleetMonitor::new(self.store.clone())))
+        })
     }
 
     pub(crate) fn request(&self, request: Request, local: &Mutex<SystemLoad>) -> Result<Reply> {
-        match self {
-            Self::Desktop(monitor) => {
+        match self.backend() {
+            Backend::Desktop(monitor) => {
                 dispatch(monitor, local, request, || monitor.background(local))
             }
             #[cfg(feature = "herdr")]
-            Self::Managed(client) => client.request(request),
+            Backend::Managed(client) => client.request(request),
         }
     }
 }

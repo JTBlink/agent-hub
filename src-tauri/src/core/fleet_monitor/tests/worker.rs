@@ -22,8 +22,8 @@ fn desktop_clients_share_one_hc_collector() {
             .expect("create the isolated desktop store"),
     );
     assert!(matches!(
-        super::super::service::Service::new(store),
-        super::super::service::Service::Managed(_)
+        super::super::service::Service::new(store).backend(),
+        super::super::service::Backend::Managed(_)
     ));
     let first = Client::at(core.clone(), workspace.clone(), database.clone());
     let second = Client::at(core.clone(), workspace, database);

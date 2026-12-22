@@ -19,6 +19,11 @@ pub(super) fn setup(
     let builder_to_setup_ms = builder_start.elapsed().as_millis();
     let setup_start = Instant::now();
     initialize_logging(app, startup_timings, pre_builder_ms, builder_to_setup_ms)?;
+    #[cfg(feature = "herdr")]
+    if let Ok(resources) = app.path().resource_dir() {
+        core::herdr::hc::install::register_bundle(resources);
+        tauri::async_runtime::spawn_blocking(core::herdr::hc::install::ensure_bundled);
+    }
     start_background_repairs(&store);
 
     let step = Instant::now();

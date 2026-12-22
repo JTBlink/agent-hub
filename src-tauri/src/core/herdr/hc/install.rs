@@ -8,7 +8,7 @@ use std::{
     collections::HashMap,
     io::{Read, Write},
     path::{Component, Path, PathBuf},
-    sync::Mutex,
+    sync::{Mutex, Once, OnceLock},
 };
 
 const RELEASES: &str = "https://releases.herdr.dev/core";
@@ -25,6 +25,50 @@ struct Manifest {
 struct Asset {
     url: String,
     sha256: String,
+}
+
+static BUNDLE: OnceLock<PathBuf> = OnceLock::new();
+
+pub(crate) fn register_bundle(resources: PathBuf) {
+    let _ = BUNDLE.set(resources.join("herdr-core"));
+}
+
+// Startup runs this off the UI thread. Concurrent inventory requests wait for
+// the same attempt so they never report a missing Core during extraction.
+pub(crate) fn ensure_bundled() {
+    static INSTALL_BUNDLE: Once = Once::new();
+    let Some(directory) = BUNDLE.get() else {
+        return;
+    };
+    INSTALL_BUNDLE.call_once(|| {
+        if !directory.is_dir() || discovery::discover().is_some() {
+            return;
+        }
+        if let Err(error) = install_bundle(directory, &install_root()) {
+            log::warn!("Could not install bundled Herdr Core: {error:#}");
+        }
+    });
+}
+
+fn install_bundle(directory: &Path, root: &Path) -> Result<HerdrInstallation> {
+    let target = release::target()?;
+    let manifest: Manifest = serde_json::from_str(include_str!("bundled.json"))?;
+    ensure!(
+        manifest.generation == 1,
+        "Unsupported bundled Core generation"
+    );
+    let asset = manifest.asset(&target)?;
+    let name = asset
+        .url
+        .rsplit('/')
+        .next()
+        .context("Missing Core archive name")?;
+    prepare(
+        root,
+        &manifest,
+        &target,
+        std::fs::File::open(directory.join(name))?,
+    )
 }
 
 fn install_root() -> PathBuf {
@@ -204,8 +248,9 @@ fn prepare(
         }
     };
     let staged_binary = stage.path().join(&relative);
+    // First execution may include a platform signature or antivirus check.
     ensure!(
-        probe_version(&staged_binary)? == manifest.version,
+        super::probe_version_with_timeout(&staged_binary, 15)? == manifest.version,
         "Verified download reports a different Herdr Core version"
     );
     let destination = root.join("releases").join(format!(
@@ -290,5 +335,5 @@ fn extract_tar(archive: impl Read, root: &Path) -> Result<()> {
 }
 
 #[cfg(test)]
-#[path = "install_tests.rs"]
+#[path = "tests/install.rs"]
 mod tests;

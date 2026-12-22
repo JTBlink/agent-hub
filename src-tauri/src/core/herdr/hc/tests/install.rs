@@ -129,25 +129,36 @@ fn external_update_requires_both_command_success_and_the_expected_binary_version
     }
 }
 
-#[cfg(target_os = "macos")]
 #[test]
-#[ignore = "requires the downloaded official macOS Herdr Core archive"]
-fn installs_the_official_mac_bundle_in_an_isolated_directory() {
-    let target = release::target().unwrap();
-    let file =
-        std::env::var_os("AGENT_HUB_HC_TEST_ARCHIVE").expect("set AGENT_HUB_HC_TEST_ARCHIVE");
-    let data = std::fs::read(file).unwrap();
-    let release = manifest_for(&target, "0.1.22", &data);
+fn damaged_bundle_does_not_publish_a_core() {
+    let root = tempfile::tempdir().unwrap();
+    let resources = tempfile::tempdir().unwrap();
+    let manifest: Manifest = serde_json::from_str(include_str!("../bundled.json")).unwrap();
+    for asset in manifest.targets.values() {
+        let name = asset.url.rsplit('/').next().unwrap();
+        std::fs::write(resources.path().join(name), b"corrupted").unwrap();
+    }
+    assert!(install_bundle(resources.path(), root.path()).is_err());
+    assert!(!root.path().join("current.json").exists());
+}
+
+#[test]
+#[ignore = "requires the staged official Herdr Core archives"]
+fn installs_bundled_core_offline_in_an_isolated_directory() {
+    let resources = PathBuf::from(std::env::var_os("AGENT_HUB_HC_TEST_BUNDLE").unwrap());
     let dir = tempfile::tempdir().unwrap();
-    let installed = prepare(dir.path(), &release, &target, data.as_slice()).unwrap();
-    assert!(installed
-        .path
-        .ends_with("Herdr Core.app/Contents/MacOS/herdr-core"));
-    assert_eq!(installed.version, "0.1.22");
-    let record = std::fs::read(dir.path().join("current.json")).unwrap();
-    assert!(prepare(dir.path(), &release, &target, b"corrupted".as_slice()).is_err());
+    let installed = install_bundle(&resources, dir.path()).unwrap();
+    let record = installed_at(dir.path()).unwrap();
+    assert_eq!(record.path, installed.path);
+    assert!(record.managed);
+    let manifest: Manifest = serde_json::from_str(include_str!("../bundled.json")).unwrap();
+    assert_eq!(record.version, manifest.version.to_string());
     assert_eq!(
-        std::fs::read(dir.path().join("current.json")).unwrap(),
-        record
+        probe_version(Path::new(&record.path)).unwrap(),
+        manifest.version
+    );
+    assert_eq!(
+        install_bundle(&resources, dir.path()).unwrap().path,
+        record.path
     );
 }

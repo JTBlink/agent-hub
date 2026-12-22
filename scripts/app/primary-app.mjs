@@ -2,6 +2,7 @@ import { copyFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import { bundleAssets } from "./herdr-bundle.mjs";
 import { publishBuiltCli } from "./cli-publish.mjs";
 import { linkDevelopmentCli } from "./product/install-cli.mjs";
 import { ROOT_DIR, run, runNpm } from "./build.mjs";
@@ -233,6 +234,28 @@ export function main(
       "--config",
       resolve(product.generatedDir, "tauri.product.conf.json"),
     );
+    if (
+      command === "build" &&
+      product.features.includes("herdr") &&
+      !args.includes("--no-bundle")
+    ) {
+      const targets = rustTargets(target);
+      const assets = bundleAssets(targets, product.binariesDir);
+      const staged = run(
+        process.execPath,
+        [
+          fileURLToPath(new URL("./herdr-bundle.mjs", import.meta.url)),
+          product.binariesDir,
+          ...targets,
+        ],
+        productRunner,
+      );
+      if (staged !== 0) return staged;
+      const resources = Object.fromEntries(
+        assets.map(({ file, resource }) => [file, resource]),
+      );
+      args.push("--config", JSON.stringify({ bundle: { resources } }));
+    }
     if (command === "dev")
       args.push("--config", "src-tauri/tauri.dev.conf.json");
     if (product.features.length)

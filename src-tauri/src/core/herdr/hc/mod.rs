@@ -38,6 +38,7 @@ pub(crate) struct Core {
 
 impl Core {
     pub(crate) fn discover() -> Option<Self> {
+        install::ensure_bundled();
         discovery::discover()
     }
 
@@ -318,10 +319,15 @@ pub(crate) fn configure_interactive_agent(kind: Option<&str>, argv: &mut Vec<Str
 }
 
 pub(super) fn probe_version(executable: &Path) -> Result<semver::Version> {
+    probe_version_with_timeout(executable, 2)
+}
+
+fn probe_version_with_timeout(executable: &Path, seconds: u64) -> Result<semver::Version> {
     let mut command = control_command(executable, None);
     command.arg("--version");
-    let (stdout, _) = crate::core::cli_process::capture_prepared(command, "Herdr Core", 2, None)
-        .map_err(anyhow::Error::msg)?;
+    let (stdout, _) =
+        crate::core::cli_process::capture_prepared(command, "Herdr Core", seconds, None)
+            .map_err(anyhow::Error::msg)?;
     let version = stdout
         .trim()
         .strip_prefix("hc ")
