@@ -106,8 +106,18 @@
 在有权操作该检出的本机会话执行。接手人沿用原交付记录的验收证据和清理轮次。
 
 1. 用 `git worktree list --porcelain` 获取实际路径与来源 tip，包含仓库以外的登记目录。同级工作树父目录可供多个仓库使用，核对可疑路径的 `git rev-parse --path-format=absolute --git-common-dir` 与目标仓库一致后，再纳入清理清单。核实任务已结束、改动已合入或经逐项比对确认已覆盖、检出未锁定，且工作区和暂存区干净、无普通未跟踪文件。用 `git status --short --ignored=matching` 列出忽略项，按需展开目录核对。普通 `git worktree remove` 会随检出移除忽略项。逐项确认可以再生成或已保全，保留独有文件、审计日志和补丁。
-2. 目标工作树通过第 1 步核验后，按终端 ID、PID、实际 `cwd` 和进程关系核实占用，包含检出的子目录。桌面仍选中目标工作树时，先切换到主检出，防止布局恢复重新打开 Shell。关闭本次交付已获准释放的终端前，将待提交输入和尚需保留的输出归档到检出外。保留仍在执行任务或归属不明的会话。关闭后复核占用和 Git 状态。
-3. 在目标目录外执行清理。清理会话自身占用目标时，先迁出或交接。删除前再核对路径、tip、Git 状态和进程占用，使用 `git worktree remove -- <路径>`，并从 Git 清单和文件系统读回结果。用户只指定 checkout 时保留分支、PR、父目录及同级文件。
+2. 通过第 1 步后，按终端 ID、PID、进程关系和实际 `cwd` 核实检出及其子目录的占用。桌面选中该工作树时先切回主检出，防止布局恢复重新打开 Shell。使用 Herdr Core 时，记录原会话名、规范化检出绝对路径与 Space，分别核对终端启动目录 `cwd`、`agenthub.checkout` 标签与 `foreground.cwd`。Shell 退到父目录后仍可能保留工作空间。只关闭已获准释放的空闲终端，先将待提交输入和需保留的输出归档到检出外。保留仍在执行任务或归属不明的会话。关闭后复核占用和 Git 状态。
+3. 清理会话自身占用目标时，先迁出或交接。在目标目录外复核路径、tip、Git 状态和进程占用，执行 `git worktree remove -- <路径>`，回读 Git 清单和磁盘目录。用户只指定 checkout 时保留分支、PR、父目录及同级文件。
+
+移除后按原会话逐个运行[只读检查](../../../src-tauri/src/core/herdr/control/tests/project_sessions.rs)，核对活动终端和本机 Space。使用清理前记录的会话名与路径，确认下列用例实际执行。会话不可达或检查失败时保留待核记录，不启动会话来证明清理成功。
+
+```bash
+AGENT_HUB_CHECK_HC_SESSION="${session:?}" AGENT_HUB_REMOVED_WORKTREE="${checkout:?}" \
+  cargo test --manifest-path src-tauri/Cargo.toml --lib \
+  core::herdr::control::project_sessions::tests::removed_worktree_has_no_hc_references -- --ignored --exact
+```
+
+检出已移除但侧栏仍有条目时，核对原 Space 的目录、标签页及活动终端，单独记录残留。不要重复删除检出，也不要仅凭 `-worktrees` 后缀移除父目录或关闭整个 Space。
 
 同一交付的同一检出最多自动清理两轮，每轮最多调用一次 `git worktree remove`。第一轮回验后立即执行。结果不明时先回读登记和目录，两者均已移除则记录成功，两者不一致时保留现场。只有原阻塞已有变化证据时才进入第二轮，例如已确认终端退出或占用解除。存在未保全内容、归属或授权不明、路径或 tip 变化时，保留检出并记录具体原因及恢复条件。
 
