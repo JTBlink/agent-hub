@@ -2,9 +2,18 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
+import { setSettings } from "../../../../lib/settingsApi";
 import { MachineManagerPanel } from "../MachineManagerPanel";
 import { forgetMachinePin } from "../useMachinePins";
 import { useMachines } from "../useMachines";
+
+const settings = new Map<string, string>();
+vi.mock("../../../../lib/settingsApi", () => ({
+  getSettings: async (key: string) => settings.get(key) ?? null,
+  setSettings: vi.fn(async (key: string, value: string) => {
+    settings.set(key, value);
+  }),
+}));
 
 const config = vi.hoisted(() => ({
   path: vi.fn(),
@@ -59,7 +68,7 @@ test("keeps local first and remembers pins per source with natural name order in
       (node) => node.textContent,
     );
   const toggle = (name: string) =>
-    act(() =>
+    act(async () =>
       host
         .querySelector<HTMLButtonElement>(`button[aria-label="herdr.${name}"]`)!
         .click(),
@@ -68,22 +77,25 @@ test("keeps local first and remembers pins per source with natural name order in
   try {
     await show("a");
     expect(names()).toEqual(initial);
-    toggle("pinAgent runner-10");
+    await toggle("pinAgent runner-10");
     expect(names()).toEqual([initial[0], "runner-10", "dev", "runner-2"]);
-    toggle("pinAgent runner-2");
+    await toggle("pinAgent runner-2");
+    expect(JSON.parse(settings.get("herdr_machine_pins:a")!)).toHaveLength(2);
+    expect(localStorage.length).toBe(0);
     await show("b");
     expect(names()).toEqual(initial);
     await show("a");
     expect(names()).toEqual([initial[0], "runner-2", "runner-10", "dev"]);
     const removed = { id: "runner-10", name: "runner-10", session: null };
-    act(() => forgetMachinePin("a", removed));
-    act(() => forgetMachinePin("a", removed));
+    await act(() => forgetMachinePin("a", removed));
+    await act(() => forgetMachinePin("a", removed));
     expect(names()).toEqual([initial[0], "runner-2", "dev", "runner-10"]);
-    toggle("pinAgent runner-10");
-    toggle("unpinAgent runner-10");
+    await toggle("pinAgent runner-10");
+    await toggle("unpinAgent runner-10");
     expect(names()).toEqual([initial[0], "runner-2", "dev", "runner-10"]);
   } finally {
     act(() => root.unmount());
+    settings.clear();
     localStorage.clear();
     vi.unstubAllGlobals();
   }
@@ -121,5 +133,31 @@ test("opens SSH and the selected Core inventory separately without creating a mi
   } finally {
     act(() => root.unmount());
     vi.unstubAllGlobals();
+  }
+});
+
+test("migrates WebView pins only after a successful save and respects an empty database selection", async () => {
+  const legacy = "agent-hub:herdr-machine-pins:legacy";
+  const key = "herdr_machine_pins:legacy";
+  const machine = { id: "runner", name: "runner", session: null };
+  const value = JSON.stringify([JSON.stringify([machine.id, null])]);
+  const other = { ...machine, id: "other" };
+  localStorage.setItem(legacy, value);
+  try {
+    vi.mocked(setSettings).mockRejectedValueOnce(new Error("disk full"));
+    await expect(forgetMachinePin("legacy", other)).rejects.toThrow(
+      "disk full",
+    );
+    expect(localStorage.getItem(legacy)).toBe(value);
+    await forgetMachinePin("legacy", other);
+    expect(settings.get(key)).toBe(value);
+    expect(localStorage.getItem(legacy)).toBeNull();
+    await forgetMachinePin("legacy", machine);
+    localStorage.setItem(legacy, value);
+    await forgetMachinePin("legacy", other);
+    expect(settings.get(key)).toBe("[]");
+  } finally {
+    settings.delete(key);
+    localStorage.removeItem(legacy);
   }
 });

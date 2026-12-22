@@ -125,9 +125,9 @@ export function MachineManagerPanel({
         title={label}
         aria-label={`${label} ${machine.name}`}
         aria-pressed={pinned}
-        onClick={() => {
+        onClick={async () => {
           try {
-            pins.toggle(machine);
+            await pins.toggle(machine);
             setFailure("");
           } catch (cause) {
             setFailure(getErrorMessage(cause, t("common.error")));
@@ -374,7 +374,7 @@ export function MachineManagerPanel({
               if (!(await apply(action))) return false;
               if (action.action === "remove") {
                 try {
-                  forgetMachinePin(session, action.machine);
+                  await forgetMachinePin(session, action.machine);
                 } catch {
                   // The machine is already removed. Never retry its removal for a storage error.
                 }

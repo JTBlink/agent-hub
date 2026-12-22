@@ -44,7 +44,7 @@ export function useMachines(active: boolean, session: string) {
     };
   }, [active, session, revision]);
   const current = data?.session === session ? data : undefined;
-  const pins = useMachinePins(session);
+  const pins = useMachinePins(session, active);
   const machines = useMemo(
     () =>
       [...(current?.machines ?? [])].sort(

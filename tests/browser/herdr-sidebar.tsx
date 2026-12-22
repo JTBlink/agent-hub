@@ -190,6 +190,16 @@ Object.assign(window, {
             available: true,
           },
         ];
+      if (
+        typeof args.key === "string" &&
+        args.key.startsWith("herdr_machine_pins:")
+      ) {
+        if (command === "get_settings") return sessionStorage.getItem(args.key);
+        if (command === "set_settings" && typeof args.value === "string") {
+          sessionStorage.setItem(args.key, args.value);
+          return null;
+        }
+      }
       if (command === "get_settings")
         return args.key === "language"
           ? (params.get("language") ?? "zh")

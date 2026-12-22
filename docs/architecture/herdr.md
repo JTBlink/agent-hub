@@ -71,6 +71,8 @@ Tauri 适配集中在 `src-tauri/src/commands/herdr/`，核心实现集中在 `s
 
 ## 远程机器
 
+机器置顶属于[本机偏好](../../.agents/rules/project/coding-standards.md#本机存储与云同步目录)。管理页、切换菜单和侧栏分组共用 `agent-hub.db` 的 `settings` 表，按 `herdr_machine_pins:<session>` 保存机器 ID 与远端会话组成的标识列表。默认无置顶，支持同时置顶多台，重命名保留，移除机器时清理。仅当数据库没有该键时，从当前 WebView 的 `agent-hub:herdr-machine-pins:<session>` 导入旧值。取消最后一台置顶后保留空数组，防止旧配置重新生效。
+
 桌面与配套 CLI 通过 [个人机器管理](../../src-tauri/src/core/machines.rs) 共享连接清单和变更操作。只有底层适配器与 Herdr Core 协议通信。各项目使用同一个人的已配对机器，不保存另一份 SSH 地址或凭据。自动化通过 `agent-hub-cli --json machines list` 获取远程机器，先核对来源、名称和 ID，包含多机器监控功能的构建再用 `machines inspect <ID>` 按需读取资源。使用非默认来源时，两条命令须传入相同的 `--source`。在线只表示连接可用，任务占用、工具链和桌面会话需要单独核实。详见[多机器监控](fleet-monitor.md)。
 
 自动化使用 `machines doctor <ID>` 核对登录需求、Core 版本和注销后存活能力。短命令用 `machines exec <ID> --cwd <远端目录> -- <程序> [参数...]`，默认超时 60 秒，最长 600 秒。程序正常返回时保留退出码，JSON 模式在标准输出中提供 `code`、`stdout`、`stderr`。长任务用 `machines run` 和相同的目录、参数格式启动独立终端，保存返回的完整地址，再用 `machines read <ID> <地址>` 回读状态和输出。结果不明时先核实原任务，避免重复构建。不同平台分别核对远端仓库、提交、工作区和工具链，本地文件不会自动同步。
