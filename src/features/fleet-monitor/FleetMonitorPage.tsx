@@ -19,7 +19,7 @@ import { FleetOverview } from "./FleetOverview";
 import { fleetView, sortMachines, sortModes } from "./filters";
 import { FleetAlertRows } from "./FleetMonitorRows";
 import { FleetSettingsControl } from "./FleetSettingsControl";
-import { machineName } from "./format";
+import { machineName, machineSearchText, machineHostname } from "./format";
 import type { MetricKey } from "./timeline";
 import { agentPageRequest } from "../../lib/agentSidebarContext";
 import { fleetSummary, machineRequest } from "./agentContext";
@@ -132,11 +132,7 @@ export function FleetMonitorPage({
 
   const visible = machines
     .filter((machine) =>
-      [machineName(machine, localName), machine.os, machine.arch]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase()
-        .includes(matchingQuery),
+      machineSearchText(machine, localName).includes(matchingQuery),
     )
     .sort(sortMachines(sort, activeAlarms));
   const displayed = visible.filter(
@@ -299,16 +295,24 @@ export function FleetMonitorPage({
   const sidebarMachines = visible.map((machine) => {
     const online = machine.connection === "online";
     const reasons = activeAlarms.get(machine.id);
+    const name = machineName(machine, localName);
+    const hostname = machineHostname(machine, name);
+    const showSampling = online && machine.sampling !== "fresh";
     return {
       id: machine.id,
-      name: machineName(machine, localName),
+      name,
       local: machine.local,
       online,
       status: connectionLabels[machine.connection],
       description: [machine.os, machine.arch].filter(Boolean).join(" "),
-      detail: (reasons || (online && machine.sampling !== "fresh")) && (
+      detail: (hostname || reasons || showSampling) && (
         <>
-          {online && machine.sampling !== "fresh" && (
+          {hostname && (
+            <span className="block truncate text-muted" title={hostname}>
+              {hostname}
+            </span>
+          )}
+          {showSampling && (
             <span
               className={
                 machine.sampling === "pending"

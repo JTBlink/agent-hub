@@ -239,6 +239,7 @@ it("starts with all machines and polls processes only on demand", async () => {
       {
         id: "local",
         name: "demo-host",
+        hostname: "demo-host",
         local: true,
         os: "macOS",
         arch: "aarch64",
@@ -306,6 +307,20 @@ it("starts with all machines and polls processes only on demand", async () => {
     expect(host.querySelector("li")?.textContent).toContain(
       "Waiting for sample",
     );
+    expect(host.querySelector("li")?.textContent).toContain(
+      "macOS · aarch64 · demo-host",
+    );
+    expect(sidebar.textContent).toContain("demo-host");
+    const hostSearch = sidebar.querySelector<HTMLInputElement>(
+      'input[type="search"]',
+    )!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set?.call(hostSearch, "DEMO-HOST");
+      hostSearch.dispatchEvent(new Event("input", { bubbles: true }));
+    });
     expect(host.querySelector("li")?.textContent).toContain("Local");
     expect(host.querySelector("li")?.textContent).toContain("Disk");
     expect(host.querySelector('[role="meter"]')).toBeNull();

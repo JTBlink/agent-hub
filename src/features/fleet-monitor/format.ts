@@ -4,8 +4,17 @@ export function machineName(machine: FleetMachine, localLabel: string) {
   return machine.local ? localLabel : machine.name;
 }
 
-export function remoteHostname(machine: FleetMachine) {
-  return machine.local ? null : machine.hostname?.trim() || null;
+export function machineHostname(machine: FleetMachine, displayName: string) {
+  const hostname = machine.hostname?.trim();
+  return hostname && hostname !== displayName ? hostname : null;
+}
+
+export function machineSearchText(machine: FleetMachine, localLabel: string) {
+  const name = machineName(machine, localLabel);
+  return [name, machine.os, machine.arch, machineHostname(machine, name)]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
 }
 
 export function formatPercent(locale: string) {

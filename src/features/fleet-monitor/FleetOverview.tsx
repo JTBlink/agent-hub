@@ -16,7 +16,7 @@ import type { FleetMachine } from "./api";
 import { MachineActions, type ProcessAction } from "./MachineActions";
 import { FleetProcessPanel } from "./FleetProcessPanel";
 import { useProcessPanel } from "./useProcessPanel";
-import { formatPercent, machineName, remoteHostname } from "./format";
+import { formatPercent, machineName, machineHostname } from "./format";
 import { useFleetTerminal } from "./useFleetTerminal";
 import {
   FleetMachineFilters,
@@ -294,8 +294,7 @@ function TerminalButton({
   const online = machine.connection === "online";
   const opening = terminal.opening === machine.id;
   const openLabel = t("fleetMonitor.openTerminal", { machine: name });
-  const hostname = remoteHostname(machine);
-  const platform = [machine.os, machine.arch, hostname !== name && hostname]
+  const platform = [machine.os, machine.arch, machineHostname(machine, name)]
     .filter(Boolean)
     .join(" · ");
   return (

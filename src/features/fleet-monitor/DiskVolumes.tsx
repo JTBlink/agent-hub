@@ -61,8 +61,8 @@ export function DiskVolumes({
                     aria-valuemin={0}
                     aria-valuemax={100}
                   >
+                    <span>{label}</span>
                     <ResourceChart metric="disk_percent" value={value} />
-                    {label}
                   </div>
                 </td>
                 <td className={fresh ? "text-primary font-semibold" : ""}>

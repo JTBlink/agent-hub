@@ -63,34 +63,9 @@ function MemoryBlocks({ value }: { value: number }) {
   );
 }
 
-function DiskRing({ value }: { value: number }) {
-  return (
-    <g transform="rotate(-90 25 20)" strokeWidth={7}>
-      <circle cx={25} cy={20} r={16} stroke={track} />
-      <circle
-        cx={25}
-        cy={20}
-        r={16}
-        pathLength={100}
-        stroke="currentColor"
-        strokeDasharray={`${value} 100`}
-      />
-      <circle
-        cx={25}
-        cy={20}
-        r={5}
-        stroke="currentColor"
-        strokeWidth={1.5}
-        opacity={0.6}
-      />
-    </g>
-  );
-}
-
 const charts = {
   cpu_percent: CpuDial,
   memory_percent: MemoryBlocks,
-  disk_percent: DiskRing,
 };
 
 export function ResourceChart({
@@ -100,6 +75,13 @@ export function ResourceChart({
   metric: MetricKey;
   value: number;
 }) {
+  if (metric === "disk_percent") {
+    return (
+      <span className="fleet-disk-bar" aria-hidden="true">
+        <span style={{ width: value + "%" }} />
+      </span>
+    );
+  }
   const Chart = charts[metric];
   return (
     <svg
