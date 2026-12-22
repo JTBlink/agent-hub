@@ -41,7 +41,7 @@ pub(super) fn inventory(session: &str, foreground: bool) -> Result<Vec<Target>> 
             let mut inventory: Vec<_> = machines::monitor_list(session, foreground)?
                 .into_iter()
                 .map(|remote| Target {
-                    id: format!("remote:{}", remote.id),
+                    id: super::remote_key(&remote.id),
                     name: remote.name.clone(),
                     connection: match machines::connection_state(&remote.state) {
                         "online" => Connection::Online,

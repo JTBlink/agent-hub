@@ -207,13 +207,13 @@ fn real_remote_core_reuses_layout_and_preserves_terminal_on_remove() {
         snapshot(&core, &target, None).unwrap().machine.name,
         "renamed-fixture"
     );
-    assert!(client
+    client
         .manage(MachineAction::Remove {
             machine: target,
-            confirmed: true
+            confirmed: true,
         })
-        .unwrap()
-        .is_empty());
+        .unwrap();
+    assert!(client.machines().unwrap().is_empty());
 }
 
 #[cfg(unix)]

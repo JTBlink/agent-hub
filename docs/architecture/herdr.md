@@ -85,7 +85,7 @@ SSH 地址取自连接配置，离线时也可查看。其他 IP 按网卡名称
 
 自动化使用 `machines doctor <ID>` 核对登录需求、Core 版本和注销后存活能力。短命令用 `machines exec <ID> --cwd <远端目录> -- <程序> [参数...]`，默认超时 60 秒，最长 600 秒。程序正常返回时保留退出码，JSON 模式在标准输出中提供 `code`、`stdout`、`stderr`。长任务用 `machines run` 和相同的目录、参数格式启动独立终端，保存返回的完整地址，再用 `machines read <ID> <地址>` 回读状态和输出。结果不明时先核实原任务，避免重复构建。不同平台分别核对远端仓库、提交、工作区和工具链，本地文件不会自动同步。
 
-包含多机器监控的构建还支持 `machines processes <ID>` 和 `machines alerts [ID] [--all]`。告警查询按来源读取已保存的远端记录，默认仅显示未恢复项。查询不触发采样或标记已读。`machines update <ID>` 会复制并重启远端 Core。`machines add --temp` 标记临时登记，仍需手动移除。`--via` 接受可信的本机连接命令，需要 `--name`，与 SSH 目标互斥。
+包含多机器监控的构建还支持 `machines processes <ID>` 和 `machines alerts [ID] [--all]`。告警查询按来源读取已保存的远端记录，默认仅显示未恢复项。查询不触发采样或标记已读。`machines update <ID>` 会复制并重启远端 Core。`machines add --temp` 标记临时登记，仍需手动移除。`--via` 接受可信的本机连接命令，需要 `--name`，与 SSH 目标互斥。查询优先匹配该来源下已保存的机器 ID，移除登记后仍可用原 ID 查看保留期内的历史。未命中时按当前清单解析名称或 ID。
 
 Herdr Core 侧栏底部提供机器切换器。当前本机 Core 会话持有 SSH 连接清单，远程 Core 保存各自的 `herdr-app` 布局和终端。添加、重命名、重连、交互登录、更新和移除复用 Core 接口。需要输入 SSH 口令或确认主机密钥时，在 AgentHub 的交互终端完成。
 

@@ -234,13 +234,9 @@ fn execute(args: &MachineArgs, as_json: bool) -> Result<()> {
         }
         #[cfg(feature = "fleet-monitor")]
         Operation::Alerts { machine, all } => {
-            let id = machine
-                .as_deref()
-                .map(|key| machines::reference(source, key).map(|m| m.id))
-                .transpose()?;
             let db = crate::core::central_repo::db_path();
             let alerts =
-                crate::core::fleet_monitor::remote_alerts(&db, source, id.as_deref(), *all)?;
+                crate::core::fleet_monitor::remote_alerts(&db, source, machine.as_deref(), *all)?;
             super::print_json(&json!({"source":source,"alerts":alerts}), as_json);
             return Ok(());
         }

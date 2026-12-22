@@ -52,6 +52,40 @@ impl SkillStore {
             .optional()?)
     }
 
+    /// A Core registration can be removed without ever opening the desktop store.
+    #[cfg(feature = "herdr")]
+    pub(crate) fn remove_machine_pin(
+        path: &std::path::Path,
+        source: &str,
+        id: &str,
+        session: Option<&str>,
+    ) -> Result<()> {
+        if !path.try_exists()? {
+            return Ok(());
+        }
+        let mut conn = rusqlite::Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+        )?;
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let key = format!("herdr_machine_pins:{source}");
+        if let Some(value) = Self::raw_setting(&tx, &key)? {
+            // Same identity as useMachinePins. Keep [] to prevent legacy re-import.
+            let identity = serde_json::to_string(&(id, session))?;
+            let mut pins: Vec<String> = serde_json::from_str(&value)?;
+            let previous = pins.len();
+            pins.retain(|pin| pin != &identity);
+            if previous != pins.len() {
+                tx.execute(
+                    "UPDATE settings SET value = ?2 WHERE key = ?1",
+                    params![key, serde_json::to_string(&pins)?],
+                )?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn get_setting(&self, key: &str) -> Result<Option<String>> {
         let raw = Self::raw_setting(&self.conn.lock().unwrap(), key)?;
         raw.map(|value| self.decode_setting(key, value)).transpose()

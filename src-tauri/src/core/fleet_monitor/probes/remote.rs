@@ -84,7 +84,7 @@ pub(in crate::core::fleet_monitor) fn processes(
     os: Option<&str>,
 ) -> Result<Vec<Process>> {
     let raw_id = machine_id
-        .strip_prefix("remote:")
+        .strip_prefix(super::super::REMOTE_PREFIX)
         .filter(|id| !id.is_empty())
         .context("Invalid fleet machine identity")?;
     let core = session_sources::core(session)?;

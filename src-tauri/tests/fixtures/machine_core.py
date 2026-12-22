@@ -79,3 +79,6 @@ while header := stream.read(9):
     raw = json.dumps(reply).encode()
     sys.stdout.buffer.write(bytes(5) + len(raw).to_bytes(4, 'little') + raw)
     sys.stdout.buffer.flush()
+    # Drop the inventory connection only after acknowledging the removal.
+    if method == "machine.rm" and (state.parent / "fail-refresh").exists():
+        break

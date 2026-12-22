@@ -786,5 +786,5 @@ fn publish(
 }
 
 #[cfg(test)]
-#[path = "remote_tests.rs"]
+#[path = "tests/remote.rs"]
 mod tests;

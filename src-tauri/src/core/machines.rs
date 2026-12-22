@@ -83,7 +83,23 @@ pub(crate) fn manage(source: &str, action: MachineAction) -> Result<Vec<Machine>
             return Ok(inventory);
         }
     }
-    client.manage(action).map_err(AppError::io)
+    let removed = match &action {
+        MachineAction::Remove { machine, .. } => Some(machine.clone()),
+        _ => None,
+    };
+    client.manage(action).map_err(AppError::io)?;
+    if let Some(machine) = removed {
+        if let Err(error) = super::skill_store::SkillStore::remove_machine_pin(
+            &super::central_repo::db_path(),
+            source,
+            &machine.id,
+            machine.session.as_deref(),
+        ) {
+            // The remote operation already succeeded. Do not ask callers to repeat it.
+            log::warn!("Machine removed but local pin cleanup failed: {error}");
+        }
+    }
+    client.machines().map_err(AppError::io)
 }
 
 // Only direct SSH aliases with a single equivalent registration are interchangeable.
@@ -186,7 +202,8 @@ pub(crate) mod commands {
         let target = reference(source, key)?;
         let core = session_sources::core(source)?;
         let mut client = core.remote_client()?;
-        client.update_machine(&target)
+        client.update_machine(&target)?;
+        client.machines()
     }
 
     pub(crate) fn read(

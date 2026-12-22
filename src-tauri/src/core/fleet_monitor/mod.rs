@@ -2,6 +2,8 @@
 mod alerts;
 mod collect;
 mod probes;
+#[cfg(all(feature = "herdr", feature = "companion-cli"))]
+mod queries;
 pub(crate) mod service;
 mod stored;
 mod types;
@@ -23,54 +25,15 @@ use types::{
 };
 pub(crate) use types::{Alert, Process, Settings, Snapshot};
 
-/// Explicit one-shot read. No worker, settings, alert creation or cached samples.
 #[cfg(all(feature = "herdr", feature = "companion-cli"))]
-pub(crate) fn inspect_remote(
-    source: &str,
-    remote: &crate::core::herdr::hc::remote::Machine,
-) -> Result<serde_json::Value> {
-    let mut reading = probes::remote::sample(source, remote, None, now_ms())?;
-    // Linux reports cumulative ticks. A standalone CLI has no previous worker sample.
-    if reading.point.cpu_percent.is_none() && reading.ticks.is_some() {
-        std::thread::sleep(Duration::from_millis(250));
-        reading = probes::remote::sample(source, remote, Some(&reading.os), now_ms())?
-            .with_baseline(reading.ticks);
-    }
-    reading.point.at = now_ms();
-    Ok(serde_json::json!({
-        "os": reading.os, "arch": reading.arch,
-        "cpu_topology": reading.cpu_topology, "sample": reading.point
-    }))
-}
+pub(crate) use queries::{inspect_remote, remote_alerts, remote_processes};
 
-#[cfg(all(feature = "herdr", feature = "companion-cli"))]
-pub(crate) fn remote_processes(source: &str, id: &str) -> Result<Vec<Process>> {
-    probes::remote::processes(source, &format!("remote:{id}"), None)
-}
+#[cfg(feature = "herdr")]
+const REMOTE_PREFIX: &str = "remote:";
 
-#[cfg(all(feature = "herdr", feature = "companion-cli"))]
-pub(crate) fn remote_alerts(
-    db: &std::path::Path,
-    source: &str,
-    id: Option<&str>,
-    all: bool,
-) -> Result<Vec<Alert>> {
-    let mut stored: Stored = SkillStore::read_public_setting(db, STORE_KEY)?
-        .map(|s| serde_json::from_str(&s))
-        .transpose()?
-        .unwrap_or_default();
-    stored.restore(now_ms());
-    stored.alerts.retain(|a| {
-        a.session.as_deref() == Some(source)
-            && (all || a.resolved_at.is_none())
-            && a.machine_id
-                .strip_prefix("remote:")
-                .is_some_and(|key| id.map_or(true, |id| key == id))
-    });
-    stored
-        .alerts
-        .sort_by_key(|a| std::cmp::Reverse(a.updated_at));
-    Ok(stored.alerts)
+#[cfg(feature = "herdr")]
+fn remote_key(id: &str) -> String {
+    format!("{REMOTE_PREFIX}{id}")
 }
 
 const STORE_KEY: &str = "fleet_monitor.local";

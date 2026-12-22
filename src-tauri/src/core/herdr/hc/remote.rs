@@ -241,7 +241,7 @@ impl RemoteClient<'_> {
             .viewer_command(&format!("{}/{address}", machine.name)))
     }
 
-    pub(crate) fn manage(&mut self, action: MachineAction) -> Result<Vec<Machine>> {
+    pub(crate) fn manage(&mut self, action: MachineAction) -> Result<()> {
         match action {
             MachineAction::Add { input } => {
                 input.validate()?;
@@ -274,13 +274,12 @@ impl RemoteClient<'_> {
                 self.call("machine.rm", json!({"machine": current.name}))?;
             }
         }
-        self.machines()
+        Ok(())
     }
 
-    pub(crate) fn update_machine(&mut self, target: &MachineRef) -> Result<Vec<Machine>> {
+    pub(crate) fn update_machine(&mut self, target: &MachineRef) -> Result<()> {
         let current = self.resolve(target)?;
-        self.run_update(&current)?;
-        self.machines()
+        self.run_update(&current)
     }
 
     pub(super) fn run_update(&self, current: &Machine) -> Result<()> {

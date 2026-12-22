@@ -69,7 +69,32 @@ fn verified_inventory_filter_reuse_and_safe_failures() {
         inventory(&["reconnect", "changed", "--json"])[2]["connection"],
         "online"
     );
+    let data = home.join(".agent-hub");
+    fs::create_dir_all(&data).unwrap();
+    let db = rusqlite::Connection::open(data.join("agent-hub.db")).unwrap();
+    db.execute(
+        "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)",
+        [],
+    )
+    .unwrap();
+    let pins = serde_json::json!([r#"["key3","dev"]"#]).to_string();
+    for source in ["default", "hc:other"] {
+        db.execute(
+            "INSERT INTO settings VALUES (?1, ?2)",
+            [format!("herdr_machine_pins:{source}"), pins.clone()],
+        )
+        .unwrap();
+    }
+    let saved = |source: &str| {
+        db.query_row(
+            "SELECT value FROM settings WHERE key = ?1",
+            [format!("herdr_machine_pins:{source}")],
+            |row| row.get::<_, String>(0),
+        )
+        .unwrap()
+    };
     assert!(!cli(&["remove", "changed"]).status.success());
+    assert_eq!(saved("default"), pins);
     assert_eq!(inventory(&["list", "--json"]).as_array().unwrap().len(), 3);
     assert_eq!(
         inventory(&["remove", "key3", "--yes", "--json"])
@@ -78,6 +103,56 @@ fn verified_inventory_filter_reuse_and_safe_failures() {
             .len(),
         2
     );
+    assert_eq!(saved("default"), "[]");
+    assert_eq!(saved("hc:other"), pins);
+    #[cfg(feature = "fleet-monitor")]
+    {
+        let now = chrono::Utc::now().timestamp_millis();
+        let stored = serde_json::json!({"alerts": [{
+            "id":"past", "session":"default", "machine_id":"remote:key3",
+            "machine_name":"changed", "kind":"disk", "started_at":now,
+            "updated_at":now, "resolved_at":now, "read":false, "peak_percent":null
+        }]});
+        db.execute(
+            "INSERT INTO settings VALUES ('fleet_monitor.local', ?1)",
+            [stored.to_string()],
+        )
+        .unwrap();
+        let before = fs::read(home.join("calls")).unwrap();
+        let history = cli(&["alerts", "key3", "--all", "--json"]);
+        assert!(
+            history.status.success(),
+            "{}",
+            String::from_utf8_lossy(&history.stderr)
+        );
+        let result: Value = serde_json::from_slice(&history.stdout).unwrap();
+        assert_eq!(result["alerts"], stored["alerts"]);
+        let active = cli(&["alerts", "key3", "--json"]);
+        assert!(active.status.success());
+        let result: Value = serde_json::from_slice(&active.stdout).unwrap();
+        assert_eq!(result["alerts"], serde_json::json!([]));
+        assert_eq!(fs::read(home.join("calls")).unwrap(), before);
+        assert!(cli(&["alerts", "build", "--json"]).status.success());
+    }
+    inventory(&[
+        "add",
+        "fixture.invalid",
+        "--session",
+        "dev",
+        "--name",
+        "again",
+        "--json",
+    ]);
+    db.execute(
+        "UPDATE settings SET value = ?1 WHERE key = 'herdr_machine_pins:default'",
+        [&pins],
+    )
+    .unwrap();
+    fs::write(home.join("fail-refresh"), "").unwrap();
+    assert!(!cli(&["remove", "key3", "--yes"]).status.success());
+    assert_eq!(saved("default"), "[]");
+    assert_eq!(inventory(&["list", "--json"]).as_array().unwrap().len(), 2);
+
     for args in [
         vec!["reconnect", "key1"],
         vec!["reconnect", "key1", "--json"],
