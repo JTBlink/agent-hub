@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { AgentSelect } from "../../../src/components/AgentSelect";
-import { HerdrIcon } from "../../../src/features/herdr/components/HerdrIcon";
 import { herdrAgents } from "../../../src/lib/terminalAgents";
 import { Eye, Send } from "lucide-react";
 import type { PreviewModel } from "./usePreviewModel";
@@ -82,9 +81,7 @@ export function PrototypeDelivery({ model }: { model: PreviewModel }) {
           label="启动 Agent"
           menuTitle="启动 Agent"
           title="Herdr 启动后自动打开所选 Agent"
-          leadingIcon={<HerdrIcon className="h-4 w-4 shrink-0" />}
-          agents={herdrAgents}
-          automaticLabel="自动选择"
+          agents={[{ id: "", label: "自动选择" }, ...herdrAgents]}
           value={agent}
           onChange={(value) =>
             setChoices((previous) => ({

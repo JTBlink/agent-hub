@@ -32,6 +32,7 @@ export function HerdrSidebarPrototype({
       {panel === "settings" ? (
         <HerdrSettingsPanel
           onBack={() => onPanel("workspace")}
+          onCoreUpdated={() => onPanel("workspace")}
           follow={{
             enabled: followProject,
             ready: true,

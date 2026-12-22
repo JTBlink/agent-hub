@@ -1,10 +1,12 @@
 import { I18nextProvider } from "react-i18next";
 import { MachineManagerPanel } from "../../../src/features/herdr/remote/MachineManagerPanel";
+import { useMachinePins } from "../../../src/features/herdr/remote/useMachinePins";
 import type { Machine } from "../../../src/features/herdr/remote/api";
 import {
   demoMachineI18n,
   demoRemoteMachines,
   demoSession,
+  supportsDemoManagement,
 } from "./machineDemo";
 
 export function DemoHerdrMachineManagement({
@@ -20,23 +22,22 @@ export function DemoHerdrMachineManagement({
   select: (id: string) => void;
   back: () => void;
 }) {
+  const pins = useMachinePins(demoSession, supportsDemoManagement);
   const manager = (
     <I18nextProvider i18n={demoMachineI18n}>
       <MachineManagerPanel
         session={demoSession}
         machines={machines}
         localRunning
-        addOnly={addOnly}
+        startAdding={addOnly}
+        pins={pins}
         renderTerminal={() => (
           <p className="p-3 text-xs text-muted">
             登录与更新在桌面应用的连接终端中执行。
           </p>
         )}
         onChange={update}
-        onUse={({ id }) => {
-          back();
-          select(id);
-        }}
+        onUse={({ id }) => select(id)}
         onBack={back}
         refresh={() => update(demoRemoteMachines())}
       />

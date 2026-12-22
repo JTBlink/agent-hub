@@ -68,13 +68,26 @@ const bridgedWindow = window as Window & {
 // The shared manager can only run with this isolated, in-memory bridge.
 export const supportsDemoManagement = !(bridgeKey in window);
 if (supportsDemoManagement) {
+  let pins = "[]";
   Object.defineProperty(bridgedWindow, bridgeKey, {
     value: {
       async invoke(
         command: string,
-        args?: { session?: string; action?: Action },
+        args?: {
+          session?: string;
+          action?: Action;
+          key?: string;
+          value?: string;
+        },
       ) {
         switch (command) {
+          case "get_settings":
+          case "set_settings":
+            if (args?.key !== `herdr_machine_pins:${demoSession}`)
+              throw new Error("无法识别演示设置。");
+            if (command === "set_settings" && typeof args.value === "string")
+              pins = args.value;
+            return pins;
           case "herdr_detect":
             return { installed: true, version: "" };
           case "herdr_machine_ssh_hosts":
