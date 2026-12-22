@@ -127,6 +127,7 @@ export function useMachineSidebar(
       key={JSON.stringify([session, currentDialog])}
       session={session}
       machines={machines.machines}
+      pins={machines.pins}
       localRunning={
         !!inventory?.sessions.find((item) => item.name === session)?.running
       }
@@ -177,35 +178,33 @@ export function useMachineSidebar(
       : undefined;
   const groups =
     available && machines.machines.length
-      ? [...machines.machines]
-          .sort((left, right) => left.name.localeCompare(right.name))
-          .map((machine) => {
-            const target = { machine, session };
-            const scope = remoteScope(target);
-            const selected =
-              remote && remoteScope(remote) === scope ? remote : undefined;
-            const foldScope = JSON.stringify([
-              session,
-              machine.id,
-              machine.session,
-            ]);
-            return (
-              <RemoteMachineGroup
-                key={scope}
-                machine={machine}
-                session={session}
-                selected={selected}
-                active={active}
-                folded={folded.has(foldScope)}
-                onFold={() => toggleFold(foldScope)}
-                onOpen={(space) => openRemote({ ...target, space })}
-                onCreate={() => {
-                  if (selected) requestRemoteWorkspaceAction(scope, "newSpace");
-                  else openRemote(target, false, true);
-                }}
-              />
-            );
-          })
+      ? machines.machines.map((machine) => {
+          const target = { machine, session };
+          const scope = remoteScope(target);
+          const selected =
+            remote && remoteScope(remote) === scope ? remote : undefined;
+          const foldScope = JSON.stringify([
+            session,
+            machine.id,
+            machine.session,
+          ]);
+          return (
+            <RemoteMachineGroup
+              key={scope}
+              machine={machine}
+              session={session}
+              selected={selected}
+              active={active}
+              folded={folded.has(foldScope)}
+              onFold={() => toggleFold(foldScope)}
+              onOpen={(space) => openRemote({ ...target, space })}
+              onCreate={() => {
+                if (selected) requestRemoteWorkspaceAction(scope, "newSpace");
+                else openRemote(target, false, true);
+              }}
+            />
+          );
+        })
       : undefined;
   const content =
     external || currentDialog === "manage"

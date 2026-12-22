@@ -1,6 +1,13 @@
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useMemo, useReducer, useState } from "react";
 import { getErrorMessage } from "../../../lib/error";
 import { listMachines, type Machine } from "./api";
+
+import { useMachinePins } from "./useMachinePins";
+
+const names = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: "base",
+});
 
 export function useMachines(active: boolean, session: string) {
   const [revision, refresh] = useReducer((value: number) => value + 1, 0);
@@ -37,8 +44,19 @@ export function useMachines(active: boolean, session: string) {
     };
   }, [active, session, revision]);
   const current = data?.session === session ? data : undefined;
+  const pins = useMachinePins(session);
+  const machines = useMemo(
+    () =>
+      [...(current?.machines ?? [])].sort(
+        (a, b) =>
+          Number(pins.has(b)) - Number(pins.has(a)) ||
+          names.compare(a.name, b.name),
+      ),
+    [current?.machines, pins],
+  );
   return {
-    machines: current?.machines ?? [],
+    machines,
+    pins,
     error: current?.error,
     ready: !!current,
     refresh,

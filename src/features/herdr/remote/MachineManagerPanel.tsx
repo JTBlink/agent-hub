@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Plus, RefreshCw } from "lucide-react";
+import { Pin, Plus, RefreshCw } from "lucide-react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useTranslation } from "react-i18next";
 import { AppDialog } from "../../../components/AppDialog";
@@ -16,6 +16,7 @@ import { VscodeButton } from "../../../components/VscodeButton";
 import { detectHerdr } from "../lib/herdrToolsApi";
 import { manageMachine, type Interactive, type Machine } from "./api";
 import { MachineAddDialog } from "./MachineAddDialog";
+import { forgetMachinePin, type useMachinePins } from "./useMachinePins";
 import { machineStatus } from "./machineStatus";
 
 function recoveryCommand(session: string, action: Interactive) {
@@ -45,6 +46,7 @@ type Dialog =
 export function MachineManagerPanel({
   session,
   machines,
+  pins,
   localRunning,
   error,
   onChange,
@@ -56,6 +58,7 @@ export function MachineManagerPanel({
 }: {
   session: string;
   machines: Machine[];
+  pins: ReturnType<typeof useMachinePins>;
   localRunning: boolean;
   error?: string;
   onChange: (machines: Machine[]) => void;
@@ -106,6 +109,34 @@ export function MachineManagerPanel({
     }
   }
   const terminal = dialog?.kind === "terminal" ? dialog.action : undefined;
+
+  function pinButton(machine: Machine) {
+    const pinned = pins.has(machine);
+    const label = t(pinned ? "herdr.unpinAgent" : "herdr.pinAgent");
+    return (
+      <button
+        type="button"
+        className="app-button-ghost inline-flex size-6 shrink-0 items-center justify-center p-0 text-muted aria-pressed:text-accent"
+        title={label}
+        aria-label={`${label} ${machine.name}`}
+        aria-pressed={pinned}
+        onClick={() => {
+          try {
+            pins.toggle(machine);
+            setFailure("");
+          } catch (cause) {
+            setFailure(getErrorMessage(cause, t("common.error")));
+          }
+        }}
+      >
+        <Pin
+          size={14}
+          fill={pinned ? "currentColor" : "none"}
+          aria-hidden="true"
+        />
+      </button>
+    );
+  }
 
   const rows: (MachineListItem & { remote?: Machine })[] = [
     {
@@ -168,6 +199,7 @@ export function MachineManagerPanel({
               renderRow={({ remote: machine }, { button }) => (
                 <li className="flex min-w-0 items-center gap-1 p-1">
                   {button}
+                  {machine && pinButton(machine)}
                   {machine && (
                     <CardActionMenu
                       label={machine.name}
@@ -322,6 +354,13 @@ export function MachineManagerPanel({
                       confirmed: true as const,
                     };
               if (!(await apply(action))) return false;
+              if (action.action === "remove") {
+                try {
+                  forgetMachinePin(session, action.machine);
+                } catch {
+                  // The machine is already removed. Never retry its removal for a storage error.
+                }
+              }
             }}
           >
             {dialog.kind === "rename" && (

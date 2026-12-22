@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- 机器列表、切换菜单和侧栏按名称自然排序，本机排在首位。可置顶多台远程机器，重启后保留置顶设置。
+
 - 新增 `agent-hub-cli machines`，与桌面共用个人远程机器清单。支持 SSH 别名、临时机器、自定义连接、诊断与更新、资源和告警查询、远程命令及持久终端回读。
 
 - macOS 上运行 `./agent-hub.sh install` 会自动打包并安装 release 版应用，替换旧版本并更新配套 CLI。只需打包时使用 `./agent-hub.sh build`。
