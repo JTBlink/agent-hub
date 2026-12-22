@@ -2153,6 +2153,8 @@ it.each([
   "ready",
   "pending",
   "replaced",
+  "gone",
+  "unreachable",
   "closed",
   "closing",
   "lookup failure",
@@ -2192,8 +2194,14 @@ it.each([
       }
       if (command === "herdr_lookup_pane") {
         if (state === "closing" || fail) await started;
+        if (state === "gone" || state === "unreachable")
+          throw new Error("Lookup failed");
         if (fail && state === "lookup failure") throw new Error(state);
         return { version: "herdr-core", pane };
+      }
+      if (command === "herdr_snapshot") {
+        if (state === "unreachable") throw new Error("Connection failed");
+        return { version: "herdr-core", panes: state === "gone" ? [] : [pane] };
       }
       if (command === "herdr_terminal_create") {
         if (fail && state === "attach failure") throw new Error(state);
@@ -2293,7 +2301,16 @@ it.each([
             .mocked(invoke)
             .mock.calls.some(([cmd]) => cmd === "herdr_lookup_pane"),
         ).toBe(false);
-      if (state === "replaced" || state === "closed") {
+      if (["replaced", "gone", "unreachable"].includes(state)) {
+        const removed = state !== "unreachable";
+        expect(await close.current!(tab)).toBe(removed);
+        expect(setTabs).toHaveBeenCalledTimes(removed ? 1 : 0);
+        expect(invoke).not.toHaveBeenCalledWith(
+          "herdr_action",
+          expect.anything(),
+        );
+      }
+      if (["replaced", "closed", "gone", "unreachable"].includes(state)) {
         expect(
           vi
             .mocked(invoke)

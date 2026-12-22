@@ -255,6 +255,8 @@ export function useCoreTerminalActions(
                   () => new Error(t("herdr.scopeChanged")),
                 )
               : undefined;
+          // The saved terminal is gone. Never fall back to a recycled address.
+          if (retryTarget === null) return id;
           const control = controls.current.get(id);
           const shared = tab.herdrTab?.target;
           const target =

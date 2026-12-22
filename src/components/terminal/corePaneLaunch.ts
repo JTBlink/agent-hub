@@ -1,10 +1,11 @@
-import { lookupHerdrPane } from "@app/herdr";
+import { getHerdrSnapshot, lookupHerdrPane } from "@app/herdr";
 import {
   herdrTarget,
   sameHerdrPane,
   type HerdrTarget,
 } from "../../integrations/herdr/contracts";
 import type { TerminalSession } from "../../lib/terminalApi";
+import { confirmedPaneClosed } from "../../lib/herdrPaneStatus";
 import type { PaneLaunch } from "../../lib/terminalLayout";
 
 interface LaunchState {
@@ -42,7 +43,12 @@ export async function restoreForClose(key: PaneLaunch, stale: () => Error) {
     // A separate, explicit retry must recheck ownership before closing.
     const identity = await state.identity;
     if (!identity) return;
-    const target = await verifiedTarget(identity, stale);
+    const target = await verifiedTarget(identity, stale).catch(
+      async (error) => {
+        if (await confirmedPaneClosed(identity, getHerdrSnapshot)) return null;
+        throw error;
+      },
+    );
     if (state.viewer !== viewer) throw stale();
     return target;
   }

@@ -1,10 +1,6 @@
 import { useEffect, useState } from "react";
-import { getErrorKind } from "../lib/error";
 import { getHerdrSnapshot } from "@app/herdr";
-import {
-  HERDR_CORE_VERSION,
-  sameHerdrPane,
-} from "../integrations/herdr/contracts";
+import { confirmedPaneClosed } from "../lib/herdrPaneStatus";
 import {
   readSidebarBinding,
   saveSidebarBinding,
@@ -133,23 +129,9 @@ function useAttachmentRetry(
   useEffect(() => {
     if (!verify || !attachment) return;
     let current = true;
-    const saved = attachment.target;
-    // An attach error alone does not prove that starting another Agent is safe.
-    void getHerdrSnapshot(saved.session).then(
-      (snapshot) => {
-        if (
-          current &&
-          snapshot.version === HERDR_CORE_VERSION &&
-          !snapshot.panes.some((pane) => sameHerdrPane(saved, pane))
-        ) {
-          setClosed(attachment);
-        }
-      },
-      (error) => {
-        // A deleted session or uninstalled Core needs an explicit fresh launch.
-        // Temporary RPC failures must keep the original terminal retryable.
-        if (current && getErrorKind(error) === "not_found")
-          setClosed(attachment);
+    void confirmedPaneClosed(attachment.target, getHerdrSnapshot).then(
+      (gone) => {
+        if (current && gone) setClosed(attachment);
       },
     );
     return () => {
