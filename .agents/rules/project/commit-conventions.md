@@ -22,7 +22,11 @@ docs(security): 更新配置安全策略文档
 
 ## 提交正文
 
-涉及任务的提交正文必须包含对应 Issue 编号或链接；交付并关闭任务用 `Closes #<number>`，关联尚未完成的工作用 `Refs #<number>`，例如：
+有对应 Issue 时，在提交正文中注明编号或链接。按交付方式选择标记。
+
+- 直推 `main` 时，按[日常直接交付](ci-cd.md#日常直接交付)在提交末段写入 `AgentHub-Complete: #<number> <specSha>`，由 CI 验证后关闭 Issue。避免使用会提前关闭 Issue 的 `Closes`。
+- 通过 PR 交付时，在 PR 正文中写入 `Closes #<number>`。
+- 仅关联工作时，使用以下格式。
 
 ```text
 Refs #<number>
