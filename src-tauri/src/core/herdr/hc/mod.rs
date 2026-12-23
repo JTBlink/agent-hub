@@ -2,6 +2,7 @@
 #[cfg(feature = "fleet-monitor")]
 mod auto_update;
 mod discovery;
+pub(crate) mod events;
 pub(crate) mod install;
 pub(crate) mod interactive;
 pub(crate) mod managed;

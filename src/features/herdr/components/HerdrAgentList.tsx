@@ -44,6 +44,7 @@ export function HerdrAgentList({
   onToggleGrouping,
   open,
   setPinned,
+  machine,
 }: {
   agents: HerdrPane[];
   workspaces: HerdrWorkspace[];
@@ -54,6 +55,8 @@ export function HerdrAgentList({
   onToggleGrouping: () => void;
   open: (agent: HerdrPane) => void;
   setPinned?: (pane: HerdrPane, pinned: boolean) => Promise<void>;
+  /** Names the machine of an agent that runs on another one. */
+  machine?: (agent: HerdrPane) => string | undefined;
 }) {
   const { t, i18n } = useTranslation();
   const workspaceNames = new Map(
@@ -130,6 +133,8 @@ export function HerdrAgentList({
           const showWorkspace = grouped || a.pinned;
           const label = showWorkspace ? space : title || a.agent || space;
           const detail = showWorkspace && title !== label ? title : "";
+          const host = machine?.(a);
+          const text = detail ? `${label} · ${detail}` : label;
           return (
             <Fragment key={a.pane_id}>
               {(!index || group(sorted[index - 1]) !== section) && (
@@ -158,7 +163,7 @@ export function HerdrAgentList({
                       ? "bg-surface-active text-primary before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-accent"
                       : "hover:bg-surface-hover",
                   )}
-                  title={detail ? `${label} · ${detail}` : label}
+                  title={host ? `${text} · ${host}` : text}
                   aria-pressed={selected}
                   onClick={() => open(a)}
                 >
@@ -170,6 +175,11 @@ export function HerdrAgentList({
                     <span className="font-medium">{label}</span>
                     {detail && <span className="text-muted"> · {detail}</span>}
                   </span>
+                  {host && (
+                    <span className="max-w-20 shrink-0 truncate text-[10px] text-muted">
+                      {host}
+                    </span>
+                  )}
                   <span
                     className={cn(
                       "shrink-0 text-muted tabular-nums",

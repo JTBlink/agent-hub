@@ -1,10 +1,10 @@
 //! Machine-scoped layout and borrowed terminal viewers.
 use super::{
-    hc::{pin_labels, terminal_is_pinned},
+    hc::{agent_state, pin_labels, seen_labels, terminal_is_pinned},
     hc_layout::{
         terminal_layout_for, terminal_panes, terminal_tab, valid_id, DOCUMENT_NAME, SPACE_PREFIX,
     },
-    hc_management::Document,
+    hc_management::{remove_space, Document},
     hc_shared_terminal::{move_tab_in_space, remove_terminal, split_node},
     AttentionKind,
 };
@@ -21,6 +21,11 @@ use std::collections::{HashMap, HashSet};
 
 #[path = "remote_display.rs"]
 mod display;
+#[path = "remote_manage.rs"]
+mod manage;
+pub(crate) use manage::{
+    manage_space, mark_seen, move_tab, set_pinned, RemoteSpaceAction, TabMove,
+};
 
 const OPERATION: &str = "agenthub.remote-operation";
 const STANDALONE: &str = "standalone";
@@ -90,6 +95,12 @@ struct Pane {
     app: Option<String>,
     title: Option<String>,
     status: Option<String>,
+    /// The status after Herdr's shared seen rule, as local agents report it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    display_status: Option<&'static str>,
+    turn: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    status_ms: Option<u64>,
     pinned: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     attention_kind: Option<AttentionKind>,
@@ -216,6 +227,7 @@ fn address<'a>(row: &'a Value, machine: &Machine) -> Option<&'a str> {
 
 fn present_pane(row: &Value, address: &str, title: Option<&str>) -> Option<Pane> {
     let identity = row["identity"].as_str().filter(|id| !id.is_empty())?;
+    let state = agent_state(row);
     let name = [
         title,
         row["name"].as_str(),
@@ -237,6 +249,9 @@ fn present_pane(row: &Value, address: &str, title: Option<&str>) -> Option<Pane>
         app: row["status"]["app"].as_str().map(str::to_owned),
         title: row["title"].as_str().map(str::to_owned),
         status: row["status"]["state"].as_str().map(str::to_owned),
+        display_status: state.shown,
+        turn: state.turn,
+        status_ms: row["status_ms"].as_u64().filter(|ms| *ms > 0),
         pinned: terminal_is_pinned(row),
         attention_kind: AttentionKind::from_core_status(&row["status"]),
     })
@@ -246,11 +261,20 @@ pub(crate) fn snapshot(
     core: &Core,
     target: &MachineRef,
     focus: Option<&RemoteFocus>,
+    watched: bool,
 ) -> Result<RemoteSnapshot> {
     let mut client = core.remote_client()?;
     let machine = client.connected(target)?;
     let document = read_layout(&mut client, &machine)?;
-    let terminals = rows(&mut client, json!({}))?;
+    // The local event stream carries every machine's terminals.
+    let streamed = watched
+        .then(|| core.watched_terminals())
+        .flatten()
+        .and_then(|mut listed| listed["terminals"].as_array_mut().map(std::mem::take));
+    let terminals = match streamed {
+        Some(terminals) => terminals,
+        None => rows(&mut client, json!({}))?,
+    };
     let current = client.connected(target)?;
     ensure!(
         machine.name == current.name,
@@ -461,51 +485,6 @@ pub(crate) fn stop(
         })?;
     }
     Ok(())
-}
-
-pub(crate) fn set_pinned(
-    core: &Core,
-    target: &MachineRef,
-    terminal: &str,
-    identity: &str,
-    pinned: bool,
-) -> Result<()> {
-    let mut client = core.remote_client()?;
-    let machine = client.connected(target)?;
-    verified_pane(&mut client, &machine, terminal, identity)?;
-    let current = client.connected(target)?;
-    ensure!(
-        current.name == machine.name,
-        "Machine connection changed; refresh the workspace"
-    );
-    let address = format!("{}/{terminal}", current.name);
-    client.call("terminal.label", pin_labels(&address, pinned))?;
-    Ok(())
-}
-
-#[derive(Deserialize)]
-pub(crate) struct TabMove {
-    space: String,
-    tab: String,
-    anchor: String,
-    before: bool,
-}
-
-pub(crate) fn move_tab(core: &Core, target: &MachineRef, action: TabMove) -> Result<()> {
-    ensure!(
-        action.space != STANDALONE && valid_id(&action.tab) && valid_id(&action.anchor),
-        "Invalid remote tab target"
-    );
-    let mut client = core.remote_client()?;
-    update_layout(&mut client, target, |document| {
-        let index = document.index(&format!("{SPACE_PREFIX}{}", action.space))?;
-        move_tab_in_space(
-            &mut document.spaces_mut()?[index],
-            &action.tab,
-            &action.anchor,
-            action.before,
-        )
-    })
 }
 
 impl Placement {

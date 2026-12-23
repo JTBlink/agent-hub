@@ -42,6 +42,14 @@ pub(super) fn setup(
     commands::contributions::start_background(app.handle().clone(), store.clone());
     #[cfg(feature = "fleet-monitor")]
     commands::fleet_monitor::start_background(app.handle().clone());
+    #[cfg(feature = "herdr")]
+    {
+        use tauri::Emitter;
+        let handle = app.handle().clone();
+        crate::core::herdr::hc::events::set_sink(move |changed| {
+            let _ = handle.emit("herdr-changed", changed);
+        });
+    }
     configure_main_window(app, &store);
     log::info!(
         "startup: setup() body total {} ms",

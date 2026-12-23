@@ -1,0 +1,210 @@
+import type { ComponentProps } from "react";
+import { useTranslation } from "react-i18next";
+import type { HerdrAgentList } from "../components/HerdrAgentList";
+import type { HerdrSidebarViewTabs } from "../components/HerdrSidebarViewTabs";
+import { agentNeedsAttention } from "../lib/herdrAgentPresentation";
+import type {
+  HerdrPane,
+  HerdrSnapshot,
+  HerdrWorkspace,
+} from "../lib/herdrControlApi";
+import { HERDR_AGENT_DONE } from "../../../integrations/herdr/contracts";
+import {
+  markRemoteSeen,
+  pinRemote,
+  type Machine,
+  type RemotePane,
+  type RemoteSnapshot,
+} from "./api";
+import { remoteScope, type RemoteLocation } from "./navigation";
+import { reloadRemoteState, useRemoteStates } from "./remoteState";
+import {
+  remoteAgentKind,
+  remoteTabTitle,
+  remoteWorkspaceRow,
+} from "./workspacePresentation";
+
+type AgentList = ComponentProps<typeof HerdrAgentList>;
+type ViewTabs = ComponentProps<typeof HerdrSidebarViewTabs>;
+
+export interface MachineAgentLists {
+  list: AgentList;
+  viewTabs: ViewTabs;
+  /** Whether the local list filters would keep this remote agent. */
+  include: (agent: HerdrPane) => boolean;
+}
+
+type Origin = { scope: string; target: RemoteLocation & { pane: string } };
+type Layout = (scope: string) => { value?: RemoteSnapshot };
+type SpaceLabels = Parameters<typeof remoteWorkspaceRow>[2];
+
+/** The agents of every reachable machine, as rows of the local agent list. */
+function collectRemoteAgents(
+  session: string,
+  machines: readonly Machine[],
+  routed: RemoteLocation | null,
+  layoutOf: Layout,
+  labels: SpaceLabels,
+) {
+  const routedScope = routed && remoteScope(routed);
+  const agents: HerdrPane[] = [];
+  const workspaces: HerdrWorkspace[] = [];
+  const tabs: HerdrSnapshot["tabs"] = [];
+  const origins = new Map<string, Origin>();
+  let focused: HerdrPane | undefined;
+
+  for (const machine of machines) {
+    const scope = remoteScope({ session, machine });
+    const focus = scope === routedScope ? routed : undefined;
+    if (machine.state !== "connected" && !focus) continue;
+    const spaces = layoutOf(scope).value?.spaces ?? [];
+    // Addresses repeat across machines, so every id carries its machine.
+    const key = (...parts: string[]) => JSON.stringify([scope, ...parts]);
+    const focusedSpace = focus
+      ? spaces.find((space) => space.id === (focus.space ?? spaces[0]?.id))
+      : undefined;
+    const focusedTab =
+      focusedSpace?.tabs.find((tab) => tab.id === focus?.tab) ??
+      focusedSpace?.tabs[0];
+    const focusedPane =
+      focusedTab?.panes.find((pane) => pane.address === focus?.pane) ??
+      focusedTab?.panes[0];
+    for (const space of spaces) {
+      const row = remoteWorkspaceRow(space, key(space.id), labels);
+      workspaces.push(row);
+      for (const tab of space.tabs) {
+        const tabId = key(space.id, tab.id);
+        tabs.push({
+          tab_id: tabId,
+          workspace_id: row.workspace_id,
+          label: remoteTabTitle(tab) || "",
+        });
+        for (const pane of tab.panes) {
+          if (!pane.app) continue;
+          const agent = remoteAgentRow(pane, {
+            pane_id: key(pane.address),
+            workspace_id: row.workspace_id,
+            tab_id: tabId,
+            focused: pane === focusedPane,
+          });
+          agents.push(agent);
+          if (agent.focused) focused = agent;
+          origins.set(agent.pane_id, {
+            scope,
+            target: {
+              session,
+              machine,
+              space: space.id,
+              tab: tab.id,
+              pane: pane.address,
+            },
+          });
+        }
+      }
+    }
+  }
+  return { agents, workspaces, tabs, origins, focused, routedScope };
+}
+
+function remoteAgentRow(
+  pane: RemotePane,
+  place: Pick<HerdrPane, "pane_id" | "workspace_id" | "tab_id" | "focused">,
+): HerdrPane {
+  const failed = pane.status === "error";
+  return {
+    ...place,
+    terminal_id: pane.identity,
+    cwd: pane.cwd || null,
+    revision: pane.turn ?? 0,
+    agent_status: failed ? "blocked" : pane.status || "unknown",
+    attention_kind: failed ? "error" : pane.attention_kind,
+    agent: remoteAgentKind(pane.app) ?? null,
+    name: pane.name,
+    title: pane.title,
+    pane_title: pane.name,
+    agent_session: null,
+    display_status: failed ? null : pane.display_status,
+    status_ms: pane.status_ms,
+    pinned: pane.pinned,
+  };
+}
+
+/** Adds every reachable machine's agents to the local agent list. */
+export function useRemoteAgents(
+  session: string,
+  machines: readonly Machine[],
+  routed: RemoteLocation | null,
+  local: MachineAgentLists,
+  open: (target: RemoteLocation) => void,
+) {
+  const { t } = useTranslation();
+  const { agents, workspaces, tabs, origins, focused, routedScope } =
+    collectRemoteAgents(session, machines, routed, useRemoteStates(), {
+      standalone: t("herdr.remote.standalone"),
+      unnamed: t("herdr.remote.unnamedSpace"),
+    });
+
+  const setLocalPinned = local.list.setPinned;
+  const list: AgentList = {
+    ...local.list,
+    agents: [...local.list.agents, ...agents.filter(local.include)],
+    workspaces: [...local.list.workspaces, ...workspaces],
+    tabs: [...(local.list.tabs ?? []), ...tabs],
+    selectedAgent: routed ? focused : local.list.selectedAgent,
+    machine: (agent) => origins.get(agent.pane_id)?.target.machine.name,
+    open: (agent) => {
+      const origin = origins.get(agent.pane_id);
+      if (!origin) return local.list.open(agent);
+      const { scope, target } = origin;
+      open(target);
+      // Looking at a finished turn turns it idle on every client.
+      if ((agent.display_status ?? agent.agent_status) !== HERDR_AGENT_DONE)
+        return;
+      void markRemoteSeen(
+        session,
+        target.machine,
+        { address: target.pane, identity: agent.terminal_id },
+        agent.revision,
+      )
+        .then(() =>
+          reloadRemoteState(
+            scope,
+            session,
+            target.machine,
+            scope === routedScope,
+          ),
+        )
+        .catch(() => {});
+    },
+    setPinned:
+      setLocalPinned || agents.length
+        ? async (agent, pinned) => {
+            const origin = origins.get(agent.pane_id);
+            if (!origin) return setLocalPinned?.(agent, pinned);
+            const { scope, target } = origin;
+            const { machine } = target;
+            try {
+              await pinRemote(
+                session,
+                machine,
+                { address: target.pane, identity: agent.terminal_id },
+                pinned,
+              );
+            } finally {
+              void reloadRemoteState(
+                scope,
+                session,
+                machine,
+                scope === routedScope,
+              );
+            }
+          }
+        : undefined,
+  };
+  const viewTabs: ViewTabs = {
+    ...local.viewTabs,
+    pendingCount:
+      local.viewTabs.pendingCount + agents.filter(agentNeedsAttention).length,
+  };
+  return { list, viewTabs };
+}

@@ -5,6 +5,10 @@ import type { HerdrWorkspace } from "../lib/herdrControlApi";
 import { isHerdrAppSpace } from "../lib/herdrWorkspaces";
 import { worktreeDirectoryName } from "../../../lib/worktreeApi";
 import { cn } from "../../../utils";
+import {
+  herdrSpacePalette,
+  type HerdrSpaceColor,
+} from "../lib/herdrSpaceColors";
 
 const avatarColors = [
   "bg-accent-bg text-accent-light",
@@ -21,12 +25,14 @@ export function HerdrWorkspaceRow({
   onPointerDown,
   unavailable = false,
   connector,
+  color,
 }: {
   workspace: HerdrWorkspace;
   selected: boolean;
   disabled: boolean;
   unavailable?: boolean;
   connector?: "branch" | "last";
+  color?: HerdrSpaceColor;
   onOpen: () => void;
   onPointerDown?: PointerEventHandler<HTMLButtonElement>;
 }) {
@@ -50,6 +56,7 @@ export function HerdrWorkspaceRow({
     (sum, char) => (sum + char.charCodeAt(0)) % avatarColors.length,
     0,
   );
+  const tint = color && herdrSpacePalette[color];
   return (
     <button
       data-herdr-item
@@ -76,14 +83,23 @@ export function HerdrWorkspaceRow({
           data-herdr-connector={connector}
           size={13}
           className="mx-1 shrink-0 text-muted"
+          style={tint ? { color: tint } : undefined}
         />
       ) : (
         <span
           aria-hidden="true"
           className={cn(
             "flex h-5 w-5 shrink-0 items-center justify-center rounded text-[10px] font-semibold",
-            avatarColors[colorIndex],
+            !tint && avatarColors[colorIndex],
           )}
+          style={
+            tint
+              ? {
+                  color: tint,
+                  backgroundColor: `color-mix(in srgb, ${tint} 18%, transparent)`,
+                }
+              : undefined
+          }
         >
           {Array.from(displayName)[0]?.toUpperCase()}
         </span>

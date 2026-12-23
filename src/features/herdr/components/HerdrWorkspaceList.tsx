@@ -35,6 +35,16 @@ import { useTranslation } from "react-i18next";
 import type { HerdrWorkspace } from "../lib/herdrControlApi";
 import { HerdrWorktreeMenu } from "./HerdrWorktreeMenu";
 import { HerdrWorkspaceRow } from "./HerdrWorkspaceRow";
+import { toast } from "sonner";
+import { getErrorMessage } from "../../../lib/error";
+import {
+  setHerdrSpaceColor,
+  useHerdrSpaceColors,
+} from "../hooks/useHerdrSpaceColors";
+import {
+  herdrSpaceColorAction,
+  type HerdrSpaceColor,
+} from "../lib/herdrSpaceColors";
 
 import type { Project } from "../../../lib/tauri";
 import { useProjectWorktrees } from "../../../hooks/useProjectWorktrees";
@@ -114,6 +124,7 @@ export function HerdrWorkspaceList({
   reorderDisabled?: boolean;
 }) {
   const { t } = useTranslation();
+  const colorOf = useHerdrSpaceColors(session);
   const { roots, children } = groupHerdrWorkspaces(spaces);
   const openDirectories = new Set(
     allSpaces.map((space) =>
@@ -170,6 +181,7 @@ export function HerdrWorkspaceList({
             <SortableHerdrWorkspaceGroup
               space={space}
               session={session}
+              colorOf={colorOf}
               onWorktreeDeleted={onWorktreeDeleted}
               linked={children.get(space.workspace_id) ?? []}
               openDirectories={openDirectories}
@@ -276,6 +288,7 @@ function SortableHerdrWorkspaceGroup({
 function HerdrWorkspaceGroup({
   space,
   session,
+  colorOf,
   onWorktreeDeleted,
   linked: opened,
   openDirectories,
@@ -292,6 +305,7 @@ function HerdrWorkspaceGroup({
 }: {
   space: HerdrWorkspace;
   session: string;
+  colorOf: (space: string) => HerdrSpaceColor | undefined;
   onWorktreeDeleted?: (projectId: string, path: string) => void;
   linked: HerdrWorkspace[];
   openDirectories: ReadonlySet<string | undefined>;
@@ -372,6 +386,18 @@ function HerdrWorkspaceGroup({
                 rename: isHerdrAppSpace(checkout.workspace_id)
                   ? () => onManageSpace("rename", checkout)
                   : undefined,
+                color: herdrSpaceColorAction(
+                  t,
+                  colorOf(checkout.workspace_id),
+                  (color) =>
+                    void setHerdrSpaceColor(
+                      session,
+                      checkout.workspace_id,
+                      color,
+                    ).catch((cause) =>
+                      toast.error(getErrorMessage(cause, t("common.error"))),
+                    ),
+                ),
                 close: () => onManageSpace("close", checkout),
               }
             : undefined
@@ -430,6 +456,7 @@ function HerdrWorkspaceGroup({
         <HerdrWorkspaceRow
           workspace={checkout}
           connector={connector}
+          color={colorOf(checkout.workspace_id)}
           selected={selected === checkout.workspace_id}
           disabled={disabled}
           onOpen={() => openWorkspace(checkout)}

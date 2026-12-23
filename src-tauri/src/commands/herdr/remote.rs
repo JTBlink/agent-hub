@@ -2,8 +2,8 @@ use crate::core::{
     error::AppError,
     herdr::{
         control::remote::{
-            self, AgentSelection, PaneRef, Placement, RemoteFocus, RemoteSnapshot, SpawnOutcome,
-            SpawnRequest, TabMove,
+            self, AgentSelection, PaneRef, Placement, RemoteFocus, RemoteSnapshot,
+            RemoteSpaceAction, SpawnOutcome, SpawnRequest, TabMove,
         },
         control::remote_resources::{files, git},
         hc::sessions,
@@ -78,11 +78,17 @@ pub(crate) async fn herdr_remote_snapshot(
     session: String,
     machine: MachineRef,
     focus: Option<RemoteFocus>,
+    watched: Option<bool>,
 ) -> Result<RemoteSnapshot, AppError> {
     crate::commands::terminal::owner(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
-        remote::snapshot(&session_sources::core(&session)?, &machine, focus.as_ref())
-            .map_err(AppError::io)
+        remote::snapshot(
+            &session_sources::core(&session)?,
+            &machine,
+            focus.as_ref(),
+            watched.unwrap_or(false),
+        )
+        .map_err(AppError::io)
     })
     .await?
 }
@@ -205,6 +211,29 @@ pub(crate) async fn herdr_remote_pin(
 }
 
 #[tauri::command]
+pub(crate) async fn herdr_remote_mark_seen(
+    window: Webview,
+    session: String,
+    machine: MachineRef,
+    address: String,
+    identity: String,
+    turn: u64,
+) -> Result<(), AppError> {
+    crate::commands::terminal::owner(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        remote::mark_seen(
+            &session_sources::core(&session)?,
+            &machine,
+            &address,
+            &identity,
+            turn,
+        )
+        .map_err(AppError::io)
+    })
+    .await?
+}
+
+#[tauri::command]
 pub(crate) async fn herdr_remote_move_tab(
     window: Webview,
     session: String,
@@ -214,6 +243,21 @@ pub(crate) async fn herdr_remote_move_tab(
     crate::commands::terminal::owner(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
         remote::move_tab(&session_sources::core(&session)?, &machine, action).map_err(AppError::io)
+    })
+    .await?
+}
+
+#[tauri::command]
+pub(crate) async fn herdr_remote_manage_space(
+    window: Webview,
+    session: String,
+    machine: MachineRef,
+    action: RemoteSpaceAction,
+) -> Result<(), AppError> {
+    crate::commands::terminal::owner(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        remote::manage_space(&session_sources::core(&session)?, &machine, action)
+            .map_err(AppError::io)
     })
     .await?
 }

@@ -619,6 +619,16 @@
     "spaceNameTooLong": "Use 80 characters or fewer.",
     "spaceActions": "Actions for space {{name}}",
     "renameSpace": "Rename space",
+    "spaceColor": "Color",
+    "spaceColors": {
+      "default": "Default",
+      "teal": "Teal",
+      "orange": "Orange",
+      "blue": "Blue",
+      "purple": "Purple",
+      "green": "Green",
+      "pink": "Pink"
+    },
     "closeSpace": "Close space",
     "closeSpaceHelp": "Close “{{name}}” and end its exclusive terminals? Shared terminals keep running.",
     "syncLegacyLayout": "Import herdr-tui project spaces",

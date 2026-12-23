@@ -111,7 +111,7 @@ impl Document {
             .context("Herdr App workspace changed; refresh the sidebar")
     }
 
-    fn rename(&mut self, workspace: &str, label: &str) -> Result<()> {
+    pub(super) fn rename(&mut self, workspace: &str, label: &str) -> Result<()> {
         let index = self.index(workspace)?;
         self.spaces_mut()?[index]["name"] = json!(name(label)?);
         Ok(())
@@ -182,6 +182,16 @@ fn name(value: &str) -> Result<&str> {
         "Use a workspace name of up to 80 characters without control characters"
     );
     Ok(name)
+}
+
+/// Remove a space and return the local terminals no remaining space uses.
+pub(super) fn remove_space(document: &mut Document, workspace: &str) -> Result<HashSet<String>> {
+    let index = document.index(workspace)?;
+    let removed = document.spaces_mut()?.remove(index);
+    let shared: HashSet<_> = document.spaces().iter().flat_map(space_terminals).collect();
+    let mut closing = space_terminals(&removed);
+    closing.retain(|address| !shared.contains(address));
+    Ok(closing)
 }
 
 fn space_terminals(space: &Value) -> HashSet<String> {
@@ -379,10 +389,7 @@ fn create_space(
 }
 
 fn close(core: &Core, mut document: Document, workspace: &str) -> Result<()> {
-    let index = document.index(workspace)?;
-    let removed = document.spaces_mut()?.remove(index);
-    let shared: HashSet<_> = document.spaces().iter().flat_map(space_terminals).collect();
-    let closing = space_terminals(&removed);
+    let closing = remove_space(&mut document, workspace)?;
     let snapshot = core.call("terminal.list", json!({}))?;
     let rows = snapshot["terminals"]
         .as_array()
@@ -391,9 +398,7 @@ fn close(core: &Core, mut document: Document, workspace: &str) -> Result<()> {
         .iter()
         .filter(|row| row["state"] == "live")
         .filter_map(|row| Some((row["address"].as_str()?, row["identity"].as_str()?)))
-        .filter(|(address, identity)| {
-            !identity.is_empty() && closing.contains(*address) && !shared.contains(*address)
-        })
+        .filter(|(address, identity)| !identity.is_empty() && closing.contains(*address))
         .collect();
 
     // A failed version check leaves the document and its programs untouched.
@@ -422,5 +427,5 @@ fn close(core: &Core, mut document: Document, workspace: &str) -> Result<()> {
 }
 
 #[cfg(test)]
-#[path = "hc_management_tests.rs"]
+#[path = "tests/hc_management.rs"]
 mod tests;

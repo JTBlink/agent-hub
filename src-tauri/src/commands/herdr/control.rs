@@ -163,6 +163,7 @@ pub async fn herdr_snapshot(
     window: Webview,
     session: String,
     refresh_worktrees: Option<bool>,
+    watched: Option<bool>,
 ) -> Result<Snapshot, AppError> {
     crate::commands::terminal::owner(&window)?;
     let tools = tools_for(&window);
@@ -173,7 +174,12 @@ pub async fn herdr_snapshot(
         if refresh_worktrees.unwrap_or(false) {
             control.refresh_worktrees(session).map_err(AppError::io)?;
         }
-        control.snapshot(session).map_err(AppError::io)
+        if watched.unwrap_or(false) {
+            control.watched_snapshot(session)
+        } else {
+            control.snapshot(session)
+        }
+        .map_err(AppError::io)
     })
     .await?
 }

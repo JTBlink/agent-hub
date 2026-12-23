@@ -1,10 +1,8 @@
-import { useId, useState, type ComponentProps, type ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Settings } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { CardActionMenu } from "../../../components/CardActionMenu";
-import type { HerdrPane, HerdrSnapshot } from "../lib/herdrControlApi";
 import { HerdrSidebarHeader } from "../components/HerdrSidebarHeader";
-import { agentNeedsAttention } from "../lib/herdrAgentPresentation";
 import { HerdrSidebarLists } from "../components/HerdrSidebarLists";
 import type { HerdrSidebarView } from "../components/HerdrSidebarViewTabs";
 import {
@@ -13,17 +11,11 @@ import {
   type RemoteLocation,
 } from "./navigation";
 import { requestRemoteWorkspaceAction, useRemoteState } from "./remoteState";
-import { pinRemote } from "./api";
-import {
-  remoteAgentKind,
-  remoteWorkspaceRow,
-  remoteTabTitle,
-} from "./workspacePresentation";
+import { remoteWorkspaceRow } from "./workspacePresentation";
 
 const workspaceKey = (space: string) =>
   space === standaloneSpace ? space : `hc:space/${space}`;
 const rawWorkspace = (key: string) => key.replace(/^hc:space\//, "");
-const tabKey = (space: string, tab: string) => JSON.stringify([space, tab]);
 
 export function RemoteSidebar({
   target,
@@ -33,6 +25,9 @@ export function RemoteSidebar({
   workspaceGroups,
   localGroup,
   localWorkspaces,
+  view,
+  viewTabs,
+  agents,
 }: {
   target: RemoteLocation;
   picker: ReactNode;
@@ -40,22 +35,16 @@ export function RemoteSidebar({
   workspaceGroups?: ReactNode;
   localGroup?: ComponentProps<typeof HerdrSidebarLists>["localGroup"];
   localWorkspaces?: ComponentProps<typeof HerdrSidebarLists>["workspaces"];
-  onOpen: (space: string, tab?: string, pane?: string) => void;
+  view: HerdrSidebarView;
+  viewTabs: ComponentProps<typeof HerdrSidebarHeader>["viewTabs"];
+  agents: ComponentProps<typeof HerdrSidebarLists>["agents"];
+  onOpen: (space: string) => void;
 }) {
   const { t } = useTranslation();
   const scope = remoteScope(target);
   const { value, error } = useRemoteState(scope);
-  const id = useId();
-  const [view, setView] = useState<HerdrSidebarView>("workspaces");
-  const [grouped, setGrouped] = useState(true);
   const spaces = value?.spaces ?? [];
   const selectedSpace = target.space ?? spaces[0]?.id;
-  const selected = spaces.find((space) => space.id === selectedSpace);
-  const selectedTab =
-    selected?.tabs.find((tab) => tab.id === target.tab) ?? selected?.tabs[0];
-  const selectedPane =
-    selectedTab?.panes.find((pane) => pane.address === target.pane) ??
-    selectedTab?.panes[0];
   const labels = {
     standalone: t("herdr.remote.standalone"),
     unnamed: t("herdr.remote.unnamedSpace"),
@@ -63,48 +52,11 @@ export function RemoteSidebar({
   const workspaces = spaces.map((space) =>
     remoteWorkspaceRow(space, workspaceKey(space.id), labels),
   );
-  const tabs: HerdrSnapshot["tabs"] = spaces.flatMap((space) =>
-    space.tabs.map((tab) => ({
-      tab_id: tabKey(space.id, tab.id),
-      workspace_id: workspaceKey(space.id),
-      label: remoteTabTitle(tab) || "",
-    })),
-  );
-  const agents: HerdrPane[] = spaces.flatMap((space) =>
-    space.tabs.flatMap((tab) =>
-      tab.panes
-        .filter((pane) => pane.app)
-        .map((pane) => ({
-          pane_id: pane.address,
-          workspace_id: workspaceKey(space.id),
-          tab_id: tabKey(space.id, tab.id),
-          terminal_id: pane.identity,
-          cwd: pane.cwd || null,
-          focused: pane === selectedPane,
-          revision: 0,
-          agent_status:
-            pane.status === "error" ? "blocked" : pane.status || "unknown",
-          attention_kind:
-            pane.status === "error" ? "error" : pane.attention_kind,
-          agent: remoteAgentKind(pane.app) ?? null,
-          name: pane.name,
-          title: pane.title,
-          pane_title: pane.name,
-          agent_session: null,
-          pinned: pane.pinned,
-        })),
-    ),
-  );
   return (
     <>
       <HerdrSidebarHeader
         picker={picker}
-        viewTabs={{
-          id,
-          value: view,
-          pendingCount: agents.filter(agentNeedsAttention).length,
-          onChange: setView,
-        }}
+        viewTabs={viewTabs}
         onRefresh={() => requestRemoteWorkspaceAction(scope, "refresh")}
       >
         <CardActionMenu
@@ -131,7 +83,7 @@ export function RemoteSidebar({
         </p>
       )}
       <HerdrSidebarLists
-        id={id}
+        id={viewTabs.id}
         view={view}
         compact
         ready={!!value || !!localWorkspaces}
@@ -147,38 +99,7 @@ export function RemoteSidebar({
             onOpen: (key) => onOpen(rawWorkspace(key)),
           }
         }
-        agents={{
-          agents,
-          workspaces,
-          tabs,
-          selectedAgent: agents.find((pane) => pane.focused),
-          grouped,
-          busy: false,
-          onToggleGrouping: () => setGrouped((value) => !value),
-          setPinned: !error
-            ? async (pane, pinned) => {
-                try {
-                  await pinRemote(
-                    target.session,
-                    target.machine,
-                    { address: pane.pane_id, identity: pane.terminal_id },
-                    pinned,
-                  );
-                } finally {
-                  requestRemoteWorkspaceAction(scope, "refresh");
-                }
-              }
-            : undefined,
-          open: (agent) => {
-            const space = spaces.find(
-              (item) => workspaceKey(item.id) === agent.workspace_id,
-            );
-            const tab = space?.tabs.find(
-              (item) => tabKey(space.id, item.id) === agent.tab_id,
-            );
-            if (space && tab) onOpen(space.id, tab.id, agent.pane_id);
-          },
-        }}
+        agents={agents}
       />
     </>
   );

@@ -90,6 +90,29 @@ fn remote_documents_use_native_ids_and_preserve_split_layout() {
     assert_eq!(document.write_params()["value"]["future"], true);
 }
 
+#[test]
+fn remote_agents_follow_the_shared_seen_rule_and_report_their_status_time() {
+    let row = |state: &str, turn: u64, seen: Option<&str>| {
+        let mut row = json!({
+            "address": "box/t1", "identity": "one", "state": "live", "turn": turn,
+            "status": {"app": "codex", "state": state}, "status_ms": 455,
+        });
+        if let Some(seen) = seen {
+            row["labels"] = json!({"herdr.seen": seen});
+        }
+        present_pane(&row, "t1", None).unwrap()
+    };
+    let unseen = row("idle", 3, Some("2"));
+    assert_eq!(
+        (unseen.display_status, unseen.turn, unseen.status_ms),
+        (Some("done"), 3, Some(455))
+    );
+    assert_eq!(row("done", 3, Some("3")).display_status, Some("idle"));
+    assert_eq!(row("working", 3, Some("2")).display_status, None);
+    // Without a shared seen turn the agent's own word stands.
+    assert_eq!(row("done", 3, None).display_status, None);
+}
+
 #[cfg(unix)]
 #[test]
 #[ignore = "requires an isolated HC wrapper and a connected fixture machine"]
@@ -130,7 +153,7 @@ fn real_remote_core_reuses_layout_and_preserves_terminal_on_remove() {
     assert!(
         matches!(spawn(&core, &target, launch(), true).unwrap(), SpawnOutcome::Created { address: recovered, .. } if recovered == address)
     );
-    let projected = snapshot(&core, &target, None).unwrap();
+    let projected = snapshot(&core, &target, None, false).unwrap();
     let first = &projected.spaces[0].tabs[0].panes[0];
     let pane = PaneRef {
         space: space.clone(),
@@ -156,7 +179,7 @@ fn real_remote_core_reuses_layout_and_preserves_terminal_on_remove() {
     };
     let expected = std::fs::canonicalize("/tmp").unwrap();
     let directory_changed = (0..40).any(|_| {
-        let current = snapshot(&core, &target, Some(&focus)).unwrap();
+        let current = snapshot(&core, &target, Some(&focus), false).unwrap();
         let cwd = &current.spaces[0].tabs[0].panes[0].cwd;
         if std::fs::canonicalize(cwd).ok().as_ref() == Some(&expected) {
             return true;
@@ -184,18 +207,43 @@ fn real_remote_core_reuses_layout_and_preserves_terminal_on_remove() {
     .unwrap();
     assert!(matches!(result, SpawnOutcome::Created { space: actual, .. } if actual == space));
     assert_eq!(
-        snapshot(&core, &target, None).unwrap().spaces[0].tabs[0]
+        snapshot(&core, &target, None, false).unwrap().spaces[0].tabs[0]
             .panes
             .len(),
         2
     );
     stop(&core, &target, &pane, true).unwrap();
     assert_eq!(
-        snapshot(&core, &target, None).unwrap().spaces[0].tabs[0]
+        snapshot(&core, &target, None, false).unwrap().spaces[0].tabs[0]
             .panes
             .len(),
         1
     );
+    let manage = |action| manage_space(&core, &target, action);
+    manage(RemoteSpaceAction::Rename {
+        space: space.clone(),
+        name: " Renamed ".into(),
+    })
+    .unwrap();
+    assert_eq!(
+        snapshot(&core, &target, None, false).unwrap().spaces[0].name,
+        "Renamed"
+    );
+    assert!(manage(RemoteSpaceAction::Close {
+        space: space.clone(),
+        confirmed: false,
+    })
+    .is_err());
+    manage(RemoteSpaceAction::Close {
+        space,
+        confirmed: true,
+    })
+    .unwrap();
+    // A surviving terminal would reappear in the standalone group.
+    assert!(snapshot(&core, &target, None, false)
+        .unwrap()
+        .spaces
+        .is_empty());
     check_remote_workspace_resources(&core, &target);
     client
         .manage(MachineAction::Rename {
@@ -204,7 +252,7 @@ fn real_remote_core_reuses_layout_and_preserves_terminal_on_remove() {
         })
         .unwrap();
     assert_eq!(
-        snapshot(&core, &target, None).unwrap().machine.name,
+        snapshot(&core, &target, None, false).unwrap().machine.name,
         "renamed-fixture"
     );
     client
@@ -339,7 +387,7 @@ fn check_remote_workspace_resources(core: &Core, machine: &MachineRef) {
         git::run(core, machine, &space, GitAction::Status).unwrap()["files"],
         json!([])
     );
-    let snapshot = snapshot(core, machine, None).unwrap();
+    let snapshot = snapshot(core, machine, None, false).unwrap();
     let row = snapshot
         .spaces
         .iter()

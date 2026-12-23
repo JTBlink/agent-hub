@@ -1,5 +1,13 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Copy, FolderOpen, GitBranch, Pencil, Trash2, X } from "lucide-react";
+import {
+  Copy,
+  FolderOpen,
+  GitBranch,
+  Palette,
+  Pencil,
+  Trash2,
+  X,
+} from "lucide-react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { toast } from "sonner";
 import { revealWorktreeEntry } from "../../../lib/worktreeApi";
@@ -10,6 +18,7 @@ import { getErrorMessage } from "../../../lib/error";
 import {
   CardActionMenu,
   type CardMenuAction,
+  type CardSubmenuAction,
 } from "../../../components/CardActionMenu";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 
@@ -34,7 +43,11 @@ export function HerdrWorktreeMenu({
   workspace: Pick<HerdrWorkspace, "label" | "directory" | "branch">;
   projectId?: string;
   relativePath?: string | null;
-  spaceActions?: { rename?: () => void; close: () => void };
+  spaceActions?: {
+    rename?: () => void;
+    color: Omit<CardSubmenuAction, "icon">;
+    close: () => void;
+  };
   worktreeActions?: CardMenuAction[];
   unavailable?: boolean;
   deletion?: {
@@ -101,6 +114,9 @@ export function HerdrWorktreeMenu({
                     onSelect: spaceActions.rename,
                   },
                 ]
+              : []),
+            ...(spaceActions
+              ? [{ ...spaceActions.color, icon: <Palette size={14} /> }]
               : []),
             ...worktreeActions,
             {

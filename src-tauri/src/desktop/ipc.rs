@@ -118,7 +118,11 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         #[cfg(feature = "herdr")]
         commands::herdr::remote::herdr_remote_pin,
         #[cfg(feature = "herdr")]
+        commands::herdr::remote::herdr_remote_mark_seen,
+        #[cfg(feature = "herdr")]
         commands::herdr::remote::herdr_remote_move_tab,
+        #[cfg(feature = "herdr")]
+        commands::herdr::remote::herdr_remote_manage_space,
         #[cfg(feature = "herdr")]
         commands::herdr::tools::herdr_install,
         #[cfg(feature = "herdr")]

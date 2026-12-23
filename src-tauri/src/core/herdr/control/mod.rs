@@ -177,6 +177,13 @@ impl HerdrControl {
         }
         Ok(())
     }
+    /// `snapshot` for a view that follows the Core's event stream.
+    pub fn watched_snapshot(&self, session: &str) -> Result<Snapshot> {
+        match &self.core {
+            Some(core) => core.watched_snapshot(session),
+            None => self.snapshot(session),
+        }
+    }
     pub fn snapshot(&self, session: &str) -> Result<Snapshot> {
         if let Some(core) = &self.core {
             return core.snapshot(session);

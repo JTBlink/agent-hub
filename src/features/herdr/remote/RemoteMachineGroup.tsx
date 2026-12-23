@@ -1,13 +1,38 @@
-import { Fragment, useEffect, useId } from "react";
+import { Fragment, useEffect, useId, useState } from "react";
+import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { HerdrMachineGroupHeading } from "../components/HerdrMachineGroupHeading";
 import type { HerdrWorkspace } from "../lib/herdrControlApi";
 import { groupHerdrWorkspaces } from "../lib/herdrWorkspaces";
 import { HerdrWorkspaceRow } from "../components/HerdrWorkspaceRow";
-import { remoteSnapshot, type Machine } from "./api";
-import { remoteScope, type RemoteLocation } from "./navigation";
+import {
+  HerdrSpaceDialog,
+  type HerdrSpaceDialogRequest,
+} from "../components/HerdrSpaceDialog";
+import {
+  setHerdrSpaceColor,
+  useHerdrSpaceColors,
+} from "../hooks/useHerdrSpaceColors";
+import {
+  herdrSpaceColorAction,
+  type HerdrSpaceColor,
+} from "../lib/herdrSpaceColors";
+import type { HerdrSpaceAction } from "../lib/herdrControlApi";
+import { getErrorMessage } from "../../../lib/error";
+import { manageRemoteSpace, remoteSnapshot, type Machine } from "./api";
+import {
+  remoteScope,
+  standaloneSpace,
+  type RemoteLocation,
+} from "./navigation";
+import { RemoteSpaceMenu } from "./RemoteSpaceMenu";
 import { machineStatus } from "./machineStatus";
-import { publishRemoteState, useRemoteState } from "./remoteState";
+import { followHerdr } from "../lib/herdrRefresh";
+import {
+  publishRemoteState,
+  reloadRemoteState,
+  useRemoteState,
+} from "./remoteState";
 import { remoteWorkspaceRow } from "./workspacePresentation";
 
 export function RemoteMachineGroup({
@@ -18,6 +43,7 @@ export function RemoteMachineGroup({
   folded,
   onFold,
   onOpen,
+  onClosed,
   onCreate,
 }: {
   machine: Machine;
@@ -27,42 +53,47 @@ export function RemoteMachineGroup({
   folded: boolean;
   onFold: () => void;
   onOpen: (space: string) => void;
+  onClosed: (space: string) => void;
   onCreate: () => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
   const scope = remoteScope({ session, machine });
   const { value, error } = useRemoteState(scope);
+  const colorOf = useHerdrSpaceColors(session);
+  const [dialog, setDialog] = useState<HerdrSpaceDialogRequest>();
+  const [busy, setBusy] = useState(false);
   const connected = machine.state === "connected";
   const { id: machineId, name, session: remoteSession } = machine;
   useEffect(() => {
-    if (!active || folded || !connected || selected) return;
+    // A folded machine still loads: its agents count in the Agent list.
+    if (!active || !connected || selected) return;
     let closed = false;
-    let next: ReturnType<typeof setTimeout>;
-    const load = async () => {
-      try {
-        if (document.visibilityState !== "hidden") {
-          const value = await remoteSnapshot(session, {
-            id: machineId,
-            name,
-            session: remoteSession,
-          });
+    const follow = followHerdr({
+      session,
+      scope: name,
+      delay: () => 12000,
+      read: async (reason) => {
+        if (document.visibilityState === "hidden") return;
+        try {
+          const value = await remoteSnapshot(
+            session,
+            { id: machineId, name, session: remoteSession },
+            undefined,
+            reason === "pushed",
+          );
           if (!closed) publishRemoteState(scope, { value });
+        } catch {
+          if (!closed) publishRemoteState(scope, { error: "unavailable" });
         }
-      } catch {
-        if (!closed) publishRemoteState(scope, { error: "unavailable" });
-      } finally {
-        if (!closed) next = setTimeout(() => void load(), 12000);
-      }
-    };
-    void load();
+      },
+    });
     return () => {
       closed = true;
-      clearTimeout(next);
+      follow.stop();
     };
   }, [
     active,
-    folded,
     connected,
     selected,
     session,
@@ -84,18 +115,80 @@ export function RemoteMachineGroup({
   const { roots, children } = groupHerdrWorkspaces(
     spaces.map((space) => remoteWorkspaceRow(space, key(space.id), labels)),
   );
+  const colorKey = (space: string) =>
+    JSON.stringify([machineId, remoteSession, space]);
+  const setColor = (space: string, color?: HerdrSpaceColor) =>
+    setHerdrSpaceColor(session, colorKey(space), color);
+  const refresh = () => reloadRemoteState(scope, session, machine, !!selected);
+  const submit = async (
+    action: HerdrSpaceAction,
+    onError: (error: unknown) => void,
+  ) => {
+    if (action.action !== "rename" && action.action !== "close") return false;
+    const space = ids.get(action.workspace_id);
+    if (!space || busy) return false;
+    setBusy(true);
+    try {
+      await manageRemoteSpace(
+        session,
+        machine,
+        action.action === "rename"
+          ? { action: "rename", space, name: action.name }
+          : { action: "close", space, confirmed: true },
+      );
+      if (action.action === "close") {
+        void setColor(space).catch(() => {});
+        onClosed(space);
+      }
+      return true;
+    } catch (cause) {
+      onError(cause);
+      return false;
+    } finally {
+      setBusy(false);
+      // A partial close has already changed the layout, so reload either way.
+      void refresh();
+    }
+  };
   const renderSpace = (workspace: HerdrWorkspace, linked = false) => {
     const space = ids.get(workspace.workspace_id);
     if (!space) return null;
+    const color = colorOf(colorKey(space));
+    const editable = connected && !error && space !== standaloneSpace;
+    const manage = (action: "rename" | "close") => () =>
+      setDialog({
+        action,
+        workspaceId: workspace.workspace_id,
+        // Prefill only a chosen name; an automatic one must stay automatic.
+        label:
+          action === "rename"
+            ? (spaces.find((item) => item.id === space)?.name ?? "")
+            : workspace.label,
+      });
     return (
-      <HerdrWorkspaceRow
+      <RemoteSpaceMenu
         key={workspace.workspace_id}
-        workspace={workspace}
-        selected={space === selectedId}
-        disabled={false}
-        connector={linked ? "branch" : undefined}
-        onOpen={() => onOpen(space)}
-      />
+        name={workspace.label}
+        colorAction={herdrSpaceColorAction(
+          t,
+          color,
+          (next) =>
+            void setColor(space, next).catch((cause) =>
+              toast.error(getErrorMessage(cause, t("common.error"))),
+            ),
+        )}
+        onRename={editable ? manage("rename") : undefined}
+        onClose={editable ? manage("close") : undefined}
+      >
+        <HerdrWorkspaceRow
+          workspace={workspace}
+          selected={space === selectedId}
+          disabled={false}
+          connector={linked ? "branch" : undefined}
+          color={color}
+          onOpen={() => onOpen(space)}
+        />
+      </RemoteSpaceMenu>
     );
   };
   return (
@@ -131,6 +224,14 @@ export function RemoteMachineGroup({
           </p>
         )}
       </div>
+      {dialog && (
+        <HerdrSpaceDialog
+          request={dialog}
+          disabled={busy || !connected}
+          onClose={() => setDialog(undefined)}
+          submit={submit}
+        />
+      )}
     </section>
   );
 }

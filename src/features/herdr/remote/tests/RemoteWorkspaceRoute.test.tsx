@@ -1,20 +1,37 @@
 // @vitest-environment jsdom
-import { act, StrictMode } from "react";
+import { act, type ComponentProps, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { expect, test, vi } from "vitest";
-import { RemoteSidebar } from "./RemoteSidebar";
-import { RemoteWorkspaceRoute } from "./RemoteWorkspaceRoute";
-import { remoteUrl } from "./navigation";
-import type { Machine, RemoteSnapshot, SpawnOutcome } from "./api";
+import { RemoteSidebar } from "../RemoteSidebar";
+import { RemoteWorkspaceRoute } from "../RemoteWorkspaceRoute";
+import { remoteUrl } from "../navigation";
+import type { Machine, RemoteSnapshot, SpawnOutcome } from "../api";
 
 const backend = vi.hoisted(() => ({ snapshot: vi.fn(), spawn: vi.fn() }));
-vi.mock("./api", async (load) => ({
-  ...(await load<typeof import("./api")>()),
+vi.mock("../api", async (load) => ({
+  ...(await load<typeof import("../api")>()),
   remoteSnapshot: backend.snapshot,
   spawnRemote: backend.spawn,
 }));
-vi.mock("./RemoteTerminalTab", () => ({
+const lists = {
+  view: "workspaces",
+  viewTabs: {
+    id: "remote",
+    value: "workspaces",
+    pendingCount: 0,
+    onChange() {},
+  },
+  agents: {
+    agents: [],
+    workspaces: [],
+    grouped: true,
+    busy: false,
+    onToggleGrouping() {},
+    open() {},
+  },
+} satisfies Partial<ComponentProps<typeof RemoteSidebar>>;
+vi.mock("../RemoteTerminalTab", () => ({
   RemoteTerminalTab: () => <div data-remote-viewer />,
 }));
 vi.mock("react-i18next", async (load) => ({
@@ -110,6 +127,7 @@ test.each(["sidebar", "toolbar", "machine"])(
                 picker={null}
                 onManage={() => {}}
                 onOpen={() => {}}
+                {...lists}
               />
               <RemoteWorkspaceRoute />
               <CurrentLocation />
@@ -190,6 +208,7 @@ test("blocks duplicate space creation while pending and allows retry after failu
             picker={null}
             onManage={() => {}}
             onOpen={() => {}}
+            {...lists}
           />
           <RemoteWorkspaceRoute />
         </MemoryRouter>,
@@ -246,6 +265,7 @@ test("reconciles an uncertain remote launch without submitting it again", async 
             picker={null}
             onManage={() => {}}
             onOpen={() => {}}
+            {...lists}
           />
           <RemoteWorkspaceRoute />
         </MemoryRouter>,
@@ -344,6 +364,7 @@ test("refreshes the selected unnamed workspace when its first remote shell chang
             picker={null}
             onManage={() => {}}
             onOpen={() => {}}
+            {...lists}
           />
           <RemoteWorkspaceRoute />
         </MemoryRouter>,
@@ -361,6 +382,8 @@ test("refreshes the selected unnamed workspace when its first remote shell chang
         tab: "tab",
         pane: "t8",
       },
+      // A timed read lists afresh; only a pushed change reads the stream.
+      false,
     );
     expect(activeRow()?.textContent).toContain("work");
     expect(activeRow()?.getAttribute("title")).toBe("/srv/home/work");

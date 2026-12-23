@@ -26,6 +26,7 @@ import {
   subscribeRemoteWorkspaceActions,
   useRemoteState,
 } from "./remoteState";
+import { followHerdr, refreshDelay } from "../lib/herdrRefresh";
 import { RemoteWorkspaceToolbar } from "./RemoteWorkspaceToolbar";
 import { RemoteTerminalTab } from "./RemoteTerminalTab";
 import { RemoteLaunchDialog } from "./RemoteLaunchDialog";
@@ -102,45 +103,40 @@ function RemoteWorkspace({
   }, []);
   useEffect(() => {
     let closed = false;
-    let running = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const poll = async (force = false) => {
-      if (closed || running) return;
-      running = true;
-      try {
-        if (force || document.visibilityState !== "hidden") {
+    const follow = followHerdr({
+      session,
+      scope: name,
+      delay: () => refreshDelay(session, 2000),
+      read: async (reason) => {
+        if (reason !== "requested" && document.visibilityState === "hidden")
+          return;
+        try {
           const snapshot = await remoteSnapshot(
             session,
             { id, name, session: remoteSession },
             { space: focusedSpace, tab: focusedTab, pane: focusedPane },
+            reason === "pushed",
           );
           if (!closed) {
             publishRemoteState(scope, { value: snapshot });
             setChecked(true);
           }
+        } catch (cause) {
+          if (!closed) {
+            // A failed refresh leaves the last verified layout available to browse.
+            publishRemoteState(scope, {
+              error: getErrorMessage(cause, String(cause)),
+            });
+            setChecked(true);
+          }
         }
-      } catch (cause) {
-        if (!closed) {
-          // A failed refresh leaves the last verified layout available to browse.
-          publishRemoteState(scope, {
-            error: getErrorMessage(cause, String(cause)),
-          });
-          setChecked(true);
-        }
-      } finally {
-        running = false;
-        if (!closed) timer = setTimeout(() => void poll(), 2000);
-      }
-    };
-    const wake = () => {
-      clearTimeout(timer);
-      void poll();
-    };
-    void poll(true);
+      },
+    });
+    const wake = () => follow.refresh();
     document.addEventListener("visibilitychange", wake);
     return () => {
       closed = true;
-      clearTimeout(timer);
+      follow.stop();
       document.removeEventListener("visibilitychange", wake);
     };
   }, [

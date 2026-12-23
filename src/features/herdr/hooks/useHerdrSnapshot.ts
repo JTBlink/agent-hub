@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "../api";
 import { DEFAULT_HERDR_SESSION } from "../lib/herdrControlApi";
 import { getErrorMessage } from "../../../lib/error";
+import { LOCAL_SCOPE } from "../lib/herdrEvents";
+import { followHerdr, refreshDelay } from "../lib/herdrRefresh";
 import { useTranslation } from "react-i18next";
 
 export function useHerdrSnapshot(active: boolean, pollLocal = true) {
@@ -53,50 +55,47 @@ export function useHerdrSnapshot(active: boolean, pollLocal = true) {
   useEffect(() => {
     if (!active || !running || !pollLocal) return;
     const token = ++generation.current;
-    let stopped = false,
-      pending = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const poll = async (initial = false) => {
-      if (
-        pending ||
-        stopped ||
-        (!initial &&
+    let stopped = false;
+    const current = () => !stopped && generation.current === token;
+    const follow = followHerdr({
+      session,
+      scope: coreSession ? LOCAL_SCOPE : undefined,
+      // The timer covers what the stream does not report, such as branches.
+      delay: () => (coreSession ? refreshDelay(session, 2000) : 5000),
+      read: async (reason) => {
+        const initial = reason === "requested";
+        if (
+          !initial &&
           (document.visibilityState === "hidden" ||
-            (!coreSession && !document.hasFocus())))
-      )
-        return;
-      pending = true;
-      setLoading(true);
-      try {
-        const value = await (initial
-          ? api.getHerdrSnapshot(session)
-          : api.getHerdrSnapshot(session, { sharePending: true }));
-        if (!stopped && generation.current === token) {
-          setData({ session, value });
-          setError("");
+            (!coreSession && !document.hasFocus()))
+        )
+          return;
+        setLoading(true);
+        try {
+          const value = await (initial
+            ? api.getHerdrSnapshot(session)
+            : api.getHerdrSnapshot(session, {
+                sharePending: true,
+                watched: reason === "pushed",
+              }));
+          if (current()) {
+            setData({ session, value });
+            setError("");
+          }
+        } catch (error) {
+          if (current()) setError(getErrorMessage(error, fallback));
+        } finally {
+          if (current()) setLoading(false);
         }
-      } catch (error) {
-        if (!stopped && generation.current === token)
-          setError(getErrorMessage(error, fallback));
-      } finally {
-        pending = false;
-        if (!stopped && generation.current === token) {
-          setLoading(false);
-          timer = setTimeout(() => void poll(), coreSession ? 2000 : 5000);
-        }
-      }
-    };
-    const wake = () => {
-      if (timer) clearTimeout(timer);
-      void poll();
-    };
-    void poll(true);
+      },
+    });
+    const wake = () => follow.refresh();
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("focus", wake);
     window.addEventListener("project-git-changed", wake);
     return () => {
       stopped = true;
-      if (timer) clearTimeout(timer);
+      follow.stop();
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("focus", wake);
       window.removeEventListener("project-git-changed", wake);

@@ -62,6 +62,52 @@ fn workspace_id(path: &Path) -> String {
     )
 }
 
+/// What an agent shows: its state word, its turn, and Herdr's shared seen rule.
+/// A finished turn stays "done" until a client records having looked at it.
+pub(super) fn agent_state(row: &Value) -> AgentState {
+    let status = match row["status"]["state"].as_str() {
+        Some("error" | "blocked") => "blocked",
+        Some("working") => "working",
+        Some("idle") => "idle",
+        Some("done") => DONE,
+        _ => "unknown",
+    };
+    let turn = row["turn"].as_u64().unwrap_or_default();
+    let seen = row["labels"][SEEN]
+        .as_str()
+        .and_then(|value| value.parse::<u64>().ok());
+    let shown = match (status, seen) {
+        ("idle" | "done", Some(seen)) => Some(if turn > seen { DONE } else { "idle" }),
+        _ => None,
+    };
+    AgentState {
+        status,
+        turn,
+        shown,
+    }
+}
+
+const DONE: &str = "done";
+
+pub(super) struct AgentState {
+    /// The agent's own word, with an error counted as blocked.
+    pub status: &'static str,
+    pub turn: u64,
+    /// The word after the seen rule; `None` while no client shares a seen turn.
+    pub shown: Option<&'static str>,
+}
+
+impl AgentState {
+    /// A finished turn nobody has looked at yet.
+    pub(super) fn unseen(&self) -> bool {
+        self.shown.unwrap_or(self.status) == DONE
+    }
+}
+
+pub(super) fn seen_labels(terminal: &str, turn: u64) -> Value {
+    json!({"terminal": terminal, "labels": {(SEEN): turn.to_string()}})
+}
+
 pub(super) fn pane(row: &Value, directory: &Path) -> Option<Pane> {
     use super::super::hc::interactive::{OWNER, SHORTCUT};
     let address = row["address"]
@@ -79,21 +125,11 @@ pub(super) fn pane(row: &Value, directory: &Path) -> Option<Pane> {
         other => other,
     };
     let attention_kind = AttentionKind::from_core_status(status);
-    let status = match status["state"].as_str() {
-        Some("error") => "blocked",
-        Some(state @ ("working" | "idle" | "done" | "blocked")) => state,
-        _ => "unknown",
-    };
-    let revision = row["turn"].as_u64().unwrap_or_default();
-    let seen_turn = row["labels"][SEEN]
-        .as_str()
-        .and_then(|value| value.parse::<u64>().ok());
-    let display_status = match (status, seen_turn) {
-        ("idle" | "done", Some(seen)) => {
-            Some(if revision > seen { "done" } else { "idle" }.to_owned())
-        }
-        _ => None,
-    };
+    let AgentState {
+        status,
+        turn: revision,
+        shown: display_status,
+    } = agent_state(row);
     Some(Pane {
         tab_id: pane_id.clone(),
         pane_id,
@@ -120,7 +156,7 @@ pub(super) fn pane(row: &Value, directory: &Path) -> Option<Pane> {
             .filter(|title| !title.is_empty())
             .map(str::to_owned),
         pane_title: None,
-        display_status,
+        display_status: display_status.map(str::to_owned),
         pinned: terminal_is_pinned(row),
         desktop_owned: row["labels"][OWNER].is_string(),
         desktop_shortcut_id: row["labels"][OWNER]
@@ -521,6 +557,17 @@ impl Core {
         project_snapshot(terminals, self.desktop_layout()?)
     }
 
+    /// The sidebar's view, with terminals from the Core's event stream once
+    /// it is connected. Operations that just changed something list instead.
+    pub(super) fn watched_snapshot(&self, session: &str) -> Result<Snapshot> {
+        self.require_session(session)?;
+        let terminals = match self.watched_terminals() {
+            Some(terminals) => terminals,
+            None => self.call("terminal.list", json!({}))?,
+        };
+        project_snapshot(terminals, self.desktop_layout()?)
+    }
+
     pub(super) fn desktop_layout(&self) -> Result<DesktopLayout> {
         let document = self.call("doc.get", json!({"name": DOCUMENT_NAME}))?;
         DesktopLayout::from_document(document)
@@ -672,10 +719,7 @@ impl Core {
             }
             Action::MarkSeen => {
                 if let Some(turn) = unseen_turn(&pane, target) {
-                    self.call(
-                        "terminal.label",
-                        json!({"terminal": address, "labels": {(SEEN): turn.to_string()}}),
-                    )?;
+                    self.call("terminal.label", seen_labels(&address, turn))?;
                 }
             }
             Action::Read => {

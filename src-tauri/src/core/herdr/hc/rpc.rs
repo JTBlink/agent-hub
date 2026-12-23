@@ -33,9 +33,21 @@ impl std::fmt::Display for ReplyUnavailable {
 }
 impl std::error::Error for ReplyUnavailable {}
 
+const DATA: u8 = 0;
+const CREDIT: u8 = 1;
+const CLOSE: u8 = 2;
+/// How much of a stream the Core may send before it is acknowledged.
+const WINDOW: u32 = 1024 * 1024;
+
 enum Reply {
     Hello(Value),
     Frame(Value),
+    /// A frame of a stream this connection subscribed to.
+    Stream {
+        channel: u32,
+        kind: u8,
+        payload: Vec<u8>,
+    },
     Lost,
 }
 
@@ -46,6 +58,8 @@ pub(super) struct Connection {
     input: mpsc::SyncSender<Vec<u8>>,
     replies: mpsc::Receiver<Reply>,
     request_id: u64,
+    /// What this Core said it can do when the connection opened.
+    methods: Vec<String>,
 }
 
 pub(super) fn call(
@@ -117,8 +131,8 @@ impl Connection {
                 if sender.send(Reply::Hello(hello)).is_err() {
                     return;
                 }
-                while let Ok(frame) = read_control_frame(&mut reader) {
-                    if sender.send(Reply::Frame(frame)).is_err() {
+                while let Ok(reply) = read_frame(&mut reader) {
+                    if sender.send(reply).is_err() {
                         return;
                     }
                 }
@@ -127,13 +141,14 @@ impl Connection {
         });
 
         let (input, outgoing) = mpsc::sync_channel::<Vec<u8>>(1);
-        let connection = Self {
+        let mut connection = Self {
             executable: executable.to_owned(),
             session: session.map(str::to_owned),
             child,
             input,
             replies,
             request_id: 0,
+            methods: Vec::new(),
         };
         std::thread::spawn(move || {
             while let Ok(frame) = outgoing.recv() {
@@ -179,7 +194,15 @@ impl Connection {
                 bail!("Herdr Core is missing {required}; update the Core and retry");
             }
         }
+        connection.methods = methods
+            .iter()
+            .filter_map(|method| method.as_str().map(str::to_owned))
+            .collect();
         Ok(connection)
+    }
+
+    pub(super) fn supports(&self, method: &str) -> bool {
+        self.methods.iter().any(|known| known == method)
     }
 
     pub(super) fn invoke(&mut self, method: &str, params: Value) -> Result<Value> {
@@ -213,12 +236,7 @@ impl Connection {
         if payload.len() > LIMIT {
             bail!("Herdr Core request exceeds the size limit");
         }
-        let mut header = [0u8; 9];
-        header[5..9].copy_from_slice(&(payload.len() as u32).to_le_bytes());
-        let mut frame = Vec::with_capacity(header.len() + payload.len());
-        frame.extend_from_slice(&header);
-        frame.extend_from_slice(&payload);
-        self.input.try_send(frame)?;
+        self.input.try_send(encode(0, DATA, &payload))?;
         match self
             .replies
             .recv_timeout(timeout)
@@ -228,6 +246,69 @@ impl Connection {
             _ => Err(ReplyUnavailable.into()),
         }
     }
+}
+
+impl Connection {
+    /// Starts the Core's event stream: its channel, and the snapshot (`seq`,
+    /// `terminals`) the events apply to.
+    pub(super) fn subscribe(&mut self) -> Result<(u32, Value)> {
+        let snapshot = self.invoke("events.subscribe", json!({}))?;
+        let channel = snapshot["channel"]
+            .as_u64()
+            .and_then(|channel| u32::try_from(channel).ok())
+            .context("Herdr Core subscription returned no channel")?;
+        self.acknowledge(encode(channel, CREDIT, &WINDOW.to_le_bytes()))?;
+        Ok((channel, snapshot))
+    }
+
+    /// The stream's next bytes, or `None` when none came in time. Fails once
+    /// the stream or the connection has ended.
+    pub(super) fn next_data(&mut self, channel: u32, wait: Duration) -> Result<Option<Vec<u8>>> {
+        match self.replies.recv_timeout(wait) {
+            Ok(Reply::Stream {
+                channel: from,
+                kind,
+                payload,
+            }) if from == channel => match kind {
+                DATA => {
+                    let read = (payload.len() as u32).to_le_bytes();
+                    self.acknowledge(encode(channel, CREDIT, &read))?;
+                    Ok(Some(payload))
+                }
+                CLOSE => bail!("Herdr Core closed the event stream"),
+                _ => Ok(None),
+            },
+            Ok(Reply::Lost) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                bail!("Herdr Core connection lost")
+            }
+            Ok(_) | Err(mpsc::RecvTimeoutError::Timeout) => Ok(None),
+        }
+    }
+}
+
+impl Connection {
+    /// Queues a stream frame. A Core that stopped reading must end the
+    /// stream instead of hanging its reader.
+    fn acknowledge(&self, mut frame: Vec<u8>) -> Result<()> {
+        for _ in 0..50 {
+            match self.input.try_send(frame) {
+                Ok(()) => return Ok(()),
+                Err(mpsc::TrySendError::Full(unsent)) => frame = unsent,
+                Err(mpsc::TrySendError::Disconnected(_)) => break,
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        bail!("Herdr Core stopped reading")
+    }
+}
+
+fn encode(channel: u32, kind: u8, payload: &[u8]) -> Vec<u8> {
+    let mut frame = Vec::with_capacity(9 + payload.len());
+    frame.extend_from_slice(&channel.to_le_bytes());
+    frame.push(kind);
+    frame.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+    frame.extend_from_slice(payload);
+    frame
 }
 
 impl Drop for Connection {
@@ -248,16 +329,27 @@ fn read_hello(reader: &mut impl BufRead) -> Result<Value> {
     Ok(serde_json::from_slice(&line)?)
 }
 
-fn read_control_frame(reader: &mut impl Read) -> Result<Value> {
+/// Channel 0 carries JSON-RPC replies; every other channel is a stream.
+fn read_frame(reader: &mut impl Read) -> Result<Reply> {
     let mut header = [0u8; 9];
     reader.read_exact(&mut header)?;
+    let channel = u32::from_le_bytes(header[..4].try_into()?);
+    let kind = header[4];
     let size = u32::from_le_bytes(header[5..9].try_into()?) as usize;
-    if size > LIMIT || header[..5] != [0; 5] {
+    if size > LIMIT || (channel == 0 && kind != DATA) {
         bail!("Invalid Herdr Core control frame");
     }
     let mut payload = vec![0; size];
     reader.read_exact(&mut payload)?;
-    Ok(serde_json::from_slice(&payload)?)
+    Ok(if channel == 0 {
+        Reply::Frame(serde_json::from_slice(&payload)?)
+    } else {
+        Reply::Stream {
+            channel,
+            kind,
+            payload,
+        }
+    })
 }
 
 pub(super) fn result(reply: Value) -> Result<Value> {

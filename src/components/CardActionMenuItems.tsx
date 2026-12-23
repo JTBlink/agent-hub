@@ -176,6 +176,13 @@ function CardActionMenuItem({
             )}
           </span>
         )}
+        {action.swatch && (
+          <span
+            aria-hidden="true"
+            className="h-3 w-3 shrink-0 rounded-full"
+            style={{ backgroundColor: action.swatch }}
+          />
+        )}
         <span className="min-w-0 flex-1 truncate">{action.label}</span>
         {action.shortcut && (
           <span aria-hidden="true" className="ml-4 shrink-0 text-xs text-muted">

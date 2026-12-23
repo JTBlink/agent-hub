@@ -8,6 +8,8 @@ import { RemoteSidebar } from "./RemoteSidebar";
 import { RemoteMachineGroup } from "./RemoteMachineGroup";
 import { requestRemoteWorkspaceAction } from "./remoteState";
 import { useMachines } from "./useMachines";
+import { useRemoteAgents, type MachineAgentLists } from "./useRemoteAgents";
+import type { HerdrSidebarView } from "../components/HerdrSidebarViewTabs";
 import type { Machine } from "./api";
 import {
   remoteLocation,
@@ -37,6 +39,7 @@ export function useMachineSidebar(
   localWorkspaces: NonNullable<
     ComponentProps<typeof RemoteSidebar>["localWorkspaces"]
   > & { onCreate?: () => void },
+  localAgents: MachineAgentLists & { view: HerdrSidebarView },
 ) {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
@@ -65,6 +68,13 @@ export function useMachineSidebar(
       state: { preserveSidebar: true, remoteNewSpace: newSpace },
     });
   };
+  const agents = useRemoteAgents(
+    session,
+    available ? machines.machines : [],
+    remote,
+    localAgents,
+    openRemote,
+  );
   const selectMachine = (machine: Machine) => {
     const target = { session, machine };
     openRemote(remotePlaces.current.get(remoteScope(target)) ?? target);
@@ -164,6 +174,11 @@ export function useMachineSidebar(
               folded={folded.has(foldScope)}
               onFold={() => toggleFold(foldScope)}
               onOpen={(space) => openRemote({ ...target, space })}
+              onClosed={(space) => {
+                if (remotePlaces.current.get(scope)?.space === space)
+                  remotePlaces.current.delete(scope);
+                if (selected?.space === space) openRemote(target, true);
+              }}
               onCreate={() => {
                 if (selected) requestRemoteWorkspaceAction(scope, "newSpace");
                 else openRemote(target, false, true);
@@ -180,6 +195,9 @@ export function useMachineSidebar(
         localGroup={localGroup}
         localWorkspaces={groups ? localWorkspaces : undefined}
         onManage={() => setDialog("manage")}
+        view={localAgents.view}
+        viewTabs={agents.viewTabs}
+        agents={agents.list}
         picker={
           <HerdrSessionPicker
             session={session}
@@ -191,12 +209,10 @@ export function useMachineSidebar(
             }}
           />
         }
-        onOpen={(space, tab, pane) =>
-          openRemote({ ...remote, space, tab, pane })
-        }
+        onOpen={(space) => openRemote({ ...remote, space })}
       />
       {footer}
     </div>
   );
-  return { content, footer, groups, localGroup };
+  return { content, footer, groups, localGroup, agents };
 }

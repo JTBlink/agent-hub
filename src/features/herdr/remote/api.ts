@@ -56,6 +56,10 @@ export interface RemotePane {
   app: string | null;
   title?: string | null;
   status: string | null;
+  /** The status after Herdr's shared seen rule; absent when no client shares one. */
+  display_status?: string | null;
+  turn?: number;
+  status_ms?: number | null;
   attention_kind?: HerdrAttentionKind;
   pinned?: boolean;
 }
@@ -155,8 +159,15 @@ export const remoteSnapshot = (
   session: string,
   machine: MachineRef,
   focus?: { space?: string; tab?: string; pane?: string },
+  /** Read terminals from the Core's event stream instead of listing them. */
+  watched?: boolean,
 ) =>
-  invoke<RemoteSnapshot>("herdr_remote_snapshot", { session, machine, focus });
+  invoke<RemoteSnapshot>("herdr_remote_snapshot", {
+    session,
+    machine,
+    focus,
+    watched,
+  });
 
 export const spawnRemote = (
   session: string,
@@ -203,6 +214,14 @@ export const pinRemote = (
   pinned: boolean,
 ) => invoke<void>("herdr_remote_pin", { session, machine, ...pane, pinned });
 
+export const markRemoteSeen = (
+  session: string,
+  machine: MachineRef,
+  pane: Pick<PaneRef, "address" | "identity">,
+  turn: number,
+) =>
+  invoke<void>("herdr_remote_mark_seen", { session, machine, ...pane, turn });
+
 export const remoteViewer = (
   session: string,
   machine: MachineRef,
@@ -230,6 +249,16 @@ export const machineTerminal = (
     size,
     events: new Channel<TerminalEvent>(onEvent),
   });
+
+export type RemoteSpaceAction =
+  | { action: "rename"; space: string; name: string }
+  | { action: "close"; space: string; confirmed: true };
+
+export const manageRemoteSpace = (
+  session: string,
+  machine: MachineRef,
+  action: RemoteSpaceAction,
+) => invoke<void>("herdr_remote_manage_space", { session, machine, action });
 
 export const moveRemoteTab = (
   session: string,

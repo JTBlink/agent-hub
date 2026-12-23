@@ -37,6 +37,21 @@ fn edits_names_and_order_without_changing_document_version_or_unknown_fields() {
 }
 
 #[test]
+fn removing_a_space_keeps_terminals_other_spaces_still_use() {
+    let mut document = fixture();
+    document.value["spaces"][0]["tabs"][0]["root"]["children"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"type": "block", "content": {"terminal": "t3"}}));
+    document.value["spaces"][1]["tabs"] =
+        json!([{"id": "tab-b", "root": {"type": "block", "content": {"terminal": "t1"}}}]);
+    let closing = remove_space(&mut document, "hc:space/sp-one").unwrap();
+    assert_eq!(closing, HashSet::from(["t3".to_owned()]));
+    assert_eq!(document.spaces().len(), 1);
+    assert!(remove_space(&mut document, "hc:space/sp-one").is_err());
+}
+
+#[test]
 fn refuses_stale_or_local_only_space_ids() {
     let mut document = fixture();
     let original = document.value.clone();

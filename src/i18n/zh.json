@@ -615,6 +615,16 @@
     "spaceNameTooLong": "空间名称最多 80 个字符。",
     "spaceActions": "空间 {{name}} 的操作",
     "renameSpace": "重命名空间",
+    "spaceColor": "颜色",
+    "spaceColors": {
+      "default": "默认",
+      "teal": "青色",
+      "orange": "橙色",
+      "blue": "蓝色",
+      "purple": "紫色",
+      "green": "绿色",
+      "pink": "粉色"
+    },
     "closeSpace": "关闭空间",
     "closeSpaceHelp": "关闭“{{name}}”并结束该空间独占的终端？共享终端会继续运行。",
     "syncLegacyLayout": "导入 herdr-tui 项目空间",

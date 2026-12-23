@@ -81,30 +81,37 @@ export function useTerminalLayout(
   const [owner, setOwner] = useState(scopeKey);
   const inCheckout = (tab: TerminalTab) =>
     tab.projectId === projectId && tab.worktreePath === path;
-  // Release old Core viewers on checkout changes. Legacy TUI clients can be reused.
   const scopeChanged = ready && !!projectId && !!path && scopeKey !== owner;
+  // Release old Core viewers on checkout changes. Legacy TUI clients can be reused.
+  // An update queued by the previous checkout can land after the change, so
+  // check every render instead of only the one that switches.
+  if (ready && projectId && path) {
+    const retained = tabs.flatMap((tab) => {
+      if (inCheckout(tab)) return [tab];
+      const clients = tab.panes.filter(
+        (pane) =>
+          terminalHerdrSession(tab, pane) &&
+          !isHerdrCoreTarget(
+            tab.paneAttachments?.[pane]?.target ?? tab.herdrTarget,
+          ),
+      );
+      if (!clients.length) return [];
+      return [
+        tab.panes.reduce(
+          (kept, pane) =>
+            clients.includes(pane) ? kept : removeTerminalPane(kept, pane),
+          tab,
+        ),
+      ];
+    });
+    if (
+      retained.length !== tabs.length ||
+      retained.some((tab, index) => tab !== tabs[index])
+    )
+      setTabs(retained);
+  }
   if (scopeChanged) {
     setOwner(scopeKey);
-    setTabs(
-      tabs.flatMap((tab) => {
-        if (inCheckout(tab)) return [tab];
-        const clients = tab.panes.filter(
-          (pane) =>
-            terminalHerdrSession(tab, pane) &&
-            !isHerdrCoreTarget(
-              tab.paneAttachments?.[pane]?.target ?? tab.herdrTarget,
-            ),
-        );
-        if (!clients.length) return [];
-        return [
-          tab.panes.reduce(
-            (kept, pane) =>
-              clients.includes(pane) ? kept : removeTerminalPane(kept, pane),
-            tab,
-          ),
-        ];
-      }),
-    );
     setActiveIds({});
     setInitializedScopes([]);
     rememberActive("");

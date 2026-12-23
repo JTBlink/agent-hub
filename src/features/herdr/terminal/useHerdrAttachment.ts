@@ -60,6 +60,21 @@ async function reusableShell(
   }
 }
 
+/**
+ * Router updates render as transitions, so a newer navigation can already own
+ * the browser entry while this one is still on screen.
+ */
+function navigationSuperseded(key: string) {
+  const entry: unknown = window.history.state;
+  return (
+    typeof entry === "object" &&
+    entry !== null &&
+    "key" in entry &&
+    typeof entry.key === "string" &&
+    entry.key !== key
+  );
+}
+
 interface Options {
   ready: boolean;
   visible: boolean;
@@ -102,7 +117,9 @@ export function useHerdrAttachment({
       !request ||
       !ready ||
       !visible ||
-      consumedHerdr.current === location.key
+      consumedHerdr.current === location.key ||
+      // Attaching now would replace the newer destination with this one.
+      navigationSuperseded(location.key)
     )
       return;
     if (request.project_id !== projectId || request.path !== path) {
@@ -156,7 +173,7 @@ export function useHerdrAttachment({
                 !!shell &&
                 controls?.current.get(shell.activePane) === control,
             );
-      if (cancelled) return;
+      if (cancelled || navigationSuperseded(location.key)) return;
       consumedHerdr.current = location.key;
       const { workspaceTabs, warning, ...opened } = request;
       const reserved = new Map<string, { tab: Tab; pane: string }>();

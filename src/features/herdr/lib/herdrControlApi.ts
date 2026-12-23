@@ -57,16 +57,24 @@ const pendingSnapshots = new Map<string, Promise<HerdrSnapshot>>();
 /** Passive readers can share a request; reads after mutations start a new one. */
 export function getHerdrSnapshot(
   session: string,
-  { sharePending = false }: { sharePending?: boolean } = {},
+  {
+    sharePending = false,
+    watched = false,
+  }: {
+    sharePending?: boolean;
+    /** Read terminals from the Core's event stream instead of listing them. */
+    watched?: boolean;
+  } = {},
 ) {
   const pending = pendingSnapshots.get(session);
   if (sharePending && pending) return pending;
-  const request = invoke<HerdrSnapshot>("herdr_snapshot", { session }).finally(
-    () => {
-      if (pendingSnapshots.get(session) === request)
-        pendingSnapshots.delete(session);
-    },
-  );
+  const request = invoke<HerdrSnapshot>(
+    "herdr_snapshot",
+    watched ? { session, watched } : { session },
+  ).finally(() => {
+    if (pendingSnapshots.get(session) === request)
+      pendingSnapshots.delete(session);
+  });
   pendingSnapshots.set(session, request);
   return request;
 }

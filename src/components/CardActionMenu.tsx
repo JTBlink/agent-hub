@@ -21,6 +21,8 @@ export interface CardAction {
   submenu?: never;
   shortcut?: string;
   checked?: boolean;
+  /** CSS color shown beside the label. */
+  swatch?: string;
   danger?: boolean;
   disabled?: boolean;
   keepOpen?: boolean;

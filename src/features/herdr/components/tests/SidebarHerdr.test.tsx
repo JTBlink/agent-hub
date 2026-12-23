@@ -507,6 +507,117 @@ it("switches to a Core terminal before the sidebar snapshot reflects its new tab
   }
 });
 
+it("opens the last clicked workspace while earlier selections and their terminal attachment settle", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  localStorage.clear();
+  const { makeProject } =
+    await import("../../../../../tests/fixtures/workspace");
+  const names = ["one", "two", "three"];
+  app.projects.push(
+    ...names.map((id) => ({ ...makeProject(), id, path: `/projects/${id}` })),
+  );
+  const space = (id: string) => `hc:space/${id}`;
+  vi.mocked(api.getHerdrInventory).mockResolvedValue({
+    installed: true,
+    core: true,
+    sessions: [
+      { name: "default", default: true, running: true, backend: "core" },
+    ],
+  });
+  vi.mocked(api.getHerdrSnapshot).mockResolvedValue({
+    version: "herdr-core",
+    workspaces: names.map((id) => ({
+      workspace_id: space(id),
+      label: id,
+      directory: `/projects/${id}`,
+      active_tab_id: "",
+      branch: null,
+    })),
+    panes: [],
+    tabs: [],
+    agents: [],
+  });
+  const finish = new Map<string, () => void>();
+  vi.mocked(api.openHerdrWorkspace).mockImplementation(
+    (session, workspace_id) =>
+      new Promise((resolve) => {
+        const id = workspace_id.slice(space("").length);
+        finish.set(id, () =>
+          resolve({
+            project_id: id,
+            path: `/projects/${id}`,
+            target: {
+              session,
+              workspace_id,
+              pane_id: `hc:${id}`,
+              terminal_id: `hc:${id}`,
+              revision: 1,
+              agent_session: null,
+            },
+          }),
+        );
+      }),
+  );
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const row = (id: string) =>
+    host.querySelector<HTMLButtonElement>(
+      `[data-herdr-workspace="${space(id)}"]`,
+    )!;
+  const click = (id: string) => act(async () => row(id).click());
+  const settle = (id: string) => act(async () => finish.get(id)!());
+  const route = () => host.querySelector("output")!.textContent;
+  const url = (id: string) =>
+    `/project/${id}?worktree=${encodeURIComponent(`/projects/${id}`)}`;
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <SidebarHerdr active />
+          <Link to={url("one")} replace data-attached>
+            Attached
+          </Link>
+          <Link to="/settings" data-settings>
+            Settings
+          </Link>
+          <Location />
+        </MemoryRouter>,
+      ),
+    );
+    await click("one");
+    await settle("one");
+    expect(route()).toBe(url("one"));
+
+    // Attaching a terminal replaces the entry of the same destination.
+    await click("two");
+    expect(row("two").getAttribute("aria-pressed")).toBe("true");
+    await act(async () =>
+      host.querySelector<HTMLAnchorElement>("[data-attached]")!.click(),
+    );
+    await settle("two");
+    expect(route()).toBe(url("two"));
+
+    await click("one");
+    expect(row("three").disabled).toBe(false);
+    await click("three");
+    await settle("three");
+    await settle("one");
+    expect(route()).toBe(url("three"));
+
+    await click("one");
+    await act(async () =>
+      host.querySelector<HTMLAnchorElement>("[data-settings]")!.click(),
+    );
+    await settle("one");
+    expect(route()).toBe("/settings");
+    expect(row("one").getAttribute("aria-pressed")).toBe("false");
+  } finally {
+    await act(async () => root.unmount());
+    app.projects.length = 0;
+    vi.unstubAllGlobals();
+  }
+});
+
 it("opens the current checkout in the selected running session from More", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
