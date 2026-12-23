@@ -103,3 +103,27 @@ fn http_errors_and_missing_releases_never_report_up_to_date() {
         server.join().unwrap();
     }
 }
+
+#[test]
+fn explicit_feed_requires_release_access_before_reporting_no_release() {
+    use crate::core::task_browser::TaskFailure;
+    for (accessible, expected) in [
+        (true, "APP_UPDATE_NO_RELEASE"),
+        (false, "APP_UPDATE_CHECK_FAILED"),
+    ] {
+        let error = source_response("owner/app", |endpoint| {
+            if accessible && endpoint == "repos/owner/app/releases?per_page=1" {
+                return Ok("[]".into());
+            }
+            Err(TaskFailure::new("permission", "gh: Not Found (HTTP 404)"))
+        })
+        .unwrap_err();
+        assert_eq!(error.message, expected);
+    }
+    let error = source_response("owner/app", |endpoint| {
+        assert_eq!(endpoint, "repos/owner/app/releases/latest");
+        Err(TaskFailure::new("permission", "gh: Forbidden (HTTP 403)"))
+    })
+    .unwrap_err();
+    assert_eq!(error.message, "APP_UPDATE_CHECK_FAILED");
+}

@@ -1,4 +1,5 @@
 //! Authenticated product release checks using the existing GitLab CLI transport.
+use crate::core::app_updates::{CHECK_FAILED, NO_RELEASE};
 use crate::core::{
     app_updates::{AppUpdateInfo, UpdateSource},
     error::AppError,
@@ -53,8 +54,7 @@ fn release_info(
             }
         }
         if last_page {
-            let (version, tag) =
-                latest.ok_or_else(|| AppError::not_found("APP_UPDATE_NO_RELEASE"))?;
+            let (version, tag) = latest.ok_or_else(|| AppError::not_found(NO_RELEASE))?;
             return Ok(AppUpdateInfo {
                 has_update: version.cmp_precedence(&current_version).is_gt(),
                 current_version: current.to_owned(),
@@ -68,7 +68,7 @@ fn release_info(
             });
         }
     }
-    Err(AppError::network("APP_UPDATE_CHECK_FAILED"))
+    Err(AppError::network(CHECK_FAILED))
 }
 
 pub(crate) fn check_update(
@@ -89,7 +89,7 @@ pub(crate) fn check_update(
             &api_arguments(Provider::Gitlab, &source.host, "GET", endpoint),
             &AtomicBool::new(false),
         )
-        .map_err(|_| AppError::network("APP_UPDATE_CHECK_FAILED"))
+        .map_err(|_| AppError::network(CHECK_FAILED))
     })
 }
 

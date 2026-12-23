@@ -2,6 +2,11 @@
 pub use super::platforms::contracts::AppUpdateInfo;
 use super::{error::AppError, platforms::contracts::Provider};
 
+const INVALID_SOURCE: &str = "APP_UPDATE_INVALID_SOURCE";
+pub(crate) const NO_RELEASE: &str = "APP_UPDATE_NO_RELEASE";
+#[cfg(any(feature = "github", feature = "gitlab"))]
+pub(crate) const CHECK_FAILED: &str = "APP_UPDATE_CHECK_FAILED";
+
 #[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct UpdateSource {
@@ -13,7 +18,7 @@ pub(crate) struct UpdateSource {
 impl UpdateSource {
     fn validate(&self) -> Result<(), AppError> {
         super::platforms::cli::validate_host(&self.host)
-            .map_err(|_| AppError::invalid_input("APP_UPDATE_INVALID_SOURCE"))?;
+            .map_err(|_| AppError::invalid_input(INVALID_SOURCE))?;
         if !self.provider.enabled()
             || self.repository.split('/').count() < 2
             || self.repository.split('/').any(|part| {
@@ -25,7 +30,7 @@ impl UpdateSource {
                         .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
             })
         {
-            return Err(AppError::invalid_input("APP_UPDATE_INVALID_SOURCE"));
+            return Err(AppError::invalid_input(INVALID_SOURCE));
         }
         Ok(())
     }
@@ -40,8 +45,8 @@ fn source(
     if product_id != compiled_id {
         return Ok(None);
     }
-    let configured: Option<UpdateSource> = serde_json::from_str(config)
-        .map_err(|_| AppError::invalid_input("APP_UPDATE_INVALID_SOURCE"))?;
+    let configured: Option<UpdateSource> =
+        serde_json::from_str(config).map_err(|_| AppError::invalid_input(INVALID_SOURCE))?;
     if let Some(source) = &configured {
         source.validate()?;
     }
@@ -72,7 +77,7 @@ pub fn check_update(current: &str, proxy: Option<&str>) -> Result<AppUpdateInfo,
         }
         _ => {
             let _ = (current, proxy);
-            Err(AppError::not_found("APP_UPDATE_NO_RELEASE"))
+            Err(AppError::not_found(NO_RELEASE))
         }
     }
 }

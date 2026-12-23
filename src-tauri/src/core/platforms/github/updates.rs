@@ -1,5 +1,6 @@
 //! Check the application's own public stable release feed.
 
+use crate::core::app_updates::{CHECK_FAILED, NO_RELEASE};
 use crate::core::{error::AppError, skillssh_api::build_http_client};
 
 const LATEST_RELEASE_API: &str = "https://api.github.com/repos/JTBlink/agent-hub/releases/latest";
@@ -38,13 +39,13 @@ fn fetch_release(client: &reqwest::blocking::Client, url: &str) -> Result<Releas
         .header("Accept", "application/vnd.github+json")
         .header("X-GitHub-Api-Version", "2022-11-28")
         .send()
-        .map_err(|_| AppError::network("APP_UPDATE_CHECK_FAILED"))?;
+        .map_err(|_| AppError::network(CHECK_FAILED))?;
     if response.status() == reqwest::StatusCode::NOT_FOUND {
-        return Err(AppError::not_found("APP_UPDATE_NO_RELEASE"));
+        return Err(AppError::not_found(NO_RELEASE));
     }
     response
         .error_for_status()
-        .map_err(|_| AppError::network("APP_UPDATE_CHECK_FAILED"))?
+        .map_err(|_| AppError::network(CHECK_FAILED))?
         .json()
         .map_err(|_| AppError::network("APP_UPDATE_INVALID_RELEASE"))
 }
@@ -54,7 +55,7 @@ pub fn check_update(current: &str, proxy: Option<&str>) -> Result<AppUpdateInfo,
     // Independent products must never offer the standard product's installer.
     // Until a separate channel is configured, use the existing no-release state.
     if crate::product::current().product_id != "standard" {
-        return Err(AppError::not_found("APP_UPDATE_NO_RELEASE"));
+        return Err(AppError::not_found(NO_RELEASE));
     }
     let client = build_http_client(proxy, 15);
     release_info(current, fetch_release(&client, LATEST_RELEASE_API)?)
@@ -78,13 +79,12 @@ pub(crate) fn check_source(
         cwd: &cwd,
         proxy_url: proxy,
     };
-    let endpoint = format!("repos/{}/releases/latest", source.repository);
-    let response = cli
-        .run(
+    let response = source_response(&source.repository, |endpoint| {
+        cli.run(
             &api_arguments(Provider::Github, &source.host, "GET", endpoint),
             &std::sync::atomic::AtomicBool::new(false),
         )
-        .map_err(|_| AppError::network("APP_UPDATE_CHECK_FAILED"))?;
+    })?;
     let release: Release = serde_json::from_str(&response)
         .map_err(|_| AppError::network("APP_UPDATE_INVALID_RELEASE"))?;
     let tag = release.tag_name.trim().to_owned();
@@ -98,5 +98,23 @@ pub(crate) fn check_source(
     Ok(info)
 }
 
+fn source_response(
+    repository: &str,
+    mut read: impl FnMut(String) -> Result<String, crate::core::task_browser::TaskFailure>,
+) -> Result<String, AppError> {
+    let releases = format!("repos/{repository}/releases");
+    read(format!("{releases}/latest")).map_err(|error| {
+        // A private repository can also return 404. Verify release access first.
+        if error.message.contains("(HTTP 404)")
+            && read(format!("{releases}?per_page=1"))
+                .is_ok_and(|body| serde_json::from_str::<Vec<Release>>(&body).is_ok())
+        {
+            return AppError::not_found(NO_RELEASE);
+        }
+        AppError::network(CHECK_FAILED)
+    })
+}
+
 #[cfg(test)]
+#[path = "tests/updates.rs"]
 mod tests;
