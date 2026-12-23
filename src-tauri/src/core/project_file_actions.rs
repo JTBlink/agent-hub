@@ -223,4 +223,5 @@ fn rename_without_replace(source: &Path, target: &Path) -> Result<()> {
 }
 
 #[cfg(test)]
+#[path = "tests/project_file_actions.rs"]
 mod tests;
