@@ -79,17 +79,19 @@ pub(crate) enum RemoteSpaceAction {
     Close { space: String, confirmed: bool },
 }
 
+/// Returns the terminals a completed close could not stop. The space is already
+/// gone then, so the caller must not treat it as a failure to retry.
 pub(crate) fn manage_space(
     core: &Core,
     target: &MachineRef,
     action: RemoteSpaceAction,
-) -> Result<()> {
+) -> Result<Vec<String>> {
     let mut client = core.remote_client()?;
     match action {
         RemoteSpaceAction::Rename { space, name } => {
             update_layout(&mut client, target, |document| {
                 document.rename(&format!("{SPACE_PREFIX}{space}"), &name)?;
-                Ok(((), true))
+                Ok((Vec::new(), true))
             })
         }
         RemoteSpaceAction::Close { space, confirmed } => {
@@ -99,7 +101,11 @@ pub(crate) fn manage_space(
     }
 }
 
-fn close_space(client: &mut RemoteClient<'_>, target: &MachineRef, space: &str) -> Result<()> {
+fn close_space(
+    client: &mut RemoteClient<'_>,
+    target: &MachineRef,
+    space: &str,
+) -> Result<Vec<String>> {
     // Capture identities before the edit so a reused address is never stopped.
     let machine = client.connected(target)?;
     let identities = live_identities(&rows(client, json!({}))?, &machine);
@@ -120,7 +126,7 @@ fn close_space(client: &mut RemoteClient<'_>, target: &MachineRef, space: &str) 
         }
     }
     if remaining.is_empty() {
-        return Ok(());
+        return Ok(remaining);
     }
     // A terminal can finish on its own between the check and the request.
     if let Ok(current) = client
@@ -130,12 +136,7 @@ fn close_space(client: &mut RemoteClient<'_>, target: &MachineRef, space: &str) 
         remaining.retain(|address| current.get(address) == identities.get(address));
     }
     remaining.sort_unstable();
-    ensure!(
-        remaining.is_empty(),
-        "Workspace removed; check these standalone terminals on the remote machine: {}",
-        remaining.join(", ")
-    );
-    Ok(())
+    Ok(remaining)
 }
 
 fn live_identities(rows: &[Value], machine: &Machine) -> HashMap<String, String> {

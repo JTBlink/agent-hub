@@ -31,6 +31,7 @@ import { MachineDetails } from "./MachineDetails";
 import { MachineFacts } from "./MachineFacts";
 import { machineEndpoint, useSshHosts } from "./useSshHosts";
 
+import { forgetMachineSpaceColors } from "../hooks/useHerdrSpaceColors";
 import { forgetMachinePin, type useMachinePins } from "./useMachinePins";
 import { machineStatus } from "./machineStatus";
 
@@ -135,6 +136,7 @@ export function MachineManagerPanel({
         select(undefined);
         try {
           await forgetMachinePin(session, action.machine);
+          await forgetMachineSpaceColors(session, action.machine);
         } catch {
           // The connection was removed even if local storage is unavailable.
         }

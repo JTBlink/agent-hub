@@ -1,14 +1,14 @@
 import type { TFunction } from "i18next";
 import type { CardSubmenuAction } from "../../../components/CardActionMenu";
 
-/** Herdr's own space palette, so both apps offer the same choices. */
+/** The same six choices as Herdr's own app, in AgentHub's theme colors. */
 export const herdrSpacePalette = {
-  teal: "#22a99a",
-  orange: "#e3814f",
-  blue: "#5b8def",
-  purple: "#8b7cf6",
-  green: "#3fae6a",
-  pink: "#d9649a",
+  teal: "rgb(var(--palette-teal))",
+  orange: "rgb(var(--palette-orange))",
+  blue: "rgb(var(--palette-blue))",
+  purple: "rgb(var(--palette-violet))",
+  green: "rgb(var(--palette-green))",
+  pink: "rgb(var(--palette-pink))",
 } as const;
 
 export type HerdrSpaceColor = keyof typeof herdrSpacePalette;

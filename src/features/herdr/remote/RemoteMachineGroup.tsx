@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { HerdrMachineGroupHeading } from "../components/HerdrMachineGroupHeading";
@@ -10,6 +10,7 @@ import {
   type HerdrSpaceDialogRequest,
 } from "../components/HerdrSpaceDialog";
 import {
+  remoteSpaceColorKey,
   setHerdrSpaceColor,
   useHerdrSpaceColors,
 } from "../hooks/useHerdrSpaceColors";
@@ -63,6 +64,8 @@ export function RemoteMachineGroup({
   const colorOf = useHerdrSpaceColors(session);
   const [dialog, setDialog] = useState<HerdrSpaceDialogRequest>();
   const [busy, setBusy] = useState(false);
+  // Snapshots requested before an edit would briefly restore the old layout.
+  const revision = useRef(0);
   const connected = machine.state === "connected";
   const { id: machineId, name, session: remoteSession } = machine;
   useEffect(() => {
@@ -75,6 +78,7 @@ export function RemoteMachineGroup({
       delay: () => 12000,
       read: async (reason) => {
         if (document.visibilityState === "hidden") return;
+        const requested = revision.current;
         try {
           const value = await remoteSnapshot(
             session,
@@ -82,7 +86,8 @@ export function RemoteMachineGroup({
             undefined,
             reason === "pushed",
           );
-          if (!closed) publishRemoteState(scope, { value });
+          if (!closed && requested === revision.current)
+            publishRemoteState(scope, { value });
         } catch {
           if (!closed) publishRemoteState(scope, { error: "unavailable" });
         }
@@ -115,8 +120,7 @@ export function RemoteMachineGroup({
   const { roots, children } = groupHerdrWorkspaces(
     spaces.map((space) => remoteWorkspaceRow(space, key(space.id), labels)),
   );
-  const colorKey = (space: string) =>
-    JSON.stringify([machineId, remoteSession, space]);
+  const colorKey = (space: string) => remoteSpaceColorKey(machine, space);
   const setColor = (space: string, color?: HerdrSpaceColor) =>
     setHerdrSpaceColor(session, colorKey(space), color);
   const refresh = () => reloadRemoteState(scope, session, machine, !!selected);
@@ -129,7 +133,7 @@ export function RemoteMachineGroup({
     if (!space || busy) return false;
     setBusy(true);
     try {
-      await manageRemoteSpace(
+      const running = await manageRemoteSpace(
         session,
         machine,
         action.action === "rename"
@@ -137,8 +141,21 @@ export function RemoteMachineGroup({
           : { action: "close", space, confirmed: true },
       );
       if (action.action === "close") {
+        if (value)
+          publishRemoteState(scope, {
+            value: {
+              ...value,
+              spaces: value.spaces.filter((item) => item.id !== space),
+            },
+          });
         void setColor(space).catch(() => {});
         onClosed(space);
+        if (running.length)
+          toast.warning(
+            t("herdr.remote.closedWithTerminals", {
+              terminals: running.join(", "),
+            }),
+          );
       }
       return true;
     } catch (cause) {
@@ -146,7 +163,7 @@ export function RemoteMachineGroup({
       return false;
     } finally {
       setBusy(false);
-      // A partial close has already changed the layout, so reload either way.
+      revision.current++;
       void refresh();
     }
   };

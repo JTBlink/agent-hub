@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import type { MachineRef } from "../remote/api";
 import { getSettings, setSettings } from "../../../lib/settingsApi";
 import {
   isHerdrSpaceColor,
@@ -13,9 +14,13 @@ const settingKey = (session: string) => `herdr_space_colors:${session}`;
 
 function parse(value: string | null | undefined): Map<string, HerdrSpaceColor> {
   if (value == null) return new Map();
-  const stored: unknown = JSON.parse(value);
-  if (typeof stored !== "object" || stored === null || Array.isArray(stored))
-    throw new Error("Invalid Herdr space colors");
+  let stored: unknown;
+  try {
+    stored = JSON.parse(value);
+  } catch {
+    // Colors are cosmetic; a damaged value must not block choosing new ones.
+  }
+  if (typeof stored !== "object" || stored === null) return new Map();
   return new Map(
     Object.entries(stored).filter((entry): entry is [string, HerdrSpaceColor] =>
       isHerdrSpaceColor(entry[1]),
@@ -42,6 +47,23 @@ function update(
   });
   pending = operation.catch(() => {});
   return operation;
+}
+
+const machinePrefix = ({ id, session }: MachineRef) =>
+  `remote:${JSON.stringify([id, session])}:`;
+
+/** Color identity of a space on another machine. */
+export const remoteSpaceColorKey = (machine: MachineRef, space: string) =>
+  machinePrefix(machine) + space;
+
+export function forgetMachineSpaceColors(session: string, machine: MachineRef) {
+  const prefix = machinePrefix(machine);
+  return update(session, (colors) => {
+    const before = colors.size;
+    for (const space of colors.keys())
+      if (space.startsWith(prefix)) colors.delete(space);
+    return colors.size !== before;
+  });
 }
 
 /** Omit the color to return a space to its automatic color. */

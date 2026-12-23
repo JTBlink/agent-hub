@@ -426,6 +426,7 @@
   },
   "herdr": {
     "remote": {
+      "closedWithTerminals": "The space is closed, but these terminals could not be ended. Find them under standalone terminals on that machine: {{terminals}}",
       "local": "This computer",
       "switchMachine": "Switch machine, current machine {{machine}}",
       "add": "Add machine",

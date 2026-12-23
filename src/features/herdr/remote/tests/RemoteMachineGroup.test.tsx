@@ -3,6 +3,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getSettings, setSettings } from "../../../../lib/settingsApi";
+import { toast } from "sonner";
+import { forgetMachineSpaceColors } from "../../hooks/useHerdrSpaceColors";
 import { manageRemoteSpace, remoteSnapshot, type Machine } from "../api";
 import { standaloneSpace } from "../navigation";
 import { RemoteMachineGroup } from "../RemoteMachineGroup";
@@ -15,6 +17,7 @@ vi.mock("../api", () => ({
   manageRemoteSpace: vi.fn(),
   remoteSnapshot: vi.fn(),
 }));
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), warning: vi.fn() } }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
@@ -50,7 +53,7 @@ beforeEach(async () => {
   vi.mocked(setSettings).mockImplementation(async (_key, value) => {
     stored = value;
   });
-  vi.mocked(manageRemoteSpace).mockResolvedValue(undefined);
+  vi.mocked(manageRemoteSpace).mockResolvedValue([]);
   vi.mocked(remoteSnapshot).mockResolvedValue({
     machine,
     spaces: [space("sp1", ""), space(standaloneSpace, "")],
@@ -139,6 +142,9 @@ it("closes only after confirmation and keeps a failed close open for retry", asy
   await confirm();
   expect(document.querySelector('[role="alert"]')).not.toBeNull();
   expect(onClosed).not.toHaveBeenCalled();
+  // The space is gone even though one of its terminals kept running.
+  vi.mocked(manageRemoteSpace).mockResolvedValueOnce(["t7"]);
+  vi.mocked(remoteSnapshot).mockResolvedValue({ machine, spaces: [] });
   await confirm();
   expect(manageRemoteSpace).toHaveBeenLastCalledWith("default", machine, {
     action: "close",
@@ -146,6 +152,9 @@ it("closes only after confirmation and keeps a failed close open for retry", asy
     confirmed: true,
   });
   expect(onClosed).toHaveBeenCalledExactlyOnceWith("sp1");
+  expect(toast.warning).toHaveBeenCalledOnce();
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  expect(row("sp1")).toBeNull();
 });
 
 it("saves a color and restores the automatic one", async () => {
@@ -161,6 +170,13 @@ it("saves a color and restores the automatic one", async () => {
   await pick("default");
   expect(JSON.parse(stored!)).toEqual({});
   expect(avatar().style.color).toBe("");
+  await pick("blue");
+  await act(() =>
+    forgetMachineSpaceColors("default", { ...machine, id: "other" }),
+  );
+  expect(Object.values(JSON.parse(stored!))).toEqual(["blue"]);
+  await act(() => forgetMachineSpaceColors("default", machine));
+  expect(JSON.parse(stored!)).toEqual({});
 });
 
 it("offers only color for the group of standalone terminals", async () => {

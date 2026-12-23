@@ -253,7 +253,7 @@ pub(crate) async fn herdr_remote_manage_space(
     session: String,
     machine: MachineRef,
     action: RemoteSpaceAction,
-) -> Result<(), AppError> {
+) -> Result<Vec<String>, AppError> {
     crate::commands::terminal::owner(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
         remote::manage_space(&session_sources::core(&session)?, &machine, action)

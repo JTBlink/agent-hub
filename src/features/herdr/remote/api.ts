@@ -254,11 +254,13 @@ export type RemoteSpaceAction =
   | { action: "rename"; space: string; name: string }
   | { action: "close"; space: string; confirmed: true };
 
+/** Resolves to terminals a completed close could not stop. */
 export const manageRemoteSpace = (
   session: string,
   machine: MachineRef,
   action: RemoteSpaceAction,
-) => invoke<void>("herdr_remote_manage_space", { session, machine, action });
+) =>
+  invoke<string[]>("herdr_remote_manage_space", { session, machine, action });
 
 export const moveRemoteTab = (
   session: string,

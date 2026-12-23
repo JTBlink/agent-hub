@@ -422,6 +422,7 @@
   },
   "herdr": {
     "remote": {
+      "closedWithTerminals": "空间已关闭，但这些终端未能结束，可在该机器的独立终端中处理：{{terminals}}",
       "local": "本机",
       "switchMachine": "切换机器，当前机器为 {{machine}}",
       "add": "添加机器",

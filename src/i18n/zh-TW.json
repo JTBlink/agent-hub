@@ -422,6 +422,7 @@
   },
   "herdr": {
     "remote": {
+      "closedWithTerminals": "空間已關閉，但這些終端未能結束，可在該機器的獨立終端中處理：{{terminals}}",
       "local": "本機",
       "switchMachine": "切換機器，目前機器為 {{machine}}",
       "add": "新增機器",
