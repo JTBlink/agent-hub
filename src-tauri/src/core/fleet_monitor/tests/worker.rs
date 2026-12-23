@@ -96,10 +96,36 @@ fn live_collector_projects_into_the_agent_hub_workspace() {
 }
 
 #[test]
+fn shared_collector_has_a_recognizable_executable_name() {
+    let directory = Path::new("fleet-monitor");
+    assert_eq!(
+        collector_path(directory),
+        directory.join(format!(
+            "agent-hub-fleet-monitor{}",
+            std::env::consts::EXE_SUFFIX
+        ))
+    );
+}
+
+#[test]
+fn upgrade_checks_the_executable_used_by_the_shared_terminal() {
+    let dir = tempfile::tempdir().unwrap();
+    let legacy = dir
+        .path()
+        .join("collector")
+        .with_extension(std::env::consts::EXE_EXTENSION);
+    let current = collector_path(dir.path());
+    for program in [&legacy, &current] {
+        let terminal = json!({"argv": [program, "fleet-monitor-worker"]});
+        assert_eq!(running_collector_path(dir.path(), &terminal), *program);
+    }
+}
+
+#[test]
 fn live_old_protocol_requires_a_different_bridge_before_restarting() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(ENDPOINT);
-    let staged = dir.path().join("collector");
+    let staged = collector_path(dir.path());
     let bridge = dir.path().join("bridge");
     let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let endpoint = Endpoint {
@@ -188,4 +214,35 @@ fn a_pre_upgrade_v2_collector_is_not_reused() {
         generation: format!("{}:2:{path_hash}", crate::product::version()),
     };
     assert!(!old.compatible(&generation(database)));
+}
+
+#[test]
+fn different_product_versions_share_a_compatible_collector() {
+    let dir = tempfile::tempdir().unwrap();
+    let current = generation(&dir.path().join("shared.db"));
+    let (_, contract) = current.split_once(':').unwrap();
+    let other = format!("9.8.7:{contract}");
+    let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let endpoint = Endpoint {
+        port: listener.local_addr().unwrap().port(),
+        token: uuid::Uuid::new_v4(),
+        protocol: PROTOCOL,
+        generation: other.clone(),
+    };
+    let path = dir.path().join(ENDPOINT);
+    fs::write(&path, serde_json::to_vec(&endpoint).unwrap()).unwrap();
+    assert!(open_endpoint(&path, &current).unwrap().is_some());
+    let terminal = json!({"address":"t7","labels":{
+        "agenthub.service": SERVICE_LABEL, "agenthub.generation": other
+    }});
+    assert!(!prepare_launch(dir.path(), &current, Some(&terminal), |_| {
+        panic!("a compatible collector must stay running")
+    })
+    .unwrap());
+    assert!(!endpoint.compatible(&generation(&dir.path().join("other.db"))));
+    assert!(!endpoint.compatible(&format!("9.8.6:{contract}0")));
+    assert!(!compatible_generation(
+        &format!("invalid:{contract}"),
+        &current
+    ));
 }

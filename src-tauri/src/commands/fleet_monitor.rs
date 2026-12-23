@@ -43,7 +43,8 @@ pub async fn fleet_monitor_snapshot(
         local,
         Request::Snapshot {
             session,
-            viewer: window.label().to_owned(),
+            // Different desktop processes can both have a window named "main".
+            viewer: format!("{}:{}", std::process::id(), window.label()),
             foreground: foreground.unwrap_or(true),
             force: force.unwrap_or(false),
         },

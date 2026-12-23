@@ -32,10 +32,12 @@ use std::{
 use std::{net::TcpListener, sync::Arc};
 
 const ENDPOINT: &str = "endpoint.json";
+const GENERATION_LABEL_KEY: &str = "agenthub.generation";
+const SERVICE_LABEL_KEY: &str = "agenthub.service";
 const SERVICE_LABEL: &str = "fleet-monitor";
 const TERMINAL: &str = SERVICE_LABEL;
 const PROTOCOL: u32 = 3;
-// Bump when a same-version desktop needs new behavior on the existing wire protocol.
+// Bump for required collector behavior changes, even across product releases.
 const COLLECTOR_REVISION: u32 = 7;
 #[cfg(feature = "companion-cli")]
 const REQUEST_LIMIT: u64 = 128 * 1024;
@@ -112,8 +114,8 @@ impl Client {
             .context("The collector terminal has exited")?;
         let managed = |row: &serde_json::Value| {
             row["name"] == self.terminal
-                && row["labels"]["agenthub.service"] == SERVICE_LABEL
-                && row["labels"]["agenthub.generation"] == self.generation
+                && row["labels"][SERVICE_LABEL_KEY] == SERVICE_LABEL
+                && compatible_terminal(row, &self.generation)
         };
         ensure!(managed(&terminal), "The collector ownership changed");
         let address = terminal["address"]
@@ -130,7 +132,7 @@ impl Client {
         )?;
         let previous = core.call(
             "terminal.list",
-            json!({"all": true, "labels": {"agenthub.service": SERVICE_LABEL}}),
+            json!({"all": true, "labels": {(SERVICE_LABEL_KEY): SERVICE_LABEL}}),
         )?;
         for row in previous["terminals"].as_array().into_iter().flatten() {
             if row["name"] == self.terminal && row["state"] == "finished" {
@@ -198,8 +200,8 @@ impl Client {
             &argv,
             Some(&self.terminal),
             json!({
-                "agenthub.service": SERVICE_LABEL,
-                "agenthub.generation": self.generation,
+                (SERVICE_LABEL_KEY): SERVICE_LABEL,
+                (GENERATION_LABEL_KEY): self.generation,
             }),
             json!({}),
         )?;
@@ -217,6 +219,26 @@ fn generation(database: &Path) -> String {
         "{}:{PROTOCOL}:{path_hash}:{COLLECTOR_REVISION}",
         crate::product::version()
     )
+}
+
+// Preserve the legacy version prefix for existing clients. Products sharing a
+// database can release independently of the protocol and collector revision.
+fn compatible_generation(actual: &str, expected: &str) -> bool {
+    if actual == expected {
+        return true;
+    }
+    let (Some((version, contract)), Some((_, required))) =
+        (actual.split_once(':'), expected.split_once(':'))
+    else {
+        return false;
+    };
+    contract == required && semver::Version::parse(version).is_ok()
+}
+
+fn compatible_terminal(row: &serde_json::Value, generation: &str) -> bool {
+    row["labels"][GENERATION_LABEL_KEY]
+        .as_str()
+        .is_some_and(|label| compatible_generation(label, generation))
 }
 
 fn path_argument(path: &Path) -> Result<String> {
@@ -247,7 +269,22 @@ fn open_lock(directory: &Path, filename: &str) -> std::io::Result<fs::File> {
 }
 
 fn collector_path(directory: &Path) -> PathBuf {
-    directory.join(format!("collector{}", std::env::consts::EXE_SUFFIX))
+    directory
+        .join("agent-hub-fleet-monitor")
+        .with_extension(std::env::consts::EXE_EXTENSION)
+}
+
+// A compatible older product may still own the shared terminal. Compare the
+// binary it launched, even if both filenames are present after an upgrade.
+fn running_collector_path(directory: &Path, terminal: &serde_json::Value) -> PathBuf {
+    let legacy = directory
+        .join("collector")
+        .with_extension(std::env::consts::EXE_EXTENSION);
+    if terminal["argv"][0].as_str().map(Path::new) == Some(legacy.as_path()) {
+        legacy
+    } else {
+        collector_path(directory)
+    }
 }
 
 struct FleetLock(fs::File);
@@ -283,14 +320,14 @@ fn prepare_launch(
         };
     };
     ensure!(
-        terminal["labels"]["agenthub.service"] == SERVICE_LABEL,
+        terminal["labels"][SERVICE_LABEL_KEY] == SERVICE_LABEL,
         "The fleet-monitor terminal name is already in use"
     );
-    if terminal["labels"]["agenthub.generation"] == generation
+    if compatible_terminal(terminal, generation)
         && !needs_upgrade(
             &directory.join(ENDPOINT),
             generation,
-            &collector_path(directory),
+            &running_collector_path(directory, terminal),
             cli_bridge::validated_path,
         )?
     {
@@ -326,7 +363,7 @@ fn read_endpoint(path: &Path) -> Result<Option<Endpoint>> {
 
 impl Endpoint {
     fn compatible(&self, generation: &str) -> bool {
-        self.protocol == PROTOCOL && self.generation == generation
+        self.protocol == PROTOCOL && compatible_generation(&self.generation, generation)
     }
 
     fn connect(&self) -> Option<TcpStream> {
