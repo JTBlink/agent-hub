@@ -39,9 +39,10 @@ vi.mock("../../../features/preview/shared/openRequests", () => ({
   PREVIEW_TAB_LIMIT: 12,
   queuePreviewDocument: vi.fn(),
 }));
-vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
-}));
+vi.mock("react-i18next", () => {
+  const t = (key: string) => key;
+  return { useTranslation: () => ({ t }) };
+});
 vi.mock("../../../i18n", () => ({ default: { t: (key: string) => key } }));
 function Host() {
   const [files, setFiles] = useState<WorkspaceFiles>({});
@@ -58,7 +59,12 @@ function Host() {
       <output>
         {pathname} {JSON.stringify(files)}
       </output>
-      <DroppedFileEditors projects={[{ id: "p", path: "/repo" }]} />
+      <DroppedFileEditors
+        projects={[
+          { id: "p", path: "/repo" },
+          { id: "w", path: "C:\\repo" },
+        ]}
+      />
     </WorkspaceFilesContext.Provider>
   );
 }
@@ -155,4 +161,42 @@ it("loads an image without reading it as text", async () => {
   });
   expect(previewApi.openDocument).not.toHaveBeenCalled();
   expect(host.querySelector(".cm-editor")).toBeNull();
+});
+
+it("keeps literal backslashes in Unix checkout file names", async () => {
+  await drop("/linked/a\\b.txt");
+  expect(host.querySelector("output")?.textContent).toContain(
+    JSON.stringify("a\\b.txt"),
+  );
+});
+
+it("finishes overlapping drops in order even when a preview is slow", async () => {
+  let finish!: () => void;
+  vi.mocked(previewApi.openDocument).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () =>
+          resolve({
+            id: "slow",
+            title: "slow.pdf",
+            kind: "resource",
+            content: "",
+            revision: "1",
+          });
+      }),
+  );
+  await drop("/slow.pdf", "/first.ts");
+  await drop("/second.ts");
+  await act(async () => finish());
+  expect(
+    host.querySelector('[title="/second.ts"]')?.getAttribute("aria-pressed"),
+  ).toBe("true");
+  expect(host.querySelector('[title="/first.ts"]')).not.toBeNull();
+});
+
+it("normalizes Windows checkout separators", async () => {
+  await drop("C:\\repo\\src\\app.ts");
+  expect(host.querySelector("output")?.textContent).toContain(
+    '"path":"src/app.ts","shown":true',
+  );
 });

@@ -35,7 +35,11 @@ function editorTarget(absolute: string, roots: ActiveCheckout[]) {
   for (const root of roots) {
     const relative = relativeDirectoryPath(root.worktreePath, absolute);
     if (relative && !/^(?:\.\.?)(?:[\\/]|$)/.test(relative)) {
-      return { ...root, path: relative.replaceAll("\\", "/"), absolute };
+      // A backslash is a literal filename character on Unix.
+      const path = /^\/(?!\/)/.test(absolute)
+        ? relative
+        : relative.replaceAll("\\", "/");
+      return { ...root, path, absolute };
     }
   }
   return {
@@ -99,7 +103,7 @@ export function DroppedFileEditors({
       if (!last || disposed()) return;
       if (
         editors.length === 1 &&
-        last.projectId &&
+        last.projectId !== DROPPED_FILE_PROJECT &&
         !tabs.some((tab) => tab.absolute === last.absolute)
       ) {
         const scope = JSON.stringify([last.projectId, last.worktreePath]);
@@ -123,10 +127,15 @@ export function DroppedFileEditors({
 
   useEffect(() => {
     let disposed = false;
+    let pending = Promise.resolve();
     const subscription = listenWorkspaceEvent<string[]>(
       "editor-file-drop",
       ({ payload }) => {
-        if (!disposed) void receive(payload, () => disposed);
+        pending = pending
+          .then(() => {
+            if (!disposed) return receive(payload, () => disposed);
+          })
+          .catch(report);
       },
     );
     const report = (error: unknown) => {
