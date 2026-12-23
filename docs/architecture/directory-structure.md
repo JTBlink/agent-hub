@@ -13,7 +13,7 @@
 | [src-tauri/src/desktop/](../../src-tauri/src/desktop/)、[commands/](../../src-tauri/src/commands/)   | 宿主组装、IPC 注册与参数和权限边界                                                                                        |
 | [src-tauri/src/core/](../../src-tauri/src/core/)、[cli/](../../src-tauri/src/cli/)                   | 桌面与 CLI 共用业务，见[Agent 启动](agent-launch.md)和[自动化](automation.md)                                             |
 | [packages/agent-hub-core/](../../packages/agent-hub-core/)                                           | 独立版本核心库、构建与 SDK 归档，交付范围由 [package-layout.json](../../packages/agent-hub-core/package-layout.json) 维护 |
-| [products/](../../products/)、[scripts/app/](../../scripts/app/)                                     | 公共产品配置、内置内容版本以及开发、打包和本机 CLI 入口                                                                   |
+| [products/](../../products/)、[scripts/app/](../../scripts/app/)                                     | 公共产品配置、随应用发布的 CLI Skill、内置内容版本以及开发、打包和本机 CLI 入口                                           |
 | [docs/help/](../help/)、[scripts/docs/](../../scripts/docs/)                                         | 应用与网站的共享帮助源、导航验证及双端生成，见[系统架构](overview.md#共享帮助内容)                                        |
 | [docs/prototypes/](../prototypes/README.md)、[tests/browser/](../../tests/browser/)                  | 需求原型与浏览器验收入口                                                                                                  |
 

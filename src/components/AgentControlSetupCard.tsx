@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import { useApp } from "../context/AppContext";
 import { getErrorMessage } from "../lib/error";
 import * as api from "../lib/tauri";
-import { MANAGE_SKILLS_SOURCE } from "../lib/distribution";
 import { AgentIcon } from "./AgentIcon";
 import {
   agentControlCandidates,
@@ -19,7 +18,6 @@ const PROMPT_SETTING_KEY = "agent_control_setup_prompt";
 
 /** The library skill that teaches an agent to drive agent-hub. */
 const SKILL_NAME = "agent-hub-cli";
-const SKILL_SOURCE = MANAGE_SKILLS_SOURCE;
 
 /**
  * Entry for installing, deploying, or updating the bundled management Skill.
@@ -82,8 +80,10 @@ export function AgentControlSetupCard({
   if (loading || !status || dismissed === null || !mode) return null;
 
   const source =
-    managedSkills.find((skill) => skill.id === status.library_skill_id)
-      ?.source_ref ?? (mode === "install" ? SKILL_SOURCE : null);
+    status.library_bundled || mode === "install"
+      ? t("agentControl.sourceBundled")
+      : managedSkills.find((skill) => skill.id === status.library_skill_id)
+          ?.source_ref;
 
   const dismiss = async () => {
     setDismissed(true);
@@ -107,19 +107,11 @@ export function AgentControlSetupCard({
     setBusy(true);
     try {
       if (mode === "install") {
-        await api.installGit(SKILL_SOURCE);
+        await api.installBundledAgentControl();
       } else if (mode === "update" && needsLibraryUpdate) {
-        if (
-          status.library_source_type !== "git" &&
-          status.library_source_type !== "skillssh"
-        ) {
-          if (status.library_skill_id)
-            openSkillDetailById(status.library_skill_id);
-          navigate("/my-skills");
-          toast.info(t("agentControl.updateSourceManual"));
-          return;
-        }
-        const result = await api.updateSkill(status.library_skill_id!);
+        // The skill documents the CLI shipped with this app, so the library
+        // copy takes this build's version whatever source it recorded.
+        const result = await api.installBundledAgentControl();
         if (result.pending_removals.length > 0) {
           openSkillDetailById(status.library_skill_id!);
           navigate("/my-skills");
@@ -147,7 +139,7 @@ export function AgentControlSetupCard({
     } finally {
       // Also on failure: the skill may already be in the library with only
       // some agents deployed, and leaving the card up would send the user
-      // back through `installGit` on the next click.
+      // back through the install on the next click.
       await refreshManagedSkills();
       await refreshStatus().catch(() => {});
       setBusy(false);

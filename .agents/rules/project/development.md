@@ -29,9 +29,11 @@ npm run app:dev
 
 ## CLI 文档与技能同步
 
-修改 CLI 的命令、参数、输出或行为时，在同一次交付中更新公开内容仓库的 `agent-hub-cli` Skill 与受影响的参考，提高 Skill 版本。用实际 CLI 验证示例，更新本机已安装的全局 Skill 并读回版本。
+`agent-hub-cli` Skill 描述的是同一提交构建出的 CLI，源文件在 [products/skills/cli](../../../products/skills/cli/)。修改 CLI 的命令、参数、输出或行为时，在同一次提交中更新这里的 `SKILL.md` 与受影响的参考，提高 Skill 版本，并用实际 CLI 验证示例。
 
-先从 `git config --local --get agenthub.skillsPath` 读取检出位置，核对其 `origin` 为 `JTBlink/agent-hub-skills` 并读取该仓库的 `AGENTS.md`。缺少配置时可核对同级检出，用 `git config --local agenthub.skillsPath "<skills-checkout>"` 登记路径。默认内容随应用更新时走[快照更新流程](product-development.md#更新内置-skills-与自动化任务)。
+构建把该目录内嵌进桌面和 CLI。桌面启动和 `npm run cli:build` 会把内嵌副本发布到数据目录的 `cache/bundled-skills/agent-hub-cli`，技能库以本地来源跟随它。技能库副本已跟随内置副本时，发布后运行 `agent-hub-cli skills update agent-hub-cli` 并读回版本。技能库中没有该 Skill 或副本仍登记为其他来源时，先在桌面的管理 Skill 卡片安装或更新一次，由它改为跟随内置副本。`AGENT_HUB_BRIDGE_DIR` 重定向发布位置时不发布 Skill。
+
+公开内容仓库的 `skills/productivity/agent-hub-cli` 是只读镜像，供未安装桌面应用的用户使用，只在[应用发版时同步](product-development.md#同步-cli-skill-镜像)。其他公开 Skill 和任务模板仍在内容仓库维护，随应用更新时走[快照更新流程](product-development.md#更新内置-skills-与自动化任务)。
 
 ## 构建产物保留规范
 

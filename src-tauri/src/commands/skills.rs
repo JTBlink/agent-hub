@@ -285,6 +285,23 @@ pub struct InstallSourceMetadata {
     pub update_status: String,
 }
 
+impl InstallSourceMetadata {
+    /// A skill copied from a directory on this machine, with no remote to follow.
+    pub fn local(source: &Path) -> Self {
+        Self {
+            source_type: "local".to_string(),
+            source_ref: Some(source.to_string_lossy().to_string()),
+            source_ref_resolved: None,
+            source_subpath: None,
+            source_branch: None,
+            source_revision: None,
+            source_agent: None,
+            remote_revision: None,
+            update_status: "local_only".to_string(),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct GitSkillSource {
     pub clone_url: String,
@@ -1045,17 +1062,7 @@ pub async fn install_local(
     tauri::async_runtime::spawn_blocking(move || {
         let outcome = (|| -> Result<(String, String), AppError> {
             let path = PathBuf::from(&source_path);
-            let metadata = InstallSourceMetadata {
-                source_type: "local".to_string(),
-                source_ref: Some(source_path.clone()),
-                source_ref_resolved: None,
-                source_subpath: None,
-                source_branch: None,
-                source_revision: None,
-                source_agent: None,
-                remote_revision: None,
-                update_status: "local_only".to_string(),
-            };
+            let metadata = InstallSourceMetadata::local(&path);
             let _lock =
                 RepoLock::acquire_foreground("install local skill").map_err(AppError::db)?;
 
@@ -3542,17 +3549,7 @@ pub async fn batch_import_folder(
                     RepoLock::acquire_foreground("batch import skill").map_err(AppError::db)?;
                 let result =
                     installer::install_from_local(dir, Some(&name)).map_err(AppError::io)?;
-                let metadata = InstallSourceMetadata {
-                    source_type: "local".to_string(),
-                    source_ref: Some(dir.to_string_lossy().to_string()),
-                    source_ref_resolved: None,
-                    source_subpath: None,
-                    source_branch: None,
-                    source_revision: None,
-                    source_agent: None,
-                    remote_revision: None,
-                    update_status: "local_only".to_string(),
-                };
+                let metadata = InstallSourceMetadata::local(dir);
                 store_installed_skill_unlocked(&store, &result, &metadata, None)
             })();
 

@@ -48,17 +48,7 @@ pub(crate) fn overwrite_local_skill(
     skill_id: &str,
     source: &Path,
 ) -> Result<(), AppError> {
-    let metadata = InstallSourceMetadata {
-        source_type: "local".to_string(),
-        source_ref: Some(source.to_string_lossy().to_string()),
-        source_ref_resolved: None,
-        source_subpath: None,
-        source_branch: None,
-        source_revision: None,
-        source_agent: None,
-        remote_revision: None,
-        update_status: "local_only".to_string(),
-    };
+    let metadata = InstallSourceMetadata::local(source);
     let _lock = RepoLock::acquire_foreground("overwrite skill from local Git repository")
         .map_err(AppError::db)?;
     overwrite_skill_unlocked(store, skill_id, source, &metadata)

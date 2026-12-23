@@ -46,6 +46,7 @@
     "packages/agent-hub-core/Cargo.toml",
     "shared/preview-file-types.json",
     "products/default-content.json",
+    "products/skills/cli/SKILL.md",
     "products/layouts/agent-flow.json",
     "src-tauri/default-content.json"
   ],

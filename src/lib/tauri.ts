@@ -295,8 +295,8 @@ export interface AgentControlAgentLocation extends AgentControlLocation {
 export interface AgentControlStatus {
   bundled_version: string;
   library_skill_id: string | null;
-  library_source_type: string | null;
   library_update_available: boolean;
+  library_bundled: boolean;
   library: AgentControlLocation;
   agents: AgentControlAgentLocation[];
 }
@@ -531,6 +531,10 @@ export const getManagedSkills = () =>
 
 export const getAgentControlStatus = () =>
   invoke<AgentControlStatus>("get_agent_control_status");
+
+/** Install this build's copy of the management Skill, or bring the library copy to it. */
+export const installBundledAgentControl = () =>
+  invoke<ReimportSkillResult>("install_bundled_agent_control");
 
 export const getSkillsForSkillGroup = (skillGroupId: string) =>
   invoke<ManagedSkill[]>("get_skills_for_skill_group", {

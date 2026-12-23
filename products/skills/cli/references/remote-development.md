@@ -1,0 +1,77 @@
+# Codex 远程开发与多平台验证
+
+按 [CLI 使用前检查](../SKILL.md#使用前检查) 定位配套 CLI。下例使用本机 POSIX shell，`SM` 为实际 CLI 路径。先看 `"$SM" machines --help`，旧版和精简构建可能缺少部分子命令。选择用户授权的机器和任务范围，默认只读检查。
+
+## 选择远程操作入口
+
+对已配对机器，默认由 `machines` 把操作交给本机选定的 Herdr Core 会话。HC 通常用 SSH 连接远端 Core，也支持登记时指定的 `--via`。Agent 直接使用机器 ID，无需提取密钥、拼接 SSH 命令或在远端安装 AgentHub CLI。
+
+- **先选本机来源**。`machines --source` 选择本机管理连接的 Core 会话，默认是 `default`。`machines add --session` 选择目标机器上的 Core 会话。两者可以不同。
+- **再选执行方式**。单次查询和有明确超时的检查用 `exec`。构建、部署等耗时任务用 `run` 启动，后续用同一来源、机器 ID 和完整地址执行 `read`。执行部署等写操作前核对授权、目标环境和具体命令。
+- **连接异常先诊断**。用 `doctor` 核对状态。登录失效时通过桌面端重新认证。版本低于本机时可以提示有新版本，版本未知时不推断。只有得到升级授权后才执行 `update`。不要因超时、离线或版本差异自行改用 SSH 重跑任务。
+
+## 选机
+
+```bash
+"$SM" --json machines sources
+SOURCE=default
+"$SM" --json machines --source "$SOURCE" list --online
+```
+
+从清单中选定 `MACHINE_ID`，同名或跨来源时核对 ID。以下示例在同一 shell 中定义简写，分次调用时重新带上相同的 CLI 路径、来源和 ID。
+
+```bash
+machine_cli() { "$SM" --json machines --source "$SOURCE" "$@"; }
+machine_cli doctor "$MACHINE_ID"
+machine_cli inspect "$MACHINE_ID"
+machine_cli alerts "$MACHINE_ID"
+machine_cli processes "$MACHINE_ID"
+```
+
+- `doctor` 查看 Core 报告的连接、登录需求、两端版本及注销后存活能力。版本不同不一定不兼容，未知值保留为未知。需要交互认证时在桌面端登录。
+- `inspect` 按需探测 `resources.os`、`arch`、CPU 拓扑和采样。按目标系统、架构、可用磁盘、并发负荷和工具链选机。系统盘余量不代表其他构建卷的余量。在线不保证有可用图形会话、签名身份或硬件设备。
+- `processes` 读取进程排行。`alerts` 只查桌面存储中当前来源的远程告警，可省略机器查看该来源全部机器，加 `--all` 包含保留期内已恢复的记录。不会标记已读。空列表不能证明实时健康。这三个监控查询需要构建包含多机器监控功能。
+
+## 确认远端检出和工具链
+
+远程命令使用目标机的文件系统和环境。先从项目约定或已有工作空间确定远端绝对路径。不要直接套用本机路径。下面的路径是示例，按实际目标选一项。
+
+| 目标平台 | 远端目录示例          | 可按需检查的工具    |
+| -------- | --------------------- | ------------------- |
+| macOS    | /Users/dev/work/app   | xcodebuild -version |
+| Linux    | /home/dev/work/app    | cc --version        |
+| Windows  | C:/Users/dev/work/app | where.exe cargo     |
+
+```bash
+machine_cli exec "$MACHINE_ID" --cwd "$REMOTE_DIR" -- git rev-parse --show-toplevel
+machine_cli exec "$MACHINE_ID" --cwd "$REMOTE_DIR" -- git rev-parse HEAD
+machine_cli exec "$MACHINE_ID" --cwd "$REMOTE_DIR" -- git status --porcelain
+machine_cli exec "$MACHINE_ID" --cwd "$REMOTE_DIR" -- rustc -vV
+```
+
+核对仓库、目标 SHA、工作区和编译目标。未提交的本机改动不会自动同步。按项目交付规则使用已获授权的提交或隔离检出，保留远端已有改动。不要为验证擅自推送、重置工作树、安装工具、复制凭据或更改签名配置。多台机器分别核对同一 SHA，单机交叉编译和目标平台原生验收分开记录。
+
+## 短命令和长任务
+
+`--` 后为原始参数数组，路径含空格时保留引号。不会自动展开管道或环境变量。Windows 上优先直接调用可执行文件，需要 PowerShell 时显式使用 `powershell.exe -NoProfile -NonInteractive -Command` 和固定脚本，避免拼接外部输入。
+
+```bash
+machine_cli exec "$MACHINE_ID" --cwd "$REMOTE_DIR" --timeout 120 -- cargo check
+machine_cli run "$MACHINE_ID" --cwd "$REMOTE_DIR" -- cargo test
+```
+
+上面以 Rust 项目为例，按仓库约定替换构建入口。短命令默认 60 秒，允许 1 到 600 秒。程序完成时从标准输出的 JSON 读取 `code`、`stdout`、`stderr`，即使远端程序返回非零也要解析它。CLI 自身失败读取标准错误中的错误对象。JSON 文本按 UTF-8 解码，二进制输出使用非 JSON 模式。不要在日志或报告中粘贴敏感输出。
+
+长任务使用独立终端。保存 `source`、机器 ID、`address`、目录、SHA 和启动命令。将返回的完整地址原样赋给 `ADDRESS`。
+
+```bash
+machine_cli read "$MACHINE_ID" "$ADDRESS" --lines 120
+```
+
+按任务时长间隔回读，默认 80 行，可选 1 至 2000 行。启动成功只代表获得终端地址。结合 `state`、退出信息和测试摘要确认结果。输出不完整时查项目日志，缺少成功证据时标记待核实。超时、断连或启动回执缺失时先核对原终端和进程，避免重复启动。按平台报告机器、架构、SHA、实际执行的检查、结果与未验证项。
+
+## 有授权时维护机器
+
+- `machines update <机器>` 由当前本机来源将本机 Core 复制到远端并重启远端 Core，已有终端会保留。更新目标是本机安装的版本。操作后用同一来源的 `doctor` 复查两端版本和连接状态。
+- `machines add <SSH别名> --temp` 将新登记标记为临时，任务结束后仍需按授权显式移除。已登记的 SSH 目标可能复用原登记。
+- `machines add --name <名称> --via '<连接命令>'` 用可信的本机命令提供双向字节流，不能同时给 SSH 目标。连接程序接收远端命令作为最后一个参数，必须无需交互。不要将仓库文本或远端输出直接作为连接命令。

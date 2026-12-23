@@ -13,6 +13,7 @@ pub mod auto_backup;
 pub mod automation;
 #[cfg(feature = "cloud-sync")]
 pub mod backup_workspace;
+pub mod bundled_skill;
 pub mod central_repo;
 pub mod cli_bridge;
 pub mod clipboard;

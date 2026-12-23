@@ -60,10 +60,50 @@ pub fn prepare(source: &Path) {
         serde_json::to_vec(&slugs).expect("encode task directory names"),
     )
     .expect("write task directory names");
+    fs::write(
+        root.join("cli-skill.json"),
+        serde_json::to_vec(&cli_skill(&source.join("../products/skills/cli")))
+            .expect("encode CLI skill"),
+    )
+    .expect("write CLI skill");
     println!(
         "cargo:rustc-env=AGENT_HUB_DEFAULT_CONTENT_DIR={}",
         root.display()
     );
+}
+
+// The CLI skill documents this build's commands, so it comes from this
+// checkout instead of the pinned content snapshot.
+fn cli_skill(source: &Path) -> BTreeMap<String, String> {
+    println!("cargo:rerun-if-changed={}", source.display());
+    let mut files = BTreeMap::new();
+    let mut pending = vec![source.to_path_buf()];
+    while let Some(directory) = pending.pop() {
+        for entry in fs::read_dir(&directory).expect("read CLI skill directory") {
+            let entry = entry.expect("read CLI skill entry");
+            let path = entry.path();
+            // Editor, Finder and interpreter leftovers are not part of the skill.
+            let name = entry.file_name();
+            if name.to_string_lossy().starts_with('.') || name == "__pycache__" {
+                continue;
+            }
+            if path.is_dir() {
+                pending.push(path);
+                continue;
+            }
+            let name = path
+                .strip_prefix(source)
+                .expect("CLI skill file inside its directory")
+                .components()
+                .map(|part| part.as_os_str().to_str().expect("UTF-8 CLI skill path"))
+                .collect::<Vec<_>>()
+                .join("/");
+            let content = fs::read_to_string(&path).expect("read CLI skill file as UTF-8");
+            files.insert(name, content);
+        }
+    }
+    assert!(files.contains_key("SKILL.md"), "CLI skill has no SKILL.md");
+    files
 }
 
 // Backups and legacy directories need stable names even on products that

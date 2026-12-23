@@ -214,6 +214,10 @@ fn start_background_repairs(store: &Arc<core::skill_store::SkillStore>) {
     tauri::async_runtime::spawn_blocking(|| {
         let step = Instant::now();
         core::cli_bridge::ensure_bridge(crate::product::version());
+        // The skill that documents this CLI is published with it.
+        if let Err(error) = core::bundled_skill::publish() {
+            log::warn!("bundled CLI skill: not published: {error:#}");
+        }
         log::info!(
             "startup: cli bridge step done in {} ms",
             step.elapsed().as_millis()

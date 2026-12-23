@@ -24,7 +24,9 @@ const entries = git("ls-tree", "-rz", revision, "--", "skills", "automations")
     if (!fields) throw new Error("Default content must contain regular files");
     const [, blob, path] = fields;
     return [path, decoder.decode(git("cat-file", "blob", blob))];
-  });
+  })
+  // The CLI skill ships from products/skills/cli; the content repository only mirrors it.
+  .filter(([path]) => !path.startsWith("skills/productivity/agent-hub-cli/"));
 if (
   !["skills", "automations"].every((directory) =>
     entries.some(([path]) => path.startsWith(directory + "/")),

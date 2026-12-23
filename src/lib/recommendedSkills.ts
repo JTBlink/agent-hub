@@ -43,7 +43,15 @@ function toRecommendedSkill({
   };
 }
 
-let catalog: Catalog = { skills: bundledSkills.map(toRecommendedSkill) };
+/** The CLI skill ships with the app; the repository copy may describe another CLI version. */
+const recommended = (
+  skills: Pick<GitSkillPreview, "repo_path" | "name" | "description">[],
+) =>
+  skills
+    .filter(({ repo_path }) => !repo_path.endsWith("/agent-hub-cli"))
+    .map(toRecommendedSkill);
+
+let catalog: Catalog = { skills: recommended(bundledSkills) };
 let nextRefreshAt = 0;
 let pendingCatalog: Promise<Catalog> | undefined;
 
@@ -58,7 +66,7 @@ export function refreshRecommendedSkills(force = false): Promise<Catalog> {
   pendingCatalog = previewGitInstall(`${repositoryTree}/skills`)
     .then(async ({ skills, temp_dir }) => {
       await cancelGitPreview(temp_dir);
-      catalog = { skills: skills.map(toRecommendedSkill) };
+      catalog = { skills: recommended(skills) };
       nextRefreshAt = Date.now() + REFRESH_INTERVAL_MS;
       return catalog;
     })

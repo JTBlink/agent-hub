@@ -9,7 +9,7 @@ import {
 const status = (): AgentControlStatus => ({
   bundled_version: "1.1.1",
   library_skill_id: "skill-1",
-  library_source_type: "git",
+  library_bundled: false,
   library_update_available: false,
   library: {
     path: "<workspace>/skills/productivity/agent-hub-cli",

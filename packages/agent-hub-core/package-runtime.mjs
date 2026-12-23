@@ -8,6 +8,7 @@ export function packageRuntime(source, output, version, revision, preview) {
     "LICENSE",
     "products/features.json",
     "products/default-content.json",
+    "products/skills/cli",
     "shared/preview-file-types.json",
     "src-tauri/build",
     "src-tauri/default-content.json",

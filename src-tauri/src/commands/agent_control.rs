@@ -5,13 +5,21 @@ use semver::Version;
 use serde::Serialize;
 use tauri::State;
 
+use super::skills::{
+    managed_skill_by_id, reimport_local_skill_internal, store_installed_skill_unlocked,
+    InstallSourceMetadata, ReimportSkillResult,
+};
 use crate::core::{
-    central_repo, error::AppError, scenario_service, skill_metadata, skill_store::SkillStore,
-    sync_engine, tool_adapters, tool_service,
+    bundled_skill, central_repo,
+    error::AppError,
+    installer,
+    repo_lock::RepoLock,
+    scenario_service, skill_metadata,
+    skill_store::{SkillRecord, SkillStore},
+    sync_engine, sync_metadata, tool_adapters, tool_service,
 };
 
-const SKILL_NAME: &str = "agent-hub-cli";
-const BUNDLED_SKILL: &str = crate::default_content!("skills/productivity/agent-hub-cli/SKILL.md");
+const SKILL_NAME: &str = bundled_skill::NAME;
 
 #[derive(Debug, Serialize)]
 pub struct SkillLocation {
@@ -37,8 +45,9 @@ pub struct AgentSkillLocation {
 pub struct AgentControlStatus {
     pub bundled_version: String,
     pub library_skill_id: Option<String>,
-    pub library_source_type: Option<String>,
     pub library_update_available: bool,
+    /// The library copy follows the copy this build published.
+    pub library_bundled: bool,
     pub library: SkillLocation,
     pub agents: Vec<AgentSkillLocation>,
 }
@@ -67,8 +76,13 @@ fn inspect_location(path: &Path, bundled_version: &Version) -> SkillLocation {
     }
 }
 
+fn follows_bundled(skill: &SkillRecord) -> bool {
+    skill.source_type == "local"
+        && skill.source_ref.as_deref().map(Path::new) == Some(bundled_skill::source_dir().as_path())
+}
+
 fn inspect(store: &SkillStore) -> Result<AgentControlStatus, AppError> {
-    let bundled_version = skill_metadata::parse_frontmatter(BUNDLED_SKILL)
+    let bundled_version = skill_metadata::parse_frontmatter(bundled_skill::document())
         .version
         .and_then(|value| Version::parse(&value).ok())
         .ok_or_else(|| AppError::internal("Bundled agent-hub-cli has no valid version"))?;
@@ -111,9 +125,12 @@ fn inspect(store: &SkillStore) -> Result<AgentControlStatus, AppError> {
     Ok(AgentControlStatus {
         bundled_version: bundled_version.to_string(),
         library_skill_id: skill.map(|skill| skill.id.clone()),
-        library_source_type: skill.map(|skill| skill.source_type.clone()),
-        library_update_available: skill
-            .is_some_and(|skill| skill.update_status == "update_available"),
+        library_bundled: skill.is_some_and(follows_bundled),
+        // A remote the entry still records may describe another CLI version,
+        // so only the copy this build published counts as an update.
+        library_update_available: skill.is_some_and(|skill| {
+            follows_bundled(skill) && skill.update_status == "update_available"
+        }),
         library: inspect_location(&library_path, &bundled_version),
         agents,
     })
@@ -127,5 +144,59 @@ pub async fn get_agent_control_status(
     tauri::async_runtime::spawn_blocking(move || inspect(&store)).await?
 }
 
+/// Install this build's copy of the skill, or bring the library copy to it.
+///
+/// An entry that followed another source is pointed at the bundled copy first,
+/// so the library's own review of removed files applies to the replacement.
+fn install_bundled(store: &SkillStore) -> Result<ReimportSkillResult, AppError> {
+    let source = bundled_skill::publish().map_err(AppError::io)?;
+    let source_ref = source.to_string_lossy().into_owned();
+    let skills = store.get_all_skills().map_err(AppError::db)?;
+    let Some(skill) = skills.into_iter().find(|skill| skill.name == SKILL_NAME) else {
+        let _lock =
+            RepoLock::acquire_foreground("install bundled CLI skill").map_err(AppError::db)?;
+        let installed =
+            installer::install_from_local(&source, Some(SKILL_NAME)).map_err(AppError::io)?;
+        let metadata = InstallSourceMetadata::local(&source);
+        let id = store_installed_skill_unlocked(store, &installed, &metadata, None)?;
+        return Ok(ReimportSkillResult {
+            skill: managed_skill_by_id(store, &id)?,
+            pending_removals: Vec::new(),
+            removal_approval: None,
+        });
+    };
+    if !follows_bundled(&skill) {
+        let _lock =
+            RepoLock::acquire_foreground("follow bundled CLI skill").map_err(AppError::db)?;
+        store
+            .update_skill_after_reinstall(
+                &skill.id,
+                &skill.name,
+                skill.description.as_deref(),
+                "local",
+                Some(&source_ref),
+                None,
+                None,
+                None,
+                None,
+                None,
+                skill.content_hash.as_deref(),
+                "update_available",
+            )
+            .map_err(AppError::db)?;
+        sync_metadata::write_all_from_db_unlocked(store).map_err(AppError::db)?;
+    }
+    reimport_local_skill_internal(store, &skill.id, None)
+}
+
+#[tauri::command]
+pub async fn install_bundled_agent_control(
+    store: State<'_, Arc<SkillStore>>,
+) -> Result<ReimportSkillResult, AppError> {
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || install_bundled(&store)).await?
+}
+
 #[cfg(test)]
+#[path = "tests/agent_control.rs"]
 mod tests;

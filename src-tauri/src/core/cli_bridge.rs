@@ -59,6 +59,11 @@ pub fn bridge_dir() -> PathBuf {
         .unwrap_or_else(|| central_repo::product_home_base_dir().join("bin"))
 }
 
+/// Whether a build or test redirected the bridge to stage its own copy.
+pub fn is_redirected() -> bool {
+    std::env::var_os("AGENT_HUB_BRIDGE_DIR").is_some()
+}
+
 /// Whether `name` is one of the files the bridge keeps in [`bridge_dir`].
 pub(crate) fn is_bridge_file(name: &str) -> bool {
     name == bridge_bin_name()

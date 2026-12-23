@@ -4,10 +4,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { createInstance } from "i18next";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import zh from "../i18n/zh.json";
-import type { AgentControlStatus } from "../lib/tauri";
-import { makeSkill } from "../../tests/fixtures/managedSkill";
-import { AgentControlSetupCard } from "./AgentControlSetupCard";
+import zh from "../../i18n/zh.json";
+import type { AgentControlStatus } from "../../lib/tauri";
+import { makeSkill } from "../../../tests/fixtures/managedSkill";
+import { AgentControlSetupCard } from "../AgentControlSetupCard";
 
 const api = vi.hoisted(() => ({
   status: vi.fn(),
@@ -15,9 +15,10 @@ const api = vi.hoisted(() => ({
   skills: vi.fn(),
   sync: vi.fn(),
   refresh: vi.fn(),
+  bundled: vi.fn(),
 }));
 const skill = { ...makeSkill(1), name: "agent-hub-cli" };
-vi.mock("../context/AppContext", () => ({
+vi.mock("../../context/AppContext", () => ({
   useApp: () => ({
     tools: [],
     managedSkills: [skill],
@@ -26,11 +27,12 @@ vi.mock("../context/AppContext", () => ({
     openSkillDetailById: vi.fn(),
   }),
 }));
-vi.mock("../lib/tauri", () => ({
+vi.mock("../../lib/tauri", () => ({
   getAgentControlStatus: api.status,
   getSettings: api.settings,
   getManagedSkills: api.skills,
   syncSkillToTool: api.sync,
+  installBundledAgentControl: api.bundled,
 }));
 vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
@@ -43,8 +45,8 @@ vi.mock("react-i18next", () => ({
 const status: AgentControlStatus = {
   bundled_version: "1.1.1",
   library_skill_id: skill.id,
-  library_source_type: "git",
   library_update_available: false,
+  library_bundled: false,
   library: {
     path: "/workspace/skills/agent-hub-cli",
     present: true,
@@ -75,6 +77,7 @@ beforeEach(() => {
   api.skills.mockResolvedValue([skill]);
   api.sync.mockResolvedValue(undefined);
   api.refresh.mockResolvedValue(undefined);
+  api.bundled.mockResolvedValue({ skill, pending_removals: [] });
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -121,4 +124,28 @@ it("makes Agent selection explicit instead of leaving the disabled action unexpl
   await act(async () => button("Codex").click());
   expect(button("Codex").getAttribute("aria-pressed")).toBe("false");
   expect(button("为所选 Agent 启用").disabled).toBe(true);
+});
+
+it("installs the copy bundled with the app instead of a remote checkout", async () => {
+  api.status.mockResolvedValue({
+    ...status,
+    library_skill_id: null,
+    library: { ...status.library, present: false, occupied: false },
+  });
+  await render();
+  expect(container.textContent).toContain("随应用内置");
+  await act(async () => button("安装到技能库").click());
+  expect(api.bundled).toHaveBeenCalledOnce();
+});
+
+it("updates the library copy from the bundled copy and sends removals to review", async () => {
+  api.status.mockResolvedValue({
+    ...status,
+    library: { ...status.library, version: "1.0.0", outdated: true },
+  });
+  api.bundled.mockResolvedValue({ skill, pending_removals: [{}] });
+  await render();
+  await act(async () => button("更新管理 Skill").click());
+  expect(api.bundled).toHaveBeenCalledOnce();
+  expect(api.sync).not.toHaveBeenCalled();
 });

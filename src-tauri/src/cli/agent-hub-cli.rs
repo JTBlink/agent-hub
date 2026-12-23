@@ -953,6 +953,10 @@ fn run(cli: Cli) -> anyhow::Result<()> {
     }
     if matches!(cli.command, Commands::PublishCliBridge) {
         let path = crate::core::cli_bridge::publish_current(crate::product::version())?;
+        // A staged copy must not replace the skill the installed app published.
+        if !crate::core::cli_bridge::is_redirected() {
+            crate::core::bundled_skill::publish()?;
+        }
         print_json(&serde_json::json!({"ok":true,"path":path}), cli.json);
         return Ok(());
     }

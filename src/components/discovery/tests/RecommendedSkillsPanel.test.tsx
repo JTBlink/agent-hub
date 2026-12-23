@@ -34,6 +34,12 @@ const publishedCatalog: GitPreviewResult = {
       description: "Manage the shared skill library.",
     },
     {
+      repo_path: "skills/engineering/code-review",
+      rel_path: "engineering/code-review",
+      name: "code-review",
+      description: "Review changes.",
+    },
+    {
       repo_path: "skills/engineering/nested/new-skill",
       rel_path: "engineering/nested/new-skill",
       name: "New Skill",
@@ -66,7 +72,7 @@ const renderPanel = () =>
       <StrictMode>
         <I18nextProvider i18n={i18n}>
           <RecommendedSkillsPanel
-            isInstalled={(skill) => skill.skill_id === "agent-hub-cli"}
+            isInstalled={(skill) => skill.skill_id === "code-review"}
             installing={null}
             onInstall={onInstall}
           />
@@ -86,7 +92,7 @@ it("shows bundled cards while the remote catalog is pending and reuses it when r
     .mockResolvedValue(publishedCatalog);
 
   await renderPanel();
-  expect(host.textContent).toContain("agent-hub-cli");
+  expect(host.textContent).toContain("code-review");
   expect(host.textContent).not.toContain("New Skill");
   expect(host.textContent).not.toContain(i18n.t("common.loading"));
 
@@ -108,7 +114,7 @@ it("shows bundled cards while the remote catalog is pending and reuses it when r
   expect(previewGitInstall).toHaveBeenCalledTimes(2);
 });
 
-it("lists every discovered skill and uses its repository location for card actions", async () => {
+it("lists discovered skills except the CLI skill shipped with the app and uses repository locations for card actions", async () => {
   vi.mocked(previewGitInstall).mockResolvedValue(publishedCatalog);
   await renderPanel();
 
@@ -118,7 +124,7 @@ it("lists every discovered skill and uses its repository location for card actio
   expect(cancelGitPreview).toHaveBeenCalledExactlyOnceWith("<temp>/skills");
   expect(
     [...host.querySelectorAll("h3")].map((heading) => heading.textContent),
-  ).toEqual(["agent-hub-cli", "New Skill"]);
+  ).toEqual(["code-review", "New Skill"]);
   expect(host.textContent).toContain("A newly published skill.");
 
   const installButtons = host.querySelectorAll<HTMLButtonElement>(
@@ -149,7 +155,7 @@ it("allows retrying a failed scan and distinguishes an empty repository", async 
 
   await renderPanel();
   expect(host.textContent).toContain("Network unavailable");
-  expect(host.textContent).toContain("agent-hub-cli");
+  expect(host.textContent).toContain("code-review");
 
   await act(async () => root.render(null));
   await renderPanel();

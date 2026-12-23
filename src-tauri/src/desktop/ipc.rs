@@ -239,6 +239,7 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         // Skills
         commands::skills::get_managed_skills,
         commands::agent_control::get_agent_control_status,
+        commands::agent_control::install_bundled_agent_control,
         commands::skills::get_skills_for_skill_group,
         commands::skills::get_skill_document,
         commands::skills::get_source_skill_document,
