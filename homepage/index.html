@@ -66,17 +66,62 @@
           <a href="#overview" aria-current="page">产品概览</a>
           <a href="docs/zh/changelog.html">发布记录</a>
           <a href="docs/zh/">帮助文档</a>
-          <a class="external" href="https://github.com/JTBlink/agent-hub"
-            >GitHub <span aria-hidden="true">↗</span></a
-          >
         </nav>
+        <div class="header-actions">
+          <a
+            class="external"
+            aria-label="GitHub"
+            href="https://github.com/JTBlink/agent-hub"
+            ><svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12 1a11 11 0 0 0-3.48 21.44c.55.1.75-.24.75-.53v-2.05c-3.06.67-3.71-1.3-3.71-1.3-.5-1.27-1.22-1.61-1.22-1.61-1-.69.08-.68.08-.68 1.1.08 1.68 1.14 1.68 1.14.98 1.68 2.57 1.2 3.2.92.1-.71.39-1.2.7-1.48-2.44-.28-5.01-1.22-5.01-5.44 0-1.2.43-2.19 1.13-2.96-.11-.28-.49-1.4.11-2.92 0 0 .93-.3 3.03 1.13a10.5 10.5 0 0 1 5.51 0c2.1-1.43 3.02-1.13 3.02-1.13.61 1.52.23 2.64.12 2.92.7.77 1.13 1.76 1.13 2.96 0 4.23-2.57 5.16-5.02 5.43.4.34.75 1.01.75 2.04v3.03c0 .29.2.64.76.53A11 11 0 0 0 12 1Z"
+              /></svg
+            ><span>GitHub</span></a
+          >
+          <a href="#download" class="header-download">下载应用</a>
+        </div>
       </div>
     </header>
-    <main id="main" class="wrap">
+    <main id="main">
       <section id="overview" class="hero-layout" aria-labelledby="hero-title">
-        <h1 id="hero-title">在项目中启动 Agent，<br />让例行任务自动运行。</h1>
-        <div class="art" aria-hidden="true">
-          <svg viewBox="0 0 540 260">
+        <a
+          class="latest"
+          href="https://github.com/JTBlink/agent-hub/releases"
+          data-release-link
+        >
+          <span
+            ><span data-release-label>开发版本</span> v<span
+              data-release-version
+              >__APP_VERSION__</span
+            ></span
+          >
+          查看更新
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m9 6 6 6-6 6" />
+          </svg>
+        </a>
+        <h1 id="hero-title">一个工作台，<br />管理多个 Agent</h1>
+        <p class="lead">
+          在工作树中管理代码、终端和技能。<br />让 Agent
+          定时巡检项目，自动审查代码。
+        </p>
+        <div class="actions">
+          <a class="button primary" href="#download" data-download>
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4" />
+            </svg>
+            <span>下载 AgentHub</span>
+          </a>
+          <a class="button" href="docs/zh/quick-start.html" data-start
+            >快速开始<svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 12h16m-7-7 7 7-7 7" /></svg
+          ></a>
+          <a class="button" href="#download" data-platforms hidden>其他平台</a>
+        </div>
+        <div class="art">
+          <div class="orbit"></div>
+          <div class="orbit far"></div>
+          <svg class="waves" aria-hidden="true" viewBox="0 0 540 260">
             <defs>
               <linearGradient id="spectrum" x1="0" y1="0" x2="1" y2="0">
                 <stop stop-color="#1487ff" stop-opacity="0" />
@@ -87,34 +132,32 @@
             </defs>
             <g stroke="url(#spectrum)" fill="none"></g>
           </svg>
-          <img src="./assets/app-mark.svg" alt="" width="180" height="180" />
-        </div>
-        <div class="actions">
-          <a class="button primary" href="#download" data-download>
+          <img
+            class="core"
+            src="./assets/app-mark.svg"
+            alt=""
+            width="180"
+            height="180"
+          />
+          <a class="feature-link" href="#features">
             <svg aria-hidden="true" viewBox="0 0 24 24">
-              <path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4" />
-            </svg>
-            <span>下载 AgentHub</span>
+              <path d="M4 8a9 9 0 1 1-.5 6M4 3v5h5M12 7v5l3 2" /></svg
+            >自动化任务
           </a>
-          <a class="button" href="docs/zh/quick-start.html" data-start
-            >快速开始</a
-          >
-          <a class="button" href="#download" data-platforms hidden>其他平台</a>
-          <a
-            class="latest"
-            href="https://github.com/JTBlink/agent-hub/releases"
-            data-release-link
-          >
-            <span
-              ><span data-release-label>开发版本</span> v<span
-                data-release-version
-                >__APP_VERSION__</span
-              ></span
-            >
-            查看更新 →
+          <a class="feature-link" href="#fleet">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <rect x="2" y="3" width="20" height="14" rx="3" />
+              <path d="M8 21h8m-4-4v4M5 11h3l2-4 3 7 2-4h4" /></svg
+            >多机器监控
           </a>
-          <button class="motion" hidden aria-label="暂停动画"></button>
+          <a class="feature-link" href="#preview">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <rect x="2" y="4" width="20" height="16" rx="3" />
+              <path d="m6 9 3 3-3 3m6 0h5" /></svg
+            >研发工作台
+          </a>
         </div>
+        <button class="motion" hidden aria-label="暂停动画"></button>
       </section>
       <section class="features" id="features" aria-labelledby="automation">
         <div class="stage">
@@ -157,9 +200,9 @@
             <a
               href="./assets/automation-execution.png"
               data-screenshot="自动化执行记录"
-              >查看执行记录</a
+              >查看执行记录 ↗</a
             >
-            <a href="#preview" data-show-preview="automation">查看任务日程</a>
+            <a href="#preview" data-show-preview="automation">查看任务日程 ↓</a>
           </div>
         </div>
       </section>
@@ -190,7 +233,7 @@
       </section>
       __PRODUCT_PREVIEWS__
       <div class="agents">
-        <p>支持的编程工具</p>
+        <p>Agent 示例</p>
         <ul>
           <li>
             <img
@@ -330,10 +373,9 @@
           <details>
             <summary>需要换掉现在使用的 Agent 吗？</summary>
             <p>
-              可以继续使用已安装的 Codex、Claude Code、OpenCode 或
-              Hermes。AgentHub 负责项目入口与上下文组织，Skills
-              也可部署到支持的其他工具。各 Agent
-              的安装、账号和服务由其自身管理。
+              可以继续使用你熟悉的
+              Agent。上方只列出了部分示例，工作台会显示本机已安装且已启用的
+              Agent。各工具的安装、账号和订阅由你分别管理。
             </p>
           </details>
           <details>
