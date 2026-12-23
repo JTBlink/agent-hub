@@ -29,7 +29,8 @@ const shots = [
   ["project-workspace.png", ""],
   ["git.png", ""],
   ["tasks.png", ""],
-  ["automation.png", ""],
+  ["fleet.png", ""],
+  ["automation.png", "&scheduled-reviews"],
   ["automation-hermes.png", "&automation-state=hermes"],
   ["automation-create.png", "&automation-state=editor"],
   ["automation-cleanup.png", "&automation-state=cleanup-editor"],
@@ -66,7 +67,9 @@ try {
               ? "git"
               : name === "tasks.png"
                 ? "tasks"
-                : "automation";
+                : name === "fleet.png"
+                  ? "fleet"
+                  : "automation";
     const result = spawnSync(
       browser,
       [

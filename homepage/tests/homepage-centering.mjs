@@ -1,5 +1,5 @@
 // With the web-access CDP proxy on :3456, run against a served homepage build:
-// node tests/browser/homepage-centering.mjs http://localhost:4173/
+// node homepage/tests/homepage-centering.mjs http://localhost:4173/
 import assert from "node:assert/strict";
 
 const homepage = process.argv[2] ?? "http://localhost:4173/";
@@ -9,7 +9,7 @@ const sections = [
   ".workbench",
   ".agents",
   ".features",
-  ".workflow-layout",
+  "#fleet",
   ".faq",
   ".download-panel",
   ".site-footer",
@@ -40,7 +40,8 @@ try {
   })`);
 
   for (const width of [1440, 1920, 1101, 1100, 768, 601, 600, 390, 320]) {
-    const { clientWidth, scrollWidth, bounds } = await evaluate(`(async () => {
+    const { viewportWidth, clientWidth, scrollWidth, bounds } =
+      await evaluate(`(async () => {
       const frame = document.querySelector("#homepage-viewport");
       frame.style.width = "${width}px";
       const page = frame.contentDocument;
@@ -50,11 +51,12 @@ try {
         const { left, right } = page.querySelector(selector).getBoundingClientRect();
         return { selector, left, right: clientWidth - right };
       });
-      return { clientWidth, scrollWidth, bounds };
+      return { viewportWidth: frame.contentWindow.innerWidth, clientWidth, scrollWidth, bounds };
     })()`);
 
-    assert.equal(clientWidth, width, "The homepage viewport was not resized");
-    assert.equal(scrollWidth, width, `${width}px: horizontal overflow`);
+    assert.equal(viewportWidth, width, "The homepage viewport was not resized");
+    // A native vertical scrollbar occupies part of the viewport.
+    assert.equal(scrollWidth, clientWidth, `${width}px: horizontal overflow`);
     const [header] = bounds;
     assert.ok(header.left > 0, `${width}px: missing side gutter`);
     for (const { selector, left, right } of bounds) {

@@ -11,6 +11,7 @@
 | `tasks.png`                 | GitHub / GitLab 平台任务、项目筛选和账号入口       |
 | `skill-library.png`         | 全部技能、技能组、标签、来源与部署状态             |
 | `dashboard.png`             | 工作台概览、项目工作空间和近期技能                 |
+| `fleet.png`                 | 多机器监控、本机和远程机器的 CPU、内存及磁盘用量   |
 | `automation.png`            | 任务列表、日程、执行状态、创建和运行入口           |
 | `automation-create.png`     | 任务编辑器、项目目录、Agent 配置、提示词方案与日程 |
 | `automation-detail.png`     | 任务概述、源码、VS Code 打开和编辑入口             |

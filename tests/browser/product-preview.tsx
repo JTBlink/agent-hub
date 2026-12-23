@@ -1,6 +1,7 @@
 import contentFiles from "../../src-tauri/default-content.json";
 import bundledSkills from "virtual:agent-hub-recommended-skills";
 import { mockWindows } from "@tauri-apps/api/mocks";
+import { fleetSnapshot, scheduledReviews } from "./product-screenshot-fixtures";
 import { worktreeFixture } from "./worktree-fixture";
 import { taskTerminalFixture } from "./task-terminal-fixture";
 import React from "react";
@@ -359,6 +360,8 @@ automationTasks.push({
   is_builtin: true,
   location: "/System/Library/LaunchDaemons/com.apple.maintenance.plist",
 });
+if (previewParams.has("scheduled-reviews"))
+  automationTasks.push(...scheduledReviews(automationTasks[0]));
 const empty = previewParams.has("empty");
 const showUndeployed = previewParams.has("undeployed");
 const timestamp = 1791676800;
@@ -652,6 +655,12 @@ Object.assign(window, {
       const taskPreview = taskTerminalFixture(command, args);
       if (taskPreview.handled) return taskPreview.value;
       switch (command) {
+        case "fleet_monitor_snapshot":
+          return fleetSnapshot();
+        case "fleet_monitor_settings":
+          return { background: true, notifications: false };
+        case "fleet_monitor_active_count":
+          return 0;
         case "contribution_repository_choices":
           return [previewRepos];
         case "contribution_sync":
@@ -1107,6 +1116,7 @@ const { MySkills } = await import("../../src/views/MySkills");
 const { WorkspaceView } = await import("../../src/views/WorkspaceView");
 const { CODING_WORKSPACE_CONFIG, LOBSTER_WORKSPACE_CONFIG } =
   await import("../../src/views/workspaceConfigs");
+const { fleetMonitorRoutes } = await import("@app/fleet-monitor");
 const initialRoute =
   previewParams.get("view") === "contributions"
     ? "/contributions"
@@ -1124,7 +1134,9 @@ const initialRoute =
                 ? "/terminal"
                 : previewParams.get("view") === "automation"
                   ? `/automation${previewParams.has("task") ? `?task=${encodeURIComponent(previewParams.get("task") ?? "")}` : ""}`
-                  : "/my-skills";
+                  : previewParams.get("view") === "fleet"
+                    ? "/fleet-monitor"
+                    : "/my-skills";
 createRoot(document.getElementById("root")!).render(
   <MemoryRouter initialEntries={[initialRoute]}>
     <ThemeProvider>
@@ -1147,6 +1159,9 @@ createRoot(document.getElementById("root")!).render(
             }
           >
             <Route path="/" element={<Dashboard />} />
+            {fleetMonitorRoutes.map(({ path, element }) => (
+              <Route key={path} path={path} element={element} />
+            ))}
             <Route path="/tasks" element={<Tasks />} />
             <Route path="/contributions" element={<ContributionPage />} />
             <Route path="/git" element={<Git />} />

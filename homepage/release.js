@@ -33,6 +33,32 @@
     for (const element of document.querySelectorAll("[data-release-link]")) {
       element.href = `https://github.com/JTBlink/agent-hub/releases/tag/${encodeURIComponent(tag)}`;
     }
+    if (!Array.isArray(release.assets)) return;
+    const names = new Set(release.assets.map((asset) => asset?.name));
+    const platform = navigator.platform;
+    const preferred =
+      platform === "MacIntel" && !(navigator.maxTouchPoints > 1)
+        ? "universal.dmg"
+        : platform === "Win32"
+          ? "x64-setup.exe"
+          : platform === "Linux x86_64"
+            ? "amd64.AppImage"
+            : null;
+
+    for (const link of document.querySelectorAll("[data-package]")) {
+      const suffix = link.dataset.package;
+      const name = `AgentHub_${version}_${suffix}`;
+      if (!names.has(name)) continue;
+      link.href = `https://github.com/JTBlink/agent-hub/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(name)}`;
+      if (preferred === suffix) {
+        const primary = document.querySelector("[data-download]");
+        primary.href = link.href;
+        primary.querySelector("span").textContent =
+          `下载 ${link.dataset.system} 版`;
+        document.querySelector("[data-start]").hidden = true;
+        document.querySelector("[data-platforms]").hidden = false;
+      }
+    }
   } catch {
     // Keep the build version when GitHub is unavailable or rate limited.
   }

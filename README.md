@@ -102,6 +102,12 @@ agent-hub-cli --json automations logs '<task-id>' --run '<run-id>'
 
 需要执行时使用 `automations run '<task-id>'`；需要计划运行时使用 `automations resume '<task-id>'`。`run` 返回“已请求运行”，真实结果通过本次执行记录与业务证据核实。完整参数见 [CLI 说明](docs/help/zh/reference/cli.md)；Agent 使用规范见 [agent-hub-cli Skill](https://github.com/JTBlink/agent-hub-skills/blob/main/skills/productivity/agent-hub-cli/SKILL.md)。
 
+## 多机器监控
+
+并排查看本机与远程机器的 CPU、内存和磁盘用量。发现负载异常时，可以查看进程列表，点击机器名进入终端，或把机器和进程信息发给 Agent。
+
+![多机器监控中的本机和五台远程机器](docs/images/fleet.png)
+
 ## 安装与开始使用
 
 从[发布页](https://github.com/JTBlink/agent-hub/releases)下载对应平台的安装包，可用产物与功能以该版本说明为准。

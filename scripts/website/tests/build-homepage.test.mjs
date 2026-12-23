@@ -8,7 +8,7 @@ import { JSDOM } from "jsdom";
 
 it("builds a self-contained website with the current version and all local assets", () => {
   const outputDirectory = mkdtempSync(join(tmpdir(), "agenthub-homepage-"));
-  const root = fileURLToPath(new URL("../../", import.meta.url));
+  const root = fileURLToPath(new URL("../../../", import.meta.url));
   const outputPath = join(outputDirectory, "nested", "index.html");
   try {
     execFileSync(process.execPath, [
@@ -82,6 +82,9 @@ it("builds a self-contained website with the current version and all local asset
       "git.png",
       "tasks.png",
       "automation.png",
+      "automation-run-output.png",
+      "automation-execution.png",
+      "fleet.png",
     ]) {
       expect(
         readFileSync(join(dirname(outputPath), "assets", filename))

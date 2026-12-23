@@ -85,6 +85,8 @@ for (const file of [
   "tasks.png",
   "automation.png",
   "automation-execution.png",
+  "automation-run-output.png",
+  "fleet.png",
 ]) {
   copyFileSync(
     resolve(root, "docs/images", file),
