@@ -43,6 +43,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: i18n.t.bind(i18n) }),
 }));
 const status: AgentControlStatus = {
+  skill_name: "agent-hub-cli",
   bundled_version: "1.1.1",
   library_skill_id: skill.id,
   library_update_available: false,

@@ -135,21 +135,29 @@ node scripts/update-default-content.mjs "$content_revision"
 
 ### 为产品定制 CLI Skill
 
-目前各产品内嵌同一份 Skill，构建不会按产品清单改写内容。[products/skills/cli](../../../products/skills/cli/) 是标准版、个人版和 Agent Flow 共用的唯一副本，直接修改会影响所有产品。定制产品在自己的源码检出或分支中按下表修改，改完用该产品的构建入口重新构建桌面和 CLI。
+应用内嵌的 Skill 默认来自 [products/skills/cli](../../../products/skills/cli/)，标准版、个人版和本仓库构建的 Agent Flow 共用这一份，直接修改会影响所有产品。
 
-| 定制内容             | 修改位置                                                                                                                                                                                                                                                                                                                                                         |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Skill 正文与参考     | `SKILL.md`、`references/` 和 `scripts/`。目录内的文件都会内嵌，须为 UTF-8 文本。以 `.` 开头的条目和 `__pycache__` 不内嵌                                                                                                                                                                                                                                         |
-| Skill 名称           | `SKILL.md` 头部的 `name`、[bundled_skill.rs](../../../src-tauri/src/core/bundled_skill.rs) 的 `NAME`、[AgentControlSetupCard.tsx](../../../src/components/AgentControlSetupCard.tsx) 的 `SKILL_NAME`，以及 `src/i18n/` 中 `agentControl` 的提示文案。应用按这个名称查找技能库中的副本，改名后旧名称的副本不再被识别，需要用户重新安装或先用 `skills rename` 改名 |
-| CLI 名称与安装位置   | `SKILL.md`「使用前检查」里的 `~/.agent-hub/bin` 和 `agent-hub-cli`，改为产品清单的 `cliName` 和该产品的数据目录。正文其余的 `agent-hub-cli`、`~/.agent-hub`，以及 `references/` 中的 `~/.agent-hub` 一并替换。Agent Flow 的 `cliName` 是 `agent-flow-cli`，目前内嵌的正文仍指向 `agent-hub-cli`                                                                  |
-| 产品名称与文档链接   | 正文和 `references/` 中的 `AgentHub`，以及指向 `jtblink.github.io/agent-hub` 的帮助链接                                                                                                                                                                                                                                                                          |
-| 未启用功能对应的章节 | 只有 `machines` 命令随 `herdr` 功能裁剪。产品清单未启用 `herdr` 时，删除「个人远程机器」和 `references/remote-development.md`，并从头部 `description`、「使用前检查」的 `machines exec` 说明、「查找或恢复终端会话」和 `references/session-recovery.md` 中去掉 Herdr 相关内容。其余章节的命令在所有产品中都存在，按产品是否对外提供决定去留                      |
-| 推荐技能与内容快照   | [recommendedSkills.ts](../../../src/lib/recommendedSkills.ts) 按目录名 `agent-hub-cli` 隐藏内容仓库中的镜像，[update-default-content.mjs](../../../scripts/update-default-content.mjs) 按路径 `skills/productivity/agent-hub-cli/` 把镜像排除在快照之外。改了 Skill 名称且另有镜像时同步调整                                                                     |
-| 打包范围             | 目录位置变化时，同步 [default_content.rs](../../../src-tauri/build/default_content.rs) 的读取路径，以及 SDK 的 [package-runtime.mjs](../../../packages/agent-hub-core/package-runtime.mjs) 和 `package-layout.json`                                                                                                                                              |
+以 SDK 为宿主的定制产品在自己的仓库维护 Skill，启动时注册给 Core，不修改 Core 源码。桌面入口和 CLI 入口都在 `product::initialize` 之后调用一次：
 
-修改后验证三项：`SKILL.md` 头部有合法的 `name` 和语义化 `metadata.version`；用该产品的 CLI 逐条运行正文示例的 `--help`；在桌面的管理 Skill 卡片安装后，技能库中的版本与内嵌版本一致。
+```rust
+agent_hub_runtime::product::initialize(IDENTITY)?;
+agent_hub_runtime::core::bundled_skill::initialize(CLI_SKILL)?;
+```
 
-计划把名称替换和按功能裁剪改为构建时按产品清单渲染，并支持 `products/<产品 ID>/skills/cli/` 覆盖目录。实现后更新本节。
+`CLI_SKILL` 是 `&[(&str, &str)]`，每项为相对路径和文件内容，路径用 `/` 分隔，必须包含 `SKILL.md`。通常由产品的 `build.rs` 遍历 Skill 目录生成 `include_str!` 列表。注册后，管理 Skill 卡片安装和更新的就是这份内容，发布目录为数据目录的 `cache/bundled-skills/<Skill 名称>`。
+
+| 定制内容             | 产品需要做的事                                                                                                                                                                                                                                                               |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Skill 名称           | 写在 `SKILL.md` 头部的 `name`。Core 用它查找技能库条目、命名发布目录并显示在卡片文案中，无需改代码。与标准版共用数据目录的产品必须使用不同的名称，否则两个应用会互相覆盖发布目录。改名后旧名称的副本不再被识别，需要用户重新安装或先用 `skills rename` 改名                  |
+| Skill 版本           | `SKILL.md` 头部的 `metadata.version`，须为语义化版本。技能库副本的版本低于它时，卡片提示更新                                                                                                                                                                                 |
+| CLI 名称与安装位置   | 正文「使用前检查」里的 CLI 路径和文件名，改为产品清单的 `cliName` 和该产品的主目录（标准版为 `~/.agent-hub/bin`，其他产品为 `~/.agent-hub-<产品 ID>/bin`）。正文其余的 `agent-hub-cli`、`~/.agent-hub` 按产品实际目录替换。数据目录由 `dataId` 决定，可能与 CLI 所在目录不同 |
+| 产品名称与文档链接   | 正文和 `references/` 中的 `AgentHub`，以及指向 `jtblink.github.io/agent-hub` 的帮助链接                                                                                                                                                                                      |
+| 未启用功能对应的章节 | 只有 `machines` 命令随 `herdr` 功能裁剪。未启用 `herdr` 时，删除「个人远程机器」和 `references/remote-development.md`，并从头部 `description`、「使用前检查」的 `machines exec` 说明、「查找或恢复终端会话」和 `references/session-recovery.md` 中去掉 Herdr 相关内容        |
+| 文件范围             | 注册列表里的文件原样安装，须为 UTF-8 文本。不要包含 `.` 开头的条目和 `__pycache__`                                                                                                                                                                                           |
+
+注册时 Core 校验 `SKILL.md` 的名称和版本以及路径格式，不合规时启动失败。修改后再验证两项：用该产品的 CLI 逐条运行正文示例的 `--help`；在桌面的管理 Skill 卡片安装后，技能库中的版本与注册的版本一致。
+
+在本仓库内直接改 `products/skills/cli` 的产品，还要同步这些按名称或路径写死的位置：[recommendedSkills.ts](../../../src/lib/recommendedSkills.ts) 隐藏内容仓库镜像的目录名，[update-default-content.mjs](../../../scripts/update-default-content.mjs) 排除镜像的路径，目录位置变化时 [default_content.rs](../../../src-tauri/build/default_content.rs) 的读取路径，以及 SDK 的 [package-runtime.mjs](../../../packages/agent-hub-core/package-runtime.mjs) 和 `package-layout.json`。
 
 ## 复用和升级 Rust 核心库
 

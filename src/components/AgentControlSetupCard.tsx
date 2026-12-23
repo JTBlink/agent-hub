@@ -16,9 +16,6 @@ import {
 /** Dismissal flag, same shape as the backup first-run prompt. */
 const PROMPT_SETTING_KEY = "agent_control_setup_prompt";
 
-/** The library skill that teaches an agent to drive agent-hub. */
-const SKILL_NAME = "agent-hub-cli";
-
 /**
  * Entry for installing, deploying, or updating the bundled management Skill.
  * The status comes from the actual library and Agent paths, not the saved name.
@@ -55,7 +52,7 @@ export function AgentControlSetupCard({
 
   useEffect(() => {
     void refreshStatus().catch((error) => {
-      console.error("Failed to inspect agent-hub-cli paths:", error);
+      console.error("Failed to inspect the management skill paths:", error);
     });
   }, [refreshStatus, managedSkills, tools]);
 
@@ -120,7 +117,9 @@ export function AgentControlSetupCard({
         }
       }
       const skills = await api.getManagedSkills();
-      const installed = skills.find((skill) => skill.name === SKILL_NAME);
+      const installed = skills.find(
+        (skill) => skill.name === status.skill_name,
+      );
       if (!installed) {
         throw new Error(t("agentControl.errorNotFound"));
       }
@@ -159,6 +158,7 @@ export function AgentControlSetupCard({
           <p className="mt-0.5 text-xs leading-5 text-muted">
             {t(`agentControl.${mode}Body`, {
               version: status.bundled_version,
+              name: status.skill_name,
             })}
           </p>
 

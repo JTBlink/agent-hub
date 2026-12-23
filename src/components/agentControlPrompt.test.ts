@@ -7,6 +7,7 @@ import {
 } from "./agentControlPrompt";
 
 const status = (): AgentControlStatus => ({
+  skill_name: "agent-hub-cli",
   bundled_version: "1.1.1",
   library_skill_id: "skill-1",
   library_bundled: false,

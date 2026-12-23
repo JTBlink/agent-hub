@@ -293,6 +293,7 @@ export interface AgentControlAgentLocation extends AgentControlLocation {
 }
 
 export interface AgentControlStatus {
+  skill_name: string;
   bundled_version: string;
   library_skill_id: string | null;
   library_update_available: boolean;

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- 宿主可用 `core::bundled_skill::initialize` 注册产品自己的 CLI Skill，管理 Skill 的安装、更新和发布目录按其 `SKILL.md` 的名称进行。未注册时使用 Core 内置的 `agent-hub-cli` Skill。
+
 ## [0.6.1]
 
 - 大工作区搜索可扫完整个 checkout，新查询会停止同一窗口中的旧扫描。

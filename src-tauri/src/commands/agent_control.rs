@@ -19,8 +19,6 @@ use crate::core::{
     sync_engine, sync_metadata, tool_adapters, tool_service,
 };
 
-const SKILL_NAME: &str = bundled_skill::NAME;
-
 #[derive(Debug, Serialize)]
 pub struct SkillLocation {
     pub path: String,
@@ -43,6 +41,8 @@ pub struct AgentSkillLocation {
 
 #[derive(Debug, Serialize)]
 pub struct AgentControlStatus {
+    /// The name this product's CLI skill is installed under.
+    pub skill_name: String,
     pub bundled_version: String,
     pub library_skill_id: Option<String>,
     pub library_update_available: bool,
@@ -55,8 +55,8 @@ pub struct AgentControlStatus {
 fn inspect_location(path: &Path, bundled_version: &Version) -> SkillLocation {
     let occupied = path.symlink_metadata().is_ok();
     let metadata = skill_metadata::parse_skill_md(path);
-    let present =
-        skill_metadata::is_valid_skill_dir(path) && metadata.name.as_deref() == Some(SKILL_NAME);
+    let present = skill_metadata::is_valid_skill_dir(path)
+        && metadata.name.as_deref() == Some(bundled_skill::name());
     let version = present.then_some(metadata.version).flatten();
     let outdated = present
         && match version
@@ -85,16 +85,18 @@ fn inspect(store: &SkillStore) -> Result<AgentControlStatus, AppError> {
     let bundled_version = skill_metadata::parse_frontmatter(bundled_skill::document())
         .version
         .and_then(|value| Version::parse(&value).ok())
-        .ok_or_else(|| AppError::internal("Bundled agent-hub-cli has no valid version"))?;
+        .ok_or_else(|| AppError::internal("The bundled CLI skill has no valid version"))?;
     let skills = store.get_all_skills().map_err(AppError::db)?;
-    let skill = skills.iter().find(|skill| skill.name == SKILL_NAME);
+    let skill = skills
+        .iter()
+        .find(|skill| skill.name == bundled_skill::name());
     let library_path = skill
         .map(|skill| PathBuf::from(&skill.central_path))
-        .unwrap_or_else(|| central_repo::skills_dir().join(SKILL_NAME));
+        .unwrap_or_else(|| central_repo::skills_dir().join(bundled_skill::name()));
     let targets = store.get_all_targets().map_err(AppError::db)?;
     let target_name = skill
         .map(|skill| sync_engine::target_dir_name(&library_path, &skill.name))
-        .unwrap_or_else(|| SKILL_NAME.to_string());
+        .unwrap_or_else(|| bundled_skill::name().to_string());
     let disabled = tool_service::get_disabled_tools(store);
 
     let agents = tool_adapters::all_tool_adapters(store)
@@ -123,6 +125,7 @@ fn inspect(store: &SkillStore) -> Result<AgentControlStatus, AppError> {
         .collect();
 
     Ok(AgentControlStatus {
+        skill_name: bundled_skill::name().to_string(),
         bundled_version: bundled_version.to_string(),
         library_skill_id: skill.map(|skill| skill.id.clone()),
         library_bundled: skill.is_some_and(follows_bundled),
@@ -152,11 +155,14 @@ fn install_bundled(store: &SkillStore) -> Result<ReimportSkillResult, AppError> 
     let source = bundled_skill::publish().map_err(AppError::io)?;
     let source_ref = source.to_string_lossy().into_owned();
     let skills = store.get_all_skills().map_err(AppError::db)?;
-    let Some(skill) = skills.into_iter().find(|skill| skill.name == SKILL_NAME) else {
+    let Some(skill) = skills
+        .into_iter()
+        .find(|skill| skill.name == bundled_skill::name())
+    else {
         let _lock =
             RepoLock::acquire_foreground("install bundled CLI skill").map_err(AppError::db)?;
-        let installed =
-            installer::install_from_local(&source, Some(SKILL_NAME)).map_err(AppError::io)?;
+        let installed = installer::install_from_local(&source, Some(bundled_skill::name()))
+            .map_err(AppError::io)?;
         let metadata = InstallSourceMetadata::local(&source);
         let id = store_installed_skill_unlocked(store, &installed, &metadata, None)?;
         return Ok(ReimportSkillResult {

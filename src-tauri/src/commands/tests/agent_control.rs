@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn checks_the_real_skill_directory_and_its_version() {
     let temp = tempfile::tempdir().unwrap();
-    let path = temp.path().join(SKILL_NAME);
+    let path = temp.path().join(bundled_skill::name());
     let bundled = skill_metadata::parse_frontmatter(bundled_skill::document())
         .version
         .map(|version| Version::parse(&version).unwrap())
@@ -61,7 +61,7 @@ fn library() -> Library {
 
 /// A copy that came from the public repository, one version behind this build.
 fn remote_copy(library: &Library) -> PathBuf {
-    let central = central_repo::skills_dir().join(SKILL_NAME);
+    let central = central_repo::skills_dir().join(bundled_skill::name());
     std::fs::create_dir_all(&central).unwrap();
     std::fs::write(
         central.join("SKILL.md"),
@@ -72,7 +72,7 @@ fn remote_copy(library: &Library) -> PathBuf {
         .store
         .insert_skill(&crate::core::skill_store::SkillRecord {
             id: "skill-id".into(),
-            name: SKILL_NAME.into(),
+            name: bundled_skill::name().into(),
             description: None,
             source_type: "git".into(),
             source_ref: Some("https://example.invalid/skills.git".into()),

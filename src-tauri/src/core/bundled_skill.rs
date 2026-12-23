@@ -7,21 +7,84 @@
 //! existing local-skill paths instead of a network checkout that may describe
 //! a newer CLI than the one installed.
 
-use anyhow::{Context, Result};
+use anyhow::{ensure, Context, Result};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use super::central_repo;
+use super::{central_repo, skill_metadata};
 
-pub const NAME: &str = "agent-hub-cli";
-/// Every file of the skill by `/`-separated relative path.
-fn files() -> &'static BTreeMap<String, String> {
-    static FILES: OnceLock<BTreeMap<String, String>> = OnceLock::new();
-    FILES.get_or_init(|| {
-        serde_json::from_str(crate::default_content!("cli-skill.json"))
-            .expect("bundled CLI skill manifest")
+/// A skill's files by `/`-separated relative path.
+type Files = BTreeMap<String, String>;
+
+struct Skill {
+    name: String,
+    files: Files,
+}
+
+static SKILL: OnceLock<Skill> = OnceLock::new();
+
+fn read(files: Files) -> Result<Skill> {
+    let document = files.get("SKILL.md").context("CLI skill has no SKILL.md")?;
+    let metadata = skill_metadata::parse_frontmatter(document);
+    let name = metadata.name.context("CLI skill has no name")?;
+    ensure!(
+        skill_metadata::sanitize_skill_name(&name).as_deref() == Some(name.as_str()),
+        "Invalid CLI skill name"
+    );
+    ensure!(
+        metadata
+            .version
+            .is_some_and(|version| semver::Version::parse(&version).is_ok()),
+        "CLI skill has no semantic version"
+    );
+    ensure!(
+        files.keys().all(|path| {
+            Path::new(path)
+                .components()
+                .all(|part| matches!(part, std::path::Component::Normal(_)))
+        }),
+        "Invalid CLI skill file path"
+    );
+    Ok(Skill { name, files })
+}
+
+/// Ship a product's own CLI skill instead of the one built into Core.
+///
+/// Call before constructing the desktop builder or parsing CLI arguments, next
+/// to [`crate::product::initialize`]. The skill takes the `name` in its
+/// `SKILL.md`, so a product whose CLI is named differently keeps its own
+/// library entry and published copy.
+pub fn initialize(files: &[(&str, &str)]) -> Result<()> {
+    let files: Files = files
+        .iter()
+        .map(|(path, content)| ((*path).to_owned(), (*content).to_owned()))
+        .collect();
+    let skill = read(files)?;
+    let mut proposed = Some(skill);
+    let current = SKILL.get_or_init(|| proposed.take().expect("proposed CLI skill"));
+    ensure!(
+        proposed.map_or(true, |proposed| proposed.files == current.files),
+        "The CLI skill has already been initialized"
+    );
+    Ok(())
+}
+
+fn skill() -> &'static Skill {
+    SKILL.get_or_init(|| {
+        let files = serde_json::from_str(crate::default_content!("cli-skill.json"))
+            .expect("bundled CLI skill manifest");
+        read(files).expect("bundled CLI skill")
     })
+}
+
+fn files() -> &'static Files {
+    &skill().files
+}
+
+/// The name the skill is installed under.
+pub fn name() -> &'static str {
+    &skill().name
 }
 
 /// `SKILL.md` of the bundled copy.
@@ -30,7 +93,9 @@ pub fn document() -> &'static str {
 }
 
 pub fn source_dir() -> PathBuf {
-    central_repo::cache_dir().join("bundled-skills").join(NAME)
+    central_repo::cache_dir()
+        .join("bundled-skills")
+        .join(name())
 }
 
 /// Make [`source_dir`] hold exactly this build's copy.
