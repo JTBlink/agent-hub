@@ -38,7 +38,7 @@ export function useMachineSidebar(
   source: ReturnType<typeof useHerdrSnapshot>,
   localWorkspaces: NonNullable<
     ComponentProps<typeof RemoteSidebar>["localWorkspaces"]
-  > & { onCreate?: () => void },
+  > & { onCreate?: () => void; onRemoteSelect: () => void },
   localAgents: MachineAgentLists & { view: HerdrSidebarView },
 ) {
   const { pathname, search } = useLocation();
@@ -63,6 +63,8 @@ export function useMachineSidebar(
     replace = false,
     newSpace = false,
   ) => {
+    // Selecting the remote route already on screen does not change the URL.
+    localWorkspaces.onRemoteSelect();
     void navigate(remoteUrl(target), {
       replace,
       state: { preserveSidebar: true, remoteNewSpace: newSpace },

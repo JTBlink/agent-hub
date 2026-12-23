@@ -35,10 +35,7 @@ import { cn } from "../../../utils";
 import { HerdrSidebarToolbar } from "./HerdrSidebarToolbar";
 import { herdrWorkspaceActions } from "./herdrWorkspaceActions";
 import { HerdrInstallPanel } from "./HerdrInstallPanel";
-import {
-  HerdrSpaceDialog,
-  type HerdrSpaceDialogRequest,
-} from "./HerdrSpaceDialog";
+import { useHerdrSpaceDialog } from "../hooks/useHerdrSpaceDialog";
 import { HerdrSidebarLists } from "./HerdrSidebarLists";
 import { HerdrSidebarStatus } from "./HerdrSidebarStatus";
 import { useHerdrSidebarLists } from "../hooks/useHerdrSidebarLists";
@@ -47,7 +44,11 @@ import { remoteLocation } from "../remote/navigation";
 import { useMachineSidebar } from "../remote/useMachineSidebar";
 import { setCurrentHerdrSession } from "../lib/currentHerdrSession";
 import { setHerdrSpaceColor } from "../hooks/useHerdrSpaceColors";
-import { useHerdrSidebarSelection } from "../hooks/useHerdrSidebarSelection";
+import {
+  herdrSidebarSelectionState,
+  useHerdrSidebarSelection,
+} from "../hooks/useHerdrSidebarSelection";
+import { openHerdrWorktree } from "../lib/openHerdrWorktree";
 
 export function SidebarHerdr({
   active,
@@ -103,13 +104,10 @@ export function SidebarHerdr({
   const [opened, setOpened] = useState<api.HerdrOpenedWorkspace | null>(() =>
     lastHerdrAttachment(readTerminalLayout()),
   );
-  const [spaceDialog, setSpaceDialog] =
-    useState<HerdrSpaceDialogRequest | null>(null);
   const inFlight = useRef(false);
-  const sessionSwitch = useRef(0);
   const panes = useHerdrPaneHistory(activeTerminal);
-  const { mounted, latest, route, beginSelection, opening, setOpening } =
-    useHerdrSidebarSelection(session);
+  const selection = useHerdrSidebarSelection(session, location);
+  const { mounted, latest } = selection;
   const current =
     opened?.target.session === session &&
     (!workspace.project ||
@@ -191,7 +189,7 @@ export function SidebarHerdr({
       state: {
         preserveSidebar: true,
         herdrAttachment: attachment,
-        herdrSidebarSelection: true,
+        ...herdrSidebarSelectionState,
       },
     });
     if (project) void refreshProjects();
@@ -273,7 +271,8 @@ export function SidebarHerdr({
       toast.error(getErrorMessage(cause, t("common.error"))),
   ) =>
     transact(async () => {
-      const scope = latest.current;
+      const stillSelected =
+        action.action === "create" ? selection.begin() : undefined;
       const created = await api.manageHerdrSpace(
         action,
         ...(session === DEFAULT_HERDR_SESSION ? [] : [session]),
@@ -288,8 +287,12 @@ export function SidebarHerdr({
             : value,
         );
       }
-      if (created && scope === latest.current) await move(created);
+      if (created && stillSelected?.()) await move(created, { stillSelected });
     }, onError);
+  const spaceDialog = useHerdrSpaceDialog({
+    disabled: busy || !coreSession || !inventory?.installed,
+    submit: manageSpace,
+  });
   const reorder = (from: string, to: string) => {
     const shared = isHerdrAppSpace(from);
     if (shared !== isHerdrAppSpace(to)) return;
@@ -308,7 +311,7 @@ export function SidebarHerdr({
     const { project, path } = workspace;
     if (!project) return;
     void transact(async () => {
-      const scope = latest.current;
+      const stillSelected = selection.begin();
       if (
         session === DEFAULT_HERDR_SESSION &&
         !inventory?.sessions.some(
@@ -316,13 +319,13 @@ export function SidebarHerdr({
         )
       )
         await api.prepareHerdrSession();
-      if (scope !== latest.current) return;
+      if (!stillSelected()) return;
       const value = await api.ensureHerdrWorkspace(session, project.id, path);
-      if (scope === latest.current) await move(value);
+      await move(value, { stillSelected });
     });
   };
   const selectSession = (name: string) => {
-    const request = ++sessionSwitch.current;
+    const stillSelected = selection.begin(undefined, name);
     source.setSession(name);
     setNotice("");
     const { project, path } = workspace;
@@ -338,10 +341,6 @@ export function SidebarHerdr({
     )
       return;
     // The backend validates the checkout even during a background worktree refresh.
-    const stillSelected = () =>
-      mounted.current &&
-      sessionSwitch.current === request &&
-      latest.current.route === route;
     void api
       .ensureHerdrWorkspace(name, project.id, path)
       .then((value) => {
@@ -355,7 +354,7 @@ export function SidebarHerdr({
   };
   const createSpace = () => {
     if (workspace.project)
-      setSpaceDialog({
+      spaceDialog.open({
         action: "create",
         project: workspace.project,
         path: selectedPath,
@@ -370,24 +369,18 @@ export function SidebarHerdr({
       )
         await api.refreshHerdrWorktrees(session);
     });
-  const open = async (
+  const select = async (
     id: string,
-    paneId?: string,
+    load: () => Promise<api.HerdrOpenedWorkspace>,
+    navigation?: { snapshotOnly: boolean },
     onOpened?: (value: api.HerdrOpenedWorkspace) => void,
   ) => {
     if (inFlight.current) return false;
-    const stillSelected = beginSelection();
-    const pending = { id };
-    setOpening(pending);
+    const stillSelected = selection.begin(id);
     setNotice("");
     try {
-      const pane = snapshot?.panes.find(
-        (item) => item.pane_id === paneId && item.workspace_id === id,
-      );
-      const value = await api.openHerdrWorkspace(session, id, pane?.pane_id);
-      // The resolved target can attach immediately. Terminal sync fills in
-      // any tabs or panes absent from the last sidebar snapshot.
-      if (await move(value, { snapshotOnly: true, stillSelected }))
+      const value = await load();
+      if (await move(value, { ...navigation, stillSelected }))
         onOpened?.(value);
       return true;
     } catch (cause) {
@@ -395,17 +388,38 @@ export function SidebarHerdr({
         setNotice(getErrorMessage(cause, t("herdr.workspaceUnavailable")));
       return false;
     } finally {
-      setOpening((value) => (value === pending ? undefined : value));
+      if (stillSelected()) selection.clearOpening();
       source.refresh();
     }
   };
+  // The resolved target can attach immediately. Terminal sync fills in any
+  // tabs or panes absent from the last sidebar snapshot.
+  const open = (
+    id: string,
+    paneId?: string,
+    onOpened?: (value: api.HerdrOpenedWorkspace) => void,
+  ) => {
+    const pane = snapshot?.panes.find(
+      (item) => item.pane_id === paneId && item.workspace_id === id,
+    );
+    return select(
+      id,
+      () => api.openHerdrWorkspace(session, id, pane?.pane_id),
+      { snapshotOnly: true },
+      onOpened,
+    );
+  };
+  const openWorktree = (projectId: string, path: string, parentId: string) =>
+    void select(`worktree:${path}`, () =>
+      openHerdrWorktree(session, projectId, path, parentId),
+    );
   const openAgent = useHerdrAgentSelection({
     session,
     coreSession,
     snapshot,
     projects,
     move: (value) =>
-      move(value, { snapshotOnly: true, stillSelected: beginSelection() }),
+      move(value, { snapshotOnly: true, stillSelected: selection.begin() }),
     open,
     onSeen: source.refresh,
     onError: (cause) => toast.error(getErrorMessage(cause, t("common.error"))),
@@ -413,22 +427,7 @@ export function SidebarHerdr({
   const openSpace = (id: string) => {
     void open(id, panes.forSpace(session, id, snapshot));
   };
-  const onManageSpace = coreSession
-    ? (action: "rename" | "close", space: api.HerdrWorkspace) =>
-        setSpaceDialog({
-          action,
-          workspaceId: space.workspace_id,
-          label: space.label,
-        })
-    : undefined;
-  const spaceDialogView = spaceDialog && (
-    <HerdrSpaceDialog
-      request={spaceDialog}
-      disabled={busy || !coreSession || !inventory?.installed}
-      onClose={() => setSpaceDialog(null)}
-      submit={manageSpace}
-    />
-  );
+  const onManageSpace = coreSession ? spaceDialog.manage : undefined;
   const machineSidebar = useMachineSidebar(
     active,
     remote,
@@ -438,6 +437,7 @@ export function SidebarHerdr({
       disabled: busy,
       session,
       onOpen: openSpace,
+      onRemoteSelect: selection.cancel,
       onManageSpace,
       onCreate: compact ? createSpace : undefined,
     },
@@ -475,7 +475,7 @@ export function SidebarHerdr({
     return (
       <>
         {machineSidebar.content}
-        {spaceDialogView}
+        {spaceDialog.view}
       </>
     );
   return (
@@ -569,20 +569,10 @@ export function SidebarHerdr({
                 source.refresh();
               },
               projects: active ? projects : [],
-              onOpenWorktree: (projectId, path, parentWorkspaceId) =>
-                void transact(async () => {
-                  const stillSelected = beginSelection();
-                  const value = await api.ensureHerdrWorkspace(
-                    session,
-                    projectId,
-                    path,
-                    parentWorkspaceId,
-                  );
-                  await move(value, { stillSelected });
-                }),
+              onOpenWorktree: openWorktree,
               spaces,
               allSpaces: allSpaces,
-              selected: opening?.id ?? current?.target.workspace_id,
+              selected: selection.opening ?? current?.target.workspace_id,
               disabled: busy,
               reorderDisabled: !workspaceOrder.ready || workspaceOrder.saving,
               onReorder: reorder,
@@ -593,7 +583,7 @@ export function SidebarHerdr({
           />
         )}
         {machineSidebar.footer}
-        {spaceDialogView}
+        {spaceDialog.view}
       </div>
     </>
   );
