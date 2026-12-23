@@ -33,6 +33,8 @@ fn network_template_starts_paused_and_uses_a_restricted_entry_without_changing_n
     }
     let result =
         std::process::Command::new(crate::core::automation::native::python_runtime().unwrap())
+            // Exercise the temporary legacy layout even when launched by another task.
+            .env_remove("AGENT_HUB_TASK_DIR")
             .arg("-c")
             .arg(include_str!("fixtures/network_reset_checks.py"))
             .arg(root.path())

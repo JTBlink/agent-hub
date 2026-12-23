@@ -7,6 +7,7 @@ pub(super) use builtin::directory_slug;
 #[cfg(test)]
 mod cleanup;
 #[cfg(all(test, target_os = "macos"))]
+#[path = "tests/templates.rs"]
 mod network_reset;
 
 #[derive(Serialize)]
