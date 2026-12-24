@@ -185,3 +185,27 @@ it("offers only color for the group of standalone terminals", async () => {
   expect(button("herdr.renameSpace")).toBeUndefined();
   expect(button("herdr.closeSpace")).toBeUndefined();
 });
+
+it("shares a color lookup when several machines mount together", async () => {
+  vi.mocked(getSettings).mockClear();
+  await act(async () =>
+    root.render(
+      <>
+        {["a", "b", "c"].map((id) => (
+          <RemoteMachineGroup
+            key={id}
+            machine={{ ...machine, id }}
+            session="shared"
+            active={false}
+            folded
+            onFold={vi.fn()}
+            onOpen={onOpen}
+            onClosed={onClosed}
+            onCreate={vi.fn()}
+          />
+        ))}
+      </>,
+    ),
+  );
+  expect(getSettings).toHaveBeenCalledTimes(1);
+});

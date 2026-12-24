@@ -37,7 +37,10 @@ export function followHerdr({
   let running = false;
   let queued: RefreshReason | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let dueAt = 0;
   const run = async (reason: RefreshReason) => {
+    // A busy stream must not postpone the authoritative read indefinitely.
+    if (reason === "pushed" && performance.now() >= dueAt) reason = "due";
     running = true;
     try {
       await read(reason);
@@ -46,7 +49,13 @@ export function followHerdr({
       if (!stopped) {
         const next = queued;
         queued = undefined;
-        timer = setTimeout(() => void run(next ?? "due"), next ? 0 : delay());
+        const now = performance.now();
+        const deadline = now + delay();
+        dueAt = reason === "pushed" ? Math.min(dueAt, deadline) : deadline;
+        timer = setTimeout(
+          () => void run(next ?? "due"),
+          next ? 0 : Math.max(0, dueAt - now),
+        );
       }
     }
   };

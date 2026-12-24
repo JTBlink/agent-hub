@@ -9,7 +9,7 @@ use std::{
     time::Duration,
 };
 
-const LIMIT: usize = 4 * 1024 * 1024;
+pub(super) const LIMIT: usize = 4 * 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(10);
 static CONNECTION: OnceLock<Mutex<Option<Connection>>> = OnceLock::new();
 

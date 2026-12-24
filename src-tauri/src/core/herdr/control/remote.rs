@@ -267,9 +267,8 @@ pub(crate) fn snapshot(
     let machine = client.connected(target)?;
     let document = read_layout(&mut client, &machine)?;
     // The local event stream carries every machine's terminals.
-    let streamed = watched
-        .then(|| core.watched_terminals())
-        .flatten()
+    let streamed = core
+        .watched_terminals(watched)
         .and_then(|mut listed| listed["terminals"].as_array_mut().map(std::mem::take));
     let terminals = match streamed {
         Some(terminals) => terminals,

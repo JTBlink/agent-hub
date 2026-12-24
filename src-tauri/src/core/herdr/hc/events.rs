@@ -99,10 +99,14 @@ fn feeds() -> std::sync::MutexGuard<'static, Feeds> {
 impl Core {
     /// Every terminal the event stream describes, or `None` until it is
     /// connected. Reading keeps the stream open and starts it when needed.
-    pub(crate) fn watched_terminals(&self) -> Option<Value> {
+    pub(crate) fn watched_terminals(&self, use_stream: bool) -> Option<Value> {
         let feed = self.feed()?;
         let mut state = feed.state();
         state.used = Instant::now();
+        // First and periodic reads keep the feed alive but list independently.
+        if !use_stream {
+            return None;
+        }
         state
             .lines
             .as_ref()
@@ -194,12 +198,14 @@ fn follow(core: &Core, feed: &Feed, session: &str) -> End {
         }
         match connection.next_data(channel, TICK) {
             Ok(Some(bytes)) => {
-                let changes = feed
+                let Some(changes) = feed
                     .state()
                     .lines
                     .as_mut()
-                    .map(|lines| lines.push(&bytes))
-                    .unwrap_or_default();
+                    .and_then(|lines| lines.push(&bytes))
+                else {
+                    return End::Lost;
+                };
                 changes.iter().for_each(|change| pending.note(change));
             }
             Ok(None) => {}
@@ -286,12 +292,19 @@ impl EventLines {
         }
     }
 
-    fn push(&mut self, bytes: &[u8]) -> Vec<Change> {
-        self.partial.extend_from_slice(bytes);
+    // Bound a line across frames and scan each fragment only once.
+    fn push(&mut self, bytes: &[u8]) -> Option<Vec<Change>> {
         let mut changes = Vec::new();
-        while let Some(end) = self.partial.iter().position(|byte| *byte == b'\n') {
-            let line: Value = serde_json::from_slice(&self.partial[..end]).unwrap_or_default();
-            self.partial.drain(..=end);
+        for part in bytes.split_inclusive(|byte| *byte == b'\n') {
+            if self.partial.len() + part.len() > rpc::LIMIT {
+                return None;
+            }
+            self.partial.extend_from_slice(part);
+            if !part.ends_with(b"\n") {
+                continue;
+            }
+            let line: Value = serde_json::from_slice(&self.partial).ok()?;
+            self.partial.clear();
             let event = &line["params"];
             match line["method"].as_str() {
                 // Events were dropped: the Core sends everything again.
@@ -317,7 +330,7 @@ impl EventLines {
                 _ => {}
             }
         }
-        changes
+        Some(changes)
     }
 
     /// One event's change to the terminal it names.

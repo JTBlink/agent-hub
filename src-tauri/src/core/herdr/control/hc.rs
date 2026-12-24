@@ -559,9 +559,9 @@ impl Core {
 
     /// The sidebar's view, with terminals from the Core's event stream once
     /// it is connected. Operations that just changed something list instead.
-    pub(super) fn watched_snapshot(&self, session: &str) -> Result<Snapshot> {
+    pub(super) fn sidebar_snapshot(&self, session: &str, watched: bool) -> Result<Snapshot> {
         self.require_session(session)?;
-        let terminals = match self.watched_terminals() {
+        let terminals = match self.watched_terminals(watched) {
             Some(terminals) => terminals,
             None => self.call("terminal.list", json!({}))?,
         };

@@ -13,9 +13,40 @@ const subscribe = (listener: () => void) => {
   };
 };
 
+// Mounted groups (including folded machines) feed the shared Agent list.
+const readers = new Map<string, number>();
+const inactive = new Set<string>();
+const inactiveLimit = 20;
+
+function retainInactive(scope: string) {
+  if (!snapshots.has(scope)) return;
+  inactive.delete(scope);
+  inactive.add(scope);
+  if (inactive.size > inactiveLimit) {
+    const oldest = inactive.values().next().value!;
+    inactive.delete(oldest);
+    snapshots.delete(oldest);
+  }
+}
+
+function observe(scope: string, listener: () => void) {
+  const unsubscribe = subscribe(listener);
+  inactive.delete(scope);
+  readers.set(scope, (readers.get(scope) ?? 0) + 1);
+  return () => {
+    unsubscribe();
+    const remaining = readers.get(scope)! - 1;
+    if (remaining) readers.set(scope, remaining);
+    else {
+      readers.delete(scope);
+      retainInactive(scope);
+    }
+  };
+}
+
 export function useRemoteState(scope: string) {
   return useSyncExternalStore(
-    subscribe,
+    useCallback((listener: () => void) => observe(scope, listener), [scope]),
     useCallback(() => snapshots.get(scope) ?? empty, [scope]),
   );
 }
@@ -27,13 +58,10 @@ export function useRemoteStates() {
 }
 
 export function publishRemoteState(scope: string, next: Snapshot) {
+  pending.delete(scope);
   if (next.error) next = { value: snapshots.get(scope)?.value, ...next };
-  snapshots.delete(scope);
   snapshots.set(scope, next);
-  if (snapshots.size > 20) {
-    const oldest = snapshots.keys().next().value;
-    if (oldest) snapshots.delete(oldest);
-  }
+  if (!readers.has(scope)) retainInactive(scope);
   version++;
   listeners.forEach((listener) => listener());
 }
@@ -59,19 +87,34 @@ export function requestRemoteWorkspaceAction(
   workspaceActions.get(scope)?.(action);
 }
 
+// A later read or a local edit supersedes both success and error responses.
+const pending = new Map<string, symbol>();
+export function beginRemoteRead(scope: string) {
+  const token = Symbol();
+  pending.set(scope, token);
+  return (next?: Snapshot) => {
+    if (pending.get(scope) !== token) return false;
+    pending.delete(scope);
+    if (next) publishRemoteState(scope, next);
+    return true;
+  };
+}
+
 /** The open workspace route owns polling for the machine it shows. */
 export async function reloadRemoteState(
   scope: string,
   session: string,
   machine: MachineRef,
-  routed: boolean,
 ) {
-  if (routed) return requestRemoteWorkspaceAction(scope, "refresh");
+  // Navigation may have changed while a pin or seen request was pending.
+  if (workspaceActions.has(scope))
+    return requestRemoteWorkspaceAction(scope, "refresh");
+  const finish = beginRemoteRead(scope);
   try {
-    publishRemoteState(scope, {
+    finish({
       value: await remoteSnapshot(session, machine),
     });
   } catch {
-    publishRemoteState(scope, { error: "unavailable" });
+    finish({ error: "unavailable" });
   }
 }

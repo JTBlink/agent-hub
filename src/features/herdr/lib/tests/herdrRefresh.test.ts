@@ -56,3 +56,41 @@ it("reads once at a time and repeats for changes that arrive during a read", asy
   await vi.advanceTimersByTimeAsync(10_000);
   expect(reasons).toHaveLength(3);
 });
+
+it("still lists afresh on time when pushes keep arriving", async () => {
+  const reasons: RefreshReason[] = [];
+  const follow = followHerdr({
+    session: "default",
+    scope: "box",
+    delay: () => 2000,
+    read: async (reason) => {
+      reasons.push(reason);
+    },
+  });
+  await vi.advanceTimersByTimeAsync(900);
+  events.listener!();
+  await vi.advanceTimersByTimeAsync(900);
+  events.listener!();
+  await vi.advanceTimersByTimeAsync(200);
+  follow.stop();
+  expect(reasons).toEqual(["requested", "pushed", "pushed", "due"]);
+});
+
+it("returns to the shorter polling interval as soon as the stream disconnects", async () => {
+  const reasons: RefreshReason[] = [];
+  let interval = 10_000;
+  const follow = followHerdr({
+    session: "default",
+    scope: "box",
+    delay: () => interval,
+    read: async (reason) => {
+      reasons.push(reason);
+    },
+  });
+  await vi.advanceTimersByTimeAsync(100);
+  interval = 2000;
+  events.listener!();
+  await vi.advanceTimersByTimeAsync(2000);
+  follow.stop();
+  expect(reasons).toEqual(["requested", "pushed", "due"]);
+});

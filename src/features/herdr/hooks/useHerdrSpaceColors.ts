@@ -30,12 +30,18 @@ function parse(value: string | null | undefined): Map<string, HerdrSpaceColor> {
 
 // Several lists in this window share one setting, so apply edits in order.
 let pending = Promise.resolve();
+const loading = new Set<string>();
 function update(
   session: string,
   edit?: (colors: Map<string, HerdrSpaceColor>) => boolean,
 ) {
   const operation = pending.then(async () => {
-    const colors = parse(await getSettings(settingKey(session)));
+    let colors: Map<string, HerdrSpaceColor>;
+    try {
+      colors = parse(await getSettings(settingKey(session)));
+    } finally {
+      if (!edit) loading.delete(session);
+    }
     if (edit?.(colors))
       await setSettings(
         settingKey(session),
@@ -88,7 +94,11 @@ export function useHerdrSpaceColors(session: string) {
       if (detail.session === session) setSnapshot(detail);
     };
     window.addEventListener(changed, receive);
-    void update(session).catch(() => {});
+    // All lists mounted during this read receive the same broadcast.
+    if (!loading.has(session)) {
+      loading.add(session);
+      void update(session).catch(() => {});
+    }
     return () => window.removeEventListener(changed, receive);
   }, [session]);
   return useCallback(

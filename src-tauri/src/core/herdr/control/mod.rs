@@ -179,8 +179,13 @@ impl HerdrControl {
     }
     /// `snapshot` for a view that follows the Core's event stream.
     pub fn watched_snapshot(&self, session: &str) -> Result<Snapshot> {
+        self.sidebar_snapshot(session, true)
+    }
+
+    /// Even a fresh sidebar read must subscribe before the first event arrives.
+    pub(crate) fn sidebar_snapshot(&self, session: &str, watched: bool) -> Result<Snapshot> {
         match &self.core {
-            Some(core) => core.watched_snapshot(session),
+            Some(core) => core.sidebar_snapshot(session, watched),
             None => self.snapshot(session),
         }
     }

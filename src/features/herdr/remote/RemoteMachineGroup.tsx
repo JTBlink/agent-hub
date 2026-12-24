@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { HerdrMachineGroupHeading } from "../components/HerdrMachineGroupHeading";
@@ -30,6 +30,7 @@ import { RemoteSpaceMenu } from "./RemoteSpaceMenu";
 import { machineStatus } from "./machineStatus";
 import { followHerdr } from "../lib/herdrRefresh";
 import {
+  beginRemoteRead,
   publishRemoteState,
   reloadRemoteState,
   useRemoteState,
@@ -64,8 +65,6 @@ export function RemoteMachineGroup({
   const colorOf = useHerdrSpaceColors(session);
   const [dialog, setDialog] = useState<HerdrSpaceDialogRequest>();
   const [busy, setBusy] = useState(false);
-  // Snapshots requested before an edit would briefly restore the old layout.
-  const revision = useRef(0);
   const connected = machine.state === "connected";
   const { id: machineId, name, session: remoteSession } = machine;
   useEffect(() => {
@@ -78,7 +77,7 @@ export function RemoteMachineGroup({
       delay: () => 12000,
       read: async (reason) => {
         if (document.visibilityState === "hidden") return;
-        const requested = revision.current;
+        const finish = beginRemoteRead(scope);
         try {
           const value = await remoteSnapshot(
             session,
@@ -86,10 +85,9 @@ export function RemoteMachineGroup({
             undefined,
             reason === "pushed",
           );
-          if (!closed && requested === revision.current)
-            publishRemoteState(scope, { value });
+          finish(closed ? undefined : { value });
         } catch {
-          if (!closed) publishRemoteState(scope, { error: "unavailable" });
+          finish(closed ? undefined : { error: "unavailable" });
         }
       },
     });
@@ -123,7 +121,7 @@ export function RemoteMachineGroup({
   const colorKey = (space: string) => remoteSpaceColorKey(machine, space);
   const setColor = (space: string, color?: HerdrSpaceColor) =>
     setHerdrSpaceColor(session, colorKey(space), color);
-  const refresh = () => reloadRemoteState(scope, session, machine, !!selected);
+  const refresh = () => reloadRemoteState(scope, session, machine);
   const submit = async (
     action: HerdrSpaceAction,
     onError: (error: unknown) => void,
@@ -163,7 +161,6 @@ export function RemoteMachineGroup({
       return false;
     } finally {
       setBusy(false);
-      revision.current++;
       void refresh();
     }
   };

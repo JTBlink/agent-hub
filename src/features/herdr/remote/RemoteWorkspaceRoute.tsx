@@ -22,7 +22,7 @@ import {
   type RemoteLocation,
 } from "./navigation";
 import {
-  publishRemoteState,
+  beginRemoteRead,
   subscribeRemoteWorkspaceActions,
   useRemoteState,
 } from "./remoteState";
@@ -110,6 +110,7 @@ function RemoteWorkspace({
       read: async (reason) => {
         if (reason !== "requested" && document.visibilityState === "hidden")
           return;
+        const finish = beginRemoteRead(scope);
         try {
           const snapshot = await remoteSnapshot(
             session,
@@ -117,18 +118,13 @@ function RemoteWorkspace({
             { space: focusedSpace, tab: focusedTab, pane: focusedPane },
             reason === "pushed",
           );
-          if (!closed) {
-            publishRemoteState(scope, { value: snapshot });
+          if (finish(closed ? undefined : { value: snapshot }) && !closed)
             setChecked(true);
-          }
         } catch (cause) {
-          if (!closed) {
-            // A failed refresh leaves the last verified layout available to browse.
-            publishRemoteState(scope, {
-              error: getErrorMessage(cause, String(cause)),
-            });
+          // A failed refresh leaves the last verified layout available to browse.
+          const error = getErrorMessage(cause, String(cause));
+          if (finish(closed ? undefined : { error }) && !closed)
             setChecked(true);
-          }
         }
       },
     });

@@ -174,12 +174,9 @@ pub async fn herdr_snapshot(
         if refresh_worktrees.unwrap_or(false) {
             control.refresh_worktrees(session).map_err(AppError::io)?;
         }
-        if watched.unwrap_or(false) {
-            control.watched_snapshot(session)
-        } else {
-            control.snapshot(session)
-        }
-        .map_err(AppError::io)
+        control
+            .sidebar_snapshot(session, watched.unwrap_or(false))
+            .map_err(AppError::io)
     })
     .await?
 }

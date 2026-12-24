@@ -103,7 +103,7 @@ function collectRemoteAgents(
       }
     }
   }
-  return { agents, workspaces, tabs, origins, focused, routedScope };
+  return { agents, workspaces, tabs, origins, focused };
 }
 
 function remoteAgentRow(
@@ -138,11 +138,16 @@ export function useRemoteAgents(
   open: (target: RemoteLocation) => void,
 ) {
   const { t } = useTranslation();
-  const { agents, workspaces, tabs, origins, focused, routedScope } =
-    collectRemoteAgents(session, machines, routed, useRemoteStates(), {
+  const { agents, workspaces, tabs, origins, focused } = collectRemoteAgents(
+    session,
+    machines,
+    routed,
+    useRemoteStates(),
+    {
       standalone: t("herdr.remote.standalone"),
       unnamed: t("herdr.remote.unnamedSpace"),
-    });
+    },
+  );
 
   const setLocalPinned = local.list.setPinned;
   const list: AgentList = {
@@ -166,14 +171,7 @@ export function useRemoteAgents(
         { address: target.pane, identity: agent.terminal_id },
         agent.revision,
       )
-        .then(() =>
-          reloadRemoteState(
-            scope,
-            session,
-            target.machine,
-            scope === routedScope,
-          ),
-        )
+        .then(() => reloadRemoteState(scope, session, target.machine))
         .catch(() => {});
     },
     setPinned:
@@ -191,12 +189,7 @@ export function useRemoteAgents(
                 pinned,
               );
             } finally {
-              void reloadRemoteState(
-                scope,
-                session,
-                machine,
-                scope === routedScope,
-              );
+              void reloadRemoteState(scope, session, machine);
             }
           }
         : undefined,

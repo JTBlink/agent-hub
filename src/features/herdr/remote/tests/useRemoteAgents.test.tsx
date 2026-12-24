@@ -11,7 +11,12 @@ import {
   type Machine,
 } from "../api";
 import { remoteScope, type RemoteLocation } from "../navigation";
-import { publishRemoteState } from "../remoteState";
+import {
+  publishRemoteState,
+  reloadRemoteState,
+  subscribeRemoteWorkspaceActions,
+  useRemoteState,
+} from "../remoteState";
 import { useRemoteAgents } from "../useRemoteAgents";
 
 vi.mock("../api", () => ({
@@ -243,4 +248,56 @@ it("marks the routed machine's focused agent as selected", async () => {
       (item) => item.getAttribute("title"),
     ),
   ).toEqual(["Fix login · lab"]);
+});
+
+function MachineView({ scope }: { scope: string }) {
+  const { value, error } = useRemoteState(scope);
+  return <output>{error ?? value?.spaces.length}</output>;
+}
+
+it("keeps every mounted machine even when more than twenty are connected", async () => {
+  const fleet = Array.from({ length: 21 }, (_, index) =>
+    machine(String(index)),
+  );
+  await act(async () =>
+    root.render(fleet.map(({ id }) => <MachineView key={id} scope={id} />)),
+  );
+  await act(async () => {
+    for (const item of fleet)
+      publishRemoteState(item.id, { value: layout(item, "blocked") });
+  });
+  expect(host.textContent).toBe("1".repeat(fleet.length));
+});
+
+it.each(["success", "error"])(
+  "ignores a late %s after closing a space",
+  async (outcome) => {
+    const item = machines[0];
+    const scope = remoteScope({ session: "default", machine: item });
+    await act(async () => root.render(<MachineView scope={scope} />));
+    const stale = layout(item, "working");
+    if (outcome === "error")
+      vi.mocked(remoteSnapshot).mockRejectedValueOnce(new Error());
+    else vi.mocked(remoteSnapshot).mockResolvedValueOnce(stale);
+    await act(async () => {
+      const pending = reloadRemoteState(scope, "default", item);
+      publishRemoteState(scope, { value: { machine: item, spaces: [] } });
+      await pending;
+    });
+    expect(host.textContent).toBe("0");
+  },
+);
+
+it("refreshes through the newly opened route when marking an agent seen finishes", async () => {
+  const item = machines[0];
+  const scope = remoteScope({ session: "default", machine: item });
+  const refresh = vi.fn();
+  const unsubscribe = subscribeRemoteWorkspaceActions(scope, refresh);
+  try {
+    await reloadRemoteState(scope, "default", item);
+    expect(refresh).toHaveBeenCalledWith("refresh");
+    expect(remoteSnapshot).not.toHaveBeenCalled();
+  } finally {
+    unsubscribe();
+  }
 });
