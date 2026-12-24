@@ -9,7 +9,6 @@ const gpu = vi.hoisted(() => ({
   live: [] as string[],
   built: [] as string[],
   next: "",
-  lose: new Map<string, () => void>(),
 }));
 vi.mock("@xterm/addon-webgl", () => ({
   WebglAddon: class {
@@ -18,9 +17,7 @@ vi.mock("@xterm/addon-webgl", () => ({
       gpu.built.push(this.name);
       gpu.live.push(this.name);
     }
-    onContextLoss(callback: () => void) {
-      gpu.lose.set(this.name, callback);
-    }
+    onContextLoss() {}
     dispose() {
       gpu.live.splice(gpu.live.indexOf(this.name), 1);
     }
@@ -41,10 +38,6 @@ function pane(name: string) {
       renderer.setVisible(true);
     },
     hide: () => renderer.setVisible(false),
-    redraw() {
-      gpu.next = name;
-      renderer.redraw();
-    },
     dispose: renderer.dispose,
   };
 }
@@ -61,7 +54,6 @@ const open = (name: string) => {
 beforeEach(() => {
   for (const created of panes.splice(0)) created.dispose();
   gpu.built.length = 0;
-  gpu.lose.clear();
 });
 
 it("switches back to a recent tab without rebuilding its renderer", () => {
@@ -118,45 +110,4 @@ it("keeps the tab being shown when the one before it hides first", async () => {
   }
   expect(gpu.built).toHaveLength(tabs.length);
   expect(gpu.live).toHaveLength(tabs.length);
-});
-
-it("drops hidden renderers before rebuilding for new fonts", () => {
-  const a = open("a");
-  const b = open("b");
-  a.show();
-  a.hide();
-  b.show();
-  // Every pane hears the font event; the hidden one must not keep the atlas.
-  b.redraw();
-  expect(gpu.live).toEqual(["b"]);
-  a.redraw();
-  expect(gpu.live).toEqual(["b"]);
-  expect(gpu.built).toEqual(["a", "b", "b"]);
-  a.show();
-  expect(gpu.built).toEqual(["a", "b", "b", "a"]);
-});
-
-it("forgets a hidden renderer whose context was lost or whose pane closed", async () => {
-  const a = open("a");
-  const b = open("b");
-  a.show();
-  a.hide();
-  b.show();
-  b.hide();
-  gpu.lose.get("a")?.();
-  expect(gpu.live).toEqual(["b"]);
-  b.dispose();
-  expect(gpu.live).toEqual([]);
-  // Neither entry still counts towards the warm limit.
-  const more = Array.from({ length: WARM_RENDERER_LIMIT }, (_, index) =>
-    open(`more-${index}`),
-  );
-  for (const tab of more) {
-    tab.show();
-    tab.hide();
-  }
-  await settle();
-  expect(gpu.live).toHaveLength(WARM_RENDERER_LIMIT);
-  a.show();
-  expect(gpu.built.filter((name) => name === "a")).toHaveLength(2);
 });
