@@ -15,6 +15,8 @@ import type {
 import {
   previewRemoteAgent,
   sendRemote,
+  startRemoteInPane,
+  type AgentSelection,
   type MachineRef,
   type PaneRef,
   type Placement,
@@ -73,6 +75,16 @@ export function RemoteShortcutBar({
     if (!canLaunch) onError(t("terminalToolbar.unavailable"));
     else await onSpawn({ token: crypto.randomUUID(), destination, ...extra });
   };
+  const startAgent = async (selection: AgentSelection, shortcut?: string) => {
+    if (!canLaunch) return onError(t("terminalToolbar.unavailable"));
+    const preview = await previewRemoteAgent(
+      session,
+      machine,
+      destination,
+      selection,
+    );
+    await start({ agent: { ...preview, selection }, shortcut });
+  };
   const deliver = async (plan: RemoteShortcutPlan) => {
     switch (plan.run) {
       case "refuse":
@@ -106,17 +118,15 @@ export function RemoteShortcutBar({
         )
           await start({ command: plan.text, directory: pane?.cwd });
         return;
-      case "spawn": {
-        const { selection, shortcut } = plan;
-        if (!canLaunch) return onError(t("terminalToolbar.unavailable"));
-        const preview = await previewRemoteAgent(
-          session,
-          machine,
-          destination,
-          selection,
-        );
-        await start({ agent: { ...preview, selection }, shortcut });
-      }
+      case "start":
+        if (
+          !pane ||
+          !(await startRemoteInPane(session, machine, pane, plan.selection))
+        )
+          await startAgent(plan.selection);
+        return;
+      case "spawn":
+        return startAgent(plan.selection, plan.shortcut);
     }
   };
   const onLaunch = async (entry: ToolbarEntry, launch: ShortcutIntent) => {

@@ -117,7 +117,7 @@ impl AgentSelection {
     }
 }
 
-fn agent_argv(selection: &AgentSelection) -> Result<Vec<String>> {
+pub(super) fn agent_argv(selection: &AgentSelection) -> Result<Vec<String>> {
     let mut launch = crate::core::agent_launch_config::resolve_scheme(
         &selection.agent,
         selection.scheme.as_deref(),

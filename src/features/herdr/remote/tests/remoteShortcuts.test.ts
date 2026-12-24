@@ -66,13 +66,23 @@ test("an Agent shortcut with a prompt only continues its own conversation", () =
   });
 });
 
-test("an Agent shortcut without a prompt starts a new remote tab", () => {
-  expect(
-    remoteShortcutPlan(entry(), { kind: "agent", agent: "claude" }, claude),
-  ).toEqual({
-    run: "spawn",
-    selection: { agent: "claude", scheme: undefined, prompt: undefined },
+test("an Agent shortcut without a prompt prefers the selected remote shell", () => {
+  const launch = { kind: "agent", agent: "claude" } as const;
+  const selection = { agent: "claude", scheme: undefined, prompt: undefined };
+  expect(remoteShortcutPlan(entry(), launch, shell)).toEqual({
+    run: "start",
+    selection,
   });
+  // A running Agent, no terminal, or the new-tab run mode leaves the pane alone.
+  for (const [fields, pane] of [
+    [{}, claude],
+    [{}, undefined],
+    [{ new_tab: true }, shell],
+  ] as const)
+    expect(remoteShortcutPlan(entry(fields), launch, pane)).toEqual({
+      run: "spawn",
+      selection,
+    });
 });
 
 const ownTab = (app: string, id = "t9"): RemoteTab => ({

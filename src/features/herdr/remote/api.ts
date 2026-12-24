@@ -260,6 +260,22 @@ export const sendRemote = (
     text,
   });
 
+/** Resolves to false when the terminal is not a shell that can start the Agent. */
+export const startRemoteInPane = (
+  session: string,
+  machine: MachineRef,
+  pane: Pick<PaneRef, "address" | "identity">,
+  selection: AgentSelection,
+) =>
+  invoke<boolean>("herdr_remote_send", {
+    session,
+    machine,
+    address: pane.address,
+    identity: pane.identity,
+    kind: { start: selection },
+    text: "",
+  });
+
 export const remoteViewer = (
   session: string,
   machine: MachineRef,

@@ -25,6 +25,8 @@ export type RemoteShortcutPlan =
   | { run: "reveal"; tab: string; pane: RemotePane }
   /** Types into the selected shell, or a new one when it is not at its prompt. */
   | { run: "command"; text: string; newTab: boolean }
+  /** Starts the Agent in the selected shell, or a new tab when it is not at its prompt. */
+  | { run: "start"; selection: AgentSelection }
   | { run: "spawn"; selection: AgentSelection; shortcut?: string }
   | { run: "refuse"; needs: "agent" | "inspection" };
 
@@ -45,7 +47,11 @@ export function remoteShortcutPlan(
   const prompt = launch.prompt?.trim() || undefined;
   const expected = launch.agent === "claude_teams" ? "claude" : launch.agent;
   const selection = { agent: launch.agent, scheme: launch.scheme_id, prompt };
-  if (!prompt) return { run: "spawn", selection };
+  if (!prompt)
+    return {
+      run: pane && !pane.app && !entry.new_tab ? "start" : "spawn",
+      selection,
+    };
   const goal = isCodexGoal(launch.agent, prompt);
   // Saved dedicated shortcuts also carry `new_tab`, for older desktops.
   if (entry.dedicated_tab || entry.fresh_context) {

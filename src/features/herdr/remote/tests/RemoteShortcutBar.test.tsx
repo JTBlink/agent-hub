@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { RenderTerminalToolbar } from "../../../../components/terminal/TerminalActionBar";
 import type { useTerminalQuickToolbar } from "../../../../components/terminal/useTerminalQuickToolbar";
 import type { ToolbarEntry } from "../../../../lib/terminalToolbar";
-import { previewRemoteAgent, sendRemote } from "../api";
+import { previewRemoteAgent, sendRemote, startRemoteInPane } from "../api";
 import { RemoteShortcutBar } from "../RemoteShortcutBar";
 
 type Toolbar = Parameters<typeof useTerminalQuickToolbar>[0];
@@ -22,6 +22,7 @@ vi.mock("../../../../components/terminal/useTerminalQuickToolbar", () => ({
 vi.mock("../api", () => ({
   previewRemoteAgent: vi.fn(),
   sendRemote: vi.fn(),
+  startRemoteInPane: vi.fn(),
 }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -159,6 +160,34 @@ test("tells the person when a prompt needs an Agent terminal", async () => {
   await launch(entry, { kind: "prompt", prompt: "go" });
   expect(sendRemote).not.toHaveBeenCalled();
   expect(onError).toHaveBeenLastCalledWith("herdr.remote.selectAgent");
+});
+
+test("an Agent starts in the selected shell, or a tab when it is busy", async () => {
+  const launch = { kind: "agent", agent: "claude" } as const;
+  const selection = { agent: "claude", scheme: undefined, prompt: undefined };
+  const shell = { ...pane, app: null };
+  vi.mocked(startRemoteInPane).mockResolvedValueOnce(true);
+  // Typing into an existing shell opens nothing, so a launch limit does not apply.
+  const taken = mount({ pane: shell, canLaunch: false });
+  await taken.launch(entry, launch);
+  expect(startRemoteInPane).toHaveBeenCalledExactlyOnceWith(
+    "default",
+    machine,
+    shell,
+    selection,
+  );
+  expect(taken.onSpawn).not.toHaveBeenCalled();
+  expect(taken.onError).toHaveBeenLastCalledWith("");
+  vi.mocked(startRemoteInPane).mockResolvedValueOnce(false);
+  vi.mocked(previewRemoteAgent).mockResolvedValue({ argv: [], directory: "" });
+  const busy = mount({ pane: shell });
+  await busy.launch(entry, launch);
+  expect(busy.onSpawn).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      destination: { placement: "tab", space: "sp1" },
+      agent: { argv: [], directory: "", selection },
+    }),
+  );
 });
 
 test("starts an Agent tab only while the machine accepts launches", async () => {

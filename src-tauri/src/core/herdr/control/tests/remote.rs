@@ -460,6 +460,51 @@ fn remote_send_matches_the_text_to_what_the_terminal_runs() {
 }
 
 #[test]
+fn an_agent_starts_from_a_shell_whose_quoting_is_known() {
+    let shell = |name: &str| json!({"foreground":{"name":name}});
+    let argv = || vec!["claude".to_owned(), "--model".to_owned(), "it's".to_owned()];
+    let line = sending::start_line(&shell("zsh"), argv(), true).unwrap();
+    assert!(line.starts_with("'env' '-u' 'HERDR_ENV' "), "{line}");
+    assert!(
+        line.ends_with(" 'CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1' 'claude' '--model' 'it'\\''s'"),
+        "{line}"
+    );
+    assert_eq!(
+        sending::start_line(&shell("pwsh.exe"), argv(), false).as_deref(),
+        Some("& 'claude' '--model' 'it''s'")
+    );
+    assert_eq!(
+        sending::start_line(&shell("cmd.exe"), argv(), false).as_deref(),
+        Some("\"claude\" \"--model\" \"it's\"")
+    );
+    assert!(sending::start_line(&shell("fish"), argv(), false).is_some());
+    // The caller opens a tab, where Core passes the arguments and environment itself.
+    assert_eq!(sending::start_line(&shell("pwsh.exe"), argv(), true), None);
+    assert_eq!(sending::start_line(&shell("nu"), argv(), false), None);
+    let with = |last: &str| vec!["claude".to_owned(), last.to_owned()];
+    assert_eq!(
+        sending::start_line(&shell("cmd.exe"), with("50%"), false),
+        None
+    );
+    // Words a shell would alter go to a tab, where Core passes them unchanged.
+    for (name, word) in [
+        ("bash", "a\tb"),
+        ("fish", "dir\\"),
+        ("pwsh", "{\"a\":1}"),
+        ("powershell.exe", ""),
+        ("cmd", "C:\\dir\\"),
+    ] {
+        assert_eq!(sending::start_line(&shell(name), with(word), false), None);
+    }
+    assert!(sending::start_line(&shell("bash"), with("dir\\"), false).is_some());
+    let row = json!({"status":{},"pid":1,"foreground":{"pid":1,"name":"bash","argv":["bash"]}});
+    let start = || SendKind::Start(serde_json::from_value(json!({"agent":"claude"})).unwrap());
+    assert!(sending::send_request("box/t7", &row, &start(), "claude").is_ok());
+    let busy = json!({"status":{"app":"claude","state":"idle"}});
+    assert!(sending::send_request("box/t7", &busy, &start(), "claude").is_err());
+}
+
+#[test]
 fn a_shortcut_tab_and_a_fresh_chat_only_take_a_task_between_turns() {
     let agent = |app: &str, state: &str| json!({"status":{"app":app,"state":state}});
     let request = |row: &Value, kind: SendKind| sending::send_request("box/t7", row, &kind, "go");
@@ -521,27 +566,22 @@ fn a_remote_goal_is_typed_instead_of_passed_as_a_message() {
     assert_eq!(request("claude", "/goal Ship it").typed(), None);
 }
 
-/// Runs against the machine named by `AGENT_HUB_REMOTE_TEST_MACHINE`, in a space it
-/// closes again. Set `AGENT_HUB_REMOTE_TEST_CODEX_DIR` to a directory Codex trusts
-/// there to also cover shortcut tabs, fresh chats and goals; it runs real turns.
-#[cfg(unix)]
-#[test]
-#[ignore = "requires a connected machine; opens and closes a workspace on it"]
-fn real_remote_shortcuts_reach_their_terminals() {
-    struct CloseSpaces<'a>(&'a Core, &'a MachineRef, Vec<String>);
-    impl Drop for CloseSpaces<'_> {
-        fn drop(&mut self) {
-            for space in self.2.drain(..) {
-                let action = RemoteSpaceAction::Close {
-                    space,
-                    confirmed: true,
-                };
-                if let Err(error) = manage_space(self.0, self.1, action) {
-                    eprintln!("could not close the test workspace: {error:#}");
-                }
+struct CloseSpaces<'a>(&'a Core, &'a MachineRef, Vec<String>);
+impl Drop for CloseSpaces<'_> {
+    fn drop(&mut self) {
+        for space in self.2.drain(..) {
+            let action = RemoteSpaceAction::Close {
+                space,
+                confirmed: true,
+            };
+            if let Err(error) = manage_space(self.0, self.1, action) {
+                eprintln!("could not close the test workspace: {error:#}");
             }
         }
     }
+}
+
+fn test_machine() -> (Core, MachineRef) {
     let name = std::env::var("AGENT_HUB_REMOTE_TEST_MACHINE").expect("machine name");
     let core = Core::discover().unwrap();
     let machine = core
@@ -555,6 +595,93 @@ fn real_remote_shortcuts_reach_their_terminals() {
         name: machine.name,
         session: machine.session,
     };
+    (core, target)
+}
+
+/// Runs against the machine named by `AGENT_HUB_REMOTE_TEST_MACHINE`, which needs
+/// Claude Code installed, in a space it closes again. No task is sent to Claude.
+#[test]
+#[ignore = "requires a connected machine with Claude Code; opens and closes a workspace on it"]
+fn real_remote_agent_starts_in_the_selected_shell() {
+    let (core, target) = test_machine();
+    let mut opened = CloseSpaces(&core, &target, Vec::new());
+    let request = SpawnRequest {
+        token: uuid::Uuid::new_v4(),
+        destination: Placement::Space {
+            name: "AgentHub start test".into(),
+            directory: String::new(),
+        },
+        agent: None,
+        shortcut: None,
+        command: None,
+        directory: None,
+    };
+    let SpawnOutcome::Created { space, address, .. } =
+        spawn(&core, &target, request, false).unwrap()
+    else {
+        panic!("the test shell was not confirmed");
+    };
+    opened.2.push(space);
+    let wait = |seconds: u64, done: &dyn Fn(&Value) -> bool| {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
+        loop {
+            let terminal = format!("{}/{address}", target.name);
+            let row = core
+                .remote_client()
+                .unwrap()
+                .call("terminal.get", json!({"terminal": terminal}))
+                .unwrap();
+            if done(&row) {
+                return row;
+            }
+            if std::time::Instant::now() >= deadline {
+                let text = core
+                    .remote_client()
+                    .unwrap()
+                    .call("terminal.read", json!({"terminal": terminal, "lines": 60}))
+                    .unwrap();
+                panic!("{row}\n{}", string(&text["text"]));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+    };
+    let row = wait(30, &crate::core::herdr::hc::shell_at_prompt);
+    eprintln!("shell: {}", row["foreground"]["argv"]);
+    // The person's own launch scheme may name a program this machine lacks.
+    let line = sending::start_line(&row, vec!["claude".into()], false).unwrap();
+    let terminal = format!("{}/{address}", target.name);
+    let typed = sending::send_request(&terminal, &row, &SendKind::Command, &line).unwrap();
+    core.remote_client()
+        .unwrap()
+        .call("terminal.send", typed)
+        .unwrap();
+    let row = wait(60, &|row| row["status"]["app"].is_string());
+    eprintln!("agent: {} {}", row["status"], row["foreground"]["argv"]);
+    let identity = string(&row["identity"]).to_owned();
+    let start = || {
+        let claude = serde_json::from_value(json!({"agent": "claude"})).unwrap();
+        send(
+            &core,
+            &target,
+            &address,
+            &identity,
+            SendKind::Start(claude),
+            "",
+        )
+        .unwrap()
+    };
+    // The pane now runs the Agent, so the toolbar opens a tab instead.
+    assert!(!start());
+}
+
+/// Runs against the machine named by `AGENT_HUB_REMOTE_TEST_MACHINE`, in a space it
+/// closes again. Set `AGENT_HUB_REMOTE_TEST_CODEX_DIR` to a directory Codex trusts
+/// there to also cover shortcut tabs, fresh chats and goals; it runs real turns.
+#[cfg(unix)]
+#[test]
+#[ignore = "requires a connected machine; opens and closes a workspace on it"]
+fn real_remote_shortcuts_reach_their_terminals() {
+    let (core, target) = test_machine();
     let mut opened = CloseSpaces(&core, &target, Vec::new());
     let directory = std::env::var("AGENT_HUB_REMOTE_TEST_CODEX_DIR").ok();
     let start = |destination: Placement,
