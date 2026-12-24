@@ -106,7 +106,7 @@ export function SidebarHerdr({
     lastHerdrAttachment(readTerminalLayout()),
   );
   const inFlight = useRef(false);
-  const panes = useHerdrPaneHistory(activeTerminal);
+  const panes = useHerdrPaneHistory();
   const selection = useHerdrSidebarSelection(session, location);
   const { mounted, latest } = selection;
   const current =
