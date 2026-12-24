@@ -657,6 +657,8 @@ it("opens the workspace when its remembered terminal closed after the last snaps
       tab_id: `hc:tab/${id}`,
       cwd: `/projects/${id}`,
       focused: true,
+      agent: null,
+      name: null,
       agent_status: "unknown",
     })),
     tabs: [],

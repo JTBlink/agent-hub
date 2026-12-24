@@ -109,6 +109,8 @@ function List({ routed = null }: { routed?: RemoteLocation | null }) {
           {
             workspace_id: local.workspace_id,
             label: "demo",
+            directory: null,
+            branch: null,
             active_tab_id: "",
           },
         ],
