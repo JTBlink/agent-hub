@@ -48,6 +48,7 @@ import {
   herdrSidebarSelectionState,
   useHerdrSidebarSelection,
 } from "../hooks/useHerdrSidebarSelection";
+import { openHerdrSpace } from "../lib/openHerdrSpace";
 import { openHerdrWorktree } from "../lib/openHerdrWorktree";
 
 export function SidebarHerdr({
@@ -371,7 +372,7 @@ export function SidebarHerdr({
     });
   const select = async (
     id: string,
-    load: () => Promise<api.HerdrOpenedWorkspace>,
+    load: (stillSelected: () => boolean) => Promise<api.HerdrOpenedWorkspace>,
     navigation?: { snapshotOnly: boolean },
     onOpened?: (value: api.HerdrOpenedWorkspace) => void,
   ) => {
@@ -379,7 +380,7 @@ export function SidebarHerdr({
     const stillSelected = selection.begin(id);
     setNotice("");
     try {
-      const value = await load();
+      const value = await load(stillSelected);
       if (await move(value, { ...navigation, stillSelected }))
         onOpened?.(value);
       return true;
@@ -425,7 +426,12 @@ export function SidebarHerdr({
     onError: (cause) => toast.error(getErrorMessage(cause, t("common.error"))),
   });
   const openSpace = (id: string) => {
-    void open(id, panes.forSpace(session, id, snapshot));
+    const remembered = panes.forSpace(session, id, snapshot);
+    void select(
+      id,
+      (stillSelected) => openHerdrSpace(session, id, remembered, stillSelected),
+      { snapshotOnly: true },
+    );
   };
   const onManageSpace = coreSession ? spaceDialog.manage : undefined;
   const machineSidebar = useMachineSidebar(

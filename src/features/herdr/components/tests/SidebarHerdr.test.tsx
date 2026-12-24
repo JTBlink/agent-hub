@@ -618,6 +618,131 @@ it("opens the last clicked workspace while earlier selections and their terminal
   }
 });
 
+it("opens the workspace when its remembered terminal closed after the last snapshot", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  localStorage.clear();
+  const { makeProject } =
+    await import("../../../../../tests/fixtures/workspace");
+  const names = ["one", "two"];
+  app.projects.push(
+    ...names.map((id) => ({ ...makeProject(), id, path: `/projects/${id}` })),
+  );
+  const space = (id: string) => `hc:space/${id}`;
+  const target = (session: string, id: string, pane: string) => ({
+    session,
+    workspace_id: space(id),
+    pane_id: pane,
+    terminal_id: `${pane}:identity`,
+    revision: 1,
+    agent_session: null,
+  });
+  vi.mocked(api.getHerdrInventory).mockResolvedValue({
+    installed: true,
+    core: true,
+    sessions: [
+      { name: "default", default: true, running: true, backend: "core" },
+    ],
+  });
+  vi.mocked(api.getHerdrSnapshot).mockResolvedValue({
+    version: "herdr-core",
+    workspaces: names.map((id) => ({
+      workspace_id: space(id),
+      label: id,
+      directory: `/projects/${id}`,
+      active_tab_id: "",
+      branch: null,
+    })),
+    panes: names.map((id) => ({
+      ...target("default", id, `hc:${id}`),
+      tab_id: `hc:tab/${id}`,
+      cwd: `/projects/${id}`,
+      focused: true,
+      agent_status: "unknown",
+    })),
+    tabs: [],
+    agents: [],
+  });
+  const closed = new Set<string>();
+  let finishClosed: (() => void) | undefined;
+  let hold = false;
+  vi.mocked(api.openHerdrWorkspace).mockImplementation(
+    async (session, workspaceId, paneId) => {
+      const id = workspaceId.slice(space("").length);
+      if (paneId && closed.has(paneId)) {
+        if (hold)
+          await new Promise<void>((resolve) => {
+            finishClosed = resolve;
+          });
+        throw new Error("terminal no longer exists");
+      }
+      const pane =
+        paneId ?? (closed.has(`hc:${id}`) ? `hc:${id}-next` : `hc:${id}`);
+      return {
+        project_id: id,
+        path: `/projects/${id}`,
+        target: target(session, id, pane),
+      };
+    },
+  );
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const click = (id: string) =>
+    act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(
+          `[data-herdr-workspace="${space(id)}"]`,
+        )!
+        .click(),
+    );
+  const output = () => host.querySelector("output")!;
+  const url = (id: string) =>
+    `/project/${id}?worktree=${encodeURIComponent(`/projects/${id}`)}`;
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <SidebarHerdr active />
+          <Location />
+        </MemoryRouter>,
+      ),
+    );
+    await click("one");
+    await click("two");
+    closed.add("hc:one");
+    await click("one");
+    expect(vi.mocked(api.openHerdrWorkspace).mock.calls.slice(-2)).toEqual([
+      ["default", space("one"), "hc:one"],
+      ["default", space("one")],
+    ]);
+    expect(output().textContent).toBe(url("one"));
+    expect(JSON.parse(output().dataset.attachment!).target.pane_id).toBe(
+      "hc:one-next",
+    );
+    expect(host.textContent).not.toContain("terminal no longer exists");
+
+    // A superseded choice must not open another terminal on its behalf.
+    closed.add("hc:two");
+    hold = true;
+    await click("two");
+    await click("one");
+    vi.mocked(api.openHerdrWorkspace).mockClear();
+    await act(async () => finishClosed!());
+    expect(api.openHerdrWorkspace).not.toHaveBeenCalled();
+    expect(output().textContent).toBe(url("one"));
+
+    vi.mocked(api.openHerdrWorkspace).mockRejectedValue(
+      new Error("workspace no longer exists"),
+    );
+    await click("two");
+    expect(host.textContent).toContain("workspace no longer exists");
+    expect(output().textContent).toBe(url("one"));
+  } finally {
+    await act(async () => root.unmount());
+    app.projects.length = 0;
+    vi.unstubAllGlobals();
+  }
+});
+
 it("opens the current checkout in the selected running session from More", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
