@@ -222,6 +222,23 @@ export const markRemoteSeen = (
 ) =>
   invoke<void>("herdr_remote_mark_seen", { session, machine, ...pane, turn });
 
+/** Submits a prompt to the terminal's Agent, or a command line to its shell. */
+export const sendRemote = (
+  session: string,
+  machine: MachineRef,
+  pane: Pick<PaneRef, "address" | "identity"> & Pick<RemotePane, "app">,
+  kind: "prompt" | "command",
+  text: string,
+) =>
+  invoke<void>("herdr_remote_send", {
+    session,
+    machine,
+    address: pane.address,
+    identity: pane.identity,
+    kind: kind === "prompt" ? { prompt: pane.app } : kind,
+    text,
+  });
+
 export const remoteViewer = (
   session: string,
   machine: MachineRef,

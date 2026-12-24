@@ -161,7 +161,7 @@ impl HerdrControl {
                     bail!("Agent is not ready for a task; inspect its terminal")
                 }
                 let text = text
-                    .filter(|t| !t.trim().is_empty() && t.len() <= 32 * 1024)
+                    .filter(|t| !t.trim().is_empty() && t.len() <= TEXT_LIMIT)
                     .context("Enter a task of up to 32 KiB")?;
                 self.foreground(target, pane)?;
                 // Herdr takes the prompt as one positional argument, without a `--`
@@ -328,7 +328,7 @@ impl HerdrControl {
         if input.teams && input.kind != "claude" {
             bail!("Agent Teams requires Claude")
         }
-        if input.prompt.len() > 32 * 1024 {
+        if input.prompt.len() > TEXT_LIMIT {
             bail!("Initial task exceeds 32 KiB")
         }
         let launch = crate::core::agent_launch_config::resolve_interactive_scheme(

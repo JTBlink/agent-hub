@@ -7,7 +7,7 @@ use super::hc_lookup::terminal_address;
 use super::hc_shared_terminal::{publish_at, Placement};
 use super::{
     snapshot, Action, ActionResult, AttentionKind, Layout, OpenedWorkspace, Pane, SessionInfo,
-    Snapshot, Tab, Target, Workspace, CORE_SNAPSHOT_VERSION,
+    Snapshot, Tab, Target, Workspace, CORE_SNAPSHOT_VERSION, TEXT_LIMIT,
 };
 use crate::core::{
     agent_launcher::{codex_goal_command, is_codex_goal},
@@ -733,7 +733,7 @@ impl Core {
             }
             Action::Prompt | Action::ContinuePrompt | Action::DedicatedPrompt => {
                 let text = text
-                    .filter(|text| !text.trim().is_empty() && text.len() <= 32 * 1024)
+                    .filter(|text| !text.trim().is_empty() && text.len() <= TEXT_LIMIT)
                     .context("Enter a task of up to 32 KiB")?;
                 let params = prompt_request(&address, &pane, target, &action, text)?;
                 self.call("terminal.send", params)?;

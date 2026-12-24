@@ -234,6 +234,31 @@ pub(crate) async fn herdr_remote_mark_seen(
 }
 
 #[tauri::command]
+pub(crate) async fn herdr_remote_send(
+    window: Webview,
+    session: String,
+    machine: MachineRef,
+    address: String,
+    identity: String,
+    kind: remote::SendKind,
+    text: String,
+) -> Result<(), AppError> {
+    crate::commands::terminal::owner(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        remote::send(
+            &session_sources::core(&session)?,
+            &machine,
+            &address,
+            &identity,
+            kind,
+            &text,
+        )
+        .map_err(AppError::io)
+    })
+    .await?
+}
+
+#[tauri::command]
 pub(crate) async fn herdr_remote_move_tab(
     window: Webview,
     session: String,

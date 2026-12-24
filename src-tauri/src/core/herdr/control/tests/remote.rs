@@ -407,3 +407,46 @@ fn check_remote_workspace_resources(core: &Core, machine: &MachineRef) {
     )
     .unwrap();
 }
+
+#[test]
+fn remote_send_matches_the_text_to_what_the_terminal_runs() {
+    let agent = |state: &str| json!({"status":{"app":"claude","state":state}});
+    let shell = json!({"status":{}});
+    assert!(manage::send_request(
+        "box/t7",
+        &agent("idle"),
+        SendKind::Prompt("codex".into()),
+        "go"
+    )
+    .is_err());
+    let request = manage::send_request(
+        "box/t7",
+        &agent("working"),
+        SendKind::Prompt("claude".into()),
+        "go on",
+    );
+    assert_eq!(
+        request.unwrap(),
+        json!({"terminal":"box/t7","text":"go on","wait":false})
+    );
+    assert!(manage::send_request(
+        "box/t7",
+        &agent("idle"),
+        SendKind::Prompt("claude".into()),
+        "go"
+    )
+    .is_ok());
+    assert!(manage::send_request(
+        "box/t7",
+        &agent("blocked"),
+        SendKind::Prompt("claude".into()),
+        "go"
+    )
+    .is_err());
+    assert!(
+        manage::send_request("box/t7", &shell, SendKind::Prompt("claude".into()), "go").is_err()
+    );
+    assert!(manage::send_request("box/t7", &shell, SendKind::Command, "ls").is_ok());
+    assert!(manage::send_request("box/t7", &agent("idle"), SendKind::Command, "ls").is_err());
+    assert!(manage::send_request("box/t7", &shell, SendKind::Command, " ").is_err());
+}

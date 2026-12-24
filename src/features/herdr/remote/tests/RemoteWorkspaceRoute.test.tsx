@@ -31,6 +31,7 @@ const lists = {
     open() {},
   },
 } satisfies Partial<ComponentProps<typeof RemoteSidebar>>;
+vi.mock("../RemoteShortcutBar", () => ({ RemoteShortcutBar: () => null }));
 vi.mock("../RemoteTerminalTab", () => ({
   RemoteTerminalTab: () => <div data-remote-viewer />,
 }));

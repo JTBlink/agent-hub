@@ -6,7 +6,7 @@ use super::{
     },
     hc_management::{remove_space, Document},
     hc_shared_terminal::{move_tab_in_space, remove_terminal, split_node},
-    AttentionKind,
+    AttentionKind, TEXT_LIMIT,
 };
 use crate::core::herdr::hc::{
     local_address,
@@ -24,7 +24,7 @@ mod display;
 #[path = "remote_manage.rs"]
 mod manage;
 pub(crate) use manage::{
-    manage_space, mark_seen, move_tab, set_pinned, RemoteSpaceAction, TabMove,
+    manage_space, mark_seen, move_tab, send, set_pinned, RemoteSpaceAction, SendKind, TabMove,
 };
 
 const OPERATION: &str = "agenthub.remote-operation";

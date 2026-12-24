@@ -2,7 +2,10 @@ import { useCallback, useMemo, useState, type ComponentProps } from "react";
 import { Link2Off, PanelBottom, PanelRight, Square, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { CardAction } from "../../../components/CardActionMenu";
-import { TerminalPane } from "../../../components/terminal/TerminalPane";
+import {
+  TerminalPane,
+  type PaneControl,
+} from "../../../components/terminal/TerminalPane";
 import { terminalPaneBounds } from "../../../lib/terminalPaneLayout";
 import { cn } from "../../../utils";
 import {
@@ -23,6 +26,7 @@ export function RemoteTerminalTab({
   onSelect,
   onSplit,
   onStop,
+  onControl,
   disabled,
 }: {
   target: RemoteLocation;
@@ -30,6 +34,8 @@ export function RemoteTerminalTab({
   tab: RemoteTab;
   activePane?: string;
   onSelect: (address: string) => void;
+  /** Reports each terminal's control while its viewer is attached. */
+  onControl: (address: string, control: PaneControl | null) => void;
   onSplit: (placement: Placement) => void;
   onStop: (pane: PaneRef) => void;
   disabled: boolean;
@@ -59,6 +65,7 @@ export function RemoteTerminalTab({
           }
           bounds={bounds[`hc:${pane.address}`]}
           onSelect={() => onSelect(pane.address)}
+          onControl={(control) => onControl(pane.address, control)}
           onSplit={onSplit}
           onStop={onStop}
         />
@@ -77,6 +84,7 @@ function RemotePaneView({
   split,
   splitAllowed,
   onSelect,
+  onControl,
   onSplit,
   onStop,
 }: {
@@ -89,6 +97,7 @@ function RemotePaneView({
   split: boolean;
   splitAllowed: boolean;
   onSelect: () => void;
+  onControl: (control: PaneControl | null) => void;
   onSplit: (placement: Placement) => void;
   onStop: (pane: PaneRef) => void;
 }) {
@@ -220,7 +229,7 @@ function RemotePaneView({
           createSession={createSession}
           active={active}
           paneActions={paneActions}
-          onReady={() => {}}
+          onReady={onControl}
           onExit={() => setExited(true)}
         />
       )}

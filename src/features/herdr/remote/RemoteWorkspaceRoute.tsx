@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { TerminalSquare } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
+import type { PaneControl } from "../../../components/terminal/TerminalPane";
 import { TERMINAL_PANE_LIMIT } from "../../../lib/terminalPaneLayout";
 import { getErrorMessage } from "../../../lib/error";
 import {
@@ -30,6 +31,7 @@ import { followHerdr, refreshDelay } from "../lib/herdrRefresh";
 import { RemoteWorkspaceToolbar } from "./RemoteWorkspaceToolbar";
 import { RemoteTerminalTab } from "./RemoteTerminalTab";
 import { RemoteLaunchDialog } from "./RemoteLaunchDialog";
+import { RemoteShortcutBar } from "./RemoteShortcutBar";
 import {
   RemoteResourceButtons,
   RemoteResources,
@@ -158,6 +160,12 @@ function RemoteWorkspace({
   )?.address;
   const writable = checked && !!value && !error;
   const launchDisabled = !writable || busy || !!pending;
+  const controls = useRef(new Map<string, PaneControl>());
+  const shown =
+    writable && space
+      ? (tab?.panes.find((pane) => pane.address === activePane) ??
+        tab?.panes[0])
+      : undefined;
 
   const tabPlacement: Placement | undefined =
     space && space.id !== standaloneSpace
@@ -183,7 +191,12 @@ function RemoteWorkspace({
   };
 
   async function submit(request: SpawnRequest, recoverOnly = false) {
-    if (!writable || activeRequest.current) return;
+    if (
+      !writable ||
+      activeRequest.current ||
+      (!recoverOnly && pendingLaunches.has(scope))
+    )
+      return;
     activeRequest.current = true;
     setBusy(true);
     setFailure("");
@@ -385,6 +398,10 @@ function RemoteWorkspace({
                 setFailure("");
                 setEnding(pane);
               }}
+              onControl={(address, control) => {
+                if (control) controls.current.set(address, control);
+                else controls.current.delete(address);
+              }}
               disabled={
                 busy || !!pending || tab.panes.length >= TERMINAL_PANE_LIMIT
               }
@@ -420,6 +437,36 @@ function RemoteWorkspace({
           />
         )}
       </div>
+      <RemoteShortcutBar
+        session={session}
+        machine={machine}
+        pane={
+          shown &&
+          space && {
+            space: space.id,
+            tab: tab.id,
+            address: shown.address,
+            identity: shown.identity,
+            app: shown.app,
+          }
+        }
+        destination={tabPlacement ?? NEW_SPACE}
+        canLaunch={!launchDisabled}
+        canSplit={
+          !launchDisabled &&
+          !!shown &&
+          !!tabPlacement &&
+          tab.panes.length < TERMINAL_PANE_LIMIT
+        }
+        control={() => (shown && controls.current.get(shown.address)) || null}
+        onSpawn={submit}
+        onShell={launchShell}
+        onStop={(pane) => {
+          setFailure("");
+          setEnding(pane);
+        }}
+        onError={setFailure}
+      />
       {launch && (
         <RemoteLaunchDialog
           target={{ ...target, machine }}

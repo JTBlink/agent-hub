@@ -54,7 +54,8 @@ export function useTerminalQuickToolbar({
   hasFocusedPane,
   onClipboardHistory,
 }: {
-  tools: readonly { key: string; installed: boolean }[];
+  /** Remote launch delegates executable detection to the target Core. */
+  tools: readonly { key: string; installed: boolean }[] | null;
   projects?: readonly { id: string; name: string }[];
   projectId?: string;
   worktreePath?: string;
@@ -106,7 +107,7 @@ export function useTerminalQuickToolbar({
         state: { ...location.state, terminalToolbarResume: undefined },
       });
   };
-  const agents = installedTerminalAgents(tools);
+  const agents = tools === null ? herdrAgents : installedTerminalAgents(tools);
   const defaults = defaultTerminalToolbar(agents, herdrEnabled);
   const preferences = document?.inherit_defaults
     ? {

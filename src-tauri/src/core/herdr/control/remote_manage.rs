@@ -1,6 +1,23 @@
 //! Changes to what a machine already runs: labels, tab order and spaces.
 use super::*;
 
+/// A terminal's verified row and full address, once its machine's route is confirmed unchanged.
+fn routed_pane(
+    client: &mut RemoteClient<'_>,
+    target: &MachineRef,
+    terminal: &str,
+    identity: &str,
+) -> Result<(Value, String)> {
+    let machine = client.connected(target)?;
+    let row = verified_pane(client, &machine, terminal, identity)?;
+    let current = client.connected(target)?;
+    ensure!(
+        current.name == machine.name,
+        "Machine connection changed; refresh the workspace"
+    );
+    Ok((row, format!("{}/{terminal}", current.name)))
+}
+
 pub(crate) fn set_pinned(
     core: &Core,
     target: &MachineRef,
@@ -9,14 +26,7 @@ pub(crate) fn set_pinned(
     pinned: bool,
 ) -> Result<()> {
     let mut client = core.remote_client()?;
-    let machine = client.connected(target)?;
-    verified_pane(&mut client, &machine, terminal, identity)?;
-    let current = client.connected(target)?;
-    ensure!(
-        current.name == machine.name,
-        "Machine connection changed; refresh the workspace"
-    );
-    let address = format!("{}/{terminal}", current.name);
+    let (_, address) = routed_pane(&mut client, target, terminal, identity)?;
     client.call("terminal.label", pin_labels(&address, pinned))?;
     Ok(())
 }
@@ -30,20 +40,67 @@ pub(crate) fn mark_seen(
     turn: u64,
 ) -> Result<()> {
     let mut client = core.remote_client()?;
-    let machine = client.connected(target)?;
-    let row = verified_pane(&mut client, &machine, terminal, identity)?;
+    let (row, address) = routed_pane(&mut client, target, terminal, identity)?;
     // A newer turn finished unseen, or another client already recorded this one.
     let state = agent_state(&row);
     if state.turn != turn || !state.unseen() {
         return Ok(());
     }
-    let current = client.connected(target)?;
-    ensure!(
-        current.name == machine.name,
-        "Machine connection changed; refresh the workspace"
-    );
-    let address = format!("{}/{terminal}", current.name);
     client.call("terminal.label", seen_labels(&address, turn))?;
+    Ok(())
+}
+
+/// What a remote send carries, which decides the terminal it may enter.
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SendKind {
+    /// A task for the Agent running in the terminal.
+    Prompt(String),
+    /// A command line for a terminal no Agent runs in.
+    Command,
+}
+
+/// The `terminal.send` request for a verified terminal, or why it cannot take the text.
+pub(super) fn send_request(
+    address: &str,
+    row: &Value,
+    kind: SendKind,
+    text: &str,
+) -> Result<Value> {
+    ensure!(
+        !text.trim().is_empty() && text.len() <= TEXT_LIMIT,
+        "Enter text of up to 32 KiB"
+    );
+    let agent = row["status"]["app"]
+        .as_str()
+        .is_some_and(|app| !app.is_empty());
+    match kind {
+        SendKind::Prompt(expected) => ensure!(
+            agent
+                && row["status"]["app"].as_str() == Some(expected.as_str())
+                && matches!(agent_state(row).status, "idle" | "done" | "working"),
+            "Agent is not ready; inspect the terminal before sending"
+        ),
+        SendKind::Command => ensure!(
+            !agent,
+            "An Agent runs in this terminal; choose a shell terminal for the command"
+        ),
+    }
+    Ok(json!({"terminal": address, "text": text, "wait": false}))
+}
+
+/// Submits text to a terminal on the machine through its Core, without a viewer.
+pub(crate) fn send(
+    core: &Core,
+    target: &MachineRef,
+    terminal: &str,
+    identity: &str,
+    kind: SendKind,
+    text: &str,
+) -> Result<()> {
+    let mut client = core.remote_client()?;
+    let (row, address) = routed_pane(&mut client, target, terminal, identity)?;
+    client.call("terminal.send", send_request(&address, &row, kind, text)?)?;
     Ok(())
 }
 

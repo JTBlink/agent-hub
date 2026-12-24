@@ -1,4 +1,5 @@
 use super::{prompt_request, Action, Core, Pane, Target};
+use crate::core::herdr::control::TEXT_LIMIT;
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::json;
 use std::time::{Duration, Instant};
@@ -18,7 +19,7 @@ impl Core {
         prompt: Option<&str>,
     ) -> Result<()> {
         let prompt = prompt
-            .filter(|text| !text.trim().is_empty() && text.len() <= 32 * 1024)
+            .filter(|text| !text.trim().is_empty() && text.len() <= TEXT_LIMIT)
             .context("Enter a task of up to 32 KiB")?;
         ensure!(
             same_codex(pane, target)

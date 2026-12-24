@@ -33,6 +33,8 @@ use std::{
 };
 
 static MUTATION: Mutex<()> = Mutex::new(());
+/// The most text one send to a terminal carries: a task or a command line.
+const TEXT_LIMIT: usize = 32 * 1024;
 pub struct HerdrControl {
     executable: PathBuf,
     core: Option<Core>,
