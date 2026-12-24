@@ -170,7 +170,8 @@
     --terminal-red: rgb(var(--palette-red));
     --terminal-green: rgb(var(--palette-green));
     --terminal-yellow: rgb(var(--palette-yellow));
-    --terminal-blue: rgb(var(--palette-blue));
+    /* Mid-tone: also a background, e.g. behind PowerShell directory names. */
+    --terminal-blue: #4a7fa3;
     --terminal-magenta: rgb(var(--palette-pink));
     --terminal-cyan: rgb(var(--palette-cyan));
     --terminal-white: var(--color-text-secondary);
@@ -215,6 +216,7 @@
     --terminal-selection: #394f6b;
     --terminal-selection-inactive: #304159;
     --terminal-black: #334258;
+    --terminal-blue: #4a78c0;
     --terminal-cyan: rgb(var(--palette-teal));
     --terminal-white: var(--color-text-secondary);
     --terminal-bright-black: #8599b6;

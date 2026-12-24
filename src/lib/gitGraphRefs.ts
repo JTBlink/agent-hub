@@ -45,7 +45,7 @@ export function groupGitGraphRefs(
 }
 
 export const GRAPH_COLORS = [
-  "var(--terminal-blue)",
+  "var(--terminal-bright-blue)",
   "var(--terminal-magenta)",
   "var(--terminal-green)",
   "var(--terminal-yellow)",
