@@ -62,6 +62,8 @@ export interface RemotePane {
   status_ms?: number | null;
   attention_kind?: HerdrAttentionKind;
   pinned?: boolean;
+  /** The toolbar shortcut that started this terminal and reuses it. */
+  shortcut?: string;
 }
 
 export interface RemoteTab {
@@ -125,10 +127,22 @@ export interface SpawnRequest {
   token: string;
   destination: Placement;
   agent?: AgentPreview & { selection: AgentSelection };
+  /** Marks the terminal as this toolbar shortcut's own. */
+  shortcut?: string;
+  /** Typed into the new shell once it is placed. */
+  command?: string;
+  /** Where the command's shell starts, instead of the workspace's folder. */
+  directory?: string;
 }
 
 export type SpawnOutcome =
-  | { status: "created"; space: string; tab: string; address: string }
+  | {
+      status: "created";
+      space: string;
+      tab: string;
+      address: string;
+      warning?: string;
+    }
   | { status: "uncertain"; message: string };
 
 export const listMachines = (session: string) =>
@@ -222,20 +236,27 @@ export const markRemoteSeen = (
 ) =>
   invoke<void>("herdr_remote_mark_seen", { session, machine, ...pane, turn });
 
-/** Submits a prompt to the terminal's Agent, or a command line to its shell. */
+/**
+ * `prompt` may reach a working Agent; `dedicated` waits for its turn to end;
+ * `fresh` starts a new Codex chat first; `command` needs a shell at its prompt.
+ */
+export type RemoteSendKind = "prompt" | "dedicated" | "fresh" | "command";
+
+/** Resolves to false when a command found no shell at its prompt. */
 export const sendRemote = (
   session: string,
   machine: MachineRef,
   pane: Pick<PaneRef, "address" | "identity"> & Pick<RemotePane, "app">,
-  kind: "prompt" | "command",
+  kind: RemoteSendKind,
   text: string,
 ) =>
-  invoke<void>("herdr_remote_send", {
+  invoke<boolean>("herdr_remote_send", {
     session,
     machine,
     address: pane.address,
     identity: pane.identity,
-    kind: kind === "prompt" ? { prompt: pane.app } : kind,
+    kind:
+      kind === "prompt" || kind === "dedicated" ? { [kind]: pane.app } : kind,
     text,
   });
 

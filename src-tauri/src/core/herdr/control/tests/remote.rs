@@ -141,11 +141,15 @@ fn real_remote_core_reuses_layout_and_preserves_terminal_on_remove() {
             directory: String::new(),
         },
         agent: None,
+        shortcut: None,
+        command: None,
+        directory: None,
     };
     let SpawnOutcome::Created {
         space,
         tab,
         address,
+        ..
     } = spawn(&core, &target, launch(), false).unwrap()
     else {
         panic!("remote shell did not start");
@@ -201,6 +205,9 @@ fn real_remote_core_reuses_layout_and_preserves_terminal_on_remove() {
                 direction: Direction::Vertical,
             },
             agent: None,
+            shortcut: None,
+            command: None,
+            directory: None,
         },
         false,
     )
@@ -288,6 +295,7 @@ fn check_remote_workspace_resources(core: &Core, machine: &MachineRef) {
         space,
         tab,
         address,
+        ..
     } = spawn(
         core,
         machine,
@@ -298,6 +306,9 @@ fn check_remote_workspace_resources(core: &Core, machine: &MachineRef) {
                 directory: directory.path().to_str().unwrap().to_owned(),
             },
             agent: None,
+            shortcut: None,
+            command: None,
+            directory: None,
         },
         false,
     )
@@ -410,43 +421,276 @@ fn check_remote_workspace_resources(core: &Core, machine: &MachineRef) {
 
 #[test]
 fn remote_send_matches_the_text_to_what_the_terminal_runs() {
-    let agent = |state: &str| json!({"status":{"app":"claude","state":state}});
-    let shell = json!({"status":{}});
-    assert!(manage::send_request(
-        "box/t7",
-        &agent("idle"),
-        SendKind::Prompt("codex".into()),
-        "go"
-    )
-    .is_err());
-    let request = manage::send_request(
-        "box/t7",
-        &agent("working"),
-        SendKind::Prompt("claude".into()),
-        "go on",
-    );
+    let agent = |app: &str, state: &str| json!({"status":{"app":app,"state":state}});
+    let program = |name: &str, argv: Value, pid: u64| json!({"status":{},"pid":1,"foreground":{"pid":pid,"name":name,"argv":argv}});
+    let shell = program("bash", json!(["/bin/bash"]), 1);
+    let request =
+        |row: &Value, kind: SendKind, text: &str| sending::send_request("box/t7", row, &kind, text);
+    let claude = || SendKind::Prompt("claude".into());
     assert_eq!(
-        request.unwrap(),
+        request(&agent("claude", "working"), claude(), "go on").unwrap(),
         json!({"terminal":"box/t7","text":"go on","wait":false})
     );
-    assert!(manage::send_request(
-        "box/t7",
-        &agent("idle"),
-        SendKind::Prompt("claude".into()),
-        "go"
-    )
-    .is_ok());
-    assert!(manage::send_request(
-        "box/t7",
-        &agent("blocked"),
-        SendKind::Prompt("claude".into()),
-        "go"
-    )
-    .is_err());
-    assert!(
-        manage::send_request("box/t7", &shell, SendKind::Prompt("claude".into()), "go").is_err()
+    // Core refuses to type if the Agent exits to a shell in between.
+    assert_eq!(
+        request(&agent("claude", "idle"), claude(), "go").unwrap()["if"],
+        "idle"
     );
-    assert!(manage::send_request("box/t7", &shell, SendKind::Command, "ls").is_ok());
-    assert!(manage::send_request("box/t7", &agent("idle"), SendKind::Command, "ls").is_err());
-    assert!(manage::send_request("box/t7", &shell, SendKind::Command, " ").is_err());
+    assert!(request(&agent("claude", "blocked"), claude(), "go").is_err());
+    assert!(request(&agent("codex", "idle"), claude(), "go").is_err());
+    assert!(request(&shell, claude(), "go").is_err());
+    assert!(request(&shell, SendKind::Command, "ls").is_ok());
+    assert!(request(&agent("claude", "idle"), SendKind::Command, "ls").is_err());
+    assert!(request(&shell, SendKind::Command, " ").is_err());
+    let command = |row: Value| request(&row, SendKind::Command, "ls").is_ok();
+    assert!(command(program("zsh", json!(["/bin/zsh", "-l"]), 1)));
+    assert!(command(program(
+        "pwsh.exe",
+        json!(["pwsh.exe", "-NoExit", "-Command", "setup"]),
+        1
+    )));
+    // Another program holds the terminal, or the shell only runs a script.
+    assert!(!command(program("vim", json!(["vim"]), 2)));
+    assert!(!command(program("bash", json!(["bash", "deploy.sh"]), 1)));
+    assert!(!command(program(
+        "pwsh.exe",
+        json!(["pwsh.exe", "-File", "x.ps1"]),
+        1
+    )));
+}
+
+#[test]
+fn a_shortcut_tab_and_a_fresh_chat_only_take_a_task_between_turns() {
+    let agent = |app: &str, state: &str| json!({"status":{"app":app,"state":state}});
+    let request = |row: &Value, kind: SendKind| sending::send_request("box/t7", row, &kind, "go");
+    let own = || SendKind::Dedicated("claude".into());
+    assert_eq!(
+        request(&agent("claude", "idle"), own()).unwrap(),
+        json!({"terminal":"box/t7","text":"go","if":"idle","wait":false})
+    );
+    assert_eq!(
+        request(&agent("claude", "done"), own()).unwrap(),
+        json!({"terminal":"box/t7","text":"go","wait":false})
+    );
+    assert!(request(&agent("claude", "working"), own()).is_err());
+    assert!(request(&agent("codex", "idle"), SendKind::Fresh).is_ok());
+    assert!(request(&agent("codex", "working"), SendKind::Fresh).is_err());
+    assert!(request(&agent("claude", "idle"), SendKind::Fresh).is_err());
+}
+
+#[test]
+fn a_remote_launch_takes_a_shortcut_label_and_a_command_for_a_shell_only() {
+    let request = |extra: Value| {
+        let mut request = json!({
+            "token": "6f0b0a1e-3a57-4a4e-9a55-0d7d0c0f5b11",
+            "destination": {"placement":"space","name":"","directory":""},
+        });
+        request
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        serde_json::from_value::<SpawnRequest>(request)
+            .unwrap()
+            .validate()
+    };
+    let agent = json!({"selection":{"agent":"codex"},"argv":["codex"],"directory":""});
+    assert!(request(json!({})).is_ok());
+    assert!(request(json!({"shortcut":"review","command":"npm test"})).is_ok());
+    assert!(request(json!({"shortcut":"bad id\n"})).is_err());
+    assert!(request(json!({"command":" "})).is_err());
+    assert!(request(json!({"command":"npm test","directory":"/srv"})).is_ok());
+    assert!(request(json!({"directory":"/srv"})).is_err());
+    assert!(request(json!({"command":"npm test","agent":agent})).is_err());
+}
+
+#[test]
+fn a_remote_goal_is_typed_instead_of_passed_as_a_message() {
+    let request = |agent: &str, prompt: &str| {
+        serde_json::from_value::<SpawnRequest>(json!({
+            "token": "6f0b0a1e-3a57-4a4e-9a55-0d7d0c0f5b11",
+            "destination": {"placement":"space","name":"","directory":""},
+            "agent": {"selection":{"agent":agent,"prompt":prompt},"argv":[],"directory":""},
+        }))
+        .unwrap()
+    };
+    assert_eq!(
+        request("codex", "/goal Ship it\n\nTest").typed().as_deref(),
+        Some("/goal Ship it Test")
+    );
+    assert_eq!(request("codex", "Ship it").typed(), None);
+    assert_eq!(request("claude", "/goal Ship it").typed(), None);
+}
+
+/// Runs against the machine named by `AGENT_HUB_REMOTE_TEST_MACHINE`, in a space it
+/// closes again. Set `AGENT_HUB_REMOTE_TEST_CODEX_DIR` to a directory Codex trusts
+/// there to also cover shortcut tabs, fresh chats and goals; it runs real turns.
+#[cfg(unix)]
+#[test]
+#[ignore = "requires a connected machine; opens and closes a workspace on it"]
+fn real_remote_shortcuts_reach_their_terminals() {
+    struct CloseSpaces<'a>(&'a Core, &'a MachineRef, Vec<String>);
+    impl Drop for CloseSpaces<'_> {
+        fn drop(&mut self) {
+            for space in self.2.drain(..) {
+                let action = RemoteSpaceAction::Close {
+                    space,
+                    confirmed: true,
+                };
+                if let Err(error) = manage_space(self.0, self.1, action) {
+                    eprintln!("could not close the test workspace: {error:#}");
+                }
+            }
+        }
+    }
+    let name = std::env::var("AGENT_HUB_REMOTE_TEST_MACHINE").expect("machine name");
+    let core = Core::discover().unwrap();
+    let machine = core
+        .machines()
+        .unwrap()
+        .into_iter()
+        .find(|machine| machine.name == name)
+        .unwrap();
+    let target = MachineRef {
+        id: machine.id,
+        name: machine.name,
+        session: machine.session,
+    };
+    let mut opened = CloseSpaces(&core, &target, Vec::new());
+    let directory = std::env::var("AGENT_HUB_REMOTE_TEST_CODEX_DIR").ok();
+    let start = |destination: Placement,
+                 agent: Option<&str>,
+                 shortcut: Option<&str>,
+                 command: Option<&str>| {
+        let agent = agent.map(|prompt: &str| {
+            let selection = json!({"agent":"codex","prompt":prompt});
+            let mut plan = preview_agent(
+                &core,
+                &target,
+                &destination,
+                &serde_json::from_value(selection.clone()).unwrap(),
+            )
+            .unwrap();
+            plan["selection"] = selection;
+            serde_json::from_value(plan).unwrap()
+        });
+        let request = SpawnRequest {
+            token: uuid::Uuid::new_v4(),
+            destination,
+            agent,
+            shortcut: shortcut.map(str::to_owned),
+            command: command.map(str::to_owned),
+            directory: None,
+        };
+        spawn(&core, &target, request, false)
+    };
+    let created = |outcome: Result<SpawnOutcome>| match outcome.unwrap() {
+        SpawnOutcome::Created {
+            space,
+            address,
+            warning,
+            ..
+        } => {
+            assert_eq!(warning, None);
+            (space, address)
+        }
+        SpawnOutcome::Uncertain { message } => panic!("{message}"),
+    };
+    let read = |address: &str| {
+        let mut client = core.remote_client().unwrap();
+        let terminal = format!("{}/{address}", target.name);
+        let row = client
+            .call("terminal.get", json!({"terminal": terminal}))
+            .unwrap();
+        let text = client
+            .call("terminal.read", json!({"terminal": terminal, "lines": 200}))
+            .unwrap();
+        (row, string(&text["text"]).to_owned())
+    };
+    let wait = |address: &str, seconds: u64, done: &dyn Fn(&Value, &str) -> bool| {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
+        loop {
+            let (row, text) = read(address);
+            if done(&row, &text) {
+                return row;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "{}\n{text}",
+                row["status"]
+            );
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+    };
+
+    let first = Placement::Space {
+        name: "AgentHub shortcut test".into(),
+        directory: directory.clone().unwrap_or_default(),
+    };
+    let (space, shell) = created(start(first, None, None, Some("echo first-$((6*7))")));
+    opened.2.push(space.clone());
+    let row = wait(&shell, 15, &|row, text| {
+        text.contains("first-42") && crate::core::herdr::hc::shell_at_prompt(row)
+    });
+    let command = |text: &str| {
+        let identity = string(&row["identity"]);
+        send(&core, &target, &shell, identity, SendKind::Command, text).unwrap()
+    };
+    assert!(command("sleep 6; echo second-$((6*7))"));
+    wait(&shell, 5, &|row, _| row["foreground"]["name"] == "sleep");
+    assert!(!command("echo must-not-arrive"));
+    wait(&shell, 15, &|_, text| text.contains("second-42"));
+    assert!(!read(&shell).1.contains("must-not-arrive"));
+
+    if directory.is_none() {
+        return;
+    }
+    let tab = || Placement::Tab {
+        space: space.clone(),
+        after: None,
+    };
+    let shortcut = Some("agenthub-remote-test");
+    let ended = |turn: u64| {
+        move |row: &Value, _: &str| {
+            row["turn"].as_u64() >= Some(turn) && matches!(agent_state(row).status, "idle" | "done")
+        }
+    };
+    let (_, codex) = created(start(
+        tab(),
+        Some("Reply with exactly: ONE"),
+        shortcut,
+        None,
+    ));
+    let row = wait(&codex, 90, &ended(1));
+    assert!(start(tab(), Some("again"), shortcut, None).is_err());
+    let projected = snapshot(&core, &target, None, false).unwrap();
+    let own = projected
+        .spaces
+        .iter()
+        .flat_map(|space| &space.tabs)
+        .flat_map(|tab| &tab.panes)
+        .find(|pane| pane.address == codex)
+        .unwrap();
+    assert_eq!(own.shortcut.as_deref(), shortcut);
+    let identity = string(&row["identity"]).to_owned();
+    let deliver = |kind, text: &str| send(&core, &target, &codex, &identity, kind, text).unwrap();
+    assert!(deliver(
+        SendKind::Dedicated("codex".into()),
+        "Reply with exactly: TWO"
+    ));
+    let turn = row["turn"].as_u64().unwrap();
+    let row = wait(&codex, 90, &ended(turn + 1));
+    assert!(deliver(SendKind::Fresh, "Reply with exactly: THREE"));
+    let turn = row["turn"].as_u64().unwrap();
+    wait(&codex, 90, &ended(turn + 1));
+    assert!(!read(&codex).1.contains("ONE"));
+
+    let (_, goal) = created(start(
+        tab(),
+        Some("/goal Reply DONE, then stop"),
+        None,
+        None,
+    ));
+    wait(&goal, 90, &|row, text| {
+        row["turn"].as_u64() >= Some(1) && text.to_lowercase().contains("goal")
+    });
 }

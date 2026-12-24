@@ -124,10 +124,7 @@ impl Core {
             return Ok(false);
         };
         let foreground = &row["foreground"];
-        if row["identity"].as_str() != Some(identity)
-            || !row["pid"].is_number()
-            || row["pid"] != foreground["pid"]
-        {
+        if row["identity"].as_str() != Some(identity) || !shell_at_prompt(&row) {
             return Ok(false);
         }
         let (Some(shell @ ("sh" | "bash" | "zsh" | "dash")), Some(cwd)) =
@@ -135,20 +132,6 @@ impl Core {
         else {
             return Ok(false);
         };
-        let Some(argv) = foreground["argv"]
-            .as_array()
-            .filter(|argv| !argv.is_empty())
-        else {
-            return Ok(false);
-        };
-        let mut args = argv.iter().skip(1);
-        while let Some(arg) = args.next() {
-            match arg.as_str() {
-                Some("-i" | "-l" | "-il" | "-li" | "--login" | "--norc" | "--noprofile") => {}
-                Some("--rcfile") if shell == "bash" && args.next().is_some() => {}
-                _ => return Ok(false),
-            }
-        }
         let Some(command) = prepare(Path::new(cwd), shell)? else {
             return Ok(false);
         };
@@ -364,6 +347,43 @@ fn control_command(executable: &Path, session: Option<&str>) -> Command {
         command.env("HC_SESSION", session);
     }
     command
+}
+
+/// Whether a terminal's own program is an interactive shell with nothing running in it.
+pub(crate) fn shell_at_prompt(row: &Value) -> bool {
+    let foreground = &row["foreground"];
+    if !row["pid"].is_number() || row["pid"] != foreground["pid"] {
+        return false;
+    }
+    let Some(argv) = foreground["argv"]
+        .as_array()
+        .filter(|argv| !argv.is_empty())
+    else {
+        return false;
+    };
+    let mut args = argv.iter().skip(1).map(|arg| arg.as_str());
+    let name = foreground["name"].as_str().unwrap_or_default();
+    match name.to_ascii_lowercase().trim_end_matches(".exe") {
+        shell @ ("sh" | "bash" | "zsh" | "dash" | "fish" | "nu") => {
+            while let Some(arg) = args.next() {
+                match arg {
+                    Some("-i" | "-l" | "-il" | "-li" | "--login" | "--norc" | "--noprofile") => {}
+                    Some("--rcfile") if shell == "bash" && args.next().is_some() => {}
+                    _ => return false,
+                }
+            }
+            true
+        }
+        // Core starts PowerShell with a setup command that stays interactive.
+        "pwsh" | "powershell" => {
+            argv.len() == 1
+                || args.any(|arg| arg.is_some_and(|arg| arg.eq_ignore_ascii_case("-NoExit")))
+        }
+        "cmd" => {
+            argv.len() == 1 || args.any(|arg| arg.is_some_and(|arg| arg.eq_ignore_ascii_case("/k")))
+        }
+        _ => false,
+    }
 }
 
 pub(crate) fn local_address(value: &str) -> bool {

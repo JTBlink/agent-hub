@@ -6,6 +6,7 @@ import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import type { PaneControl } from "../../../components/terminal/TerminalPane";
 import { TERMINAL_PANE_LIMIT } from "../../../lib/terminalPaneLayout";
 import { getErrorMessage } from "../../../lib/error";
+import { isCodexGoal } from "../../../lib/terminalToolbar";
 import {
   moveRemoteTab,
   remoteSnapshot,
@@ -41,7 +42,7 @@ import {
 const NEW_SPACE = { placement: "space", name: "", directory: "" } as const;
 const pendingLaunches = new Map<
   string,
-  { request: SpawnRequest; message: string }
+  { request: SpawnRequest; message: string; unsent: boolean }
 >();
 
 export function RemoteWorkspaceRoute() {
@@ -196,7 +197,7 @@ function RemoteWorkspace({
       activeRequest.current ||
       (!recoverOnly && pendingLaunches.has(scope))
     )
-      return;
+      throw new Error(t("terminalToolbar.unavailable"));
     activeRequest.current = true;
     setBusy(true);
     setFailure("");
@@ -208,6 +209,14 @@ function RemoteWorkspace({
         const receipt = {
           request: { token: request.token, destination: request.destination },
           message: outcome.message,
+          // Text is typed only after a confirmed launch, so it never went out.
+          unsent: recoverOnly
+            ? !!pending?.unsent
+            : !!request.command ||
+              isCodexGoal(
+                request.agent?.selection.agent,
+                request.agent?.selection.prompt,
+              ),
         };
         pendingLaunches.set(scope, receipt);
         if (mounted.current) setPending(receipt);
@@ -217,6 +226,11 @@ function RemoteWorkspace({
           setPending(undefined);
           if (requested === latest.current)
             open(outcome.space, outcome.tab, outcome.address);
+          const warning =
+            recoverOnly && pending?.unsent
+              ? t("herdr.remote.textNotSent")
+              : outcome.warning;
+          if (warning) setFailure(warning);
         }
       }
     } finally {
@@ -448,9 +462,13 @@ function RemoteWorkspace({
             address: shown.address,
             identity: shown.identity,
             app: shown.app,
+            cwd: shown.cwd,
           }
         }
-        destination={tabPlacement ?? NEW_SPACE}
+        tabs={tabs}
+        destination={
+          tabPlacement ?? { ...NEW_SPACE, directory: shown?.cwd ?? "" }
+        }
         canLaunch={!launchDisabled}
         canSplit={
           !launchDisabled &&
@@ -460,6 +478,7 @@ function RemoteWorkspace({
         }
         control={() => (shown && controls.current.get(shown.address)) || null}
         onSpawn={submit}
+        onReveal={(tab, address) => open(space?.id, tab, address)}
         onShell={launchShell}
         onStop={(pane) => {
           setFailure("");

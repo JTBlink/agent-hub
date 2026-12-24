@@ -242,7 +242,7 @@ pub(crate) async fn herdr_remote_send(
     identity: String,
     kind: remote::SendKind,
     text: String,
-) -> Result<(), AppError> {
+) -> Result<bool, AppError> {
     crate::commands::terminal::owner(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
         remote::send(

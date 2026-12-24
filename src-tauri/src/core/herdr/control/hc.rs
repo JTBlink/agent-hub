@@ -41,6 +41,7 @@ pub(super) fn pin_labels(terminal: &str, pinned: bool) -> Value {
 
 #[path = "hc_codex_context.rs"]
 mod codex_context;
+pub(super) use codex_context::{fresh_chat_name, shows_chat};
 
 pub(super) fn checkout(path: &str) -> Option<PathBuf> {
     let path = Path::new(path).canonicalize().ok()?;

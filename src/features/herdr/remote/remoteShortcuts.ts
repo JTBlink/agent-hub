@@ -3,44 +3,67 @@ import {
   type ShortcutIntent,
   type ToolbarEntry,
 } from "../../../lib/terminalToolbar";
-import type { AgentSelection, RemotePane } from "./api";
+import type {
+  AgentSelection,
+  RemotePane,
+  RemoteSendKind,
+  RemoteTab,
+} from "./api";
 import { remoteAgentKind } from "./workspacePresentation";
 
 export type RemoteShortcutPlan =
-  | { run: "send"; kind: "prompt" | "command"; text: string }
-  | { run: "spawn"; selection: AgentSelection }
-  | { run: "refuse"; needs: "agent" | "shell" | "local" };
+  | { run: "send"; kind: RemoteSendKind; text: string }
+  /** Sends to the shortcut's own terminal and shows it. */
+  | {
+      run: "reuse";
+      kind: RemoteSendKind;
+      text: string;
+      tab: string;
+      pane: RemotePane;
+    }
+  /** Only shows the shortcut's own terminal while it is starting or working. */
+  | { run: "reveal"; tab: string; pane: RemotePane }
+  /** Types into the selected shell, or a new one when it is not at its prompt. */
+  | { run: "command"; text: string; newTab: boolean }
+  | { run: "spawn"; selection: AgentSelection; shortcut?: string }
+  | { run: "refuse"; needs: "agent" | "inspection" };
 
-/**
- * Where a toolbar shortcut goes on a remote machine. Text enters the selected
- * terminal only; like the local toolbar, a prompt never falls back to a new tab.
- */
+/** Where a toolbar shortcut goes on a remote machine, as the local toolbar decides it. */
 export function remoteShortcutPlan(
   entry: ToolbarEntry,
   launch: ShortcutIntent,
   pane?: Pick<RemotePane, "app">,
+  tabs: readonly RemoteTab[] = [],
 ): RemoteShortcutPlan {
   const running = pane ? remoteAgentKind(pane.app) : undefined;
   if (launch.kind === "command")
-    return pane && !running
-      ? { run: "send", kind: "command", text: launch.command }
-      : { run: "refuse", needs: "shell" };
+    return { run: "command", text: launch.command, newTab: !!entry.new_tab };
   if (launch.kind === "prompt")
     return running
       ? { run: "send", kind: "prompt", text: launch.prompt }
       : { run: "refuse", needs: "agent" };
-  // Both reuse a tab the desktop owns, which a remote machine does not have.
-  if (entry.dedicated_tab || entry.fresh_context)
-    return { run: "refuse", needs: "local" };
   const prompt = launch.prompt?.trim() || undefined;
-  if (prompt && !entry.new_tab && !isCodexGoal(launch.agent, prompt)) {
-    const expected = launch.agent === "claude_teams" ? "claude" : launch.agent;
-    return running === expected
-      ? { run: "send", kind: "prompt", text: prompt }
-      : { run: "refuse", needs: "agent" };
+  const expected = launch.agent === "claude_teams" ? "claude" : launch.agent;
+  const selection = { agent: launch.agent, scheme: launch.scheme_id, prompt };
+  if (!prompt) return { run: "spawn", selection };
+  const goal = isCodexGoal(launch.agent, prompt);
+  // Saved dedicated shortcuts also carry `new_tab`, for older desktops.
+  if (entry.dedicated_tab || entry.fresh_context) {
+    const own = tabs.flatMap((tab) =>
+      tab.panes
+        .filter((pane) => pane.shortcut === entry.id)
+        .map((pane) => ({ tab: tab.id, pane })),
+    );
+    if (!own.length) return { run: "spawn", selection, shortcut: entry.id };
+    const { app, status } = own[0].pane;
+    if (own.length > 1 || (app && remoteAgentKind(app) !== expected))
+      return { run: "refuse", needs: "inspection" };
+    if (!app || status === "working") return { run: "reveal", ...own[0] };
+    const kind = entry.fresh_context || goal ? "fresh" : "dedicated";
+    return { run: "reuse", kind, text: prompt, ...own[0] };
   }
-  return {
-    run: "spawn",
-    selection: { agent: launch.agent, scheme: launch.scheme_id, prompt },
-  };
+  if (goal || entry.new_tab) return { run: "spawn", selection };
+  return running === expected
+    ? { run: "send", kind: "prompt", text: prompt }
+    : { run: "refuse", needs: "agent" };
 }

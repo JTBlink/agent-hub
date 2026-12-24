@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   TerminalActionBar,
@@ -18,26 +19,29 @@ import {
   type PaneRef,
   type Placement,
   type RemotePane,
+  type RemoteTab,
   type SpawnRequest,
 } from "./api";
-import { remoteShortcutPlan } from "./remoteShortcuts";
+import { remoteShortcutPlan, type RemoteShortcutPlan } from "./remoteShortcuts";
 
 const REFUSALS = {
   agent: "herdr.remote.selectAgent",
-  shell: "herdr.remote.selectShell",
-  local: "herdr.remote.localShortcut",
+  inspection: "terminalToolbar.dedicatedUnavailable",
 } as const;
+const REPEAT_INTERVAL_MS = 1000;
 
 /** The terminal shortcut toolbar, delivering to the selected remote terminal. */
 export function RemoteShortcutBar({
   session,
   machine,
   pane,
+  tabs,
   destination,
   canLaunch,
   canSplit,
   control,
   onSpawn,
+  onReveal,
   onShell,
   onStop,
   onError,
@@ -45,48 +49,92 @@ export function RemoteShortcutBar({
   session: string;
   machine: MachineRef;
   /** The terminal on screen; absent while the workspace has none attached. */
-  pane?: PaneRef & Pick<RemotePane, "app">;
+  pane?: PaneRef & Pick<RemotePane, "app" | "cwd">;
+  /** The workspace's tabs, where a shortcut finds the terminal it started. */
+  tabs: readonly RemoteTab[];
   /** Where a shortcut that starts an Agent places it. */
   destination: Placement;
   canLaunch: boolean;
   canSplit: boolean;
   control: () => PaneControl | null;
   onSpawn: (request: SpawnRequest) => Promise<void>;
+  onReveal: (tab: string, address: string) => void;
   onShell: (destination: Placement) => void;
   onStop: (pane: PaneRef) => void;
   onError: (message: string) => void;
 }) {
   const { t } = useTranslation();
+  const last = useRef({ id: "", at: 0 });
+  const running = useRef(new Set<string>());
+  const submitted = useRef(new Map<string, number>());
   const report = (error: unknown) =>
     onError(getErrorMessage(error, t("common.error")));
-  const onLaunch = async (entry: ToolbarEntry, launch: ShortcutIntent) => {
-    const plan = remoteShortcutPlan(entry, launch, pane);
-    onError("");
-    try {
-      if (plan.run === "refuse") {
-        onError(t(REFUSALS[plan.needs]));
-      } else if (plan.run === "send") {
+  const start = async (extra: Omit<SpawnRequest, "token" | "destination">) => {
+    if (!canLaunch) onError(t("terminalToolbar.unavailable"));
+    else await onSpawn({ token: crypto.randomUUID(), destination, ...extra });
+  };
+  const deliver = async (plan: RemoteShortcutPlan) => {
+    switch (plan.run) {
+      case "refuse":
+        return onError(t(REFUSALS[plan.needs]));
+      case "send":
         if (pane)
           await sendRemote(session, machine, pane, plan.kind, plan.text);
-      } else {
-        if (!canLaunch) {
-          onError(t("terminalToolbar.unavailable"));
-          return;
+        return;
+      case "reveal":
+        return onReveal(plan.tab, plan.pane.address);
+      case "reuse": {
+        const { address, turn = 0 } = plan.pane;
+        onReveal(plan.tab, address);
+        // Until the Agent reports a newer turn, it has not started the last task.
+        const last = submitted.current.get(address);
+        if (last !== undefined && turn <= last) return;
+        submitted.current.set(address, turn);
+        try {
+          await sendRemote(session, machine, plan.pane, plan.kind, plan.text);
+        } catch (error) {
+          submitted.current.delete(address);
+          throw error;
         }
+        return;
+      }
+      case "command":
+        if (
+          plan.newTab ||
+          !pane ||
+          !(await sendRemote(session, machine, pane, "command", plan.text))
+        )
+          await start({ command: plan.text, directory: pane?.cwd });
+        return;
+      case "spawn": {
+        const { selection, shortcut } = plan;
+        if (!canLaunch) return onError(t("terminalToolbar.unavailable"));
         const preview = await previewRemoteAgent(
           session,
           machine,
           destination,
-          plan.selection,
+          selection,
         );
-        await onSpawn({
-          token: crypto.randomUUID(),
-          destination,
-          agent: { ...preview, selection: plan.selection },
-        });
+        await start({ agent: { ...preview, selection }, shortcut });
       }
+    }
+  };
+  const onLaunch = async (entry: ToolbarEntry, launch: ShortcutIntent) => {
+    // The Agent reports its new turn late, so a double click would send twice.
+    const now = performance.now();
+    const repeated =
+      last.current.id === entry.id &&
+      now - last.current.at < REPEAT_INTERVAL_MS;
+    last.current = { id: entry.id, at: now };
+    if (repeated || running.current.has(entry.id)) return;
+    running.current.add(entry.id);
+    onError("");
+    try {
+      await deliver(remoteShortcutPlan(entry, launch, pane, tabs));
     } catch (error) {
       report(error);
+    } finally {
+      running.current.delete(entry.id);
     }
   };
   const toolbar = useTerminalQuickToolbar({

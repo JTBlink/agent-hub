@@ -9,6 +9,7 @@ use super::{
     AttentionKind, TEXT_LIMIT,
 };
 use crate::core::herdr::hc::{
+    interactive::SHORTCUT,
     local_address,
     remote::{error_kind, Machine, MachineRef, RemoteClient},
     Core,
@@ -23,9 +24,15 @@ use std::collections::{HashMap, HashSet};
 mod display;
 #[path = "remote_manage.rs"]
 mod manage;
+#[path = "remote_send.rs"]
+mod sending;
 pub(crate) use manage::{
-    manage_space, mark_seen, move_tab, send, set_pinned, RemoteSpaceAction, SendKind, TabMove,
+    manage_space, mark_seen, move_tab, set_pinned, RemoteSpaceAction, TabMove,
 };
+pub(crate) use sending::{send, SendKind};
+#[path = "remote_spawn.rs"]
+mod spawning;
+pub(crate) use spawning::{preview_agent, spawn};
 
 const OPERATION: &str = "agenthub.remote-operation";
 const STANDALONE: &str = "standalone";
@@ -104,6 +111,9 @@ struct Pane {
     pinned: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     attention_kind: Option<AttentionKind>,
+    /// The toolbar shortcut that started this terminal and reuses it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    shortcut: Option<String>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -157,6 +167,12 @@ pub(crate) struct SpawnRequest {
     token: uuid::Uuid,
     destination: Placement,
     agent: Option<PlannedAgent>,
+    /// Labels the terminal as this toolbar shortcut's own, so later runs reuse it.
+    shortcut: Option<String>,
+    /// A command line typed into the new shell once it is placed.
+    command: Option<String>,
+    /// Where that shell starts, instead of the destination's folder.
+    directory: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -166,6 +182,9 @@ pub(crate) enum SpawnOutcome {
         space: String,
         tab: String,
         address: String,
+        /// Why the text meant for the new terminal was not confirmed.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        warning: Option<String>,
     },
     Uncertain {
         message: String,
@@ -254,6 +273,7 @@ fn present_pane(row: &Value, address: &str, title: Option<&str>) -> Option<Pane>
         status_ms: row["status_ms"].as_u64().filter(|ms| *ms > 0),
         pinned: terminal_is_pinned(row),
         attention_kind: AttentionKind::from_core_status(&row["status"]),
+        shortcut: row["labels"][SHORTCUT].as_str().map(str::to_owned),
     })
 }
 
@@ -484,210 +504,6 @@ pub(crate) fn stop(
         })?;
     }
     Ok(())
-}
-
-impl Placement {
-    fn directory(&self, document: &Document, anchor: Option<&Value>) -> Result<String> {
-        let folder = match self {
-            Self::Space { name, directory } => {
-                ensure!(
-                    name.chars().count() <= 80 && !name.chars().any(char::is_control),
-                    "Invalid workspace name"
-                );
-                directory
-            }
-            Self::Tab { space, after } => {
-                let space =
-                    &document.spaces()[document.index(&format!("{SPACE_PREFIX}{space}"))?];
-                if let Some(tab) = after {
-                    ensure!(
-                        space["tabs"]
-                            .as_array()
-                            .into_iter()
-                            .flatten()
-                            .any(|entry| entry["id"] == *tab),
-                        "The requested tab moved or closed"
-                    );
-                }
-                string(&space["folder"])
-            }
-            Self::Split { anchor: pane, .. } => {
-                ensure!(
-                    pane.space != STANDALONE,
-                    "Add this terminal to a workspace before splitting it"
-                );
-                check_membership(document, pane)?;
-                let row = anchor.context("The remote pane is unavailable")?;
-                row["foreground"]["cwd"]
-                    .as_str()
-                    .unwrap_or_else(|| string(&row["cwd"]))
-            }
-        };
-        ensure!(
-            folder.len() <= 8192 && !folder.chars().any(char::is_control),
-            "Invalid remote directory"
-        );
-        Ok(folder.into())
-    }
-}
-
-pub(crate) fn agent_argv(selection: &AgentSelection) -> Result<Vec<String>> {
-    let mut launch = crate::core::agent_launch_config::resolve_scheme(
-        &selection.agent,
-        selection.scheme.as_deref(),
-    )?;
-    // A local path has no remote installation meaning. Let the remote Core resolve a program name.
-    ensure!(
-        !launch.program.is_empty()
-            && launch
-                .program
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_')),
-        "Choose an Agent launch scheme with a program name available on the remote machine"
-    );
-    crate::core::herdr::hc::configure_launch_agent(&mut launch);
-    let mut argv = vec![launch.program.clone()];
-    argv.extend(crate::core::agent_launcher::initial_task_arguments(
-        &launch,
-        selection.prompt.as_deref(),
-    )?);
-    Ok(argv)
-}
-
-pub(crate) fn spawn(
-    core: &Core,
-    target: &MachineRef,
-    request: SpawnRequest,
-    recover_only: bool,
-) -> Result<SpawnOutcome> {
-    let mut client = core.remote_client()?;
-    let machine = client.connected(target)?;
-    let token = request.token.simple().to_string();
-    let (space, tab) = placement_ids(&request.destination, &token);
-    let mut existing = rows(&mut client, json!({(OPERATION): token}))?
-        .into_iter()
-        .filter(|row| {
-            row["labels"][OPERATION] == token
-                && row["state"] == "live"
-                && address(row, &machine).is_some()
-        });
-    let row = if let Some(row) = existing.next() {
-        ensure!(
-            existing.next().is_none(),
-            "More than one terminal has this launch receipt"
-        );
-        row
-    } else if recover_only {
-        return Ok(SpawnOutcome::Uncertain {
-            message: "The launch has no confirmed live terminal yet".into(),
-        });
-    } else {
-        let document = read_layout(&mut client, &machine)?;
-        let anchor = match &request.destination {
-            Placement::Split { anchor, .. } => Some(verified_pane(
-                &mut client,
-                &machine,
-                &anchor.address,
-                &anchor.identity,
-            )?),
-            _ => None,
-        };
-        let directory = request.destination.directory(&document, anchor.as_ref())?;
-        let mut env = json!({});
-        let argv = if let Some(agent) = request.agent {
-            let argv = agent_argv(&agent.selection)?;
-            ensure!(
-                argv == agent.argv && directory == agent.directory,
-                "The remote Agent launch preview changed; review it again"
-            );
-            if agent.selection.agent == "claude_teams" {
-                env["CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS"] = json!("1");
-            }
-            argv
-        } else {
-            Vec::new()
-        };
-        let current = client.connected(target)?;
-        ensure!(
-            current.name == machine.name,
-            "Machine connection changed before launch"
-        );
-        match client.call("terminal.run", json!({
-            "on": machine.name, "cwd": (!directory.is_empty()).then_some(directory),
-                "argv": argv, "env": env, "no_parent": true, "no_notify": true,
-            "labels": {(OPERATION): token, "herdr.space": space, "herdr.tab": tab, "herdr.seen": "0"},
-        })) {
-            Ok(row) if row["reason"] == "spawn_pending" => return Ok(uncertain("Remote terminal startup is still pending")),
-            Ok(row) => row,
-            Err(error) if matches!(error_kind(&error), Some("spawn_failed" | "invalid_params" | "invalid_input")) => return Err(error),
-            Err(error) => return Ok(uncertain(error)),
-        }
-    };
-    let Some(address) = address(&row, &machine) else {
-        return Ok(uncertain(
-            "Could not confirm the address of the new remote terminal",
-        ));
-    };
-    if row["reason"] == "spawn_pending" {
-        return Ok(uncertain("Remote terminal startup is still pending"));
-    }
-    let folder = string(&row["cwd"]);
-    match update_layout(&mut client, target, |document| {
-        publish(
-            document,
-            &request.destination,
-            address,
-            &token,
-            &space,
-            &tab,
-            folder,
-        )
-    }) {
-        Ok(()) => Ok(SpawnOutcome::Created {
-            space,
-            tab,
-            address: address.to_owned(),
-        }),
-        Err(error) => Ok(uncertain(error)),
-    }
-}
-
-pub(crate) fn preview_agent(
-    core: &Core,
-    target: &MachineRef,
-    destination: &Placement,
-    selection: &AgentSelection,
-) -> Result<Value> {
-    let mut client = core.remote_client()?;
-    let machine = client.connected(target)?;
-    let document = read_layout(&mut client, &machine)?;
-    let anchor = match destination {
-        Placement::Split { anchor, .. } => Some(verified_pane(
-            &mut client,
-            &machine,
-            &anchor.address,
-            &anchor.identity,
-        )?),
-        _ => None,
-    };
-    Ok(
-        json!({"directory": destination.directory(&document, anchor.as_ref())?, "argv": agent_argv(selection)?}),
-    )
-}
-
-fn uncertain(error: impl std::fmt::Display) -> SpawnOutcome {
-    SpawnOutcome::Uncertain {
-        message: error.to_string(),
-    }
-}
-
-fn placement_ids(destination: &Placement, token: &str) -> (String, String) {
-    let new_tab = format!("tb{token}");
-    match destination {
-        Placement::Space { .. } => (format!("sp{token}"), new_tab),
-        Placement::Tab { space, .. } => (space.clone(), new_tab),
-        Placement::Split { anchor, .. } => (anchor.space.clone(), anchor.tab.clone()),
-    }
 }
 
 fn publish(

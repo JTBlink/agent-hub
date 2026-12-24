@@ -35,6 +35,7 @@ const pane = {
   address: "t7",
   identity: "fixture-terminal",
   app: "claude-code",
+  cwd: "/srv/app",
 };
 const entry: ToolbarEntry = {
   id: "shortcut",
@@ -53,13 +54,14 @@ function mount(props: Partial<ComponentProps<typeof RemoteShortcutBar>> = {}) {
   const host = document.createElement("div");
   const root = createRoot(host);
   roots.push(root);
-  const handlers = { onSpawn: vi.fn(), onError: vi.fn() };
+  const handlers = { onSpawn: vi.fn(), onError: vi.fn(), onReveal: vi.fn() };
   act(() =>
     root.render(
       <RemoteShortcutBar
         session="default"
         machine={machine}
         pane={pane}
+        tabs={[]}
         destination={{ placement: "tab", space: "sp1" }}
         canLaunch
         canSplit
@@ -101,11 +103,62 @@ test("sends a prompt to the selected terminal through the Core", async () => {
   expect(onError).toHaveBeenLastCalledWith("");
 });
 
-test("tells the person which terminal a refused shortcut needs", async () => {
-  const { launch, onError } = mount();
-  await launch(entry, { kind: "command", command: "npm test" });
+test("a command opens a shell when the selected terminal cannot take it", async () => {
+  const command = { kind: "command", command: "npm test" } as const;
+  vi.mocked(sendRemote).mockResolvedValueOnce(true);
+  const taken = mount();
+  await taken.launch(entry, command);
+  expect(taken.onSpawn).not.toHaveBeenCalled();
+  vi.mocked(sendRemote).mockResolvedValueOnce(false);
+  const busy = mount();
+  await busy.launch(entry, command);
+  expect(busy.onSpawn).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      destination: { placement: "tab", space: "sp1" },
+      command: "npm test",
+      directory: "/srv/app",
+    }),
+  );
+});
+
+test("shows a shortcut's own tab and sends once per reported turn", async () => {
+  const now = vi.spyOn(performance, "now").mockReturnValue(5000);
+  const own = {
+    address: "t9",
+    identity: "one",
+    name: "",
+    cwd: "",
+    app: "codex",
+    status: "idle",
+    shortcut: entry.id,
+  };
+  const { launch, onReveal } = mount({
+    tabs: [{ id: "own", name: "", layout: null, panes: [own] }],
+  });
+  const dedicated = { ...entry, dedicated_tab: true };
+  const intent = { kind: "agent", agent: "codex", prompt: "go" } as const;
+  await launch(dedicated, intent);
+  await launch(dedicated, intent);
+  expect(onReveal).toHaveBeenCalledExactlyOnceWith("own", "t9");
+  // A slow Agent still reports the old turn well after the double click.
+  now.mockReturnValue(8000);
+  await launch(dedicated, intent);
+  expect(onReveal).toHaveBeenCalledTimes(2);
+  now.mockRestore();
+  expect(sendRemote).toHaveBeenCalledExactlyOnceWith(
+    "default",
+    machine,
+    own,
+    "dedicated",
+    "go",
+  );
+});
+
+test("tells the person when a prompt needs an Agent terminal", async () => {
+  const { launch, onError } = mount({ pane: { ...pane, app: null } });
+  await launch(entry, { kind: "prompt", prompt: "go" });
   expect(sendRemote).not.toHaveBeenCalled();
-  expect(onError).toHaveBeenLastCalledWith("herdr.remote.selectShell");
+  expect(onError).toHaveBeenLastCalledWith("herdr.remote.selectAgent");
 });
 
 test("starts an Agent tab only while the machine accepts launches", async () => {
