@@ -10,6 +10,20 @@ type HerdrSidebarControls = {
   togglePending: () => void;
 };
 
+export function standaloneTerminalsAction(
+  t: TFunction,
+  checked: boolean,
+  onSelect: () => void,
+): CardMenuAction {
+  return {
+    key: "standalone",
+    label: t("herdr.showStandaloneTerminals"),
+    icon: <TerminalSquare size={14} />,
+    checked,
+    onSelect,
+  };
+}
+
 export function herdrWorkspaceActions({
   t,
   workspaceRows,
@@ -17,13 +31,13 @@ export function herdrWorkspaceActions({
   setFilter,
   pendingOnly,
   togglePending,
-  standaloneCount,
+  hasStandalone,
   showStandalone,
   toggleStandalone,
 }: HerdrSidebarControls & {
   t: TFunction;
   workspaceRows: HerdrWorkspace[];
-  standaloneCount: number;
+  hasStandalone: boolean;
   showStandalone: boolean;
   toggleStandalone: () => void;
 }): CardMenuAction[] {
@@ -55,13 +69,9 @@ export function herdrWorkspaceActions({
       onSelect: togglePending,
     },
   ];
-  if (standaloneCount)
-    actions.push({
-      key: "standalone",
-      label: t("herdr.showStandaloneCoreWorkspaces"),
-      icon: <TerminalSquare size={14} />,
-      checked: showStandalone,
-      onSelect: toggleStandalone,
-    });
+  if (hasStandalone)
+    actions.push(
+      standaloneTerminalsAction(t, showStandalone, toggleStandalone),
+    );
   return actions;
 }

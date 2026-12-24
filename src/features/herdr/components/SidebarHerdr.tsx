@@ -425,6 +425,7 @@ export function SidebarHerdr({
       { snapshotOnly: true },
     );
   };
+  const toggleStandalone = () => setShowStandalone((value) => !value);
   const onManageSpace = coreSession ? spaceDialog.manage : undefined;
   const machineSidebar = useMachineSidebar(
     active,
@@ -442,6 +443,7 @@ export function SidebarHerdr({
     {
       view,
       viewTabs,
+      showStandalone,
       // A workspace filter names a local workspace, so it leaves no remote agent.
       include: (agent) =>
         !filterId && (!pendingOnly || agentNeedsAttention(agent)),
@@ -468,6 +470,7 @@ export function SidebarHerdr({
           : undefined,
       },
     },
+    { hasLocal: !!compact && standaloneCount > 0, onToggle: toggleStandalone },
   );
   if (machineSidebar.content)
     return (
@@ -508,9 +511,9 @@ export function SidebarHerdr({
             setFilter,
             pendingOnly,
             togglePending,
-            standaloneCount: compact ? standaloneCount : 0,
+            hasStandalone: machineSidebar.hasStandalone,
             showStandalone,
-            toggleStandalone: () => setShowStandalone((value) => !value),
+            toggleStandalone,
           })}
         />
         {source.canSyncLegacy && syncError && (

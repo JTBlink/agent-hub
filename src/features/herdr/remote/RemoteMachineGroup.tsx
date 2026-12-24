@@ -24,6 +24,7 @@ import { manageRemoteSpace, remoteSnapshot, type Machine } from "./api";
 import {
   remoteScope,
   standaloneSpace,
+  visibleRemoteSpaces,
   type RemoteLocation,
 } from "./navigation";
 import { RemoteSpaceMenu } from "./RemoteSpaceMenu";
@@ -41,6 +42,7 @@ export function RemoteMachineGroup({
   machine,
   session,
   selected,
+  showStandalone,
   active,
   folded,
   onFold,
@@ -51,6 +53,7 @@ export function RemoteMachineGroup({
   machine: Machine;
   session: string;
   selected?: RemoteLocation;
+  showStandalone: boolean;
   active: boolean;
   folded: boolean;
   onFold: () => void;
@@ -111,8 +114,10 @@ export function RemoteMachineGroup({
     standalone: t("herdr.remote.standalone"),
     unnamed: t("herdr.remote.unnamedSpace"),
   };
-  const spaces = value?.spaces ?? [];
-  const selectedId = selected?.space ?? (selected ? spaces[0]?.id : undefined);
+  const allSpaces = value?.spaces ?? [];
+  const spaces = visibleRemoteSpaces(allSpaces, showStandalone);
+  const selectedId =
+    selected?.space ?? (selected ? allSpaces[0]?.id : undefined);
   const key = (space: string) => `hc:space/${machineId}/${space}`;
   const ids = new Map(spaces.map((space) => [key(space.id), space.id]));
   const { roots, children } = groupHerdrWorkspaces(
@@ -234,7 +239,13 @@ export function RemoteMachineGroup({
               ? status
               : error
                 ? t("herdr.remote.offlineLayout")
-                : t(value ? "herdr.remote.noSpaces" : "common.loading")}
+                : t(
+                    allSpaces.length
+                      ? "herdr.remote.standaloneHidden"
+                      : value
+                        ? "herdr.remote.noSpaces"
+                        : "common.loading",
+                  )}
           </p>
         )}
       </div>

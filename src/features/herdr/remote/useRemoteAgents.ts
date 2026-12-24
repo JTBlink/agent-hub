@@ -19,7 +19,12 @@ import {
   type RemotePane,
   type RemoteSnapshot,
 } from "./api";
-import { remoteScope, type RemoteLocation } from "./navigation";
+import {
+  isRemoteSpaceVisible,
+  remoteScope,
+  standaloneSpace,
+  type RemoteLocation,
+} from "./navigation";
 import { reloadRemoteState, useRemoteStates } from "./remoteState";
 import {
   remoteAgentKind,
@@ -33,8 +38,13 @@ type ViewTabs = ComponentProps<typeof HerdrSidebarViewTabs>;
 export interface MachineAgentLists {
   list: AgentList;
   viewTabs: ViewTabs & {
-    onChange: (next: ViewTabs["value"], remoteCompleted: number) => void;
+    onChange: (
+      next: ViewTabs["value"],
+      remote: { pending: number; completed: number },
+    ) => void;
   };
+  /** Also list agents outside the shared layout. Counts always include them. */
+  showStandalone: boolean;
   /** Whether the local list filters would keep this remote agent. */
   include: (agent: HerdrPane) => boolean;
 }
@@ -58,12 +68,15 @@ function collectRemoteAgents(
   const tabs: HerdrSnapshot["tabs"] = [];
   const origins = new Map<string, Origin>();
   let focused: HerdrPane | undefined;
+  let hasStandalone = false;
 
   for (const machine of machines) {
     const scope = remoteScope({ session, machine });
     const focus = scope === routedScope ? routed : undefined;
-    if (machine.state !== "connected" && !focus) continue;
     const spaces = layoutOf(scope).value?.spaces ?? [];
+    // The sidebar keeps showing the last layout of a disconnected machine.
+    hasStandalone ||= spaces.some((space) => space.id === standaloneSpace);
+    if (machine.state !== "connected" && !focus) continue;
     // Addresses repeat across machines, so every id carries its machine.
     const key = (...parts: string[]) => JSON.stringify([scope, ...parts]);
     const focusedSpace = focus
@@ -116,7 +129,7 @@ function collectRemoteAgents(
       }
     }
   }
-  return { agents, workspaces, tabs, origins, focused };
+  return { agents, workspaces, tabs, origins, focused, hasStandalone };
 }
 
 function remoteAgentRow(
@@ -151,22 +164,30 @@ export function useRemoteAgents(
   open: (target: RemoteLocation) => void,
 ) {
   const { t } = useTranslation();
-  const { agents, workspaces, tabs, origins, focused } = collectRemoteAgents(
-    session,
-    machines,
-    routed,
-    useRemoteStates(),
-    usePendingSeen(),
-    {
-      standalone: t("herdr.remote.standalone"),
-      unnamed: t("herdr.remote.unnamedSpace"),
-    },
+  const { agents, workspaces, tabs, origins, focused, hasStandalone } =
+    collectRemoteAgents(
+      session,
+      machines,
+      routed,
+      useRemoteStates(),
+      usePendingSeen(),
+      {
+        standalone: t("herdr.remote.standalone"),
+        unnamed: t("herdr.remote.unnamedSpace"),
+      },
+    );
+  const listed = agents.filter(
+    (agent) =>
+      isRemoteSpaceVisible(
+        origins.get(agent.pane_id)?.target.space ?? "",
+        local.showStandalone,
+      ) && local.include(agent),
   );
 
   const setLocalPinned = local.list.setPinned;
   const list: AgentList = {
     ...local.list,
-    agents: [...local.list.agents, ...agents.filter(local.include)],
+    agents: [...local.list.agents, ...listed],
     workspaces: [...local.list.workspaces, ...workspaces],
     tabs: [...(local.list.tabs ?? []), ...tabs],
     selectedAgent: routed ? focused : local.list.selectedAgent,
@@ -199,12 +220,16 @@ export function useRemoteAgents(
   const remoteCompleted = agents.filter(
     (a) => (a.display_status ?? a.agent_status) === HERDR_AGENT_DONE,
   ).length;
+  const remotePending = agents.filter(agentNeedsAttention).length;
   const viewTabs: ViewTabs = {
     ...local.viewTabs,
     completedCount: (local.viewTabs.completedCount ?? 0) + remoteCompleted,
-    onChange: (next) => local.viewTabs.onChange(next, remoteCompleted),
-    pendingCount:
-      local.viewTabs.pendingCount + agents.filter(agentNeedsAttention).length,
+    onChange: (next) =>
+      local.viewTabs.onChange(next, {
+        pending: remotePending,
+        completed: remoteCompleted,
+      }),
+    pendingCount: local.viewTabs.pendingCount + remotePending,
   };
-  return { list, viewTabs };
+  return { list, viewTabs, hasStandalone };
 }

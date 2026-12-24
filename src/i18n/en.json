@@ -426,7 +426,7 @@
   },
   "herdr": {
     "remote": {
-      "closedWithTerminals": "The space is closed, but these terminals could not be ended. Find them under standalone terminals on that machine: {{terminals}}",
+      "closedWithTerminals": "The space is closed, but these terminals could not be ended. Choose “Show standalone terminals” in the more menu to find them under that machine: {{terminals}}",
       "local": "This computer",
       "switchMachine": "Switch machine, current machine {{machine}}",
       "add": "Add machine",
@@ -516,6 +516,7 @@
       "standalone": "Standalone terminals",
       "newTerminal": "New remote terminal",
       "noSpaces": "No workspaces on this machine.",
+      "standaloneHidden": "Only standalone terminals. Show them from the more menu.",
       "noTerminals": "No active terminals in this workspace.",
       "noAgents": "No active Agents on this machine.",
       "selectAgent": "Select a remote terminal running an Agent to send the prompt.",
@@ -645,7 +646,7 @@
     "showPendingOnly": "Show only Agents that need input",
     "pendingAttention": "{{count}} Agent(s) need attention",
     "unseenCompletions": "{{count}} Agent completion(s) to review",
-    "showStandaloneCoreWorkspaces": "Show standalone Core workspaces",
+    "showStandaloneTerminals": "Show standalone terminals",
     "noCoreWorkspaces": "No workspaces. Use + to create a space.",
     "newWorktree": "New worktree…",
     "openExistingWorktree": "Open existing worktree",

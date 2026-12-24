@@ -91,17 +91,25 @@ const machines = [machine("box"), machine("lab"), machine("down", "offline")];
 const openLocal = vi.fn();
 const openRemote = vi.fn();
 const pinLocal = vi.fn();
+const changeView = vi.fn();
 let pendingOnly = false;
+let showStandalone = false;
 let host: HTMLElement;
 let root: Root;
 
 function List({ routed = null }: { routed?: RemoteLocation | null }) {
-  const { list, viewTabs } = useRemoteAgents(
+  const { list, viewTabs, hasStandalone } = useRemoteAgents(
     "default",
     machines,
     routed,
     {
-      viewTabs: { id: "tabs", value: "agents", pendingCount: 1, onChange() {} },
+      viewTabs: {
+        id: "tabs",
+        value: "agents",
+        pendingCount: 1,
+        onChange: changeView,
+      },
+      showStandalone,
       include: (agent) => !pendingOnly || agent.agent_status === "blocked",
       list: {
         agents: [local],
@@ -125,7 +133,11 @@ function List({ routed = null }: { routed?: RemoteLocation | null }) {
   );
   return (
     <>
-      <output data-done={viewTabs.completedCount}>
+      <output
+        onClick={() => viewTabs.onChange("agents")}
+        data-done={viewTabs.completedCount}
+        data-standalone={hasStandalone}
+      >
         {viewTabs.pendingCount}
       </output>
       <HerdrAgentList {...list} />
@@ -145,6 +157,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   pendingOnly = false;
+  showStandalone = false;
   vi.mocked(pinRemote).mockResolvedValue(undefined);
   for (const [item, status] of [
     [machines[0], "working"],
@@ -175,6 +188,41 @@ it("lists agents of every connected machine next to the local ones", async () =>
   pendingOnly = true;
   await act(async () => root.render(<List />));
   expect(rows()).toEqual(["Local task", "Fix login · lab"]);
+});
+
+it("hides agents outside the shared layout but still counts them", async () => {
+  const value = layout(machines[1], "blocked");
+  value.spaces[0].id = "standalone";
+  publishRemoteState(
+    remoteScope({ session: "default", machine: machines[1] }),
+    { value },
+  );
+  await act(async () => root.render(<List />));
+  expect(rows()).toEqual(["Local task", "Fix login · box"]);
+  const output = host.querySelector("output")!;
+  expect(output.textContent).toBe("2");
+  expect(output.dataset.standalone).toBe("true");
+  // Opening the list must know about the hidden agent so it can reveal it.
+  await act(async () => output.click());
+  expect(changeView).toHaveBeenCalledWith("agents", {
+    pending: 1,
+    completed: 0,
+  });
+
+  showStandalone = true;
+  await act(async () => root.render(<List />));
+  expect(rows()).toContain("Fix login · lab");
+});
+
+it("still offers standalone terminals of a machine that went offline", async () => {
+  const value = layout(machines[2], "working");
+  value.spaces[0].id = "standalone";
+  publishRemoteState(
+    remoteScope({ session: "default", machine: machines[2] }),
+    { value },
+  );
+  await act(async () => root.render(<List />));
+  expect(host.querySelector("output")!.dataset.standalone).toBe("true");
 });
 
 it("shows a remote agent's shared status and the time it has held it", async () => {

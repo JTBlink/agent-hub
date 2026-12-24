@@ -422,7 +422,7 @@
   },
   "herdr": {
     "remote": {
-      "closedWithTerminals": "空间已关闭，但这些终端未能结束，可在该机器的独立终端中处理：{{terminals}}",
+      "closedWithTerminals": "空间已关闭，但这些终端未能结束。在更多菜单中选择「显示独立终端」后，可在该机器下处理：{{terminals}}",
       "local": "本机",
       "switchMachine": "切换机器，当前机器为 {{machine}}",
       "add": "添加机器",
@@ -512,6 +512,7 @@
       "standalone": "独立终端",
       "newTerminal": "新建远程终端",
       "noSpaces": "此机器还没有工作空间。",
+      "standaloneHidden": "仅有独立终端，可在更多菜单中显示。",
       "noTerminals": "此工作空间没有活跃终端。",
       "noAgents": "此机器没有活跃 Agent。",
       "selectAgent": "请先选中一个运行 Agent 的远程终端，再发送提示词。",
@@ -639,7 +640,7 @@
     "showPendingOnly": "仅显示待处理 Agent",
     "pendingAttention": "{{count}} 个 Agent 需要处理",
     "unseenCompletions": "{{count}} 个 Agent 已完成，尚未查看",
-    "showStandaloneCoreWorkspaces": "显示独立 Core 工作空间",
+    "showStandaloneTerminals": "显示独立终端",
     "noCoreWorkspaces": "暂无工作空间，点击 + 新建。",
     "newWorktree": "新建 worktree…",
     "openExistingWorktree": "打开已有 worktree",

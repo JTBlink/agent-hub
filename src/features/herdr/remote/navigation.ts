@@ -3,6 +3,15 @@ import { listMachines, type MachineRef } from "./api";
 export const remoteRoutePath = "/herdr/remote";
 export const standaloneSpace = "standalone";
 
+export const isRemoteSpaceVisible = (id: string, showStandalone: boolean) =>
+  showStandalone || id !== standaloneSpace;
+
+/** Terminals outside the shared layout, such as background jobs, stay hidden by default. */
+export const visibleRemoteSpaces = <T extends { id: string }>(
+  spaces: readonly T[],
+  showStandalone: boolean,
+) => spaces.filter(({ id }) => isRemoteSpaceVisible(id, showStandalone));
+
 export interface RemoteLocation {
   session: string;
   machine: MachineRef;

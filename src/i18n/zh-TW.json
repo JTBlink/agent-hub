@@ -422,7 +422,7 @@
   },
   "herdr": {
     "remote": {
-      "closedWithTerminals": "空間已關閉，但這些終端未能結束，可在該機器的獨立終端中處理：{{terminals}}",
+      "closedWithTerminals": "空間已關閉，但這些終端機未能結束。在更多選單中選擇「顯示獨立終端機」後，可在該機器下處理：{{terminals}}",
       "local": "本機",
       "switchMachine": "切換機器，目前機器為 {{machine}}",
       "add": "新增機器",
@@ -512,6 +512,7 @@
       "standalone": "獨立終端機",
       "newTerminal": "新增遠端終端機",
       "noSpaces": "此機器尚未有工作空間。",
+      "standaloneHidden": "僅有獨立終端機，可在更多選單中顯示。",
       "noTerminals": "此工作空間沒有使用中的終端機。",
       "noAgents": "此機器沒有使用中的 Agent。",
       "selectAgent": "請先選取一個執行 Agent 的遠端終端機，再傳送提示詞。",
@@ -639,7 +640,7 @@
     "showPendingOnly": "僅顯示待處理 Agent",
     "pendingAttention": "{{count}} 個 Agent 需要處理",
     "unseenCompletions": "{{count}} 個 Agent 已完成，尚未查看",
-    "showStandaloneCoreWorkspaces": "顯示獨立 Core 工作空間",
+    "showStandaloneTerminals": "顯示獨立終端機",
     "noCoreWorkspaces": "暫無工作空間，點擊 + 新增。",
     "newWorktree": "新增 worktree…",
     "openExistingWorktree": "開啟現有 worktree",

@@ -4,10 +4,12 @@ import { useTranslation } from "react-i18next";
 import { CardActionMenu } from "../../../components/CardActionMenu";
 import { HerdrSidebarHeader } from "../components/HerdrSidebarHeader";
 import { HerdrSidebarLists } from "../components/HerdrSidebarLists";
+import { standaloneTerminalsAction } from "../components/herdrWorkspaceActions";
 import type { HerdrSidebarView } from "../components/HerdrSidebarViewTabs";
 import {
   remoteScope,
   standaloneSpace,
+  visibleRemoteSpaces,
   type RemoteLocation,
 } from "./navigation";
 import { requestRemoteWorkspaceAction, useRemoteState } from "./remoteState";
@@ -27,6 +29,8 @@ export function RemoteSidebar({
   localWorkspaces,
   view,
   viewTabs,
+  showStandalone,
+  onToggleStandalone,
   agents,
 }: {
   target: RemoteLocation;
@@ -37,6 +41,8 @@ export function RemoteSidebar({
   localWorkspaces?: ComponentProps<typeof HerdrSidebarLists>["workspaces"];
   view: HerdrSidebarView;
   viewTabs: ComponentProps<typeof HerdrSidebarHeader>["viewTabs"];
+  showStandalone: boolean;
+  onToggleStandalone?: () => void;
   agents: ComponentProps<typeof HerdrSidebarLists>["agents"];
   onOpen: (space: string) => void;
 }) {
@@ -49,7 +55,7 @@ export function RemoteSidebar({
     standalone: t("herdr.remote.standalone"),
     unnamed: t("herdr.remote.unnamedSpace"),
   };
-  const workspaces = spaces.map((space) =>
+  const workspaces = visibleRemoteSpaces(spaces, showStandalone).map((space) =>
     remoteWorkspaceRow(space, workspaceKey(space.id), labels),
   );
   return (
@@ -60,9 +66,18 @@ export function RemoteSidebar({
         onRefresh={() => requestRemoteWorkspaceAction(scope, "refresh")}
       >
         <CardActionMenu
-          label={t("herdr.remote.manage")}
+          label={t("herdr.moreActions")}
           triggerClassName="h-6 w-6"
           actions={[
+            ...(onToggleStandalone
+              ? [
+                  standaloneTerminalsAction(
+                    t,
+                    showStandalone,
+                    onToggleStandalone,
+                  ),
+                ]
+              : []),
             {
               key: "manage",
               label: t("herdr.remote.manage"),

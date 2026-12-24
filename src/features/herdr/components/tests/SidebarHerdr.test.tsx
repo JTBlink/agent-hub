@@ -1669,7 +1669,7 @@ it("reorders shared spaces through Core and rejects drops onto standalone worksp
       await act(async () =>
         document
           .querySelector<HTMLButtonElement>(
-            '[role="menuitemradio"][title="herdr.showStandaloneCoreWorkspaces"]',
+            '[role="menuitemradio"][title="herdr.showStandaloneTerminals"]',
           )!
           .click(),
       );

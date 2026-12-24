@@ -15,6 +15,7 @@ vi.mock("../api", async (load) => ({
   spawnRemote: backend.spawn,
 }));
 const lists = {
+  showStandalone: false,
   view: "workspaces",
   viewTabs: {
     id: "remote",

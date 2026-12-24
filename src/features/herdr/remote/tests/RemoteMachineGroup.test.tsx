@@ -6,7 +6,8 @@ import { getSettings, setSettings } from "../../../../lib/settingsApi";
 import { toast } from "sonner";
 import { forgetMachineSpaceColors } from "../../hooks/useHerdrSpaceColors";
 import { manageRemoteSpace, remoteSnapshot, type Machine } from "../api";
-import { standaloneSpace } from "../navigation";
+import { remoteScope, standaloneSpace } from "../navigation";
+import { publishRemoteState } from "../remoteState";
 import { RemoteMachineGroup } from "../RemoteMachineGroup";
 
 vi.mock("../../../../lib/settingsApi", () => ({
@@ -45,6 +46,23 @@ let host: HTMLElement;
 let root: Root;
 let stored: string | null;
 
+const render = (showStandalone = false) =>
+  act(async () =>
+    root.render(
+      <RemoteMachineGroup
+        machine={machine}
+        session="default"
+        showStandalone={showStandalone}
+        active
+        folded={false}
+        onFold={vi.fn()}
+        onOpen={onOpen}
+        onClosed={onClosed}
+        onCreate={vi.fn()}
+      />,
+    ),
+  );
+
 beforeEach(async () => {
   vi.clearAllMocks();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -61,20 +79,7 @@ beforeEach(async () => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () =>
-    root.render(
-      <RemoteMachineGroup
-        machine={machine}
-        session="default"
-        active
-        folded={false}
-        onFold={vi.fn()}
-        onOpen={onOpen}
-        onClosed={onClosed}
-        onCreate={vi.fn()}
-      />,
-    ),
-  );
+  await render();
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -179,11 +184,28 @@ it("saves a color and restores the automatic one", async () => {
   expect(JSON.parse(stored!)).toEqual({});
 });
 
-it("offers only color for the group of standalone terminals", async () => {
+it("hides standalone terminals until asked and offers only color for them", async () => {
+  expect(row("sp1")).not.toBeNull();
+  expect(row(standaloneSpace)).toBeNull();
+  await render(true);
   await rightClick(standaloneSpace);
   expect(button("herdr.spaceColor")).toBeDefined();
   expect(button("herdr.renameSpace")).toBeUndefined();
   expect(button("herdr.closeSpace")).toBeUndefined();
+});
+
+it("says so when a machine only has hidden standalone terminals", async () => {
+  await act(async () =>
+    publishRemoteState(remoteScope({ session: "default", machine }), {
+      value: { machine, spaces: [space(standaloneSpace, "")] },
+    }),
+  );
+  expect(host.querySelector('[role="status"]')!.textContent).toBe(
+    "herdr.remote.standaloneHidden",
+  );
+  await render(true);
+  expect(row(standaloneSpace)).not.toBeNull();
+  expect(host.querySelector('[role="status"]')).toBeNull();
 });
 
 it("shares a color lookup when several machines mount together", async () => {
@@ -196,6 +218,7 @@ it("shares a color lookup when several machines mount together", async () => {
             key={id}
             machine={{ ...machine, id }}
             session="shared"
+            showStandalone={false}
             active={false}
             folded
             onFold={vi.fn()}

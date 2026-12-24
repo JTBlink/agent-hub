@@ -27,6 +27,7 @@ export function useMachineSidebar(
     ComponentProps<typeof RemoteSidebar>["localWorkspaces"]
   > & { onCreate?: () => void; onRemoteSelect: () => void },
   localAgents: MachineAgentLists & { view: HerdrSidebarView },
+  standalone: { hasLocal: boolean; onToggle: () => void },
 ) {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
@@ -63,6 +64,7 @@ export function useMachineSidebar(
     localAgents,
     openRemote,
   );
+  const hasStandalone = standalone.hasLocal || agents.hasStandalone;
   const selectMachine = (machine: Machine) => {
     const target = { session, machine };
     openRemote(remotePlaces.current.get(remoteScope(target)) ?? target);
@@ -147,6 +149,7 @@ export function useMachineSidebar(
               machine={machine}
               session={session}
               selected={selected}
+              showStandalone={localAgents.showStandalone}
               active={active}
               folded={folds.isFolded(machine)}
               onFold={() => folds.toggle(machine)}
@@ -174,6 +177,8 @@ export function useMachineSidebar(
         onManage={() => setDialog("manage")}
         view={localAgents.view}
         viewTabs={agents.viewTabs}
+        showStandalone={localAgents.showStandalone}
+        onToggleStandalone={hasStandalone ? standalone.onToggle : undefined}
         agents={agents.list}
         picker={
           <HerdrSessionPicker
@@ -191,5 +196,5 @@ export function useMachineSidebar(
       {footer}
     </div>
   );
-  return { content, footer, groups, localGroup, agents };
+  return { content, footer, groups, localGroup, agents, hasStandalone };
 }
