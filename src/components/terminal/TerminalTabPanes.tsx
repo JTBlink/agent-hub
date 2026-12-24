@@ -8,6 +8,7 @@ import type {
   SetStateAction,
 } from "react";
 import { TerminalPane, type PaneControl } from "./TerminalPane";
+import { useDeferredPaneMount } from "./useDeferredPaneMount";
 import type { TerminalTab } from "../../lib/terminalLayout";
 import { cn } from "../../utils";
 function PaneTitle({
@@ -78,6 +79,15 @@ export function TerminalTabPanes({
   >;
 }) {
   const { t } = useTranslation();
+  // Services, scripts and quick launches start at once; restored viewers and
+  // other hidden shells take turns.
+  const mounted = useDeferredPaneMount(
+    visible ||
+      !!tab.development ||
+      !!tab.nativeTask ||
+      !!tab.scriptPath ||
+      !!tab.quickLaunch,
+  );
   const zoomed = tab.panes.includes(zoomedPane);
   const showSplitFocus = visible && tab.panes.length > 1 && !zoomed;
   const selectPane = (pane: string) => {
@@ -160,7 +170,7 @@ export function TerminalTabPanes({
                     : "common.loading",
                 )}
               </div>
-            ) : (
+            ) : !mounted ? null : (
               <TerminalPane
                 {...paneProps(tab, pane)}
                 paneLaunch={tab.launches?.[pane]}
