@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { AgentControlStatus } from "../lib/tauri";
+import type { AgentControlStatus } from "../../lib/tauri";
 import {
   agentControlCandidates,
   agentControlMode,
   isAgentControlPromptDismissed,
-} from "./agentControlPrompt";
+} from "../agentControlPrompt";
 
 const status = (): AgentControlStatus => ({
   skill_name: "agent-hub-cli",
