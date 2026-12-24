@@ -95,6 +95,9 @@ pub struct Pane {
     pub pane_title: Option<String>,
     #[serde(default)]
     pub display_status: Option<String>,
+    /// Only the fresh, verified Core row may authorize a seen-label write.
+    #[serde(skip)]
+    pub(super) needs_seen: bool,
     #[serde(default)]
     pub pinned: bool,
     #[serde(default)]

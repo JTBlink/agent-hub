@@ -15,6 +15,7 @@ import {
   getHerdrSnapshot,
 } from "@app/herdr";
 import {
+  herdrTarget,
   isHerdrCoreTarget,
   sameHerdrPane,
   type HerdrSnapshot,
@@ -209,6 +210,10 @@ export function useCoreTerminalSync(
               continue;
             }
             const appearance = {
+              target:
+                livePane.agent_session && livePane.agent
+                  ? herdrTarget(target.session, livePane)
+                  : undefined,
               agent: livePane.agent ?? undefined,
               program: livePane.program ?? undefined,
               title:
@@ -223,6 +228,11 @@ export function useCoreTerminalSync(
             };
             const prior = result.corePaneAppearance?.[pane];
             if (
+              prior?.target?.revision !== appearance.target?.revision ||
+              prior?.target?.pane_id !== appearance.target?.pane_id ||
+              prior?.target?.workspace_id !== appearance.target?.workspace_id ||
+              prior?.target?.terminal_id !== appearance.target?.terminal_id ||
+              prior?.target?.session !== appearance.target?.session ||
               prior?.agent !== appearance.agent ||
               prior?.program !== appearance.program ||
               prior?.title !== appearance.title ||

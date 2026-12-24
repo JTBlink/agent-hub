@@ -3,7 +3,6 @@ import {
   isHerdrCoreTarget,
   isHerdrTuiTarget,
 } from "../../integrations/herdr/contracts";
-import type { DevelopmentTerminal } from "../../lib/developmentPreview";
 import { bindTerminalWebLinks } from "./terminalWebLinks";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
@@ -17,7 +16,6 @@ import {
   terminalSelectionKeyHandler,
 } from "./terminalClipboard";
 import { TerminalContextMenu } from "./TerminalContextMenu";
-import type { CardAction } from "../CardActionMenu";
 import { createTerminalGraphics } from "./terminalGraphics";
 import {
   copyTerminalText,
@@ -30,7 +28,7 @@ import { useTranslation } from "react-i18next";
 import * as api from "../../lib/tauri";
 import type { HerdrTarget } from "@app/herdr";
 import { getErrorMessage } from "../../lib/error";
-import { herdrAgentLabel, type HerdrAgent } from "@app/herdr";
+import { herdrAgentLabel } from "@app/herdr";
 import { createTerminalInputQueue } from "../../lib/terminalInput";
 import {
   terminalAppearance,
@@ -41,55 +39,15 @@ import { loadTerminalFonts } from "../../fonts";
 import { remeasureTerminalFont } from "./terminalFonts";
 import "@xterm/xterm/css/xterm.css";
 
-export interface PaneControl {
-  sessionId: string;
-  cwd: string;
-  focus: () => void;
-  inputRevision: () => number;
-  ownsFocus: (target: EventTarget | null) => boolean;
-  tryQuickLaunch?: (
-    launch: api.TerminalQuickLaunch,
-    projectId: string | undefined,
-  ) => Promise<boolean>;
-  clear?: () => void;
-  read?: () => string;
-  paste?: () => void;
-  pasteText?: (text: string) => void;
-  herdrTarget?: HerdrTarget;
-  coreTerminal?: api.TerminalSession["core_terminal"];
-  closeOwnedCore?: () => Promise<void>;
-}
-interface Props {
-  paneLaunch?: import("../../lib/terminalLayout").PaneLaunch;
-  trace?: import("../../lib/terminalLayout").TerminalTrace;
-  projectId: string;
-  createSession?: (
-    size: api.TerminalSize,
-    onEvent: (event: api.TerminalEvent) => void,
-  ) => Promise<api.TerminalSession>;
-  onExit?: (code: number) => void;
-  onStartError?: () => void;
-  /** Visible text with terminal soft wraps joined into logical lines. */
-  onScreen?: (text: string) => void;
-  worktreePath?: string;
-  agent?: HerdrAgent;
-  nativeAgent?: boolean;
-  agentCoreSession?: string;
-  launchSchemeId?: string;
-  quickLaunch?: api.TerminalQuickLaunch;
-  scriptPath?: string;
-  development?: DevelopmentTerminal;
-  nativeTask?: import("../../lib/terminalLayout").TerminalTab["nativeTask"];
-  herdrTarget?: HerdrTarget;
-  active: boolean;
-  visible?: boolean;
-  onReady: (control: PaneControl | null) => void;
-  onHerdrActivity?: (active: boolean) => void;
-  paneActions?: CardAction[];
-}
+import type { PaneControl, TerminalPaneProps } from "./terminalPaneTypes";
+export type { PaneControl } from "./terminalPaneTypes";
+import { localViewerTurn } from "./viewerTurn";
+import { useViewedTurn } from "../../hooks/useViewedTurn";
 
 /** Owns one emulator and one PTY. Visibility changes never recreate either. */
 export function TerminalPane({
+  appearance,
+  remoteTurn,
   paneLaunch,
   trace,
   projectId,
@@ -112,7 +70,7 @@ export function TerminalPane({
   onReady,
   onHerdrActivity,
   paneActions,
-}: Props) {
+}: TerminalPaneProps) {
   const { t } = useTranslation();
   const element = useRef<HTMLDivElement>(null);
   const emulator = useRef<Terminal | null>(null);
@@ -167,7 +125,14 @@ export function TerminalPane({
   ]);
   const [error, setError] = useState("");
   const [started, setStarted] = useState(false);
+  const [viewer, setViewer] = useState<PaneControl | null>(null);
   const [exitCode, setExitCode] = useState<number | null>(null);
+  useViewedTurn(
+    element,
+    visible && viewer && exitCode === null
+      ? (remoteTurn ?? localViewerTurn(appearance, viewer))
+      : undefined,
+  );
   useEffect(() => {
     if (!element.current) return;
     const lifecycle = generation;
@@ -259,13 +224,24 @@ export function TerminalPane({
     let preserveCore = false;
     let pendingAck = 0;
     let appliedSize: api.TerminalSize | null = null;
+    // The PTY can be created before attach succeeds. Wait for xterm to
+    // parse the viewer's first output, whichever callback arrives first.
+    let parsed = false;
+    let ended = false;
+    let viewing = false;
     const output = createTerminalOutput(
       (bytes, parsed) => graphics.write(bytes, parsed),
       (seq) => {
         if (sessionId) void api.ackTerminal(sessionId, seq).catch(fail);
         else pendingAck = seq;
       },
-      () => screenCallback.current?.(readScreen(true)),
+      () => {
+        if (!parsed) {
+          parsed = true;
+          if (viewing && !disposed) setViewer(liveControl.current);
+        }
+        screenCallback.current?.(readScreen(true));
+      },
     );
     let frame = 0;
     let revision = 0;
@@ -376,6 +352,9 @@ export function TerminalPane({
           } else if (event.kind === "herdr_activity") {
             activityCallback.current?.(event.active);
           } else if (event.kind === "exit") {
+            ended = true;
+            viewing = false;
+            setViewer(null);
             output.whenDrained(() => {
               activityCallback.current?.(false);
               setExitCode(event.code);
@@ -384,7 +363,12 @@ export function TerminalPane({
                 new Error(translate.current("fileTree.developmentExited")),
               );
             });
-          } else fail(new Error(event.message));
+          } else {
+            ended = true;
+            viewing = false;
+            setViewer(null);
+            fail(new Error(event.message));
+          }
         };
         const request = launch.current;
         let restoredTarget: HerdrTarget | undefined;
@@ -492,6 +476,14 @@ export function TerminalPane({
                   }
                 : undefined,
             };
+            if (!ended) setExitCode(null);
+            viewing =
+              !ended &&
+              !session.exited &&
+              (!!createSession ||
+                preserveCore ||
+                isHerdrCoreTarget(liveControl.current.herdrTarget));
+            if (parsed && viewing) setViewer(liveControl.current);
             callback.current(liveControl.current);
             if (pendingAck)
               void api.ackTerminal(sessionId, pendingAck).catch(fail);
@@ -521,6 +513,7 @@ export function TerminalPane({
       unbindSelectionMouse();
       unbindSelectionCopy?.();
       liveControl.current = null;
+      setViewer(null);
       activityCallback.current?.(false);
       callback.current(null);
       cancelAnimationFrame(frame);

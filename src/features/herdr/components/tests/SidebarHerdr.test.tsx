@@ -2060,7 +2060,7 @@ it("switches between identically named HC and TUI sessions without reusing the p
   }
 });
 
-it("switches to a known Core Agent without reopening its workspace and marks its turn seen", async () => {
+it("navigates to a known Core Agent without acknowledging a turn before its viewer opens", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
   const { makeProject } =
@@ -2108,20 +2108,6 @@ it("switches to a known Core Agent without reopening its workspace and marks its
     agents: [panes[0], panes[1]],
   };
   vi.mocked(api.getHerdrSnapshot).mockResolvedValue(snapshot);
-  let finishSeen = () => {};
-  const pendingSeen = new Promise<void>((resolve) => {
-    finishSeen = resolve;
-  });
-  vi.mocked(api.runHerdrAction).mockImplementationOnce(async () => {
-    await pendingSeen;
-    const seen = { ...panes[1], display_status: "idle" };
-    vi.mocked(api.getHerdrSnapshot).mockResolvedValue({
-      ...snapshot,
-      panes: [panes[0], seen, panes[2]],
-      agents: [panes[0], seen],
-    });
-    return { output: null, target: null };
-  });
   vi.mocked(api.openHerdrWorkspace).mockImplementation(
     async (session, _, paneId) => {
       const pane = panes.find((pane) => pane.pane_id === paneId) ?? panes[0];
@@ -2187,10 +2173,7 @@ it("switches to a known Core Agent without reopening its workspace and marks its
     );
     expect(attachment()?.title).toBe("Review");
     expect(api.openHerdrWorkspace).toHaveBeenCalledTimes(1);
-    expect(api.runHerdrAction).toHaveBeenCalledExactlyOnceWith(
-      api.herdrTarget("default", panes[1]),
-      "mark_seen",
-    );
+    expect(api.runHerdrAction).not.toHaveBeenCalled();
     expect(completed()?.textContent).toBe("1");
     await act(async () =>
       panel
@@ -2199,10 +2182,8 @@ it("switches to a known Core Agent without reopening its workspace and marks its
     );
     expect(attachment()?.title).toBe("Build");
     expect(api.openHerdrWorkspace).toHaveBeenCalledTimes(1);
-    await act(async () => finishSeen());
-    expect(panel.textContent).toContain("herdr.states.idle");
-    expect(completed()).toBeNull();
-    expect(reminder.textContent).toBe("");
+    expect(completed()?.textContent).toBe("1");
+    expect(api.runHerdrAction).not.toHaveBeenCalled();
   } finally {
     await act(async () => root.unmount());
     app.projects.length = 0;

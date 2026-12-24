@@ -9,6 +9,7 @@ import {
 import { terminalPaneBounds } from "../../../lib/terminalPaneLayout";
 import { cn } from "../../../utils";
 import {
+  markRemoteSeen,
   remoteViewer,
   type PaneRef,
   type Placement,
@@ -16,7 +17,12 @@ import {
   type RemoteSpace,
   type RemoteTab,
 } from "./api";
-import { standaloneSpace, type RemoteLocation } from "./navigation";
+import { turnKey } from "../../../hooks/useViewedTurn";
+import {
+  remoteScope,
+  standaloneSpace,
+  type RemoteLocation,
+} from "./navigation";
 
 export function RemoteTerminalTab({
   target,
@@ -108,7 +114,7 @@ function RemotePaneView({
     session,
     machine: { id, name, session: remoteSession },
   } = target;
-  const { address, identity } = pane;
+  const { address, identity, turn } = pane;
   const ref = useMemo(
     () => ({ space, tab, address, identity }),
     [space, tab, address, identity],
@@ -227,6 +233,21 @@ function RemotePaneView({
         <TerminalPane
           projectId=""
           createSession={createSession}
+          remoteTurn={
+            pane.app && turn != null
+              ? {
+                  key: turnKey(remoteScope(target), address, identity, turn),
+                  status: pane.display_status ?? pane.status,
+                  acknowledge: () =>
+                    markRemoteSeen(
+                      session,
+                      target.machine,
+                      { address, identity },
+                      turn,
+                    ),
+                }
+              : undefined
+          }
           active={active}
           paneActions={paneActions}
           onReady={onControl}

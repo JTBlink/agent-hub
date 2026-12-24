@@ -19,6 +19,8 @@ export { TERMINAL_PANE_LIMIT } from "./terminalPaneLayout";
 export const TERMINAL_LAYOUT_KEY = "agent-hub:terminal-layout";
 
 export interface CorePaneAppearance {
+  /** Current turn from the live snapshot, independent of the launch target. */
+  target?: HerdrTarget;
   agent?: string;
   program?: string;
   status?: string;

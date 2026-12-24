@@ -125,7 +125,9 @@ function List({ routed = null }: { routed?: RemoteLocation | null }) {
   );
   return (
     <>
-      <output>{viewTabs.pendingCount}</output>
+      <output data-done={viewTabs.completedCount}>
+        {viewTabs.pendingCount}
+      </output>
       <HerdrAgentList {...list} />
     </>
   );
@@ -195,16 +197,10 @@ it("shows a remote agent's shared status and the time it has held it", async () 
   );
   expect(finished.textContent).toContain("5");
 
-  vi.mocked(markRemoteSeen).mockResolvedValue(undefined);
-  vi.mocked(remoteSnapshot).mockResolvedValue(layout(machines[0], "idle"));
   await act(async () => finished.click());
-  expect(markRemoteSeen).toHaveBeenCalledWith(
-    "default",
-    machines[0],
-    { address: "p1", identity: "term-1" },
-    4,
-  );
-  expect(remoteSnapshot).toHaveBeenCalledWith("default", machines[0]);
+  expect(openRemote).toHaveBeenCalledOnce();
+  expect(markRemoteSeen).not.toHaveBeenCalled();
+  expect(host.querySelector("output")!.dataset.done).toBe("1");
 });
 
 it("opens and pins an agent on the machine it runs on", async () => {

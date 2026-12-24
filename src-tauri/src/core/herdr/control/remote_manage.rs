@@ -31,7 +31,7 @@ pub(crate) fn set_pinned(
     Ok(())
 }
 
-/// Records that the person looked at a finished turn, for every client.
+/// Shares the visible Agent turn with other clients.
 pub(crate) fn mark_seen(
     core: &Core,
     target: &MachineRef,
@@ -43,7 +43,7 @@ pub(crate) fn mark_seen(
     let (row, address) = routed_pane(&mut client, target, terminal, identity)?;
     // A newer turn finished unseen, or another client already recorded this one.
     let state = agent_state(&row);
-    if state.turn != turn || !state.unseen() {
+    if state.turn != turn || !state.needs_seen {
         return Ok(());
     }
     client.call("terminal.label", seen_labels(&address, turn))?;

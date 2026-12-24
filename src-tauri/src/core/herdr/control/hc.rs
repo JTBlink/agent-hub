@@ -85,6 +85,11 @@ pub(super) fn agent_state(row: &Value) -> AgentState {
         status,
         turn,
         shown,
+        needs_seen: status != "unknown"
+            && row["status"]["app"]
+                .as_str()
+                .is_some_and(|app| !app.is_empty())
+            && seen.map_or(true, |last| last < turn),
     }
 }
 
@@ -96,13 +101,8 @@ pub(super) struct AgentState {
     pub turn: u64,
     /// The word after the seen rule; `None` while no client shares a seen turn.
     pub shown: Option<&'static str>,
-}
-
-impl AgentState {
-    /// A finished turn nobody has looked at yet.
-    pub(super) fn unseen(&self) -> bool {
-        self.shown.unwrap_or(self.status) == DONE
-    }
+    /// Seeing a blocked turn never dismisses the request for attention.
+    pub(super) needs_seen: bool,
 }
 
 pub(super) fn seen_labels(terminal: &str, turn: u64) -> Value {
@@ -130,6 +130,7 @@ pub(super) fn pane(row: &Value, directory: &Path) -> Option<Pane> {
         status,
         turn: revision,
         shown: display_status,
+        needs_seen,
     } = agent_state(row);
     Some(Pane {
         tab_id: pane_id.clone(),
@@ -158,6 +159,7 @@ pub(super) fn pane(row: &Value, directory: &Path) -> Option<Pane> {
             .map(str::to_owned),
         pane_title: None,
         display_status: display_status.map(str::to_owned),
+        needs_seen,
         pinned: terminal_is_pinned(row),
         desktop_owned: row["labels"][OWNER].is_string(),
         desktop_shortcut_id: row["labels"][OWNER]
@@ -174,7 +176,7 @@ fn unseen_turn(pane: &Pane, target: &Target) -> Option<u64> {
     (pane.agent_session.is_some()
         && pane.agent_session == target.agent_session
         && pane.revision == target.revision
-        && pane.display_status.as_deref().unwrap_or(&pane.agent_status) == "done")
+        && pane.needs_seen)
         .then_some(pane.revision)
 }
 

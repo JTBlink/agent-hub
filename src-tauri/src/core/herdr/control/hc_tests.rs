@@ -16,7 +16,7 @@ fn projects_shared_terminal_pins_and_uses_the_core_unpin_value() {
 }
 
 #[test]
-fn marks_only_the_selected_unseen_completion() {
+fn marks_only_the_selected_unseen_agent_turn() {
     let folder = tempfile::tempdir().unwrap();
     let mut row = json!({
         "address":"t1", "identity":"one", "turn":4,
@@ -38,9 +38,26 @@ fn marks_only_the_selected_unseen_completion() {
 
     row["turn"] = json!(4);
     row["labels"] = json!({});
+    // Join shared seen tracking when opening an idle, externally created pane.
+    assert_eq!(unseen_turn(&projected(&row), &target), Some(4));
     row["status"]["state"] = json!("done");
     assert_eq!(unseen_turn(&projected(&row), &target), Some(4));
-    row["status"]["state"] = json!("blocked");
+    for state in ["blocked", "error", "working"] {
+        row["status"]["state"] = json!(state);
+        row["labels"] = json!({});
+        assert_eq!(unseen_turn(&projected(&row), &target), Some(4));
+        row["labels"][SEEN] = json!("4");
+        let viewed = projected(&row);
+        assert_eq!(unseen_turn(&viewed, &target), None);
+        assert_eq!(viewed.display_status, None);
+        assert_eq!(
+            viewed.agent_status,
+            if state == "error" { "blocked" } else { state }
+        );
+    }
+    row["status"]["state"] = json!("idle");
+    assert_eq!(projected(&row).display_status.as_deref(), Some("idle"));
+    row["labels"][SEEN] = json!("5");
     assert_eq!(unseen_turn(&projected(&row), &target), None);
 }
 

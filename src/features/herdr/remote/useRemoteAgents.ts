@@ -8,9 +8,12 @@ import type {
   HerdrSnapshot,
   HerdrWorkspace,
 } from "../lib/herdrControlApi";
-import { HERDR_AGENT_DONE } from "../../../integrations/herdr/contracts";
+import { turnKey, usePendingSeen } from "../../../hooks/useViewedTurn";
 import {
-  markRemoteSeen,
+  HERDR_AGENT_DONE,
+  HERDR_AGENT_IDLE,
+} from "../../../integrations/herdr/contracts";
+import {
   pinRemote,
   type Machine,
   type RemotePane,
@@ -29,7 +32,9 @@ type ViewTabs = ComponentProps<typeof HerdrSidebarViewTabs>;
 
 export interface MachineAgentLists {
   list: AgentList;
-  viewTabs: ViewTabs;
+  viewTabs: ViewTabs & {
+    onChange: (next: ViewTabs["value"], remoteCompleted: number) => void;
+  };
   /** Whether the local list filters would keep this remote agent. */
   include: (agent: HerdrPane) => boolean;
 }
@@ -44,6 +49,7 @@ function collectRemoteAgents(
   machines: readonly Machine[],
   routed: RemoteLocation | null,
   layoutOf: Layout,
+  pending: ReadonlySet<string>,
   labels: SpaceLabels,
 ) {
   const routedScope = routed && remoteScope(routed);
@@ -87,6 +93,13 @@ function collectRemoteAgents(
             tab_id: tabId,
             focused: pane === focusedPane,
           });
+          if (
+            (agent.display_status ?? agent.agent_status) === HERDR_AGENT_DONE &&
+            pending.has(
+              turnKey(scope, pane.address, pane.identity, agent.revision),
+            )
+          )
+            agent.display_status = HERDR_AGENT_IDLE;
           agents.push(agent);
           if (agent.focused) focused = agent;
           origins.set(agent.pane_id, {
@@ -143,6 +156,7 @@ export function useRemoteAgents(
     machines,
     routed,
     useRemoteStates(),
+    usePendingSeen(),
     {
       standalone: t("herdr.remote.standalone"),
       unnamed: t("herdr.remote.unnamedSpace"),
@@ -160,19 +174,7 @@ export function useRemoteAgents(
     open: (agent) => {
       const origin = origins.get(agent.pane_id);
       if (!origin) return local.list.open(agent);
-      const { scope, target } = origin;
-      open(target);
-      // Looking at a finished turn turns it idle on every client.
-      if ((agent.display_status ?? agent.agent_status) !== HERDR_AGENT_DONE)
-        return;
-      void markRemoteSeen(
-        session,
-        target.machine,
-        { address: target.pane, identity: agent.terminal_id },
-        agent.revision,
-      )
-        .then(() => reloadRemoteState(scope, session, target.machine))
-        .catch(() => {});
+      open(origin.target);
     },
     setPinned:
       setLocalPinned || agents.length
@@ -194,8 +196,13 @@ export function useRemoteAgents(
           }
         : undefined,
   };
+  const remoteCompleted = agents.filter(
+    (a) => (a.display_status ?? a.agent_status) === HERDR_AGENT_DONE,
+  ).length;
   const viewTabs: ViewTabs = {
     ...local.viewTabs,
+    completedCount: (local.viewTabs.completedCount ?? 0) + remoteCompleted,
+    onChange: (next) => local.viewTabs.onChange(next, remoteCompleted),
     pendingCount:
       local.viewTabs.pendingCount + agents.filter(agentNeedsAttention).length,
   };

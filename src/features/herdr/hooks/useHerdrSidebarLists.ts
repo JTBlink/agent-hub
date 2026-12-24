@@ -1,4 +1,9 @@
 import { agentNeedsAttention } from "../lib/herdrAgentPresentation";
+import { turnKey, usePendingSeen } from "../../../hooks/useViewedTurn";
+import {
+  HERDR_AGENT_DONE,
+  HERDR_AGENT_IDLE,
+} from "../../../integrations/herdr/contracts";
 import { useState } from "react";
 import type { HerdrSnapshot } from "../lib/herdrControlApi";
 import {
@@ -41,17 +46,27 @@ export function useHerdrSidebarLists(
   const spaces = workspaceRows.filter(
     (w) => !filterId || w.workspace_id === filterId,
   );
-  const agents =
-    snapshot?.agents.filter(
-      (a) =>
-        (!pendingOnly || agentNeedsAttention(a)) &&
-        (!hideStandalone ||
-          a.desktop_owned ||
-          isHerdrAppSpace(a.workspace_id)) &&
-        (!filterId || a.workspace_id === filterId),
-    ) ?? [];
+  const pending = usePendingSeen();
+  const rows = snapshot?.agents ?? [];
+  const allAgents =
+    coreSession && pending.size
+      ? rows.map((agent) =>
+          (agent.display_status ?? agent.agent_status) === HERDR_AGENT_DONE &&
+          pending.has(
+            turnKey(session, agent.pane_id, agent.terminal_id, agent.revision),
+          )
+            ? { ...agent, display_status: HERDR_AGENT_IDLE }
+            : agent,
+        )
+      : rows;
+  const agents = allAgents.filter(
+    (a) =>
+      (!pendingOnly || agentNeedsAttention(a)) &&
+      (!hideStandalone || a.desktop_owned || isHerdrAppSpace(a.workspace_id)) &&
+      (!filterId || a.workspace_id === filterId),
+  );
   const { view, setView, viewTabs } = useHerdrSidebarView({
-    agents: snapshot?.agents ?? [],
+    agents: allAgents,
     markCompletionsSeen: coreSession,
     onReviewNotifications: (hasCompleted) => {
       setWorkspaceFilter({ session, id: "" });

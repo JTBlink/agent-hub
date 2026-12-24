@@ -190,6 +190,7 @@ export function TerminalTabPanes({
                 development={
                   pane === tab.panes[0] ? tab.development : undefined
                 }
+                appearance={appearance}
                 visible={paneVisible}
                 active={active}
                 onHerdrActivity={(active) => onHerdrActivity(pane, active)}

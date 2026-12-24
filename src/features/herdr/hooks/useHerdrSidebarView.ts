@@ -29,9 +29,10 @@ export function useHerdrSidebarView({
       value: view,
       pendingCount,
       completedCount,
-      onChange: (next: HerdrSidebarView) => {
-        if (next === "agents" && pendingCount + completedCount > 0)
-          onReviewNotifications(completedCount > 0);
+      onChange: (next: HerdrSidebarView, remoteCompleted = 0) => {
+        const completed = completedCount + remoteCompleted;
+        if (next === "agents" && pendingCount + completed > 0)
+          onReviewNotifications(completed > 0);
         setView(next);
       },
     },

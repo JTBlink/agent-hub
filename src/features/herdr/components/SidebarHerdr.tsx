@@ -374,15 +374,13 @@ export function SidebarHerdr({
     id: string,
     load: (stillSelected: () => boolean) => Promise<api.HerdrOpenedWorkspace>,
     navigation?: { snapshotOnly: boolean },
-    onOpened?: (value: api.HerdrOpenedWorkspace) => void,
   ) => {
     if (inFlight.current) return false;
     const stillSelected = selection.begin(id);
     setNotice("");
     try {
       const value = await load(stillSelected);
-      if (await move(value, { ...navigation, stillSelected }))
-        onOpened?.(value);
+      await move(value, { ...navigation, stillSelected });
       return true;
     } catch (cause) {
       if (stillSelected())
@@ -395,11 +393,7 @@ export function SidebarHerdr({
   };
   // The resolved target can attach immediately. Terminal sync fills in any
   // tabs or panes absent from the last sidebar snapshot.
-  const open = (
-    id: string,
-    paneId?: string,
-    onOpened?: (value: api.HerdrOpenedWorkspace) => void,
-  ) => {
+  const open = (id: string, paneId?: string) => {
     const pane = snapshot?.panes.find(
       (item) => item.pane_id === paneId && item.workspace_id === id,
     );
@@ -407,7 +401,6 @@ export function SidebarHerdr({
       id,
       () => api.openHerdrWorkspace(session, id, pane?.pane_id),
       { snapshotOnly: true },
-      onOpened,
     );
   };
   const openWorktree = (projectId: string, path: string, parentId: string) =>
@@ -422,7 +415,6 @@ export function SidebarHerdr({
     move: (value) =>
       move(value, { snapshotOnly: true, stillSelected: selection.begin() }),
     open,
-    onSeen: source.refresh,
     onError: (cause) => toast.error(getErrorMessage(cause, t("common.error"))),
   });
   const openSpace = (id: string) => {
