@@ -68,6 +68,40 @@ fn reports_busy_when_another_operation_is_handling_publication() {
     result.unwrap();
 }
 
+#[test]
+#[cfg(feature = "herdr")]
+fn reads_published_launch_preferences_even_if_its_writer_keeps_the_lock() {
+    let _guard = central_repo::test_base_dir_lock();
+    let tmp = tempfile::tempdir().unwrap();
+    central_repo::set_test_base_dir_override(Some(tmp.path().to_path_buf()));
+    let result = std::panic::catch_unwind(|| {
+        let initial = load().unwrap();
+        let mut document = initial.document;
+        document
+            .instructions
+            .insert("codex".into(), "codex --search".into());
+        let saved = save(document, &initial.revision).unwrap();
+        let marker = tmp.path().join("backup-publication.json");
+        let _writer = RepoLock::acquire("backup publication").unwrap();
+        fs::write(&marker, "pending").unwrap();
+        let snapshot = load_interactive(|| {
+            fs::remove_file(&marker)?;
+            assert!(RepoLock::acquire("competing recovery").is_err());
+            Ok(None)
+        })
+        .unwrap();
+        assert_eq!(snapshot.revision, saved.revision);
+        assert_eq!(
+            resolve_document(&snapshot.document, "codex", None)
+                .unwrap()
+                .arguments,
+            ["--search"]
+        );
+    });
+    central_repo::set_test_base_dir_override(None);
+    result.unwrap();
+}
+
 #[cfg(feature = "cloud-sync")]
 #[test]
 fn does_not_return_launch_defaults_while_backup_recovery_is_pending() {

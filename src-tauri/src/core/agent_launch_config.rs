@@ -21,11 +21,14 @@ pub use edit::{edit_schemes, effective_schemes, set_default_agent, SchemeEdit};
 #[cfg(test)]
 mod scheme_tests;
 #[cfg(test)]
+#[path = "tests/agent_launch_config.rs"]
 mod tests;
 
 const FILE: &str = "agent-launch.json";
 #[cfg(feature = "herdr")]
 const RECOVERY_BUSY: &str = "AGENT_LAUNCH_SETTINGS_RECOVERY_BUSY";
+#[cfg(feature = "herdr")]
+const INTERACTIVE_RECOVERY_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// Return the single user-editable file backing shared Agent launch settings.
 pub fn file_path() -> Result<String> {
@@ -89,13 +92,14 @@ fn read_snapshot() -> Result<Snapshot> {
     })
 }
 pub fn load() -> Result<Snapshot> {
-    load_with_recovery(|| {
-        let _lock = RepoLock::acquire_foreground("read Agent launch settings")?;
-        load_unlocked()
-    })
+    if let Some(snapshot) = read_stable_snapshot()? {
+        return Ok(snapshot);
+    }
+    let _lock = RepoLock::acquire_foreground("read Agent launch settings")?;
+    load_unlocked()
 }
 
-fn load_with_recovery(recover: impl Fn() -> Result<Snapshot>) -> Result<Snapshot> {
+fn read_stable_snapshot() -> Result<Option<Snapshot>> {
     // Saves replace this small file atomically. Ordinary reads need not queue
     // behind unrelated skill scans or Git network operations holding RepoLock.
     // A restore moves the whole directory under a publication journal: check
@@ -103,13 +107,13 @@ fn load_with_recovery(recover: impl Fn() -> Result<Snapshot>) -> Result<Snapshot
     // if a complete publication happens between two checks.
     for _ in 0..2 {
         let Some(before) = read_published_snapshot()? else {
-            return recover();
+            return Ok(None);
         };
         let Some(after) = read_published_snapshot()? else {
-            return recover();
+            return Ok(None);
         };
         if before.revision == after.revision {
-            return Ok(after);
+            return Ok(Some(after));
         }
     }
     bail!("Agent launch settings changed while reading; retry");
@@ -165,9 +169,26 @@ pub fn resolve_scheme(agent: &str, scheme_id: Option<&str>) -> Result<Launch> {
 
 #[cfg(feature = "herdr")]
 pub(crate) fn resolve_interactive_scheme(agent: &str, scheme_id: Option<&str>) -> Result<Launch> {
-    let snapshot = load_with_recovery(|| {
-        let _lock = RepoLock::acquire("recover Agent launch settings").context(RECOVERY_BUSY)?;
-        load_unlocked()
+    let snapshot = load_interactive(|| {
+        let Some(_lock) =
+            RepoLock::acquire_within("recover Agent launch settings", INTERACTIVE_RECOVERY_WAIT)?
+        else {
+            return Ok(None);
+        };
+        cloud_sync::recover_for_user_config()?;
+        read_stable_snapshot()
     })?;
     resolve_document(&snapshot.document, agent, scheme_id)
+}
+
+#[cfg(feature = "herdr")]
+fn load_interactive(recover: impl FnOnce() -> Result<Option<Snapshot>>) -> Result<Snapshot> {
+    if let Some(snapshot) = read_stable_snapshot()? {
+        return Ok(snapshot);
+    }
+    if let Some(snapshot) = recover()? {
+        return Ok(snapshot);
+    }
+    // Publication may have completed while its writer still holds the lock.
+    read_stable_snapshot()?.context(RECOVERY_BUSY)
 }
