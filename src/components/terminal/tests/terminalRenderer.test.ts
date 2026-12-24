@@ -2,7 +2,7 @@ import type { Terminal } from "@xterm/xterm";
 import { beforeEach, expect, it, vi } from "vitest";
 import {
   createTerminalRenderer,
-  WARM_RENDERER_LIMIT,
+  LIVE_RENDERER_BUDGET,
 } from "../terminalRenderer";
 
 const gpu = vi.hoisted(() => ({
@@ -68,8 +68,8 @@ it("switches back to a recent tab without rebuilding its renderer", () => {
   expect(gpu.live).toEqual(["a", "b"]);
 });
 
-it("releases the tab hidden longest ago beyond the warm limit", async () => {
-  const names = Array.from({ length: WARM_RENDERER_LIMIT + 1 }, (_, index) =>
+it("releases the tab hidden longest ago beyond the renderer budget", async () => {
+  const names = Array.from({ length: LIVE_RENDERER_BUDGET + 1 }, (_, index) =>
     String(index),
   );
   const tabs = names.map(open);
@@ -85,7 +85,7 @@ it("releases the tab hidden longest ago beyond the warm limit", async () => {
     tab.hide();
   }
   await settle();
-  expect(gpu.live).toHaveLength(WARM_RENDERER_LIMIT);
+  expect(gpu.live).toHaveLength(LIVE_RENDERER_BUDGET);
   expect(gpu.live).not.toContain("1");
   expect(gpu.live).toContain("0");
   tabs[1].show();
@@ -93,7 +93,8 @@ it("releases the tab hidden longest ago beyond the warm limit", async () => {
 });
 
 it("keeps the tab being shown when the one before it hides first", async () => {
-  const tabs = Array.from({ length: WARM_RENDERER_LIMIT + 1 }, (_, index) =>
+  // One tab on screen and the rest hidden exactly fill the budget.
+  const tabs = Array.from({ length: LIVE_RENDERER_BUDGET }, (_, index) =>
     open(String(index)),
   );
   for (const tab of tabs.slice(1)) {

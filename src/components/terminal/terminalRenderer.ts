@@ -2,13 +2,15 @@ import type { Terminal } from "@xterm/xterm";
 import { WebglAddon } from "@xterm/addon-webgl";
 
 /**
- * How many hidden panes keep their renderer. Rebuilding one blocks a tab
- * switch for tens of milliseconds, and WebViews cap live WebGL contexts.
+ * How many panes hold a renderer at once, on screen or hidden. Rebuilding one
+ * blocks a tab switch for tens of milliseconds, so hidden panes keep theirs.
+ * WKWebView drops the oldest WebGL context beyond 16; this leaves headroom.
  */
-export const WARM_RENDERER_LIMIT = 6;
+export const LIVE_RENDERER_BUDGET = 12;
 
 /** Releases the renderer of each hidden pane that kept one, longest hidden first. */
 const warm: Array<() => void> = [];
+let shown = 0;
 let trimming = false;
 
 /**
@@ -20,7 +22,8 @@ function trimLater() {
   trimming = true;
   queueMicrotask(() => {
     trimming = false;
-    while (warm.length > WARM_RENDERER_LIMIT) warm[0]();
+    const limit = Math.max(0, LIVE_RENDERER_BUDGET - shown);
+    while (warm.length > limit) warm[0]();
   });
 }
 
@@ -59,6 +62,7 @@ export function createTerminalRenderer(terminal: Terminal) {
     setVisible(next: boolean) {
       if (visible === next) return;
       visible = next;
+      shown += visible ? 1 : -1;
       if (!visible) {
         if (!renderer) return;
         warm.push(release);
@@ -77,6 +81,10 @@ export function createTerminalRenderer(terminal: Terminal) {
       while (warm.length) warm[0]();
       if (visible) build();
     },
-    dispose: release,
+    dispose() {
+      if (visible) shown--;
+      visible = false;
+      release();
+    },
   };
 }
