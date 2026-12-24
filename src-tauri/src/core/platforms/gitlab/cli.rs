@@ -6,6 +6,22 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::{io::Write, path::PathBuf, sync::atomic::AtomicBool};
 
+pub(crate) fn scope_auth_status<'a>(
+    host: Option<&'a str>,
+    args: &mut Vec<&'a str>,
+    env: &mut Vec<(&'a str, &'a str)>,
+) {
+    if let Some(host) = host {
+        env.push(("GITLAB_HOST", host));
+        // glab accepts ports in GITLAB_HOST but rejects them in --hostname.
+        if !host.contains(':') {
+            args.extend(["--hostname", host]);
+        }
+    } else {
+        args.push("--all");
+    }
+}
+
 #[derive(Clone, Default, Deserialize, Serialize)]
 pub(crate) struct Preferences {
     pub search_paths: Vec<String>,

@@ -1,7 +1,10 @@
 //! Resolve task sources from project remotes and CLI-owned authentication.
 //! No credentials are read, copied or persisted by this module.
 use super::{Binding, Provider};
-use crate::core::{platforms::hosts::known_hosts, skill_store::SkillStore};
+use crate::core::{
+    platforms::hosts::{known_hosts, known_task_gitlab_hosts},
+    skill_store::SkillStore,
+};
 use anyhow::Result;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
@@ -65,7 +68,8 @@ pub struct RemoteCandidate {
 
 pub fn remote_candidates(store: &SkillStore, project_id: &str) -> Result<Vec<RemoteCandidate>> {
     let remotes = super::remotes(store, project_id)?;
-    let (mut github, mut gitlab) = hosts_for(&remotes);
+    let (mut github, mut gitlab) =
+        hosts_for(remotes.iter().map(String::as_str), authenticated_hosts);
     include_remembered_hosts(store, &mut github, &mut gitlab)?;
     Ok(remotes
         .into_iter()
@@ -92,26 +96,28 @@ fn default_hosts() -> (HashSet<String>, HashSet<String>) {
     )
 }
 
-fn authenticated_hosts() -> (HashSet<String>, HashSet<String>) {
+fn authenticated_hosts(requested: &HashSet<String>) -> (HashSet<String>, HashSet<String>) {
     std::thread::scope(|scope| {
         let github = scope.spawn(|| known_hosts("gh", "github.com"));
-        let gitlab = known_hosts("glab", "gitlab.com");
+        let gitlab = known_task_gitlab_hosts(requested);
         (github.join().unwrap_or_else(|_| default_hosts().0), gitlab)
     })
 }
 
-fn hosts_for(remotes: &[String]) -> (HashSet<String>, HashSet<String>) {
-    if remotes.iter().any(|remote| !is_public_remote(remote)) {
-        authenticated_hosts()
-    } else {
+fn hosts_for<'a>(
+    remotes: impl Iterator<Item = &'a str>,
+    probe: impl FnOnce(&HashSet<String>) -> (HashSet<String>, HashSet<String>),
+) -> (HashSet<String>, HashSet<String>) {
+    let private: HashSet<_> = remotes
+        .filter_map(|remote| remote.split_once('/'))
+        .map(|(host, _)| host.to_ascii_lowercase())
+        .filter(|host| !matches!(host.as_str(), "github.com" | "gitlab.com"))
+        .collect();
+    if private.is_empty() {
         default_hosts()
+    } else {
+        probe(&private)
     }
-}
-
-fn is_public_remote(remote: &str) -> bool {
-    remote.split_once('/').is_some_and(|(host, _)| {
-        host.eq_ignore_ascii_case("github.com") || host.eq_ignore_ascii_case("gitlab.com")
-    })
 }
 
 fn include_remembered_hosts(
@@ -159,7 +165,7 @@ pub(super) fn binding(
 fn discover(
     store: &SkillStore,
     saved: Vec<Binding>,
-    hosts: impl FnOnce() -> (HashSet<String>, HashSet<String>),
+    hosts: impl FnOnce(&HashSet<String>) -> (HashSet<String>, HashSet<String>),
 ) -> Result<Vec<Binding>> {
     discover_matching(store, saved, hosts, None)
 }
@@ -167,7 +173,7 @@ fn discover(
 fn discover_matching(
     store: &SkillStore,
     mut saved: Vec<Binding>,
-    hosts: impl FnOnce() -> (HashSet<String>, HashSet<String>),
+    hosts: impl FnOnce(&HashSet<String>) -> (HashSet<String>, HashSet<String>),
     wanted: Option<&str>,
 ) -> Result<Vec<Binding>> {
     saved.retain(|binding| binding.provider.enabled());
@@ -197,14 +203,8 @@ fn discover_matching(
         })
         .collect();
     // Public hosts and folders need no online login probe before the first list.
-    let (mut github, mut gitlab) = if candidates
-        .iter()
-        .any(|(_, remote)| !is_public_remote(remote))
-    {
-        hosts()
-    } else {
-        default_hosts()
-    };
+    let (mut github, mut gitlab) =
+        hosts_for(candidates.iter().map(|(_, remote)| remote.as_str()), hosts);
     include_remembered_hosts(store, &mut github, &mut gitlab)?;
     for (project_id, remote) in candidates {
         if let Some(binding) = source(&project_id, &remote, &github, &gitlab) {
@@ -215,4 +215,5 @@ fn discover_matching(
 }
 
 #[cfg(all(test, feature = "github", feature = "gitlab"))]
+#[path = "tests/discovery.rs"]
 mod tests;

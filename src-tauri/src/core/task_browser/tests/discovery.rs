@@ -48,7 +48,7 @@ fn registered_remote_loads_without_binding_and_respects_removal_and_override() {
             visited_at: None,
         })
         .unwrap();
-    let hosts = || panic!("public remotes must not probe CLI login");
+    let hosts = |_: &HashSet<String>| panic!("public remotes must not probe CLI login");
     let discovered = discover(&store, vec![], hosts).unwrap();
     assert_eq!(discovered.len(), 1);
     assert_eq!(discovered[0].repository, "team/demo");
@@ -67,7 +67,7 @@ fn registered_remote_loads_without_binding_and_respects_removal_and_override() {
     let selected = discover_matching(
         &store,
         vec![],
-        || panic!("unrelated hosts must not be probed"),
+        |_| panic!("unrelated hosts must not be probed"),
         Some(&discovered[0].id),
     )
     .unwrap();
@@ -79,7 +79,7 @@ fn registered_remote_loads_without_binding_and_respects_removal_and_override() {
         program: "project-launcher".into(),
         args: vec![],
     });
-    let saved = discover(&store, vec![explicit], || {
+    let saved = discover(&store, vec![explicit], |_| {
         panic!("explicit launcher must not be replaced by a global CLI")
     })
     .unwrap();
@@ -97,7 +97,8 @@ fn registered_remote_loads_without_binding_and_respects_removal_and_override() {
     repo.remote_delete("upstream").unwrap();
     repo.remote_set_url("origin", "git@git.example.invalid:team/demo.git")
         .unwrap();
-    let enterprise = discover(&store, vec![], || {
+    let enterprise = discover(&store, vec![], |requested| {
+        assert_eq!(requested, &HashSet::from(["git.example.invalid".into()]));
         (
             HashSet::from(["github.com".into()]),
             HashSet::from(["git.example.invalid".into()]),
@@ -149,7 +150,7 @@ fn configured_private_sites_classify_ssh_remotes_using_host_metadata() {
         )
         .unwrap();
     }
-    let sources = discover(&store, vec![], default_hosts).unwrap();
+    let sources = discover(&store, vec![], |_| default_hosts()).unwrap();
     assert_eq!(sources.len(), 2);
     assert!(sources
         .iter()
