@@ -256,7 +256,7 @@ export function TerminalWorkspace({
       replace: true,
     });
   }, [visible, ready, legacy, tabs.length, location.state, projects, navigate]);
-  const { visibleTabs, active, hideService, revealService } =
+  const { visibleTabs, active, hideService, revealService, closing } =
     useDevelopmentTabs(
       sessionTabs(scopedTabs, activeId, owned),
       activeId,
@@ -338,6 +338,7 @@ export function TerminalWorkspace({
     controls,
     tabs,
     refreshCoreTabs,
+    closing.mark,
   );
   const openHerdrTerminal = (
     opened: import("../../integrations/herdr/contracts").HerdrOpenedWorkspace,
@@ -507,7 +508,7 @@ export function TerminalWorkspace({
             <TerminalProjectSelect projects={projects} selected={selected} />
           )}
           <TerminalTabBarActions
-            tabs={tabs}
+            tabs={tabs.filter((tab) => !closing.ids.includes(tab.id))}
             projects={projects}
             activeId={shown ? displayedId : ""}
             onSelect={selectSession}

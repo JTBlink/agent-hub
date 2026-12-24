@@ -170,6 +170,8 @@ export function useCoreTerminalActions(
   controls: RefObject<Map<string, PaneControl>>,
   tabs: TerminalTab[],
   refreshCoreTabs: () => void,
+  /** Lets the strip drop a tab at once while its terminals are still ending. */
+  onClosing?: (tabId: string, closing: boolean) => void,
 ) {
   const { t } = useTranslation();
   const pending = useRef(false);
@@ -244,6 +246,10 @@ export function useCoreTerminalActions(
     if (closingTabs.current.has(tab.id)) return false;
     closingTabs.current.add(tab.id);
     onError("");
+    // Ending a terminal waits for its program. The tab stays in the layout
+    // until that is confirmed, so a failed close can show it again.
+    const closesTab = !pane || tab.panes.length === 1;
+    if (closesTab) onClosing?.(tab.id, true);
     try {
       const closed = await Promise.allSettled(
         (pane ? [pane] : tab.panes).map(async (id) => {
@@ -294,6 +300,7 @@ export function useCoreTerminalActions(
       return !error;
     } finally {
       closingTabs.current.delete(tab.id);
+      if (closesTab) onClosing?.(tab.id, false);
     }
   };
   const rename = async (tab: TerminalTab, title: string) => {

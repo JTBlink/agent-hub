@@ -427,6 +427,95 @@ it.each([
   },
 );
 
+it("drops a closing tab from the strip at once and shows it again when the close fails", async () => {
+  const project = {
+    ...makeProject(),
+    id: "herdr-project",
+    path: "/projects/demo",
+  };
+  const target = {
+    session: "default",
+    workspace_id: "w1",
+    pane_id: "hc:terminal1",
+    terminal_id: "native-1",
+    revision: 1,
+    agent_session: null,
+  };
+  let settle!: { resolve: (value: object) => void; reject: (e: Error) => void };
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "terminal_list") return [];
+    if (command === "herdr_terminal_create")
+      return { id: "herdr-pty", cwd: project.path, project_id: project.id };
+    if (
+      command === "herdr_action" &&
+      (args as { action: string }).action === "close"
+    )
+      return new Promise((resolve, reject) => {
+        settle = { resolve, reject };
+      });
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const titles = () =>
+    [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].map(
+      (tab) => tab.title,
+    );
+  const close = () =>
+    act(async () =>
+      host
+        .querySelector<HTMLButtonElement>('[aria-label="terminal.closeTab"]')!
+        .click(),
+    );
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter
+          initialEntries={[
+            {
+              pathname: `/project/${project.id}`,
+              search: "?worktree=%2Fprojects%2Fdemo",
+              state: {
+                herdrAttachment: {
+                  project_id: project.id,
+                  path: project.path,
+                  target,
+                  title: "Build",
+                },
+              },
+            },
+          ]}
+        >
+          <TerminalWorkspace projects={[project]} />
+        </MemoryRouter>,
+      ),
+    );
+    expect(titles()).toEqual(["Build"]);
+    await close();
+    // Herdr Core has not answered yet.
+    expect(titles()).toEqual([]);
+    await act(async () => settle.reject(new Error("Core is busy")));
+    expect(titles()).toEqual(["Build"]);
+    expect(host.textContent).toContain("Core is busy");
+    await close();
+    expect(titles()).toEqual([]);
+    expect(invoke).not.toHaveBeenCalledWith(
+      "terminal_close",
+      expect.anything(),
+    );
+    await act(async () => settle.resolve({}));
+    expect(titles()).not.toContain("Build");
+    // Its viewer is released only once the tab has left the layout.
+    expect(invoke).toHaveBeenCalledWith(
+      "terminal_close",
+      expect.objectContaining({ id: "herdr-pty" }),
+    );
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
 it("dismisses the session overview with Escape and outside clicks", async () => {
   const host = document.createElement("div");
   document.body.append(host);

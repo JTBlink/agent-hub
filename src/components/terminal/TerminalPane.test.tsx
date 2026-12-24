@@ -488,6 +488,11 @@ it("restores visible panes independently of focus without clearing a shared atla
     expect(renderer.created).toHaveBeenCalledTimes(creations + 1);
     expect(renderer.redraw.mock.calls.length).toBeGreaterThan(redraws);
   }
+  // Without new fonts, a tab switch away and back reuses the renderer.
+  const kept = renderer.created.mock.calls.length;
+  await render(false);
+  await render(true);
+  expect(renderer.created).toHaveBeenCalledTimes(kept);
   expect(renderer.clearAtlas).not.toHaveBeenCalled();
   expect(api.createTerminal).toHaveBeenCalledOnce();
   expect(api.closeTerminal).not.toHaveBeenCalled();
