@@ -8,7 +8,6 @@ import {
   isUsageWarning,
   quotaTime,
   USAGE_PROVIDERS,
-  usageAgentKey,
   usageProviderName,
   type ProviderUsage,
 } from "../../lib/agentUsage";
@@ -85,7 +84,7 @@ export function AgentUsagePanel({
             <section key={provider} aria-label={usageProviderName(provider)}>
               <div className="mb-2 flex items-start gap-2 text-sm font-medium">
                 <AgentIcon
-                  agentKey={usageAgentKey(provider)}
+                  agentKey={provider}
                   className="h-4 w-4 border-0 bg-transparent"
                 />
                 {usageProviderName(provider)}

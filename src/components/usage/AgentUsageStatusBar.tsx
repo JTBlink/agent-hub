@@ -10,7 +10,6 @@ import {
   isUsageWarning,
   hasExpiringResetCredits,
   USAGE_PROVIDERS,
-  usageAgentKey,
   usageProviderName,
 } from "../../lib/agentUsage";
 import { UseResetCreditDialog } from "./UseResetCreditDialog";
@@ -112,7 +111,7 @@ export function AgentUsageStatusBar() {
               title={`${usageProviderName(provider)} · ${t("agentUsage.used", { percent: Math.round(percent) })}`}
             >
               <AgentIcon
-                agentKey={usageAgentKey(provider)}
+                agentKey={provider}
                 className="h-3.5 w-3.5 border-0 bg-transparent"
               />
               <span className={isUsageWarning(percent) ? "text-danger" : ""}>

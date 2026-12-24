@@ -51,8 +51,6 @@ export const isTransientUsageFailure = (status: UsageStatus) =>
   status === "network_error" ||
   status === "query_failed" ||
   status === "invalid_response";
-export const usageAgentKey = (provider: UsageProvider) =>
-  provider === "claude" ? "claude_code" : "codex";
 export const usageProviderName = (provider: UsageProvider) =>
   provider === "claude" ? "Claude" : "Codex";
 
