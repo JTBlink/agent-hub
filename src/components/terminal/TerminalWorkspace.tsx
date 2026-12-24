@@ -8,6 +8,7 @@ import {
   selectedTerminalPaneId,
   sessionTabs,
   terminalPaneProps,
+  terminalSplitTarget,
 } from "./terminalPaneProps";
 import { usePreviewAgentTerminal } from "./usePreviewAgentTerminal";
 import {
@@ -374,22 +375,25 @@ export function TerminalWorkspace({
     },
     onError: setBridgeError,
   });
-  const canSplit = (tab: Tab) =>
-    ready &&
-    !tab.agent &&
-    !tab.development &&
-    !isHerdrTuiTarget(terminalPaneProps(tab, tab.activePane).herdrTarget) &&
-    count < TERMINAL_PANE_LIMIT;
+  const canSplit = (tab: Tab, pane = tab.activePane) => {
+    const target = terminalSplitTarget(tab, pane, owned);
+    return (
+      ready &&
+      // A local split inherits the tab's launch and would start another Agent.
+      (!tab.agent || isHerdrCoreTarget(target)) &&
+      !tab.development &&
+      !isHerdrTuiTarget(target) &&
+      count < TERMINAL_PANE_LIMIT
+    );
+  };
   const split = (
     direction: Tab["direction"],
     tab = active,
     pane = tab?.activePane,
   ) => {
-    if (!tab || !pane || !canSplit(tab)) return;
+    if (!tab || !pane || !canSplit(tab, pane)) return;
     setZoomedPane("");
-    const target =
-      terminalPaneProps(tab, pane).herdrTarget ??
-      (pane === tab.activePane ? tab.herdrTab?.target : undefined);
+    const target = terminalSplitTarget(tab, pane, owned);
     if (isHerdrCoreTarget(target)) {
       void coreActions.run({ ...tab, activePane: pane }, direction);
       return;
@@ -596,7 +600,7 @@ export function TerminalWorkspace({
                   setTabs={setTabs}
                   close={closePane}
                   split={split}
-                  canSplit={canSplit(tab)}
+                  canSplit={(pane) => canSplit(tab, pane)}
                   toggleZoom={toggleZoom}
                   paneProps={terminalPaneProps}
                   onCoreReady={onCoreReady}

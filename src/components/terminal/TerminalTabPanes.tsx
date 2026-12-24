@@ -66,7 +66,7 @@ export function TerminalTabPanes({
     tab: TerminalTab,
     pane: string,
   ) => void;
-  canSplit: boolean;
+  canSplit: (pane: string) => boolean;
   toggleZoom: (pane: string) => void;
   onHerdrActivity: (pane: string, active: boolean) => void;
   onCoreReady?: (pane: string, identity?: PaneControl["coreTerminal"]) => void;
@@ -200,14 +200,14 @@ export function TerminalTabPanes({
                     label: t("terminal.splitRight"),
                     icon: <PanelRight size={14} />,
                     separatorBefore: true,
-                    disabled: !canSplit,
+                    disabled: !canSplit(pane),
                     onSelect: () => split("horizontal", tab, pane),
                   },
                   {
                     key: "split-down",
                     label: t("terminal.splitDown"),
                     icon: <PanelBottom size={14} />,
-                    disabled: !canSplit,
+                    disabled: !canSplit(pane),
                     onSelect: () => split("vertical", tab, pane),
                   },
                   {

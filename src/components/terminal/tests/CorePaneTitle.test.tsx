@@ -77,7 +77,7 @@ it("shows live and explicitly named Core panes under the shared tab name", async
           setTabs={setTabs}
           close={() => {}}
           split={() => {}}
-          canSplit
+          canSplit={() => true}
           toggleZoom={() => {}}
           paneProps={terminalPaneProps}
           onHerdrActivity={() => {}}

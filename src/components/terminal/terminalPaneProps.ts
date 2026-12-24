@@ -2,6 +2,7 @@ import { herdrEnabled } from "@app/herdr";
 import {
   isHerdrCoreTarget,
   isHerdrTuiTarget,
+  sameHerdrPane,
 } from "../../integrations/herdr/contracts";
 import { hasSharedHerdrTab } from "../../lib/terminalTabName";
 import type { TerminalSession } from "../../lib/terminalApi";
@@ -17,6 +18,33 @@ export function terminalPaneProps(tab: TerminalTab, pane: string) {
       ? (attachment?.target ?? tab.herdrTarget)
       : undefined,
   };
+}
+
+/** The tab's shared HC target, when it is the terminal this pane launched. */
+export function ownedSharedTarget(
+  tab: TerminalTab,
+  owner: TerminalSession["core_terminal"],
+) {
+  const shared = tab.herdrTab?.target;
+  return shared &&
+    owner?.session === shared.session &&
+    sameHerdrPane(owner, shared)
+    ? shared
+    : undefined;
+}
+
+/** Terminal to split. A tab launched here is known only by its shared HC tab. */
+export function terminalSplitTarget(
+  tab: TerminalTab,
+  pane: string,
+  owned: Readonly<Record<string, TerminalSession["core_terminal"]>>,
+) {
+  return (
+    terminalPaneProps(tab, pane).herdrTarget ??
+    (pane === tab.activePane
+      ? tab.herdrTab?.target
+      : ownedSharedTarget(tab, owned[pane]))
+  );
 }
 
 export function selectedTerminalPaneId(

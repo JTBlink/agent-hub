@@ -24,6 +24,7 @@ import {
 } from "../../integrations/herdr/contracts";
 import { getErrorMessage } from "../../lib/error";
 import type { PaneControl } from "./TerminalPane";
+import { ownedSharedTarget } from "./terminalPaneProps";
 import { useTranslation } from "react-i18next";
 import { restoreForClose } from "./corePaneLaunch";
 
@@ -264,16 +265,11 @@ export function useCoreTerminalActions(
           // The saved terminal is gone. Never fall back to a recycled address.
           if (retryTarget === null) return id;
           const control = controls.current.get(id);
-          const shared = tab.herdrTab?.target;
           const target =
             tab.paneAttachments?.[id]?.target ??
             retryTarget ??
             control?.herdrTarget ??
-            (shared &&
-            control?.coreTerminal?.session === shared.session &&
-            sameHerdrPane(control.coreTerminal, shared)
-              ? shared
-              : undefined) ??
+            ownedSharedTarget(tab, control?.coreTerminal) ??
             (tab.panes.length === 1 ? tab.herdrTarget : undefined);
           if (target && isHerdrCoreTarget(target)) {
             await runHerdrAction(target, "close");

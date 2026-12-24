@@ -24,6 +24,7 @@ import type { TerminalTab } from "../../lib/terminalLayout";
 import { removeTerminalPane } from "../../lib/terminalPaneLayout";
 import { herdrPaneForTarget } from "../../lib/terminalTabName";
 import type { PaneControl } from "./TerminalPane";
+import { ownedSharedTarget } from "./terminalPaneProps";
 
 type OwnedPanes = Record<string, NonNullable<PaneControl["coreTerminal"]>>;
 
@@ -42,12 +43,7 @@ function corePaneTarget(tab: TerminalTab, pane: string, owned: OwnedPanes) {
   const attachment = tab.paneAttachments?.[pane]?.target;
   if (attachment && isHerdrCoreTarget(attachment)) return attachment;
   const owner = owned[pane];
-  const shared = tab.herdrTab?.target;
-  return owner &&
-    shared?.session === owner.session &&
-    sameHerdrPane(owner, shared)
-    ? shared
-    : owner;
+  return ownedSharedTarget(tab, owner) ?? owner;
 }
 
 /** Keep the current checkout's shared tabs in sync with Herdr Core snapshots. */

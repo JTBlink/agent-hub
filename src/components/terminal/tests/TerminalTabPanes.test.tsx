@@ -48,7 +48,7 @@ it("suspends covered panes on zoom and restores them without removing panes", as
           setTabs={() => {}}
           close={() => {}}
           split={() => {}}
-          canSplit
+          canSplit={() => true}
           toggleZoom={() => {}}
           paneProps={(_tab, pane) => ({ projectId: pane })}
         />,

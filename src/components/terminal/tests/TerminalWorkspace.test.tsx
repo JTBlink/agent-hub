@@ -2335,7 +2335,7 @@ it.each([
               setTabs={vi.fn()}
               close={vi.fn()}
               split={vi.fn()}
-              canSplit
+              canSplit={() => true}
               toggleZoom={vi.fn()}
               paneProps={terminalPaneProps}
               onHerdrActivity={vi.fn()}
