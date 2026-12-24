@@ -7,6 +7,7 @@ import { MachineManager } from "./MachineManager";
 import { RemoteSidebar } from "./RemoteSidebar";
 import { RemoteMachineGroup } from "./RemoteMachineGroup";
 import { requestRemoteWorkspaceAction } from "./remoteState";
+import { useMachineFolds } from "./useMachineFolds";
 import { useMachines } from "./useMachines";
 import { useRemoteAgents, type MachineAgentLists } from "./useRemoteAgents";
 import type { HerdrSidebarView } from "../components/HerdrSidebarViewTabs";
@@ -17,20 +18,6 @@ import {
   remoteUrl,
   type RemoteLocation,
 } from "./navigation";
-
-const foldKey = "agent-hub:herdr-machine-groups";
-function readFolded(): Set<string> {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(foldKey) ?? "[]");
-    return new Set(
-      Array.isArray(value)
-        ? value.filter((key): key is string => typeof key === "string")
-        : [],
-    );
-  } catch {
-    return new Set();
-  }
-}
 
 export function useMachineSidebar(
   active: boolean,
@@ -45,7 +32,6 @@ export function useMachineSidebar(
   const navigate = useNavigate();
   const localRoute = useRef("/terminal");
   const remotePlaces = useRef(new Map<string, RemoteLocation>());
-  const [folded, setFolded] = useState(readFolded);
   const [dialog, setDialog] = useState<"add" | "manage">();
   useLayoutEffect(() => {
     const location = remoteLocation(pathname, search);
@@ -132,25 +118,19 @@ export function useMachineSidebar(
       {manager}
     </>
   );
-  const toggleFold = (key: string) => {
-    const next = new Set(folded);
-    if (!next.delete(key)) next.add(key);
-    setFolded(next);
-    try {
-      localStorage.setItem(foldKey, JSON.stringify([...next]));
-    } catch {
-      /* storage may be unavailable */
-    }
-  };
-  const localScope = JSON.stringify([session, "local"]);
+  const folds = useMachineFolds(
+    session,
+    available ? machines.machines : [],
+    remote?.machine,
+  );
   const localGroup =
     available && machines.machines.length
       ? {
-          folded: folded.has(localScope),
+          folded: folds.isFolded(),
           connected: !!inventory?.sessions.find(
             (item) => item.name === source.session,
           )?.running,
-          onFold: () => toggleFold(localScope),
+          onFold: () => folds.toggle(),
           onCreate: remote ? undefined : localWorkspaces.onCreate,
         }
       : undefined;
@@ -161,11 +141,6 @@ export function useMachineSidebar(
           const scope = remoteScope(target);
           const selected =
             remote && remoteScope(remote) === scope ? remote : undefined;
-          const foldScope = JSON.stringify([
-            session,
-            machine.id,
-            machine.session,
-          ]);
           return (
             <RemoteMachineGroup
               key={scope}
@@ -173,8 +148,8 @@ export function useMachineSidebar(
               session={session}
               selected={selected}
               active={active}
-              folded={folded.has(foldScope)}
-              onFold={() => toggleFold(foldScope)}
+              folded={folds.isFolded(machine)}
+              onFold={() => folds.toggle(machine)}
               onOpen={(space) => openRemote({ ...target, space })}
               onClosed={(space) => {
                 if (remotePlaces.current.get(scope)?.space === space)
