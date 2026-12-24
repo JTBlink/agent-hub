@@ -10,6 +10,7 @@ const AGENT_ICON_FILES: Record<string, string> = {
   amp: "amp.svg",
   antigravity: "antigravity.png",
   augment: "augment.svg",
+  autoclaw: "autoclaw.png",
   bob: "bob.png",
   claude_code: "claude_code.svg",
   cline: "cline.png",
@@ -23,6 +24,7 @@ const AGENT_ICON_FILES: Record<string, string> = {
   deepagents: "deepagents.png",
   deepseek_harness: "deepseek_harness.svg",
   droid: "droid.svg",
+  easyclaw: "easyclaw.png",
   firebender: "firebender.svg",
   gemini_cli: "gemini_cli.svg",
   github_copilot: "github_copilot.png",
@@ -46,6 +48,7 @@ const AGENT_ICON_FILES: Record<string, string> = {
   openhands: "openhands.png",
   pi: "pi.svg",
   pochi: "pochi.png",
+  qclaw: "qclaw.png",
   qoder: "qoder.svg",
   qwen_code: "qwen_code.png",
   replit: "replit.png",
@@ -67,17 +70,46 @@ const AGENT_ICON_FILES: Record<string, string> = {
 // they would double-invert.
 const DARK_INVERT_ICON_KEYS = new Set<string>(["codex", "roo_code"]);
 
-export function getAgentIconSrc(agentKey: string): string | null {
-  const file = AGENT_ICON_FILES[agentKey];
+// Names other than the settings key that identify the same Agent: Herdr kinds,
+// application catalog ids and executable names (see `commands` in
+// tool_detection.rs).
+// Names that only swap `-` for `_`, such as `claude-code`, need no entry.
+const AGENT_ICON_ALIASES: Record<string, string> = {
+  agy: "antigravity",
+  claude: "claude_code",
+  claude_teams: "claude_code",
+  cn: "continue",
+  copilot: "github_copilot",
+  "cursor-agent": "cursor",
+  "cursor-cli": "cursor",
+  gemini: "gemini_cli",
+  kilo: "kilo_code",
+  "kiro-cli": "kiro",
+  omp: "omp_agent",
+  qodercli: "qoder",
+  qwen: "qwen_code",
+  vibe: "mistral_vibe",
+};
+
+export const AGENT_ICON_KEYS = Object.keys(AGENT_ICON_FILES);
+
+/** Every caller may pass the Agent name it has; the icon is resolved here. */
+export function resolveAgentIconKey(agent: string): string {
+  if (AGENT_ICON_FILES[agent]) return agent;
+  return AGENT_ICON_ALIASES[agent] ?? agent.replaceAll("-", "_");
+}
+
+export function getAgentIconSrc(agent: string): string | null {
+  const file = AGENT_ICON_FILES[resolveAgentIconKey(agent)];
   return file
     ? (BUNDLED_AGENT_ICONS[`../../public/agent-icons/${file}`] ?? null)
     : null;
 }
 
-export function agentIconNeedsDarkInvert(agentKey: string): boolean {
-  return DARK_INVERT_ICON_KEYS.has(agentKey);
+export function agentIconNeedsDarkInvert(agent: string): boolean {
+  return DARK_INVERT_ICON_KEYS.has(resolveAgentIconKey(agent));
 }
 
-export function hasAgentIcon(agentKey: string): boolean {
-  return Boolean(AGENT_ICON_FILES[agentKey]);
+export function hasAgentIcon(agent: string): boolean {
+  return Boolean(AGENT_ICON_FILES[resolveAgentIconKey(agent)]);
 }

@@ -71,7 +71,7 @@ function activePaneIcon(tab: TerminalTab) {
     const known = herdrAgents.find((value) => value.id === agent);
     return (
       <AgentIcon
-        agentKey={known?.toolKey ?? agent.replaceAll("-", "_")}
+        agentKey={agent}
         displayName={known?.label ?? agent}
         className="size-4 rounded-none border-0 bg-transparent"
         fallback={terminal}

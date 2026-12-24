@@ -26,7 +26,7 @@ export function TerminalShortcutIcon({
   const marked = markAgent && entry.action === "agent" && !agent;
   const icon = agent ? (
     <AgentIcon
-      agentKey={agent.toolKey}
+      agentKey={agent.id}
       className="size-4 !border-0 !bg-transparent"
     />
   ) : (

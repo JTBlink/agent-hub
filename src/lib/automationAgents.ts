@@ -79,10 +79,6 @@ export function automationTaskAgent(
   return {
     kind,
     label: preset?.label ?? tool?.display_name ?? kind,
-    iconKey:
-      preset?.toolKey ??
-      tool?.key ??
-      Object.keys(HERDR_KINDS).find((key) => herdrAgentKind(key) === kind) ??
-      kind,
+    iconKey: tool?.key ?? kind,
   };
 }
