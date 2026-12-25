@@ -37,7 +37,7 @@ export function ownedSharedTarget(
 export function terminalSplitTarget(
   tab: TerminalTab,
   pane: string,
-  owned: Readonly<Record<string, TerminalSession["core_terminal"]>>,
+  owned: OwnedPanes,
 ) {
   return (
     terminalPaneProps(tab, pane).herdrTarget ??
@@ -60,29 +60,36 @@ export function selectedTerminalPaneId(
   );
 }
 
+export type OwnedPanes = Readonly<
+  Record<string, TerminalSession["core_terminal"]>
+>;
+
+export function tabCoreSession(tab: TerminalTab, owned: OwnedPanes) {
+  const pane = tab.activePane;
+  const attached = terminalPaneProps(tab, pane).herdrTarget;
+  return isHerdrCoreTarget(attached)
+    ? attached?.session
+    : (owned[pane]?.session ?? tab.herdrTab?.session);
+}
+
 /** Scope the strip only. Background clients remain mounted and keep their output. */
 export function sessionTabs(
   tabs: TerminalTab[],
-  activeId: string,
-  owned: Readonly<Record<string, TerminalSession["core_terminal"]>>,
+  selected: TerminalTab | undefined,
+  owned: OwnedPanes,
+  session: string | undefined,
 ) {
-  const selected = tabs.find((tab) => tab.id === activeId);
-  if (!herdrEnabled || !selected) return tabs;
-  const target = terminalPaneProps(selected, selected.activePane).herdrTarget;
-  if (isHerdrTuiTarget(target))
+  if (!herdrEnabled) return tabs;
+  if (
+    selected &&
+    isHerdrTuiTarget(
+      terminalPaneProps(selected, selected.activePane).herdrTarget,
+    )
+  )
     return tabs.filter((tab) => tab === selected || hasSharedHerdrTab(tab));
-
-  const coreSession = (tab: TerminalTab) => {
-    const pane = tab.activePane;
-    const attached = terminalPaneProps(tab, pane).herdrTarget;
-    return isHerdrCoreTarget(attached)
-      ? attached?.session
-      : (owned[pane]?.session ?? tab.herdrTab?.session);
-  };
-  const session = coreSession(selected);
   if (!session) return tabs;
   return tabs.filter((tab) => {
-    const other = coreSession(tab);
+    const other = tabCoreSession(tab, owned);
     return !other || other === session;
   });
 }

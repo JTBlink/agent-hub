@@ -50,6 +50,7 @@ function mockSessions() {
   const workspace_id = "hc:space/shared";
   const sessions = ["default", "hc:review"];
   let replaced = false;
+  const closed = new Set<string>();
   const target = (session: string, id: number) => ({
     session,
     workspace_id,
@@ -72,6 +73,14 @@ function mockSessions() {
           default: name === "default",
         })),
       };
+    if (command === "herdr_action") {
+      const { target, action } = args as {
+        target: HerdrTarget;
+        action: string;
+      };
+      if (action === "close") closed.add(target.session + "/" + target.pane_id);
+      return {};
+    }
     if (command === "herdr_machines" || command === "terminal_list") return [];
     if (command === "herdr_ensure" && delay && session === "hc:review")
       await new Promise<void>((resolve) => {
@@ -83,7 +92,8 @@ function mockSessions() {
         path: project.path,
         target: target(session, 1),
       };
-    if (command === "herdr_snapshot")
+    if (command === "herdr_snapshot") {
+      const live = [1, 2].filter((id) => !closed.has(session + "/hc:t" + id));
       return {
         version: "herdr-core",
         workspaces: [
@@ -94,18 +104,19 @@ function mockSessions() {
             active_tab_id: "tab1",
           },
         ],
-        tabs: [1, 2].map((id) => ({
+        tabs: live.map((id) => ({
           workspace_id,
           tab_id: "tab" + id,
           label: session + "-" + id,
         })),
-        panes: [1, 2].map((id) => ({
+        panes: live.map((id) => ({
           ...target(session, id),
           tab_id: "tab" + id,
           cwd: project.path,
         })),
         agents: [],
       };
+    }
   });
   return {
     replaceSecondPane() {
@@ -161,7 +172,17 @@ function controls(host: HTMLElement) {
         .find((tab) => tab.title === title)!
         .click(),
     );
-  return { select, clickTab, check };
+  const closeTab = (title: string) =>
+    act(async () =>
+      tabs()
+        .find((tab) => tab.title === title)!
+        .parentElement!.querySelector<HTMLButtonElement>(
+          '[aria-label="terminal.closeTab"]',
+        )!
+        .click(),
+    );
+  const titles = () => tabs().map((tab) => tab.title);
+  return { select, clickTab, closeTab, titles, check };
 }
 
 it("switches the tab strip and restores the last live tab per Core session in one checkout", async () => {
@@ -209,6 +230,51 @@ it("switches the tab strip and restores the last live tab per Core session in on
     await select("default");
     await act(async () => sessions.resumeReview());
     check("default", 1);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("keeps the strip in the current Core session while its tabs are closed", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  mockSessions();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const { select, closeTab, titles, check } = controls(host);
+  const shown = () =>
+    host.querySelector('[role="tabpanel"]:not([hidden]) output')?.textContent;
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter initialEntries={[worktreeUrl(project.id, project.path)]}>
+          <SidebarHerdr active />
+          <TerminalWorkspace projects={projects} />
+        </MemoryRouter>,
+      ),
+    );
+    await select("hc:review");
+    // Return to the session whose tabs precede the other session's.
+    await select("default");
+    check("default", 1);
+    await closeTab("default-1");
+    expect(titles()).toEqual(["default-2"]);
+    expect(shown()).toBe("default/hc:t2");
+    await closeTab("default-2");
+    expect(titles()).toEqual([]);
+    expect(shown()).toBeUndefined();
+    await select("hc:review");
+    check("hc:review", 1);
   } finally {
     await act(async () => root.unmount());
     host.remove();

@@ -6,7 +6,6 @@ import { useCoreTerminalActions } from "./useCoreTerminalActions";
 import { TerminalTabPanes } from "./TerminalTabPanes";
 import {
   selectedTerminalPaneId,
-  sessionTabs,
   terminalPaneProps,
   terminalSplitTarget,
 } from "./terminalPaneProps";
@@ -63,6 +62,7 @@ import {
 } from "./useTerminalRunRequests";
 import { setActiveHerdrTerminal } from "../../lib/activeHerdrTerminal";
 import { TerminalWorkspaceTools } from "./TerminalWorkspaceTools";
+import { useSessionTabs } from "./useSessionTabs";
 import { useDevelopmentTabs } from "./useDevelopmentTabs";
 import { useTerminalTabCreation } from "./useTerminalTabCreation";
 import { useAgentContextSource } from "../../hooks/useAgentSidebar";
@@ -257,13 +257,15 @@ export function TerminalWorkspace({
       replace: true,
     });
   }, [visible, ready, legacy, tabs.length, location.state, projects, navigate]);
+  const sessionStrip = useSessionTabs(
+    scopedTabs,
+    activeId,
+    owned,
+    scopeKey,
+    setActiveId,
+  );
   const { visibleTabs, active, hideService, revealService, closing } =
-    useDevelopmentTabs(
-      sessionTabs(scopedTabs, activeId, owned),
-      activeId,
-      setTabs,
-      setActiveId,
-    );
+    useDevelopmentTabs(sessionStrip.tabs, activeId, setTabs, setActiveId);
   const displayedId = active?.id ?? "";
   useAgentContextSource(
     () => {
@@ -358,7 +360,11 @@ export function TerminalWorkspace({
   const { add, quickLaunch, hasFocusedPane } = useTerminalTabCreation({
     target: launchProject,
     path: launchPath,
-    coreSession: coreActive ? activeHerdrTarget?.session : undefined,
+    coreSession: coreActive
+      ? activeHerdrTarget?.session
+      : active
+        ? undefined
+        : sessionStrip.session,
     canAdd,
     ready,
     activeTarget,
