@@ -371,6 +371,7 @@ export function ApplicationManager({
       {sidebar &&
         createPortal(
           <ApplicationsSidebar
+            session={session}
             machineControls={
               <HerdrMachineSidebarControls
                 session={session}

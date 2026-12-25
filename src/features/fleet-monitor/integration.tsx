@@ -106,3 +106,5 @@ export function useFleetMonitorActiveCount(): number {
   }, []);
   return count;
 }
+
+export { useMachineSidebar } from "./useMachineSidebar";

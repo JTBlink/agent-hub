@@ -1,3 +1,8 @@
+import { createElement, useState } from "react";
+import type { MachineListItem } from "../../components/MachineList";
+import { MachineSearch } from "../../components/MachineSidebarList";
+import { compareMachineNames } from "../../lib/machineOrder";
+
 import type { RouteObject } from "react-router-dom";
 
 export const fleetMonitorRoutes: RouteObject[] = [];
@@ -16,4 +21,27 @@ export function useFleetMonitorActiveCount(): number {
 
 export function useFleetMonitorActivityUrl(): undefined {
   return undefined;
+}
+
+export function useMachineSidebar<T extends MachineListItem>(
+  _source: string,
+  entries: T[],
+) {
+  const [query, setQuery] = useState("");
+  const search = query.trim().toLowerCase();
+  return {
+    controls: createElement(
+      "div",
+      { className: "flex" },
+      createElement(MachineSearch, { query, onChange: setQuery }),
+    ),
+    visible: entries
+      .filter((entry) =>
+        [entry.name, entry.description]
+          .join(" ")
+          .toLowerCase()
+          .includes(search),
+      )
+      .sort(compareMachineNames),
+  };
 }

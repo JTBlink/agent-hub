@@ -30,7 +30,7 @@ export function volumePercent(volume: FleetVolume) {
     ((volume.total_bytes - volume.available_bytes) * 100) / volume.total_bytes
   );
 }
-export function diskUsage(machine: FleetMachine) {
+export function diskUsage(machine: Pick<FleetMachine, "sample" | "volumes">) {
   const volumes = machine.volumes?.filter(validVolume);
   return volumes?.length
     ? Math.max(...volumes.map(volumePercent))

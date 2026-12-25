@@ -426,8 +426,9 @@ it("switches remote sources in the sidebar and leaves the old machine detail", a
       session === "default" ? overview.machines : [overview.machines[0]],
   }));
   await renderManagerWithSidebar();
-  const source =
-    testSidebar.querySelector<HTMLButtonElement>('[role="combobox"]');
+  const source = testSidebar.querySelector<HTMLButtonElement>(
+    '[role="combobox"][aria-label="applications.remoteSource"]',
+  );
   expect(source?.textContent).toBe("applications.defaultSession");
   expect(host.querySelector('[role="combobox"]')).toBeNull();
 

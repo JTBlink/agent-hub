@@ -3,7 +3,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getErrorMessage } from "../../lib/error";
 import { fleetMonitorSnapshot, type FleetSnapshot } from "./api";
 
-export function useFleetSnapshot(session: string, fallbackError: string) {
+export function useFleetSnapshot(
+  session: string,
+  fallbackError: string,
+  enabled = true,
+) {
   const [snapshot, setSnapshot] = useState<FleetSnapshot>();
   const [error, setError] = useState<{ session: string; message: string }>();
   const [manual, setManual] = useState<{
@@ -15,6 +19,7 @@ export function useFleetSnapshot(session: string, fallbackError: string) {
   const reload = useCallback(() => refreshRef.current(false), []);
 
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     let generation = 0;
     let running = false;
@@ -99,7 +104,7 @@ export function useFleetSnapshot(session: string, fallbackError: string) {
       void subscription.then((unlisten) => unlisten?.());
       refreshRef.current = () => {};
     };
-  }, [session, fallbackError]);
+  }, [session, fallbackError, enabled]);
 
   return {
     manual: manual?.session === session ? manual : undefined,

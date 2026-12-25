@@ -1,11 +1,9 @@
 import { List, LoaderCircle, Settings2 } from "lucide-react";
 import { machineConnectionLabel } from "./machineConnection";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { useMachineSidebar } from "@app/fleet-monitor";
 import { useTranslation } from "react-i18next";
-import {
-  MachineSearch,
-  MachineSidebarList,
-} from "../../components/MachineSidebarList";
+import { MachineSidebarList } from "../../components/MachineSidebarList";
 import type { Machine } from "./api";
 
 export type ApplicationSection = "overview" | "configuration" | "machine";
@@ -19,6 +17,7 @@ type BatchSelection = {
 };
 
 export function ApplicationsSidebar({
+  session,
   machines,
   loading,
   remoteSource,
@@ -29,6 +28,7 @@ export function ApplicationsSidebar({
   selectSection,
   selectMachine,
 }: {
+  session: string;
   machines?: Machine[];
   loading: boolean;
   remoteSource: ReactNode;
@@ -49,20 +49,17 @@ export function ApplicationsSidebar({
     },
   ] as const;
 
-  const [query, setQuery] = useState("");
-  const search = query.trim().toLowerCase();
   const currentId = section === "machine" ? selectedMachine : null;
-  const entriesByMachine = (machines ?? [])
-    .map(({ target, error }) => ({
+  const { controls, visible } = useMachineSidebar(
+    session,
+    (machines ?? []).map(({ target, error }) => ({
       ...target,
       name: target.local ? t("applications.local") : target.name,
       description: [target.os, target.arch].filter(Boolean).join(" "),
       status: t(machineConnectionLabel(target)),
       error,
-    }))
-    .filter(({ name, description }) =>
-      [name, description].join(" ").toLowerCase().includes(search),
-    );
+    })),
+  );
   return (
     <>
       <nav
@@ -107,11 +104,9 @@ export function ApplicationsSidebar({
             </button>
           )}
         </div>
-        <div className="flex px-2 pb-1">
-          <MachineSearch query={query} onChange={setQuery} />
-        </div>
+        <div className="px-2 pb-1">{controls}</div>
         <MachineSidebarList
-          machines={entriesByMachine}
+          machines={visible}
           selectedId={currentId}
           onSelect={selectMachine}
           source={remoteSource}

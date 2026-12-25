@@ -14,31 +14,17 @@ import { workbenchModules } from "../../app/product/workbench";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
 import { getErrorMessage } from "../../lib/error";
-import { markFleetAlertsRead, type FleetAlert, type FleetMachine } from "./api";
+import { markFleetAlertsRead, type FleetAlert } from "./api";
 import { FleetOverview } from "./FleetOverview";
 import { fleetView, sortMachines, sortModes } from "./filters";
 import { FleetAlertRows } from "./FleetMonitorRows";
 import { FleetSettingsControl } from "./FleetSettingsControl";
 import { machineName, machineSearchText, machineHostname } from "./format";
-import type { MetricKey } from "./timeline";
+import { fleetMachineIndex, metricLabels } from "./machineIndex";
 import { agentPageRequest } from "../../lib/agentSidebarContext";
 import { fleetSummary, machineRequest } from "./agentContext";
 import { useFleetSnapshot } from "./useFleetSnapshot";
 import "./fleet-monitor.css";
-
-function freshDiskFreeBytes(machine: FleetMachine) {
-  if (machine.connection !== "online" || machine.sampling !== "fresh")
-    return null;
-  const total = machine.sample?.disk_total_bytes;
-  const used = machine.sample?.disk_used_bytes;
-  return total != null &&
-    used != null &&
-    total > 0 &&
-    used >= 0 &&
-    used <= total
-    ? total - used
-    : null;
-}
 
 const dashboardPath = workbenchModules["fleet-monitor"].path;
 
@@ -77,11 +63,7 @@ export function FleetMonitorPage({
     (machine) => (machine.last_attempt_at ?? 0) < (manual?.started ?? 0),
   );
 
-  const metrics: Record<MetricKey, string> = {
-    cpu_percent: "CPU",
-    memory_percent: t("fleetMonitor.memory", "Memory"),
-    disk_percent: t("fleetMonitor.disk", "Disk"),
-  };
+  const metrics = metricLabels(t);
   const labels = {
     all: t("fleetMonitor.all", "All"),
     online: t("fleetMonitor.online", "Online"),
@@ -99,50 +81,11 @@ export function FleetMonitorPage({
     stale: t("fleetMonitor.samplingStale", "Last known readings"),
     unavailable: t("fleetMonitor.samplingUnavailable", "Sample unavailable"),
   };
-  const alertLabels: Record<FleetAlert["kind"], string> = {
-    cpu: t("fleetMonitor.alertCpu", "High CPU usage"),
-    memory: t("fleetMonitor.alertMemory", "High memory usage"),
-    disk: t("fleetMonitor.alertDisk", "System disk alert"),
-    sampling: t("fleetMonitor.alertSampling", "Sampling interrupted"),
-    offline: t("fleetMonitor.alertOffline", "Machine offline"),
-  };
-  const machines = snapshot?.machines ?? [];
   const machineId = machineParam || null;
   const view = fleetView(params.get("view"));
-  const alarms = snapshot?.alerts ?? [];
-  const machinesById = new Map(
-    machines.map((machine) => [machine.id, machine]),
-  );
   const sourceNames = new Map(sources?.map(({ id, name }) => [id, name]));
-  const activeAlarms = new Map<string, string[]>();
-  for (const alert of alarms) {
-    const machine = machinesById.get(alert.machine_id);
-    if (
-      !machine ||
-      alert.resolved_at !== null ||
-      (alert.kind === "disk" && freshDiskFreeBytes(machine) !== null) ||
-      alert.session !== (machine.local ? null : source)
-    )
-      continue;
-    const reasons = activeAlarms.get(machine.id) ?? [];
-    reasons.push(alertLabels[alert.kind]);
-    activeAlarms.set(machine.id, reasons);
-  }
-  for (const machine of machines) {
-    const free = freshDiskFreeBytes(machine);
-    if (
-      snapshot &&
-      free !== null &&
-      free < snapshot.thresholds.disk_free_bytes
-    ) {
-      activeAlarms.set(machine.id, [
-        t("fleetMonitor.lowDiskSpace", {
-          limit: snapshot.thresholds.disk_free_bytes / 1024 ** 3,
-        }),
-        ...(activeAlarms.get(machine.id) ?? []),
-      ]);
-    }
-  }
+  const { alertLabels, machines, alarms, machinesById, activeAlarms } =
+    fleetMachineIndex(snapshot, t);
   const matchingQuery = query.trim().toLowerCase();
   const localName = t("fleetMonitor.local", "This machine");
 

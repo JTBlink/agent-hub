@@ -1,5 +1,5 @@
 import { invoke, type InvokeArgs } from "@tauri-apps/api/core";
-import i18n from "../../i18n";
+import i18n from "i18next";
 import { isAppError } from "../../lib/error";
 import type { FleetSample, MetricThresholds } from "./timeline";
 
