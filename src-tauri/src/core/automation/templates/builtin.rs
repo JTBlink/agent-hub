@@ -181,6 +181,18 @@ const BUNDLES: &[Bundle] = &[
                 ),
             ),
             (
+                "scripts/dispatch.py",
+                crate::default_content!(
+                    "automations/engineering/agent-issue-processing/scripts/dispatch.py"
+                ),
+            ),
+            (
+                "scripts/github_issues.py",
+                crate::default_content!(
+                    "automations/engineering/agent-issue-processing/scripts/github_issues.py"
+                ),
+            ),
+            (
                 "prompts/prompt.md",
                 crate::default_content!(
                     "automations/engineering/agent-issue-processing/prompts/prompt.md"
@@ -326,28 +338,28 @@ const BUNDLES: &[Bundle] = &[
     ),
     #[cfg(feature = "herdr")]
     (
-        crate::default_content!("automations/hermes/daily-summary/config/catalog.json"),
-        crate::default_content!("automations/hermes/daily-summary/config/task.json"),
+        crate::default_content!("automations/engineering/daily-summary/config/catalog.json"),
+        crate::default_content!("automations/engineering/daily-summary/config/task.json"),
         &[
             (
                 "scripts/agent.py",
-                crate::default_content!("automations/hermes/daily-summary/scripts/agent.py"),
+                crate::default_content!("automations/engineering/daily-summary/scripts/agent.py"),
             ),
             (
                 "scripts/run.sh",
-                crate::default_content!("automations/hermes/daily-summary/scripts/run.sh"),
+                crate::default_content!("automations/engineering/daily-summary/scripts/run.sh"),
             ),
             (
                 "config/agent.json",
-                crate::default_content!("automations/hermes/daily-summary/config/agent.json"),
+                crate::default_content!("automations/engineering/daily-summary/config/agent.json"),
             ),
             (
                 "prompts/prompt.md",
-                crate::default_content!("automations/hermes/daily-summary/prompts/prompt.md"),
+                crate::default_content!("automations/engineering/daily-summary/prompts/prompt.md"),
             ),
             (
                 "TASK.md",
-                crate::default_content!("automations/hermes/daily-summary/TASK.md"),
+                crate::default_content!("automations/engineering/daily-summary/TASK.md"),
             ),
         ],
     ),
@@ -449,28 +461,40 @@ const BUNDLES: &[Bundle] = &[
     ),
     #[cfg(feature = "herdr")]
     (
-        crate::default_content!("automations/hermes/repository-audit/config/catalog.json"),
-        crate::default_content!("automations/hermes/repository-audit/config/task.json"),
+        crate::default_content!("automations/engineering/repository-audit/config/catalog.json"),
+        crate::default_content!("automations/engineering/repository-audit/config/task.json"),
         &[
             (
+                "scripts/audit.py",
+                crate::default_content!(
+                    "automations/engineering/repository-audit/scripts/audit.py"
+                ),
+            ),
+            (
                 "scripts/agent.py",
-                crate::default_content!("automations/hermes/repository-audit/scripts/agent.py"),
+                crate::default_content!(
+                    "automations/engineering/repository-audit/scripts/agent.py"
+                ),
             ),
             (
                 "scripts/run.sh",
-                crate::default_content!("automations/hermes/repository-audit/scripts/run.sh"),
+                crate::default_content!("automations/engineering/repository-audit/scripts/run.sh"),
             ),
             (
                 "config/agent.json",
-                crate::default_content!("automations/hermes/repository-audit/config/agent.json"),
+                crate::default_content!(
+                    "automations/engineering/repository-audit/config/agent.json"
+                ),
             ),
             (
                 "prompts/prompt.md",
-                crate::default_content!("automations/hermes/repository-audit/prompts/prompt.md"),
+                crate::default_content!(
+                    "automations/engineering/repository-audit/prompts/prompt.md"
+                ),
             ),
             (
                 "TASK.md",
-                crate::default_content!("automations/hermes/repository-audit/TASK.md"),
+                crate::default_content!("automations/engineering/repository-audit/TASK.md"),
             ),
         ],
     ),

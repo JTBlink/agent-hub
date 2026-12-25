@@ -129,7 +129,7 @@ class ReviewChecks(unittest.TestCase):
             with patch.dict(os.environ, {'AGENT_HUB_TASK_DIR': folder}):
                 with patch.dict(globals_, load_host=lambda task: host,
                                 load_repairs=lambda task, directory: state,
-                                choose=lambda repo, pages, repairs: {
+                                choose=lambda repo, pages, repairs, **options: {
                                     **snapshot(1), 'title': 'Change', 'created_at': '2026-01-01T00:00:00Z'}):
                     with patch.object(host, 'read_json', return_value={}), patch.object(host, 'repository'):
                         with patch('runpy.run_path') as launcher:
@@ -149,7 +149,7 @@ class ReviewChecks(unittest.TestCase):
             globals_ = review['main'].__globals__
             with patch.dict(globals_, load_host=lambda task: host,
                             load_repairs=lambda task, directory: state,
-                            choose=lambda repo, pages, repairs: None):
+                            choose=lambda repo, pages, repairs, **options: None):
                 with patch.object(host, 'read_json', return_value={}), patch.object(host, 'repository'):
                     with patch('runpy.run_path') as launcher:
                         self.assertEqual(review['main'](), 0)

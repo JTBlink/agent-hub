@@ -25,7 +25,7 @@ fn template_bundles_editable_prompt_and_executes_without_model_requests() {
             let entry = draft
                 .files
                 .iter()
-                .find(|file| file.path.ends_with(".py"))
+                .find(|file| file.path.starts_with("scripts/agent") && file.path.ends_with(".py"))
                 .unwrap()
                 .path
                 .clone();

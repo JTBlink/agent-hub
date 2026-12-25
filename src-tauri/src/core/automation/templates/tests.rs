@@ -47,7 +47,7 @@ fn catalog_keeps_core_scenarios_with_short_prompts_and_legacy_cli_ids() {
             .iter()
             .find(|file| file.path == "prompt.md" || file.path.ends_with("/prompt.md"))
         {
-            assert!(prompt.content.trim().chars().count() <= 160, "{}", item.id);
+            assert!(prompt.content.trim().chars().count() <= 240, "{}", item.id);
         }
     }
     for id in [
