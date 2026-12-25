@@ -1,8 +1,11 @@
 import { List, LoaderCircle, Settings2 } from "lucide-react";
 import { machineConnectionLabel } from "./machineConnection";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { MachineList } from "../../components/MachineList";
+import {
+  MachineSearch,
+  MachineSidebarList,
+} from "../../components/MachineSidebarList";
 import type { Machine } from "./api";
 
 export type ApplicationSection = "overview" | "configuration" | "machine";
@@ -46,50 +49,20 @@ export function ApplicationsSidebar({
     },
   ] as const;
 
+  const [query, setQuery] = useState("");
+  const search = query.trim().toLowerCase();
   const currentId = section === "machine" ? selectedMachine : null;
-  const entriesByMachine = (machines ?? []).map(({ target, error }) => ({
-    ...target,
-    name: target.local ? t("applications.local") : target.name,
-    status: t(machineConnectionLabel(target)),
-    error,
-  }));
-  function machineList(local: boolean) {
-    return (
-      <MachineList
-        machines={entriesByMachine.filter((machine) => machine.local === local)}
-        selectedId={currentId}
-        onSelect={selectMachine}
-        currentPage
-        buttonClassName="applications-sidebar-item min-w-0 text-xs"
-        renderRow={({ id, name, online, error }, { button }) => {
-          const current = currentId === id;
-          const extra = batchSelection?.extraTargets.has(id);
-          return (
-            <div className="flex min-w-0 items-center gap-1">
-              {batchSelection?.multiple && (
-                <input
-                  type="checkbox"
-                  className="ml-2 size-3.5 shrink-0 accent-accent"
-                  aria-label={t("applications.selectBatchMachine", { name })}
-                  checked={current || Boolean(extra)}
-                  disabled={
-                    batchSelection.disabled ||
-                    current ||
-                    (!extra && (!online || Boolean(error)))
-                  }
-                  onChange={(event) =>
-                    batchSelection.toggleTarget(id, event.target.checked)
-                  }
-                />
-              )}
-              {button}
-            </div>
-          );
-        }}
-      />
+  const entriesByMachine = (machines ?? [])
+    .map(({ target, error }) => ({
+      ...target,
+      name: target.local ? t("applications.local") : target.name,
+      description: [target.os, target.arch].filter(Boolean).join(" "),
+      status: t(machineConnectionLabel(target)),
+      error,
+    }))
+    .filter(({ name, description }) =>
+      [name, description].join(" ").toLowerCase().includes(search),
     );
-  }
-
   return (
     <>
       <nav
@@ -134,9 +107,40 @@ export function ApplicationsSidebar({
             </button>
           )}
         </div>
-        {machineList(true)}
-        {remoteSource}
-        {machineList(false)}
+        <div className="flex px-2 pb-1">
+          <MachineSearch query={query} onChange={setQuery} />
+        </div>
+        <MachineSidebarList
+          machines={entriesByMachine}
+          selectedId={currentId}
+          onSelect={selectMachine}
+          source={remoteSource}
+          loaded={!!machines && !loading}
+          renderRow={({ id, name, online, error }, button) => {
+            if (!batchSelection?.multiple) return button;
+            const current = currentId === id;
+            const extra = batchSelection.extraTargets.has(id);
+            return (
+              <div className="flex min-w-0 items-center gap-1">
+                <input
+                  type="checkbox"
+                  className="ml-2 size-3.5 shrink-0 accent-accent"
+                  aria-label={t("applications.selectBatchMachine", { name })}
+                  checked={current || Boolean(extra)}
+                  disabled={
+                    batchSelection.disabled ||
+                    current ||
+                    (!extra && (!online || Boolean(error)))
+                  }
+                  onChange={(event) =>
+                    batchSelection.toggleTarget(id, event.target.checked)
+                  }
+                />
+                {button}
+              </div>
+            );
+          }}
+        />
       </nav>
       {machineControls}
     </>

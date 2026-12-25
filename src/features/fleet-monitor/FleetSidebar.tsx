@@ -1,10 +1,8 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { HerdrMachineSidebarControls } from "@app/herdr";
-import {
-  MachineList,
-  type MachineListItem,
-} from "../../components/MachineList";
+import type { MachineListItem } from "../../components/MachineList";
+import { MachineSidebarList } from "../../components/MachineSidebarList";
 import {
   FleetMachineFilters,
   type MachineFilters,
@@ -51,28 +49,13 @@ export function FleetSidebar({
             updateRoute={updateRoute}
           />
         </div>
-        <MachineList
-          machines={machines.filter(({ local }) => local)}
+        <MachineSidebarList
+          machines={machines}
           selectedId={machineId}
           onSelect={selectMachine}
-          buttonClassName="applications-sidebar-item min-w-0 text-xs"
-          currentPage
-          renderRow={(_, { button }) => button}
+          source={<div className="px-2">{sourceSelect}</div>}
+          loaded={loaded}
         />
-        <div className="px-2">{sourceSelect}</div>
-        <MachineList
-          machines={machines.filter(({ local }) => !local)}
-          selectedId={machineId}
-          onSelect={selectMachine}
-          buttonClassName="applications-sidebar-item min-w-0 text-xs"
-          currentPage
-          renderRow={(_, { button }) => button}
-        />
-        {loaded && machines.length === 0 && (
-          <p className="px-2 py-1 text-xs text-muted">
-            {t("fleetMonitor.noMachines", "No matching machines.")}
-          </p>
-        )}
       </nav>
       <HerdrMachineSidebarControls
         session={source}

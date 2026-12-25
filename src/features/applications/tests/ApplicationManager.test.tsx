@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
-import { ApplicationManagerRoute } from "../../app/applicationManagerRoute";
+import { ApplicationManagerRoute } from "../../../app/applicationManagerRoute";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ApplicationManager } from "./ApplicationManager";
-import { ApplicationExecutions } from "./ApplicationExecutions";
-import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
-import type { Batch, Overview } from "./api";
+import { ApplicationManager } from "../ApplicationManager";
+import { ApplicationExecutions } from "../ApplicationExecutions";
+import { SidebarVisibilityContext } from "../../../hooks/sidebarVisibility";
+import type { Batch, Overview } from "../api";
 
 const backend = vi.hoisted(() => ({
   execute: vi.fn(),
@@ -16,8 +16,8 @@ const backend = vi.hoisted(() => ({
   saveCatalog: vi.fn(),
   setupBuildTools: vi.fn(),
 }));
-vi.mock("./api", async (load) => ({
-  ...(await load<typeof import("./api")>()),
+vi.mock("../api", async (load) => ({
+  ...(await load<typeof import("../api")>()),
   ...backend,
 }));
 vi.mock("react-i18next", () => ({
@@ -1018,9 +1018,9 @@ it("shows indeterminate machine connections without enabling machine actions", a
   });
   await renderManagerWithSidebar();
   const machine = [...testSidebar.querySelectorAll("button")].find((item) =>
-    item.textContent?.startsWith("demoapplications.connectionUnknown"),
+    item.textContent?.startsWith("demo"),
   )!;
-  expect(machine).toBeTruthy();
+  expect(machine.textContent).toContain("applications.connectionUnknown");
   await act(async () => machine.click());
   expect(host.querySelector("h1")?.textContent).toBe("demo");
   expect(host.querySelector(".app-page-subtitle")?.textContent).toContain(

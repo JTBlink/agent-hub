@@ -1,4 +1,5 @@
-import { useId } from "react";
+import { CoreInstallGuide } from "../../components/CoreInstallGuide";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentPlan } from "./AgentPlan";
 import {
@@ -16,8 +17,34 @@ import type {
   Mode,
 } from "./api";
 
+const HERDR_UNRESPONSIVE = "The Herdr connection stopped responding";
 const tabs = ["machineApps", "agentTools"] as const;
 export type MachineTab = (typeof tabs)[number];
+
+function MachineError({ machine }: { machine: Machine }) {
+  const { t } = useTranslation();
+  const [guideError, setGuideError] = useState("");
+  const unresponsive =
+    !machine.target.local && machine.error === HERDR_UNRESPONSIVE;
+  return (
+    <div role="alert" className="shrink-0 break-words text-xs text-danger">
+      {unresponsive ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span>
+            {t("applications.herdrUnresponsive", { name: machine.target.name })}
+          </span>
+          <CoreInstallGuide
+            label={t("herdr.coreInstall")}
+            onError={setGuideError}
+          />
+          {guideError && <span>{guideError}</span>}
+        </div>
+      ) : (
+        machine.error
+      )}
+    </div>
+  );
+}
 
 export function MachineDetails({
   machine,
@@ -65,6 +92,7 @@ export function MachineDetails({
           </span>
         )}
       </div>
+      {machine.error && <MachineError machine={machine} />}
       <SegmentedTabPanel
         id={id}
         tab="machineApps"

@@ -159,6 +159,7 @@
     }
   },
   "applications": {
+    "herdrUnresponsive": "{{name}} 的 Herdr 連線沒有回應。請檢查遠端機器上的 Herdr Core 是否已安裝並執行，重新連線後重新整理。",
     "multiSelectTargets": "多選",
     "selectBatchMachine": "將 {{name}} 加入 Agent 批次操作",
     "loadingMachine": "正在偵測這台機器…",

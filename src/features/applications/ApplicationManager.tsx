@@ -200,14 +200,10 @@ export function ApplicationManager({
         value: isOverview && overview ? scoped.length : undefined,
       },
       {
-        label: t("applications.status"),
+        label: t("fleetMonitor.status"),
         value:
           machine && section === "machine"
-            ? t(
-                machine.target.online
-                  ? "fleetMonitor.online"
-                  : "fleetMonitor.offline",
-              )
+            ? t(machineConnectionLabel(machine.target))
             : undefined,
       },
     ],

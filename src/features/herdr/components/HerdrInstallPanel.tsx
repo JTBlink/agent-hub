@@ -1,10 +1,8 @@
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { CoreInstallGuide } from "../../../components/CoreInstallGuide";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getErrorMessage } from "../../../lib/error";
 import { installHerdr } from "../api";
-
-const CORE_INSTALL_GUIDE = "https://github.com/herdrdev/herdr-core#install";
 
 export function HerdrInstallPanel({
   core,
@@ -58,17 +56,10 @@ export function HerdrInstallPanel({
           )}
         </button>
         {core && (
-          <button
-            type="button"
-            className="app-button-ghost"
-            onClick={() =>
-              void openUrl(CORE_INSTALL_GUIDE).catch((cause) =>
-                setError(getErrorMessage(cause, t("common.error"))),
-              )
-            }
-          >
-            {t("herdr.coreManualInstall")}
-          </button>
+          <CoreInstallGuide
+            onError={setError}
+            label={t("herdr.coreManualInstall")}
+          />
         )}
       </div>
       {error && (

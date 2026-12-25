@@ -162,6 +162,7 @@
     }
   },
   "applications": {
+    "herdrUnresponsive": "Herdr on {{name}} stopped responding. Check that Herdr Core is installed and running on the remote machine, then reconnect and refresh.",
     "multiSelectTargets": "Select multiple",
     "selectBatchMachine": "Include {{name}} in the Agent batch",
     "loadingMachine": "Checking this machine…",

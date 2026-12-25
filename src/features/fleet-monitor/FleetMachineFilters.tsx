@@ -1,5 +1,6 @@
-import { ArrowDownWideNarrow, Search } from "lucide-react";
+import { ArrowDownWideNarrow } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { MachineSearch } from "../../components/MachineSidebarList";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { sortModes } from "./filters";
 import type { MetricKey } from "./timeline";
@@ -20,23 +21,10 @@ export function FleetMachineFilters({
   const { t } = useTranslation();
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
-      <label className="relative min-w-0 flex-1 basis-28">
-        <Search
-          size={14}
-          aria-hidden="true"
-          className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-muted"
-        />
-        <input
-          type="search"
-          className="app-input w-full pl-7"
-          value={query}
-          onChange={(event) =>
-            updateRoute({ q: event.target.value || null, machine: null })
-          }
-          aria-label={t("fleetMonitor.searchMachines")}
-          placeholder={t("fleetMonitor.searchMachines")}
-        />
-      </label>
+      <MachineSearch
+        query={query}
+        onChange={(q) => updateRoute({ q: q || null, machine: null })}
+      />
       <ThemedSelect
         aria-label={t("fleetMonitor.sort")}
         title={

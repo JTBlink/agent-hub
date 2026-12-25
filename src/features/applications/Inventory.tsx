@@ -560,11 +560,6 @@ export function MachineApps({
           />
         </div>
       </div>
-      {machine.error && (
-        <p role="alert" className="shrink-0 break-words text-xs text-danger">
-          {machine.error}
-        </p>
-      )}
       <InventoryPanels
         id={id}
         groups={groups}
