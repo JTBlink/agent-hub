@@ -125,13 +125,11 @@ git fetch --no-tags https://github.com/JTBlink/agent-hub-skills.git "$content_re
 node scripts/update-default-content.mjs "$content_revision"
 ```
 
-快照不含 `skills/productivity/agent-hub-cli`，该 Skill 由本仓库提供。
+快照不含 `agent-hub-cli` Skill，该 Skill 由本仓库提供。旧内容提交里仍有它的副本，更新脚本会排除。
 
-### 同步 CLI Skill 镜像
+### CLI Skill 来源
 
 [products/skills/cli](../../../products/skills/cli/) 是 `agent-hub-cli` Skill 的唯一来源，按 [CLI 文档与技能同步](development.md#cli-文档与技能同步)随代码修改。应用从内嵌副本安装和更新它，所以已安装的 Skill 与配套 CLI 版本一致。
-
-应用发版后，把该目录原样同步到内容仓库的 `skills/productivity/agent-hub-cli` 并提交，提交说明注明对应的应用版本。两次发版之间不更新镜像，避免镜像描述尚未发布的命令。内容仓库不直接修改这个目录。
 
 ### 为产品定制 CLI Skill
 
@@ -157,7 +155,7 @@ agent_hub_runtime::core::bundled_skill::initialize(CLI_SKILL)?;
 
 注册时 Core 校验 `SKILL.md` 的名称和版本以及路径格式，不合规时启动失败。修改后再验证两项：用该产品的 CLI 逐条运行正文示例的 `--help`；在桌面的管理 Skill 卡片安装后，技能库中的版本与注册的版本一致。
 
-在本仓库内直接改 `products/skills/cli` 的产品，还要同步这些按名称或路径写死的位置：[recommendedSkills.ts](../../../src/lib/recommendedSkills.ts) 隐藏内容仓库镜像的目录名，[update-default-content.mjs](../../../scripts/update-default-content.mjs) 排除镜像的路径，目录位置变化时 [default_content.rs](../../../src-tauri/build/default_content.rs) 的读取路径，以及 SDK 的 [package-runtime.mjs](../../../packages/agent-hub-core/package-runtime.mjs) 和 `package-layout.json`。
+在本仓库内直接改 `products/skills/cli` 的产品，还要同步这些按名称或路径写死的位置：[recommendedSkills.ts](../../../src/lib/recommendedSkills.ts) 隐藏内容仓库旧副本的目录名，[update-default-content.mjs](../../../scripts/update-default-content.mjs) 排除旧副本的路径，目录位置变化时 [default_content.rs](../../../src-tauri/build/default_content.rs) 的读取路径，以及 SDK 的 [package-runtime.mjs](../../../packages/agent-hub-core/package-runtime.mjs) 和 `package-layout.json`。
 
 ## 复用和升级 Rust 核心库
 

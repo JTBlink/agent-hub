@@ -100,7 +100,7 @@ agent-hub-cli --json automations runs '<task-id>'
 agent-hub-cli --json automations logs '<task-id>' --run '<run-id>'
 ```
 
-需要执行时使用 `automations run '<task-id>'`；需要计划运行时使用 `automations resume '<task-id>'`。`run` 返回“已请求运行”，真实结果通过本次执行记录与业务证据核实。完整参数见 [CLI 说明](docs/help/zh/reference/cli.md)；Agent 使用规范见 [agent-hub-cli Skill](https://github.com/JTBlink/agent-hub-skills/blob/main/skills/productivity/agent-hub-cli/SKILL.md)。
+需要执行时使用 `automations run '<task-id>'`；需要计划运行时使用 `automations resume '<task-id>'`。`run` 返回“已请求运行”，真实结果通过本次执行记录与业务证据核实。完整参数见 [CLI 说明](docs/help/zh/reference/cli.md)；Agent 使用规范见 [agent-hub-cli Skill](products/skills/cli/SKILL.md)。
 
 ## 多机器监控
 

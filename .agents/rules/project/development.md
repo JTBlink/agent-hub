@@ -33,7 +33,7 @@ npm run app:dev
 
 构建把该目录内嵌进桌面和 CLI。桌面启动和 `npm run cli:build` 会把内嵌副本发布到数据目录的 `cache/bundled-skills/agent-hub-cli`，技能库以本地来源跟随它。技能库副本已跟随内置副本时，发布后运行 `agent-hub-cli skills update agent-hub-cli` 并读回版本。技能库中没有该 Skill 或副本仍登记为其他来源时，先在桌面的管理 Skill 卡片安装或更新一次，由它改为跟随内置副本。`AGENT_HUB_BRIDGE_DIR` 重定向发布位置时不发布 Skill。
 
-公开内容仓库的 `skills/productivity/agent-hub-cli` 是只读镜像，供未安装桌面应用的用户使用，只在[应用发版时同步](product-development.md#同步-cli-skill-镜像)。其他公开 Skill 和任务模板仍在内容仓库维护，随应用更新时走[快照更新流程](product-development.md#更新内置-skills-与自动化任务)。
+`agent-hub-cli` Skill 只在本仓库维护，公开内容仓库不存放副本。未安装桌面应用的用户从本仓库的 `products/skills/cli` 安装。其他公开 Skill 和任务模板仍在内容仓库维护，随应用更新时走[快照更新流程](product-development.md#更新内置-skills-与自动化任务)。
 
 ## 构建产物保留规范
 
