@@ -70,6 +70,8 @@ export function createTerminalRenderer(terminal: Terminal) {
         return;
       }
       forget();
+      // A new split can appear without another pane hiding.
+      if (warm.length + shown > LIVE_RENDERER_BUDGET) trimLater();
       // xterm repaints a kept renderer by itself once it sees the pane on
       // screen, as it does for a new one.
       if (!renderer) build();

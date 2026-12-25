@@ -112,3 +112,18 @@ it("keeps the tab being shown when the one before it hides first", async () => {
   expect(gpu.built).toHaveLength(tabs.length);
   expect(gpu.live).toHaveLength(tabs.length);
 });
+
+it("evicts the oldest hidden renderer when a new split appears", async () => {
+  for (let index = 0; index < LIVE_RENDERER_BUDGET; index++) {
+    const tab = open(String(index));
+    tab.show();
+    if (index > 0) tab.hide();
+  }
+  await settle();
+  open("split").show();
+  await settle();
+  expect(gpu.live).toHaveLength(LIVE_RENDERER_BUDGET);
+  expect(gpu.live).not.toContain("1");
+  expect(gpu.live).toContain("0");
+  expect(gpu.live).toContain("split");
+});
