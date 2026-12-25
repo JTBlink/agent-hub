@@ -194,7 +194,12 @@ fn pack_size(path: &Path) -> Option<u64> {
     std::fs::read_dir(path.join("objects/pack"))
         .ok()?
         .try_fold(0u64, |sum, file| {
-            sum.checked_add(file.ok()?.metadata().ok()?.len())
+            match file.ok()?.metadata() {
+                Ok(metadata) => sum.checked_add(metadata.len()),
+                // Git renames temporary packs while a running command is polled.
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(sum),
+                Err(_) => None,
+            }
         })
 }
 

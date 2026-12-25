@@ -59,6 +59,30 @@ fn large_diffs_yield_their_slot_but_small_remaining_budgets_allow_retry() {
 }
 
 #[test]
+fn pack_size_tolerates_packs_renamed_while_polling() {
+    let temp = tempfile::tempdir().unwrap();
+    let pack = temp.path().join("objects/pack");
+    std::fs::create_dir_all(&pack).unwrap();
+    let done = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            for i in 0..5000 {
+                let partial = pack.join("tmp_pack");
+                std::fs::write(&partial, b"x").unwrap();
+                // Windows may briefly refuse to replace a file that is being read.
+                let _ = std::fs::rename(&partial, pack.join(format!("pack-{}", i % 4)));
+            }
+            done.store(true, Ordering::Release);
+        });
+        let mut readable = true;
+        while !done.load(Ordering::Acquire) {
+            readable &= pack_size(temp.path()).is_some();
+        }
+        assert!(readable, "a renamed pack must not look like a size failure");
+    });
+}
+
+#[test]
 fn filtered_fetch_measures_only_changed_blobs_and_checks_both_totals() {
     let temp = tempfile::tempdir().unwrap();
     let upstream = git2::Repository::init_bare(temp.path().join("upstream")).unwrap();
