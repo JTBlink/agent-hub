@@ -105,7 +105,7 @@ export interface PaneRef {
 
 export type Placement =
   | { placement: "space"; name: string; directory: string }
-  | { placement: "tab"; space: string; after?: string }
+  | { placement: "tab"; space: string; after?: string; anchor?: PaneRef }
   | {
       placement: "split";
       anchor: PaneRef;

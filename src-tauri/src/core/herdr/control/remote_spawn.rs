@@ -60,7 +60,28 @@ impl SpawnRequest {
 }
 
 impl Placement {
-    fn directory(&self, document: &Document, anchor: Option<&Value>) -> Result<String> {
+    fn resolve_directory(
+        &self,
+        client: &mut RemoteClient<'_>,
+        machine: &Machine,
+        document: &Document,
+    ) -> Result<String> {
+        let row = match self {
+            Self::Tab {
+                anchor: Some(pane), ..
+            }
+            | Self::Split { anchor: pane, .. } => Some(verified_pane(
+                client,
+                machine,
+                &pane.address,
+                &pane.identity,
+            )?),
+            _ => None,
+        };
+        self.directory(document, row.as_ref())
+    }
+
+    pub(super) fn directory(&self, document: &Document, anchor: Option<&Value>) -> Result<String> {
         let folder = match self {
             Self::Space { name, directory } => {
                 ensure!(
@@ -69,7 +90,18 @@ impl Placement {
                 );
                 directory
             }
-            Self::Tab { space, after } => {
+            Self::Tab {
+                space,
+                after,
+                anchor: source,
+            } => {
+                if let Some(pane) = source {
+                    ensure!(
+                        pane.space == *space && after.as_ref() == Some(&pane.tab),
+                        "The requested tab moved or closed"
+                    );
+                    check_membership(document, pane)?;
+                }
                 let space =
                     &document.spaces()[document.index(&format!("{SPACE_PREFIX}{space}"))?];
                 if let Some(tab) = after {
@@ -82,7 +114,13 @@ impl Placement {
                         "The requested tab moved or closed"
                     );
                 }
-                string(&space["folder"])
+                anchor
+                    .and_then(|row| {
+                        row["foreground"]["cwd"]
+                            .as_str()
+                            .filter(|cwd| !cwd.is_empty())
+                    })
+                    .unwrap_or_else(|| string(&space["folder"]))
             }
             Self::Split { anchor: pane, .. } => {
                 ensure!(
@@ -235,16 +273,9 @@ fn launch_terminal(
     tab: &str,
 ) -> Result<Launched> {
     let document = read_layout(client, machine)?;
-    let anchor = match &request.destination {
-        Placement::Split { anchor, .. } => Some(verified_pane(
-            client,
-            machine,
-            &anchor.address,
-            &anchor.identity,
-        )?),
-        _ => None,
-    };
-    let mut directory = request.destination.directory(&document, anchor.as_ref())?;
+    let mut directory = request
+        .destination
+        .resolve_directory(client, machine, &document)?;
     if let Some(chosen) = request
         .directory
         .as_ref()
@@ -397,18 +428,8 @@ pub(crate) fn preview_agent(
     let mut client = core.remote_client()?;
     let machine = client.connected(target)?;
     let document = read_layout(&mut client, &machine)?;
-    let anchor = match destination {
-        Placement::Split { anchor, .. } => Some(verified_pane(
-            &mut client,
-            &machine,
-            &anchor.address,
-            &anchor.identity,
-        )?),
-        _ => None,
-    };
-    Ok(
-        json!({"directory": destination.directory(&document, anchor.as_ref())?, "argv": agent_argv(selection)?}),
-    )
+    let directory = destination.resolve_directory(&mut client, &machine, &document)?;
+    Ok(json!({"directory": directory, "argv": agent_argv(selection)?}))
 }
 
 fn uncertain(error: impl std::fmt::Display) -> SpawnOutcome {

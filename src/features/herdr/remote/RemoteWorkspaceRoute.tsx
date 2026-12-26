@@ -168,10 +168,28 @@ function RemoteWorkspace({
         tab?.panes[0])
       : undefined;
 
-  const tabPlacement: Placement | undefined =
-    space && space.id !== standaloneSpace
-      ? { placement: "tab", space: space.id, after: tab?.id }
-      : undefined;
+  function placementAfter(after?: string): Placement | undefined {
+    if (!space || space.id === standaloneSpace) return;
+    const pane =
+      after === tab?.id
+        ? shown
+        : tabs.find((item) => item.id === after)?.panes[0];
+    return {
+      placement: "tab",
+      space: space.id,
+      after,
+      anchor:
+        after && pane
+          ? {
+              space: space.id,
+              tab: after,
+              address: pane.address,
+              identity: pane.identity,
+            }
+          : undefined,
+    };
+  }
+  const tabPlacement = placementAfter(tab?.id);
   const open = (space?: string, tab?: string, pane?: string, replace = false) =>
     void navigate(
       remoteUrl({ session, machine: target.machine, space, tab, pane }),
@@ -320,7 +338,8 @@ function RemoteWorkspace({
         canLaunch={!launchDisabled}
         onOpen={open}
         onNew={(after) => {
-          if (tabPlacement) launchShell({ ...tabPlacement, after });
+          const destination = placementAfter(after);
+          if (destination) launchShell(destination);
         }}
         onNewSpace={() => launchShell(NEW_SPACE)}
         onAgent={() => setLaunch("agent")}

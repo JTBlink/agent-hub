@@ -1,6 +1,45 @@
 use super::*;
 
 #[test]
+fn remote_tab_follows_the_selected_terminal_and_falls_back_to_the_workspace() {
+    let mut document = Document::for_test(json!({"spaces":[]}));
+    let folder = r"D:\work";
+    let space = Placement::Space {
+        name: String::new(),
+        directory: folder.into(),
+    };
+    publish(&mut document, &space, "t7", "first", "space", "tab", folder).unwrap();
+    let mut destination = Placement::Tab {
+        space: "space".into(),
+        after: Some("tab".into()),
+        anchor: Some(PaneRef {
+            space: "space".into(),
+            tab: "tab".into(),
+            address: "t7".into(),
+            identity: "original".into(),
+        }),
+    };
+    let live = json!({"cwd":folder, "foreground":{"cwd":r"D:\work\input-pc"}});
+    assert_eq!(
+        destination.directory(&document, Some(&live)).unwrap(),
+        r"D:\work\input-pc"
+    );
+    assert_eq!(
+        destination
+            .directory(&document, Some(&json!({"foreground":{"cwd":""}})))
+            .unwrap(),
+        folder
+    );
+    if let Placement::Tab {
+        anchor: Some(pane), ..
+    } = &mut destination
+    {
+        pane.address = "t9".into();
+    }
+    assert!(destination.directory(&document, Some(&live)).is_err());
+}
+
+#[test]
 fn remote_documents_use_native_ids_and_preserve_split_layout() {
     let mut document = Document::for_test(json!({"spaces":[],"future":true}));
     let destination = Placement::Space {
@@ -774,6 +813,7 @@ fn real_remote_shortcuts_reach_their_terminals() {
     let tab = || Placement::Tab {
         space: space.clone(),
         after: None,
+        anchor: None,
     };
     let shortcut = Some("agenthub-remote-test");
     let ended = |turn: u64| {

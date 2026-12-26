@@ -134,6 +134,7 @@ pub(crate) enum Placement {
     Tab {
         space: String,
         after: Option<String>,
+        anchor: Option<PaneRef>,
     },
     Split {
         anchor: PaneRef,

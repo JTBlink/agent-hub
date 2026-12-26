@@ -249,14 +249,23 @@ test("blocks duplicate space creation while pending and allows retry after failu
 
 test("reconciles an uncertain remote launch without submitting it again", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  backend.snapshot.mockResolvedValue(snapshot);
+  const initial = structuredClone(snapshot);
+  const panes = initial.spaces[0].tabs[0].panes;
+  panes.push({ ...panes[0], address: "t8", identity: "focused-shell" });
+  backend.snapshot.mockResolvedValue(initial);
   backend.spawn
     .mockReset()
     .mockResolvedValue({ status: "uncertain", message: "lost reply" });
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
-  const target = { session: "default", machine, space: "sp123abc45" };
+  const target = {
+    session: "default",
+    machine,
+    space: "sp123abc45",
+    tab: "tab",
+    pane: "t8",
+  };
   const url = remoteUrl(target);
   try {
     await act(async () =>
@@ -292,7 +301,17 @@ test("reconciles an uncertain remote launch without submitting it again", async 
       "default",
       expect.objectContaining({ id: machine.id }),
       expect.objectContaining({
-        destination: { placement: "tab", space: "sp123abc45", after: "tab" },
+        destination: {
+          placement: "tab",
+          space: "sp123abc45",
+          after: "tab",
+          anchor: {
+            space: "sp123abc45",
+            tab: "tab",
+            address: "t8",
+            identity: "focused-shell",
+          },
+        },
       }),
       false,
     );
