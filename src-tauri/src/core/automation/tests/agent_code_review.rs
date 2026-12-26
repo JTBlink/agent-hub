@@ -11,7 +11,7 @@ fn template_bundles_editable_prompt_and_executes_without_model_requests() {
             "daily-summary",
             "repository-audit",
         ] {
-            let template = super::super::builtin::all_templates("zh", false, shell)
+            let template = super::builtin::all_templates("zh", false, shell)
                 .into_iter()
                 .find(|template| template.id == id)
                 .unwrap();
@@ -46,7 +46,7 @@ fn template_bundles_editable_prompt_and_executes_without_model_requests() {
                 crate::core::automation::native::python_runtime().unwrap(),
             )
             .arg("-c")
-            .arg(include_str!("../fixtures/herdr_agent_checks.py"))
+            .arg(include_str!("fixtures/herdr_agent_checks.py"))
             .arg(root.path().join(entry))
             .output()
             .unwrap();

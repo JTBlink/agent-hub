@@ -16,6 +16,8 @@
 4. 创建：`"$SM" automations create --file task.json --json`；或 `"$SM" automations create --template <template-id> --locale zh --json`。这会准备依赖并注册任务，不等于已经执行成功。保存 JSON 草稿在系统临时目录或明确的编辑目录；Git 备份仓库只存正式管理内容，不放入 `skill-edits/`、`local-sources/` 等编辑副本。
 5. 使用返回的真实 ID 执行 `automations show <id> --json`，读回名称、版本、定义、实际目录、日程和启用状态；系统任务可进一步核对调度器是否注册。只在请求包含试运行时调用 `run`，再通过新的 runs/logs 和业务结果验证。未运行时明确说明“已配置，未验证实际执行”。
 
+用 `create --template repository-audit` 创建的任务保留包内完整的 `prompts/prompt.md`。即使选择了中文，执行说明也可能是英文。核对实例时检查只在本地提交、全局规则与 Issue 只读等约束。已有实例不会随模板更新而改写。
+
 <a id="agent-prompt"></a>
 
 ### 提示词写法

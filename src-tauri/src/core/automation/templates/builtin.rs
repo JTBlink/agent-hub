@@ -605,7 +605,10 @@ pub(super) fn all_templates(locale: &str, hermes: bool, shell: &str) -> Vec<Auto
             if package.draft.provider == Provider::System {
                 if let Some(prompt) = &manifest.prompt {
                     if let Some(file) = files.iter_mut().find(|f| f.path == "prompts/prompt.md") {
-                        file.content = prompt.get(locale);
+                        // A catalog summary must never replace a longer execution contract.
+                        if file.content.trim() == prompt.en.trim() {
+                            file.content = prompt.get(locale);
+                        }
                     }
                 }
             }

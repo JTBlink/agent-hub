@@ -1,13 +1,14 @@
 use super::AutomationDraft;
 use serde::Serialize;
 #[cfg(all(test, feature = "herdr"))]
+#[path = "tests/agent_code_review.rs"]
 mod agent_code_review;
 mod builtin;
 pub(super) use builtin::directory_slug;
 #[cfg(test)]
 mod cleanup;
 #[cfg(all(test, target_os = "macos"))]
-#[path = "tests/templates.rs"]
+#[path = "tests/network_reset.rs"]
 mod network_reset;
 
 #[derive(Serialize)]
@@ -68,6 +69,8 @@ fn catalog(locale: &str, hermes: bool, shell: &str) -> AutomationCatalog {
 }
 
 #[cfg(all(test, feature = "herdr"))]
+#[path = "tests/review_preflight.rs"]
 mod review_preflight_tests;
 #[cfg(test)]
+#[path = "tests/templates.rs"]
 mod tests;

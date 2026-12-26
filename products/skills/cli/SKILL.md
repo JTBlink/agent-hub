@@ -136,6 +136,8 @@ description: 通过 agent-hub-cli 创建和管理本地定时任务，包括脚�
 
 确定已安装的 CLI 路径，查看 `automations --help`，使用 `create --file`、`create --template` 或按修订号调用 `edit`。市场模板按只读处理。读回实例 ID、调度、版本和启用状态。创建成功或返回 `state=requested` 时，仍需核对实际执行结果。现有调度、启用和状态设置按用户要求调整。
 
+从模板创建 Agent 任务后，按[自动化说明](references/automations.md)核对实例中实际执行的提示词和授权范围。
+
 保存文件草稿前，使用随技能分发的只读检查器 `scripts/check_task_files.py <draft.json>`。保存后检查实际任务包目录，并通过 CLI 读回任务。外部修改文件也可能使原本可读的任务失效，修改后重新检查。参见[任务包预算](references/automations.md#保存前的任务包预算)。
 
 Agent 自动化通过 `config/agent.json` 的 `runner.title` 将标签页标题设置为 `[auto] <automation name>`。自定义业务池也读取这个字段。修改标题时保持任务身份和生命周期设置。创建或重命名后，读回归属该任务的现有标签页，并按[标题与布局归属规则](references/automations.md#agent-标题与布局归属)检查。
