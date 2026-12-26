@@ -1,3 +1,5 @@
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -24,6 +26,8 @@ import {
 import { getErrorMessage } from "../../lib/error";
 import { actionButtonClass } from "./settingsStyles";
 import { cn } from "../../utils";
+
+const RETURN_RECHECK_MS = 1000;
 
 const permissionGroups = [
   {
@@ -75,14 +79,25 @@ export function PermissionSettings({
     if (!active) return;
     let disposed = false;
     let request = 0;
-    const refresh = async () => {
+    let retry: number | undefined;
+    const refresh = async (onReturn = false) => {
+      if (disposed) return;
+      window.clearTimeout(retry);
       const current = ++request;
       const isCurrent = () => !disposed && current === request;
       setChecking(true);
       setCheckError("");
       try {
         const value = await getSystemPermissions();
-        if (isCurrent()) setStatus(value);
+        if (!isCurrent()) return;
+        setStatus(value);
+        // The first preflight can run before a change in System Settings takes effect.
+        if (
+          onReturn &&
+          (value.accessibility === false || value.screen_capture === false)
+        ) {
+          retry = window.setTimeout(() => void refresh(), RETURN_RECHECK_MS);
+        }
       } catch (cause) {
         if (isCurrent())
           setCheckError(getErrorMessage(cause, t("common.error")));
@@ -91,10 +106,25 @@ export function PermissionSettings({
       }
     };
     void refresh();
-    window.addEventListener("focus", refresh);
+    const onFocus = () => void refresh(true);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") onFocus();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+    const listener = isTauri()
+      ? getCurrentWindow()
+          .onFocusChanged(({ payload }) => {
+            if (payload) onFocus();
+          })
+          .catch(() => undefined)
+      : undefined;
     return () => {
       disposed = true;
-      window.removeEventListener("focus", refresh);
+      window.clearTimeout(retry);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+      void listener?.then((stop) => stop?.());
     };
   }, [active, revision, t, screenCaptureRequest]);
   const open = async (permission: SystemPermission) => {
@@ -196,15 +226,18 @@ export function PermissionSettings({
                   const detectable =
                     permission === "accessibility" ||
                     permission === "screen_capture";
-                  const granted = detectable ? status?.[permission] : null;
+                  const granted =
+                    detectable && !checkError && !checking
+                      ? status?.[permission]
+                      : null;
                   const state =
                     granted === true
                       ? "granted"
                       : granted === false
                         ? "notGranted"
-                        : detectable && !status && checkError
+                        : detectable && checkError
                           ? "unavailable"
-                          : detectable && !status && checking
+                          : detectable && checking
                             ? "checking"
                             : "checkInSettings";
                   return (
@@ -308,7 +341,9 @@ function PermissionRow({
             </span>
           </div>
           <p className="max-w-[58ch] text-sm leading-relaxed text-secondary">
-            {t(`settings.permissions.${permission}.description`)}
+            {permission === "screen_capture" && state === "notGranted"
+              ? t("settings.permissions.screen_capture.enable")
+              : t(`settings.permissions.${permission}.description`)}
           </p>
           {error && (
             <p role="alert" className="break-words text-sm text-danger">

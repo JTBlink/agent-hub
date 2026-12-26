@@ -2464,7 +2464,7 @@
       "openingFor": "正在開啟{{permission}}設定…",
       "otherPlatform": "請在此裝置的系統安全性設定中管理權限，或依照使用功能時的系統提示操作。",
       "granted": "已授權",
-      "notGranted": "未授權",
+      "notGranted": "目前未偵測到授權",
       "checkInSettings": "在系統設定中確認",
       "unavailable": "暫時無法偵測",
       "groups": {
@@ -2485,7 +2485,8 @@
       },
       "screen_capture": {
         "title": "螢幕錄製",
-        "description": "請在系統設定中開啟 AgentHub 的螢幕錄製權限。若已開啟但截圖仍失敗，請關閉後重新開啟，並依系統提示重新啟動 AgentHub。"
+        "description": "用於擷取螢幕內容。",
+        "enable": "請在系統設定中為 AgentHub 開啟螢幕錄製。若已開啟，請完全結束並重新開啟 AgentHub，再重新偵測。"
       },
       "returnNote": "請授權實際使用的應用程式。開發版與安裝版可能需要分別授權，返回此頁會自動偵測。",
       "externalStatusNote": "狀態顯示目前 AgentHub 的授權。外部工具須在系統設定中分別授權。"
@@ -2873,6 +2874,8 @@
     "updated": "技能組已更新",
     "deleted": "技能組已刪除",
     "created": "技能組已建立",
+    "creating": "正在建立技能組…",
+    "createBusy": "技能庫正由其他操作使用，請稍後再試。",
     "switched": "已切換到「{{name}}」"
   },
   "project": {

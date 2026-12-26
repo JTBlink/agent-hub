@@ -2492,7 +2492,7 @@
       "openingFor": "正在打开{{permission}}设置…",
       "otherPlatform": "请在此设备的系统安全设置中管理权限，或按功能使用时的系统提示操作。",
       "granted": "已授权",
-      "notGranted": "未授权",
+      "notGranted": "当前未检测到授权",
       "checkInSettings": "在系统设置中确认",
       "unavailable": "暂无法检测",
       "groups": {
@@ -2513,7 +2513,8 @@
       },
       "screen_capture": {
         "title": "屏幕录制",
-        "description": "请在系统设置中开启 AgentHub 的屏幕录制权限。若已开启但截图仍失败，请关闭后重新开启，并按系统提示重启 AgentHub。"
+        "description": "用于截取屏幕内容。",
+        "enable": "请在系统设置中为 AgentHub 开启屏幕录制。若已开启，请完全退出并重新打开 AgentHub，再重新检测。"
       },
       "returnNote": "请为实际使用的应用授权。开发版与安装版可能需要分别授权，返回此页会自动检测。",
       "externalStatusNote": "状态显示当前 AgentHub 的授权。外部工具需在系统设置中分别授权。"
