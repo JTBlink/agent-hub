@@ -12,8 +12,6 @@ export function AutomationToolbar({
   onQuery,
   source,
   onSource,
-  status,
-  onStatus,
   origin,
   onOrigin,
   hideBuiltin,
@@ -27,8 +25,6 @@ export function AutomationToolbar({
   onQuery: (value: string) => void;
   source: AutomationSourceFilter;
   onSource: (value: AutomationSourceFilter) => void;
-  status: string;
-  onStatus: (value: string) => void;
   origin: AutomationOriginFilter;
   onOrigin: (value: AutomationOriginFilter) => void;
   hideBuiltin: boolean;
@@ -98,21 +94,6 @@ export function AutomationToolbar({
               )}
             </option>
           ))}
-        </ThemedSelect>
-        <ThemedSelect
-          value={status}
-          onChange={(e) => onStatus(e.target.value)}
-          aria-label={t("automation.statusFilter")}
-          className="app-input"
-        >
-          <option value="all">{t("automation.allStatuses")}</option>
-          {["active", "running", "paused", "completed", "error", "unknown"].map(
-            (value) => (
-              <option key={value} value={value}>
-                {t(`automation.states.${value}`)}
-              </option>
-            ),
-          )}
         </ThemedSelect>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">

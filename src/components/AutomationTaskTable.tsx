@@ -48,6 +48,40 @@ const columns = [
   ["source", "w-[5.5rem]"],
 ] as const;
 
+function FilterHeader({
+  title,
+  label,
+  selected,
+  onChange,
+  children,
+}: {
+  title: string;
+  label: string;
+  selected: string;
+  onChange: (value: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <th scope="col" aria-label={title} className="px-2 py-1 font-medium">
+      <ThemedSelect
+        value={selected}
+        onChange={(event) => onChange(event.target.value)}
+        aria-label={label}
+        renderValue={(value, optionLabel) =>
+          value === "all" ? title : optionLabel
+        }
+        fitContent
+        className={cn(
+          "h-8 w-fit max-w-full cursor-pointer gap-1 border-0 bg-transparent px-0 align-middle text-xs font-medium hover:bg-transparent hover:text-primary",
+          selected === "all" ? "text-muted" : "text-accent",
+        )}
+      >
+        {children}
+      </ThemedSelect>
+    </th>
+  );
+}
+
 export function AutomationTaskTable({
   tasks,
   projects,
@@ -55,6 +89,8 @@ export function AutomationTaskTable({
   projectOptions,
   hasUnassigned,
   onProject,
+  status,
+  onStatus,
   tools,
   loading,
   emptyMessage,
@@ -69,6 +105,8 @@ export function AutomationTaskTable({
   projectOptions: { value: string; label: string }[];
   hasUnassigned: boolean;
   onProject: (value: string) => void;
+  status: string;
+  onStatus: (value: string) => void;
   tools: readonly ToolInfo[];
   loading: boolean;
   emptyMessage: string;
@@ -106,41 +144,50 @@ export function AutomationTaskTable({
           <tr>
             {columns.map(([key]) =>
               key === "project" ? (
-                <th
+                <FilterHeader
                   key={key}
-                  scope="col"
-                  aria-label={t("automation.columns.project")}
-                  className="px-2 py-1 font-medium"
+                  title={t("automation.columns.project")}
+                  label={t("automation.projectFilter")}
+                  selected={project}
+                  onChange={onProject}
                 >
-                  <ThemedSelect
-                    value={project}
-                    onChange={(event) => onProject(event.target.value)}
-                    aria-label={t("automation.projectFilter")}
-                    renderValue={(value, label) =>
-                      value === "all" ? t("automation.columns.project") : label
-                    }
-                    fitContent
-                    className={cn(
-                      "h-8 w-fit max-w-full cursor-pointer gap-1 border-0 bg-transparent px-0 align-middle text-xs font-medium hover:bg-transparent hover:text-primary",
-                      project === "all" ? "text-muted" : "text-accent",
-                    )}
-                  >
-                    <option value="all">{t("automation.allProjects")}</option>
-                    {hasUnassigned && (
-                      <option
-                        value="none"
-                        title={t("automation.unassignedProject")}
-                      >
-                        {unassignedProject}
-                      </option>
-                    )}
-                    {projectOptions.map(({ value, label }) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </ThemedSelect>
-                </th>
+                  <option value="all">{t("automation.allProjects")}</option>
+                  {hasUnassigned && (
+                    <option
+                      value="none"
+                      title={t("automation.unassignedProject")}
+                    >
+                      {unassignedProject}
+                    </option>
+                  )}
+                  {projectOptions.map(({ value, label }) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </FilterHeader>
+              ) : key === "status" ? (
+                <FilterHeader
+                  key={key}
+                  title={t("automation.columns.status")}
+                  label={t("automation.statusFilter")}
+                  selected={status}
+                  onChange={onStatus}
+                >
+                  <option value="all">{t("automation.allStatuses")}</option>
+                  {[
+                    "active",
+                    "running",
+                    "paused",
+                    "completed",
+                    "error",
+                    "unknown",
+                  ].map((value) => (
+                    <option key={value} value={value}>
+                      {t(`automation.states.${value}`)}
+                    </option>
+                  ))}
+                </FilterHeader>
               ) : (
                 <th
                   key={key}

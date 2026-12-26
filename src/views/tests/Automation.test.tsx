@@ -1487,14 +1487,19 @@ it("aggregates system and Hermes tasks and filters by source and status", async 
   expect(container.querySelector("tbody")?.textContent).toContain("仓库审计");
   await chooseSource("system");
   expect(container.querySelector("tbody")?.textContent).toContain("系统备份");
-  const statusSelect = container.querySelector<HTMLSelectElement>(
-    '[aria-label="任务状态"]',
-  )!;
-  await act(async () => {
-    statusSelect.value = "paused";
-    statusSelect.dispatchEvent(new Event("change", { bubbles: true }));
-  });
+  const statusTrigger = container.querySelector(
+    'thead th[aria-label="状态"] button[aria-label="任务状态"]',
+  );
+  expect(statusTrigger?.textContent).toBe("状态");
+  await select("任务状态", "paused");
+  expect(statusTrigger?.textContent).toBe("已停用");
   expect(container.textContent).toContain("没有符合筛选条件的任务");
+  await chooseSource("all");
+  expect(container.textContent).toContain("显示 1 个任务");
+  expect(container.querySelector("tbody")?.textContent).toContain("仓库审计");
+  await select("任务状态", "all");
+  expect(statusTrigger?.textContent).toBe("状态");
+  expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
 });
 
 it("opens a task when clicking its row while keeping row actions independent", async () => {

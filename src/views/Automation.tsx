@@ -533,8 +533,6 @@ export function Automation() {
         onQuery={setQuery}
         source={currentSource}
         onSource={setSource}
-        status={status}
-        onStatus={setStatus}
         origin={origin}
         onOrigin={setOrigin}
         hideBuiltin={hideBuiltin}
@@ -546,6 +544,8 @@ export function Automation() {
       />
       {feedback}
       <AutomationTaskTable
+        status={status}
+        onStatus={setStatus}
         project={currentProject}
         projectOptions={options}
         hasUnassigned={hasUnassigned}
