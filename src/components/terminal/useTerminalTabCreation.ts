@@ -39,6 +39,7 @@ import {
   type TerminalTab,
 } from "../../lib/terminalLayout";
 import type { PaneControl } from "./TerminalPane";
+import { terminalHandoff } from "./terminalHandoff";
 import { terminalPaneProps } from "./terminalPaneProps";
 import { useDedicatedTerminalShortcut } from "./useDedicatedTerminalShortcut";
 import { useExternalTerminalShortcut } from "./useExternalTerminalShortcut";
@@ -95,9 +96,9 @@ export function useTerminalTabCreation({
     onSelectTerminal?.();
     setActiveId(tab.id);
   };
-  const open = (tab: TerminalTab) => {
+  const open = (tab: TerminalTab, inheritSelection = true) => {
     const current = selectedTab.current;
-    if (tab.agent && current) {
+    if (inheritSelection && tab.agent && current) {
       const pane = current.activePane;
       const selected = terminalPaneProps(current, pane);
       const source =
@@ -146,6 +147,32 @@ export function useTerminalTabCreation({
     canAdd: () => canOpen.current,
     onError,
   });
+  const handoff = async (
+    source: TerminalTab,
+    pane: string,
+    agent: HerdrAgent,
+  ) => {
+    const control = controls.current.get(pane);
+    if (launching.current) return;
+    if (!control) return onError(t(AGENT_NOT_READY_KEY));
+    launching.current = true;
+    onError("");
+    const current = () =>
+      controls.current.get(pane) === control &&
+      tabs.current.some(
+        (item) => item.id === source.id && item.panes.includes(pane),
+      );
+    try {
+      const tab = await terminalHandoff(source, pane, control, agent);
+      if (!current()) return;
+      if (!canOpen.current) return onError(t("worktree.terminalLimit"));
+      open(tab, false);
+    } catch {
+      if (current()) onError(t("terminal.handoffUnavailable"));
+    } finally {
+      launching.current = false;
+    }
+  };
   const add = (
     agent?: HerdrAgent,
     schemeId?: string,
@@ -431,6 +458,7 @@ export function useTerminalTabCreation({
   );
   return {
     add,
+    handoff,
     quickLaunch,
     hasFocusedPane: () => !!focusedPane(),
   };

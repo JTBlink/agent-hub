@@ -15,6 +15,7 @@ pub struct InteractiveAgent {
     scheme_id: Option<String>,
     core_session: Option<String>,
     prompt: Option<String>,
+    handoff_cwd: Option<PathBuf>,
     #[serde(flatten)]
     tab: terminal::interactive::TabOptions,
 }
@@ -77,6 +78,22 @@ impl InteractiveAgent {
         display: Option<&TerminalDisplay>,
         trace: terminal::trace::Event,
     ) -> Result<PreparedTerminal> {
+        let cwd = if let Some(path) = &self.handoff_cwd {
+            let directory = path.canonicalize()?;
+            anyhow::ensure!(
+                self.has_prompt()
+                    && directory.is_dir()
+                    && directory.starts_with(cwd.canonicalize()?),
+                "Handoff directory is outside the selected worktree"
+            );
+            #[cfg(feature = "herdr")]
+            {
+                self.tab.checkout = Some(cwd);
+            }
+            directory
+        } else {
+            cwd
+        };
         self.tab.trace = Some(Box::new(trace));
         if let Some(id) = &self.tab.shortcut_id {
             anyhow::ensure!(

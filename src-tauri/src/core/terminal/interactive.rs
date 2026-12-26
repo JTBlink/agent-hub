@@ -5,6 +5,9 @@ use anyhow::Result;
 pub(crate) struct TabOptions {
     #[serde(skip)]
     pub trace: Option<Box<super::trace::Event>>,
+    #[cfg(feature = "herdr")]
+    #[serde(skip)]
+    pub checkout: Option<std::path::PathBuf>,
     pub shortcut_id: Option<String>,
     pub tab_title: Option<String>,
     #[cfg(feature = "herdr")]

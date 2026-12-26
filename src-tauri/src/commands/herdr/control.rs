@@ -414,20 +414,30 @@ pub async fn herdr_terminal_create(
             size,
         } = request;
         let route = SessionRoute::open(&tools, &target.session)?;
+        let viewer = crate::core::terminal::handoff::CorePane {
+            session: target.session.clone(),
+            pane_id: target.pane_id.clone(),
+            terminal_id: target.terminal_id.clone(),
+        };
         let target = route.native_target(target);
         let (cwd, command) = route
             .control
             .prepare_attachment(&store, &project_id, &worktree_path, &target)
             .map_err(AppError::io)?;
         manager
-            .create(
+            .create_prepared(
                 &owner,
-                TerminalSpec {
-                    project_id,
-                    cwd,
-                    command,
-                    integration: None,
-                    size,
+                || {
+                    let mut prepared =
+                        crate::core::terminal::PreparedTerminal::from(TerminalSpec {
+                            project_id,
+                            cwd,
+                            command,
+                            integration: None,
+                            size,
+                        });
+                    prepared.viewer = Some(viewer);
+                    Ok(prepared)
                 },
                 move |event| events.send(event).is_ok(),
             )

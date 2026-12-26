@@ -38,6 +38,8 @@ pub(super) struct Session {
     exited: AtomicBool,
     native_agent: AtomicBool,
     core_viewer: bool,
+    #[cfg(feature = "herdr")]
+    pub(super) viewer: Option<super::handoff::CorePane>,
     resource: Mutex<Option<Box<dyn Send>>>,
     closing: AtomicBool,
     #[cfg(unix)]
@@ -48,6 +50,8 @@ impl Session {
     pub fn spawn(owner: &str, prepared: super::PreparedTerminal, sink: Sink) -> Result<Arc<Self>> {
         let super::PreparedTerminal {
             mut spec,
+            #[cfg(feature = "herdr")]
+            viewer,
             resource,
             core_terminal,
         } = prepared;
@@ -97,6 +101,8 @@ impl Session {
             exited: AtomicBool::new(false),
             native_agent: AtomicBool::new(false),
             core_viewer,
+            #[cfg(feature = "herdr")]
+            viewer,
             resource: Mutex::new(resource),
             closing: AtomicBool::new(false),
         });
@@ -206,6 +212,14 @@ impl Session {
         });
         Ok(session)
     }
+    #[cfg(unix)]
+    pub(super) fn foreground_pid(&self) -> Option<u32> {
+        let master = self.master.lock().unwrap_or_else(|e| e.into_inner());
+        u32::try_from(master.as_ref()?.process_group_leader()?)
+            .ok()
+            .filter(|pid| *pid > 1)
+    }
+
     pub fn snapshot(&self) -> TerminalSession {
         let mut value = self.snapshot.clone();
         value.exited = self.exited.load(Ordering::Acquire);

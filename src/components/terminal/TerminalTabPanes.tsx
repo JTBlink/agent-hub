@@ -1,4 +1,12 @@
-import { Maximize, Minimize, PanelBottom, PanelRight, X } from "lucide-react";
+import type { HerdrAgent } from "../../lib/terminalAgents";
+import {
+  ArrowRightLeft,
+  Maximize,
+  Minimize,
+  PanelBottom,
+  PanelRight,
+  X,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type {
   ComponentProps,
@@ -48,6 +56,8 @@ export function TerminalTabPanes({
   close,
   split,
   canSplit,
+  handoffAgents = [],
+  onHandoff,
   toggleZoom,
   paneProps,
   onHerdrActivity,
@@ -66,6 +76,8 @@ export function TerminalTabPanes({
     tab: TerminalTab,
     pane: string,
   ) => void;
+  handoffAgents?: readonly { id: HerdrAgent; label: string }[];
+  onHandoff?: (tab: TerminalTab, pane: string, agent: HerdrAgent) => void;
   canSplit: (pane: string) => boolean;
   toggleZoom: (pane: string) => void;
   onHerdrActivity: (pane: string, active: boolean) => void;
@@ -210,6 +222,20 @@ export function TerminalTabPanes({
                     disabled: !canSplit(pane),
                     onSelect: () => split("vertical", tab, pane),
                   },
+                  ...(onHandoff && handoffAgents.length
+                    ? [
+                        {
+                          key: "handoff",
+                          label: t("terminal.handoff"),
+                          icon: <ArrowRightLeft size={14} />,
+                          submenu: handoffAgents.map(({ id, label }) => ({
+                            key: id,
+                            label,
+                            onSelect: () => onHandoff(tab, pane, id),
+                          })),
+                        },
+                      ]
+                    : []),
                   {
                     key: "zoom",
                     label: t(

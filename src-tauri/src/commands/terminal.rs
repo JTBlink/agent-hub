@@ -167,6 +167,20 @@ pub async fn terminal_create(
     result
 }
 #[tauri::command]
+pub async fn terminal_handoff_path(
+    window: Webview,
+    manager: State<'_, Arc<TerminalManager>>,
+    id: String,
+) -> Result<Option<terminal::handoff::Transcript>, AppError> {
+    let owner = owner(&window)?;
+    let manager = manager.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        manager.handoff_path(&owner, &id).map_err(AppError::io)
+    })
+    .await?
+}
+
+#[tauri::command]
 pub async fn terminal_agent_prompt(
     window: Webview,
     manager: State<'_, Arc<TerminalManager>>,

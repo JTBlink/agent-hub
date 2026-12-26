@@ -3,7 +3,7 @@ import type { DevelopmentTerminal } from "../../lib/developmentPreview";
 import type { CorePaneAppearance } from "../../lib/terminalLayout";
 import type { ViewerTurn } from "../../hooks/useViewedTurn";
 import type * as api from "../../lib/tauri";
-import type { CardAction } from "../CardActionMenu";
+import type { CardMenuAction } from "../CardActionMenu";
 
 export interface PaneControl {
   sessionId: string;
@@ -52,5 +52,5 @@ export interface TerminalPaneProps {
   visible?: boolean;
   onReady: (control: PaneControl | null) => void;
   onHerdrActivity?: (active: boolean) => void;
-  paneActions?: CardAction[];
+  paneActions?: CardMenuAction[];
 }

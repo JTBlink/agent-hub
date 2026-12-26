@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import type { Terminal } from "@xterm/xterm";
 import { useTranslation } from "react-i18next";
-import { CardActionMenu, type CardAction } from "../CardActionMenu";
+import { CardActionMenu, type CardMenuAction } from "../CardActionMenu";
 
 function usesHostMenu(
   terminal: Terminal | null,
@@ -36,7 +36,7 @@ export function TerminalContextMenu({
   target: RefObject<HTMLDivElement | null>;
   terminal: RefObject<Terminal | null>;
   attachedTui: boolean;
-  paneActions?: CardAction[];
+  paneActions?: CardMenuAction[];
   onCopy: () => void;
   onPaste: () => void;
 }) {

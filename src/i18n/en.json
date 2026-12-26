@@ -3507,6 +3507,8 @@
     "closeHerdrPaneConfirm": "Close the current Herdr pane? Processes running in it will stop.",
     "closePane": "Close pane",
     "split": "Split terminal",
+    "handoff": "Hand off to new pane",
+    "handoffUnavailable": "Could not identify a unique transcript. Check that local Codex or Claude Code is still running in the original pane.",
     "splitRight": "Split right",
     "splitDown": "Split down",
     "sendRightClick": "Send right-clicks to the program",

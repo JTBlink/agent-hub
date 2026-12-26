@@ -23,7 +23,7 @@ pub struct QuickLaunchRequest {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum QuickLaunch {
-    Agent(InteractiveAgent),
+    Agent(Box<InteractiveAgent>),
     Command { command: String },
 }
 

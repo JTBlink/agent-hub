@@ -58,6 +58,7 @@ import { useActiveWorkspace } from "../../hooks/useActiveWorkspace";
 import { TerminalStatus } from "./TerminalStatus";
 import { TerminalTaskContextPanel } from "./TerminalTaskContextPanel";
 import { TerminalNewMenu } from "./TerminalNewMenu";
+import { installedTerminalAgents } from "../../lib/terminalAgents";
 import { herdrAgents, herdrNavigation } from "@app/herdr";
 import { useTerminalTaskRequest } from "./useTerminalTaskRequest";
 import { useHerdrAttachment } from "@app/herdr";
@@ -368,8 +369,12 @@ export function TerminalWorkspace({
     scopedPath ??
     projects.find((project) => project.id === launchProject)?.path;
   const canAdd = ready && !!launchProject && count < TERMINAL_PANE_LIMIT;
+  const handoffAgents =
+    canAdd && !/^Win/.test(navigator.platform)
+      ? installedTerminalAgents(tools)
+      : [];
   const [selectionRevision, setSelectionRevision] = useState(0);
-  const { add, quickLaunch, hasFocusedPane } = useTerminalTabCreation({
+  const { add, handoff, quickLaunch, hasFocusedPane } = useTerminalTabCreation({
     target: launchProject,
     path: launchPath,
     coreSession: coreActive
@@ -618,6 +623,8 @@ export function TerminalWorkspace({
                   setTabs={setTabs}
                   close={closePane}
                   split={split}
+                  handoffAgents={tab.development ? [] : handoffAgents}
+                  onHandoff={handoff}
                   canSplit={(pane) => canSplit(tab, pane)}
                   toggleZoom={toggleZoom}
                   paneProps={terminalPaneProps}

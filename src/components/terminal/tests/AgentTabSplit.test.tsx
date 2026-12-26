@@ -57,7 +57,7 @@ afterEach(() => {
 });
 
 it.each([{ core: true }, { core: false }])(
-  "splits an Agent tab only through its Core terminal (Core: $core)",
+  "splits only through Core and hands off the clicked pane (Core: $core)",
   async ({ core }) => {
     const project = { ...makeProject(), path: "/projects/demo" };
     const pane = (id: number) => ({
@@ -81,6 +81,8 @@ it.each([{ core: true }, { core: false }])(
     const published = [pane(1)];
     let agentLaunches = 0;
     vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === "terminal_handoff_path")
+        return { path: "/logs/original.jsonl", cwd: project.path };
       if (command === "terminal_list") return [];
       if (command === "terminal_create") {
         const launch = args && "launch" in args && args.launch;
@@ -159,7 +161,7 @@ it.each([{ core: true }, { core: false }])(
           >
             <TerminalWorkspace
               projects={[project]}
-              tools={[makeTool("codex")]}
+              tools={[makeTool("codex"), makeTool("claude_code")]}
             />
           </MemoryRouter>,
         ),
@@ -203,6 +205,40 @@ it.each([{ core: true }, { core: false }])(
         expect(panes()).toHaveLength(3);
       }
       expect(agentLaunches).toBe(1);
+      const original = panes()[0];
+      await act(async () =>
+        original.querySelector("textarea")!.dispatchEvent(
+          new MouseEvent("contextmenu", {
+            button: 2,
+            bubbles: true,
+            cancelable: true,
+          }),
+        ),
+      );
+      for (const label of ["terminal.handoff", "Claude Code"]) {
+        await act(async () =>
+          document
+            .querySelector<HTMLButtonElement>(
+              `[role="menuitem"][title="${label}"]`,
+            )!
+            .click(),
+        );
+      }
+      expect(original.isConnected).toBe(true);
+      expect(agentLaunches).toBe(2);
+      const launches = vi
+        .mocked(invoke)
+        .mock.calls.filter(([command]) => command === "terminal_create");
+      expect(launches.at(-1)?.[1]).toMatchObject({
+        worktreePath: project.path,
+        launch: {
+          agent: "claude",
+          prompt: expect.stringContaining("/logs/original.jsonl"),
+          ...(core && {
+            source_pane: { pane_id: "hc:t1", terminal_id: "hc:identity-1" },
+          }),
+        },
+      });
     } finally {
       await act(async () => root.unmount());
       host.remove();

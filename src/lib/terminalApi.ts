@@ -41,6 +41,7 @@ export type TerminalQuickLaunch =
       sidebar_agent?: true;
       source_pane?: Pick<HerdrTarget, "pane_id" | "terminal_id">;
       prompt?: string;
+      handoff_cwd?: string;
       shortcut_id?: string;
       tab_title?: string;
     }
@@ -185,3 +186,6 @@ export const resolveTerminalProject = (
   projectId: string,
   worktreePath?: string,
 ) => invoke<string>("terminal_project_directory", { projectId, worktreePath });
+
+export const terminalHandoffPath = (id: string) =>
+  invoke<{ path: string; cwd: string } | null>("terminal_handoff_path", { id });

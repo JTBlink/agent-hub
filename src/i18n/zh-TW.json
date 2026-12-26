@@ -3448,6 +3448,8 @@
     "closeHerdrPaneConfirm": "關閉目前 Herdr 窗格？其中執行的程序將終止。",
     "closePane": "關閉目前窗格",
     "split": "分割終端",
+    "handoff": "交接到新 Pane",
+    "handoffUnavailable": "無法唯一定位會話記錄。請確認原 Pane 中的本機 Codex 或 Claude Code 仍在執行。",
     "splitRight": "向右分割",
     "splitDown": "向下分割",
     "sendRightClick": "將右鍵交給終端程式",

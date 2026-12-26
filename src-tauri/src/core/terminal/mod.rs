@@ -1,6 +1,7 @@
 //! Interactive PTY resources shared by desktop adapters and core callers.
 mod agent_input;
 pub mod clipboard;
+pub(crate) mod handoff;
 pub(crate) mod interactive;
 pub(crate) mod launch_command;
 mod process;
@@ -70,6 +71,8 @@ pub struct TerminalSpec {
 pub struct PreparedTerminal {
     pub spec: TerminalSpec,
     pub resource: Option<Box<dyn Send>>,
+    #[cfg(feature = "herdr")]
+    pub(crate) viewer: Option<handoff::CorePane>,
     pub core_terminal: Option<CoreTerminalIdentity>,
 }
 
@@ -78,6 +81,8 @@ impl From<TerminalSpec> for PreparedTerminal {
         Self {
             spec,
             resource: None,
+            #[cfg(feature = "herdr")]
+            viewer: None,
             core_terminal: None,
         }
     }

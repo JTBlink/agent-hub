@@ -46,7 +46,8 @@ pub(crate) fn prepare(
     // Match the shared desktop viewer's graphics negotiation for new HC terminals.
     env.entry("TERM_PROGRAM").or_insert_with(|| json!("herdr"));
     let token = uuid::Uuid::new_v4().to_string();
-    let mut labels = json!({(OWNER): token, "agenthub.checkout": cwd, "herdr.seen": "0"});
+    let checkout = tab.checkout.as_deref().unwrap_or(&spec.cwd);
+    let mut labels = json!({(OWNER): token, "agenthub.checkout": checkout, "herdr.seen": "0"});
     if let Some(id) = tab.shortcut_id {
         labels[SHORTCUT] = json!(id);
     }
@@ -78,7 +79,7 @@ pub(crate) fn prepare(
     };
     let (placement, terminal_id) = hc_shared_terminal::publish(
         &owned.core,
-        &spec.cwd,
+        checkout,
         &owned.address,
         tab.tab_title.as_deref(),
         tab.source_pane.as_ref(),
@@ -108,6 +109,7 @@ pub(crate) fn prepare(
     Ok(PreparedTerminal {
         spec,
         resource: Some(Box::new(owned)),
+        viewer: None,
         core_terminal: Some(CoreTerminalIdentity {
             workspace_id: tab.sidebar_agent.then_some(workspace_id),
             session,
