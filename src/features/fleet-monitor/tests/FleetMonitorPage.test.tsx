@@ -686,8 +686,10 @@ it("shows cached readings while entering a source whose probes are still running
     });
     expect(host.querySelector("li")?.textContent).toContain("18%");
     expect(host.querySelector("figure")).toBeNull();
-    lastSnapshot = withCpu(21);
+    const status = () => host.querySelector('header h1 + [role="status"]');
+    lastSnapshot = { ...withCpu(21), refreshing: true };
     await act(async () => vi.advanceTimersByTimeAsync(1_000));
+    expect(status()?.textContent).toBe("Refreshing machine list…");
     expect(host.querySelector("li")?.textContent).toContain("21%");
     await act(async () => {
       finishRefresh(withCpu(26));
@@ -705,7 +707,8 @@ it("shows cached readings while entering a source whose probes are still running
     );
     await act(async () => button.click());
     expect(button.disabled).toBe(true);
-    expect(button.textContent).toContain("Refreshing");
+    expect(button.textContent).toBe("Refresh");
+    expect(button.getAttribute("aria-busy")).toBe("true");
     button.click();
     const remote = { ...cached.machines[0], local: false };
     lastSnapshot = {
@@ -725,10 +728,10 @@ it("shows cached readings while entering a source whose probes are still running
     };
     await act(async () => vi.advanceTimersByTimeAsync(1000));
     expect(host.textContent).toContain("1/2");
-    expect(host.textContent).toContain("Waiting for beta");
+    expect(status()?.textContent).toContain("Waiting for beta");
     await act(async () => finishRefresh(withCpu(30)));
     expect(button.disabled).toBe(false);
-    expect(host.textContent).not.toContain("Waiting for beta");
+    expect(status()?.textContent).toBe("");
     expect(host.querySelector("li")?.textContent).toContain("30%");
     vi.mocked(fleetMonitorSnapshot).mockRejectedValueOnce(
       new Error("Probe timeout"),

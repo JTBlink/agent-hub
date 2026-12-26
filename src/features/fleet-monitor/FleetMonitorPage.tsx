@@ -328,6 +328,25 @@ export function FleetMonitorPage({
       </label>
     ) : null;
 
+  let refreshStatus = "";
+  if (manual && waiting.length > 0) {
+    refreshStatus = t("fleetMonitor.refreshProgress", {
+      done: targets.length - waiting.length,
+      total: targets.length,
+      names: waiting.map((machine) => machine.name).join(", "),
+    });
+  } else if (manual) {
+    refreshStatus = t("fleetMonitor.refreshing");
+  } else if (
+    snapshot &&
+    (snapshot.refreshing || (!snapshot.loaded && !snapshot.error))
+  ) {
+    refreshStatus = t(
+      "fleetMonitor.refreshingInventory",
+      "Refreshing machine list…",
+    );
+  }
+
   return (
     <main className="fleet-monitor flex min-w-0 flex-col gap-3">
       {sidebar &&
@@ -348,12 +367,19 @@ export function FleetMonitorPage({
           sidebar,
         )}
       <header className="app-page-header app-toolbar">
-        <div>
-          <h1 className="app-page-title">
+        <div className="flex grow items-center gap-2">
+          <h1 className="app-page-title shrink-0">
             {showAlerts
               ? labels.alerts
               : t("fleetMonitor.title", "Fleet monitor")}
           </h1>
+          <span
+            role="status"
+            className="w-0 grow truncate text-xs text-muted"
+            title={refreshStatus || undefined}
+          >
+            {refreshStatus}
+          </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {!sidebar && !showAlerts && sourceSelect}
@@ -409,9 +435,7 @@ export function FleetMonitorPage({
               size={14}
               aria-hidden="true"
             />
-            {manual
-              ? t("fleetMonitor.refreshing")
-              : t("fleetMonitor.refresh", "Refresh")}
+            {t("fleetMonitor.refresh", "Refresh")}
           </button>
           <FleetSettingsControl />
         </div>
@@ -426,22 +450,6 @@ export function FleetMonitorPage({
         </p>
       )}
 
-      {manual && waiting.length > 0 ? (
-        <p role="status" className="break-words text-xs text-muted">
-          {t("fleetMonitor.refreshProgress", {
-            done: targets.length - waiting.length,
-            total: targets.length,
-            names: waiting.map((machine) => machine.name).join(", "),
-          })}
-        </p>
-      ) : (
-        snapshot &&
-        (snapshot.refreshing || (!snapshot.loaded && !snapshot.error)) && (
-          <p className="text-xs text-muted" role="status">
-            {t("fleetMonitor.refreshingInventory", "Refreshing machine list…")}
-          </p>
-        )
-      )}
       {!snapshot ? (
         <p role="status" className="p-3 text-sm text-muted">
           {error
