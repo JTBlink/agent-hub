@@ -63,23 +63,18 @@ fn pack_size_tolerates_packs_renamed_while_polling() {
     let temp = tempfile::tempdir().unwrap();
     let pack = temp.path().join("objects/pack");
     std::fs::create_dir_all(&pack).unwrap();
-    let done = AtomicBool::new(false);
-    std::thread::scope(|scope| {
-        scope.spawn(|| {
-            for i in 0..5000 {
-                let partial = pack.join("tmp_pack");
-                std::fs::write(&partial, b"x").unwrap();
-                // Windows may briefly refuse to replace a file that is being read.
-                let _ = std::fs::rename(&partial, pack.join(format!("pack-{}", i % 4)));
-            }
-            done.store(true, Ordering::Release);
-        });
-        let mut readable = true;
-        while !done.load(Ordering::Acquire) {
-            readable &= pack_size(temp.path()).is_some();
-        }
-        assert!(readable, "a renamed pack must not look like a size failure");
-    });
+    let partial = pack.join("tmp_pack");
+    std::fs::write(&partial, b"abc").unwrap();
+    std::fs::write(pack.join("existing"), b"xy").unwrap();
+    std::fs::rename(&partial, pack.join("complete")).unwrap();
+
+    // Windows DirEntry can cache metadata. Read the original path to force NotFound.
+    assert_eq!(add_pack_file(2, std::fs::metadata(&partial)), Some(2));
+    assert_eq!(pack_size(temp.path()), Some(5));
+    assert_eq!(
+        add_pack_file(2, Err(std::io::ErrorKind::PermissionDenied.into())),
+        None
+    );
 }
 
 #[test]

@@ -193,14 +193,16 @@ fn remote_url(host: &str, name: &str) -> Option<String> {
 fn pack_size(path: &Path) -> Option<u64> {
     std::fs::read_dir(path.join("objects/pack"))
         .ok()?
-        .try_fold(0u64, |sum, file| {
-            match file.ok()?.metadata() {
-                Ok(metadata) => sum.checked_add(metadata.len()),
-                // Git renames temporary packs while a running command is polled.
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(sum),
-                Err(_) => None,
-            }
-        })
+        .try_fold(0u64, |sum, file| add_pack_file(sum, file.ok()?.metadata()))
+}
+
+fn add_pack_file(sum: u64, metadata: std::io::Result<std::fs::Metadata>) -> Option<u64> {
+    match metadata {
+        Ok(metadata) => sum.checked_add(metadata.len()),
+        // Git renames temporary packs while a running command is polled.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(sum),
+        Err(_) => None,
+    }
 }
 
 // A single very large change must yield its slot. A small residual budget
