@@ -171,15 +171,19 @@ export function HerdrAgentList({
                     agentKey={a.agent ?? ""}
                     className="h-4 w-4 rounded-sm"
                   />
-                  <span className="min-w-0 flex-1 truncate">
-                    <span className="font-medium">{label}</span>
-                    {detail && <span className="text-muted"> · {detail}</span>}
-                  </span>
-                  {host && (
-                    <span className="max-w-20 shrink-0 truncate text-[10px] text-muted">
-                      {host}
+                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+                    <span className="grow truncate">
+                      <span className="font-medium">{label}</span>
+                      {detail && (
+                        <span className="text-muted"> · {detail}</span>
+                      )}
                     </span>
-                  )}
+                    {host && (
+                      <span className="max-w-full whitespace-normal text-[10px] text-muted [overflow-wrap:anywhere]">
+                        {host}
+                      </span>
+                    )}
+                  </span>
                   <span
                     className={cn(
                       "shrink-0 text-muted tabular-nums",
