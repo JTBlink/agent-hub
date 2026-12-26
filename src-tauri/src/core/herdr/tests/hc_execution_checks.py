@@ -421,15 +421,20 @@ class CoreExecution(unittest.TestCase):
         self.assertEqual(self.calls, ["status"])
         self.assertEqual(self.saved, [])
 
-    def test_observation_of_completed_run_in_another_checkout_archives_nothing(self):
-        previous = {**self.state, "phase": "completed", "cwd": str(self.cwd / "worktree")}
-        with patch.dict(self.run.__globals__, {
-            "bridge_call": lambda bridge, op, **args: self.scenario(op, **args),
-        }):
-            with self.assertRaises(ExecutionError):
-                self.run("bridge", previous, self.config, "codex", [], "prompt",
-                         self.cwd, "task", {"reconcile_only": True})
-        self.assertEqual(self.saved, [])
+    def test_completed_observation_stops_before_terminal_lookup_on_identity_mismatch(self):
+        def observe(bridge, op, **args):
+            self.assertEqual(args.pop("session"), self.state["session"])
+            return self.scenario(op, **args)
+
+        for mismatch in ({"cwd": str(self.cwd / "worktree")}, {"core_id": "replaced-core"}):
+            with self.subTest(mismatch=mismatch), patch.dict(self.run.__globals__, {"bridge_call": observe}):
+                self.calls.clear()
+                previous = {**self.state, "phase": "completed", **mismatch}
+                with self.assertRaises(ExecutionError):
+                    self.run("bridge", previous, self.config, "codex", [], "prompt",
+                             self.cwd, "task", {"reconcile_only": True, "desktop_session": True})
+                self.assertEqual(self.calls, ["status"])
+                self.assertEqual(self.saved, [])
 
 
 if __name__ == "__main__":

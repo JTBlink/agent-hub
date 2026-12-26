@@ -35,7 +35,10 @@ MR、CI、审批等信息作为业务字段补充；通用运行器不推断业�
 ### 定位运行进度
 
 1. 用 `automations show <任务ID>` 核对启停和版本，通过 `automations runs <任务ID>` 确认本轮起止时间，再用 `automations logs <任务ID> --run <运行ID>` 查看对应日志。任务摘要和最近一次已写完的日志可能属于不同轮次。
-2. 本轮日志为空、未刷新或停留在等待时，用 `agents launch status --state-directory <原状态目录>` 核对受管执行的检查点和会话身份，再读该会话、子日志或平台结果。按实际变化记录本轮进展，例如验证产物增加、检查完成或回执已写入。活跃进程本身只能证明执行仍在。等待超时或结果不明时，沿[超时后的结果收回](automation-authoring.md#超时后的结果收回)核对原执行。
+2. 本轮日志为空、未刷新、停留在等待或需清理受管终端时，用 `agents launch status --state-directory <原状态目录>` 核对受管执行的检查点和会话身份。
+3. 查询 Herdr Core 终端前，按[受管理的 Agent 执行](../../../docs/architecture/agent-launch.md#受管理的-agent-执行)选择检查点的 `session`，核对 `hc server status` 的 `core.id` 与 `core_id`。身份不符或无法核实时保留现场。其他 Core 查不到同一地址，不能据此判定原终端已退出。
+
+读取原会话、子日志或平台结果，按实际变化记录本轮进展，例如验证产物增加、检查完成或回执已写入。活跃进程本身只能证明执行仍在。等待超时或结果不明时，沿[超时后的结果收回](automation-authoring.md#超时后的结果收回)核对原执行。
 
 ## 扩展字段
 
