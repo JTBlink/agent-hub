@@ -197,6 +197,16 @@ fn open(app: &AppHandle) -> anyhow::Result<()> {
     loaded
         .recv_timeout(std::time::Duration::from_secs(12))
         .map_err(|_| anyhow::anyhow!("Screenshot canvas did not become ready"))?;
+    // Tauri's floating level sits below the Dock. Raise only the full-display editor.
+    #[cfg(target_os = "macos")]
+    window.with_webview(|view| {
+        use objc2_app_kit::{NSStatusWindowLevel, NSWindow};
+
+        // SAFETY: Tauri provides the live NSWindow on the main thread for this callback.
+        if let Some(window) = unsafe { view.ns_window().cast::<NSWindow>().as_ref() } {
+            window.setLevel(NSStatusWindowLevel);
+        }
+    })?;
     window.show()?;
     window.set_focus()?;
     if let Some(view) = app.get_webview(LABEL) {
