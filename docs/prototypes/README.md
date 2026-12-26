@@ -6,6 +6,7 @@
 ./prototype.sh                     # 生成全部原型并打开本地目录索引
 ./prototype.sh --list              # 列出原型
 ./prototype.sh preview --no-open   # 生成预览原型并显示文件地址
+./prototype.sh quick-shot          # 打开快速截图交互原型
 ./prototype.sh subagents           # 生成并打开 Subagent 原型
 ```
 

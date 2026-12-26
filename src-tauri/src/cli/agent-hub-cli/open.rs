@@ -40,7 +40,7 @@ pub(super) fn parse(arguments: Vec<OsString>) -> Result<super::Cli, clap::Error>
 
 pub fn run(args: &OpenArgs, json_output: bool) -> Result<()> {
     let value = match target(&args.path)? {
-        Target::File(path) => super::preview_cli::request(serde_json::json!({
+        Target::File(path) => super::desktop_bridge::request(serde_json::json!({
             "kind": "open_file", "path": path
         }))
         .context("文件打开请求未完成；请确认 AgentHub 桌面应用正在运行，结果不明时先检查界面")?,
@@ -76,8 +76,8 @@ fn target(input: &std::path::Path) -> Result<Target> {
 fn open_project(path: &std::path::Path) -> Result<serde_json::Value> {
     use crate::core::workspace_registration::{open_project, OpenStatus};
     let body = serde_json::json!({"kind": "open_project", "path": path});
-    let desktop_error = match super::preview_cli::endpoint() {
-        Ok(endpoint) => match super::preview_cli::request_at(&endpoint, body) {
+    let desktop_error = match super::desktop_bridge::endpoint() {
+        Ok(endpoint) => match super::desktop_bridge::request_at(&endpoint, body) {
             Ok(receipt) => return Ok(receipt),
             Err(error) => Some(error.to_string()),
         },

@@ -374,7 +374,7 @@ pub fn run(args: &ShortcutArgs, json_output: bool, isolated: bool) -> Result<()>
             "桌面执行不支持 --skills-root，隔离环境可使用 --here"
         );
         let value =
-            super::preview_cli::request(json!({"kind": "run_shortcut", "request": request}))
+            super::desktop_bridge::request(json!({"kind": "run_shortcut", "request": request}))
                 .context("快捷指令请求未完成。请确认桌面应用正在运行；结果不明时先检查界面")?;
         super::print_json(&value, json_output);
         return Ok(());

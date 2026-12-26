@@ -3,7 +3,12 @@
 use crate::commands;
 
 pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
-    commands::ipc::main_only(tauri::generate_handler![
+    let overlay = commands::quick_shot::overlay_handler();
+    let workspace = commands::ipc::main_only(tauri::generate_handler![
+        commands::quick_shot::start_quick_shot,
+        commands::quick_shot::take_shot_attachment,
+        commands::quick_shot::quick_shot_settings,
+        commands::quick_shot::set_quick_shot_settings,
         #[cfg(feature = "ports")]
         commands::ports::list_local_ports,
         #[cfg(feature = "ports")]
@@ -464,5 +469,12 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::projects::touch_project_visited,
         commands::skill_groups::get_skill_group_skill_order,
         commands::skill_groups::reorder_skill_group_skills,
-    ])
+    ]);
+    move |invoke| {
+        if invoke.message.webview_ref().label() == super::quick_shot::LABEL {
+            overlay(invoke)
+        } else {
+            workspace(invoke)
+        }
+    }
 }

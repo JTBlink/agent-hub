@@ -148,7 +148,7 @@ it.each(["zh", "en", "zh-TW"])(
       `${i18n.t("commandPalette.projects")} · 2`,
       `${i18n.t("commandPalette.skillGroups")} · 1`,
       `${i18n.t("commandPalette.skills")} · 1`,
-      `${i18n.t("commandPalette.actions")} · 7`,
+      `${i18n.t("commandPalette.actions")} · 9`,
     ]);
     expect(
       options()

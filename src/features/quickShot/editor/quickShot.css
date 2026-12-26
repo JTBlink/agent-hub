@@ -1,0 +1,152 @@
+.quick-shot,
+.qs-screen,
+.qs-base {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+  cursor: crosshair;
+}
+.quick-shot {
+  font:
+    14px system-ui,
+    sans-serif;
+  color: #16191c;
+  background: black;
+}
+.qs-base {
+  opacity: 0.44;
+  pointer-events: none;
+}
+.quick-shot canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.qs-selection {
+  position: absolute;
+  outline: 2px solid #4195ff;
+}
+.qs-selection i {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: white;
+  border: 1.5px solid #398aff;
+}
+.qs-bar,
+.qs-bar label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.qs-bar {
+  position: fixed;
+  max-width: 100vw;
+  white-space: nowrap;
+  background: white;
+  border-radius: 10px;
+  box-shadow: 0 3px 22px #0004;
+  flex-wrap: wrap;
+}
+.qs-size {
+  padding: 6px 14px;
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.qs-size input[type="range"] {
+  width: 96px;
+}
+.qs-tools {
+  gap: 2px;
+  padding: 6px;
+}
+.qs-tools button {
+  padding: 7px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+.qs-tools button:hover,
+.qs-tools button[aria-pressed="true"],
+.qs-tools .extension {
+  color: #1768dd;
+  background: #eaf3ff;
+}
+.qs-tools button:disabled {
+  opacity: 0.3;
+}
+.qs-tools button svg {
+  width: 21px;
+  height: 21px;
+  stroke-width: 1.85;
+}
+.qs-tools input {
+  width: 24px;
+  height: 26px;
+  margin: 0 6px;
+  cursor: pointer;
+}
+.qs-tools .ok {
+  color: #1ab066;
+}
+.qs-tools .cancel {
+  color: #ef4d37;
+}
+.qs-tools .cancel svg,
+.qs-tools .ok svg {
+  width: 25px;
+  height: 25px;
+}
+.qs-tip,
+.qs-close {
+  position: fixed;
+  background: #142030ed;
+  color: white;
+  border-radius: 8px;
+  padding: 10px 15px;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+.pinned .qs-selection {
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  outline: none;
+  cursor: grab !important;
+}
+.pinned .qs-base {
+  display: none;
+}
+.qs-close {
+  pointer-events: auto;
+  left: auto;
+  right: 4px;
+  top: 4px;
+  transform: none;
+  padding: 2px 8px;
+}
+@media (max-width: 700px) {
+  .qs-tools button {
+    padding: 3px;
+  }
+  .qs-tools {
+    max-height: 60px;
+    overflow: auto;
+  }
+  .qs-size input[type="range"] {
+    width: 55px;
+  }
+}
+
+.qs-screen:focus {
+  outline: none;
+}

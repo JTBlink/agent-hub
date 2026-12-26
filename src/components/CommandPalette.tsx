@@ -11,6 +11,7 @@ import {
   useWorkbench,
   workbenchShortcutLabel,
 } from "../app/product/workbench";
+import { quickShot } from "../lib/tauri";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -26,6 +27,8 @@ import {
   History,
   FileText,
   SlidersHorizontal,
+  ScanLine,
+  Keyboard,
 } from "lucide-react";
 import { WorkspaceFilesContext } from "../hooks/useWorkspaceFiles";
 import { paletteFilePath, usePaletteFile } from "../hooks/usePaletteFile";
@@ -283,6 +286,20 @@ export function CommandPalette({
         label: t("commandPalette.scanImport"),
         icon: <FolderOpen className="h-3.5 w-3.5" />,
         run: () => navigate("/install?tab=local"),
+      },
+      {
+        id: "action:quick-shot",
+        kind: "action",
+        label: t("quickShot.title"),
+        icon: <ScanLine className="h-3.5 w-3.5" />,
+        run: () => void quickShot.start(),
+      },
+      {
+        id: "action:shortcut-settings",
+        kind: "action",
+        label: t("settings.tabs.shortcuts"),
+        icon: <Keyboard className="h-3.5 w-3.5" />,
+        run: () => navigate("/settings#shortcuts"),
       },
       {
         id: "action:settings",

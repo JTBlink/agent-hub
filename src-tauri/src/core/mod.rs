@@ -115,4 +115,5 @@ pub mod system_permissions;
 
 pub mod project_images;
 
+pub(crate) mod quick_shot;
 pub mod workspace_registration;

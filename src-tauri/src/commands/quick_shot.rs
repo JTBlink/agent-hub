@@ -1,0 +1,103 @@
+use crate::{
+    core::quick_shot as pixels,
+    desktop::quick_shot::{self, hotkey},
+};
+use tauri::AppHandle;
+use tauri_plugin_clipboard_manager::ClipboardExt;
+
+#[tauri::command]
+pub fn start_quick_shot(app: AppHandle) {
+    quick_shot::start(&app)
+}
+#[tauri::command]
+pub fn quick_shot_settings(app: AppHandle) -> hotkey::Status {
+    hotkey::status(&app)
+}
+#[tauri::command]
+pub fn set_quick_shot_settings(
+    app: AppHandle,
+    settings: hotkey::Preferences,
+) -> Result<hotkey::Status, String> {
+    hotkey::save(&app, settings)
+}
+#[tauri::command]
+pub fn take_quick_shot(
+    state: tauri::State<'_, quick_shot::Session>,
+) -> Result<tauri::ipc::Response, String> {
+    state.take()
+}
+#[tauri::command]
+pub fn close_quick_shot(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.destroy().map_err(|e| e.to_string())
+}
+#[tauri::command]
+pub async fn export_quick_shot(
+    app: AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<String, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected PNG".into());
+    };
+    let action = request
+        .headers()
+        .get("x-output")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_owned();
+    let bytes = bytes.clone();
+    tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<String> {
+        if action == "agent" {
+            quick_shot::attachment::attach(&app, &bytes)?;
+            Ok(String::new())
+        } else if action == "copy" {
+            let image = pixels::decode(&bytes)?;
+            let (w, h) = image.dimensions();
+            app.clipboard()
+                .write_image(&tauri::image::Image::new_owned(image.into_raw(), w, h))?;
+            Ok(String::new())
+        } else {
+            anyhow::ensure!(action == "save", "Unknown output");
+            Ok(pixels::save(&bytes)?.display().to_string())
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn pin_quick_shot(window: tauri::WebviewWindow, width: u32, height: u32) -> Result<(), String> {
+    let size = tauri::LogicalSize::new(width.clamp(48, 8192), height.clamp(48, 8192));
+    window
+        .set_size(size)
+        .and_then(|_| window.center())
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+pub fn drag_quick_shot(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.start_dragging().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn take_shot_attachment(
+    view: tauri::Webview,
+    state: tauri::State<'_, quick_shot::attachment::Pending>,
+    id: String,
+) -> Result<tauri::ipc::Response, String> {
+    if view.label() != "main" {
+        return Err("Main workspace required".into());
+    }
+    state.attachment(&id)
+}
+
+pub(crate) fn overlay_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync {
+    tauri::generate_handler![
+        crate::commands::get_build_info,
+        crate::commands::quick_shot::quick_shot_settings,
+        crate::commands::quick_shot::take_quick_shot,
+        crate::commands::quick_shot::export_quick_shot,
+        crate::commands::quick_shot::close_quick_shot,
+        crate::commands::quick_shot::pin_quick_shot,
+        crate::commands::quick_shot::drag_quick_shot,
+    ]
+}

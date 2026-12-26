@@ -23,7 +23,7 @@ jobs:
       - name: Install native build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --yes libayatana-appindicator3-dev librsvg2-dev libwebkit2gtk-4.1-dev
+          sudo apt-get install --yes libayatana-appindicator3-dev librsvg2-dev libxcb-randr0-dev libwebkit2gtk-4.1-dev
       - name: Package and verify SDK
         run: |
           version="$(cat packages/agent-hub-core/VERSION)"

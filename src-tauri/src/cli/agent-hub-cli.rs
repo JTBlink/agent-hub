@@ -1,5 +1,7 @@
 #[path = "agent-hub-cli/automation.rs"]
 mod automation;
+#[path = "agent-hub-cli/desktop_bridge.rs"]
+mod desktop_bridge;
 #[path = "agent-hub-cli/help.rs"]
 mod help;
 #[path = "agent-hub-cli/hosts.rs"]
@@ -15,6 +17,8 @@ mod open_cli;
 mod preview_cli;
 #[path = "agent-hub-cli/project.rs"]
 mod project;
+#[path = "agent-hub-cli/screenshot.rs"]
+mod screenshot;
 #[path = "agent-hub-cli/shortcuts.rs"]
 mod shortcuts;
 #[path = "agent-hub-cli/terminal_trace.rs"]
@@ -98,6 +102,8 @@ enum Commands {
     Hosts(hosts_cli::HostsArgs),
     /// 浏览、检查和自动操作应用中的独立网页。
     Preview(preview_cli::PreviewArgs),
+    /// 截取当前电脑屏幕，或管理全局截图快捷键。需要运行 AgentHub 桌面端。
+    Screenshot(screenshot::ScreenshotArgs),
     /// 汇总、创建、编辑和手动运行自动化任务。
     Automations(automation::AutomationArgs),
     /// 查看或修改中央技能库路径。
@@ -997,6 +1003,12 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         }
         return Ok(());
     }
+    if let Commands::Screenshot(args) = &cli.command {
+        if cli.skills_root.is_some() {
+            bail!("Screenshot uses the running desktop, not --skills-root")
+        }
+        return screenshot::run(args, cli.json);
+    }
     if let Commands::Preview(args) = &cli.command {
         if cli.skills_root.is_some() {
             bail!("Preview uses the running desktop app, not the skills repository");
@@ -1083,6 +1095,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         #[cfg(all(feature = "fleet-monitor", feature = "herdr"))]
         Commands::FleetMonitorWorker { .. } => unreachable!("handled before opening the store"),
         Commands::Hosts(_) => unreachable!("handled before opening the store"),
+        Commands::Screenshot(_) => unreachable!("handled before opening the store"),
         Commands::Preview(args) => preview_cli::run(&args, cli.json),
         Commands::Repo(args) => run_repo(args, &store, cli.json),
         Commands::Project(args) => project::run(&args, Some(&store), cli.json),

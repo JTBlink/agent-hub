@@ -1595,3 +1595,5 @@ export const runAutomationAction = (
     token,
   });
 export * from "./repositoryScheduleApi";
+
+export * from "./quickShotApi";

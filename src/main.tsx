@@ -1,10 +1,10 @@
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { productConfig } from "@app/product";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import i18n, { i18nReady } from "./i18n";
 import { logStartupEvent } from "./lib/tauri";
 import "./index.css";
-import App from "./App";
 import { DesktopRuntimeBoundary } from "./app/DesktopRuntimeBoundary";
 import { verifyBuildInfo } from "./app/product/buildInfo";
 
@@ -31,14 +31,21 @@ if (productConfig.productName) {
     );
   }
 }
-if (desktop) logStartupEvent("i18n_ready", performance.now()).catch(() => {});
+if (desktop && getCurrentWebview().label === "quick-shot") {
+  const { mountShot } = await import("./features/quickShot/mount");
+  await mountShot(document.getElementById("root")!);
+} else {
+  if (desktop) logStartupEvent("i18n_ready", performance.now()).catch(() => {});
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <DesktopRuntimeBoundary desktop={desktop}>
-      <App />
-    </DesktopRuntimeBoundary>
-  </StrictMode>,
-);
-if (desktop)
-  logStartupEvent("root_rendered", performance.now()).catch(() => {});
+  // Keep terminal, editor and workspace modules off the capture window's startup path.
+  const { default: App } = await import("./App");
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <DesktopRuntimeBoundary desktop={desktop}>
+        <App />
+      </DesktopRuntimeBoundary>
+    </StrictMode>,
+  );
+  if (desktop)
+    logStartupEvent("root_rendered", performance.now()).catch(() => {});
+}

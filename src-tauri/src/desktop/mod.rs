@@ -3,6 +3,7 @@
 mod dropped_files;
 mod ipc;
 pub(crate) mod lifecycle;
+pub(crate) mod quick_shot;
 mod startup;
 pub(crate) mod tray;
 pub(crate) mod workspaces;

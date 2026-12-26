@@ -1,0 +1,27 @@
+use super::*;
+#[test]
+fn valid_png_is_saved_on_this_machine_without_overwriting() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut png = std::io::Cursor::new(vec![]);
+    image::RgbaImage::new(10, 7)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let bytes = png.into_inner();
+    let path = save_in(tmp.path(), &bytes).unwrap();
+    assert!(path.starts_with(tmp.path()));
+    assert!(write_new(path.clone(), b"other").is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    assert_ne!(save_in(tmp.path(), &bytes).unwrap(), path);
+    assert!(save_in(tmp.path(), b"bad").is_err());
+}
+
+#[test]
+fn crop_uses_native_pixels_and_rejects_out_of_range_regions() {
+    let source = image::RgbaImage::from_fn(4, 5, |x, y| image::Rgba([x as u8, y as u8, 0, 255]));
+    let cropped = request::crop(source.clone(), Some([1, 2, 3, 2])).unwrap();
+    assert_eq!(cropped.dimensions(), (3, 2));
+    assert_eq!(cropped.get_pixel(0, 0), source.get_pixel(1, 2));
+    for bad in [[0, 0, 0, 1], [1, 1, 4, 4], [u32::MAX, 0, 3, 1]] {
+        assert!(request::crop(source.clone(), Some(bad)).is_err());
+    }
+}

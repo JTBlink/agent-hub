@@ -2,6 +2,7 @@ const tabs = [
   "agents",
   "skills",
   "appearance",
+  "shortcuts",
   "backup",
   "network",
   "hosts",

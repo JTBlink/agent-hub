@@ -1,3 +1,4 @@
+import { ShortcutSettings } from "../../features/quickShot/ShortcutSettings";
 import { PermissionSettings } from "./PermissionSettings";
 import { HostsSettings } from "./HostsSettings";
 import { AgentsSettings } from "./AgentsSettings";
@@ -19,6 +20,7 @@ export function useSettingsPanels(activePanel?: SettingsTab) {
     agents: <AgentsSettings active={activePanel === "agents"} />,
     skills: <SkillsSettings />,
     appearance: <AppearanceSettings />,
+    shortcuts: activePanel === "shortcuts" ? <ShortcutSettings /> : null,
     backup: cloudSyncEnabled ? <BackupSettings /> : undefined,
     network: (
       <>

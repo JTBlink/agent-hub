@@ -18,6 +18,7 @@ pub(super) fn setup(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let builder_to_setup_ms = builder_start.elapsed().as_millis();
     let setup_start = Instant::now();
+    super::quick_shot::setup(app.handle(), &store);
     initialize_logging(app, startup_timings, pre_builder_ms, builder_to_setup_ms)?;
     #[cfg(feature = "herdr")]
     if let Ok(resources) = app.path().resource_dir() {
@@ -67,6 +68,10 @@ fn initialize_logging(
     let preview = app.state::<Arc<core::preview::Preview>>().inner().clone();
     app.manage(commands::terminal::automation::EmbeddedLaunches::default());
     app.manage(commands::terminal::shortcuts::PendingShortcuts::default());
+    let capture_handle = app.handle().clone();
+    preview.set_screenshot_handler(move |request| {
+        super::quick_shot::control::run(&capture_handle, request)
+    });
     let shortcut_handle = app.handle().clone();
     preview.set_shortcut_handler(move |request| {
         let store = shortcut_handle.state::<Arc<core::skill_store::SkillStore>>();

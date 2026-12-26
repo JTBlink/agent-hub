@@ -284,7 +284,7 @@ pub fn run(args: LaunchArgs, json: bool) -> anyhow::Result<()> {
                 Ok(())
             };
             let receipt = if let Some(title) = embedded_title {
-                let endpoint = super::preview_cli::endpoint()
+                let endpoint = super::desktop_bridge::endpoint()
                     .context("Start AgentHub to use its embedded terminal")?;
                 let ready = crate::core::preview::automation::call(
                     &endpoint,

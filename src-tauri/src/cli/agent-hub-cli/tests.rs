@@ -577,3 +577,6 @@ fn preview_accepts_negative_scroll_and_literal_hyphen_input() {
 #[cfg(feature = "herdr")]
 #[path = "tests/machines.rs"]
 mod machines;
+
+#[path = "tests/screenshot.rs"]
+mod screenshot_tests;

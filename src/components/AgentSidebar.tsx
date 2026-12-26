@@ -43,6 +43,7 @@ import { SegmentedTabPanel, SegmentedTabs } from "./SegmentedTabs";
 import "./AgentSidebar.css";
 
 export function AgentSidebar({
+  incomingImage,
   id,
   visible,
   request,
@@ -52,6 +53,7 @@ export function AgentSidebar({
   onBusyChange,
   onContextChange,
 }: {
+  incomingImage?: { image?: File; consume: () => void };
   id: string;
   visible: boolean;
   request: AgentSidebarRequest;
@@ -115,6 +117,20 @@ export function AgentSidebar({
     onContextChange,
     sidebar?.conversations,
   );
+  const received = useRef<File | null>(null);
+  useEffect(() => {
+    if (
+      !visible ||
+      locked ||
+      images.loading ||
+      !incomingImage?.image ||
+      received.current === incomingImage.image
+    )
+      return;
+    received.current = incomingImage.image;
+    void images.add([incomingImage.image], "clipboard");
+    incomingImage.consume();
+  }, [images, locked, incomingImage, visible]);
   const openAgentTerminal = useOpenAgentTerminal();
   const terminal = useAgentSidebarTerminal(terminalTarget, busy);
   const { tab } = terminal;

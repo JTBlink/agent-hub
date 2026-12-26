@@ -248,6 +248,18 @@ fn build_tray_menu_from_data<R: tauri::Runtime>(
 
     menu.append(&PredefinedMenuItem::separator(app)?)?;
 
+    let shot_label = match data.language {
+        TrayLanguage::SimplifiedChinese => "快速截图",
+        TrayLanguage::TraditionalChinese => "快速截圖",
+        TrayLanguage::English => "Quick screenshot",
+    };
+    menu.append(&MenuItem::with_id(
+        app,
+        "quick-shot",
+        shot_label,
+        true,
+        None::<&str>,
+    )?)?;
     let skill_groups_label = match data.language {
         TrayLanguage::SimplifiedChinese => "技能组",
         TrayLanguage::TraditionalChinese => "技能組",
@@ -656,6 +668,7 @@ pub(super) fn ensure_tray_icon(app: &tauri::AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, event| {
             let id = event.id.as_ref();
             match id {
+                "quick-shot" => super::quick_shot::start(app),
                 "show" => {
                     log::debug!("Tray menu clicked: show");
                     restore_main_window(app)

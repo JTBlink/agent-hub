@@ -1,0 +1,123 @@
+.demo {
+  font: 13px system-ui;
+  color: #e5effa;
+}
+.demo-bg {
+  position: fixed;
+  inset: 0;
+}
+.demo header,
+.demo nav,
+.demo footer {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 5px 16px;
+  background: #192735;
+  height: 42px;
+  white-space: nowrap;
+  overflow: auto;
+}
+.demo header {
+  top: 0;
+}
+.demo footer {
+  bottom: 0;
+}
+.demo nav {
+  bottom: 42px;
+  border-bottom: 1px solid #334658;
+}
+.demo span {
+  flex: 1;
+}
+.demo :is(header, footer, nav, .demo-menu) button,
+.demo footer select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 5px;
+}
+.demo :is(header, footer, nav, .demo-menu) button:hover,
+.demo footer select,
+.demo footer [aria-pressed="true"] {
+  background: #354c60;
+}
+.demo :is(header, nav, .demo-menu) svg,
+.demo :is(header, nav) img {
+  width: 16px;
+  height: 16px;
+  filter: brightness(0) invert(1);
+}
+.demo kbd {
+  margin-left: auto;
+  color: #b2cbdf;
+}
+.demo-menu {
+  position: fixed;
+  right: 15px;
+  background: #192735;
+  width: 244px;
+  box-shadow: 0 5px 28px #0006;
+  border-radius: 8px;
+  padding: 10px;
+}
+.demo-menu button {
+  width: 100%;
+}
+.demo-menu strong {
+  display: block;
+  padding: 8px 10px;
+}
+.above {
+  top: 44px;
+}
+.below {
+  bottom: 86px;
+}
+.demo-image {
+  position: fixed;
+  right: 25px;
+  top: 70px;
+  background: #16202f;
+  padding: 8px;
+}
+.demo-image img {
+  max-width: 45vw;
+  max-height: 50vh;
+}
+.demo-settings {
+  position: fixed;
+  inset: 42px 0 84px;
+  display: flex;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  overflow: auto;
+}
+.demo-sidebar {
+  width: 188px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--color-border);
+  padding: 12px;
+}
+.demo-sidebar div,
+.demo-sidebar b {
+  display: block;
+  padding: 6px 10px;
+}
+.demo-sidebar [aria-current="true"] {
+  background: var(--color-surface-active);
+  border-radius: 4px;
+}
+.demo-main {
+  padding: 26px;
+  flex: 1;
+}
+@media (max-width: 700px) {
+  .demo-sidebar {
+    display: none;
+  }
+}

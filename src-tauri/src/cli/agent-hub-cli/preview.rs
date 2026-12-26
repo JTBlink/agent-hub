@@ -1,4 +1,4 @@
-use crate::core::preview::automation::{control_path, ControlEndpoint};
+use super::desktop_bridge::request;
 use anyhow::{bail, Context, Result};
 use clap::{Args, Subcommand};
 use serde_json::{json, Value};
@@ -81,23 +81,6 @@ pub enum PreviewCommand {
         #[arg(long, default_value_t = 600., allow_negative_numbers = true)]
         y: f64,
     },
-}
-pub(super) fn endpoint() -> Result<ControlEndpoint> {
-    let path = control_path();
-    let bytes = std::fs::read(path).context("Start AgentHub to use preview automation")?;
-    if bytes.len() > 8192 {
-        bail!("Invalid preview control configuration");
-    }
-    Ok(serde_json::from_slice(&bytes)?)
-}
-
-pub(super) fn request(body: Value) -> Result<Value> {
-    request_at(&endpoint()?, body)
-}
-
-pub(super) fn request_at(endpoint: &ControlEndpoint, body: Value) -> Result<Value> {
-    crate::core::preview::automation::call(endpoint, body)
-        .map_err(|error| anyhow::anyhow!(error.to_string()))
 }
 fn action(id: &str, value: Value) -> Result<Value> {
     request(json!({"kind":"action","id":id,"action":value}))

@@ -23,6 +23,7 @@ pub mod project_library;
 pub mod project_skill_diff;
 pub mod project_skill_update;
 pub mod projects;
+pub mod quick_shot;
 pub mod scan;
 pub mod settings;
 pub mod skill_groups;

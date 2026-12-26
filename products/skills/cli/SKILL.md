@@ -1,8 +1,8 @@
 ---
 name: agent-hub-cli
 metadata:
-  version: "1.36.0"
-description: 通过 agent-hub-cli 创建和管理本地定时任务，包括脚本、调度、提示词方案、持久状态、执行限制和运行记录。也可通过 Herdr Core 管理个人远程机器、诊断连接、查询资源和告警，在 macOS、Linux 和 Windows 机器上执行命令、运行跨平台构建和回读终端，管理和运行桌面快捷指令，管理共享技能库、技能部署和技能组，在桌面应用中打开本地文件或将目录添加为项目，以及操作预览浏览器和 Hosts 方案。适用于维护 AgentHub 自动化、跨 Agent 管理受管技能，追查终端 Tab 和 Pane 创建来源，以及排查重启后 Herdr 终端会话丢失和恢复 Codex、Claude Code 历史对话。
+  version: "1.37.0"
+description: 通过 agent-hub-cli 创建和管理本地定时任务，包括脚本、调度、提示词方案、持久状态、执行限制和运行记录。也可通过 Herdr Core 管理个人远程机器、诊断连接、查询资源和告警，在 macOS、Linux 和 Windows 机器上执行命令、运行跨平台构建和回读终端，截取当前电脑屏幕、设置全局截图键、管理和运行桌面快捷指令，管理共享技能库、技能部署和技能组，在桌面应用中打开本地文件或将目录添加为项目，以及操作预览浏览器和 Hosts 方案。适用于维护 AgentHub 自动化、跨 Agent 管理受管技能，追查终端 Tab 和 Pane 创建来源，以及排查重启后 Herdr 终端会话丢失和恢复 Codex、Claude Code 历史对话。
 ---
 
 ## 使用前检查
@@ -466,6 +466,10 @@ Agent 自动化通过 `config/agent.json` 的 `runner.title` 将标签页标题�
 `automations runs <task-id>` 列出本机保留的执行记录。使用 `automations logs <task-id> --run <run-id>` 读取指定运行的输出，省略 `--run` 时读取最近一次输出。系统任务保留最近 100 次执行。Hermes 自行管理结果文件，单凭这些文件无法确认某次执行成功。记录与日志保存在本机，排除在 Git 同步和备份之外。JSON 输出最多返回最后 256 KiB。
 
 磁盘清理模板的保留、预览和安全选项参见[磁盘清理兼容说明](references/automations.md#disk-cleanup-starter)。
+
+## 桌面截图与全局热键
+
+用户明确要求截取屏幕时，使用 [screenshot](references/screenshot.md)。运行 `"$SM" screenshot` 打开交互截图，`"$SM" screenshot capture --json` 直接保存，`"$SM" screenshot shortcut show --json` 查看全局截图键。命令只作用于运行该 CLI 的电脑，需要 AgentHub 桌面端运行。
 
 ## 桌面快捷指令
 

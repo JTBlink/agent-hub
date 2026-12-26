@@ -8,6 +8,9 @@ use std::{
 };
 
 type AgentTerminalHandler = dyn Fn(String, String) -> Result<(), AppError> + Send + Sync;
+type ScreenshotHandler = dyn Fn(crate::core::quick_shot::request::Request) -> Result<serde_json::Value, AppError>
+    + Send
+    + Sync;
 type ShortcutHandler = dyn Fn(RunRequest) -> Result<serde_json::Value, AppError> + Send + Sync;
 type ProjectHandler = dyn Fn(PathBuf) -> Result<serde_json::Value, AppError> + Send + Sync;
 
@@ -16,6 +19,7 @@ pub struct ExternalOpens {
     pending: Mutex<Vec<OpenedDocument>>,
     signal: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
     agent_terminal_handler: Mutex<Option<Arc<AgentTerminalHandler>>>,
+    screenshot_handler: Mutex<Option<Arc<ScreenshotHandler>>>,
     shortcut_handler: Mutex<Option<Arc<ShortcutHandler>>>,
     project_handler: Mutex<Option<Arc<ProjectHandler>>>,
 }
@@ -28,6 +32,28 @@ pub struct OpenReceipt {
 }
 
 impl Preview {
+    pub fn set_screenshot_handler(
+        &self,
+        handler: impl Fn(crate::core::quick_shot::request::Request) -> Result<serde_json::Value, AppError>
+            + Send
+            + Sync
+            + 'static,
+    ) {
+        *self.external_opens.screenshot_handler.lock().unwrap() = Some(Arc::new(handler));
+    }
+    pub(super) fn request_screenshot(
+        &self,
+        request: crate::core::quick_shot::request::Request,
+    ) -> Result<serde_json::Value, AppError> {
+        let handler = self
+            .external_opens
+            .screenshot_handler
+            .lock()
+            .map_err(|_| AppError::internal("Screenshot handler unavailable"))?
+            .clone();
+        handler.ok_or_else(|| AppError::not_found("Desktop screenshots unavailable"))?(request)
+    }
+
     pub fn set_shortcut_handler(
         &self,
         handler: impl Fn(RunRequest) -> Result<serde_json::Value, AppError> + Send + Sync + 'static,
@@ -182,6 +208,11 @@ impl Preview {
     }
 
     pub(super) fn clear_external_documents(&self) {
+        self.external_opens
+            .screenshot_handler
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
         if let Ok(documents) = self.take_external_documents() {
             for document in documents {
                 self.documents.close(&document.document.id);

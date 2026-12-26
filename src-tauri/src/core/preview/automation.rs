@@ -36,6 +36,9 @@ enum Request {
     OpenProject {
         path: String,
     },
+    Screenshot {
+        request: crate::core::quick_shot::request::Request,
+    },
     RunShortcut {
         request: super::super::user_config::terminal_toolbar::execution::RunRequest,
     },
@@ -263,6 +266,10 @@ fn serve(
     }
     let request = serde_json::from_slice::<Request>(&bytes[header_end..header_end + length]);
     let result = match request {
+        Ok(Request::Screenshot { request }) => preview
+            .upgrade()
+            .ok_or_else(|| AppError::not_found("Desktop unavailable"))
+            .and_then(|p| p.request_screenshot(request)),
         Ok(Request::RunShortcut { request }) => preview
             .upgrade()
             .ok_or_else(|| AppError::not_found("Desktop shortcut execution is unavailable"))
