@@ -126,6 +126,7 @@ export function SidebarHerdr({
     filterId,
     spaces,
     agents,
+    totalAgents,
     view,
     viewTabs,
     setFilter,
@@ -135,7 +136,14 @@ export function SidebarHerdr({
     setShowStandalone,
     grouped,
     setGrouped,
-  } = useHerdrSidebarLists(session, snapshot, !!compact, coreSession);
+  } = useHerdrSidebarLists(
+    session,
+    snapshot,
+    !!compact,
+    coreSession,
+    inventory?.sessions,
+    source.snapshots,
+  );
   const move = async (
     value: api.HerdrOpenedWorkspace,
     navigation?: {
@@ -162,7 +170,9 @@ export function SidebarHerdr({
     if (!known && !project) throw new Error("Herdr project is unavailable");
     if (project) void refreshProjects(project);
     let attachment = herdrWorkspaceAttachment(
-      value.target.session === session ? snapshot : null,
+      navigation?.restoreSession
+        ? null
+        : (source.snapshots.get(value.target.session) ?? null),
       value,
     );
     if (
@@ -183,6 +193,8 @@ export function SidebarHerdr({
       attachment = herdrWorkspaceAttachment(fresh, value);
     }
     setNotice("");
+    if (value.target.session !== session)
+      source.setSession(value.target.session);
     setOpened(value);
     panes.remember(value.target);
     navigate(worktreeUrl(value.project_id, value.path), {
@@ -444,23 +456,32 @@ export function SidebarHerdr({
       view,
       viewTabs,
       showStandalone,
-      // A workspace filter names a local workspace, so it leaves no remote agent.
-      include: (agent) =>
-        !filterId && (!pendingOnly || agentNeedsAttention(agent)),
+      include: (agent) => !pendingOnly || agentNeedsAttention(agent),
       list: {
         agents,
+        session,
+        total: totalAgents,
         workspaces: allSpaces,
         tabs: snapshot?.tabs,
         selectedAgent,
         grouped,
         busy,
         onToggleGrouping: () => setGrouped((value) => !value),
-        open: openAgent,
-        setPinned: coreSession
+        open: (agent) => {
+          const name = agent.source?.session ?? session;
+          if (name === session) return openAgent(agent);
+          return select(
+            agent.workspace_id,
+            () =>
+              api.openHerdrWorkspace(name, agent.workspace_id, agent.pane_id),
+            { snapshotOnly: true },
+          );
+        },
+        setPinned: agents.some((agent) => agent.source?.core)
           ? async (pane, pinned) => {
               try {
                 await api.runHerdrAction(
-                  api.herdrTarget(session, pane),
+                  api.herdrTarget(pane.source?.session ?? session, pane),
                   pinned ? "pin" : "unpin",
                 );
               } finally {

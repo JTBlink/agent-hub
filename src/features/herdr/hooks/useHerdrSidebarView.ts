@@ -1,15 +1,15 @@
 import { useId, useState } from "react";
-import type { HerdrPane } from "../api";
-import { agentNeedsAttention } from "../lib/herdrAgentPresentation";
+import {
+  agentNeedsAttention,
+  type SidebarAgent,
+} from "../lib/herdrAgentPresentation";
 import type { HerdrSidebarView } from "../components/HerdrSidebarViewTabs";
 
 export function useHerdrSidebarView({
   agents,
-  markCompletionsSeen,
   onReviewNotifications,
 }: {
-  agents: HerdrPane[];
-  markCompletionsSeen: boolean;
+  agents: SidebarAgent[];
   onReviewNotifications: (hasCompleted: boolean) => void;
 }) {
   const id = useId();
@@ -19,7 +19,7 @@ export function useHerdrSidebarView({
   for (const agent of agents) {
     const status = agent.display_status ?? agent.agent_status;
     if (agentNeedsAttention(agent)) pendingCount++;
-    if (markCompletionsSeen && status === "done") completedCount++;
+    if (agent.source?.core && status === "done") completedCount++;
   }
   return {
     view,

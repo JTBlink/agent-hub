@@ -1,13 +1,9 @@
 import { Fragment } from "react";
 import { Clock3, Layers } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type {
-  HerdrPane,
-  HerdrSnapshot,
-  HerdrTarget,
-  HerdrWorkspace,
-} from "../api";
+import type { HerdrSnapshot, HerdrTarget, HerdrWorkspace } from "../api";
 import {
+  type SidebarAgent,
   agentDetail,
   agentDisplayState,
   agentNeedsAttention,
@@ -36,6 +32,8 @@ const stateOrder: Record<ReturnType<typeof agentDisplayState>, number> = {
 
 export function HerdrAgentList({
   agents,
+  total = agents.length,
+  session,
   workspaces,
   tabs = [],
   selectedAgent,
@@ -46,26 +44,30 @@ export function HerdrAgentList({
   setPinned,
   machine,
 }: {
-  agents: HerdrPane[];
+  agents: SidebarAgent[];
+  total?: number;
+  session?: string;
   workspaces: HerdrWorkspace[];
   tabs?: HerdrSnapshot["tabs"];
   selectedAgent?: Pick<HerdrTarget, "pane_id" | "terminal_id" | "workspace_id">;
   grouped: boolean;
   busy: boolean;
   onToggleGrouping: () => void;
-  open: (agent: HerdrPane) => void;
-  setPinned?: (pane: HerdrPane, pinned: boolean) => Promise<void>;
+  open: (agent: SidebarAgent) => void;
+  setPinned?: (pane: SidebarAgent, pinned: boolean) => Promise<void>;
   /** Names the machine of an agent that runs on another one. */
-  machine?: (agent: HerdrPane) => string | undefined;
+  machine?: (agent: SidebarAgent) => string | undefined;
 }) {
   const { t, i18n } = useTranslation();
   const workspaceNames = new Map(
     workspaces.map((w) => [w.workspace_id, w.label]),
   );
   const tabNames = new Map(tabs.map((tab) => [tab.tab_id, tab.label]));
-  const workspaceName = (agent: HerdrPane) =>
-    workspaceNames.get(agent.workspace_id) ?? agent.workspace_id;
-  const group = (agent: HerdrPane) =>
+  const workspaceName = (agent: SidebarAgent) =>
+    agent.source?.space ??
+    workspaceNames.get(agent.workspace_id) ??
+    agent.workspace_id;
+  const group = (agent: SidebarAgent) =>
     agent.pinned
       ? null
       : grouped
@@ -105,7 +107,7 @@ export function HerdrAgentList({
     >
       <div className="flex h-9 shrink-0 items-center gap-1 px-3 text-xs">
         <span className="min-w-0 flex-1 font-medium text-muted">
-          {t("herdr.agents")}
+          {t("herdr.agents")} <span className="tabular-nums">{total}</span>
         </span>
         <button
           className="app-button-ghost px-1 text-muted"
@@ -125,18 +127,20 @@ export function HerdrAgentList({
           const section = group(a);
           const colorState = grouped && section !== null;
           const selected =
+            (!a.source || a.source.session === session) &&
             selectedAgent?.workspace_id === a.workspace_id &&
             sameHerdrPane(selectedAgent, a);
           const space = workspaceName(a);
-          const tab = tabNames.get(a.tab_id);
+          const tab = a.source ? a.source.tab : tabNames.get(a.tab_id);
           const title = agentDetail(a, tab);
           const showWorkspace = grouped || a.pinned;
           const label = showWorkspace ? space : title || a.agent || space;
           const detail = showWorkspace && title !== label ? title : "";
-          const host = machine?.(a);
+          const host = a.source?.label ?? machine?.(a);
+          const canPin = setPinned && (a.source?.core ?? true);
           const text = detail ? `${label} · ${detail}` : label;
           return (
-            <Fragment key={a.pane_id}>
+            <Fragment key={JSON.stringify([a.source?.session, a.pane_id])}>
               {(!index || group(sorted[index - 1]) !== section) && (
                 <h3 className="flex gap-1.5 px-1 pt-2 pb-1 text-xs text-muted">
                   <span
@@ -187,7 +191,7 @@ export function HerdrAgentList({
                   <span
                     className={cn(
                       "shrink-0 text-muted tabular-nums",
-                      setPinned &&
+                      canPin &&
                         "group-hover:invisible group-hover:min-w-5 group-focus-within:invisible group-focus-within:min-w-5 [@media(hover:none)]:invisible [@media(hover:none)]:min-w-5",
                     )}
                   >
@@ -200,7 +204,7 @@ export function HerdrAgentList({
                     <HerdrStatus state={agentRuntimeState(a)} />
                   )}
                 </button>
-                {setPinned && (
+                {canPin && (
                   <HerdrAgentPinButton
                     key={a.terminal_id}
                     label={detail || label}

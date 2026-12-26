@@ -190,7 +190,7 @@ it("lists agents of every connected machine next to the local ones", async () =>
   expect(rows()).toEqual(["Local task", "Fix login · lab"]);
 });
 
-it("hides agents outside the shared layout but still counts them", async () => {
+it("includes standalone agents even when their workspaces are hidden", async () => {
   const value = layout(machines[1], "blocked");
   value.spaces[0].id = "standalone";
   publishRemoteState(
@@ -198,11 +198,10 @@ it("hides agents outside the shared layout but still counts them", async () => {
     { value },
   );
   await act(async () => root.render(<List />));
-  expect(rows()).toEqual(["Local task", "Fix login · box"]);
+  expect(rows()).toEqual(["Local task", "Fix login · box", "Fix login · lab"]);
   const output = host.querySelector("output")!;
   expect(output.textContent).toBe("2");
   expect(output.dataset.standalone).toBe("true");
-  // Opening the list must know about the hidden agent so it can reveal it.
   await act(async () => output.click());
   expect(changeView).toHaveBeenCalledWith("agents", {
     pending: 1,

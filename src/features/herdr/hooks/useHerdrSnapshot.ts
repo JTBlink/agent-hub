@@ -22,10 +22,9 @@ export function useHerdrSnapshot(active: boolean, pollLocal = true) {
   const running = inventory?.sessions.some(
     (s) => s.name === session && s.running,
   );
-  const [data, setData] = useState<{
-    session: string;
-    value: api.HerdrSnapshot;
-  } | null>(null);
+  const [snapshots, setSnapshots] = useState(
+    new Map<string, api.HerdrSnapshot>(),
+  );
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const setSession = (name: string) => {
@@ -52,6 +51,54 @@ export function useHerdrSnapshot(active: boolean, pollLocal = true) {
       cancelled = true;
     };
   }, [active, revision, fallback]);
+  // Keep the foreground stream independent of slower sessions. Read the
+  // others serially so opening a large inventory cannot flood the bridge.
+  useEffect(() => {
+    if (!active || !pollLocal || !inventory) return;
+    const names = inventory.sessions
+      .filter((item) => item.running)
+      .map((item) => item.name);
+    setSnapshots((previous) => {
+      if ([...previous.keys()].every((name) => names.includes(name)))
+        return previous;
+      return new Map([...previous].filter(([name]) => names.includes(name)));
+    });
+    const others = names.filter((name) => name !== session);
+    if (!others.length) return;
+    let stopped = false;
+    const follow = followHerdr({
+      session,
+      delay: () => 10000,
+      read: async () => {
+        const results = new Map<string, api.HerdrSnapshot>();
+        for (const name of others) {
+          if (stopped || document.visibilityState === "hidden") return;
+          try {
+            results.set(
+              name,
+              await api.getHerdrSnapshot(name, { sharePending: true }),
+            );
+          } catch {
+            // A stopped or inaccessible session must not hide healthy peers.
+          }
+        }
+        if (!stopped)
+          setSnapshots((previous) => {
+            const next = new Map(results);
+            const current = previous.get(session);
+            if (current) next.set(session, current);
+            return next;
+          });
+      },
+    });
+    const wake = () => follow.refresh();
+    document.addEventListener("visibilitychange", wake);
+    return () => {
+      stopped = true;
+      follow.stop();
+      document.removeEventListener("visibilitychange", wake);
+    };
+  }, [active, inventory, session, pollLocal]);
   useEffect(() => {
     if (!active || !running || !pollLocal) return;
     const token = ++generation.current;
@@ -79,7 +126,7 @@ export function useHerdrSnapshot(active: boolean, pollLocal = true) {
                 watched: reason === "pushed",
               }));
           if (current()) {
-            setData({ session, value });
+            setSnapshots((previous) => new Map(previous).set(session, value));
             setError("");
           }
         } catch (error) {
@@ -110,7 +157,8 @@ export function useHerdrSnapshot(active: boolean, pollLocal = true) {
       (inventory?.core_installed ?? (inventory?.core && inventory.installed)) &&
       !!inventory?.legacy_tui,
     setSession,
-    snapshot: running && data?.session === session ? data.value : null,
+    snapshots,
+    snapshot: running ? (snapshots.get(session) ?? null) : null,
     error,
     loading,
     refresh,

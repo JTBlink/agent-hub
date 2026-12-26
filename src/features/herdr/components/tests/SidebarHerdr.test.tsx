@@ -122,6 +122,12 @@ beforeEach(() => {
     agents: [],
   });
 });
+function lastForegroundSession() {
+  return vi
+    .mocked(api.getHerdrSnapshot)
+    .mock.calls.filter(([, options]) => !options?.sharePending)
+    .at(-1)?.[0];
+}
 function Location() {
   const l = useLocation();
   return (
@@ -1295,16 +1301,14 @@ it.each([true, false])(
           '[aria-label="herdr.deleteSession"]',
         )!;
       expect(deleteButton().disabled).toBe(true);
-      expect(api.getHerdrSnapshot).toHaveBeenLastCalledWith("default");
+      expect(lastForegroundSession()).toBe("default");
       await act(async () => picker.click());
       await act(async () =>
         [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
           .find((o) => o.textContent?.startsWith("agent-hub"))!
           .click(),
       );
-      expect(api.getHerdrSnapshot).toHaveBeenLastCalledWith(
-        running ? "agent-hub" : "default",
-      );
+      expect(lastForegroundSession()).toBe(running ? "agent-hub" : "default");
       expect(deleteButton().disabled).toBe(false);
       await act(async () => deleteButton().click());
       const confirm = () =>
@@ -2008,7 +2012,7 @@ it("switches between identically named HC and TUI sessions without reusing the p
     );
     expect(host.textContent).toContain("workspace-default");
     await select("HC · review");
-    expect(api.getHerdrSnapshot).toHaveBeenLastCalledWith("hc:review");
+    expect(lastForegroundSession()).toBe("hc:review");
     expect(host.textContent).toContain("workspace-hc:review");
     expect(host.textContent).not.toContain("workspace-default");
     expect(
@@ -2046,7 +2050,7 @@ it("switches between identically named HC and TUI sessions without reusing the p
     );
     expect(sessionControl?.textContent).toBe("HC · Review work");
     await select("TUI · review");
-    expect(api.getHerdrSnapshot).toHaveBeenLastCalledWith("tui:review");
+    expect(lastForegroundSession()).toBe("tui:review");
     expect(host.textContent).toContain("workspace-tui:review");
     expect(host.textContent).not.toContain("workspace-hc:review");
     expect(
@@ -2056,6 +2060,115 @@ it("switches between identically named HC and TUI sessions without reusing the p
     await act(async () => root.unmount());
     host.remove();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("lists standalone agents across sessions and opens the exact pane despite repeated IDs", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const { makeProject } =
+    await import("../../../../../tests/fixtures/workspace");
+  const project = makeProject();
+  app.projects.push(project);
+  vi.mocked(api.getHerdrInventory).mockResolvedValue({
+    installed: true,
+    core: true,
+    sessions: ["default", "review", "offline"].map((name) => ({
+      name,
+      backend: "core",
+      default: name === "default",
+      running: name !== "offline",
+    })),
+  });
+  const pane = {
+    workspace_id: "standalone",
+    tab_id: "tab",
+    pane_id: "hc:t1",
+    terminal_id: "same",
+    cwd: project.path,
+    focused: true,
+    revision: 1,
+    name: null,
+    agent: "codex",
+    agent_status: "working",
+    agent_session: null,
+  };
+  vi.mocked(api.getHerdrSnapshot).mockImplementation(async (session) => ({
+    version: "herdr-core",
+    workspaces: [],
+    tabs: [
+      {
+        workspace_id: pane.workspace_id,
+        tab_id: "tab",
+        label: session + " task",
+      },
+    ],
+    panes: [pane],
+    agents: [pane],
+  }));
+  vi.mocked(api.openHerdrWorkspace).mockImplementation(async (session) => ({
+    project_id: project.id,
+    path: project.path,
+    target: api.herdrTarget(session, pane),
+  }));
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <SidebarHerdr active />
+          <Location />
+        </MemoryRouter>,
+      ),
+    );
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(
+          '[role="tab"][aria-label="herdr.agents"]',
+        )!
+        .click(),
+    );
+    const rows = () => [
+      ...host.querySelectorAll<HTMLButtonElement>(
+        '[id$="panel-agents"] [data-herdr-item]',
+      ),
+    ];
+    expect(rows()).toHaveLength(2);
+    expect(
+      host.querySelector('section[aria-label="herdr.agents"]')?.textContent,
+    ).toContain("herdr.agents 2");
+    expect(
+      vi.mocked(api.getHerdrSnapshot).mock.calls.map(([name]) => name),
+    ).not.toContain("offline");
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(
+          '[aria-label="herdr.pinAgent review task"]',
+        )!
+        .click(),
+    );
+    expect(api.runHerdrAction).toHaveBeenCalledWith(
+      api.herdrTarget("review", pane),
+      "pin",
+    );
+    await act(async () =>
+      rows()
+        .find((row) => row.title.includes("review task"))!
+        .click(),
+    );
+    expect(
+      host.querySelector('[role="combobox"][aria-label="herdr.session"]')
+        ?.textContent,
+    ).toContain("review");
+    expect(
+      JSON.parse(host.querySelector("output")!.dataset.attachment!).target,
+    ).toMatchObject({ session: "review", pane_id: pane.pane_id });
+    expect(api.ensureHerdrWorkspace).not.toHaveBeenCalled();
+    expect(rows()).toHaveLength(2);
+  } finally {
+    await act(async () => root.unmount());
+    app.projects.pop();
     vi.unstubAllGlobals();
   }
 });

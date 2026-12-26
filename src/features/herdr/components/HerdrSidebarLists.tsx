@@ -112,7 +112,7 @@ export function HerdrSidebarLists({
           view !== "agents" && "hidden",
         )}
       >
-        {ready && <HerdrAgentList {...agents} />}
+        {(ready || agents.agents.length > 0) && <HerdrAgentList {...agents} />}
       </div>
     </div>
   );

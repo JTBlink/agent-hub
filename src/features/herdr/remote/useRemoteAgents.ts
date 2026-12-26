@@ -20,7 +20,6 @@ import {
   type RemoteSnapshot,
 } from "./api";
 import {
-  isRemoteSpaceVisible,
   remoteScope,
   standaloneSpace,
   type RemoteLocation,
@@ -43,7 +42,7 @@ export interface MachineAgentLists {
       remote: { pending: number; completed: number },
     ) => void;
   };
-  /** Also list agents outside the shared layout. Counts always include them. */
+  /** Workspace visibility is independent from the agent list. */
   showStandalone: boolean;
   /** Whether the local list filters would keep this remote agent. */
   include: (agent: HerdrPane) => boolean;
@@ -176,18 +175,13 @@ export function useRemoteAgents(
         unnamed: t("herdr.remote.unnamedSpace"),
       },
     );
-  const listed = agents.filter(
-    (agent) =>
-      isRemoteSpaceVisible(
-        origins.get(agent.pane_id)?.target.space ?? "",
-        local.showStandalone,
-      ) && local.include(agent),
-  );
+  const listed = agents.filter(local.include);
 
   const setLocalPinned = local.list.setPinned;
   const list: AgentList = {
     ...local.list,
     agents: [...local.list.agents, ...listed],
+    total: (local.list.total ?? local.list.agents.length) + agents.length,
     workspaces: [...local.list.workspaces, ...workspaces],
     tabs: [...(local.list.tabs ?? []), ...tabs],
     selectedAgent: routed ? focused : local.list.selectedAgent,
