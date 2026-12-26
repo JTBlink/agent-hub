@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Accessibility,
@@ -54,7 +54,13 @@ const buttonClass = cn(
   actionButtonClass,
   "min-h-11 max-w-full px-3 text-left focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background",
 );
-export function PermissionSettings({ active }: { active: boolean }) {
+export function PermissionSettings({
+  active,
+  screenCaptureRequest,
+}: {
+  active: boolean;
+  screenCaptureRequest?: string;
+}) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<SystemPermissions>();
   const [checking, setChecking] = useState(false);
@@ -90,7 +96,7 @@ export function PermissionSettings({ active }: { active: boolean }) {
       disposed = true;
       window.removeEventListener("focus", refresh);
     };
-  }, [active, revision, t]);
+  }, [active, revision, t, screenCaptureRequest]);
   const open = async (permission: SystemPermission) => {
     if (opening) return;
     setOpening(permission);
@@ -204,6 +210,11 @@ export function PermissionSettings({ active }: { active: boolean }) {
                   return (
                     <PermissionRow
                       key={permission}
+                      requested={
+                        permission === "screen_capture" && active
+                          ? screenCaptureRequest
+                          : undefined
+                      }
                       permission={permission}
                       icon={Icon}
                       state={state}
@@ -235,6 +246,7 @@ export function PermissionSettings({ active }: { active: boolean }) {
 }
 
 function PermissionRow({
+  requested,
   permission,
   icon: Icon,
   state,
@@ -243,6 +255,7 @@ function PermissionRow({
   error,
   onOpen,
 }: {
+  requested?: string;
   permission: SystemPermission;
   icon: LucideIcon;
   state: keyof typeof statusPresentation;
@@ -252,12 +265,27 @@ function PermissionRow({
   onOpen: () => void;
 }) {
   const { t } = useTranslation();
+  const row = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!requested) return;
+    row.current?.scrollIntoView?.({ block: "center" });
+    row.current?.focus({ preventScroll: true });
+  }, [requested]);
   const title = t(`settings.permissions.${permission}.title`);
   const StatusIcon = statusPresentation[state];
   const ActionIcon = opening ? LoaderCircle : ArrowUpRight;
 
   return (
-    <article className="flex min-w-0 flex-wrap items-center justify-end gap-x-5 gap-y-3 px-4 py-4">
+    <article
+      ref={row}
+      tabIndex={requested ? -1 : undefined}
+      className={cn(
+        "flex min-w-0 flex-wrap items-center justify-end gap-x-5 gap-y-3 px-4 py-4",
+        requested &&
+          state !== "granted" &&
+          "rounded-md bg-accent-bg ring-1 ring-inset ring-accent-border",
+      )}
+    >
       <div className="flex min-w-0 flex-[1_1_23rem] items-start gap-3">
         <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-bg-secondary text-accent-light [@container(max-width:17rem)]:hidden">
           <Icon className="size-[1.125rem]" aria-hidden="true" />

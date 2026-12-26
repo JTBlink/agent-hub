@@ -25,3 +25,11 @@ fn crop_uses_native_pixels_and_rejects_out_of_range_regions() {
         assert!(request::crop(source.clone(), Some(bad)).is_err());
     }
 }
+
+#[test]
+fn only_denied_screen_access_is_a_permission_failure() {
+    let denied = anyhow::Error::new(ScreenPermissionRequired);
+    assert_eq!(denied.to_string(), "SCREEN_PERMISSION");
+    assert!(denied.context("capture").is::<ScreenPermissionRequired>());
+    assert!(!anyhow::anyhow!("No display").is::<ScreenPermissionRequired>());
+}

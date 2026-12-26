@@ -65,16 +65,16 @@ pub fn open_settings(permission: Permission) -> Result<(), String> {
             .next()
             .and_then(|value| value.parse().ok())
             .ok_or("Unable to identify macOS version")?;
-        let mut child = Command::new("/usr/bin/open")
+        let status = Command::new("/usr/bin/open")
             .arg(macos_settings_url(permission, major))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .spawn()
+            .status()
             .map_err(|e| e.to_string())?;
-        std::thread::spawn(move || {
-            let _ = child.wait();
-        });
+        if !status.success() {
+            return Err(format!("System Settings could not be opened ({status})"));
+        }
         Ok(())
     }
     #[cfg(not(target_os = "macos"))]

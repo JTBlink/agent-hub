@@ -9,7 +9,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc, Mutex,
 };
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 pub const LABEL: &str = "quick-shot";
 #[derive(Default)]
@@ -66,24 +66,49 @@ pub fn start(app: &AppHandle) {
             if let Some(window) = app.get_webview_window(LABEL) {
                 let _ = window.destroy();
             }
-            let lang = app
-                .state::<Arc<SkillStore>>()
-                .get_setting("language")
-                .ok()
-                .flatten();
-            let message = match lang.as_deref() {
-                Some("en") => {
-                    "Screenshot failed. Check screen recording access in Settings → Permissions."
-                }
-                Some("zh-TW") => "截圖失敗，請在設定 → 權限引導檢查螢幕錄製權限。",
-                _ => "截图失败，请在设置 → 权限引导检查屏幕录制权限。",
-            };
-            app.dialog()
-                .message(format!("{message}\n{err}"))
-                .show(|_| {});
+            report_failure(&app, err);
         }
         state.busy.store(false, Ordering::Release);
     });
+}
+fn report_failure(app: &AppHandle, err: anyhow::Error) {
+    use crate::core::system_permissions::{open_settings, Permission};
+    let denied = err.is::<quick_shot::ScreenPermissionRequired>();
+    if denied {
+        // Only user-initiated interactive screenshots navigate. No setting is
+        // changed and focus returning to the app never replays the capture.
+        let _ = app.emit_to(
+            tauri::EventTarget::webview("main"),
+            "quick-shot-permission",
+            (),
+        );
+        match open_settings(Permission::ScreenCapture) {
+            Ok(()) => return,
+            Err(reason) => {
+                log::warn!("Could not open screen recording settings: {reason}");
+                super::lifecycle::restore_main_window(app);
+            }
+        }
+    }
+    let lang = app
+        .state::<Arc<SkillStore>>()
+        .get_setting("language")
+        .ok()
+        .flatten();
+    let message = match (denied, lang.as_deref()) {
+        (true, Some("en")) => {
+            "Open System Settings → Privacy & Security → Screen Recording and enable AgentHub."
+                .to_owned()
+        }
+        (true, Some("zh-TW")) => {
+            "請在「系統設定 → 隱私權與安全性 → 螢幕錄製」開啟 AgentHub。".to_owned()
+        }
+        (true, _) => "请在「系统设置 → 隐私与安全性 → 屏幕录制」中开启 AgentHub。".to_owned(),
+        (false, Some("en")) => format!("Screenshot failed.\n{err}"),
+        (false, Some("zh-TW")) => format!("截圖失敗。\n{err}"),
+        (false, _) => format!("截图失败。\n{err}"),
+    };
+    app.dialog().message(message).show(|_| {});
 }
 fn capture_display(app: &AppHandle) -> anyhow::Result<(tauri::Monitor, image::RgbaImage)> {
     #[cfg(target_os = "linux")]

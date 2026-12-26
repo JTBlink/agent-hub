@@ -8,6 +8,18 @@ use std::{
 pub const MAX_PIXELS: u64 = 32_000_000;
 
 pub mod request;
+
+/// Keep the CLI error code stable, but let interactive callers distinguish a
+/// denied permission from capture, display and editor failures.
+#[derive(Debug)]
+pub struct ScreenPermissionRequired;
+impl std::fmt::Display for ScreenPermissionRequired {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SCREEN_PERMISSION")
+    }
+}
+impl std::error::Error for ScreenPermissionRequired {}
+
 #[cfg(target_os = "macos")]
 fn permission() -> Result<()> {
     #[link(name = "CoreGraphics", kind = "framework")]
@@ -18,7 +30,7 @@ fn permission() -> Result<()> {
     // Only on explicit capture. Never request permissions during startup.
     ensure!(
         unsafe { CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() },
-        "SCREEN_PERMISSION"
+        ScreenPermissionRequired
     );
     Ok(())
 }

@@ -1,3 +1,4 @@
+import { useLocation } from "react-router-dom";
 import { ShortcutSettings } from "../../features/quickShot/ShortcutSettings";
 import { PermissionSettings } from "./PermissionSettings";
 import { HostsSettings } from "./HostsSettings";
@@ -16,6 +17,7 @@ import type { SettingsTab } from "./settingsSections";
 
 export function useSettingsPanels(activePanel?: SettingsTab) {
   const diagnostics = useSettingsDiagnostics();
+  const location = useLocation();
   const panels = {
     agents: <AgentsSettings active={activePanel === "agents"} />,
     skills: <SkillsSettings />,
@@ -29,7 +31,16 @@ export function useSettingsPanels(activePanel?: SettingsTab) {
       </>
     ),
     hosts: <HostsSettings active={activePanel === "hosts"} />,
-    permissions: <PermissionSettings active={activePanel === "permissions"} />,
+    permissions: (
+      <PermissionSettings
+        active={activePanel === "permissions"}
+        screenCaptureRequest={
+          location.state?.permission === "screen_capture"
+            ? location.key
+            : undefined
+        }
+      />
+    ),
     about: (
       <>
         <AboutSettings diagnostics={diagnostics} />

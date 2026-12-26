@@ -2522,7 +2522,7 @@
       },
       "screen_capture": {
         "title": "Screen Recording",
-        "description": "Lets external tools capture other apps or the desktop."
+        "description": "Enable screen recording for AgentHub in System Settings. If it is already on and screenshots still fail, turn it off and back on, then restart AgentHub when prompted."
       },
       "returnNote": "Select the app you use in System Settings. Development and installed builds may need separate grants. This panel checks again when you return.",
       "externalStatusNote": "These statuses apply to AgentHub. Grant access to external tools separately in System Settings."

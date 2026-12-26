@@ -2513,7 +2513,7 @@
       },
       "screen_capture": {
         "title": "屏幕录制",
-        "description": "用于让外部工具截取其他应用或桌面。"
+        "description": "请在系统设置中开启 AgentHub 的屏幕录制权限。若已开启但截图仍失败，请关闭后重新开启，并按系统提示重启 AgentHub。"
       },
       "returnNote": "请为实际使用的应用授权。开发版与安装版可能需要分别授权，返回此页会自动检测。",
       "externalStatusNote": "状态显示当前 AgentHub 的授权。外部工具需在系统设置中分别授权。"

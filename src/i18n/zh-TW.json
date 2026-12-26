@@ -2485,7 +2485,7 @@
       },
       "screen_capture": {
         "title": "螢幕錄製",
-        "description": "用於讓外部工具擷取其他應用程式或桌面。"
+        "description": "請在系統設定中開啟 AgentHub 的螢幕錄製權限。若已開啟但截圖仍失敗，請關閉後重新開啟，並依系統提示重新啟動 AgentHub。"
       },
       "returnNote": "請授權實際使用的應用程式。開發版與安裝版可能需要分別授權，返回此頁會自動偵測。",
       "externalStatusNote": "狀態顯示目前 AgentHub 的授權。外部工具須在系統設定中分別授權。"

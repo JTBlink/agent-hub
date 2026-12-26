@@ -54,3 +54,34 @@ it("checks only when visible, keeps unknown authorization explicit, opens one se
     vi.clearAllMocks();
   }
 });
+
+it("focuses the requested screen capture guide without reopening macOS settings on return", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.mocked(getSystemPermissions).mockResolvedValue({
+    platform: "macos",
+    accessibility: false,
+    screen_capture: false,
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(<PermissionSettings active screenCaptureRequest="denied" />),
+    );
+    expect(document.activeElement?.textContent).toContain(
+      "settings.permissions.screen_capture.title",
+    );
+    expect(document.activeElement?.textContent).not.toContain(
+      "settings.permissions.accessibility.title",
+    );
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    expect(openSystemPermissionSettings).not.toHaveBeenCalled();
+    expect(getSystemPermissions).toHaveBeenCalledTimes(2);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.clearAllMocks();
+    vi.unstubAllGlobals();
+  }
+});

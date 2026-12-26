@@ -1,3 +1,4 @@
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 export interface ShotPreferences {
@@ -23,6 +24,8 @@ export const quickShot = {
   pin: (width: number, height: number) =>
     invoke<void>("pin_quick_shot", { width, height }),
   drag: () => invoke<void>("drag_quick_shot"),
+  onPermissionRequired: (callback: () => void) =>
+    getCurrentWebview().listen("quick-shot-permission", callback),
   changed: (callback: () => void) =>
     listen("quick-shot-settings-changed", callback),
   confirmPaste: (id: string) => invoke<boolean>("confirm_shot_paste", { id }),
