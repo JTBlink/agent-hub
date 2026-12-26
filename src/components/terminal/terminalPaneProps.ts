@@ -72,6 +72,10 @@ export function tabCoreSession(tab: TerminalTab, owned: OwnedPanes) {
     : (owned[pane]?.session ?? tab.herdrTab?.session);
 }
 
+export function isTuiTab(tab: TerminalTab) {
+  return isHerdrTuiTarget(terminalPaneProps(tab, tab.activePane).herdrTarget);
+}
+
 /** Scope the strip only. Background clients remain mounted and keep their output. */
 export function sessionTabs(
   tabs: TerminalTab[],
@@ -80,12 +84,7 @@ export function sessionTabs(
   session: string | undefined,
 ) {
   if (!herdrEnabled) return tabs;
-  if (
-    selected &&
-    isHerdrTuiTarget(
-      terminalPaneProps(selected, selected.activePane).herdrTarget,
-    )
-  )
+  if (selected && isTuiTab(selected))
     return tabs.filter((tab) => tab === selected || hasSharedHerdrTab(tab));
   if (!session) return tabs;
   return tabs.filter((tab) => {

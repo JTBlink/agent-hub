@@ -49,6 +49,7 @@ vi.mock("../../../../components/terminal/TerminalPane", () => ({
 function mockSessions() {
   const workspace_id = "hc:space/shared";
   const sessions = ["default", "hc:review"];
+  const reviewTabs = [1, 2];
   let replaced = false;
   const closed = new Set<string>();
   const target = (session: string, id: number) => ({
@@ -93,7 +94,8 @@ function mockSessions() {
         target: target(session, 1),
       };
     if (command === "herdr_snapshot") {
-      const live = [1, 2].filter((id) => !closed.has(session + "/hc:t" + id));
+      const ids = session === "hc:review" ? reviewTabs : [1, 2];
+      const live = ids.filter((id) => !closed.has(session + "/hc:t" + id));
       return {
         version: "herdr-core",
         workspaces: [
@@ -119,6 +121,9 @@ function mockSessions() {
     }
   });
   return {
+    openReviewTab() {
+      reviewTabs.push(3);
+    },
     replaceSecondPane() {
       replaced = true;
     },
@@ -247,7 +252,7 @@ it("keeps the strip in the current Core session while its tabs are closed", asyn
       disconnect() {}
     },
   );
-  mockSessions();
+  const sessions = mockSessions();
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -275,6 +280,15 @@ it("keeps the strip in the current Core session while its tabs are closed", asyn
     expect(shown()).toBeUndefined();
     await select("hc:review");
     check("hc:review", 1);
+    await closeTab("hc:review-1");
+    await closeTab("hc:review-2");
+    expect(titles()).toEqual([]);
+    sessions.openReviewTab();
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(titles()).toEqual(["hc:review-3"]);
+    expect(shown()).toBe("hc:review/hc:t3");
   } finally {
     await act(async () => root.unmount());
     host.remove();

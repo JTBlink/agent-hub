@@ -9,7 +9,7 @@ import { terminalTabName } from "../../../lib/terminalTabName";
 import type { PaneControl } from "../TerminalPane";
 import { TerminalTabPanes } from "../TerminalTabPanes";
 import { terminalPaneProps } from "../terminalPaneProps";
-import { useCoreTerminalSync } from "../useCoreTerminalSync";
+import { useCoreTerminalSync, useOwnedCorePanes } from "../useCoreTerminalSync";
 
 vi.mock("@app/herdr", async (original) => ({
   ...(await original<typeof import("@app/herdr")>()),
@@ -57,7 +57,8 @@ it("shows live and explicitly named Core panes under the shared tab name", async
   });
   function Workspace() {
     const [tabs, setTabs] = useState([initial]);
-    const { onCoreReady } = useCoreTerminalSync(true, tabs, setTabs);
+    const { owned, onCoreReady } = useOwnedCorePanes();
+    useCoreTerminalSync(true, tabs, setTabs, owned);
     useLayoutEffect(
       () => onCoreReady(initial.activePane, target),
       [onCoreReady],

@@ -6,16 +6,16 @@ import { getHerdrSnapshot, moveHerdrCoreTab, runHerdrAction } from "@app/herdr";
 import type {
   HerdrSnapshot,
   HerdrTarget,
-} from "../../integrations/herdr/contracts";
+} from "../../../integrations/herdr/contracts";
 import {
   createTerminalTab,
   TERMINAL_PANE_LIMIT,
   type TerminalTab,
-} from "../../lib/terminalLayout";
-import { terminalTabName } from "../../lib/terminalTabName";
-import { splitTerminalPane } from "../../lib/terminalPaneLayout";
-import { useCoreTerminalSync } from "./useCoreTerminalSync";
-import { useCoreTerminalActions } from "./useCoreTerminalActions";
+} from "../../../lib/terminalLayout";
+import { terminalTabName } from "../../../lib/terminalTabName";
+import { splitTerminalPane } from "../../../lib/terminalPaneLayout";
+import { useCoreTerminalSync, useOwnedCorePanes } from "../useCoreTerminalSync";
+import { useCoreTerminalActions } from "../useCoreTerminalActions";
 
 vi.mock("@app/herdr", async (original) => ({
   ...(await original<typeof import("@app/herdr")>()),
@@ -86,7 +86,7 @@ async function mount(initial: TerminalTab[], sync = true) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   let current = initial;
   let actions: ReturnType<typeof useCoreTerminalActions>;
-  let report: ReturnType<typeof useCoreTerminalSync>["onCoreReady"];
+  let report: ReturnType<typeof useOwnedCorePanes>["onCoreReady"];
   let replace: (update: (tabs: TerminalTab[]) => TerminalTab[]) => void;
   const selected = vi.fn();
   const host = document.createElement("div");
@@ -94,15 +94,11 @@ async function mount(initial: TerminalTab[], sync = true) {
   const root = createRoot(host);
   function Harness({ path = "/workspace" }: { path?: string }) {
     const [tabs, setTabs] = useState(initial);
-    const { onCoreReady: onReady, refreshCoreTabs } = useCoreTerminalSync(
-      sync,
-      tabs,
-      setTabs,
-      {
-        projectId: "demo",
-        path,
-      },
-    );
+    const { owned, onCoreReady: onReady } = useOwnedCorePanes();
+    const refreshCoreTabs = useCoreTerminalSync(sync, tabs, setTabs, owned, {
+      projectId: "demo",
+      path,
+    });
     const coreActions = useCoreTerminalActions(
       setTabs,
       selected,

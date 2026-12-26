@@ -1,4 +1,5 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
+import type { useSessionTabs } from "./useSessionTabs";
 import {
   isTerminalTabVisible,
   type TerminalTab,
@@ -10,17 +11,19 @@ import {
  * at once and stays in the layout until its terminals have ended.
  */
 export function useDevelopmentTabs(
-  tabs: TerminalTab[],
+  { tabs, fallback }: ReturnType<typeof useSessionTabs>,
   activeId: string,
   setTabs: Dispatch<SetStateAction<TerminalTab[]>>,
   setActiveId: (id: string) => void,
 ) {
   const [closingIds, setClosingIds] = useState<string[]>([]);
-  const visibleTabs = tabs.filter(
+  const visible = tabs.filter(
     (tab) => isTerminalTabVisible(tab) && !closingIds.includes(tab.id),
   );
-  const active =
-    visibleTabs.find((tab) => tab.id === activeId) ?? visibleTabs.at(-1);
+  const selected = visible.find((tab) => tab.id === activeId);
+  const { visibleTabs, active } = selected
+    ? { visibleTabs: visible, active: selected }
+    : fallback(visible);
   return {
     visibleTabs,
     active,
@@ -47,7 +50,8 @@ export function useDevelopmentTabs(
       );
       if (active?.id === tab.id)
         setActiveId(
-          visibleTabs.filter((item) => item.id !== tab.id).at(-1)?.id ?? "",
+          fallback(visibleTabs.filter((item) => item.id !== tab.id)).active
+            ?.id ?? "",
         );
     },
   };

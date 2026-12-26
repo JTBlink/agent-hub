@@ -4,6 +4,7 @@ import {
   type TerminalTab,
 } from "../../lib/terminalLayout";
 import {
+  isTuiTab,
   sessionTabs,
   tabCoreSession,
   type OwnedPanes,
@@ -14,6 +15,19 @@ interface Strip {
   ids: string[];
   /** Kept while a plain Shell, which belongs to no session, is selected. */
   session?: string;
+}
+
+// Only explicitly selecting the TUI should reveal every shared session.
+function fallbackStrip(
+  tabs: TerminalTab[],
+  owned: OwnedPanes,
+  session?: string,
+) {
+  const visibleTabs = sessionTabs(tabs, undefined, owned, session);
+  const choices = session
+    ? visibleTabs.filter((tab) => !isTuiTab(tab))
+    : visibleTabs;
+  return { visibleTabs, active: choices.at(-1) };
 }
 
 /**
@@ -34,13 +48,11 @@ export function useSessionTabs(
     strip.scopeKey === scopeKey ? strip : { scopeKey, ids: [] };
   let selected = tabs.find((tab) => tab.id === activeId);
   if (!selected && previous.ids.includes(activeId)) {
+    const priorIds = new Set(previous.ids);
     const remaining = tabs.filter(
-      (tab) => previous.ids.includes(tab.id) && isTerminalTabVisible(tab),
+      (tab) => priorIds.has(tab.id) && isTerminalTabVisible(tab),
     );
-    // A legacy TUI tab's strip also lists other sessions' shared tabs.
-    selected = sessionTabs(remaining, undefined, owned, previous.session).at(
-      -1,
-    );
+    selected = fallbackStrip(remaining, owned, previous.session).active;
     if (selected) setActiveId(selected.id);
   }
   const session =
@@ -56,5 +68,10 @@ export function useSessionTabs(
       strip.ids.some((id, index) => id !== ids[index]))
   )
     setStrip({ scopeKey, ids, session });
-  return { tabs: scoped, session };
+  return {
+    tabs: scoped,
+    session,
+    fallback: (visible: TerminalTab[]) =>
+      fallbackStrip(visible, owned, session),
+  };
 }

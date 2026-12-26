@@ -47,7 +47,11 @@ import {
 } from "./useTerminalLayout";
 import { TerminalTabBarActions } from "./TerminalTabBarActions";
 import { hasSharedHerdrTab, terminalTabLabel } from "../../lib/terminalTabName";
-import { useCoreTerminalSync, type CoreSnapshot } from "./useCoreTerminalSync";
+import {
+  useCoreTerminalSync,
+  useOwnedCorePanes,
+  type CoreSnapshot,
+} from "./useCoreTerminalSync";
 import { TerminalTabs } from "./TerminalTabs";
 import { TerminalToolbar } from "./TerminalToolbar";
 import { useActiveWorkspace } from "../../hooks/useActiveWorkspace";
@@ -158,12 +162,25 @@ export function TerminalWorkspace({
     setActiveIds((previous) => ({ ...previous, [scopeKey]: id }));
   };
   const controls = useRef(new Map<string, PaneControl>());
-  const { onCoreReady, refreshCoreTabs, owned } = useCoreTerminalSync(
+  const { owned, onCoreReady } = useOwnedCorePanes();
+  const sessionStrip = useSessionTabs(
+    scopedTabs,
+    activeId,
+    owned,
+    scopeKey,
+    setActiveId,
+  );
+  const refreshCoreTabs = useCoreTerminalSync(
     visible,
     scopedTabs,
     setTabs,
+    owned,
     ready && herdrEnabled && scopedProject && scopedPath
-      ? { projectId: scopedProject, path: scopedPath }
+      ? {
+          projectId: scopedProject,
+          path: scopedPath,
+          session: sessionStrip.session,
+        }
       : undefined,
     coreSnapshot,
   );
@@ -258,15 +275,8 @@ export function TerminalWorkspace({
       replace: true,
     });
   }, [visible, ready, legacy, tabs.length, location.state, projects, navigate]);
-  const sessionStrip = useSessionTabs(
-    scopedTabs,
-    activeId,
-    owned,
-    scopeKey,
-    setActiveId,
-  );
   const { visibleTabs, active, hideService, revealService, closing } =
-    useDevelopmentTabs(sessionStrip.tabs, activeId, setTabs, setActiveId);
+    useDevelopmentTabs(sessionStrip, activeId, setTabs, setActiveId);
   const displayedId = active?.id ?? "";
   useAgentContextSource(
     () => {
@@ -566,7 +576,7 @@ export function TerminalWorkspace({
                 </button>
               </div>
             )}
-            {!visibleTabs.length && (
+            {!active && (
               <div
                 role="status"
                 className="flex flex-1 items-center justify-center text-sm text-muted"

@@ -46,26 +46,8 @@ function corePaneTarget(tab: TerminalTab, pane: string, owned: OwnedPanes) {
   return ownedSharedTarget(tab, owner) ?? owner;
 }
 
-/** Keep the current checkout's shared tabs in sync with Herdr Core snapshots. */
-export function useCoreTerminalSync(
-  visible: boolean,
-  tabs: TerminalTab[],
-  setTabs: Dispatch<SetStateAction<TerminalTab[]>>,
-  scope?: { projectId: string; path: string },
-  coreSnapshot?: RefObject<CoreSnapshot | null>,
-) {
-  const projectId = scope?.projectId;
-  const path = scope?.path;
-  const [snapshotRevision, refreshCoreTabs] = useReducer(
-    (revision: number) => revision + 1,
-    0,
-  );
-  const requestedRevision = useRef(snapshotRevision);
+export function useOwnedCorePanes() {
   const [owned, setOwned] = useState<OwnedPanes>({});
-  const latestTabs = useRef(tabs);
-  useLayoutEffect(() => {
-    latestTabs.current = tabs;
-  }, [tabs]);
   const onCoreReady = useCallback(
     (pane: string, identity?: PaneControl["coreTerminal"]) => {
       setOwned((old) => {
@@ -84,10 +66,35 @@ export function useCoreTerminalSync(
     },
     [],
   );
+  return { owned, onCoreReady };
+}
+
+/** Keep the current checkout's shared tabs in sync with Herdr Core snapshots. */
+export function useCoreTerminalSync(
+  visible: boolean,
+  tabs: TerminalTab[],
+  setTabs: Dispatch<SetStateAction<TerminalTab[]>>,
+  owned: OwnedPanes,
+  scope?: { projectId: string; path: string; session?: string },
+  coreSnapshot?: RefObject<CoreSnapshot | null>,
+) {
+  const projectId = scope?.projectId;
+  const path = scope?.path;
+  const [snapshotRevision, refreshCoreTabs] = useReducer(
+    (revision: number) => revision + 1,
+    0,
+  );
+  const requestedRevision = useRef(snapshotRevision);
+  const latestTabs = useRef(tabs);
+  useLayoutEffect(() => {
+    latestTabs.current = tabs;
+  }, [tabs]);
   const sessions = JSON.stringify(
     [
       ...new Set([
         ...(projectId ? [DEFAULT_HERDR_SESSION] : []),
+        // The selected session can gain a shared tab after its last pane closes.
+        ...(scope?.session ? [scope.session] : []),
         ...tabs.flatMap((tab) =>
           tab.panes.flatMap((pane) => {
             const session = corePaneTarget(tab, pane, owned)?.session;
@@ -354,5 +361,5 @@ export function useCoreTerminalSync(
     coreSnapshot,
     snapshotRevision,
   ]);
-  return { onCoreReady, refreshCoreTabs, owned };
+  return refreshCoreTabs;
 }

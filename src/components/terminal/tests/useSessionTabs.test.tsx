@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { TerminalTab } from "../../../lib/terminalLayout";
 import { useSessionTabs } from "../useSessionTabs";
+import { useDevelopmentTabs } from "../useDevelopmentTabs";
 
 const path = "/projects/demo";
 const tab = (id: string, session?: string, core = true): TerminalTab => ({
@@ -35,6 +36,8 @@ const tab = (id: string, session?: string, core = true): TerminalTab => ({
 let state: {
   ids: string[];
   activeId: string;
+  displayed?: string;
+  closing: (id: string, closing: boolean) => void;
   session?: string;
   setTabs: (tabs: TerminalTab[]) => void;
   setActiveId: (id: string) => void;
@@ -49,15 +52,23 @@ function Strip({ initial, scope }: { initial: TerminalTab[]; scope: string }) {
     scope,
     setActiveId,
   );
+  const { active, visibleTabs, closing } = useDevelopmentTabs(
+    strip,
+    activeId,
+    setTabs,
+    setActiveId,
+  );
   useLayoutEffect(() => {
     state = {
-      ids: strip.tabs.map(({ id }) => id),
+      ids: visibleTabs.map(({ id }) => id),
       session: strip.session,
       activeId,
+      displayed: active?.id,
+      closing: closing.mark,
       setTabs,
       setActiveId,
     };
-  }, [strip.tabs, strip.session, activeId]);
+  }, [visibleTabs, strip.session, activeId, active, closing]);
   return null;
 }
 
@@ -87,11 +98,32 @@ it("keeps the session while a plain Shell is selected and after it closes", asyn
 });
 
 it("returns to the previous session when a legacy TUI tab closes", async () => {
-  const tui = tab("tui", "legacy", false);
+  const tui = tab("tui", "tui:legacy", false);
   await render([d1, d2, tui, r1]);
   await act(async () => state.setActiveId("tui"));
+  expect(state.ids).toEqual(["d1", "d2", "tui", "r1"]);
+  expect(state.displayed).toBe("tui");
+  await act(async () => state.closing("tui", true));
+  expect(state.displayed).toBe("d2");
+  expect(state.ids).toEqual(["d1", "d2"]);
   await act(async () => state.setTabs([d1, d2, r1]));
   expect(state).toMatchObject({ ids: ["d1", "d2"], activeId: "d2" });
+});
+
+it("keeps another Core tab selected even when a legacy TUI follows it", async () => {
+  const tui = tab("tui", "tui:legacy", false);
+  await render([d1, d2, tui, r1]);
+  await act(async () => state.setTabs([d2, tui, r1]));
+  expect(state).toMatchObject({ ids: ["d2", "tui"], activeId: "d2" });
+  await act(async () => state.closing("d2", true));
+  expect(state.displayed).toBeUndefined();
+  await act(async () => state.closing("d2", false));
+  expect(state.displayed).toBe("d2");
+  await act(async () => state.setTabs([tui, r1]));
+  expect(state).toMatchObject({ ids: ["tui"], session: "default" });
+  expect(state.displayed).toBeUndefined();
+  await act(async () => state.setActiveId("tui"));
+  expect(state.displayed).toBe("tui");
 });
 
 it("keeps an emptied strip in its session across pages but not checkouts", async () => {
