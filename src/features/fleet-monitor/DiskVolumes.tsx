@@ -1,5 +1,6 @@
 import { HardDrive } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { CopyTextButton } from "../../components/CopyTextButton";
 import { diskCapacity } from "../../lib/systemLoad";
 import type { FleetVolume } from "./api";
 import { volumePercent } from "./capacity";
@@ -49,7 +50,7 @@ export function DiskVolumes({
                 className={fresh ? "text-secondary" : "text-muted"}
               >
                 <th scope="row" className="select-text break-words font-medium">
-                  <bdi>{volume.mount}</bdi>
+                  <VolumePath mount={volume.mount} />
                 </th>
                 <td>
                   <div
@@ -75,5 +76,27 @@ export function DiskVolumes({
         </tbody>
       </table>
     </div>
+  );
+}
+
+export function VolumePath({
+  mount,
+  compact = false,
+}: {
+  mount: string;
+  compact?: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <CopyTextButton
+      text={mount}
+      label={`${t("common.copyPath")} ${mount}`}
+      copiedMessage={t("common.pathCopied")}
+      className="min-w-0 max-w-full shrink cursor-pointer p-0 text-left text-inherit hover:text-accent hover:underline"
+    >
+      <bdi className={compact ? "truncate" : "min-w-0 break-words"}>
+        {mount}
+      </bdi>
+    </CopyTextButton>
   );
 }

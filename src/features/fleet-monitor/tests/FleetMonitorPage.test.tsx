@@ -195,6 +195,12 @@ it("locates an alert in its original Core and preserves the stale reading", asyn
       ]),
     );
     expect(detail?.textContent).toContain("Last known readings");
+    expect(detail?.querySelector("time")?.textContent).toBe(
+      new Date(sample.at).toLocaleString("en", {
+        dateStyle: "short",
+        timeStyle: "medium",
+      }),
+    );
     expect(
       Array.from(detail!.querySelectorAll('[role="meter"]'), (meter) => [
         meter.getAttribute("aria-label"),

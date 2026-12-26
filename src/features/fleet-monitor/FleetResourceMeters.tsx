@@ -2,7 +2,7 @@ import { Cpu, HardDrive, MemoryStick } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { diskCapacity, loadPercent } from "../../lib/systemLoad";
 import type { FleetMachine } from "./api";
-import { DiskVolumes } from "./DiskVolumes";
+import { DiskVolumes, VolumePath } from "./DiskVolumes";
 import { availableCapacity, validVolume, volumePercent } from "./capacity";
 import type { formatPercent } from "./format";
 import { ResourceChart } from "./ResourceChart";
@@ -65,9 +65,16 @@ export function FleetResourceMeters({
           >
             <div className="fleet-resource-label flex min-w-0 items-center gap-1.5 text-secondary">
               <Icon size={15} className="shrink-0" aria-hidden="true" />
-              <span className="truncate" title={label}>
-                {label}
-              </span>
+              {volume ? (
+                <>
+                  {metrics[key]}
+                  <VolumePath mount={volume.mount} compact />
+                </>
+              ) : (
+                <span className="truncate" title={label}>
+                  {label}
+                </span>
+              )}
             </div>
             {value === null ? (
               <span className="fleet-missing text-muted">—</span>

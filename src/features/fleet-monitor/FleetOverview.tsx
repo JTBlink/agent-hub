@@ -363,7 +363,7 @@ function MachineStatus({
   sampling,
   time,
 }: Pick<CardProps, "machine" | "connection" | "sampling" | "time">) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const online = machine.connection === "online";
   const fresh = online && machine.sampling === "fresh";
   const sample = machine.sample;
@@ -391,7 +391,10 @@ function MachineStatus({
         >
           {new Date(sample.at).toDateString() === new Date().toDateString()
             ? time.format(sample.at)
-            : new Date(sample.at).toLocaleDateString()}
+            : new Date(sample.at).toLocaleString(i18n.language, {
+                dateStyle: "short",
+                timeStyle: "medium",
+              })}
         </time>
       )}
     </div>

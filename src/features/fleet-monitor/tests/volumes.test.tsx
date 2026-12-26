@@ -1,11 +1,16 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it } from "vitest";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { expect, it, vi } from "vitest";
 import i18n, { i18nReady } from "../../../i18n";
 import type { FleetMachine } from "../api";
 import { FleetResourceMeters } from "../FleetResourceMeters";
 import { formatPercent } from "../format";
 import { sortMachines } from "../filters";
+
+vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
 
 const gib = 1024 ** 3;
 const base: FleetMachine = {
@@ -36,11 +41,10 @@ const base: FleetMachine = {
   observed_at: 10,
   last_attempt_at: 10,
 };
-async function resources(machine: FleetMachine) {
+async function meters(machine: FleetMachine) {
   await i18nReady;
   await i18n.changeLanguage("en");
-  const el = document.createElement("div");
-  el.innerHTML = renderToStaticMarkup(
+  return (
     <FleetResourceMeters
       machine={machine}
       metrics={{
@@ -49,10 +53,46 @@ async function resources(machine: FleetMachine) {
         disk_percent: "Disk",
       }}
       percent={formatPercent("en")}
-    />,
+    />
   );
+}
+async function resources(machine: FleetMachine) {
+  const el = document.createElement("div");
+  el.innerHTML = renderToStaticMarkup(await meters(machine));
   return el;
 }
+it.each([
+  ["/Volumes/Work Data"],
+  ["/", "/Volumes/Lenovo"],
+  ["/ssd", "/data"],
+  ["C:", "D:"],
+])("copies only the mount text for %s", async (...mounts) => {
+  const volumes = mounts.map((mount) => ({
+    mount,
+    total_bytes: gib,
+    available_bytes: 0,
+  }));
+  const view = await meters({ ...base, volumes });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.mocked(writeText).mockClear();
+  try {
+    await act(async () => root.render(view));
+    for (const mount of mounts) {
+      const button = Array.from(container.querySelectorAll("button")).find(
+        (item) => item.textContent === mount,
+      );
+      expect(button?.getAttribute("aria-label")).toContain(mount);
+      await act(async () => button!.click());
+      expect(writeText).toHaveBeenLastCalledWith(mount);
+    }
+    expect(writeText).toHaveBeenCalledTimes(mounts.length);
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
 it("renders every partition's capacity and usage without a duplicate system disk", async () => {
   const el = await resources(base);
   expect(
