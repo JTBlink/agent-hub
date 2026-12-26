@@ -30,6 +30,6 @@
 "$SM" screenshot shortcut show --json
 ```
 
-`set` 支持 Control、Alt、Shift、Command 等修饰键加字母、数字或功能键。macOS 默认 Control + Shift + A，保留 Option + A 输入 å。Windows 和 Linux 默认 Alt + A。完成动作可选 save 或 copy，仅影响交互截图。`clear` 仅关闭全局键，`reset` 仅恢复默认键。修改后读回 settings、available 和 suspended。若报告冲突，读回当前设置并选择其他组合。超时先检查实际状态，不自动重试。
+`set` 支持 Control、Alt、Shift、Command 等修饰键加字母、数字或功能键。macOS 默认 Command + Shift + A，保留 Option + A 输入 å。Windows 和 Linux 默认 Alt + A。完成动作可选 save 或 copy，仅影响交互截图。`clear` 仅关闭全局键，`reset` 仅恢复默认键。修改后读回 settings、available 和 suspended。若报告冲突，读回当前设置并选择其他组合。超时先检查实际状态，不自动重试。
 
 使用 UU 远程时，在需要截图的被控电脑上运行 CLI。控制端的 CLI 始终操作控制端自身。截图不会通过此命令自动传回。Linux 全局热键依赖 X11，Wayland 截图仅支持单屏，需要合成器支持 grim 并已安装该工具。

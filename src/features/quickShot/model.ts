@@ -1,6 +1,6 @@
 import type { ShotPreferences as Preferences } from "../../lib/quickShotApi";
 export const defaults = (mac: boolean): Preferences => ({
-  capture: mac ? "Ctrl+Shift+A" : "Alt+A",
+  capture: mac ? "Shift+Meta+A" : "Alt+A",
   copy: false,
 });
 export function chord(
@@ -42,4 +42,10 @@ export function conflict(value: string, mac: boolean, reserved: string[]) {
   )
     return "reserved";
   return null;
+}
+
+export function shortcutLabel(chord: string, mac: boolean) {
+  return mac
+    ? chord.replace("Shift+Meta+", "⌘+Shift+").replace("Meta+", "⌘+")
+    : chord.replace("Meta+", "Win+");
 }

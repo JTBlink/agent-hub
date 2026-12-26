@@ -11,7 +11,7 @@ it("records exact platform modifiers without swallowing Option+A or modified var
   };
   expect(conflict(chord(a), true, [])).toBe("option");
   expect(chord({ ...a, ctrlKey: true })).not.toBe(defaults(false).capture);
-  expect(chord({ ...a, altKey: false, ctrlKey: true, shiftKey: true })).toBe(
+  expect(chord({ ...a, altKey: false, metaKey: true, shiftKey: true })).toBe(
     defaults(true).capture,
   );
   expect(conflict("Meta+K", true, ["Mod+K"])).toBe("reserved");

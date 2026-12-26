@@ -17,7 +17,11 @@ import {
 } from "lucide-react";
 import { QuickShot } from "../../../src/features/quickShot/editor/QuickShot";
 import { ShortcutSettings } from "../../../src/features/quickShot/ShortcutSettings";
-import { defaults, chord } from "../../../src/features/quickShot/model";
+import {
+  defaults,
+  chord,
+  shortcutLabel,
+} from "../../../src/features/quickShot/model";
 
 import zh from "../../../src/i18n/zh.json";
 import fleet from "../../images/fleet.png";
@@ -160,7 +164,7 @@ function Demo() {
   const capture = (
     <button onClick={() => go("shot")}>
       <ScanLine />
-      快速截图 <kbd>{prefs.capture}</kbd>
+      快速截图 <kbd>{shortcutLabel(prefs.capture, mac)}</kbd>
     </button>
   );
   if (active)

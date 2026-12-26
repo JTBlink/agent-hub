@@ -55,7 +55,7 @@ it("records, rejects collisions without changing the previous key, disables and 
     expect(save).not.toHaveBeenCalled();
     save.mockRejectedValueOnce("conflict");
     await press("KeyG", { ctrlKey: true, shiftKey: true });
-    expect(trigger.textContent).toBe("Ctrl+Shift+A");
+    expect(trigger.textContent).toBe("⌘+Shift+A");
     expect(container.textContent).toContain(zh.quickShot.conflict);
     await act(async () => trigger.click());
     await press("KeyG", { ctrlKey: true, shiftKey: true });

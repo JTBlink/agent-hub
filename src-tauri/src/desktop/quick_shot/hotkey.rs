@@ -13,7 +13,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             capture: if cfg!(target_os = "macos") {
-                "Ctrl+Shift+A"
+                "Shift+Meta+A"
             } else {
                 "Alt+A"
             }

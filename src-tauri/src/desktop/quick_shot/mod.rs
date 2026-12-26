@@ -16,8 +16,19 @@ pub const LABEL: &str = "quick-shot";
 pub struct Session {
     busy: AtomicBool,
     frame: Mutex<Option<Vec<u8>>>,
+    ready: Mutex<Option<std::sync::mpsc::Sender<()>>>,
 }
 impl Session {
+    pub fn present(&self) -> Result<(), String> {
+        self.ready
+            .lock()
+            .unwrap()
+            .take()
+            .ok_or("No pending screenshot")?
+            .send(())
+            .map_err(|_| "Screenshot expired".to_string())
+    }
+
     pub fn take(&self) -> Result<tauri::ipc::Response, String> {
         self.frame
             .lock()
@@ -34,7 +45,9 @@ pub fn setup(app: &AppHandle, store: &SkillStore) {
 }
 pub fn start(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(LABEL) {
-        let _ = window.set_focus();
+        if window.is_visible().unwrap_or(false) {
+            let _ = window.set_focus();
+        }
         return;
     }
     if app.state::<Session>().busy.swap(true, Ordering::AcqRel) {
@@ -48,6 +61,7 @@ pub fn start(app: &AppHandle) {
         let state = app.state::<Session>();
         if let Err(err) = res {
             state.frame.lock().unwrap().take();
+            state.ready.lock().unwrap().take();
             if let Some(window) = app.get_webview_window(LABEL) {
                 let _ = window.destroy();
             }
@@ -127,6 +141,9 @@ fn open(app: &AppHandle) -> anyhow::Result<()> {
     let pos = monitor.position();
     let size = monitor.size();
     *app.state::<Session>().frame.lock().unwrap() = Some(frame_bytes(frame));
+    // Wait on this capture worker only. The event loop must keep servicing frame IPC.
+    let (ready, loaded) = std::sync::mpsc::channel();
+    *app.state::<Session>().ready.lock().unwrap() = Some(ready);
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
         .title("AgentHub · Screenshot")
         .decorations(false)
@@ -135,6 +152,8 @@ fn open(app: &AppHandle) -> anyhow::Result<()> {
         .visible_on_all_workspaces(true)
         .skip_taskbar(true)
         .resizable(false)
+        .background_color(tauri::window::Color(17, 25, 35, 255))
+        .focused(false)
         .visible(false)
         .inner_size(size.width as f64 / scale, size.height as f64 / scale)
         .position(pos.x as f64 / scale, pos.y as f64 / scale)
@@ -144,10 +163,14 @@ fn open(app: &AppHandle) -> anyhow::Result<()> {
     window.on_window_event(move |event| {
         if matches!(event, tauri::WindowEvent::Destroyed) {
             handle.state::<Session>().frame.lock().unwrap().take();
+            handle.state::<Session>().ready.lock().unwrap().take();
         }
     });
     window.set_position(*pos)?;
     window.set_size(*size)?;
+    loaded
+        .recv_timeout(std::time::Duration::from_secs(12))
+        .map_err(|_| anyhow::anyhow!("Screenshot canvas did not become ready"))?;
     window.show()?;
     window.set_focus()?;
     if let Some(view) = app.get_webview(LABEL) {

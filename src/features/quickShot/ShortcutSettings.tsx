@@ -9,7 +9,7 @@ import {
   type ShotStatus,
   type ShotPreferences as Preferences,
 } from "../../lib/tauri";
-import { defaults, chord, conflict } from "./model";
+import { defaults, chord, conflict, shortcutLabel } from "./model";
 
 export function ShortcutSettings({
   service = quickShot,
@@ -72,7 +72,7 @@ export function ShortcutSettings({
       </p>
     );
   const { settings } = status;
-  const key = settings.capture.replace("Meta+", mac ? "⌘+" : "Win+");
+  const key = shortcutLabel(settings.capture, mac);
   return (
     <section className="max-w-3xl space-y-4 text-sm text-primary">
       <h2 className="flex items-center gap-2 font-semibold">

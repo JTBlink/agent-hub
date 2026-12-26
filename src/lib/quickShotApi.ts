@@ -14,6 +14,7 @@ export const quickShot = {
   read: () => invoke<ShotStatus>("quick_shot_settings"),
   save: (settings: ShotPreferences) =>
     invoke<ShotStatus>("set_quick_shot_settings", { settings }),
+  present: () => invoke<void>("present_quick_shot"),
   frame: () => invoke<ArrayBuffer>("take_quick_shot"),
   export: (png: ArrayBuffer, action: "save" | "copy" | "agent") =>
     invoke<string>("export_quick_shot", png, {

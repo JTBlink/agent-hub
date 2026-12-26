@@ -69,3 +69,12 @@ fn desktop_and_cli_share_normalization_and_reservations() {
     #[cfg(target_os = "macos")]
     assert!(normalize("Option+A").is_err());
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn mac_default_matches_command_shift_a() {
+    assert_eq!(
+        normalize("Command+Shift+A").unwrap(),
+        Preferences::default().capture
+    );
+}

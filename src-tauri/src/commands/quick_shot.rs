@@ -27,6 +27,10 @@ pub fn take_quick_shot(
     state.take()
 }
 #[tauri::command]
+pub fn present_quick_shot(state: tauri::State<'_, quick_shot::Session>) -> Result<(), String> {
+    state.present()
+}
+#[tauri::command]
 pub fn close_quick_shot(window: tauri::WebviewWindow) -> Result<(), String> {
     window.destroy().map_err(|e| e.to_string())
 }
@@ -95,6 +99,7 @@ pub(crate) fn overlay_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bo
         crate::commands::get_build_info,
         crate::commands::quick_shot::quick_shot_settings,
         crate::commands::quick_shot::take_quick_shot,
+        crate::commands::quick_shot::present_quick_shot,
         crate::commands::quick_shot::export_quick_shot,
         crate::commands::quick_shot::close_quick_shot,
         crate::commands::quick_shot::pin_quick_shot,
