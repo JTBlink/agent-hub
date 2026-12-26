@@ -58,22 +58,25 @@ export function shotRoute(
   checkImage: (id: string) => Promise<boolean>,
   fallback: () => void,
 ) {
+  let latestId: string | undefined;
   let pending: { id: string; target?: Destination } | undefined;
   return async ({ stage, id }: { stage: "begin" | "paste"; id: string }) => {
     if (stage === "begin") {
+      latestId = id;
       pending = { id, target: read() };
       return;
     }
     if (pending?.id !== id) return;
     const { target } = pending;
     pending = undefined;
-    if (!target || !(await checkImage(id).catch(() => false))) {
+    const confirmed = target && (await checkImage(id).catch(() => false));
+    if (id !== latestId) return;
+    if (!confirmed) {
       fallback();
       return;
     }
     const active = read();
     if (
-      pending ||
       active?.pane !== target.pane ||
       active.identity !== target.identity ||
       !active.pane.pasteImage?.()
