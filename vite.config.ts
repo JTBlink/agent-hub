@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import react from "@vitejs/plugin-react";
 import { productViteConfig } from "./packages/agent-hub-core/build/vite-plugin.mjs";
+import { dependencyRecovery } from "./scripts/app/vite-recovery";
 import { helpContentPlugin } from "./scripts/docs/vite-plugin.mjs";
 import defaultContent from "./src-tauri/default-content.json";
 import { parseSkillDocument } from "./src/lib/skillDocument";
@@ -70,6 +71,7 @@ export default defineConfig({
   plugins: [
     ...(product.plugins ?? []),
     react(),
+    dependencyRecovery(),
     {
       name: "agent-hub-recommended-skills",
       resolveId(id) {
