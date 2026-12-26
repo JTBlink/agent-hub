@@ -65,7 +65,16 @@ export function renderCrop(
     else {
       ctx.save();
       ctx.translate(-r.x, -r.y);
-      drawShape(ctx, mark);
+      if (mark.tool === "text" && mark.text) {
+        const origin = mark.points[0];
+        mark.text.split("\n").forEach((text, i) =>
+          drawShape(ctx, {
+            ...mark,
+            text,
+            points: [{ x: origin.x, y: origin.y + i * mark.width * 6.25 }],
+          }),
+        );
+      } else drawShape(ctx, mark);
       ctx.restore();
     }
   }

@@ -8,7 +8,7 @@
 "$SM" screenshot open
 ```
 
-`screenshot` 等同于 `screenshot open`。返回 `requested` 表示已请求打开编辑器，用户仍需框选和确认。不要将它视为已保存的图片。需要交互标注、钉图或添加到 Agent 草稿时用此入口。
+`screenshot` 等同于 `screenshot open`。返回 `requested` 表示已请求打开编辑器，用户仍需框选和确认。不要将它视为已保存的图片。需要交互标注、钉图或复制到剪贴板并粘贴到活动 Agent 窗格时用此入口。
 
 ## 保存或复制
 

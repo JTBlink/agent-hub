@@ -6,7 +6,7 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
     let overlay = commands::quick_shot::overlay_handler();
     let workspace = commands::ipc::main_only(tauri::generate_handler![
         commands::quick_shot::start_quick_shot,
-        commands::quick_shot::take_shot_attachment,
+        commands::quick_shot::confirm_shot_paste,
         commands::quick_shot::quick_shot_settings,
         commands::quick_shot::set_quick_shot_settings,
         #[cfg(feature = "ports")]

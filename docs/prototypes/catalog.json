@@ -6,7 +6,7 @@
     "status": "已有实现",
     "path": "/docs/prototypes/quick-shot/",
     "source": "docs/prototypes/quick-shot/",
-    "implementation": "正式版支持菜单、命令面板和自定义全局快捷键，复用截图编辑器和设置组件。原型使用示例屏幕，模拟远程保存、钉图与 Agent 草稿。"
+    "implementation": "正式版支持菜单、命令面板和自定义全局快捷键，复用截图编辑器和设置组件。原型使用示例屏幕，模拟远程保存、钉图与 Agent 粘贴。"
   },
   {
     "id": "contribution-dashboard",

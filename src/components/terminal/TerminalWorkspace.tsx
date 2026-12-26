@@ -1,3 +1,4 @@
+import { useActiveShotPane } from "../../hooks/useShotAttachment";
 import {
   isHerdrCoreTarget,
   isHerdrTuiTarget,
@@ -321,6 +322,7 @@ export function TerminalWorkspace({
   useLayoutEffect(() => {
     if (visible && active) rememberActive(active.id);
   }, [visible, active, rememberActive]);
+  useActiveShotPane(activeTarget, visible ? active : undefined);
   const herdr = useHerdrShortcut(() => activeTarget.current, visible);
   const activeHerdrTarget = herdrEnabled
     ? (active?.paneAttachments?.[active.activePane]?.target ??

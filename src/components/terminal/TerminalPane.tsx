@@ -459,6 +459,19 @@ export function TerminalPane({
               },
               read: readScreen,
               paste,
+              pasteImage: () => {
+                if (
+                  disposed ||
+                  ended ||
+                  session.exited ||
+                  !visibleRef.current ||
+                  !activeRef.current
+                )
+                  return false;
+                terminal.focus();
+                terminal.input("\x16", true);
+                return true;
+              },
               pasteText: (text) => {
                 if (disposed || !visibleRef.current || !activeRef.current)
                   return;

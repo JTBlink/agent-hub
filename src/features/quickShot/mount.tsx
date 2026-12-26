@@ -1,7 +1,7 @@
 import { flushSync } from "react-dom";
 import i18n from "../../i18n";
 import { createRoot } from "react-dom/client";
-import { quickShot } from "../../lib/tauri";
+import { quickShot } from "../../lib/quickShotApi";
 import { frameCanvas } from "./editor/render";
 import { QuickShot } from "./editor/QuickShot";
 
@@ -22,8 +22,6 @@ export async function mountShot(root: HTMLElement) {
               label: "Agent",
               title: i18n.t("quickShot.agent"),
               async run(data) {
-                if (Math.ceil(data.byteLength / 3) * 4 > 3 * 1024 * 1024)
-                  throw new Error(i18n.t("agentSidebar.imageLimit"));
                 await quickShot.export(data, "agent");
               },
             },

@@ -612,3 +612,23 @@ it("does not resize the PTY again when the measured grid is unchanged", async ()
     geometry.mockRestore();
   }
 });
+
+it("inserts the screenshot with one image-paste key and no submit, only while active", async () => {
+  const control: { current: PaneControl | null } = { current: null };
+  const onReady = (value: PaneControl | null) => {
+    control.current = value;
+  };
+  const show = (active: boolean) =>
+    act(async () =>
+      root.render(
+        <TerminalPane projectId="demo" active={active} onReady={onReady} />,
+      ),
+    );
+  await show(true);
+  await act(async () => finishFonts());
+  expect(control.current?.pasteImage?.()).toBe(true);
+  expect(renderer.input).toHaveBeenCalledExactlyOnceWith("\x16", true);
+  await show(false);
+  expect(control.current?.pasteImage?.()).toBe(false);
+  expect(renderer.input).toHaveBeenCalledTimes(1);
+});

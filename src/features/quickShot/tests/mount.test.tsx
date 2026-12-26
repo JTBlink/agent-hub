@@ -8,7 +8,7 @@ const service = vi.hoisted(() => ({
   present: vi.fn(async () => {}),
   close: vi.fn(async () => {}),
 }));
-vi.mock("../../../lib/tauri", () => ({ quickShot: service }));
+vi.mock("../../../lib/quickShotApi", () => ({ quickShot: service }));
 vi.mock("../../../i18n", () => ({ default: { t: (key: string) => key } }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -37,4 +37,17 @@ it("keeps the native window hidden until the captured canvas is mounted", async 
   expect(service.present).toHaveBeenCalledOnce();
   expect(service.close).not.toHaveBeenCalled();
   root.remove();
+});
+
+it("does not request a visible window if loading the frame fails", async () => {
+  const warn = vi.spyOn(console, "error").mockImplementation(() => {});
+  service.present.mockClear();
+  service.frame.mockRejectedValueOnce(new Error("Frame expired"));
+  try {
+    await mountShot(document.createElement("div"));
+    expect(service.present).not.toHaveBeenCalled();
+    expect(service.close).toHaveBeenCalledOnce();
+  } finally {
+    warn.mockRestore();
+  }
 });

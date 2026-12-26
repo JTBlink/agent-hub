@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { quickShot, type ShotStatus } from "../../lib/tauri";
+import { quickShot, type ShotStatus } from "../../lib/quickShotApi";
 import { chord } from "./model";
 
 const changed = "quick-shot-setting";

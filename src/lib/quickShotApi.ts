@@ -23,11 +23,19 @@ export const quickShot = {
   pin: (width: number, height: number) =>
     invoke<void>("pin_quick_shot", { width, height }),
   drag: () => invoke<void>("drag_quick_shot"),
-  attachment: (id: string) =>
-    invoke<ArrayBuffer>("take_shot_attachment", { id }),
   changed: (callback: () => void) =>
     listen("quick-shot-settings-changed", callback),
-  onAttachment: (receive: (image: string) => void) =>
-    listen<string>("quick-shot-attachment", (event) => receive(event.payload)),
+  confirmPaste: (id: string) => invoke<boolean>("confirm_shot_paste", { id }),
+  onPane: (
+    receive: (event: {
+      id: string;
+      label: string;
+      stage: "begin" | "paste";
+    }) => void,
+  ) =>
+    listen<{ id: string; label: string; stage: "begin" | "paste" }>(
+      "quick-shot-pane",
+      ({ payload }) => receive(payload),
+    ),
   close: () => invoke<void>("close_quick_shot"),
 };

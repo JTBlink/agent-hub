@@ -1,27 +1,12 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type PointerEvent,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { EditorHost } from "./host";
-import type { Point } from "../../../lib/imageMarkup";
-import { Toolbar, type Tool, type Action } from "./Toolbar";
-import { pixelRect } from "./geometry";
-import { renderCrop, exportPng, type Shape, type Rect } from "./render";
+import { useSelection } from "./useSelection";
+import { MarkControls, MarkStyle, TextEntry } from "./MarkControls";
+import { Toolbar, type Action } from "./Toolbar";
+import { handles, clamp } from "./selection";
+import { renderCrop, exportPng, type Rect } from "./render";
 import "./quickShot.css";
-
-const handles = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
-const clamp = (n: number, max: number) => Math.max(0, Math.min(n, max));
-
-interface Drag {
-  start: Point;
-  kind: string;
-  box?: Rect;
-  shape?: Shape;
-}
 
 export function QuickShot({
   frame,
@@ -36,21 +21,29 @@ export function QuickShot({
 }) {
   const { t } = useTranslation();
   const close = () => host.close();
-  const [rect, setRect] = useState<Rect | undefined>(initialSelection);
-  const [tool, select] = useState<Tool>("move");
-  const [color, ink] = useState("#ff493b");
-  const [marks, setMarks] = useState<Shape[]>([]);
-  const [future, setFuture] = useState<Shape[]>([]);
-  const [draft, preview] = useState<Shape>();
   const [radius, round] = useState(0),
     [shadow, shade] = useState(false);
-  const [moving, move] = useState(false),
-    [busy, lock] = useState(false);
+  const [busy, lock] = useState(false);
   const [notice, say] = useState("");
   const [pinned, pin] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null),
     base = useRef<HTMLDivElement>(null);
-  const drag = useRef<Drag | null>(null);
+  const editor = useSelection(frame, initialSelection, () =>
+    say(t("quickShot.limit")),
+  );
+  const {
+    rect,
+    setRect,
+    tool,
+    select,
+    color,
+    marks,
+    moving,
+    undo,
+    redo,
+    selected,
+    editing,
+  } = editor;
   const confirm = copy ? "copy" : "save";
   const scaleX = innerWidth / frame.width,
     scaleY = innerHeight / frame.height;
@@ -64,26 +57,8 @@ export function QuickShot({
   }, [frame]);
   useLayoutEffect(() => {
     if (rect && canvas.current)
-      renderCrop(
-        canvas.current,
-        frame,
-        rect,
-        draft ? [...marks, draft] : marks,
-        radius,
-      );
-  }, [frame, rect, marks, draft, radius]);
-  const undo = () => {
-    if (marks.length) {
-      setFuture([...future, marks.at(-1)!]);
-      setMarks(marks.slice(0, -1));
-    }
-  };
-  const redo = () => {
-    if (future.length) {
-      setMarks([...marks, future.at(-1)!]);
-      setFuture(future.slice(0, -1));
-    }
-  };
+      renderCrop(canvas.current, frame, rect, marks, radius);
+  }, [frame, rect, marks, radius]);
   async function finish(action: Action) {
     const target = canvas.current;
     if (!target || busy || moving || !rect?.width || !rect.height) return;
@@ -113,7 +88,40 @@ export function QuickShot({
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (e.isComposing || e.repeat) return;
+      if (e.isComposing || editing) return;
+      if (
+        (e.code === "Space" || e.key === " ") &&
+        !busy &&
+        !pinned &&
+        !(e.target instanceof HTMLInputElement)
+      ) {
+        e.preventDefault();
+        editor.hold(true);
+        return;
+      }
+      if (
+        !busy &&
+        !pinned &&
+        !moving &&
+        rect &&
+        !(e.target instanceof HTMLInputElement)
+      ) {
+        if (e.key === "Delete" || e.key === "Backspace") {
+          e.preventDefault();
+          editor.remove();
+          return;
+        }
+        if (e.key.startsWith("Arrow")) {
+          const n = e.shiftKey ? 10 : 1;
+          editor.nudge(
+            e.key === "ArrowLeft" ? -n : e.key === "ArrowRight" ? n : 0,
+            e.key === "ArrowUp" ? -n : e.key === "ArrowDown" ? n : 0,
+          );
+          e.preventDefault();
+          return;
+        }
+      }
+      if (e.repeat) return;
       if (e.key === "Escape") {
         close();
         return;
@@ -128,8 +136,8 @@ export function QuickShot({
       else if (mod && e.code === "KeyS" && !e.shiftKey) void finish("save");
       else if (mod && e.code === "KeyC" && !e.shiftKey) void finish("copy");
       else if (mod && e.code === "KeyZ") {
-        if (e.shiftKey) redo();
-        else undo();
+        if (e.shiftKey) redo?.();
+        else undo?.();
       } else if (mod && e.code === "KeyA") {
         setRect({ x: 0, y: 0, width: frame.width, height: frame.height });
       } else return;
@@ -138,138 +146,6 @@ export function QuickShot({
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
-  function point(e: PointerEvent) {
-    return {
-      x: clamp(Math.round(e.clientX / scaleX), frame.width),
-      y: clamp(Math.round(e.clientY / scaleY), frame.height),
-    };
-  }
-  function clipped(p: Point, r: Rect) {
-    return {
-      x: r.x + clamp(p.x - r.x, r.width),
-      y: r.y + clamp(p.y - r.y, r.height),
-    };
-  }
-  function down(e: PointerEvent<HTMLDivElement>) {
-    if (e.button !== 0 || busy) return;
-    if (document.activeElement instanceof HTMLElement)
-      document.activeElement.blur();
-    if (pinned) {
-      void host.drag();
-      return;
-    }
-    say("");
-    const p = point(e);
-    const handle = (e.target as HTMLElement).dataset.handle;
-    const inside =
-      rect &&
-      p.x >= rect.x &&
-      p.x <= rect.x + rect.width &&
-      p.y >= rect.y &&
-      p.y <= rect.y + rect.height;
-    const d: Drag = {
-      start: p,
-      kind: handle ?? (inside ? tool : "new"),
-      box: rect,
-    };
-    if (rect && inside && !handle && tool !== "move") {
-      if (marks.length >= 100) {
-        say(t("quickShot.limit"));
-        return;
-      }
-      const points = [clipped(p, rect)];
-      const text =
-        tool === "text"
-          ? window.prompt(t("preview.markupTool.text"))?.trim()
-          : undefined;
-      if (tool === "text" && !text) return;
-      const shape: Shape =
-        tool === "mosaic"
-          ? { tool, points }
-          : {
-              id: crypto.randomUUID(),
-              tool,
-              points,
-              color,
-              width: Math.max(2, Math.round(3 / scaleX)),
-              text,
-            };
-      if (text) {
-        setMarks([...marks, shape]);
-        setFuture([]);
-        return;
-      }
-      d.shape = shape;
-    }
-    if (d.kind === "new") {
-      select("move");
-      setRect(undefined);
-      setMarks([]);
-      setFuture([]);
-    }
-    e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = d;
-    move(true);
-  }
-  function update(e: PointerEvent) {
-    const d = drag.current;
-    if (!d) return;
-    const p = point(e),
-      r = d.box;
-    if (!r || d.kind === "new") {
-      setRect(
-        pixelRect(
-          d.start,
-          p,
-          frame.width,
-          frame.height,
-          frame.width,
-          frame.height,
-        ),
-      );
-      return;
-    }
-    if (d.shape) {
-      const path = d.shape.points;
-      const free = d.kind === "pen" || d.kind === "highlight";
-      const end = clipped(p, r);
-      if (free && path.length >= 4096) return;
-      d.shape = { ...d.shape, points: free ? [...path, end] : [path[0], end] };
-      preview(d.shape);
-      return;
-    }
-    if (d.kind === "move") {
-      setRect({
-        ...r,
-        x: clamp(r.x + p.x - d.start.x, frame.width - r.width),
-        y: clamp(r.y + p.y - d.start.y, frame.height - r.height),
-      });
-      return;
-    }
-    const a = {
-      x: d.kind.includes("w") ? p.x : r.x,
-      y: d.kind.includes("n") ? p.y : r.y,
-    };
-    const b = {
-      x: d.kind.includes("e") ? p.x : r.x + r.width,
-      y: d.kind.includes("s") ? p.y : r.y + r.height,
-    };
-    setRect(
-      pixelRect(a, b, frame.width, frame.height, frame.width, frame.height),
-    );
-  }
-  function up() {
-    const d = drag.current;
-    if (!d) return;
-    if (d.shape && d.shape.points.length > 1) {
-      setMarks([...marks, d.shape]);
-      setFuture([]);
-    }
-    if (rect && (!rect.width || !rect.height)) setRect(undefined);
-    drag.current = null;
-    preview(undefined);
-    move(false);
-  }
   const bottom = top + height;
   const barY =
     bottom + 66 < innerHeight
@@ -278,17 +154,37 @@ export function QuickShot({
         ? top - 104
         : innerHeight - 64;
   return (
-    <div className={"quick-shot" + (pinned ? " pinned" : "")}>
+    <div
+      className={"quick-shot" + (pinned ? " pinned" : "")}
+      onPointerDownCapture={(e) => {
+        if (
+          editing &&
+          e.target !== document.activeElement &&
+          document.activeElement instanceof HTMLTextAreaElement
+        )
+          document.activeElement.blur();
+      }}
+    >
       <div
         className="qs-screen"
         tabIndex={-1}
-        onPointerDown={down}
-        onPointerMove={update}
-        onPointerUp={up}
-        onPointerCancel={up}
+        onPointerDown={(e) => {
+          if (e.button !== 0 || busy) return;
+          if (pinned) {
+            void host.drag();
+            return;
+          }
+          say("");
+          e.currentTarget.focus();
+          editor.down(e);
+        }}
+        onPointerMove={editor.update}
+        onPointerUp={editor.up}
+        onPointerCancel={editor.up}
         onDoubleClick={() => {
           if (pinned) close();
-          else if (tool === "move") void finish(confirm);
+          else if (selected?.tool === "text") editor.editSelected();
+          else if (!selected && tool === "move") void finish(confirm);
         }}
       >
         <div ref={base} className="qs-base" />
@@ -300,13 +196,24 @@ export function QuickShot({
               top,
               width,
               height,
-              cursor: tool === "move" ? "move" : "crosshair",
+              cursor: editor.space || tool === "move" ? "move" : "crosshair",
             }}
           >
             <canvas
               ref={canvas}
               style={{ boxShadow: shadow ? "0 6px 16px #0009" : undefined }}
             />
+            {!pinned && !moving && !editing && selected && (
+              <MarkControls shape={selected} sx={scaleX} sy={scaleY} />
+            )}
+            {!pinned &&
+              ["top", "right", "bottom", "left"].map((side) => (
+                <div
+                  key={side}
+                  className={"qs-drag-edge " + side}
+                  data-handle="move"
+                />
+              ))}
             {!pinned &&
               handles.map((h, k) => (
                 <i
@@ -322,12 +229,20 @@ export function QuickShot({
           </div>
         )}
       </div>
+      {editing && (
+        <TextEntry
+          shape={editing}
+          sx={scaleX}
+          sy={scaleY}
+          done={editor.textDone}
+        />
+      )}
       {rect && !moving && !busy && !pinned && (
         <>
           <div
             className="qs-bar qs-size"
             style={{
-              left: clamp(left, innerWidth - 370),
+              left: clamp(left, innerWidth - 565),
               top: top > 46 ? top - 43 : top + 8,
             }}
           >
@@ -351,6 +266,13 @@ export function QuickShot({
                 onChange={(e) => shade(e.target.checked)}
               />
             </label>
+            {(selected || tool !== "move") && (
+              <MarkStyle
+                width={editor.width}
+                change={(value) => editor.style({ width: value })}
+                remove={selected ? editor.remove : undefined}
+              />
+            )}
           </div>
           <div
             className="qs-bar qs-tools"
@@ -364,9 +286,9 @@ export function QuickShot({
               tool={tool}
               select={select}
               color={color}
-              ink={ink}
-              undo={marks.length ? undo : undefined}
-              redo={future.length ? redo : undefined}
+              ink={(color) => editor.style({ color })}
+              undo={undo}
+              redo={redo}
               confirm={confirm}
               finish={finish}
               close={close}

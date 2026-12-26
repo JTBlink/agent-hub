@@ -18,6 +18,7 @@ export interface PaneControl {
   clear?: () => void;
   read?: () => string;
   paste?: () => void;
+  pasteImage?: () => boolean;
   pasteText?: (text: string) => void;
   herdrTarget?: HerdrTarget;
   coreTerminal?: api.TerminalSession["core_terminal"];

@@ -1,4 +1,4 @@
-//! Only a user-selected crop can be attached to the main Agent draft.
+//! The editor owns the frame. Only explicit actions export the selection.
 pub(crate) mod attachment;
 pub(crate) mod control;
 pub(crate) mod hotkey;
@@ -53,6 +53,7 @@ pub fn start(app: &AppHandle) {
     if app.state::<Session>().busy.swap(true, Ordering::AcqRel) {
         return;
     }
+    attachment::begin(app);
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         // Wait for the invoking tray or command palette to disappear.

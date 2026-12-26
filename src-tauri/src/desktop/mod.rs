@@ -36,6 +36,7 @@ pub fn builder() -> anyhow::Result<tauri::Builder<tauri::Wry>> {
         .manage(workspaces::WorkspaceWindows::default())
         .manage(dropped_files::DroppedFiles::default())
         .on_window_event(|window, event| match event {
+            tauri::WindowEvent::Focused(true) => quick_shot::attachment::focus(window),
             tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
                 if let Some(view) = window.get_webview(window.label()) {
                     dropped_files::receive(&view, paths);

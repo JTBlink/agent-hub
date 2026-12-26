@@ -150,3 +150,80 @@
 .qs-screen:focus {
   outline: none;
 }
+.qs-mark {
+  position: fixed;
+  outline: 1px dashed white;
+  pointer-events: none;
+}
+.qs-mark i {
+  position: absolute;
+  pointer-events: auto;
+  transform: translate(-50%, -50%);
+  background: white;
+  border: 1px solid #398aff;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+}
+.qs-text {
+  position: fixed;
+  z-index: 3;
+  background: #152232ed;
+  line-height: 1.25;
+  font-family: system-ui, sans-serif;
+  width: 260px;
+  min-height: 36px;
+  border: 1px dashed white;
+  outline: none;
+  resize: both;
+  user-select: text;
+  cursor: text;
+  padding: 0;
+}
+.qs-text::placeholder {
+  color: #ccd6df;
+  font-size: 13px;
+}
+.qs-style {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-left: 1px solid #dde3ea;
+  padding-left: 10px;
+}
+.qs-style input[type="range"] {
+  width: 72px;
+}
+.qs-style button {
+  padding: 2px;
+  color: #c53030;
+}
+
+.qs-drag-edge {
+  position: absolute;
+  cursor: move;
+}
+.qs-drag-edge.top,
+.qs-drag-edge.bottom {
+  left: 0;
+  right: 0;
+  height: 7px;
+}
+.qs-drag-edge.left,
+.qs-drag-edge.right {
+  top: 0;
+  bottom: 0;
+  width: 7px;
+}
+.qs-drag-edge.top {
+  top: -3px;
+}
+.qs-drag-edge.bottom {
+  bottom: -3px;
+}
+.qs-drag-edge.left {
+  left: -3px;
+}
+.qs-drag-edge.right {
+  right: -3px;
+}

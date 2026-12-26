@@ -8,7 +8,7 @@ import {
   quickShot,
   type ShotStatus,
   type ShotPreferences as Preferences,
-} from "../../lib/tauri";
+} from "../../lib/quickShotApi";
 import { defaults, chord, conflict, shortcutLabel } from "./model";
 
 export function ShortcutSettings({

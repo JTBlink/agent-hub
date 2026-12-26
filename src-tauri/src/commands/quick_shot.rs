@@ -50,14 +50,14 @@ pub async fn export_quick_shot(
         .to_owned();
     let bytes = bytes.clone();
     tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<String> {
-        if action == "agent" {
-            quick_shot::attachment::attach(&app, &bytes)?;
-            Ok(String::new())
-        } else if action == "copy" {
+        if action == "copy" || action == "agent" {
             let image = pixels::decode(&bytes)?;
             let (w, h) = image.dimensions();
             app.clipboard()
                 .write_image(&tauri::image::Image::new_owned(image.into_raw(), w, h))?;
+            if action == "agent" {
+                quick_shot::attachment::paste(&app)?;
+            }
             Ok(String::new())
         } else {
             anyhow::ensure!(action == "save", "Unknown output");
@@ -82,18 +82,6 @@ pub fn drag_quick_shot(window: tauri::WebviewWindow) -> Result<(), String> {
     window.start_dragging().map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-pub fn take_shot_attachment(
-    view: tauri::Webview,
-    state: tauri::State<'_, quick_shot::attachment::Pending>,
-    id: String,
-) -> Result<tauri::ipc::Response, String> {
-    if view.label() != "main" {
-        return Err("Main workspace required".into());
-    }
-    state.attachment(&id)
-}
-
 pub(crate) fn overlay_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync {
     tauri::generate_handler![
         crate::commands::get_build_info,
@@ -105,4 +93,9 @@ pub(crate) fn overlay_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bo
         crate::commands::quick_shot::pin_quick_shot,
         crate::commands::quick_shot::drag_quick_shot,
     ]
+}
+
+#[tauri::command]
+pub fn confirm_shot_paste(view: tauri::Webview, id: String) -> bool {
+    quick_shot::attachment::confirm(&view, &id)
 }

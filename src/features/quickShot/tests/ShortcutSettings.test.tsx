@@ -5,7 +5,7 @@ import { createInstance } from "i18next";
 import { I18nextProvider } from "react-i18next";
 import { expect, it, vi } from "vitest";
 import zh from "../../../i18n/zh.json";
-import { quickShot } from "../../../lib/tauri";
+import { quickShot } from "../../../lib/quickShotApi";
 import { ShortcutSettings } from "../ShortcutSettings";
 import { defaults } from "../model";
 

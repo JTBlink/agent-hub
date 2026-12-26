@@ -72,7 +72,7 @@ export function Layout() {
   } = useApp();
   const agentSidebar = useAgentSidebarController();
   useShotShortcut();
-  const shot = useShotAttachment(agentSidebar);
+  useShotAttachment();
   const [started, setStarted] = useState(false);
   const [startup, setStartup] = useState<TerminalStartupState | null>(null);
   const [initialTerminals] = useState(readTerminalLayout);
@@ -315,7 +315,6 @@ export function Layout() {
               <Suspense fallback={null}>
                 <AgentSidebar
                   key={agentSidebar.revision}
-                  incomingImage={shot}
                   id={agentSidebar.panelId}
                   visible={
                     agentSidebar.visible && !agentSidebar.taskLaunchVisible
