@@ -616,6 +616,7 @@ it("shows cached readings while entering a source whose probes are still running
   await i18n.changeLanguage("en");
   vi.useFakeTimers();
   const host = document.createElement("div");
+  const sidebar = document.createElement("div");
   const root = createRoot(host);
   const now = Date.now();
   const sample = {
@@ -671,7 +672,15 @@ it("shows cached readings while entering a source whose probes are still running
     await act(async () => {
       root.render(
         <MemoryRouter initialEntries={["/fleet-monitor"]}>
-          <FleetMonitorPage />
+          <SidebarVisibilityContext.Provider
+            value={{
+              routeSidebarContainer: sidebar,
+              resourcePanelVisible: true,
+              setResourcePanelVisible: () => {},
+            }}
+          >
+            <FleetMonitorPage />
+          </SidebarVisibilityContext.Provider>
         </MemoryRouter>,
       );
     });
@@ -728,6 +737,18 @@ it("shows cached readings while entering a source whose probes are still running
     expect(button.disabled).toBe(false);
     expect(host.textContent).toContain("Probe timeout");
     expect(host.querySelector("li")?.textContent).toContain("30%");
+    const search = sidebar.querySelector('input[type="search"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(search, "not-in-cache");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(sidebar.textContent).not.toContain("No matching machines");
+    vi.mocked(fleetMonitorSnapshot).mockResolvedValueOnce(cached);
+    await act(async () => button.click());
+    expect(sidebar.textContent).toContain("No matching machines");
   } finally {
     await act(async () => root.unmount());
     vi.useRealTimers();

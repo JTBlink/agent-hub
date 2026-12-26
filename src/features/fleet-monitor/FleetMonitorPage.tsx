@@ -251,6 +251,7 @@ export function FleetMonitorPage({
     }
   }
 
+  const showEmpty = !!snapshot?.loaded && !snapshot.error && !error;
   const sidebarMachines = visible.map((machine) => {
     const online = machine.connection === "online";
     const reasons = activeAlarms.get(machine.id);
@@ -337,7 +338,7 @@ export function FleetMonitorPage({
             machines={sidebarMachines}
             machineId={showAlerts ? null : machineId}
             selectMachine={selectMachine}
-            loaded={!!snapshot?.loaded}
+            loaded={showEmpty}
             query={query}
             sort={sort}
             metrics={metrics}
@@ -497,7 +498,7 @@ export function FleetMonitorPage({
           query={query}
           sort={sort}
           updateRoute={updateRoute}
-          showEmpty={snapshot.loaded && !snapshot.error && !error}
+          showEmpty={showEmpty}
         />
       )}
     </main>

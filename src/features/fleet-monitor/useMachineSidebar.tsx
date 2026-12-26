@@ -20,13 +20,14 @@ export function useMachineSidebar<T extends MachineListItem>(
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<MachineFilters["sort"]>("name");
   const search = query.trim().toLowerCase();
-  const { snapshot } = useFleetSnapshot(
+  const needsSnapshot = sort !== "name" || !!search;
+  const { snapshot, error } = useFleetSnapshot(
     source,
     t("fleetMonitor.readError"),
-    sort !== "name" || !!search,
+    needsSnapshot ? "cached" : "off",
   );
   const { machinesById, activeAlarms } = fleetMachineIndex(
-    sort === "name" && !search ? undefined : snapshot,
+    needsSnapshot ? snapshot : undefined,
     t,
   );
   const compare = sortMachines(sort, activeAlarms);
@@ -73,5 +74,27 @@ export function useMachineSidebar<T extends MachineListItem>(
       }}
     />
   );
-  return { controls, visible };
+  let notice: string | undefined;
+  if (needsSnapshot) {
+    if (error || snapshot?.error) notice = t("fleetMonitor.readError");
+    else if (!snapshot) notice = t("common.loading");
+    else if (!snapshot.loaded)
+      notice = snapshot.refreshing
+        ? t("fleetMonitor.samplingPending")
+        : t("fleetMonitor.samplingUnavailable");
+    else {
+      // Inventory can be ready before the first successful remote probe.
+      for (const { id } of entries) {
+        const machine = machinesById.get(id);
+        if (machine?.connection !== "online" || machine.sample) continue;
+        if (machine.sampling === "pending") {
+          notice = t("fleetMonitor.samplingPending");
+          break;
+        }
+        if (machine.sampling === "unavailable")
+          notice = t("fleetMonitor.samplingUnavailable");
+      }
+    }
+  }
+  return { controls, visible, notice };
 }

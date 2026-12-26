@@ -9,6 +9,7 @@ vi.mock("../../fleet-monitor/useFleetSnapshot", () => ({
   useFleetSnapshot: (session: string) => ({
     snapshot: {
       session,
+      loaded: true,
       thresholds: { disk_free_bytes: 0 },
       alerts: [
         { machine_id: "node10", session, kind: "cpu", resolved_at: null },

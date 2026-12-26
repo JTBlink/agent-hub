@@ -50,7 +50,7 @@ export function ApplicationsSidebar({
   ] as const;
 
   const currentId = section === "machine" ? selectedMachine : null;
-  const { controls, visible } = useMachineSidebar(
+  const { controls, visible, notice } = useMachineSidebar(
     session,
     (machines ?? []).map(({ target, error }) => ({
       ...target,
@@ -105,12 +105,17 @@ export function ApplicationsSidebar({
           )}
         </div>
         <div className="px-2 pb-1">{controls}</div>
+        {notice && (
+          <p role="status" className="px-2 py-1 text-xs text-muted">
+            {notice}
+          </p>
+        )}
         <MachineSidebarList
           machines={visible}
           selectedId={currentId}
           onSelect={selectMachine}
           source={remoteSource}
-          loaded={!!machines && !loading}
+          loaded={!!machines && !loading && !notice}
           renderRow={({ id, name, online, error }, button) => {
             if (!batchSelection?.multiple) return button;
             const current = currentId === id;

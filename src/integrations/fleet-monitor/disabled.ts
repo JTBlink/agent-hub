@@ -30,6 +30,7 @@ export function useMachineSidebar<T extends MachineListItem>(
   const [query, setQuery] = useState("");
   const search = query.trim().toLowerCase();
   return {
+    notice: undefined,
     controls: createElement(
       "div",
       { className: "flex" },

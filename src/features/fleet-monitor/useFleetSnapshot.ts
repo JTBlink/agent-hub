@@ -6,7 +6,7 @@ import { fleetMonitorSnapshot, type FleetSnapshot } from "./api";
 export function useFleetSnapshot(
   session: string,
   fallbackError: string,
-  enabled = true,
+  mode: "live" | "cached" | "off" = "live",
 ) {
   const [snapshot, setSnapshot] = useState<FleetSnapshot>();
   const [error, setError] = useState<{ session: string; message: string }>();
@@ -19,7 +19,9 @@ export function useFleetSnapshot(
   const reload = useCallback(() => refreshRef.current(false), []);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (mode === "off") return;
+    // Foreground reads select the background source and may upgrade remote Core.
+    const foreground = mode === "live";
     let active = true;
     let generation = 0;
     let running = false;
@@ -40,9 +42,11 @@ export function useFleetSnapshot(
       }
       let retryForce = false;
       try {
-        const next = await fleetMonitorSnapshot(session, true, force);
+        const next = await fleetMonitorSnapshot(session, foreground, force);
         delay =
-          next.refreshing || (!next.loaded && !next.error) ? 1_000 : 10_000;
+          foreground && (next.refreshing || (!next.loaded && !next.error))
+            ? 1_000
+            : 10_000;
         retryForce = force && next.refreshing;
         if (active) {
           setSnapshot(next);
@@ -90,12 +94,12 @@ export function useFleetSnapshot(
         cacheTimer = setTimeout(() => void readCached(current), 1_000);
       }
     };
-    refreshRef.current = request;
+    if (foreground) refreshRef.current = request;
     const subscription = listen<number>("fleet-monitor-updated", () => {
       if (active) request(false);
     }).catch(() => undefined);
     void read();
-    void readCached(generation);
+    if (foreground) void readCached(generation);
     return () => {
       active = false;
       setManual(undefined);
@@ -104,7 +108,7 @@ export function useFleetSnapshot(
       void subscription.then((unlisten) => unlisten?.());
       refreshRef.current = () => {};
     };
-  }, [session, fallbackError, enabled]);
+  }, [session, fallbackError, mode]);
 
   return {
     manual: manual?.session === session ? manual : undefined,
