@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { makeProject, makeTool } from "../../../../tests/fixtures/workspace";
+import { getAgentIconSrc } from "../../../lib/agentIcons";
 import { TerminalWorkspace } from "../TerminalWorkspace";
 
 vi.mock("react-i18next", () => ({
@@ -215,15 +216,21 @@ it.each([{ core: true }, { core: false }])(
           }),
         ),
       );
-      for (const label of ["terminal.handoff", "Claude Code"]) {
-        await act(async () =>
-          document
-            .querySelector<HTMLButtonElement>(
-              `[role="menuitem"][title="${label}"]`,
-            )!
-            .click(),
+      const menuItem = (label: string) =>
+        document.querySelector<HTMLButtonElement>(
+          `[role="menuitem"][title="${label}"]`,
+        )!;
+      await act(async () => menuItem("terminal.handoff").click());
+      for (const [label, key] of [
+        ["Codex", "codex"],
+        ["Claude Code", "claude_code"],
+        ["Claude Agent Teams", "claude_code"],
+      ]) {
+        expect(menuItem(label).querySelector("img")?.getAttribute("src")).toBe(
+          getAgentIconSrc(key),
         );
       }
+      await act(async () => menuItem("Claude Code").click());
       expect(original.isConnected).toBe(true);
       expect(agentLaunches).toBe(2);
       const launches = vi

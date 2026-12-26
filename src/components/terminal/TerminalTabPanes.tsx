@@ -15,6 +15,7 @@ import type {
   RefObject,
   SetStateAction,
 } from "react";
+import { AgentIcon } from "../AgentIcon";
 import { TerminalPane, type PaneControl } from "./TerminalPane";
 import { useDeferredPaneMount } from "./useDeferredPaneMount";
 import type { TerminalTab } from "../../lib/terminalLayout";
@@ -231,6 +232,12 @@ export function TerminalTabPanes({
                           submenu: handoffAgents.map(({ id, label }) => ({
                             key: id,
                             label,
+                            icon: (
+                              <AgentIcon
+                                agentKey={id}
+                                className="size-full rounded-none border-0 bg-transparent"
+                              />
+                            ),
                             onSelect: () => onHandoff(tab, pane, id),
                           })),
                         },
