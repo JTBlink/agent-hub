@@ -141,7 +141,10 @@ export function ShortcutSettings({
             className="app-button-ghost inline-flex items-center gap-1"
             disabled={busy}
             onClick={() =>
-              void change({ ...settings, capture: defaults(mac).capture })
+              void change({
+                ...settings,
+                capture: status.default_capture ?? defaults(mac).capture,
+              })
             }
           >
             <RotateCcw size={13} />

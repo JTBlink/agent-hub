@@ -11,8 +11,16 @@ pub struct Preferences {
 }
 impl Default for Preferences {
     fn default() -> Self {
+        Self::for_product(crate::product::current().product_id)
+    }
+}
+impl Preferences {
+    fn for_product(product_id: &str) -> Self {
         Self {
-            capture: if cfg!(target_os = "macos") {
+            // Only the standard app claims a system-wide shortcut without opt-in.
+            capture: if product_id != "standard" {
+                ""
+            } else if cfg!(target_os = "macos") {
                 "Shift+Meta+A"
             } else {
                 "Alt+A"
@@ -25,6 +33,7 @@ impl Default for Preferences {
 #[derive(serde::Serialize, Clone)]
 pub struct Status {
     pub settings: Preferences,
+    pub default_capture: String,
     pub available: bool,
     pub suspended: bool,
 }
@@ -194,6 +203,7 @@ pub fn setup(app: &AppHandle, store: &SkillStore, start: fn(&AppHandle)) {
     let mut state = Runtime {
         status: Status {
             settings,
+            default_capture: Preferences::default().capture,
             available: false,
             suspended: false,
         },

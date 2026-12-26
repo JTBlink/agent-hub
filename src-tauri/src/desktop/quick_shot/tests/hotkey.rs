@@ -21,7 +21,8 @@ fn yield_then_resume_and_never_steal_another_binding() {
     let mut runtime = Runtime {
         plugin: true,
         status: Status {
-            settings: Preferences::default(),
+            settings: Preferences::for_product("standard"),
+            default_capture: Preferences::for_product("standard").capture,
             available: false,
             suspended: false,
         },
@@ -75,6 +76,12 @@ fn desktop_and_cli_share_normalization_and_reservations() {
 fn mac_default_matches_command_shift_a() {
     assert_eq!(
         normalize("Command+Shift+A").unwrap(),
-        Preferences::default().capture
+        Preferences::for_product("standard").capture
     );
+}
+
+#[test]
+fn custom_products_leave_the_global_shortcut_unbound_by_default() {
+    assert!(Preferences::for_product("custom").capture.is_empty());
+    assert!(!Preferences::for_product("standard").capture.is_empty());
 }

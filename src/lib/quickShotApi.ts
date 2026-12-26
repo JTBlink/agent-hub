@@ -7,6 +7,7 @@ export interface ShotPreferences {
 }
 export interface ShotStatus {
   settings: ShotPreferences;
+  default_capture?: string;
   available: boolean;
   suspended: boolean;
 }
