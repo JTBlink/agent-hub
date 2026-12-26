@@ -2903,6 +2903,8 @@
     "updated": "技能组已更新",
     "deleted": "技能组已删除",
     "created": "技能组已创建",
+    "creating": "正在创建技能组…",
+    "createBusy": "技能库正在被其他操作使用，请稍后重试。",
     "switched": "已切换到 \"{{name}}\""
   },
   "project": {

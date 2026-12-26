@@ -827,14 +827,7 @@ it.each(["edit", "delete", "create"])(
   },
 );
 
-it("closes the create group dialog while managed skills refresh is still pending", async () => {
-  const group = makeSkillGroup("new-group", "New group");
-  let finishRefresh!: () => void;
-  const refresh = new Promise<void>((resolve) => {
-    finishRefresh = resolve;
-  });
-  vi.mocked(createSkillGroup).mockResolvedValueOnce(group);
-  app.refreshManagedSkills.mockReturnValueOnce(refresh);
+async function openGroupForm(name: string) {
   await render("/my-skills");
   await click(button("新建技能组"));
 
@@ -846,9 +839,55 @@ it("closes the create group dialog while managed skills refresh is still pending
       HTMLInputElement.prototype,
       "value",
     )?.set;
-    valueSetter?.call(input, group.name);
+    valueSetter?.call(input, name);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
+  return input;
+}
+
+it("keeps the group draft on lock contention and retries without a duplicate submit", async () => {
+  const group = makeSkillGroup("new-group", "New group");
+  let rejectCreate!: (error: unknown) => void;
+  vi.mocked(createSkillGroup).mockReturnValueOnce(
+    new Promise((_, reject) => {
+      rejectCreate = reject;
+    }),
+  );
+  const input = await openGroupForm(group.name);
+  await click(button("创建"));
+  await act(async () => {
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
+    rejectCreate({
+      kind: "database",
+      message: "skills repository is busy: create skill group",
+    });
+  });
+  expect(createSkillGroup).toHaveBeenCalledOnce();
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+    "稍后重试",
+  );
+  expect(input.value).toBe(group.name);
+  expect(input.isConnected).toBe(true);
+  expect(app.refreshSkillGroups).not.toHaveBeenCalled();
+
+  vi.mocked(createSkillGroup).mockResolvedValueOnce(group);
+  await click(button("创建"));
+  expect(createSkillGroup).toHaveBeenCalledTimes(2);
+  expect(input.isConnected).toBe(false);
+});
+
+it("closes the create group dialog while group and skill refreshes are still pending", async () => {
+  const group = makeSkillGroup("new-group", "New group");
+  let finishRefresh!: () => void;
+  const refresh = new Promise<void>((resolve) => {
+    finishRefresh = resolve;
+  });
+  vi.mocked(createSkillGroup).mockResolvedValueOnce(group);
+  app.refreshSkillGroups.mockReturnValueOnce(refresh);
+  app.refreshManagedSkills.mockReturnValueOnce(refresh);
+  const input = await openGroupForm(group.name);
   try {
     await click(button("创建"));
     expect(app.refreshSkillGroups).toHaveBeenCalledOnce();

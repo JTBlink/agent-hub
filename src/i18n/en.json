@@ -2921,6 +2921,8 @@
     "updated": "Skill group updated",
     "deleted": "Skill group deleted",
     "created": "Skill group created",
+    "creating": "Creating skill group…",
+    "createBusy": "Another operation is using the skill library. Try again in a moment.",
     "switched": "Switched to \"{{name}}\""
   },
   "project": {

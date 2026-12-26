@@ -111,6 +111,39 @@ fn configure_single_custom_tool(store: &SkillStore, target_base: &std::path::Pat
 }
 
 #[test]
+fn desktop_create_reports_contention_before_writing_and_can_retry() {
+    let repo = metadata_test_repo();
+    let store = &repo.store;
+    store
+        .insert_scenario(&sample_scenario("current", "Current"))
+        .unwrap();
+    store.set_active_scenario("current").unwrap();
+    let lock = crate::core::repo_lock::RepoLock::acquire("background sync").unwrap();
+
+    let start = Instant::now();
+    let error = create_and_activate_skill_group_internal(store, "New", None, None).unwrap_err();
+    let elapsed = start.elapsed();
+    drop(lock);
+    assert!(
+        elapsed < std::time::Duration::from_secs(3),
+        "waited {elapsed:?}"
+    );
+    assert_eq!(
+        error.message,
+        "skills repository is busy: create skill group"
+    );
+    assert_eq!(store.get_all_scenarios().unwrap().len(), 1);
+    assert_eq!(
+        store.get_active_scenario_id().unwrap().as_deref(),
+        Some("current")
+    );
+
+    let created = create_and_activate_skill_group_internal(store, "New", None, None).unwrap();
+    assert_eq!(store.get_active_scenario_id().unwrap(), Some(created.id));
+    assert_eq!(store.get_all_scenarios().unwrap().len(), 2);
+}
+
+#[test]
 fn organization_crud_does_not_switch_or_deploy_skill_groups() {
     let repo = metadata_test_repo();
     repo.store

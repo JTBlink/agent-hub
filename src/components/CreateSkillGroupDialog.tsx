@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { getErrorMessage } from "../lib/error";
 import { cn } from "../utils";
 import { SKILL_GROUP_ICON_OPTIONS } from "../lib/skillGroupIcons";
 
@@ -20,11 +21,18 @@ export function CreateSkillGroupDialog({ open, onClose, onCreate }: Props) {
   const [description, setDescription] = useState("");
   const [icon, setIcon] = useState(SKILL_GROUP_ICON_OPTIONS[0].key);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   if (!open) return null;
 
+  const dismiss = () => {
+    setError("");
+    onClose();
+  };
+
   const handleCreate = async () => {
-    if (!name.trim()) return;
+    if (loading || !name.trim()) return;
+    setError("");
     setLoading(true);
     try {
       await onCreate(name.trim(), description.trim() || undefined, icon);
@@ -32,6 +40,13 @@ export function CreateSkillGroupDialog({ open, onClose, onCreate }: Props) {
       setDescription("");
       setIcon(SKILL_GROUP_ICON_OPTIONS[0].key);
       onClose();
+    } catch (cause) {
+      const message = getErrorMessage(cause, t("common.error"));
+      setError(
+        message === "skills repository is busy: create skill group"
+          ? t("skillGroup.createBusy")
+          : message,
+      );
     } finally {
       setLoading(false);
     }
@@ -44,7 +59,7 @@ export function CreateSkillGroupDialog({ open, onClose, onCreate }: Props) {
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div
         className="absolute inset-0 bg-black/70 backdrop-blur-sm"
-        onClick={onClose}
+        onClick={dismiss}
       />
       <div className="relative bg-surface border border-border rounded-xl w-full max-w-[400px] p-5 shadow-2xl">
         <div className="flex items-center justify-between mb-4">
@@ -52,14 +67,15 @@ export function CreateSkillGroupDialog({ open, onClose, onCreate }: Props) {
             {t("skillGroup.create")}
           </h2>
           <button
-            onClick={onClose}
+            onClick={dismiss}
+            aria-label={t("common.close")}
             className="text-muted hover:text-secondary p-1 rounded transition-colors outline-none"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="space-y-3">
+        <fieldset disabled={loading} className="space-y-3">
           <div>
             <label className="block text-sm font-medium text-tertiary mb-1">
               {t("skillGroup.name")}
@@ -71,7 +87,15 @@ export function CreateSkillGroupDialog({ open, onClose, onCreate }: Props) {
               placeholder={t("skillGroup.namePlaceholder")}
               className={inputClass}
               autoFocus
-              onKeyDown={(e) => e.key === "Enter" && handleCreate()}
+              onKeyDown={(e) => {
+                if (
+                  e.key === "Enter" &&
+                  !e.nativeEvent.isComposing &&
+                  !e.repeat
+                ) {
+                  void handleCreate();
+                }
+              }}
             />
           </div>
           <div>
@@ -113,21 +137,26 @@ export function CreateSkillGroupDialog({ open, onClose, onCreate }: Props) {
               })}
             </div>
           </div>
-          <div className="flex justify-end gap-2 pt-1">
-            <button
-              onClick={onClose}
-              className="px-3 py-1.5 rounded-lg text-sm font-medium text-tertiary hover:text-secondary hover:bg-surface-hover transition-colors outline-none"
-            >
-              {t("common.cancel")}
-            </button>
-            <button
-              onClick={handleCreate}
-              disabled={!name.trim() || loading}
-              className="px-3 py-1.5 rounded-lg bg-accent-dark hover:bg-accent text-white text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed border border-accent-border outline-none"
-            >
-              {loading ? t("common.loading") : t("common.create")}
-            </button>
-          </div>
+        </fieldset>
+        {error && (
+          <p role="alert" className="mt-3 break-words text-sm text-danger">
+            {error}
+          </p>
+        )}
+        <div className="mt-3 flex justify-end gap-2 pt-1">
+          <button
+            onClick={dismiss}
+            className="px-3 py-1.5 rounded-lg text-sm font-medium text-tertiary hover:text-secondary hover:bg-surface-hover transition-colors outline-none"
+          >
+            {loading ? t("common.close") : t("common.cancel")}
+          </button>
+          <button
+            onClick={handleCreate}
+            disabled={!name.trim() || loading}
+            className="px-3 py-1.5 rounded-lg bg-accent-dark hover:bg-accent text-white text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed border border-accent-border outline-none"
+          >
+            {loading ? t("skillGroup.creating") : t("common.create")}
+          </button>
         </div>
       </div>
     </div>

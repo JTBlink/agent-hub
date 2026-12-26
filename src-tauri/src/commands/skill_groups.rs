@@ -4,11 +4,12 @@ pub use membership::set_skill_group_skills_internal;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tauri::State;
 
 use crate::core::{
     error::AppError,
+    repo_lock::{RepoLock, FOREGROUND_WAIT},
     scenario_service::{self, BatchApplyMode},
     skill_store::{ScenarioRecord, SkillStore},
     sync_metadata,
@@ -121,7 +122,7 @@ pub async fn create_skill_group(
     })
     .await?;
     if result.is_ok() {
-        refresh_tray_menu_best_effort(&app);
+        crate::schedule_tray_refresh(&app);
     }
     result
 }
@@ -131,6 +132,20 @@ pub fn create_skill_group_internal(
     name: &str,
     description: Option<&str>,
     icon: Option<&str>,
+) -> Result<ScenarioRecord, AppError> {
+    create_skill_group_with_wait(store, name, description, icon, FOREGROUND_WAIT)
+}
+
+// Allow brief contention with background writes. A busy desktop user can
+// retry with the same draft, before any group or deployment has changed.
+const DESKTOP_CREATE_LOCK_WAIT: Duration = Duration::from_secs(1);
+
+fn create_skill_group_with_wait(
+    store: &SkillStore,
+    name: &str,
+    description: Option<&str>,
+    icon: Option<&str>,
+    lock_wait: Duration,
 ) -> Result<ScenarioRecord, AppError> {
     let name = name.trim();
     if name.is_empty() {
@@ -155,11 +170,11 @@ pub fn create_skill_group_internal(
         updated_at: now,
     };
 
-    sync_metadata::with_repo_lock("create skill group", || {
-        store.insert_scenario(&record)?;
-        sync_metadata::write_all_from_db_unlocked(store)
-    })
-    .map_err(AppError::db)?;
+    let _lock = RepoLock::acquire_within("create skill group", lock_wait)
+        .map_err(|error| AppError::db(error.root_cause()))?
+        .ok_or_else(|| AppError::db("skills repository is busy: create skill group"))?;
+    store.insert_scenario(&record).map_err(AppError::db)?;
+    sync_metadata::write_all_from_db_unlocked(store).map_err(AppError::db)?;
     Ok(record)
 }
 
@@ -172,7 +187,8 @@ fn create_and_activate_skill_group_internal(
     icon: Option<&str>,
 ) -> Result<ScenarioRecord, AppError> {
     let previous_active_id = store.get_active_scenario_id().map_err(AppError::db)?;
-    let record = create_skill_group_internal(store, name, description, icon)?;
+    let record =
+        create_skill_group_with_wait(store, name, description, icon, DESKTOP_CREATE_LOCK_WAIT)?;
     if let Some(previous_id) = previous_active_id.as_deref() {
         unsync_scenario_skills(store, previous_id)?;
     }
