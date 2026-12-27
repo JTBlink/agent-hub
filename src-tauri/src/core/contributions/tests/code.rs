@@ -101,3 +101,25 @@ fn html_changes_are_accounted_for_without_inflating_code_or_tests() {
     assert_eq!(result.tests, 0);
     assert!(!result.partial);
 }
+
+#[test]
+fn framework_test_directories_count_as_tests() {
+    for path in [
+        "patrol_test/scripts/device_state.py",
+        "example/patrol_test/support/media_picker.dart",
+        "test_driver/app.dart",
+        "entry/src/ohosTest/ets/Ability.ets",
+        "PalmInputTests/Helpers/Fixture.swift",
+        "PalmInputUITests/Launch.swift",
+    ] {
+        assert!(source(path) && test_file(path), "{path}");
+    }
+    for path in [
+        "src/testing/recorder.rs",
+        "src/contests/list.ts",
+        "lib/latest/feed.dart",
+        "src/testability/probe.ets",
+    ] {
+        assert!(!test_file(path), "{path}");
+    }
+}

@@ -84,6 +84,7 @@ fn upgrades_only_legacy_defaults_and_respects_an_explicit_opt_out() {
     assert!(rules.matches("entry/oh_modules/library/index.ets"));
     assert!(rules.matches("linux/PREBUILT/include/lib.h"));
     assert!(rules.matches("prebuilts/linux/include/api.hpp"));
+    assert!(rules.matches("prebuild/linux/include-x64/ffmpeg/libavcodec/avcodec.h"));
     assert!(!rules.matches("linux/src/prebuilt.cpp"));
     assert_ne!(rules.fingerprint(), old.vendor_rules().fingerprint());
     let previous = SyncSettings {
@@ -94,20 +95,38 @@ fn upgrades_only_legacy_defaults_and_respects_an_explicit_opt_out() {
             .collect(),
         ..old.clone()
     };
-    store
-        .set_setting(
-            settings_key(provider),
-            &serde_json::to_string(&SavedSettings {
-                settings: previous.clone(),
-                vendor_defaults_version: 1,
-            })
-            .unwrap(),
-        )
-        .unwrap();
+    let set_saved = |settings: &SyncSettings, vendor_defaults_version| {
+        store
+            .set_setting(
+                settings_key(provider),
+                &serde_json::to_string(&SavedSettings {
+                    settings: settings.clone(),
+                    vendor_defaults_version,
+                })
+                .unwrap(),
+            )
+            .unwrap()
+    };
+    set_saved(&previous, 1);
     assert!(load(&store, provider)
         .unwrap()
         .vendor_rules()
         .matches("oh_modules/lib/index.ts"));
+    let version_two = SyncSettings {
+        vendor_directories: defaults_at(2),
+        ..old.clone()
+    };
+    set_saved(&version_two, 2);
+    assert_eq!(
+        load(&store, provider).unwrap().vendor_directories,
+        default_directories()
+    );
+    save(&store, provider, version_two.clone()).unwrap();
+    assert_eq!(
+        load(&store, provider).unwrap().vendor_directories,
+        version_two.vendor_directories,
+        "a list saved with the current version is an explicit choice"
+    );
     save(&store, provider, previous.clone()).unwrap();
     assert_eq!(
         load(&store, provider).unwrap().vendor_directories,

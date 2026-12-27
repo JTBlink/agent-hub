@@ -1,4 +1,4 @@
-use super::vendor::{VendorRules, ORIGINAL_DIRECTORIES, PREBUILT_DIRECTORIES};
+use super::vendor::{VendorRules, LATER_DIRECTORIES, ORIGINAL_DIRECTORIES, PREBUILT_DIRECTORIES};
 use crate::core::{
     skill_store::SkillStore,
     task_browser::{Provider, TaskFailure},
@@ -31,13 +31,24 @@ pub struct SyncSettings {
     pub(super) vendor_directories: Vec<String>,
 }
 
-const VENDOR_DEFAULTS_VERSION: u8 = 2;
+const VENDOR_DEFAULTS_VERSION: u8 = 3;
 
 fn default_directories() -> Vec<String> {
+    defaults_at(VENDOR_DEFAULTS_VERSION)
+}
+
+/// The default directories as of an earlier defaults version.
+fn defaults_at(version: u8) -> Vec<String> {
+    let prebuilt = if version > 0 {
+        PREBUILT_DIRECTORIES
+    } else {
+        &[]
+    };
+    let later = usize::from(version.saturating_sub(1)).min(LATER_DIRECTORIES.len());
     ORIGINAL_DIRECTORIES
         .iter()
-        .chain(PREBUILT_DIRECTORIES)
-        .chain(["oh_modules"].iter())
+        .chain(prebuilt)
+        .chain(&LATER_DIRECTORIES[..later])
         .map(|name| (*name).to_owned())
         .collect()
 }
@@ -91,17 +102,8 @@ fn read(store: &SkillStore, provider: Provider) -> anyhow::Result<Option<SyncSet
         StoredSettings::Current(saved) => {
             let mut settings = saved.settings;
             settings.concurrency = settings.concurrency.clamp(1, MAX_CONCURRENCY);
-            let legacy_defaults =
-                match saved.vendor_defaults_version {
-                    0 => settings.vendor_directories == ORIGINAL_DIRECTORIES,
-                    1 => settings.vendor_directories.iter().map(String::as_str).eq(
-                        ORIGINAL_DIRECTORIES
-                            .iter()
-                            .chain(PREBUILT_DIRECTORIES)
-                            .copied(),
-                    ),
-                    _ => false,
-                };
+            let legacy_defaults = saved.vendor_defaults_version < VENDOR_DEFAULTS_VERSION
+                && settings.vendor_directories == defaults_at(saved.vendor_defaults_version);
             if legacy_defaults {
                 settings.vendor_directories = default_directories();
             }

@@ -9,7 +9,7 @@ import {
 import { useContext, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { ContributionFailure } from "./ContributionSyncNotes";
+import { ContributionFailure, ReportNotes } from "./ContributionSyncNotes";
 import { useSearchParams } from "react-router-dom";
 import { PlatformAccountButton } from "../../components/accounts/PlatformAccountButton";
 import { PlatformAccountsDialog } from "../../components/accounts/PlatformAccountsDialog";
@@ -47,7 +47,12 @@ import {
 import { ScanRepositoryPicker } from "./ScanRepositoryPicker";
 import { ContributionFilters } from "./ContributionFilters";
 import { emptyFilters, useContributionFilters } from "./useContributionFilters";
-import { contributionRangeLabel, contributionSummaryFields } from "./metrics";
+import {
+  scopeFormatter,
+  previousResultLabel,
+  contributionRangeLabel,
+  contributionSummaryFields,
+} from "./metrics";
 import { useContributionReport } from "./useContributionReport";
 import { useContributionPeriod } from "./useContributionPeriod";
 import { ContributionPeriod } from "./ContributionPeriod";
@@ -149,6 +154,7 @@ function ContributionWorkspace({
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const {
     report,
+    syncedAt,
     scope: repositoryScope,
     busy,
     opening,
@@ -167,20 +173,18 @@ function ContributionWorkspace({
   );
   // First loads and user refreshes take the centre; background syncs keep the report visible.
   const staged = sync !== undefined && (!data || watching);
+  const previousResult = previousResultLabel(
+    t,
+    i18n.language,
+    sync && data ? syncedAt : undefined,
+  );
   const request = requestType(platform.id);
   const sidebar = useContext(SidebarVisibilityContext)?.routeSidebarContainer;
   const returnFocus = useRef<HTMLButtonElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const format = contributionNumber(i18n.language);
   const exact = new Intl.NumberFormat(i18n.language).format;
-  const scopeLabel = (display: (n: number) => string) =>
-    platform.id !== "gitlab"
-      ? t("contributions.remoteScope")
-      : repositoryScope === "member"
-        ? t("contributions.memberScope")
-        : t("contributions.customScope", {
-            value: display(repositoryScope.selected.length),
-          });
+  const scopeLabel = scopeFormatter(t, platform.id, repositoryScope);
   const scope = scopeLabel(format);
   const coverageLabel = (display: (n: number) => string, target = data) =>
     target && target.totals.incomplete > 0
@@ -229,7 +233,13 @@ function ContributionWorkspace({
         { label: t("contributions.platform"), value: platform.label },
         { label: t("contributions.repositoryScope"), value: scopeLabel(exact) },
         { label: t("agentSidebar.view"), value: t(`contributions.${view}`) },
-        { label: t("contributions.syncStatus"), value: status },
+        {
+          label: t("contributions.syncStatus"),
+          value:
+            visible && previousResult
+              ? [status, previousResult].filter(Boolean).join(" · ")
+              : status,
+        },
         {
           label: t("contributions.range"),
           value: visible && contributionRangeLabel(t, period, report?.anchor),
@@ -511,12 +521,10 @@ function ContributionWorkspace({
             )}
             {!staged && data && names.length > 0 && (
               <>
-                <p className="text-xs text-muted">
-                  {t("contributions.codeScope")}
-                </p>
-                {diffCoverage && (
-                  <p className="text-xs text-warning">{diffCoverage}</p>
-                )}
+                <ReportNotes
+                  previousResult={previousResult}
+                  diffCoverage={diffCoverage}
+                />
                 <ContributionMetrics
                   data={data}
                   request={request}

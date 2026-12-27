@@ -64,7 +64,7 @@ const attach = (snapshot: SyncSnapshot): ContributionSync => ({
 
 type Screen = {
   scope: (scope: RepositoryScope) => void;
-  report: (report: Report | undefined) => void;
+  report: (report: Report | undefined, syncedAt?: number) => void;
   sync: (
     next:
       | ContributionSync
@@ -109,7 +109,7 @@ function followSync(provider: TaskProvider, screen: Screen) {
     // The report follows the newest read even when a sync started meanwhile.
     if (state && state.sequence > reported) {
       reported = state.sequence;
-      screen.report(state.report ?? undefined);
+      screen.report(state.report ?? undefined, state.synced_at ?? undefined);
     }
     if (state && state.sequence >= sequence) {
       sequence = state.sequence;
@@ -196,6 +196,7 @@ export function useContributionReport(provider: TaskProvider) {
   const [savedScope, setSavedScope] = useState<RepositoryScope>("member");
   const [opening, setOpening] = useState(true);
   const [report, setReport] = useState<Report>();
+  const [syncedAt, setSyncedAt] = useState<number>();
   const [sync, setSync] = useState<ContributionSync>();
   const [failed, setFailed] = useState(false);
   // A sync the user started stays in view until it ends; background syncs do not.
@@ -203,7 +204,10 @@ export function useContributionReport(provider: TaskProvider) {
   const feed = useRef<ReturnType<typeof followSync>>(undefined);
   useEffect(() => {
     const next = followSync(provider, {
-      report: setReport,
+      report: (next, time) => {
+        setReport(next);
+        setSyncedAt(time);
+      },
       scope: setSavedScope,
       sync: setSync,
       failed: setFailed,
@@ -221,6 +225,8 @@ export function useContributionReport(provider: TaskProvider) {
   return {
     scope,
     report: sameScope(scope, report?.scope ?? "member") ? report : undefined,
+    /** When the shown report was read; a running sync has not changed it yet. */
+    syncedAt,
     opening,
     busy: opening || watching || sync !== undefined,
     failed,

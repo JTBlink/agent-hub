@@ -127,6 +127,9 @@ fn test_file(path: &str) -> bool {
             dir.to_ascii_lowercase().as_str(),
             "test"
                 | "tests"
+                | "patrol_test"
+                | "test_driver"
+                | "ohostest"
                 | "__tests__"
                 | "spec"
                 | "specs"
@@ -136,7 +139,9 @@ fn test_file(path: &str) -> bool {
                 | "fixtures"
                 | "testdata"
                 | "__mocks__"
-        )
+        ) || dir
+            .strip_suffix("Tests")
+            .is_some_and(|target| !target.is_empty())
     }) || stem.starts_with("test_")
         || (lower.ends_with(".qml") && stem.starts_with("tst_"))
         || ["_test", ".test", ".spec", "_spec", ".tests"]

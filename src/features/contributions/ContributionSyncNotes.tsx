@@ -40,3 +40,22 @@ export function ContributionSyncNotes({
     </ul>
   );
 }
+
+export function ReportNotes({
+  previousResult,
+  diffCoverage,
+}: {
+  previousResult?: string;
+  diffCoverage?: string | null;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <p className="text-xs text-muted">{t("contributions.codeScope")}</p>
+      {previousResult && (
+        <p className="text-xs text-warning">{previousResult}</p>
+      )}
+      {diffCoverage && <p className="text-xs text-warning">{diffCoverage}</p>}
+    </>
+  );
+}

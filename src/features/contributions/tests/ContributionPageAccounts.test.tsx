@@ -683,3 +683,77 @@ it("keeps the saved selection editable when a later scan fails", async () => {
     ].map((box) => box.checked),
   ).toEqual([false, true]);
 });
+
+it("dates the previous report while a sync is still replacing it", async () => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!;
+  let state: ContributionState = {
+    sequence: 1,
+    failed: false,
+    synced_at: Date.parse("2026-12-22T15:47:00Z"),
+    sync: {
+      sequence: 1,
+      started_at: Date.now(),
+      scan_started_at: null,
+      progress: { stage: "waiting" },
+      finished: [],
+    },
+    report: {
+      provider: "gitlab",
+      anchor: "2026-12-22",
+      sources: [
+        {
+          host: "git.example.invalid",
+          username: "demo",
+          repositories: [],
+          failure: null,
+          updated_at: null,
+        },
+      ],
+    },
+  };
+  vi.mocked(invoke).mockImplementation(async (command, args) =>
+    command === "contribution_open" || command === "contribution_state"
+      ? state
+      : fallback(command, args),
+  );
+  const captured = vi.fn<(context: unknown) => void>();
+  function Page() {
+    const sidebar = useAgentSidebarController();
+    return (
+      <AgentSidebarContext.Provider value={sidebar}>
+        <ContributionPage />
+        <button onClick={() => captured(sidebar.readContext(sidebar.route))}>
+          Capture
+        </button>
+      </AgentSidebarContext.Provider>
+    );
+  }
+  await act(async () =>
+    root.render(
+      <MemoryRouter>
+        <Page />
+      </MemoryRouter>,
+    ),
+  );
+  const summary = () => {
+    [...host.querySelectorAll("button")]
+      .find((button) => button.textContent === "Capture")!
+      .click();
+    return JSON.stringify(captured.mock.lastCall);
+  };
+  expect(host.textContent).toContain("Showing results synced Dec 22, 2026");
+  expect(host.textContent).toContain("UTC+8");
+  expect(summary()).toContain("Showing results synced Dec 22, 2026");
+
+  state = { ...state, sequence: 2, sync: null, synced_at: Date.now() };
+  await act(async () =>
+    syncEvents.emit({
+      provider: "gitlab",
+      kind: "finished",
+      sequence: 2,
+      failed: false,
+    }),
+  );
+  expect(host.textContent).not.toContain("Showing results synced");
+  expect(summary()).not.toContain("Showing results synced");
+});

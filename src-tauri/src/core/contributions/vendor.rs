@@ -21,6 +21,10 @@ pub(super) const ORIGINAL_DIRECTORIES: &[&str] = &[
 pub(super) const PREBUILT_DIRECTORIES: &[&str] =
     &["prebuilt", "prebuilts", "prebuilt_deps", "prebuilt-deps"];
 
+/// Added to the defaults after `PREBUILT_DIRECTORIES`, one entry per defaults version so that
+/// saved settings still equal to an earlier set can be recognized and upgraded.
+pub(super) const LATER_DIRECTORIES: &[&str] = &["oh_modules", "prebuild"];
+
 /// Directory names whose contents count as third-party, matched against any path segment.
 #[derive(Clone, Debug)]
 pub struct VendorRules {
@@ -43,7 +47,7 @@ impl VendorRules {
     pub fn fingerprint(&self) -> String {
         format!(
             "{:x}",
-            Sha256::digest(format!("source-v4\n{}", self.names.join("\n")))
+            Sha256::digest(format!("source-v5\n{}", self.names.join("\n")))
         )
     }
 

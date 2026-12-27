@@ -1,7 +1,9 @@
 import type { TFunction } from "i18next";
 import {
   daysEndingOn,
+  timeZone,
   type Period,
+  type RepositoryScope,
   type RepoRow,
   type ReportView,
   type Totals,
@@ -161,4 +163,35 @@ export function contributionSummaryFields(
       value: mergedRequestValue(totals, requestCoverage.readable > 0, exact),
     },
   ];
+}
+
+export function previousResultLabel(
+  t: TFunction,
+  language: string,
+  syncedAt?: number,
+) {
+  return syncedAt !== undefined
+    ? t("contributions.previousResult", {
+        time: `${new Intl.DateTimeFormat(language, {
+          timeZone,
+          dateStyle: "medium",
+          timeStyle: "short",
+        }).format(syncedAt)} UTC+8`,
+      })
+    : undefined;
+}
+
+export function scopeFormatter(
+  t: TFunction,
+  platform: string,
+  repositoryScope: RepositoryScope,
+) {
+  return (display: (n: number) => string) =>
+    platform !== "gitlab"
+      ? t("contributions.remoteScope")
+      : repositoryScope === "member"
+        ? t("contributions.memberScope")
+        : t("contributions.customScope", {
+            value: display(repositoryScope.selected.length),
+          });
 }
