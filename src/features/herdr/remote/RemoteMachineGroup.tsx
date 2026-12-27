@@ -174,16 +174,26 @@ export function RemoteMachineGroup({
     if (!space) return null;
     const color = colorOf(colorKey(space));
     const editable = connected && !error && space !== standaloneSpace;
-    const manage = (action: "rename" | "close") => () =>
+    const manage = (action: "rename" | "close") => () => {
+      const target = spaces.find((item) => item.id === space);
+      if (!target) return;
+      const workspaceId = workspace.workspace_id;
+      if (action === "rename") {
+        // Keep automatic names automatic.
+        setDialog({ action, workspaceId, label: target.name ?? "" });
+        return;
+      }
+      const terminals = new Set(
+        target.tabs.flatMap((tab) => tab.panes.map((pane) => pane.identity)),
+      );
       setDialog({
         action,
-        workspaceId: workspace.workspace_id,
-        // Prefill only a chosen name; an automatic one must stay automatic.
-        label:
-          action === "rename"
-            ? (spaces.find((item) => item.id === space)?.name ?? "")
-            : workspace.label,
+        workspaceId,
+        label: workspace.label,
+        tabs: target.tabs.length,
+        terminals: terminals.size,
       });
+    };
     return (
       <RemoteSpaceMenu
         key={workspace.workspace_id}

@@ -19,8 +19,11 @@ vi.mock("../api", () => ({
   remoteSnapshot: vi.fn(),
 }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), warning: vi.fn() } }));
+const translate = vi.hoisted(() =>
+  vi.fn<(key: string, options?: unknown) => string>((key) => key),
+);
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: translate }),
 }));
 
 const machine: Machine = {
@@ -129,10 +132,46 @@ it("renames a remote workspace without turning its automatic name into a fixed o
   expect(row("sp1").textContent).toContain("API");
 });
 
+it("counts distinct terminals across remote tabs and cancels with Escape", async () => {
+  const tabs = [
+    ["a", "b"],
+    ["a", "c"],
+  ].map((ids, index) => ({
+    id: String(index),
+    name: "",
+    layout: null,
+    panes: ids.map((identity, i) => ({
+      address: `${index}-${i}`,
+      identity,
+      name: "",
+      cwd: "",
+      app: null,
+      status: null,
+    })),
+  }));
+  await act(() =>
+    publishRemoteState(remoteScope({ session: "default", machine }), {
+      value: { machine, spaces: [{ ...space("sp1", "ai"), tabs }] },
+    }),
+  );
+  await rightClick("sp1");
+  await click("herdr.closeSpace");
+  expect(translate).toHaveBeenCalledWith("herdr.spaceTabs", { count: 2 });
+  expect(translate).toHaveBeenCalledWith("herdr.spaceTerminals", { count: 3 });
+  await act(() => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  });
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  expect(manageRemoteSpace).not.toHaveBeenCalled();
+});
+
 it("closes only after confirmation and keeps a failed close open for retry", async () => {
   await rightClick("sp1");
   await click("herdr.closeSpace");
   expect(manageRemoteSpace).not.toHaveBeenCalled();
+  expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
+    "herdr.spaceTabs",
+  );
   const confirm = () =>
     act(async () =>
       [

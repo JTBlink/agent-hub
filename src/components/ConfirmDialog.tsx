@@ -12,7 +12,7 @@ import { useTranslation } from "react-i18next";
 interface Props {
   open: boolean;
   title?: string;
-  message: string;
+  message: ReactNode;
   details?: string[];
   children?: ReactNode;
   confirmLabel?: string;

@@ -7,7 +7,14 @@ import { isHerdrAppSpace } from "../lib/herdrWorkspaces";
 
 export type HerdrSpaceDialogRequest =
   | { action: "create"; project: { id: string; name: string }; path?: string }
-  | { action: "rename" | "close"; workspaceId: string; label: string };
+  | {
+      action: "close";
+      tabs: number;
+      terminals: number;
+      workspaceId: string;
+      label: string;
+    }
+  | { action: "rename"; workspaceId: string; label: string };
 
 export function HerdrSpaceDialog({
   request,
@@ -72,16 +79,23 @@ export function HerdrSpaceDialog({
       title={title}
       tone={isClose ? "danger" : "warning"}
       message={
-        isClose
-          ? t(
+        isClose ? (
+          <>
+            <span className="block mb-2 text-secondary [overflow-wrap:anywhere]">
+              {request.label} — {t("herdr.spaceTabs", { count: request.tabs })},{" "}
+              {t("herdr.spaceTerminals", { count: request.terminals })}
+            </span>
+            {t(
               isHerdrAppSpace(request.workspaceId)
                 ? "herdr.closeSpaceHelp"
                 : "herdr.closeStandaloneSpaceHelp",
-              { name: request.label },
-            )
-          : isCreate
-            ? t("herdr.newSpaceHelp", { project: request.project.name })
-            : t("herdr.spaceNameHelp")
+            )}
+          </>
+        ) : isCreate ? (
+          t("herdr.newSpaceHelp", { project: request.project.name })
+        ) : (
+          t("herdr.spaceNameHelp")
+        )
       }
       confirmLabel={
         isClose ? title : t(isCreate ? "common.create" : "common.save")

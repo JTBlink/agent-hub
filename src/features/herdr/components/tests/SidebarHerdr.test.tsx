@@ -1536,8 +1536,28 @@ it("renames and closes official spaces with a retryable error and explicit close
   vi.mocked(api.getHerdrSnapshot).mockResolvedValue({
     version: "core",
     workspaces: sharedSpaces,
-    tabs: [],
-    panes: [],
+    tabs: sharedSpaces.map(({ workspace_id, active_tab_id, label }) => ({
+      workspace_id,
+      tab_id: active_tab_id,
+      label,
+      pane_layout: {
+        direction: "horizontal",
+        children: [{ pane: "0" }, { pane: "3" }],
+      },
+    })),
+    panes: ["a", "b", "a", "shared", "unrelated"].map((terminal_id, i) => ({
+      workspace_id: sharedSpaces[i >= 3 ? 1 : 0].workspace_id,
+      tab_id: i >= 3 ? "second-tab" : "first-tab",
+      pane_id: String(i),
+      terminal_id,
+      focused: false,
+      cwd: null,
+      revision: 1,
+      agent_status: "",
+      agent: null,
+      name: null,
+      agent_session: null,
+    })),
     agents: [],
   });
   vi.mocked(api.manageHerdrSpace).mockRejectedValueOnce({
@@ -1590,6 +1610,10 @@ it("renames and closes official spaces with a retryable error and explicit close
     expect(host.querySelector('[role="alertdialog"]')).toBeNull();
 
     await clickAction("herdr.closeSpace");
+    expect(translate).toHaveBeenCalledWith("herdr.spaceTabs", { count: 1 });
+    expect(translate).toHaveBeenCalledWith("herdr.spaceTerminals", {
+      count: 3,
+    });
     expect(api.manageHerdrSpace).toHaveBeenCalledTimes(2);
     const cancel = [
       ...host.querySelectorAll<HTMLButtonElement>(

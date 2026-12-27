@@ -295,7 +295,7 @@ export function SidebarHerdr({
       }
       if (created && stillSelected?.()) await move(created, { stillSelected });
     }, onError);
-  const spaceDialog = useHerdrSpaceDialog({
+  const spaceDialog = useHerdrSpaceDialog(snapshot, {
     disabled: busy || !coreSession || !inventory?.installed,
     submit: manageSpace,
   });
