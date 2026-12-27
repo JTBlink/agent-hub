@@ -4,28 +4,28 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { createInstance } from "i18next";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import zh from "../i18n/zh.json";
-import en from "../i18n/en.json";
-import zhTW from "../i18n/zh-TW.json";
-import { makeProject } from "../../tests/fixtures/workspace";
-import { makeSkillGroup } from "../../tests/fixtures/skillGroup";
-import { makeSkill } from "../../tests/fixtures/managedSkill";
+import zh from "../../i18n/zh.json";
+import en from "../../i18n/en.json";
+import zhTW from "../../i18n/zh-TW.json";
+import { makeProject } from "../../../tests/fixtures/workspace";
+import { makeSkillGroup } from "../../../tests/fixtures/skillGroup";
+import { makeSkill } from "../../../tests/fixtures/managedSkill";
 import {
   WorkspaceFilesContext,
   type ActiveCheckout,
-} from "../hooks/useWorkspaceFiles";
-import { CommandPalette } from "./CommandPalette";
-import { previewApi, type PreviewDocument } from "../features/preview/api";
-import { queuePreviewDocument } from "../features/preview/shared/openRequests";
+} from "../../hooks/useWorkspaceFiles";
+import { CommandPalette } from "../CommandPalette";
+import { previewApi, type PreviewDocument } from "../../features/preview/api";
+import { queuePreviewDocument } from "../../features/preview/shared/openRequests";
 
-vi.mock("../features/preview/api", () => ({
+vi.mock("../../features/preview/api", () => ({
   previewApi: {
     openDocument: vi.fn(),
     openProject: vi.fn(),
     closeDocument: vi.fn(),
   },
 }));
-vi.mock("../features/preview/shared/openRequests", () => ({
+vi.mock("../../features/preview/shared/openRequests", () => ({
   queuePreviewDocument: vi.fn(),
 }));
 
@@ -37,7 +37,7 @@ const app = vi.hoisted(() => ({
   setViewedSkillGroupId: vi.fn(),
   openSkillDetailById: vi.fn(),
 }));
-vi.mock("../context/AppContext", () => ({ useApp: () => app }));
+vi.mock("../../context/AppContext", () => ({ useApp: () => app }));
 const i18n = createInstance();
 await i18n.init({
   lng: "zh",

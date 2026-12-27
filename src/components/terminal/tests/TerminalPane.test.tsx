@@ -2,10 +2,10 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { TerminalPane, type PaneControl } from "./TerminalPane";
-import * as api from "../../lib/tauri";
+import { TerminalPane, type PaneControl } from "../TerminalPane";
+import * as api from "../../../lib/tauri";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { readTerminalClipboard } from "../../lib/terminalApi";
+import { readTerminalClipboard } from "../../../lib/terminalApi";
 import { toast } from "sonner";
 
 const renderer = vi.hoisted(() => ({
@@ -26,7 +26,7 @@ const renderer = vi.hoisted(() => ({
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
-vi.mock("../../lib/tauri", () => ({
+vi.mock("../../../lib/tauri", () => ({
   createTerminal: vi.fn(async () => ({ id: "pty-1", cwd: "<workspace>" })),
   closeTerminal: vi.fn(async () => {}),
   resizeTerminal: vi.fn(async () => {}),
@@ -36,14 +36,14 @@ vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
   writeText: vi.fn().mockResolvedValue(undefined),
   readText: vi.fn().mockResolvedValue("pasted text"),
 }));
-vi.mock("../../lib/terminalApi", () => ({
+vi.mock("../../../lib/terminalApi", () => ({
   readTerminalClipboard: vi
     .fn()
     .mockResolvedValue({ kind: "text", text: "pasted text" }),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@xterm/xterm", async () => {
-  const { TerminalEmulator } = await import("../../test/terminalEmulator");
+  const { TerminalEmulator } = await import("../../../test/terminalEmulator");
   return {
     Terminal: class extends TerminalEmulator {
       refresh = renderer.redraw;

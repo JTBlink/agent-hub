@@ -1,3 +1,4 @@
+#[path = "../skill_groups/tests/membership_tests.rs"]
 mod membership_tests;
 use super::*;
 #[cfg(unix)]

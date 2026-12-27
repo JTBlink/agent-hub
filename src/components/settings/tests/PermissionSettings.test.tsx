@@ -2,12 +2,12 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { PermissionSettings } from "./PermissionSettings";
+import { PermissionSettings } from "../PermissionSettings";
 import {
   getSystemPermissions,
   openSystemPermissionSettings,
-} from "../../lib/systemPermissions";
-vi.mock("../../lib/systemPermissions", () => ({
+} from "../../../lib/systemPermissions";
+vi.mock("../../../lib/systemPermissions", () => ({
   getSystemPermissions: vi.fn(),
   openSystemPermissionSettings: vi.fn(),
 }));

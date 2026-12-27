@@ -483,4 +483,5 @@ pub async fn apply_skill_group_to_coding_agents(
 }
 
 #[cfg(test)]
+#[path = "tests/skill_groups.rs"]
 mod tests;
