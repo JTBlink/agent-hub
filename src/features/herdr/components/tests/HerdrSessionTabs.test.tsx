@@ -148,7 +148,7 @@ function controls(host: HTMLElement) {
     );
     await act(async () =>
       [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
-        .find((item) => item.textContent === "HC · " + name)!
+        .find((item) => item.title === "HC · " + name)!
         .click(),
     );
   };

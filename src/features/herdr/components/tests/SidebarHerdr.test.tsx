@@ -9,6 +9,11 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { getProjectMetadata, type Project } from "../../../../lib/tauri";
 import { getSettings, setSettings } from "../../../../lib/settingsApi";
 import * as api from "../../api";
+import * as remote from "../../remote/api";
+vi.mock("../../remote/api", async (original) => ({
+  ...(await original<typeof import("../../remote/api")>()),
+  listMachines: vi.fn(async () => []),
+}));
 import { SidebarHerdr } from "../SidebarHerdr";
 
 const dnd = vi.hoisted(() => ({
@@ -951,7 +956,7 @@ it("moves the current checkout between HC sessions from the session picker", asy
       );
       await act(async () =>
         [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
-          .find((option) => option.textContent === label)!
+          .find((option) => option.title === label)!
           .click(),
       );
       expect(api.ensureHerdrWorkspace).toHaveBeenLastCalledWith(
@@ -1996,7 +2001,8 @@ it("switches between identically named HC and TUI sessions without reusing the p
     );
     const option = [
       ...document.querySelectorAll<HTMLButtonElement>('[role="option"]'),
-    ].find((button) => button.textContent === label)!;
+    ].find((button) => button.title === label)!;
+    expect(option.textContent).toBe(label);
     await act(async () => option.click());
   };
   try {
@@ -2064,7 +2070,7 @@ it("switches between identically named HC and TUI sessions without reusing the p
   }
 });
 
-it("lists standalone agents across sessions and opens the exact pane despite repeated IDs", async () => {
+it("scopes agents, counts and actions to the selected session despite repeated IDs", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const { makeProject } =
     await import("../../../../../tests/fixtures/workspace");
@@ -2073,7 +2079,7 @@ it("lists standalone agents across sessions and opens the exact pane despite rep
   vi.mocked(api.getHerdrInventory).mockResolvedValue({
     installed: true,
     core: true,
-    sessions: ["default", "review", "offline"].map((name) => ({
+    sessions: ["default", "review", "build", "offline"].map((name) => ({
       name,
       backend: "core",
       default: name === "default",
@@ -2081,7 +2087,7 @@ it("lists standalone agents across sessions and opens the exact pane despite rep
     })),
   });
   const pane = {
-    workspace_id: "standalone",
+    workspace_id: "hc:space/shared",
     tab_id: "tab",
     pane_id: "hc:t1",
     terminal_id: "same",
@@ -2104,12 +2110,14 @@ it("lists standalone agents across sessions and opens the exact pane despite rep
       },
     ],
     panes: [pane],
-    agents: [pane],
+    agents: [
+      { ...pane, agent_status: session === "review" ? "done" : "blocked" },
+    ],
   }));
-  vi.mocked(api.openHerdrWorkspace).mockImplementation(async (session) => ({
+  vi.mocked(api.ensureHerdrWorkspace).mockImplementation(async (session) => ({
     project_id: project.id,
     path: project.path,
-    target: api.herdrTarget(session, pane),
+    target: api.herdrTarget(session, { ...pane, pane_id: "hc:other" }),
   }));
   const host = document.createElement("div");
   const root = createRoot(host);
@@ -2134,13 +2142,63 @@ it("lists standalone agents across sessions and opens the exact pane despite rep
         '[id$="panel-agents"] [data-herdr-item]',
       ),
     ];
-    expect(rows()).toHaveLength(2);
+    expect(rows()).toHaveLength(1);
     expect(
       host.querySelector('section[aria-label="herdr.agents"]')?.textContent,
-    ).toContain("herdr.agents 2");
+    ).toContain("herdr.agents 1");
+    expect(rows()[0].title).toContain("default task");
+    const completed = () =>
+      host.querySelector('[data-agent-reminder="completed"]')?.textContent;
+    expect(completed()).toBeUndefined();
+    const allPending = () =>
+      host.querySelector('[role="combobox"] [data-agent-reminder="pending"]')
+        ?.textContent;
+    expect(allPending()).toBe("2");
+    expect(
+      host.querySelector('[role="tab"] [data-agent-reminder="pending"]')
+        ?.textContent,
+    ).toBe("1");
     expect(
       vi.mocked(api.getHerdrSnapshot).mock.calls.map(([name]) => name),
     ).not.toContain("offline");
+    vi.mocked(remote.listMachines).mockImplementation(async (name) => {
+      if (name === "build") throw new Error("offline");
+      return [];
+    });
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(
+          '[role="combobox"][aria-label="herdr.session"]',
+        )!
+        .click(),
+    );
+    const option = (name: string) =>
+      document.querySelector<HTMLButtonElement>(
+        `[role="option"][title="HC · ${name}"]`,
+      )!;
+    expect(allPending()).toBe("2");
+    expect(
+      option("build").querySelector('[role="img"]')?.getAttribute("aria-label"),
+    ).toContain("herdr.countsStale");
+    vi.mocked(remote.listMachines).mockResolvedValue([]);
+    expect(
+      option("build").querySelector('[data-agent-reminder="pending"]')
+        ?.textContent,
+    ).toBe("1");
+    expect(
+      option("review").querySelector('[data-agent-reminder="completed"]')
+        ?.textContent,
+    ).toBe("1");
+    expect(
+      option("review")
+        .querySelector('[role="img"]')
+        ?.getAttribute("aria-label"),
+    ).toContain("herdr.agents 1");
+    await act(async () => option("review").click());
+    expect(allPending()).toBe("2");
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].title).toContain("review task");
+    expect(completed()).toBe("1");
     await act(async () =>
       host
         .querySelector<HTMLButtonElement>(
@@ -2164,8 +2222,8 @@ it("lists standalone agents across sessions and opens the exact pane despite rep
     expect(
       JSON.parse(host.querySelector("output")!.dataset.attachment!).target,
     ).toMatchObject({ session: "review", pane_id: pane.pane_id });
-    expect(api.ensureHerdrWorkspace).not.toHaveBeenCalled();
-    expect(rows()).toHaveLength(2);
+    expect(api.ensureHerdrWorkspace).toHaveBeenCalledTimes(1);
+    expect(rows()).toHaveLength(1);
   } finally {
     await act(async () => root.unmount());
     app.projects.pop();

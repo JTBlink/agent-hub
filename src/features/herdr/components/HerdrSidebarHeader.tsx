@@ -19,7 +19,7 @@ export function HerdrSidebarHeader({
   const { t } = useTranslation();
   const refresh = t("herdr.refreshWorkspaces");
   return (
-    <header className="app-sidebar-header flex min-h-9 min-w-0 items-center gap-1 px-2 py-1">
+    <header className="app-sidebar-header flex min-h-9 min-w-0 items-center px-1 py-1">
       <HerdrSidebarViewTabs {...viewTabs} />
       {picker}
       <button

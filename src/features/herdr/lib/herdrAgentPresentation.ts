@@ -1,16 +1,6 @@
 import type { HerdrPane } from "../../../integrations/herdr/contracts";
 import { herdrState } from "./herdrControlApi";
 
-export type SidebarAgent = HerdrPane & {
-  source?: {
-    session: string;
-    core: boolean;
-    label?: string;
-    space: string;
-    tab?: string;
-  };
-};
-
 // Codex blinks the activity marker while an approval or question needs input.
 const actionRequired = /^(?:\[\s*[!.]\s*\]\s*)?Action Required$/;
 

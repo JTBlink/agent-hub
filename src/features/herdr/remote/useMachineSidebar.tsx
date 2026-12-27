@@ -8,6 +8,7 @@ import { RemoteSidebar } from "./RemoteSidebar";
 import { RemoteMachineGroup } from "./RemoteMachineGroup";
 import { requestRemoteWorkspaceAction } from "./remoteState";
 import { useMachineFolds } from "./useMachineFolds";
+import { useSessionCounts } from "../hooks/useSessionCounts";
 import { useMachines } from "./useMachines";
 import { useRemoteAgents, type MachineAgentLists } from "./useRemoteAgents";
 import type { HerdrSidebarView } from "../components/HerdrSidebarViewTabs";
@@ -63,6 +64,12 @@ export function useMachineSidebar(
     remote,
     localAgents,
     openRemote,
+  );
+  const summaries = useSessionCounts(
+    active,
+    source,
+    localAgents.showStandalone,
+    agents,
   );
   const hasStandalone = standalone.hasLocal || agents.hasStandalone;
   const selectMachine = (machine: Machine) => {
@@ -182,6 +189,7 @@ export function useMachineSidebar(
         agents={agents.list}
         picker={
           <HerdrSessionPicker
+            summaries={summaries}
             session={session}
             inventory={inventory}
             disabled={false}
@@ -196,5 +204,13 @@ export function useMachineSidebar(
       {footer}
     </div>
   );
-  return { content, footer, groups, localGroup, agents, hasStandalone };
+  return {
+    summaries,
+    content,
+    footer,
+    groups,
+    localGroup,
+    agents,
+    hasStandalone,
+  };
 }

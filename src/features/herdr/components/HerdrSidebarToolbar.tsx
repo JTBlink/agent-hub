@@ -15,6 +15,7 @@ import type { HerdrSidebarViewTabs } from "./HerdrSidebarViewTabs";
 import { HerdrSidebarHeader } from "./HerdrSidebarHeader";
 
 export function HerdrSidebarToolbar({
+  summaries,
   source,
   busy,
   canOpen,
@@ -26,6 +27,7 @@ export function HerdrSidebarToolbar({
   workspaceActions,
   viewTabs,
 }: {
+  summaries: ComponentProps<typeof HerdrSessionPicker>["summaries"];
   source: Pick<
     ReturnType<typeof useHerdrSnapshot>,
     | "session"
@@ -59,6 +61,7 @@ export function HerdrSidebarToolbar({
       picker={
         <>
           <HerdrSessionPicker
+            summaries={summaries}
             session={session}
             inventory={inventory}
             disabled={busy}

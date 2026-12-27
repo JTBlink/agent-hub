@@ -639,6 +639,8 @@
     "importLegacyPending": "已匯入 herdr-tui 專案空間，{{count}} 個分頁暫未啟動，開啟對應空間時會重試。",
     "closeStandaloneSpaceHelp": "關閉「{{name}}」並結束其中的獨立 Core 終端？已加入 Herdr App 空間的終端會保留。",
     "showPendingOnly": "僅顯示待處理 Agent",
+    "countsStale": "部分工作階段的統計暫時無法使用或未更新",
+    "sessionsPending": "所有工作階段共 {{count}} 個 Agent 需要處理",
     "pendingAttention": "{{count}} 個 Agent 需要處理",
     "unseenCompletions": "{{count}} 個 Agent 已完成，尚未查看",
     "showStandaloneTerminals": "顯示獨立終端機",

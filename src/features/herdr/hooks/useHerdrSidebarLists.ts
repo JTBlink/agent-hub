@@ -1,16 +1,14 @@
-import {
-  agentNeedsAttention,
-  type SidebarAgent,
-} from "../lib/herdrAgentPresentation";
+import { agentNeedsAttention } from "../lib/herdrAgentPresentation";
 import { turnKey, usePendingSeen } from "../../../hooks/useViewedTurn";
 import {
   HERDR_AGENT_DONE,
   HERDR_AGENT_IDLE,
 } from "../../../integrations/herdr/contracts";
 import { useState } from "react";
-import type { HerdrSessionInfo, HerdrSnapshot } from "../lib/herdrControlApi";
+import type { HerdrPane, HerdrSnapshot } from "../lib/herdrControlApi";
 import {
   herdrWorkspaceVisibility,
+  isHerdrAppSpace,
   orderHerdrWorkspaces,
 } from "../lib/herdrWorkspaces";
 import { useHerdrSidebarView } from "./useHerdrSidebarView";
@@ -21,8 +19,6 @@ export function useHerdrSidebarLists(
   snapshot: HerdrSnapshot | null,
   compact: boolean,
   coreSession: boolean,
-  sessions?: HerdrSessionInfo[],
-  snapshots?: ReadonlyMap<string, HerdrSnapshot>,
 ) {
   const allSpaces = snapshot?.workspaces ?? [];
   const workspaceOrder = useHerdrWorkspaceOrder(session, allSpaces);
@@ -51,47 +47,19 @@ export function useHerdrSidebarLists(
     (w) => !filterId || w.workspace_id === filterId,
   );
   const pending = usePendingSeen();
-  const allAgents: SidebarAgent[] = [];
-  const running: HerdrSessionInfo[] = sessions?.filter(
-    (item) => item.running,
-  ) ?? [{ name: session, default: true, running: true }];
-  for (const item of running) {
-    const value = item.name === session ? snapshot : snapshots?.get(item.name);
-    if (!value?.agents.length) continue;
-    const core = item.backend ? item.backend === "core" : coreSession;
-    const label =
-      item.label && item.backend
-        ? (item.backend === "core" ? "HC" : "TUI") + " · " + item.label
-        : (item.label ?? item.name);
-    const names = new Map(
-      value.workspaces.map((space) => [space.workspace_id, space.label]),
-    );
-    const tabs = new Map(value.tabs.map((tab) => [tab.tab_id, tab.label]));
-    for (const agent of value.agents) {
-      const seen =
-        core &&
-        (agent.display_status ?? agent.agent_status) === HERDR_AGENT_DONE &&
-        pending.has(
-          turnKey(item.name, agent.pane_id, agent.terminal_id, agent.revision),
-        );
-      allAgents.push({
-        ...agent,
-        ...(seen ? { display_status: HERDR_AGENT_IDLE } : {}),
-        source: {
-          session: item.name,
-          core,
-          label: running.length > 1 ? label : undefined,
-          space: names.get(agent.workspace_id) ?? agent.workspace_id,
-          tab: tabs.get(agent.tab_id),
-        },
-      });
-    }
-  }
+  const allAgents = sessionAgents(
+    session,
+    snapshot,
+    coreSession,
+    hideStandalone,
+    pending,
+  );
   const agents = pendingOnly
     ? allAgents.filter(agentNeedsAttention)
     : allAgents;
   const { view, setView, viewTabs } = useHerdrSidebarView({
     agents: allAgents,
+    coreSession,
     onReviewNotifications: (hasCompleted) => {
       if (hasCompleted) setPendingOnly(false);
     },
@@ -120,4 +88,27 @@ export function useHerdrSidebarLists(
     grouped,
     setGrouped,
   };
+}
+
+export function sessionAgents(
+  session: string,
+  snapshot: HerdrSnapshot | null,
+  coreSession: boolean,
+  hideStandalone: boolean,
+  pending: ReadonlySet<string>,
+) {
+  const allAgents: HerdrPane[] = [];
+  for (const agent of snapshot?.agents ?? []) {
+    if (hideStandalone && !isHerdrAppSpace(agent.workspace_id)) continue;
+    const seen =
+      coreSession &&
+      (agent.display_status ?? agent.agent_status) === HERDR_AGENT_DONE &&
+      pending.has(
+        turnKey(session, agent.pane_id, agent.terminal_id, agent.revision),
+      );
+    allAgents.push(
+      seen ? { ...agent, display_status: HERDR_AGENT_IDLE } : agent,
+    );
+  }
+  return allAgents;
 }

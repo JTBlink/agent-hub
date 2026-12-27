@@ -639,6 +639,8 @@
     "importLegacyPending": "已导入 herdr-tui 项目空间，{{count}} 个标签暂未启动，打开对应空间时会重试。",
     "closeStandaloneSpaceHelp": "关闭「{{name}}」并结束其中的独立 Core 终端？已加入 Herdr App 空间的终端会保留。",
     "showPendingOnly": "仅显示待处理 Agent",
+    "countsStale": "部分会话的统计暂不可用或未更新",
+    "sessionsPending": "所有会话共 {{count}} 个 Agent 需要处理",
     "pendingAttention": "{{count}} 个 Agent 需要处理",
     "unseenCompletions": "{{count}} 个 Agent 已完成，尚未查看",
     "showStandaloneTerminals": "显示独立终端",

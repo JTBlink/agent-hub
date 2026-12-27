@@ -123,7 +123,7 @@ it("lists only projects open in the side panel's HC session without session badg
     await click('button[aria-label="herdr.session"]');
     await act(async () =>
       options()
-        .find((option) => option.textContent === "HC · Team Review")!
+        .find((option) => option.title === "HC · Team Review")!
         .click(),
     );
     expect(opened).toHaveBeenCalledExactlyOnceWith("hc:review");

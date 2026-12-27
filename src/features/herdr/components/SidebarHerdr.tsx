@@ -65,7 +65,7 @@ export function SidebarHerdr({
   const { projects, refreshProjects } = useApp();
   const { workspace, projectFiles, selectedPath, unavailable } =
     useHerdrSidebarProject(projects, active);
-  const source = useHerdrSnapshot(active);
+  const source = useHerdrSnapshot(active, remote?.session);
   const { session, snapshot, inventory, coreSession } = source;
   // Remote machines and unconfirmed sessions have no local project membership.
   const localSession =
@@ -136,14 +136,7 @@ export function SidebarHerdr({
     setShowStandalone,
     grouped,
     setGrouped,
-  } = useHerdrSidebarLists(
-    session,
-    snapshot,
-    !!compact,
-    coreSession,
-    inventory?.sessions,
-    source.snapshots,
-  );
+  } = useHerdrSidebarLists(session, snapshot, !!compact, coreSession);
   const move = async (
     value: api.HerdrOpenedWorkspace,
     navigation?: {
@@ -170,9 +163,9 @@ export function SidebarHerdr({
     if (!known && !project) throw new Error("Herdr project is unavailable");
     if (project) void refreshProjects(project);
     let attachment = herdrWorkspaceAttachment(
-      navigation?.restoreSession
+      navigation?.restoreSession || value.target.session !== session
         ? null
-        : (source.snapshots.get(value.target.session) ?? null),
+        : snapshot,
       value,
     );
     if (
@@ -467,21 +460,12 @@ export function SidebarHerdr({
         grouped,
         busy,
         onToggleGrouping: () => setGrouped((value) => !value),
-        open: (agent) => {
-          const name = agent.source?.session ?? session;
-          if (name === session) return openAgent(agent);
-          return select(
-            agent.workspace_id,
-            () =>
-              api.openHerdrWorkspace(name, agent.workspace_id, agent.pane_id),
-            { snapshotOnly: true },
-          );
-        },
-        setPinned: agents.some((agent) => agent.source?.core)
+        open: openAgent,
+        setPinned: coreSession
           ? async (pane, pinned) => {
               try {
                 await api.runHerdrAction(
-                  api.herdrTarget(pane.source?.session ?? session, pane),
+                  api.herdrTarget(session, pane),
                   pinned ? "pin" : "unpin",
                 );
               } finally {
@@ -516,6 +500,7 @@ export function SidebarHerdr({
         aria-label="Herdr"
       >
         <HerdrSidebarToolbar
+          summaries={machineSidebar.summaries}
           source={source}
           viewTabs={machineSidebar.agents.viewTabs}
           busy={busy}

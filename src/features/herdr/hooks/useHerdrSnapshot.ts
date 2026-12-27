@@ -6,25 +6,28 @@ import { LOCAL_SCOPE } from "../lib/herdrEvents";
 import { followHerdr, refreshDelay } from "../lib/herdrRefresh";
 import { useTranslation } from "react-i18next";
 
-export function useHerdrSnapshot(active: boolean, pollLocal = true) {
+export function useHerdrSnapshot(active: boolean, remoteSession?: string) {
   const { t } = useTranslation();
   const fallback = t("common.error");
   const [inventory, setInventory] = useState<Awaited<
     ReturnType<typeof api.getHerdrInventory>
   > | null>(null);
   const [selectedSession, setSelectedSession] = useState(DEFAULT_HERDR_SESSION);
-  const session = inventory?.sessions.some((s) => s.name === selectedSession)
-    ? selectedSession
-    : (inventory?.sessions[0]?.name ?? DEFAULT_HERDR_SESSION);
+  const session =
+    remoteSession ??
+    (inventory?.sessions.some((s) => s.name === selectedSession)
+      ? selectedSession
+      : (inventory?.sessions[0]?.name ?? DEFAULT_HERDR_SESSION));
   const backend = inventory?.sessions.find((s) => s.name === session)?.backend;
   const coreSession = backend ? backend === "core" : !!inventory?.core;
   const coreInstalled = inventory?.core_installed ?? inventory?.installed;
   const running = inventory?.sessions.some(
     (s) => s.name === session && s.running,
   );
-  const [snapshots, setSnapshots] = useState(
-    new Map<string, api.HerdrSnapshot>(),
-  );
+  const [currentSnapshot, setCurrentSnapshot] = useState<{
+    session: string;
+    value: api.HerdrSnapshot;
+  }>();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const setSession = (name: string) => {
@@ -51,56 +54,8 @@ export function useHerdrSnapshot(active: boolean, pollLocal = true) {
       cancelled = true;
     };
   }, [active, revision, fallback]);
-  // Keep the foreground stream independent of slower sessions. Read the
-  // others serially so opening a large inventory cannot flood the bridge.
   useEffect(() => {
-    if (!active || !pollLocal || !inventory) return;
-    const names = inventory.sessions
-      .filter((item) => item.running)
-      .map((item) => item.name);
-    setSnapshots((previous) => {
-      if ([...previous.keys()].every((name) => names.includes(name)))
-        return previous;
-      return new Map([...previous].filter(([name]) => names.includes(name)));
-    });
-    const others = names.filter((name) => name !== session);
-    if (!others.length) return;
-    let stopped = false;
-    const follow = followHerdr({
-      session,
-      delay: () => 10000,
-      read: async () => {
-        const results = new Map<string, api.HerdrSnapshot>();
-        for (const name of others) {
-          if (stopped || document.visibilityState === "hidden") return;
-          try {
-            results.set(
-              name,
-              await api.getHerdrSnapshot(name, { sharePending: true }),
-            );
-          } catch {
-            // A stopped or inaccessible session must not hide healthy peers.
-          }
-        }
-        if (!stopped)
-          setSnapshots((previous) => {
-            const next = new Map(results);
-            const current = previous.get(session);
-            if (current) next.set(session, current);
-            return next;
-          });
-      },
-    });
-    const wake = () => follow.refresh();
-    document.addEventListener("visibilitychange", wake);
-    return () => {
-      stopped = true;
-      follow.stop();
-      document.removeEventListener("visibilitychange", wake);
-    };
-  }, [active, inventory, session, pollLocal]);
-  useEffect(() => {
-    if (!active || !running || !pollLocal) return;
+    if (!active || !running) return;
     const token = ++generation.current;
     let stopped = false;
     const current = () => !stopped && generation.current === token;
@@ -126,7 +81,7 @@ export function useHerdrSnapshot(active: boolean, pollLocal = true) {
                 watched: reason === "pushed",
               }));
           if (current()) {
-            setSnapshots((previous) => new Map(previous).set(session, value));
+            setCurrentSnapshot({ session, value });
             setError("");
           }
         } catch (error) {
@@ -147,7 +102,7 @@ export function useHerdrSnapshot(active: boolean, pollLocal = true) {
       window.removeEventListener("focus", wake);
       window.removeEventListener("project-git-changed", wake);
     };
-  }, [active, session, running, coreSession, revision, fallback, pollLocal]);
+  }, [active, session, running, coreSession, revision, fallback]);
   return {
     inventory,
     session,
@@ -157,8 +112,10 @@ export function useHerdrSnapshot(active: boolean, pollLocal = true) {
       (inventory?.core_installed ?? (inventory?.core && inventory.installed)) &&
       !!inventory?.legacy_tui,
     setSession,
-    snapshots,
-    snapshot: running ? (snapshots.get(session) ?? null) : null,
+    snapshot:
+      running && currentSnapshot?.session === session
+        ? currentSnapshot.value
+        : null,
     error,
     loading,
     refresh,

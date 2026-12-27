@@ -1,26 +1,20 @@
+import type { HerdrPane } from "../lib/herdrControlApi";
 import { useId, useState } from "react";
-import {
-  agentNeedsAttention,
-  type SidebarAgent,
-} from "../lib/herdrAgentPresentation";
+import { agentNeedsAttention } from "../lib/herdrAgentPresentation";
 import type { HerdrSidebarView } from "../components/HerdrSidebarViewTabs";
 
 export function useHerdrSidebarView({
   agents,
+  coreSession,
   onReviewNotifications,
 }: {
-  agents: SidebarAgent[];
+  agents: HerdrPane[];
+  coreSession: boolean;
   onReviewNotifications: (hasCompleted: boolean) => void;
 }) {
   const id = useId();
   const [view, setView] = useState<HerdrSidebarView>("workspaces");
-  let pendingCount = 0;
-  let completedCount = 0;
-  for (const agent of agents) {
-    const status = agent.display_status ?? agent.agent_status;
-    if (agentNeedsAttention(agent)) pendingCount++;
-    if (agent.source?.core && status === "done") completedCount++;
-  }
+  const { pendingCount, completedCount } = agentCounts(agents, coreSession);
   return {
     view,
     setView,
@@ -40,4 +34,15 @@ export function useHerdrSidebarView({
       },
     },
   };
+}
+
+export function agentCounts(agents: HerdrPane[], coreSession: boolean) {
+  let pendingCount = 0;
+  let completedCount = 0;
+  for (const agent of agents) {
+    const status = agent.display_status ?? agent.agent_status;
+    if (agentNeedsAttention(agent)) pendingCount++;
+    if (coreSession && status === "done") completedCount++;
+  }
+  return { total: agents.length, pendingCount, completedCount };
 }

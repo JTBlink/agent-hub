@@ -42,7 +42,6 @@ export interface MachineAgentLists {
       remote: { pending: number; completed: number },
     ) => void;
   };
-  /** Workspace visibility is independent from the agent list. */
   showStandalone: boolean;
   /** Whether the local list filters would keep this remote agent. */
   include: (agent: HerdrPane) => boolean;
@@ -53,13 +52,14 @@ type Layout = (scope: string) => { value?: RemoteSnapshot };
 type SpaceLabels = Parameters<typeof remoteWorkspaceRow>[2];
 
 /** The agents of every reachable machine, as rows of the local agent list. */
-function collectRemoteAgents(
+export function collectRemoteAgents(
   session: string,
   machines: readonly Machine[],
   routed: RemoteLocation | null,
   layoutOf: Layout,
   pending: ReadonlySet<string>,
   labels: SpaceLabels,
+  showStandalone: boolean,
 ) {
   const routedScope = routed && remoteScope(routed);
   const agents: HerdrPane[] = [];
@@ -88,6 +88,7 @@ function collectRemoteAgents(
       focusedTab?.panes.find((pane) => pane.address === focus?.pane) ??
       focusedTab?.panes[0];
     for (const space of spaces) {
+      if (!showStandalone && space.id === standaloneSpace) continue;
       const row = remoteWorkspaceRow(space, key(space.id), labels);
       workspaces.push(row);
       for (const tab of space.tabs) {
@@ -174,6 +175,7 @@ export function useRemoteAgents(
         standalone: t("herdr.remote.standalone"),
         unnamed: t("herdr.remote.unnamedSpace"),
       },
+      local.showStandalone,
     );
   const listed = agents.filter(local.include);
 

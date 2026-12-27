@@ -5,7 +5,7 @@ import { cn } from "../../../utils";
 export type HerdrSidebarView = "workspaces" | "agents";
 const views = ["workspaces", "agents"] as const;
 
-function AgentReminderBadge({
+export function AgentReminderBadge({
   kind,
   count,
 }: {
@@ -69,7 +69,7 @@ export function HerdrSidebarViewTabs({
             aria-controls={`${id}-panel-${view}`}
             tabIndex={value === view ? 0 : -1}
             className={cn(
-              "app-button-ghost inline-flex items-center gap-1 rounded p-1.5 focus-visible:ring-2 focus-visible:ring-accent",
+              "app-button-ghost inline-flex items-center gap-0.5 rounded p-1 focus-visible:ring-2 focus-visible:ring-accent",
               value === view
                 ? "text-accent ring-1 ring-inset ring-accent hover:bg-transparent hover:text-accent"
                 : description && pendingCount > 0 && "text-warning",

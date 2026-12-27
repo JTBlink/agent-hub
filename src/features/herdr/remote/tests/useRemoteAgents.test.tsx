@@ -190,7 +190,7 @@ it("lists agents of every connected machine next to the local ones", async () =>
   expect(rows()).toEqual(["Local task", "Fix login · lab"]);
 });
 
-it("includes standalone agents even when their workspaces are hidden", async () => {
+it("counts standalone agents only when their workspaces are shown", async () => {
   const value = layout(machines[1], "blocked");
   value.spaces[0].id = "standalone";
   publishRemoteState(
@@ -198,19 +198,24 @@ it("includes standalone agents even when their workspaces are hidden", async () 
     { value },
   );
   await act(async () => root.render(<List />));
-  expect(rows()).toEqual(["Local task", "Fix login · box", "Fix login · lab"]);
+  expect(rows()).toEqual(["Local task", "Fix login · box"]);
   const output = host.querySelector("output")!;
-  expect(output.textContent).toBe("2");
+  expect(output.textContent).toBe("1");
   expect(output.dataset.standalone).toBe("true");
+  await act(async () => output.click());
+  expect(changeView).toHaveBeenCalledWith("agents", {
+    pending: 0,
+    completed: 0,
+  });
+  showStandalone = true;
+  await act(async () => root.render(<List />));
+  expect(rows()).toContain("Fix login · lab");
+  expect(output.textContent).toBe("2");
   await act(async () => output.click());
   expect(changeView).toHaveBeenCalledWith("agents", {
     pending: 1,
     completed: 0,
   });
-
-  showStandalone = true;
-  await act(async () => root.render(<List />));
-  expect(rows()).toContain("Fix login · lab");
 });
 
 it("still offers standalone terminals of a machine that went offline", async () => {
