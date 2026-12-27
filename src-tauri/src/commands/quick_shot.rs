@@ -5,6 +5,8 @@ use crate::{
 use tauri::AppHandle;
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
+const SHOT_ID_HEADER: &str = "x-shot-id";
+
 #[tauri::command]
 pub fn start_quick_shot(app: AppHandle) {
     quick_shot::start(&app)
@@ -19,6 +21,10 @@ pub fn set_quick_shot_settings(
     settings: hotkey::Preferences,
 ) -> Result<hotkey::Status, String> {
     hotkey::save(&app, settings)
+}
+#[tauri::command]
+pub fn quick_shot_id(app: AppHandle) -> String {
+    quick_shot::attachment::capture_id(&app)
 }
 #[tauri::command]
 pub fn take_quick_shot(
@@ -48,15 +54,22 @@ pub async fn export_quick_shot(
         .and_then(|v| v.to_str().ok())
         .unwrap_or("")
         .to_owned();
+    let id = request
+        .headers()
+        .get(SHOT_ID_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default()
+        .to_owned();
     let bytes = bytes.clone();
     tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<String> {
         if action == "copy" || action == "agent" {
             let image = pixels::decode(&bytes)?;
             let (w, h) = image.dimensions();
-            app.clipboard()
-                .write_image(&tauri::image::Image::new_owned(image.into_raw(), w, h))?;
+            let image = tauri::image::Image::new_owned(image.into_raw(), w, h);
             if action == "agent" {
-                quick_shot::attachment::paste(&app)?;
+                quick_shot::attachment::paste(&app, id, &image)?;
+            } else {
+                app.clipboard().write_image(&image)?;
             }
             Ok(String::new())
         } else {
@@ -86,6 +99,7 @@ pub(crate) fn overlay_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bo
     tauri::generate_handler![
         crate::commands::get_build_info,
         crate::commands::quick_shot::quick_shot_settings,
+        crate::commands::quick_shot::quick_shot_id,
         crate::commands::quick_shot::take_quick_shot,
         crate::commands::quick_shot::present_quick_shot,
         crate::commands::quick_shot::export_quick_shot,

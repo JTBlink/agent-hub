@@ -1,6 +1,14 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+const SHOT_ID_HEADER = "x-shot-id";
+
+export const shotErrors = {
+  expired: "shot_expired",
+  clipboardChanged: "clipboard_changed",
+  destinationChanged: "shot_destination_changed",
+} as const;
+
 export interface ShotPreferences {
   capture: string;
   copy: boolean;
@@ -17,10 +25,11 @@ export const quickShot = {
   save: (settings: ShotPreferences) =>
     invoke<ShotStatus>("set_quick_shot_settings", { settings }),
   present: () => invoke<void>("present_quick_shot"),
+  captureId: () => invoke<string>("quick_shot_id"),
   frame: () => invoke<ArrayBuffer>("take_quick_shot"),
-  export: (png: ArrayBuffer, action: "save" | "copy" | "agent") =>
+  export: (png: ArrayBuffer, action: "save" | "copy" | "agent", id?: string) =>
     invoke<string>("export_quick_shot", png, {
-      headers: { "x-output": action },
+      headers: { "x-output": action, ...(id ? { [SHOT_ID_HEADER]: id } : {}) },
     }),
   pin: (width: number, height: number) =>
     invoke<void>("pin_quick_shot", { width, height }),

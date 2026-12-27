@@ -2,10 +2,15 @@
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
 
+const EXPIRED: &str = "shot_expired";
+const CLIPBOARD_CHANGED: &str = "clipboard_changed";
+const DESTINATION_CHANGED: &str = "shot_destination_changed";
+
 #[derive(Default)]
 struct Route {
     focused: Option<String>,
-    pending: Option<(String, String)>,
+    capture_id: String,
+    pending: Option<String>,
     delivery: Option<(String, String, ClipboardStamp)>,
 }
 #[derive(Default)]
@@ -46,38 +51,71 @@ pub fn begin(app: &AppHandle) {
         let id = uuid::Uuid::new_v4().to_string();
         route.focused = Some(label.clone());
         route.delivery = None;
-        route.pending = Some((label.clone(), id.clone()));
+        route.capture_id.clone_from(&id);
+        route.pending = Some(label.clone());
         (label, id)
     };
     let _ = notify(app, &label, &id, "begin");
 }
 
-pub fn paste(app: &AppHandle) -> anyhow::Result<()> {
+impl Route {
+    fn check_capture(&self, id: &str) -> anyhow::Result<()> {
+        anyhow::ensure!(!id.is_empty() && self.capture_id == id, EXPIRED);
+        Ok(())
+    }
+
+    fn destination(&self, id: &str) -> anyhow::Result<&str> {
+        self.check_capture(id)?;
+        self.pending
+            .as_deref()
+            .ok_or_else(|| anyhow::anyhow!(DESTINATION_CHANGED))
+    }
+}
+
+pub fn capture_id(app: &AppHandle) -> String {
+    app.state::<Pending>().0.lock().unwrap().capture_id.clone()
+}
+
+fn same_image(expected: &tauri::image::Image<'_>, actual: &tauri::image::Image<'_>) -> bool {
+    expected.width() == actual.width()
+        && expected.height() == actual.height()
+        && expected.rgba() == actual.rgba()
+}
+
+pub fn paste(app: &AppHandle, id: String, image: &tauri::image::Image<'_>) -> anyhow::Result<()> {
+    use tauri_plugin_clipboard_manager::ClipboardExt;
+    let state = app.state::<Pending>();
+    state.0.lock().unwrap().check_capture(&id)?;
+    app.clipboard().write_image(image)?;
+    // Compare against the exported pixels, never a replacement sampled after writing.
+    #[cfg(any(windows, target_os = "macos"))]
     let stamp = clipboard_stamp(app)?;
-    let (label, id) = app
-        .state::<Pending>()
-        .0
-        .lock()
-        .unwrap()
-        .pending
-        .take()
-        .ok_or_else(|| anyhow::anyhow!("Clipboard updated, active window changed"))?;
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let stamp = image_stamp(image);
+    anyhow::ensure!(
+        same_image(
+            image,
+            &app.clipboard()
+                .read_image()
+                .map_err(|_| anyhow::anyhow!(CLIPBOARD_CHANGED))?
+        ),
+        CLIPBOARD_CHANGED
+    );
+    let label = state.0.lock().unwrap().destination(&id)?.to_owned();
     let view = app
         .get_webview(&label)
         .filter(crate::desktop::workspaces::is_workspace)
-        .ok_or_else(|| anyhow::anyhow!("Clipboard updated, original workspace closed"))?;
+        .ok_or_else(|| anyhow::anyhow!(DESTINATION_CHANGED))?;
     let window = view.window();
     window.unminimize()?;
     window.show()?;
     window.set_focus()?;
     view.set_focus()?;
     {
-        let state = app.state::<Pending>();
         let mut route = state.0.lock().unwrap();
-        anyhow::ensure!(
-            route.focused.as_ref() == Some(&label),
-            "Clipboard updated, active window changed"
-        );
+        route.destination(&id)?;
+        route.pending = None;
+        anyhow::ensure!(route.focused.as_ref() == Some(&label), DESTINATION_CHANGED);
         route.delivery = Some((label.clone(), id.clone(), stamp));
     }
     notify(app, &label, &id, "paste")?;
@@ -102,14 +140,17 @@ fn clipboard_stamp(_: &AppHandle) -> anyhow::Result<ClipboardStamp> {
 }
 #[cfg(not(any(windows, target_os = "macos")))]
 fn clipboard_stamp(app: &AppHandle) -> anyhow::Result<ClipboardStamp> {
-    use sha2::{Digest, Sha256};
     use tauri_plugin_clipboard_manager::ClipboardExt;
-    let image = app.clipboard().read_image()?;
+    Ok(image_stamp(&app.clipboard().read_image()?))
+}
+#[cfg(not(any(windows, target_os = "macos")))]
+fn image_stamp(image: &tauri::image::Image<'_>) -> ClipboardStamp {
+    use sha2::{Digest, Sha256};
     let mut hash = Sha256::new();
     hash.update(image.width().to_le_bytes());
     hash.update(image.height().to_le_bytes());
     hash.update(image.rgba());
-    Ok(hash.finalize().into())
+    hash.finalize().into()
 }
 pub fn confirm(view: &tauri::Webview, id: &str) -> bool {
     let app = view.app_handle();
@@ -127,5 +168,12 @@ pub fn confirm(view: &tauri::Webview, id: &str) -> bool {
     };
     clipboard_stamp(app).is_ok_and(|value| value == expected)
         && view.window().is_focused().unwrap_or(false)
-        && state.0.lock().unwrap().focused.as_deref() == Some(view.label())
+        && {
+            let route = state.0.lock().unwrap();
+            route.capture_id == id && route.focused.as_deref() == Some(view.label())
+        }
 }
+
+#[cfg(test)]
+#[path = "tests/attachment.rs"]
+mod tests;
