@@ -128,7 +128,7 @@ export function useSessionCounts(
     };
   }, [active, inventory, session, showStandalone, pending]);
   const counts = new Map<string, Counts>();
-  let pendingTotal = 0;
+  let otherPending = 0;
   for (const item of inventory?.sessions ?? []) {
     if (!item.running) continue;
     const value =
@@ -141,7 +141,7 @@ export function useSessionCounts(
         : others.get(item.name);
     if (!value) continue;
     counts.set(item.name, value);
-    pendingTotal += value.pendingCount;
+    if (item.name !== session) otherPending += value.pendingCount;
   }
-  return { counts, pendingTotal, refresh: () => refresh.current?.() };
+  return { counts, otherPending, refresh: () => refresh.current?.() };
 }

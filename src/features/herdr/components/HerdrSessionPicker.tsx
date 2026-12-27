@@ -31,9 +31,9 @@ export function HerdrSessionPicker({
     return `${source}${item.label ?? item.name}${item.running ? "" : ` · ${t("herdr.stopped")}`}`;
   };
   const selected = items.find((item) => item.name === session);
-  const { pendingTotal, counts } = summaries;
+  const { otherPending, counts } = summaries;
   const reminder = [
-    pendingTotal ? t("herdr.sessionsPending", { count: pendingTotal }) : "",
+    otherPending ? t("herdr.sessionsPending", { count: otherPending }) : "",
     [...counts.values()].some((value) => value.stale)
       ? t("herdr.countsStale")
       : "",
@@ -51,14 +51,14 @@ export function HerdrSessionPicker({
         fitContent
         onOpen={summaries.refresh}
         renderValue={(_, text) =>
-          pendingTotal && selected?.running && selected.backend === "core"
+          otherPending && selected?.running && selected.backend === "core"
             ? (selected.label ?? selected.name)
             : text
         }
         valueBadge={
-          pendingTotal > 0 && (
+          otherPending > 0 && (
             <span title={reminder} className="inline-flex shrink-0">
-              <AgentReminderBadge kind="pending" count={pendingTotal} />
+              <AgentReminderBadge kind="pending" count={otherPending} />
             </span>
           )
         }
@@ -72,7 +72,9 @@ export function HerdrSessionPicker({
             return value.stale ? (
               <span title={t("herdr.countsStale")}>—</span>
             ) : null;
-          const { total, pendingCount, completedCount } = value;
+          const { total } = value;
+          const pendingCount = name === session ? 0 : value.pendingCount;
+          const completedCount = name === session ? 0 : value.completedCount;
           const description = [
             value.stale ? t("herdr.countsStale") : "",
             t("herdr.agents") + " " + total,

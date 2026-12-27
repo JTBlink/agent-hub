@@ -643,7 +643,7 @@
     "closeStandaloneSpaceHelp": "关闭后，独立 Core 终端将结束，已加入 Herdr App 空间的终端会保留。",
     "showPendingOnly": "仅显示待处理 Agent",
     "countsStale": "部分会话的统计暂不可用或未更新",
-    "sessionsPending": "所有会话共 {{count}} 个 Agent 需要处理",
+    "sessionsPending": "其他会话共 {{count}} 个 Agent 需要处理",
     "pendingAttention": "{{count}} 个 Agent 需要处理",
     "unseenCompletions": "{{count}} 个 Agent 已完成，尚未查看",
     "showStandaloneTerminals": "显示独立终端",

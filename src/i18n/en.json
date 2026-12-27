@@ -651,7 +651,7 @@
     "closeStandaloneSpaceHelp": "Closing this space stops its standalone Core terminals. Terminals assigned to Herdr App spaces are retained.",
     "showPendingOnly": "Show only Agents that need input",
     "countsStale": "Some counts are unavailable or out of date.",
-    "sessionsPending": "{{count}} Agent(s) need attention across all sessions",
+    "sessionsPending": "{{count}} Agent(s) need attention in other sessions",
     "pendingAttention": "{{count}} Agent(s) need attention",
     "unseenCompletions": "{{count}} Agent completion(s) to review",
     "showStandaloneTerminals": "Show standalone terminals",

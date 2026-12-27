@@ -643,7 +643,7 @@
     "closeStandaloneSpaceHelp": "關閉後，獨立 Core 終端將結束，已加入 Herdr App 空間的終端會保留。",
     "showPendingOnly": "僅顯示待處理 Agent",
     "countsStale": "部分工作階段的統計暫時無法使用或未更新",
-    "sessionsPending": "所有工作階段共 {{count}} 個 Agent 需要處理",
+    "sessionsPending": "其他工作階段共 {{count}} 個 Agent 需要處理",
     "pendingAttention": "{{count}} 個 Agent 需要處理",
     "unseenCompletions": "{{count}} 個 Agent 已完成，尚未查看",
     "showStandaloneTerminals": "顯示獨立終端機",

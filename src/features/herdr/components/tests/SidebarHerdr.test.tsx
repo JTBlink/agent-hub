@@ -2174,10 +2174,10 @@ it("scopes agents, counts and actions to the selected session despite repeated I
     const completed = () =>
       host.querySelector('[data-agent-reminder="completed"]')?.textContent;
     expect(completed()).toBeUndefined();
-    const allPending = () =>
+    const otherPending = () =>
       host.querySelector('[role="combobox"] [data-agent-reminder="pending"]')
         ?.textContent;
-    expect(allPending()).toBe("2");
+    expect(otherPending()).toBe("1");
     expect(
       host.querySelector('[role="tab"] [data-agent-reminder="pending"]')
         ?.textContent,
@@ -2200,7 +2200,11 @@ it("scopes agents, counts and actions to the selected session despite repeated I
       document.querySelector<HTMLButtonElement>(
         `[role="option"][title="HC · ${name}"]`,
       )!;
-    expect(allPending()).toBe("2");
+    expect(otherPending()).toBe("1");
+    expect(option("default").querySelector("[data-agent-reminder]")).toBeNull();
+    expect(option("default").querySelector('[role="img"]')?.textContent).toBe(
+      "1",
+    );
     expect(
       option("build").querySelector('[role="img"]')?.getAttribute("aria-label"),
     ).toContain("herdr.countsStale");
@@ -2219,7 +2223,7 @@ it("scopes agents, counts and actions to the selected session despite repeated I
         ?.getAttribute("aria-label"),
     ).toContain("herdr.agents 1");
     await act(async () => option("review").click());
-    expect(allPending()).toBe("2");
+    expect(otherPending()).toBe("2");
     expect(rows()).toHaveLength(1);
     expect(rows()[0].title).toContain("review task");
     expect(completed()).toBe("1");
@@ -2452,6 +2456,9 @@ it("switches full sidebar views by icon or keyboard and clears a working Codex A
     expect(panels[1].hidden).toBe(true);
     expect(tabs[1].textContent).toBe("1");
     expect(reminder.textContent).toBe("herdr.pendingAttention");
+    expect(
+      host.querySelector('[role="combobox"] [data-agent-reminder]'),
+    ).toBeNull();
     const completedPane = {
       ...pane,
       pane_id: "done-pane",
