@@ -1,4 +1,5 @@
-import { AppWindow, ListTree, MessageSquarePlus } from "lucide-react";
+import type { PanelKind } from "./useProcessPanel";
+import { Cpu, AppWindow, ListTree, MessageSquarePlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { FleetMachine } from "./api";
@@ -7,8 +8,8 @@ import { CopyMachine } from "./CopyMachine";
 export interface ProcessAction {
   ask?: (trigger: HTMLButtonElement) => void;
   docked: boolean;
-  inspecting: boolean;
-  inspect: (trigger: HTMLButtonElement) => void;
+  inspecting: PanelKind | undefined;
+  inspect: (trigger: HTMLButtonElement, kind: PanelKind) => void;
 }
 
 export function MachineActions({
@@ -33,13 +34,25 @@ export function MachineActions({
         type="button"
         className="app-button-secondary"
         aria-haspopup={docked ? undefined : "dialog"}
-        aria-expanded={docked ? inspecting : undefined}
-        disabled={!online && !inspecting}
+        aria-expanded={docked ? inspecting === "processes" : undefined}
+        disabled={!online && inspecting !== "processes"}
         title={online ? label : t("fleetMonitor.processOffline")}
-        onClick={(event) => inspect(event.currentTarget)}
+        onClick={(event) => inspect(event.currentTarget, "processes")}
       >
         <ListTree size={15} aria-hidden="true" />
         <span>{label}</span>
+      </button>
+      <button
+        type="button"
+        className="app-button-ghost"
+        title={t("fleetMonitor.hardware.title")}
+        aria-label={t("fleetMonitor.hardware.title")}
+        aria-haspopup={docked ? undefined : "dialog"}
+        aria-expanded={docked ? inspecting === "hardware" : undefined}
+        disabled={!online && inspecting !== "hardware"}
+        onClick={(event) => inspect(event.currentTarget, "hardware")}
+      >
+        <Cpu size={16} aria-hidden="true" />
       </button>
       <CopyMachine machine={machine} source={source} />
       {ask && (

@@ -2567,6 +2567,23 @@
     "remember": "Remember this preference (quitting still requires confirmation)"
   },
   "fleetMonitor": {
+    "hardware": {
+      "title": "Hardware details",
+      "loading": "Reading hardware…",
+      "failed": "Could not read hardware. Check the connection.",
+      "refresh": "Reload hardware",
+      "unknown": "Not reported",
+      "system": "Make and model",
+      "os": "Operating system",
+      "cpu": "CPU",
+      "gpu": "GPU",
+      "disk": "Drives",
+      "memory": "Memory and slots",
+      "slots": "Reported slots: {{count}} · Detected modules: {{installed}}",
+      "noSlots": "Slot count unavailable.",
+      "empty": "Empty slot",
+      "part": "Manufacturer {{brand}} · Part number {{model}}"
+    },
     "copyConnection": "Copy machine connection details",
     "connectionCopied": "Machine details copied",
     "copyConnectionError": "Could not copy. Try again.",

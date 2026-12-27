@@ -2528,6 +2528,23 @@
     "remember": "記住關閉偏好（退出前仍會確認）"
   },
   "fleetMonitor": {
+    "hardware": {
+      "title": "硬體資訊",
+      "loading": "正在讀取硬體…",
+      "failed": "讀取失敗，請檢查機器連線。",
+      "refresh": "重新讀取",
+      "unknown": "未回報",
+      "system": "品牌與型號",
+      "os": "作業系統",
+      "cpu": "處理器",
+      "gpu": "顯示卡",
+      "disk": "硬碟",
+      "memory": "記憶體與插槽",
+      "slots": "系統回報 {{count}} 個插槽 · 已辨識 {{installed}} 條記憶體",
+      "noSlots": "系統未提供插槽總數。",
+      "empty": "空槽",
+      "part": "廠商 {{brand}} · 料號 {{model}}"
+    },
     "copyConnection": "複製機器連線資訊",
     "connectionCopied": "機器資訊已複製",
     "copyConnectionError": "無法複製，請重試。",

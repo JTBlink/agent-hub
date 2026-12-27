@@ -2556,6 +2556,23 @@
     "remember": "记住关闭偏好（退出前仍会确认）"
   },
   "fleetMonitor": {
+    "hardware": {
+      "title": "硬件信息",
+      "loading": "正在读取硬件…",
+      "failed": "读取失败，请检查机器连接。",
+      "refresh": "重新读取",
+      "unknown": "未报告",
+      "system": "品牌与型号",
+      "os": "操作系统",
+      "cpu": "处理器",
+      "gpu": "显卡",
+      "disk": "硬盘",
+      "memory": "内存与插槽",
+      "slots": "系统报告 {{count}} 个插槽 · 已识别 {{installed}} 条内存",
+      "noSlots": "系统未提供插槽总数。",
+      "empty": "空槽",
+      "part": "厂商 {{brand}} · 料号 {{model}}"
+    },
     "copyConnection": "复制机器连接信息",
     "connectionCopied": "机器信息已复制",
     "copyConnectionError": "无法复制，请重试。",

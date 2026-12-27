@@ -67,7 +67,7 @@ export function FleetOverview(props: OverviewProps) {
   function ask(machine: FleetMachine, trigger: HTMLButtonElement) {
     if (!sidebar || sidebar.busy) return;
     const info =
-      panel.machine?.id === machine.id
+      panel.machine?.id === machine.id && panel.kind === "processes"
         ? sidebar.readContext(sidebar.route)
         : null;
     if (panel.machine) panel.close();
@@ -101,10 +101,14 @@ export function FleetOverview(props: OverviewProps) {
                 sampling={props.samplingLabels[machine.sampling]}
                 reasons={props.alarms.get(machine.id)}
                 selected={props.selectedId === machine.id}
-                inspecting={panel.machine?.id === machine.id}
+                inspecting={
+                  panel.machine?.id === machine.id ? panel.kind : undefined
+                }
                 docked={panel.docked}
                 ask={sidebar ? (trigger) => ask(machine, trigger) : undefined}
-                inspect={(trigger) => panel.inspect(machine.id, trigger)}
+                inspect={(trigger, kind) =>
+                  panel.inspect(machine.id, trigger, kind)
+                }
               />
             ))}
           </ul>
@@ -126,12 +130,14 @@ export function FleetOverview(props: OverviewProps) {
             </div>
           )
         )}
-        {panel.machine && (
+        {panel.machine && panel.kind && (
           <FleetProcessPanel
+            kind={panel.kind}
             key={JSON.stringify([
               props.source,
               panel.machine.id,
               panel.machine.connection,
+              panel.kind,
             ])}
             {...target(panel.machine)}
             ask={
@@ -246,7 +252,7 @@ function MachineCard({
       aria-label={name}
       className="fleet-machine app-panel min-w-0"
       data-selected={selected}
-      data-inspecting={inspecting}
+      data-inspecting={!!inspecting}
       data-attention={!!reasons}
     >
       <div className="fleet-machine-header">

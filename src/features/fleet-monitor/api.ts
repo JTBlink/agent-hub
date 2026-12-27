@@ -107,3 +107,32 @@ export interface FleetSettings {
 export function fleetMonitorSettings(settings: Partial<FleetSettings> = {}) {
   return fleetRequest<FleetSettings>("fleet_monitor_settings", { ...settings });
 }
+
+export interface FleetHardware {
+  system: string[];
+  os: string[];
+  cpu: string[];
+  gpu: string[];
+  disk: string[];
+  slots: number | null;
+  modules: {
+    locator: string;
+    size: string;
+    kind: string;
+    speed: string;
+    manufacturer: string;
+    part: string;
+    empty: boolean;
+  }[];
+}
+
+export function fleetMonitorHardware(
+  session: string,
+  machine: Pick<FleetMachine, "id" | "os">,
+) {
+  return fleetRequest<FleetHardware>("fleet_monitor_hardware", {
+    session,
+    machineId: machine.id,
+    os: machine.os,
+  });
+}

@@ -83,6 +83,17 @@ pub(in crate::core::fleet_monitor) fn processes(
     machine_id: &str,
     os: Option<&str>,
 ) -> Result<Vec<Process>> {
+    let output = detail(session, machine_id, os, POSIX_PROCESSES, WINDOWS_PROCESSES)?;
+    Ok(parse_processes(std::str::from_utf8(&output)?))
+}
+
+pub(in crate::core::fleet_monitor) fn detail(
+    session: &str,
+    machine_id: &str,
+    os: Option<&str>,
+    posix: &str,
+    windows: &str,
+) -> Result<Vec<u8>> {
     let raw_id = machine_id
         .strip_prefix(super::super::REMOTE_PREFIX)
         .filter(|id| !id.is_empty())
@@ -97,8 +108,7 @@ pub(in crate::core::fleet_monitor) fn processes(
     if candidates.next().is_some() || machine.state != "connected" {
         bail!("Fleet machine connection is unavailable");
     }
-    let output = client.probe(&machine, os, POSIX_PROCESSES, WINDOWS_PROCESSES)?;
-    Ok(parse_processes(std::str::from_utf8(&output)?))
+    client.probe(&machine, os, posix, windows)
 }
 
 fn machine_ref(machine: &Machine) -> MachineRef {

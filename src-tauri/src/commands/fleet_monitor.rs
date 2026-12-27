@@ -240,3 +240,16 @@ fn notify(app: &AppHandle, started: &[Alert]) {
         log::warn!("Cannot show the fleet monitoring system notification");
     }
 }
+
+#[tauri::command]
+pub async fn fleet_monitor_hardware(
+    session: String,
+    machine_id: String,
+    os: Option<String>,
+) -> Result<crate::core::fleet_monitor::hardware::Inventory, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::core::fleet_monitor::hardware::read(&session, &machine_id, os.as_deref())
+            .map_err(AppError::io)
+    })
+    .await?
+}

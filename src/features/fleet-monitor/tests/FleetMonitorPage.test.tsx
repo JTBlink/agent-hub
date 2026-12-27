@@ -12,6 +12,7 @@ import {
 } from "../../../hooks/useAgentSidebar";
 import { FleetMonitorPage } from "../FleetMonitorPage";
 import {
+  fleetMonitorHardware,
   fleetMonitorProcesses,
   fleetMonitorSnapshot,
   markFleetAlertsRead,
@@ -26,6 +27,7 @@ vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn().mockResolvedValue(() => {}),
 }));
 vi.mock("../api", () => ({
+  fleetMonitorHardware: vi.fn(),
   fleetMonitorProcesses: vi.fn(),
   fleetMonitorSnapshot: vi.fn(),
   markFleetAlertsRead: vi.fn(),
@@ -436,6 +438,26 @@ it("starts with all machines and polls processes only on demand", async () => {
     expect(host.querySelector('[role="meter"]')).toBeNull();
     expect(host.querySelector("dialog")).toBeNull();
     expect(readProcesses).not.toHaveBeenCalled();
+    const hardware = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Hardware details"]',
+    )!;
+    vi.mocked(fleetMonitorHardware).mockResolvedValue({
+      system: ["Workstation"],
+      os: [],
+      cpu: [],
+      disk: [],
+      gpu: [],
+      slots: 2,
+      modules: [],
+    });
+    expect(fleetMonitorHardware).not.toHaveBeenCalled();
+    await act(async () => hardware.click());
+    const details = host.querySelector("dialog")!;
+    expect(details.textContent).toContain("Workstation");
+    expect(readProcesses).not.toHaveBeenCalled();
+    await act(async () => {
+      details.dispatchEvent(new Event("cancel", { cancelable: true }));
+    });
     const processes = host.querySelector<HTMLButtonElement>(
       'button[aria-haspopup="dialog"]',
     )!;

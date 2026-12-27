@@ -1,4 +1,6 @@
-import { useEffect, useRef } from "react";
+import { FleetHardwareDetails } from "./FleetHardwareDetails";
+import type { PanelKind } from "./useProcessPanel";
+import { useEffect, useRef, type ReactNode } from "react";
 import { X, MessageSquarePlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useAgentContextSource } from "../../hooks/useAgentSidebar";
@@ -11,16 +13,8 @@ import { useProcessSample } from "./useProcessSample";
 import { useProcessRows } from "./useProcessRows";
 import "./fleet-processes.css";
 
-export function FleetProcessPanel({
-  machine,
-  source,
-  connection,
-  sampling,
-  reasons,
-  ask,
-  docked,
-  close,
-}: {
+interface PanelProps {
+  kind: PanelKind;
   machine: FleetMachine;
   connection: string;
   sampling: string;
@@ -29,37 +23,44 @@ export function FleetProcessPanel({
   source: string;
   docked: boolean;
   close: () => void;
-}) {
-  const { t, i18n } = useTranslation();
+}
+export function FleetProcessPanel(props: PanelProps) {
+  if (props.kind === "processes") return <ProcessContent {...props} />;
+  return <HardwareContent {...props} />;
+}
+
+function HardwareContent(props: PanelProps) {
+  const { t } = useTranslation();
+  if (props.machine.connection !== "online")
+    return (
+      <PanelFrame {...props}>
+        <p>{t("fleetMonitor.offline")}</p>
+      </PanelFrame>
+    );
+  return (
+    <PanelFrame {...props}>
+      <FleetHardwareDetails source={props.source} machine={props.machine} />
+    </PanelFrame>
+  );
+}
+
+function PanelFrame(props: PanelProps & { children: ReactNode }) {
+  const { kind, machine, ask, docked, close } = props;
+  const { t } = useTranslation();
   const title =
     machineName(machine, t("fleetMonitor.local")) +
     " · " +
-    t("fleetMonitor.processes");
+    (kind === "hardware"
+      ? t("fleetMonitor.hardware.title")
+      : t("fleetMonitor.processes"));
   const dismiss = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (docked) dismiss.current?.focus({ preventScroll: true });
   }, [docked, machine.id]);
-  // The data and interaction state survive a switch between drawer and dock.
-  const readings = useProcessSample(machine, source);
-  const table = useProcessRows(readings.sample?.rows ?? []);
-  useAgentContextSource(
-    () =>
-      machineRequest(
-        t,
-        i18n.language,
-        { machine, source, connection, sampling, reasons },
-        {
-          rows: table.rows,
-          at: readings.sample?.at,
-          error: readings.error,
-        },
-      ),
-    { priority: 10 },
-  );
   const content = (
     <div className="fleet-process-body">
-      <FleetProcesses readings={readings} table={table} />
-      {ask && (
+      {props.children}
+      {ask && kind === "processes" && (
         <button
           type="button"
           className="app-button-secondary shrink-0"
@@ -102,5 +103,32 @@ export function FleetProcessPanel({
       </header>
       {content}
     </aside>
+  );
+}
+
+function ProcessContent(props: PanelProps) {
+  const { machine, source, connection, sampling, reasons } = props;
+  const { t, i18n } = useTranslation();
+  // The data and interaction state survive a switch between drawer and dock.
+  const readings = useProcessSample(machine, source);
+  const table = useProcessRows(readings.sample?.rows ?? []);
+  useAgentContextSource(
+    () =>
+      machineRequest(
+        t,
+        i18n.language,
+        { machine, source, connection, sampling, reasons },
+        {
+          rows: table.rows,
+          at: readings.sample?.at,
+          error: readings.error,
+        },
+      ),
+    { priority: 10 },
+  );
+  return (
+    <PanelFrame {...props}>
+      <FleetProcesses readings={readings} table={table} />
+    </PanelFrame>
   );
 }

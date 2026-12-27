@@ -57,6 +57,8 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::fleet_monitor::fleet_monitor_settings,
         #[cfg(feature = "fleet-monitor")]
         commands::fleet_monitor::fleet_monitor_processes,
+        #[cfg(feature = "fleet-monitor")]
+        commands::fleet_monitor::fleet_monitor_hardware,
         commands::system_load::get_system_load,
         #[cfg(feature = "herdr")]
         commands::herdr::tools::herdr_detect,

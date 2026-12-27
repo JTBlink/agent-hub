@@ -1,6 +1,8 @@
 import { useEffect, useState, type RefObject } from "react";
 import type { FleetMachine } from "./api";
 
+export type PanelKind = "hardware" | "processes";
+
 const minimumDockWidth = 1248;
 
 export function useProcessPanel(
@@ -12,6 +14,7 @@ export function useProcessPanel(
   const [target, setTarget] = useState<{
     source: string;
     id: string;
+    kind: PanelKind;
     trigger: HTMLButtonElement;
   }>();
   const machine =
@@ -32,11 +35,11 @@ export function useProcessPanel(
     setTarget(undefined);
     if (docked && target?.trigger.isConnected) target.trigger.focus();
   }
-  function inspect(id: string, trigger: HTMLButtonElement) {
+  function inspect(id: string, trigger: HTMLButtonElement, kind: PanelKind) {
     if (container.current)
       setDocked(container.current.clientWidth >= minimumDockWidth);
-    if (target?.id === id) close();
-    else setTarget({ source, id, trigger });
+    if (target?.id === id && target.kind === kind) close();
+    else setTarget({ source, id, trigger, kind });
   }
-  return { machine, docked, inspect, close };
+  return { machine, kind: target?.kind, docked, inspect, close };
 }

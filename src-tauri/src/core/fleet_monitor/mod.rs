@@ -1,6 +1,7 @@
 //! Application-owned, bounded telemetry for the local machine and verified Herdr peers.
 mod alerts;
 mod collect;
+pub(crate) mod hardware;
 mod probes;
 #[cfg(all(feature = "herdr", feature = "companion-cli"))]
 mod queries;
