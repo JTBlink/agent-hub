@@ -43,7 +43,7 @@ shell-words = "1.1"
 toml = "0.8"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
-tauri = { version = "2.10.0", features = ["tray-icon", "devtools", "image-png", "unstable"] }
+tauri = { version = "2.12.7", features = ["tray-icon", "devtools", "image-png", "unstable"] }
 tauri-plugin-log = "2"
 tauri-plugin-global-shortcut = "=2.3.2"
 xcap = "=0.4.1"
@@ -98,8 +98,8 @@ tungstenite = { version = "0.24", default-features = false, features = ["handsha
 [target.'cfg(windows)'.dependencies]
 junction = "2"
 dunce = "1"
-webview2-com = "0.38"
-windows = { version = "0.61", features = ["Win32_UI_Accessibility", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_System_Com_StructuredStorage", "Win32_Storage_FileSystem", "Win32_System_DataExchange", "Win32_UI_Shell"] }
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_UI_Accessibility", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_System_Com_StructuredStorage", "Win32_Storage_FileSystem", "Win32_System_DataExchange", "Win32_UI_Shell"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = { version = "2.0", features = ["v2_40"] }
@@ -137,4 +137,9 @@ harness = false
 [[test]]
 name = "native_file_clipboard"
 path = "tests/native_file_clipboard.rs"
+harness = false
+
+[[test]]
+name = "native_quick_shot"
+path = "src/desktop/quick_shot/tests/native_quick_shot.rs"
 harness = false

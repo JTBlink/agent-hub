@@ -83,16 +83,30 @@ pub async fn export_quick_shot(
 }
 
 #[tauri::command]
-pub fn pin_quick_shot(window: tauri::WebviewWindow, width: u32, height: u32) -> Result<(), String> {
+pub fn pin_quick_shot(
+    _window: tauri::WebviewWindow,
+    width: u32,
+    height: u32,
+) -> Result<(), String> {
     let size = tauri::LogicalSize::new(width.clamp(48, 8192), height.clamp(48, 8192));
-    window
+    #[cfg(target_os = "macos")]
+    {
+        quick_shot::macos::pin(size)
+    }
+    #[cfg(not(target_os = "macos"))]
+    _window
         .set_size(size)
-        .and_then(|_| window.center())
+        .and_then(|_| _window.center())
         .map_err(|e| e.to_string())
 }
 #[tauri::command]
-pub fn drag_quick_shot(window: tauri::WebviewWindow) -> Result<(), String> {
-    window.start_dragging().map_err(|e| e.to_string())
+pub fn drag_quick_shot(_window: tauri::WebviewWindow) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        quick_shot::macos::drag()
+    }
+    #[cfg(not(target_os = "macos"))]
+    _window.start_dragging().map_err(|e| e.to_string())
 }
 
 pub(crate) fn overlay_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync {

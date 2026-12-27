@@ -2,6 +2,8 @@
 pub(crate) mod attachment;
 pub(crate) mod control;
 pub(crate) mod hotkey;
+#[cfg(target_os = "macos")]
+pub(crate) mod macos;
 #[cfg(windows)]
 mod windows;
 use crate::core::{quick_shot, skill_store::SkillStore};
@@ -45,6 +47,9 @@ pub fn setup(app: &AppHandle, store: &SkillStore) {
 }
 pub fn start(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(LABEL) {
+        #[cfg(target_os = "macos")]
+        let _ = window.run_on_main_thread(macos::raise);
+        #[cfg(not(target_os = "macos"))]
         if window.is_visible().unwrap_or(false) {
             let _ = window.set_focus();
         }
@@ -188,6 +193,8 @@ fn open(app: &AppHandle) -> anyhow::Result<()> {
     let handle = app.clone();
     window.on_window_event(move |event| {
         if matches!(event, tauri::WindowEvent::Destroyed) {
+            #[cfg(target_os = "macos")]
+            macos::dismiss();
             handle.state::<Session>().frame.lock().unwrap().take();
             handle.state::<Session>().ready.lock().unwrap().take();
         }
@@ -197,20 +204,15 @@ fn open(app: &AppHandle) -> anyhow::Result<()> {
     loaded
         .recv_timeout(std::time::Duration::from_secs(12))
         .map_err(|_| anyhow::anyhow!("Screenshot canvas did not become ready"))?;
-    // Tauri's floating level sits below the Dock. Raise only the full-display editor.
     #[cfg(target_os = "macos")]
-    window.with_webview(|view| {
-        use objc2_app_kit::{NSStatusWindowLevel, NSWindow};
-
-        // SAFETY: Tauri provides the live NSWindow on the main thread for this callback.
-        if let Some(window) = unsafe { view.ns_window().cast::<NSWindow>().as_ref() } {
-            window.setLevel(NSStatusWindowLevel);
+    macos::present(&window)?;
+    #[cfg(not(target_os = "macos"))]
+    {
+        window.show()?;
+        window.set_focus()?;
+        if let Some(view) = app.get_webview(LABEL) {
+            view.set_focus()?;
         }
-    })?;
-    window.show()?;
-    window.set_focus()?;
-    if let Some(view) = app.get_webview(LABEL) {
-        view.set_focus()?;
     }
     Ok(())
 }
