@@ -1,12 +1,14 @@
 //! Project commands use the same core as the desktop, and never require a
 //! personal database for status, repair, team deployment or shared toggles.
+use crate::core::preview::documents::resolve_explicit_path;
 use crate::core::{project_library, skill_store::SkillStore, tool_adapters};
+use anyhow::Context;
 use clap::{Args, Subcommand};
 use std::path::PathBuf;
 
 #[derive(Args, Debug)]
 pub(super) struct ProjectArgs {
-    /// 项目根目录。
+    /// 项目技能库的根目录。
     #[arg(long, default_value = ".", global = true)]
     path: PathBuf,
     #[command(subcommand)]
@@ -15,6 +17,13 @@ pub(super) struct ProjectArgs {
 
 #[derive(Subcommand, Debug)]
 enum ProjectCommand {
+    /// 更改已登记项目的目录，保留项目 ID 和访问历史。
+    UpdatePath {
+        /// 已登记的旧目录，可以已经迁走。
+        old_path: String,
+        /// 已存在的新目录。
+        new_path: String,
+    },
     /// 查看项目技能、入口健康和待提交路径。
     Status,
     /// 从个人技能库添加到项目，生成团队入口。
@@ -69,6 +78,21 @@ pub(super) fn run(
     };
     let root = &args.path;
     let report = match &args.command {
+        ProjectCommand::UpdatePath { old_path, new_path } => {
+            let cwd = std::env::current_dir().context("无法确定当前目录")?;
+            let old_path = resolve_explicit_path(old_path, Some(&cwd))?;
+            let new_path = resolve_explicit_path(new_path, Some(&cwd))?;
+            let project = store
+                .context("需要项目登记数据库")?
+                .update_project_path(&old_path, &new_path)?;
+            super::print_json(
+                &serde_json::json!({
+                    "project": { "id": project.id, "name": project.name, "path": project.path }
+                }),
+                json,
+            );
+            return Ok(());
+        }
         ProjectCommand::Status => project_library::status(root)?,
         ProjectCommand::Add {
             reference,
@@ -114,6 +138,10 @@ pub(super) fn run(
 }
 
 impl ProjectArgs {
+    pub(super) fn updates_registered_path(&self) -> bool {
+        matches!(self.command, ProjectCommand::UpdatePath { .. })
+    }
+
     pub(super) fn needs_personal_library(&self) -> bool {
         matches!(
             self.command,
@@ -121,3 +149,7 @@ impl ProjectArgs {
         )
     }
 }
+
+#[cfg(test)]
+#[path = "tests/project.rs"]
+mod tests;

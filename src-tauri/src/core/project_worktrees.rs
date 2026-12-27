@@ -14,6 +14,16 @@ use std::{
 
 use super::{cli_process, path_guard, project_paths, skill_store::SkillStore};
 
+pub(super) fn checkout_repository(directory: &Path) -> Option<git2::Repository> {
+    git2::Repository::open_ext(
+        directory,
+        git2::RepositoryOpenFlags::NO_SEARCH,
+        &[] as &[&Path],
+    )
+    .ok()
+    .filter(|repo| repo.workdir().is_some())
+}
+
 pub(crate) fn common_directory(repo: &git2::Repository) -> PathBuf {
     if repo.is_worktree() {
         if let Ok(relative) = std::fs::read_to_string(repo.path().join("commondir")) {

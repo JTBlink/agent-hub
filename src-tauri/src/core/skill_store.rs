@@ -1,4 +1,5 @@
 mod membership;
+mod projects;
 mod recent_projects;
 mod rename;
 mod settings;
@@ -1156,32 +1157,6 @@ impl SkillStore {
             ],
         )?;
         Ok(())
-    }
-
-    pub fn get_all_projects(&self) -> Result<Vec<ProjectRecord>> {
-        let conn = self.conn.lock().unwrap();
-        let mut stmt = conn.prepare(
-            "SELECT id, name, path, workspace_type, linked_agent_key, linked_agent_name, disabled_path,
-                    sort_order, created_at, updated_at, visited_at
-             FROM projects
-             ORDER BY sort_order, created_at",
-        )?;
-        let rows = stmt.query_map([], |row| {
-            Ok(ProjectRecord {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                path: row.get(2)?,
-                workspace_type: row.get(3)?,
-                linked_agent_key: row.get(4)?,
-                linked_agent_name: row.get(5)?,
-                disabled_path: row.get(6)?,
-                sort_order: row.get(7)?,
-                created_at: row.get(8)?,
-                updated_at: row.get(9)?,
-                visited_at: row.get(10)?,
-            })
-        })?;
-        Ok(rows.filter_map(|r| r.ok()).collect())
     }
 
     pub fn get_project_by_id(&self, id: &str) -> Result<Option<ProjectRecord>> {

@@ -60,6 +60,15 @@ agent-hub-cli --json hosts system write --revision '<system-revision>' --file ./
 
 项目命令支持项目技能管理。需要复制入口时，查看 `project add --help` 中的 `--copy` 说明。
 
+项目目录搬迁后，用 `project update-path` 更新原项目的登记路径，保留项目 ID、名称、排序和访问历史。旧目录可以已经不存在。新目录必须可访问，且未归属其他项目或关联工作区，包括项目的 Git 工作树。
+
+```bash
+agent-hub-cli --json project update-path ~/work/my-app /Volumes/Projects/my-app
+agent-hub-cli --json open /Volumes/Projects/my-app
+```
+
+两次返回的 `project.id` 应一致。CLI 会保存新路径的绝对形式，保留指定的符号链接路径。命令只更新项目登记，目录和工作树需要先迁到新位置。
+
 ## 与桌面端配合
 
 CLI 使用相同的数据与路径规则，显式目录参数会影响目标。执行修改前确认当前工作空间，完成后刷新桌面端查看结果。

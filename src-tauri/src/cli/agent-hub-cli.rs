@@ -108,7 +108,7 @@ enum Commands {
     Automations(automation::AutomationArgs),
     /// 查看或修改中央技能库路径。
     Repo(RepoArgs),
-    /// 管理供团队共享的项目技能库和项目入口。
+    /// 管理已登记的项目路径和团队共享的项目技能库。
     Project(project::ProjectArgs),
     /// 查看、编辑和运行与桌面共享的快捷指令。
     Shortcuts(shortcuts::ShortcutArgs),
@@ -1045,6 +1045,14 @@ fn run(cli: Cli) -> anyhow::Result<()> {
     }
 
     if let Commands::Project(args) = &cli.command {
+        if args.updates_registered_path() {
+            let db = central_repo::db_path();
+            if !db.is_file() {
+                bail!("Cannot find the project registry: {}", db.display());
+            }
+            let store = SkillStore::new(&db)?;
+            return project::run(args, Some(&store), cli.json);
+        }
         if !args.needs_personal_library() {
             return project::run(args, None, cli.json);
         }

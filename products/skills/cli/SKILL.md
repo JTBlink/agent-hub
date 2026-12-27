@@ -1,7 +1,7 @@
 ---
 name: agent-hub-cli
 metadata:
-  version: "1.37.2"
+  version: "1.38.0"
 description: 通过 agent-hub-cli 创建和管理本地定时任务，包括脚本、调度、提示词方案、持久状态、执行限制和运行记录。也可通过 Herdr Core 管理个人远程机器、诊断连接、查询资源和告警，在 macOS、Linux 和 Windows 机器上执行命令、运行跨平台构建和回读终端，截取当前电脑屏幕、设置全局截图键、管理和运行桌面快捷指令，管理共享技能库、技能部署和技能组，在桌面应用中打开本地文件或将目录添加为项目，以及操作预览浏览器和 Hosts 方案。适用于维护 AgentHub 自动化、跨 Agent 管理受管技能，追查终端 Tab 和 Pane 创建来源，以及排查重启后 Herdr 终端会话丢失和恢复 Codex、Claude Code 历史对话。
 ---
 
@@ -504,6 +504,17 @@ Agent 自动化通过 `config/agent.json` 的 `runner.title` 将标签页标题�
 ```
 
 返回值包含 `status`、`project`（`id`、`name`、`path`）和 `directory`。`status: "opened"` 表示桌面应用已登记项目，并在主窗口就绪后切换到该项目。桌面应用未运行或未能接收请求时，CLI 直接登记项目并返回 `status: "registered"`，下次启动或刷新后可在项目列表中打开；未能接收时另附 `desktop_error` 说明原因。重复执行不会产生重复项目，结果不明时可直接重试。
+
+### 更新已登记项目的路径
+
+项目目录迁移后，用 `project update-path` 更新原项目登记。旧路径可以已经失效，新路径必须是可访问的目录，且未归属其他项目或关联工作区，包括项目的 Git 工作树。支持绝对路径、相对路径和 `~/` 路径。
+
+```bash
+"$SM" --json project update-path ~/work/my-app /Volumes/Projects/my-app
+"$SM" --json open /Volumes/Projects/my-app
+```
+
+更新保留原项目 ID、名称、排序和访问历史，返回 `project` 的 `id`、`name` 与 `path`。CLI 会保存新路径的绝对形式，保留指定的符号链接路径。用 `open` 打开新路径并核对两次返回的项目 ID。目录和 Git 工作树由用户先迁移，命令只改项目登记。
 
 ## 桌面预览浏览器
 

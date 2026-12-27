@@ -74,8 +74,8 @@ pub fn resolve_project(store: &SkillStore, directory: &Path) -> Result<String> {
     // Only linked worktrees need repository-wide lookup. Ordinary roots must
     // not invoke Git to enumerate every registered repository's checkouts.
     let is_worktree = |path: &Path| {
-        git2::Repository::open_ext(path, git2::RepositoryOpenFlags::NO_SEARCH, &[] as &[&Path])
-            .is_ok_and(|repository| repository.is_worktree())
+        super::project_worktrees::checkout_repository(path)
+            .is_some_and(|repository| repository.is_worktree())
     };
     let candidate_is_worktree = is_worktree(directory);
     for project in projects {
