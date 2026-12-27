@@ -1,5 +1,5 @@
 //! Authorized document handles share the existing file reader and atomic save boundary.
-use super::super::{error::AppError, project_file_edit, project_worktrees};
+use super::super::{error::AppError, path_guard, project_file_edit, project_worktrees};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -37,17 +37,7 @@ pub fn resolve_explicit_path(
     input: &str,
     working_directory: Option<&Path>,
 ) -> Result<PathBuf, AppError> {
-    let path = if let Some(relative) = input.strip_prefix("~/") {
-        dirs::home_dir()
-            .ok_or_else(|| AppError::internal("Cannot determine home directory"))?
-            .join(relative)
-    } else {
-        PathBuf::from(input)
-    };
-    let path = match working_directory {
-        Some(directory) if path.is_relative() => directory.join(path),
-        _ => path,
-    };
+    let path = path_guard::expand_explicit_path(input, working_directory)?;
     if !path.is_absolute() {
         return Err(AppError::invalid_input(
             "Document path must be absolute or start with ~/",

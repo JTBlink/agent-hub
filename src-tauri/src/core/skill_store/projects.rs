@@ -1,8 +1,8 @@
 use super::{ProjectRecord, SkillStore};
 use crate::core::path_guard::resolve_non_existing;
-use crate::core::project_worktrees::{checkout_repository, common_directory};
+use crate::core::project_worktrees::{belongs_to_checkouts, checkout_paths};
 use anyhow::{bail, Context, Result};
-use rusqlite::{params, TransactionBehavior};
+use rusqlite::{params, Row, TransactionBehavior};
 use std::path::{Component, Path, PathBuf};
 
 #[derive(Clone)]
@@ -11,6 +11,24 @@ pub(crate) struct RegisteredProjectPath {
     pub name: String,
     pub path: String,
     workspace_type: String,
+    disabled_path: Option<String>,
+}
+
+pub(super) fn project_record(row: &Row<'_>) -> rusqlite::Result<ProjectRecord> {
+    Ok(ProjectRecord {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        path: row.get(2)?,
+        workspace_type: row.get(3)?,
+        linked_agent_key: row.get(4)?,
+        linked_agent_name: row.get(5)?,
+        disabled_path: row.get(6)?,
+        // The database permits NULL for this legacy metadata.
+        sort_order: row.get::<_, Option<i32>>(7)?.unwrap_or_default(),
+        created_at: row.get::<_, Option<i64>>(8)?.unwrap_or_default(),
+        updated_at: row.get::<_, Option<i64>>(9)?.unwrap_or_default(),
+        visited_at: row.get(10)?,
+    })
 }
 
 impl SkillStore {
@@ -22,22 +40,49 @@ impl SkillStore {
              FROM projects
              ORDER BY sort_order, created_at",
         )?;
-        let rows = stmt.query_map([], |row| {
-            Ok(ProjectRecord {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                path: row.get(2)?,
-                workspace_type: row.get(3)?,
-                linked_agent_key: row.get(4)?,
-                linked_agent_name: row.get(5)?,
-                disabled_path: row.get(6)?,
-                sort_order: row.get(7)?,
-                created_at: row.get(8)?,
-                updated_at: row.get(9)?,
-                visited_at: row.get(10)?,
-            })
-        })?;
+        let rows = stmt.query_map([], project_record)?;
         Ok(rows.filter_map(|row| row.ok()).collect())
+    }
+
+    /// Recheck the canonical root under the write lock. A concurrent path
+    /// update can have registered an alias since the initial project lookup.
+    pub(crate) fn register_project_root(
+        &self,
+        project: &ProjectRecord,
+        directory: &Path,
+        checkouts: &[PathBuf],
+    ) -> Result<String> {
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let existing_id = {
+            let mut stmt = tx.prepare(
+                "SELECT id, path FROM projects WHERE workspace_type = 'project'
+                 ORDER BY sort_order, created_at",
+            )?;
+            let mut rows = stmt.query([])?;
+            let mut exact = None;
+            let mut linked = None;
+            while let Some(row) = rows.next()? {
+                let path: String = row.get(1)?;
+                if matches_project_root(&path, directory) {
+                    exact = Some(row.get::<_, String>(0)?);
+                    break;
+                }
+                if linked.is_none() && owns_checkout(&path, checkouts) {
+                    linked = Some(row.get::<_, String>(0)?);
+                }
+            }
+            exact.or(linked)
+        };
+        let id = match existing_id {
+            Some(id) => id,
+            None => {
+                Self::insert_project_record(&tx, project)?;
+                project.id.clone()
+            }
+        };
+        tx.commit()?;
+        Ok(id)
     }
 
     /// Replace the stored root of an existing project, preserving its identity and history.
@@ -64,6 +109,10 @@ impl SkillStore {
         new_directory.join(".").metadata().with_context(|| {
             format!("Cannot enter new project directory: {}", new_path.display())
         })?;
+        new_directory
+            .to_str()
+            .context("Resolved project directory must be valid UTF-8")?;
+        let checkouts = checkout_paths(&new_directory)?;
         // Check the real directory for conflicts, but retain the caller's chosen path.
         let new_path = new_path
             .to_str()
@@ -72,13 +121,15 @@ impl SkillStore {
         let mut conn = self.conn.lock().unwrap();
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let projects = {
-            let mut stmt = tx.prepare("SELECT id, name, path, workspace_type FROM projects")?;
+            let mut stmt =
+                tx.prepare("SELECT id, name, path, workspace_type, disabled_path FROM projects")?;
             let rows = stmt.query_map([], |row| {
                 Ok(RegisteredProjectPath {
                     id: row.get(0)?,
                     name: row.get(1)?,
                     path: row.get(2)?,
                     workspace_type: row.get(3)?,
+                    disabled_path: row.get(4)?,
                 })
             })?;
             rows.collect::<rusqlite::Result<Vec<_>>>()?
@@ -90,7 +141,8 @@ impl SkillStore {
                 project.path
             );
         }
-        if let Some(conflict) = destination_conflict(&projects, project, &new_directory) {
+        if let Some(conflict) = destination_conflict(&projects, project, &new_directory, &checkouts)
+        {
             bail!(
                 "New directory is already registered or managed as a worktree by '{}': {}",
                 conflict.name,
@@ -110,35 +162,36 @@ impl SkillStore {
     }
 }
 
+pub(crate) fn matches_project_root(root: &str, target: &Path) -> bool {
+    let root = Path::new(root);
+    root == target || root.canonicalize().as_deref().ok() == Some(target)
+}
+
 fn destination_conflict<'a>(
     projects: &'a [RegisteredProjectPath],
     current: &RegisteredProjectPath,
     target: &Path,
+    checkouts: &[PathBuf],
 ) -> Option<&'a RegisteredProjectPath> {
     let mut other_projects = projects.iter().filter(|p| p.id != current.id);
-    let matches_target = |project: &RegisteredProjectPath| {
-        let root = Path::new(&project.path);
-        root == target || root.canonicalize().as_deref().ok() == Some(target)
-    };
-    if let Some(conflict) = other_projects
-        .clone()
-        .find(|project| matches_target(project))
-    {
+    let matches_target = |root: &str| matches_project_root(root, target);
+    if let Some(conflict) = other_projects.clone().find(|project| {
+        matches_target(&project.path)
+            || project.disabled_path.as_deref().is_some_and(matches_target)
+    }) {
         return Some(conflict);
     }
     // Rewriting an alias for this project's current directory cannot claim another checkout.
-    if matches_target(current) {
+    if matches_target(&current.path) {
         return None;
     }
-    let target_repo = checkout_repository(target)?;
-    let common = common_directory(&target_repo);
     other_projects.find(|project| {
-        project.workspace_type == "project"
-            && checkout_repository(Path::new(&project.path)).is_some_and(|repo| {
-                (target_repo.is_worktree() || repo.is_worktree())
-                    && common_directory(&repo) == common
-            })
+        project.workspace_type == "project" && owns_checkout(&project.path, checkouts)
     })
+}
+
+fn owns_checkout(root: &str, checkouts: &[PathBuf]) -> bool {
+    belongs_to_checkouts(Path::new(root), checkouts)
 }
 
 fn project_at_old_path<'a>(

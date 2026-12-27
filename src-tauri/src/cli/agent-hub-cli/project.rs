@@ -1,8 +1,8 @@
 //! Project commands use the same core as the desktop, and never require a
 //! personal database for status, repair, team deployment or shared toggles.
-use crate::core::preview::documents::resolve_explicit_path;
+use crate::core::path_guard::expand_explicit_path;
 use crate::core::{project_library, skill_store::SkillStore, tool_adapters};
-use anyhow::Context;
+use anyhow::{ensure, Context};
 use clap::{Args, Subcommand};
 use std::path::PathBuf;
 
@@ -79,9 +79,17 @@ pub(super) fn run(
     let root = &args.path;
     let report = match &args.command {
         ProjectCommand::UpdatePath { old_path, new_path } => {
+            ensure!(
+                !old_path.is_empty() && !new_path.is_empty(),
+                "项目路径不能为空"
+            );
             let cwd = std::env::current_dir().context("无法确定当前目录")?;
-            let old_path = resolve_explicit_path(old_path, Some(&cwd))?;
-            let new_path = resolve_explicit_path(new_path, Some(&cwd))?;
+            let old_path = expand_explicit_path(old_path, Some(&cwd))?;
+            let new_path = expand_explicit_path(new_path, Some(&cwd))?;
+            ensure!(
+                old_path.is_absolute() && new_path.is_absolute(),
+                "项目路径必须能解析为绝对路径"
+            );
             let project = store
                 .context("需要项目登记数据库")?
                 .update_project_path(&old_path, &new_path)?;

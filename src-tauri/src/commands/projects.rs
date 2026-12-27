@@ -527,7 +527,13 @@ pub async fn add_project(
             visited_at: None,
         };
 
-        store.insert_project(&record).map_err(AppError::db)?;
+        let directory = project_path.canonicalize()?;
+        let id = store
+            .register_project_root(&record, &directory, &[])
+            .map_err(AppError::db)?;
+        if id != record.id {
+            return Err(AppError::invalid_input("Directory is already registered"));
+        }
         let all_managed = store.get_all_skills().map_err(AppError::db)?;
         let configs = agent_skill_configs(&store);
         Ok(project_to_dto(&record, &all_managed, &configs))

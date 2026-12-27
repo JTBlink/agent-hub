@@ -106,13 +106,47 @@ fn terminate(child: &mut std::process::Child) {
 
 /// Stop the entire child process group when the caller's resource budget is exhausted.
 pub(crate) fn capture_while(
-    mut command: Command,
+    command: Command,
     program: &str,
     timeout_seconds: u64,
     cancel: Option<&std::sync::atomic::AtomicBool>,
     input: Option<std::fs::File>,
     within_budget: impl Fn() -> bool,
 ) -> Result<(String, String), String> {
+    let (stdout, stderr) = capture_while_bytes(
+        command,
+        program,
+        timeout_seconds,
+        cancel,
+        input,
+        within_budget,
+    )?;
+    Ok((decode_text(stdout)?, decode_text(stderr)?))
+}
+
+pub(crate) fn capture_stdout_bytes(
+    command: Command,
+    program: &str,
+    timeout_seconds: u64,
+) -> Result<Vec<u8>, String> {
+    capture_while_bytes(command, program, timeout_seconds, None, None, || true)
+        .map(|output| output.0)
+}
+
+fn decode_text(bytes: Vec<u8>) -> Result<String, String> {
+    String::from_utf8(bytes)
+        .map(|text| text.trim_start_matches('\u{feff}').to_owned())
+        .map_err(|error| error.to_string())
+}
+
+fn capture_while_bytes(
+    mut command: Command,
+    program: &str,
+    timeout_seconds: u64,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+    input: Option<std::fs::File>,
+    within_budget: impl Fn() -> bool,
+) -> Result<(Vec<u8>, Vec<u8>), String> {
     let mut stdout = tempfile::tempfile().map_err(|e| e.to_string())?;
     let mut stderr = tempfile::tempfile().map_err(|e| e.to_string())?;
     command
@@ -166,20 +200,19 @@ pub(crate) fn capture_while(
         }
     };
     use std::io::{Seek, SeekFrom};
-    let read = |file: &mut std::fs::File| -> Result<String, String> {
+    let read = |file: &mut std::fs::File| -> Result<Vec<u8>, String> {
         if file.metadata().map_err(|e| e.to_string())?.len() > 4 * 1024 * 1024 {
             return Err(format!("{program}: query output exceeds 4 MiB"));
         }
         file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
-        let mut output = String::new();
-        file.read_to_string(&mut output)
-            .map_err(|e| e.to_string())?;
-        Ok(output.trim_start_matches('\u{feff}').to_string())
+        let mut output = Vec::new();
+        file.read_to_end(&mut output).map_err(|e| e.to_string())?;
+        Ok(output)
     };
     if status.success() {
         Ok((read(&mut stdout)?, read(&mut stderr)?))
     } else {
-        let error = read(&mut stderr)?;
+        let error = decode_text(read(&mut stderr)?)?;
         Err(format!(
             "{program}: {}",
             if error.trim().is_empty() {

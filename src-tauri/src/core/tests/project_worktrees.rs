@@ -203,7 +203,7 @@ fn non_git_directories_still_have_a_workspace() {
 
 #[test]
 fn parses_detached_locked_and_missing_worktrees_with_literal_paths() {
-    let records = parse_worktrees("worktree /workspace/main\0HEAD abc\0branch refs/heads/main\0\0worktree /workspace/topic\nbranch\0HEAD def\0detached\0locked reason\0prunable missing\0\0");
+    let records = parse_worktree_records("worktree /workspace/main\0HEAD abc\0branch refs/heads/main\0\0worktree /workspace/topic\nbranch\0HEAD def\0detached\0locked reason\0prunable missing\0\0", |path| Path::new(path).is_dir());
     assert_eq!(records.len(), 2);
     assert!(records[0].is_main);
     assert_eq!(records[0].branch.as_deref(), Some("main"));
@@ -211,6 +211,21 @@ fn parses_detached_locked_and_missing_worktrees_with_literal_paths() {
     assert_eq!(records[1].branch, None);
     assert!(records[1].locked);
     assert!(!records[1].available);
+}
+
+#[test]
+fn parses_utf8_checkouts_alongside_an_unrepresentable_path() {
+    let records = parse_worktree_fields(
+        b"worktree /main\0HEAD abc\0\0worktree /other-\xff\0HEAD def\0\0worktree /linked\0HEAD f00\0\0",
+        |_| true,
+    );
+    assert_eq!(
+        records
+            .iter()
+            .map(|record| record.path.as_str())
+            .collect::<Vec<_>>(),
+        ["/main", "/linked"]
+    );
 }
 
 #[test]

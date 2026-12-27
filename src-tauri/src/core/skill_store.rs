@@ -5,6 +5,7 @@ mod rename;
 mod settings;
 
 use anyhow::Result;
+pub(crate) use projects::matches_project_root;
 use rusqlite::{params, Connection};
 use serde::Serialize;
 use std::path::PathBuf;
@@ -1136,6 +1137,10 @@ impl SkillStore {
 
     pub fn insert_project(&self, project: &ProjectRecord) -> Result<()> {
         let conn = self.conn.lock().unwrap();
+        Self::insert_project_record(&conn, project)
+    }
+
+    fn insert_project_record(conn: &Connection, project: &ProjectRecord) -> Result<()> {
         conn.execute(
             "INSERT INTO projects (
                 id, name, path, workspace_type, linked_agent_key, linked_agent_name, disabled_path,
@@ -1167,21 +1172,7 @@ impl SkillStore {
              FROM projects
              WHERE id = ?1",
         )?;
-        let mut rows = stmt.query_map(params![id], |row| {
-            Ok(ProjectRecord {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                path: row.get(2)?,
-                workspace_type: row.get(3)?,
-                linked_agent_key: row.get(4)?,
-                linked_agent_name: row.get(5)?,
-                disabled_path: row.get(6)?,
-                sort_order: row.get(7)?,
-                created_at: row.get(8)?,
-                updated_at: row.get(9)?,
-                visited_at: row.get(10)?,
-            })
-        })?;
+        let mut rows = stmt.query_map(params![id], projects::project_record)?;
         Ok(rows.next().and_then(|r| r.ok()))
     }
 

@@ -1,6 +1,6 @@
 //! Metadata-only registration shared by workspace windows and native integrations.
 
-use crate::core::skill_store::{ProjectRecord, SkillStore};
+use crate::core::skill_store::{matches_project_root, ProjectRecord, SkillStore};
 use anyhow::{bail, Context, Result};
 use std::path::{Path, PathBuf};
 
@@ -67,31 +67,13 @@ pub fn resolve_project(store: &SkillStore, directory: &Path) -> Result<String> {
         .collect();
     if let Some(project) = projects
         .iter()
-        .find(|p| Path::new(&p.path).canonicalize().ok().as_deref() == Some(directory))
+        .find(|p| matches_project_root(&p.path, directory))
     {
         return Ok(project.id.clone());
     }
-    // Only linked worktrees need repository-wide lookup. Ordinary roots must
-    // not invoke Git to enumerate every registered repository's checkouts.
-    let is_worktree = |path: &Path| {
-        super::project_worktrees::checkout_repository(path)
-            .is_some_and(|repository| repository.is_worktree())
-    };
-    let candidate_is_worktree = is_worktree(directory);
-    for project in projects {
-        if (candidate_is_worktree || is_worktree(Path::new(&project.path)))
-            && crate::core::project_worktrees::directory(
-                store,
-                &project.id,
-                Some(&directory.to_string_lossy()),
-            )
-            .ok()
-            .as_deref()
-                == Some(directory)
-        {
-            return Ok(project.id);
-        }
-    }
+    // Inspect only the candidate repository and resolve ownership against the
+    // current registry when acquiring the write lock.
+    let checkouts = super::project_worktrees::checkout_paths(directory).unwrap_or_default();
     let now = chrono::Utc::now().timestamp_millis();
     let project = ProjectRecord {
         id: uuid::Uuid::new_v4().to_string(),
@@ -110,18 +92,7 @@ pub fn resolve_project(store: &SkillStore, directory: &Path) -> Result<String> {
         updated_at: now,
         visited_at: Some(now),
     };
-    if let Err(error) = store.insert_project(&project) {
-        // Another window or integration may have registered this same root meanwhile.
-        if let Some(existing) = store
-            .get_all_projects()?
-            .into_iter()
-            .find(|item| item.path == project.path && item.workspace_type == "project")
-        {
-            return Ok(existing.id);
-        }
-        return Err(error);
-    }
-    Ok(project.id)
+    store.register_project_root(&project, directory, &checkouts)
 }
 
 #[cfg(test)]

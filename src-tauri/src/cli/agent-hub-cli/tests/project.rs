@@ -36,6 +36,7 @@ fn update_path_rejects_missing_destinations_and_directories_owned_by_another_pro
     assert!(update_path(&store, &old, &missing).is_err());
     assert!(update_path(&store, &old, &file).is_err());
     assert!(update_path(&store, &missing, &old).is_err());
+    assert!(update_path(&store, &old, Path::new("")).is_err());
     assert!(update_path(&store, &old, &occupied)
         .unwrap_err()
         .to_string()
@@ -76,4 +77,21 @@ fn update_path_replaces_a_stored_alias_and_rejects_alias_collisions() {
     update_path(&store, &old_alias, &relocated).unwrap();
     let updated = store.get_project_by_id(&old_id).unwrap().unwrap();
     assert_eq!(Path::new(&updated.path), relocated);
+
+    // Model an open that missed an alias during its initial lookup.
+    update_path(&store, &relocated, &old_alias).unwrap();
+    let mut stale_candidate = updated;
+    stale_candidate.id = "stale-candidate".into();
+    let directory = relocated.canonicalize().unwrap();
+    stale_candidate.path = directory.to_str().unwrap().into();
+    assert_eq!(
+        store
+            .register_project_root(&stale_candidate, &directory, &[])
+            .unwrap(),
+        old_id
+    );
+    assert!(store
+        .get_project_by_id(&stale_candidate.id)
+        .unwrap()
+        .is_none());
 }

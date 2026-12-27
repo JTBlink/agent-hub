@@ -14,16 +14,6 @@ use std::{
 
 use super::{cli_process, path_guard, project_paths, skill_store::SkillStore};
 
-pub(super) fn checkout_repository(directory: &Path) -> Option<git2::Repository> {
-    git2::Repository::open_ext(
-        directory,
-        git2::RepositoryOpenFlags::NO_SEARCH,
-        &[] as &[&Path],
-    )
-    .ok()
-    .filter(|repo| repo.workdir().is_some())
-}
-
 pub(crate) fn common_directory(repo: &git2::Repository) -> PathBuf {
     if repo.is_worktree() {
         if let Ok(relative) = std::fs::read_to_string(repo.path().join("commondir")) {
@@ -95,66 +85,195 @@ pub(super) fn list_directory(directory: &Path) -> Result<Vec<ProjectWorktree>> {
     ) {
         Ok(repo) if repo.workdir().is_some() => {}
         Ok(_) => bail!("A bare repository has no workspace directory"),
-        Err(error) if error.code() == git2::ErrorCode::NotFound => {
-            return Ok(vec![plain_directory(directory, true)]);
-        }
-        Err(error) => return Err(error.into()),
+        Err(error) => match checkout_worktrees(directory)? {
+            Some(worktrees) => return Ok(present_checkouts(worktrees)),
+            None if error.code() == git2::ErrorCode::NotFound => {
+                return Ok(vec![plain_directory(directory, true)]);
+            }
+            None => return Err(error.into()),
+        },
     }
-    let output = cli_process::run(
-        "git",
-        &[
+    list_git_worktrees(directory).map(present_checkouts)
+}
+
+fn present_checkouts(mut worktrees: Vec<ProjectWorktree>) -> Vec<ProjectWorktree> {
+    for worktree in &mut worktrees {
+        // A separately stored primary Git directory is useful for ownership
+        // matching but is not an openable checkout.
+        if worktree.is_main && !Path::new(&worktree.path).join(".git").exists() {
+            worktree.available = false;
+        }
+    }
+    worktrees
+}
+
+/// Discover an explicit checkout through Git, including formats libgit2
+/// cannot open yet. A plain subdirectory does not own its parent's worktrees.
+fn checkout_worktrees(directory: &Path) -> Result<Option<Vec<ProjectWorktree>>> {
+    match directory.join(".git").symlink_metadata() {
+        Ok(_) => list_git_worktrees(directory).map(Some),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+#[derive(Debug)]
+struct UnlistedCheckout(PathBuf);
+
+impl std::fmt::Display for UnlistedCheckout {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "Git did not list {} as an available worktree. Check the checkout and repair its Git worktree metadata.", self.0.display())
+    }
+}
+
+impl std::error::Error for UnlistedCheckout {}
+
+pub(super) fn checkout_paths(directory: &Path) -> Result<Vec<PathBuf>> {
+    match checkout_worktrees(directory) {
+        Ok(entries) => Ok(entries
+            .iter()
+            .flatten()
+            .filter_map(available_checkout)
+            .collect()),
+        Err(error) if !error.is::<UnlistedCheckout>() => {
+            libgit_checkout_paths(directory).ok_or(error)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+pub(super) fn belongs_to_checkouts(root: &Path, checkouts: &[PathBuf]) -> bool {
+    if checkouts.is_empty() {
+        return false;
+    }
+    let Ok(root) = root.canonicalize() else {
+        return false;
+    };
+    checkouts.contains(&root)
+        || git_directory_pointer(&root).is_some_and(|metadata| checkouts.contains(&metadata))
+}
+
+fn git_directory_pointer(root: &Path) -> Option<PathBuf> {
+    let marker = root.join(".git");
+    let info = marker.metadata().ok()?;
+    if !info.is_file() || info.len() > 32 * 1024 {
+        return None;
+    }
+    let pointer = std::fs::read_to_string(marker).ok()?;
+    let target = pointer
+        .trim_end_matches(['\r', '\n'])
+        .strip_prefix("gitdir: ")?;
+    let metadata = root.join(target).canonicalize().ok()?;
+    metadata.join("HEAD").is_file().then_some(metadata)
+}
+
+fn libgit_checkout_paths(directory: &Path) -> Option<Vec<PathBuf>> {
+    let repo = git2::Repository::open_ext(
+        directory,
+        git2::RepositoryOpenFlags::NO_SEARCH,
+        &[] as &[&Path],
+    )
+    .ok()?;
+    let workdir = repo.workdir()?.canonicalize().ok()?;
+    if workdir != directory
+        && (repo.is_worktree() || git_directory_pointer(directory).as_deref() != Some(repo.path()))
+    {
+        return None;
+    }
+    let mut paths = vec![workdir, common_directory(&repo), directory.to_owned()];
+    for name in repo.worktrees().ok()?.iter().flatten() {
+        if let Ok(worktree) = repo.find_worktree(name) {
+            if let Ok(path) = worktree.path().canonicalize() {
+                paths.push(path);
+            }
+        }
+    }
+    Some(paths)
+}
+
+fn list_git_worktrees(directory: &Path) -> Result<Vec<ProjectWorktree>> {
+    let mut command = super::project_git::git_command(directory);
+    command
+        .env_remove("GIT_CONFIG_COUNT")
+        .env_remove("GIT_CONFIG_PARAMETERS")
+        .args([
             "--no-optional-locks",
             "worktree",
             "list",
             "--porcelain",
             "-z",
-        ],
-        &[],
-        15,
-        Some(directory),
-        None,
-    )
-    .map_err(anyhow::Error::msg)?;
-    let worktrees = parse_worktrees(&output);
-    if worktrees.is_empty() {
-        bail!("Git returned no workspace directories");
+        ]);
+    let output =
+        cli_process::capture_stdout_bytes(command, "git", 15).map_err(anyhow::Error::msg)?;
+    let mut worktrees = parse_worktree_fields(&output, |path| Path::new(path).is_dir());
+    let root = directory.canonicalize()?;
+    // Git reports the metadata directory as the primary checkout after
+    // `git init --separate-git-dir`, even when invoked from the checkout.
+    if let Some(metadata) = git_directory_pointer(&root) {
+        if let Some(primary) = worktrees
+            .iter_mut()
+            .find(|entry| entry.is_main && available_checkout(entry).as_ref() == Some(&metadata))
+        {
+            primary.path = root.to_string_lossy().into_owned();
+        }
+    }
+    if !worktrees
+        .iter()
+        .filter_map(available_checkout)
+        .any(|checkout| checkout == root)
+    {
+        return Err(UnlistedCheckout(root).into());
     }
     Ok(worktrees)
 }
 
-fn parse_worktrees(output: &str) -> Vec<ProjectWorktree> {
-    parse_worktree_records(output, |path| Path::new(path).is_dir())
+fn available_checkout(entry: &ProjectWorktree) -> Option<PathBuf> {
+    if !entry.available {
+        return None;
+    }
+    Path::new(&entry.path).canonicalize().ok()
 }
 
 pub(crate) fn parse_worktree_records(
     output: &str,
     is_directory: impl Fn(&str) -> bool,
 ) -> Vec<ProjectWorktree> {
-    output
-        .split("\0\0")
+    parse_worktree_fields(output.as_bytes(), is_directory)
+}
+
+fn parse_worktree_fields(
+    output: &[u8],
+    is_directory: impl Fn(&str) -> bool,
+) -> Vec<ProjectWorktree> {
+    let fields: Vec<_> = output.split(|byte| *byte == 0).collect();
+    fields
+        .split(|field| field.is_empty())
         .enumerate()
-        .filter_map(|(index, record)| {
-            let fields: Vec<_> = record.split('\0').collect();
-            let path = fields.first()?.strip_prefix("worktree ")?;
-            if fields.contains(&"bare") {
+        .filter_map(|(index, fields)| {
+            let path = std::str::from_utf8(fields.first()?.strip_prefix(b"worktree ")?).ok()?;
+            if fields.contains(&b"bare".as_slice()) {
                 return None;
             }
             Some(ProjectWorktree {
                 path: path.to_owned(),
-                branch: fields
-                    .iter()
-                    .find_map(|field| field.strip_prefix("branch refs/heads/").map(str::to_owned)),
-                head: fields
-                    .iter()
-                    .find_map(|field| field.strip_prefix("HEAD ").map(str::to_owned)),
+                branch: fields.iter().find_map(|field| {
+                    std::str::from_utf8(field.strip_prefix(b"branch refs/heads/")?)
+                        .ok()
+                        .map(str::to_owned)
+                }),
+                head: fields.iter().find_map(|field| {
+                    std::str::from_utf8(field.strip_prefix(b"HEAD ")?)
+                        .ok()
+                        .map(str::to_owned)
+                }),
                 is_main: index == 0,
                 locked: fields
                     .iter()
-                    .any(|field| *field == "locked" || field.starts_with("locked ")),
+                    .any(|field| *field == b"locked" || field.starts_with(b"locked ")),
                 available: is_directory(path)
                     && !fields
                         .iter()
-                        .any(|field| *field == "prunable" || field.starts_with("prunable ")),
+                        .any(|field| *field == b"prunable" || field.starts_with(b"prunable ")),
             })
         })
         .collect()
@@ -174,10 +293,16 @@ pub fn directory(
     let candidate = Path::new(requested)
         .canonicalize()
         .context("Worktree directory is unavailable")?;
-    let allowed = list_directory(&root)?.into_iter().any(|entry| {
-        entry.available && Path::new(&entry.path).canonicalize().ok().as_ref() == Some(&candidate)
-    });
-    if !allowed {
+    let checkouts: Vec<_> = list_directory(&root)?
+        .iter()
+        .filter_map(available_checkout)
+        .collect();
+    let listed = checkouts.contains(&candidate);
+    let separate_checkout = !listed
+        && git_directory_pointer(&candidate).is_some_and(|metadata| {
+            checkout_paths(&root).is_ok_and(|paths| paths.contains(&metadata))
+        });
+    if !listed && !separate_checkout {
         bail!("Worktree does not belong to this registered project");
     }
     Ok(candidate)

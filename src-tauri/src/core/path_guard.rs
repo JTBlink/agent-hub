@@ -12,6 +12,20 @@ use std::path::{Component, Path, PathBuf};
 
 use super::error::AppError;
 
+/// Expand a home path or resolve a relative path against an explicit base.
+pub(crate) fn expand_explicit_path(input: &str, base: Option<&Path>) -> Result<PathBuf, AppError> {
+    let path = match input.strip_prefix("~/") {
+        Some(relative) => dirs::home_dir()
+            .ok_or_else(|| AppError::internal("Cannot determine home directory"))?
+            .join(relative),
+        None => PathBuf::from(input),
+    };
+    Ok(match base {
+        Some(base) if path.is_relative() => base.join(path),
+        _ => path,
+    })
+}
+
 /// Directory links and Windows reparse points are unsafe deletion boundaries.
 pub(crate) fn is_link_or_reparse_point(metadata: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
