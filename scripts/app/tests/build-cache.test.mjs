@@ -377,7 +377,10 @@ describe("build cache retention", () => {
         ? `[[1,"build_script_build",false,${dependency}]]`
         : "[]";
       file(`${marker}.json`, `{"profile":1,"deps":${deps}}`, time);
-      if (stamp === "lib-app_lib") file(join(path, "out/libapp_lib.a"));
+      if (stamp === "lib-app_lib") {
+        const output = file(join(path, "out/libapp_lib.a"), "artifact", time);
+        utimesSync(dirname(output), time, time);
+      }
       for (const directory of [dirname(marker), path])
         utimesSync(directory, time, time);
       return path;
@@ -410,7 +413,7 @@ describe("build cache retention", () => {
     const shared = file(
       join(root, "debug/build/serde/8888888888888888/out/cache"),
     );
-    const options = { targetDir: root };
+    const options = { targetDir: root, before: 40_000 };
 
     expect(pruneBuildCache({ ...options, dryRun: true })).toEqual([
       oldConsumer,
