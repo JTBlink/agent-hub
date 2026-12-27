@@ -100,7 +100,7 @@ let root: Root;
 function List({ routed = null }: { routed?: RemoteLocation | null }) {
   const { list, viewTabs, hasStandalone } = useRemoteAgents(
     "default",
-    machines,
+    [...machines].reverse(),
     routed,
     {
       viewTabs: {
@@ -182,12 +182,53 @@ it("lists agents of every connected machine next to the local ones", async () =>
   await act(async () => root.render(<List />));
   // Rows keep the space and title; a small tag names the other machine.
   expect(rows()).toEqual(["Local task", "Fix login · box", "Fix login · lab"]);
-  expect(host.querySelector("h3")!.textContent).toBe("demo3");
+  expect([...host.querySelectorAll("h3")].map((h) => h.textContent)).toEqual([
+    "demo",
+    "demo",
+    "demo",
+  ]);
+  expect(row("Fix login · box").textContent).toContain("box");
+  expect(row("Fix login · lab").textContent).toContain("lab");
   expect(host.querySelector("output")!.textContent).toBe("2");
 
   pendingOnly = true;
   await act(async () => root.render(<List />));
   expect(rows()).toEqual(["Local task", "Fix login · lab"]);
+});
+
+it("keeps machine blocks and layout order even when space names sort differently", async () => {
+  const value = layout(machines[0], "working");
+  const first = value.spaces[0];
+  first.name = "zulu";
+  value.spaces.push({
+    ...first,
+    id: "sp2",
+    name: "alpha",
+    tabs: [
+      {
+        ...first.tabs[0],
+        panes: [
+          {
+            ...first.tabs[0].panes[0],
+            address: "p3",
+            identity: "term-3",
+            name: "Second task",
+          },
+        ],
+      },
+    ],
+  });
+  publishRemoteState(
+    remoteScope({ session: "default", machine: machines[0] }),
+    { value },
+  );
+  await act(async () => root.render(<List />));
+  expect(rows()).toEqual([
+    "Local task",
+    "Fix login · box",
+    "Second task · box",
+    "Fix login · lab",
+  ]);
 });
 
 it("counts standalone agents only when their workspaces are shown", async () => {

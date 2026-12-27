@@ -73,21 +73,23 @@ export function HerdrAgentList({
     agent.pinned
       ? null
       : grouped
-        ? t(`herdr.states.${agentDisplayState(agent)}`)
-        : workspaceName(agent);
+        ? agentDisplayState(agent)
+        : agent.workspace_id;
+  // Snapshots already follow machine, workspace, tab and pane order.
   const sorted = [...agents].sort((a, b) => {
     const pinOrder = Number(!!b.pinned) - Number(!!a.pinned);
     if (pinOrder) return pinOrder;
     return grouped
       ? stateOrder[agentDisplayState(a)] - stateOrder[agentDisplayState(b)] ||
           (b.status_ms ?? 0) - (a.status_ms ?? 0)
-      : workspaceName(a).localeCompare(workspaceName(b));
+      : 0;
   });
   const counts = new Map<string | null, number>();
-  for (const agent of sorted) {
-    const key = group(agent);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
+  if (grouped)
+    for (const agent of sorted) {
+      const key = group(agent);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
   const now = useCurrentTime();
   const age = (time?: number | null) => {
     if (!time || time > now) return "";
@@ -146,9 +148,11 @@ export function HerdrAgentList({
           return (
             <Fragment key={JSON.stringify([session, a.pane_id])}>
               {(!index || group(sorted[index - 1]) !== section) && (
-                <h3 className="flex gap-1.5 px-1 pt-2 pb-1 text-xs text-muted">
+                <h3 className="flex gap-1.5 px-2 pt-2 pb-1 text-xs text-muted">
                   <span
+                    title={section !== null && !grouped ? space : undefined}
                     className={cn(
+                      "truncate",
                       colorState &&
                         (state === "working" || state === "attention") &&
                         "text-warning",
@@ -156,9 +160,13 @@ export function HerdrAgentList({
                       colorState && state === "error" && "text-danger",
                     )}
                   >
-                    {section ?? t("herdr.pinnedAgents")}
+                    {section === null
+                      ? t("herdr.pinnedAgents")
+                      : grouped
+                        ? t(`herdr.states.${state}`)
+                        : space}
                   </span>
-                  <span>{counts.get(section)}</span>
+                  {grouped && <span>{counts.get(section)}</span>}
                 </h3>
               )}
               <div className="group relative">
@@ -179,15 +187,15 @@ export function HerdrAgentList({
                     agentKey={a.agent ?? ""}
                     className="h-4 w-4 rounded-sm"
                   />
-                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
-                    <span className="grow truncate">
+                  <span className="flex min-w-0 flex-1 items-center gap-2">
+                    <span className="flex-1 truncate">
                       <span className="font-medium">{label}</span>
                       {detail && (
                         <span className="text-muted"> · {detail}</span>
                       )}
                     </span>
                     {host && (
-                      <span className="max-w-full whitespace-normal text-[10px] text-muted [overflow-wrap:anywhere]">
+                      <span className="max-w-[50%] shrink-0 truncate text-[10px] text-muted">
                         {host}
                       </span>
                     )}

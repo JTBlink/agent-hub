@@ -69,7 +69,11 @@ export function collectRemoteAgents(
   let focused: HerdrPane | undefined;
   let hasStandalone = false;
 
-  for (const machine of machines) {
+  // Herdr orders remote blocks by machine name, independently of sidebar pins.
+  const ordered = [...machines].sort((a, b) =>
+    a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+  );
+  for (const machine of ordered) {
     const scope = remoteScope({ session, machine });
     const focus = scope === routedScope ? routed : undefined;
     const spaces = layoutOf(scope).value?.spaces ?? [];
