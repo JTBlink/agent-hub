@@ -6,7 +6,7 @@ import { MachineControls } from "./MachineControls";
 import { MachineManager } from "./MachineManager";
 import { RemoteSidebar } from "./RemoteSidebar";
 import { RemoteMachineGroup } from "./RemoteMachineGroup";
-import { requestRemoteWorkspaceAction } from "./remoteState";
+import { requestRemoteWorkspaceAction, useRemoteStates } from "./remoteState";
 import { useMachineFolds } from "./useMachineFolds";
 import { useSessionCounts } from "../hooks/useSessionCounts";
 import { useMachines } from "./useMachines";
@@ -14,6 +14,7 @@ import { useRemoteAgents, type MachineAgentLists } from "./useRemoteAgents";
 import type { HerdrSidebarView } from "../components/HerdrSidebarViewTabs";
 import type { Machine } from "./api";
 import {
+  standaloneSpace,
   remoteLocation,
   remoteScope,
   remoteUrl,
@@ -143,6 +144,18 @@ export function useMachineSidebar(
           onCreate: remote ? undefined : localWorkspaces.onCreate,
         }
       : undefined;
+  const readLayout = useRemoteStates();
+  let firstRemote: (() => void) | undefined;
+  for (const machine of available ? machines.machines : []) {
+    if (machine.state !== "connected" || folds.isFolded(machine)) continue;
+    const target = { session, machine };
+    const { value, error } = readLayout(remoteScope(target));
+    const space = value?.spaces.find((item) => item.id !== standaloneSpace);
+    if (!error && space) {
+      firstRemote = () => openRemote({ ...target, space: space.id });
+      break;
+    }
+  }
   const groups =
     available && machines.machines.length
       ? machines.machines.map((machine) => {
@@ -205,6 +218,7 @@ export function useMachineSidebar(
     </div>
   );
   return {
+    firstRemote,
     recovery: {
       machines: available ? machines.machines : [],
       session,

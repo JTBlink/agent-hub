@@ -2537,3 +2537,50 @@ it("switches full sidebar views by icon or keyboard and clears a working Codex A
     vi.unstubAllGlobals();
   }
 });
+
+it("opens the first sidebar space once on explicit entry without a project", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  vi.mocked(api.getHerdrSnapshot).mockResolvedValue({
+    version: "test",
+    workspaces: ["first", "second"].map((id) => ({
+      workspace_id: id,
+      label: id,
+      directory: "/work/" + id,
+      branch: null,
+      active_tab_id: "",
+    })),
+    tabs: [],
+    panes: [],
+    agents: [],
+  });
+  vi.mocked(api.openHerdrWorkspace).mockRejectedValueOnce(
+    new Error("Unavailable"),
+  );
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter
+          initialEntries={[
+            { pathname: "/terminal", state: { openFirstSpace: true } },
+          ]}
+        >
+          <SidebarHerdr active />
+        </MemoryRouter>,
+      ),
+    );
+    expect(api.openHerdrWorkspace).toHaveBeenCalledExactlyOnceWith(
+      "default",
+      "first",
+      undefined,
+    );
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});

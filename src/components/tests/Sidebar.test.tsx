@@ -1329,3 +1329,20 @@ it("restores monitor source, machine and view after visiting application managem
   await click(fleet);
   expect(fleet.getAttribute("aria-current")).toBe("page");
 });
+
+it("returns to the remote workspace after leaving settings and reopening the sidebar", async () => {
+  const path = "/herdr/remote/default/peer";
+  const query = "?machine=build&space=web&tab=two";
+  await render(path + query);
+  const trigger = () =>
+    container.querySelector<HTMLButtonElement>('[data-sidebar-panel="herdr"]')!;
+  await click(button("Go settings"));
+  await click(trigger());
+  const output = () => container.querySelector("output")!;
+  expect(output().textContent).toBe(path);
+  expect(output().dataset.search).toBe(query);
+  await click(trigger());
+  await click(trigger());
+  expect(output().textContent).toBe(path);
+  expect(output().dataset.search).toBe(query);
+});

@@ -477,6 +477,37 @@ export function SidebarHerdr({
     },
     { hasLocal: !!compact && standaloneCount > 0, onToggle: toggleStandalone },
   );
+  const handledEntry = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (
+      !active ||
+      remote ||
+      !location.state?.openFirstSpace ||
+      handledEntry.current === location.key ||
+      !snapshot ||
+      !workspaceOrder.ready ||
+      projectFiles.loading ||
+      busy ||
+      selection.opening
+    )
+      return;
+    if (workspace.project && !unavailable) {
+      if (projectFiles.worktrees.length) handledEntry.current = location.key;
+      return;
+    }
+    const first = machineSidebar.localGroup?.folded
+      ? undefined
+      : spaces.find(
+          (space) =>
+            space.directory &&
+            (!unavailable ||
+              normalized(space.directory) !== normalized(selectedPath)),
+        );
+    if (!first && !machineSidebar.firstRemote) return;
+    handledEntry.current = location.key;
+    if (first) openSpace(first.workspace_id);
+    else machineSidebar.firstRemote?.();
+  });
   if (machineSidebar.content)
     return (
       <>

@@ -2423,3 +2423,34 @@ it.each([
     }
   },
 );
+
+it("keeps the terminal route while the sidebar discovers the first Herdr workspace", async () => {
+  vi.mocked(invoke).mockImplementation(async (command) =>
+    command === "terminal_list" ? [] : undefined,
+  );
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  function Route() {
+    return <output>{useLocation().pathname}</output>;
+  }
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter
+          initialEntries={[
+            {
+              pathname: "/terminal",
+              state: { preserveSidebar: true, openFirstSpace: true },
+            },
+          ]}
+        >
+          <TerminalWorkspace projects={[]} />
+          <Route />
+        </MemoryRouter>,
+      ),
+    );
+    expect(host.querySelector("output")?.textContent).toBe("/terminal");
+  } finally {
+    await act(async () => root.unmount());
+  }
+});

@@ -259,6 +259,8 @@ export function TerminalWorkspace({
       !visible ||
       !ready ||
       !legacy ||
+      // The sidebar resolves its first workspace after the initial HC snapshot.
+      location.state?.openFirstSpace ||
       tabs.length ||
       terminalTaskRequest(location.state) ||
       herdrNavigation(location.state)

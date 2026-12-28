@@ -24,6 +24,7 @@ import { projectWorkspaceRoute, worktreeUrl } from "../lib/worktreeApi";
 import { useAgentPageContext } from "../hooks/useAgentSidebar";
 import { WorkspaceSearch } from "./search/WorkspaceSearch";
 import { SidebarActivityBar } from "./SidebarActivityBar";
+import { cachedProjectWorktrees } from "../hooks/useProjectWorktrees";
 import { useActiveWorkspace } from "../hooks/useActiveWorkspace";
 import { useGitChangeCount } from "../hooks/useGitChangeCount";
 import { featureModules } from "@app/features";
@@ -62,6 +63,14 @@ export function Sidebar() {
   const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
+  const remotePage = location.pathname.startsWith("/herdr/remote/");
+  const localPage = !!projectWorkspaceRoute(location.pathname, location.search);
+  const lastRemote = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (remotePage) lastRemote.current = location.pathname + location.search;
+    else if (localPage || location.pathname === "/terminal")
+      lastRemote.current = undefined;
+  }, [location.pathname, location.search, remotePage, localPage]);
   const preserveSidebar = location.state?.preserveSidebar === true;
   const {
     projects,
@@ -204,8 +213,22 @@ export function Sidebar() {
         (featureModules.find((feature) => feature.sidebar.id === panel)?.sidebar
           .workspace &&
           location.pathname !== "/terminal" &&
-          !projectWorkspaceRoute(location.pathname, location.search)));
-    if (mode === "toggle" && selectedPanel === panel && panelVisible) {
+          !remotePage &&
+          !localPage));
+    const needsSpace =
+      panel === "herdr" &&
+      !remotePage &&
+      (!activeProject ||
+        cachedProjectWorktrees(activeProject.id).some(
+          (tree) =>
+            tree.path === (activePath ?? activeProject.path) && !tree.available,
+        ));
+    if (
+      mode === "toggle" &&
+      selectedPanel === panel &&
+      panelVisible &&
+      !(needsSpace && activeProject)
+    ) {
       togglePanel();
       return;
     }
@@ -226,12 +249,24 @@ export function Sidebar() {
     }
     setPanelSelection({ routeKey: location.key, panel, manual: true });
     setPanelOpen(true);
-    if (switchToWorkspace) {
+    if (mode === "toggle" && panel === "herdr" && lastRemote.current) {
+      if (!remotePage)
+        navigate(lastRemote.current, { state: { preserveSidebar: true } });
+    } else if (mode === "toggle" && needsSpace && !switchToWorkspace) {
+      navigate(location.pathname + location.search, {
+        replace: true,
+        state: {
+          ...location.state,
+          preserveSidebar: true,
+          openFirstSpace: true,
+        },
+      });
+    } else if (switchToWorkspace) {
       navigate(
         activeProject && activePath
           ? worktreeUrl(activeProject.id, activePath)
           : "/terminal",
-        { state: { preserveSidebar: true } },
+        { state: { preserveSidebar: true, openFirstSpace: panel === "herdr" } },
       );
     } else if (
       panel === "projects" &&
