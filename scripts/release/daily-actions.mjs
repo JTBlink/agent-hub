@@ -44,12 +44,32 @@ export async function dispatch(workflow, ref, sha, inputs = {}) {
   const query =
     base + "/runs?event=workflow_dispatch&head_sha=" + sha + "&per_page=100";
   const previous = (await request(query)).workflow_runs;
-  const result = await request(base + "/dispatches", "POST", {
-    ref,
-    inputs,
-    return_run_details: true,
-  });
-  let id = result?.workflow_run_id;
+  // Only a main candidate can be reused. A tag dispatch may have different
+  // signing/publication inputs even when the SHA is identical.
+  const candidate =
+    workflow === "build-installers" && ref === "main" && !inputs.publish
+      ? previous.find(
+          (run) =>
+            run.head_branch === ref &&
+            run.head_sha === sha &&
+            (run.conclusion === "success" ||
+              [
+                "queued",
+                "in_progress",
+                "waiting",
+                "requested",
+                "pending",
+              ].includes(run.status)),
+        )
+      : undefined;
+  const result = candidate
+    ? null
+    : await request(base + "/dispatches", "POST", {
+        ref,
+        inputs,
+        return_run_details: true,
+      });
+  let id = candidate?.id ?? result?.workflow_run_id;
   for (let n = 0; !id && n < 12; n++) {
     await wait(5000);
     const runs = (await request(query)).workflow_runs.filter(
@@ -68,7 +88,7 @@ export async function dispatch(workflow, ref, sha, inputs = {}) {
       id,
   );
   for (;;) {
-    const run = await request("actions/runs/" + id);
+    const run = await readRun(id);
     if (
       run.head_sha !== sha ||
       run.event !== "workflow_dispatch" ||
@@ -106,4 +126,15 @@ export async function tracker(tag, base) {
         "，同步桌面版本和更新日志，验证三平台安装包后发布。",
     }));
   return { number: issue.number, milestone: milestone.number };
+}
+
+// A dispatch may return an ID before the run is visible on the read API.
+// Retry the read only. Never replay the dispatch on an ambiguous response.
+export async function readRun(id, delay = wait) {
+  for (let n = 0; n < 12; n++) {
+    const run = await request("actions/runs/" + id, "GET", undefined, true);
+    if (run) return run;
+    if (n < 11) await delay(5000);
+  }
+  throw new Error("Run did not become visible: " + id);
 }
