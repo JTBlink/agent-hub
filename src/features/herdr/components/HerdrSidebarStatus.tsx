@@ -1,3 +1,4 @@
+import { RemoteWorkspaceRecovery } from "../remote/RemoteWorkspaceRecovery";
 import type { ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { WorkspaceUnavailable } from "../../../components/worktree/WorkspaceUnavailable";
@@ -7,12 +8,17 @@ export function HerdrSidebarStatus({
   source,
   notice,
   unavailable,
+  recovery,
 }: {
   source: Pick<
     ReturnType<typeof useHerdrSnapshot>,
     "inventory" | "snapshot" | "loading" | "error" | "refresh"
   >;
   notice: string;
+  recovery?: Omit<
+    ComponentProps<typeof RemoteWorkspaceRecovery>,
+    "path" | "children"
+  >;
   unavailable?: Omit<ComponentProps<typeof WorkspaceUnavailable>, "compact">;
 }) {
   const { t } = useTranslation();
@@ -24,7 +30,11 @@ export function HerdrSidebarStatus({
           {t("common.loading")}
         </p>
       )}
-      {unavailable ? (
+      {unavailable && unavailable.missing && recovery ? (
+        <RemoteWorkspaceRecovery {...recovery} path={unavailable.path}>
+          <WorkspaceUnavailable compact {...unavailable} />
+        </RemoteWorkspaceRecovery>
+      ) : unavailable ? (
         <WorkspaceUnavailable compact {...unavailable} />
       ) : (
         (notice || error) && (

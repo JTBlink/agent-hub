@@ -575,6 +575,7 @@
     },
     "projectActions": "项目操作",
     "copyName": "复制名称",
+    "openRemoteMatch": "本机找不到目录，可打开同名远程工作空间",
     "copySpaceInfo": "复制工作空间信息",
     "copied": "已复制",
     "workspaceUnavailable": "暂时无法打开该工作空间，请检查本地目录后重试。",

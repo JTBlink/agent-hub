@@ -205,6 +205,11 @@ export function useMachineSidebar(
     </div>
   );
   return {
+    recovery: {
+      machines: available ? machines.machines : [],
+      session,
+      onOpen: openRemote,
+    },
     summaries,
     content,
     footer,

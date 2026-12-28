@@ -575,6 +575,7 @@
     },
     "projectActions": "專案操作",
     "copyName": "複製名稱",
+    "openRemoteMatch": "本機找不到目錄，可開啟同名遠端工作空間",
     "copySpaceInfo": "複製工作空間資訊",
     "copied": "已複製",
     "workspaceUnavailable": "暫時無法開啟此工作空間，請檢查本機目錄後重試。",

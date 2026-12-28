@@ -537,8 +537,9 @@ export function SidebarHerdr({
         <HerdrSidebarStatus
           source={source}
           notice={notice}
+          recovery={machineSidebar.recovery}
           unavailable={
-            unavailable
+            unavailable && location.pathname.startsWith("/project/")
               ? {
                   path: selectedPath ?? "",
                   loading: projectFiles.loading,

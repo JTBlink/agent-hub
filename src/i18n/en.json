@@ -579,6 +579,7 @@
     },
     "projectActions": "Project actions",
     "copyName": "Copy name",
+    "openRemoteMatch": "Local folder missing. Open a remote workspace with the same folder name",
     "copySpaceInfo": "Copy workspace info",
     "copied": "Copied",
     "workspaceUnavailable": "This workspace could not be opened. Check its local directory and try again.",
