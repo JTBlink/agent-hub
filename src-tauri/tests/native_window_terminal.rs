@@ -35,7 +35,13 @@ fn terminal_ipc_survives_a_native_child_view_and_preview_pages_cannot_use_it() {
         cmd: "terminal_list".into(),
         callback: tauri::ipc::CallbackFn(0),
         error: tauri::ipc::CallbackFn(1),
-        url: "http://tauri.localhost".parse().unwrap(),
+        url: if cfg!(any(windows, target_os = "android")) {
+            "http://tauri.localhost"
+        } else {
+            "tauri://localhost"
+        }
+        .parse()
+        .unwrap(),
         body: Default::default(),
         headers: Default::default(),
         invoke_key: tauri::test::INVOKE_KEY.to_string(),
