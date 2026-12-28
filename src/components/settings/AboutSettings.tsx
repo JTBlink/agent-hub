@@ -17,12 +17,14 @@ import { actionButtonClass } from "./settingsStyles";
 import { useSettingsDiagnostics } from "./useSettingsDiagnostics";
 import { AppVersionCheck } from "./AppVersionCheck";
 
+const builtAt = import.meta.env.VITE_AGENT_HUB_BUILT_AT;
+
 export function AboutSettings({
   diagnostics,
 }: {
   diagnostics: ReturnType<typeof useSettingsDiagnostics>;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const {
     openingGithub,
@@ -49,6 +51,18 @@ export function AboutSettings({
                 </span>
               )}
             </h3>
+            {builtAt && (
+              <p className="text-xs text-muted mt-1">
+                {t("settings.buildTime")}{" "}
+                <time dateTime={builtAt} title={builtAt}>
+                  {new Intl.DateTimeFormat(i18n.language, {
+                    dateStyle: "medium",
+                    timeStyle: "long",
+                    hour12: false,
+                  }).format(new Date(builtAt))}
+                </time>
+              </p>
+            )}
             <p className="text-muted text-sm">{t("settings.tagline")}</p>
           </div>
         </div>

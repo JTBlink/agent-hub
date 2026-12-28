@@ -56,6 +56,12 @@ const editorDependencies = [
 
 export default defineConfig({
   ...product,
+  define: {
+    ...product.define,
+    "import.meta.env.VITE_AGENT_HUB_BUILT_AT": JSON.stringify(
+      new Date().toISOString(),
+    ),
+  },
   optimizeDeps: {
     ...product.optimizeDeps,
     // Generated prototype and Tauri HTML files share this workspace.

@@ -143,6 +143,9 @@ it.each([true, false])(
   async (debug) => {
     api.isDebugBuild.mockResolvedValueOnce(debug);
     await render(<Settings />, "/settings#about");
+    const time = visiblePanel().querySelector("time");
+    expect(time?.dateTime).toBe(import.meta.env.VITE_AGENT_HUB_BUILT_AT);
+    expect(time?.textContent).toMatch(/\d{2}:\d{2}:\d{2}/);
     const heading = visiblePanel().querySelector("h3");
     expect(heading?.textContent).toBe(
       debug ? "agent-hub 0.1.6Debug" : "agent-hub 0.1.6",

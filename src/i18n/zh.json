@@ -2344,6 +2344,7 @@
     "about": "关于",
     "version": "agent-hub {{version}}",
     "debugBuild": "Debug",
+    "buildTime": "编译时间",
     "tagline": "跨平台。极简、高效、无感多技能组切换。",
     "checkUpdate": "检查更新",
     "checking": "检查中…",
