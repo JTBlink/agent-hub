@@ -25,11 +25,12 @@ export function GithubBackupConnect({
   const [patMode, setPatMode] = useState(false);
   const [deviceInfo, setDeviceInfo] =
     useState<api.GithubDeviceFlowStart | null>(null);
-  const deviceCancelRef = useRef(false);
+  const deviceFlow = useRef<AbortController | null>(null);
   // Abandon an in-flight device-flow poll loop when leaving the page.
   useEffect(
     () => () => {
-      deviceCancelRef.current = true;
+      deviceFlow.current?.abort();
+      deviceFlow.current = null;
     },
     [],
   );
@@ -77,51 +78,68 @@ export function GithubBackupConnect({
     }
   };
 
-  const sleep = (ms: number) =>
-    new Promise<void>((resolve) => setTimeout(resolve, ms));
-
   const handleDeviceFlow = async () => {
+    if (deviceFlow.current || busy) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    deviceFlow.current = controller;
+    let completing = false;
     setConnecting(true);
     onBusyChange(true);
     setGithubError(null);
-    deviceCancelRef.current = false;
     try {
       const info = await api.githubDeviceFlowStart();
+      if (signal.aborted) return;
       setDeviceInfo(info);
       void openUrl(info.verification_uri);
 
       const repoName = githubRepoName.trim() || DEFAULT_GITHUB_REPO;
       let intervalSec = Math.max(info.interval, 5);
       const deadline = Date.now() + info.expires_in * 1000;
-      while (!deviceCancelRef.current && Date.now() < deadline) {
-        await sleep(intervalSec * 1000);
-        if (deviceCancelRef.current) return;
+      while (!signal.aborted && Date.now() < deadline) {
+        await new Promise<void>((resolve) => {
+          const finish = () => {
+            clearTimeout(timer);
+            signal.removeEventListener("abort", finish);
+            resolve();
+          };
+          const timer = setTimeout(finish, intervalSec * 1000);
+          signal.addEventListener("abort", finish);
+        });
+        if (signal.aborted) return;
+        if (Date.now() >= deadline) break;
         const poll = await api.githubDeviceFlowPoll(info.device_code, repoName);
+        if (signal.aborted) return;
         if (poll.status === "slow_down") {
           intervalSec += 5;
           continue;
         }
         if (poll.status === "connected" && poll.result) {
           setDeviceInfo(null);
+          completing = true;
           await onConnected(poll.result);
           return;
         }
         // "pending" → keep polling.
       }
-      if (!deviceCancelRef.current) {
+      if (!signal.aborted) {
         setGithubError(t("backup.github.deviceExpired"));
       }
     } catch (error) {
-      setGithubError(mapGithubError(error));
+      if (!signal.aborted) setGithubError(mapGithubError(error));
     } finally {
-      setDeviceInfo(null);
-      setConnecting(false);
-      onBusyChange(false);
+      if (completing || deviceFlow.current === controller) {
+        deviceFlow.current = null;
+        setDeviceInfo(null);
+        setConnecting(false);
+        onBusyChange(false);
+      }
     }
   };
 
   const cancelDeviceFlow = () => {
-    deviceCancelRef.current = true;
+    deviceFlow.current?.abort();
+    deviceFlow.current = null;
     setDeviceInfo(null);
     setConnecting(false);
     onBusyChange(false);
