@@ -263,6 +263,12 @@ export async function runEvent(api, eventName, event, run) {
     await syncRelease(api, event.ref.slice("refs/tags/".length));
   } else if (eventName === "push") {
     await completeDirectPush(api, event, run);
+  } else if (
+    eventName === "workflow_dispatch" &&
+    event.inputs?.publish === "true" &&
+    event.ref?.startsWith("refs/tags/v")
+  ) {
+    await syncRelease(api, event.ref.slice("refs/tags/".length));
   } else if (eventName === "workflow_dispatch") {
     const releases = (await api.paginate("/releases"))
       .filter((release) => !release.draft && !release.prerelease)

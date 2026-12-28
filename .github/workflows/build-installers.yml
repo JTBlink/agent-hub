@@ -2,6 +2,11 @@ name: Build Installers
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish an existing v-tag after its exact candidate passed"
+        type: boolean
+        default: false
   push:
     tags:
       - "v*"
@@ -44,8 +49,11 @@ jobs:
 
       - name: Verify version consistency
         id: release_metadata
+        env:
+          PUBLISH: ${{ inputs.publish }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" == refs/tags/v* ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == "push" || "$PUBLISH" == "true" ]]; then
+            [[ "$GITHUB_REF" == refs/tags/v* ]] || exit 1
             node scripts/release/check-version.mjs "$GITHUB_REF_NAME"
             echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
           else
@@ -56,13 +64,13 @@ jobs:
           fi
 
       - name: Require a successful candidate for this release commit
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        if: (github.event_name == 'push' || inputs.publish == true) && startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/release/check-release-candidate.mjs "$GITHUB_REF_NAME"
 
       - name: Validate Apple signing and notarization configuration
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.ENABLE_APPLE_SIGNING == 'true'
+        if: (github.event_name == 'push' || inputs.publish == true) && startsWith(github.ref, 'refs/tags/v') && vars.ENABLE_APPLE_SIGNING == 'true'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -79,7 +87,7 @@ jobs:
           done
 
       - name: Validate Windows signing configuration
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.ENABLE_WINDOWS_SIGNING == 'true'
+        if: (github.event_name == 'push' || inputs.publish == true) && startsWith(github.ref, 'refs/tags/v') && vars.ENABLE_WINDOWS_SIGNING == 'true'
         env:
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
@@ -234,11 +242,11 @@ jobs:
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked
 
       - name: Build unsigned or non-macOS installers
-        if: github.event_name == 'workflow_dispatch' || runner.os != 'macOS' || vars.ENABLE_APPLE_SIGNING != 'true'
+        if: (github.event_name == 'workflow_dispatch' && inputs.publish != true) || runner.os != 'macOS' || vars.ENABLE_APPLE_SIGNING != 'true'
         run: npm run app:build -- ${{ matrix.tauri_args }}
 
       - name: Build macOS release installers
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && runner.os == 'macOS' && vars.ENABLE_APPLE_SIGNING == 'true'
+        if: (github.event_name == 'push' || inputs.publish == true) && startsWith(github.ref, 'refs/tags/v') && runner.os == 'macOS' && vars.ENABLE_APPLE_SIGNING == 'true'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -300,7 +308,7 @@ jobs:
           pkill -f "$app_path/Contents/MacOS/agent-hub" || true
 
       - name: Verify macOS notarization
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && runner.os == 'macOS' && vars.ENABLE_APPLE_SIGNING == 'true'
+        if: (github.event_name == 'push' || inputs.publish == true) && startsWith(github.ref, 'refs/tags/v') && runner.os == 'macOS' && vars.ENABLE_APPLE_SIGNING == 'true'
         shell: bash
         run: |
           app="src-tauri/target/universal-apple-darwin/release/bundle/macos/AgentHub.app"
@@ -309,7 +317,7 @@ jobs:
           spctl --assess --type execute --verbose "$app"
 
       - name: Sign Windows installers
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && runner.os == 'Windows' && vars.ENABLE_WINDOWS_SIGNING == 'true'
+        if: (github.event_name == 'push' || inputs.publish == true) && startsWith(github.ref, 'refs/tags/v') && runner.os == 'Windows' && vars.ENABLE_WINDOWS_SIGNING == 'true'
         env:
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
@@ -327,7 +335,7 @@ jobs:
           Remove-Item $certificatePath -Force
 
       - name: Report unsigned macOS release
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && runner.os == 'macOS' && vars.ENABLE_APPLE_SIGNING != 'true'
+        if: (github.event_name == 'push' || inputs.publish == true) && startsWith(github.ref, 'refs/tags/v') && runner.os == 'macOS' && vars.ENABLE_APPLE_SIGNING != 'true'
         run: echo "ENABLE_APPLE_SIGNING is disabled; publishing an unsigned macOS installer."
 
       - name: Upload installers
@@ -376,7 +384,7 @@ jobs:
       # Publish from the packaging runner so a release does not need a second
       # Ubuntu runner just to download the files and call the Release API.
       - name: Check whether GitHub Release already exists
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        if: (github.event_name == 'push' || inputs.publish == true) && startsWith(github.ref, 'refs/tags/v')
         id: existing_release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -389,7 +397,7 @@ jobs:
           fi
 
       - name: Publish release
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && steps.existing_release.outputs.exists != 'true'
+        if: (github.event_name == 'push' || inputs.publish == true) && startsWith(github.ref, 'refs/tags/v') && steps.existing_release.outputs.exists != 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.preflight.outputs.release_tag }}
@@ -411,7 +419,7 @@ jobs:
           prerelease: ${{ contains(needs.preflight.outputs.release_tag, '-') }}
 
       - name: Synchronize published release milestone
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        if: (github.event_name == 'push' || inputs.publish == true) && startsWith(github.ref, 'refs/tags/v')
         run: node scripts/github/issue-metadata.mjs
         env:
           GITHUB_TOKEN: ${{ github.token }}
