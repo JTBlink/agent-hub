@@ -1,5 +1,9 @@
 import { useRef, type ReactNode } from "react";
-import { Palette, Pencil, X } from "lucide-react";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { toast } from "sonner";
+import { getErrorMessage } from "../../../lib/error";
+import type { HerdrWorkspace } from "../lib/herdrControlApi";
+import { Copy, Palette, Pencil, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   CardActionMenu,
@@ -8,13 +12,15 @@ import {
 
 /** Actions for one workspace on another machine. */
 export function RemoteSpaceMenu({
-  name,
+  workspace,
+  machineName,
   colorAction,
   onRename,
   onClose,
   children,
 }: {
-  name: string;
+  workspace: Pick<HerdrWorkspace, "label" | "directory" | "branch">;
+  machineName: string;
   colorAction: Omit<CardSubmenuAction, "icon">;
   onRename?: () => void;
   onClose?: () => void;
@@ -22,6 +28,15 @@ export function RemoteSpaceMenu({
 }) {
   const { t } = useTranslation();
   const row = useRef<HTMLDivElement>(null);
+  const { label: name, directory, branch } = workspace;
+  const copy = async (text: string) => {
+    try {
+      await writeText(text);
+      toast.success(t("herdr.copied"));
+    } catch (cause) {
+      toast.error(getErrorMessage(cause, t("common.error")));
+    }
+  };
   return (
     <div ref={row} className="group/space-row relative min-w-0">
       {children}
@@ -42,6 +57,27 @@ export function RemoteSpaceMenu({
               ]
             : []),
           { ...colorAction, icon: <Palette size={14} /> },
+          {
+            key: "copy_info",
+            separatorBefore: true,
+            label: t("herdr.copySpaceInfo"),
+            icon: <Copy size={14} />,
+            onSelect: () =>
+              void copy(
+                [`${machineName} / ${name}`, directory, branch]
+                  .filter(Boolean)
+                  .join("\n"),
+              ),
+          },
+          {
+            key: "copy_path",
+            label: t("common.copyPath"),
+            icon: <Copy size={14} />,
+            disabled: !directory,
+            onSelect: () => {
+              if (directory) void copy(directory);
+            },
+          },
           ...(onClose
             ? [
                 {

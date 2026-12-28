@@ -579,6 +579,7 @@
     },
     "projectActions": "Project actions",
     "copyName": "Copy name",
+    "copySpaceInfo": "Copy workspace info",
     "copied": "Copied",
     "workspaceUnavailable": "This workspace could not be opened. Check its local directory and try again.",
     "sessionUnavailable": "Herdr session is temporarily unavailable. Refresh to try again.",

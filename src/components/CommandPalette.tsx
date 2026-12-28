@@ -1,3 +1,5 @@
+import { useRecentRemoteProjects } from "../lib/recentRemoteProjects";
+import { showProjectPathMenu } from "../lib/projectPathMenu";
 import {
   useContext,
   useCallback,
@@ -84,6 +86,7 @@ export function CommandPalette({
   onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
+  const remoteProjects = useRecentRemoteProjects();
   const navigate = useNavigate();
   const {
     managedSkills,
@@ -244,6 +247,17 @@ export function CommandPalette({
         run: () => navigate(`/project/${p.id}`),
       }));
 
+    const remoteItems: PaletteItem[] = remoteProjects
+      .filter((p) => matches(p.url, p.name, p.path))
+      .slice(0, historyActive ? undefined : 5)
+      .map((p) => ({
+        id: p.url,
+        kind: "project",
+        label: p.name,
+        sublabel: p.path,
+        icon: <Folder className="h-3.5 w-3.5" />,
+        run: () => navigate(p.url, { state: { preserveSidebar: true } }),
+      }));
     const actionDefs: PaletteItem[] = [
       {
         id: "action:dashboard",
@@ -321,7 +335,7 @@ export function CommandPalette({
       {
         kind: "project",
         label: t("commandPalette.projects"),
-        items: projectItems,
+        items: [...projectItems, ...remoteItems],
       },
       {
         kind: "skillGroup",
@@ -335,6 +349,7 @@ export function CommandPalette({
     query,
     history,
     historyActive,
+    remoteProjects,
     managedSkills,
     skillGroups,
     projects,
@@ -469,6 +484,10 @@ export function CommandPalette({
                 aria-selected={active}
                 onMouseEnter={() => setActiveIndex(idx)}
                 aria-disabled={file.busy}
+                onContextMenu={(event) => {
+                  if (item.kind === "project" && item.sublabel)
+                    void showProjectPathMenu(event, item.sublabel, t);
+                }}
                 onClick={() => runItem(item)}
                 className={cn(
                   "flex cursor-pointer items-center gap-3 px-4 py-2 text-sm",

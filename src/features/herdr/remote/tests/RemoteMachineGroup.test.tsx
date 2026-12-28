@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getSettings, setSettings } from "../../../../lib/settingsApi";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { toast } from "sonner";
 import { forgetMachineSpaceColors } from "../../hooks/useHerdrSpaceColors";
 import { manageRemoteSpace, remoteSnapshot, type Machine } from "../api";
@@ -18,7 +19,10 @@ vi.mock("../api", () => ({
   manageRemoteSpace: vi.fn(),
   remoteSnapshot: vi.fn(),
 }));
-vi.mock("sonner", () => ({ toast: { error: vi.fn(), warning: vi.fn() } }));
+vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
+vi.mock("sonner", () => ({
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}));
 const translate = vi.hoisted(() =>
   vi.fn<(key: string, options?: unknown) => string>((key) => key),
 );
@@ -105,6 +109,16 @@ const button = (text: string) =>
     (item) => item.textContent === text,
   );
 const click = (text: string) => act(async () => button(text)!.click());
+
+it("copies remote workspace details or just the path without opening it", async () => {
+  await rightClick("sp1");
+  await click("herdr.copySpaceInfo");
+  expect(writeText).toHaveBeenCalledWith("box / demo\n/srv/demo");
+  await rightClick("sp1");
+  await click("common.copyPath");
+  expect(writeText).toHaveBeenLastCalledWith("/srv/demo");
+  expect(onOpen).not.toHaveBeenCalled();
+});
 
 it("renames a remote workspace without turning its automatic name into a fixed one", async () => {
   await rightClick("sp1");

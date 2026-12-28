@@ -1,8 +1,10 @@
+import { useRecentRemoteProjects } from "../lib/recentRemoteProjects";
+import { showProjectPathMenu } from "../lib/projectPathMenu";
 import { featureSettingsPath } from "../lib/featureSettingsNavigation";
 import { applicationExecutionsPath } from "../features/applications/ApplicationRoutes";
 import { ApplicationManagementIcon } from "./ApplicationManagementIcon";
 import { OpenProjectInVscode } from "./OpenProjectInVscode";
-import { Link, useLocation, useMatch } from "react-router-dom";
+import { Link, useLocation, useMatch, useNavigate } from "react-router-dom";
 import {
   ChartColumn,
   CircleHelp,
@@ -47,10 +49,19 @@ export function WindowTitleBar({
   onRefresh?: () => void;
 }) {
   const { t } = useTranslation();
+  const remoteProjects = useRecentRemoteProjects();
   const { layout, shortcuts } = useWorkbench();
   const sidebarVisibility = useContext(SidebarVisibilityContext);
   const agentSidebar = useContext(AgentSidebarContext);
-  const { pathname, key } = useLocation();
+  const { pathname, search, key } = useLocation();
+  const navigate = useNavigate();
+  const params = new URLSearchParams(search);
+  params.delete("tab");
+  params.delete("pane");
+  const activeRemote = remoteProjects.find(
+    (item) => item.url === pathname + "?" + params.toString(),
+  );
+  const remotePage = pathname.startsWith("/herdr/remote/");
   const projectRoute = useMatch("/project/:id/*");
   const { projects } = useApp();
   const [removeTarget, setRemoveTarget] = useState<Project | null>(null);
@@ -58,7 +69,7 @@ export function WindowTitleBar({
     useHerdrProjectSessions(projects.map((item) => item.path));
   const selection = useWorkspaceSelection(projects);
   const project = projects.find((item) => item.id === projectRoute?.params.id);
-  const selectedProject = selection.project;
+  const selectedProject = remotePage ? undefined : selection.project;
   const vscodePath = selection.path;
   // Projects outside the side panel's HC session stay hidden; the current one stays selectable.
   const recent = recentProjects(projects, selectedProject?.id).filter(
@@ -90,6 +101,7 @@ export function WindowTitleBar({
     "/lobster-workspace": t("sidebar.globalWorkspace"),
   };
   const pageTitle =
+    activeRemote?.name ??
     project?.name ??
     pageTitles[pathname] ??
     pageTitles[`/${pathname.split("/")[1]}`];
@@ -109,13 +121,20 @@ export function WindowTitleBar({
           fitContent
           aria-label={t("sidebar.switchProject")}
           title={
-            selectedProject
+            activeRemote?.path ??
+            (selectedProject
               ? compactHomePath(selectedProject.path)
-              : t("sidebar.openProjectHint")
+              : t("sidebar.openProjectHint"))
           }
-          value={selectedProject?.id ?? ""}
-          disabled={!projects.length}
+          value={activeRemote?.url ?? selectedProject?.id ?? ""}
+          disabled={!projects.length && !remoteProjects.length}
           onOpen={refreshHerdrSessions}
+          onOptionContextMenu={(event, id) => {
+            const project =
+              remoteProjects.find((item) => item.url === id) ??
+              recent.find((item) => item.id === id);
+            if (project) void showProjectPathMenu(event, project.path, t);
+          }}
           optionAction={(id) => {
             const target = projects.find((item) => item.id === id);
             return target
@@ -127,6 +146,13 @@ export function WindowTitleBar({
               : undefined;
           }}
           onChange={(event) => {
+            const remote = remoteProjects.find(
+              (item) => item.url === event.target.value,
+            );
+            if (remote) {
+              void navigate(remote.url, { state: { preserveSidebar: true } });
+              return;
+            }
             const next = projects.find(
               (item) => item.id === event.target.value,
             );
@@ -144,6 +170,11 @@ export function WindowTitleBar({
           className="h-6 min-w-0 gap-1.5 rounded border-transparent bg-transparent px-1 py-0 text-xs text-muted hover:bg-surface-hover hover:text-secondary"
         >
           {!selectedProject && <option value="">{t("app.name")}</option>}
+          {remoteProjects.map((item) => (
+            <option key={item.url} value={item.url} title={item.path}>
+              {item.name}
+            </option>
+          ))}
           {recent.map((item) => (
             <option key={item.id} value={item.id}>
               {item.name}

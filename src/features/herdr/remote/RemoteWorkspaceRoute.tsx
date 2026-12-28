@@ -1,3 +1,5 @@
+import { rememberRemoteProject } from "../../../lib/recentRemoteProjects";
+import { remoteSpacePresentation } from "./workspacePresentation";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { TerminalSquare } from "lucide-react";
@@ -160,6 +162,23 @@ function RemoteWorkspace({
     (pane) => pane.address === target.pane,
   )?.address;
   const writable = checked && !!value && !error;
+  useEffect(() => {
+    if (!writable || !space || space.id === standaloneSpace) return;
+    const { directory, label } = remoteSpacePresentation(space, {
+      standalone: t("herdr.remote.standalone"),
+      unnamed: t("herdr.remote.unnamedSpace"),
+    });
+    if (directory)
+      rememberRemoteProject({
+        url: remoteUrl({
+          session,
+          machine: { id, name, session: remoteSession },
+          space: space.id,
+        }),
+        name: `${label} · ${name}`,
+        path: directory,
+      });
+  }, [writable, space, session, id, name, remoteSession, t]);
   const launchDisabled = !writable || busy || !!pending;
   const controls = useRef(new Map<string, PaneControl>());
   const shown =

@@ -197,7 +197,8 @@ export function RemoteMachineGroup({
     return (
       <RemoteSpaceMenu
         key={workspace.workspace_id}
-        name={workspace.label}
+        workspace={workspace}
+        machineName={machine.name}
         colorAction={herdrSpaceColorAction(
           t,
           color,

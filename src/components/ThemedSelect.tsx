@@ -36,6 +36,7 @@ type Props = Omit<
   optionTrailing?: (value: string) => ReactNode;
   /** Position of the selected option marker in the custom menu. */
   checkPosition?: "start" | "after-label";
+  onOptionContextMenu?: (event: React.MouseEvent, value: string) => void;
   /** A separate row action; invoking it does not change the selected value. */
   optionAction?: (value: string) =>
     | {
@@ -83,6 +84,7 @@ export function ThemedSelect(selection: Props) {
     optionTrailing,
     checkPosition = "start",
     optionAction,
+    onOptionContextMenu,
     menuFooterAction,
     renderValue,
     fitContent = false,
@@ -505,6 +507,9 @@ export function ThemedSelect(selection: Props) {
                     <button
                       type="button"
                       role="option"
+                      onContextMenu={(event) =>
+                        onOptionContextMenu?.(event, option.value)
+                      }
                       title={
                         option.title ??
                         (singleLineOptions ? option.label : undefined)

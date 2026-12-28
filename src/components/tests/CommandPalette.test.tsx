@@ -51,10 +51,22 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: i18n.t.bind(i18n) }),
 }));
 
+const copy = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: copy }));
+vi.mock("@tauri-apps/api/menu", () => ({
+  Menu: {
+    new: async ({ items }: { items: { action: () => void }[] }) => ({
+      popup: async () => items[0].action(),
+      close: async () => {},
+    }),
+  },
+}));
+
 let root: Root;
 let container: HTMLDivElement;
 beforeEach(async () => {
   vi.clearAllMocks();
+  localStorage.removeItem("agent-hub:standard:recent-remote-projects");
   localStorage.removeItem("agent-hub:standard:command-palette-history");
   vi.mocked(previewApi.closeDocument).mockResolvedValue();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -394,5 +406,31 @@ it("remembers opened files and internal pages and reopens both from history", as
   expect(previewApi.openDocument).toHaveBeenCalledTimes(2);
   expect(previewApi.openDocument).toHaveBeenLastCalledWith(
     externalDocument.path,
+  );
+});
+
+it("copies the remote path without navigating and reopens the machine instead of a local project", async () => {
+  const { rememberRemoteProject } =
+    await import("../../lib/recentRemoteProjects");
+  const url = "/herdr/remote/default/peer?machine=build-mac&space=sp1";
+  rememberRemoteProject({
+    url,
+    name: "Shared Z · build-mac",
+    path: "/Users/remote/project with spaces",
+  });
+  await render();
+  await query("build-mac");
+  expect(options()).toHaveLength(1);
+  const before = container.querySelector("output")?.textContent;
+  await act(async () => {
+    options()[0].dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+    );
+  });
+  expect(copy).toHaveBeenCalledWith("/Users/remote/project with spaces");
+  expect(container.querySelector("output")?.textContent).toBe(before);
+  await key("Enter");
+  expect(container.querySelector("output")?.textContent).toBe(
+    "/herdr/remote/default/peer",
   );
 });
