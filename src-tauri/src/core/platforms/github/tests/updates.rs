@@ -127,3 +127,20 @@ fn explicit_feed_requires_release_access_before_reporting_no_release() {
     .unwrap_err();
     assert_eq!(error.message, "APP_UPDATE_CHECK_FAILED");
 }
+
+#[test]
+fn anonymous_fallback_accepts_only_stable_tags_from_the_app_repository() {
+    let release =
+        redirected_release("https://github.com/JTBlink/agent-hub/releases/tag/v0.1.27").unwrap();
+    assert!(release_info("0.1.26", release).unwrap().has_update);
+    for url in [
+        "https://github.com/other/app/releases/tag/v0.1.27",
+        "https://github.com/JTBlink/agent-hub/releases/latest",
+        "https://github.com/JTBlink/agent-hub/releases/tag/v0.1.28-beta",
+        "https://github.com/JTBlink/agent-hub/releases/tag/v1.0.0/other",
+    ] {
+        assert!(redirected_release(url)
+            .and_then(|release| release_info("0.1.26", release))
+            .is_err());
+    }
+}

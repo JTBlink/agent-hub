@@ -17,6 +17,7 @@ export function useSettingsDiagnostics() {
   const [exportingLogs, setExportingLogs] = useState(false);
   const [lastPanic, setLastPanic] = useState<api.PanicInfo | null>(null);
   const [repoWarnings, setRepoWarnings] = useState<string[]>([]);
+  const [debugBuild, setDebugBuild] = useState(false);
   const [appVersion, setAppVersion] = useState("");
   useEffect(() => {
     api
@@ -26,6 +27,10 @@ export function useSettingsDiagnostics() {
     api
       .getCentralRepoWarnings()
       .then(setRepoWarnings)
+      .catch(() => {});
+    api
+      .isDebugBuild()
+      .then(setDebugBuild)
       .catch(() => {});
     getVersion()
       .then(setAppVersion)
@@ -175,6 +180,7 @@ export function useSettingsDiagnostics() {
     lastPanic,
     repoWarnings,
     appVersion,
+    debugBuild,
     handleOpenGithub,
     handleExportLogs,
     handleDismissPanic,

@@ -43,6 +43,11 @@ export function AboutSettings({
           <div>
             <h3 className="text-sm font-semibold text-primary">
               {t("settings.version", { version: appVersion })}
+              {diagnostics.debugBuild && (
+                <span className="ml-2 rounded border border-accent-border bg-accent-bg px-1.5 py-0.5 text-xs text-accent-light">
+                  {t("settings.debugBuild")}
+                </span>
+              )}
             </h3>
             <p className="text-muted text-sm">{t("settings.tagline")}</p>
           </div>

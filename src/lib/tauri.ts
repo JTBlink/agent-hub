@@ -968,6 +968,8 @@ export interface PanicInfo {
   message: string;
 }
 
+export const isDebugBuild = () => invoke<boolean>("is_debug_build");
+
 export const checkLastPanic = () =>
   invoke<PanicInfo | null>("check_last_panic");
 

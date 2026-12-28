@@ -265,6 +265,11 @@ pub struct PanicInfo {
 }
 
 #[tauri::command]
+pub fn is_debug_build() -> bool {
+    cfg!(debug_assertions)
+}
+
+#[tauri::command]
 pub async fn check_last_panic() -> Result<Option<PanicInfo>, AppError> {
     let log_dir = central_repo::log_dir();
     let panic_path = log_dir.join("last_panic.log");

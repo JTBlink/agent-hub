@@ -3,7 +3,7 @@
 use crate::core::app_updates::{CHECK_FAILED, NO_RELEASE};
 use crate::core::{error::AppError, skillssh_api::build_http_client};
 
-const LATEST_RELEASE_API: &str = "https://api.github.com/repos/JTBlink/agent-hub/releases/latest";
+const LATEST_RELEASE_JSON: &str = "https://jtblink.github.io/agent-hub/latest.json";
 const RELEASES_URL: &str = "https://github.com/JTBlink/agent-hub/releases";
 
 pub use super::super::contracts::AppUpdateInfo;
@@ -36,8 +36,7 @@ fn release_info(current: &str, release: Release) -> Result<AppUpdateInfo, AppErr
 fn fetch_release(client: &reqwest::blocking::Client, url: &str) -> Result<Release, AppError> {
     let response = client
         .get(url)
-        .header("Accept", "application/vnd.github+json")
-        .header("X-GitHub-Api-Version", "2022-11-28")
+        .header("Accept", "application/json")
         .send()
         .map_err(|_| AppError::network(CHECK_FAILED))?;
     if response.status() == reqwest::StatusCode::NOT_FOUND {
@@ -50,6 +49,36 @@ fn fetch_release(client: &reqwest::blocking::Client, url: &str) -> Result<Releas
         .map_err(|_| AppError::network("APP_UPDATE_INVALID_RELEASE"))
 }
 
+// GitHub redirects /latest to the latest published, non-prerelease tag.
+fn redirected_release(url: &str) -> Result<Release, AppError> {
+    let tag = url
+        .strip_prefix("https://github.com/JTBlink/agent-hub/releases/tag/")
+        .ok_or_else(|| AppError::network("APP_UPDATE_INVALID_RELEASE"))?;
+    Ok(Release {
+        tag_name: tag.to_owned(),
+        draft: false,
+        prerelease: false,
+    })
+}
+
+fn latest_release(client: &reqwest::blocking::Client) -> Result<Release, AppError> {
+    if let Ok(release) = fetch_release(client, LATEST_RELEASE_JSON) {
+        return Ok(release);
+    }
+    // Pages may be unavailable or not yet deployed. Stay anonymous on fallback.
+    let response = client
+        .head(format!("{RELEASES_URL}/latest"))
+        .send()
+        .map_err(|_| AppError::network(CHECK_FAILED))?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Err(AppError::not_found(NO_RELEASE));
+    }
+    if !response.status().is_success() {
+        return Err(AppError::network(CHECK_FAILED));
+    }
+    redirected_release(response.url().as_str())
+}
+
 /// Query the public release feed using the user's configured proxy, without credentials.
 pub fn check_update(current: &str, proxy: Option<&str>) -> Result<AppUpdateInfo, AppError> {
     // Independent products must never offer the standard product's installer.
@@ -58,7 +87,7 @@ pub fn check_update(current: &str, proxy: Option<&str>) -> Result<AppUpdateInfo,
         return Err(AppError::not_found(NO_RELEASE));
     }
     let client = build_http_client(proxy, 15);
-    release_info(current, fetch_release(&client, LATEST_RELEASE_API)?)
+    release_info(current, latest_release(&client)?)
 }
 
 /// Explicit product feed; private repositories use the existing authenticated CLI.

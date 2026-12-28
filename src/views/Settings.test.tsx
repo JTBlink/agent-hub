@@ -36,6 +36,7 @@ const api = vi.hoisted(() => ({
   getCentralRepoPath: vi.fn(),
   getCentralRepoPathOverride: vi.fn(),
   getCentralRepoPendingPath: vi.fn(),
+  isDebugBuild: vi.fn(async () => false),
   checkLastPanic: vi.fn(),
   getCentralRepoWarnings: vi.fn(),
   getSkillsDirectory: vi.fn(),
@@ -136,6 +137,18 @@ it("keeps the regular settings tabs and preserves network drafts", async () => {
   expect(alert).toBeDefined();
   expect(alert?.closest('[role="tabpanel"]')).toBeNull();
 });
+
+it.each([true, false])(
+  "shows Debug only for debug builds (%s)",
+  async (debug) => {
+    api.isDebugBuild.mockResolvedValueOnce(debug);
+    await render(<Settings />, "/settings#about");
+    const heading = visiblePanel().querySelector("h3");
+    expect(heading?.textContent).toBe(
+      debug ? "agent-hub 0.1.6Debug" : "agent-hub 0.1.6",
+    );
+  },
+);
 
 it("opens the current app data directory in VS Code before a pending move", async () => {
   api.getCentralRepoPath.mockResolvedValue("/workspace/AgentHub Data");

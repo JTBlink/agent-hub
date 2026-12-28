@@ -2352,6 +2352,7 @@
     "website": "Website",
     "about": "About",
     "version": "agent-hub {{version}}",
+    "debugBuild": "Debug",
     "tagline": "Cross-platform. Minimal, efficient, seamless multi-skill-group switching.",
     "checkUpdate": "Check for Updates",
     "checking": "Checking…",
