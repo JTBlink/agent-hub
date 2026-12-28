@@ -137,3 +137,38 @@ it("keeps an emptied strip in its session across pages but not checkouts", async
   await render(initial, "other");
   expect(state).toMatchObject({ ids: ["d1"], session: undefined });
 });
+
+it("switches between Spaces in one session without merging their tabs", async () => {
+  const other = tab("other", "default");
+  other.paneAttachments!.other.target.workspace_id = "hc:space/second";
+  const shell = tab("shell");
+  await render([d1, other, d2, shell]);
+  expect(state.ids).toEqual(["d1", "d2", "shell"]);
+  await act(async () => state.setActiveId("other"));
+  expect(state.ids).toEqual(["other", "shell"]);
+  await act(async () => state.setActiveId("shell"));
+  expect(state.ids).toEqual(["other", "shell"]);
+  await act(async () => state.setActiveId("d2"));
+  expect(state.ids).toEqual(["d1", "d2", "shell"]);
+});
+
+it("keeps the last Space when returning to a checkout on a local shell", async () => {
+  const other = tab("other", "default");
+  other.paneAttachments!.other.target.workspace_id = "hc:space/second";
+  const initial = [d1, other, tab("shell")];
+  await render(initial);
+  await act(async () => state.setActiveId("other"));
+  await act(async () => state.setActiveId("shell"));
+  await render(initial, "elsewhere");
+  await render(initial);
+  expect(state.ids).toEqual(["other", "shell"]);
+});
+
+it("takes the session and Space from the same split tab", async () => {
+  const mixed = tab("mixed", "hc:review");
+  mixed.panes.push("local");
+  mixed.activePane = "local";
+  await render([d1, mixed, r1]);
+  await act(async () => state.setActiveId("mixed"));
+  expect(state.ids).toEqual(["mixed", "r1"]);
+});

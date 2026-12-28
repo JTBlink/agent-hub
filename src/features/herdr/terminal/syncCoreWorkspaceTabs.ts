@@ -3,6 +3,7 @@ import { herdrTarget } from "../lib/herdrControlApi";
 import { herdrWorkspaceAttachment } from "../lib/herdrWorkspaceTabs";
 import { herdrDirectoryKey, isHerdrAppSpace } from "../lib/herdrWorkspaces";
 import { sameHerdrPane } from "../../../integrations/herdr/contracts";
+import { sharedSpaceTarget } from "../../../lib/terminalTabName";
 import type { TerminalTab } from "../../../lib/terminalLayout";
 import { isCodexGoal } from "../../../lib/terminalToolbar";
 import { attachHerdrWorkspaceTabs } from "./herdrClientTabs";
@@ -26,7 +27,7 @@ export function syncCoreWorkspaceTabs(
   tabs: TerminalTab[],
   snapshot: HerdrSnapshot,
   session: string,
-  scope: { projectId: string; path: string },
+  scope: { projectId: string; path: string; workspaceId?: string },
   owned: Record<string, Identity>,
 ) {
   const key = herdrDirectoryKey(scope.path);
@@ -36,11 +37,22 @@ export function syncCoreWorkspaceTabs(
       !!pane.cwd &&
       herdrDirectoryKey(pane.cwd) === key,
   );
+  // Before selection settles, prefer the restored Space over document order.
+  const workspace =
+    scope.workspaceId ??
+    tabs
+      .filter(
+        (tab) =>
+          tab.projectId === scope.projectId && tab.worktreePath === scope.path,
+      )
+      .map(sharedSpaceTarget)
+      .find((target) => target?.session === session)?.workspace_id ??
+    panes[0]?.workspace_id;
+  const workspacePanes = panes.filter(
+    (pane) => pane.workspace_id === workspace,
+  );
   let next = tabs;
-  for (const workspace of new Set(panes.map((pane) => pane.workspace_id))) {
-    const workspacePanes = panes.filter(
-      (pane) => pane.workspace_id === workspace,
-    );
+  if (workspacePanes.length) {
     const request = herdrWorkspaceAttachment(
       { ...snapshot, panes: workspacePanes },
       {

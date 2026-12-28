@@ -88,6 +88,10 @@ export function herdrTarget(session: string, pane: HerdrPane): HerdrTarget {
   };
 }
 
+export function isHerdrAppSpace(id: string) {
+  return id.startsWith("hc:space/");
+}
+
 export function isHerdrCoreTarget(target?: HerdrTarget): boolean {
   return target?.pane_id.startsWith("hc:") ?? false;
 }

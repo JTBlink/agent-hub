@@ -1,3 +1,4 @@
+import { sharedSpaceTarget } from "../../lib/terminalTabName";
 import { useState } from "react";
 import {
   isTerminalTabVisible,
@@ -11,10 +12,10 @@ import {
 } from "./terminalPaneProps";
 
 interface Strip {
-  scopeKey: string;
   ids: string[];
   /** Kept while a plain Shell, which belongs to no session, is selected. */
   session?: string;
+  workspaceId?: string;
 }
 
 // Only explicitly selecting the TUI should reveal every shared session.
@@ -22,8 +23,9 @@ function fallbackStrip(
   tabs: TerminalTab[],
   owned: OwnedPanes,
   session?: string,
+  workspaceId?: string,
 ) {
-  const visibleTabs = sessionTabs(tabs, undefined, owned, session);
+  const visibleTabs = sessionTabs(tabs, undefined, owned, session, workspaceId);
   const choices = session
     ? visibleTabs.filter((tab) => !isTuiTab(tab))
     : visibleTabs;
@@ -31,7 +33,7 @@ function fallbackStrip(
 }
 
 /**
- * Tabs of the selected Core session in the current checkout. When the selected
+ * Tabs of the selected Core session and Space in the current checkout. When the selected
  * tab ends, the selection moves within that session, never to another one.
  * An emptied strip keeps its session. `setActiveId` is called while rendering,
  * so it may only set state owned by the calling component.
@@ -43,35 +45,46 @@ export function useSessionTabs(
   scopeKey: string,
   setActiveId: (id: string) => void,
 ) {
-  const [strip, setStrip] = useState<Strip>({ scopeKey, ids: [] });
-  const previous: Strip =
-    strip.scopeKey === scopeKey ? strip : { scopeKey, ids: [] };
+  const [strips, setStrips] = useState(() => new Map<string, Strip>());
+  const previous: Strip = strips.get(scopeKey) ?? { ids: [] };
   let selected = tabs.find((tab) => tab.id === activeId);
   if (!selected && previous.ids.includes(activeId)) {
     const priorIds = new Set(previous.ids);
     const remaining = tabs.filter(
       (tab) => priorIds.has(tab.id) && isTerminalTabVisible(tab),
     );
-    selected = fallbackStrip(remaining, owned, previous.session).active;
+    selected = fallbackStrip(
+      remaining,
+      owned,
+      previous.session,
+      previous.workspaceId,
+    ).active;
     if (selected) setActiveId(selected.id);
   }
+  const space = selected && sharedSpaceTarget(selected);
   const session =
-    (selected && tabCoreSession(selected, owned)) ?? previous.session;
-  const scoped = sessionTabs(tabs, selected, owned, session);
+    space?.session ??
+    (selected && tabCoreSession(selected, owned)) ??
+    previous.session;
+  const workspaceId =
+    space?.workspace_id ??
+    (session === previous.session ? previous.workspaceId : undefined);
+  const scoped = sessionTabs(tabs, selected, owned, session, workspaceId);
   const ids = scoped.map((tab) => tab.id);
   // Pages outside a checkout have no scope and must not forget its session.
   if (
     scopeKey &&
-    (strip.scopeKey !== scopeKey ||
-      strip.session !== session ||
-      strip.ids.length !== ids.length ||
-      strip.ids.some((id, index) => id !== ids[index]))
+    (previous.session !== session ||
+      previous.workspaceId !== workspaceId ||
+      previous.ids.length !== ids.length ||
+      previous.ids.some((id, index) => id !== ids[index]))
   )
-    setStrip({ scopeKey, ids, session });
+    setStrips(new Map(strips).set(scopeKey, { ids, session, workspaceId }));
   return {
     tabs: scoped,
     session,
+    workspaceId,
     fallback: (visible: TerminalTab[]) =>
-      fallbackStrip(visible, owned, session),
+      fallbackStrip(visible, owned, session, workspaceId),
   };
 }

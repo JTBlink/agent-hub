@@ -1,8 +1,7 @@
 import type { HerdrWorkspace } from "./herdrControlApi";
 
-export function isHerdrAppSpace(id: string) {
-  return id.startsWith("hc:space/");
-}
+import { isHerdrAppSpace } from "../../../integrations/herdr/contracts";
+export { isHerdrAppSpace };
 
 export function herdrWorkspaceVisibility(
   spaces: HerdrWorkspace[],

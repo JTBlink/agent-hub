@@ -407,3 +407,18 @@ it("selects the committed tab when polling and creation finish in the same batch
   expect(h.tabs()).toHaveLength(2);
   expect(h.selected).toHaveBeenLastCalledWith(h.tabs()[1].id);
 });
+
+it("polls only the restored Space when two Spaces share a checkout", async () => {
+  const live = snapshot([["a"], ["b"], ["c"], ["d"], ["e"], ["other"]]);
+  const other = local("other");
+  const second = "hc:space/second";
+  live.panes[5].workspace_id = second;
+  live.tabs[5].workspace_id = second;
+  other.paneAttachments![other.activePane].target.workspace_id = second;
+  vi.mocked(getHerdrSnapshot).mockResolvedValue(live);
+  const first = await mount([local("a")]);
+  const last = await mount([other]);
+  await first.refresh();
+  expect(first.tabs().map(terminalTabName)).toEqual(["a", "b", "c", "d", "e"]);
+  expect(last.tabs().map(terminalTabName)).toEqual(["other"]);
+});

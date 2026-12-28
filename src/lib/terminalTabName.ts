@@ -1,5 +1,6 @@
 import {
   isHerdrCoreTarget,
+  isHerdrAppSpace,
   type HerdrSnapshot,
   type HerdrTarget,
 } from "../integrations/herdr/contracts";
@@ -31,6 +32,20 @@ export function herdrTabForTarget(
     (tab) =>
       tab.workspace_id === pane.workspace_id && tab.tab_id === pane.tab_id,
   );
+}
+
+/** A local split can have focus while its siblings still belong to a Space. */
+export function sharedSpaceTarget(tab: TerminalTab) {
+  const target =
+    tab.paneAttachments?.[tab.activePane]?.target ??
+    tab.herdrTab?.target ??
+    tab.herdrTarget ??
+    Object.values(tab.paneAttachments ?? {})[0]?.target;
+  return target &&
+    isHerdrCoreTarget(target) &&
+    isHerdrAppSpace(target.workspace_id)
+    ? target
+    : undefined;
 }
 
 export function hasSharedHerdrTab(tab: TerminalTab): boolean {

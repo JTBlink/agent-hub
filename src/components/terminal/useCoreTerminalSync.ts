@@ -75,11 +75,18 @@ export function useCoreTerminalSync(
   tabs: TerminalTab[],
   setTabs: Dispatch<SetStateAction<TerminalTab[]>>,
   owned: OwnedPanes,
-  scope?: { projectId: string; path: string; session?: string },
+  scope?: {
+    projectId: string;
+    path: string;
+    session?: string;
+    workspaceId?: string;
+  },
   coreSnapshot?: RefObject<CoreSnapshot | null>,
 ) {
   const projectId = scope?.projectId;
   const path = scope?.path;
+  const selectedSession = scope?.session;
+  const workspaceId = scope?.workspaceId;
   const [snapshotRevision, refreshCoreTabs] = useReducer(
     (revision: number) => revision + 1,
     0,
@@ -330,7 +337,12 @@ export function useCoreTerminalSync(
                   }
                 : snapshot,
               session,
-              { projectId, path },
+              {
+                projectId,
+                path,
+                workspaceId:
+                  session === selectedSession ? workspaceId : undefined,
+              },
               owned,
             );
             changed ||= synced !== next;
@@ -354,6 +366,8 @@ export function useCoreTerminalSync(
   }, [
     visible,
     sessions,
+    selectedSession,
+    workspaceId,
     owned,
     setTabs,
     projectId,

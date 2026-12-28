@@ -4,7 +4,10 @@ import {
   isHerdrTuiTarget,
   sameHerdrPane,
 } from "../../integrations/herdr/contracts";
-import { hasSharedHerdrTab } from "../../lib/terminalTabName";
+import {
+  hasSharedHerdrTab,
+  sharedSpaceTarget,
+} from "../../lib/terminalTabName";
 import type { TerminalSession } from "../../lib/terminalApi";
 import type { TerminalTab } from "../../lib/terminalLayout";
 
@@ -82,13 +85,16 @@ export function sessionTabs(
   selected: TerminalTab | undefined,
   owned: OwnedPanes,
   session: string | undefined,
+  workspaceId?: string,
 ) {
   if (!herdrEnabled) return tabs;
   if (selected && isTuiTab(selected))
     return tabs.filter((tab) => tab === selected || hasSharedHerdrTab(tab));
   if (!session) return tabs;
   return tabs.filter((tab) => {
-    const other = tabCoreSession(tab, owned);
-    return !other || other === session;
+    const space = sharedSpaceTarget(tab);
+    const other = space?.session ?? tabCoreSession(tab, owned);
+    if (other && other !== session) return false;
+    return !space || !workspaceId || space.workspace_id === workspaceId;
   });
 }

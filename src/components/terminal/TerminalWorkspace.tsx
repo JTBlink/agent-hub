@@ -181,6 +181,7 @@ export function TerminalWorkspace({
           projectId: scopedProject,
           path: scopedPath,
           session: sessionStrip.session,
+          workspaceId: sessionStrip.workspaceId,
         }
       : undefined,
     coreSnapshot,
