@@ -133,7 +133,8 @@ pub(super) fn prepare(path: &Path, dependencies: &[Dependency]) -> Result<(), St
                 }
                 json_write(&stamp, packages)?;
                 let marker = path.join(".local/python-path");
-                store::write(&marker, interpreter.to_string_lossy().as_bytes())?;
+                let portable = super::super::home_paths::portable(&interpreter.to_string_lossy());
+                store::write(&marker, portable.as_bytes())?;
             }
         }
     }

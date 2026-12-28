@@ -108,6 +108,7 @@ pub(super) struct Receipt {
     pub revision: u64,
     pub source: String,
     pub identifier: String,
+    #[serde(with = "super::home_paths")]
     pub location: String,
     #[serde(deserialize_with = "read_runtime_state")]
     pub state: String,
@@ -122,6 +123,7 @@ pub(super) struct Receipt {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Binding {
+    #[serde(default, with = "super::home_paths::optional")]
     pub workdir: Option<String>,
 }
 

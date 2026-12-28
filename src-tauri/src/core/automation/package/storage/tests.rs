@@ -57,3 +57,22 @@ fn failed_package_falls_back_to_directory_when_name_is_unreadable_or_invalid() {
     let (_, issues) = discover(temp.path());
     assert!(issues[0].starts_with(&format!("{directory}: ")));
 }
+
+#[cfg(unix)]
+#[test]
+fn local_binding_round_trips_home_and_preserves_external_paths() {
+    let home = dirs::home_dir().unwrap();
+    let path = home.join("work/a b").to_string_lossy().into_owned();
+    let binding = crate::core::automation::package::Binding {
+        workdir: Some(path.clone()),
+    };
+    let json = serde_json::to_value(&binding).unwrap();
+    assert_eq!(json["workdir"], "~/work/a b");
+    let restored: crate::core::automation::package::Binding = serde_json::from_value(json).unwrap();
+    assert_eq!(restored.workdir, Some(path));
+    assert_eq!(
+        crate::core::automation::home_paths::portable("/Volumes/data"),
+        "/Volumes/data"
+    );
+    assert!(crate::core::automation::home_paths::expand("~/../outside").is_err());
+}

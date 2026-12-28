@@ -13,6 +13,7 @@ pub use definition::prompt_variants::{prompt_variables, set_prompt_variable};
 mod events;
 mod hermes;
 mod history;
+mod home_paths;
 pub mod libraries;
 pub(crate) use events::start as start_change_events;
 pub(crate) use history::agent_activity;

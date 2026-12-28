@@ -170,3 +170,33 @@ fn multiple_times_render_independent_triggers_and_validate_before_saving() {
     task.draft.provider = super::super::super::definition::Provider::Hermes;
     assert!(task.draft.validate().is_err());
 }
+
+#[cfg(unix)]
+#[test]
+fn launchd_resolves_home_at_execution_and_keeps_arguments_literal() {
+    let home = dirs::home_dir().unwrap();
+    let relative = "test dir/a'b$(false)/run.sh";
+    let path = home.join(relative);
+    let bytes = launchd(&task(Schedule::Manual), &path).unwrap();
+    let plist = plist::Value::from_reader(std::io::Cursor::new(bytes)).unwrap();
+    let args = plist.as_dictionary().unwrap()["ProgramArguments"]
+        .as_array()
+        .unwrap();
+    let temporary = tempfile::tempdir().unwrap();
+    let script = temporary.path().join(relative);
+    std::fs::create_dir_all(script.parent().unwrap()).unwrap();
+    std::fs::write(&script, "printf ok").unwrap();
+    let result = std::process::Command::new("/bin/sh")
+        .args(args.iter().skip(1).map(|a| a.as_string().unwrap()))
+        .env("HOME", temporary.path())
+        .output()
+        .unwrap();
+    assert_eq!(result.stdout, b"ok");
+    let quoted = shell_path(path.to_str().unwrap());
+    let result = std::process::Command::new("/bin/sh")
+        .args(["-c", &format!("printf %s {quoted}")])
+        .env("HOME", temporary.path())
+        .output()
+        .unwrap();
+    assert_eq!(result.stdout, script.as_os_str().as_encoded_bytes());
+}

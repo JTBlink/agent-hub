@@ -1,7 +1,7 @@
 //! Standalone current-user runners persist bounded history without a running UI.
-use super::render::{ps, shell};
+use super::render::{ps, shell, shell_path};
 use std::path::Path;
-pub(super) const VERSION: &str = "AgentHub workspace scripts v8";
+pub(super) const VERSION: &str = "AgentHub workspace scripts v9";
 
 pub(super) fn shell_script(
     dir: &Path,
@@ -78,6 +78,9 @@ if [ -f "$base/managed" ]; then
   mkdir -p "$AGENT_HUB_STATE_DIR" || exit 1
   if [ -f "$base/python-path" ]; then
     AGENT_HUB_PYTHON=$(cat "$base/python-path")
+    case "$AGENT_HUB_PYTHON" in
+      "~/"*) AGENT_HUB_PYTHON="${{HOME:?}}/${{AGENT_HUB_PYTHON#??}}" ;;
+    esac
     export AGENT_HUB_PYTHON
     export PATH="$(dirname "$AGENT_HUB_PYTHON"):$PATH"
   fi
@@ -86,13 +89,17 @@ fi
 "#,
         version = VERSION,
         variables = shell(variables),
-        base = shell(&dir.to_string_lossy()),
-        workdir = shell(workdir),
-        scripts_dir = shell(scripts_dir),
-        path =
-            shell(&std::env::var("PATH").unwrap_or_else(|_| "/usr/local/bin:/usr/bin:/bin".into())),
-        cli = shell(&cli.to_string_lossy()),
-        payload = shell(&payload.to_string_lossy())
+        base = shell_path(&dir.to_string_lossy()),
+        workdir = shell_path(workdir),
+        scripts_dir = shell_path(scripts_dir),
+        path = std::env::var("PATH")
+            .unwrap_or_else(|_| "/usr/local/bin:/usr/bin:/bin".into())
+            .split(':')
+            .map(shell_path)
+            .collect::<Vec<_>>()
+            .join(":"),
+        cli = shell_path(&cli.to_string_lossy()),
+        payload = shell_path(&payload.to_string_lossy())
     )
 }
 

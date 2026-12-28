@@ -7,6 +7,13 @@ use std::path::{Path, PathBuf};
 pub(super) fn shell(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
+pub(super) fn shell_path(value: &str) -> String {
+    let portable = super::super::home_paths::portable(value);
+    match portable.strip_prefix("~/") {
+        Some(rest) => format!(r#""${{HOME:?}}"/{}"#, shell(rest)),
+        None => shell(value),
+    }
+}
 pub(super) fn ps(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
 }
@@ -71,13 +78,21 @@ pub(super) fn launchd(task: &ManagedAutomation, wrapper: &Path) -> Result<Vec<u8
     let mut fields = plist::Dictionary::new();
     fields.insert("Label".into(), task.identifier.clone().into());
     fields.insert("Comment".into(), task.draft.name.clone().into());
-    fields.insert(
-        "ProgramArguments".into(),
-        plist::Value::Array(vec![
-            "/bin/sh".into(),
-            wrapper.to_string_lossy().into_owned().into(),
-        ]),
-    );
+    let path = wrapper.to_string_lossy();
+    let portable = super::super::home_paths::portable(&path);
+    let mut argv = vec!["/bin/sh".into()];
+    if let Some(relative) = portable.strip_prefix("~/") {
+        // launchd does not expand ~. Keep the untrusted path out of the shell program.
+        argv.extend([
+            plist::Value::from("-c"),
+            r#"exec /bin/sh "${HOME:?}/$1""#.into(),
+            "agenthub".into(),
+            relative.into(),
+        ]);
+    } else {
+        argv.push(path.into_owned().into());
+    }
+    fields.insert("ProgramArguments".into(), plist::Value::Array(argv));
     fields.insert("RunAtLoad".into(), false.into());
     if task.draft.enabled {
         match task.draft.schedule {

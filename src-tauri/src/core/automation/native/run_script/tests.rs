@@ -115,11 +115,36 @@ fn generated_runner_passes_the_product_cli_bridge_to_tasks() {
         &temp.path().to_string_lossy(),
         "{}",
     );
-    let bridge = cli_bridge::bridge_path()
-        .to_string_lossy()
-        .replace('\'', "'\\''");
-    let expected = format!("export AGENT_HUB_CLI='{}'", bridge);
-    assert!(script.contains(&expected));
+    let bridge = cli_bridge::bridge_path();
+    let home = dirs::home_dir().unwrap();
+    let moved = temp.path().join("other user's home");
+    let expected = moved.join(bridge.strip_prefix(home).unwrap());
+    std::fs::create_dir_all(expected.parent().unwrap()).unwrap();
+    std::fs::write(expected.parent().unwrap().join(".version"), "1").unwrap();
+    for name in ["managed", "ready"] {
+        std::fs::write(temp.path().join(name), "1").unwrap();
+    }
+    std::fs::write(temp.path().join("python-path"), "~/env/bin/python").unwrap();
+    std::fs::write(
+        &payload,
+        r#"printf '%s\n%s' "$AGENT_HUB_CLI" "$AGENT_HUB_PYTHON" > observed"#,
+    )
+    .unwrap();
+    let status = std::process::Command::new("/bin/sh")
+        .args(["-c", &script])
+        .env("HOME", &moved)
+        .env_remove("AGENT_HUB_CLI")
+        .status()
+        .unwrap();
+    assert!(status.success());
+    assert_eq!(
+        std::fs::read_to_string(temp.path().join("observed")).unwrap(),
+        format!(
+            "{}\n{}",
+            expected.display(),
+            moved.join("env/bin/python").display()
+        )
+    );
 }
 
 #[test]

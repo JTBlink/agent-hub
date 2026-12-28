@@ -70,8 +70,8 @@ pub(super) fn prepare(state: &Path, record: &ManagedAutomation) -> Result<Vec<St
                 return Err("Hermes script bridges currently support .py and .sh files".into());
             } else if relative.ends_with(".py") {
                 fs::read_to_string(package.join(".local/python-path"))
-                    .map(|p| PathBuf::from(p.trim()))
-                    .or_else(|_| super::super::native::python_runtime())?
+                    .map(|p| super::super::home_paths::expand(p.trim()).map(PathBuf::from))
+                    .unwrap_or_else(|_| super::super::native::python_runtime())?
             } else {
                 return Err("Hermes scripts require .py or .sh entries".into());
             };

@@ -191,8 +191,13 @@ fn execute(
         let marker = local.join("python-path");
         super::output::checked(&local, &marker)?;
         match native::payload::read_file_with_limit(&marker, 4096)? {
-            Some(value) if Path::new(value.trim()).is_absolute() => value.trim().into(),
-            Some(_) => return Err("Invalid task Python environment".into()),
+            Some(value) => {
+                let path = std::path::PathBuf::from(super::home_paths::expand(value.trim())?);
+                if !path.is_absolute() {
+                    return Err("Invalid task Python environment".into());
+                }
+                path
+            }
             None => native::python_runtime()?,
         }
     } else if action.script.ends_with(".ps1") {
