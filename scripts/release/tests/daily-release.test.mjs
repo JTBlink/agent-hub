@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { planRelease, updateChangelog } from "../daily-plan.mjs";
-import { dispatch } from "../daily-actions.mjs";
+import { dispatch, readRun } from "../daily-actions.mjs";
 
 const source =
   "# Log\n\n## [Unreleased]\n\n- 用户修改\n\n## [1.0.0] - 2026-12-01\n\n- 原记录\n";
@@ -70,6 +70,48 @@ describe("daily desktop release", () => {
     expect(result.match(/调整布局/g)).toHaveLength(1);
     expect(() => updateChangelog({ ...options, source: result })).toThrow();
     expect(() => updateChangelog({ ...options, source: "" })).toThrow();
+  });
+  it("waits for run visibility without dispatching twice", async () => {
+    const api = vi
+      .fn()
+      .mockResolvedValueOnce({ status: 404 })
+      .mockResolvedValueOnce({
+        status: 200,
+        ok: true,
+        json: async () => ({ id: 22 }),
+      });
+    vi.stubGlobal("fetch", api);
+    const delay = vi.fn();
+    expect(await readRun(22, delay)).toEqual({ id: 22 });
+    expect(delay).toHaveBeenCalledWith(5000);
+    expect(api.mock.calls.every(([, o]) => o.method === "GET")).toBe(true);
+  });
+  it("stops for an absent run", async () => {
+    const api = vi.fn().mockResolvedValue({ status: 404 });
+    vi.stubGlobal("fetch", api);
+    await expect(readRun(23, vi.fn())).rejects.toThrow(/visible/);
+    expect(api).toHaveBeenCalledTimes(12);
+  });
+  it("recovers an already dispatched candidate on the same main SHA", async () => {
+    const row = {
+      id: 123,
+      head_sha: "abc",
+      head_branch: "main",
+      event: "workflow_dispatch",
+      path: ".github/workflows/build-installers.yml",
+      status: "completed",
+      conclusion: "success",
+      html_url: "existing",
+    };
+    const responses = [{ workflow_runs: [row] }, row];
+    const api = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => responses.shift(),
+    }));
+    vi.stubGlobal("fetch", api);
+    expect(await dispatch("build-installers", "main", "abc")).toBe("existing");
+    expect(api.mock.calls.every(([, o]) => o.method === "GET")).toBe(true);
   });
   afterEach(() => vi.unstubAllGlobals());
   it.each([
