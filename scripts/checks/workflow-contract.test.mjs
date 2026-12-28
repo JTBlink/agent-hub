@@ -170,6 +170,25 @@ describe("GitHub Actions workflow contract", () => {
     });
   });
 
+  it("reports only actual release CI conclusions on the tested commit", () => {
+    const { jobs } = parse(ci);
+    const report = jobs["report-release-ci"];
+    expect(report.needs).toBe("quality");
+    expect(report.if).toContain("github.event_name == 'workflow_dispatch'");
+    expect(report.if).toContain("refs/heads/automation/desktop-v");
+    expect(report.if).toContain(
+      "needs.quality.result == 'success' || needs.quality.result == 'failure'",
+    );
+    expect(report.permissions).toEqual({ statuses: "write" });
+    expect(report.steps).toHaveLength(1);
+    const [step] = report.steps;
+    expect(step.env.RESULT).toBe("${{ needs.quality.result }}");
+    expect(step.run).toContain('state="$RESULT"');
+    expect(step.run).toContain('context="' + jobs.quality.name + '"');
+    expect(step.run).toContain("statuses/$GITHUB_SHA");
+    expect(step.run).toContain("actions/runs/$GITHUB_RUN_ID");
+  });
+
   it("writes completion only after a successful main push and isolates push runs by SHA", () => {
     const { jobs, concurrency } = parse(ci);
     expect(concurrency.group).toContain(
