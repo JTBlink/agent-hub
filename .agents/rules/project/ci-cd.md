@@ -14,6 +14,8 @@
 
 PR 检查使用 GitHub 生成的合并提交。直接推送检查使用推送的提交。质量检查使用只读令牌。`issue-metadata.yml` 在 Issue、发布事件或手动调用时同步标签和里程碑，只授予 `contents: read` 与 `issues: write`；安装包 package job 发布成功后也直接同步里程碑，额外授予该 job `issues: write`。每日桌面发布由 `daily-release.yml` 升级补丁版本并在三平台验证通过后创建附注标签。
 
+GitHub 不把 `workflow_dispatch` 产生的作业检查计入 PR 必需检查。仅限每日发布分支的手动 CI，独立的 `report-release-ci` 作业通过提交状态报告 `quality` 的实际成功或失败结果，附上运行链接。该作业不检出代码，仅允许写入状态。取消或跳过不会报告成功。主线仍要求检查通过并保持分支最新。
+
 ### 日常直接交付
 
 1. 按[先合入本地再推送](git-workflow.md#先合入本地再推送)验证并快进合入本地 `main`。核对授权范围后，从本地 `main` 快进推送同一个 SHA，GitHub Actions 检查该 SHA。
