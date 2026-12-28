@@ -105,9 +105,7 @@ it("attaches to the running sync and follows it to the new report", async () => 
     },
   };
   vi.mocked(invoke).mockImplementation(async (command) =>
-    command === "contribution_open" || command === "contribution_state"
-      ? state
-      : undefined,
+    command === "contribution_state" ? state : undefined,
   );
   const container = document.createElement("div");
   const root = createRoot(container);
@@ -163,7 +161,13 @@ it("attaches to the running sync and follows it to the new report", async () => 
       sync: {
         ...state.sync!,
         sequence: 8,
-        finished: [...finished, ...finished],
+        finished: [
+          ...finished,
+          ...finished.map((entry) => ({
+            ...entry,
+            name: entry.name + "-next",
+          })),
+        ],
       },
     };
     await act(async () => events.emit({ ...next, sequence: 8 }));
@@ -191,18 +195,16 @@ it("lets the backend decide on opening, drops a retired report, and leaves the s
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   let state: ContributionState = { ...idle, report, synced_at: Date.now() };
   vi.mocked(invoke).mockImplementation(async (command) =>
-    command === "contribution_open" || command === "contribution_state"
-      ? state
-      : undefined,
+    command === "contribution_state" ? state : undefined,
   );
   const commands = () => vi.mocked(invoke).mock.calls.map(([name]) => name);
   const container = document.createElement("div");
   const root = createRoot(container);
   try {
     await act(async () => root.render(<Workspace provider="github" />));
-    // Opening is one call; whether to sync is the backend's decision, not the page's.
+    // Opening reads only local state, never starting a scan.
     expect(container.textContent).toBe("github");
-    expect(commands()).toEqual(["contribution_open"]);
+    expect(commands()).toEqual(["contribution_state"]);
 
     await act(async () =>
       events.emit({

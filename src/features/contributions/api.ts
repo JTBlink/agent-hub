@@ -73,10 +73,6 @@ export type ContributionSyncEvent = {
 
 export const contributionSyncEvent = "contribution-sync";
 
-/** Tell the backend the page opened: it returns what to show now and syncs when stale. */
-export const openContributions = (provider: TaskProvider) =>
-  invoke<ContributionState>("contribution_open", { provider });
-
 /** Read the latest report and any running sync without contacting the platform. */
 export const getContributionState = (provider: TaskProvider) =>
   invoke<ContributionState>("contribution_state", { provider });

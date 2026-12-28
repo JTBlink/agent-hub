@@ -143,3 +143,19 @@ fn upgrades_only_legacy_defaults_and_respects_an_explicit_opt_out() {
         ORIGINAL_DIRECTORIES
     );
 }
+
+#[test]
+fn default_schedule_starts_only_after_use_and_respects_pause() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = SkillStore::new(&temp.path().join("store.db")).unwrap();
+    let provider = Provider::Gitlab;
+    assert!(!due(&store, provider));
+    mark_attempt(&store, provider, Utc::now() - Duration::hours(5)).unwrap();
+    assert!(!due(&store, provider));
+    mark_attempt(&store, provider, Utc::now() - Duration::hours(7)).unwrap();
+    assert!(due(&store, provider));
+    store
+        .set_setting(settings_key(provider), r#""paused""#)
+        .unwrap();
+    assert!(!due(&store, provider));
+}

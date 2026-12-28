@@ -30,3 +30,20 @@ fn requests_need_full_history_until_the_extended_window_succeeds() {
         Some(now)
     );
 }
+
+#[test]
+fn temporary_host_outages_do_not_replace_a_report_or_hide_revocations() {
+    let failed = |kind| {
+        Source::unavailable(
+            "git.example.invalid".into(),
+            None,
+            TaskFailure::new(kind, "test"),
+        )
+    };
+    assert!(ensure_hosts_reachable(&[failed("network"), failed("rate_limit")]).is_err());
+    assert!(ensure_hosts_reachable(&[failed("network"), failed("permission")]).is_ok());
+    let mut readable = failed("network");
+    readable.failure = None;
+    assert!(ensure_hosts_reachable(&[readable, failed("network")]).is_ok());
+    assert!(ensure_hosts_reachable(&[]).is_ok());
+}

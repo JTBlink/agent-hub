@@ -8,6 +8,10 @@ use std::{
 };
 
 type AgentTerminalHandler = dyn Fn(String, String) -> Result<(), AppError> + Send + Sync;
+#[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
+type ContributionHandler = dyn Fn(crate::core::task_browser::Provider, bool) -> Result<serde_json::Value, AppError>
+    + Send
+    + Sync;
 type ScreenshotHandler = dyn Fn(crate::core::quick_shot::request::Request) -> Result<serde_json::Value, AppError>
     + Send
     + Sync;
@@ -19,6 +23,8 @@ pub struct ExternalOpens {
     pending: Mutex<Vec<OpenedDocument>>,
     signal: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
     agent_terminal_handler: Mutex<Option<Arc<AgentTerminalHandler>>>,
+    #[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
+    contribution_handler: Mutex<Option<Arc<ContributionHandler>>>,
     screenshot_handler: Mutex<Option<Arc<ScreenshotHandler>>>,
     shortcut_handler: Mutex<Option<Arc<ShortcutHandler>>>,
     project_handler: Mutex<Option<Arc<ProjectHandler>>>,
@@ -32,6 +38,32 @@ pub struct OpenReceipt {
 }
 
 impl Preview {
+    #[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
+    pub fn set_contribution_handler(&self, handler: Arc<ContributionHandler>) {
+        *self
+            .external_opens
+            .contribution_handler
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(handler);
+    }
+
+    #[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
+    pub(super) fn request_contributions(
+        &self,
+        provider: crate::core::task_browser::Provider,
+        sync: bool,
+    ) -> Result<serde_json::Value, AppError> {
+        let handler = self
+            .external_opens
+            .contribution_handler
+            .lock()
+            .map_err(|_| AppError::internal("Contribution handler unavailable"))?
+            .clone();
+        handler.ok_or_else(|| AppError::not_found("Desktop contributions unavailable"))?(
+            provider, sync,
+        )
+    }
+
     pub fn set_screenshot_handler(
         &self,
         handler: impl Fn(crate::core::quick_shot::request::Request) -> Result<serde_json::Value, AppError>
@@ -208,6 +240,12 @@ impl Preview {
     }
 
     pub(super) fn clear_external_documents(&self) {
+        #[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
+        self.external_opens
+            .contribution_handler
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
         self.external_opens
             .screenshot_handler
             .lock()

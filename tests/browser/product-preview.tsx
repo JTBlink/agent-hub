@@ -667,24 +667,19 @@ Object.assign(window, {
           if (args?.provider === "gitlab" && args.scope)
             gitlabScope = args.scope;
           return startPreviewSync(args?.provider ?? "github");
-        case "contribution_open":
         case "contribution_state": {
           const provider = args?.provider ?? "github";
           const github = provider === "github";
           const date = "2026-12-12T02:41:00Z";
-          // `?sync=demo` opens without a report, so the page syncs before showing one.
+          // `?sync=demo` opens without a report, ready for a manual sync.
           if (
             previewParams.get("sync") === "demo" &&
             !previewSynced.has(provider)
           ) {
-            const sync =
-              command === "contribution_open"
-                ? startPreviewSync(provider)
-                : null;
             return {
               sequence: previewSyncSequence,
               report: null,
-              sync,
+              sync: null,
               failed: false,
               synced_at: null,
             };
@@ -779,7 +774,7 @@ Object.assign(window, {
         case "contribution_sync_settings":
           return (
             contributionSyncSettings.get(args?.provider ?? "github") ?? {
-              schedule: "daily",
+              schedule: "six_hours",
               concurrency: 4,
               vendor_directories: ["third_party", "vendor", "Pods"],
             }

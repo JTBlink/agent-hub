@@ -580,3 +580,25 @@ mod machines;
 
 #[path = "tests/screenshot.rs"]
 mod screenshot_tests;
+
+#[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
+#[test]
+fn contributions_cli_requires_a_known_platform() {
+    for action in ["sync", "status"] {
+        let parse = |platform| {
+            cli_command().try_get_matches_from([
+                "agent-hub-cli",
+                "contributions",
+                action,
+                "--platform",
+                platform,
+            ])
+        };
+        let matches = parse("gitlab").unwrap();
+        assert!(matches!(
+            Cli::from_arg_matches(&matches).unwrap().command,
+            Commands::Contributions { .. }
+        ));
+        assert!(parse("other").is_err());
+    }
+}

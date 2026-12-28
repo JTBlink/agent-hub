@@ -66,8 +66,7 @@ fn a_later_window_joins_the_running_sync_and_a_restart_retires_it() {
     assert_eq!(joined.started_at, started.started_at);
     assert_eq!(names(&joined), ["demo/first"]);
     assert_eq!(joined.inventories["git.example.invalid"][0].id, 7);
-    let (opened, job) = open(&store, provider, &notify).unwrap();
-    assert!(job.is_none());
+    let opened = state(provider).unwrap();
     assert_eq!(names(&opened.sync.unwrap()), ["demo/first"]);
 
     // A broader inventory needs a new scan. Repeating that choice joins it.
@@ -122,9 +121,8 @@ fn a_later_window_joins_the_running_sync_and_a_restart_retires_it() {
 }
 
 #[test]
-fn opening_syncs_only_when_the_report_is_missing_stale_or_from_another_account() {
+fn opening_reuses_old_reports_but_never_another_accounts_report() {
     let provider = Provider::Github;
-    let notify = |_: SyncEvent| {};
     let temp = tempfile::tempdir().unwrap();
     let store = SkillStore::new(&temp.path().join("store.db")).unwrap();
     let report = |synced_at| {
@@ -140,34 +138,27 @@ fn opening_syncs_only_when_the_report_is_missing_stale_or_from_another_account()
         }));
     };
 
-    // Before the page is opened nothing scans, whatever the schedule says.
+    // An unconfigured provider with no previous attempt stays idle.
     sync_if_due(&store, provider, &|_| {
-        panic!("no sync before the page opens")
+        panic!("unused platforms must stay idle")
     });
     assert!(state(provider).unwrap().sync.is_none());
 
-    let (first, job) = open(&store, provider, &notify).unwrap();
-    assert!(first.report.is_none() && first.sync.is_some());
-    drop(job.expect("the first open syncs"));
+    let first = state(provider).unwrap();
+    assert!(first.report.is_none() && first.sync.is_none());
 
-    report(now_ms());
-    let (fresh, job) = open(&store, provider, &notify).unwrap();
-    assert!(fresh.report.is_some() && fresh.sync.is_none() && job.is_none());
-
-    report(now_ms() - FRESH_MS);
-    drop(
-        open(&store, provider, &notify)
-            .unwrap()
-            .1
-            .expect("a stale report syncs"),
-    );
+    let previous = now_ms() - 7 * 86_400_000;
+    report(previous);
+    let cached = state(provider).unwrap();
+    assert_eq!(cached.synced_at, Some(previous));
+    assert!(cached.report.is_some() && cached.sync.is_none());
 
     // A report read for another account is neither shown nor counted as fresh.
     report(now_ms());
     advance_authorization_revision(provider);
-    let (changed, job) = open(&store, provider, &notify).unwrap();
+    let changed = state(provider).unwrap();
     assert!(changed.report.is_none() && changed.synced_at.is_none());
-    drop(job.expect("an account change syncs"));
+    assert!(changed.sync.is_none());
 }
 
 #[test]

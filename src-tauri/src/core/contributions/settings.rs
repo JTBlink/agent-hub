@@ -15,8 +15,8 @@ const MAX_DIRECTORY_LENGTH: usize = 100;
 #[derive(Clone, Copy, Default, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Schedule {
-    SixHours,
     #[default]
+    SixHours,
     Daily,
     Paused,
 }

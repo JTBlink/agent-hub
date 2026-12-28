@@ -4,7 +4,6 @@ import type { TaskProvider } from "../../lib/taskBrowserApi";
 import {
   contributionSyncEvent,
   getContributionState,
-  openContributions,
   startContributionSync,
   type ContributionProgress,
   type ContributionState,
@@ -91,17 +90,17 @@ function followSync(provider: TaskProvider, screen: Screen) {
   let held: ContributionSyncEvent[] | undefined;
   let unlisten: (() => void) | undefined;
 
-  const read = async (fetch: typeof getContributionState) => {
+  const read = async () => {
     held ??= [];
-    const state: ContributionState | undefined = await fetch(provider).catch(
-      () => undefined,
-    );
+    const state: ContributionState | undefined = await getContributionState(
+      provider,
+    ).catch(() => undefined);
     const waiting = held ?? [];
     held = undefined;
     if (!live) return;
     if (!state) {
       screen.failed(true);
-      if (fetch === getContributionState && !waiting.length) {
+      if (!waiting.length) {
         screen.sync(undefined);
         screen.settled();
       }
@@ -127,7 +126,7 @@ function followSync(provider: TaskProvider, screen: Screen) {
     if (sequence >= 0 && event.sequence !== sequence + 1) {
       // An event went missing; the state has everything the lost ones carried.
       held = [event];
-      return void read(getContributionState);
+      return void read();
     }
     sequence = event.sequence;
     if (event.kind === "started") {
@@ -149,7 +148,7 @@ function followSync(provider: TaskProvider, screen: Screen) {
       // the prior scope's repositories briefly reappear between the two updates.
       // The report is read once per finished sync rather than carried by the event. A failed
       // sync is read too, so a report the account can no longer show is dropped.
-      void read(getContributionState);
+      void read();
     }
   };
 
@@ -162,7 +161,7 @@ function followSync(provider: TaskProvider, screen: Screen) {
       ).catch(() => undefined);
       if (!live) return stop?.();
       unlisten = stop;
-      await read(openContributions);
+      await read();
     },
     async start(restart: boolean, scope?: RepositoryScope) {
       screen.failed(false);
@@ -189,7 +188,7 @@ function followSync(provider: TaskProvider, screen: Screen) {
 /**
  * The platform's latest report plus the sync the backend may be running for it.
  *
- * The backend owns the sync and decides when opening the page needs one, so leaving the page
+ * The backend owns the sync. Opening only reads its state, so leaving the page
  * does not stop it and coming back attaches to the same progress.
  */
 export function useContributionReport(provider: TaskProvider) {
@@ -199,7 +198,7 @@ export function useContributionReport(provider: TaskProvider) {
   const [syncedAt, setSyncedAt] = useState<number>();
   const [sync, setSync] = useState<ContributionSync>();
   const [failed, setFailed] = useState(false);
-  // A sync the user started stays in view until it ends; background syncs do not.
+  // Disable duplicate clicks while the manual start request is pending.
   const [watching, setWatching] = useState(false);
   const feed = useRef<ReturnType<typeof followSync>>(undefined);
   useEffect(() => {
@@ -231,8 +230,7 @@ export function useContributionReport(provider: TaskProvider) {
     busy: opening || watching || sync !== undefined,
     failed,
     sync,
-    watching,
-    /** Sync on the user's request, keeping the sync view in front until it ends. */
+    /** Sync on request while leaving the current report visible. */
     refresh: async (nextScope?: RepositoryScope) => {
       setWatching(true);
       return (await feed.current?.start(false, nextScope)) ?? false;

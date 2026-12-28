@@ -164,6 +164,25 @@ pub(super) fn report(
     )
 }
 
+// A platform outage must not replace a saved report with zeroes. Authorization
+// changes still flow through, so data from revoked accounts disappears.
+fn ensure_hosts_reachable(sources: &[Source]) -> Result<(), TaskFailure> {
+    if !sources.is_empty()
+        && sources.iter().all(|source| {
+            matches!(
+                source.failure.as_deref(),
+                Some("network" | "rate_limit" | "missing_cli")
+            )
+        })
+    {
+        return Err(TaskFailure::new(
+            "unavailable",
+            "No contribution host could be reached",
+        ));
+    }
+    Ok(())
+}
+
 fn scan_report(
     store: &SkillStore,
     provider: Provider,
@@ -219,7 +238,8 @@ fn scan_report(
     }
     ensure_running(cancel)?;
     ensure_authorization(provider, run.revision)?;
-    mark_attempt(store, provider, now)?;
+    ensure_hosts_reachable(&sources)?;
+    mark_attempt(store, provider, Utc::now())?;
     Ok(Report {
         revision: run.revision,
         scope,

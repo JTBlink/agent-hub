@@ -141,8 +141,6 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::terminal::terminal_launch_state,
         commands::terminal::terminal_quick_launch_in_pane,
         #[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
-        commands::contributions::contribution_open,
-        #[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
         commands::contributions::contribution_state,
         #[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
         commands::contributions::contribution_sync,

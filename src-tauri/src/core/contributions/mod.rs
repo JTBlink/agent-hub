@@ -19,7 +19,7 @@ use serde_json::Value;
 use vendor::VendorRules;
 
 pub use live::{
-    begin, keep_reports, open, preload, state, sync_if_due, Job, SyncEvent, SyncState, SyncView,
+    begin, keep_reports, preload, state, sync_if_due, Job, SyncEvent, SyncState, SyncView,
 };
 pub use settings::{load as load_sync_settings, save as save_sync_settings, SyncSettings};
 

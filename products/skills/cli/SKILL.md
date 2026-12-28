@@ -1,8 +1,8 @@
 ---
 name: agent-hub-cli
 metadata:
-  version: "1.38.1"
-description: 通过 agent-hub-cli 创建和管理本地定时任务，包括脚本、调度、提示词方案、持久状态、执行限制和运行记录。也可通过 Herdr Core 管理个人远程机器、诊断连接、查询资源和告警，在 macOS、Linux 和 Windows 机器上执行命令、运行跨平台构建和回读终端，截取当前电脑屏幕、设置全局截图键、管理和运行桌面快捷指令，管理共享技能库、技能部署和技能组，在桌面应用中打开本地文件或将目录添加为项目，以及操作预览浏览器和 Hosts 方案。适用于维护 AgentHub 自动化、跨 Agent 管理受管技能，追查终端 Tab 和 Pane 创建来源，以及排查重启后 Herdr 终端会话丢失和恢复 Codex、Claude Code 历史对话。
+  version: "1.39.0"
+description: 通过 agent-hub-cli 创建和管理本地定时任务，包括脚本、调度、提示词方案、持久状态、执行限制和运行记录。也可通过 Herdr Core 管理个人远程机器、诊断连接、查询资源和告警，在 macOS、Linux 和 Windows 机器上执行命令、运行跨平台构建和回读终端，截取当前电脑屏幕、设置全局截图键、管理和运行桌面快捷指令，管理共享技能库、技能部署和技能组，在桌面应用中打开本地文件或将目录添加为项目，同步和查询代码贡献，以及操作预览浏览器和 Hosts 方案。适用于维护 AgentHub 自动化、跨 Agent 管理受管技能，追查终端 Tab 和 Pane 创建来源，以及排查重启后 Herdr 终端会话丢失和恢复 Codex、Claude Code 历史对话。
 ---
 
 ## 使用前检查
@@ -145,6 +145,17 @@ Agent 自动化通过 `config/agent.json` 的 `runner.title` 将标签页标题�
 有版本的任务包使用 `package_options.version` 表示任务作者发布的内容版本，格式为 SemVer（`MAJOR.MINOR.PATCH`，可带预发布标识或构建元数据）。更新该值不会改变调度、触发任务或升级 CLI。`revision` 是 `show` 返回的数字型乐观并发控制值。调用 `edit` 时传入同一份草稿读到的修订号，发生冲突时先比较草稿差异再保存。`schema_version` 表示任务包和状态格式，目前必须为 `1`。修改脚本或提示词时沿用这个格式版本。
 
 巡检、恢复或迭代定时任务时，阅读[自动化维护流程](references/automation-maintenance.md)。按用户选定的任务范围巡检，业务继续由原所有者负责。报告修复生效前，应核对证据、隔离回归结果和运行时读回结果。这是 Agent 的操作流程，按文档执行。
+
+## 同步代码贡献
+
+桌面应用需保持运行并启用对应平台的代码贡献功能。用前面定位的 CLI 发起后台同步或查询进度，平台可选 `gitlab` 或 `github`。
+
+```bash
+"$B" contributions sync --platform gitlab
+"$B" --json contributions status --platform gitlab
+```
+
+同一平台已有同步时会复用该任务。用 `running` 判断是否仍在运行，结束后检查 `failed` 和最近成功同步时间 `synced_at`（毫秒时间戳）。查询状态不会访问远端。使用外部定时任务时，可在桌面端暂停内置计划。
 
 ## 自动化公共库
 

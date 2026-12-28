@@ -36,6 +36,11 @@ enum Request {
     OpenProject {
         path: String,
     },
+    #[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
+    Contributions {
+        provider: crate::core::task_browser::Provider,
+        sync: bool,
+    },
     Screenshot {
         request: crate::core::quick_shot::request::Request,
     },
@@ -266,6 +271,11 @@ fn serve(
     }
     let request = serde_json::from_slice::<Request>(&bytes[header_end..header_end + length]);
     let result = match request {
+        #[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
+        Ok(Request::Contributions { provider, sync }) => preview
+            .upgrade()
+            .ok_or_else(|| AppError::not_found("Desktop unavailable"))
+            .and_then(|p| p.request_contributions(provider, sync)),
         Ok(Request::Screenshot { request }) => preview
             .upgrade()
             .ok_or_else(|| AppError::not_found("Desktop unavailable"))

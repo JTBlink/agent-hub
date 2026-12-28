@@ -36,19 +36,23 @@ fn run_in_background(
     }
 }
 
-/// The page was opened: return what it can show now and sync in the background when stale.
-#[tauri::command]
-pub fn contribution_open(
-    window: Webview,
-    app: AppHandle,
-    store: State<'_, Arc<SkillStore>>,
+/// CLI calls use the same platform slot and events as desktop refreshes.
+pub(crate) fn desktop_request(
+    app: &AppHandle,
+    store: &Arc<SkillStore>,
     provider: Provider,
-) -> Result<SyncState, TaskFailure> {
-    require_window(&window)?;
-    let notify = notifier(app);
-    let (state, job) = contributions::open(&store, provider, &notify)?;
-    run_in_background(job, store.inner(), notify);
-    Ok(state)
+    sync: bool,
+) -> Result<serde_json::Value, TaskFailure> {
+    if sync {
+        let notify = notifier(app.clone());
+        let (_, job) = contributions::begin(store, provider, false, None, &notify)?;
+        run_in_background(job, store, notify);
+    }
+    let state = contributions::state(provider)?;
+    Ok(serde_json::json!({
+        "provider": provider, "running": state.sync.is_some(),
+        "failed": state.failed, "synced_at": state.synced_at,
+    }))
 }
 
 /// Read the latest report and any running sync without contacting the platform.

@@ -6,7 +6,8 @@ import {
   Settings2,
   TriangleAlert,
 } from "lucide-react";
-import { useContext, useRef, useState } from "react";
+import { getContributionSyncSettings } from "./api";
+import { useEffect, useContext, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { ContributionFailure, ReportNotes } from "./ContributionSyncNotes";
@@ -41,6 +42,7 @@ import {
   contributionNumber,
   requestType,
   type Metric,
+  type Schedule,
   type Report,
   type View,
 } from "./report";
@@ -152,6 +154,22 @@ function ContributionWorkspace({
   const [accountRefresh, setAccountRefresh] = useState(0);
   const [accountsOpen, setAccountsOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [schedule, setSchedule] = useState<Schedule>();
+  useEffect(() => {
+    if (scheduleOpen) return;
+    let active = true;
+    void getContributionSyncSettings(platform.id).then(
+      (settings) => {
+        if (active) setSchedule(settings?.schedule);
+      },
+      () => {
+        if (active) setSchedule(undefined);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [platform.id, scheduleOpen]);
   const {
     report,
     syncedAt,
@@ -160,7 +178,6 @@ function ContributionWorkspace({
     opening,
     failed,
     sync,
-    watching,
     refresh,
     refreshIdentity,
   } = useContributionReport(platform.id);
@@ -171,12 +188,13 @@ function ContributionWorkspace({
     period,
     sync?.inventories,
   );
-  // First loads and user refreshes take the centre; background syncs keep the report visible.
-  const staged = sync !== undefined && (!data || watching);
+  // Only replace the dashboard when there is no matching report to display.
+  const staged = sync !== undefined && !data;
   const previousResult = previousResultLabel(
     t,
     i18n.language,
-    sync && data ? syncedAt : undefined,
+    data ? syncedAt : undefined,
+    !!sync,
   );
   const request = requestType(platform.id);
   const sidebar = useContext(SidebarVisibilityContext)?.routeSidebarContainer;
@@ -222,7 +240,7 @@ function ContributionWorkspace({
       : failed
         ? t("contributions.failed", platformName)
         : !data
-          ? t("contributions.loading", platformName)
+          ? t("contributions.noSnapshot")
           : !names.length
             ? t("contributions.signIn", platformName)
             : undefined;
@@ -345,13 +363,19 @@ function ContributionWorkspace({
                 onClick={() => setScheduleOpen(true)}
               >
                 <Settings2 size={15} />
+                {schedule && (
+                  <span>
+                    {t("contributions.schedule")} ·{" "}
+                    {t(`contributions.schedules.${schedule}`)}
+                  </span>
+                )}
               </button>
               <button
                 type="button"
                 className="app-button-ghost h-7"
                 disabled={busy}
-                aria-label={t("common.refresh")}
-                title={t("common.refresh")}
+                aria-label={t("contributions.syncNow")}
+                title={t("contributions.syncNow")}
                 onClick={() => {
                   setAccountRefresh((value) => value + 1);
                   refresh();
@@ -363,6 +387,7 @@ function ContributionWorkspace({
                     busy ? "animate-spin motion-reduce:animate-none" : undefined
                   }
                 />
+                {t("contributions.syncNow")}
               </button>
             </>
           }
@@ -383,6 +408,12 @@ function ContributionWorkspace({
             <span className="text-xs text-secondary">{platform.label}</span>
           )}
         </WorkspaceToolbar>
+        {!sync && previousResult && (
+          <p className="pb-2 text-xs text-muted">{previousResult}</p>
+        )}
+        {!opening && !sync && !report && !failed && (
+          <p className="text-sm text-muted">{t("contributions.noSnapshot")}</p>
+        )}
         {(busy ||
           (platform.id === "gitlab" && failed) ||
           repositoryScope !== "member" ||
@@ -522,7 +553,7 @@ function ContributionWorkspace({
             {!staged && data && names.length > 0 && (
               <>
                 <ReportNotes
-                  previousResult={previousResult}
+                  previousResult={sync ? previousResult : undefined}
                   diffCoverage={diffCoverage}
                 />
                 <ContributionMetrics

@@ -168,10 +168,11 @@ export function contributionSummaryFields(
 export function previousResultLabel(
   t: TFunction,
   language: string,
-  syncedAt?: number,
+  syncedAt: number | undefined,
+  syncing: boolean,
 ) {
   return syncedAt !== undefined
-    ? t("contributions.previousResult", {
+    ? t(syncing ? "contributions.previousResult" : "contributions.lastSynced", {
         time: `${new Intl.DateTimeFormat(language, {
           timeZone,
           dateStyle: "medium",

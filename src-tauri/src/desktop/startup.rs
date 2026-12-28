@@ -68,6 +68,15 @@ fn initialize_logging(
     let preview = app.state::<Arc<core::preview::Preview>>().inner().clone();
     app.manage(commands::terminal::automation::EmbeddedLaunches::default());
     app.manage(commands::terminal::shortcuts::PendingShortcuts::default());
+    #[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
+    {
+        let handle = app.handle().clone();
+        preview.set_contribution_handler(Arc::new(move |provider, sync| {
+            let store = handle.state::<Arc<core::skill_store::SkillStore>>();
+            commands::contributions::desktop_request(&handle, store.inner(), provider, sync)
+                .map_err(core::error::AppError::internal)
+        }));
+    }
     let capture_handle = app.handle().clone();
     preview.set_screenshot_handler(move |request| {
         super::quick_shot::control::run(&capture_handle, request)

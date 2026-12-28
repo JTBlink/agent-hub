@@ -53,7 +53,7 @@ beforeEach(async () => {
   document.body.append(host);
   root = createRoot(host);
   vi.mocked(invoke).mockImplementation(async (command, args) => {
-    if (command === "contribution_open")
+    if (command === "contribution_state")
       return {
         sequence: 0,
         report: null,
@@ -94,6 +94,10 @@ it("reuses the task panel account entry and dialog", async () => {
   const entry = host.querySelector<HTMLButtonElement>(
     'button[aria-haspopup="dialog"][aria-label="Accounts"]',
   );
+  expect(host.textContent).toContain("No saved report yet");
+  expect(
+    vi.mocked(invoke).mock.calls.some(([name]) => name === "contribution_sync"),
+  ).toBe(false);
   // Same identity snapshot as the task panel, filtered to the current platform.
   expect(entry?.textContent).toBe("@gitlab-demo");
   expect(contextQueries()).toEqual([["platform_account_contexts"]]);
@@ -121,7 +125,7 @@ it("reuses the task panel account entry and dialog", async () => {
 it("shows sync issues only for hosts covered by the repository filter", async () => {
   const fallback = vi.mocked(invoke).getMockImplementation()!;
   vi.mocked(invoke).mockImplementation(async (command, args) => {
-    if (command !== "contribution_open") return fallback(command, args);
+    if (command !== "contribution_state") return fallback(command, args);
     return {
       sequence: 1,
       failed: false,
@@ -273,7 +277,7 @@ it("shows sync issues only for hosts covered by the repository filter", async ()
 it("captures the visible trend and updated period without treating an empty report as a failure", async () => {
   const invokeDefault = vi.mocked(invoke).getMockImplementation()!;
   vi.mocked(invoke).mockImplementation(async (command, args) => {
-    if (command !== "contribution_open") return invokeDefault(command, args);
+    if (command !== "contribution_state") return invokeDefault(command, args);
     return {
       sequence: 1,
       failed: false,
@@ -421,8 +425,7 @@ it("queues a six-month selection from an older cache and applies it once history
   };
   const syncs = vi.fn();
   vi.mocked(invoke).mockImplementation(async (command, args) => {
-    if (command === "contribution_open" || command === "contribution_state")
-      return state;
+    if (command === "contribution_state") return state;
     if (command === "contribution_sync") {
       syncs();
       return {
@@ -492,7 +495,7 @@ it("queues a six-month selection from an older cache and applies it once history
 it("lets a first-time visitor select a discovered repository before the report is ready", async () => {
   const fallback = vi.mocked(invoke).getMockImplementation()!;
   vi.mocked(invoke).mockImplementation(async (command, args) => {
-    if (command !== "contribution_open") return fallback(command, args);
+    if (command !== "contribution_state") return fallback(command, args);
     return {
       sequence: 2,
       report: null,
@@ -539,7 +542,7 @@ it("scans only saved choices, starting with joined projects checked", async () =
   let rejectSave = true;
   const selected = { selected: ["git.example.invalid/2"] };
   vi.mocked(invoke).mockImplementation(async (command, args) => {
-    if (command === "contribution_open")
+    if (command === "contribution_state")
       return {
         sequence: 1,
         report: null,
@@ -642,7 +645,7 @@ it("scans only saved choices, starting with joined projects checked", async () =
 it("keeps the saved selection editable when a later scan fails", async () => {
   const fallback = vi.mocked(invoke).getMockImplementation()!;
   vi.mocked(invoke).mockImplementation(async (command, args) => {
-    if (command === "contribution_open")
+    if (command === "contribution_state")
       return {
         sequence: 3,
         failed: true,
@@ -712,9 +715,7 @@ it("dates the previous report while a sync is still replacing it", async () => {
     },
   };
   vi.mocked(invoke).mockImplementation(async (command, args) =>
-    command === "contribution_open" || command === "contribution_state"
-      ? state
-      : fallback(command, args),
+    command === "contribution_state" ? state : fallback(command, args),
   );
   const captured = vi.fn<(context: unknown) => void>();
   function Page() {
@@ -756,4 +757,32 @@ it("dates the previous report while a sync is still replacing it", async () => {
   );
   expect(host.textContent).not.toContain("Showing results synced");
   expect(summary()).not.toContain("Showing results synced");
+  expect(host.textContent).toContain("Last synced");
+  expect(host.textContent).toContain("Sync now");
+  expect(summary()).toContain("Last synced");
+
+  const button = host.querySelector<HTMLButtonElement>(
+    'button[aria-label="Sync now"]',
+  )!;
+  const beforeRefresh = vi.mocked(invoke).getMockImplementation()!;
+  vi.mocked(invoke).mockImplementation(async (command, args) =>
+    command === "contribution_sync"
+      ? {
+          sequence: 3,
+          started_at: Date.now(),
+          scan_started_at: null,
+          progress: { stage: "waiting" },
+          finished: [],
+        }
+      : beforeRefresh(command, args),
+  );
+  await act(async () => button.click());
+  expect(button.disabled).toBe(true);
+  expect(host.textContent).toContain("Showing results synced");
+  expect(summary()).toContain("Showing results synced");
+  expect(
+    vi
+      .mocked(invoke)
+      .mock.calls.filter(([name]) => name === "contribution_sync"),
+  ).toHaveLength(1);
 });

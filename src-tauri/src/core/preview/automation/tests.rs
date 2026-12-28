@@ -257,3 +257,24 @@ fn reads_a_delayed_request_body_on_an_accepted_nonblocking_connection() {
     );
     result.unwrap();
 }
+
+#[cfg(all(feature = "contributions", feature = "gitlab"))]
+#[test]
+fn contributions_bridge_distinguishes_read_and_sync() {
+    let root = tempfile::tempdir().unwrap();
+    let preview = Arc::new(crate::core::preview::Preview::default());
+    let path = root.path().join("control.json");
+    let _server = Automation::start_for_preview(&preview, path.clone()).unwrap();
+    let endpoint = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    preview.set_contribution_handler(Arc::new(|provider, sync| {
+        Ok(json!({"provider": provider, "running": sync}))
+    }));
+    for sync in [false, true] {
+        let result = call(
+            &endpoint,
+            json!({"kind":"contributions","provider":"gitlab","sync":sync}),
+        )
+        .unwrap();
+        assert_eq!(result, json!({"provider":"gitlab","running":sync}));
+    }
+}

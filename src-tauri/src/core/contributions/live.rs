@@ -26,8 +26,6 @@ use std::{
     },
 };
 
-/// Opening the page again within this time shows the last report without another sync.
-const FRESH_MS: i64 = 10 * 60_000;
 /// A scheduled sync that failed waits this long, so an offline platform is not retried every tick.
 const RETRY_MS: i64 = 30 * 60_000;
 
@@ -37,14 +35,8 @@ struct Slot {
     scope: RepositoryScope,
     /// Counts every change of this platform, across syncs, so windows can spot a late or missing event.
     sequence: u64,
-    /// Whether the page has been opened in this process. Until then nothing scans, so starting
-    /// the application never launches a sync.
-    opened: bool,
     /// Whether the stored report was read from disk yet; that happens on first use, not at startup.
     loaded: bool,
-    /// The report came from an earlier run, so the account it was read with is unconfirmed until
-    /// this process syncs once.
-    restored: bool,
     failed: bool,
     synced_at: Option<i64>,
     retry_after: Option<i64>,
@@ -62,9 +54,7 @@ impl Slot {
     const EMPTY: Self = Self {
         scope: RepositoryScope::Member,
         sequence: 0,
-        opened: false,
         loaded: false,
-        restored: false,
         failed: false,
         synced_at: None,
         retry_after: None,
@@ -115,7 +105,6 @@ fn slot(provider: Provider) -> MutexGuard<'static, Slot> {
                 revision,
             }));
             slot.synced_at = Some(stored.synced_at);
-            slot.restored = true;
         }
     }
     // Signed in to another account or out: the report, kept or not, belongs to the old one.
@@ -126,7 +115,6 @@ fn slot(provider: Provider) -> MutexGuard<'static, Slot> {
     {
         slot.report = None;
         slot.synced_at = None;
-        slot.restored = false;
         persist::remove(provider);
     }
     slot
@@ -245,31 +233,6 @@ pub fn state(provider: Provider) -> Result<SyncState, TaskFailure> {
     Ok(slot(provider).state(provider))
 }
 
-/// The page was opened: sync unless a sync is running or the report is fresh, and let the
-/// schedule run from now on. The caller runs the returned job.
-pub fn open(
-    store: &SkillStore,
-    provider: Provider,
-    notify: &dyn Fn(SyncEvent),
-) -> Result<(SyncState, Option<Job>), TaskFailure> {
-    provider.require()?;
-    let stale = {
-        let mut slot = slot(provider);
-        slot.opened = true;
-        slot.running.is_none()
-            && (slot.restored
-                || slot
-                    .current_report(provider)
-                    .map_or(true, |(_, synced_at)| now_ms() - synced_at >= FRESH_MS))
-    };
-    let job = if stale {
-        begin(store, provider, false, None, notify)?.1
-    } else {
-        None
-    };
-    Ok((slot(provider).state(provider), job))
-}
-
 /// A registered sync. Dropping it without running releases the platform for the next sync.
 pub struct Job {
     scope: RepositoryScope,
@@ -363,7 +326,6 @@ impl Job {
             if let Some(report) = report {
                 slot.synced_at = Some(synced_at);
                 slot.report = Some(report);
-                slot.restored = false;
             }
             SyncChange::Finished { failed }
         });
@@ -427,12 +389,12 @@ impl Drop for Job {
     }
 }
 
-/// Run the scheduled sync when it is due and the page has been opened since the application started.
+/// Run the scheduled sync independently of page visits for previously used platforms.
 pub fn sync_if_due(store: &SkillStore, provider: Provider, notify: &dyn Fn(SyncEvent)) {
     {
         let slot = slot(provider);
         let waiting = slot.retry_after.is_some_and(|time| now_ms() < time);
-        if !slot.opened || slot.running.is_some() || waiting {
+        if slot.running.is_some() || waiting {
             return;
         }
     }

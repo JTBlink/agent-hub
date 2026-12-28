@@ -1,3 +1,18 @@
+#[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
+#[derive(Debug, clap::Subcommand)]
+enum ContributionCommand {
+    /// 在后台发起增量同步，已有任务时复用。
+    Sync {
+        #[arg(long, value_parser = ["gitlab", "github"])]
+        platform: String,
+    },
+    /// 查看最近同步时间和运行状态，不访问远端。
+    Status {
+        #[arg(long, value_parser = ["gitlab", "github"])]
+        platform: String,
+    },
+}
+
 #[path = "agent-hub-cli/automation.rs"]
 mod automation;
 #[path = "agent-hub-cli/desktop_bridge.rs"]
@@ -102,6 +117,12 @@ enum Commands {
     Hosts(hosts_cli::HostsArgs),
     /// 浏览、检查和自动操作应用中的独立网页。
     Preview(preview_cli::PreviewArgs),
+    #[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
+    /// 通过运行中的桌面端同步或查询代码贡献。
+    Contributions {
+        #[command(subcommand)]
+        command: ContributionCommand,
+    },
     /// 截取当前电脑屏幕，或管理全局截图快捷键。需要运行 AgentHub 桌面端。
     Screenshot(screenshot::ScreenshotArgs),
     /// 汇总、创建、编辑和手动运行自动化任务。
@@ -1003,6 +1024,21 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         }
         return Ok(());
     }
+    #[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
+    if let Commands::Contributions { command } = &cli.command {
+        if cli.skills_root.is_some() {
+            bail!("Contributions use the running desktop, not --skills-root")
+        }
+        let (provider, sync) = match command {
+            ContributionCommand::Sync { platform } => (platform, true),
+            ContributionCommand::Status { platform } => (platform, false),
+        };
+        let result = desktop_bridge::request(serde_json::json!({
+            "kind": "contributions", "provider": provider, "sync": sync
+        }))?;
+        print_json(&result, cli.json);
+        return Ok(());
+    }
     if let Commands::Screenshot(args) = &cli.command {
         if cli.skills_root.is_some() {
             bail!("Screenshot uses the running desktop, not --skills-root")
@@ -1103,6 +1139,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         #[cfg(all(feature = "fleet-monitor", feature = "herdr"))]
         Commands::FleetMonitorWorker { .. } => unreachable!("handled before opening the store"),
         Commands::Hosts(_) => unreachable!("handled before opening the store"),
+        #[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
+        Commands::Contributions { .. } => unreachable!("handled before opening the store"),
         Commands::Screenshot(_) => unreachable!("handled before opening the store"),
         Commands::Preview(args) => preview_cli::run(&args, cli.json),
         Commands::Repo(args) => run_repo(args, &store, cli.json),
