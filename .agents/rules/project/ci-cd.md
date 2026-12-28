@@ -4,15 +4,15 @@
 
 ## 工作流
 
-| Workflow               | 触发方式                                    | 结果                                       |
-| ---------------------- | ------------------------------------------- | ------------------------------------------ |
-| `ci.yml`               | 推送到 `main`、面向 `main` 的 PR 或手动调用 | 格式、lint、测试与前端构建，不生成安装包   |
-| `sdk-candidate.yml`    | 仅 `workflow_dispatch`                      | 验证并上传带校验文件的 SDK 源码候选包      |
-| `sdk-release.yml`      | `sdk-v*` tag push                           | 校验候选并按依赖顺序发布 SDK 到 crates.io  |
-| `build-installers.yml` | `workflow_dispatch` 或 `v*` tag push        | 手动运行生成平台候选；tag 运行创建 Release |
-| `deploy-pages.yml`     | `workflow_dispatch` 或 `v*` tag push        | 部署主页和文档站                           |
+| Workflow               | 触发方式                                    | 结果                                               |
+| ---------------------- | ------------------------------------------- | -------------------------------------------------- |
+| `ci.yml`               | 推送到 `main`、面向 `main` 的 PR 或手动调用 | 格式、lint、测试与前端构建，不生成安装包           |
+| `sdk-candidate.yml`    | 仅 `workflow_dispatch`                      | 验证并上传带校验文件的 SDK 源码候选包              |
+| `sdk-release.yml`      | `sdk-v*` tag push                           | 校验候选并按依赖顺序发布 SDK 到 crates.io          |
+| `build-installers.yml` | `workflow_dispatch` 或 `v*` tag push        | 默认构建候选，版本标签推送或显式发布时创建 Release |
+| `deploy-pages.yml`     | `workflow_dispatch` 或 `v*` tag push        | 部署主页和文档站                                   |
 
-PR 检查使用 GitHub 生成的合并提交。直接推送检查使用推送的提交。质量检查使用只读令牌。`issue-metadata.yml` 在 Issue、发布事件或手动调用时同步标签和里程碑，只授予 `contents: read` 与 `issues: write`；安装包 package job 发布成功后也直接同步里程碑，额外授予该 job `issues: write`。现有 workflow 不升级应用版本或创建 tag。
+PR 检查使用 GitHub 生成的合并提交。直接推送检查使用推送的提交。质量检查使用只读令牌。`issue-metadata.yml` 在 Issue、发布事件或手动调用时同步标签和里程碑，只授予 `contents: read` 与 `issues: write`；安装包 package job 发布成功后也直接同步里程碑，额外授予该 job `issues: write`。每日桌面发布由 `daily-release.yml` 升级补丁版本并在三平台验证通过后创建附注标签。
 
 ### 日常直接交付
 
@@ -59,6 +59,6 @@ PR 检查使用 GitHub 生成的合并提交。直接推送检查使用推送的
 | macOS   | `ENABLE_APPLE_SIGNING=true`   | `APPLE_CERTIFICATE`、`APPLE_CERTIFICATE_PASSWORD`、`APPLE_SIGNING_IDENTITY`、`APPLE_ID`、`APPLE_PASSWORD`、`APPLE_TEAM_ID` |
 | Windows | `ENABLE_WINDOWS_SIGNING=true` | `WINDOWS_CERTIFICATE`（Base64 PFX）、`WINDOWS_CERTIFICATE_PASSWORD`、`WINDOWS_SIGNING_TIMESTAMP_URL`                       |
 
-只有受控 tag push 读取生产凭据；手动候选不读取。开关开启但凭据缺失时 preflight 失败。macOS 由 Tauri 公证并检查 stapler / spctl；Windows 使用 `signtool.exe` 签署 `.exe`。证书和密码只存入 Secrets，发布使用最小权限的 GITHUB_TOKEN。
+只有版本标签推送或对版本标签显式指定 `publish=true` 时读取生产凭据；手动候选不读取。开关开启但凭据缺失时 preflight 失败。macOS 由 Tauri 公证并检查 stapler / spctl；Windows 使用 `signtool.exe` 签署 `.exe`。证书和密码只存入 Secrets，发布使用最小权限的 GITHUB_TOKEN。
 
 工作流权限、缓存与资源维护规则见 [Actions 规范](actions.md)，运行失败的诊断见 [故障处理](actions-troubleshooting.md)。

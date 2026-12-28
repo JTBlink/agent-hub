@@ -254,7 +254,7 @@ describe("GitHub Actions workflow contract", () => {
     expect(installers).toContain("ref: ${{ github.sha }}");
     expect(installers).not.toContain("inputs.ref");
     expect(installers).toContain(
-      'if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" == refs/tags/v* ]]; then',
+      '[[ "$GITHUB_REF" == refs/tags/v* ]] || exit 1',
     );
     expect(installers).not.toContain("VERSION_REF=");
   });
@@ -319,10 +319,10 @@ describe("GitHub Actions workflow contract", () => {
 
   it("isolates production Apple secrets from manual builds", () => {
     expect(installers).toContain(
-      "if: github.event_name == 'workflow_dispatch' || runner.os != 'macOS' || vars.ENABLE_APPLE_SIGNING != 'true'",
+      "if: (github.event_name == 'workflow_dispatch' && inputs.publish != true) || runner.os != 'macOS' || vars.ENABLE_APPLE_SIGNING != 'true'",
     );
     expect(installers).toContain(
-      "if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && runner.os == 'macOS' && vars.ENABLE_APPLE_SIGNING == 'true'",
+      "if: (github.event_name == 'push' || inputs.publish == true) && startsWith(github.ref, 'refs/tags/v') && runner.os == 'macOS' && vars.ENABLE_APPLE_SIGNING == 'true'",
     );
     expect(installers).not.toMatch(/^\s+APPLE_RELEASE_SIGNING:/m);
     expect(installers).toContain(
@@ -336,7 +336,7 @@ describe("GitHub Actions workflow contract", () => {
     expect(installers).toContain("signtool.exe");
     expect(installers).toContain("WINDOWS_CERTIFICATE_PASSWORD");
     expect(installers).toContain(
-      "if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && runner.os == 'Windows' && vars.ENABLE_WINDOWS_SIGNING == 'true'",
+      "if: (github.event_name == 'push' || inputs.publish == true) && startsWith(github.ref, 'refs/tags/v') && runner.os == 'Windows' && vars.ENABLE_WINDOWS_SIGNING == 'true'",
     );
   });
 
@@ -406,7 +406,7 @@ describe("GitHub Actions workflow contract", () => {
     );
     expect(installers).toContain("name: agent-hub-${{ matrix.artifact }}");
     expect(installers).toContain(
-      "if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')",
+      "if: (github.event_name == 'push' || inputs.publish == true) && startsWith(github.ref, 'refs/tags/v')",
     );
     expect(installers).toContain("needs: [preflight, build]");
     expect(installers).toContain("contents: write");
@@ -441,11 +441,16 @@ describe("GitHub Actions workflow contract", () => {
     );
   });
 
-  it("never treats a manually selected tag as a production release", () => {
+  it("requires explicit publication for a dispatched tag", () => {
+    expect(parse(installers).on.workflow_dispatch.inputs.publish.default).toBe(
+      false,
+    );
     for (const productionCondition of installers.matchAll(
       /^\s*if: .*startsWith\(github\.ref, 'refs\/tags\/v'\).*$/gm,
     )) {
-      expect(productionCondition[0]).toContain("github.event_name == 'push'");
+      expect(productionCondition[0]).toContain(
+        "(github.event_name == 'push' || inputs.publish == true) && startsWith(github.ref, 'refs/tags/v')",
+      );
     }
   });
 

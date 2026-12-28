@@ -1,0 +1,36 @@
+name: Daily desktop release
+
+on:
+  schedule:
+    - cron: "0 0 * * *" # 08:00 Asia/Shanghai
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-desktop-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'JTBlink/agent-hub' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Prepare, verify and publish desktop release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release/daily-release.mjs
