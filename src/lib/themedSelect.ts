@@ -13,12 +13,15 @@ export interface SelectOption {
   disabled: boolean;
   hidden?: boolean;
   title?: string;
+  searchText?: string;
 }
 export function filterSelectOptions(options: SelectOption[], query: string) {
   const normalized = query.trim().toLocaleLowerCase();
   return options.filter(
     (option) =>
-      !option.hidden && option.label.toLocaleLowerCase().includes(normalized),
+      !option.hidden &&
+      (option.label.toLocaleLowerCase().includes(normalized) ||
+        option.searchText?.toLocaleLowerCase().includes(normalized)),
   );
 }
 export function optionsFrom(children: ReactNode): SelectOption[] {
@@ -26,7 +29,9 @@ export function optionsFrom(children: ReactNode): SelectOption[] {
     if (!isValidElement<{ children?: ReactNode }>(child)) return [];
     if (child.type === Fragment) return optionsFrom(child.props.children);
     if (
-      !isValidElement<OptionHTMLAttributes<HTMLOptionElement>>(child) ||
+      !isValidElement<
+        OptionHTMLAttributes<HTMLOptionElement> & { "data-search"?: string }
+      >(child) ||
       child.type !== "option"
     )
       return [];
@@ -39,6 +44,7 @@ export function optionsFrom(children: ReactNode): SelectOption[] {
         disabled: !!child.props.disabled,
         hidden: child.props.hidden,
         title: child.props.title,
+        searchText: child.props["data-search"],
       },
     ];
   });

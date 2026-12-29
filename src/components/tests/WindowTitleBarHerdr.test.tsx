@@ -31,8 +31,12 @@ const projects = [
 ];
 
 function Attachment() {
-  const state = useLocation().state;
-  return <output>{JSON.stringify(state?.herdrAttachment)}</output>;
+  const { state, pathname } = useLocation();
+  return (
+    <output data-path={pathname}>
+      {JSON.stringify(state?.herdrAttachment)}
+    </output>
+  );
 }
 
 it("lists only projects open in the side panel's HC session without session badges and opens the selected named session", async () => {
@@ -143,11 +147,43 @@ it("lists only projects open in the side panel's HC session without session badg
     // Without membership for the current session, no project is hidden.
     membership.mockImplementation(() => []);
     await click(projectMenu);
-    expect(options().map((option) => option.textContent)).toEqual([
-      "Demo",
-      "Review",
-      "Review",
-    ]);
+    expect(
+      options()
+        .map((option) => option.title)
+        .sort(),
+    ).toEqual(["/projects/demo", "/projects/other", "/projects/review"]);
+    for (const option of options().filter((item) =>
+      item.textContent?.startsWith("Review"),
+    )) {
+      expect(option.textContent).toContain(option.title);
+    }
+    const search = document.querySelector<HTMLInputElement>(
+      'input[aria-label="sidebar.searchProjects"]',
+    )!;
+    expect(document.activeElement).toBe(search);
+    const type = async (query: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        )!.set!.call(search, query);
+        search.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    await type("REVIEW");
+    expect(options()).toHaveLength(2);
+    await type("/projects/OTHER");
+    expect(options().map((item) => item.title)).toEqual(["/projects/other"]);
+    await act(async () =>
+      search.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      ),
+    );
+    expect(
+      document.querySelector('input[aria-label="sidebar.searchProjects"]'),
+    ).toBeNull();
+    expect(host.querySelector("output")?.getAttribute("data-path")).toBe(
+      "/project/other",
+    );
   } finally {
     await act(async () => root.unmount());
     host.remove();
