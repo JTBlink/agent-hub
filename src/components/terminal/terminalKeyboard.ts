@@ -1,6 +1,7 @@
 import type { Terminal } from "@xterm/xterm";
 
 const IME_KEY_CODE = 229;
+const TEXT_KEY = /^[\x20-\x7e\p{P}\p{S}]$/u;
 
 const SHIFTED_SYMBOLS: Readonly<Record<string, string>> = {
   Digit1: "!",
@@ -30,7 +31,7 @@ function shiftedText(event: KeyboardEvent): string | null {
   if (!event.shiftKey || event.ctrlKey || event.metaKey || event.altKey)
     return null;
   // Prefer the layout-resolved character, even when WebKit reports keyCode 229.
-  if (/^[\x20-\x7e]$/.test(event.key)) return event.key;
+  if (TEXT_KEY.test(event.key)) return event.key;
   if (event.key !== "Process" && event.key !== "Unidentified") return null;
   if (event.keyCode !== IME_KEY_CODE) return null;
   // Some English-mode IMEs omit the character and the subsequent input event.
@@ -164,12 +165,13 @@ export function bindTerminalTextInput(
       const text = shiftedText(event);
       if (text !== null) {
         pending = 0;
+        committedText = text;
         event.preventDefault();
         terminal.input(text, true);
         return false;
       }
       if (
-        (event.keyCode === IME_KEY_CODE || /^[\x20-\x7e]$/.test(event.key)) &&
+        (event.keyCode === IME_KEY_CODE || TEXT_KEY.test(event.key)) &&
         !event.ctrlKey &&
         !event.metaKey &&
         !event.altKey
