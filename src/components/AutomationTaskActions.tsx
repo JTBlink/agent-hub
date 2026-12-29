@@ -10,6 +10,7 @@ import {
   Copy,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { CardActionMenu, type CardAction } from "./CardActionMenu";
 import type { AutomationTask } from "../lib/tauri";
 
 export function AutomationTaskActions({
@@ -42,18 +43,64 @@ export function AutomationTaskActions({
     task.is_package &&
     (task.needs_assignment || (task.status === "read_only" && !task.can_edit));
   const paused = task.definition?.enabled === false;
+  const ToggleIcon = paused ? CalendarCheck : Pause;
   const toggleLabel = t(paused ? "automation.resume" : "automation.pause");
   const blocked = busy || task.status === "running";
   const mustResume =
     task.source === "hermes" &&
     ["paused", "completed", "error"].includes(task.status);
-  return (
-    <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5">
-      {task.origin === "agent_hub" &&
-        (localCopy ? !task.pending_project : task.can_edit) &&
-        task.definition &&
-        !task.is_builtin &&
-        onCopy && (
+  const canCopy =
+    task.origin === "agent_hub" &&
+    (localCopy ? !task.pending_project : task.can_edit) &&
+    task.definition &&
+    !task.is_builtin &&
+    !!onCopy;
+  const copyLabel = t(localCopy ? "automation.copyLocal" : "automation.copy");
+  const secondary =
+    "app-button-secondary rounded-lg focus-visible:ring-2 focus-visible:ring-accent";
+  const iconButton = "app-button-ghost rounded-md";
+  const toggle = task.can_edit &&
+    !task.needs_assignment &&
+    task.definition &&
+    task.definition.schedule.kind !== "manual" && (
+      <button
+        type="button"
+        disabled={blocked || !!task.pending_project}
+        onClick={onToggle}
+        aria-label={compact ? toggleLabel + " · " + task.name : toggleLabel}
+        title={toggleLabel}
+        className={compact ? iconButton : secondary}
+      >
+        <ToggleIcon aria-hidden="true" size={14} />
+        {!compact &&
+          t(paused ? "automation.enableShort" : "automation.disableShort")}
+      </button>
+    );
+  const run = task.can_run && (
+    <button
+      type="button"
+      disabled={blocked || mustResume}
+      onClick={onRun}
+      aria-label={t("automation.runTask", { name: task.name })}
+      title={t(mustResume ? "automation.resumeBeforeRun" : "automation.runNow")}
+      className={
+        compact
+          ? iconButton
+          : "app-button-primary rounded-lg border-transparent bg-success hover:bg-success hover:brightness-110 focus-visible:ring-2 focus-visible:ring-accent"
+      }
+    >
+      {pending ? (
+        <Loader2 aria-hidden="true" size={14} className="animate-spin" />
+      ) : (
+        <Play aria-hidden="true" size={14} />
+      )}
+      {!compact && t("automation.runNow")}
+    </button>
+  );
+  if (compact)
+    return (
+      <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5">
+        {canCopy && (
           <button
             type="button"
             disabled={busy}
@@ -62,113 +109,79 @@ export function AutomationTaskActions({
               localCopy ? "automation.copyLocalTask" : "automation.copyTask",
               { name: task.name },
             )}
-            title={t(localCopy ? "automation.copyLocal" : "automation.copy")}
-            className={
-              compact
-                ? "app-button-ghost rounded-md p-1.5 hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-accent"
-                : "app-button-secondary"
-            }
+            title={copyLabel}
+            className={iconButton}
           >
-            <Copy aria-hidden="true" className="h-3.5 w-3.5" />
-            {!compact &&
-              t(localCopy ? "automation.copyLocal" : "automation.copy")}
+            <Copy aria-hidden="true" size={14} />
           </button>
         )}
-      {!compact && task.is_package && onExport && (
+        {run}
+        {toggle}
+      </div>
+    );
+
+  const menu: CardAction[] = [];
+  if (canCopy)
+    menu.push({
+      key: "copy",
+      label: copyLabel,
+      icon: <Copy size={14} />,
+      disabled: busy,
+      onSelect: onCopy,
+    });
+  if (task.is_package && onExport)
+    menu.push({
+      key: "export",
+      label: t("automation.exportPackage"),
+      icon: <Download size={14} />,
+      disabled: busy,
+      onSelect: onExport,
+    });
+  if (
+    task.origin === "agent_hub" &&
+    !task.is_package &&
+    task.source !== "hermes" &&
+    onMigrate
+  )
+    menu.push({
+      key: "migrate",
+      label: t("automation.migratePackage"),
+      icon: <FolderInput size={14} />,
+      disabled: blocked,
+      onSelect: onMigrate,
+    });
+  if (task.can_edit && !task.needs_assignment)
+    menu.push({
+      key: "remove",
+      label: t("automation.remove"),
+      icon: <Trash2 size={14} />,
+      disabled: blocked,
+      danger: true,
+      separatorBefore: menu.length > 0,
+      onSelect: onRemove,
+    });
+  return (
+    <div className="flex max-w-full flex-wrap items-center gap-2">
+      {toggle}
+      {task.can_edit && (
         <button
           type="button"
           disabled={busy}
-          className="app-button-secondary"
-          onClick={onExport}
+          onClick={onEdit}
+          aria-label={t("automation.edit")}
+          title={t("automation.edit")}
+          className={secondary}
         >
-          <Download className="h-3.5 w-3.5" />
-          {t("automation.exportPackage")}
+          <Pencil aria-hidden="true" size={14} />
+          {t("common.edit")}
         </button>
       )}
-      {!compact &&
-        task.origin === "agent_hub" &&
-        !task.is_package &&
-        task.source !== "hermes" &&
-        onMigrate && (
-          <button
-            type="button"
-            disabled={blocked}
-            className="app-button-secondary"
-            onClick={onMigrate}
-          >
-            <FolderInput className="h-3.5 w-3.5" />
-            {t("automation.migratePackage")}
-          </button>
-        )}
-      {task.can_run && (
-        <button
-          type="button"
-          disabled={blocked || mustResume}
-          onClick={onRun}
-          aria-label={t("automation.runTask", { name: task.name })}
-          title={t(
-            mustResume ? "automation.resumeBeforeRun" : "automation.runNow",
-          )}
-          className={
-            compact
-              ? "app-button-ghost rounded-md hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-accent p-1.5"
-              : "app-button-secondary"
-          }
-        >
-          {pending ? (
-            <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Play aria-hidden="true" className="h-3.5 w-3.5" />
-          )}
-          {!compact && t("automation.runNow")}
-        </button>
-      )}
-      {task.can_edit &&
-        !task.needs_assignment &&
-        task.definition &&
-        task.definition.schedule.kind !== "manual" && (
-          <button
-            type="button"
-            disabled={blocked || !!task.pending_project}
-            onClick={onToggle}
-            aria-label={compact ? toggleLabel + " · " + task.name : toggleLabel}
-            title={toggleLabel}
-            className="app-button-ghost rounded-md hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-accent p-1.5"
-          >
-            {paused ? (
-              <CalendarCheck aria-hidden="true" size={15} />
-            ) : (
-              <Pause aria-hidden="true" size={15} />
-            )}
-          </button>
-        )}
-      {!compact && task.can_edit && (
-        <>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onEdit}
-            aria-label={t("automation.edit")}
-            title={t("automation.edit")}
-            className="app-button-secondary"
-          >
-            <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
-            {t("automation.edit")}
-          </button>
-          {!task.needs_assignment && (
-            <button
-              type="button"
-              disabled={blocked}
-              onClick={onRemove}
-              aria-label={t("automation.remove")}
-              title={t("automation.remove")}
-              className="app-button-ghost rounded-md hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-accent p-2 text-danger"
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
-          )}
-        </>
-      )}
+      {run}
+      <CardActionMenu
+        label={t("automation.more")}
+        actions={menu}
+        triggerClassName="h-8 w-8"
+      />
     </div>
   );
 }

@@ -3369,6 +3369,35 @@ const removable: api.AutomationTask = {
     enabled: false,
   },
 };
+async function expectTaskMenu(labels: string[]) {
+  const trigger = button("更多操作");
+  await ariaClick("更多操作");
+  const menu = document.querySelector<HTMLElement>(
+    '[role="menu"][aria-label="更多操作"]',
+  )!;
+  expect(
+    [...menu.querySelectorAll('[role="menuitem"]')].map(
+      (item) => item.textContent,
+    ),
+  ).toEqual(labels);
+  await act(async () => {
+    menu.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+  });
+  expect(menu.isConnected).toBe(false);
+  expect(document.activeElement).toBe(trigger);
+}
+
+async function selectTaskAction(label: string) {
+  await ariaClick("更多操作");
+  const item = document.querySelector<HTMLButtonElement>(
+    `[role="menu"][aria-label="更多操作"] [role="menuitem"][title="${label}"]`,
+  );
+  expect(item).not.toBeNull();
+  await act(async () => item!.click());
+}
+
 async function openRemoval(task = removable) {
   vi.mocked(api.getAutomationOverview).mockResolvedValue({
     tasks: [task],
@@ -3376,11 +3405,7 @@ async function openRemoval(task = removable) {
     hermes_installed: true,
   });
   await render(`/automation?task=${encodeURIComponent(task.id)}`);
-  await act(async () =>
-    container
-      .querySelector<HTMLButtonElement>('[aria-label="删除自动化"]')!
-      .click(),
-  );
+  await selectTaskAction("删除自动化");
 }
 
 it("preserves local task data unless the removal checkbox is explicitly selected", async () => {
@@ -3433,11 +3458,7 @@ it("resets the cleanup checkbox after cancellation and prevents duplicate pendin
   );
   await click("取消");
   expect(api.removeAutomation).not.toHaveBeenCalled();
-  await act(async () =>
-    container
-      .querySelector<HTMLButtonElement>('[aria-label="删除自动化"]')!
-      .click(),
-  );
+  await selectTaskAction("删除自动化");
   const checkbox = container.querySelector<HTMLInputElement>(
     '[role="alertdialog"] input[type="checkbox"]',
   )!;
@@ -3582,7 +3603,7 @@ it("allows an editable external LaunchAgent to save in place and delete without 
       script_dir: null,
     }),
   );
-  await ariaClick("删除自动化");
+  await selectTaskAction("删除自动化");
   expect(container.textContent).not.toContain("同时删除本地任务数据");
   await click("删除");
   expect(api.removeAutomation).toHaveBeenCalledWith(external.id, false);
@@ -3673,7 +3694,7 @@ it("runs a paused package and resumes its schedule without an installation step"
   expect(container.textContent).not.toContain("卸载任务");
   await click("立即运行");
   expect(api.runAutomation).toHaveBeenCalledWith(task.id);
-  await ariaClick("恢复计划");
+  await ariaClick("启用定时运行");
   expect(api.saveAutomation).toHaveBeenCalledWith(
     task.id,
     task.revision,
@@ -3723,7 +3744,7 @@ it("manages a system LaunchDaemon in place with administrator context and retain
     42,
     expect.objectContaining({ name: "Renamed system audit" }),
   );
-  await ariaClick("暂停计划");
+  await ariaClick("停用定时运行");
   expect(api.saveAutomation).toHaveBeenCalledWith(
     system.id,
     42,
@@ -3731,7 +3752,7 @@ it("manages a system LaunchDaemon in place with administrator context and retain
   );
   await ariaClick("立即运行 System audit");
   expect(api.runAutomation).toHaveBeenCalledWith(system.id);
-  await ariaClick("删除自动化");
+  await selectTaskAction("删除自动化");
   expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
     "原脚本与日志会保留",
   );
@@ -3798,9 +3819,14 @@ it("shows the refreshed next calendar run after enabling and clears it after pau
       (node) => node.textContent === "下次运行",
     )?.nextElementSibling?.textContent;
   expect(nextMetric()).toBe("已停用");
-  await ariaClick("恢复计划");
+  expect(button("编辑自动化").textContent).toBe("编辑");
+  expect(container.textContent).not.toContain("导出任务");
+  await expectTaskMenu(["复制任务", "导出任务", "删除自动化"]);
+  expect(button("启用定时运行").textContent).toBe("启用");
+  await ariaClick("启用定时运行");
   expect(nextMetric()).toBe(new Date(next).toLocaleString("zh"));
-  await ariaClick("暂停计划");
+  expect(button("停用定时运行").textContent).toBe("停用");
+  await ariaClick("停用定时运行");
   expect(nextMetric()).toBe("已停用");
 });
 
@@ -3919,7 +3945,7 @@ it("cancels a copy from task details without creating or editing the original", 
   });
   vi.mocked(api.getAutomationCopyDraft).mockResolvedValue(task.definition!);
   await render("/automation?task=" + encodeURIComponent(task.id));
-  await click("复制任务");
+  await selectTaskAction("复制任务");
   await click("取消");
   expect(container.querySelector("form")).toBeNull();
   expect(api.saveAutomation).not.toHaveBeenCalled();
@@ -4115,8 +4141,8 @@ it("edits an unassigned mirror in place without enabling its schedule", async ()
     can_edit: false,
     can_run: false,
   });
-  expect(container.querySelector('[aria-label="恢复计划"]')).toBeNull();
-  expect(container.querySelector('[aria-label="删除自动化"]')).toBeNull();
+  expect(container.querySelector('[aria-label="启用定时运行"]')).toBeNull();
+  await expectTaskMenu(["创建本机副本", "导出任务"]);
   await ariaClick("编辑自动化");
   expect(container.querySelector("form")?.textContent).toContain(
     "计划保持暂停",
@@ -4227,11 +4253,7 @@ it("marks an unmatched project and blocks saving until the user picks a local on
     hermes_installed: false,
   });
   await render("/automation?task=pending");
-  expect(
-    container.querySelector(
-      'button[aria-label^="复制任务 "], button[aria-label^="创建本机副本 "]',
-    ),
-  ).toBeNull();
+  await expectTaskMenu(["导出任务"]);
   expect(container.textContent).toContain("待关联 · my-repo");
   await ariaClick("编辑自动化");
   expect(document.body.textContent).toContain("请选择本机项目");
@@ -4258,7 +4280,9 @@ it.each([true, false])(
       hermes_installed: true,
     });
     await render();
-    await ariaClick((enabled ? "暂停计划" : "恢复计划") + " · 仓库审计");
+    await ariaClick(
+      (enabled ? "停用定时运行" : "启用定时运行") + " · 仓库审计",
+    );
     expect(api.saveAutomation).toHaveBeenCalledWith(task.id, 9, {
       ...task.definition,
       enabled: !enabled,
@@ -4289,7 +4313,7 @@ it("opens an independent paused local draft for an unassigned shared task", asyn
   });
   await render();
   expect(
-    container.querySelector('[aria-label="恢复计划 · 仓库审计"]'),
+    container.querySelector('[aria-label="启用定时运行 · 仓库审计"]'),
   ).toBeNull();
   await ariaClick("创建本机副本 仓库审计");
   expect(api.getAutomationCopyDraft).toHaveBeenCalledWith(task.id, 9);

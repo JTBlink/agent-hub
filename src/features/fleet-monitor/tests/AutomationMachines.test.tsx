@@ -131,7 +131,7 @@ it("shares the pinned fleet list, isolates late replies and targets actions at t
     await filter("0 8 * * *");
     expect(host.textContent).toContain("清理磁盘");
     expect(host.textContent).not.toContain("Wrong peer");
-    await action("暂停计划");
+    await action("停用定时运行");
     expect(call).toHaveBeenCalledWith("herdr_remote_automation", {
       source: "hc:work",
       target: "remote:b",
