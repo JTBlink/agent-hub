@@ -73,6 +73,21 @@ agent-hub-cli --json open /Volumes/Projects/my-app
 
 CLI 使用相同的数据与路径规则，显式目录参数会影响目标。执行修改前确认当前工作空间，完成后刷新桌面端查看结果。
 
+## 操作远程机器
+
+带 Herdr 功能的 CLI 可以通过已配对的机器运行远端 AgentHub CLI。先用 `machines list` 选取在线机器，再从这台机器的任务列表获取任务 ID。
+
+```bash
+agent-hub-cli --json machines list --online
+agent-hub-cli --json remote '<机器 ID>' automations list
+agent-hub-cli --json remote '<机器 ID>' automations show '<任务 ID>'
+agent-hub-cli --json remote '<机器 ID>' automations runs '<任务 ID>'
+```
+
+确认目标后，将 `show` 换成 `pause`、`resume` 或 `run` 即可暂停、恢复或立即运行任务。用 `remote '<机器 ID>' automations --help` 查看目标机支持的操作。文件路径均在远端解析，命令不会上传本机文件。
+
+默认使用本机的 `default` 连接来源。其他来源可用 `remote --source '<来源>' '<机器 ID>' automations list`。目标机需要安装 CLI，无法自动定位时可在 `automations` 前加 `--cli-path '<远端可执行文件路径>'`。默认超时 60 秒，可在同一位置加 `--timeout 120`。连接中断或超时后先查询运行记录，避免重复触发。
+
 ## 自动化任务
 
 市场中的任务支持查看并添加到本地。`templates` 查看内置模板，`create --template <模板 ID>` 从模板创建独立本地任务；市场原版保持只读。编辑脚本、修改日程、暂停／恢复、运行和删除均使用创建结果或 `list` 返回的本地任务 ID，不接受市场模板 ID，也不改变市场原版。

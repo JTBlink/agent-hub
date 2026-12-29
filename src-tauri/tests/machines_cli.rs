@@ -257,3 +257,97 @@ fn verified_inventory_filter_reuse_and_safe_failures() {
         fs::remove_file(management).unwrap();
     }
 }
+
+#[test]
+fn remote_cli_preserves_arguments_and_never_retries_a_task() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let hc = home.join("hc");
+    fs::write(&hc, include_bytes!("fixtures/machine_core.py")).unwrap();
+    fs::set_permissions(&hc, fs::Permissions::from_mode(0o700)).unwrap();
+    let bin = home.join("Remote Tools");
+    fs::create_dir(&bin).unwrap();
+    let executable = bin.join(app_lib::product::cli_name());
+    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_agent-hub-cli"), executable).unwrap();
+    let remote = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_agent-hub-cli"))
+            .env("HOME", home)
+            .env("HC_INSTALL_DIR", home)
+            .env(
+                "PATH",
+                format!("{}:{}", bin.display(), std::env::var("PATH").unwrap()),
+            )
+            .args(["--json", "remote"])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let help = remote(&["--source", "default", "key1", "automations", "--help"]);
+    assert!(
+        help.status.success(),
+        "{}",
+        String::from_utf8_lossy(&help.stderr)
+    );
+    assert!(String::from_utf8_lossy(&help.stdout).contains("pause"));
+    let result = remote(&[
+        "--timeout",
+        "42",
+        "key1",
+        "automations",
+        "list",
+        "--source",
+        "system",
+        "--query",
+        "daily $(echo test)",
+    ]);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert_eq!(
+        serde_json::from_slice::<Value>(&result.stdout).unwrap(),
+        serde_json::json!([
+            "--json",
+            "automations",
+            "list",
+            "--source",
+            "system",
+            "--query",
+            "daily $(echo test)"
+        ])
+    );
+    let error = remote(&[
+        "build",
+        "--cli-path",
+        "fixture-error",
+        "automations",
+        "show",
+        "missing",
+    ]);
+    assert_eq!(error.status.code(), Some(7));
+    assert_eq!(error.stderr, br#"{"ok":false}"#);
+    fs::write(home.join("calls"), "").unwrap();
+    for key in ["test", "missing", "build"] {
+        let failure = remote(&[
+            key,
+            "--cli-path",
+            "fixture-timeout",
+            "automations",
+            "run",
+            "task",
+        ]);
+        assert!(!failure.status.success());
+        assert_eq!(
+            serde_json::from_slice::<Value>(&failure.stderr).unwrap()["ok"],
+            false
+        );
+    }
+    assert_eq!(
+        fs::read_to_string(home.join("calls"))
+            .unwrap()
+            .matches("machine.exec")
+            .count(),
+        1
+    );
+}

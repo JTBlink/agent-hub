@@ -32,6 +32,21 @@ machine_cli processes "$MACHINE_ID"
 - `inspect` 按需探测 `resources.os`、`arch`、CPU 拓扑和采样。按目标系统、架构、可用磁盘、并发负荷和工具链选机。系统盘余量不代表其他构建卷的余量。在线不保证有可用图形会话、签名身份或硬件设备。
 - `processes` 读取进程排行。`alerts` 只查桌面存储中当前来源的远程告警，可省略机器查看该来源全部机器，加 `--all` 包含保留期内已恢复的记录。不会标记已读。空列表不能证明实时健康。这三个监控查询需要构建包含多机器监控功能。
 
+## 远端 CLI
+
+目标机已有 AgentHub CLI 时，用 `remote` 直接调用其子命令。先按上文选机，再核对远程版本和可用操作。
+
+```bash
+"$SM" --json remote --source "$SOURCE" "$MACHINE_ID" build-info
+"$SM" remote --source "$SOURCE" "$MACHINE_ID" automations --help
+"$SM" --json remote --source "$SOURCE" "$MACHINE_ID" automations list
+"$SM" --json remote --source "$SOURCE" "$MACHINE_ID" automations show "$TASK_ID"
+```
+
+从目标机列表取 `TASK_ID`。获得对应授权后可将 `show` 换成 `pause`、`resume` 或 `run`，再用 `show` 或 `runs` 核对结果。其他子命令同样使用远端版本的语法。文件参数（包括 `--file`）使用远端路径，不自动传输文件或转发标准输入。
+
+选机参数写在远端子命令前。默认查找目标机桌面版发布的 CLI，再查 PATH。可用 `--cli-path` 指定远端可执行文件。默认等待 60 秒，可用 `--timeout` 指定 1 到 600 秒。直接返回远端标准输出、标准错误和退出码。连接中断、超时或输出截断时先核验任务状态，避免重复执行。
+
 ## 确认远端检出和工具链
 
 远程命令使用目标机的文件系统和环境。先从项目约定或已有工作空间确定远端绝对路径。不要直接套用本机路径。下面的路径是示例，按实际目标选一项。

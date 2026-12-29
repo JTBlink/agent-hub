@@ -32,6 +32,9 @@ mod open_cli;
 mod preview_cli;
 #[path = "agent-hub-cli/project.rs"]
 mod project;
+#[cfg(feature = "herdr")]
+#[path = "agent-hub-cli/remote.rs"]
+mod remote;
 #[path = "agent-hub-cli/screenshot.rs"]
 mod screenshot;
 #[path = "agent-hub-cli/shortcuts.rs"]
@@ -79,6 +82,9 @@ struct Cli {
 
 #[derive(Subcommand, Debug)]
 enum Commands {
+    /// 在已连接的机器上运行 AgentHub CLI，例如 remote dev automations list。
+    #[cfg(feature = "herdr")]
+    Remote(remote::Args),
     /// 管理个人远程机器、连接状态和资源探测。
     #[cfg(feature = "herdr")]
     #[command(alias = "machine")]
@@ -125,7 +131,7 @@ enum Commands {
     },
     /// 截取当前电脑屏幕，或管理全局截图快捷键。需要运行 AgentHub 桌面端。
     Screenshot(screenshot::ScreenshotArgs),
-    /// 汇总、创建、编辑和手动运行自动化任务。
+    /// 汇总、创建、编辑和手动运行自动化任务。远端使用 remote <机器> automations。
     Automations(automation::AutomationArgs),
     /// 查看或修改中央技能库路径。
     Repo(RepoArgs),
@@ -956,6 +962,13 @@ pub fn main() {
 
 fn run(cli: Cli) -> anyhow::Result<()> {
     #[cfg(feature = "herdr")]
+    if let Commands::Remote(args) = &cli.command {
+        if cli.skills_root.is_some() {
+            bail!("远程操作不能使用本机 --skills-root");
+        }
+        return remote::run(args, cli.json);
+    }
+    #[cfg(feature = "herdr")]
     if let Commands::Machines(args) = &cli.command {
         if cli.skills_root.is_some() {
             bail!("远程机器使用本机连接，不能与 --skills-root 同用");
@@ -1126,7 +1139,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
 
     let result = match cli.command {
         #[cfg(feature = "herdr")]
-        Commands::Machines(_)
+        Commands::Remote(_)
+        | Commands::Machines(_)
         | Commands::ApplyApplicationPermit { .. }
         | Commands::BuildToolsRemote { .. } => {
             unreachable!()

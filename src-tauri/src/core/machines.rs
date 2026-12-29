@@ -11,6 +11,8 @@ pub(crate) use crate::core::herdr::hc::{
 #[cfg(feature = "companion-cli")]
 use serde::Serialize;
 
+#[cfg(feature = "companion-cli")]
+pub(crate) mod cli;
 pub(crate) mod identity;
 #[cfg(feature = "cloud-sync")]
 pub(crate) mod sync;

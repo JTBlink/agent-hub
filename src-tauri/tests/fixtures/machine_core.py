@@ -4,6 +4,7 @@ import base64
 import json
 from pathlib import Path
 import sys
+import subprocess
 
 if sys.argv[1:] == ['--version']:
     print('hc 0.1.23')
@@ -41,13 +42,31 @@ while header := stream.read(9):
             reply['result']['machines'].append(added)
     elif method == 'machine.exec':
         assert params['on'] == 'build'
-        if params['argv'][:2] == ['sh', '-c']:
+        stderr = b''
+        timed_out = False
+        if params['argv'][:2] == ['sh', '-c'] and '/bin/.version' in params['argv'][2]:
+            text = subprocess.check_output(params['argv'], text=True)
+            code = 0
+        elif Path(params['argv'][0]).parent == state.parent / 'Remote Tools':
+            if params['argv'][1:] == ['--json', 'automations', '--help']:
+                text, code = subprocess.check_output(params['argv'], text=True), 0
+            else:
+                assert params['timeout'] == 42
+                text, code = json.dumps(params['argv'][1:]), 0
+        elif params['argv'][0] == 'fixture-timeout':
+            assert params['argv'][1:] == ['--json', 'automations', 'run', 'task']
+            text, code, timed_out = '', None, True
+        elif params['argv'][0] == 'fixture-error':
+            text, code, stderr = '', 7, b'{"ok":false}'
+        elif params['argv'][:2] == ['sh', '-c']:
             text = '4\n10 80.5 8 /opt/demo' if 'ps ' in params['argv'][2] else 'os=Darwin\ncpu=35\ndisk_total=1000\ndisk_available=740'
             code = 0
         else:
             assert params['cwd'] == 'C:/My Project' and params['timeout'] == 42
             text, code = json.dumps(params['argv']), 7
-        reply['result'] = dict(code=code, stdout=base64.b64encode(text.encode()).decode(), stderr='')
+        reply['result'] = dict(code=code, timed_out=timed_out,
+                               stdout=base64.b64encode(text.encode()).decode(),
+                               stderr=base64.b64encode(stderr).decode())
     elif method == 'terminal.run':
         assert params['on'] == 'build' and params['argv'] == ['cargo', 'test']
         assert params['no_parent'] and params['no_notify']
