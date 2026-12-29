@@ -12,7 +12,8 @@ export function AutomationSyncField({
   scope,
   remote,
   busy,
-  localName,
+  deviceLabels,
+  remoteOptions,
   executionDevices,
   update,
 }: {
@@ -20,7 +21,8 @@ export function AutomationSyncField({
   scope: AutomationSyncScope;
   remote?: AutomationExecutionDevice;
   busy: boolean;
-  localName?: string;
+  deviceLabels: Map<string, string>;
+  remoteOptions: React.ReactNode;
   executionDevices: AutomationExecutionDevice[];
   update: (patch: Partial<AutomationDraft>) => void;
 }) {
@@ -74,17 +76,8 @@ export function AutomationSyncField({
                 })
               }
             >
-              <option value="">{localName || t("automation.localHost")}</option>
-              {!executionDevices.length && (
-                <option disabled value="empty">
-                  {t("automation.syncScope.noPeers")}
-                </option>
-              )}
-              {executionDevices.map((device) => (
-                <option value={device.id} key={device.id}>
-                  {device.name} · {device.id.slice(0, 6)}
-                </option>
-              ))}
+              <option value="">{deviceLabels.get("local")}</option>
+              {remoteOptions}
             </ThemedSelect>
           </label>
         </>

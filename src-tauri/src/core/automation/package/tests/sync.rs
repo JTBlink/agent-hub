@@ -262,10 +262,17 @@ fn handoff_blocks_running_tasks_and_only_the_assigned_device_can_prepare() {
     let a = store::root();
     let b = tmp.path().join("peer");
     let c = tmp.path().join("observer");
-    devices::publish_at(&a, "Studio").unwrap();
+    devices::publish_at(&a, "Old alias").unwrap();
+    devices::publish().unwrap();
     devices::publish_at(&b, "Studio").unwrap();
     let peer = devices::peers(&a).pop().unwrap();
     let original = devices::peers(&b).pop().unwrap();
+    assert_eq!(
+        original.name,
+        crate::core::git_backup::sanitize_device_name(
+            &crate::core::git_backup::default_device_name()
+        )
+    );
     assert_ne!(peer.id, original.id);
     let mut input = draft();
     input.sync_scope = Some(SyncScope::Shared);

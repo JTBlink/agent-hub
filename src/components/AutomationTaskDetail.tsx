@@ -40,6 +40,7 @@ function Metric({ label, value }: { label: string; value: string }) {
 export function AutomationTaskDetail({
   task,
   localName,
+  deviceLabels,
   projectName,
   refreshKey,
   loading,
@@ -51,6 +52,7 @@ export function AutomationTaskDetail({
 }: {
   task: AutomationTask | undefined;
   localName?: string;
+  deviceLabels?: Map<string, string>;
   projectName: string | null;
   refreshKey: number;
   loading: boolean;
@@ -278,7 +280,10 @@ export function AutomationTaskDetail({
                 label={t("automation.columns.host")}
                 value={
                   !hasLocalAutomationHost(task)
-                    ? (task.definition?.execution_device?.name ??
+                    ? (deviceLabels?.get(
+                        task.definition?.execution_device?.id ?? "unassigned",
+                      ) ??
+                      task.definition?.execution_device?.name ??
                       t("automation.syncScope.unassigned"))
                     : localName || t("automation.localHost")
                 }

@@ -177,7 +177,7 @@ fn collect_overview(locale: Option<&str>, report_permission_denied: bool) -> Aut
     #[cfg(not(target_os = "macos"))]
     let _ = (locale, report_permission_denied);
     let mut report = AutomationOverview {
-        local_device_name: package::devices::local_name(&store::root()),
+        local_device_name: package::devices::local_name(),
         #[cfg(feature = "cloud-sync")]
         execution_devices: package::devices::peers(&store::root()),
         hermes_installed: super::tool_detection::is_installed("hermes"),

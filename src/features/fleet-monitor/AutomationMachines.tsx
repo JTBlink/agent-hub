@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
+import { AutomationFleet } from "../../hooks/automationFleet";
 import { FleetPins } from "./useFleetPins";
 import { FleetSidebar } from "./FleetSidebar";
 import { useFleetDirectory } from "./useFleetDirectory";
@@ -29,6 +30,7 @@ export function AutomationMachines({ children }: { children: ReactNode }) {
     sort,
     metrics,
     sourceSelect,
+    machines,
     sidebarMachines,
     machinesById,
     refresh,
@@ -65,7 +67,9 @@ export function AutomationMachines({ children }: { children: ReactNode }) {
         </p>
       )}
       {selected === "local" ? (
-        children
+        <AutomationFleet.Provider value={machines}>
+          {children}
+        </AutomationFleet.Provider>
       ) : (
         <>
           <div className="app-toolbar mb-3">

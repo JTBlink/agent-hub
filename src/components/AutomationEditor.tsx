@@ -38,7 +38,8 @@ export function AutomationEditor({
   initialDraft,
   restoreBackup = false,
   initialInactivePrompt = "",
-  localName,
+  deviceLabels,
+  remoteOptions,
   executionDevices = [],
   hermesInstalled,
   onClose,
@@ -48,7 +49,8 @@ export function AutomationEditor({
   initialDraft?: AutomationDraft;
   restoreBackup?: boolean;
   initialInactivePrompt?: string;
-  localName?: string;
+  deviceLabels: Map<string, string>;
+  remoteOptions: React.ReactNode;
   executionDevices?: AutomationExecutionDevice[];
   hermesInstalled: boolean;
   onClose: () => void;
@@ -403,7 +405,8 @@ export function AutomationEditor({
                   scope={scope}
                   remote={remote}
                   busy={busy}
-                  localName={localName}
+                  deviceLabels={deviceLabels}
+                  remoteOptions={remoteOptions}
                   executionDevices={executionDevices}
                   update={update}
                 />
@@ -509,7 +512,9 @@ export function AutomationEditor({
             ) : task?.needs_assignment && !remote ? (
               t("automation.assignPausedHint")
             ) : remote ? (
-              t("automation.syncScope.handoff", { name: remote.name })
+              t("automation.syncScope.handoff", {
+                name: deviceLabels.get(remote.id) ?? remote.name,
+              })
             ) : (
               t(
                 restoreBackup

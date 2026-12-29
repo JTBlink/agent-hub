@@ -165,12 +165,23 @@ function LocalAutomation({ fleet }: { fleet: boolean }) {
   } = useAutomationTaskOrder(data?.tasks ?? EMPTY_TASKS);
   const currentSource =
     source === "hermes" && !data?.hermes_installed ? "all" : source;
+  const {
+    localName,
+    currentHost,
+    hosts,
+    pending: pendingMachines,
+    taskCounts,
+    matchesHost,
+    setHost,
+    projectOptions,
+  } = useAutomationAssignments(data, sortedTasks, projects);
   const matching = filterAutomationTasks(
     sortedTasks,
     query,
     currentSource,
     status,
     projects,
+    hosts,
   ).filter((task) => origin === "all" || task.origin === origin);
   const visible = hideBuiltin
     ? matching.filter((task) => !task.is_builtin)
@@ -199,15 +210,24 @@ function LocalAutomation({ fleet }: { fleet: boolean }) {
   const matchesProject = (task: AutomationTask) =>
     currentProject === "all" ||
     automationProjectKey(task.project) === currentProject;
-  const {
-    localName,
-    currentHost,
-    hosts,
-    taskCounts,
-    matchesHost,
-    setHost,
-    projectOptions,
-  } = useAutomationAssignments(data, sortedTasks, projects);
+  const remoteOptions = [
+    ...(data?.execution_devices ?? []).map((device) => (
+      <option key={device.id} value={device.id}>
+        {hosts.get(device.id)}
+      </option>
+    )),
+    ...Array.from(pendingMachines, ([id, label]) => (
+      <option key={id} value={id} disabled>
+        {label}
+      </option>
+    )),
+  ];
+  if (!remoteOptions.length)
+    remoteOptions.push(
+      <option key="empty" disabled value="empty">
+        {t("automation.syncScope.noPeers")}
+      </option>,
+    );
   const copyScope = useRef(0);
   useEffect(() => {
     copyScope.current++;
@@ -343,7 +363,8 @@ function LocalAutomation({ fleet }: { fleet: boolean }) {
           initialDraft={copyDraft ?? undefined}
           restoreBackup={editor === "restore"}
           initialInactivePrompt={resume?.inactivePrompt}
-          localName={localName}
+          deviceLabels={hosts}
+          remoteOptions={remoteOptions}
           executionDevices={data?.execution_devices}
           hermesInstalled={data?.hermes_installed ?? false}
           onClose={() => {
@@ -433,6 +454,7 @@ function LocalAutomation({ fleet }: { fleet: boolean }) {
           key={selectedId}
           task={selected}
           localName={localName}
+          deviceLabels={hosts}
           projectName={automationProjectName(
             selected?.project ?? null,
             projects,
@@ -599,6 +621,8 @@ function LocalAutomation({ fleet }: { fleet: boolean }) {
         showOrigin={origin === "all"}
         assignment={{
           localName,
+          deviceLabels: hosts,
+          remoteOptions,
           devices: data?.execution_devices ?? [],
           busy: busyId !== null || restored,
           projectOptions,

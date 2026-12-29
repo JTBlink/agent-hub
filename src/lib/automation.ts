@@ -160,6 +160,7 @@ export function filterAutomationTasks(
   source: AutomationSourceFilter,
   status: string,
   projects: Project[] = [],
+  hosts?: ReadonlyMap<string, string>,
 ) {
   const search = query.trim().toLocaleLowerCase();
   return tasks.filter(
@@ -169,6 +170,11 @@ export function filterAutomationTasks(
       (status === "all" || task.status === status) &&
       [
         task.name,
+        hosts?.get(
+          hasLocalAutomationHost(task)
+            ? "local"
+            : (task.definition?.execution_device?.id ?? "unassigned"),
+        ),
         task.definition?.execution_device?.name,
         task.definition?.description,
         task.identifier,

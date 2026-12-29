@@ -139,6 +139,7 @@ pub(crate) struct Machine {
     pub os: Option<String>,
     pub arch: Option<String>,
     pub hostname: Option<String>,
+    pub automation_device_id: Option<String>,
     #[serde(default)]
     pub ip_addresses: Vec<std::net::IpAddr>,
     pub cpu_topology: CpuTopology,

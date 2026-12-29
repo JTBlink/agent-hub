@@ -40,17 +40,13 @@ fn local_id(state: &Path, create: bool) -> Result<String, String> {
     Ok(id)
 }
 
-pub(in crate::core::automation) fn local_name(state: &Path) -> String {
+pub(in crate::core::automation) fn local_name() -> String {
     #[cfg(feature = "cloud-sync")]
     {
-        local_id(state, false)
-            .and_then(|id| lookup(&id))
-            .map(|device| device.name)
-            .unwrap_or_else(|_| crate::core::git_backup::default_device_name())
+        crate::core::git_backup::default_device_name()
     }
     #[cfg(not(feature = "cloud-sync"))]
     {
-        let _ = state;
         gethostname::gethostname()
             .to_string_lossy()
             .trim_end_matches(".local")
@@ -64,8 +60,8 @@ fn directory() -> PathBuf {
 }
 
 #[cfg(feature = "cloud-sync")]
-pub(crate) fn publish(name: &str) -> Result<(), String> {
-    publish_at(&store::root(), name)
+pub(crate) fn publish() -> Result<(), String> {
+    publish_at(&store::root(), &local_name())
 }
 
 #[cfg(feature = "cloud-sync")]
@@ -200,7 +196,7 @@ pub(super) fn assign(
         #[cfg(feature = "cloud-sync")]
         lookup(target)?
     } else {
-        let name = local_name(state);
+        let name = local_name();
         ExecutionDevice {
             id: local,
             name,

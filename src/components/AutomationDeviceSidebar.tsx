@@ -49,11 +49,6 @@ export function AutomationDeviceSidebar({
         <Icon size={15} aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate" title={name}>
           {name}
-          {id === "local" && name !== t("automation.localHost") && (
-            <small className="block text-muted">
-              {t("automation.localHost")}
-            </small>
-          )}
         </span>
         <span className="tabular-nums text-muted">{count}</span>
       </button>

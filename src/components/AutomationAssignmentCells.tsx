@@ -17,6 +17,8 @@ import { ConfirmDialog } from "./ConfirmDialog";
 
 export type AssignmentControls = {
   localName: string;
+  deviceLabels: Map<string, string>;
+  remoteOptions: React.ReactNode;
   devices: AutomationExecutionDevice[];
   projectOptions: { path: string; label: string }[];
   busy: boolean;
@@ -38,6 +40,7 @@ export function AutomationAssignmentCells({
   const { t } = useTranslation();
   const [target, setTarget] = useState<AutomationExecutionDevice>();
   const { localName, devices, busy, save } = controls;
+  const labels = controls.deviceLabels;
   const draft = task.definition;
   const nonLocal = !hasLocalAutomationHost(task);
   const editable =
@@ -55,7 +58,9 @@ export function AutomationAssignmentCells({
       ? t("automation.syncScope.chooseDevice")
       : t("automation.syncScope.unassigned");
   const name = nonLocal
-    ? (draft?.execution_device?.name ?? unassignedLabel)
+    ? draft?.execution_device
+      ? (labels.get(draft.execution_device.id) ?? draft.execution_device.name)
+      : unassignedLabel
     : localName;
   const path = draft?.workdir ?? "";
   const Icon = nonLocal ? Server : Monitor;
@@ -129,19 +134,8 @@ export function AutomationAssignmentCells({
                 {name}
               </option>
             )}
-            <option value={LOCAL_DEVICE}>
-              {localName} · {t("automation.localHost")}
-            </option>
-            {devices.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name} · {d.id.slice(0, 6)}
-              </option>
-            ))}
-            {!devices.length && (
-              <option disabled value="empty">
-                {t("automation.syncScope.noPeers")}
-              </option>
-            )}
+            <option value={LOCAL_DEVICE}>{labels.get(LOCAL_DEVICE)}</option>
+            {controls.remoteOptions}
           </ThemedSelect>
         ) : (
           <span className="flex items-center gap-1.5">
@@ -151,10 +145,6 @@ export function AutomationAssignmentCells({
         )}
         {task.origin === "agent_hub" && draft && (
           <span className="block truncate text-xs text-muted">
-            {!nonLocal &&
-              draft.sync_scope !== "local" &&
-              localName !== t("automation.localHost") &&
-              t("automation.localHost") + " · "}
             {t(`automation.syncScope.${draft.sync_scope ?? "shared"}`)}
           </span>
         )}
@@ -165,7 +155,9 @@ export function AutomationAssignmentCells({
               open
               tone="warning"
               title={t("automation.handoffTitle", { name: task.name })}
-              message={t("automation.handoffMessage", { name: target.name })}
+              message={t("automation.handoffMessage", {
+                name: labels.get(target.id) ?? target.name,
+              })}
               confirmLabel={t("automation.handoffConfirm")}
               onClose={() => setTarget(undefined)}
               onConfirm={async () => {

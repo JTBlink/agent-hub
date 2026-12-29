@@ -85,6 +85,7 @@ impl Entry {
                     .to_owned()
                 }),
                 arch: local.then(|| std::env::consts::ARCH.to_owned()),
+                automation_device_id: None,
                 hostname: local.then(|| gethostname::gethostname().to_string_lossy().into_owned()),
                 ip_addresses: Vec::new(),
                 cpu_topology: CpuTopology::default(),
@@ -674,6 +675,7 @@ impl FleetMonitor {
                             entry.machine.os = Some(reading.os);
                             entry.machine.arch = reading.arch;
                             entry.machine.hostname = reading.hostname;
+                            entry.machine.automation_device_id = reading.automation_device_id;
                             entry.machine.cpu_topology = reading.cpu_topology;
                             entry.ticks = reading.ticks;
                             entry.last_tick_at = reading.ticks.map(|_| at);

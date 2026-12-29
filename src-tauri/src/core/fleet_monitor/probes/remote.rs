@@ -47,6 +47,7 @@ pub(in crate::core::fleet_monitor) struct Reading {
     pub os: String,
     pub arch: Option<String>,
     pub hostname: Option<String>,
+    pub automation_device_id: Option<String>,
     pub ip_addresses: Vec<std::net::IpAddr>,
     pub cpu_topology: CpuTopology,
     pub point: Point,
@@ -74,7 +75,20 @@ pub(in crate::core::fleet_monitor) fn sample(
     at: i64,
 ) -> Result<Reading> {
     let request = machine_ref(target);
-    let output = remote_probe(session, &request, os, POSIX, WINDOWS)?;
+    let app = crate::product::application_id();
+    if !app
+        .bytes()
+        .all(|c| c.is_ascii_alphanumeric() || b".-_".contains(&c))
+    {
+        bail!("Invalid application identifier");
+    }
+    let output = remote_probe(
+        session,
+        &request,
+        os,
+        &POSIX.replace("__APP_ID__", &app),
+        &WINDOWS.replace("__APP_ID__", &app),
+    )?;
     parse_reading(&output, at)
 }
 
@@ -149,6 +163,11 @@ fn parse_reading(output: impl AsRef<[u8]>, at: i64) -> Result<Reading> {
         os: system.os,
         arch: system.arch,
         hostname: system.hostname,
+        automation_device_id: values
+            .get("automation_device")
+            .copied()
+            .filter(|value| uuid::Uuid::parse_str(value).is_ok_and(|id| id.to_string() == *value))
+            .map(str::to_owned),
         cpu_topology: CpuTopology::new(
             values
                 .get("cpu_logical")

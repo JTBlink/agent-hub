@@ -1,3 +1,18 @@
+# The public sync UUID links a machine to its Git registration, never by name.
+case "$os" in
+    Darwin) data="$HOME/Library/Application Support" ;;
+    Linux) data="${XDG_DATA_HOME:-$HOME/.local/share}" ;;
+esac
+device_file="${AGENT_HUB_AUTOMATION_HOME:-$data/__APP_ID__/automations}/device-id"
+if [ -f "$device_file" ] && [ ! -L "$device_file" ] && [ -r "$device_file" ]; then
+    # Preserve a trailing newline so a malformed 37-byte record cannot match.
+    device_id=$(head -c 37 "$device_file" 2>/dev/null; printf .)
+    device_id=${device_id%.}
+    case "$device_id" in
+        *[!0-9a-f-]*) ;;
+        *) [ "${#device_id}" -eq 36 ] && printf 'automation_device=%s\n' "$device_id" ;;
+    esac
+fi
 case "$os" in
     Linux)
         awk '/^cpu / { total=0; for(i=2;i<=9;i++) total+=$i; printf "total=%.0f\nidle=%.0f\n",total,$5+$6; exit }' /proc/stat

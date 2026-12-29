@@ -15,6 +15,7 @@ export interface FleetMachine {
   name: string;
   local: boolean;
   hostname?: string | null;
+  automation_device_id?: string | null;
   ip_addresses?: string[];
   connection: "online" | "offline" | "unknown";
   sampling: "pending" | "fresh" | "stale" | "unavailable";

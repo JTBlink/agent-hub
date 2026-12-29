@@ -1,3 +1,7 @@
+import {
+  AutomationFleet,
+  type AutomationMachine,
+} from "../../hooks/automationFleet";
 import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
 // @vitest-environment jsdom
 import { act, StrictMode } from "react";
@@ -322,12 +326,21 @@ async function recommendationsAsBackups() {
     })),
   );
 }
-async function render(path = "/automation") {
+async function render(
+  path = "/automation",
+  machines: AutomationMachine[] = [],
+) {
   await act(async () =>
     root.render(
       <StrictMode>
         <MemoryRouter initialEntries={[path]}>
-          <Automation />
+          {machines.length ? (
+            <AutomationFleet.Provider value={machines}>
+              <Automation />
+            </AutomationFleet.Provider>
+          ) : (
+            <Automation />
+          )}
           <CurrentLocation />
         </MemoryRouter>
       </StrictMode>,
@@ -1930,7 +1943,12 @@ it("rebinds a project in the list and requires confirmation before handing off a
     ],
   });
   await render();
-  expect(container.querySelector("tbody")?.textContent).toContain("Laptop");
+  await input(i18n.t("automation.search"), "Laptop");
+  expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
+  expect(container.querySelector("tbody")?.textContent).toContain(
+    "本机 · Laptop",
+  );
+  await input(i18n.t("automation.search"), "");
   await select("筛选执行设备", peer.id);
   expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
   expect(container.querySelector("tbody")?.textContent).toContain("只读");
@@ -1963,19 +1981,73 @@ it("rebinds a project in the list and requires confirmation before handing off a
   expect(container.querySelector("h1")?.textContent).not.toBe(task.name);
 });
 
+it("joins the entire fleet by registered ID only and keeps unavailable hosts visible", async () => {
+  const peer = { id: "registered", name: "old", generation: 0 };
+  vi.mocked(api.getAutomationOverview).mockResolvedValue({
+    tasks: [],
+    issues: [],
+    hermes_installed: true,
+    execution_devices: [peer],
+  });
+  const machine = {
+    local: false,
+    os: "macOS",
+    connection: "online",
+    name: "old",
+  };
+  await render("/automation", [
+    {
+      ...machine,
+      id: "remote:a",
+      automation_device_id: peer.id,
+      hostname: "runner.local",
+    },
+    { ...machine, id: "remote:b" },
+    { ...machine, id: "remote:c", name: "win", os: "Windows" },
+    { ...machine, id: "remote:d", name: "studio", connection: "offline" },
+  ]);
+  await click("新建自动化");
+  await select("同步范围", "shared");
+  const menu = container.querySelector<HTMLSelectElement>(
+    'select[aria-label="执行设备"]',
+  )!;
+  expect(Array.from(menu.options, (o) => [o.text, o.disabled])).toEqual([
+    ["本机", false],
+    ["runner", false],
+    ["old · 待同步", true],
+    ["win · Shell 不兼容", true],
+    ["studio · 离线，未确认", true],
+  ]);
+  expect(menu.options[1].value).toBe(peer.id);
+});
+
 it("assigns a shared task to one peer and leaves it paused until reviewed there", async () => {
   const peer = { id: "device-b", name: "Studio", generation: 0 };
   vi.mocked(api.getAutomationOverview).mockResolvedValue({
     tasks: [],
     issues: [],
     hermes_installed: false,
-    execution_devices: [peer],
+    local_device_name: "Laptop.local",
+    execution_devices: [
+      peer,
+      { ...peer, id: "123456-a", name: "Runner.local" },
+      { ...peer, id: "abcdef-b", name: "Runner" },
+    ],
   });
   await render();
   await click("新建自动化");
   await input("名称", "指定设备");
   await input("执行命令", "printf test");
   await select("同步范围", "shared");
+  const devices = container.querySelector<HTMLSelectElement>(
+    'select[aria-label="执行设备"]',
+  )!;
+  expect(Array.from(devices.options, (option) => option.text)).toEqual([
+    "本机 · Laptop",
+    "Studio",
+    "Runner · 123456",
+    "Runner · abcdef",
+  ]);
   await select("执行设备", peer.id);
   expect(container.querySelector("form")?.textContent).toContain(
     "请在 Studio 上确认",
