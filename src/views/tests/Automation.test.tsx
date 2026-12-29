@@ -653,6 +653,15 @@ it("targets the automation's repository instead of the open project", async () =
   );
   await click("用 Agent 排查");
   const panel = container.querySelector("aside")!;
+  const composer = panel.querySelector("textarea")!;
+  const diagnosis = composer.value;
+  expect(diagnosis).toContain("请排查这个自动化任务");
+  await input("给 Agent 的请求", "");
+  await refreshAgentContext();
+  expect(composer.value).toBe(diagnosis);
+  await input("给 Agent 的请求", "只分析失败原因");
+  await click("用 Agent 排查");
+  expect(composer.value).toBe("只分析失败原因");
   expect(
     panel.querySelector<HTMLSelectElement>('select[aria-label="项目工作区"]')!
       .value,

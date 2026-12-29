@@ -253,6 +253,8 @@ export function useAgentSidebarComposer(
     );
     if (bound && bound.projectId !== selectedWorkspace?.projectId)
       setSelectedWorkspace(undefined);
+    if (next.instruction && !instruction.trim())
+      setInstruction(next.instruction);
     onContextChange(next);
     if (next.loadContext) {
       announceCapture.current = true;
