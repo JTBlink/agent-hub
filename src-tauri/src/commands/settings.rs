@@ -59,6 +59,13 @@ pub async fn set_settings(
     let key_for_store = key.clone();
     let value_for_store = value.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(feature = "cloud-sync")]
+        if key_for_store == crate::core::backup_workspace::ssh::SETTING {
+            crate::core::backup_workspace::ssh::configure(&store, &value_for_store)
+                .map_err(|e| AppError::io(format!("{e:#}")))?;
+            crate::core::cloud_sync::notify_central_change();
+            return Ok(());
+        }
         store
             .set_setting(&key_for_store, &value_for_store)
             .map_err(AppError::db)?;

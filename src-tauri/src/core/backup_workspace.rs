@@ -1,6 +1,7 @@
 //! Separate Git worktree from the shared live Skills library.
 //! Callers hold RepoLock across projection, Git operations and publication.
 mod files;
+pub(crate) mod ssh;
 #[cfg(test)]
 mod tests;
 mod user_config;
@@ -357,6 +358,7 @@ pub(crate) fn prepare_unlocked(store: &SkillStore) -> Result<()> {
     }
     project_metadata(&live.join(".agent-hub"), &root.join(".agent-hub"), true)?;
     fs::write(root.join(LAYOUT), b"{\"version\":1}\n")?;
+    ssh::export(store)?;
     let user_config_before = Some(user_config::export(&root)?);
     let journal = Journal {
         live_root: live,
@@ -460,6 +462,7 @@ pub(crate) fn finish_unlocked(store: &SkillStore) -> Result<()> {
     if changed.is_empty() && !metadata_changed && !config_changed {
         super::automation::package::sync::reconcile(store);
         fs::remove_file(journal_path())?;
+        ssh::apply(store)?;
         return Ok(());
     }
     for name in &changed {
@@ -523,6 +526,7 @@ pub(crate) fn finish_unlocked(store: &SkillStore) -> Result<()> {
     }
     super::automation::package::sync::reconcile(store);
     fs::remove_file(journal_path())?;
+    ssh::apply(store)?;
     Ok(())
 }
 

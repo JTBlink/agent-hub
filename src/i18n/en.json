@@ -1445,6 +1445,8 @@
     "errorGeneric": "Could not set this up."
   },
   "backup": {
+    "sshTitle": "Sync system SSH hosts",
+    "sshDescription": "Sync aliases, addresses, usernames and ports through the cloud repository on this device. Terminal and AgentHub share these hosts. Local aliases take precedence. Keys and commands stay local.",
     "preferencesTitle": "Sync settings",
     "title": "Cloud Sync",
     "subtitle": "Sync your skill library across devices through a Git repository and keep versions you can restore.",

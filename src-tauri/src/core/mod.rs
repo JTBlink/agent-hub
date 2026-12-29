@@ -74,6 +74,8 @@ pub mod skill_rename;
 pub mod skill_store;
 pub mod skill_versions;
 pub mod skillssh_api;
+#[cfg(any(feature = "herdr", feature = "cloud-sync"))]
+mod ssh_config;
 pub mod state_store;
 pub mod sync_engine;
 pub mod sync_metadata;

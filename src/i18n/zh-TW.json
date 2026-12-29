@@ -1434,6 +1434,8 @@
     "errorGeneric": "啟用失敗。"
   },
   "backup": {
+    "sshTitle": "同步系統 SSH 設定",
+    "sshDescription": "在此裝置開啟後，透過雲端儲存庫同步別名、位址、使用者名稱和連接埠。終端機與 AgentHub 共用，本機同名設定優先。金鑰和命令留在本機。",
     "preferencesTitle": "同步設定",
     "title": "雲端同步",
     "subtitle": "透過 Git 儲存庫在多台裝置間同步技能庫，並保留可還原的歷史版本。",

@@ -1434,6 +1434,8 @@
     "errorGeneric": "启用失败。"
   },
   "backup": {
+    "sshTitle": "同步系统 SSH 配置",
+    "sshDescription": "在本机开启后，通过云端仓库同步别名、地址、用户名和端口。终端和 AgentHub 共用，本机同名配置优先。密钥和命令留在本机。",
     "preferencesTitle": "同步设置",
     "title": "云端同步",
     "subtitle": "通过 Git 仓库在多台设备间同步技能库，并保留可恢复的历史版本。",
