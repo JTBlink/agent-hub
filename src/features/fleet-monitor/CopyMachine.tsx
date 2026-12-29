@@ -12,14 +12,7 @@ type State = "ready" | "busy" | "copied" | "missing" | "failed";
 let latest: symbol;
 let pendingWrite = Promise.resolve();
 
-export function CopyMachine({
-  machine,
-  source,
-}: {
-  machine: FleetMachine;
-  source: string;
-}) {
-  const { t } = useTranslation();
+function useFleetCopy(getText: () => Promise<string | null>) {
   const [state, setState] = useState<State>("ready");
   const active = useRef(false);
   useEffect(() => {
@@ -27,7 +20,7 @@ export function CopyMachine({
     return () => {
       active.current = false;
     };
-  }, [source, machine.id]);
+  }, []);
   useEffect(() => {
     if (state === "ready" || state === "busy") return;
     const timer = setTimeout(
@@ -43,37 +36,12 @@ export function CopyMachine({
     latest = ticket;
     setState("busy");
     try {
-      const target = machine.local
-        ? {
-            source,
-            machine_id: machine.id,
-            name: t("fleetMonitor.local"),
-            state: machine.connection,
-            ssh: null,
-          }
-        : await resolveMachineConnection(source, machine.id);
+      const text = await getText();
       if (!active.current || latest !== ticket) return;
-      if (!target) {
+      if (text === null) {
         setState("missing");
         return;
       }
-      const ips = machineIps(machine);
-      const text = JSON.stringify(
-        {
-          ...target,
-          local: machine.local,
-          hostname: machine.hostname || undefined,
-          ...(ips && {
-            [ips.current && target.state === "connected"
-              ? "ip_addresses"
-              : "last_known_ip_addresses"]: ips.addresses,
-          }),
-          os: machine.os,
-          arch: machine.arch,
-        },
-        null,
-        2,
-      );
       const write = pendingWrite.then(() => {
         if (active.current && latest === ticket) return writeText(text);
       });
@@ -86,6 +54,77 @@ export function CopyMachine({
       if (active.current && latest !== ticket) setState("ready");
     }
   }
+  return { state, copy };
+}
+
+export function CopyIp({ ip }: { ip: string }) {
+  const { t } = useTranslation();
+  const { state, copy } = useFleetCopy(async () => ip);
+  const label = t("fleetMonitor.copyIp", { ip });
+  return (
+    <span className="relative">
+      <button
+        type="button"
+        dir="ltr"
+        className="max-w-full rounded cursor-pointer hover:underline focus-visible:underline [overflow-wrap:anywhere]"
+        title={label}
+        aria-label={label}
+        disabled={state === "busy"}
+        onClick={() => void copy()}
+      >
+        {ip}
+      </button>
+      {(state === "copied" || state === "failed") && (
+        <span
+          className="fleet-copy-result"
+          role={state === "failed" ? "alert" : "status"}
+        >
+          {state === "failed"
+            ? t("fleetMonitor.copyConnectionError")
+            : t("fleetMonitor.ipCopied")}
+        </span>
+      )}
+    </span>
+  );
+}
+
+export function CopyMachine({
+  machine,
+  source,
+}: {
+  machine: FleetMachine;
+  source: string;
+}) {
+  const { t } = useTranslation();
+  const { state, copy } = useFleetCopy(async () => {
+    const target = machine.local
+      ? {
+          source,
+          machine_id: machine.id,
+          name: t("fleetMonitor.local"),
+          state: machine.connection,
+          ssh: null,
+        }
+      : await resolveMachineConnection(source, machine.id);
+    if (!target) return null;
+    const ips = machineIps(machine);
+    return JSON.stringify(
+      {
+        ...target,
+        local: machine.local,
+        hostname: machine.hostname || undefined,
+        ...(ips && {
+          [ips.current && (machine.local || target.state === "connected")
+            ? "ip_addresses"
+            : "last_known_ip_addresses"]: ips.addresses,
+        }),
+        os: machine.os,
+        arch: machine.arch,
+      },
+      null,
+      2,
+    );
+  });
   const error = state === "missing" || state === "failed";
   const message =
     state === "missing"

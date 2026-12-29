@@ -11,7 +11,7 @@ export function machineHostname(machine: FleetMachine, displayName: string) {
 
 /** Observed interfaces are display metadata, never SSH destinations. */
 export function machineIps(machine: FleetMachine) {
-  if (machine.local || !machine.ip_addresses?.length) return null;
+  if (!machine.ip_addresses?.length) return null;
   const current =
     machine.connection === "online" && machine.sampling === "fresh";
   return {

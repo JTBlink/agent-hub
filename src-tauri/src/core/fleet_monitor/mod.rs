@@ -542,11 +542,15 @@ impl FleetMonitor {
             };
             let point = probes::system_load(probes::system_volume(snapshot), initial);
             let volumes = volumes::local();
+            let ips = crate::core::machine_identity::read_local()
+                .map(|identity| identity.monitor_ips())
+                .unwrap_or_default();
             let mut data = lock(&self.data);
             let Runtime { local, stored, .. } = &mut *data;
             local.connection(Connection::Online, initial);
             local.machine.cpu_topology = cpu_topology;
             local.machine.volumes = volumes;
+            local.machine.ip_addresses = ips;
             local.sampled(point);
             assess(
                 local,

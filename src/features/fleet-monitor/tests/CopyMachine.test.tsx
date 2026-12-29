@@ -111,12 +111,14 @@ it("marks local access explicitly and never guesses an SSH host", async () => {
     id: "local",
     local: true,
     connection: "online",
+    sampling: "fresh",
   });
   await act(async () => button.click());
   expect(listMachines).not.toHaveBeenCalled();
   expect(JSON.parse(vi.mocked(writeText).mock.calls[0][0])).toMatchObject({
     machine_id: "local",
     local: true,
+    ip_addresses: ["192.0.2.42"],
     ssh: null,
   });
 });

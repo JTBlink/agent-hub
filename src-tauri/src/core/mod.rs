@@ -47,6 +47,9 @@ pub mod hosts;
 pub mod install_cancel;
 pub mod installer;
 pub mod log_sanitize;
+#[cfg(any(feature = "herdr", feature = "fleet-monitor"))]
+#[path = "machines/identity.rs"]
+pub(crate) mod machine_identity;
 #[cfg(feature = "herdr")]
 pub(crate) mod machines;
 #[cfg(feature = "cloud-sync")]

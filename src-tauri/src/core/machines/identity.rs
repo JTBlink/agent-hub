@@ -1,10 +1,13 @@
 //! On-demand host information for the selected machine. Never used to route commands.
-use super::{remote_probe, MachineRef};
+#[cfg(feature = "herdr")]
+use super::machines::{remote_probe, MachineRef};
 use anyhow::{bail, Result};
 use serde::Serialize;
 use std::{collections::HashMap, net::IpAddr};
 
+#[cfg(any(feature = "herdr", not(windows)))]
 const POSIX: &str = include_str!("identity.sh");
+#[cfg(any(feature = "herdr", windows))]
 const WINDOWS: &str = include_str!("identity.ps1");
 
 #[derive(Debug, Serialize)]
@@ -16,22 +19,26 @@ pub(crate) struct MachineIdentity {
     pub arch: Option<String>,
 }
 
+#[cfg(feature = "herdr")]
 pub(crate) fn read(source: &str, machine: Option<&MachineRef>) -> Result<MachineIdentity> {
-    let output = if let Some(peer) = machine {
-        remote_probe(source, peer, None, POSIX, WINDOWS)?
-    } else {
-        #[cfg(windows)]
-        let (program, args) = (
-            "powershell",
-            &["-NoProfile", "-NonInteractive", "-Command", WINDOWS][..],
-        );
-        #[cfg(not(windows))]
-        let (program, args) = ("/bin/sh", &["-c", POSIX][..]);
-        crate::core::cli_process::command_with_timeout(program, args, &[], 6)
-            .map_err(anyhow::Error::msg)?
-            .into_bytes()
+    let Some(peer) = machine else {
+        return read_local();
     };
+    let output = remote_probe(source, peer, None, POSIX, WINDOWS)?;
     from_fields(&fields(&output))
+}
+
+pub(crate) fn read_local() -> Result<MachineIdentity> {
+    #[cfg(windows)]
+    let (program, args) = (
+        "powershell",
+        &["-NoProfile", "-NonInteractive", "-Command", WINDOWS][..],
+    );
+    #[cfg(not(windows))]
+    let (program, args) = ("/bin/sh", &["-c", POSIX][..]);
+    let output = crate::core::cli_process::command_with_timeout(program, args, &[], 6)
+        .map_err(anyhow::Error::msg)?;
+    from_fields(&fields(output.as_bytes()))
 }
 
 #[cfg(feature = "fleet-monitor")]

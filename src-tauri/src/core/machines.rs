@@ -13,7 +13,7 @@ use serde::Serialize;
 
 #[cfg(feature = "companion-cli")]
 pub(crate) mod cli;
-pub(crate) mod identity;
+pub(crate) use super::machine_identity as identity;
 #[cfg(feature = "cloud-sync")]
 pub(crate) mod sync;
 

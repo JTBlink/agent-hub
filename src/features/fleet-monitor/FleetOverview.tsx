@@ -1,3 +1,4 @@
+import { CopyIp } from "./CopyMachine";
 import { useContext, useEffect, useRef } from "react";
 import {
   ArrowUpRight,
@@ -346,9 +347,7 @@ function MachineIdentity({
           {ips.addresses.map((ip, i) => (
             <span key={ip}>
               {i > 0 && " / "}
-              <bdi dir="ltr" className="select-all cursor-text">
-                {ip}
-              </bdi>
+              <CopyIp ip={ip} />
             </span>
           ))}
         </span>

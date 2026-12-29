@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { act, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
@@ -12,6 +13,7 @@ import { agentContextText } from "../../../lib/agentSidebarContext";
 import { FleetMonitorPage } from "../FleetMonitorPage";
 import { resolveMachineConnection } from "@app/herdr";
 
+vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
 vi.mock("../../../context/AppContext", () => ({
   useApp: () => ({ projects: [] }),
 }));
@@ -40,6 +42,7 @@ vi.mock("../useFleetSnapshot", () => ({
           sampling: "fresh",
           os: "macOS",
           arch: "arm64",
+          ip_addresses: ["192.0.2.1"],
         },
         {
           id: "remote:b",
@@ -104,9 +107,20 @@ it("captures visible machines or a selected machine with source-checked SSH deta
     expect(host.querySelector('li[aria-label="Build"]')?.textContent).toContain(
       "192.0.2.43",
     );
-    expect(
-      host.querySelector('li[aria-label="Local"]')?.textContent,
-    ).not.toContain("192.0.2.");
+    expect(host.querySelector('li[aria-label="Local"]')?.textContent).toContain(
+      "192.0.2.1",
+    );
+    expect(agentContextText(read().sections!)).toContain("192.0.2.1");
+    for (const ip of ["192.0.2.1", "192.0.2.43"]) {
+      const button = host.querySelector<HTMLButtonElement>(
+        `button[aria-label="Copy IP address ${ip}"]`,
+      )!;
+      await act(async () => button.click());
+      expect(writeText).toHaveBeenLastCalledWith(ip);
+      expect(
+        button.parentElement?.querySelector('[role="status"]'),
+      ).toBeTruthy();
+    }
     const filter = host.querySelector<HTMLInputElement>(
       'input[type="search"]',
     )!;

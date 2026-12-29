@@ -2650,6 +2650,8 @@
     "connectionCopied": "Machine details copied",
     "copyConnectionError": "Could not copy. Try again.",
     "connectionMissing": "No unique SSH target found. Check machine settings.",
+    "copyIp": "Copy IP address {{ip}}",
+    "ipCopied": "IP address copied",
     "ipAddress": "IP",
     "lastIp": "Last known IP",
     "hostName": "Hostname",
