@@ -3536,6 +3536,8 @@
     "paneCount": "{{count}} 個窗格",
     "goToSession": "切換至 {{name}} · {{path}}",
     "closeSession": "關閉 {{name}} · {{path}}",
+    "closeLastTab": "關閉最後一個分頁？",
+    "closeLastTabMessage": "將關閉「{{name}}」中的全部 {{total}} 個終端機。",
     "closeTab": "關閉終端分頁 {{number}}",
     "herdrFocusUnavailable": "無法確認目前聚焦窗格，請在終端中選擇窗格後重試。",
     "closeHerdrPaneConfirm": "關閉目前 Herdr 窗格？其中執行的程序將終止。",

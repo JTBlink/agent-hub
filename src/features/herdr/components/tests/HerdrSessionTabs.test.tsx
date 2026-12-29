@@ -276,12 +276,14 @@ it("keeps the strip in the current Core session while its tabs are closed", asyn
     expect(titles()).toEqual(["default-2"]);
     expect(shown()).toBe("default/hc:t2");
     await closeTab("default-2");
+    await confirmClose(host);
     expect(titles()).toEqual([]);
     expect(shown()).toBeUndefined();
     await select("hc:review");
     check("hc:review", 1);
     await closeTab("hc:review-1");
     await closeTab("hc:review-2");
+    await confirmClose(host);
     expect(titles()).toEqual([]);
     sessions.openReviewTab();
     await act(async () => {
@@ -296,3 +298,14 @@ it("keeps the strip in the current Core session while its tabs are closed", asyn
     vi.unstubAllGlobals();
   }
 });
+
+function confirmClose(host: HTMLElement) {
+  const buttons = host.querySelectorAll<HTMLButtonElement>(
+    '[role="alertdialog"] button',
+  );
+  const confirm = Array.from(buttons).find(
+    (button) => button.textContent === "common.confirm",
+  );
+  expect(confirm).toBeDefined();
+  return act(async () => confirm!.click());
+}

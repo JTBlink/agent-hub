@@ -525,12 +525,14 @@ it("drops a closing tab from the strip at once and shows it again when the close
     );
     expect(titles()).toEqual(["Build"]);
     await close();
+    await confirmClose(host);
     // Herdr Core has not answered yet.
     expect(titles()).toEqual([]);
     await act(async () => settle.reject(new Error("Core is busy")));
     expect(titles()).toEqual(["Build"]);
     expect(host.textContent).toContain("Core is busy");
     await close();
+    await confirmClose(host);
     expect(titles()).toEqual([]);
     expect(invoke).not.toHaveBeenCalledWith(
       "terminal_close",
@@ -965,6 +967,16 @@ it("closes old tabs and splits when switching worktrees and preserves the curren
   expect(creations()).toHaveLength(beforeSwitch + 2);
   await click('[data-nav="topic"]');
   await click('[aria-label="terminal.closeTab"]');
+  expect(host.querySelector('[role="alertdialog"]')?.textContent).toContain(
+    "terminal.closeLastTab",
+  );
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  });
+  expect(host.querySelector('[role="alertdialog"]')).toBeNull();
+  expect(inputs()).toHaveLength(1);
+  await click('[aria-label="terminal.closeTab"]');
+  await confirmClose(host);
   expect(host.querySelector('[role="tab"]')).toBeNull();
   await click('[data-nav="main"]');
   await click('[data-nav="topic"]');
@@ -2487,3 +2499,14 @@ it("keeps the terminal route while the sidebar discovers the first Herdr workspa
     await act(async () => root.unmount());
   }
 });
+
+function confirmClose(host: HTMLElement) {
+  const buttons = host.querySelectorAll<HTMLButtonElement>(
+    '[role="alertdialog"] button',
+  );
+  const confirm = Array.from(buttons).find(
+    (button) => button.textContent === "common.confirm",
+  );
+  expect(confirm).toBeDefined();
+  return act(async () => confirm!.click());
+}

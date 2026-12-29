@@ -3597,6 +3597,8 @@
     "paneCount": "{{count}} panes",
     "goToSession": "Switch to {{name}} · {{path}}",
     "closeSession": "Close {{name}} · {{path}}",
+    "closeLastTab": "Close the last tab?",
+    "closeLastTabMessage": "Closing “{{name}}” will close all terminals in this tab ({{total}}).",
     "closeTab": "Close terminal tab {{number}}",
     "herdrFocusUnavailable": "Cannot identify the focused pane. Select a pane in the terminal and try again.",
     "closeHerdrPaneConfirm": "Close the current Herdr pane? Processes running in it will stop.",

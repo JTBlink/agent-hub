@@ -5,21 +5,21 @@ import { Link, MemoryRouter, useLocation, type To } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { createInstance } from "i18next";
-import zh from "../../i18n/zh.json";
-import { makeProject } from "../../../tests/fixtures/workspace";
+import zh from "../../../i18n/zh.json";
+import { makeProject } from "../../../../tests/fixtures/workspace";
 import {
   createTerminalTab,
   readTerminalLayout,
   writeTerminalLayout,
   terminalScopeKey,
   TERMINAL_PANE_LIMIT,
-} from "../../lib/terminalLayout";
-import type { Project } from "../../lib/tauri";
+} from "../../../lib/terminalLayout";
+import type { Project } from "../../../lib/tauri";
 import {
   manualWorkspaceSelectionState,
   worktreeUrl,
-} from "../../lib/worktreeApi";
-import { TerminalWorkspace } from "./TerminalWorkspace";
+} from "../../../lib/worktreeApi";
+import { TerminalWorkspace } from "../TerminalWorkspace";
 
 const productBuild = vi.hoisted(() => ({ herdr: true }));
 vi.mock("@app/herdr", async (importOriginal) => ({
@@ -41,7 +41,7 @@ vi.mock("react-i18next", () => ({
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), Channel: class {} }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
 vi.mock("@xterm/xterm", async () => ({
-  Terminal: (await import("../../test/terminalEmulator")).TerminalEmulator,
+  Terminal: (await import("../../../test/terminalEmulator")).TerminalEmulator,
 }));
 vi.mock("@xterm/addon-fit", () => ({
   FitAddon: class {
@@ -543,14 +543,18 @@ it("keeps the restored layout in sync as Core closes a split pane and a tab", as
     snapshot = { ...snapshot, panes: [], tabs: [] };
   });
   await click("关闭终端标签 1");
+  await click("确认");
   expect(invoke).toHaveBeenCalledWith("herdr_action", {
     action: "close",
     target: expect.objectContaining({ pane_id: reopened.pane_id }),
     text: undefined,
   });
   expect(visibleTabNames()).toEqual(["New review"]);
+  expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
+    "Core temporarily unavailable",
+  );
   canClose = true;
-  await click("关闭终端标签 1");
+  await click("确认");
   expect(visibleTabNames()).toEqual([]);
 });
 

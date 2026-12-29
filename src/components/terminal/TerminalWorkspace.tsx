@@ -1,3 +1,4 @@
+import { ConfirmDialog } from "../ConfirmDialog";
 import { useActiveShotPane } from "../../hooks/useShotAttachment";
 import {
   isHerdrCoreTarget,
@@ -437,7 +438,29 @@ export function TerminalWorkspace({
   const toggleZoom = (pane: string) =>
     setZoomedPane((value) => (value === pane ? "" : pane));
   const { close } = coreActions;
-  const closePane = async (tab: Tab, pane: string) => {
+  const [requestedId, setRequestedId] = useState<string>();
+  const lastTab = visibleTabs.length === 1 ? visibleTabs[0] : undefined;
+  // A pending close temporarily removes the tab from the strip.
+  const requested =
+    panelVisible &&
+    requestedId &&
+    (lastTab?.id === requestedId || closing.ids.includes(requestedId))
+      ? tabs.find((tab) => tab.id === requestedId)
+      : undefined;
+  if (requestedId && !requested) setRequestedId(undefined);
+  const requestClose = async (tab: Tab, pane?: string) => {
+    if (
+      !tab.development &&
+      lastTab?.id === tab.id &&
+      (!pane || tab.panes.length === 1)
+    ) {
+      setBridgeError("");
+      setRequestedId(tab.id);
+      return false;
+    }
+    return closePane(tab, pane);
+  };
+  const closePane = async (tab: Tab, pane?: string) => {
     if (!tab.development) return close(tab, pane);
     hideService(tab);
     return true;
@@ -477,6 +500,23 @@ export function TerminalWorkspace({
           : "hidden"
       }
     >
+      {requested && (
+        <ConfirmDialog
+          open
+          title={t("terminal.closeLastTab")}
+          message={t("terminal.closeLastTabMessage", {
+            name: terminalTabLabel(requested, 0, t("terminal.title")),
+            total: requested.panes.length,
+          })}
+          confirmLabel={t("common.confirm")}
+          onClose={() => setRequestedId(undefined)}
+          onConfirm={async () => {
+            if (!(await close(requested))) return false;
+          }}
+        >
+          {bridgeError && <div role="alert">{bridgeError}</div>}
+        </ConfirmDialog>
+      )}
       {toolbar ?? (
         <TerminalToolbar>
           <TerminalTabs
@@ -508,7 +548,7 @@ export function TerminalWorkspace({
                   }
                 : undefined
             }
-            onClose={(tab) => (tab.development ? hideService(tab) : close(tab))}
+            onClose={requestClose}
             onSelect={(tab) => {
               onSelectTerminal?.();
               setActiveId(tab.id);
@@ -543,7 +583,9 @@ export function TerminalWorkspace({
             projects={projects}
             activeId={shown ? displayedId : ""}
             onSelect={selectSession}
-            onClose={close}
+            onClose={(tab) =>
+              tab.development ? close(tab) : requestClose(tab)
+            }
             contextTitle={shown ? active?.context?.title : undefined}
             onToggleContext={() => setContextVisible((value) => !value)}
             panel={{
@@ -625,7 +667,7 @@ export function TerminalWorkspace({
                   controls={controls}
                   activeTarget={activeTarget}
                   setTabs={setTabs}
-                  close={closePane}
+                  close={requestClose}
                   split={split}
                   handoffAgents={tab.development ? [] : handoffAgents}
                   onHandoff={handoff}
@@ -676,7 +718,7 @@ export function TerminalWorkspace({
             sidebarOpen={herdr.sidebarOpen}
             onError={setBridgeError}
             onOpen={openHerdrTerminal}
-            close={closePane}
+            close={coreActive || active?.agent ? closePane : requestClose}
             zoomedPane={zoomedPane}
             toggleZoom={toggleZoom}
             canSplit={canSplit}
