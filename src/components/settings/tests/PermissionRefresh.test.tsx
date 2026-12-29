@@ -41,7 +41,9 @@ it("rechecks both permissions on native return and drops stale results on failur
   try {
     await act(async () => root.render(<PermissionSettings active />));
     const rows = host.querySelectorAll("article");
-    expect(rows[3].textContent).toContain("settings.permissions.notGranted");
+    expect(rows[3].textContent).toContain(
+      "settings.permissions.screen_capture.unavailable",
+    );
     await act(async () => listen.mock.calls[0][0]({ payload: true }));
     await act(async () => vi.advanceTimersByTimeAsync(1500));
     for (const row of [rows[2], rows[3]])

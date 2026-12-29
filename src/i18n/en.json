@@ -2541,7 +2541,8 @@
       "screen_capture": {
         "title": "Screen Recording",
         "description": "Used to take screenshots.",
-        "enable": "Enable Screen Recording for AgentHub in System Settings. If it is already on, quit and reopen AgentHub, then check again."
+        "unavailable": "Screen recording unavailable to this process",
+        "enable": "If screen recording is already enabled, quit and reopen AgentHub. If access still fails after an update, remove the old entry in System Settings and add the current app."
       },
       "returnNote": "Select the app you use in System Settings. Development and installed builds may need separate grants. This panel checks again when you return.",
       "externalStatusNote": "These statuses apply to AgentHub. Grant access to external tools separately in System Settings."

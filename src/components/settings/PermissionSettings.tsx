@@ -1,6 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Accessibility,
@@ -61,11 +61,14 @@ const buttonClass = cn(
 export function PermissionSettings({
   active,
   screenCaptureRequest,
+  screenCaptureOnly = false,
 }: {
   active: boolean;
   screenCaptureRequest?: string;
+  screenCaptureOnly?: boolean;
 }) {
   const { t } = useTranslation();
+  const id = useId();
   const [status, setStatus] = useState<SystemPermissions>();
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState("");
@@ -94,7 +97,8 @@ export function PermissionSettings({
         // The first preflight can run before a change in System Settings takes effect.
         if (
           onReturn &&
-          (value.accessibility === false || value.screen_capture === false)
+          ((!screenCaptureOnly && value.accessibility === false) ||
+            value.screen_capture === false)
         ) {
           retry = window.setTimeout(() => void refresh(), RETURN_RECHECK_MS);
         }
@@ -126,7 +130,7 @@ export function PermissionSettings({
       document.removeEventListener("visibilitychange", onVisibility);
       void listener?.then((stop) => stop?.());
     };
-  }, [active, revision, t, screenCaptureRequest]);
+  }, [active, revision, t, screenCaptureRequest, screenCaptureOnly]);
   const open = async (permission: SystemPermission) => {
     if (opening) return;
     setOpening(permission);
@@ -146,20 +150,24 @@ export function PermissionSettings({
   return (
     <section
       className="mx-auto w-full max-w-[54rem] space-y-6 px-3 pb-4 pt-3 [container-type:inline-size] sm:px-5"
-      aria-labelledby="permission-settings-title"
+      aria-labelledby={screenCaptureOnly ? undefined : id}
     >
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border-subtle pb-5">
         <div className="flex min-w-0 flex-[1_1_20rem] items-start gap-3.5">
-          <span className="grid size-12 shrink-0 place-items-center rounded-xl border border-accent-border bg-accent-bg text-accent-light [@container(max-width:17rem)]:hidden">
-            <ShieldCheck className="size-6" aria-hidden="true" />
-          </span>
+          {!screenCaptureOnly && (
+            <span className="grid size-12 shrink-0 place-items-center rounded-xl border border-accent-border bg-accent-bg text-accent-light [@container(max-width:17rem)]:hidden">
+              <ShieldCheck className="size-6" aria-hidden="true" />
+            </span>
+          )}
           <div className="min-w-0">
-            <h2
-              id="permission-settings-title"
-              className="break-words text-2xl font-semibold tracking-tight text-primary"
-            >
-              {t("settings.permissions.title")}
-            </h2>
+            {!screenCaptureOnly && (
+              <h2
+                id={id}
+                className="break-words text-2xl font-semibold tracking-tight text-primary"
+              >
+                {t("settings.permissions.title")}
+              </h2>
+            )}
             <p className="mt-1 max-w-[55ch] text-sm leading-relaxed text-secondary">
               {t("settings.permissions.intro")}
             </p>
@@ -206,65 +214,77 @@ export function PermissionSettings({
         </p>
       ) : (
         <>
-          {permissionGroups.map(({ key, items }) => (
-            <section key={key} aria-labelledby={`permission-group-${key}`}>
-              <div className="mb-2.5 space-y-1">
-                <h3
-                  id={`permission-group-${key}`}
-                  className="text-sm font-semibold text-secondary"
-                >
-                  {t(`settings.permissions.groups.${key}`)}
-                </h3>
-                {key === "externalAutomation" && (
-                  <p className="text-sm leading-relaxed text-secondary">
-                    {t("settings.permissions.externalStatusNote")}
-                  </p>
+          {permissionGroups.map(({ key, items }) => {
+            const visible = items.filter(
+              ({ permission }) =>
+                !screenCaptureOnly || permission === "screen_capture",
+            );
+            if (!visible.length) return null;
+            return (
+              <section
+                key={key}
+                aria-labelledby={screenCaptureOnly ? undefined : `${id}-${key}`}
+              >
+                {!screenCaptureOnly && (
+                  <div className="mb-2.5 space-y-1">
+                    <h3
+                      id={`${id}-${key}`}
+                      className="text-sm font-semibold text-secondary"
+                    >
+                      {t(`settings.permissions.groups.${key}`)}
+                    </h3>
+                    {key === "externalAutomation" && (
+                      <p className="text-sm leading-relaxed text-secondary">
+                        {t("settings.permissions.externalStatusNote")}
+                      </p>
+                    )}
+                  </div>
                 )}
-              </div>
-              <div className="app-panel divide-y divide-border-subtle rounded-lg">
-                {items.map(({ permission, icon: Icon }) => {
-                  const detectable =
-                    permission === "accessibility" ||
-                    permission === "screen_capture";
-                  const granted =
-                    detectable && !checkError && !checking
-                      ? status?.[permission]
-                      : null;
-                  const state =
-                    granted === true
-                      ? "granted"
-                      : granted === false
-                        ? "notGranted"
-                        : detectable && checkError
-                          ? "unavailable"
-                          : detectable && checking
-                            ? "checking"
-                            : "checkInSettings";
-                  return (
-                    <PermissionRow
-                      key={permission}
-                      requested={
-                        permission === "screen_capture" && active
-                          ? screenCaptureRequest
-                          : undefined
-                      }
-                      permission={permission}
-                      icon={Icon}
-                      state={state}
-                      opening={opening === permission}
-                      disabled={status?.platform !== "macos" || !!opening}
-                      error={
-                        openError?.permission === permission
-                          ? openError.message
-                          : undefined
-                      }
-                      onOpen={() => void open(permission)}
-                    />
-                  );
-                })}
-              </div>
-            </section>
-          ))}
+                <div className="app-panel divide-y divide-border-subtle rounded-lg">
+                  {visible.map(({ permission, icon: Icon }) => {
+                    const detectable =
+                      permission === "accessibility" ||
+                      permission === "screen_capture";
+                    const granted =
+                      detectable && !checkError && !checking
+                        ? status?.[permission]
+                        : null;
+                    const state =
+                      granted === true
+                        ? "granted"
+                        : granted === false
+                          ? "notGranted"
+                          : detectable && checkError
+                            ? "unavailable"
+                            : detectable && checking
+                              ? "checking"
+                              : "checkInSettings";
+                    return (
+                      <PermissionRow
+                        key={permission}
+                        requested={
+                          permission === "screen_capture" && active
+                            ? screenCaptureRequest
+                            : undefined
+                        }
+                        permission={permission}
+                        icon={Icon}
+                        state={state}
+                        opening={opening === permission}
+                        disabled={status?.platform !== "macos" || !!opening}
+                        error={
+                          openError?.permission === permission
+                            ? openError.message
+                            : undefined
+                        }
+                        onOpen={() => void open(permission)}
+                      />
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
           <p className="flex max-w-[70ch] items-start gap-2.5 text-sm leading-relaxed text-secondary">
             <Info
               className="mt-0.5 size-4 shrink-0 text-accent-light"
@@ -337,7 +357,9 @@ function PermissionRow({
               )}
             >
               <StatusIcon className="size-3.5 shrink-0" aria-hidden="true" />
-              {t(`settings.permissions.${state}`)}
+              {permission === "screen_capture" && state === "notGranted"
+                ? t("settings.permissions.screen_capture.unavailable")
+                : t(`settings.permissions.${state}`)}
             </span>
           </div>
           <p className="max-w-[58ch] text-sm leading-relaxed text-secondary">

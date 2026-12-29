@@ -6,21 +6,53 @@ import { expect, it, vi } from "vitest";
 import { useShotShortcut } from "../useShotShortcut";
 import { quickShot } from "../../../lib/quickShotApi";
 
+import { ShotPermissionDialog } from "../ShotPermissionDialog";
+import {
+  getSystemPermissions,
+  openSystemPermissionSettings,
+} from "../../../lib/systemPermissions";
+vi.mock("../../../lib/systemPermissions", () => ({
+  getSystemPermissions: vi.fn(),
+  openSystemPermissionSettings: vi.fn(),
+}));
+vi.mock("react-i18next", () => {
+  const t = (key: string) => key;
+  return { useTranslation: () => ({ t }) };
+});
+
 function Location() {
-  useShotShortcut();
+  const { permissionOpen, closePermission } = useShotShortcut();
   const { pathname, hash, state } = useLocation();
   return (
-    <output>
-      {pathname}
-      {hash} {state?.permission}
-    </output>
+    <>
+      <output>
+        {pathname}
+        {hash} {state?.permission}
+      </output>
+      {permissionOpen && <ShotPermissionDialog onClose={closePermission} />}
+    </>
   );
 }
 
-it("only navigates on interactive permission failure, and does not recapture on focus", async () => {
+it("keeps the route, opens settings only on click and rechecks without recapturing", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("__TAURI_INTERNALS__", {});
   const node = document.createElement("div");
+  const prototype = HTMLDialogElement.prototype;
+  const original = { showModal: prototype.showModal, close: prototype.close };
+  prototype.showModal = function () {
+    this.open = true;
+  };
+  prototype.close = function () {
+    this.open = false;
+  };
+  document.body.append(node);
+  vi.mocked(getSystemPermissions).mockResolvedValue({
+    platform: "macos",
+    accessibility: false,
+    screen_capture: false,
+  });
+  vi.mocked(openSystemPermissionSettings).mockResolvedValue();
   const root = createRoot(node);
   let unsubscriptions = 0;
   let denied!: () => void;
@@ -47,13 +79,42 @@ it("only navigates on interactive permission failure, and does not recapture on 
     );
     expect(node.textContent?.trim()).toBe("/project");
     await act(async () => denied());
-    expect(node.textContent).toBe("/settings#permissions screen_capture");
+    expect(node.querySelector("output")?.textContent?.trim()).toBe("/project");
+    expect(node.querySelectorAll("dialog article")).toHaveLength(1);
+    expect(node.querySelector("dialog")?.textContent).toContain(
+      "settings.permissions.screen_capture.enable",
+    );
+    expect(openSystemPermissionSettings).not.toHaveBeenCalled();
+    await act(async () => denied());
+    expect(node.querySelectorAll("dialog")).toHaveLength(1);
+    await act(async () =>
+      node.querySelector<HTMLButtonElement>("article button")!.click(),
+    );
+    expect(openSystemPermissionSettings).toHaveBeenCalledExactlyOnceWith(
+      "screen_capture",
+    );
+    vi.mocked(getSystemPermissions).mockResolvedValue({
+      platform: "macos",
+      accessibility: false,
+      screen_capture: true,
+    });
     await act(async () => {
       window.dispatchEvent(new Event("focus"));
     });
+    expect(node.querySelector("article")?.textContent).toContain(
+      "settings.permissions.granted",
+    );
+    expect(openSystemPermissionSettings).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      node.querySelector("dialog")!.dispatchEvent(new Event("cancel"));
+    });
+    expect(node.querySelector("dialog")).toBeNull();
+    expect(node.textContent?.trim()).toBe("/project");
     expect(start).not.toHaveBeenCalled();
   } finally {
     await act(async () => root.unmount());
+    Object.assign(prototype, original);
+    node.remove();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   }

@@ -2530,7 +2530,8 @@
       "screen_capture": {
         "title": "屏幕录制",
         "description": "用于截取屏幕内容。",
-        "enable": "请在系统设置中为 AgentHub 开启屏幕录制。若已开启，请完全退出并重新打开 AgentHub，再重新检测。"
+        "unavailable": "当前进程无法录屏",
+        "enable": "当前 AgentHub 还无法录屏。如果系统开关已开，请完全退出后重启。更新后仍无效时，请在系统设置中移除旧条目并重新添加当前应用。"
       },
       "returnNote": "请为实际使用的应用授权。开发版与安装版可能需要分别授权，返回此页会自动检测。",
       "externalStatusNote": "状态显示当前 AgentHub 的授权。外部工具需在系统设置中分别授权。"

@@ -77,22 +77,19 @@ pub fn start(app: &AppHandle) {
     });
 }
 fn report_failure(app: &AppHandle, err: anyhow::Error) {
-    use crate::core::system_permissions::{open_settings, Permission};
-    let denied = err.is::<quick_shot::ScreenPermissionRequired>();
-    if denied {
-        // Only user-initiated interactive screenshots navigate. No setting is
-        // changed and focus returning to the app never replays the capture.
-        let _ = app.emit_to(
-            tauri::EventTarget::webview("main"),
-            "quick-shot-permission",
-            (),
-        );
-        match open_settings(Permission::ScreenCapture) {
-            Ok(()) => return,
-            Err(reason) => {
-                log::warn!("Could not open screen recording settings: {reason}");
-                super::lifecycle::restore_main_window(app);
-            }
+    if err.is::<quick_shot::ScreenPermissionRequired>() {
+        // macOS may already be displaying its consent sheet. Let the user
+        // choose whether to open Settings from the focused permission row.
+        super::lifecycle::restore_main_window(app);
+        if app
+            .emit_to(
+                tauri::EventTarget::webview("main"),
+                "quick-shot-permission",
+                (),
+            )
+            .is_ok()
+        {
+            return;
         }
     }
     let lang = app
@@ -100,18 +97,10 @@ fn report_failure(app: &AppHandle, err: anyhow::Error) {
         .get_setting("language")
         .ok()
         .flatten();
-    let message = match (denied, lang.as_deref()) {
-        (true, Some("en")) => {
-            "Open System Settings → Privacy & Security → Screen Recording and enable AgentHub."
-                .to_owned()
-        }
-        (true, Some("zh-TW")) => {
-            "請在「系統設定 → 隱私權與安全性 → 螢幕錄製」開啟 AgentHub。".to_owned()
-        }
-        (true, _) => "请在「系统设置 → 隐私与安全性 → 屏幕录制」中开启 AgentHub。".to_owned(),
-        (false, Some("en")) => format!("Screenshot failed.\n{err}"),
-        (false, Some("zh-TW")) => format!("截圖失敗。\n{err}"),
-        (false, _) => format!("截图失败。\n{err}"),
+    let message = match lang.as_deref() {
+        Some("en") => format!("Screenshot failed.\n{err}"),
+        Some("zh-TW") => format!("截圖失敗。\n{err}"),
+        _ => format!("截图失败。\n{err}"),
     };
     app.dialog().message(message).show(|_| {});
 }

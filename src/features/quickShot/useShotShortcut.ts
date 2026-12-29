@@ -1,5 +1,4 @@
-import { useNavigate } from "react-router-dom";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { quickShot, type ShotStatus } from "../../lib/quickShotApi";
 import { chord } from "./model";
 
@@ -10,21 +9,18 @@ export function notifyShortcutChange(status: ShotStatus) {
 
 // Remote input may arrive directly in the focused webview instead of the OS hotkey queue.
 export function useShotShortcut() {
-  const navigate = useNavigate();
+  const [permissionOpen, setPermissionOpen] = useState(false);
   useEffect(() => {
     if (!("__TAURI_INTERNALS__" in window)) return;
     let active = true;
     const off = quickShot.onPermissionRequired(() => {
-      if (active)
-        navigate("/settings#permissions", {
-          state: { permission: "screen_capture" },
-        });
+      if (active) setPermissionOpen(true);
     });
     return () => {
       active = false;
       void off.then((stop) => stop());
     };
-  }, [navigate]);
+  }, []);
   useEffect(() => {
     if (!("__TAURI_INTERNALS__" in window)) return;
     let key = "",
@@ -79,4 +75,5 @@ export function useShotShortcut() {
       window.removeEventListener("keydown", handle, true);
     };
   }, []);
+  return { permissionOpen, closePermission: () => setPermissionOpen(false) };
 }

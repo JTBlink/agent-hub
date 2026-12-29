@@ -1,3 +1,4 @@
+import { ShotPermissionDialog } from "../features/quickShot/ShotPermissionDialog";
 import { useShotShortcut } from "../features/quickShot/useShotShortcut";
 import { useShotAttachment } from "../hooks/useShotAttachment";
 import { EDITOR_PATH } from "../lib/droppedFiles";
@@ -71,7 +72,7 @@ export function Layout() {
     tools,
   } = useApp();
   const agentSidebar = useAgentSidebarController();
-  useShotShortcut();
+  const { permissionOpen, closePermission } = useShotShortcut();
   useShotAttachment();
   const [started, setStarted] = useState(false);
   const [startup, setStartup] = useState<TerminalStartupState | null>(null);
@@ -340,6 +341,7 @@ export function Layout() {
             branchRef={setBranchContainer}
             statusRef={setStatusContainer}
           />
+          {permissionOpen && <ShotPermissionDialog onClose={closePermission} />}
           <AddProjectDialog
             open={manageWorkspaces}
             onClose={() => setManageWorkspaces(false)}

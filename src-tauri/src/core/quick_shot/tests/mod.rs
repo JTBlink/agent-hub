@@ -33,3 +33,28 @@ fn only_denied_screen_access_is_a_permission_failure() {
     assert!(denied.context("capture").is::<ScreenPermissionRequired>());
     assert!(!anyhow::anyhow!("No display").is::<ScreenPermissionRequired>());
 }
+
+#[test]
+fn capture_rechecks_access_without_repeated_system_prompts() {
+    let asked = std::sync::atomic::AtomicBool::new(false);
+    assert!(!super::capture_access(&asked, || false, || false));
+    assert!(!super::capture_access(
+        &asked,
+        || false,
+        || panic!("duplicate prompt")
+    ));
+    assert!(super::capture_access(
+        &asked,
+        || true,
+        || panic!("already authorized")
+    ));
+    let granted = std::cell::Cell::new(false);
+    assert!(super::capture_access(
+        &false.into(),
+        || granted.get(),
+        || {
+            granted.set(true);
+            false
+        }
+    ));
+}

@@ -20,6 +20,15 @@ impl std::fmt::Display for ScreenPermissionRequired {
 }
 impl std::error::Error for ScreenPermissionRequired {}
 
+#[cfg(any(target_os = "macos", test))]
+fn capture_access(
+    asked: &std::sync::atomic::AtomicBool,
+    check: impl Fn() -> bool,
+    request: impl FnOnce() -> bool,
+) -> bool {
+    check() || (!asked.swap(true, std::sync::atomic::Ordering::Relaxed) && (request() || check()))
+}
+
 #[cfg(target_os = "macos")]
 fn permission() -> Result<()> {
     #[link(name = "CoreGraphics", kind = "framework")]
@@ -27,9 +36,15 @@ fn permission() -> Result<()> {
         fn CGPreflightScreenCaptureAccess() -> bool;
         fn CGRequestScreenCaptureAccess() -> bool;
     }
-    // Only on explicit capture. Never request permissions during startup.
+    // A denied preflight can persist for this process after an app update.
+    // Recheck every capture but present at most one consent sheet per launch.
+    static REQUESTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     ensure!(
-        unsafe { CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() },
+        capture_access(
+            &REQUESTED,
+            || unsafe { CGPreflightScreenCaptureAccess() },
+            || unsafe { CGRequestScreenCaptureAccess() }
+        ),
         ScreenPermissionRequired
     );
     Ok(())
