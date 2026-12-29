@@ -60,7 +60,9 @@ export interface AutomationScriptFile {
   path: string;
   content: string;
 }
+export type AutomationSyncScope = "backup" | "local" | "shared";
 export interface AutomationDraft {
+  sync_scope?: AutomationSyncScope;
   package_options?: {
     version?: string | null;
     dependencies: AutomationPackage["dependencies"];

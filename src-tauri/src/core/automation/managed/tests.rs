@@ -104,6 +104,7 @@ fn persistence_failure_rolls_back_the_scheduler_and_surfaces_rollback_failure() 
 fn only_exact_registered_provider_and_scope_claim_ownership() {
     let dir = tempfile::tempdir().unwrap();
     let draft = AutomationDraft {
+        sync_scope: None,
         package_options: None,
         files: Vec::new(),
         name: "Audit".into(),

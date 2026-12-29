@@ -111,6 +111,16 @@ fn flush_from(root: &Path, metadata: &Path) -> Result<(), String> {
         }
         registry.backup_initialized = true;
     }
+    // A local-only edit withdraws any previously published definition and
+    // project hint together, without exporting even a temporary copy.
+    for draft in registry.pending_backup.values_mut() {
+        if draft
+            .as_ref()
+            .is_some_and(|d| d.sync_scope == Some(super::SyncScope::Local))
+        {
+            *draft = None;
+        }
+    }
     #[cfg(feature = "cloud-sync")]
     if root == store::root() {
         super::package::bindings::export(&registry)?;
@@ -236,6 +246,7 @@ pub fn restore(id: &str, apply: bool) -> Result<AutomationBackup, String> {
         .find(|record| record.id == id)
         .ok_or("Automation backup not found")?;
     record.draft.enabled = false;
+    record.draft.sync_scope = Some(super::SyncScope::Backup);
     record.draft.script_dir = None;
     record.draft.workdir = None;
     if apply {

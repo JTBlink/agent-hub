@@ -268,6 +268,8 @@ python3 <skill-dir>/scripts/check_task_files.py <task-package-directory>
 
 先对语法、配置、方案切换、状态持久化、无更新跳过、新版本触发、重复领取、次数上限和未完成互斥做隔离验证；不得用实测借口运行生产审查、推送代码或发送通知。文档示例核对当前 CLI/数据契约，不必为改说明新建实际计划。
 
+已绑定项目的磁盘离线时，可以用 `automations pause <id>` 暂停 AgentHub 管理的系统任务并保留原项目路径。恢复调度前需重新挂载磁盘或绑定到可用目录。
+
 通过 CLI 保存后读回真实 ID、版本、选中方案、批量上限、日程、启停状态；需要循环运行时核实原生调度注册。报告配置验证、实际运行和业务结果各自完成情况。暂停任务只有用户明确要求才启用；任务版本更新不自动改日程、触发运行或发布模板。
 
 通知、MR 评论、提交/推送、合入、发布按任务已获授权分别定义，不能由“创建定时任务”推导出任意外部写入权限。无独立通知配置时，只能说明状态/日志可见，不能声称已通知人工。
@@ -291,7 +293,9 @@ python3 <skill-dir>/scripts/check_task_files.py <task-package-directory>
 
 运行用户所选任务前，先通过 `list` 找到准确 ID，再用 `show` 检查命令或提示词和工作目录。依据 `can_run` 和 `can_edit` 判断可执行操作，外部系统任务按只读处理。运行命令返回 `state=requested` 后，重新调用 `show`，区分这一次运行和旧结果。等待状态更新期间避免重复触发。暂停或已终止的 Hermes 任务，运行前需明确恢复或修复。
 
-使用 `create --template <template-id>` 选择适用当前平台的内置模板，或用 `create --file task.json` 从定义创建任务。修改受管任务时，通过 `edit <id> --file task.json --revision <revision>` 避免覆盖较新的内容。新任务包放在 `~/.agent-hub/automations/<task-name>/`，名称冲突时加数字后缀，重命名保留原路径。项目 `workdir` 是独立的本地绑定，省略时在任务包内运行。已存在的自定义和 UUID 目录继续按旧版任务处理。新任务包独立于旧版 `tasks.json` 发现。任务内容和运行要求纳入 Git 备份，本地注册、绑定、环境和日志保存在本机。
+使用 `create --template <template-id>` 选择适用当前平台的内置模板，或用 `create --file task.json` 从定义创建任务。修改受管任务时，通过 `edit <id> --file task.json --revision <revision>` 避免覆盖较新的内容。新任务包放在 `~/.agent-hub/automations/<task-name>/`，名称冲突时加数字后缀，重命名保留原路径。项目 `workdir` 是独立的本地绑定，省略时在任务包内运行。已存在的自定义和 UUID 目录继续按旧版任务处理。新任务包独立于旧版 `tasks.json` 发现。本地注册、绑定、环境和日志保存在本机。
+
+任务定义的 `sync_scope` 可选 `backup`（新建默认，只备份定义与脚本）、`local`（仅本机）和 `shared`（跨设备共享）。编辑时省略该字段会保留旧值；历史任务未设置该字段时维持共享。仅本机任务在下次同步时撤回当前备份，不清除 Git 历史。共享副本首次接收默认暂停，多台机器同时启用会分别运行。
 
 注册模板前需要调整配置时，从 `templates` 取出 `draft` 并写入 `task.json`，设置已经存在的绝对 `workdir` 和所需的 `schedule`，再调用 `create --file task.json`。已有任务通过 `show` 读取，将 `definition` 作为 `task.json` 编辑，把返回的 `revision` 传给 `edit`。草稿只使用 `definition` 部分。`pause`、`resume` 和 `remove` 使用同一准确任务 ID。用 `runs` 和 `logs --run` 检查指定运行。
 

@@ -127,9 +127,20 @@ pub struct AutomationScriptFile {
     pub content: String,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SyncScope {
+    Local,
+    Backup,
+    Shared,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct AutomationDraft {
+    /// Absent on pre-scope tasks. Preserve their sharing behavior and fingerprint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sync_scope: Option<SyncScope>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub package_options: Option<super::package::PackageOptions>,
     pub name: String,
@@ -162,11 +173,20 @@ pub(super) fn runtime_prompt_file(draft: &AutomationDraft) -> Option<&Automation
 }
 
 impl AutomationDraft {
+    #[cfg(feature = "cloud-sync")]
+    pub(super) fn is_shared(&self) -> bool {
+        matches!(self.sync_scope, None | Some(SyncScope::Shared))
+    }
+
     pub(super) fn scripts_dir(&self) -> Option<&str> {
         self.script_dir.as_deref().or(self.workdir.as_deref())
     }
 
     pub(super) fn validate(&mut self) -> Result<(), String> {
+        self.validate_with_binding(None)
+    }
+
+    pub(super) fn validate_with_binding(&mut self, previous: Option<&str>) -> Result<(), String> {
         if let Some(options) = &self.package_options {
             super::package::validate_options(options)?;
         }
@@ -237,7 +257,16 @@ impl AutomationDraft {
                 "Hermes requires a recurring schedule; use pause and Run now for manual use".into(),
             );
         }
-        for directory in [&mut self.workdir, &mut self.script_dir] {
+        // A disconnected project volume must not prevent pausing its schedule.
+        // Only an existing binding can be retained. Script files must stay available.
+        let retain_project = !self.enabled
+            && self.provider == Provider::System
+            && previous.is_some()
+            && self.workdir.as_deref() == previous;
+        for (directory, retain) in [
+            (&mut self.workdir, retain_project),
+            (&mut self.script_dir, false),
+        ] {
             if let Some(dir) = directory.as_ref() {
                 if dir.is_empty() {
                     *directory = None;
@@ -250,7 +279,7 @@ impl AutomationDraft {
                 } else {
                     dir.into()
                 };
-                if !path.is_absolute() || !path.is_dir() {
+                if !path.is_absolute() || (!retain && !path.is_dir()) {
                     return Err("Working directory must be an existing absolute directory".into());
                 }
                 *directory = Some(path.to_string_lossy().into_owned());

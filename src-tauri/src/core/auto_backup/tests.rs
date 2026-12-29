@@ -461,6 +461,7 @@ fn remote_automation_arrives_paused_and_tracks_removal() {
         schema_version: 1,
         shell: automation::command_shell().into(),
         draft: AutomationDraft {
+            sync_scope: None,
             package_options: None,
             name: "Audit".into(),
             description: None,

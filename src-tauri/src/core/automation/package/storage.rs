@@ -164,6 +164,13 @@ fn discovery_error(path: &Path, error: &str) -> String {
 }
 
 pub(in crate::core::automation) fn discover(state: &Path) -> (Vec<ManagedAutomation>, Vec<String>) {
+    discover_with_archives(state, |_, _| {})
+}
+
+pub(in crate::core::automation) fn discover_with_archives(
+    state: &Path,
+    mut archived: impl FnMut(&str, &Path),
+) -> (Vec<ManagedAutomation>, Vec<String>) {
     let root = root(state);
     let mut records = Vec::new();
     let mut errors = Vec::new();
@@ -188,6 +195,7 @@ pub(in crate::core::automation) fn discover(state: &Path) -> (Vec<ManagedAutomat
             }
             let record = read(&path).map_err(|e| discovery_error(&path, &e))?;
             if super::receipt(&record)?.archived {
+                archived(&record.id, &path);
                 return Ok(None);
             }
             Ok(Some(record))

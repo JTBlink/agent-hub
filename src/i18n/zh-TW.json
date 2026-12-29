@@ -1094,6 +1094,16 @@
     "openTasksDirectory": "開啟自動化任務根目錄",
     "restoreBackup": "從備份恢復",
     "noTemplates": "尚無可用範本。",
+    "syncScope": {
+      "label": "同步範圍",
+      "backup": "雲端備份",
+      "local": "僅本機",
+      "shared": "跨裝置共享",
+      "backupHelp": "連接雲端後備份任務定義和指令碼。其他裝置可從備份還原，不會自動新增或執行。",
+      "localHelp": "不上傳任務定義、指令碼或專案資訊。下次同步會移除已有備份，Git 歷史仍保留。",
+      "sharedHelp": "相容的裝置首次接收任務時預設暫停。在多台裝置啟用會分別執行。",
+      "stopSharing": "其他裝置上已儲存或啟用的任務不會自動停止。"
+    },
     "pendingProject": "待關聯 · {{name}}",
     "pendingProjectHelp": "找不到唯一可用的 {{name}} 專案。請選擇本機專案後再儲存。",
     "loadSynced": "載入同步版本",

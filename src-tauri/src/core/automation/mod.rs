@@ -52,7 +52,7 @@ pub(crate) fn has_pending_backup() -> bool {
     backup::needs_export()
 }
 pub use definition::{
-    AutomationDraft, AutomationScriptFile, ManagedAutomation, Provider, Schedule,
+    AutomationDraft, AutomationScriptFile, ManagedAutomation, Provider, Schedule, SyncScope,
 };
 pub use managed::{remove, remove_with_local_data, run, save};
 mod windows;

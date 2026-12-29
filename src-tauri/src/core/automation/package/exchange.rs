@@ -248,6 +248,9 @@ pub fn import_definition(
     package.validate()?;
     package.draft.enabled = false;
     package.draft.workdir = workdir;
+    if package.draft.sync_scope == Some(super::super::SyncScope::Shared) {
+        package.draft.sync_scope = Some(super::super::SyncScope::Backup);
+    }
     package.draft.validate()?;
     package.draft.package_options = Some(PackageOptions {
         version: package.version,

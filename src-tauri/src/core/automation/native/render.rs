@@ -43,9 +43,9 @@ pub(super) fn scripts(
     id: &str,
     replace: bool,
 ) -> Result<PathBuf, String> {
-    let mut draft = draft.clone();
-    draft.validate()?;
-    let draft = &draft;
+    let mut rendered = draft.clone();
+    rendered.validate_with_binding(draft.workdir.as_deref())?;
+    let draft = &rendered;
     for name in ["command.sh", "command.ps1", "run.sh", "run.ps1", "runs"] {
         let path = dir.join(name);
         if path.is_symlink() {

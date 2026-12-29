@@ -1822,6 +1822,28 @@ it("keeps the AgentHub default when only external tasks are available", async ()
   expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
 });
 
+it("lets a new task stay local without changing its schedule", async () => {
+  await render();
+  await click("新建自动化");
+  expect(container.querySelector("form")?.textContent).toContain("云端备份");
+  await input("名称", "本机清理");
+  await input("执行命令", "printf test");
+  await select("同步范围", "local");
+  expect(container.querySelector("form")?.textContent).toContain(
+    "不上传任务定义",
+  );
+  await click("创建");
+  expect(api.saveAutomation).toHaveBeenCalledWith(
+    null,
+    null,
+    expect.objectContaining({
+      sync_scope: "local",
+      enabled: true,
+      schedule: expect.objectContaining({ kind: "daily" }),
+    }),
+  );
+});
+
 it("creates a manual command task with the shared DTO without running it on save", async () => {
   await render();
   await click("新建自动化");
@@ -1839,6 +1861,7 @@ it("creates a manual command task with the shared DTO without running it on save
       .click();
   });
   expect(api.saveAutomation).toHaveBeenCalledWith(null, null, {
+    sync_scope: "backup",
     package_options: { version: "1.2.0", dependencies: [], hermes: null },
     name: "手动检查",
     script_dir: null,
@@ -3699,6 +3722,7 @@ it("copies a complete task from the list and edits prompts, scripts, settings an
   await click("创建");
   expect(api.saveAutomation).toHaveBeenLastCalledWith(null, null, {
     ...definition,
+    sync_scope: "backup",
     name: "Review copy",
     script_dir: null,
     enabled: false,
@@ -3930,7 +3954,14 @@ it("loads only the matching synced task and keeps local bindings until save", as
   );
   await render("/automation?task=synced-task");
   await ariaClick("编辑自动化");
+  const form = container.querySelector("form");
+  expect(form?.textContent).toContain("跨设备共享");
   await click("载入同步版本");
+  await select("同步范围", "local");
+  expect(form?.textContent).not.toContain("载入同步版本");
+  expect(form?.textContent).toContain("不会自动停止");
+  await select("同步范围", "backup");
+  expect(button("载入同步版本").disabled).toBe(true);
   expect(api.saveAutomation).not.toHaveBeenCalled();
   await click("保存");
   expect(api.saveAutomation).toHaveBeenCalledWith(
@@ -3938,6 +3969,7 @@ it("loads only the matching synced task and keeps local bindings until save", as
     7,
     expect.objectContaining({
       name: task.id,
+      sync_scope: "backup",
       enabled: true,
       workdir: "/work",
       script_dir: "/local/tasks",

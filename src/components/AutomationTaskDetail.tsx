@@ -274,6 +274,14 @@ export function AutomationTaskDetail({
                 label={t("automation.columns.host")}
                 value={t("automation.localHost")}
               />
+              {task.origin === "agent_hub" && task.definition && (
+                <Metric
+                  label={t("automation.syncScope.label")}
+                  value={t(
+                    `automation.syncScope.${task.definition.sync_scope ?? "shared"}`,
+                  )}
+                />
+              )}
               <Metric
                 label={t("automation.columns.source")}
                 value={t(`automation.sources.${task.source}`)}

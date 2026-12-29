@@ -20,11 +20,13 @@ import {
   getAutomationBackups,
   getAutomationTemplates,
   type AutomationDraft,
+  type AutomationSyncScope,
   type AutomationTask,
 } from "../lib/tauri";
 import { getErrorMessage } from "../lib/error";
 import { AutomationAdminNotice } from "./AutomationAdminNotice";
 import { AutomationVersionField } from "./AutomationVersionField";
+import { ThemedSelect } from "./ThemedSelect";
 import { ToggleSwitch } from "./ToggleSwitch";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -165,6 +167,8 @@ export function AutomationEditor({
     setDraft((previous) => ({ ...previous, ...value }));
   const externalNative =
     !!task && task.origin !== "agent_hub" && task.source !== "hermes";
+  const managed = !task || task.origin === "agent_hub";
+  const scope = draft.sync_scope ?? (task ? "shared" : "backup");
   const schedule = draft.schedule;
   const scriptDir = externalNative
     ? externalAutomationScriptDirectory(draft.content, draft.workdir)
@@ -206,6 +210,7 @@ export function AutomationEditor({
         return setError(t("automation.otherShell"));
       setDraft({
         ...row.draft,
+        sync_scope: draft.sync_scope,
         script_dir: draft.script_dir,
         workdir: draft.workdir,
         enabled: draft.enabled,
@@ -230,6 +235,7 @@ export function AutomationEditor({
     try {
       await onSave({
         ...draft,
+        ...(managed && !task ? { sync_scope: scope } : {}),
         name: draft.name.trim(),
         description: draft.description?.trim() || undefined,
         workdir: draft.workdir?.trim() || null,
@@ -279,7 +285,7 @@ export function AutomationEditor({
             )}
           </h2>
           <div className="flex items-center gap-3">
-            {task?.is_package && !picker && (
+            {task?.is_package && scope !== "local" && !picker && (
               <button
                 type="button"
                 className="app-button-secondary"
@@ -319,7 +325,7 @@ export function AutomationEditor({
             hermesInstalled={hermesInstalled}
             onBack={onClose}
             onChoose={(value) => {
-              setDraft(value);
+              setDraft({ ...value, sync_scope: "backup" });
               setError(null);
               setPicker(null);
             }}
@@ -425,6 +431,42 @@ export function AutomationEditor({
                     onChange={(script_dir) => update({ script_dir })}
                   />
                 )}
+              {managed && (
+                <div className="space-y-2">
+                  <label className="block space-y-2">
+                    <span className="text-xs font-medium text-muted">
+                      {t("automation.syncScope.label")}
+                    </span>
+                    <ThemedSelect
+                      aria-label={t("automation.syncScope.label")}
+                      value={scope}
+                      disabled={busy}
+                      onChange={(e) =>
+                        update({
+                          sync_scope: e.target.value as AutomationSyncScope,
+                        })
+                      }
+                      className="app-input w-full"
+                    >
+                      {(["backup", "local", "shared"] as const).map((value) => (
+                        <option key={value} value={value}>
+                          {t(`automation.syncScope.${value}`)}
+                        </option>
+                      ))}
+                    </ThemedSelect>
+                  </label>
+                  <p className="text-xs leading-5 text-muted">
+                    {t(`automation.syncScope.${scope}Help`)}
+                  </p>
+                  {task &&
+                    scope !== (task.definition?.sync_scope ?? "shared") &&
+                    (task.definition?.sync_scope ?? "shared") === "shared" && (
+                      <p className="text-xs leading-5 text-secondary">
+                        {t("automation.syncScope.stopSharing")}
+                      </p>
+                    )}
+                </div>
+              )}
               <AutomationScheduleInput
                 schedule={schedule}
                 provider={draft.provider}

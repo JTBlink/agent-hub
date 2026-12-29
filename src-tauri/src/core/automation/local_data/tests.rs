@@ -26,6 +26,7 @@ impl Fixture {
             id,
             revision: 1,
             draft: AutomationDraft {
+                sync_scope: None,
                 package_options: None,
                 name: "Audit".into(),
                 description: None,

@@ -1094,6 +1094,16 @@
     "openTasksDirectory": "打开自动化任务根目录",
     "restoreBackup": "从备份恢复",
     "noTemplates": "暂无可用模板。",
+    "syncScope": {
+      "label": "同步范围",
+      "backup": "云端备份",
+      "local": "仅本机",
+      "shared": "跨设备共享",
+      "backupHelp": "连接云端后备份任务定义和脚本。其他设备可从备份恢复，不会自动添加或运行。",
+      "localHelp": "不上传任务定义、脚本或项目信息。下次同步会移除已有备份，Git 历史仍保留。",
+      "sharedHelp": "兼容的设备会收到任务，首次接收默认暂停。在多台设备启用会分别执行。",
+      "stopSharing": "其他设备上已经保存或启用的任务不会自动停止。"
+    },
     "pendingProject": "待关联 · {{name}}",
     "pendingProjectHelp": "找不到唯一可用的 {{name}} 项目。请选择本机项目后再保存。",
     "loadSynced": "载入同步版本",

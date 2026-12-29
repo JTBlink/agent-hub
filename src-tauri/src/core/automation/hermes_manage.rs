@@ -231,6 +231,7 @@ pub(super) fn draft(task: &AutomationTask) -> AutomationDraft {
         task.name.clone()
     };
     AutomationDraft {
+        sync_scope: None,
         package_options: None,
         files: Vec::new(),
         name,

@@ -149,6 +149,7 @@ fn draft(value: &Value, name: &str, enabled: bool) -> Option<AutomationDraft> {
         return None;
     }
     Some(AutomationDraft {
+        sync_scope: None,
         package_options: None,
         name: name.into(),
         description: None,

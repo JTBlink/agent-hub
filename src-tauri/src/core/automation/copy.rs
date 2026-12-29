@@ -29,6 +29,10 @@ pub(super) fn from_task(
             draft.workdir = None;
         }
     }
+    // Copying a task never opts the new identity into automatic distribution.
+    if draft.sync_scope == Some(super::SyncScope::Shared) {
+        draft.sync_scope = Some(super::SyncScope::Backup);
+    }
     draft.script_dir = None;
     draft.enabled = false;
     Ok(draft)

@@ -197,7 +197,6 @@ pub fn save(
     revision: Option<u64>,
     mut draft: AutomationDraft,
 ) -> Result<String, String> {
-    draft.validate()?;
     if id.is_none() || id.is_some_and(|id| super::package::find(&store::root(), id).is_ok()) {
         if let Some(id) = id {
             if store::legacy_task(&store::root(), id)?.is_some() {
@@ -206,6 +205,7 @@ pub fn save(
         }
         return super::package::save(id, revision, draft);
     }
+    draft.validate()?;
     // An explicit edit can repair an invalid workspace script.
     if let Err(error) = super::sync_workspace_scripts() {
         log::warn!("Cannot synchronize automation scripts before saving: {error}");
@@ -219,6 +219,9 @@ pub fn save(
     let mut records = registry.tasks;
     let old_index = id.and_then(|id| records.iter().position(|r| r.id == id));
     let old = old_index.map(|i| records[i].clone());
+    if draft.sync_scope.is_none() {
+        draft.sync_scope = old.as_ref().and_then(|task| task.draft.sync_scope);
+    }
     if let Some(id) = id {
         let task = find(id)?;
         if !task.can_edit {

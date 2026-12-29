@@ -117,8 +117,12 @@ pub(super) fn read(id: &str) -> Result<Option<Hint>, String> {
 // Called before clearing the upload queue, with repository and registry locks held.
 // Backfill existing installations; a passive mirror never becomes an author.
 pub(in crate::core::automation) fn export(registry: &store::Registry) -> Result<(), String> {
+    let mut published = None;
     let mut projects = BTreeMap::new();
     for task in &registry.tasks {
+        if !task.draft.is_shared() {
+            continue;
+        }
         let Some(path) = directory(task) else {
             continue;
         };
@@ -127,8 +131,23 @@ pub(in crate::core::automation) fn export(registry: &store::Registry) -> Result<
             continue;
         }
         let previous = read(&task.id)?;
-        if previous.is_some() && !registry.pending_backup.contains_key(&task.id) {
-            continue;
+        if !registry.pending_backup.contains_key(&task.id) {
+            if previous.is_some() || task.draft.sync_scope.is_some() {
+                continue;
+            }
+            // Backfill legacy hints only while the definition is still shared.
+            if published.is_none() {
+                published = Some(
+                    super::super::backup::list()?
+                        .into_iter()
+                        .filter(|row| row.draft.is_shared())
+                        .map(|row| row.id)
+                        .collect::<std::collections::BTreeSet<_>>(),
+                );
+            }
+            if !published.as_ref().is_some_and(|ids| ids.contains(&task.id)) {
+                continue;
+            }
         }
         let directory = path
             .file_name()
@@ -162,7 +181,7 @@ pub(in crate::core::automation) fn export(registry: &store::Registry) -> Result<
         store::write(&target, &bytes)?;
     }
     for (id, draft) in &registry.pending_backup {
-        if draft.is_none() {
+        if !draft.as_ref().is_some_and(AutomationDraft::is_shared) {
             let path = file(id)?;
             match fs::remove_file(path) {
                 Ok(()) => {}

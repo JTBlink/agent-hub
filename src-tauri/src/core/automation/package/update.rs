@@ -28,6 +28,9 @@ pub(super) fn edit(
     let observed = find(state, id)?;
     let recovered = super::lifecycle::recover_update(state, &observed)?;
     let old = recovered.unwrap_or(observed);
+    if !synced && draft.sync_scope.is_none() {
+        draft.sync_scope = old.draft.sync_scope;
+    }
     let path = checked(state, &old)?;
     if Some(old.revision) != revision {
         return Err("Task changed; refresh before saving".into());
@@ -56,10 +59,12 @@ pub(super) fn edit(
     if !synced && draft.files.is_empty() && draft.content == old.draft.content {
         draft.files = old.draft.files.clone();
     }
+    let binding = old.draft.workdir.as_deref();
+    draft.validate_with_binding(binding)?;
     if draft.provider == Provider::System {
         super::exchange::normalize(&mut draft);
+        draft.validate_with_binding(binding)?;
     }
-    draft.validate()?;
     if draft.script_dir != old.draft.script_dir {
         return Err("Task package directories cannot be moved while editing".into());
     }
@@ -77,7 +82,6 @@ pub(super) fn edit(
     }
     let mut next = old.clone();
     next.draft = draft;
-    next.draft.validate()?;
     let mut portable = next.draft.clone();
     portable.workdir = None;
     portable.script_dir = None;

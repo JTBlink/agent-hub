@@ -3,6 +3,7 @@ use super::*;
 
 fn draft() -> AutomationDraft {
     AutomationDraft {
+        sync_scope: None,
         package_options: None,
         name: "Audit".into(),
         description: None,
@@ -784,4 +785,43 @@ fn directory_migration_automatically_rebuilds_runtime_and_preserves_enablement()
             .unwrap()
             .is_ascii());
     }
+}
+
+#[test]
+fn pause_preserves_an_offline_project_but_resume_and_rebinding_require_a_directory() {
+    use crate::core::central_repo;
+    let _guard = central_repo::test_base_dir_lock();
+    let temp = tempfile::tempdir().unwrap();
+    central_repo::set_test_base_dir_override(Some(temp.path().join("app")));
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            central_repo::set_test_base_dir_override(None);
+        }
+    }
+    let _reset = Reset;
+    let project = temp.path().join("volume");
+    std::fs::create_dir(&project).unwrap();
+    let mut input = draft();
+    input.enabled = true;
+    input.schedule = Schedule::Hourly { minute: 15 };
+    input.workdir = Some(project.to_string_lossy().into_owned());
+    let state = store::root();
+    let id = creation::stage(&state, input, vec![]).unwrap();
+    std::fs::remove_dir(&project).unwrap();
+    let mut task = find(&state, &id).unwrap();
+    task.draft.enabled = false;
+    super::super::managed::save(Some(&id), Some(task.revision), task.draft).unwrap();
+    let paused = find(&state, &id).unwrap();
+    assert!(!paused.draft.enabled);
+    assert_eq!(paused.draft.workdir.as_deref(), project.to_str());
+    let save = |draft| super::super::managed::save(Some(&id), Some(paused.revision), draft);
+    let mut changed = paused.draft.clone();
+    changed.workdir = Some(temp.path().join("other").to_string_lossy().into_owned());
+    assert!(save(changed).is_err());
+    let mut resume = paused.draft;
+    resume.enabled = true;
+    assert!(save(resume.clone()).is_err());
+    std::fs::create_dir(&project).unwrap();
+    save(resume).unwrap();
 }

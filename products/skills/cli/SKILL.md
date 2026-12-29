@@ -1,7 +1,7 @@
 ---
 name: agent-hub-cli
 metadata:
-  version: "1.39.0"
+  version: "1.40.0"
 description: 通过 agent-hub-cli 创建和管理本地定时任务，包括脚本、调度、提示词方案、持久状态、执行限制和运行记录。也可通过 Herdr Core 管理个人远程机器、诊断连接、查询资源和告警，在 macOS、Linux 和 Windows 机器上执行命令、运行跨平台构建和回读终端，截取当前电脑屏幕、设置全局截图键、管理和运行桌面快捷指令，管理共享技能库、技能部署和技能组，在桌面应用中打开本地文件或将目录添加为项目，同步和查询代码贡献，以及操作预览浏览器和 Hosts 方案。适用于维护 AgentHub 自动化、跨 Agent 管理受管技能，追查终端 Tab 和 Pane 创建来源，以及排查重启后 Herdr 终端会话丢失和恢复 Codex、Claude Code 历史对话。
 ---
 
@@ -131,6 +131,8 @@ description: 通过 agent-hub-cli 创建和管理本地定时任务，包括脚�
 重启后只剩 shell、标签页失联或需要批量找回对话时，先读[终端会话恢复规范](references/session-recovery.md)。先核对原终端与会话 ID，再去重、恢复并逐条验收。仅恢复对话时不要重放原任务。
 
 ## 自动化任务与手动触发
+
+新建任务默认云端备份。只留在本机时设置 `sync_scope` 为 `local`，明确需要在其他设备的任务列表中显示时用 `shared`。编辑时保留已有范围。
 
 创建、修改或排查自动化前，先读[任务创建与运行规范](references/automations.md)。写 Agent 提示词时，先用一句话说清本轮任务，再按需列出短指令。已有业务 Skill 直接引用，避免重复流程。保存前按[提示词写法](references/automations.md#agent-prompt)精简。
 

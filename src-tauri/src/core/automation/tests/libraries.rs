@@ -286,6 +286,7 @@ fn revision_and_reference_guards_preserve_existing_libraries() {
         identifier: "org.example.library-test-no-job".into(),
         location: "fixture".into(),
         draft: super::super::AutomationDraft {
+            sync_scope: None,
             name: "Library consumer".into(),
             description: None,
             provider: super::super::Provider::System,

@@ -1,6 +1,7 @@
 use super::*;
 fn draft() -> AutomationDraft {
     AutomationDraft {
+        sync_scope: None,
         package_options: None,
         files: Vec::new(),
         name: "audit".into(),

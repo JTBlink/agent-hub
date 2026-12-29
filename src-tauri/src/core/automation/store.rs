@@ -48,6 +48,13 @@ pub(super) fn load(root: &Path) -> Result<Vec<ManagedAutomation>, String> {
 }
 
 pub(super) fn read_registry(root: &Path) -> Result<Registry, String> {
+    read_registry_with_archives(root, |_, _| {})
+}
+
+pub(super) fn read_registry_with_archives(
+    root: &Path,
+    archived: impl FnMut(&str, &Path),
+) -> Result<Registry, String> {
     if super::package::manifest_path(root).is_file() {
         return Ok(Registry {
             version: 1,
@@ -55,7 +62,7 @@ pub(super) fn read_registry(root: &Path) -> Result<Registry, String> {
             ..Default::default()
         });
     }
-    let (packages, mut issues) = super::package::discover(root);
+    let (packages, mut issues) = super::package::discover_with_archives(root, archived);
     let mut registry = match read_legacy(root) {
         Ok(registry) => registry,
         Err(error) if !packages.is_empty() => {

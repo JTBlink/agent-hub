@@ -39,6 +39,10 @@ pub(super) fn stage_identity(
     synced: bool,
     preferred: Option<&str>,
 ) -> Result<String, String> {
+    // Restored identities and migrations retain their original scope.
+    if identity.is_none() && draft.sync_scope.is_none() {
+        draft.sync_scope = Some(super::super::SyncScope::Backup);
+    }
     let mut version = None;
     let hermes = if let Some(options) = draft.package_options.take() {
         if !dependencies.is_empty() || hermes.is_some() {
@@ -99,9 +103,8 @@ pub(super) fn stage_identity(
     fs::create_dir_all(&root).map_err(|e| e.to_string())?;
     super::storage::regular_directory(&root)?;
     let path = if let Some(name) = preferred {
-        let path = root.join(super::relocation::requested_name(name)?);
-        fs::create_dir(&path).map_err(|e| format!("Cannot reserve task directory {name}: {e}"))?;
-        path
+        let name = super::relocation::requested_name(name)?;
+        super::super::workspace::allocate(&root, &name)?
     } else {
         super::super::workspace::allocate(&root, &draft.name)?
     };

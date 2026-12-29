@@ -2,6 +2,7 @@ use super::super::super::{Provider, Schedule};
 use super::*;
 fn draft() -> AutomationDraft {
     AutomationDraft {
+        sync_scope: None,
         package_options: None,
         name: "Audit".into(),
         description: None,
@@ -39,10 +40,53 @@ fn mirrors_without_preparation_or_upload() {
         .unwrap()
         .pending_backup
         .is_empty());
-    apply(state, vec![remote], &Projects::default()).unwrap();
+    apply(state, vec![remote.clone()], &Projects::default()).unwrap();
     assert_eq!(find(state, &id).unwrap().revision, second.revision);
     apply(state, vec![], &Projects::default()).unwrap();
     assert!(find(state, &id).is_err());
+    let mut invalid = remote.clone();
+    invalid.draft.name.clear();
+    assert!(apply(state, vec![invalid], &Projects::default()).is_err());
+    assert!(find(state, &id).is_err());
+    apply(state, vec![remote], &Projects::default()).unwrap();
+    assert_eq!(find(state, &id).unwrap().draft, second.draft);
+}
+
+#[test]
+fn remote_changes_and_withdrawal_preserve_an_enabled_local_schedule() {
+    use crate::core::automation::SyncScope;
+    let tmp = tempfile::tempdir().unwrap();
+    let state = tmp.path();
+    let mut local = draft();
+    local.sync_scope = Some(SyncScope::Shared);
+    local.schedule = Schedule::Hourly { minute: 15 };
+    local.enabled = true;
+    let id = creation::stage(state, local, vec![]).unwrap();
+    let original = find(state, &id).unwrap();
+    // Simulate a prepared, already uploaded task without registering a real timer.
+    let mut ready = receipt(&original).unwrap();
+    ready.state = "ready".into();
+    ready.pending_backup = false;
+    write_receipt(&original, &ready).unwrap();
+    assert!(store::read_registry(state)
+        .unwrap()
+        .pending_backup
+        .is_empty());
+    let mut remote = AutomationBackup {
+        schema_version: 1,
+        id: id.clone(),
+        shell: backup::shell().into(),
+        draft: draft(),
+    };
+    remote.draft.sync_scope = Some(SyncScope::Shared);
+    apply(state, vec![remote.clone()], &Projects::default()).unwrap();
+    assert_eq!(find(state, &id).unwrap().draft, original.draft);
+    remote.draft.sync_scope = Some(SyncScope::Backup);
+    apply(state, vec![remote], &Projects::default()).unwrap();
+    apply(state, vec![], &Projects::default()).unwrap();
+    let retained = find(state, &id).unwrap();
+    assert_eq!(retained.draft, original.draft);
+    assert_eq!(receipt(&retained).unwrap().state, "ready");
 }
 
 #[test]
@@ -63,6 +107,7 @@ fn late_binding_repairs_dormant_task_and_retries_when_project_appears() {
     let repo = tmp.path().canonicalize().unwrap().join("project");
     std::fs::create_dir(&repo).unwrap();
     let mut local = draft();
+    local.sync_scope = Some(crate::core::automation::SyncScope::Shared);
     local.workdir = Some(repo.to_str().unwrap().to_string());
     let id = creation::stage(&a, local, vec![]).unwrap();
     relocation::migrate(&a, &id, Some("stable-name")).unwrap();
@@ -88,4 +133,114 @@ fn late_binding_repairs_dormant_task_and_retries_when_project_appears() {
     apply(&b, rows, &index).unwrap();
     assert_eq!(find(&b, &id).unwrap().revision, linked.revision);
     assert!(store::read_registry(&b).unwrap().pending_backup.is_empty());
+}
+
+#[test]
+fn backup_is_restorable_without_a_peer_task_and_local_withdraws_both_exports() {
+    use crate::core::{automation::SyncScope, central_repo, sync_metadata};
+    let _lock = central_repo::test_base_dir_lock();
+    let tmp = tempfile::tempdir().unwrap();
+    central_repo::set_test_base_dir_override(Some(tmp.path().join("app")));
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            central_repo::set_test_base_dir_override(None);
+        }
+    }
+    let _reset = Reset;
+    let sender = store::root();
+    let receiver = tmp.path().join("peer");
+    let metadata = sync_metadata::metadata_dir();
+    let repository = tmp.path().join("repo");
+    std::fs::create_dir(&repository).unwrap();
+    let id = creation::stage(&sender, draft(), vec![]).unwrap();
+    let sync = || {
+        backup::flush(&metadata).unwrap();
+        backup::repository::export(&metadata, &repository).unwrap();
+        let peer_metadata = receiver.join("metadata");
+        backup::repository::import(&repository, &peer_metadata).unwrap();
+        let incoming = backup::read(&peer_metadata)
+            .unwrap()
+            .into_values()
+            .collect();
+        apply(&receiver, incoming, &Projects::default()).unwrap();
+    };
+    let change = |scope| {
+        let task = find(&sender, &id).unwrap();
+        let mut definition = task.draft;
+        definition.sync_scope = scope;
+        update::edit(&sender, &id, Some(task.revision), definition, false).unwrap();
+    };
+    sync();
+    let preview = backup::restore(&id, false).unwrap();
+    assert_eq!(preview.draft.sync_scope, Some(SyncScope::Backup));
+    assert!(!preview.draft.enabled);
+    assert!(find(&receiver, &id).is_err());
+    assert!(bindings::read(&id).unwrap().is_none());
+
+    change(Some(SyncScope::Shared));
+    sync();
+    let mirror = find(&receiver, &id).unwrap();
+    let other = tmp.path().join("same-name");
+    let own = creation::stage(&other, draft(), vec![]).unwrap();
+    let before = find(&other, &own).unwrap();
+    for _ in 0..2 {
+        apply(&other, backup::list().unwrap(), &Projects::default()).unwrap();
+        assert_eq!(find(&other, &own).unwrap().draft, before.draft);
+        assert_ne!(
+            find(&other, &id).unwrap().draft.script_dir,
+            before.draft.script_dir
+        );
+    }
+    let suffixed = find(&other, &id).unwrap().draft.script_dir;
+    apply(&other, vec![], &Projects::default()).unwrap();
+    apply(&other, backup::list().unwrap(), &Projects::default()).unwrap();
+    assert_eq!(find(&other, &id).unwrap().draft.script_dir, suffixed);
+    assert!(!mirror.draft.enabled);
+    assert!(bindings::read(&id).unwrap().is_some());
+
+    change(Some(SyncScope::Local));
+    sync();
+    assert!(find(&receiver, &id).is_err());
+    assert!(backup::list().unwrap().is_empty());
+    assert!(bindings::read(&id).unwrap().is_none());
+    assert!(!repository.join("automations/audit").exists());
+    // An independently enabled peer must not recreate a withdrawn hint.
+    let peer = find(&other, &id).unwrap();
+    let mut ready = receipt(&peer).unwrap();
+    ready.state = "ready".into();
+    write_receipt(&peer, &ready).unwrap();
+    let mut peers = store::read_registry(&other).unwrap();
+    bindings::export(&peers).unwrap();
+    assert!(bindings::read(&id).unwrap().is_none());
+    peers
+        .tasks
+        .iter_mut()
+        .find(|t| t.id == id)
+        .unwrap()
+        .draft
+        .sync_scope = None;
+    bindings::export(&peers).unwrap();
+    assert!(bindings::read(&id).unwrap().is_none());
+    // An older client editing without a scope must not re-publish a private task.
+    change(None);
+    sync();
+    assert_eq!(
+        find(&sender, &id).unwrap().draft.sync_scope,
+        Some(SyncScope::Local)
+    );
+    assert!(backup::list().unwrap().is_empty());
+
+    change(Some(SyncScope::Shared));
+    sync();
+    let again = find(&receiver, &id).unwrap();
+    assert_eq!(again.draft.script_dir, mirror.draft.script_dir);
+    assert!(!again.draft.enabled);
+    assert_eq!(store::load(&receiver).unwrap().len(), 1);
+
+    change(Some(SyncScope::Backup));
+    sync();
+    assert!(find(&receiver, &id).is_err());
+    assert_eq!(backup::list().unwrap().len(), 1);
+    assert!(bindings::read(&id).unwrap().is_none());
 }
