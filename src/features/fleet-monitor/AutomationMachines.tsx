@@ -74,7 +74,7 @@ export function AutomationMachines({ children }: { children: ReactNode }) {
               className="app-button-secondary"
               onClick={() => updateRoute({ machine: null, q: null })}
             >
-              {t("automation.localHost")}
+              {t("automation.backToLocal")}
             </button>
             <span className="text-xs text-muted">
               {source} / {machine?.name ?? selected}

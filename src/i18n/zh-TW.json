@@ -911,6 +911,7 @@
     "handoffTitle": "將「{{name}}」交給其他裝置？",
     "handoffMessage": "將開啟跨裝置共用並停止本機排程。Git 同步後，請在 {{name}} 上確認並啟用工作。",
     "handoffConfirm": "確認切換",
+    "backToLocal": "返回本機",
     "localHost": "本機",
     "noProject": "未指定",
     "taskFilesTooLarge": "任務檔案合計最多 512 KiB、32 個檔案，每套提示詞最多 64 KiB。請縮短內容或刪除不需要的方案。",

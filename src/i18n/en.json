@@ -920,6 +920,7 @@
     "handoffTitle": "Transfer {{name}} to another device?",
     "handoffMessage": "Sharing will be enabled and local scheduling will stop. After Git sync, review and enable the task on {{name}}.",
     "handoffConfirm": "Transfer task",
+    "backToLocal": "Back to this computer",
     "localHost": "This computer",
     "noProject": "Not specified",
     "taskFilesTooLarge": "Task files can total up to 512 KiB across 32 files, with up to 64 KiB per prompt. Shorten the content or remove unused variants.",

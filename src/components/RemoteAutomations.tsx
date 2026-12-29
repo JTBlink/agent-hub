@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import type { AutomationTask, AutomationRunOutput } from "../lib/tauri";
 import { automationTime } from "../lib/automation";
+import { remoteAutomationSchedule } from "../lib/remoteAutomationSchedule";
 import { getErrorMessage } from "../lib/error";
 import { AutomationStatusBadge } from "./AutomationStatusBadge";
 
@@ -130,12 +131,17 @@ export function RemoteAutomations({ source, target, name }: Target) {
       if (token === sequence.current) setBusy(false);
     }
   }
-  const rows = report?.tasks.filter((task) =>
-    [task.name, task.schedule]
-      .join(" ")
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
-  );
+  const rows = report?.tasks
+    .map((task) => ({
+      ...task,
+      scheduleLabel: remoteAutomationSchedule(task.schedule, t),
+    }))
+    .filter((task) =>
+      [task.name, task.schedule, task.scheduleLabel]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+    );
   return (
     <div className="app-page gap-4" aria-busy={busy}>
       <header className="app-toolbar">
@@ -234,8 +240,11 @@ export function RemoteAutomations({ source, target, name }: Target) {
                   >
                     {task.name}
                   </td>
-                  <td className="min-w-28 p-3 text-secondary">
-                    {task.schedule}
+                  <td
+                    className="min-w-28 p-3 text-secondary"
+                    title={task.schedule}
+                  >
+                    {task.scheduleLabel}
                   </td>
                   <td className="p-3">
                     <AutomationStatusBadge status={task.status} />

@@ -57,7 +57,7 @@ it("shares the pinned fleet list, isolates late replies and targets actions at t
     revision: 3,
     can_toggle: true,
     can_run: true,
-    schedule: "daily",
+    schedule: "0 8 * * *",
   };
   let late!: (value: unknown) => void;
   const call = vi.mocked(invoke).mockClear();
@@ -108,6 +108,25 @@ it("shares the pinned fleet list, isolates late replies and targets actions at t
     await act(async () =>
       late({ tasks: [{ ...task, name: "Wrong peer" }], issues: [] }),
     );
+    expect(host.textContent).toContain("清理磁盘");
+    expect(host.textContent).toContain("返回本机");
+    expect(host.querySelector('td[title="0 8 * * *"]')?.textContent).toBe(
+      "每天 08:00",
+    );
+    const search = host.querySelector('input[type="search"]')!;
+    const filter = (query: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        )?.set?.call(search, query);
+        search.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    await filter("工作日");
+    expect(host.textContent).not.toContain("清理磁盘");
+    await filter("每天 08:00");
+    expect(host.textContent).toContain("清理磁盘");
+    await filter("0 8 * * *");
     expect(host.textContent).toContain("清理磁盘");
     expect(host.textContent).not.toContain("Wrong peer");
     await action("暂停计划");
