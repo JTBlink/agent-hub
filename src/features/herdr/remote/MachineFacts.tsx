@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { machineIdentity, type Machine, type MachineIdentity } from "./api";
+import { useMachineIdentity } from "./useMachineIdentity";
+import type { Machine, MachineIdentity } from "./api";
 
 type Field = readonly [string, ReactNode];
 
@@ -13,51 +14,6 @@ function addressKey(address: string) {
   } catch {
     return address;
   }
-}
-
-const probes = new Map<string, Promise<MachineIdentity>>();
-
-function useMachineIdentity(
-  source: string,
-  revision: number,
-  machine?: Machine,
-) {
-  const { id, name, session, state } = machine ?? {
-    id: null,
-    name: "",
-    session: null,
-    state: "connected",
-  };
-  const connected = state === "connected";
-  const key = JSON.stringify([source, id, session, name, state]);
-  const [result, setResult] = useState<{
-    key: string;
-    identity: MachineIdentity | null;
-  }>();
-
-  useEffect(() => {
-    if (!connected) return;
-    let cancelled = false;
-    const target = id === null ? null : { id, name, session };
-    let probe = probes.get(key);
-    if (!probe) {
-      probe = machineIdentity(source, target).finally(() => probes.delete(key));
-      probes.set(key, probe);
-    }
-    void probe
-      .then((identity) => {
-        if (!cancelled) setResult({ key, identity });
-      })
-      .catch(() => {
-        if (!cancelled) setResult({ key, identity: null });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [connected, id, key, name, session, source, revision]);
-
-  if (!connected) return null;
-  return result?.key === key ? result.identity : undefined;
 }
 
 function AddressGroups({

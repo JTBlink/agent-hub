@@ -224,6 +224,8 @@ export function RemoteMachineGroup({
   return (
     <section className="mt-2" aria-label={name}>
       <HerdrMachineGroupHeading
+        session={session}
+        machine={machine}
         name={name}
         listId={id}
         folded={folded}

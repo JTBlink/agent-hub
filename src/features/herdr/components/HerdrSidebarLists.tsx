@@ -32,6 +32,7 @@ export function HerdrSidebarLists({
   workspaces: ComponentProps<typeof HerdrWorkspaceList>;
   workspaceGroups?: ReactNode;
   localGroup?: {
+    session?: string;
     hostname?: string;
     folded: boolean;
     connected: boolean;
@@ -72,6 +73,7 @@ export function HerdrSidebarLists({
             <HerdrMachineGroupHeading
               name={localMachine.label}
               copyName={localMachine.name}
+              session={localGroup.session}
               listId={localId}
               local
               folded={localGroup.folded}

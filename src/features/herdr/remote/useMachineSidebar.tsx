@@ -150,6 +150,7 @@ export function useMachineSidebar(
   const localGroup =
     available && machines.machines.length
       ? {
+          session,
           hostname: inventory?.local_hostname,
           folded: folds.isFolded(),
           connected: !!inventory?.sessions.find(
