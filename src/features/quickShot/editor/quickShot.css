@@ -61,12 +61,19 @@
   width: 96px;
 }
 .qs-tools {
+  flex-wrap: nowrap;
+  width: max-content;
+  overflow-x: auto;
+  touch-action: pan-x;
   gap: 2px;
   padding: 3px 5px;
 }
+.qs-tools > * {
+  flex: none;
+}
 .qs-tools button {
   height: 34px;
-  padding: 0 7px;
+  padding: 0 5px;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -137,11 +144,7 @@
 }
 @media (max-width: 700px) {
   .qs-tools button {
-    padding: 0 3px;
-  }
-  .qs-tools {
-    max-height: 60px;
-    overflow: auto;
+    padding: 0 2px;
   }
   .qs-size input[type="range"] {
     width: 55px;
