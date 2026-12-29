@@ -81,15 +81,27 @@ it("keeps the route, opens settings only on click and rechecks without recapturi
     await act(async () => denied());
     expect(node.querySelector("output")?.textContent?.trim()).toBe("/project");
     expect(node.querySelectorAll("dialog article")).toHaveLength(1);
+    expect(node.querySelector("dialog h2")?.textContent).toBe(
+      "settings.permissions.screen_capture.dialogTitle",
+    );
+    expect(node.querySelector("dialog strong")?.textContent).toBe(
+      "settings.permissions.screen_capture.toggle",
+    );
     expect(node.querySelector("dialog")?.textContent).toContain(
-      "settings.permissions.screen_capture.enable",
+      "settings.permissions.screen_capture.audioNote",
+    );
+    expect(node.querySelector("summary")?.textContent).toContain(
+      "settings.permissions.screen_capture.alreadyOn",
     );
     expect(openSystemPermissionSettings).not.toHaveBeenCalled();
     await act(async () => denied());
     expect(node.querySelectorAll("dialog")).toHaveLength(1);
-    await act(async () =>
-      node.querySelector<HTMLButtonElement>("article button")!.click(),
-    );
+    const openButton = () =>
+      Array.from(node.querySelectorAll("article button")).find(
+        (button) =>
+          button.textContent === "settings.permissions.screen_capture.openPane",
+      ) as HTMLButtonElement | undefined;
+    await act(async () => openButton()!.click());
     expect(openSystemPermissionSettings).toHaveBeenCalledExactlyOnceWith(
       "screen_capture",
     );
@@ -104,6 +116,8 @@ it("keeps the route, opens settings only on click and rechecks without recapturi
     expect(node.querySelector("article")?.textContent).toContain(
       "settings.permissions.granted",
     );
+    expect(node.querySelector("article strong")).toBeNull();
+    expect(openButton()).toBeUndefined();
     expect(openSystemPermissionSettings).toHaveBeenCalledTimes(1);
     await act(async () => {
       node.querySelector("dialog")!.dispatchEvent(new Event("cancel"));

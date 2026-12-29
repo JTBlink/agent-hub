@@ -2534,6 +2534,16 @@
         "description": "用于让外部工具控制其他应用。"
       },
       "screen_capture": {
+        "dialogTitle": "截图需要屏幕录制权限",
+        "pane": "录屏与系统录音",
+        "path": "系统设置 → 隐私与安全性 → 录屏与系统录音。",
+        "toggle": "在上方列表中打开 AgentHub 的开关。",
+        "audioNote": "下方的「仅系统录音」不用改。",
+        "blocked": "暂时无法截图",
+        "alreadyOn": "开关已打开，还是无法截图？",
+        "restart": "请按 ⌘Q 完全退出 AgentHub，再重新打开并截图。若更新后仍无法截图，请移除旧条目并重新添加当前应用。",
+        "openPane": "打开录屏设置",
+        "ready": "已授权。关闭此窗口后，再按截图快捷键。",
         "title": "屏幕录制",
         "description": "用于截取屏幕内容。",
         "unavailable": "当前进程无法录屏",

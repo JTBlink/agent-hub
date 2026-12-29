@@ -2506,6 +2506,16 @@
         "description": "用於讓外部工具控制其他應用程式。"
       },
       "screen_capture": {
+        "dialogTitle": "截圖需要螢幕錄製權限",
+        "pane": "螢幕與系統錄音",
+        "path": "系統設定 → 隱私權與安全性 → 螢幕與系統錄音。",
+        "toggle": "在上方列表中開啟 AgentHub 的開關。",
+        "audioNote": "不需更改下方的「僅系統錄音」。",
+        "blocked": "暫時無法截圖",
+        "alreadyOn": "已開啟，仍然無法截圖？",
+        "restart": "請按 ⌘Q 完全結束 AgentHub，再重新開啟並截圖。若更新後仍無法截圖，請移除舊項目並重新加入目前的應用程式。",
+        "openPane": "開啟螢幕錄製設定",
+        "ready": "已授權。關閉此視窗後，再按截圖快捷鍵。",
         "title": "螢幕錄製",
         "description": "用於擷取螢幕內容。",
         "unavailable": "目前程序無法錄製螢幕",

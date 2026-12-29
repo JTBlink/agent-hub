@@ -2545,6 +2545,16 @@
         "description": "Lets external tools control other apps."
       },
       "screen_capture": {
+        "dialogTitle": "Screenshots need Screen Recording access",
+        "pane": "Screen & System Audio Recording",
+        "path": "System Settings → Privacy & Security → Screen & System Audio Recording.",
+        "toggle": "Turn on AgentHub in the upper list.",
+        "audioNote": "Leave “System Audio Recording Only” unchanged.",
+        "blocked": "Capture unavailable",
+        "alreadyOn": "Already enabled but still unable to capture?",
+        "restart": "Press ⌘Q to quit AgentHub, reopen it and try again. If it still fails after an update, remove the old entry and add the current app.",
+        "openPane": "Open Recording Settings",
+        "ready": "Access granted. Close this window and press the screenshot shortcut again.",
         "title": "Screen Recording",
         "description": "Used to take screenshots.",
         "unavailable": "Screen recording unavailable to this process",

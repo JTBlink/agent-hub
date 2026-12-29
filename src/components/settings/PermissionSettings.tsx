@@ -1,6 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Accessibility,
@@ -146,53 +146,60 @@ export function PermissionSettings({
       setOpening(undefined);
     }
   };
+  const refreshButton = (
+    <button
+      type="button"
+      className={
+        screenCaptureOnly ? "app-button-ghost min-h-10 px-3" : buttonClass
+      }
+      disabled={checking}
+      onClick={() => setRevision((value) => value + 1)}
+    >
+      <RefreshCw
+        className={cn(
+          "size-4 shrink-0",
+          checking && "motion-safe:animate-spin",
+        )}
+        aria-hidden="true"
+      />
+      {t(
+        checking
+          ? "settings.permissions.checking"
+          : "settings.permissions.refresh",
+      )}
+    </button>
+  );
   const otherPlatform = status && status.platform !== "macos";
   return (
     <section
-      className="mx-auto w-full max-w-[54rem] space-y-6 px-3 pb-4 pt-3 [container-type:inline-size] sm:px-5"
+      className={
+        screenCaptureOnly
+          ? "space-y-3 [container-type:inline-size]"
+          : "mx-auto w-full max-w-[54rem] space-y-6 px-3 pb-4 pt-3 [container-type:inline-size] sm:px-5"
+      }
       aria-labelledby={screenCaptureOnly ? undefined : id}
     >
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border-subtle pb-5">
-        <div className="flex min-w-0 flex-[1_1_20rem] items-start gap-3.5">
-          {!screenCaptureOnly && (
+      {!screenCaptureOnly && (
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border-subtle pb-5">
+          <div className="flex min-w-0 flex-[1_1_20rem] items-start gap-3.5">
             <span className="grid size-12 shrink-0 place-items-center rounded-xl border border-accent-border bg-accent-bg text-accent-light [@container(max-width:17rem)]:hidden">
               <ShieldCheck className="size-6" aria-hidden="true" />
             </span>
-          )}
-          <div className="min-w-0">
-            {!screenCaptureOnly && (
+            <div className="min-w-0">
               <h2
                 id={id}
                 className="break-words text-2xl font-semibold tracking-tight text-primary"
               >
                 {t("settings.permissions.title")}
               </h2>
-            )}
-            <p className="mt-1 max-w-[55ch] text-sm leading-relaxed text-secondary">
-              {t("settings.permissions.intro")}
-            </p>
+              <p className="mt-1 max-w-[55ch] text-sm leading-relaxed text-secondary">
+                {t("settings.permissions.intro")}
+              </p>
+            </div>
           </div>
-        </div>
-        <button
-          type="button"
-          className={buttonClass}
-          disabled={checking}
-          onClick={() => setRevision((value) => value + 1)}
-        >
-          <RefreshCw
-            className={cn(
-              "size-4 shrink-0",
-              checking && "motion-safe:animate-spin",
-            )}
-            aria-hidden="true"
-          />
-          {t(
-            checking
-              ? "settings.permissions.checking"
-              : "settings.permissions.refresh",
-          )}
-        </button>
-      </header>
+          {refreshButton}
+        </header>
+      )}
       <span className="sr-only" role="status">
         {checking
           ? t("settings.permissions.checking")
@@ -240,7 +247,13 @@ export function PermissionSettings({
                     )}
                   </div>
                 )}
-                <div className="app-panel divide-y divide-border-subtle rounded-lg">
+                <div
+                  className={
+                    screenCaptureOnly
+                      ? undefined
+                      : "app-panel divide-y divide-border-subtle rounded-lg"
+                  }
+                >
                   {visible.map(({ permission, icon: Icon }) => {
                     const detectable =
                       permission === "accessibility" ||
@@ -267,6 +280,9 @@ export function PermissionSettings({
                             ? screenCaptureRequest
                             : undefined
                         }
+                        dialogRefresh={
+                          screenCaptureOnly ? refreshButton : undefined
+                        }
                         permission={permission}
                         icon={Icon}
                         state={state}
@@ -285,13 +301,15 @@ export function PermissionSettings({
               </section>
             );
           })}
-          <p className="flex max-w-[70ch] items-start gap-2.5 text-sm leading-relaxed text-secondary">
-            <Info
-              className="mt-0.5 size-4 shrink-0 text-accent-light"
-              aria-hidden="true"
-            />
-            <span>{t("settings.permissions.returnNote")}</span>
-          </p>
+          {!screenCaptureOnly && (
+            <p className="flex max-w-[70ch] items-start gap-2.5 text-sm leading-relaxed text-secondary">
+              <Info
+                className="mt-0.5 size-4 shrink-0 text-accent-light"
+                aria-hidden="true"
+              />
+              <span>{t("settings.permissions.returnNote")}</span>
+            </p>
+          )}
         </>
       )}
     </section>
@@ -299,6 +317,7 @@ export function PermissionSettings({
 }
 
 function PermissionRow({
+  dialogRefresh,
   requested,
   permission,
   icon: Icon,
@@ -308,6 +327,7 @@ function PermissionRow({
   error,
   onOpen,
 }: {
+  dialogRefresh?: ReactNode;
   requested?: string;
   permission: SystemPermission;
   icon: LucideIcon;
@@ -324,7 +344,10 @@ function PermissionRow({
     row.current?.scrollIntoView?.({ block: "center" });
     row.current?.focus({ preventScroll: true });
   }, [requested]);
-  const title = t(`settings.permissions.${permission}.title`);
+  const title = dialogRefresh
+    ? t("settings.permissions.screen_capture.pane")
+    : t(`settings.permissions.${permission}.title`);
+  const granted = state === "granted";
   const StatusIcon = statusPresentation[state];
   const ActionIcon = opening ? LoaderCircle : ArrowUpRight;
 
@@ -333,13 +356,21 @@ function PermissionRow({
       ref={row}
       tabIndex={requested ? -1 : undefined}
       className={cn(
-        "flex min-w-0 flex-wrap items-center justify-end gap-x-5 gap-y-3 px-4 py-4",
+        "flex min-w-0 flex-wrap items-center justify-end gap-x-5 gap-y-3",
+        !dialogRefresh && "px-4 py-4",
         requested &&
           state !== "granted" &&
           "rounded-md bg-accent-bg ring-1 ring-inset ring-accent-border",
       )}
     >
-      <div className="flex min-w-0 flex-[1_1_23rem] items-start gap-3">
+      <div
+        className={cn(
+          "flex min-w-0 items-start gap-3",
+          dialogRefresh
+            ? "w-full rounded-lg bg-bg-secondary p-4"
+            : "flex-[1_1_23rem]",
+        )}
+      >
         <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-bg-secondary text-accent-light [@container(max-width:17rem)]:hidden">
           <Icon className="size-[1.125rem]" aria-hidden="true" />
         </span>
@@ -358,15 +389,35 @@ function PermissionRow({
             >
               <StatusIcon className="size-3.5 shrink-0" aria-hidden="true" />
               {permission === "screen_capture" && state === "notGranted"
-                ? t("settings.permissions.screen_capture.unavailable")
+                ? t(
+                    dialogRefresh
+                      ? "settings.permissions.screen_capture.blocked"
+                      : "settings.permissions.screen_capture.unavailable",
+                  )
                 : t(`settings.permissions.${state}`)}
             </span>
           </div>
-          <p className="max-w-[58ch] text-sm leading-relaxed text-secondary">
-            {permission === "screen_capture" && state === "notGranted"
-              ? t("settings.permissions.screen_capture.enable")
-              : t(`settings.permissions.${permission}.description`)}
-          </p>
+          {dialogRefresh ? (
+            <p className="text-sm leading-relaxed text-secondary">
+              {granted ? (
+                t("settings.permissions.screen_capture.ready")
+              ) : (
+                <>
+                  {t("settings.permissions.screen_capture.path")}
+                  <strong className="mt-2 block font-semibold text-primary">
+                    {t("settings.permissions.screen_capture.toggle")}
+                  </strong>
+                  {t("settings.permissions.screen_capture.audioNote")}
+                </>
+              )}
+            </p>
+          ) : (
+            <p className="max-w-[58ch] text-sm leading-relaxed text-secondary">
+              {permission === "screen_capture" && state === "notGranted"
+                ? t("settings.permissions.screen_capture.enable")
+                : t(`settings.permissions.${permission}.description`)}
+            </p>
+          )}
           {error && (
             <p role="alert" className="break-words text-sm text-danger">
               {error}
@@ -374,31 +425,54 @@ function PermissionRow({
           )}
         </div>
       </div>
-      <button
-        type="button"
-        className={buttonClass}
-        aria-label={t(
-          opening
-            ? "settings.permissions.openingFor"
-            : "settings.permissions.openFor",
-          { permission: title },
-        )}
-        disabled={disabled}
-        onClick={onOpen}
-      >
-        {t(
-          opening
-            ? "settings.permissions.opening"
-            : "settings.permissions.open",
-        )}
-        <ActionIcon
-          className={cn(
-            "size-4 shrink-0",
-            opening && "motion-safe:animate-spin",
+      {dialogRefresh && !granted && (
+        <details className="w-full text-sm leading-relaxed text-secondary">
+          <summary className="cursor-pointer py-1 font-medium text-primary focus-visible:ring-2 focus-visible:ring-accent">
+            {t("settings.permissions.screen_capture.alreadyOn")}
+          </summary>
+          <p className="mt-1">
+            {t("settings.permissions.screen_capture.restart")}
+          </p>
+        </details>
+      )}
+      {dialogRefresh}
+      {(!dialogRefresh || !granted) && (
+        <button
+          type="button"
+          className={
+            dialogRefresh
+              ? "app-button-primary min-h-10 px-4 focus-visible:ring-2 focus-visible:ring-accent"
+              : buttonClass
+          }
+          aria-label={
+            dialogRefresh
+              ? undefined
+              : t(
+                  opening
+                    ? "settings.permissions.openingFor"
+                    : "settings.permissions.openFor",
+                  { permission: title },
+                )
+          }
+          disabled={disabled}
+          onClick={onOpen}
+        >
+          {t(
+            opening
+              ? "settings.permissions.opening"
+              : dialogRefresh
+                ? "settings.permissions.screen_capture.openPane"
+                : "settings.permissions.open",
           )}
-          aria-hidden="true"
-        />
-      </button>
+          <ActionIcon
+            className={cn(
+              "size-4 shrink-0",
+              opening && "motion-safe:animate-spin",
+            )}
+            aria-hidden="true"
+          />
+        </button>
+      )}
     </article>
   );
 }

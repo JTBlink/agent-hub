@@ -6,10 +6,10 @@ export function ShotPermissionDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   return (
     <AppDialog
-      title={t("settings.permissions.title")}
+      title={t("settings.permissions.screen_capture.dialogTitle")}
       onClose={onClose}
       keepOpenOnWindowFocus
-      className="max-w-3xl"
+      className="max-w-xl"
     >
       <PermissionSettings active screenCaptureOnly />
     </AppDialog>
