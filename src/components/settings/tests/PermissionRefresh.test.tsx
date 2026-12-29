@@ -44,10 +44,14 @@ it("rechecks both permissions on native return and drops stale results on failur
     expect(rows[3].textContent).toContain(
       "settings.permissions.screen_capture.unavailable",
     );
+    expect(rows[3].querySelector("summary")?.textContent).toContain(
+      "screen_capture.alreadyOn",
+    );
     await act(async () => listen.mock.calls[0][0]({ payload: true }));
     await act(async () => vi.advanceTimersByTimeAsync(1500));
     for (const row of [rows[2], rows[3]])
       expect(row.textContent).toContain("settings.permissions.granted");
+    expect(rows[3].querySelector("summary")).toBeNull();
     expect(rows[3].textContent).not.toContain("screen_capture.enable");
     vi.mocked(getSystemPermissions).mockRejectedValueOnce(new Error("offline"));
     await act(async () => host.querySelector("button")!.click());

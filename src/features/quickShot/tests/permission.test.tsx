@@ -42,6 +42,7 @@ it("keeps the route, opens settings only on click and rechecks without recapturi
   const original = { showModal: prototype.showModal, close: prototype.close };
   prototype.showModal = function () {
     this.open = true;
+    this.querySelector("button")?.focus();
   };
   prototype.close = function () {
     this.open = false;
@@ -81,14 +82,12 @@ it("keeps the route, opens settings only on click and rechecks without recapturi
     await act(async () => denied());
     expect(node.querySelector("output")?.textContent?.trim()).toBe("/project");
     expect(node.querySelectorAll("dialog article")).toHaveLength(1);
+    expect(document.activeElement).toBe(node.querySelector("dialog section"));
     expect(node.querySelector("dialog h2")?.textContent).toBe(
       "settings.permissions.screen_capture.dialogTitle",
     );
     expect(node.querySelector("dialog strong")?.textContent).toBe(
       "settings.permissions.screen_capture.toggle",
-    );
-    expect(node.querySelector("dialog")?.textContent).toContain(
-      "settings.permissions.screen_capture.audioNote",
     );
     expect(node.querySelector("summary")?.textContent).toContain(
       "settings.permissions.screen_capture.alreadyOn",
@@ -105,6 +104,27 @@ it("keeps the route, opens settings only on click and rechecks without recapturi
     expect(openSystemPermissionSettings).toHaveBeenCalledExactlyOnceWith(
       "screen_capture",
     );
+    await act(async () => node.querySelector("summary")!.click());
+    await act(async () =>
+      node.querySelector<HTMLButtonElement>("details button")!.click(),
+    );
+    expect(openSystemPermissionSettings).toHaveBeenLastCalledWith(
+      "screen_capture",
+      true,
+    );
+    node.querySelector("dialog")!.close();
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    expect(document.activeElement).toBe(node.querySelector("dialog section"));
+    expect(node.querySelector("details")?.open).toBe(true);
+    vi.mocked(openSystemPermissionSettings).mockRejectedValueOnce(
+      new Error("not bundled"),
+    );
+    await act(async () =>
+      node.querySelector<HTMLButtonElement>("details button")!.click(),
+    );
+    expect(node.querySelector('[role="alert"]')?.textContent).toBe(
+      "settings.permissions.screen_capture.revealError",
+    );
     vi.mocked(getSystemPermissions).mockResolvedValue({
       platform: "macos",
       accessibility: false,
@@ -118,7 +138,7 @@ it("keeps the route, opens settings only on click and rechecks without recapturi
     );
     expect(node.querySelector("article strong")).toBeNull();
     expect(openButton()).toBeUndefined();
-    expect(openSystemPermissionSettings).toHaveBeenCalledTimes(1);
+    expect(openSystemPermissionSettings).toHaveBeenCalledTimes(3);
     await act(async () => {
       node.querySelector("dialog")!.dispatchEvent(new Event("cancel"));
     });

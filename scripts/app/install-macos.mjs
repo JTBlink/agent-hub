@@ -1,3 +1,4 @@
+import { signLocalApp } from "./local-signing.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   accessSync,
@@ -41,15 +42,7 @@ function verifyBundle(app, identifier, cli) {
       if (verification.status !== 0)
         execFileSync(codesign, ["--sign", "-", "--timestamp=none", cli]);
     }
-    execFileSync(codesign, [
-      "--force",
-      "--sign",
-      "-",
-      "--timestamp=none",
-      "--identifier",
-      identifier,
-      app,
-    ]);
+    signLocalApp(app, identifier);
   }
   execFileSync(codesign, ["--verify", "--deep", "--strict", app]);
 }

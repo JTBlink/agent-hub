@@ -131,16 +131,20 @@ export function PermissionSettings({
       void listener?.then((stop) => stop?.());
     };
   }, [active, revision, t, screenCaptureRequest, screenCaptureOnly]);
-  const open = async (permission: SystemPermission) => {
+  const open = async (permission: SystemPermission, revealApp = false) => {
     if (opening) return;
     setOpening(permission);
     setOpenError(undefined);
     try {
-      await openSystemPermissionSettings(permission);
+      if (revealApp) await openSystemPermissionSettings(permission, true);
+      else await openSystemPermissionSettings(permission);
+      if (permission === "screen_capture") setRevision((value) => value + 1);
     } catch (cause) {
       setOpenError({
         permission,
-        message: getErrorMessage(cause, t("common.error")),
+        message: revealApp
+          ? t("settings.permissions.screen_capture.revealError")
+          : getErrorMessage(cause, t("common.error")),
       });
     } finally {
       setOpening(undefined);
@@ -174,9 +178,11 @@ export function PermissionSettings({
     <section
       className={
         screenCaptureOnly
-          ? "space-y-3 [container-type:inline-size]"
+          ? "space-y-3 outline-none [container-type:inline-size]"
           : "mx-auto w-full max-w-[54rem] space-y-6 px-3 pb-4 pt-3 [container-type:inline-size] sm:px-5"
       }
+      data-initial-focus={screenCaptureOnly || undefined}
+      tabIndex={screenCaptureOnly ? -1 : undefined}
       aria-labelledby={screenCaptureOnly ? undefined : id}
     >
       {!screenCaptureOnly && (
@@ -259,9 +265,7 @@ export function PermissionSettings({
                       permission === "accessibility" ||
                       permission === "screen_capture";
                     const granted =
-                      detectable && !checkError && !checking
-                        ? status?.[permission]
-                        : null;
+                      detectable && !checkError ? status?.[permission] : null;
                     const state =
                       granted === true
                         ? "granted"
@@ -293,7 +297,7 @@ export function PermissionSettings({
                             ? openError.message
                             : undefined
                         }
-                        onOpen={() => void open(permission)}
+                        onOpen={(reveal) => void open(permission, reveal)}
                       />
                     );
                   })}
@@ -335,7 +339,7 @@ function PermissionRow({
   opening: boolean;
   disabled: boolean;
   error?: string;
-  onOpen: () => void;
+  onOpen: (reveal?: boolean) => void;
 }) {
   const { t } = useTranslation();
   const row = useRef<HTMLElement>(null);
@@ -402,13 +406,9 @@ function PermissionRow({
               {granted ? (
                 t("settings.permissions.screen_capture.ready")
               ) : (
-                <>
-                  {t("settings.permissions.screen_capture.path")}
-                  <strong className="mt-2 block font-semibold text-primary">
-                    {t("settings.permissions.screen_capture.toggle")}
-                  </strong>
-                  {t("settings.permissions.screen_capture.audioNote")}
-                </>
+                <strong className="block font-semibold text-primary">
+                  {t("settings.permissions.screen_capture.toggle")}
+                </strong>
               )}
             </p>
           ) : (
@@ -425,7 +425,7 @@ function PermissionRow({
           )}
         </div>
       </div>
-      {dialogRefresh && !granted && (
+      {permission === "screen_capture" && state === "notGranted" && (
         <details className="w-full text-sm leading-relaxed text-secondary">
           <summary className="cursor-pointer py-1 font-medium text-primary focus-visible:ring-2 focus-visible:ring-accent">
             {t("settings.permissions.screen_capture.alreadyOn")}
@@ -433,6 +433,15 @@ function PermissionRow({
           <p className="mt-1">
             {t("settings.permissions.screen_capture.restart")}
           </p>
+          <button
+            type="button"
+            className="app-button-ghost mt-1 px-2 py-1"
+            disabled={disabled}
+            onClick={() => onOpen(true)}
+          >
+            <FolderOpen className="size-4" aria-hidden="true" />
+            {t("settings.permissions.screen_capture.reveal")}
+          </button>
         </details>
       )}
       {dialogRefresh}
@@ -455,7 +464,7 @@ function PermissionRow({
                 )
           }
           disabled={disabled}
-          onClick={onOpen}
+          onClick={() => onOpen()}
         >
           {t(
             opening

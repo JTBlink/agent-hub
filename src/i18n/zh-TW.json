@@ -2510,18 +2510,18 @@
       "screen_capture": {
         "dialogTitle": "截圖需要螢幕錄製權限",
         "pane": "螢幕與系統錄音",
-        "path": "系統設定 → 隱私權與安全性 → 螢幕與系統錄音。",
-        "toggle": "在上方列表中開啟 AgentHub 的開關。",
-        "audioNote": "不需更改下方的「僅系統錄音」。",
+        "toggle": "開啟 AgentHub 的開關，返回後自動檢查。",
+        "revealError": "無法定位目前的應用程式。請啟動已安裝的 AgentHub 後重試。",
+        "reveal": "在 Finder 顯示目前的應用程式",
         "blocked": "暫時無法截圖",
-        "alreadyOn": "已開啟，仍然無法截圖？",
-        "restart": "請按 ⌘Q 完全結束 AgentHub，再重新開啟並截圖。若更新後仍無法截圖，請移除舊項目並重新加入目前的應用程式。",
-        "openPane": "開啟螢幕錄製設定",
+        "alreadyOn": "找不到 AgentHub，或開啟後仍無法截圖？",
+        "restart": "若已開啟，請先重新啟動 AgentHub。若找不到應用程式或舊項目已失效，請移除舊項目，再將 Finder 選取的應用程式拖到上方清單。",
+        "openPane": "前往開啟",
         "ready": "已授權。關閉此視窗後，再按截圖快捷鍵。",
         "title": "螢幕錄製",
         "description": "用於擷取螢幕內容。",
         "unavailable": "目前程序無法錄製螢幕",
-        "enable": "目前的 AgentHub 尚無法錄製螢幕。若已開啟權限，請完全退出後重新開啟。更新後仍無效時，請在系統設定中移除舊項目並重新加入目前的應用程式。"
+        "enable": "按一下後依系統提示允許 AgentHub 錄製螢幕，返回後自動檢查。"
       },
       "returnNote": "請授權實際使用的應用程式。開發版與安裝版可能需要分別授權，返回此頁會自動偵測。",
       "externalStatusNote": "狀態顯示目前 AgentHub 的授權。外部工具須在系統設定中分別授權。"

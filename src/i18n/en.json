@@ -2549,18 +2549,18 @@
       "screen_capture": {
         "dialogTitle": "Screenshots need Screen Recording access",
         "pane": "Screen & System Audio Recording",
-        "path": "System Settings → Privacy & Security → Screen & System Audio Recording.",
-        "toggle": "Turn on AgentHub in the upper list.",
-        "audioNote": "Leave “System Audio Recording Only” unchanged.",
+        "toggle": "Enable AgentHub. Access is checked automatically when you return.",
+        "revealError": "Could not locate the running app. Launch the installed copy of AgentHub and try again.",
+        "reveal": "Show current app in Finder",
         "blocked": "Capture unavailable",
-        "alreadyOn": "Already enabled but still unable to capture?",
-        "restart": "Press ⌘Q to quit AgentHub, reopen it and try again. If it still fails after an update, remove the old entry and add the current app.",
-        "openPane": "Open Recording Settings",
+        "alreadyOn": "AgentHub missing or still unable to capture?",
+        "restart": "If enabled, restart AgentHub first. If missing or outdated, remove any old entry and drag the app selected in Finder into the upper list.",
+        "openPane": "Open Settings",
         "ready": "Access granted. Close this window and press the screenshot shortcut again.",
         "title": "Screen Recording",
         "description": "Used to take screenshots.",
         "unavailable": "Screen recording unavailable to this process",
-        "enable": "If screen recording is already enabled, quit and reopen AgentHub. If access still fails after an update, remove the old entry in System Settings and add the current app."
+        "enable": "Follow the system prompt to allow screen recording. Access is checked when you return."
       },
       "returnNote": "Select the app you use in System Settings. Development and installed builds may need separate grants. This panel checks again when you return.",
       "externalStatusNote": "These statuses apply to AgentHub. Grant access to external tools separately in System Settings."

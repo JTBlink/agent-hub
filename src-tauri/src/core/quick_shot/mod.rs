@@ -30,7 +30,7 @@ fn capture_access(
 }
 
 #[cfg(target_os = "macos")]
-fn permission() -> Result<()> {
+pub(super) fn permission() -> Result<()> {
     #[link(name = "CoreGraphics", kind = "framework")]
     extern "C" {
         fn CGPreflightScreenCaptureAccess() -> bool;

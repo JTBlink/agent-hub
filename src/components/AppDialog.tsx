@@ -29,8 +29,11 @@ export function AppDialog({
   useEffect(() => {
     const node = dialog.current;
     const previous = document.activeElement;
-    node?.showModal();
-    node?.querySelector<HTMLElement>("[data-initial-focus]")?.focus();
+    const show = () => {
+      node?.showModal();
+      node?.querySelector<HTMLElement>("[data-initial-focus]")?.focus();
+    };
+    show();
     const restore = () => {
       if (
         keepOpenOnWindowFocus &&
@@ -38,7 +41,7 @@ export function AppDialog({
         !node.open &&
         document.visibilityState !== "hidden"
       )
-        node.showModal();
+        show();
     };
     if (keepOpenOnWindowFocus) {
       window.addEventListener("focus", restore);

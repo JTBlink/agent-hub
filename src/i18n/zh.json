@@ -2538,18 +2538,18 @@
       "screen_capture": {
         "dialogTitle": "截图需要屏幕录制权限",
         "pane": "录屏与系统录音",
-        "path": "系统设置 → 隐私与安全性 → 录屏与系统录音。",
-        "toggle": "在上方列表中打开 AgentHub 的开关。",
-        "audioNote": "下方的「仅系统录音」不用改。",
+        "toggle": "打开 AgentHub 的开关，返回后自动检测。",
+        "revealError": "无法定位当前应用。请启动已安装的 AgentHub 后重试。",
+        "reveal": "在访达中显示当前应用",
         "blocked": "暂时无法截图",
-        "alreadyOn": "开关已打开，还是无法截图？",
-        "restart": "请按 ⌘Q 完全退出 AgentHub，再重新打开并截图。若更新后仍无法截图，请移除旧条目并重新添加当前应用。",
-        "openPane": "打开录屏设置",
+        "alreadyOn": "找不到 AgentHub，或开启后仍无法截图？",
+        "restart": "开关已打开时，请先重启 AgentHub。若列表里没有当前应用，或旧条目已失效，请移除旧条目，再将访达中选中的应用拖到上方列表。",
+        "openPane": "去开启",
         "ready": "已授权。关闭此窗口后，再按截图快捷键。",
         "title": "屏幕录制",
         "description": "用于截取屏幕内容。",
         "unavailable": "当前进程无法录屏",
-        "enable": "当前 AgentHub 还无法录屏。如果系统开关已开，请完全退出后重启。更新后仍无效时，请在系统设置中移除旧条目并重新添加当前应用。"
+        "enable": "点击后按系统提示允许 AgentHub 录屏，返回后自动检测。"
       },
       "returnNote": "请为实际使用的应用授权。开发版与安装版可能需要分别授权，返回此页会自动检测。",
       "externalStatusNote": "状态显示当前 AgentHub 的授权。外部工具需在系统设置中分别授权。"

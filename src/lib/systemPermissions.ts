@@ -8,5 +8,7 @@ export interface SystemPermissions {
 }
 export const getSystemPermissions = () =>
   invoke<SystemPermissions>("get_system_permissions");
-export const openSystemPermissionSettings = (permission: SystemPermission) =>
-  invoke<void>("open_system_permission_settings", { permission });
+export const openSystemPermissionSettings = (
+  permission: SystemPermission,
+  revealApp = false,
+) => invoke<void>("open_system_permission_settings", { permission, revealApp });
