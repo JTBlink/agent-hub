@@ -50,12 +50,13 @@ pub(super) fn validate(dependencies: &[Dependency]) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn prepare(path: &Path, dependencies: &[Dependency]) -> Result<(), String> {
+pub(super) fn prepare(path: &Path, id: &str, dependencies: &[Dependency]) -> Result<(), String> {
     validate(dependencies)?;
     for dependency in dependencies {
         match dependency {
             Dependency::Library { name } => {
-                super::super::libraries::resolve(name, false)?;
+                super::super::libraries::prepare_dependency(id, name)
+                    .map_err(|error| format!("Required automation library {name}: {error}"))?;
             }
             Dependency::Command { name } => {
                 if crate::core::tool_detection::find_command(name).is_none() {

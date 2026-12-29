@@ -76,7 +76,7 @@ pub(super) fn prepare_using(
     write_receipt(&record, &receipt)?;
     let result = (|| {
         let manifest: Manifest = super::layout::read_manifest(&path)?;
-        super::dependencies::prepare(&path, &manifest.dependencies)?;
+        super::dependencies::prepare(&path, &record.id, &manifest.dependencies)?;
         super::privileged::prepare(&record)?;
         scheduler.apply(state, &mut record, false)?;
         receipt.identifier = record.identifier.clone();
@@ -111,9 +111,13 @@ pub(super) fn prepare_using(
             receipt.identifier.clear();
         }
         receipt.state = "prepare_failed".into();
-        receipt.error = Some(format!("{error}; scheduler cleanup: {rollback:?}"));
+        let error = match rollback {
+            Ok(()) => error,
+            Err(cleanup) => format!("{error}; scheduler cleanup failed: {cleanup}"),
+        };
+        receipt.error = Some(error.clone());
         write_receipt(&record, &receipt)?;
-        return Err(receipt.error.unwrap_or(error));
+        return Err(error);
     }
     notify();
     Ok(())

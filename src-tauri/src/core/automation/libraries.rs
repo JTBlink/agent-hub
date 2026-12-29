@@ -69,23 +69,19 @@ pub fn validate_name(name: &str) -> Result<(), String> {
     }
 }
 
-fn declared(record: &super::ManagedAutomation, name: &str) -> bool {
-    record
-        .draft
-        .package_options
-        .as_ref()
-        .is_some_and(|options| {
-            options
-                .dependencies
-                .iter()
-                .any(|d| matches!(d, Dependency::Library { name: n } if n == name))
-        })
+fn declared(draft: &super::AutomationDraft, name: &str) -> bool {
+    draft.package_options.as_ref().is_some_and(|options| {
+        options
+            .dependencies
+            .iter()
+            .any(|d| matches!(d, Dependency::Library { name: n } if n == name))
+    })
 }
 
 fn dependents(name: &str, updating: bool) -> Result<Vec<String>, String> {
     let mut ids = vec![];
     for record in store::load(&store::root())? {
-        if declared(&record, name) {
+        if declared(&record.draft, name) {
             let state = if updating {
                 super::native::state(&record)
             } else {
@@ -107,6 +103,26 @@ fn dependents(name: &str, updating: bool) -> Result<Vec<String>, String> {
         }
     }
     Ok(ids)
+}
+
+/// Synced tasks are staged without installing code. Restore only dependencies
+/// declared by the same backed-up task on explicit local preparation.
+pub(super) fn prepare_dependency(id: &str, name: &str) -> Result<(), String> {
+    validate_name(name)?;
+    let path = root().join(name);
+    if let Err(error) = path.symlink_metadata() {
+        if error.kind() != std::io::ErrorKind::NotFound {
+            return Err(error.to_string());
+        }
+        let declared = super::backup::list()?
+            .iter()
+            .any(|task| task.id == id && declared(&task.draft, name));
+        if !declared {
+            return Err("Missing locally and not declared in this task's backup".into());
+        }
+        restore(name, None, true)?;
+    }
+    resolve(name, false).map(|_| ())
 }
 
 pub fn resolve(name: &str, content: bool) -> Result<LibraryInfo, String> {

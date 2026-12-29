@@ -313,7 +313,7 @@ fn revision_and_reference_guards_preserve_existing_libraries() {
         vec![id]
     );
     let marker = super::super::native::directory(&store::root(), &record).join("run.claim");
-    fs::create_dir_all(marker).unwrap();
+    fs::create_dir_all(&marker).unwrap();
     assert!(import(&source, Some(&installed.revision)).is_err());
     assert_eq!(
         resolve("platform", false).unwrap().revision,
@@ -324,9 +324,30 @@ fn revision_and_reference_guards_preserve_existing_libraries() {
     fs::remove_dir_all(root().join("platform")).unwrap();
     assert!(backup::flush(&root(), &metadata).is_err());
     assert!(backup::read(&metadata).unwrap().contains_key("platform"));
+    let task = super::super::backup::AutomationBackup {
+        schema_version: 1,
+        id: record.id.clone(),
+        shell: super::super::backup::shell().into(),
+        draft: record.draft.clone(),
+    };
+    let key = record.id.trim_start_matches("agent_hub:");
+    fs::write(
+        metadata.join(format!("automation-{key}.json")),
+        serde_json::to_vec(&task).unwrap(),
+    )
+    .unwrap();
+    assert!(prepare_dependency("another-task", "platform").is_err());
+    assert!(prepare_dependency(&record.id, "platform").is_err());
+    fs::remove_dir(&marker).unwrap();
+    prepare_dependency(&record.id, "platform").unwrap();
+    assert_eq!(
+        resolve("platform", false).unwrap().revision,
+        installed.revision
+    );
     let mut mismatched = package();
     mismatched.manifest.name = "different".into();
     write(&root().join("platform"), &mismatched).unwrap();
+    assert!(prepare_dependency(&record.id, "platform").is_err());
     assert!(resolve("platform", false).is_err());
 }
 #[test]
