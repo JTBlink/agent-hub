@@ -6,6 +6,8 @@ import zh from "../../src/i18n/zh.json";
 import en from "../../src/i18n/en.json";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
+import { AutomationEditor } from "../../src/components/AutomationEditor";
 import { AutomationTaskDetail } from "../../src/components/AutomationTaskDetail";
 import { AutomationPromptEditor } from "../../src/components/AutomationPromptEditor";
 import {
@@ -112,6 +114,30 @@ const intervalTask: AutomationTask = {
 export function Fixture() {
   const [value, setValue] = useState(initial);
   const state = automationPrompts(value, "默认提示词");
+  // With Vite running, open ?editor at 1466×936 and ?editor&scale=1.2 at
+  // 760×680. Scroll the schedule independently on wide screens. Shift+Tab
+  // from the script button should reveal the prompt label in both layouts.
+  if (params.has("editor"))
+    return (
+      <MemoryRouter>
+        <AutomationEditor
+          task={{
+            ...intervalTask,
+            can_edit: true,
+            definition: {
+              ...draft,
+              files: [
+                ...(draft.files ?? []),
+                { path: "run.sh", content: "echo test" },
+              ],
+            },
+          }}
+          hermesInstalled={false}
+          onClose={() => {}}
+          onSave={async () => {}}
+        />
+      </MemoryRouter>
+    );
   if (params.has("next-run"))
     return (
       <AutomationTaskDetail

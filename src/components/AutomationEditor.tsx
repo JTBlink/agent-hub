@@ -1,3 +1,4 @@
+import "./AutomationEditor.css";
 import { AutomationActionsEditor } from "./AutomationActionsEditor";
 import { invalidAutomationActions } from "../lib/automationActions";
 import { AutomationScheduleInput } from "./AutomationScheduleInput";
@@ -278,7 +279,7 @@ export function AutomationEditor({
           event.preventDefault();
           void submit();
         }}
-        className="flex max-h-[calc(100vh/var(--app-scale)_-_2rem)] w-full max-w-[1400px] flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xl"
+        className="flex max-h-[calc(100vh/var(--app-scale)_-_2rem)] w-full max-w-[1400px] [container-type:inline-size] flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xl"
       >
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border-subtle px-6 py-4">
           <h2
@@ -346,8 +347,8 @@ export function AutomationEditor({
             }}
           />
         ) : (
-          <div className="grid min-h-0 overflow-y-auto md:grid-cols-[minmax(0,1fr)_320px]">
-            <div className="flex min-w-0 flex-col gap-5 p-6 md:p-8">
+          <div className="automation-editor-body grid min-h-0 overflow-y-auto">
+            <div className="flex min-w-0 flex-col gap-4 p-5">
               {initialDraft && (
                 <p className="text-sm leading-6 text-muted">
                   {t("automation.copyHelp")}
@@ -393,7 +394,7 @@ export function AutomationEditor({
             </div>
             <fieldset
               disabled={busy}
-              className="min-w-0 space-y-6 border-t border-border-subtle bg-bg-secondary p-6 md:border-l md:border-t-0"
+              className="min-w-0 space-y-5 border-border-subtle bg-bg-secondary p-5"
             >
               <AutomationAdminNotice required={task?.requires_admin} />
               {managed && (

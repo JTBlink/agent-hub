@@ -89,7 +89,7 @@ export function AutomationPromptEditor({
   return (
     <section
       aria-labelledby={titleId}
-      className="flex min-w-0 flex-1 flex-col gap-3"
+      className="flex min-w-0 flex-auto shrink-0 flex-col gap-3"
     >
       <SidebarEditorLayout
         heading={
@@ -195,7 +195,7 @@ export function AutomationPromptEditor({
         {usesAgent && !state.invalid ? (
           <fieldset
             disabled={blocked}
-            className="flex min-w-0 flex-col gap-4 bg-surface p-4"
+            className="flex min-w-0 grow flex-col gap-4 bg-surface p-4"
           >
             <legend className="sr-only">
               {t("automation.editPromptVariant", { name: viewed.name })}
@@ -251,6 +251,13 @@ export function AutomationPromptEditor({
                 disabled={blocked}
                 maxLength={65536}
                 value={viewed.content}
+                onFocus={({ currentTarget }) => {
+                  if (currentTarget.matches(":focus-visible")) {
+                    currentTarget
+                      .closest("label")
+                      ?.scrollIntoView?.({ block: "nearest" });
+                  }
+                }}
                 onChange={(event) =>
                   changeViewed(
                     { content: event.target.value },
@@ -260,7 +267,7 @@ export function AutomationPromptEditor({
                   )
                 }
                 placeholder={t("automation.agentPromptPlaceholder")}
-                className="app-input min-h-[280px] w-full flex-1 resize-y p-4 text-sm leading-7 disabled:cursor-not-allowed disabled:opacity-50"
+                className="app-input min-h-[200px] w-full flex-1 resize-y p-4 text-sm leading-7 disabled:cursor-not-allowed disabled:opacity-50"
               />
             </label>
           </fieldset>
@@ -270,7 +277,7 @@ export function AutomationPromptEditor({
             disabled
             value={usesAgent ? viewed.content : inactivePrompt}
             placeholder={t("automation.chooseAgentPrompt")}
-            className="app-input min-h-[280px] w-full resize-y p-5 text-sm leading-7 disabled:cursor-not-allowed disabled:bg-bg-secondary disabled:text-muted"
+            className="app-input min-h-[200px] w-full grow resize-y p-5 text-sm leading-7 disabled:cursor-not-allowed disabled:bg-bg-secondary disabled:text-muted"
           />
         )}
       </SidebarEditorLayout>

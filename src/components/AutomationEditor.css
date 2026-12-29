@@ -1,0 +1,26 @@
+.automation-editor-body > fieldset {
+  border-top-width: 1px;
+}
+
+@container (min-width: 920px) {
+  .automation-editor-body {
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 28%, 380px);
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
+  }
+
+  .automation-editor-body > * {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .automation-editor-body > fieldset {
+    border-top-width: 0;
+    border-left-width: 1px;
+  }
+}
+
+.automation-editor-body .app-sidebar-editor-grid {
+  flex-grow: 1;
+}
