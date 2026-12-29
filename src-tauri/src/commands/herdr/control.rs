@@ -19,6 +19,7 @@ fn tools_for(window: &Webview) -> Arc<HerdrTools> {
 }
 #[derive(Serialize)]
 pub struct Inventory {
+    local_hostname: String,
     installed: bool,
     core: bool,
     core_installed: bool,
@@ -63,6 +64,7 @@ pub async fn herdr_inventory(
             )));
         }
         Ok(Inventory {
+            local_hostname: gethostname::gethostname().to_string_lossy().into_owned(),
             installed: core_installed || legacy_tui,
             core: true,
             core_installed,

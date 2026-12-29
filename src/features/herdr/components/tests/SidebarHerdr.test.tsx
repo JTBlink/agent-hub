@@ -2591,6 +2591,7 @@ it("shares the branch footer with the machine switcher only while active", async
   vi.mocked(api.getHerdrInventory).mockResolvedValue({
     installed: true,
     core: true,
+    local_hostname: "workstation.local",
     sessions: [
       { name: "default", default: true, running: true, backend: "core" },
     ],
@@ -2614,8 +2615,16 @@ it("shares the branch footer with the machine switcher only while active", async
     );
   try {
     await act(async () => render(true));
-    expect(slot.textContent).toContain("herdr.remote.local");
+    const label = "herdr.remote.local · workstation";
+    expect(slot.textContent).toBe(label);
     expect(host.textContent).not.toContain("herdr.remote.local");
+    await act(async () => slot.querySelector("button")!.click());
+    const local = document.querySelector<HTMLButtonElement>(
+      `[role="menuitemradio"][title="${label}"]`,
+    );
+    expect(local?.getAttribute("aria-checked")).toBe("true");
+    await act(async () => local!.click());
+    expect(slot.textContent).toBe(label);
     await act(async () => render(false));
     expect(slot.childElementCount).toBe(0);
   } finally {

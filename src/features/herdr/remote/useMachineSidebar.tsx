@@ -125,6 +125,7 @@ export function useMachineSidebar(
   const controls = (
     <MachineControls
       compact={!!slot}
+      localHostname={inventory?.local_hostname}
       machines={machines.machines}
       selected={remote?.machine}
       onAdd={() => setDialog("add")}

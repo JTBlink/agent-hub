@@ -30,6 +30,7 @@ export type {
 
 export const getHerdrInventory = () =>
   invoke<{
+    local_hostname?: string;
     installed: boolean;
     core?: boolean;
     core_installed?: boolean;

@@ -10,7 +10,12 @@ import {
 } from "lucide-react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { toast } from "sonner";
-import { revealWorktreeEntry } from "../../../lib/worktreeApi";
+import { homeDir } from "@tauri-apps/api/path";
+import { relativeDirectoryPath } from "../../../lib/directoryPath";
+import {
+  revealWorktreeEntry,
+  worktreeDirectoryName,
+} from "../../../lib/worktreeApi";
 import type { HerdrWorkspace } from "../lib/herdrControlApi";
 import { useTranslation } from "react-i18next";
 import { deleteHerdrWorktree } from "../lib/herdrControlApi";
@@ -73,6 +78,21 @@ export function HerdrWorktreeMenu({
   };
   const copy = (text: string) => void report(() => writeText(text), true);
   const directory = workspace.directory;
+  const copyRelative = () => {
+    if (!relativePath) return;
+    if (relativePath !== "." || !directory) return copy(relativePath);
+    // A root relative to itself is always ".". Prefer the user's home for
+    // projects there, otherwise use the name relative to the parent directory.
+    void report(async () => {
+      const home = await homeDir().catch(() => null);
+      const path = relativeDirectoryPath(home, directory);
+      if (path === ".") return writeText("~");
+      if (path && !/^\.\.(?:[\\/]|$)/.test(path)) {
+        return writeText((home?.startsWith("/") ? "~/" : "~\\") + path);
+      }
+      return writeText(worktreeDirectoryName(directory));
+    }, true);
+  };
 
   return (
     <>
@@ -158,9 +178,7 @@ export function HerdrWorktreeMenu({
               label: t("fileTree.copyRelativePath"),
               icon: <Copy size={14} />,
               disabled: !relativePath,
-              onSelect: () => {
-                if (relativePath) copy(relativePath);
-              },
+              onSelect: copyRelative,
             },
             {
               key: "copy_name",

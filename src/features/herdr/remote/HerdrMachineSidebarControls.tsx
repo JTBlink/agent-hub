@@ -41,6 +41,7 @@ export function HerdrMachineSidebarControls({
   return (
     <>
       <MachineControls
+        localHostname={inventory?.local_hostname}
         machines={machines}
         selected={selected}
         overview={{

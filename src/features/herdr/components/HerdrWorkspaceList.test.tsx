@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
 import { act } from "react";
+import { homeDir } from "@tauri-apps/api/path";
+vi.mock("@tauri-apps/api/path", () => ({
+  homeDir: vi.fn().mockResolvedValue("/home/test"),
+}));
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
   writeText: vi.fn().mockResolvedValue(undefined),
@@ -431,8 +435,12 @@ it("copies project-relative checkout paths without changing the selected workspa
         />,
       ),
     );
+    vi.mocked(homeDir)
+      .mockResolvedValueOnce("/home/test")
+      .mockResolvedValueOnce("/projects");
     for (const [id, expected] of [
-      ["main", "."],
+      ["main", "demo"],
+      ["main", "~/demo"],
       ["child", "../feature"],
     ]) {
       const row = host.querySelector<HTMLButtonElement>(

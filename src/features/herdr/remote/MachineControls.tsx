@@ -14,6 +14,7 @@ import { machineStatus } from "./machineStatus";
 
 export function MachineControls({
   compact = false,
+  localHostname,
   machines,
   selected,
   overview,
@@ -22,6 +23,7 @@ export function MachineControls({
   onManage,
 }: {
   compact?: boolean;
+  localHostname?: string;
   machines: Machine[];
   selected?: MachineRef;
   overview?: { active: boolean; label: string; onSelect: () => void };
@@ -30,6 +32,10 @@ export function MachineControls({
   onManage: () => void;
 }) {
   const { t } = useTranslation();
+  const hostname = localHostname?.trim().replace(/\.local\.?$/i, "");
+  const localLabel = hostname
+    ? `${t("herdr.remote.local")} · ${hostname}`
+    : t("herdr.remote.local");
   const isSelected = (machine: Machine) =>
     machine.id === selected?.id &&
     machine.session === selected.session &&
@@ -39,14 +45,14 @@ export function MachineControls({
     ? overview.label
     : selected
       ? (current?.name ?? selected.name)
-      : t("herdr.remote.local");
+      : localLabel;
   const Icon = overview?.active ? List : selected ? Server : Monitor;
   const status = selected ? t(machineStatus(current?.state)) : undefined;
   return (
     <div
       className={
         compact
-          ? "order-last min-w-0 max-w-40"
+          ? "order-last min-w-0 max-w-56"
           : "shrink-0 border-t border-border-subtle px-2 py-1"
       }
     >
@@ -85,7 +91,7 @@ export function MachineControls({
             : []),
           {
             key: "local",
-            label: t("herdr.remote.local"),
+            label: localLabel,
             icon: <Monitor size={14} />,
             checked: !selected && !overview?.active,
             onSelect: () => onSelect(),
