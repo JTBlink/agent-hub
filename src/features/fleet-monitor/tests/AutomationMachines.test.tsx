@@ -9,7 +9,9 @@ import { SidebarVisibilityContext } from "../../../hooks/sidebarVisibility";
 import { AutomationMachines } from "../AutomationMachines";
 import { fleetMonitorSnapshot, type FleetSnapshot } from "../api";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn().mockResolvedValue(null) }));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn().mockResolvedValue(null),
+}));
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn().mockResolvedValue(() => {}),
 }));
