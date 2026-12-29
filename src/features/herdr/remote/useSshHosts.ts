@@ -1,11 +1,13 @@
 import { useState, useEffect } from "react";
 import { getErrorMessage } from "../../../lib/error";
 import { sshHosts, type SshHost } from "./api";
-export function useSshHosts() {
+export function useSshHosts(enabled = true) {
   const [hosts, setHosts] = useState<SshHost[]>([]);
   const [revision, setRevision] = useState(0);
   const [configError, setConfigError] = useState("");
+  if (!enabled && hosts.length) setHosts([]);
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
     void sshHosts()
       .then((next) => {
@@ -20,7 +22,7 @@ export function useSshHosts() {
     return () => {
       cancelled = true;
     };
-  }, [revision]);
+  }, [enabled, revision]);
 
   return {
     hosts,
@@ -47,4 +49,25 @@ export function machineEndpoint(target: string, hosts: SshHost[]) {
     .filter(Boolean)
     .join("");
   return { address, user, port, description };
+}
+
+function isIpAddress(address: string) {
+  if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(address)) {
+    return address.split(".").every((part) => Number(part) <= 255);
+  }
+  if (!address.includes(":") || !/^[0-9a-f:.]+$/i.test(address)) return false;
+  try {
+    return new URL(`http://[${address}]`).hostname.startsWith("[");
+  } catch {
+    return false;
+  }
+}
+
+export function useMachineTargetIp(target?: string) {
+  const direct = target && machineEndpoint(target, []).address;
+  const literal = direct && isIpAddress(direct);
+  const { hosts, configError } = useSshHosts(!!direct && !literal);
+  if (!target || literal) return direct;
+  const { address } = machineEndpoint(target, hosts);
+  return !configError && isIpAddress(address) ? address : undefined;
 }

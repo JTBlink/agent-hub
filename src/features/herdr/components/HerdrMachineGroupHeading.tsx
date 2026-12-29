@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { CardActionMenu } from "../../../components/CardActionMenu";
 import { useMachineIdentity } from "../remote/useMachineIdentity";
+import { useMachineTargetIp } from "../remote/useSshHosts";
 import type { Machine } from "../remote/api";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { toast } from "sonner";
@@ -41,10 +42,13 @@ export function HerdrMachineGroupHeading({
   const identity = useMachineIdentity(
     session ?? "",
     menu.revision,
-    machine,
-    menu.open && !!session && (local || !!machine),
+    undefined,
+    menu.open && !!session && local,
   );
-  const ips = identity?.ip_addresses ?? [];
+  const targetIp = useMachineTargetIp(
+    menu.open && !local ? machine?.target : undefined,
+  );
+  const ips = targetIp ? [targetIp] : (identity?.ip_addresses ?? []);
   const item = (key: string, label: string, value?: string | null) => ({
     key,
     label,
@@ -109,7 +113,7 @@ export function HerdrMachineGroupHeading({
           ...(machine?.target
             ? [item("target", t("herdr.copyMachineTarget"), machine.target)]
             : []),
-          ...(ips.length
+          ...(ips.length || !local
             ? ips.map((ip) =>
                 item(ip, t("herdr.copyMachineIp") + " · " + ip, ip),
               )
