@@ -1,7 +1,11 @@
 //! Standalone current-user runners persist bounded history without a running UI.
 use super::render::{ps, shell, shell_path};
 use std::path::Path;
-pub(super) const VERSION: &str = "AgentHub workspace scripts v9";
+pub(super) const VERSION: &str = if cfg!(windows) {
+    "AgentHub workspace scripts v9"
+} else {
+    "AgentHub workspace scripts v10"
+};
 
 pub(super) fn shell_script(
     dir: &Path,
@@ -16,6 +20,7 @@ pub(super) fn shell_script(
 # {version}
 umask 077
 base={base}
+cd "$base" || exit 1
 if [ -f "$base/managed" ]; then
   mkdir "$base/run.claim" 2>/dev/null || exit 0
   if [ ! -f "$base/ready" ]; then rmdir "$base/run.claim"; exit 0; fi
@@ -57,7 +62,6 @@ finish() {{
   exit "$code"
 }}
 trap finish 0
-cd {workdir} || exit 1
 export PATH={path}
 if [ -f "$base/managed" ]; then
   bridge_dir=$(dirname {cli})
@@ -85,7 +89,11 @@ if [ -f "$base/managed" ]; then
     export PATH="$(dirname "$AGENT_HUB_PYTHON"):$PATH"
   fi
 fi
-/bin/sh {payload}
+# Keep history maintenance outside the project, which may be on a protected volume.
+(
+  cd {workdir} || exit 1
+  exec /bin/sh {payload}
+)
 "#,
         version = VERSION,
         variables = shell(variables),
@@ -195,4 +203,5 @@ exit $code
 }
 
 #[cfg(all(test, unix))]
+#[path = "tests/run_script.rs"]
 mod tests;

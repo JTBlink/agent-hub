@@ -182,3 +182,50 @@ fn custom_variables_reach_the_payload_as_literal_json_without_shell_execution() 
     );
     assert!(!temp.path().join("injected").exists());
 }
+
+#[test]
+fn only_the_payload_enters_the_project_directory() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let project = base.join("external ' project");
+    std::fs::create_dir(&project).unwrap();
+    let payload = base.join("command.sh");
+    std::fs::write(&payload, "pwd -P > payload.cwd\nexit 7\n").unwrap();
+    let script = shell_script(
+        &base,
+        project.to_str().unwrap(),
+        &payload,
+        base.to_str().unwrap(),
+        "{}",
+    );
+    // Observe the working directory inherited by history maintenance.
+    let probe = r#"ls() { pwd -P > "$base/history.cwd"; command ls "$@"; }"#;
+    let run = || {
+        std::process::Command::new("/bin/sh")
+            .current_dir(base.parent().unwrap())
+            .args(["-c", &format!("{probe}\n{script}")])
+            .status()
+            .unwrap()
+            .code()
+    };
+    assert_eq!(run(), Some(7));
+    assert_eq!(
+        std::fs::read_to_string(project.join("payload.cwd"))
+            .unwrap()
+            .trim(),
+        project.to_str().unwrap()
+    );
+    assert_eq!(
+        std::fs::read_to_string(base.join("history.cwd"))
+            .unwrap()
+            .trim(),
+        base.to_str().unwrap()
+    );
+    std::fs::remove_dir_all(&project).unwrap();
+    assert_eq!(run(), Some(1));
+    assert!(!base.join("payload.cwd").exists());
+    assert_eq!(
+        std::fs::read_to_string(base.join("exit")).unwrap().trim(),
+        "1"
+    );
+}
