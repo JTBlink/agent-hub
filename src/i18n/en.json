@@ -699,6 +699,8 @@
   },
   "systemLoad": {
     "projectDisk": {
+      "idle": "Click to measure disk usage across all worktrees. External drive access may be required.",
+      "measure": "Measure size",
       "logical": "Logical file size across all worktrees, counting hard links per path. Click to refresh",
       "busy": "Measuring project disk usage across all worktrees",
       "ready": "Project disk usage including all worktrees. Click to refresh",
