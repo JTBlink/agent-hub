@@ -54,7 +54,9 @@ pub(crate) fn has_pending_backup() -> bool {
 pub use definition::{
     AutomationDraft, AutomationScriptFile, ManagedAutomation, Provider, Schedule, SyncScope,
 };
-pub use managed::{remove, remove_with_local_data, run, save};
+pub use managed::{remove, remove_with_local_data, run, run_checked, save};
+mod summary;
+pub use summary::TaskSummary;
 mod windows;
 
 use serde::Serialize;
@@ -129,7 +131,7 @@ impl AutomationTask {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, serde::Deserialize)]
 pub struct SourceIssue {
     pub source: String,
     pub message: String,

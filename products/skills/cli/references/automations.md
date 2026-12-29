@@ -4,6 +4,8 @@
 
 操作远端任务时，先按[远端 CLI](remote-development.md#远端-cli)选机。在下文每条命令的 `automations` 前插入 `remote --source "$SOURCE" "$MACHINE_ID"`，保留已有的 `--json` 等选项，在同一台机器上查重、修改和回读。任务的同步范围与本次命令的执行机器分别选择。远端不会继承本机的隔离环境变量。
 
+只查看计划和状态时使用 `"$SM" --json automations list --summary`，返回 tasks 和 issues，不传输任务脚本、提示词或命令。对目标机的同一任务执行 `pause <id> --revision <revision>`、`resume <id> --revision <revision>` 或 `run <id> --revision <revision>`。旧 CLI 不支持这些参数时先更新。变更后重新读取摘要；运行请求只确认已受理，最终结果从 runs 和 logs 核对，断线后不自动重发。
+
 需要做隔离的创建、导入或升级验证时，给 CLI 设置一个新的绝对
 `AGENT_HUB_AUTOMATION_HOME`；`--skills-root` 只隔离 Skill 库，不能用来隔离
 自动化数据。验证完成后保留现场供复核，避免把测试任务写入真实任务库。

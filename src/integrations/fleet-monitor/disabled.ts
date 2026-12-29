@@ -46,3 +46,5 @@ export function useMachineSidebar<T extends MachineListItem>(
       .sort(compareMachineNames),
   };
 }
+
+export const automationMachines = null;

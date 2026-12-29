@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
 };
 const OUTPUT_LIMIT: u64 = 256 * 1024;
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, serde::Deserialize)]
 pub struct AutomationRunOutput {
     pub content: String,
     pub truncated: bool,

@@ -45,6 +45,8 @@ import {
 import { makeProject } from "../../../tests/fixtures/workspace";
 import { WorkspaceFilesContext } from "../../hooks/useWorkspaceFiles";
 
+// Exercise the Git-only sidebar used without fleet monitoring.
+vi.mock("@app/fleet-monitor", () => ({ automationMachines: null }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
 vi.mock("../../context/AppContext", () => ({
   useApp: () => ({ tools: localTools, projects: visibleProjects }),

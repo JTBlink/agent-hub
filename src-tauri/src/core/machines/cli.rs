@@ -1,5 +1,5 @@
 //! Only the read-only locator may probe multiple platforms. Dispatch the command once.
-use super::{reference, session_sources, AppError};
+use super::{session_sources, AppError, MachineRef};
 use crate::core::herdr::hc::remote_exec::Output;
 use anyhow::{ensure, Result};
 
@@ -26,6 +26,7 @@ fn locator(script: &str) -> String {
         .replace("@CLI@", crate::product::cli_name())
 }
 
+#[cfg(feature = "companion-cli")]
 pub(crate) fn execute(
     source: &str,
     key: &str,
@@ -33,13 +34,23 @@ pub(crate) fn execute(
     argv: &[&str],
     timeout: u64,
 ) -> Result<Output> {
-    let unavailable = |_| anyhow::anyhow!("无法连接远程机器，请检查来源和 machines doctor");
-    let target = reference(source, key).map_err(|err| match err.kind {
+    let target = super::reference(source, key).map_err(|err| match err.kind {
         crate::core::error::ErrorKind::NotFound | crate::core::error::ErrorKind::InvalidInput => {
             anyhow::anyhow!("{}", err.message)
         }
         _ => anyhow::anyhow!("无法读取机器清单，请检查连接来源"),
     })?;
+    execute_on(source, target, cli_path, argv, timeout)
+}
+
+pub(crate) fn execute_on(
+    source: &str,
+    target: MachineRef,
+    cli_path: Option<&str>,
+    argv: &[&str],
+    timeout: u64,
+) -> Result<Output> {
+    let unavailable = |_| anyhow::anyhow!("无法连接远程机器，请检查来源和 machines doctor");
     let core =
         session_sources::core(source).map_err(|_| AppError::invalid_input("无效的连接来源"))?;
     let mut client = core.remote_client().map_err(unavailable)?;

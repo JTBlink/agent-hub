@@ -77,6 +77,9 @@ enum AutomationCommand {
     },
     /// 默认列出 AgentHub 创建的任务；使用 --origin all 查看所有来源。
     List {
+        /// JSON 仅返回管理摘要，不传输脚本、指令或提示词。
+        #[arg(long)]
+        summary: bool,
         #[arg(long, value_enum, default_value = "all")]
         source: Source,
         #[arg(long, value_enum, default_value = "agent-hub")]
@@ -135,7 +138,12 @@ enum AutomationCommand {
         revision: Option<u64>,
     },
     /// 手动触发一次；不更改日程配置，也不等待执行结束。
-    Run { id: String },
+    Run {
+        id: String,
+        /// 仅操作指定修订的任务。
+        #[arg(long)]
+        revision: Option<u64>,
+    },
     /// 执行任务声明的自定义操作；--preview 查看操作预览。
     Action {
         id: String,
@@ -149,9 +157,19 @@ enum AutomationCommand {
         token: Option<String>,
     },
     /// 暂停后续计划；AgentHub 系统任务仍可手动运行，其他来源需先恢复。
-    Pause { id: String },
+    Pause {
+        id: String,
+        /// 仅操作指定修订的任务。
+        #[arg(long)]
+        revision: Option<u64>,
+    },
     /// 恢复计划运行。
-    Resume { id: String },
+    Resume {
+        id: String,
+        /// 仅操作指定修订的任务。
+        #[arg(long)]
+        revision: Option<u64>,
+    },
     /// 删除本地任务及其调度、创建记录；不删除市场模板。
     Remove {
         id: String,
@@ -236,6 +254,7 @@ pub(super) fn run(args: &AutomationArgs, json: bool) -> anyhow::Result<()> {
             result(json, &new_id, "saved");
         }
         AutomationCommand::List {
+            summary,
             source,
             origin,
             show_system,
@@ -265,7 +284,20 @@ pub(super) fn run(args: &AutomationArgs, json: bool) -> anyhow::Result<()> {
                     .iter()
                     .any(|s| s.to_lowercase().contains(&query))
             });
-            if json {
+            if *summary {
+                anyhow::ensure!(json, "--summary requires --json");
+                let tasks: Vec<_> = report
+                    .tasks
+                    .iter()
+                    .map(automation::TaskSummary::from)
+                    .collect();
+                println!(
+                    "{}",
+                    serde_json::to_string(
+                        &serde_json::json!({"tasks":tasks,"issues":report.issues})
+                    )?
+                );
+            } else if json {
                 println!("{}", serde_json::to_string_pretty(&report)?);
             } else {
                 println!("ID\tNAME\tORIGIN\tSOURCE\tSTATUS\tSCHEDULE");
@@ -359,12 +391,16 @@ pub(super) fn run(args: &AutomationArgs, json: bool) -> anyhow::Result<()> {
                 anyhow::bail!("Custom action failed; inspect execution {}", result.run_id);
             }
         }
-        AutomationCommand::Run { id } => {
-            automation::run(id).map_err(anyhow::Error::msg)?;
+        AutomationCommand::Run { id, revision } => {
+            automation::run_checked(id, *revision).map_err(anyhow::Error::msg)?;
             result(json, id, "requested");
         }
-        AutomationCommand::Pause { id } | AutomationCommand::Resume { id } => {
+        AutomationCommand::Pause { id, revision } | AutomationCommand::Resume { id, revision } => {
             let task = task(id)?;
+            anyhow::ensure!(
+                revision.is_none() || *revision == task.revision,
+                "Task changed; refresh before updating"
+            );
             let mut draft = task
                 .definition
                 .ok_or_else(|| anyhow::anyhow!("This task is read-only"))?;

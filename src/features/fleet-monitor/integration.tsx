@@ -108,3 +108,5 @@ export function useFleetMonitorActiveCount(): number {
 }
 
 export { useMachineSidebar } from "./useMachineSidebar";
+
+export { AutomationMachines as automationMachines } from "./AutomationMachines";

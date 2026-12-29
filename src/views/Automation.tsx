@@ -1,3 +1,6 @@
+import { automationMachines as AutomationMachines } from "@app/fleet-monitor";
+import { herdrEnabled } from "@app/herdr";
+import { SidebarVisibilityContext } from "../hooks/sidebarVisibility";
 import { AutomationDeviceSidebar } from "../components/AutomationDeviceSidebar";
 import { useAutomationAssignments } from "../hooks/useAutomationAssignments";
 import { AutomationCustomActions } from "../components/AutomationCustomActions";
@@ -59,6 +62,17 @@ import { automationOverviewRequest } from "../lib/automationContext";
 const EMPTY_TASKS: AutomationTask[] = [];
 
 export function Automation() {
+  const context = useContext(SidebarVisibilityContext);
+  if (context && herdrEnabled && AutomationMachines)
+    return (
+      <AutomationMachines>
+        <LocalAutomation fleet />
+      </AutomationMachines>
+    );
+  return <LocalAutomation fleet={false} />;
+}
+
+function LocalAutomation({ fleet }: { fleet: boolean }) {
   const { tools, projects: visibleProjects } = useApp();
   const agentSidebar = useContext(AgentSidebarContext);
   const [importing, setImporting] = useState(false);
@@ -398,7 +412,7 @@ export function Automation() {
       }}
     />
   );
-  const sidebar = (
+  const sidebar = !fleet && (
     <AutomationDeviceSidebar
       hosts={hosts}
       counts={taskCounts}

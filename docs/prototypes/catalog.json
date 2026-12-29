@@ -6,7 +6,7 @@
     "status": "已有实现",
     "path": "/docs/prototypes/automation-devices/",
     "source": "docs/prototypes/automation-devices/",
-    "implementation": "已实现设备筛选、任务副本及单机启停。Herdr 跨机实时管理和批量操作仅原型，使用演示数据。"
+    "implementation": "已实现 Herdr 单机切换、远程任务启停、运行及日志。多机汇总和批量操作仅原型，使用演示数据。"
   },
   {
     "id": "quick-shot",

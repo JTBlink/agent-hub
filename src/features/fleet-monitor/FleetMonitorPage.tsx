@@ -1,30 +1,22 @@
 import { useAgentContextSource } from "../../hooks/useAgentSidebar";
 import { useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import {
-  ArrowLeft,
-  PanelLeftOpen,
-  RefreshCw,
-  TriangleAlert,
-} from "lucide-react";
+import { ArrowLeft, PanelLeftOpen, RefreshCw } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { FleetPins, useFleetPins } from "./useFleetPins";
+import { FleetPins } from "./useFleetPins";
 import { FleetSidebar } from "./FleetSidebar";
 import { workbenchModules } from "../../app/product/workbench";
-import { ThemedSelect } from "../../components/ThemedSelect";
 import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
 import { getErrorMessage } from "../../lib/error";
 import { markFleetAlertsRead, type FleetAlert } from "./api";
 import { FleetOverview } from "./FleetOverview";
-import { fleetView, sortMachines, sortModes } from "./filters";
+import { fleetView } from "./filters";
 import { FleetAlertRows } from "./FleetMonitorRows";
 import { FleetSettingsControl } from "./FleetSettingsControl";
-import { machineName, machineSearchText, machineHostname } from "./format";
-import { fleetMachineIndex, metricLabels } from "./machineIndex";
 import { agentPageRequest } from "../../lib/agentSidebarContext";
 import { fleetSummary, machineRequest } from "./agentContext";
-import { useFleetSnapshot } from "./useFleetSnapshot";
+import { useFleetDirectory } from "./useFleetDirectory";
 import "./fleet-monitor.css";
 
 const dashboardPath = workbenchModules["fleet-monitor"].path;
@@ -40,21 +32,37 @@ export function FleetMonitorPage({
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
 
-  const source = params.get("source") || "default";
-  const pins = useFleetPins(source);
   const machineParam = params.get("machine");
   const showAlerts = alertsOnly || params.get("view") === "alerts";
   const alertQuery = params.get("alertQ") ?? "";
-  const query = params.get("q") ?? "";
-  const sort = sortModes.find((item) => item === params.get("sort")) ?? "name";
   const [readsInFlight, setReadsInFlight] = useState(0);
   const [actionError, setActionError] = useState<string>();
-  const { snapshot, error, refresh, reload, sources, manual } =
-    useFleetSnapshot(
-      source,
-      t("fleetMonitor.readError", "Could not read machine status."),
-    );
-
+  const {
+    source,
+    query,
+    sort,
+    pins,
+    snapshot,
+    error,
+    refresh,
+    reload,
+    manual,
+    metrics,
+    labels,
+    connectionLabels,
+    samplingLabels,
+    sourceNames,
+    alertLabels,
+    machines,
+    alarms,
+    machinesById,
+    activeAlarms,
+    localName,
+    visible,
+    showEmpty,
+    sidebarMachines,
+    sourceSelect,
+  } = useFleetDirectory(params, updateRoute);
   const targets =
     manual?.started != null
       ? (snapshot?.machines.filter(
@@ -65,37 +73,8 @@ export function FleetMonitorPage({
     (machine) => (machine.last_attempt_at ?? 0) < (manual?.started ?? 0),
   );
 
-  const metrics = metricLabels(t);
-  const labels = {
-    all: t("fleetMonitor.all", "All"),
-    online: t("fleetMonitor.online", "Online"),
-    offline: t("fleetMonitor.offline", "Offline"),
-    attention: t("fleetMonitor.attention", "Needs attention"),
-    alerts: t("fleetMonitor.alerts", "Alerts"),
-  };
-  const connectionLabels = {
-    ...labels,
-    unknown: t("fleetMonitor.connectionUnknown", "Unknown connection"),
-  };
-  const samplingLabels = {
-    pending: t("fleetMonitor.samplingPending", "Waiting for sample"),
-    fresh: t("fleetMonitor.samplingFresh", "Live"),
-    stale: t("fleetMonitor.samplingStale", "Last known readings"),
-    unavailable: t("fleetMonitor.samplingUnavailable", "Sample unavailable"),
-  };
   const machineId = machineParam || null;
   const view = fleetView(params.get("view"));
-  const sourceNames = new Map(sources?.map(({ id, name }) => [id, name]));
-  const { alertLabels, machines, alarms, machinesById, activeAlarms } =
-    fleetMachineIndex(snapshot, t);
-  const matchingQuery = query.trim().toLowerCase();
-  const localName = t("fleetMonitor.local", "This machine");
-
-  const visible = machines
-    .filter((machine) =>
-      machineSearchText(machine, localName).includes(matchingQuery),
-    )
-    .sort(sortMachines(sort, activeAlarms, pins.ids));
   const displayed = visible.filter(
     (machine) =>
       view === "all" ||
@@ -252,83 +231,6 @@ export function FleetMonitorPage({
       setReadsInFlight((count) => count - 1);
     }
   }
-
-  const showEmpty = !!snapshot?.loaded && !snapshot.error && !error;
-  const sidebarMachines = visible.map((machine) => {
-    const online = machine.connection === "online";
-    const reasons = activeAlarms.get(machine.id);
-    const name = machineName(machine, localName);
-    const hostname = machineHostname(machine, name);
-    const showSampling = online && machine.sampling !== "fresh";
-    return {
-      id: machine.id,
-      name,
-      local: machine.local,
-      online,
-      status: connectionLabels[machine.connection],
-      description: [machine.os, machine.arch].filter(Boolean).join(" "),
-      detail: (hostname || reasons || showSampling) && (
-        <>
-          {hostname && (
-            <span className="block truncate text-muted" title={hostname}>
-              {hostname}
-            </span>
-          )}
-          {showSampling && (
-            <span
-              className={
-                machine.sampling === "pending"
-                  ? "block text-muted"
-                  : "block text-warning"
-              }
-            >
-              {samplingLabels[machine.sampling]}
-            </span>
-          )}
-          {reasons && (
-            <span className="mt-1 flex items-start gap-1 text-warning">
-              <TriangleAlert
-                size={13}
-                className="mt-0.5 shrink-0"
-                aria-hidden="true"
-              />
-              <span className="min-w-0 break-words">{reasons.join(" / ")}</span>
-            </span>
-          )}
-        </>
-      ),
-    };
-  });
-  const sourceKnown = sources?.some(({ id }) => id === source);
-  const sourceSelect =
-    sources?.length && (sources.length > 1 || !sourceKnown) ? (
-      <label className="grid gap-1 text-xs text-muted">
-        {t("fleetMonitor.remoteSource", "Remote machine source")}
-        <ThemedSelect
-          aria-label={t("fleetMonitor.remoteSource", "Remote machine source")}
-          value={source}
-          onChange={(event) =>
-            updateRoute({
-              source: event.target.value,
-              machine: null,
-              q: null,
-              view: null,
-            })
-          }
-        >
-          {!sourceKnown && (
-            <option value={source} disabled>
-              {source}
-            </option>
-          )}
-          {sources.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </ThemedSelect>
-      </label>
-    ) : null;
 
   let refreshStatus = "";
   if (manual && waiting.length > 0) {

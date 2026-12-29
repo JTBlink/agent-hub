@@ -181,3 +181,14 @@ fn variable_edits_require_revision_and_preserve_literal_values() {
     ])
     .is_ok());
 }
+
+#[test]
+fn remote_actions_and_summary_accept_explicit_options() {
+    assert!(Cli::try_parse_from(["cli", "list", "--summary"]).is_ok());
+    for action in ["pause", "resume", "run"] {
+        assert!(
+            Cli::try_parse_from(["cli", action, "agent_hub:example", "--revision", "1"]).is_ok()
+        );
+        assert!(Cli::try_parse_from(["cli", action, "agent_hub:example"]).is_ok());
+    }
+}

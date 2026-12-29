@@ -11,7 +11,6 @@ pub(crate) use crate::core::herdr::hc::{
 #[cfg(feature = "companion-cli")]
 use serde::Serialize;
 
-#[cfg(feature = "companion-cli")]
 pub(crate) mod cli;
 pub(crate) use super::machine_identity as identity;
 #[cfg(feature = "cloud-sync")]
@@ -158,7 +157,6 @@ pub(crate) fn sources() -> Vec<String> {
         .collect()
 }
 
-#[cfg(feature = "companion-cli")]
 pub(crate) fn select(machines: &[Machine], key: &str) -> Result<Machine, AppError> {
     let mut matches = machines
         .iter()
@@ -174,7 +172,6 @@ pub(crate) fn select(machines: &[Machine], key: &str) -> Result<Machine, AppErro
     Ok(found.clone())
 }
 
-#[cfg(feature = "companion-cli")]
 pub(crate) fn reference(source: &str, key: &str) -> Result<MachineRef, AppError> {
     let machine = select(&list(source)?, key)?;
     Ok(MachineRef {

@@ -378,6 +378,10 @@ fn transition(
 
 /// Requests a single native/Hermes execution. The recurring schedule is untouched.
 pub fn run(id: &str) -> Result<(), String> {
+    run_checked(id, None)
+}
+
+pub fn run_checked(id: &str, revision: Option<u64>) -> Result<(), String> {
     super::sync_workspace_scripts()?;
     upgrade_runners();
     let root = store::root();
@@ -392,6 +396,9 @@ pub fn run(id: &str) -> Result<(), String> {
     };
     if task_lock.is_some() {
         let record = super::package::find(&root, id)?;
+        if revision.is_some_and(|expected| expected != record.revision) {
+            return Err("Task changed; refresh before running".into());
+        }
         if super::package::pending_project(&record).is_some() {
             return Err("Choose an available local project before running this task".into());
         }
@@ -402,6 +409,9 @@ pub fn run(id: &str) -> Result<(), String> {
         return Err("Task removal is pending; retry deletion before running".into());
     }
     let task = find(id)?;
+    if revision.is_some() && revision != task.revision {
+        return Err("Task changed; refresh before running".into());
+    }
     if !task.can_run {
         return Err("Manual runs are available for AgentHub tasks and Hermes tasks".into());
     }
