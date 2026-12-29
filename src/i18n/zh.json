@@ -690,6 +690,12 @@
     }
   },
   "systemLoad": {
+    "projectDisk": {
+      "logical": "项目文件逻辑大小（含所有工作树，硬链接按路径计入），点击刷新",
+      "busy": "正在统计项目及所有工作树的磁盘占用",
+      "ready": "项目磁盘占用（含所有工作树），点击刷新",
+      "failed": "统计失败，点击重试"
+    },
     "title": "系统负载",
     "cpu": "本机 CPU：{{percent}}",
     "memory": "本机内存：{{percent}}（{{used}} / {{total}} GiB）",

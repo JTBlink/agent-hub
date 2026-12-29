@@ -59,6 +59,9 @@ export interface WorktreeFileEntry {
   is_symlink: boolean;
   is_ignored?: boolean;
 }
+export const getProjectDiskUsage = (projectId: string) =>
+  invoke<number>("get_project_disk_usage", { projectId });
+
 export const getProjectWorktrees = (projectId: string) =>
   invoke<ProjectWorktree[]>("get_project_worktrees", { projectId });
 export const getWorktreeFiles = (

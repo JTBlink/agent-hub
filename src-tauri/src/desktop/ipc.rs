@@ -397,6 +397,7 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         #[cfg(feature = "cloud-sync")]
         commands::git_backup::git_backup_sync,
         // Projects
+        commands::project_worktrees::get_project_disk_usage,
         commands::project_worktrees::get_project_worktrees,
         commands::project_worktrees::create_project_worktree,
         #[cfg(feature = "herdr")]

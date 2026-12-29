@@ -698,6 +698,12 @@
     }
   },
   "systemLoad": {
+    "projectDisk": {
+      "logical": "Logical file size across all worktrees, counting hard links per path. Click to refresh",
+      "busy": "Measuring project disk usage across all worktrees",
+      "ready": "Project disk usage including all worktrees. Click to refresh",
+      "failed": "Disk usage unavailable. Click to retry"
+    },
     "title": "System load",
     "cpu": "System CPU: {{percent}}",
     "memory": "System memory: {{percent}} ({{used}} / {{total}} GiB)",

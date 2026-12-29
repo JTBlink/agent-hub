@@ -1,4 +1,5 @@
 //! Project worktrees and bounded, lazy file browsing.
+pub mod disk_usage;
 mod finish;
 mod removal;
 pub(crate) use finish::{bind, finish};

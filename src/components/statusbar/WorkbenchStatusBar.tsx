@@ -1,3 +1,4 @@
+import { ProjectDiskStatus } from "./ProjectDiskStatus";
 import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentUsageStatusBar } from "../usage/AgentUsageStatusBar";
@@ -27,6 +28,7 @@ export function WorkbenchStatusBar({
       </span>
       <div className="ml-auto flex h-full shrink-0 items-center gap-3">
         <AgentUsageStatusBar />
+        <ProjectDiskStatus />
         <SystemLoadStatus />
       </div>
     </footer>
