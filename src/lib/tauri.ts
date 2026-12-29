@@ -92,6 +92,7 @@ export interface AutomationTask {
   definition: AutomationDraft | null;
   revision: number | null;
   is_package?: boolean;
+  pending_project?: string;
   is_builtin: boolean;
   schedule: string;
   project: string | null;

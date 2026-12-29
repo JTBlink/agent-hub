@@ -32,6 +32,18 @@ pub(super) fn edit(
     if Some(old.revision) != revision {
         return Err("Task changed; refresh before saving".into());
     }
+    if !synced
+        && draft
+            .workdir
+            .as_deref()
+            .unwrap_or_default()
+            .trim()
+            .is_empty()
+        && super::state(&old).as_deref() == Some("synced")
+        && pending_project(&old).is_some()
+    {
+        return Err("Choose the local project before saving this synchronized task".into());
+    }
     if old.draft.provider != draft.provider {
         return Err("Cannot change task scheduler".into());
     }

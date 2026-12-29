@@ -29,7 +29,7 @@ fn verify_identity(path: &Path, id: &str) -> Result<(), String> {
 
 fn verify_idle(path: &Path) -> Result<(), String> {
     let receipt: Receipt = super::storage::json(&path.join(".local/receipt.json"))?;
-    if !["pending", "removed"].contains(&receipt.state.as_str())
+    if !["pending", "removed", "synced"].contains(&receipt.state.as_str())
         || receipt.removal_pending
         || receipt.archived
     {
@@ -49,7 +49,7 @@ fn restore(state: &Path, journal: &Journal) -> Result<(), String> {
     let root = root(state);
     super::storage::regular_directory(&root)?;
     if !valid_id(&journal.id)
-        || !["pending", "removed"].contains(&journal.receipt.state.as_str())
+        || !["pending", "removed", "synced"].contains(&journal.receipt.state.as_str())
         || journal.from == journal.to
         || [&journal.from, &journal.to]
             .iter()
@@ -83,7 +83,7 @@ fn restore(state: &Path, journal: &Journal) -> Result<(), String> {
 }
 
 /// Portable directory name a caller may request explicitly; the slug rules keep it ASCII.
-fn requested_name(name: &str) -> Result<String, String> {
+pub(super) fn requested_name(name: &str) -> Result<String, String> {
     if name.trim().is_empty() || name != name.trim() {
         return Err("Directory name must be a portable ASCII name".into());
     }
@@ -191,7 +191,7 @@ pub(super) fn migrate(state: &Path, id: &str, directory: Option<&str>) -> Result
         let mut receipt = old_receipt;
         receipt.revision = revision;
         receipt.fingerprint = super::storage::fingerprint(&next.draft)?;
-        receipt.pending_backup = true;
+        receipt.pending_backup = receipt.state != "synced";
         receipt.error = None;
         write_receipt(&next, &receipt)?;
         fs::remove_file(&journal_file).map_err(|e| e.to_string())?;
@@ -203,7 +203,9 @@ pub(super) fn migrate(state: &Path, id: &str, directory: Option<&str>) -> Result
             "Directory migration failed: {error}; restoration: {restoration:?}"
         ));
     }
-    super::lifecycle::notify();
+    if journal.receipt.state != "synced" {
+        super::lifecycle::notify();
+    }
     Ok(id.into())
 }
 

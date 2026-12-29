@@ -218,8 +218,12 @@ export function AutomationEditor({
       setBusy(false);
     }
   };
+  const needsProject =
+    !!task?.pending_project &&
+    (!draft.workdir?.trim() || draft.workdir === task.definition?.workdir);
   const submit = async () => {
-    if (pending.current || picker !== null || !launchValid) return;
+    if (pending.current || picker !== null || !launchValid || needsProject)
+      return;
     pending.current = true;
     setBusy(true);
     setError(null);
@@ -394,6 +398,13 @@ export function AutomationEditor({
               {!externalNative && (
                 <AutomationVersionField draft={draft} onChange={update} />
               )}
+              {needsProject && (
+                <p role="status" className="text-xs text-warning">
+                  {t("automation.pendingProjectHelp", {
+                    name: task?.pending_project,
+                  })}
+                </p>
+              )}
               <AutomationProjectField
                 value={draft.workdir}
                 disabled={busy}
@@ -482,6 +493,7 @@ export function AutomationEditor({
               type="submit"
               disabled={
                 busy ||
+                needsProject ||
                 !launchValid ||
                 selectingAgent ||
                 picker !== null ||

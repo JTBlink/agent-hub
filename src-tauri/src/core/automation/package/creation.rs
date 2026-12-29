@@ -27,7 +27,7 @@ pub(super) fn stage(
     draft: AutomationDraft,
     dependencies: Vec<Dependency>,
 ) -> Result<String, String> {
-    stage_identity(state, draft, dependencies, None, None, false)
+    stage_identity(state, draft, dependencies, None, None, false, None)
 }
 
 pub(super) fn stage_identity(
@@ -37,6 +37,7 @@ pub(super) fn stage_identity(
     hermes: Option<HermesScripts>,
     identity: Option<&str>,
     synced: bool,
+    preferred: Option<&str>,
 ) -> Result<String, String> {
     let mut version = None;
     let hermes = if let Some(options) = draft.package_options.take() {
@@ -97,7 +98,13 @@ pub(super) fn stage_identity(
     let root = root(state);
     fs::create_dir_all(&root).map_err(|e| e.to_string())?;
     super::storage::regular_directory(&root)?;
-    let path = super::super::workspace::allocate(&root, &draft.name)?;
+    let path = if let Some(name) = preferred {
+        let path = root.join(super::relocation::requested_name(name)?);
+        fs::create_dir(&path).map_err(|e| format!("Cannot reserve task directory {name}: {e}"))?;
+        path
+    } else {
+        super::super::workspace::allocate(&root, &draft.name)?
+    };
     fs::create_dir(path.join(".local")).map_err(|e| e.to_string())?;
     #[cfg(unix)]
     {

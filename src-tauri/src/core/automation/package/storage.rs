@@ -18,7 +18,7 @@ pub(super) fn bytes(path: &Path) -> Result<Vec<u8>, String> {
     bytes_with_limit(path, MAX_TASK_BYTES)
 }
 
-fn bytes_with_limit(path: &Path, limit: usize) -> Result<Vec<u8>, String> {
+pub(super) fn bytes_with_limit(path: &Path, limit: usize) -> Result<Vec<u8>, String> {
     let metadata = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
     if !metadata.is_file()
         || metadata.len() > limit as u64

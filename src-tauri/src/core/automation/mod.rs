@@ -87,6 +87,8 @@ pub struct AutomationTask {
     pub is_builtin: bool,
     pub schedule: String,
     pub project: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending_project: Option<String>,
     pub next_run: Option<String>,
     pub last_run: Option<String>,
     pub status: String,
@@ -116,6 +118,7 @@ impl AutomationTask {
             location,
             schedule: String::new(),
             project: None,
+            pending_project: None,
             next_run: None,
             last_run: None,
             status: "unknown".into(),

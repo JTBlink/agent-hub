@@ -174,6 +174,7 @@ export function filterAutomationTasks(
         task.bundle_id,
         task.schedule,
         task.project,
+        task.pending_project,
         automationProjectName(task.project, projects),
         task.command,
         task.prompt,
@@ -201,13 +202,16 @@ export function automationLastResult(
 }
 
 /** launchd interval jobs expose a cadence, not an authoritative next timestamp. */
+export function isAutomationPaused(task: AutomationTask | undefined): boolean {
+  return task?.status === "paused" || task?.definition?.enabled === false;
+}
+
 export function automationNextRun(
   task: AutomationTask | undefined,
   locale: string,
   t: TFunction,
 ): string {
-  if (task?.status === "paused" || task?.definition?.enabled === false)
-    return t("automation.states.paused");
+  if (isAutomationPaused(task)) return t("automation.states.paused");
   if (task?.definition?.schedule.kind === "manual")
     return t("automation.schedules.manual");
   const timestamp = automationTime(task?.next_run ?? null, locale);

@@ -15,7 +15,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronRight, Clock3, GripVertical } from "lucide-react";
+import { ChevronRight, CirclePause, Clock3, GripVertical } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AutomationTask, Project, ToolInfo } from "../lib/tauri";
 import { automationTaskAgent } from "../lib/automationAgents";
@@ -25,6 +25,7 @@ import {
   automationProjectName,
   automationSchedule,
   automationTime,
+  isAutomationPaused,
 } from "../lib/automation";
 import { ThemedSelect } from "./ThemedSelect";
 import { AutomationOriginBadge } from "./AutomationOriginBadge";
@@ -271,6 +272,7 @@ function AutomationTaskRow({
     transition,
     isDragging,
   } = useSortable({ id: task.id, disabled: !sortable || reorderDisabled });
+  const paused = isAutomationPaused(task);
   const description = task.definition?.description;
   return (
     <tr
@@ -349,7 +351,9 @@ function AutomationTaskRow({
         className="truncate px-2 py-3 text-tertiary"
         title={task.project ?? undefined}
       >
-        {automationProjectName(task.project, projects) || unassignedProject}
+        {task.pending_project
+          ? t("automation.pendingProject", { name: task.pending_project })
+          : automationProjectName(task.project, projects) || unassignedProject}
       </td>
       <td className="px-2 py-3 text-tertiary">
         <AutomationAgentCell agent={agent} task={task} />
@@ -358,7 +362,21 @@ function AutomationTaskRow({
         {t("automation.localHost")}
       </td>
       <td className="break-words px-2 py-3 text-tertiary">
-        {automationNextRun(task, i18n.language, t)}
+        <span
+          className={cn(
+            paused &&
+              "inline-flex items-center gap-1 font-semibold text-primary",
+          )}
+        >
+          {paused && (
+            <CirclePause
+              aria-hidden="true"
+              size={14}
+              className="shrink-0 text-warning"
+            />
+          )}
+          {automationNextRun(task, i18n.language, t)}
+        </span>
       </td>
       <td className="break-words px-2 py-3 text-tertiary">
         {automationTime(task.last_run, i18n.language) ||

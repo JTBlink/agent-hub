@@ -111,6 +111,10 @@ fn flush_from(root: &Path, metadata: &Path) -> Result<(), String> {
         }
         registry.backup_initialized = true;
     }
+    #[cfg(feature = "cloud-sync")]
+    if root == store::root() {
+        super::package::bindings::export(&registry)?;
+    }
     if registry.pending_backup.is_empty() {
         return Ok(());
     }

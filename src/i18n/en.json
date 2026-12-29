@@ -1103,6 +1103,8 @@
     "openTasksDirectory": "Open automation tasks folder",
     "restoreBackup": "Restore from backup",
     "noTemplates": "No templates are available.",
+    "pendingProject": "Link needed · {{name}}",
+    "pendingProjectHelp": "No unique local match for {{name}}. Select a project before saving.",
     "loadSynced": "Load synced version",
     "backupTemplateHint": "Create a new paused task from backup without overwriting an existing local task.",
     "noBackupTemplates": "No task backups are available.",

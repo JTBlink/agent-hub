@@ -216,7 +216,11 @@ export function AutomationTaskDetail({
                 title={task.project ?? undefined}
                 className="mt-1.5 break-all text-sm leading-6 text-muted"
               >
-                {projectName || t("automation.noProject")}
+                {task.pending_project
+                  ? t("automation.pendingProject", {
+                      name: task.pending_project,
+                    })
+                  : projectName || t("automation.noProject")}
               </p>
             )}
           </div>

@@ -3945,3 +3945,39 @@ it("loads only the matching synced task and keeps local bindings until save", as
     }),
   );
 });
+
+it("marks an unmatched project and blocks saving until the user picks a local one", async () => {
+  const task: api.AutomationTask = {
+    ...native,
+    id: "pending",
+    project: null,
+    pending_project: "my-repo",
+    origin: "agent_hub",
+    source: "launchd",
+    is_package: true,
+    can_edit: true,
+    revision: 1,
+    definition: {
+      name: "Local",
+      provider: "system",
+      enabled: false,
+      workdir: null,
+      script_dir: "/local/tasks",
+      content: "echo test",
+      schedule: { kind: "manual" },
+    },
+  };
+  vi.mocked(api.getAutomationOverview).mockResolvedValue({
+    tasks: [task],
+    issues: [],
+    hermes_installed: false,
+  });
+  await render("/automation?task=pending");
+  expect(container.textContent).toContain("待关联 · my-repo");
+  await ariaClick("编辑自动化");
+  expect(document.body.textContent).toContain("请选择本机项目");
+  expect(
+    document.querySelector<HTMLButtonElement>('button[type="submit"]')
+      ?.disabled,
+  ).toBe(true);
+});

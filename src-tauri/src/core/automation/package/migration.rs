@@ -62,7 +62,7 @@ pub(super) fn migrate_using(
         draft.files = native::bundle_files::read(&old)?;
         draft.script_dir = None;
         draft.enabled = false;
-        super::creation::stage_identity(state, draft, Vec::new(), None, Some(id), false)?;
+        super::creation::stage_identity(state, draft, Vec::new(), None, Some(id), false, None)?;
         find(state, id)?
     };
     let path = checked(state, &next)?;

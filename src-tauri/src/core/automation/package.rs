@@ -1,5 +1,7 @@
 //! Independent task packages. Portable intent and local runtime evidence
 //! live in separate files; a damaged package cannot hide another package.
+#[cfg(feature = "cloud-sync")]
+pub(in crate::core::automation) mod bindings;
 pub mod catalog;
 #[cfg(test)]
 mod copy_tests;
@@ -243,4 +245,24 @@ fn read_runtime_state<'de, D: serde::Deserializer<'de>>(
         "uninstall_failed" => "remove_failed".into(),
         _ => state,
     })
+}
+
+pub(super) fn pending_project(record: &ManagedAutomation) -> Option<String> {
+    if let Some(dir) = record.draft.workdir.as_deref() {
+        let path = Path::new(dir);
+        return (!path.is_dir()).then(|| {
+            path.file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned()
+        });
+    }
+    #[cfg(feature = "cloud-sync")]
+    if state(record).as_deref() == Some("synced") {
+        return match bindings::read(&record.id) {
+            Ok(hint) => hint.and_then(|h| h.project.map(|p| p.label)),
+            Err(_) => Some(record.draft.name.clone()),
+        };
+    }
+    None
 }

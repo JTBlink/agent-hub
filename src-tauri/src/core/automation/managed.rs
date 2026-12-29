@@ -154,6 +154,12 @@ pub(super) fn merge(report: &mut AutomationOverview, root: &Path) {
                 }
             }
         }
+        if task.is_package {
+            task.pending_project = super::package::pending_project(&record);
+            if task.pending_project.is_some() {
+                task.can_run = false;
+            }
+        }
         report.tasks.push(task);
     }
 }
@@ -364,13 +370,17 @@ pub fn run(id: &str) -> Result<(), String> {
     if package.is_some() && store::legacy_task(&root, id)?.is_some() {
         return Err("Task migration is pending; finish migration before running".into());
     }
-    let _task_lock = if package.is_some() {
+    let task_lock = if package.is_some() {
         Some(super::package::lock(&root, id)?)
     } else {
         None
     };
-    if let Some(record) = package.as_ref() {
-        super::package::prepare_at(&root, record)?;
+    if task_lock.is_some() {
+        let record = super::package::find(&root, id)?;
+        if super::package::pending_project(&record).is_some() {
+            return Err("Choose an available local project before running this task".into());
+        }
+        super::package::prepare_at(&root, &record)?;
     }
     let _lock = store::Lock::acquire(&root)?;
     if store::read_registry(&root)?.removal_pending.contains(id) {
