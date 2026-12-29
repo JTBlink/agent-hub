@@ -1,4 +1,4 @@
-import { listMachines, type MachineRef } from "./api";
+import { listMachines, type Machine, type MachineRef } from "./api";
 
 export const remoteRoutePath = "/herdr/remote";
 export const standaloneSpace = "standalone";
@@ -64,16 +64,23 @@ export function remoteMachineId(id: string) {
 
 const lookups = new Map<string, ReturnType<typeof listMachines>>();
 
-export async function resolveRemoteMachine(source: string, id: string) {
+/** A route ID cannot distinguish multiple peer sessions. */
+export async function uniqueRemoteMachines(source: string) {
   let inventory = lookups.get(source);
   if (!inventory) {
     inventory = listMachines(source).finally(() => lookups.delete(source));
     lookups.set(source, inventory);
   }
-  const matches = (await inventory).filter(
-    (machine) => remoteMachineId(machine.id) === id,
-  );
-  return matches.length === 1 ? matches[0] : undefined;
+  const unique = new Map<string, Machine | undefined>();
+  for (const machine of await inventory) {
+    const id = remoteMachineId(machine.id);
+    unique.set(id, unique.has(id) ? undefined : machine);
+  }
+  return unique;
+}
+
+export async function resolveRemoteMachine(source: string, id: string) {
+  return (await uniqueRemoteMachines(source)).get(id);
 }
 
 /** Monitoring carries a Core-scoped id, but terminal routes also require the peer's own session. */

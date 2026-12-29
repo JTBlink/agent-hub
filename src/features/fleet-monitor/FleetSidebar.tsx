@@ -1,3 +1,4 @@
+import { FleetPin } from "./FleetPin";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { HerdrMachineSidebarControls } from "@app/herdr";
@@ -55,6 +56,16 @@ export function FleetSidebar({
           onSelect={selectMachine}
           source={<div className="px-2">{sourceSelect}</div>}
           loaded={loaded}
+          renderRow={(machine, button) =>
+            machine.local ? (
+              button
+            ) : (
+              <div className="flex min-w-0 items-center">
+                {button}
+                <FleetPin id={machine.id} name={machine.name} />
+              </div>
+            )
+          }
         />
       </nav>
       <HerdrMachineSidebarControls

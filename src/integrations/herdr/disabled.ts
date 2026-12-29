@@ -156,3 +156,10 @@ export async function resolveMachineConnection(
   void args;
   return undefined;
 }
+
+export function useRemoteMachinePins(
+  _source: string,
+): import("./contracts").RemoteMachinePins {
+  void _source;
+  return {};
+}

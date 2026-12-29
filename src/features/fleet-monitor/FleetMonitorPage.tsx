@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { FleetPins, useFleetPins } from "./useFleetPins";
 import { FleetSidebar } from "./FleetSidebar";
 import { workbenchModules } from "../../app/product/workbench";
 import { ThemedSelect } from "../../components/ThemedSelect";
@@ -40,6 +41,7 @@ export function FleetMonitorPage({
   const [params, setParams] = useSearchParams();
 
   const source = params.get("source") || "default";
+  const pins = useFleetPins(source);
   const machineParam = params.get("machine");
   const showAlerts = alertsOnly || params.get("view") === "alerts";
   const alertQuery = params.get("alertQ") ?? "";
@@ -93,7 +95,7 @@ export function FleetMonitorPage({
     .filter((machine) =>
       machineSearchText(machine, localName).includes(matchingQuery),
     )
-    .sort(sortMachines(sort, activeAlarms));
+    .sort(sortMachines(sort, activeAlarms, pins.ids));
   const displayed = visible.filter(
     (machine) =>
       view === "all" ||
@@ -351,19 +353,21 @@ export function FleetMonitorPage({
     <main className="fleet-monitor flex min-w-0 flex-col gap-3">
       {sidebar &&
         createPortal(
-          <FleetSidebar
-            source={source}
-            sourceSelect={sourceSelect}
-            machines={sidebarMachines}
-            machineId={showAlerts ? null : machineId}
-            selectMachine={selectMachine}
-            loaded={showEmpty}
-            query={query}
-            sort={sort}
-            metrics={metrics}
-            updateRoute={updateRoute}
-            refresh={refresh}
-          />,
+          <FleetPins.Provider value={pins}>
+            <FleetSidebar
+              source={source}
+              sourceSelect={sourceSelect}
+              machines={sidebarMachines}
+              machineId={showAlerts ? null : machineId}
+              selectMachine={selectMachine}
+              loaded={showEmpty}
+              query={query}
+              sort={sort}
+              metrics={metrics}
+              updateRoute={updateRoute}
+              refresh={refresh}
+            />
+          </FleetPins.Provider>,
           sidebar,
         )}
       <header className="app-page-header app-toolbar">
@@ -441,12 +445,12 @@ export function FleetMonitorPage({
         </div>
       </header>
 
-      {(error || snapshot?.error || actionError) && (
+      {(error || snapshot?.error || actionError || pins.error) && (
         <p
           className="break-words rounded-md border border-border-subtle bg-surface px-3 py-2 text-sm text-warning"
           role="status"
         >
-          {error ?? snapshot?.error ?? actionError}
+          {error ?? snapshot?.error ?? actionError ?? pins.error}
         </p>
       )}
 
@@ -493,21 +497,23 @@ export function FleetMonitorPage({
           />
         </section>
       ) : (
-        <FleetOverview
-          counts={counts}
-          labels={connectionLabels}
-          samplingLabels={samplingLabels}
-          metrics={metrics}
-          source={source}
-          machines={displayed}
-          selectedId={machineId}
-          alarms={activeAlarms}
-          view={view}
-          query={query}
-          sort={sort}
-          updateRoute={updateRoute}
-          showEmpty={showEmpty}
-        />
+        <FleetPins.Provider value={pins}>
+          <FleetOverview
+            counts={counts}
+            labels={connectionLabels}
+            samplingLabels={samplingLabels}
+            metrics={metrics}
+            source={source}
+            machines={displayed}
+            selectedId={machineId}
+            alarms={activeAlarms}
+            view={view}
+            query={query}
+            sort={sort}
+            updateRoute={updateRoute}
+            showEmpty={showEmpty}
+          />
+        </FleetPins.Provider>
       )}
     </main>
   );

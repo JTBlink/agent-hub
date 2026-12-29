@@ -261,6 +261,14 @@ export function parseHerdrNavigation(
   };
 }
 
+/** Source-scoped remote route IDs. Omit toggle when machine management is disabled. */
+export interface RemoteMachinePins {
+  ids?: ReadonlySet<string>;
+  loading?: boolean;
+  error?: string;
+  toggle?: (id: string) => Promise<void>;
+}
+
 /** Shared workbench machine switcher. All management opens in the Herdr panel. */
 export interface HerdrMachineSidebarControlsProps {
   session: string;

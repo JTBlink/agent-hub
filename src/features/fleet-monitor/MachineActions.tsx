@@ -3,6 +3,7 @@ import { Cpu, AppWindow, ListTree, MessageSquarePlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { FleetMachine } from "./api";
+import { FleetPin } from "./FleetPin";
 import { CopyMachine } from "./CopyMachine";
 
 export interface ProcessAction {
@@ -30,6 +31,7 @@ export function MachineActions({
   const applicationUrl = new URLSearchParams({ machine: machine.id, source });
   return (
     <div className="fleet-machine-actions flex items-center gap-1">
+      {!machine.local && <FleetPin id={machine.id} name={machine.name} />}
       <button
         type="button"
         className="app-button-secondary"

@@ -9,6 +9,13 @@ import { WorkspaceFilesContext } from "../../../hooks/useWorkspaceFiles";
 import { FleetMonitorPage } from "../FleetMonitorPage";
 import { fleetMonitorSnapshot, type FleetMachine } from "../api";
 
+const settings = vi.hoisted(() => new Map<string, string>());
+vi.mock("../../../lib/settingsApi", () => ({
+  getSettings: async (key: string) => settings.get(key) ?? null,
+  setSettings: async (key: string, value: string) => {
+    settings.set(key, value);
+  },
+}));
 vi.mock("@tauri-apps/api/core", async (original) => ({
   ...(await original()),
   invoke: vi.fn().mockResolvedValue(null),
@@ -22,6 +29,7 @@ vi.mock("../../../context/AppContext", () => ({
 vi.mock("@app/herdr", async () => ({
   HerdrMachineSidebarControls: () => null,
   ...(await import("../../herdr/remote/navigation")),
+  ...(await import("../../herdr/remote/useRemoteMachinePins")),
 }));
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn().mockResolvedValue(() => {}),
@@ -143,6 +151,8 @@ async function mount(withCheckout = false, sort = "attention") {
 afterEach(async () => {
   await act(async () => root?.unmount());
   vi.unstubAllGlobals();
+  settings.clear();
+  vi.mocked(invoke).mockResolvedValue(null);
   vi.clearAllMocks();
 });
 
@@ -268,4 +278,113 @@ it("shares a pending inventory check and navigates only to the newest target", a
   expect(invoke).toHaveBeenCalledTimes(1);
   await act(async () => finish([peer]));
   expect(address().pathname).toBe("/herdr/remote/hc%3Alab/build%2F1");
+});
+
+it("shares offline pins with machine management and restores metric order on unpin", async () => {
+  vi.mocked(invoke).mockResolvedValue([
+    peer,
+    { ...peer, id: "down", state: "disconnected" },
+  ]);
+  await mount(false, "cpu_percent");
+  const order = () =>
+    [...host.querySelectorAll("li")].map((item) =>
+      item.getAttribute("aria-label"),
+    );
+  const pin = () =>
+    host.querySelector<HTMLButtonElement>(
+      'li[aria-label="Offline host"] button[aria-pressed]',
+    )!;
+  expect(order()).toEqual(["Local", remote.name, "Offline host"]);
+  await act(async () => pin().click());
+  expect(order()).toEqual(["Local", "Offline host", remote.name]);
+  expect(invoke).toHaveBeenCalledTimes(1);
+  expect(settings.get("herdr_machine_pins:hc:lab")).toBe(
+    JSON.stringify([JSON.stringify(["down", "tools"])]),
+  );
+  await act(async () => root.unmount());
+  await mount(false, "cpu_percent");
+  expect(pin().getAttribute("aria-pressed")).toBe("true");
+  await act(async () => pin().click());
+  expect(order()).toEqual(["Local", remote.name, "Offline host"]);
+  expect(settings.get("herdr_machine_pins:hc:lab")).toBe("[]");
+});
+
+it("keeps the current order and allows retry when the pin target is ambiguous", async () => {
+  await mount(false, "attention");
+  const button = host.querySelector<HTMLButtonElement>(
+    'button[aria-label="Pin to top · Build & QA"]',
+  )!;
+  vi.mocked(invoke).mockResolvedValueOnce([
+    peer,
+    { ...peer, session: "other" },
+  ]);
+  await act(async () => button.click());
+  expect(settings.size).toBe(0);
+  expect(host.textContent).toContain(i18n.t("applications.machineUnavailable"));
+  vi.mocked(invoke).mockResolvedValue([peer]);
+  await act(async () => button.click());
+  expect(button.getAttribute("aria-pressed")).toBe("true");
+  expect(host.textContent).not.toContain(
+    i18n.t("applications.machineUnavailable"),
+  );
+});
+
+it("waits for saved pins and ignores ambiguous peer sessions", async () => {
+  const key = "herdr_machine_pins:hc:lab";
+  const saved = JSON.stringify([JSON.stringify([peer.id, peer.session])]);
+  settings.set(key, saved);
+  let finish!: (rows: (typeof peer)[]) => void;
+  vi.mocked(invoke).mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  await mount();
+  const button = host.querySelector<HTMLButtonElement>(
+    'li[aria-label="Build & QA"] button[aria-pressed]',
+  )!;
+  expect(button.getAttribute("aria-disabled")).toBe("true");
+  await act(async () => button.click());
+  expect(invoke).toHaveBeenCalledTimes(1);
+  await act(async () => finish([peer, { ...peer, session: "other" }]));
+  expect(button.getAttribute("aria-pressed")).toBe("false");
+  expect(settings.get(key)).toBe(saved);
+});
+
+it("does not invert a saved pin when the initial inventory fails", async () => {
+  const key = "herdr_machine_pins:hc:lab";
+  const saved = JSON.stringify([JSON.stringify([peer.id, peer.session])]);
+  settings.set(key, saved);
+  vi.mocked(invoke)
+    .mockRejectedValueOnce(new Error("Inventory unavailable"))
+    .mockResolvedValue([peer]);
+  await mount();
+  const button = host.querySelector<HTMLButtonElement>(
+    'li[aria-label="Build & QA"] button[aria-pressed]',
+  )!;
+  await act(async () => button.click());
+  expect(settings.get(key)).toBe(saved);
+  expect(button.getAttribute("aria-pressed")).toBe("true");
+});
+
+it("does not restore an unpinned peer if the next inventory refresh fails", async () => {
+  const peers = [peer, { ...peer, id: "down" }];
+  vi.mocked(invoke).mockResolvedValue(peers);
+  await mount();
+  const pin = (name: string) =>
+    host.querySelector<HTMLButtonElement>(
+      `li[aria-label="${name}"] button[aria-pressed]`,
+    )!;
+  await act(async () => pin(remote.name).click());
+  await act(async () => pin(remote.name).click());
+  vi.mocked(invoke)
+    .mockResolvedValueOnce(peers)
+    .mockRejectedValueOnce(new Error("Inventory unavailable"));
+  await act(async () => pin("Offline host").click());
+  await act(async () => {
+    window.dispatchEvent(new Event("focus"));
+  });
+  expect(host.textContent).toContain("Inventory unavailable");
+  expect(pin(remote.name).getAttribute("aria-pressed")).toBe("false");
+  expect(pin("Offline host").getAttribute("aria-pressed")).toBe("true");
 });

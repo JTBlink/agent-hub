@@ -17,6 +17,7 @@ type SortableMachine = Pick<
 export function sortMachines(
   mode: (typeof sortModes)[number],
   alarms: ReadonlyMap<string, readonly string[]>,
+  pinned?: ReadonlySet<string>,
 ) {
   function usage(machine: SortableMachine) {
     if (mode === "disk_percent") return diskUsage(machine);
@@ -25,6 +26,8 @@ export function sortMachines(
   }
   return (a: SortableMachine, b: SortableMachine) => {
     if (a.local !== b.local) return a.local ? -1 : 1;
+    if (pinned && pinned.has(a.id) !== pinned.has(b.id))
+      return pinned.has(a.id) ? -1 : 1;
     if (mode === "attention") {
       const attention =
         Number(alarms.has(b.id)) - Number(alarms.has(a.id)) ||

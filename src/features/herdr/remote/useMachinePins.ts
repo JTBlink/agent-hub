@@ -84,12 +84,14 @@ export function useMachinePins(session: string, active: boolean) {
   }, [session, active]);
   return useMemo(
     () => ({
+      hasPins: snapshot?.session === session && snapshot.pins.size > 0,
       has: (machine: MachineRef) =>
         snapshot?.session === session && snapshot.pins.has(identity(machine)),
-      toggle(machine: MachineRef) {
+      toggle(machine: MachineRef, desired?: boolean) {
         return update(session, (pins) => {
           const id = identity(machine);
-          if (!pins.delete(id)) pins.add(id);
+          if (desired ?? !pins.has(id)) pins.add(id);
+          else pins.delete(id);
         });
       },
     }),

@@ -19,6 +19,7 @@ vi.mock("../../../context/AppContext", () => ({
 }));
 vi.mock("@app/herdr", () => ({
   resolveMachineConnection: vi.fn(),
+  useRemoteMachinePins: () => ({}),
   HerdrMachineSidebarControls: () => null,
 }));
 vi.mock("../api", () => ({

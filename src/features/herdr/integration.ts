@@ -25,3 +25,4 @@ export {
 export { HerdrMachineSidebarControls } from "./remote/HerdrMachineSidebarControls";
 export { resolveRemoteMachineUrl } from "./remote/navigation";
 export { resolveMachineConnection } from "./remote/connection";
+export { useRemoteMachinePins } from "./remote/useRemoteMachinePins";
