@@ -178,12 +178,12 @@ export function TerminalShortcutBars(props: Props) {
   return (
     <nav
       aria-label={t("terminalToolbar.title")}
-      className="flex min-w-0 shrink-0 items-center gap-2 border-t border-border-subtle bg-bg-secondary px-2 py-1 [&_button:focus-visible]:ring-inset"
+      className="flex min-w-0 shrink-0 items-center justify-end gap-1.5 border-t border-border-subtle bg-bg-secondary px-1.5 py-1 [&_button:focus-visible]:ring-inset"
     >
       {shortcuts.length > 0 && (
         <ShortcutStrip key={props.projectKey} {...props} />
       )}
-      <div className="terminal-shortcut-strip ml-auto flex min-w-0 max-w-[45%] items-center gap-2 overflow-x-auto">
+      <div className="terminal-shortcut-strip ml-auto flex min-w-0 max-w-[max(15rem,45%)] items-center gap-2 overflow-x-auto empty:hidden">
         {(operations.length > 0 || paneActions?.closeControl) && (
           <div
             role="group"
@@ -215,21 +215,23 @@ export function TerminalShortcutBars(props: Props) {
           {t("common.retry")}
         </button>
       )}
-      {props.projectEnabled && (
-        <ProjectSettings
-          loading={props.projectLoading}
-          onClick={() => openEditor("project")}
-        />
-      )}
-      <button
-        type="button"
-        className="app-button-ghost flex size-8 shrink-0 items-center justify-center p-0"
-        title={t("terminalToolbar.title")}
-        aria-label={t("terminalToolbar.title")}
-        onClick={() => openEditor("global")}
-      >
-        <SlidersHorizontal size={15} aria-hidden="true" />
-      </button>
+      <div className="flex shrink-0 items-center gap-0.5 before:mr-1 before:h-5 before:w-px before:bg-border-subtle">
+        {props.projectEnabled && (
+          <ProjectSettings
+            loading={props.projectLoading}
+            onClick={() => openEditor("project")}
+          />
+        )}
+        <button
+          type="button"
+          className="app-button-ghost flex size-8 shrink-0 items-center justify-center p-0"
+          title={t("terminalToolbar.title")}
+          aria-label={t("terminalToolbar.title")}
+          onClick={() => openEditor("global")}
+        >
+          <SlidersHorizontal size={15} aria-hidden="true" />
+        </button>
+      </div>
     </nav>
   );
 }

@@ -83,7 +83,7 @@ export function TerminalTabButton({
             type="button"
             role="tab"
             aria-selected={selected}
-            className="flex h-full max-w-48 items-center gap-1.5 px-3 text-xs"
+            className="flex h-full max-w-48 items-center gap-1.5 px-2 text-xs focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
             title={name}
             draggable={!!reorder}
             onDragStart={reorder?.onDragStart}

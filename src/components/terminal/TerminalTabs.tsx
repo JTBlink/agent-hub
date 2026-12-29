@@ -185,8 +185,8 @@ export function TerminalTabs({
             className={cn(
               "relative flex h-full shrink-0 items-center border-b-2",
               tab.id === activeId
-                ? "border-accent text-primary"
-                : "border-transparent text-muted",
+                ? "border-accent bg-accent-bg text-primary"
+                : "border-transparent text-muted hover:bg-surface-hover hover:text-primary",
               dropAllowed &&
                 dropTarget === tab.id &&
                 cn(
