@@ -98,7 +98,7 @@ export function FloatingClipboard({
   return (
     <div
       ref={root}
-      className={`absolute top-0 z-30 flex flex-row items-center gap-0.5 rounded-xl p-0.5 ${left ? "left-0" : "right-0"} ${open ? "bg-bg-secondary/90 shadow-md backdrop-blur" : "opacity-80 hover:opacity-100 focus-within:opacity-100"}`}
+      className={`absolute top-0 z-30 flex flex-row items-center gap-0.5 rounded-xl p-0.5 ${left ? "left-0" : "right-0"} ${open ? "bg-bg-secondary/90 shadow-md backdrop-blur" : "opacity-50 hover:opacity-100 focus-within:opacity-100"}`}
       onMouseDown={(e) => e.preventDefault()}
       onFocusCapture={(e) => {
         if (!root.current?.contains(e.relatedTarget as Node | null))
