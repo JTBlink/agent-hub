@@ -295,17 +295,15 @@ fn run_prepared_round(store: &SkillStore, skills_dir: &std::path::Path) -> Outco
         log::debug!("auto backup: exclusion scan failed (continuing): {e:#}");
     }
 
-    let mut committed = false;
-    match git_backup::has_uncommitted_changes(skills_dir) {
-        Ok(true) => {
-            if let Err(e) = git_backup::commit_all_auto_unlocked(skills_dir) {
-                return Outcome::Failed(format!("{e:#}"));
-            }
-            committed = true;
-        }
-        Ok(false) => {}
+    // Staging can normalize line endings and leave no changes to commit.
+    let committed = match git_backup::has_uncommitted_changes(skills_dir) {
+        Ok(true) => match git_backup::commit_all_auto_unlocked(skills_dir) {
+            Ok(committed) => committed,
+            Err(e) => return Outcome::Failed(format!("{e:#}")),
+        },
+        Ok(false) => false,
         Err(e) => return Outcome::Failed(format!("{e:#}")),
-    }
+    };
 
     if let Some(error) = fetch_error {
         return Outcome::Failed(format!("{error:#}"));
@@ -391,13 +389,11 @@ pub fn commit_on_exit(store: &SkillStore) {
         log::warn!("auto backup on exit: metadata write failed: {e:#}");
     }
     match git_backup::has_uncommitted_changes(&skills_dir) {
-        Ok(true) => {
-            if let Err(e) = git_backup::commit_all_auto_unlocked(&skills_dir) {
-                log::warn!("auto backup on exit: commit failed: {e:#}");
-            } else {
-                log::info!("auto backup on exit: committed pending changes");
-            }
-        }
+        Ok(true) => match git_backup::commit_all_auto_unlocked(&skills_dir) {
+            Ok(true) => log::info!("auto backup on exit: committed pending changes"),
+            Ok(false) => {}
+            Err(e) => log::warn!("auto backup on exit: commit failed: {e:#}"),
+        },
         Ok(false) => {}
         Err(e) => log::warn!("auto backup on exit: status check failed: {e:#}"),
     }

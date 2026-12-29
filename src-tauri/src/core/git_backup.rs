@@ -399,7 +399,7 @@ pub(crate) fn commit_all_unlocked(skills_dir: &Path, message: &str) -> Result<()
 mod auto_message;
 pub(crate) use auto_message::build_auto_commit_message;
 
-pub(crate) fn commit_all_auto_unlocked(skills_dir: &Path) -> Result<()> {
+pub(crate) fn commit_all_auto_unlocked(skills_dir: &Path) -> Result<bool> {
     ensure_repo(skills_dir)?;
     ensure_gitignore(skills_dir)?;
     if let Err(e) = untrack_python_artifacts(skills_dir) {
@@ -416,7 +416,7 @@ pub(crate) fn commit_all_auto_unlocked(skills_dir: &Path) -> Result<()> {
     let status = run_git(skills_dir, &["status", "--porcelain"])?;
     if status.is_empty() {
         log::info!("git commit: working tree clean, nothing to commit");
-        anyhow::bail!("Nothing to commit");
+        return Ok(false);
     }
 
     let message = build_auto_commit_message(&status);
@@ -425,7 +425,7 @@ pub(crate) fn commit_all_auto_unlocked(skills_dir: &Path) -> Result<()> {
         &["commit", "-m", &protocol::app_commit_message(&message)],
     )?;
     log::info!("git commit: {message}");
-    Ok(())
+    Ok(true)
 }
 
 /// Delete `refs/agent-hub/*` copies that a mirror / push-all style

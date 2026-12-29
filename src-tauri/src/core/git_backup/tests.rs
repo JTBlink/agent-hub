@@ -218,6 +218,20 @@ fn ensure_gitignore_appends_missing_entries_and_leaves_user_lines_alone() {
     assert_eq!(std::fs::read_to_string(&gitignore).unwrap(), before);
 }
 
+#[test]
+fn auto_backup_skips_normalized_changes_without_an_empty_commit() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    init_repo_unlocked(dir, "Test Device").unwrap();
+    std::fs::write(dir.join(".gitattributes"), "audit.txt text eol=lf\n").unwrap();
+    std::fs::write(dir.join("audit.txt"), "audit\n").unwrap();
+    assert!(commit_all_auto_unlocked(dir).unwrap());
+    let head = run_git(dir, &["rev-parse", "HEAD"]).unwrap();
+    std::fs::write(dir.join("audit.txt"), "audit\r\n").unwrap();
+    assert!(!commit_all_auto_unlocked(dir).unwrap());
+    assert_eq!(run_git(dir, &["rev-parse", "HEAD"]).unwrap(), head);
+}
+
 /// Ignoring a pattern does nothing to paths already in the index, so a
 /// library that has been backing up `__pycache__` needs an explicit
 /// catch-up — otherwise `git add -A` keeps re-staging them forever.
