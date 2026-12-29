@@ -421,6 +421,7 @@ export interface Project {
   supports_skill_toggle: boolean;
   sort_order: number;
   skill_count: number;
+  skills_deferred?: boolean;
   sync_health: SyncHealth;
   created_at: number;
   updated_at: number;

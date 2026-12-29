@@ -32,6 +32,22 @@ pub(super) fn project_record(row: &Row<'_>) -> rusqlite::Result<ProjectRecord> {
 }
 
 impl SkillStore {
+    /// Background skill scans must not prompt for access just because a
+    /// mounted volume appears in project history. Do not stat or resolve it.
+    pub(crate) fn defer_project_scan(&self, project: &ProjectRecord) -> bool {
+        cfg!(target_os = "macos")
+            && std::iter::once(project.path.as_str())
+                .chain(project.disabled_path.as_deref())
+                .any(|root| Path::new(root).starts_with("/Volumes"))
+            && !self.opened_projects.lock().unwrap().contains(&project.id)
+    }
+
+    pub(crate) fn note_project_open(&self, id: &str) {
+        if cfg!(target_os = "macos") {
+            self.opened_projects.lock().unwrap().insert(id.to_owned());
+        }
+    }
+
     pub fn get_all_projects(&self) -> Result<Vec<ProjectRecord>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(

@@ -161,6 +161,9 @@ fn collect_watch_paths(store: &SkillStore) -> Vec<PathBuf> {
         let adapters = tool_adapters::all_tool_adapters(store);
         let mut seen_dirs = std::collections::HashSet::new();
         for project in projects {
+            if store.defer_project_scan(&project) {
+                continue;
+            }
             if project.workspace_type == "linked" {
                 let skills_dir = PathBuf::from(&project.path);
                 paths.push(skills_dir);

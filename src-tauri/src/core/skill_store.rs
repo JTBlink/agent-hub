@@ -17,6 +17,7 @@ pub(crate) use settings::PROXY_ENABLED_SETTING;
 
 pub struct SkillStore {
     conn: Mutex<Connection>,
+    opened_projects: Mutex<std::collections::HashSet<String>>,
     secret_key: [u8; 32],
 }
 
@@ -136,6 +137,7 @@ impl SkillStore {
 
         Ok(Self {
             conn: Mutex::new(conn),
+            opened_projects: Mutex::default(),
             secret_key,
         })
     }
@@ -1179,6 +1181,7 @@ impl SkillStore {
     pub fn delete_project(&self, id: &str) -> Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute("DELETE FROM projects WHERE id = ?1", params![id])?;
+        self.opened_projects.lock().unwrap().remove(id);
         Ok(())
     }
 

@@ -204,3 +204,43 @@ fn non_linked_project_watches_non_empty_skill_dirs() {
     );
     assert!(!paths.contains(&agent_dir), "agent parent dir watched");
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn mounted_project_waits_for_a_visit_each_launch() {
+    let tmp = tempdir().unwrap();
+    let db = tmp.path().join("store.db");
+    let store = SkillStore::new(&db).unwrap();
+    let root = std::path::Path::new("/Volumes/Example/Skills");
+    let disabled = tmp.path().join("disabled");
+    let mut project = ProjectRecord {
+        id: "drive".into(),
+        name: "External".into(),
+        path: root.to_string_lossy().into_owned(),
+        workspace_type: "linked".into(),
+        linked_agent_key: Some("example".into()),
+        linked_agent_name: None,
+        disabled_path: Some(disabled.to_string_lossy().into_owned()),
+        sort_order: 0,
+        created_at: 1,
+        updated_at: 1,
+        visited_at: Some(1),
+    };
+    store.insert_project(&project).unwrap();
+    assert!(store.defer_project_scan(&project));
+    let paths = collect_watch_paths(&store);
+    assert!(!paths.contains(&root.to_path_buf()));
+    assert!(!paths.contains(&disabled));
+
+    store.touch_project_visited(&project.id).unwrap();
+    assert!(!store.defer_project_scan(&project));
+    assert!(collect_watch_paths(&store).contains(&disabled));
+    drop(store);
+
+    let reopened = SkillStore::new(&db).unwrap();
+    assert!(reopened.defer_project_scan(&project));
+    project.path = "/VolumesBackup/local".into();
+    assert!(!reopened.defer_project_scan(&project));
+    project.disabled_path = Some("/Volumes/Example/disabled".into());
+    assert!(reopened.defer_project_scan(&project));
+}

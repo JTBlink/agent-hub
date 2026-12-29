@@ -33,6 +33,7 @@ pub struct ProjectDto {
     pub supports_skill_toggle: bool,
     pub sort_order: i32,
     pub skill_count: usize,
+    pub skills_deferred: bool,
     pub sync_health: SyncHealthDto,
     pub created_at: i64,
     pub updated_at: i64,
@@ -216,6 +217,7 @@ fn project_to_dto(
 
     ProjectDto {
         skill_count,
+        skills_deferred: false,
         sync_health: health,
         ..project_metadata(rec)
     }
@@ -231,6 +233,7 @@ pub(crate) fn project_metadata(rec: &ProjectRecord) -> ProjectDto {
         supports_skill_toggle: rec.workspace_type != "linked" || rec.disabled_path.is_some(),
         sort_order: rec.sort_order,
         skill_count: 0,
+        skills_deferred: true,
         sync_health: SyncHealthDto::default(),
         created_at: rec.created_at,
         updated_at: rec.updated_at,
@@ -477,7 +480,13 @@ pub async fn get_projects(
         let count = records.len();
         let dtos: Vec<ProjectDto> = records
             .iter()
-            .map(|r| project_to_dto(r, &all_managed, &configs))
+            .map(|record| {
+                if store.defer_project_scan(record) {
+                    project_metadata(record)
+                } else {
+                    project_to_dto(record, &all_managed, &configs)
+                }
+            })
             .collect();
         let elapsed_ms = start.elapsed().as_millis();
         if should_log_first_or_slow(&GET_PROJECTS_FIRST_CALL, elapsed_ms, 100) {
@@ -536,6 +545,7 @@ pub async fn add_project(
         }
         let all_managed = store.get_all_skills().map_err(AppError::db)?;
         let configs = agent_skill_configs(&store);
+        store.note_project_open(&record.id);
         Ok(project_to_dto(&record, &all_managed, &configs))
     })
     .await?
@@ -613,6 +623,7 @@ pub async fn add_linked_workspace(
         store.insert_project(&record).map_err(AppError::db)?;
         let all_managed = store.get_all_skills().map_err(AppError::db)?;
         let configs = agent_skill_configs(&store);
+        store.note_project_open(&record.id);
         Ok(project_to_dto(&record, &all_managed, &configs))
     })
     .await?
@@ -707,6 +718,7 @@ pub async fn get_project_skills(
             }
             _ => read_workspace_skills(&record, &configs),
         };
+        store.note_project_open(&record.id);
 
         let all_managed = store.get_all_skills().unwrap_or_default();
         let tags_map = store.get_tags_map().unwrap_or_default();

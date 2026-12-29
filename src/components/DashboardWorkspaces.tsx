@@ -252,9 +252,11 @@ function ProjectWorkspaceLink({ project }: { project: Project }) {
         </span>
       </span>
       <span className="dashboard-workspace-meta">
-        <span className="dashboard-workspace-skill-count">
-          {t("dashboard.projectSkills", { count: project.skill_count })}
-        </span>
+        {!project.skills_deferred && (
+          <span className="dashboard-workspace-skill-count">
+            {t("dashboard.projectSkills", { count: project.skill_count })}
+          </span>
+        )}
         {project.sync_health.diverged > 0 && (
           <span className="rounded bg-danger-bg px-1.5 py-0.5 text-danger">
             {t("dashboard.conflicts", {

@@ -35,13 +35,16 @@ impl SkillStore {
     pub fn touch_project_visited(&self, id: &str) -> Result<()> {
         let conn = self.conn.lock().unwrap();
         let tx = conn.unchecked_transaction()?;
-        tx.execute(
+        let visited = tx.execute(
             "UPDATE projects SET visited_at = MAX(?1,
                 COALESCE((SELECT MAX(visited_at) + 1 FROM projects), ?1)) WHERE id = ?2",
             params![chrono::Utc::now().timestamp_millis(), id],
         )?;
         prune(&tx)?;
         tx.commit()?;
+        if visited > 0 {
+            self.note_project_open(id);
+        }
         Ok(())
     }
 }

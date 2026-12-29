@@ -66,7 +66,7 @@ export function DashboardResume({
       </div>
       <div className="dashboard-resume-footer">
         <span>
-          {workspace
+          {workspace && !workspace.project.skills_deferred
             ? t("dashboard.projectSkills", {
                 count: workspace.project.skill_count,
               })
