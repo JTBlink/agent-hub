@@ -86,7 +86,7 @@ export function AutomationTaskActions({
       className={
         compact
           ? iconButton
-          : "app-button-primary rounded-lg border-transparent bg-success hover:bg-success hover:brightness-110 focus-visible:ring-2 focus-visible:ring-accent"
+          : "app-button-primary rounded-lg focus-visible:ring-2 focus-visible:ring-accent"
       }
     >
       {pending ? (
