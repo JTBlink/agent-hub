@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement } from "react";
+import { act, createElement, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import type { PointerEvent } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -18,7 +18,10 @@ it("shows when a rectangle can be dragged and releases the cursor on cancellatio
   const root = createRoot(document.createElement("div"));
   let editor!: ReturnType<typeof useSelection>;
   function Harness() {
-    editor = useSelection(frame, crop, vi.fn());
+    const selection = useSelection(frame, crop, vi.fn());
+    useLayoutEffect(() => {
+      editor = selection;
+    });
     return null;
   }
   act(() => root.render(createElement(Harness)));
