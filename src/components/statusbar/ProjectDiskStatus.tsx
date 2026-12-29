@@ -10,8 +10,8 @@ import {
   type ProjectDiskUsage,
 } from "../../lib/worktreeApi";
 
-// Keep one result per visited project for this window. Only a click invalidates it.
-const scans = new Map<string, Promise<ProjectDiskUsage>>();
+// Share pending work when switching back before a scan completes.
+const pending = new Map<string, Promise<ProjectDiskUsage>>();
 
 function capacityOrPlaceholder(bytes: number | undefined, busy: boolean) {
   if (bytes === undefined) return busy ? "…" : "—";
@@ -22,39 +22,55 @@ function capacityOrPlaceholder(bytes: number | undefined, busy: boolean) {
 
 export function ProjectDiskStatus() {
   const { checkout } = useWorkspaceFiles();
+  const [visit, setVisit] = useState({
+    projectId: checkout?.projectId,
+    switched: false,
+  });
   if (!checkout) return null;
-  // Decide from the path alone: probing a mounted volume may prompt for access.
-  const manual = checkout.worktreePath.startsWith("/Volumes/");
+  const { projectId, worktreePath } = checkout;
+  if (visit.projectId !== projectId) {
+    setVisit({ projectId, switched: visit.projectId !== undefined });
+    return null;
+  }
   return (
     <ProjectSize
-      key={JSON.stringify([checkout.projectId, manual])}
-      projectId={checkout.projectId}
-      manual={manual}
+      key={projectId}
+      projectId={projectId}
+      switched={visit.switched}
+      worktreePath={worktreePath}
     />
   );
 }
 
 function useProjectSize({
   projectId,
-  manual,
+  switched,
+  worktreePath,
 }: {
   projectId: string;
-  manual: boolean;
+  switched: boolean;
+  worktreePath: string;
 }) {
+  // Startup may restore a mounted volume without an explicit project switch.
+  const [manual] = useState(
+    () => !switched && worktreePath.startsWith("/Volumes/"),
+  );
+
   const [usage, setUsage] = useState<ProjectDiskUsage>();
   const [state, setState] = useState<"idle" | "busy" | "ready" | "failed">(
-    () => (manual && !scans.has(projectId) ? "idle" : "busy"),
+    () => (manual ? "idle" : "busy"),
   );
   const [revision, setRevision] = useState(0);
   useEffect(() => {
-    if (manual && !revision && !scans.has(projectId)) return;
+    if (manual && !revision) return;
     let active = true;
     const timer = window.setTimeout(
       () => {
-        const cached = scans.get(projectId);
+        let scan = pending.get(projectId);
         // The workspace may have discovered linked checkouts during the delay.
         if (
-          !cached &&
+          !scan &&
+          !switched &&
           !revision &&
           cachedProjectWorktrees(projectId).some((tree) =>
             tree.path.startsWith("/Volumes/"),
@@ -63,8 +79,12 @@ function useProjectSize({
           setState("idle");
           return;
         }
-        const scan = cached ?? getProjectDiskUsage(projectId);
-        scans.set(projectId, scan);
+        if (!scan) {
+          scan = getProjectDiskUsage(projectId).finally(() => {
+            pending.delete(projectId);
+          });
+          pending.set(projectId, scan);
+        }
         void scan.then(
           (value) => {
             if (!active) return;
@@ -76,16 +96,15 @@ function useProjectSize({
           },
         );
       },
-      revision || scans.has(projectId) ? 0 : 1200,
+      revision ? 0 : 1200,
     );
     return () => {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [projectId, manual, revision]);
+  }, [projectId, manual, switched, revision]);
 
   const refresh = () => {
-    scans.delete(projectId);
     setState("busy");
     setRevision((value) => value + 1);
   };

@@ -24,7 +24,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-it("skips brief visits, ignores stale results and shows cached details and refreshes on request", async () => {
+it("skips brief visits, ignores stale results and refreshes on return and click", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.useFakeTimers();
   const host = document.createElement("div");
@@ -47,6 +47,7 @@ it("skips brief visits, ignores stale results and shows cached details and refre
         }),
     )
     .mockResolvedValueOnce(usage(1024 ** 3))
+    .mockResolvedValueOnce(usage(3 * 1024 ** 2))
     .mockResolvedValueOnce({ total: 2 * 1024 ** 3, largest: [] });
   try {
     await visit("initial");
@@ -63,25 +64,25 @@ it("skips brief visits, ignores stale results and shows cached details and refre
     expect(host.textContent).toBe("1.0 GiB");
     await visit("a");
     await tick();
-    expect(host.textContent).toBe("1.0 MiB");
-    expect(getProjectDiskUsage).toHaveBeenCalledTimes(2);
+    expect(host.textContent).toBe("3.0 MiB");
+    expect(getProjectDiskUsage).toHaveBeenCalledTimes(3);
     const button = host.querySelector("button")!;
     await act(async () => button.click());
     const panel = document.querySelector('[role="dialog"]')!;
     expect(panel.textContent).toContain("repo/target");
-    expect(panel.textContent).toContain("512 KiB");
+    expect(panel.textContent).toContain("1.5 MiB");
     expect(panel.textContent).toContain("50.0%");
     await tick();
-    expect(getProjectDiskUsage).toHaveBeenCalledTimes(2);
+    expect(getProjectDiskUsage).toHaveBeenCalledTimes(3);
     const refresh = panel.querySelector("button")!;
     refresh.focus();
     await act(async () => refresh.click());
     expect(document.activeElement).toBe(panel);
     expect(refresh.disabled).toBe(true);
-    expect(host.textContent).toBe("1.0 MiB");
+    expect(host.textContent).toBe("3.0 MiB");
     await tick();
     expect(host.textContent).toBe("2.0 GiB");
-    expect(getProjectDiskUsage).toHaveBeenCalledTimes(3);
+    expect(getProjectDiskUsage).toHaveBeenCalledTimes(4);
     expect(panel.textContent).toContain("systemLoad.projectDisk.empty");
     await act(async () => {
       document.activeElement!.dispatchEvent(
@@ -109,7 +110,7 @@ it.each([
   ["external", "/Volumes/External/project"],
   ["mixed", "/local/main"],
 ])(
-  "waits for a click and reuses the result for %s checkouts",
+  "protects %s on startup and scans once when switching back",
   async (id, startPath) => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     vi.useFakeTimers();
@@ -144,9 +145,9 @@ it.each([
       projectId = "other";
       await act(async () => root.render(<ProjectDiskStatus />));
       expect(document.querySelector('[role="dialog"]')).toBeNull();
-
+      scan.mockClear();
       await visit(startPath);
-
+      await visit("/local/another");
       expect(scan).toHaveBeenCalledExactlyOnceWith(id);
       expect(host.textContent).toBe("1.0 GiB");
     } finally {
