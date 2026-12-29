@@ -1,6 +1,6 @@
 #demo {
   display: grid;
-  grid-template-columns: 48px 1fr;
+  grid-template-columns: 48px 274px minmax(0, 1fr);
   grid-template-rows: 44px minmax(0, 1fr) 32px;
   height: 100vh;
   background: var(--color-bg-secondary);
@@ -49,4 +49,24 @@
 /* The standalone file has no server for the desktop font URLs. */
 #demo .font-mono {
   font-family: ui-monospace, monospace;
+}
+#demo.collapsed {
+  grid-template-columns: 48px minmax(0, 1fr);
+}
+#demo > nav {
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  margin-right: 4px;
+}
+#demo section > table :is(th, td) {
+  padding: 12px 16px;
+  white-space: nowrap;
+}
+@media (max-width: 820px) {
+  #demo:not(.collapsed) {
+    grid-template-columns: 38px 216px minmax(0, 1fr);
+  }
+  #demo > nav > div {
+    flex-wrap: wrap;
+  }
 }

@@ -2,11 +2,11 @@
   {
     "id": "automation-devices",
     "title": "多机器自动化",
-    "description": "在自动化列表切换项目和执行设备，模拟交接后两台设备各自看到的状态。",
+    "description": "在机器侧栏切换设备，按机器暂停或恢复磁盘清理计划，验证离线跳过和任务交接。",
     "status": "已有实现",
     "path": "/docs/prototypes/automation-devices/",
     "source": "docs/prototypes/automation-devices/",
-    "implementation": "复用自动化列表和编辑器。原型使用内存中的设备和任务模拟 Git 同步，不连接调度器。"
+    "implementation": "已实现设备筛选、任务副本及单机启停。Herdr 跨机实时管理和批量操作仅原型，使用演示数据。"
   },
   {
     "id": "quick-shot",
