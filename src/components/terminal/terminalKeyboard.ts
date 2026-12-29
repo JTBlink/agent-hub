@@ -1,7 +1,15 @@
 import type { Terminal } from "@xterm/xterm";
 
 const IME_KEY_CODE = 229;
-const TEXT_KEY = /^[\x20-\x7e\p{P}\p{S}]$/u;
+// DOM named keys (Enter, Dead, etc.) are multi-character ASCII names.
+// Layout text can contain several code points, including joiners and marks.
+function isTextKey(key: string) {
+  return (
+    key.length > 0 &&
+    (key.length === 1 || /\P{ASCII}/u.test(key)) &&
+    !/[\p{Cc}\p{Cs}]/u.test(key)
+  );
+}
 
 const SHIFTED_SYMBOLS: Readonly<Record<string, string>> = {
   Digit1: "!",
@@ -31,7 +39,7 @@ function shiftedText(event: KeyboardEvent): string | null {
   if (!event.shiftKey || event.ctrlKey || event.metaKey || event.altKey)
     return null;
   // Prefer the layout-resolved character, even when WebKit reports keyCode 229.
-  if (TEXT_KEY.test(event.key)) return event.key;
+  if (isTextKey(event.key)) return event.key;
   if (event.key !== "Process" && event.key !== "Unidentified") return null;
   if (event.keyCode !== IME_KEY_CODE) return null;
   // Some English-mode IMEs omit the character and the subsequent input event.
@@ -171,7 +179,10 @@ export function bindTerminalTextInput(
         return false;
       }
       if (
-        (event.keyCode === IME_KEY_CODE || TEXT_KEY.test(event.key)) &&
+        (event.keyCode === IME_KEY_CODE ||
+          event.key === "Unidentified" ||
+          event.key === "Process" ||
+          isTextKey(event.key)) &&
         !event.ctrlKey &&
         !event.metaKey &&
         !event.altKey
