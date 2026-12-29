@@ -141,7 +141,13 @@ fn live_old_protocol_requires_a_different_bridge_before_restarting() {
     assert!(needs_upgrade(&path, "current", &staged, || Ok(bridge.clone())).unwrap());
     fs::write(&bridge, b"old").unwrap();
     assert!(needs_upgrade(&path, "current", &staged, || Ok(bridge.clone())).is_err());
-    drop(listener);
+    // A concurrent fork can keep the listener alive until exec. Use an
+    // unreachable endpoint instead of relying on immediate port closure.
+    let offline = Endpoint {
+        port: 0,
+        ..endpoint
+    };
+    fs::write(&path, serde_json::to_vec(&offline).unwrap()).unwrap();
     assert!(!needs_upgrade(&path, "current", &staged, || panic!()).unwrap());
 }
 
