@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   CalendarCheck,
+  Clock3,
   Pause,
   Play,
   ScrollText,
@@ -13,6 +14,9 @@ import { automationTime } from "../lib/automation";
 import { remoteAutomationSchedule } from "../lib/remoteAutomationSchedule";
 import { getErrorMessage } from "../lib/error";
 import { AutomationStatusBadge } from "./AutomationStatusBadge";
+
+import { AutomationStatusFilter } from "./AutomationFilters";
+import { AutomationSearch } from "./AutomationToolbar";
 
 interface Target {
   source: string;
@@ -40,6 +44,7 @@ type Action = "run" | "pause" | "resume" | "logs";
 export function RemoteAutomations({ source, target, name }: Target) {
   const { t, i18n } = useTranslation();
   const [report, show] = useState<Report>();
+  const [status, setStatus] = useState("all");
   const [query, search] = useState("");
   const [busy, setBusy] = useState(true);
   const [error, fail] = useState("");
@@ -132,6 +137,7 @@ export function RemoteAutomations({ source, target, name }: Target) {
     }
   }
   const rows = report?.tasks
+    .filter((task) => status === "all" || task.status === status)
     .map((task) => ({
       ...task,
       scheduleLabel: remoteAutomationSchedule(task.schedule, t),
@@ -148,14 +154,6 @@ export function RemoteAutomations({ source, target, name }: Target) {
         <h1 className="app-page-title mr-auto">
           {t("automation.title")} · {name}
         </h1>
-        <input
-          type="search"
-          className="app-input"
-          value={query}
-          onChange={(e) => search(e.target.value)}
-          placeholder={t("automation.remoteSearch")}
-          aria-label={t("automation.remoteSearch")}
-        />
         <button
           className="app-button-secondary"
           disabled={busy}
@@ -169,6 +167,18 @@ export function RemoteAutomations({ source, target, name }: Target) {
           {t("automation.refresh")}
         </button>
       </header>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+        <AutomationSearch
+          query={query}
+          onQuery={search}
+          label={t("automation.remoteSearch")}
+        />
+        {rows && (
+          <p role="status" className="text-xs text-muted">
+            {t("automation.shownCount", { count: rows.length })}
+          </p>
+        )}
+      </div>
       {error && (
         <p role="alert" className="break-words text-sm text-danger">
           {error}
@@ -213,18 +223,32 @@ export function RemoteAutomations({ source, target, name }: Target) {
       )}
       {rows && (
         <div className="overflow-x-auto rounded-xl border border-border-subtle bg-surface">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-bg-secondary text-muted">
+          <table className="w-full min-w-[46rem] table-fixed border-collapse text-left text-xs">
+            <caption className="sr-only">
+              {t("automation.title")} · {name}
+            </caption>
+            <colgroup>
+              <col className="w-[30%]" />
+              <col />
+              <col />
+              <col />
+              <col className="w-[5.75rem]" />
+              <col className="w-28" />
+            </colgroup>
+            <thead className="border-b border-border-subtle bg-bg-secondary text-muted">
               <tr>
-                {["name", "schedule", "status", "nextRun", "lastRun"].map(
-                  (key) => (
-                    <th key={key} className="px-3 py-3 font-medium">
-                      {t("automation.columns." + key)}
-                    </th>
-                  ),
-                )}
-                <th className="px-3 text-right font-medium">
-                  {t("automation.actions")}
+                {["name", "schedule", "nextRun", "lastRun"].map((key) => (
+                  <th
+                    key={key}
+                    scope="col"
+                    className="px-2 py-3 font-medium first:pl-8"
+                  >
+                    {t("automation.columns." + key)}
+                  </th>
+                ))}
+                <AutomationStatusFilter status={status} onStatus={setStatus} />
+                <th scope="col">
+                  <span className="sr-only">{t("automation.actions")}</span>
                 </th>
               </tr>
             </thead>
@@ -235,24 +259,27 @@ export function RemoteAutomations({ source, target, name }: Target) {
                   className="border-t border-border-subtle hover:bg-surface-hover"
                 >
                   <td
-                    className="min-w-32 break-words p-3 font-medium"
-                    title={task.id}
+                    className="px-2 py-3 text-[13px] font-medium"
+                    title={task.name + " · " + task.id}
                   >
-                    {task.name}
+                    <div className="flex items-center gap-3 pl-2">
+                      <Clock3
+                        aria-hidden="true"
+                        className="size-5 shrink-0 text-muted"
+                      />
+                      <span className="truncate">{task.name}</span>
+                    </div>
                   </td>
                   <td
-                    className="min-w-28 p-3 text-secondary"
+                    className="truncate px-2 py-3 text-secondary"
                     title={task.schedule}
                   >
                     {task.scheduleLabel}
                   </td>
-                  <td className="p-3">
-                    <AutomationStatusBadge status={task.status} />
-                  </td>
-                  <td className="p-3">
+                  <td className="px-2 py-3 text-secondary">
                     {automationTime(task.next_run, i18n.language) || "—"}
                   </td>
-                  <td className="p-3">
+                  <td className="px-2 py-3 text-secondary">
                     {automationTime(task.last_run, i18n.language) || "—"}
                     <div
                       className="max-w-40 truncate text-muted"
@@ -260,6 +287,9 @@ export function RemoteAutomations({ source, target, name }: Target) {
                     >
                       {task.last_result}
                     </div>
+                  </td>
+                  <td className="px-2 py-3 text-secondary">
+                    <AutomationStatusBadge status={task.status} />
                   </td>
                   <td className="pr-2">
                     <div className="flex justify-end gap-1">
@@ -310,7 +340,11 @@ export function RemoteAutomations({ source, target, name }: Target) {
           </table>
           {!rows.length && (
             <p className="p-4 text-sm text-muted">
-              {t(query ? "automation.noMatches" : "automation.empty")}
+              {t(
+                query.trim() || status !== "all"
+                  ? "automation.noMatches"
+                  : "automation.empty",
+              )}
             </p>
           )}
         </div>

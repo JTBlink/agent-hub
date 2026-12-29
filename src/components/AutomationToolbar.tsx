@@ -42,21 +42,12 @@ export function AutomationToolbar({
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
       <div className="flex flex-1 basis-[34rem] flex-wrap items-center gap-3">
-        <label className="relative min-w-0 flex-1 basis-64">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-          />
-          <input
-            ref={searchRef}
-            type="search"
-            value={query}
-            onChange={(e) => onQuery(e.target.value)}
-            aria-label={t("automation.search")}
-            placeholder={t("automation.search")}
-            className="app-input w-full pl-9"
-          />
-        </label>
+        <AutomationSearch
+          query={query}
+          onQuery={onQuery}
+          label={t("automation.search")}
+          searchRef={searchRef}
+        />
         <ThemedSelect
           value={origin}
           onChange={(e) => {
@@ -117,5 +108,35 @@ export function AutomationToolbar({
         </p>
       </div>
     </div>
+  );
+}
+
+export function AutomationSearch({
+  query,
+  onQuery,
+  label,
+  searchRef,
+}: {
+  query: string;
+  onQuery: (value: string) => void;
+  label: string;
+  searchRef?: RefObject<HTMLInputElement | null>;
+}) {
+  return (
+    <label className="relative min-w-0 flex-1 basis-64">
+      <Search
+        aria-hidden="true"
+        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+      />
+      <input
+        ref={searchRef}
+        type="search"
+        value={query}
+        onChange={(e) => onQuery(e.target.value)}
+        aria-label={label}
+        placeholder={label}
+        className="app-input w-full pl-9"
+      />
+    </label>
   );
 }
