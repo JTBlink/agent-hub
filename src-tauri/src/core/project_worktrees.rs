@@ -235,6 +235,7 @@ fn available_checkout(entry: &ProjectWorktree) -> Option<PathBuf> {
     Path::new(&entry.path).canonicalize().ok()
 }
 
+#[cfg(any(feature = "herdr", test))]
 pub(crate) fn parse_worktree_records(
     output: &str,
     is_directory: impl Fn(&str) -> bool,
