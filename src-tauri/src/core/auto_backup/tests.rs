@@ -448,3 +448,50 @@ fn automatically_pushes_global_issue_prompt_templates() {
         serde_json::json!({"refine": "Clarify scope"})
     );
 }
+
+#[test]
+fn remote_automation_arrives_paused_and_tracks_removal() {
+    use crate::core::automation::{self, AutomationBackup, AutomationDraft, Provider, Schedule};
+    let env = test_env();
+    let other = clone_other_device(&env);
+    let path = other.join("automations/audit");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let backup = AutomationBackup {
+        id: format!("agent_hub:{}", uuid::Uuid::new_v4()),
+        schema_version: 1,
+        shell: automation::command_shell().into(),
+        draft: AutomationDraft {
+            package_options: None,
+            name: "Audit".into(),
+            description: None,
+            provider: Provider::System,
+            content: "echo audit".into(),
+            workdir: None,
+            script_dir: None,
+            schedule: Schedule::Manual,
+            enabled: true,
+            files: vec![],
+        },
+    };
+    automation::package::write_backup_directory(&backup, &path).unwrap();
+    let publish = || {
+        git_backup::commit_all_unlocked(&other, "remote task").unwrap();
+        git(&other, &["push", "origin", "main"]);
+        let result = run_round_blocking(&env.store);
+        assert!(
+            matches!(result, Outcome::UpToDate | Outcome::BackedUp),
+            "{result:?}"
+        );
+    };
+    publish();
+    let local = automation::watch_dir().join("workspaces/audit");
+    let receipt = local.join(".local/receipt.json");
+    let load =
+        || serde_json::from_slice::<serde_json::Value>(&std::fs::read(&receipt).unwrap()).unwrap();
+    assert_eq!(load()["state"], "synced");
+    assert!(!local.join(".local/ready").exists());
+    assert!(!automation::has_pending_backup());
+    std::fs::remove_dir_all(path).unwrap();
+    publish();
+    assert_eq!(load()["archived"], true);
+}

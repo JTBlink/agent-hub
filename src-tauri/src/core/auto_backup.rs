@@ -115,20 +115,27 @@ async fn run_scheduler(
     );
     DIRTY.store(true, Ordering::Release);
 
+    // Also fetch on an idle receiving device, without shortening the
+    // existing debounce/backoff for pending local changes.
+    let mut last_round = tokio::time::Instant::now();
     loop {
         let now_ms = chrono::Utc::now().timestamp_millis();
-        if is_due(
-            DIRTY.load(Ordering::Acquire),
-            LAST_CHANGE_MS.load(Ordering::Acquire),
-            now_ms,
-            CONSECUTIVE_FAILURES.load(Ordering::Acquire),
-        ) {
+        let dirty = DIRTY.load(Ordering::Acquire);
+        if (!dirty && last_round.elapsed() >= DEBOUNCE)
+            || is_due(
+                dirty,
+                LAST_CHANGE_MS.load(Ordering::Acquire),
+                now_ms,
+                CONSECUTIVE_FAILURES.load(Ordering::Acquire),
+            )
+        {
             DIRTY.store(false, Ordering::Release);
             let store_for_round = store.clone();
             let outcome =
                 tauri::async_runtime::spawn_blocking(move || run_round_blocking(&store_for_round))
                     .await
                     .unwrap_or_else(|e| Outcome::Failed(format!("join error: {e}")));
+            last_round = tokio::time::Instant::now();
             on_outcome(&store, outcome);
         }
         tokio::time::sleep(poll_interval).await;

@@ -12,6 +12,7 @@ vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
 vi.mock("@app/herdr", () => import("../../herdr/remote/connection"));
 vi.mock("../../herdr/remote/api", () => ({
   listMachines: vi.fn(),
+  machineDestinations: async () => [],
   sshHosts: vi.fn(),
 }));
 const machine: FleetMachine = {

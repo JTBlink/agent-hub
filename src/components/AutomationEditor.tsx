@@ -16,7 +16,12 @@ import { AutomationProjectField } from "./AutomationProjectField";
 import { AutomationTemplatePicker } from "./AutomationTemplatePicker";
 import { X, Loader2, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { AutomationDraft, AutomationTask } from "../lib/tauri";
+import {
+  getAutomationBackups,
+  getAutomationTemplates,
+  type AutomationDraft,
+  type AutomationTask,
+} from "../lib/tauri";
 import { getErrorMessage } from "../lib/error";
 import { AutomationAdminNotice } from "./AutomationAdminNotice";
 import { AutomationVersionField } from "./AutomationVersionField";
@@ -42,7 +47,7 @@ export function AutomationEditor({
   onClose: () => void;
   onSave: (draft: AutomationDraft) => Promise<void>;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const [draft, setDraft] = useState<AutomationDraft>(
@@ -183,6 +188,36 @@ export function AutomationEditor({
       prompts.variants.some(
         (variant) => !variant.name.trim() || !variant.content.trim(),
       ));
+  const loadSynced = async () => {
+    if (!task || pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      const [rows, catalog] = await Promise.all([
+        getAutomationBackups(),
+        getAutomationTemplates(i18n.resolvedLanguage ?? i18n.language),
+      ]);
+      const row = rows.find(
+        (item) => item.id === task.id && item.draft.provider === draft.provider,
+      );
+      if (!row) return setError(t("automation.noBackupTemplates"));
+      if (row.shell !== catalog.shell)
+        return setError(t("automation.otherShell"));
+      setDraft({
+        ...row.draft,
+        script_dir: draft.script_dir,
+        workdir: draft.workdir,
+        enabled: draft.enabled,
+      });
+      setInactivePrompt("");
+    } catch (cause) {
+      setError(getErrorMessage(cause, t("common.error")));
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  };
   const submit = async () => {
     if (pending.current || picker !== null || !launchValid) return;
     pending.current = true;
@@ -240,6 +275,18 @@ export function AutomationEditor({
             )}
           </h2>
           <div className="flex items-center gap-3">
+            {task?.is_package && !picker && (
+              <button
+                type="button"
+                className="app-button-secondary"
+                disabled={
+                  busy || draft !== originalDraft.current || !!inactivePrompt
+                }
+                onClick={() => void loadSynced()}
+              >
+                {t("automation.loadSynced")}
+              </button>
+            )}
             {!task && !picker && (
               <button
                 type="button"

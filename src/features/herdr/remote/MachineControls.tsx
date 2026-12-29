@@ -13,6 +13,7 @@ import type { Machine, MachineRef } from "./api";
 import { machineStatus } from "./machineStatus";
 
 export function MachineControls({
+  compact = false,
   machines,
   selected,
   overview,
@@ -20,6 +21,7 @@ export function MachineControls({
   onAdd,
   onManage,
 }: {
+  compact?: boolean;
   machines: Machine[];
   selected?: MachineRef;
   overview?: { active: boolean; label: string; onSelect: () => void };
@@ -41,19 +43,31 @@ export function MachineControls({
   const Icon = overview?.active ? List : selected ? Server : Monitor;
   const status = selected ? t(machineStatus(current?.state)) : undefined;
   return (
-    <div className="shrink-0 border-t border-border-subtle px-2 py-1">
+    <div
+      className={
+        compact
+          ? "order-last min-w-0 max-w-40"
+          : "shrink-0 border-t border-border-subtle px-2 py-1"
+      }
+    >
       <CardActionMenu
         label={t("herdr.remote.switchMachine", { machine: label })}
         align="start"
         className="w-full"
-        triggerClassName="flex w-full items-center gap-2 px-2 py-1.5 text-xs"
+        triggerClassName={
+          compact
+            ? "flex h-[calc(26px/var(--app-scale))] w-full min-w-0 items-center gap-1.5 px-1 text-xs"
+            : "flex w-full items-center gap-2 px-2 py-1.5 text-xs"
+        }
         triggerIcon={
           <>
             <Icon size={14} className="shrink-0" />
             <span className="min-w-0 flex-1 truncate text-left" title={label}>
               {label}
             </span>
-            {status && <span className="shrink-0 text-muted">{status}</span>}
+            {status && !compact && (
+              <span className="shrink-0 text-muted">{status}</span>
+            )}
             <ChevronDown size={12} className="shrink-0 text-muted" />
           </>
         }

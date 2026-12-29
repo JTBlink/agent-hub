@@ -1,4 +1,12 @@
-import { useLayoutEffect, useRef, useState, type ComponentProps } from "react";
+import { createPortal } from "react-dom";
+import { SidebarVisibilityContext } from "../../../hooks/sidebarVisibility";
+import {
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { useHerdrSnapshot } from "../hooks/useHerdrSnapshot";
 import { HerdrSessionPicker } from "../components/HerdrSessionPicker";
@@ -113,18 +121,23 @@ export function useMachineSidebar(
       startAdding={dialog === "add"}
     />
   );
+  const slot = useContext(SidebarVisibilityContext)?.branchContainer;
+  const controls = (
+    <MachineControls
+      compact={!!slot}
+      machines={machines.machines}
+      selected={remote?.machine}
+      onAdd={() => setDialog("add")}
+      onManage={() => setDialog("manage")}
+      onSelect={(machine) => {
+        if (!machine) return openLocal();
+        selectMachine(machine);
+      }}
+    />
+  );
   const footer = available && (
     <>
-      <MachineControls
-        machines={machines.machines}
-        selected={remote?.machine}
-        onAdd={() => setDialog("add")}
-        onManage={() => setDialog("manage")}
-        onSelect={(machine) => {
-          if (!machine) return openLocal();
-          selectMachine(machine);
-        }}
-      />
+      {slot ? active && createPortal(controls, slot) : controls}
       {manager}
     </>
   );

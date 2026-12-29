@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { SidebarVisibilityContext } from "../../../../hooks/sidebarVisibility";
 import type { DragEndEvent } from "@dnd-kit/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { act } from "react";
@@ -2581,6 +2582,44 @@ it("opens the first sidebar space once on explicit entry without a project", asy
     await act(async () => root.unmount());
     host.remove();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("shares the branch footer with the machine switcher only while active", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.mocked(api.getHerdrInventory).mockResolvedValue({
+    installed: true,
+    core: true,
+    sessions: [
+      { name: "default", default: true, running: true, backend: "core" },
+    ],
+  });
+  const host = document.createElement("div");
+  const slot = document.createElement("div");
+  const root = createRoot(host);
+  const render = (active: boolean) =>
+    root.render(
+      <SidebarVisibilityContext.Provider
+        value={{
+          branchContainer: slot,
+          resourcePanelVisible: false,
+          setResourcePanelVisible: () => {},
+        }}
+      >
+        <MemoryRouter>
+          <SidebarHerdr active={active} />
+        </MemoryRouter>
+      </SidebarVisibilityContext.Provider>,
+    );
+  try {
+    await act(async () => render(true));
+    expect(slot.textContent).toContain("herdr.remote.local");
+    expect(host.textContent).not.toContain("herdr.remote.local");
+    await act(async () => render(false));
+    expect(slot.childElementCount).toBe(0);
+  } finally {
+    await act(async () => root.unmount());
     vi.unstubAllGlobals();
   }
 });

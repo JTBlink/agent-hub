@@ -67,6 +67,28 @@ pub(crate) async fn herdr_machine_config_path(
 }
 
 #[tauri::command]
+pub(crate) async fn herdr_machine_destinations(
+    window: Webview,
+    session: String,
+) -> Result<Value, AppError> {
+    crate::commands::terminal::owner(&window)?;
+    #[cfg(feature = "cloud-sync")]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            machines::sync::suggestions(&session)
+                .map(|rows| serde_json::json!(rows))
+                .map_err(AppError::io)
+        })
+        .await?
+    }
+    #[cfg(not(feature = "cloud-sync"))]
+    {
+        let _ = session;
+        Ok(serde_json::json!([]))
+    }
+}
+
+#[tauri::command]
 pub(crate) async fn herdr_machine_ssh_hosts(window: Webview) -> Result<Vec<SshHost>, AppError> {
     crate::commands::terminal::owner(&window)?;
     Ok(tauri::async_runtime::spawn_blocking(machines::ssh_hosts).await?)

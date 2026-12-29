@@ -12,6 +12,8 @@ pub(crate) use crate::core::herdr::hc::{
 use serde::Serialize;
 
 pub(crate) mod identity;
+#[cfg(feature = "cloud-sync")]
+pub(crate) mod sync;
 
 pub(crate) fn remote_probe(
     session: &str,
@@ -59,9 +61,12 @@ pub(crate) fn monitor_list(source: &str, foreground: bool) -> anyhow::Result<Vec
 }
 
 pub(crate) fn list(source: &str) -> Result<Vec<Machine>, AppError> {
-    session_sources::core(source)?
+    let rows = session_sources::core(source)?
         .machines()
-        .map_err(AppError::io)
+        .map_err(AppError::io)?;
+    #[cfg(feature = "cloud-sync")]
+    sync::observe(source, &rows, None);
+    Ok(rows)
 }
 
 pub(crate) fn manage(
@@ -91,7 +96,15 @@ pub(crate) fn manage(
         MachineAction::Remove { machine, .. } => Some(machine.clone()),
         _ => None,
     };
-    client.manage(action).map_err(AppError::io)?;
+    #[cfg(feature = "cloud-sync")]
+    let before = if removed.is_some() {
+        client.machines().map_err(AppError::io)?
+    } else {
+        vec![]
+    };
+    client.manage(action.clone()).map_err(AppError::io)?;
+    #[cfg(feature = "cloud-sync")]
+    sync::observe(source, &before, Some(&action));
     if let Some(machine) = removed {
         if let Err(error) = super::skill_store::SkillStore::remove_machine_pin(
             &super::central_repo::db_path(),
@@ -103,7 +116,10 @@ pub(crate) fn manage(
             on_pin_cleanup_error(error);
         }
     }
-    client.machines().map_err(AppError::io)
+    let rows = client.machines().map_err(AppError::io)?;
+    #[cfg(feature = "cloud-sync")]
+    sync::observe(source, &rows, Some(&action));
+    Ok(rows)
 }
 
 // Only direct SSH aliases with a single equivalent registration are interchangeable.

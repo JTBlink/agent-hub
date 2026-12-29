@@ -14,6 +14,8 @@ mod privileged;
 mod registration;
 mod relocation;
 mod storage;
+#[cfg(feature = "cloud-sync")]
+pub(crate) mod sync;
 #[cfg(test)]
 mod tests;
 mod update;

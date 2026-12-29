@@ -105,6 +105,8 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         #[cfg(feature = "herdr")]
         commands::herdr::remote::herdr_machine_config_path,
         #[cfg(feature = "herdr")]
+        commands::herdr::remote::herdr_machine_destinations,
+        #[cfg(feature = "herdr")]
         commands::herdr::remote::herdr_machine_ssh_hosts,
         #[cfg(feature = "herdr")]
         commands::herdr::remote::herdr_machine_terminal,

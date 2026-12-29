@@ -56,7 +56,7 @@ impl Machine {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub(crate) struct AddMachine {
     pub(crate) target: String,
     name: Option<String>,
@@ -139,7 +139,7 @@ impl AddMachine {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub(crate) enum MachineAction {
     Add {

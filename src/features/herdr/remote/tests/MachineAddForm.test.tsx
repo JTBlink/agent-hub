@@ -8,6 +8,7 @@ import type { Machine } from "../api";
 
 const actions = vi.hoisted(() => ({
   hosts: vi.fn(),
+  destinations: vi.fn(),
   manage: vi.fn(),
   vscode: vi.fn(),
   list: vi.fn(),
@@ -16,6 +17,7 @@ const actions = vi.hoisted(() => ({
 vi.mock("../api", async (load) => ({
   ...(await load<typeof import("../api")>()),
   sshHosts: actions.hosts,
+  machineDestinations: actions.destinations,
   manageMachine: actions.manage,
   listMachines: actions.list,
 }));
@@ -61,6 +63,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   actions.hosts.mockResolvedValue([hostEntry]);
   actions.list.mockResolvedValue([]);
+  actions.destinations.mockResolvedValue([]);
   actions.vscode.mockResolvedValue(undefined);
   actions.copy.mockResolvedValue(undefined);
   document.body.append(host);
@@ -139,4 +142,27 @@ test("copies the original Core error when a distinct endpoint reports a duplicat
   await act(async () => button("herdr.remote.copyError")!.click());
   expect(actions.copy).toHaveBeenCalledExactlyOnceWith(message);
   expect(host.textContent).not.toContain("herdr.remote.continueTerminal");
+});
+
+test("prefills a synced destination without connecting or installing", async () => {
+  actions.destinations.mockResolvedValue([
+    { name: "shared", target: "remote.example", session: "build" },
+  ]);
+  await renderDialog();
+  const item = Array.from(host.querySelectorAll("button")).find((b) =>
+    b.textContent?.includes("remote.example"),
+  )!;
+  await act(async () => item.click());
+  expect(actions.manage).not.toHaveBeenCalled();
+  actions.manage.mockResolvedValue([]);
+  await act(async () => host.querySelector("form")!.requestSubmit());
+  expect(actions.manage).toHaveBeenCalledWith("default", {
+    action: "add",
+    input: {
+      name: "shared",
+      target: "remote.example",
+      session: "build",
+      install: false,
+    },
+  });
 });

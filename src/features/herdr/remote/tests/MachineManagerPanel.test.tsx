@@ -34,6 +34,7 @@ vi.mock("react-i18next", () => ({
 }));
 vi.mock("../api", () => ({
   machineIdentity: config.identity,
+  machineDestinations: async () => [],
   sshHosts: async () => [
     {
       alias: "dev.example",

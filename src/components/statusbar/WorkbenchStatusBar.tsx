@@ -16,7 +16,7 @@ export function WorkbenchStatusBar({
     <footer className="workbench-statusbar flex shrink-0 items-center gap-3 bg-bg-secondary px-2 text-xs text-muted">
       <div
         ref={branchRef}
-        className="workbench-branch-content h-full min-w-0 shrink-0"
+        className="workbench-branch-content flex h-full min-w-0 items-center gap-2"
       />
       <div
         ref={statusRef}

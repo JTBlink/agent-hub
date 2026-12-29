@@ -140,14 +140,12 @@ pub(super) fn merge(report: &mut AutomationOverview, root: &Path) {
         }
         if let Some(runtime) = runtime_state {
             if runtime != "ready" {
-                // Older uninstalled tasks stay paused and prepare on their next run/save.
-                task.can_run = matches!(runtime.as_str(), "removed" | "legacy_uninstalled");
-                task.status = if matches!(runtime.as_str(), "removed" | "legacy_uninstalled") {
-                    "paused"
-                } else {
-                    "error"
-                }
-                .into();
+                // Dormant tasks prepare only on explicit local run/save.
+                task.can_run = matches!(
+                    runtime.as_str(),
+                    "removed" | "legacy_uninstalled" | "synced"
+                );
+                task.status = if task.can_run { "paused" } else { "error" }.into();
                 task.next_run = None;
             }
             if let Ok(receipt) = super::package::receipt(&record) {

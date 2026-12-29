@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { machineEndpoint, type useSshHosts } from "./useSshHosts";
 import { Check, Copy, RefreshCw, Server } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -10,6 +10,7 @@ import { openPathInVscode } from "../../../lib/openInVscode";
 import { getErrorMessage } from "../../../lib/error";
 import {
   listMachines,
+  machineDestinations,
   manageMachine,
   type Machine,
   type MachineInput,
@@ -59,6 +60,33 @@ export function MachineAddForm({
 }) {
   const { t } = useTranslation();
   const targetId = useId();
+  const [destinations, setDestinations] = useState<
+    Awaited<ReturnType<typeof machineDestinations>>
+  >([]);
+  const [syncError, setSyncError] = useState<{ cause: unknown }>();
+  useEffect(() => {
+    let stale = false;
+    setDestinations([]);
+    setSyncError(undefined);
+    void machineDestinations(session)
+      .then((rows) => {
+        if (!stale) setDestinations(rows);
+      })
+      .catch((error) => {
+        if (!stale) setSyncError({ cause: error });
+      });
+    return () => {
+      stale = true;
+    };
+  }, [session]);
+  const suggestions = destinations.filter(
+    (row) =>
+      !findConnection(
+        { ...row, session: row.session ?? undefined },
+        inventory.hosts,
+        machines,
+      ),
+  );
   const [target, setTarget] = useState("");
   const [name, setName] = useState("");
   const [coreSession, setCoreSession] = useState("");
@@ -123,6 +151,44 @@ export function MachineAddForm({
 
   return (
     <div className="flex flex-col gap-4 text-xs">
+      {syncError && (
+        <p role="alert" className="break-words text-danger">
+          {getErrorMessage(syncError.cause, t("common.error"))}
+        </p>
+      )}
+      {suggestions.length > 0 && (
+        <section>
+          <h3 className="mb-2 font-medium text-muted">
+            {t("herdr.remote.syncedMachines")}
+          </h3>
+          <ul className="max-h-40 divide-y divide-border-subtle overflow-y-auto">
+            {suggestions.map((row) => (
+              <li key={JSON.stringify([row.target, row.session])}>
+                <button
+                  type="button"
+                  className="app-button-ghost flex w-full items-center gap-2 px-1 py-2 text-left"
+                  disabled={!!busy}
+                  onClick={() => {
+                    setTarget(row.target);
+                    setName(row.name);
+                    setCoreSession(row.session ?? "");
+                    setInstall(false);
+                    setFailed(undefined);
+                    document.getElementById(targetId)?.focus();
+                  }}
+                >
+                  <Server size={15} className="shrink-0 text-muted" />
+                  <span className="truncate">{row.name}</span>
+                  <span className="truncate text-muted">
+                    {row.target}
+                    {row.session && " · " + row.session}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <section aria-label={t("herdr.remote.sshHosts")}>
         <div className="mb-2 flex items-center gap-1.5">
           <h3 className="min-w-0 flex-1 font-medium text-muted">

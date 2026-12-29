@@ -137,9 +137,15 @@ pub(crate) fn recover_for_user_config() -> Result<()> {
 }
 
 pub(crate) fn recover_on_startup(store: &SkillStore) {
-    if journal_path().exists() {
-        if let Err(error) = git_backup::with_repo_lock("backup recovery", || finish_unlocked(store))
-        {
+    if journal_path().exists() || sync_metadata::metadata_dir().is_dir() {
+        if let Err(error) = git_backup::with_repo_lock("backup recovery", || {
+            if journal_path().exists() {
+                finish_unlocked(store)?;
+            } else {
+                super::automation::package::sync::reconcile();
+            }
+            Ok(())
+        }) {
             log::warn!("backup publication recovery: {error:#}");
         }
     }
@@ -452,6 +458,7 @@ pub(crate) fn finish_unlocked(store: &SkillStore) -> Result<()> {
             })?;
     let config_changed = user_config::stage(&journal, &root, stage.path())?;
     if changed.is_empty() && !metadata_changed && !config_changed {
+        super::automation::package::sync::reconcile();
         fs::remove_file(journal_path())?;
         return Ok(());
     }
@@ -511,6 +518,7 @@ pub(crate) fn finish_unlocked(store: &SkillStore) -> Result<()> {
         &journal.live_root.join(".agent-hub"),
     )
     .map_err(anyhow::Error::msg)?;
+    super::automation::package::sync::reconcile();
     if config_changed {
         user_config::publish(&journal, stage.path())?;
     }

@@ -8,17 +8,27 @@ use std::fs;
 pub(in crate::core::automation) fn save(
     id: Option<&str>,
     revision: Option<u64>,
-    mut draft: AutomationDraft,
+    draft: AutomationDraft,
 ) -> Result<String, String> {
     let state = store::root();
     let Some(id) = id else {
         return create(&state, draft, Vec::new());
     };
-    let _lock = lock(&state, id)?;
-    let observed = find(&state, id)?;
-    let recovered = super::lifecycle::recover_update(&state, &observed)?;
+    edit(&state, id, revision, draft, false)
+}
+
+pub(super) fn edit(
+    state: &Path,
+    id: &str,
+    revision: Option<u64>,
+    mut draft: AutomationDraft,
+    synced: bool,
+) -> Result<String, String> {
+    let _lock = lock(state, id)?;
+    let observed = find(state, id)?;
+    let recovered = super::lifecycle::recover_update(state, &observed)?;
     let old = recovered.unwrap_or(observed);
-    let path = checked(&state, &old)?;
+    let path = checked(state, &old)?;
     if Some(old.revision) != revision {
         return Err("Task changed; refresh before saving".into());
     }
@@ -28,10 +38,10 @@ pub(in crate::core::automation) fn save(
     if draft.script_dir.is_none() {
         draft.script_dir = old.draft.script_dir.clone();
     }
-    if draft.package_options.is_none() {
+    if !synced && draft.package_options.is_none() {
         draft.package_options = old.draft.package_options.clone();
     }
-    if draft.files.is_empty() && draft.content == old.draft.content {
+    if !synced && draft.files.is_empty() && draft.content == old.draft.content {
         draft.files = old.draft.files.clone();
     }
     if draft.provider == Provider::System {
@@ -42,6 +52,14 @@ pub(in crate::core::automation) fn save(
         return Err("Task package directories cannot be moved while editing".into());
     }
     let mut receipt = receipt(&old)?;
+    if synced
+        && (receipt.state != "synced"
+            || receipt.pending_backup
+            || receipt.revision != old.revision
+            || receipt.archived)
+    {
+        return Err("Local task changed during synchronization".into());
+    }
     if receipt.removal_pending || ["removing", "remove_failed"].contains(&receipt.state.as_str()) {
         return Err("Task deletion is pending; retry deletion".into());
     }
@@ -88,7 +106,7 @@ pub(in crate::core::automation) fn save(
                 detach(&old)?;
             } else {
                 super::registration::adapter(old.draft.provider).apply(
-                    &state,
+                    state,
                     &mut old.clone(),
                     false,
                 )?;
@@ -106,10 +124,12 @@ pub(in crate::core::automation) fn save(
         super::storage::materialize(&next, options.dependencies, options.hermes)?;
         receipt.revision = next.revision;
         receipt.fingerprint = super::storage::fingerprint(&next.draft)?;
-        receipt.pending_backup = true;
-        receipt.state = "pending".into();
+        receipt.pending_backup = !synced;
+        receipt.state = if synced { "synced" } else { "pending" }.into();
         write_receipt(&next, &receipt)?;
-        prepare_at(&state, &next)?;
+        if !synced {
+            prepare_at(state, &next)?;
+        }
         Ok::<_, String>(())
     })();
     if let Err(error) = result {
@@ -117,10 +137,10 @@ pub(in crate::core::automation) fn save(
             super::storage::materialize(&old, manifest.dependencies, manifest.hermes)?;
             receipt.revision = old.revision;
             receipt.fingerprint = super::storage::fingerprint(&old.draft)?;
-            receipt.state = "pending".into();
+            receipt.state = if synced { "synced" } else { "pending" }.into();
             write_receipt(&old, &receipt)?;
             if registered {
-                prepare_at(&state, &old)?;
+                prepare_at(state, &old)?;
             }
             Ok::<_, String>(())
         })();
@@ -134,7 +154,9 @@ pub(in crate::core::automation) fn save(
         return Err(format!("{error}; previous task restoration: {rollback:?}"));
     }
     fs::remove_file(path.join(".local/operation.json")).map_err(|e| e.to_string())?;
-    notify();
+    if !synced {
+        notify();
+    }
     Ok(id.into())
 }
 

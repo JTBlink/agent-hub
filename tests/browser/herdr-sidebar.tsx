@@ -263,6 +263,7 @@ Object.assign(window, {
         return [];
       if (command === "herdr_machines")
         return remoteCase ? fixtureMachines : [];
+      if (command === "herdr_machine_destinations") return [];
       if (command === "herdr_machine_ssh_hosts")
         return [
           {

@@ -3878,3 +3878,61 @@ it("opens shared scheme settings and restores the unsaved task when returning", 
   );
   expect(api.saveAutomation).not.toHaveBeenCalled();
 });
+
+it("loads only the matching synced task and keeps local bindings until save", async () => {
+  const task: api.AutomationTask = {
+    ...native,
+    id: "synced-task",
+    origin: "agent_hub",
+    source: "launchd",
+    is_package: true,
+    can_edit: true,
+    can_run: true,
+    revision: 7,
+    definition: {
+      name: "Local",
+      provider: "system",
+      enabled: true,
+      workdir: "/work",
+      script_dir: "/local/tasks",
+      content: "echo old",
+      schedule: { kind: "manual" },
+    },
+  };
+  vi.mocked(api.getAutomationOverview).mockResolvedValue({
+    tasks: [task],
+    issues: [],
+    hermes_installed: false,
+  });
+  vi.mocked(api.getAutomationBackups).mockResolvedValue(
+    ["other", task.id].map((id) => ({
+      id,
+      schema_version: 1,
+      shell: "sh",
+      draft: {
+        ...task.definition!,
+        name: id,
+        enabled: false,
+        workdir: null,
+        script_dir: null,
+        content: "echo updated",
+      },
+    })),
+  );
+  await render("/automation?task=synced-task");
+  await ariaClick("编辑自动化");
+  await click("载入同步版本");
+  expect(api.saveAutomation).not.toHaveBeenCalled();
+  await click("保存");
+  expect(api.saveAutomation).toHaveBeenCalledWith(
+    task.id,
+    7,
+    expect.objectContaining({
+      name: task.id,
+      enabled: true,
+      workdir: "/work",
+      script_dir: "/local/tasks",
+      content: "echo updated",
+    }),
+  );
+});

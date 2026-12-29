@@ -27,7 +27,7 @@ pub(super) fn stage(
     draft: AutomationDraft,
     dependencies: Vec<Dependency>,
 ) -> Result<String, String> {
-    stage_identity(state, draft, dependencies, None, None)
+    stage_identity(state, draft, dependencies, None, None, false)
 }
 
 pub(super) fn stage_identity(
@@ -36,6 +36,7 @@ pub(super) fn stage_identity(
     mut dependencies: Vec<Dependency>,
     hermes: Option<HermesScripts>,
     identity: Option<&str>,
+    synced: bool,
 ) -> Result<String, String> {
     let mut version = None;
     let hermes = if let Some(options) = draft.package_options.take() {
@@ -130,15 +131,17 @@ pub(super) fn stage_identity(
             source: record.source.clone(),
             identifier: record.identifier.clone(),
             location: record.location.clone(),
-            state: "pending".into(),
+            state: if synced { "synced" } else { "pending" }.into(),
             error: None,
             fingerprint: super::storage::fingerprint(&record.draft)?,
-            pending_backup: true,
+            pending_backup: !synced,
             removal_pending: false,
             archived: false,
         },
     )?;
     super::storage::materialize(&record, dependencies, hermes)?;
-    notify();
+    if !synced {
+        notify();
+    }
     Ok(id)
 }
