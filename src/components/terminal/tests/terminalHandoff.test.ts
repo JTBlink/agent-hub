@@ -29,7 +29,6 @@ it("opens a fresh agent in the clicked pane's worktree with only the transcript 
     handoff_cwd: "/work/tree/sub",
     agent: "claude",
     core_session: "default",
-    source_pane: { pane_id: "hc:t2", terminal_id: "hc:two" },
     prompt: expect.stringContaining("/sessions/a b.jsonl"),
   });
   expect(source.quickLaunch).toBeUndefined();

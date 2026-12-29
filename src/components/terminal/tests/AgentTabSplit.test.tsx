@@ -81,6 +81,8 @@ it.each([{ core: true }, { core: false }])(
     });
     const published = [pane(1)];
     let agentLaunches = 0;
+    let rejectClose = true;
+    let closed = false;
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === "terminal_handoff_path")
         return { path: "/logs/original.jsonl", cwd: project.path };
@@ -107,6 +109,17 @@ it.each([{ core: true }, { core: false }])(
               ? [{ tab_id: "hc:tab", workspace_id: "hc:space", label: "Agent" }]
               : [],
         };
+      if (
+        (command === "herdr_action" &&
+          args &&
+          "action" in args &&
+          args.action === "close") ||
+        (command === "terminal_close" && !core && agentLaunches === 1)
+      ) {
+        if (rejectClose) throw new Error("Close failed");
+        closed = true;
+        return {};
+      }
       if (command === "herdr_action") {
         const next = published.length + 1;
         published.push(pane(next));
@@ -206,21 +219,24 @@ it.each([{ core: true }, { core: false }])(
         expect(panes()).toHaveLength(3);
       }
       expect(agentLaunches).toBe(1);
-      const original = panes()[0];
-      await act(async () =>
-        original.querySelector("textarea")!.dispatchEvent(
-          new MouseEvent("contextmenu", {
-            button: 2,
-            bubbles: true,
-            cancelable: true,
-          }),
-        ),
-      );
+      const [original, ...siblings] = Array.from(panes());
+      const openHandoff = async () => {
+        await act(async () =>
+          original.querySelector("textarea")!.dispatchEvent(
+            new MouseEvent("contextmenu", {
+              button: 2,
+              bubbles: true,
+              cancelable: true,
+            }),
+          ),
+        );
+        await act(async () => menuItem("terminal.handoff").click());
+      };
       const menuItem = (label: string) =>
         document.querySelector<HTMLButtonElement>(
           `[role="menuitem"][title="${label}"]`,
         )!;
-      await act(async () => menuItem("terminal.handoff").click());
+      await openHandoff();
       for (const [label, key] of [
         ["Codex", "codex"],
         ["Claude Code", "claude_code"],
@@ -232,6 +248,14 @@ it.each([{ core: true }, { core: false }])(
       }
       await act(async () => menuItem("Claude Code").click());
       expect(original.isConnected).toBe(true);
+      expect(agentLaunches).toBe(1);
+      expect(host.textContent).toContain("Close failed");
+      rejectClose = false;
+      await openHandoff();
+      await act(async () => menuItem("Claude Code").click());
+      expect(closed).toBe(true);
+      expect(original.isConnected).toBe(false);
+      for (const sibling of siblings) expect(sibling.isConnected).toBe(true);
       expect(agentLaunches).toBe(2);
       const launches = vi
         .mocked(invoke)
@@ -241,9 +265,7 @@ it.each([{ core: true }, { core: false }])(
         launch: {
           agent: "claude",
           prompt: expect.stringContaining("/logs/original.jsonl"),
-          ...(core && {
-            source_pane: { pane_id: "hc:t1", terminal_id: "hc:identity-1" },
-          }),
+          ...(core && { core_session: "default" }),
         },
       });
     } finally {

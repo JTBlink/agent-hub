@@ -78,6 +78,7 @@ function dedicatedFixture(prompt: string) {
       controls: useRef(new Map()),
       initialized: useRef(false),
       openHerdrTerminal: vi.fn(),
+      closeForHandoff: vi.fn(),
       setTabs,
       setActiveId: vi.fn(),
       onError,

@@ -243,7 +243,11 @@ export function useCoreTerminalActions(
     }
   };
   const closingTabs = useRef(new Set<string>());
-  const close = async (tab: TerminalTab, pane?: string) => {
+  const close = async (
+    tab: TerminalTab,
+    pane?: string,
+    waitForLocalClose = false,
+  ) => {
     if (closingTabs.current.has(tab.id)) return false;
     closingTabs.current.add(tab.id);
     onError("");
@@ -273,8 +277,10 @@ export function useCoreTerminalActions(
             (tab.panes.length === 1 ? tab.herdrTarget : undefined);
           if (target && isHerdrCoreTarget(target)) {
             await runHerdrAction(target, "close");
-          } else {
-            await control?.closeOwnedCore?.();
+          } else if (control?.coreTerminal || waitForLocalClose) {
+            if (!control?.closeSession)
+              throw new Error(t("herdr.scopeChanged"));
+            await control.closeSession();
           }
           return id;
         }),
@@ -387,6 +393,7 @@ export function useCoreTerminalActions(
   return {
     run,
     close,
+    closeForHandoff: (tab: TerminalTab, pane: string) => close(tab, pane, true),
     rename,
     tabOrder: { canMove: canMoveTab, onMove: reorder },
   };

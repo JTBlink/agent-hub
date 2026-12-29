@@ -59,6 +59,7 @@ export function useTerminalTabCreation({
   initialized,
   onSelectTerminal,
   openHerdrTerminal,
+  closeForHandoff,
   setTabs,
   setActiveId,
   onError,
@@ -74,6 +75,7 @@ export function useTerminalTabCreation({
   controls: RefObject<Map<string, PaneControl>>;
   initialized: RefObject<boolean>;
   onSelectTerminal?: () => void;
+  closeForHandoff: (tab: TerminalTab, pane: string) => Promise<boolean>;
   openHerdrTerminal: (opened: HerdrOpenedWorkspace) => void;
   setTabs: Dispatch<SetStateAction<TerminalTab[]>>;
   setActiveId: (id: string) => void;
@@ -159,14 +161,15 @@ export function useTerminalTabCreation({
     onError("");
     const current = () =>
       controls.current.get(pane) === control &&
-      tabs.current.some(
+      tabs.current.find(
         (item) => item.id === source.id && item.panes.includes(pane),
       );
     try {
       const tab = await terminalHandoff(source, pane, control, agent);
-      if (!current()) return;
+      const liveSource = current();
+      if (!liveSource) return;
       if (!canOpen.current) return onError(t("worktree.terminalLimit"));
-      open(tab, false);
+      if (await closeForHandoff(liveSource, pane)) open(tab, false);
     } catch {
       if (current()) onError(t("terminal.handoffUnavailable"));
     } finally {

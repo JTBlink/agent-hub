@@ -22,7 +22,7 @@ export interface PaneControl {
   pasteText?: (text: string) => void;
   herdrTarget?: HerdrTarget;
   coreTerminal?: api.TerminalSession["core_terminal"];
-  closeOwnedCore?: () => Promise<void>;
+  closeSession?: () => Promise<void>;
 }
 export interface TerminalPaneProps {
   appearance?: CorePaneAppearance;

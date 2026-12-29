@@ -394,6 +394,7 @@ export function TerminalWorkspace({
     initialized,
     onSelectTerminal,
     openHerdrTerminal,
+    closeForHandoff: coreActions.closeForHandoff,
     setTabs,
     setActiveId: (id) => {
       setActiveId(id);

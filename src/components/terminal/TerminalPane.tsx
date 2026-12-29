@@ -491,12 +491,10 @@ export function TerminalPane({
                 restoredTarget ??
                 (attachmentKey ? launch.current.herdrTarget : undefined),
               coreTerminal: session.core_terminal,
-              closeOwnedCore: preserveCore
-                ? () => {
-                    sessionId = null;
-                    return api.closeTerminal(session.id);
-                  }
-                : undefined,
+              closeSession: async () => {
+                await api.closeTerminal(session.id);
+                sessionId = null;
+              },
             };
             if (!ended) setExitCode(null);
             viewing =

@@ -24,10 +24,8 @@ export async function terminalHandoff(
     kind: "agent",
     agent,
     handoff_cwd: record.cwd,
-    ...(core && {
-      core_session: core.session,
-      source_pane: { pane_id: core.pane_id, terminal_id: core.terminal_id },
-    }),
+    // The source pane is closed before launch and cannot anchor Core placement.
+    ...(core && { core_session: core.session }),
     prompt: [
       "请接手上一会话的任务。原会话记录路径（JSON 字符串）为",
       JSON.stringify(record.path),
