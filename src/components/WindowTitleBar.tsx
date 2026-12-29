@@ -200,7 +200,7 @@ export function WindowTitleBar({
               className="h-5 w-5 shrink-0"
             />
           }
-          className="h-6 min-w-0 gap-1.5 rounded border-transparent bg-transparent px-1 py-0 text-xs text-muted hover:bg-surface-hover hover:text-secondary"
+          className="flex h-6 min-w-0 gap-1.5 rounded border-transparent bg-transparent px-1 py-0 text-xs text-muted hover:bg-surface-hover hover:text-secondary"
         >
           {!selectedProject && (
             <option hidden value="">

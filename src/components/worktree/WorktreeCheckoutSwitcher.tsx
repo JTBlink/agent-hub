@@ -56,7 +56,7 @@ export function WorktreeCheckoutSwitcher() {
             <Plus size={14} aria-hidden="true" />
           ) : null
         }
-        className="h-6 max-w-[240px] min-w-0 gap-1 rounded border-transparent bg-transparent px-1 py-0 text-xs text-muted hover:bg-surface-hover hover:text-secondary"
+        className="flex h-6 max-w-[240px] min-w-0 gap-1 rounded border-transparent bg-transparent px-1 py-0 text-xs text-muted hover:bg-surface-hover hover:text-secondary"
         renderValue={(value) => {
           const option = selection.worktreeOptions.find(
             (item) => item.value === value,

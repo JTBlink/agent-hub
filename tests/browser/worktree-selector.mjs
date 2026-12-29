@@ -36,7 +36,7 @@ try {
       `document.querySelector('#worktree-preview').src='/tests/browser/product-preview.html?view=worktree${long ? "&longWorktrees" : ""}';true`,
     );
     await until(
-      `(()=>{const d=${doc};return d?.readyState==='complete'&&!!d.querySelector('footer')&&!d.querySelector('header button[role=combobox][aria-label="切换工作树"]')?.disabled})()`,
+      `(()=>{const d=${doc};return d?.readyState==='complete'&&d.location.search.includes('longWorktrees')===${long}&&!!d.querySelector('footer')&&!!d.querySelector('header button[role=combobox][aria-label="切换工作树"]:enabled')})()`,
     );
     for (const theme of ["light", "dark"]) {
       for (const scale of [1, 1.2]) {
@@ -44,6 +44,23 @@ try {
           `(()=>{const d=${doc};d.documentElement.classList.toggle('dark',${theme === "dark"});d.documentElement.style.zoom='${scale}';d.documentElement.style.setProperty('--app-scale','${scale}');d.querySelector('header button[role=combobox][aria-label="切换工作树"]').click();return true})()`,
         );
         await until(`!!${doc}.querySelector('[role=listbox]')`);
+        const centers = await evaluate(
+          `(() => {
+            const header = ${doc}.querySelector("header");
+            const controls = header.querySelectorAll(
+              'button[aria-label="切换项目"], button[aria-label="切换工作树"], button[aria-label="VS Code 打开"]'
+            );
+            return [header, ...controls].map(element => {
+              const rect = element.getBoundingClientRect();
+              return rect.top + rect.height / 2;
+            });
+          })()`,
+        );
+        assert.equal(centers.length, 4);
+        assert.ok(
+          centers.every((y) => Math.abs(y - centers[0]) < 0.5),
+          JSON.stringify(centers),
+        );
         const metrics = await evaluate(
           `(()=>{const d=${doc},m=d.querySelector('[role=listbox]'),r=m.getBoundingClientRect(),w=d.defaultView,items=[...m.querySelectorAll('[role=option]')];return {count:items.length,fits:r.left>=0&&r.right<=w.innerWidth&&r.bottom<=w.innerHeight,scroll:m.scrollHeight>m.clientHeight+1,rowsFit:items.every(e=>e.getBoundingClientRect().height<=36*${scale}+1),labelsFit:items.every(e=>{const s=e.lastElementChild;return s.scrollWidth<=s.clientWidth+1}),headerHeight:d.querySelector('header').getBoundingClientRect().height}})()`,
         );
