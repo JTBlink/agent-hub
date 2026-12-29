@@ -560,6 +560,7 @@ export function Automation() {
       />
       {feedback}
       <AutomationTaskTable
+        showOrigin={origin === "all"}
         assignment={{
           localName,
           devices: data?.execution_devices ?? [],

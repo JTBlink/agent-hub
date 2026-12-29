@@ -1795,8 +1795,14 @@ it("defaults to AgentHub ownership and lets users reveal other creators", async 
   expect(container.querySelector("tbody")?.textContent).not.toContain(
     "AgentHub-looking external job",
   );
+  expect(container.querySelector("tbody")?.textContent).not.toContain(
+    "AgentHub 创建",
+  );
   await select("任务创建者", "all");
   expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect(container.querySelector("tbody")?.textContent).toContain(
+    "AgentHub 创建",
+  );
   await select("任务创建者", "external");
   expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
   await click("刷新");

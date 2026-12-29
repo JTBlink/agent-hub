@@ -36,15 +36,16 @@ import { AutomationStatusBadge } from "./AutomationStatusBadge";
 import { AutomationTaskIcon } from "./AutomationTaskIcon";
 import { AutomationAgentCell } from "./AutomationAgentCell";
 import { cn } from "../utils";
+import "./AutomationTaskTable.css";
 
 const unassignedProject = "—";
 
 // Keep column boundaries independent of the filtered rows, including an empty result.
 const columns = [
-  ["name", "w-[clamp(13rem,20cqw,21rem)]"],
+  ["name", "w-[clamp(12rem,22cqw,34rem)]"],
   ["schedule", "w-auto"],
-  ["project", "w-[clamp(9rem,12cqw,13rem)]"],
-  ["host", "w-[clamp(9rem,12cqw,14rem)]"],
+  ["project", "w-[clamp(6.5rem,12cqw,18rem)]"],
+  ["host", "w-[clamp(9rem,13cqw,19rem)]"],
   ["agent", "w-[clamp(5.5rem,8cqw,9rem)]"],
   ["nextRun", "w-auto"],
   ["lastRun", "w-auto"],
@@ -88,6 +89,7 @@ function FilterHeader({
 
 export function AutomationTaskTable({
   assignment,
+  showOrigin,
   host,
   hosts,
   onHost,
@@ -108,6 +110,7 @@ export function AutomationTaskTable({
   actions,
 }: {
   assignment: AssignmentControls;
+  showOrigin: boolean;
   host: string;
   hosts: Map<string, string>;
   onHost: (value: string) => void;
@@ -142,18 +145,18 @@ export function AutomationTaskTable({
   return (
     <div
       aria-busy={loading}
-      className="overflow-x-auto rounded-xl border border-border-subtle bg-surface [container-type:inline-size]"
+      className="overflow-x-auto rounded-xl border border-border-subtle bg-surface [container:automation-table/inline-size]"
     >
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
         onDragEnd={handleDragEnd}
       >
-        <table className="w-full min-w-[68rem] table-fixed border-collapse text-left text-xs">
+        <table className="w-full min-w-[35rem] table-fixed border-collapse text-left text-xs">
           <caption className="sr-only">{t("automation.title")}</caption>
           <colgroup>
             {columns.map(([key, width]) => (
-              <col key={key} className={width} />
+              <col key={key} data-column={key} className={width} />
             ))}
             <col className="w-[6.5rem]" />
           </colgroup>
@@ -224,6 +227,7 @@ export function AutomationTaskTable({
                 ) : (
                   <th
                     key={key}
+                    data-column={key}
                     scope="col"
                     className="px-2 py-3 font-medium first:pl-8"
                   >
@@ -245,6 +249,7 @@ export function AutomationTaskTable({
                 <AutomationTaskRow
                   key={task.id}
                   assignment={assignment}
+                  showOrigin={showOrigin}
                   task={task}
                   projects={projects}
                   agent={automationTaskAgent(
@@ -275,6 +280,7 @@ export function AutomationTaskTable({
 
 function AutomationTaskRow({
   assignment,
+  showOrigin,
   task,
   projects,
   agent,
@@ -284,6 +290,7 @@ function AutomationTaskRow({
   actions,
 }: {
   assignment: AssignmentControls;
+  showOrigin: boolean;
   task: AutomationTask;
   projects: Project[];
   agent: ReturnType<typeof automationTaskAgent>;
@@ -304,6 +311,7 @@ function AutomationTaskRow({
   } = useSortable({ id: task.id, disabled: !sortable || reorderDisabled });
   const paused = isAutomationPaused(task);
   const description = task.definition?.description;
+  const schedule = automationSchedule(task, t);
   return (
     <tr
       ref={setNodeRef}
@@ -332,7 +340,7 @@ function AutomationTaskRow({
         onOpen(task.id);
       }}
     >
-      <td className="px-2 py-3">
+      <td className="px-2 py-2">
         <div className="flex min-w-0 items-center gap-1">
           {sortable ? (
             <button
@@ -342,52 +350,67 @@ function AutomationTaskRow({
               {...listeners}
               data-automation-drag={task.id}
               aria-disabled={reorderDisabled || undefined}
-              className="app-button-ghost flex h-7 w-5 shrink-0 cursor-grab items-center justify-center rounded text-muted opacity-0 transition-opacity hover:text-secondary focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-accent group-hover:opacity-100 active:cursor-grabbing aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+              className="app-button-ghost flex h-7 w-6 shrink-0 cursor-grab items-center justify-center rounded text-muted opacity-0 transition-opacity hover:text-secondary focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-accent group-hover:opacity-100 active:cursor-grabbing aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
               title={t("automation.dragTask", { name: task.name })}
               aria-label={t("automation.dragTask", { name: task.name })}
             >
               <GripVertical aria-hidden="true" className="h-3.5 w-3.5" />
             </button>
           ) : (
-            <span className="w-5 shrink-0" />
+            <span className="w-6 shrink-0" />
           )}
-          <button
-            type="button"
-            onClick={() => onOpen(task.id)}
-            data-automation-id={task.id}
-            className="flex w-full min-w-0 items-center gap-2.5 text-left text-sm font-medium text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
-            title={task.name}
-          >
-            <AutomationTaskIcon task={task} className="h-7 w-7" />
-            <span className="min-w-0">
-              <span className="block truncate">{task.name}</span>
-              {description && (
-                <span
-                  className="mt-0.5 block max-w-[14em] truncate text-xs font-normal text-muted"
-                  title={description}
-                >
-                  {description}
-                </span>
-              )}
-              {task.origin !== "external" && (
-                <AutomationOriginBadge origin={task.origin} />
-              )}
+          <div className="min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => onOpen(task.id)}
+              data-automation-id={task.id}
+              className="flex w-full min-w-0 items-center gap-2.5 text-left text-sm font-medium text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+              title={task.name}
+            >
+              <AutomationTaskIcon
+                task={task}
+                className="automation-task-icon h-7 w-7"
+              />
+              <span className="min-w-0">
+                <span className="block truncate">{task.name}</span>
+                {description && (
+                  <span
+                    className="automation-description mt-0.5 truncate text-xs font-normal text-muted"
+                    title={description}
+                  >
+                    {description}
+                  </span>
+                )}
+                {showOrigin && task.origin !== "external" && (
+                  <AutomationOriginBadge origin={task.origin} />
+                )}
+              </span>
+            </button>
+            <span
+              className="automation-inline-schedule mt-0.5 truncate text-xs font-normal text-muted"
+              title={task.schedule}
+            >
+              {schedule}
             </span>
-          </button>
+          </div>
         </div>
       </td>
-      <td className="truncate px-2 py-3 text-tertiary" title={task.schedule}>
-        {automationSchedule(task, t)}
+      <td
+        data-column="schedule"
+        className="truncate px-2 py-2 text-tertiary"
+        title={task.schedule}
+      >
+        {schedule}
       </td>
       <AutomationAssignmentCells
         task={task}
         controls={assignment}
         projects={projects}
       />
-      <td className="px-2 py-3 text-tertiary">
+      <td data-column="agent" className="px-2 py-2 text-tertiary">
         <AutomationAgentCell agent={agent} task={task} />
       </td>
-      <td className="break-words px-2 py-3 text-tertiary">
+      <td data-column="nextRun" className="break-words px-2 py-2 text-tertiary">
         <span
           className={cn(
             paused &&
@@ -404,7 +427,7 @@ function AutomationTaskRow({
           {automationNextRun(task, i18n.language, t)}
         </span>
       </td>
-      <td className="break-words px-2 py-3 text-tertiary">
+      <td data-column="lastRun" className="break-words px-2 py-2 text-tertiary">
         {task.status === "read_only"
           ? "—"
           : automationTime(task.last_run, i18n.language) ||
@@ -427,10 +450,10 @@ function AutomationTaskRow({
           </span>
         )}
       </td>
-      <td className="whitespace-nowrap px-2 py-3">
+      <td className="whitespace-nowrap px-2 py-2">
         <AutomationStatusBadge status={task.status} />
       </td>
-      <td className="break-words px-2 py-3 text-tertiary">
+      <td data-column="source" className="break-words px-2 py-2 text-tertiary">
         {t(`automation.sources.${task.source}`)}
       </td>
       <td className="pr-3">

@@ -54,7 +54,7 @@ export function AutomationAssignmentCells({
   return (
     <>
       <td
-        className="truncate px-2 py-3 text-tertiary"
+        className="truncate px-2 py-2 text-tertiary"
         title={task.project ?? undefined}
       >
         {editable ? (
@@ -87,7 +87,7 @@ export function AutomationAssignmentCells({
           project
         )}
       </td>
-      <td className="px-2 py-3 text-tertiary" title={name}>
+      <td className="px-2 py-2 text-tertiary" title={name}>
         {editable ? (
           <ThemedSelect
             fitContent
@@ -122,7 +122,7 @@ export function AutomationAssignmentCells({
           </span>
         )}
         {task.origin === "agent_hub" && draft && (
-          <span className="block truncate text-[11px] text-muted">
+          <span className="block truncate text-xs text-muted">
             {!remote &&
               draft.sync_scope !== "local" &&
               localName !== t("automation.localHost") &&

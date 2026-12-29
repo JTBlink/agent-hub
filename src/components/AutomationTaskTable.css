@@ -1,0 +1,48 @@
+.automation-description {
+  display: block;
+}
+
+.automation-inline-schedule {
+  display: none;
+}
+
+/* Respond to the workbench pane, including when the agent sidebar is open. */
+@container automation-table (width < 82rem) {
+  [data-column="source"] {
+    display: none;
+  }
+}
+
+@container automation-table (width < 72rem) {
+  [data-column="lastRun"] {
+    display: none;
+  }
+}
+
+@container automation-table (width < 62rem) {
+  [data-column="agent"],
+  td .automation-task-icon {
+    display: none;
+  }
+}
+
+@container automation-table (width < 54rem) {
+  [data-column="nextRun"] {
+    display: none;
+  }
+}
+
+@container automation-table (width < 46rem) {
+  [data-column="schedule"],
+  .automation-description {
+    display: none;
+  }
+
+  .automation-inline-schedule {
+    display: block;
+  }
+
+  col[data-column="name"] {
+    width: auto;
+  }
+}

@@ -40,8 +40,8 @@ export function AutomationToolbar({
     ? ["all", "system", "hermes"]
     : ["all", "system"];
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+      <div className="flex flex-1 basis-[34rem] flex-wrap items-center gap-3">
         <label className="relative min-w-0 flex-1 basis-64">
           <Search
             aria-hidden="true"
@@ -64,7 +64,8 @@ export function AutomationToolbar({
             if (value) onOrigin(value);
           }}
           aria-label={t("automation.originFilter")}
-          className="app-input"
+          fitContent
+          className="app-input w-fit gap-1"
         >
           {origins.map((value) => (
             <option key={value} value={value}>
@@ -83,7 +84,8 @@ export function AutomationToolbar({
             if (value) onSource(value);
           }}
           aria-label={t("automation.sourceFilter")}
-          className="app-input"
+          fitContent
+          className="app-input w-fit gap-1"
         >
           {sources.map((value) => (
             <option key={value} value={value}>
@@ -96,7 +98,7 @@ export function AutomationToolbar({
           ))}
         </ThemedSelect>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-xs text-muted">
         <div className="flex items-center gap-2">
           <ToggleSwitch
             checked={hideBuiltin}
