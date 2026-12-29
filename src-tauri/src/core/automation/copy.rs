@@ -12,8 +12,12 @@ pub(super) fn from_task(
     task: &AutomationTask,
     revision: Option<u64>,
 ) -> Result<AutomationDraft, String> {
-    if task.origin != TaskOrigin::AgentHub || !task.can_edit || task.is_builtin {
-        return Err("Only editable AgentHub tasks can be copied".into());
+    let local_copy = task.is_package && task.status == "read_only" && !task.can_edit;
+    if task.origin != TaskOrigin::AgentHub || (!task.can_edit && !local_copy) || task.is_builtin {
+        return Err("Only managed AgentHub tasks can be copied".into());
+    }
+    if local_copy && task.pending_project.is_some() {
+        return Err("Link the task to a local project before copying".into());
     }
     if revision.is_some() && revision != task.revision {
         return Err("Task changed; refresh before copying".into());
@@ -31,7 +35,9 @@ pub(super) fn from_task(
     }
     draft.execution_device = None;
     // Copying a task never opts the new identity into automatic distribution.
-    if draft.sync_scope == Some(super::SyncScope::Shared) {
+    if local_copy {
+        draft.sync_scope = Some(super::SyncScope::Local);
+    } else if draft.sync_scope == Some(super::SyncScope::Shared) {
         draft.sync_scope = Some(super::SyncScope::Backup);
     }
     draft.script_dir = None;

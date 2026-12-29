@@ -15,7 +15,12 @@ export function useAutomationAssignments(
       ? (task.definition?.execution_device?.id ?? "unassigned")
       : "local";
   const hosts = new Map<string, string>([["local", localName]]);
+  for (const device of data?.execution_devices ?? [])
+    hosts.set(device.id, device.name + " · " + device.id.slice(0, 6));
+  const taskCounts = new Map<string, number>();
   for (const task of sortedTasks) {
+    const key = hostKey(task);
+    taskCounts.set(key, (taskCounts.get(key) ?? 0) + 1);
     if (task.status !== "read_only") continue;
     const device = task.definition?.execution_device;
     hosts.set(
@@ -39,6 +44,7 @@ export function useAutomationAssignments(
     localName,
     currentHost,
     hosts,
+    taskCounts,
     matchesHost,
     setHost,
     projectOptions,

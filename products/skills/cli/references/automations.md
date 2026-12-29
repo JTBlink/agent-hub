@@ -303,7 +303,7 @@ python3 <skill-dir>/scripts/check_task_files.py <task-package-directory>
 
 注册模板前需要调整配置时，从 `templates` 取出 `draft` 并写入 `task.json`，设置已经存在的绝对 `workdir` 和所需的 `schedule`，再调用 `create --file task.json`。已有任务通过 `show` 读取，将 `definition` 作为 `task.json` 编辑，把返回的 `revision` 传给 `edit`。草稿只使用 `definition` 部分。`pause`、`resume` 和 `remove` 使用同一准确任务 ID。用 `runs` 和 `logs --run` 检查指定运行。
 
-`copy <id> --name <name>` 创建独立且暂停的任务，保留源任务声明的脚本、提示词、配置、调度和运行要求。用 `show` 和 `edit --file ... --revision ...` 修改副本。原任务和运行环境不变，历史与业务状态留在原实例。外部项目绑定会保留，原先绑定源任务包的工作目录默认改绑到新包。桌面应用的复制操作会先打开完整编辑器，再创建独立任务。
+`copy <id> --name <name>` 创建独立且暂停的任务，保留源任务声明的脚本、提示词、配置、调度和运行要求。用 `show` 和 `edit --file ... --revision ...` 修改副本。原任务和运行环境不变，历史与业务状态留在原实例。外部项目绑定会保留，原先绑定源任务包的工作目录默认改绑到新包。只读的共享任务包也可复制，待关联项目的任务须先完成关联，副本默认仅本机、暂停且不继承执行设备。桌面应用的复制操作会先打开完整编辑器，再创建独立任务。
 
 新系统任务执行 `sh './scripts/run.sh'`，Windows 上执行 `& './scripts/run.ps1'`。模板以 `TASK.md` 为说明入口，使用 `config/task.json` 保存清单，JSON 配置放在 `config/`，可执行文件放在 `scripts/`，补充说明可放在 `references/`。Agent 提示词入口固定为 `prompts/prompt.md`。内置目录将业务脚本和薄适配器生成到每个独立任务包中。Agent 生命周期和状态存储由 AgentHub core 统一维护，配套 CLI 按内容版本发布共享模块。新任务可直接由该 CLI 运行。可修改已声明的文件，也可使用编辑器。保存成功会增加数字修订号，外部直接改文件会生成基于内容的修订值。更新前重新读取。私有状态和运行记录在 `.local/`，Python 依赖使用独立环境。执行 `migrate` 前，旧版目录布局仍受支持。
 

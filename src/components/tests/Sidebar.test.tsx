@@ -477,7 +477,6 @@ it.each([
   "/discover",
   "/install",
   "/tasks",
-  "/automation",
   "/backup",
   "/settings",
   "/help",
@@ -1229,6 +1228,11 @@ it.each([
     route: "/applications",
     label: zh.applications.title,
     hide: zh.sidebar.hideApplicationsPanel,
+  },
+  {
+    route: "/automation",
+    label: zh.automation.title,
+    hide: zh.automation.hideDevices,
   },
   {
     route: "/fleet-monitor",

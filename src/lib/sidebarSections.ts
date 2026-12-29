@@ -23,6 +23,7 @@ export function activeSidebarPanel(
   workspacePanel: SidebarPanel = "projects",
 ): SidebarPanel | null {
   if (pathname === "/contributions") return "contributions";
+  if (pathname === "/automation") return "automation";
   if (pathname === "/applications") return "applications";
   if (pathname === "/fleet-monitor" || pathname === "/fleet-monitor/alerts")
     return "fleet-monitor";

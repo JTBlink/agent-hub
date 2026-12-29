@@ -77,3 +77,23 @@ fn copy_detaches_project_aliases_into_the_original_package() {
     draft.workdir = Some(alias.to_string_lossy().into_owned());
     assert!(from_task(&source, None).unwrap().workdir.is_none());
 }
+
+#[test]
+fn read_only_synced_packages_can_only_be_copied_into_paused_local_drafts() {
+    let mut source = task();
+    source.can_edit = false;
+    source.status = "read_only".into();
+    assert!(from_task(&source, Some(7)).is_err());
+    source.is_package = true;
+    assert!(from_task(&source, Some(6)).is_err());
+    let copy = from_task(&source, Some(7)).unwrap();
+    assert_eq!(copy.sync_scope, Some(super::super::SyncScope::Local));
+    assert!(!copy.enabled);
+    assert!(copy.execution_device.is_none() && copy.script_dir.is_none());
+    assert_eq!(copy.schedule, source.definition.as_ref().unwrap().schedule);
+    source.pending_project = Some("project".into());
+    assert!(from_task(&source, Some(7)).is_err());
+    source.pending_project = None;
+    source.is_builtin = true;
+    assert!(from_task(&source, Some(7)).is_err());
+}

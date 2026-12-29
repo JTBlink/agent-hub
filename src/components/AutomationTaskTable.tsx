@@ -152,13 +152,13 @@ export function AutomationTaskTable({
         collisionDetection={closestCenter}
         onDragEnd={handleDragEnd}
       >
-        <table className="w-full min-w-[35rem] table-fixed border-collapse text-left text-xs">
+        <table className="w-full min-w-[37rem] table-fixed border-collapse text-left text-xs">
           <caption className="sr-only">{t("automation.title")}</caption>
           <colgroup>
             {columns.map(([key, width]) => (
               <col key={key} data-column={key} className={width} />
             ))}
-            <col className="w-[6.5rem]" />
+            <col className="w-[8.75rem]" />
           </colgroup>
           <thead className="border-b border-border-subtle bg-bg-secondary text-muted">
             <tr>

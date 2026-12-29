@@ -142,7 +142,10 @@ export function Sidebar() {
   const applicationsPanel = selectedPanel === "applications";
   const fleetMonitorPanel = selectedPanel === "fleet-monitor";
   const routeOwned =
-    applicationsPanel || fleetMonitorPanel || selectedPanel === "contributions"
+    selectedPanel === "automation" ||
+    applicationsPanel ||
+    fleetMonitorPanel ||
+    selectedPanel === "contributions"
       ? workbenchModules[selectedPanel]
       : undefined;
   const showWorkspaceSections =
@@ -159,13 +162,15 @@ export function Sidebar() {
             : "sidebar.skillPanel",
   );
   const hidePanelLabel = t(
-    applicationsPanel
-      ? "sidebar.hideApplicationsPanel"
-      : fleetMonitorPanel
-        ? "fleetMonitor.hideSidebar"
-        : selectedPanel === "contributions"
-          ? "contributions.hideSidebar"
-          : "sidebar.hideSkillPanel",
+    selectedPanel === "automation"
+      ? "automation.hideDevices"
+      : applicationsPanel
+        ? "sidebar.hideApplicationsPanel"
+        : fleetMonitorPanel
+          ? "fleetMonitor.hideSidebar"
+          : selectedPanel === "contributions"
+            ? "contributions.hideSidebar"
+            : "sidebar.hideSkillPanel",
   );
   const [searchFocusRequest, setSearchFocusRequest] = useState(0);
   const panelVisible =
@@ -295,6 +300,7 @@ export function Sidebar() {
         "projects",
         "search",
         "skills",
+        "automation",
         "applications",
         "fleet-monitor",
         "contributions",

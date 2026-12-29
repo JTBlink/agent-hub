@@ -1,3 +1,4 @@
+import { AutomationDeviceSidebar } from "../components/AutomationDeviceSidebar";
 import { useAutomationAssignments } from "../hooks/useAutomationAssignments";
 import { AutomationCustomActions } from "../components/AutomationCustomActions";
 import { runAutomationAction } from "../lib/tauri";
@@ -188,10 +189,15 @@ export function Automation() {
     localName,
     currentHost,
     hosts,
+    taskCounts,
     matchesHost,
     setHost,
     projectOptions,
   } = useAutomationAssignments(data, sortedTasks, projects);
+  const copyScope = useRef(0);
+  useEffect(() => {
+    copyScope.current++;
+  }, [currentHost, selectedId]);
   const tasks = visible.filter(
     (task) => matchesProject(task) && matchesHost(task),
   );
@@ -355,13 +361,15 @@ export function Automation() {
     <AutomationTaskActions
       task={task}
       compact={compact}
-      busy={busyId !== null}
+      busy={busyId !== null || restored}
       pending={busyId === task.id}
       onRun={() => run(task)}
       onEdit={() => setEditor(task)}
       onCopy={() => {
         void perform(task, async () => {
+          const scope = copyScope.current;
           const draft = await getAutomationCopyDraft(task.id, task.revision);
+          if (scope !== copyScope.current) return;
           setCopyDraft({
             ...draft,
             name: t("automation.copyName", { name: draft.name }),
@@ -390,9 +398,22 @@ export function Automation() {
       }}
     />
   );
+  const sidebar = (
+    <AutomationDeviceSidebar
+      hosts={hosts}
+      counts={taskCounts}
+      selected={currentHost}
+      onSelect={(id) => {
+        setHost(id);
+        setProject("all");
+        if (selectedId) backToList();
+      }}
+    />
+  );
   if (selectedId)
     return (
       <>
+        {sidebar}
         <AutomationTaskDetail
           refreshKey={generation}
           key={selectedId}
@@ -496,6 +517,7 @@ export function Automation() {
     );
   return (
     <div ref={list} className="app-page gap-4">
+      {sidebar}
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="app-page-title">{t("automation.title")}</h1>

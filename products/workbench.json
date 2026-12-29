@@ -29,6 +29,7 @@
     "automation": {
       "path": "/automation",
       "label": "automation.title",
+      "panelWidth": 240,
       "icon": "clock"
     },
     "preview": {

@@ -1,3 +1,4 @@
+import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
 // @vitest-environment jsdom
 import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -4117,4 +4118,135 @@ it("marks an unmatched project and blocks saving until the user picks a local on
     document.querySelector<HTMLButtonElement>('button[type="submit"]')
       ?.disabled,
   ).toBe(true);
+});
+
+it.each([true, false])(
+  "toggles scheduled rows without opening the editor (enabled %s)",
+  async (enabled) => {
+    const task: api.AutomationTask = {
+      ...hermes,
+      origin: "agent_hub",
+      is_package: true,
+      revision: 9,
+      status: enabled ? "active" : "paused",
+      definition: { ...hermes.definition!, enabled },
+    };
+    vi.mocked(api.getAutomationOverview).mockResolvedValue({
+      tasks: [task],
+      issues: [],
+      hermes_installed: true,
+    });
+    await render();
+    await ariaClick((enabled ? "暂停计划" : "恢复计划") + " · 仓库审计");
+    expect(api.saveAutomation).toHaveBeenCalledWith(task.id, 9, {
+      ...task.definition,
+      enabled: !enabled,
+    });
+    expect(api.runAutomation).not.toHaveBeenCalled();
+  },
+);
+
+it("opens an independent paused local draft for an unassigned shared task", async () => {
+  const task: api.AutomationTask = {
+    ...hermes,
+    origin: "agent_hub",
+    is_package: true,
+    revision: 9,
+    status: "read_only",
+    can_edit: false,
+    can_run: false,
+  };
+  vi.mocked(api.getAutomationOverview).mockResolvedValue({
+    tasks: [task],
+    issues: [],
+    hermes_installed: true,
+  });
+  vi.mocked(api.getAutomationCopyDraft).mockResolvedValue({
+    ...hermes.definition!,
+    sync_scope: "local",
+    enabled: false,
+  });
+  await render();
+  expect(
+    container.querySelector('[aria-label="恢复计划 · 仓库审计"]'),
+  ).toBeNull();
+  await ariaClick("创建本机副本 仓库审计");
+  expect(api.getAutomationCopyDraft).toHaveBeenCalledWith(task.id, 9);
+  await click("创建");
+  expect(api.saveAutomation).toHaveBeenCalledWith(
+    null,
+    null,
+    expect.objectContaining({ enabled: false, sync_scope: "local" }),
+  );
+});
+
+it("selects synchronized tasks through the machine sidebar and shows empty peers", async () => {
+  const sidebar = document.createElement("div");
+  const peer = { id: "device-b", name: "Studio", generation: 1 };
+  const local: api.AutomationTask = { ...hermes, origin: "agent_hub" };
+  vi.mocked(api.getAutomationOverview).mockResolvedValue({
+    local_device_name: "Laptop",
+    execution_devices: [peer, { ...peer, id: "device-c", name: "Empty" }],
+    issues: [],
+    hermes_installed: true,
+    tasks: [
+      local,
+      {
+        ...local,
+        is_package: true,
+        id: "remote",
+        name: "远端计划",
+        status: "read_only",
+        can_edit: false,
+        can_run: false,
+        definition: {
+          ...local.definition!,
+          sync_scope: "shared",
+          execution_device: peer,
+        },
+      },
+    ],
+  });
+  await act(async () =>
+    root.render(
+      <MemoryRouter initialEntries={["/automation"]}>
+        <SidebarVisibilityContext.Provider
+          value={{
+            resourcePanelVisible: true,
+            setResourcePanelVisible: () => {},
+            routeSidebarContainer: sidebar,
+          }}
+        >
+          <Automation />
+        </SidebarVisibilityContext.Provider>
+      </MemoryRouter>,
+    ),
+  );
+  const choose = async (name: string) =>
+    act(async () =>
+      Array.from(sidebar.querySelectorAll("button"))
+        .find((b) => b.textContent?.includes(name))!
+        .click(),
+    );
+  await choose("Studio");
+  expect(container.querySelector("tbody")?.textContent).toContain("远端计划");
+  expect(container.querySelector("tbody")?.textContent).not.toContain(
+    "仓库审计",
+  );
+  let resolveDraft!: (draft: api.AutomationDraft) => void;
+  vi.mocked(api.getAutomationCopyDraft).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveDraft = resolve;
+      }),
+  );
+  await ariaClick("创建本机副本 远端计划");
+  await choose("Empty");
+  await act(async () => resolveDraft(local.definition!));
+  expect(container.querySelector('[role="dialog"]')).toBeNull();
+  expect(container.querySelector("tbody")?.textContent).not.toContain(
+    "远端计划",
+  );
+  await choose("Laptop");
+  expect(container.querySelector("tbody")?.textContent).toContain("仓库审计");
 });

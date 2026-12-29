@@ -1,7 +1,7 @@
 ---
 name: agent-hub-cli
 metadata:
-  version: "1.42.1"
+  version: "1.43.0"
 description: 通过 agent-hub-cli 创建和管理本机或远程机器上的定时任务，包括脚本、调度、提示词方案、持久状态、执行限制和运行记录。也可通过 Herdr Core 管理个人远程机器、诊断连接、查询资源和告警，在 macOS、Linux 和 Windows 机器上执行命令、运行跨平台构建和回读终端，截取当前电脑屏幕、设置全局截图键、管理和运行桌面快捷指令，管理共享技能库、技能部署和技能组，在桌面应用中打开本地文件或将目录添加为项目，同步和查询代码贡献，以及操作预览浏览器和 Hosts 方案。适用于维护 AgentHub 自动化、跨 Agent 管理受管技能，追查终端 Tab 和 Pane 创建来源，以及排查重启后 Herdr 终端会话丢失和恢复 Codex、Claude Code 历史对话。
 ---
 
@@ -137,6 +137,8 @@ description: 通过 agent-hub-cli 创建和管理本机或远程机器上的定�
 新建任务默认云端备份。只留在本机时设置 `sync_scope` 为 `local`，明确需要在其他设备的任务列表中显示时用 `shared`。编辑时保留已有范围。共享任务只允许指定的一台设备执行，换机前按自动化参考核对设备 ID 和交接状态。
 
 创建、修改或排查自动化前，先读[任务创建与运行规范](references/automations.md)。写 Agent 提示词时，先用一句话说清本轮任务，再按需列出短指令。已有业务 Skill 直接引用，避免重复流程。保存前按[提示词写法](references/automations.md#agent-prompt)精简。
+
+需要为只读的 AgentHub 任务包创建独立本机副本时，使用 `automations copy <id> --name <name>`。副本默认暂停，原任务保持不变。待关联项目的任务须先完成关联，内置任务不支持复制。
 
 确定已安装的 CLI 路径，查看 `automations --help`，使用 `create --file`、`create --template` 或按修订号调用 `edit`。市场模板按只读处理。读回实例 ID、调度、版本和启用状态。创建成功或返回 `state=requested` 时，仍需核对实际执行结果。现有调度、启用和状态设置按用户要求调整。
 

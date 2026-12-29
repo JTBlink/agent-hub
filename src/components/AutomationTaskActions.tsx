@@ -2,6 +2,7 @@ import {
   Pencil,
   Play,
   Pause,
+  CalendarCheck,
   Trash2,
   Loader2,
   Download,
@@ -37,6 +38,13 @@ export function AutomationTaskActions({
   onMigrate?: () => void;
 }) {
   const { t } = useTranslation();
+  const localCopy =
+    task.is_package &&
+    task.status === "read_only" &&
+    !task.can_edit &&
+    !task.pending_project;
+  const paused = task.definition?.enabled === false;
+  const toggleLabel = t(paused ? "automation.resume" : "automation.pause");
   const blocked = busy || task.status === "running";
   const mustResume =
     task.source === "hermes" &&
@@ -44,7 +52,7 @@ export function AutomationTaskActions({
   return (
     <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5">
       {task.origin === "agent_hub" &&
-        task.can_edit &&
+        (task.can_edit || localCopy) &&
         task.definition &&
         !task.is_builtin &&
         onCopy && (
@@ -52,8 +60,11 @@ export function AutomationTaskActions({
             type="button"
             disabled={busy}
             onClick={onCopy}
-            aria-label={t("automation.copyTask", { name: task.name })}
-            title={t("automation.copy")}
+            aria-label={t(
+              localCopy ? "automation.copyLocalTask" : "automation.copyTask",
+              { name: task.name },
+            )}
+            title={t(localCopy ? "automation.copyLocal" : "automation.copy")}
             className={
               compact
                 ? "app-button-ghost rounded-md p-1.5 hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-accent"
@@ -61,7 +72,8 @@ export function AutomationTaskActions({
             }
           >
             <Copy aria-hidden="true" className="h-3.5 w-3.5" />
-            {!compact && t("automation.copy")}
+            {!compact &&
+              t(localCopy ? "automation.copyLocal" : "automation.copy")}
           </button>
         )}
       {!compact && task.is_package && onExport && (
@@ -113,6 +125,24 @@ export function AutomationTaskActions({
           {!compact && t("automation.runNow")}
         </button>
       )}
+      {task.can_edit &&
+        task.definition &&
+        task.definition.schedule.kind !== "manual" && (
+          <button
+            type="button"
+            disabled={blocked || !!task.pending_project}
+            onClick={onToggle}
+            aria-label={compact ? toggleLabel + " · " + task.name : toggleLabel}
+            title={toggleLabel}
+            className="app-button-ghost rounded-md hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-accent p-1.5"
+          >
+            {paused ? (
+              <CalendarCheck aria-hidden="true" size={15} />
+            ) : (
+              <Pause aria-hidden="true" size={15} />
+            )}
+          </button>
+        )}
       {!compact && task.can_edit && (
         <>
           <button
@@ -126,30 +156,6 @@ export function AutomationTaskActions({
             <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
             {t("automation.edit")}
           </button>
-          {task.definition?.schedule.kind !== "manual" && (
-            <button
-              type="button"
-              disabled={blocked}
-              onClick={onToggle}
-              aria-label={t(
-                task.status === "paused"
-                  ? "automation.resume"
-                  : "automation.pause",
-              )}
-              title={t(
-                task.status === "paused"
-                  ? "automation.resume"
-                  : "automation.pause",
-              )}
-              className="app-button-ghost rounded-md hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-accent p-2"
-            >
-              {task.status === "paused" ? (
-                <Play className="h-4 w-4" />
-              ) : (
-                <Pause className="h-4 w-4" />
-              )}
-            </button>
-          )}
           <button
             type="button"
             disabled={blocked}

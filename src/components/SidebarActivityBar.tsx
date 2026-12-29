@@ -53,8 +53,9 @@ export function SidebarActivityBar({
     update?: boolean;
   }) => {
     const isAutomation = item.path === workbenchModules.automation.path;
-    const ownedPanel =
-      item.path === workbenchModules.applications.path
+    const ownedPanel = isAutomation
+      ? "automation"
+      : item.path === workbenchModules.applications.path
         ? "applications"
         : item.path === workbenchModules["fleet-monitor"].path
           ? "fleet-monitor"
