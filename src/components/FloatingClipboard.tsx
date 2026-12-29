@@ -138,7 +138,9 @@ export function FloatingClipboard({
           if (drag.current === null || Math.abs(e.clientX - drag.current) < 8)
             return;
           drag.current = null;
-          const next = e.clientX < innerWidth / 2;
+          const pane = root.current?.parentElement?.getBoundingClientRect();
+          if (!pane) return;
+          const next = e.clientX < pane.left + pane.width / 2;
           setLeft(next);
           localStorage.setItem(sideKey, next ? "left" : "right");
         }}

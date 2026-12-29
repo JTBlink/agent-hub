@@ -33,6 +33,9 @@ it("starts collapsed, retains the paste target, docks and dismisses", async () =
     toggle.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x }));
   expect(host.querySelectorAll("button")).toHaveLength(1);
   expect(dock.classList.contains("opacity-80")).toBe(true);
+  vi.spyOn(host, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(600, 0, 400, 300),
+  );
   input.focus();
   act(() => {
     pointer("pointerdown", 20);
@@ -41,7 +44,7 @@ it("starts collapsed, retains the paste target, docks and dismisses", async () =
   expect(dock.classList.contains("right-0")).toBe(true);
   act(() => {
     pointer("pointerdown", 900);
-    pointer("pointerup", 20);
+    pointer("pointerup", 640);
   });
   expect(localStorage.getItem("workbench.clipboard.side")).toBe("left");
   act(() => {

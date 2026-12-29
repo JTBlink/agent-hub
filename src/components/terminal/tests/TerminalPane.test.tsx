@@ -334,6 +334,25 @@ it.each(["attached", "created"] as const)(
   },
 );
 
+it("shows clipboard tools only in the visible active pane", async () => {
+  const renderPane = async (active: boolean, visible: boolean) => {
+    await act(async () => {
+      root.render(
+        <TerminalPane
+          projectId="demo"
+          active={active}
+          visible={visible}
+          onReady={() => {}}
+        />,
+      );
+    });
+    return host.querySelector("button[aria-expanded]");
+  };
+  expect(await renderPane(true, true)).not.toBeNull();
+  expect(await renderPane(false, true)).toBeNull();
+  expect(await renderPane(true, false)).toBeNull();
+});
+
 it("discards a toolbar paste if its pane is no longer selected when clipboard data arrives", async () => {
   let control: PaneControl | null = null;
   const onReady = (pane: PaneControl | null) => {
