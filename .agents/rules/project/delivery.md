@@ -53,6 +53,12 @@ git diff --check
 
 Rust 工具参考见 [Cargo 测试](https://doc.rust-lang.org/cargo/commands/cargo-test.html)、[assert_cmd](https://docs.rs/assert_cmd/)和 [cargo-nextest](https://nexte.st/)。
 
+### 浏览器验收
+
+- 页面和原型默认在无头浏览器中验证。同一轮复用实例，需隔离的场景使用独立上下文，结束后关闭本轮创建的资源。仅在用户明确要求打开预览时启动可见页面，复验时复用已有页面。
+- 原型导出用 `./prototype.sh <名称> --no-open`，热更新追加 `--port <端口>`。直接使用返回的地址，不再调用系统打开命令。
+- 验证文字放大时沿用[应用缩放入口](../../../src/lib/textScale.ts)。独立预览同步设置根元素的 `zoom` 和 `--app-scale`，不要用根字号代替。按[交互验收清单](ui-guidelines.md#交互验收清单)核对窄窗口和放大组合下的关键操作。
+
 ## 任务、提交与发布
 
 - 按 [Issue tracker](issue-tracker.md) 更新规格、任务状态和依赖；完成时写入真实验证和重要文件链接，有索引时同步。
