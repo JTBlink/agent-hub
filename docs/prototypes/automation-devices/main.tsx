@@ -50,7 +50,7 @@ const projects = ["agent-hub", "desktop-app", "service-api"].map(
   }),
 );
 const tasks: AutomationTask[] = [];
-function save(draft: AutomationDraft, id = crypto.randomUUID()) {
+function save(draft: AutomationDraft, id: string = crypto.randomUUID()) {
   const old = tasks.findIndex((task) => task.id === id);
   const device = draft.execution_device ?? current;
   const task: AutomationTask = {
