@@ -5,7 +5,7 @@
 
 ## 云端每日检查
 
-`daily-release.yml` 每天北京时间 08:00 从 `main` 检查桌面版，也可在 Actions 的 Daily desktop release 手动运行。仓库须允许 Actions 创建 PR。不要同时开启本机每日发布任务。
+`daily-release.yml` 每天北京时间 08:00 从 `main` 检查桌面版，也可在 Actions 的 Daily desktop release 手动运行。仓库须允许 Actions 创建 PR。不要同时开启本机每日发布任务。并行交付见[主线推送检查](git-workflow.md#主线推送检查)。
 
 - 主线与最近正式版相同则跳过。存在新提交时递增补丁版本，把 Unreleased 移入当天的版本章节，留空时采用去重的提交标题。SDK 版本保持不变。
 - 云端从固定提交生成版本 PR，在来源分支显式运行 CI，通过后按仓库规则 squash 合入。已合入但未打标签时沿用准备好的版本。主线前进或检查失败时停止，核实原因后重新运行。
