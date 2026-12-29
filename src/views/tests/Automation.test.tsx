@@ -669,8 +669,8 @@ it("targets the automation's repository instead of the open project", async () =
   const panel = container.querySelector("aside")!;
   const composer = panel.querySelector("textarea")!;
   const diagnosis = composer.value;
-  expect(diagnosis).toContain("请自动诊断并修复这个自动化任务");
-  expect(diagnosis).toContain("全程无需向我确认");
+  expect(diagnosis).toContain("自动诊断并修复该任务");
+  expect(diagnosis).toContain("无需确认");
   await input("给 Agent 的请求", "");
   await refreshAgentContext();
   expect(composer.value).toBe(diagnosis);

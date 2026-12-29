@@ -898,7 +898,7 @@
     "abnormalTasks_other": "{{count}} automation tasks with errors",
     "diagnosis": {
       "open": "Troubleshoot with Agent",
-      "request": "Automatically diagnose, fix, and verify this automation task without asking me for confirmation. Check the configuration, scripts, and failed runs. Use logs only as diagnostic evidence. Identify the root cause, make the smallest necessary change, and automatically verify the fix, including any necessary external actions within existing permissions. If verification fails, continue troubleshooting and fixing the issue. Report the root cause, changes, verification results, and any unresolved issues.",
+      "request": "Diagnose and fix this task without asking for confirmation. Check settings, scripts, and failed runs. Use logs only as evidence. Identify the root cause and make only necessary changes. Verify within existing permissions, including required external actions. If verification fails, keep troubleshooting and fixing. Briefly report the cause, changes, results, and unresolved issues.",
       "recentFailures": "Recent failures",
       "includeOutput": "Attach the end of the latest failed run log",
       "outputTail": "End of the failed run log",
