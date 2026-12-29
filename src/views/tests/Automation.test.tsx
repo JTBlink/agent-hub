@@ -1858,6 +1858,38 @@ it("keeps the AgentHub default when only external tasks are available", async ()
   expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
 });
 
+it("assigns a paused mirror to this device from the task list", async () => {
+  const task: api.AutomationTask = {
+    ...hermes,
+    origin: "agent_hub",
+    is_package: true,
+    needs_assignment: true,
+    can_run: false,
+    revision: 7,
+  };
+  vi.mocked(api.getAutomationOverview).mockResolvedValue({
+    tasks: [task],
+    issues: [],
+    hermes_installed: true,
+  });
+  await render();
+  await select("筛选执行设备", "unassigned");
+  const row = container.querySelector("tbody tr")!;
+  expect(row.textContent).toContain("选择执行设备");
+  expect(row.textContent).toContain("多台设备可见");
+  await select("切换「仓库审计」的执行设备", "local");
+  expect(api.saveAutomation).toHaveBeenCalledWith(task.id, 7, {
+    ...task.definition,
+    sync_scope: "shared",
+    enabled: false,
+  });
+  expect(
+    container.querySelector<HTMLSelectElement>(
+      'select[aria-label="筛选执行设备"]',
+    )?.value,
+  ).toBe("all");
+});
+
 it("rebinds a project in the list and requires confirmation before handing off a task", async () => {
   const peer = { id: "device-b", name: "Studio", generation: 0 };
   const task: api.AutomationTask = {
@@ -1914,7 +1946,11 @@ it("rebinds a project in the list and requires confirmation before handing off a
   const confirm = Array.from(
     document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
   ).find((button) => button.textContent === "确认切换")!;
+  vi.mocked(api.saveAutomation).mockRejectedValueOnce(new Error("offline"));
   await act(async () => confirm.click());
+  expect(confirm.isConnected).toBe(true);
+  await act(async () => confirm.click());
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
   expect(api.saveAutomation).toHaveBeenLastCalledWith(
     task.id,
     7,
@@ -4139,7 +4175,7 @@ it("loads only the matching synced task and keeps local bindings until save", as
   await render("/automation?task=synced-task");
   await ariaClick("编辑自动化");
   const form = container.querySelector("form");
-  expect(form?.textContent).toContain("跨设备共享");
+  expect(form?.textContent).toContain("多台设备可见");
   await click("载入同步版本");
   await select("同步范围", "local");
   expect(form?.textContent).not.toContain("载入同步版本");

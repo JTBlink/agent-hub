@@ -23,6 +23,7 @@ export type AssignmentControls = {
   save: (task: AutomationTask, draft: AutomationDraft) => Promise<boolean>;
 };
 
+const LOCAL_DEVICE = "local";
 const trigger =
   "h-7 w-fit max-w-full cursor-pointer gap-1 border-0 bg-transparent px-0 text-xs text-secondary hover:text-accent";
 export function AutomationAssignmentCells({
@@ -44,13 +45,17 @@ export function AutomationAssignmentCells({
     task.can_edit &&
     task.is_package &&
     draft &&
-    !nonLocal;
+    (!nonLocal || task.needs_assignment);
   const disabled = busy || task.status === "running";
   const project = task.pending_project
     ? t("automation.pendingProject", { name: task.pending_project })
     : automationProjectName(task.project, projects) || "—";
+  const unassignedLabel =
+    editable && task.needs_assignment
+      ? t("automation.syncScope.chooseDevice")
+      : t("automation.syncScope.unassigned");
   const name = nonLocal
-    ? (draft?.execution_device?.name ?? t("automation.syncScope.unassigned"))
+    ? (draft?.execution_device?.name ?? unassignedLabel)
     : localName;
   const path = draft?.workdir ?? "";
   const Icon = nonLocal ? Server : Monitor;
@@ -60,7 +65,7 @@ export function AutomationAssignmentCells({
         className="truncate px-2 py-2 text-tertiary"
         title={task.project ?? undefined}
       >
-        {editable ? (
+        {editable && !nonLocal ? (
           <ThemedSelect
             fitContent
             aria-label={t("automation.changeProject", { name: task.name })}
@@ -90,21 +95,41 @@ export function AutomationAssignmentCells({
           project
         )}
       </td>
-      <td className="px-2 py-2 text-tertiary" title={name}>
+      <td
+        className="px-2 py-2 text-tertiary"
+        title={
+          editable && task.pending_project
+            ? t("automation.pendingProjectHelp", { name: task.pending_project })
+            : name
+        }
+      >
         {editable ? (
           <ThemedSelect
             fitContent
             leadingIcon={<Icon size={14} className="shrink-0 text-muted" />}
             aria-label={t("automation.changeDevice", { name: task.name })}
-            value="local"
+            value={task.needs_assignment ? "" : LOCAL_DEVICE}
             disabled={disabled || !!task.pending_project}
             className={trigger}
             renderValue={() => name}
-            onChange={(e) =>
-              setTarget(devices.find((d) => d.id === e.target.value))
-            }
+            onChange={(e) => {
+              if (task.needs_assignment && e.target.value === LOCAL_DEVICE) {
+                void save(task, {
+                  ...draft,
+                  sync_scope: "shared",
+                  enabled: false,
+                });
+                return;
+              }
+              setTarget(devices.find((d) => d.id === e.target.value));
+            }}
           >
-            <option value="local">
+            {task.needs_assignment && (
+              <option disabled value="">
+                {name}
+              </option>
+            )}
+            <option value={LOCAL_DEVICE}>
               {localName} · {t("automation.localHost")}
             </option>
             {devices.map((d) => (
@@ -144,12 +169,13 @@ export function AutomationAssignmentCells({
               confirmLabel={t("automation.handoffConfirm")}
               onClose={() => setTarget(undefined)}
               onConfirm={async () => {
-                await save(task, {
+                const saved = await save(task, {
                   ...draft,
                   sync_scope: "shared",
                   execution_device: target,
                   enabled: false,
                 });
+                if (!saved) return false;
               }}
             />,
             document.body,

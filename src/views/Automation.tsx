@@ -616,11 +616,12 @@ function LocalAutomation({ fleet }: { fleet: boolean }) {
               setProject("all");
             if (
               success &&
-              draft.execution_device?.id !==
-                task.definition?.execution_device?.id
+              (task.needs_assignment ||
+                draft.execution_device?.id !==
+                  task.definition?.execution_device?.id)
             ) {
-              setHost("all");
-              setStatus("all");
+              setHost((host) => (host === currentHost ? "all" : host));
+              setStatus((value) => (value === status ? "all" : value));
             }
             return success;
           },
