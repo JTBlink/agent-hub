@@ -57,7 +57,7 @@ export function AboutSettings({
                 <time dateTime={builtAt} title={builtAt}>
                   {new Intl.DateTimeFormat(i18n.language, {
                     dateStyle: "medium",
-                    timeStyle: "long",
+                    timeStyle: "medium",
                     hour12: false,
                   }).format(new Date(builtAt))}
                 </time>

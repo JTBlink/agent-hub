@@ -6,10 +6,10 @@ import { I18nextProvider } from "react-i18next";
 import { createInstance } from "i18next";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import zh from "../i18n/zh.json";
-import en from "../i18n/en.json";
-import { Settings } from "./Settings";
-import { FeatureConfiguration } from "./FeatureConfiguration";
+import zh from "../../i18n/zh.json";
+import en from "../../i18n/en.json";
+import { Settings } from "../Settings";
+import { FeatureConfiguration } from "../FeatureConfiguration";
 
 const api = vi.hoisted(() => ({
   getAgentLaunchSettings: vi.fn(async () => ({
@@ -43,14 +43,14 @@ const api = vi.hoisted(() => ({
   getBackupDirectory: vi.fn(),
   getRecentLogExcerpt: vi.fn(),
 }));
-vi.mock("../lib/tauri", () => api);
+vi.mock("../../lib/tauri", () => api);
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: async () => "0.1.6" }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
-vi.mock("../context/AppContext", () => ({
+vi.mock("../../context/AppContext", () => ({
   useApp: () => ({ tools: [], refreshTools: vi.fn() }),
 }));
-vi.mock("../context/ThemeContext", () => ({
+vi.mock("../../context/ThemeContext", () => ({
   useThemeContext: () => ({ theme: "dark", setTheme: vi.fn() }),
 }));
 let container: HTMLDivElement;
@@ -146,6 +146,7 @@ it.each([true, false])(
     const time = visiblePanel().querySelector("time");
     expect(time?.dateTime).toBe(import.meta.env.VITE_AGENT_HUB_BUILT_AT);
     expect(time?.textContent).toMatch(/\d{2}:\d{2}:\d{2}/);
+    expect(time?.textContent).not.toMatch(/GMT|UTC/);
     const heading = visiblePanel().querySelector("h3");
     expect(heading?.textContent).toBe(
       debug ? "agent-hub 0.1.6Debug" : "agent-hub 0.1.6",
