@@ -38,6 +38,8 @@ while header := stream.read(9):
                  version='1', why='private-diagnostic'),
             dict(id='key2', name='test', state='needs_login', target='private-address',
                  version='1')])
+        if (state.parent / 'reassigned').exists():
+            reply['result']['machines'][0]['id'] = 'replacement'
         if added:
             reply['result']['machines'].append(added)
     elif method == 'machine.exec':
@@ -45,6 +47,8 @@ while header := stream.read(9):
         stderr = b''
         timed_out = False
         if params['argv'][:2] == ['sh', '-c'] and '/bin/.version' in params['argv'][2]:
+            if (state.parent / 'replace-on-probe').exists():
+                (state.parent / 'reassigned').touch()
             text = subprocess.check_output(params['argv'], text=True)
             code = 0
         elif Path(params['argv'][0]).parent == state.parent / 'Remote Tools':

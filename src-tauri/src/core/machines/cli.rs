@@ -43,11 +43,11 @@ pub(crate) fn execute(
     let core =
         session_sources::core(source).map_err(|_| AppError::invalid_input("无效的连接来源"))?;
     let mut client = core.remote_client().map_err(unavailable)?;
-    let host = client.connected(&target).map_err(unavailable)?;
     let located;
     let path = match cli_path {
         Some(path) => path,
         None => {
+            let host = client.connected(&target).map_err(unavailable)?;
             located = client
                 .probe(&host, None, &locator(POSIX), &locator(WINDOWS))
                 .ok()
@@ -60,6 +60,8 @@ pub(crate) fn execute(
         !path.trim().is_empty() && !path.contains(['\r', '\n']),
         "无法定位远端 CLI，请检查远端安装或指定 --cli-path"
     );
+    // HC dispatches by name. Recheck the ID and session after the locator round trip.
+    let host = client.connected(&target).map_err(unavailable)?;
     let command: Vec<_> = std::iter::once(path).chain(argv.iter().copied()).collect();
     client
         .execute_in(&host, None, &command, None, timeout)

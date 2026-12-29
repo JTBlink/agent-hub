@@ -328,6 +328,14 @@ fn remote_cli_preserves_arguments_and_never_retries_a_task() {
     assert_eq!(error.status.code(), Some(7));
     assert_eq!(error.stderr, br#"{"ok":false}"#);
     fs::write(home.join("calls"), "").unwrap();
+    fs::write(home.join("replace-on-probe"), "").unwrap();
+    let changed = remote(&["key1", "automations", "run", "task"]);
+    assert!(!changed.status.success());
+    assert!(home.join("reassigned").exists());
+    let calls = fs::read_to_string(home.join("calls")).unwrap();
+    assert_eq!(calls.matches("machine.exec").count(), 1);
+    assert!(calls.ends_with("machine.list\n"));
+    fs::write(home.join("calls"), "").unwrap();
     for key in ["test", "missing", "build"] {
         let failure = remote(&[
             key,

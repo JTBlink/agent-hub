@@ -2,7 +2,7 @@
 
 适用：通过 AgentHub CLI 创建、编辑、调度或排查本机或远端定时任务。先执行当前 CLI 的 `automations --help` 和目标子命令 `--help`，以实际安装版本为准；下文的 `$SM` 仍须替换为主文解析出的 CLI 路径。
 
-操作远端任务时，先按[远端 CLI](remote-development.md#远端-cli)选机。把下文的 `"$SM" automations` 换成 `"$SM" remote "$MACHINE_ID" automations`，在同一台机器上查重、修改和回读。任务的同步范围与本次命令的执行机器分别选择。远端不会继承本机的隔离环境变量。
+操作远端任务时，先按[远端 CLI](remote-development.md#远端-cli)选机。在下文每条命令的 `automations` 前插入 `remote --source "$SOURCE" "$MACHINE_ID"`，保留已有的 `--json` 等选项，在同一台机器上查重、修改和回读。任务的同步范围与本次命令的执行机器分别选择。远端不会继承本机的隔离环境变量。
 
 需要做隔离的创建、导入或升级验证时，给 CLI 设置一个新的绝对
 `AGENT_HUB_AUTOMATION_HOME`；`--skills-root` 只隔离 Skill 库，不能用来隔离

@@ -1,7 +1,7 @@
 ---
 name: agent-hub-cli
 metadata:
-  version: "1.42.0"
+  version: "1.42.1"
 description: 通过 agent-hub-cli 创建和管理本机或远程机器上的定时任务，包括脚本、调度、提示词方案、持久状态、执行限制和运行记录。也可通过 Herdr Core 管理个人远程机器、诊断连接、查询资源和告警，在 macOS、Linux 和 Windows 机器上执行命令、运行跨平台构建和回读终端，截取当前电脑屏幕、设置全局截图键、管理和运行桌面快捷指令，管理共享技能库、技能部署和技能组，在桌面应用中打开本地文件或将目录添加为项目，同步和查询代码贡献，以及操作预览浏览器和 Hosts 方案。适用于维护 AgentHub 自动化、跨 Agent 管理受管技能，追查终端 Tab 和 Pane 创建来源，以及排查重启后 Herdr 终端会话丢失和恢复 Codex、Claude Code 历史对话。
 ---
 
@@ -105,7 +105,7 @@ description: 通过 agent-hub-cli 创建和管理本机或远程机器上的定�
 - 变更需有对应授权。同一远端会话已登记该目标或唯一等价的直连 SSH 别名时，添加操作复用现有登记，不执行安装或改名。用 `machines add <SSH别名> --name <名称>` 添加机器，`--session` 指定远端会话，只有用户授权安装或升级远端组件时才加 `--install`。用 `machines rename <机器> <新名称>`、`machines reconnect <机器>` 和 `machines remove <机器> --yes` 管理连接。移除只取消本机登记，远端进程可能继续运行。需要交互认证时通过桌面端处理。
 - 变更后核对返回的清单。结果不明时先重新查看，避免重复写入。该入口使用本机连接，不支持 `--skills-root`。如命令缺失，核对配套 CLI 的版本和编译功能。
 
-操作已配对机器上的 AgentHub 时，用 `"$SM" --json remote "$MACHINE_ID" automations list` 等命令。目标机须安装 CLI。先按[远端 CLI](references/remote-development.md#远端-cli)核对机器和版本，任务 ID、文件和工作目录均来自目标机。
+操作已配对机器上的 AgentHub 时，用 `"$SM" --json remote --source "$SOURCE" "$MACHINE_ID" automations list` 等命令。目标机须安装 CLI。先按[远端 CLI](references/remote-development.md#远端-cli)核对机器和版本，任务 ID、文件和工作目录均来自目标机。
 
 ## 排查终端 Tab 和 Pane 的创建来源
 

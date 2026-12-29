@@ -8,7 +8,7 @@ pub(super) struct Args {
     /// machines list 中的机器 ID 或唯一名称。
     machine: String,
     /// 本机 Herdr Core 连接来源。
-    #[arg(long, default_value = "default")]
+    #[arg(long, default_value = crate::core::herdr::hc::sessions::DEFAULT)]
     source: String,
     /// 远端 CLI 可执行文件路径，默认查找桌面版发布的 CLI 和 PATH。
     #[arg(long)]

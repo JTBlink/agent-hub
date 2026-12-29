@@ -131,7 +131,7 @@ enum Commands {
     },
     /// 截取当前电脑屏幕，或管理全局截图快捷键。需要运行 AgentHub 桌面端。
     Screenshot(screenshot::ScreenshotArgs),
-    /// 汇总、创建、编辑和手动运行自动化任务。远端使用 remote <机器> automations。
+    /// 汇总、创建、编辑和手动运行自动化任务。
     Automations(automation::AutomationArgs),
     /// 查看或修改中央技能库路径。
     Repo(RepoArgs),
