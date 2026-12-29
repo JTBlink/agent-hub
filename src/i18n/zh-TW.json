@@ -3476,6 +3476,8 @@
     "selectAll": "全選",
     "selectionCopied": "選取內容已複製到剪貼簿",
     "clipboardFailed": "剪貼簿操作失敗，請重試。",
+    "clipboardTools": "剪貼簿工具（拖曳可換邊）",
+    "systemHistory": "系統剪貼簿歷史",
     "clipboardHistory": "剪貼簿清單",
     "clipboardHistoryHint": "長按或按右鍵查看剪貼簿清單",
     "clipboardHistoryEmpty": "剪貼簿清單是空的。",

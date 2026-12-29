@@ -1,3 +1,4 @@
+import { FloatingClipboard } from "./FloatingClipboard";
 import { ShotPermissionDialog } from "../features/quickShot/ShotPermissionDialog";
 import { useShotShortcut } from "../features/quickShot/useShotShortcut";
 import { useShotAttachment } from "../hooks/useShotAttachment";
@@ -336,6 +337,7 @@ export function Layout() {
                 hidden={!agentSidebar.taskLaunchVisible}
               />
             )}
+            {started && <FloatingClipboard />}
           </div>
           <WorkbenchStatusBar
             branchRef={setBranchContainer}

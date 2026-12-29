@@ -191,6 +191,8 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::terminal::automation::terminal_automation_create,
         commands::terminal::terminal_write,
         commands::terminal_clipboard::terminal_read_clipboard,
+        #[cfg(target_os = "macos")]
+        commands::terminal_clipboard::open_clipboard_history,
         commands::terminal::terminal_handoff_path,
         commands::terminal::terminal_agent_prompt,
         commands::terminal::terminal_resize,

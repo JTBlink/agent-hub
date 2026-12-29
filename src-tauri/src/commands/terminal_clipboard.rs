@@ -49,3 +49,37 @@ pub async fn terminal_read_clipboard(window: Webview) -> Result<TerminalClipboar
     .await
     .map_err(AppError::io)?
 }
+
+/// Spotlight owns history. Never read its database or record clipboard changes.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn open_clipboard_history(window: Webview) -> Result<(), String> {
+    super::terminal::owner(&window).map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(|| {
+        // Target Spotlight only. If automation is unavailable, show the manual shortcut.
+        let script = r#"
+            tell application "Spotlight" to activate
+            tell application "System Events"
+                tell application process "Spotlight"
+                    repeat 20 times
+                        if frontmost and (count of windows) > 0 then
+                            keystroke "4" using command down
+                            return
+                        end if
+                        delay 0.05
+                    end repeat
+                    error "Spotlight unavailable"
+                end tell
+            end tell
+        "#;
+        crate::core::cli_process::command_with_timeout(
+            "/usr/bin/osascript",
+            &["-e", script],
+            &[],
+            10,
+        )
+        .map(|_| ())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

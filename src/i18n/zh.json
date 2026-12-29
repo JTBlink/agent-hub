@@ -3516,6 +3516,8 @@
     "selectAll": "全选",
     "selectionCopied": "选中内容已复制到剪贴板",
     "clipboardFailed": "剪贴板操作失败，请重试。",
+    "clipboardTools": "剪贴板工具（拖动可换边）",
+    "systemHistory": "系统剪贴板历史",
     "clipboardHistory": "剪贴板列表",
     "clipboardHistoryHint": "长按或右键查看剪贴板列表",
     "clipboardHistoryEmpty": "剪贴板列表为空。",

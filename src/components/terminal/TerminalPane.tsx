@@ -218,6 +218,14 @@ export function TerminalPane({
       clipboard.request(() => visibleRef.current && activeRef.current);
     };
     pasteNow.current = paste;
+    const handleClipboard = (event: Event) => {
+      event.preventDefault();
+      if (!visibleRef.current || !activeRef.current || disposed) return;
+      const action = (event as CustomEvent).detail;
+      if (action === "copy") void copySelection();
+      if (action === "paste") paste();
+    };
+    node.addEventListener("workbench-clipboard", handleClipboard);
     const renderer = createTerminalRenderer(terminal);
     let fontsReady = false;
     let sessionId: string | null = null;
@@ -535,6 +543,7 @@ export function TerminalPane({
       document.fonts?.removeEventListener("loadingdone", redrawFonts);
       input.dispose();
       keyboard.dispose();
+      node.removeEventListener("workbench-clipboard", handleClipboard);
       clipboard.dispose();
       inputQueue.dispose();
       output.dispose();

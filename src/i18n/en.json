@@ -3537,6 +3537,8 @@
     "selectAll": "Select all",
     "selectionCopied": "Selection copied to clipboard",
     "clipboardFailed": "Clipboard operation failed. Please try again.",
+    "clipboardTools": "Clipboard tools (drag to switch sides)",
+    "systemHistory": "System clipboard history",
     "clipboardHistory": "Clipboard history",
     "clipboardHistoryHint": "Hold or right-click to view clipboard history",
     "clipboardHistoryEmpty": "Clipboard history is empty.",

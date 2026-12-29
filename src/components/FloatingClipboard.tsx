@@ -1,0 +1,151 @@
+import { useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { readText } from "@tauri-apps/plugin-clipboard-manager";
+import { ClipboardList, ClipboardPaste, Copy, History, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+
+const sideKey = "workbench.clipboard.side";
+
+export function FloatingClipboard() {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [left, setLeft] = useState(
+    () => localStorage.getItem(sideKey) === "left",
+  );
+  const root = useRef<HTMLDivElement>(null);
+  const drag = useRef<number | null>(null);
+  const target = useRef<Element | null>(null);
+  const mac = /Mac/.test(navigator.platform);
+  const windows = /Win/.test(navigator.platform);
+
+  useEffect(() => {
+    if (!open) return;
+    function outside(e: PointerEvent) {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    }
+    function escape(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setOpen(false);
+    }
+    document.addEventListener("pointerdown", outside, true);
+    window.addEventListener("keydown", escape, true);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      window.removeEventListener("keydown", escape, true);
+    };
+  }, [open]);
+
+  async function run(action: "copy" | "paste" | "history") {
+    setOpen(false);
+    const field = target.current;
+    if (action === "history") {
+      if (mac) {
+        try {
+          await invoke("open_clipboard_history");
+          return;
+        } catch {
+          /* System Events may not have accessibility permission. */
+        }
+      }
+      toast.info(mac ? "⌘ Space → ⌘ 4" : "Win + V");
+      return;
+    }
+    try {
+      if (!(field instanceof HTMLElement) || !field.isConnected) throw Error();
+      field.focus({ preventScroll: true });
+      if (
+        !field.dispatchEvent(
+          new CustomEvent("workbench-clipboard", {
+            bubbles: true,
+            cancelable: true,
+            detail: action,
+          }),
+        )
+      )
+        return;
+      if (action === "copy") {
+        if (!document.execCommand("copy")) throw Error();
+      } else {
+        const text = await readText();
+        if (
+          document.activeElement !== field ||
+          !text ||
+          !document.execCommand("insertText", false, text)
+        )
+          throw Error();
+      }
+    } catch {
+      toast.error(t("terminal.clipboardFailed"));
+    }
+  }
+
+  const actions = [
+    { action: "copy", label: t("common.copy"), Icon: Copy },
+    { action: "paste", label: t("terminal.paste"), Icon: ClipboardPaste },
+    { action: "history", label: t("terminal.systemHistory"), Icon: History },
+  ] as const;
+  const button =
+    "app-button-ghost flex size-7 items-center justify-center rounded-lg p-0";
+  const Toggle = open ? X : ClipboardList;
+  return (
+    <div
+      ref={root}
+      className={`absolute bottom-10 z-30 flex flex-col items-center gap-0.5 rounded-xl ${left ? "left-1" : "right-1"} ${open ? "bg-bg-secondary/90 p-0.5 shadow-md backdrop-blur" : "opacity-50 hover:opacity-100 focus-within:opacity-100"}`}
+      onMouseDown={(e) => e.preventDefault()}
+      onFocusCapture={(e) => {
+        if (!root.current?.contains(e.relatedTarget as Node | null))
+          target.current = e.relatedTarget as Element | null;
+      }}
+    >
+      {open &&
+        actions.map(({ action, label, Icon }) =>
+          action === "history" && !mac && !windows ? null : (
+            <button
+              type="button"
+              className={button}
+              key={action}
+              title={label}
+              aria-label={label}
+              onClick={() => void run(action)}
+            >
+              <Icon size={15} />
+            </button>
+          ),
+        )}
+      <button
+        type="button"
+        className={button + " touch-none cursor-grab active:cursor-grabbing"}
+        aria-expanded={open}
+        title={t("terminal.clipboardTools")}
+        aria-label={t("terminal.clipboardTools")}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          if (!root.current?.contains(document.activeElement))
+            target.current = document.activeElement;
+          drag.current = e.clientX;
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerCancel={() => {
+          drag.current = null;
+        }}
+        onPointerUp={(e) => {
+          if (drag.current === null || Math.abs(e.clientX - drag.current) < 8)
+            return;
+          drag.current = null;
+          const next = e.clientX < innerWidth / 2;
+          setLeft(next);
+          localStorage.setItem(sideKey, next ? "left" : "right");
+        }}
+        onClick={(e) => {
+          if (e.detail && drag.current === null) return;
+          drag.current = null;
+          setOpen(!open);
+        }}
+      >
+        <Toggle size={16} />
+      </button>
+    </div>
+  );
+}
