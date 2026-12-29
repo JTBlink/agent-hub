@@ -80,6 +80,9 @@ pub(in crate::core::automation) fn read(path: &Path) -> Result<ManagedAutomation
         return Err("Unsupported task package or nonportable manifest".into());
     }
     let mut draft = manifest.draft;
+    if draft.execution_device != receipt.execution_device {
+        return Err("Change the execution device using AgentHub, not the task manifest".into());
+    }
     // A formerly uninstalled task must stay paused until explicitly resumed.
     if receipt.state == "legacy_uninstalled" {
         draft.enabled = false;

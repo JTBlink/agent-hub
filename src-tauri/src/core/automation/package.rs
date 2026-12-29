@@ -7,6 +7,7 @@ pub mod catalog;
 mod copy_tests;
 mod creation;
 mod dependencies;
+pub mod devices;
 mod exchange;
 mod hermes_bridge;
 mod layout;
@@ -111,6 +112,8 @@ pub(super) struct Manifest {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Receipt {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution_device: Option<devices::ExecutionDevice>,
     pub revision: u64,
     pub source: String,
     pub identifier: String,

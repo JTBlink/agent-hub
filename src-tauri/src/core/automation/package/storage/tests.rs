@@ -4,6 +4,7 @@ use crate::core::automation::{Provider, Schedule};
 fn damaged_package() -> (tempfile::TempDir, PathBuf) {
     let temp = tempfile::tempdir().unwrap();
     let draft = AutomationDraft {
+        execution_device: None,
         sync_scope: None,
         package_options: None,
         name: "巡检任务".into(),

@@ -1,5 +1,14 @@
 [
   {
+    "id": "automation-devices",
+    "title": "多机器自动化",
+    "description": "在自动化列表切换项目和执行设备，模拟交接后两台设备各自看到的状态。",
+    "status": "已有实现",
+    "path": "/docs/prototypes/automation-devices/",
+    "source": "docs/prototypes/automation-devices/",
+    "implementation": "复用自动化列表和编辑器。原型使用内存中的设备和任务模拟 Git 同步，不连接调度器。"
+  },
+  {
     "id": "quick-shot",
     "title": "快速截图",
     "description": "体验菜单栏、快捷指令和远程工作空间中的本机截图，框选、标注并导出。",

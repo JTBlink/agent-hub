@@ -64,6 +64,7 @@ pub(super) fn agent_starter(shell: &str) -> AutomationDraft {
         )
     };
     let mut draft = AutomationDraft {
+        execution_device: None,
         sync_scope: None,
         package_options: None,
         name: String::new(),
@@ -622,8 +623,9 @@ pub(super) fn all_templates(locale: &str, hermes: bool, shell: &str) -> Vec<Auto
                 command
             };
             let mut draft = AutomationDraft {
-    sync_scope: None,
-    package_options: Some(super::super::package::PackageOptions { version: Some(package.version), dependencies: package.dependencies, hermes: None }),
+                execution_device: None,
+                sync_scope: None,
+                package_options: Some(super::super::package::PackageOptions { version: Some(package.version), dependencies: package.dependencies, hermes: None }),
                 name: title.clone(),
                 description: Some(manifest.description.get(locale)),
                 provider: package.draft.provider,

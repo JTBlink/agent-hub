@@ -6,6 +6,7 @@ fn record() -> AutomationBackup {
         id: format!("agent_hub:{}", uuid::Uuid::new_v4()),
         shell: shell().into(),
         draft: AutomationDraft {
+            execution_device: None,
             sync_scope: None,
             package_options: None,
             name: "Example task".into(),

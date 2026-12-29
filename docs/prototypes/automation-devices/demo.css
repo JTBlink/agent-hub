@@ -1,0 +1,52 @@
+#demo {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  grid-template-rows: 44px minmax(0, 1fr) 32px;
+  height: 100vh;
+  background: var(--color-bg-secondary);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+#demo > header,
+#demo > footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  grid-column: 1/-1;
+}
+#demo > header button {
+  display: flex;
+  align-items: center;
+  height: 30px;
+}
+#demo > aside {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 26px;
+  padding-top: 18px;
+}
+#demo > aside svg {
+  width: 19px;
+  height: 19px;
+}
+#demo > aside svg:last-child {
+  color: var(--color-accent);
+  background: var(--color-surface);
+  box-shadow: 0 0 0 8px var(--color-surface);
+  border-radius: 3px;
+}
+#demo > main {
+  min-width: 0;
+  overflow: auto;
+  padding: 14px;
+  margin-right: 5px;
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  background: var(--color-bg);
+}
+/* The standalone file has no server for the desktop font URLs. */
+#demo .font-mono {
+  font-family: ui-monospace, monospace;
+}

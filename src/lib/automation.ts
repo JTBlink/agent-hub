@@ -169,6 +169,7 @@ export function filterAutomationTasks(
       (status === "all" || task.status === status) &&
       [
         task.name,
+        task.definition?.execution_device?.name,
         task.definition?.description,
         task.identifier,
         task.bundle_id,
@@ -203,6 +204,7 @@ export function automationLastResult(
 
 /** launchd interval jobs expose a cadence, not an authoritative next timestamp. */
 export function isAutomationPaused(task: AutomationTask | undefined): boolean {
+  if (task?.status === "read_only") return false;
   return task?.status === "paused" || task?.definition?.enabled === false;
 }
 
@@ -211,6 +213,7 @@ export function automationNextRun(
   locale: string,
   t: TFunction,
 ): string {
+  if (task?.status === "read_only") return "—";
   if (isAutomationPaused(task)) return t("automation.states.paused");
   if (task?.definition?.schedule.kind === "manual")
     return t("automation.schedules.manual");

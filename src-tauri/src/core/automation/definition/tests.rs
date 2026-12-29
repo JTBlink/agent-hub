@@ -57,6 +57,7 @@ fn shell_entry_keeps_the_full_64_kib_script_budget() {
 #[test]
 fn validates_schedules_and_rejects_missing_directories_without_running_commands() {
     let mut draft = AutomationDraft {
+        execution_device: None,
         sync_scope: None,
         package_options: None,
         files: Vec::new(),

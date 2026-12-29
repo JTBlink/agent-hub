@@ -1,5 +1,7 @@
 import type {
   AutomationOverview,
+  AutomationExecutionDevice,
+  AutomationSyncScope,
   AutomationSchedule,
   AutomationTask,
 } from "./tauri";
@@ -24,8 +26,13 @@ type TaskSummary = Pick<
   | "status"
   | "last_result"
   | "agent_kind"
-> & { schedule_rule: AutomationSchedule | null };
+> & {
+  schedule_rule: AutomationSchedule | null;
+  execution_device?: AutomationExecutionDevice;
+  sync_scope?: AutomationSyncScope;
+};
 interface SavedOverview {
+  local_device_name?: string;
   locale: string;
   savedAt: number;
   tasks: TaskSummary[];
@@ -92,9 +99,22 @@ function task(value: unknown): value is TaskSummary {
     typeof value.origin === "string" &&
     ["agent_hub", "external", "unknown"].includes(value.origin) &&
     typeof value.status === "string" &&
-    ["active", "running", "paused", "completed", "error", "unknown"].includes(
-      value.status,
-    ) &&
+    [
+      "active",
+      "running",
+      "paused",
+      "completed",
+      "error",
+      "unknown",
+      "read_only",
+    ].includes(value.status) &&
+    (value.sync_scope === undefined ||
+      ["shared", "local", "backup"].includes(String(value.sync_scope))) &&
+    (value.execution_device === undefined ||
+      (object(value.execution_device) &&
+        typeof value.execution_device.id === "string" &&
+        typeof value.execution_device.name === "string" &&
+        typeof value.execution_device.generation === "number")) &&
     schedule(value.schedule_rule)
   );
 }
@@ -107,6 +127,8 @@ function read(): SavedOverview[] {
     return values.filter(
       (value): value is SavedOverview =>
         object(value) &&
+        (value.local_device_name === undefined ||
+          typeof value.local_device_name === "string") &&
         typeof value.locale === "string" &&
         typeof value.savedAt === "number" &&
         Number.isFinite(value.savedAt) &&
@@ -129,30 +151,35 @@ export function readAutomationOverviewSummary(
   const saved = read().find((entry) => entry.locale === locale);
   if (!saved) return null;
   return {
+    local_device_name: saved.local_device_name,
     hermes_installed: saved.hermes_installed,
     issues: [],
-    tasks: saved.tasks.map(({ schedule_rule, ...summary }) => ({
-      ...summary,
-      identifier: null,
-      bundle_id: null,
-      icon: null,
-      command: null,
-      prompt: null,
-      location: "",
-      revision: null,
-      can_edit: false,
-      can_run: false,
-      definition: schedule_rule
-        ? {
-            name: summary.name,
-            provider: summary.source === "hermes" ? "hermes" : "system",
-            content: "",
-            workdir: summary.project,
-            schedule: schedule_rule,
-            enabled: summary.status !== "paused",
-          }
-        : null,
-    })),
+    tasks: saved.tasks.map(
+      ({ schedule_rule, execution_device, sync_scope, ...summary }) => ({
+        ...summary,
+        identifier: null,
+        bundle_id: null,
+        icon: null,
+        command: null,
+        prompt: null,
+        location: "",
+        revision: null,
+        can_edit: false,
+        can_run: false,
+        definition: schedule_rule
+          ? {
+              name: summary.name,
+              execution_device,
+              sync_scope,
+              provider: summary.source === "hermes" ? "hermes" : "system",
+              content: "",
+              workdir: summary.project,
+              schedule: schedule_rule,
+              enabled: summary.status !== "paused",
+            }
+          : null,
+      }),
+    ),
   };
 }
 
@@ -165,6 +192,7 @@ export function saveAutomationOverviewSummary(
   const entry: SavedOverview = {
     locale,
     savedAt: Date.now(),
+    local_device_name: data.local_device_name,
     hermes_installed: data.hermes_installed,
     tasks: data.tasks.map((value) => {
       const kind = automationTaskAgentKind(value);
@@ -182,6 +210,8 @@ export function saveAutomationOverviewSummary(
         status: value.status,
         last_result: value.last_result,
         schedule_rule: value.definition?.schedule ?? null,
+        sync_scope: value.definition?.sync_scope,
+        execution_device: value.definition?.execution_device,
       };
     }),
   };

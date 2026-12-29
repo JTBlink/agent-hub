@@ -138,6 +138,8 @@ pub enum SyncScope {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct AutomationDraft {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution_device: Option<super::package::devices::ExecutionDevice>,
     /// Absent on pre-scope tasks. Preserve their sharing behavior and fingerprint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sync_scope: Option<SyncScope>,

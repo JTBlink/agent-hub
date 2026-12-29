@@ -127,7 +127,10 @@ pub(in crate::core::automation) fn export(registry: &store::Registry) -> Result<
             continue;
         };
         let receipt = receipt(task)?;
-        if receipt.state == "synced" || receipt.removal_pending || receipt.archived {
+        if (receipt.state == "synced" && !receipt.pending_backup)
+            || receipt.removal_pending
+            || receipt.archived
+        {
             continue;
         }
         let previous = read(&task.id)?;

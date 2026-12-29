@@ -11,6 +11,7 @@ fn edited_files_increment_revision_and_queue_the_custom_script_for_backup() {
         id: format!("agent_hub:{}", uuid::Uuid::new_v4()),
         revision: 1,
         draft: AutomationDraft {
+            execution_device: None,
             sync_scope: None,
             package_options: None,
             files: vec![

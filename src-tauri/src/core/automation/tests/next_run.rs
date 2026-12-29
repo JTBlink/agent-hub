@@ -74,6 +74,7 @@ fn task() -> AutomationTask {
     task.is_package = true;
     task.can_run = true;
     task.definition = Some(AutomationDraft {
+        execution_device: None,
         sync_scope: None,
         name: task.name.clone(),
         description: None,

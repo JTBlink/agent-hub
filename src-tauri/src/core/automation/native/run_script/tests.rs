@@ -14,6 +14,7 @@ fn archives_legacy_output_and_preserves_independent_run_results() {
         std::fs::write(dir.join(name), value).unwrap();
     }
     let mut draft = AutomationDraft {
+        execution_device: None,
         sync_scope: None,
         package_options: None,
         files: Vec::new(),

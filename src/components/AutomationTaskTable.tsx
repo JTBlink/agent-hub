@@ -1,3 +1,7 @@
+import {
+  AutomationAssignmentCells,
+  type AssignmentControls,
+} from "./AutomationAssignmentCells";
 import type { ReactNode } from "react";
 import {
   closestCenter,
@@ -22,7 +26,6 @@ import { automationTaskAgent } from "../lib/automationAgents";
 import { useDefaultAgentKey } from "../hooks/useDefaultAgentKey";
 import {
   automationNextRun,
-  automationProjectName,
   automationSchedule,
   automationTime,
   isAutomationPaused,
@@ -41,8 +44,8 @@ const columns = [
   ["name", "w-[clamp(13rem,20cqw,21rem)]"],
   ["schedule", "w-auto"],
   ["project", "w-[clamp(9rem,12cqw,13rem)]"],
+  ["host", "w-[clamp(9rem,12cqw,14rem)]"],
   ["agent", "w-[clamp(5.5rem,8cqw,9rem)]"],
-  ["host", "w-[4.75rem]"],
   ["nextRun", "w-auto"],
   ["lastRun", "w-auto"],
   ["status", "w-[5.75rem]"],
@@ -84,6 +87,10 @@ function FilterHeader({
 }
 
 export function AutomationTaskTable({
+  assignment,
+  host,
+  hosts,
+  onHost,
   tasks,
   projects,
   project,
@@ -100,6 +107,10 @@ export function AutomationTaskTable({
   onReorder,
   actions,
 }: {
+  assignment: AssignmentControls;
+  host: string;
+  hosts: Map<string, string>;
+  onHost: (value: string) => void;
   tasks: AutomationTask[];
   projects: Project[];
   project: string;
@@ -133,82 +144,98 @@ export function AutomationTaskTable({
       aria-busy={loading}
       className="overflow-x-auto rounded-xl border border-border-subtle bg-surface [container-type:inline-size]"
     >
-      <table className="w-full min-w-[68rem] table-fixed border-collapse text-left text-xs">
-        <caption className="sr-only">{t("automation.title")}</caption>
-        <colgroup>
-          {columns.map(([key, width]) => (
-            <col key={key} className={width} />
-          ))}
-          <col className="w-[6.5rem]" />
-        </colgroup>
-        <thead className="border-b border-border-subtle bg-bg-secondary text-muted">
-          <tr>
-            {columns.map(([key]) =>
-              key === "project" ? (
-                <FilterHeader
-                  key={key}
-                  title={t("automation.columns.project")}
-                  label={t("automation.projectFilter")}
-                  selected={project}
-                  onChange={onProject}
-                >
-                  <option value="all">{t("automation.allProjects")}</option>
-                  {hasUnassigned && (
-                    <option
-                      value="none"
-                      title={t("automation.unassignedProject")}
-                    >
-                      {unassignedProject}
-                    </option>
-                  )}
-                  {projectOptions.map(({ value, label }) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </FilterHeader>
-              ) : key === "status" ? (
-                <FilterHeader
-                  key={key}
-                  title={t("automation.columns.status")}
-                  label={t("automation.statusFilter")}
-                  selected={status}
-                  onChange={onStatus}
-                >
-                  <option value="all">{t("automation.allStatuses")}</option>
-                  {[
-                    "active",
-                    "running",
-                    "paused",
-                    "completed",
-                    "error",
-                    "unknown",
-                  ].map((value) => (
-                    <option key={value} value={value}>
-                      {t(`automation.states.${value}`)}
-                    </option>
-                  ))}
-                </FilterHeader>
-              ) : (
-                <th
-                  key={key}
-                  scope="col"
-                  className="px-2 py-3 font-medium first:pl-8"
-                >
-                  {t(`automation.columns.${key}`)}
-                </th>
-              ),
-            )}
-            <th scope="col">
-              <span className="sr-only">{t("automation.details")}</span>
-            </th>
-          </tr>
-        </thead>
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragEnd={handleDragEnd}
-        >
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragEnd={handleDragEnd}
+      >
+        <table className="w-full min-w-[68rem] table-fixed border-collapse text-left text-xs">
+          <caption className="sr-only">{t("automation.title")}</caption>
+          <colgroup>
+            {columns.map(([key, width]) => (
+              <col key={key} className={width} />
+            ))}
+            <col className="w-[6.5rem]" />
+          </colgroup>
+          <thead className="border-b border-border-subtle bg-bg-secondary text-muted">
+            <tr>
+              {columns.map(([key]) =>
+                key === "project" ? (
+                  <FilterHeader
+                    key={key}
+                    title={t("automation.columns.project")}
+                    label={t("automation.projectFilter")}
+                    selected={project}
+                    onChange={onProject}
+                  >
+                    <option value="all">{t("automation.allProjects")}</option>
+                    {hasUnassigned && (
+                      <option
+                        value="none"
+                        title={t("automation.unassignedProject")}
+                      >
+                        {unassignedProject}
+                      </option>
+                    )}
+                    {projectOptions.map(({ value, label }) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </FilterHeader>
+                ) : key === "host" ? (
+                  <FilterHeader
+                    key={key}
+                    title={t("automation.columns.host")}
+                    label={t("automation.hostFilter")}
+                    selected={host}
+                    onChange={onHost}
+                  >
+                    <option value="all">{t("automation.allHosts")}</option>
+                    {Array.from(hosts, ([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </FilterHeader>
+                ) : key === "status" ? (
+                  <FilterHeader
+                    key={key}
+                    title={t("automation.columns.status")}
+                    label={t("automation.statusFilter")}
+                    selected={status}
+                    onChange={onStatus}
+                  >
+                    <option value="all">{t("automation.allStatuses")}</option>
+                    {[
+                      "active",
+                      "running",
+                      "paused",
+                      "read_only",
+                      "completed",
+                      "error",
+                      "unknown",
+                    ].map((value) => (
+                      <option key={value} value={value}>
+                        {t(`automation.states.${value}`)}
+                      </option>
+                    ))}
+                  </FilterHeader>
+                ) : (
+                  <th
+                    key={key}
+                    scope="col"
+                    className="px-2 py-3 font-medium first:pl-8"
+                  >
+                    {t(`automation.columns.${key}`)}
+                  </th>
+                ),
+              )}
+              <th scope="col">
+                <span className="sr-only">{t("automation.details")}</span>
+              </th>
+            </tr>
+          </thead>
           <SortableContext
             items={tasks.map((task) => task.id)}
             strategy={verticalListSortingStrategy}
@@ -217,6 +244,7 @@ export function AutomationTaskTable({
               {tasks.map((task) => (
                 <AutomationTaskRow
                   key={task.id}
+                  assignment={assignment}
                   task={task}
                   projects={projects}
                   agent={automationTaskAgent(
@@ -233,8 +261,8 @@ export function AutomationTaskTable({
               ))}
             </tbody>
           </SortableContext>
-        </DndContext>
-      </table>
+        </table>
+      </DndContext>
       {!tasks.length && (
         <div className="flex flex-col items-center gap-3 px-5 py-14 text-center text-muted">
           <Clock3 aria-hidden="true" className="h-7 w-7" />
@@ -246,6 +274,7 @@ export function AutomationTaskTable({
 }
 
 function AutomationTaskRow({
+  assignment,
   task,
   projects,
   agent,
@@ -254,6 +283,7 @@ function AutomationTaskRow({
   onOpen,
   actions,
 }: {
+  assignment: AssignmentControls;
   task: AutomationTask;
   projects: Project[];
   agent: ReturnType<typeof automationTaskAgent>;
@@ -288,12 +318,14 @@ function AutomationTaskRow({
         isDragging && "relative z-10 bg-surface-hover",
       )}
       onClick={(event) => {
+        if (!event.currentTarget.contains(event.target as Node)) return;
         if ((event.target as Element).closest("button,a,input,select,textarea"))
           return;
         onOpen(task.id);
       }}
       onKeyDown={(event) => {
         if (event.key !== "Enter" && event.key !== " ") return;
+        if (!event.currentTarget.contains(event.target as Node)) return;
         if ((event.target as Element).closest("button,a,input,select,textarea"))
           return;
         event.preventDefault();
@@ -347,19 +379,13 @@ function AutomationTaskRow({
       <td className="truncate px-2 py-3 text-tertiary" title={task.schedule}>
         {automationSchedule(task, t)}
       </td>
-      <td
-        className="truncate px-2 py-3 text-tertiary"
-        title={task.project ?? undefined}
-      >
-        {task.pending_project
-          ? t("automation.pendingProject", { name: task.pending_project })
-          : automationProjectName(task.project, projects) || unassignedProject}
-      </td>
+      <AutomationAssignmentCells
+        task={task}
+        controls={assignment}
+        projects={projects}
+      />
       <td className="px-2 py-3 text-tertiary">
         <AutomationAgentCell agent={agent} task={task} />
-      </td>
-      <td className="break-words px-2 py-3 text-tertiary">
-        {t("automation.localHost")}
       </td>
       <td className="break-words px-2 py-3 text-tertiary">
         <span
@@ -379,9 +405,11 @@ function AutomationTaskRow({
         </span>
       </td>
       <td className="break-words px-2 py-3 text-tertiary">
-        {automationTime(task.last_run, i18n.language) ||
-          t("automation.unknown")}
-        {task.last_result && (
+        {task.status === "read_only"
+          ? "—"
+          : automationTime(task.last_run, i18n.language) ||
+            t("automation.unknown")}
+        {task.status !== "read_only" && task.last_result && (
           <span
             className={cn(
               "mt-1 block truncate text-xs",

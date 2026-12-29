@@ -92,7 +92,12 @@ pub(super) fn read_registry_with_archives(
                 continue;
             }
         };
-        if receipt.pending_backup || record.revision != receipt.revision {
+        // A queued handoff belongs to the previous owner until it is uploaded.
+        // A later filesystem edit must still pass the current device check.
+        let modified = record.revision != receipt.revision;
+        if modified && super::package::devices::authorize(root, &record, &receipt).is_err() {
+            issues.push(format!("{}: read-only task modified on disk", record.id));
+        } else if receipt.pending_backup || modified {
             registry
                 .pending_backup
                 .insert(record.id.clone(), Some(record.draft.clone()));
@@ -242,6 +247,12 @@ pub(super) fn write_registry(root: &Path, registry: &Registry) -> Result<(), Str
                 return Err("Task package changed during metadata update; retry".into());
             }
             let mut receipt = super::package::receipt(record)?;
+            if record.revision != receipt.revision
+                && super::package::devices::authorize(root, record, &receipt).is_err()
+            {
+                // Do not acknowledge unexported edits or clear a queued handoff.
+                continue;
+            }
             receipt.revision = record.revision;
             receipt.fingerprint = super::package::storage_fingerprint(&record.draft)?;
             receipt.pending_backup = registry.pending_backup.contains_key(&record.id);

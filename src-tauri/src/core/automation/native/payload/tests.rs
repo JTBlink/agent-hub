@@ -3,6 +3,7 @@ use crate::core::automation::{Provider, Schedule};
 
 fn draft(workspace: &Path) -> AutomationDraft {
     AutomationDraft {
+        execution_device: None,
         sync_scope: None,
         package_options: None,
         files: Vec::new(),

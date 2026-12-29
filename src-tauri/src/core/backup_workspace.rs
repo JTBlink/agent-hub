@@ -336,6 +336,10 @@ pub(crate) fn prepare_unlocked(store: &SkillStore) -> Result<()> {
         git_backup::ensure_no_interrupted_git_operation(&root)?;
     }
     super::shared_skill_index::register_missing(store)?;
+    super::automation::package::devices::publish(
+        &crate::commands::git_backup::effective_device_name(store),
+    )
+    .map_err(anyhow::Error::msg)?;
     super::automation::backup::flush(&sync_metadata::metadata_dir()).map_err(anyhow::Error::msg)?;
     sync_metadata::write_all_from_db_unlocked(store)?;
     let live = central_repo::skills_dir();

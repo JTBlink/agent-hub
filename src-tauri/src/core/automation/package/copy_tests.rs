@@ -9,6 +9,7 @@ fn copied_packages_preserve_all_declared_content_and_isolate_edits_and_private_s
     let project = temp.path().join("project");
     std::fs::create_dir(&project).unwrap();
     let draft = AutomationDraft {
+        execution_device: None,
         sync_scope: None,
         package_options: Some(PackageOptions {
             version: Some("1.2.3".into()),

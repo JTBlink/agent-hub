@@ -1,3 +1,4 @@
+import { useAutomationAssignments } from "../hooks/useAutomationAssignments";
 import { AutomationCustomActions } from "../components/AutomationCustomActions";
 import { runAutomationAction } from "../lib/tauri";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -183,9 +184,21 @@ export function Automation() {
   const matchesProject = (task: AutomationTask) =>
     currentProject === "all" ||
     automationProjectKey(task.project) === currentProject;
-  const tasks = visible.filter(matchesProject);
+  const {
+    localName,
+    currentHost,
+    hosts,
+    matchesHost,
+    setHost,
+    projectOptions,
+  } = useAutomationAssignments(data, sortedTasks, projects);
+  const tasks = visible.filter(
+    (task) => matchesProject(task) && matchesHost(task),
+  );
   const hiddenCount = hideBuiltin
-    ? matching.filter((task) => task.is_builtin && matchesProject(task)).length
+    ? matching.filter(
+        (task) => task.is_builtin && matchesProject(task) && matchesHost(task),
+      ).length
     : 0;
   const selected = restored
     ? undefined
@@ -310,6 +323,8 @@ export function Automation() {
           initialDraft={copyDraft ?? undefined}
           restoreBackup={editor === "restore"}
           initialInactivePrompt={resume?.inactivePrompt}
+          localName={localName}
+          executionDevices={data?.execution_devices}
           hermesInstalled={data?.hermes_installed ?? false}
           onClose={() => {
             setEditor(null);
@@ -382,6 +397,7 @@ export function Automation() {
           refreshKey={generation}
           key={selectedId}
           task={selected}
+          localName={localName}
           projectName={automationProjectName(
             selected?.project ?? null,
             projects,
@@ -544,6 +560,37 @@ export function Automation() {
       />
       {feedback}
       <AutomationTaskTable
+        assignment={{
+          localName,
+          devices: data?.execution_devices ?? [],
+          busy: busyId !== null || restored,
+          projectOptions,
+          save: async (task, draft) => {
+            const success = await perform(
+              task,
+              () => saveAutomation(task.id, task.revision, draft),
+              t("automation.saved"),
+            );
+            if (
+              success &&
+              currentProject !== "all" &&
+              currentProject !== automationProjectKey(draft.workdir)
+            )
+              setProject("all");
+            if (
+              success &&
+              draft.execution_device?.id !==
+                task.definition?.execution_device?.id
+            ) {
+              setHost("all");
+              setStatus("all");
+            }
+            return success;
+          },
+        }}
+        host={currentHost}
+        hosts={hosts}
+        onHost={setHost}
         status={status}
         onStatus={setStatus}
         project={currentProject}

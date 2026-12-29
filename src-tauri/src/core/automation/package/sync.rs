@@ -78,6 +78,7 @@ fn receive(
     archive: Option<&Path>,
 ) -> Result<(), String> {
     let guard = lock(state, id)?;
+    devices::check_incoming(None, remote.draft.execution_device.as_ref())?;
     if let Some(path) = archive {
         let archived = read(path)?;
         checked(state, &archived)?;
@@ -92,6 +93,10 @@ fn receive(
         {
             return Err("Cannot restore a locally changed task package".into());
         }
+        devices::check_incoming(
+            r.execution_device.as_ref(),
+            remote.draft.execution_device.as_ref(),
+        )?;
         r.archived = false;
         write_receipt(&archived, &r)?;
         drop(guard);
@@ -141,11 +146,19 @@ fn refresh(
     if remote.shell != backup::shell() {
         return Ok(());
     }
+    devices::check_incoming(
+        local.draft.execution_device.as_ref(),
+        remote.draft.execution_device.as_ref(),
+    )?;
     let hint = bindings::read(&local.id)?;
     let mut current = local.clone();
     if let Some(name) = hint.as_ref().and_then(|h| h.directory.as_deref()) {
         let path = checked(state, local)?;
         if path.file_name().and_then(|v| v.to_str()) != Some(name)
+            && !path
+                .join(".local/env")
+                .try_exists()
+                .map_err(|e| e.to_string())?
             && !root(state)
                 .join(name)
                 .try_exists()

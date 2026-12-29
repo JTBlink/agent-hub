@@ -49,6 +49,7 @@ fn refuses_unmanaged_files_and_linked_template_directories() {
     fs::create_dir_all(workspace.join("bundle")).unwrap();
     fs::create_dir(&outside).unwrap();
     let draft = AutomationDraft {
+        execution_device: None,
         sync_scope: None,
         package_options: None,
         name: "Template".into(),

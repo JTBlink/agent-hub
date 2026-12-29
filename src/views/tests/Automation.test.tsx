@@ -1823,6 +1823,104 @@ it("keeps the AgentHub default when only external tasks are available", async ()
   expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
 });
 
+it("rebinds a project in the list and requires confirmation before handing off a task", async () => {
+  const peer = { id: "device-b", name: "Studio", generation: 0 };
+  const task: api.AutomationTask = {
+    ...hermes,
+    origin: "agent_hub",
+    is_package: true,
+    revision: 7,
+    project: "/old",
+    definition: {
+      ...hermes.definition!,
+      workdir: "/old",
+      sync_scope: "backup",
+    },
+  };
+  vi.mocked(api.getProjectMetadata).mockResolvedValue([
+    { ...makeProject(), name: "Website", path: "/web" },
+  ]);
+  vi.mocked(api.getAutomationOverview).mockResolvedValue({
+    local_device_name: "Laptop",
+    execution_devices: [peer],
+    hermes_installed: true,
+    issues: [],
+    tasks: [
+      task,
+      {
+        ...task,
+        id: "remote",
+        name: "远端计划",
+        status: "read_only",
+        can_run: false,
+        can_edit: false,
+        definition: {
+          ...task.definition!,
+          sync_scope: "shared",
+          execution_device: peer,
+        },
+      },
+    ],
+  });
+  await render();
+  expect(container.querySelector("tbody")?.textContent).toContain("Laptop");
+  await select("筛选执行设备", peer.id);
+  expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
+  expect(container.querySelector("tbody")?.textContent).toContain("只读");
+  expect(container.querySelector("tbody select")).toBeNull();
+  await select("筛选执行设备", "all");
+  await select("切换「仓库审计」的项目", "/web");
+  expect(api.saveAutomation).toHaveBeenCalledWith(task.id, 7, {
+    ...task.definition,
+    workdir: "/web",
+  });
+  await select("切换「仓库审计」的执行设备", peer.id);
+  expect(api.saveAutomation).toHaveBeenCalledTimes(1);
+  const confirm = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
+  ).find((button) => button.textContent === "确认切换")!;
+  await act(async () => confirm.click());
+  expect(api.saveAutomation).toHaveBeenLastCalledWith(
+    task.id,
+    7,
+    expect.objectContaining({
+      execution_device: peer,
+      sync_scope: "shared",
+      enabled: false,
+    }),
+  );
+  expect(container.querySelector("h1")?.textContent).not.toBe(task.name);
+});
+
+it("assigns a shared task to one peer and leaves it paused until reviewed there", async () => {
+  const peer = { id: "device-b", name: "Studio", generation: 0 };
+  vi.mocked(api.getAutomationOverview).mockResolvedValue({
+    tasks: [],
+    issues: [],
+    hermes_installed: false,
+    execution_devices: [peer],
+  });
+  await render();
+  await click("新建自动化");
+  await input("名称", "指定设备");
+  await input("执行命令", "printf test");
+  await select("同步范围", "shared");
+  await select("执行设备", peer.id);
+  expect(container.querySelector("form")?.textContent).toContain(
+    "请在 Studio 上确认",
+  );
+  await click("创建");
+  expect(api.saveAutomation).toHaveBeenCalledWith(
+    null,
+    null,
+    expect.objectContaining({
+      sync_scope: "shared",
+      execution_device: peer,
+      enabled: false,
+    }),
+  );
+});
+
 it("lets a new task stay local without changing its schedule", async () => {
   await render();
   await click("新建自动化");

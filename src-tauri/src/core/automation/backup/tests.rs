@@ -29,6 +29,7 @@ fn automatic_git_backup_pushes_task_changes_and_restores_only_dormant_definition
         id: id.clone(),
         revision: 1,
         draft: AutomationDraft {
+            execution_device: None,
             sync_scope: None,
             package_options: None,
             files: vec![super::super::AutomationScriptFile {
@@ -176,6 +177,7 @@ fn exports_only_definitions_and_keeps_remote_changes_until_a_local_edit() {
     std::fs::create_dir(&root).unwrap();
     let id = format!("agent_hub:{}", uuid::Uuid::new_v4());
     let draft = AutomationDraft {
+        execution_device: None,
         sync_scope: None,
         package_options: None,
         files: Vec::new(),
@@ -228,6 +230,7 @@ fn importing_definitions_does_not_create_scheduler_registrations_or_runtime_stat
     let target = temp.path().join("target");
     let id = format!("agent_hub:{}", uuid::Uuid::new_v4());
     let draft = AutomationDraft {
+        execution_device: None,
         sync_scope: None,
         package_options: None,
         files: Vec::new(),

@@ -31,6 +31,16 @@ pub(super) fn edit(
     if !synced && draft.sync_scope.is_none() {
         draft.sync_scope = old.draft.sync_scope;
     }
+    let mut receipt = receipt(&old)?;
+    let delegated = if synced {
+        false
+    } else {
+        devices::authorize(state, &old, &receipt)?;
+        if draft.sync_scope.is_none() && old.draft.sync_scope.is_none() {
+            draft.sync_scope = Some(super::super::SyncScope::Shared);
+        }
+        devices::assign(state, &mut draft, receipt.execution_device.as_ref())?
+    };
     let path = checked(state, &old)?;
     if Some(old.revision) != revision {
         return Err("Task changed; refresh before saving".into());
@@ -68,7 +78,7 @@ pub(super) fn edit(
     if draft.script_dir != old.draft.script_dir {
         return Err("Task package directories cannot be moved while editing".into());
     }
-    let mut receipt = receipt(&old)?;
+    let previous_receipt = receipt.clone();
     if synced
         && (receipt.state != "synced"
             || receipt.pending_backup
@@ -118,7 +128,10 @@ pub(super) fn edit(
     write_receipt(&old, &receipt)?;
     let result = (|| {
         if registered {
-            if old.draft.provider == Provider::System {
+            if delegated && old.draft.provider == Provider::Hermes {
+                super::registration::adapter(old.draft.provider).remove(state, &old)?;
+                receipt.identifier.clear();
+            } else if old.draft.provider == Provider::System {
                 detach(&old)?;
             } else {
                 super::registration::adapter(old.draft.provider).apply(
@@ -138,12 +151,18 @@ pub(super) fn edit(
                 hermes: None,
             });
         super::storage::materialize(&next, options.dependencies, options.hermes)?;
+        receipt.execution_device = next.draft.execution_device.clone();
         receipt.revision = next.revision;
         receipt.fingerprint = super::storage::fingerprint(&next.draft)?;
         receipt.pending_backup = !synced;
-        receipt.state = if synced { "synced" } else { "pending" }.into();
+        receipt.state = if synced || delegated {
+            "synced"
+        } else {
+            "pending"
+        }
+        .into();
         write_receipt(&next, &receipt)?;
-        if !synced {
+        if !synced && !delegated {
             prepare_at(state, &next)?;
         }
         Ok::<_, String>(())
@@ -151,9 +170,10 @@ pub(super) fn edit(
     if let Err(error) = result {
         let rollback = (|| {
             super::storage::materialize(&old, manifest.dependencies, manifest.hermes)?;
-            receipt.revision = old.revision;
-            receipt.fingerprint = super::storage::fingerprint(&old.draft)?;
-            receipt.state = if synced { "synced" } else { "pending" }.into();
+            receipt = previous_receipt.clone();
+            if registered {
+                receipt.state = "pending".into();
+            }
             write_receipt(&old, &receipt)?;
             if registered {
                 prepare_at(state, &old)?;

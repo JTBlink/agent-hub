@@ -248,6 +248,7 @@ pub fn import_definition(
     package.validate()?;
     package.draft.enabled = false;
     package.draft.workdir = workdir;
+    package.draft.execution_device = None;
     if package.draft.sync_scope == Some(super::super::SyncScope::Shared) {
         package.draft.sync_scope = Some(super::super::SyncScope::Backup);
     }
@@ -268,6 +269,7 @@ pub fn export_package(id: &str, target: &Path) -> Result<(), String> {
     let path = checked(&state, &record)?;
     let manifest = super::layout::read_manifest(&path)?;
     let mut draft = record.draft;
+    draft.execution_device = None;
     draft.script_dir = None;
     draft.workdir = None;
     draft.package_options = None;

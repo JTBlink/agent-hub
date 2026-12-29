@@ -24,6 +24,7 @@ pub(super) fn migrate_using(
 ) -> Result<String, String> {
     let Some(old) = store::legacy_task(state, id)? else {
         let record = find(state, id)?;
+        devices::authorize(state, &record, &receipt(&record)?)?;
         let path = checked(state, &record)?;
         let ascii = path.file_name().is_some_and(|name| name.is_ascii());
         let unchanged = match directory {

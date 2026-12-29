@@ -29,6 +29,7 @@ pub(super) fn from_task(
             draft.workdir = None;
         }
     }
+    draft.execution_device = None;
     // Copying a task never opts the new identity into automatic distribution.
     if draft.sync_scope == Some(super::SyncScope::Shared) {
         draft.sync_scope = Some(super::SyncScope::Backup);

@@ -155,6 +155,15 @@ pub(super) fn merge(report: &mut AutomationOverview, root: &Path) {
             }
         }
         if task.is_package {
+            if super::package::receipt(&record)
+                .and_then(|r| super::package::devices::authorize(root, &record, &r))
+                .is_err()
+            {
+                task.status = "read_only".into();
+                task.can_edit = false;
+                task.can_run = false;
+                task.next_run = None;
+            }
             task.pending_project = super::package::pending_project(&record);
             if task.pending_project.is_some() {
                 task.can_run = false;
@@ -204,6 +213,9 @@ pub fn save(
             }
         }
         return super::package::save(id, revision, draft);
+    }
+    if draft.execution_device.is_some() {
+        return Err("Migrate this task to a package before assigning an execution device".into());
     }
     draft.validate()?;
     // An explicit edit can repair an invalid workspace script.

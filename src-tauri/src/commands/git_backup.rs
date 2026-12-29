@@ -39,7 +39,7 @@ pub(crate) fn sync_engine_pref(store: &SkillStore) {
 /// Resolve the device name (§4.3 设备命名): the persisted setting, or a
 /// hostname-derived default that is persisted on first use so it stays stable
 /// across sessions.
-fn effective_device_name(store: &SkillStore) -> String {
+pub(crate) fn effective_device_name(store: &SkillStore) -> String {
     let saved = store
         .get_setting("backup_device_name")
         .ok()

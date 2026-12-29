@@ -59,6 +59,7 @@ pub(super) fn prepare_using(
     let path = checked(state, original)?;
     let mut record = original.clone();
     let mut receipt = receipt(&record)?;
+    devices::authorize(state, &record, &receipt)?;
     record.identifier = receipt.identifier.clone();
     record.location = receipt.location.clone();
     if receipt.removal_pending {
@@ -231,7 +232,9 @@ pub(super) fn recover_update(
         snapshot.manifest.hermes,
     )?;
     let mut restored = snapshot.receipt;
-    restored.state = "prepare_failed".into();
+    if restored.state != "synced" {
+        restored.state = "prepare_failed".into();
+    }
     restored.error = Some("Interrupted update was restored; edit or run the task to retry".into());
     write_receipt(&snapshot.record, &restored)?;
     fs::remove_file(path.join(".local/operation.json")).map_err(|e| e.to_string())?;
@@ -242,6 +245,7 @@ pub(in crate::core::automation) fn remove(id: &str, delete_data: bool) -> Result
     let state = store::root();
     let _lock = lock(&state, id)?;
     let record = find(&state, id)?;
+    devices::authorize(&state, &record, &receipt(&record)?)?;
     let path = checked(&state, &record)?;
     cleanup_at(&state, &record)?;
     if !delete_data {

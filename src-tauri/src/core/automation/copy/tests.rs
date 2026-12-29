@@ -12,6 +12,7 @@ fn task() -> AutomationTask {
     task.can_edit = true;
     task.revision = Some(7);
     task.definition = Some(AutomationDraft {
+        execution_device: None,
         sync_scope: None,
         package_options: None,
         name: task.name.clone(),

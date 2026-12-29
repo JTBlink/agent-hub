@@ -43,7 +43,13 @@ export { prepareFilePreview } from "./filePreviewApi";
 export type AutomationSource =
   "launchd" | "cron" | "systemd" | "windows" | "hermes";
 export type AutomationTaskStatus =
-  "active" | "running" | "paused" | "completed" | "error" | "unknown";
+  | "active"
+  | "running"
+  | "paused"
+  | "completed"
+  | "error"
+  | "unknown"
+  | "read_only";
 export type AutomationTaskOrigin = "agent_hub" | "external" | "unknown";
 export type AutomationSchedule =
   | { kind: "manual" }
@@ -61,7 +67,13 @@ export interface AutomationScriptFile {
   content: string;
 }
 export type AutomationSyncScope = "backup" | "local" | "shared";
+export interface AutomationExecutionDevice {
+  id: string;
+  name: string;
+  generation: number;
+}
 export interface AutomationDraft {
+  execution_device?: AutomationExecutionDevice;
   sync_scope?: AutomationSyncScope;
   package_options?: {
     version?: string | null;
@@ -107,6 +119,8 @@ export interface AutomationTask {
   location: string;
 }
 export interface AutomationOverview {
+  local_device_name?: string;
+  execution_devices?: AutomationExecutionDevice[];
   tasks: AutomationTask[];
   issues: {
     source: AutomationSource | "agent_hub";

@@ -105,6 +105,12 @@ fn flush_from(root: &Path, metadata: &Path) -> Result<(), String> {
     let mut registry = store::read_registry(root)?;
     if !registry.backup_initialized {
         for task in &registry.tasks {
+            if super::package::directory(task).is_some() {
+                let receipt = super::package::receipt(task)?;
+                if super::package::devices::authorize(root, task, &receipt).is_err() {
+                    continue;
+                }
+            }
             registry
                 .pending_backup
                 .insert(task.id.clone(), Some(task.draft.clone()));
@@ -246,6 +252,7 @@ pub fn restore(id: &str, apply: bool) -> Result<AutomationBackup, String> {
         .find(|record| record.id == id)
         .ok_or("Automation backup not found")?;
     record.draft.enabled = false;
+    record.draft.execution_device = None;
     record.draft.sync_scope = Some(super::SyncScope::Backup);
     record.draft.script_dir = None;
     record.draft.workdir = None;

@@ -15,6 +15,7 @@ fn task(schedule: Schedule) -> ManagedAutomation {
         id: format!("agent_hub:{}", uuid::Uuid::new_v4()),
         revision: 1,
         draft: AutomationDraft {
+            execution_device: None,
             sync_scope: None,
             package_options: None,
             files: Vec::new(),

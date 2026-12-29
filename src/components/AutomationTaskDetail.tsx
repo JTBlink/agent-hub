@@ -38,6 +38,7 @@ function Metric({ label, value }: { label: string; value: string }) {
 
 export function AutomationTaskDetail({
   task,
+  localName,
   projectName,
   refreshKey,
   loading,
@@ -48,6 +49,7 @@ export function AutomationTaskDetail({
   actions,
 }: {
   task: AutomationTask | undefined;
+  localName?: string;
   projectName: string | null;
   refreshKey: number;
   loading: boolean;
@@ -272,7 +274,12 @@ export function AutomationTaskDetail({
               <Metric label={t("automation.columns.nextRun")} value={nextRun} />
               <Metric
                 label={t("automation.columns.host")}
-                value={t("automation.localHost")}
+                value={
+                  task.status === "read_only"
+                    ? (task.definition?.execution_device?.name ??
+                      t("automation.syncScope.unassigned"))
+                    : localName || t("automation.localHost")
+                }
               />
               {task.origin === "agent_hub" && task.definition && (
                 <Metric
@@ -327,7 +334,11 @@ export function AutomationTaskDetail({
             )}
             {!task.can_edit && (
               <p className="text-xs leading-6 text-muted">
-                {t("automation.externalReadOnly")}
+                {t(
+                  task.is_package
+                    ? "automation.syncScope.readOnly"
+                    : "automation.externalReadOnly",
+                )}
               </p>
             )}
             {!task.prompt && !task.command && (

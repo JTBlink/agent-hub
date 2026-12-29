@@ -3,6 +3,7 @@ use crate::core::automation::{AutomationScriptFile, Schedule};
 
 fn draft(provider: Provider) -> AutomationDraft {
     AutomationDraft {
+        execution_device: None,
         sync_scope: None,
         package_options: None,
         name: "Example task".into(),

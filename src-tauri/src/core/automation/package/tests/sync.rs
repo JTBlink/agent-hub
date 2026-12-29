@@ -2,6 +2,7 @@ use super::super::super::{Provider, Schedule};
 use super::*;
 fn draft() -> AutomationDraft {
     AutomationDraft {
+        execution_device: None,
         sync_scope: None,
         package_options: None,
         name: "Audit".into(),
@@ -243,4 +244,111 @@ fn backup_is_restorable_without_a_peer_task_and_local_withdraws_both_exports() {
     assert!(find(&receiver, &id).is_err());
     assert_eq!(backup::list().unwrap().len(), 1);
     assert!(bindings::read(&id).unwrap().is_none());
+}
+
+#[test]
+fn handoff_blocks_running_tasks_and_only_the_assigned_device_can_prepare() {
+    use crate::core::{automation::SyncScope, central_repo, sync_metadata};
+    let _lock = central_repo::test_base_dir_lock();
+    let tmp = tempfile::tempdir().unwrap();
+    central_repo::set_test_base_dir_override(Some(tmp.path().join("app")));
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            central_repo::set_test_base_dir_override(None);
+        }
+    }
+    let _reset = Reset;
+    let a = store::root();
+    let b = tmp.path().join("peer");
+    let c = tmp.path().join("observer");
+    devices::publish_at(&a, "Studio").unwrap();
+    devices::publish_at(&b, "Studio").unwrap();
+    let peer = devices::peers(&a).pop().unwrap();
+    let original = devices::peers(&b).pop().unwrap();
+    assert_ne!(peer.id, original.id);
+    let mut input = draft();
+    input.sync_scope = Some(SyncScope::Shared);
+    input.schedule = Schedule::Hourly { minute: 20 };
+    input.enabled = true;
+    let id = creation::create(&a, input, vec![]).unwrap();
+    let export = || {
+        backup::flush(&sync_metadata::metadata_dir()).unwrap();
+        backup::list().unwrap()
+    };
+    let before = export();
+    apply(&b, before.clone(), &Projects::default()).unwrap();
+    let mirror = find(&b, &id).unwrap();
+    assert!(prepare_at(&b, &mirror).is_err());
+    assert!(update::edit(&b, &id, Some(mirror.revision), draft(), false).is_err());
+    let active = find(&a, &id).unwrap();
+    let local = checked(&a, &active).unwrap().join(".local");
+    let mut transfer = active.draft.clone();
+    transfer.execution_device = Some(peer.clone());
+    std::fs::create_dir(local.join("run.claim")).unwrap();
+    assert!(update::edit(&a, &id, Some(active.revision), transfer.clone(), false).is_err());
+    assert!(local.join("ready").exists());
+    std::fs::remove_dir(local.join("run.claim")).unwrap();
+    update::edit(&a, &id, Some(active.revision), transfer, false).unwrap();
+    assert!(!local.join("ready").exists());
+    let relinquished = find(&a, &id).unwrap();
+    assert!(!relinquished.draft.enabled);
+    assert!(prepare_at(&a, &relinquished).is_err());
+    let after = export();
+    assert_eq!(
+        after[0].draft.execution_device.as_ref().unwrap().generation,
+        2
+    );
+    assert!(apply(&a, before, &Projects::default()).is_err());
+    assert!(prepare_at(&a, &find(&a, &id).unwrap()).is_err());
+    apply(&b, after.clone(), &Projects::default()).unwrap();
+    apply(&c, after, &Projects::default()).unwrap();
+    assert!(prepare_at(&c, &find(&c, &id).unwrap()).is_err());
+    let observer = find(&c, &id).unwrap();
+    let file = layout::manifest_path(&checked(&c, &observer).unwrap());
+    let mut config: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    config["draft"]["name"] = "Changed outside the app".into();
+    std::fs::write(&file, serde_json::to_vec(&config).unwrap()).unwrap();
+    let registry = store::read_registry(&c).unwrap();
+    assert!(registry
+        .tasks
+        .iter()
+        .any(|t| t.draft.name == "Changed outside the app"));
+    assert!(!registry.pending_backup.contains_key(&id));
+    let mut waiting = receipt(&observer).unwrap();
+    waiting.pending_backup = true;
+    write_receipt(&observer, &waiting).unwrap();
+    let batch = store::read_registry(&c).unwrap();
+    store::write_registry(&c, &batch).unwrap();
+    let retained = receipt(&observer).unwrap();
+    assert!(retained.pending_backup);
+    assert_eq!(retained.fingerprint, waiting.fingerprint);
+    let assigned = find(&b, &id).unwrap();
+    assert!(!assigned.draft.enabled);
+    assert!(!checked(&b, &assigned)
+        .unwrap()
+        .join(".local/ready")
+        .exists());
+    prepare_at(&b, &assigned).unwrap();
+    let mut back = assigned.draft.clone();
+    back.execution_device = Some(original);
+    update::edit(&b, &id, Some(assigned.revision), back, false).unwrap();
+    let released = find(&b, &id).unwrap();
+    assert!(prepare_at(&b, &released).is_err());
+    std::fs::create_dir_all(local.join("env")).unwrap();
+    let mut incoming = released.draft;
+    incoming.script_dir = None;
+    apply(
+        &a,
+        vec![AutomationBackup {
+            id: id.clone(),
+            shell: backup::shell().into(),
+            schema_version: 1,
+            draft: incoming,
+        }],
+        &Projects::default(),
+    )
+    .unwrap();
+    prepare_at(&a, &find(&a, &id).unwrap()).unwrap();
 }

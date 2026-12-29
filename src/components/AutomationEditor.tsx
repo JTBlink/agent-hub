@@ -20,13 +20,13 @@ import {
   getAutomationBackups,
   getAutomationTemplates,
   type AutomationDraft,
-  type AutomationSyncScope,
+  type AutomationExecutionDevice,
   type AutomationTask,
 } from "../lib/tauri";
 import { getErrorMessage } from "../lib/error";
 import { AutomationAdminNotice } from "./AutomationAdminNotice";
 import { AutomationVersionField } from "./AutomationVersionField";
-import { ThemedSelect } from "./ThemedSelect";
+import { AutomationSyncField } from "./AutomationSyncField";
 import { ToggleSwitch } from "./ToggleSwitch";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -37,6 +37,8 @@ export function AutomationEditor({
   initialDraft,
   restoreBackup = false,
   initialInactivePrompt = "",
+  localName,
+  executionDevices = [],
   hermesInstalled,
   onClose,
   onSave,
@@ -45,6 +47,8 @@ export function AutomationEditor({
   initialDraft?: AutomationDraft;
   restoreBackup?: boolean;
   initialInactivePrompt?: string;
+  localName?: string;
+  executionDevices?: AutomationExecutionDevice[];
   hermesInstalled: boolean;
   onClose: () => void;
   onSave: (draft: AutomationDraft) => Promise<void>;
@@ -169,6 +173,11 @@ export function AutomationEditor({
     !!task && task.origin !== "agent_hub" && task.source !== "hermes";
   const managed = !task || task.origin === "agent_hub";
   const scope = draft.sync_scope ?? (task ? "shared" : "backup");
+  const remote =
+    scope === "shared" &&
+    draft.execution_device?.id !== task?.definition?.execution_device?.id
+      ? draft.execution_device
+      : undefined;
   const schedule = draft.schedule;
   const scriptDir = externalNative
     ? externalAutomationScriptDirectory(draft.content, draft.workdir)
@@ -211,6 +220,7 @@ export function AutomationEditor({
       setDraft({
         ...row.draft,
         sync_scope: draft.sync_scope,
+        execution_device: draft.execution_device,
         script_dir: draft.script_dir,
         workdir: draft.workdir,
         enabled: draft.enabled,
@@ -235,6 +245,7 @@ export function AutomationEditor({
     try {
       await onSave({
         ...draft,
+        ...(remote ? { enabled: false } : {}),
         ...(managed && !task ? { sync_scope: scope } : {}),
         name: draft.name.trim(),
         description: draft.description?.trim() || undefined,
@@ -325,7 +336,11 @@ export function AutomationEditor({
             hermesInstalled={hermesInstalled}
             onBack={onClose}
             onChoose={(value) => {
-              setDraft({ ...value, sync_scope: "backup" });
+              setDraft({
+                ...value,
+                execution_device: undefined,
+                sync_scope: "backup",
+              });
               setError(null);
               setPicker(null);
             }}
@@ -381,6 +396,17 @@ export function AutomationEditor({
               className="min-w-0 space-y-6 border-t border-border-subtle bg-bg-secondary p-6 md:border-l md:border-t-0"
             >
               <AutomationAdminNotice required={task?.requires_admin} />
+              {managed && (
+                <AutomationSyncField
+                  task={task}
+                  scope={scope}
+                  remote={remote}
+                  busy={busy}
+                  localName={localName}
+                  executionDevices={executionDevices}
+                  update={update}
+                />
+              )}
               <AutomationAgentField
                 draft={draft}
                 disabled={busy || externalNative}
@@ -431,42 +457,6 @@ export function AutomationEditor({
                     onChange={(script_dir) => update({ script_dir })}
                   />
                 )}
-              {managed && (
-                <div className="space-y-2">
-                  <label className="block space-y-2">
-                    <span className="text-xs font-medium text-muted">
-                      {t("automation.syncScope.label")}
-                    </span>
-                    <ThemedSelect
-                      aria-label={t("automation.syncScope.label")}
-                      value={scope}
-                      disabled={busy}
-                      onChange={(e) =>
-                        update({
-                          sync_scope: e.target.value as AutomationSyncScope,
-                        })
-                      }
-                      className="app-input w-full"
-                    >
-                      {(["backup", "local", "shared"] as const).map((value) => (
-                        <option key={value} value={value}>
-                          {t(`automation.syncScope.${value}`)}
-                        </option>
-                      ))}
-                    </ThemedSelect>
-                  </label>
-                  <p className="text-xs leading-5 text-muted">
-                    {t(`automation.syncScope.${scope}Help`)}
-                  </p>
-                  {task &&
-                    scope !== (task.definition?.sync_scope ?? "shared") &&
-                    (task.definition?.sync_scope ?? "shared") === "shared" && (
-                      <p className="text-xs leading-5 text-secondary">
-                        {t("automation.syncScope.stopSharing")}
-                      </p>
-                    )}
-                </div>
-              )}
               <AutomationScheduleInput
                 schedule={schedule}
                 provider={draft.provider}
@@ -476,8 +466,8 @@ export function AutomationEditor({
               <div className="flex items-center justify-between gap-3 text-xs text-secondary">
                 <span>{t("automation.enableSchedule")}</span>
                 <ToggleSwitch
-                  checked={draft.enabled}
-                  disabled={busy || schedule.kind === "manual"}
+                  checked={!remote && draft.enabled}
+                  disabled={!!remote || busy || schedule.kind === "manual"}
                   title={t("automation.enableSchedule")}
                   onChange={() => update({ enabled: !draft.enabled })}
                 />
@@ -510,6 +500,8 @@ export function AutomationEditor({
               <p role="alert" className="break-words text-danger">
                 {error}
               </p>
+            ) : remote ? (
+              t("automation.syncScope.handoff", { name: remote.name })
             ) : (
               t(
                 restoreBackup

@@ -13,6 +13,9 @@ pub(super) fn create(
     let id = stage(state, draft, dependencies)?;
     let _lock = lock(state, &id)?;
     let record = find(state, &id)?;
+    if receipt(&record)?.state == "synced" {
+        return Ok(id);
+    }
     prepare_at(state, &record).map_err(|e| {
         format!(
             "Task {id} was saved; runtime preparation failed. Edit or run this task to retry: {e}"
@@ -43,6 +46,7 @@ pub(super) fn stage_identity(
     if identity.is_none() && draft.sync_scope.is_none() {
         draft.sync_scope = Some(super::super::SyncScope::Backup);
     }
+    let delegated = identity.is_none() && devices::assign(state, &mut draft, None)?;
     let mut version = None;
     let hermes = if let Some(options) = draft.package_options.take() {
         if !dependencies.is_empty() || hermes.is_some() {
@@ -137,11 +141,17 @@ pub(super) fn stage_identity(
     json_write(
         &path.join(".local/receipt.json"),
         &Receipt {
+            execution_device: record.draft.execution_device.clone(),
             revision: 1,
             source: record.source.clone(),
             identifier: record.identifier.clone(),
             location: record.location.clone(),
-            state: if synced { "synced" } else { "pending" }.into(),
+            state: if synced || delegated {
+                "synced"
+            } else {
+                "pending"
+            }
+            .into(),
             error: None,
             fingerprint: super::storage::fingerprint(&record.draft)?,
             pending_backup: !synced,

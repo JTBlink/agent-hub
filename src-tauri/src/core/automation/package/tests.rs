@@ -3,6 +3,7 @@ use super::*;
 
 fn draft() -> AutomationDraft {
     AutomationDraft {
+        execution_device: None,
         sync_scope: None,
         package_options: None,
         name: "Audit".into(),

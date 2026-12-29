@@ -137,6 +137,8 @@ pub struct SourceIssue {
 
 #[derive(Default, Debug, Serialize)]
 pub struct AutomationOverview {
+    pub local_device_name: String,
+    pub execution_devices: Vec<package::devices::ExecutionDevice>,
     pub tasks: Vec<AutomationTask>,
     pub issues: Vec<SourceIssue>,
     pub hermes_installed: bool,
@@ -171,6 +173,9 @@ fn collect_overview(locale: Option<&str>, report_permission_denied: bool) -> Aut
     #[cfg(not(target_os = "macos"))]
     let _ = (locale, report_permission_denied);
     let mut report = AutomationOverview {
+        local_device_name: package::devices::local_name(&store::root()),
+        #[cfg(feature = "cloud-sync")]
+        execution_devices: package::devices::peers(&store::root()),
         hermes_installed: super::tool_detection::is_installed("hermes"),
         ..Default::default()
     };

@@ -19,6 +19,7 @@ fn clearing_an_existing_hermes_project_is_refused_before_cli_mutation() {
 #[test]
 fn prompts_and_names_are_literal_arguments_and_existing_fields_are_not_reset() {
     let draft = AutomationDraft {
+        execution_device: None,
         sync_scope: None,
         package_options: None,
         files: Vec::new(),
