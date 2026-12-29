@@ -6,6 +6,7 @@ import {
   startHerdrAgent,
 } from "@app/herdr";
 import {
+  HERDR_AGENT_BLOCKED,
   HERDR_AGENT_DONE,
   HERDR_AGENT_IDLE,
   HERDR_AGENT_WORKING,
@@ -15,7 +16,7 @@ import {
   isHerdrCoreTarget,
   sameHerdrPane,
   type HerdrOpenedWorkspace,
-  type HerdrPane,
+  type HerdrAttentionKind,
   type HerdrStartedAgent,
   type HerdrTarget,
 } from "../integrations/herdr/contracts";
@@ -49,18 +50,6 @@ function isInstructionTarget(target: HerdrTarget) {
   return isHerdrCoreTarget(target) && target.session === DEFAULT_HERDR_SESSION;
 }
 
-function canContinue(pane: HerdrPane, agent: string, path: string) {
-  return (
-    pane.agent === agent &&
-    !!pane.agent_session &&
-    herdrDirectoryKey(pane.cwd) === herdrDirectoryKey(path) &&
-    !pane.attention_kind &&
-    [HERDR_AGENT_IDLE, HERDR_AGENT_WORKING, HERDR_AGENT_DONE].includes(
-      pane.agent_status,
-    )
-  );
-}
-
 interface SidebarSend {
   target: AgentSidebarTerminalTarget;
   title: string;
@@ -68,7 +57,10 @@ interface SidebarSend {
   nativeSessionId?: string;
   conversation?: AgentSidebarLaunchResult;
   coreRequired: string;
-  conversationNotReady: string;
+  conversationUnavailable: string;
+  conversationNotReady: (
+    state: HerdrAttentionKind | typeof HERDR_AGENT_BLOCKED | "unknown",
+  ) => string;
   unconfirmed: string;
   launchSettingsBusy: string;
 }
@@ -76,13 +68,14 @@ interface SidebarSend {
 export async function sendAgentSidebarRequest(
   input: SidebarSend,
 ): Promise<AgentSidebarLaunchResult | void> {
-  const { nativeSessionId, target, conversation, conversationNotReady } = input;
+  const { nativeSessionId, target, conversation, conversationUnavailable } =
+    input;
   if (nativeSessionId)
     return submitTerminalAgentPrompt(nativeSessionId, input.prompt);
   const kind = target.agent === "claude_teams" ? "claude" : target.agent;
   if (conversation) {
     const saved = conversation.attachment.target;
-    if (!isInstructionTarget(saved)) throw new Error(conversationNotReady);
+    if (!isInstructionTarget(saved)) throw new Error(conversationUnavailable);
     const snapshot = await getHerdrSnapshot(saved.session);
     if (snapshot.version !== HERDR_CORE_VERSION)
       throw new Error(input.coreRequired);
@@ -90,11 +83,27 @@ export async function sendAgentSidebarRequest(
     if (pane) {
       const expected = saved.agent_session;
       if (
-        !canContinue(pane, kind, target.path) ||
+        pane.agent !== kind ||
+        !pane.agent_session ||
+        herdrDirectoryKey(pane.cwd) !== herdrDirectoryKey(target.path) ||
         (expected &&
           JSON.stringify(expected) !== JSON.stringify(pane.agent_session))
       )
-        throw new Error(conversationNotReady);
+        throw new Error(conversationUnavailable);
+
+      if (
+        pane.attention_kind ||
+        ![HERDR_AGENT_IDLE, HERDR_AGENT_WORKING, HERDR_AGENT_DONE].includes(
+          pane.agent_status,
+        )
+      ) {
+        const state =
+          pane.attention_kind ??
+          (pane.agent_status === HERDR_AGENT_BLOCKED
+            ? HERDR_AGENT_BLOCKED
+            : "unknown");
+        throw new Error(input.conversationNotReady(state));
+      }
 
       const attachment = {
         ...conversation.attachment,

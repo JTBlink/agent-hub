@@ -4,6 +4,7 @@ import { isAppError } from "../../lib/error";
 export const HERDR_CORE_VERSION = "herdr-core";
 export const HERDR_AGENT_IDLE = "idle";
 export const HERDR_AGENT_WORKING = "working";
+export const HERDR_AGENT_BLOCKED = "blocked";
 export const HERDR_AGENT_DONE = "done";
 export const HERDR_MARK_SEEN = "mark_seen";
 const STARTUP_UNSETTLED = "is still starting: its output has not settled";

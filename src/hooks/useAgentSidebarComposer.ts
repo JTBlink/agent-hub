@@ -348,7 +348,11 @@ export function useAgentSidebarComposer(
         }),
         prompt: deliveryPrompt,
         coreRequired: t("agentSidebar.coreRequired"),
-        conversationNotReady: t("agentSidebar.conversationNotReady"),
+        conversationUnavailable: t("agentSidebar.conversationUnavailable"),
+        conversationNotReady: (state) =>
+          t("agentSidebar.conversationNotReady", {
+            state: t(`herdr.states.${state}`),
+          }),
         unconfirmed: t("agentSidebar.unconfirmed"),
         launchSettingsBusy: t("agentSidebar.launchSettingsBusy"),
       });

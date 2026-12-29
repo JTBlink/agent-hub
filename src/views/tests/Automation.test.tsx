@@ -1046,6 +1046,21 @@ it("continues the side panel conversation and starts a new one after the origina
     "继续调查",
   );
   expect(button("打开终端")).toBeDefined();
+  expect(container.textContent).toContain("Agent 等待输入");
+  vi.mocked(getHerdrSnapshot).mockResolvedValueOnce({
+    ...snapshot,
+    panes: [{ ...pane, attention_kind: "permission" }],
+    agents: [],
+  });
+  await click("发送给 Agent");
+  expect(container.textContent).toContain("Agent 等待审批");
+  vi.mocked(getHerdrSnapshot).mockResolvedValueOnce({
+    ...snapshot,
+    panes: [{ ...pane, cwd: "/other" }],
+    agents: [],
+  });
+  await click("发送给 Agent");
+  expect(container.textContent).toContain("核对项目和 Agent");
   expect(runHerdrAction).not.toHaveBeenCalled();
   expect(startHerdrAgent).toHaveBeenCalledTimes(1);
 
