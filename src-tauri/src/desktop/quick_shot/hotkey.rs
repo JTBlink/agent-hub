@@ -26,7 +26,7 @@ impl Preferences {
                 "Alt+A"
             }
             .into(),
-            copy: false,
+            copy: true,
         }
     }
 }

@@ -48,7 +48,8 @@ export function useSelection(
   const [history, updateHistory] = useState(empty);
   const { marks, past, future } = history;
   const [draft, preview] = useState<Shape[]>();
-  const [moving, move] = useState(false);
+  const [dragCursor, setDragCursor] = useState<string>();
+  const [overMark, setOverMark] = useState(false);
   const [space, hold] = useState(false);
   const drag = useRef<Drag | null>(null);
   const sx = innerWidth / frame.width,
@@ -65,6 +66,7 @@ export function useSelection(
     });
   }
   function select(next: Tool) {
+    setOverMark(false);
     setTool(next);
     pick(-1);
   }
@@ -120,6 +122,10 @@ export function useSelection(
       y: clamp(Math.round(e.clientY / sy), frame.height),
     };
   }
+  function movableMark(p: Point) {
+    const hit = hitTest(marks, p, 5 / sx);
+    return tool === "move" || marks[hit]?.tool === tool ? hit : -1;
+  }
   function down(e: PointerEvent<HTMLDivElement>) {
     if (editing) {
       (document.activeElement as HTMLElement)?.blur();
@@ -133,11 +139,10 @@ export function useSelection(
       p.x <= rect.x + rect.width &&
       p.y >= rect.y &&
       p.y <= rect.y + rect.height;
-    const hit = inside && !space && !handle ? hitTest(marks, p, 5 / sx) : -1;
     const idx = resize
       ? index
-      : tool === "move" || marks[hit]?.tool === tool
-        ? hit
+      : inside && !space && !handle
+        ? movableMark(p)
         : -1;
     const item = marks[idx];
     const d: Drag = {
@@ -195,7 +200,13 @@ export function useSelection(
     }
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = d;
-    move(true);
+    setDragCursor(
+      resize || (handle && handle !== "move")
+        ? getComputedStyle(e.target as HTMLElement).cursor
+        : item || d.kind === "move"
+          ? "grabbing"
+          : "crosshair",
+    );
   }
   function update(e: PointerEvent) {
     const d = drag.current;
@@ -248,7 +259,8 @@ export function useSelection(
     if (rect && (!rect.width || !rect.height)) setRect(undefined);
     drag.current = null;
     preview(undefined);
-    move(false);
+    setDragCursor(undefined);
+    setOverMark(e.type !== "pointercancel" && !!d.original && !d.edge);
   }
   function nudge(x: number, y: number) {
     if (!rect) return;
@@ -281,9 +293,19 @@ export function useSelection(
     editing,
     textDone,
     remove,
-    space,
+    hoverMark(e: PointerEvent) {
+      if (!drag.current && marks.length)
+        setOverMark(movableMark(point(e)) >= 0);
+    },
+    cursor:
+      space || (overMark && marks.length)
+        ? "grab"
+        : tool === "move"
+          ? "move"
+          : "crosshair",
+    dragCursor,
     hold,
-    moving,
+    moving: !!dragCursor,
     down,
     update,
     up,

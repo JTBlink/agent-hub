@@ -1,8 +1,8 @@
 //! Keep the Tauri host hidden. Only the nonactivating panel takes keyboard input.
 use objc2::{define_class, msg_send, rc::Retained, MainThreadOnly};
 use objc2_app_kit::{
-    NSBackingStoreType, NSPanel, NSStatusWindowLevel, NSView, NSWindowCollectionBehavior,
-    NSWindowStyleMask,
+    NSBackingStoreType, NSPanel, NSPopUpMenuWindowLevel, NSStatusWindowLevel, NSView,
+    NSWindowCollectionBehavior, NSWindowStyleMask,
 };
 use objc2_foundation::NSSize;
 use std::cell::RefCell;
@@ -44,15 +44,21 @@ fn show(editor: &NSView) -> anyhow::Result<()> {
     let host = editor
         .window()
         .ok_or_else(|| anyhow::anyhow!("Missing screenshot host"))?;
+    // The hidden host may be constrained to the work area below the menu bar.
+    let frame = host
+        .screen()
+        .ok_or_else(|| anyhow::anyhow!("Missing screenshot display"))?
+        .frame();
     let allocated = ShotPanel::alloc(editor.mtm()).set_ivars(());
     // SAFETY: initialize the NSPanel superclass with the nonactivating style
     // at creation time so WindowServer never activates the owning application.
     let panel: Retained<ShotPanel> = unsafe {
-        msg_send![super(allocated), initWithContentRect: host.frame(),
+        msg_send![super(allocated), initWithContentRect: frame,
             styleMask: NSWindowStyleMask::NonactivatingPanel,
             backing: NSBackingStoreType::Buffered, defer: false]
     };
-    panel.setLevel(NSStatusWindowLevel);
+    panel.setLevel(NSPopUpMenuWindowLevel + 1);
+    panel.setFrame_display(frame, false);
     panel.setHidesOnDeactivate(false);
     panel.setCollectionBehavior(
         NSWindowCollectionBehavior::CanJoinAllSpaces
@@ -84,6 +90,7 @@ pub(super) fn dismiss() {
 
 pub(crate) fn pin(size: tauri::LogicalSize<u32>) -> Result<(), String> {
     let panel = panel()?;
+    panel.setLevel(NSStatusWindowLevel);
     panel.setContentSize(NSSize::new(size.width.into(), size.height.into()));
     panel.center();
     Ok(())

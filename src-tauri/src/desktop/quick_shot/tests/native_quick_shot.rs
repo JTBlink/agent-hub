@@ -61,10 +61,17 @@ fn main() {
     check();
     let panel = native.keyWindow().expect("editor needs keyboard focus");
     assert!(panel.isVisible());
+    assert_eq!(panel.frame(), panel.screen().unwrap().frame());
+    assert_eq!(
+        panel.contentView().unwrap().bounds().size,
+        panel.frame().size
+    );
+    assert!(panel.level() > objc2_app_kit::NSMainMenuWindowLevel);
     assert!(panel.firstResponder().is_some());
     macos::raise();
     macos::pin(tauri::LogicalSize::new(100, 80)).unwrap();
     check();
+    assert_eq!(panel.level(), objc2_app_kit::NSStatusWindowLevel);
     assert_eq!(panel.frame().size.width, 100.);
     window.destroy().unwrap();
     check();

@@ -85,3 +85,11 @@ fn custom_products_leave_the_global_shortcut_unbound_by_default() {
     assert!(Preferences::for_product("custom").capture.is_empty());
     assert!(!Preferences::for_product("standard").capture.is_empty());
 }
+
+#[test]
+fn confirmation_copies_by_default_and_respects_saved_opt_out() {
+    assert!(Preferences::for_product("standard").copy);
+    assert!(Preferences::for_product("custom").copy);
+    let saved: Preferences = serde_json::from_str(r#"{"capture":"","copy":false}"#).unwrap();
+    assert!(!saved.copy);
+}

@@ -147,12 +147,13 @@ export function QuickShot({
     return () => window.removeEventListener("keydown", key);
   });
   const bottom = top + height;
+  const toolsHeight = innerWidth <= 700 ? 60 : 40;
   const barY =
-    bottom + 66 < innerHeight
+    bottom + toolsHeight + 14 <= innerHeight
       ? bottom + 10
-      : top > 110
-        ? top - 104
-        : innerHeight - 64;
+      : top > toolsHeight + 52
+        ? top - toolsHeight - 48
+        : innerHeight - toolsHeight - 4;
   return (
     <div
       className={"quick-shot" + (pinned ? " pinned" : "")}
@@ -167,6 +168,8 @@ export function QuickShot({
     >
       <div
         className="qs-screen"
+        data-dragging={moving || undefined}
+        style={{ cursor: editor.dragCursor }}
         tabIndex={-1}
         onPointerDown={(e) => {
           if (e.button !== 0 || busy) return;
@@ -196,11 +199,12 @@ export function QuickShot({
               top,
               width,
               height,
-              cursor: editor.space || tool === "move" ? "move" : "crosshair",
+              cursor: editor.cursor,
             }}
           >
             <canvas
               ref={canvas}
+              onPointerMove={pinned ? undefined : editor.hoverMark}
               style={{ boxShadow: shadow ? "0 6px 16px #0009" : undefined }}
             />
             {!pinned && !moving && !editing && selected && (
@@ -243,7 +247,7 @@ export function QuickShot({
             className="qs-bar qs-size"
             style={{
               left: clamp(left, innerWidth - 565),
-              top: top > 46 ? top - 43 : top + 8,
+              top: top > 40 ? top - 37 : top + 8,
             }}
           >
             {rect.width} × {rect.height}
