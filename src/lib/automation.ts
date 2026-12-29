@@ -202,12 +202,16 @@ export function automationLastResult(
   return task?.last_result || t("automation.unknown");
 }
 
-/** launchd interval jobs expose a cadence, not an authoritative next timestamp. */
+export function hasLocalAutomationHost(task: AutomationTask): boolean {
+  return !task.needs_assignment && task.status !== "read_only";
+}
+
 export function isAutomationPaused(task: AutomationTask | undefined): boolean {
   if (task?.status === "read_only") return false;
   return task?.status === "paused" || task?.definition?.enabled === false;
 }
 
+/** launchd interval jobs expose a cadence, not an authoritative next timestamp. */
 export function automationNextRun(
   task: AutomationTask | undefined,
   locale: string,

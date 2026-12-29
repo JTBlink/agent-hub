@@ -40,9 +40,7 @@ export function AutomationTaskActions({
   const { t } = useTranslation();
   const localCopy =
     task.is_package &&
-    task.status === "read_only" &&
-    !task.can_edit &&
-    !task.pending_project;
+    (task.needs_assignment || (task.status === "read_only" && !task.can_edit));
   const paused = task.definition?.enabled === false;
   const toggleLabel = t(paused ? "automation.resume" : "automation.pause");
   const blocked = busy || task.status === "running";
@@ -52,7 +50,7 @@ export function AutomationTaskActions({
   return (
     <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5">
       {task.origin === "agent_hub" &&
-        (task.can_edit || localCopy) &&
+        (localCopy ? !task.pending_project : task.can_edit) &&
         task.definition &&
         !task.is_builtin &&
         onCopy && (
@@ -126,6 +124,7 @@ export function AutomationTaskActions({
         </button>
       )}
       {task.can_edit &&
+        !task.needs_assignment &&
         task.definition &&
         task.definition.schedule.kind !== "manual" && (
           <button
@@ -156,16 +155,18 @@ export function AutomationTaskActions({
             <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
             {t("automation.edit")}
           </button>
-          <button
-            type="button"
-            disabled={blocked}
-            onClick={onRemove}
-            aria-label={t("automation.remove")}
-            title={t("automation.remove")}
-            className="app-button-ghost rounded-md hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-accent p-2 text-danger"
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
+          {!task.needs_assignment && (
+            <button
+              type="button"
+              disabled={blocked}
+              onClick={onRemove}
+              aria-label={t("automation.remove")}
+              title={t("automation.remove")}
+              className="app-button-ghost rounded-md hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-accent p-2 text-danger"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          )}
         </>
       )}
     </div>

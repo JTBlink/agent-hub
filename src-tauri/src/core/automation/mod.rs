@@ -79,6 +79,7 @@ pub struct AutomationTask {
     pub source: String,
     pub origin: TaskOrigin,
     pub can_edit: bool,
+    pub needs_assignment: bool,
     pub can_run: bool,
     /// Operations require an explicit macOS administrator authorization.
     pub requires_admin: bool,
@@ -111,6 +112,7 @@ impl AutomationTask {
             source: source.into(),
             origin: TaskOrigin::External,
             can_edit: source == "hermes",
+            needs_assignment: false,
             can_run: source == "hermes",
             requires_admin: false,
             definition: None,

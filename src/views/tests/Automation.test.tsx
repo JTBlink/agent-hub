@@ -401,7 +401,16 @@ function DiagnosisWorkbench() {
 
 it("captures the visible automation overview without opening a workspace or reading task history", async () => {
   vi.mocked(api.getAutomationOverview).mockResolvedValue({
-    tasks: [{ ...native, origin: "agent_hub" }, hermes],
+    tasks: [
+      {
+        ...native,
+        origin: "agent_hub",
+        status: "paused",
+        can_edit: true,
+        needs_assignment: true,
+      },
+      hermes,
+    ],
     issues: [{ source: "launchd", message: "invalid plist" }],
     hermes_installed: true,
   });
@@ -417,6 +426,8 @@ it("captures the visible automation overview without opening a workspace or read
   expect(panel.textContent).toContain("自动化目录");
   expect(panel.textContent).toContain("/workspace/automations");
   expect(panel.textContent).toContain(native.name);
+  expect(panel.textContent).toContain("执行设备 · 待指定");
+  expect(panel.textContent).not.toContain("只读");
   expect(panel.textContent).not.toContain(hermes.name);
   expect(panel.textContent).toContain("invalid plist");
   expect(api.openAutomationWorkspace).not.toHaveBeenCalled();
@@ -4035,6 +4046,56 @@ it("opens shared scheme settings and restores the unsaved task when returning", 
   expect(api.saveAutomation).not.toHaveBeenCalled();
 });
 
+it("edits an unassigned mirror in place without enabling its schedule", async () => {
+  const task: api.AutomationTask = {
+    ...native,
+    id: "unassigned",
+    origin: "agent_hub",
+    source: "launchd",
+    is_package: true,
+    status: "paused",
+    needs_assignment: true,
+    can_edit: true,
+    can_run: false,
+    revision: 2,
+    definition: {
+      name: "Daily",
+      provider: "system",
+      enabled: false,
+      workdir: "/work",
+      script_dir: "/local/tasks",
+      content: "echo daily",
+      schedule: { kind: "daily", hour: 8, minute: 0, weekdays: false },
+    },
+  };
+  vi.mocked(api.getAutomationOverview).mockResolvedValue({
+    tasks: [task],
+    issues: [],
+    hermes_installed: false,
+  });
+  await render("/automation?task=unassigned");
+  expect(readAutomationOverviewSummary("zh")?.tasks[0]).toMatchObject({
+    needs_assignment: true,
+    can_edit: false,
+    can_run: false,
+  });
+  expect(container.querySelector('[aria-label="恢复计划"]')).toBeNull();
+  expect(container.querySelector('[aria-label="删除自动化"]')).toBeNull();
+  await ariaClick("编辑自动化");
+  expect(container.querySelector("form")?.textContent).toContain(
+    "计划保持暂停",
+  );
+  await click("保存");
+  expect(api.saveAutomation).toHaveBeenCalledWith(
+    task.id,
+    2,
+    expect.objectContaining({
+      enabled: false,
+      schedule: task.definition!.schedule,
+    }),
+  );
+});
+
 it("loads only the matching synced task and keeps local bindings until save", async () => {
   const task: api.AutomationTask = {
     ...native,
@@ -4107,6 +4168,8 @@ it("marks an unmatched project and blocks saving until the user picks a local on
     id: "pending",
     project: null,
     pending_project: "my-repo",
+    needs_assignment: true,
+    status: "paused",
     origin: "agent_hub",
     source: "launchd",
     is_package: true,
@@ -4128,6 +4191,11 @@ it("marks an unmatched project and blocks saving until the user picks a local on
     hermes_installed: false,
   });
   await render("/automation?task=pending");
+  expect(
+    container.querySelector(
+      'button[aria-label^="复制任务 "], button[aria-label^="创建本机副本 "]',
+    ),
+  ).toBeNull();
   expect(container.textContent).toContain("待关联 · my-repo");
   await ariaClick("编辑自动化");
   expect(document.body.textContent).toContain("请选择本机项目");

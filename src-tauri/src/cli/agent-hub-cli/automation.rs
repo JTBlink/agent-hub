@@ -179,6 +179,14 @@ enum AutomationCommand {
     },
 }
 
+fn ensure_assigned(task: &automation::AutomationTask) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        !task.needs_assignment,
+        "Assign an execution device with automations edit first"
+    );
+    Ok(())
+}
+
 fn task(id: &str) -> anyhow::Result<automation::AutomationTask> {
     automation::overview(None)
         .tasks
@@ -397,6 +405,7 @@ pub(super) fn run(args: &AutomationArgs, json: bool) -> anyhow::Result<()> {
         }
         AutomationCommand::Pause { id, revision } | AutomationCommand::Resume { id, revision } => {
             let task = task(id)?;
+            ensure_assigned(&task)?;
             anyhow::ensure!(
                 revision.is_none() || *revision == task.revision,
                 "Task changed; refresh before updating"

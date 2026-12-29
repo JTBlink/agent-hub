@@ -245,7 +245,7 @@ export function AutomationEditor({
     try {
       await onSave({
         ...draft,
-        ...(remote ? { enabled: false } : {}),
+        ...(remote || task?.needs_assignment ? { enabled: false } : {}),
         ...(managed && !task ? { sync_scope: scope } : {}),
         name: draft.name.trim(),
         description: draft.description?.trim() || undefined,
@@ -467,7 +467,12 @@ export function AutomationEditor({
                 <span>{t("automation.enableSchedule")}</span>
                 <ToggleSwitch
                   checked={!remote && draft.enabled}
-                  disabled={!!remote || busy || schedule.kind === "manual"}
+                  disabled={
+                    !!remote ||
+                    task?.needs_assignment ||
+                    busy ||
+                    schedule.kind === "manual"
+                  }
                   title={t("automation.enableSchedule")}
                   onChange={() => update({ enabled: !draft.enabled })}
                 />
@@ -500,6 +505,8 @@ export function AutomationEditor({
               <p role="alert" className="break-words text-danger">
                 {error}
               </p>
+            ) : task?.needs_assignment && !remote ? (
+              t("automation.assignPausedHint")
             ) : remote ? (
               t("automation.syncScope.handoff", { name: remote.name })
             ) : (

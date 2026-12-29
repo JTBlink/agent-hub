@@ -26,6 +26,7 @@ type TaskSummary = Pick<
   | "status"
   | "last_result"
   | "agent_kind"
+  | "needs_assignment"
 > & {
   schedule_rule: AutomationSchedule | null;
   execution_device?: AutomationExecutionDevice;
@@ -108,6 +109,8 @@ function task(value: unknown): value is TaskSummary {
       "unknown",
       "read_only",
     ].includes(value.status) &&
+    (value.needs_assignment === undefined ||
+      typeof value.needs_assignment === "boolean") &&
     (value.sync_scope === undefined ||
       ["shared", "local", "backup"].includes(String(value.sync_scope))) &&
     (value.execution_device === undefined ||
@@ -208,6 +211,7 @@ export function saveAutomationOverviewSummary(
         next_run: value.next_run,
         last_run: value.last_run,
         status: value.status,
+        needs_assignment: value.needs_assignment,
         last_result: value.last_result,
         schedule_rule: value.definition?.schedule ?? null,
         sync_scope: value.definition?.sync_scope,

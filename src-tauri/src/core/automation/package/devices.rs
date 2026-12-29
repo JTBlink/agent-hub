@@ -138,6 +138,22 @@ pub(in crate::core::automation) fn peers(state: &Path) -> Vec<ExecutionDevice> {
     result
 }
 
+const SYNCED: &str = "synced";
+
+// Only an explicit paused edit may adopt a legacy mirror. Never grant run or removal.
+pub(in crate::core::automation) fn needs_assignment(
+    record: &ManagedAutomation,
+    receipt: &Receipt,
+) -> bool {
+    receipt.state == SYNCED
+        && !receipt.archived
+        && !receipt.removal_pending
+        && !record.draft.enabled
+        && matches!(record.draft.sync_scope, None | Some(SyncScope::Shared))
+        && record.draft.execution_device.is_none()
+        && receipt.execution_device.is_none()
+}
+
 pub(in crate::core::automation) fn authorize(
     state: &Path,
     record: &ManagedAutomation,
@@ -150,8 +166,8 @@ pub(in crate::core::automation) fn authorize(
         if device.id != local_id(state, false)? {
             return Err(format!("This task can only run on {}", device.name));
         }
-    } else if receipt.state == "synced" {
-        return Err("Choose the execution device on the original computer first".into());
+    } else if receipt.state == SYNCED {
+        return Err("Save the paused task to assign an execution device first".into());
     }
     Ok(())
 }

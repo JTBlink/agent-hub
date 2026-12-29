@@ -52,6 +52,9 @@ pub(super) fn run(command: &Command) -> anyhow::Result<()> {
         } => (id, variant, Some((name, None, revision))),
     };
     let task = super::task(id)?;
+    if change.is_some() {
+        super::ensure_assigned(&task)?;
+    }
     let mut draft = task
         .definition
         .ok_or_else(|| anyhow::anyhow!("Task definition unavailable"))?;

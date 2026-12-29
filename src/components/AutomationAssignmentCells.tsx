@@ -2,7 +2,10 @@ import { createPortal } from "react-dom";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Monitor, Server } from "lucide-react";
-import { automationProjectName } from "../lib/automation";
+import {
+  automationProjectName,
+  hasLocalAutomationHost,
+} from "../lib/automation";
 import type {
   AutomationDraft,
   AutomationExecutionDevice,
@@ -35,22 +38,22 @@ export function AutomationAssignmentCells({
   const [target, setTarget] = useState<AutomationExecutionDevice>();
   const { localName, devices, busy, save } = controls;
   const draft = task.definition;
-  const remote = task.status === "read_only";
+  const nonLocal = !hasLocalAutomationHost(task);
   const editable =
     task.origin === "agent_hub" &&
     task.can_edit &&
     task.is_package &&
     draft &&
-    !remote;
+    !nonLocal;
   const disabled = busy || task.status === "running";
   const project = task.pending_project
     ? t("automation.pendingProject", { name: task.pending_project })
     : automationProjectName(task.project, projects) || "—";
-  const name = remote
+  const name = nonLocal
     ? (draft?.execution_device?.name ?? t("automation.syncScope.unassigned"))
     : localName;
   const path = draft?.workdir ?? "";
-  const Icon = remote ? Server : Monitor;
+  const Icon = nonLocal ? Server : Monitor;
   return (
     <>
       <td
@@ -123,7 +126,7 @@ export function AutomationAssignmentCells({
         )}
         {task.origin === "agent_hub" && draft && (
           <span className="block truncate text-xs text-muted">
-            {!remote &&
+            {!nonLocal &&
               draft.sync_scope !== "local" &&
               localName !== t("automation.localHost") &&
               t("automation.localHost") + " · "}

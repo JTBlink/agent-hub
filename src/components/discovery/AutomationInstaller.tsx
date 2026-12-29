@@ -26,6 +26,7 @@ function canReplace(task: AutomationTask, provider: string) {
   return (
     task.origin === "agent_hub" &&
     task.can_edit &&
+    !task.needs_assignment &&
     task.revision !== null &&
     task.definition?.provider === provider &&
     task.status !== "running"

@@ -35,7 +35,15 @@ pub(super) fn edit(
     let delegated = if synced {
         false
     } else {
-        devices::authorize(state, &old, &receipt)?;
+        if devices::needs_assignment(&old, &receipt) {
+            if draft.enabled {
+                return Err(
+                    "Save the synchronized task paused before enabling its schedule".into(),
+                );
+            }
+        } else {
+            devices::authorize(state, &old, &receipt)?;
+        }
         if draft.sync_scope.is_none() && old.draft.sync_scope.is_none() {
             draft.sync_scope = Some(super::super::SyncScope::Shared);
         }

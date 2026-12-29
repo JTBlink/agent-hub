@@ -3,6 +3,7 @@ import { ArrowLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AutomationTask } from "../lib/tauri";
 import {
+  hasLocalAutomationHost,
   automationTime,
   automationSchedule,
   automationNextRun,
@@ -275,7 +276,7 @@ export function AutomationTaskDetail({
               <Metric
                 label={t("automation.columns.host")}
                 value={
-                  task.status === "read_only"
+                  !hasLocalAutomationHost(task)
                     ? (task.definition?.execution_device?.name ??
                       t("automation.syncScope.unassigned"))
                     : localName || t("automation.localHost")

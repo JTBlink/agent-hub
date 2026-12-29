@@ -41,9 +41,17 @@ export function automationOverviewRequest(
       },
       ...tasks.slice(0, CONTEXT_ITEM_LIMIT).map((task) => ({
         id: task.id,
-        text: [task.name, task.id, t(`automation.states.${task.status}`)].join(
-          " · ",
-        ),
+        text: [
+          task.name,
+          task.id,
+          t(`automation.states.${task.status}`),
+          ...(task.needs_assignment
+            ? [
+                t("automation.syncScope.device"),
+                t("automation.syncScope.unassigned"),
+              ]
+            : []),
+        ].join(" · "),
       })),
     ],
   };
@@ -108,6 +116,10 @@ export function automationContextFields(
     [
       t(scriptDir ? "automation.scriptDir" : "automation.columns.location"),
       location !== project ? location : null,
+    ],
+    [
+      t("automation.syncScope.device"),
+      task.needs_assignment ? t("automation.syncScope.unassigned") : null,
     ],
     [t("automation.packageVersion"), definition?.package_options?.version],
     [

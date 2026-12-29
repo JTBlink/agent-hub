@@ -1143,7 +1143,7 @@
       "device": "Execution device",
       "handoff": "Saving stops the local schedule. After syncing, review and enable the task on {{name}}.",
       "unassigned": "Unassigned",
-      "readOnly": "Only the assigned device can edit or run this shared task. For older tasks, save once on the original device to assign it.",
+      "readOnly": "Only the assigned device can edit or run this shared task.",
       "stopSharing": "Tasks already saved or enabled on other devices will not stop automatically."
     },
     "pendingProject": "Link needed · {{name}}",
@@ -1152,6 +1152,7 @@
     "backupTemplateHint": "Create a new paused task from backup without overwriting an existing local task.",
     "noBackupTemplates": "No task backups are available.",
     "otherShell": "This backup uses another shell. Convert its command before creating a task.",
+    "assignPausedHint": "Saving assigns this task to this device and keeps it paused. Check that schedules on other devices have stopped before resuming.",
     "pausedSaveHint": "Saved paused. Scheduled runs will stay off.",
     "editRunning": "You can edit the configuration. Saving checks the current execution state; if it is still running, wait until it finishes and save again. Your changes are preserved.",
     "waitToSave": "The task is still running. Save again after it finishes. Your changes are preserved.",

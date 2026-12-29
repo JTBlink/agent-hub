@@ -352,3 +352,39 @@ fn handoff_blocks_running_tasks_and_only_the_assigned_device_can_prepare() {
     .unwrap();
     prepare_at(&a, &find(&a, &id).unwrap()).unwrap();
 }
+
+#[test]
+fn unassigned_mirror_accepts_a_paused_edit_in_place() {
+    use crate::core::automation::{managed, AutomationOverview};
+    let tmp = tempfile::tempdir().unwrap();
+    let state = tmp.path();
+    let id = format!("agent_hub:{}", uuid::Uuid::new_v4());
+    let remote = AutomationBackup {
+        schema_version: 1,
+        id: id.clone(),
+        shell: backup::shell().into(),
+        draft: draft(),
+    };
+    apply(state, vec![remote], &Projects::default()).unwrap();
+    let mut report = AutomationOverview::default();
+    managed::merge(&mut report, state);
+    let task = report.tasks.iter().find(|task| task.id == id).unwrap();
+    assert!(task.can_edit);
+    assert!(task.needs_assignment);
+    assert_eq!(task.status, "paused");
+    assert!(!task.can_run);
+    let old = find(state, &id).unwrap();
+    assert!(prepare_at(state, &old).is_err());
+    let mut edited = old.draft.clone();
+    edited.name = "Updated".into();
+    edited.enabled = true;
+    assert!(update::edit(state, &id, task.revision, edited.clone(), false).is_err());
+    edited.enabled = false;
+    update::edit(state, &id, task.revision, edited, false).unwrap();
+    let saved = find(state, &id).unwrap();
+    assert_eq!(saved.draft.name, "Updated");
+    assert_eq!(saved.draft.script_dir, old.draft.script_dir);
+    assert!(!saved.draft.enabled);
+    assert_eq!(saved.draft.execution_device.as_ref().unwrap().generation, 1);
+    devices::authorize(state, &saved, &receipt(&saved).unwrap()).unwrap();
+}

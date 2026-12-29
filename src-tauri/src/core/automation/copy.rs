@@ -12,7 +12,8 @@ pub(super) fn from_task(
     task: &AutomationTask,
     revision: Option<u64>,
 ) -> Result<AutomationDraft, String> {
-    let local_copy = task.is_package && task.status == "read_only" && !task.can_edit;
+    let local_copy = task.is_package
+        && (task.needs_assignment || (task.status == "read_only" && !task.can_edit));
     if task.origin != TaskOrigin::AgentHub || (!task.can_edit && !local_copy) || task.is_builtin {
         return Err("Only managed AgentHub tasks can be copied".into());
     }

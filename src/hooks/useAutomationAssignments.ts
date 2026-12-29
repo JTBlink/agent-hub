@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { hasLocalAutomationHost } from "../lib/automation";
 import type { AutomationOverview, AutomationTask, Project } from "../lib/tauri";
 
 export function useAutomationAssignments(
@@ -11,7 +12,7 @@ export function useAutomationAssignments(
   const [host, setHost] = useState("all");
   const localName = data?.local_device_name || t("automation.localHost");
   const hostKey = (task: AutomationTask) =>
-    task.status === "read_only"
+    !hasLocalAutomationHost(task)
       ? (task.definition?.execution_device?.id ?? "unassigned")
       : "local";
   const hosts = new Map<string, string>([["local", localName]]);
@@ -21,7 +22,7 @@ export function useAutomationAssignments(
   for (const task of sortedTasks) {
     const key = hostKey(task);
     taskCounts.set(key, (taskCounts.get(key) ?? 0) + 1);
-    if (task.status !== "read_only") continue;
+    if (hasLocalAutomationHost(task)) continue;
     const device = task.definition?.execution_device;
     hosts.set(
       hostKey(task),

@@ -101,6 +101,7 @@ export interface AutomationTask {
   source: AutomationSource;
   origin: AutomationTaskOrigin;
   can_edit: boolean;
+  needs_assignment?: boolean;
   can_run: boolean;
   requires_admin?: boolean;
   definition: AutomationDraft | null;

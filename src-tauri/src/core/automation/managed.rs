@@ -155,7 +155,14 @@ pub(super) fn merge(report: &mut AutomationOverview, root: &Path) {
             }
         }
         if task.is_package {
-            if super::package::receipt(&record)
+            let receipt = super::package::receipt(&record);
+            if receipt
+                .as_ref()
+                .is_ok_and(|r| super::package::devices::needs_assignment(&record, r))
+            {
+                task.needs_assignment = true;
+                task.can_run = false;
+            } else if receipt
                 .and_then(|r| super::package::devices::authorize(root, &record, &r))
                 .is_err()
             {

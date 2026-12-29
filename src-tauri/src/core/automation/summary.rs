@@ -39,6 +39,7 @@ impl From<&AutomationTask> for TaskSummary {
                 && (task.source != "hermes" || task.status == "active"),
             can_toggle: managed
                 && task.can_edit
+                && !task.needs_assignment
                 && definition.is_some_and(|d| !matches!(d.schedule, Schedule::Manual)),
             next_run: task.next_run.clone(),
             last_run: task.last_run.clone(),

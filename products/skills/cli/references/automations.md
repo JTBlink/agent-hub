@@ -301,6 +301,8 @@ python3 <skill-dir>/scripts/check_task_files.py <task-package-directory>
 
 任务定义的 `sync_scope` 可选 `backup`（新建默认，只备份定义与脚本）、`local`（仅本机）和 `shared`（跨设备共享）。编辑时省略该字段会保留旧值；历史任务未设置该字段时维持共享。仅本机任务在下次同步时撤回当前备份，不清除 Git 历史。共享任务只允许指定设备编辑和执行。旧版多台设备已独立启用的同一计划需先暂停其他设备，再在保留的设备上保存一次。
 
+未分配执行设备的旧同步任务会显示 `needs_assignment: true`、`can_edit: true` 和 `can_run: false`。用 `edit <id> --file <draft.json> --revision <revision>` 原地保存，保留 `enabled: false`。共享任务未指定目标时会分配给本机。保存后读回设备和日程，确认原设备没有重复计划，再根据授权恢复。已分配给其他设备的任务仍只读。
+
 用 `automations list --json` 的 `execution_devices` 查找已同步、Shell 兼容的其他设备。共享任务默认本机执行。用户明确指定目标后，在 `sync_scope` 为 `shared` 的任务定义中传入 `"execution_device": {"id": "<设备完整 ID>"}`。名称和交接版本由 AgentHub 维护。只允许从当前执行设备交接，任务正在运行时需等待结束。保存后原机停止调度，目标机同步后默认暂停。核对目标机的 `can_edit`、项目路径和脚本后再按授权启用。目标机离线不会触发自动接管。导入或恢复生成新的独立任务，不用于交接。
 
 注册模板前需要调整配置时，从 `templates` 取出 `draft` 并写入 `task.json`，设置已经存在的绝对 `workdir` 和所需的 `schedule`，再调用 `create --file task.json`。已有任务通过 `show` 读取，将 `definition` 作为 `task.json` 编辑，把返回的 `revision` 传给 `edit`。草稿只使用 `definition` 部分。`pause`、`resume` 和 `remove` 使用同一准确任务 ID。用 `runs` 和 `logs --run` 检查指定运行。
