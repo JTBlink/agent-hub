@@ -11,6 +11,8 @@ pub struct OpenArgs {
 /// Let clap identify the root command before expanding a file-path shorthand.
 /// This preserves global-option values, nested commands, and typo diagnostics.
 pub(super) fn parse(arguments: Vec<OsString>) -> Result<super::Cli, clap::Error> {
+    #[cfg(feature = "herdr")]
+    let arguments = super::hc::preserve_arguments(arguments);
     let command = super::cli_command();
     let matches = command
         .clone()

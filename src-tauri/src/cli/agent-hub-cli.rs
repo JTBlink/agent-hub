@@ -17,6 +17,9 @@ enum ContributionCommand {
 mod automation;
 #[path = "agent-hub-cli/desktop_bridge.rs"]
 mod desktop_bridge;
+#[cfg(feature = "herdr")]
+#[path = "agent-hub-cli/hc.rs"]
+mod hc;
 #[path = "agent-hub-cli/help.rs"]
 mod help;
 #[path = "agent-hub-cli/hosts.rs"]
@@ -85,6 +88,13 @@ enum Commands {
     /// 在已连接的机器上运行 AgentHub CLI，例如 remote dev automations list。
     #[cfg(feature = "herdr")]
     Remote(remote::Args),
+    /// 直接调用 Herdr Core，透传子命令和参数，例如 hc ls --table、hc send t7 "消息"。
+    #[cfg(feature = "herdr")]
+    Hc {
+        /// 原生 hc 参数，保留当前终端和会话上下文。
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<std::ffi::OsString>,
+    },
     /// 管理个人远程机器、连接状态和资源探测。
     #[cfg(feature = "herdr")]
     #[command(alias = "machine")]
@@ -969,6 +979,13 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         return remote::run(args, cli.json);
     }
     #[cfg(feature = "herdr")]
+    if let Commands::Hc { args } = &cli.command {
+        if cli.skills_root.is_some() {
+            bail!("Herdr Core 使用当前会话，不能与 --skills-root 同用");
+        }
+        return hc::run(args, cli.json);
+    }
+    #[cfg(feature = "herdr")]
     if let Commands::Machines(args) = &cli.command {
         if cli.skills_root.is_some() {
             bail!("远程机器使用本机连接，不能与 --skills-root 同用");
@@ -1140,6 +1157,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
     let result = match cli.command {
         #[cfg(feature = "herdr")]
         Commands::Remote(_)
+        | Commands::Hc { .. }
         | Commands::Machines(_)
         | Commands::ApplyApplicationPermit { .. }
         | Commands::BuildToolsRemote { .. } => {
