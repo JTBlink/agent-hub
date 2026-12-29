@@ -1,3 +1,4 @@
+use crate::core::project_worktrees::disk_usage::ProjectDiskUsage;
 use crate::core::{
     error::AppError,
     project_worktrees::{self, ProjectWorktree, WorktreeFileEntry},
@@ -100,33 +101,33 @@ pub async fn get_project_disk_usage(
     webview: Webview,
     store: State<'_, Arc<SkillStore>>,
     project_id: String,
-) -> Result<u64, AppError> {
+) -> Result<ProjectDiskUsage, AppError> {
     use std::time::Instant;
     use tauri::Manager;
     // One walk at a time. Reuse results completed while this request was queued.
-    static SCANS: tokio::sync::Mutex<Vec<(String, Instant, u64)>> =
+    static SCANS: tokio::sync::Mutex<Vec<(String, Instant, ProjectDiskUsage)>> =
         tokio::sync::Mutex::const_new(Vec::new());
     let requested = Instant::now();
     let mut scans = SCANS.lock().await;
-    if let Some((_, _, bytes)) = scans
+    if let Some((_, _, usage)) = scans
         .iter()
         .rev()
         .find(|(id, finished, _)| id == &project_id && *finished >= requested)
     {
-        return Ok(*bytes);
+        return Ok(usage.clone());
     }
     if webview.app_handle().get_webview(webview.label()).is_none() {
         return Err(AppError::io("Workspace closed"));
     }
     let store = store.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let bytes = project_worktrees::disk_usage::project_bytes(&store, &project_id)
+        let usage = project_worktrees::disk_usage::project_usage(&store, &project_id)
             .map_err(AppError::io)?;
         if scans.len() >= 32 {
             scans.remove(0);
         }
-        scans.push((project_id, Instant::now(), bytes));
-        Ok(bytes)
+        scans.push((project_id, Instant::now(), usage.clone()));
+        Ok(usage)
     })
     .await?
 }

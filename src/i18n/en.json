@@ -703,11 +703,15 @@
   },
   "systemLoad": {
     "projectDisk": {
+      "title": "Project disk usage",
+      "refresh": "Refresh usage",
+      "top": "Top 5 folders and files at worktree roots by share of project total",
+      "empty": "No folders or files using space",
       "idle": "Click to measure disk usage across all worktrees. External drive access may be required.",
       "measure": "Measure size",
-      "logical": "Logical file size across all worktrees, counting hard links per path. Click to refresh",
+      "logical": "Logical file size across all worktrees, counting hard links per path. Click for details",
       "busy": "Measuring project disk usage across all worktrees",
-      "ready": "Project disk usage including all worktrees. Click to refresh",
+      "ready": "Project disk usage including all worktrees. Click for details",
       "failed": "Disk usage unavailable. Click to retry"
     },
     "title": "System load",

@@ -59,8 +59,13 @@ export interface WorktreeFileEntry {
   is_symlink: boolean;
   is_ignored?: boolean;
 }
+export interface ProjectDiskUsage {
+  total: number;
+  largest: { path: string; bytes: number }[];
+}
+
 export const getProjectDiskUsage = (projectId: string) =>
-  invoke<number>("get_project_disk_usage", { projectId });
+  invoke<ProjectDiskUsage>("get_project_disk_usage", { projectId });
 
 export const getProjectWorktrees = (projectId: string) =>
   invoke<ProjectWorktree[]>("get_project_worktrees", { projectId });
