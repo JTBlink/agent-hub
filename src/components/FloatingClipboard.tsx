@@ -11,7 +11,7 @@ export function FloatingClipboard() {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [left, setLeft] = useState(
-    () => localStorage.getItem(sideKey) === "left",
+    () => localStorage.getItem(sideKey) !== "right",
   );
   const root = useRef<HTMLDivElement>(null);
   const drag = useRef<number | null>(null);
@@ -92,7 +92,7 @@ export function FloatingClipboard() {
   return (
     <div
       ref={root}
-      className={`absolute bottom-10 z-30 flex flex-col items-center gap-0.5 rounded-xl ${left ? "left-1" : "right-1"} ${open ? "bg-bg-secondary/90 p-0.5 shadow-md backdrop-blur" : "opacity-50 hover:opacity-100 focus-within:opacity-100"}`}
+      className={`absolute top-1 z-30 flex flex-row items-center gap-0.5 rounded-xl p-0.5 ${left ? "left-1" : "right-1"} ${open ? "bg-bg-secondary/90 shadow-md backdrop-blur" : "opacity-50 hover:opacity-100 focus-within:opacity-100"}`}
       onMouseDown={(e) => e.preventDefault()}
       onFocusCapture={(e) => {
         if (!root.current?.contains(e.relatedTarget as Node | null))
@@ -116,7 +116,7 @@ export function FloatingClipboard() {
         )}
       <button
         type="button"
-        className={button + " touch-none cursor-grab active:cursor-grabbing"}
+        className={`${button} touch-none cursor-grab active:cursor-grabbing ${left ? "order-first" : ""}`}
         aria-expanded={open}
         title={t("terminal.clipboardTools")}
         aria-label={t("terminal.clipboardTools")}
