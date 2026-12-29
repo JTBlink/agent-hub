@@ -66,6 +66,18 @@ macOS 本地安装未签名的应用时，安装脚本为每个产品复用本�
 
 脚本更新应用的 CLI bridge。标准版还会通过 Cargo 更新由当前仓库安装的 `agent-hub-cli`。没有 PATH 入口时在 Cargo bin 目录创建指向应用内 CLI 的链接，已有本项目的开发链接会切换到安装版。其他来源的普通文件和链接会保留并给出提示。如果 bridge 发布成功后 PATH 更新失败，应用回退时不会覆盖已发布的 bridge。按错误提示检查 PATH 目标目录、权限或 Cargo 的错误，修复后用相同产品参数重试安装，确认应用与 CLI 版本一致后再使用。
 
+#### 核对 macOS 实际运行的安装版
+
+同一产品可能同时安装在 `/Applications` 和 `~/Applications`。首次安装到其中一个目录时，另一个目录的旧进程可能接管启动请求。安装前记录正在运行的应用路径。安装后用目标应用的绝对路径打开，核对实际进程路径，并分别读取包内 CLI 和 bridge 的 `--json build-info`。确认 `product_id`、`version`、`config_hash` 和 `base_commit` 一致，且基础提交与本次验收 SHA 相符。
+
+若旧进程仍在运行，从仓库根目录调用 [stopInstalledMacApp](../../../scripts/app/stop-dev.mjs) 请求该产品正常退出，确认退出后再启动目标应用并复核。退出超时时保留现场并报告。标准版可用以下命令检查。
+
+```bash
+ps -Ao pid,comm | grep '/Applications/AgentHub[.]app/Contents/MacOS/agent-hub$'
+/Applications/AgentHub.app/Contents/MacOS/agent-hub-cli --json build-info
+~/.agent-hub/bin/agent-hub-cli --json build-info
+```
+
 只生成安装包或需要自定义 Tauri 参数时用 `./agent-hub.sh build`。macOS 也可打开 DMG，将应用拖入 Applications。Windows 和 Linux 的 `install` 仍只打包，随后运行安装程序或安装 deb/rpm、使用 AppImage。
 
 Unix 开发环境只更新 CLI 时可执行：
