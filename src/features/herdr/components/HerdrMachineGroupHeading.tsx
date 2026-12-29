@@ -1,9 +1,12 @@
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { toast } from "sonner";
 import { ChevronDown, ChevronRight, Monitor, Plus, Server } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../../../utils";
 
 export function HerdrMachineGroupHeading({
   name,
+  copyName,
   listId,
   folded,
   local = false,
@@ -14,6 +17,7 @@ export function HerdrMachineGroupHeading({
   createDisabled,
 }: {
   name: string;
+  copyName?: string;
   listId: string;
   folded: boolean;
   local?: boolean;
@@ -33,6 +37,16 @@ export function HerdrMachineGroupHeading({
         aria-expanded={!folded}
         aria-controls={listId}
         onClick={onFold}
+        onContextMenu={(event) => {
+          const value = local ? copyName : name;
+          if (!value) return;
+          event.preventDefault();
+          event.stopPropagation();
+          void writeText(value).then(
+            () => toast.success(t("herdr.copied")),
+            () => toast.error(t("terminal.clipboardFailed")),
+          );
+        }}
       >
         {local ? (
           <Monitor size={14} className="shrink-0" />

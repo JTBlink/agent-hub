@@ -22,23 +22,23 @@ it("starts collapsed, retains the paste target, docks and dismisses", async () =
     input = document.createElement("textarea");
   document.body.append(input, host);
   const root = createRoot(host);
-  act(() => root.render(<FloatingClipboard />));
+  act(() => root.render(<FloatingClipboard onPasteHistory={vi.fn()} />));
   const toggle = host.querySelector("button")!;
   const dock = toggle.parentElement!;
   expect([...dock.classList]).toEqual(
-    expect.arrayContaining(["top-1", "left-1", "flex-row"]),
+    expect.arrayContaining(["absolute", "top-0", "left-0", "flex-row"]),
   );
   toggle.setPointerCapture = vi.fn();
   const pointer = (type: string, x: number) =>
     toggle.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x }));
   expect(host.querySelectorAll("button")).toHaveLength(1);
-  expect(dock.classList.contains("opacity-50")).toBe(true);
+  expect(dock.classList.contains("opacity-80")).toBe(true);
   input.focus();
   act(() => {
     pointer("pointerdown", 20);
     pointer("pointerup", 900);
   });
-  expect(dock.classList.contains("right-1")).toBe(true);
+  expect(dock.classList.contains("right-0")).toBe(true);
   act(() => {
     pointer("pointerdown", 900);
     pointer("pointerup", 20);
@@ -49,7 +49,7 @@ it("starts collapsed, retains the paste target, docks and dismisses", async () =
     toggle.click();
   });
   expect(host.querySelectorAll("button")).toHaveLength(4);
-  expect(dock.classList.contains("opacity-50")).toBe(false);
+  expect(dock.classList.contains("opacity-80")).toBe(false);
   const received = vi.fn((event: Event) => event.preventDefault());
   input.addEventListener("workbench-clipboard", received);
   act(() =>
@@ -71,7 +71,7 @@ it("starts collapsed, retains the paste target, docks and dismisses", async () =
     input.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
   });
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
-  expect(dock.classList.contains("opacity-50")).toBe(true);
+  expect(dock.classList.contains("opacity-80")).toBe(true);
   expect(host.querySelectorAll("button")).toHaveLength(1);
   act(() => root.unmount());
 });

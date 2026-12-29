@@ -1,3 +1,4 @@
+import { localMachineLabel } from "../remote/machineStatus";
 import type { ComponentProps, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../../../utils";
@@ -31,6 +32,7 @@ export function HerdrSidebarLists({
   workspaces: ComponentProps<typeof HerdrWorkspaceList>;
   workspaceGroups?: ReactNode;
   localGroup?: {
+    hostname?: string;
     folded: boolean;
     connected: boolean;
     onFold: () => void;
@@ -39,6 +41,10 @@ export function HerdrSidebarLists({
   agents: ComponentProps<typeof HerdrAgentList>;
 }) {
   const { t } = useTranslation();
+  const localMachine = localMachineLabel(
+    t("herdr.remote.local"),
+    localGroup?.hostname,
+  );
   const localId = `${id}-local-workspaces`;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -64,7 +70,8 @@ export function HerdrSidebarLists({
         >
           {localGroup && (
             <HerdrMachineGroupHeading
-              name={t("herdr.remote.local")}
+              name={localMachine.label}
+              copyName={localMachine.name}
               listId={localId}
               local
               folded={localGroup.folded}

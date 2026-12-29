@@ -358,6 +358,39 @@ it.each([
           data: "clipboard text",
         });
         expect(host.querySelector("dialog")).toBeNull();
+        vi.mocked(invoke).mockClear();
+        const clickFloating = (label: string) =>
+          act(async () =>
+            host
+              .querySelector<HTMLButtonElement>(
+                `button[aria-label="${label}"]`,
+              )!
+              .click(),
+          );
+        await clickFloating("terminal.clipboardTools");
+        await clickFloating("terminal.clipboardHistory");
+        const history = host.querySelector("dialog")!;
+        expect(history.open).toBe(true);
+        expect(document.activeElement).toBe(
+          history.querySelector("[data-initial-focus]"),
+        );
+        expect(history.textContent).toContain("current clipboard");
+        expect(invoke).not.toHaveBeenCalledWith(
+          "terminal_write",
+          expect.anything(),
+        );
+        const entry = [...history.querySelectorAll("button")].find(
+          (button) => button.textContent === "clipboard text",
+        )!;
+        await act(async () => entry.click());
+        expect(
+          vi
+            .mocked(invoke)
+            .mock.calls.filter(([command]) => command === "terminal_write"),
+        ).toEqual([
+          ["terminal_write", { id: "herdr-pty", data: "clipboard text" }],
+        ]);
+        expect(host.querySelector("dialog")).toBeNull();
         await act(async () =>
           pasteButton.dispatchEvent(
             new KeyboardEvent("keydown", {

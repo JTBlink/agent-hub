@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { TerminalClipboardDialog } from "./terminal/TerminalClipboardDialog";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import { ClipboardList, ClipboardPaste, Copy, History, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -7,7 +7,16 @@ import { toast } from "sonner";
 
 const sideKey = "workbench.clipboard.side";
 
-export function FloatingClipboard() {
+export function FloatingClipboard({
+  onPasteHistory,
+}: {
+  onPasteHistory: (text?: string) => void;
+}) {
+  const [history, setHistory] = useState(false);
+  const selectHistory = (text?: string) => {
+    setHistory(false);
+    onPasteHistory(text);
+  };
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [left, setLeft] = useState(
@@ -16,9 +25,6 @@ export function FloatingClipboard() {
   const root = useRef<HTMLDivElement>(null);
   const drag = useRef<number | null>(null);
   const target = useRef<Element | null>(null);
-  const mac = /Mac/.test(navigator.platform);
-  const windows = /Win/.test(navigator.platform);
-
   useEffect(() => {
     if (!open) return;
     function outside(e: PointerEvent) {
@@ -41,15 +47,7 @@ export function FloatingClipboard() {
     setOpen(false);
     const field = target.current;
     if (action === "history") {
-      if (mac) {
-        try {
-          await invoke("open_clipboard_history");
-          return;
-        } catch {
-          /* System Events may not have accessibility permission. */
-        }
-      }
-      toast.info(mac ? "⌘ Space → ⌘ 4" : "Win + V");
+      setHistory(true);
       return;
     }
     try {
@@ -84,15 +82,23 @@ export function FloatingClipboard() {
   const actions = [
     { action: "copy", label: t("common.copy"), Icon: Copy },
     { action: "paste", label: t("terminal.paste"), Icon: ClipboardPaste },
-    { action: "history", label: t("terminal.systemHistory"), Icon: History },
+    { action: "history", label: t("terminal.clipboardHistory"), Icon: History },
   ] as const;
   const button =
     "app-button-ghost flex size-7 items-center justify-center rounded-lg p-0";
   const Toggle = open ? X : ClipboardList;
+  if (history)
+    return (
+      <TerminalClipboardDialog
+        onClose={() => setHistory(false)}
+        onPaste={selectHistory}
+        onPasteCurrent={() => selectHistory()}
+      />
+    );
   return (
     <div
       ref={root}
-      className={`absolute top-1 z-30 flex flex-row items-center gap-0.5 rounded-xl p-0.5 ${left ? "left-1" : "right-1"} ${open ? "bg-bg-secondary/90 shadow-md backdrop-blur" : "opacity-50 hover:opacity-100 focus-within:opacity-100"}`}
+      className={`absolute top-0 z-30 flex flex-row items-center gap-0.5 rounded-xl p-0.5 ${left ? "left-0" : "right-0"} ${open ? "bg-bg-secondary/90 shadow-md backdrop-blur" : "opacity-80 hover:opacity-100 focus-within:opacity-100"}`}
       onMouseDown={(e) => e.preventDefault()}
       onFocusCapture={(e) => {
         if (!root.current?.contains(e.relatedTarget as Node | null))
@@ -100,20 +106,18 @@ export function FloatingClipboard() {
       }}
     >
       {open &&
-        actions.map(({ action, label, Icon }) =>
-          action === "history" && !mac && !windows ? null : (
-            <button
-              type="button"
-              className={button}
-              key={action}
-              title={label}
-              aria-label={label}
-              onClick={() => void run(action)}
-            >
-              <Icon size={15} />
-            </button>
-          ),
-        )}
+        actions.map(({ action, label, Icon }) => (
+          <button
+            type="button"
+            className={button}
+            key={action}
+            title={label}
+            aria-label={label}
+            onClick={() => void run(action)}
+          >
+            <Icon size={15} />
+          </button>
+        ))}
       <button
         type="button"
         className={`${button} touch-none cursor-grab active:cursor-grabbing ${left ? "order-first" : ""}`}

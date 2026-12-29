@@ -1,3 +1,4 @@
+import { FloatingClipboard } from "../FloatingClipboard";
 import { claimPaneViewer, resumeOrLaunchPane } from "./corePaneLaunch";
 import {
   isHerdrCoreTarget,
@@ -579,8 +580,25 @@ export function TerminalPane({
       focusNow.current();
     }
   }, [active]);
+  function pasteHistory(text?: string) {
+    const terminal = emulator.current;
+    if (!terminal) return;
+    requestAnimationFrame(() => {
+      if (
+        terminal !== emulator.current ||
+        !visibleRef.current ||
+        !activeRef.current
+      )
+        return;
+      if (text === undefined) return pasteNow.current();
+      terminal.focus();
+      terminal.paste(text);
+      rememberTerminalClipboardText(text);
+    });
+  }
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+    <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col">
+      {visible && active && <FloatingClipboard onPasteHistory={pasteHistory} />}
       {agent && !started && !error && (
         <div role="status" className="px-2 py-1 text-xs text-muted">
           {t("terminal.startingAgent", { agent: herdrAgentLabel(agent) })}

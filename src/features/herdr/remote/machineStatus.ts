@@ -9,3 +9,8 @@ const states = [
 export function machineStatus(state?: string) {
   return `herdr.remote.states.${state && states.includes(state) ? state : "unknown"}`;
 }
+
+export function localMachineLabel(local: string, hostname?: string) {
+  const name = hostname?.trim().replace(/\.local\.?$/i, "");
+  return { label: name ? `${local} · ${name}` : local, name };
+}

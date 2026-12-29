@@ -10,7 +10,7 @@ import { useTranslation } from "react-i18next";
 import { CardActionMenu } from "../../../components/CardActionMenu";
 import type { Machine, MachineRef } from "./api";
 
-import { machineStatus } from "./machineStatus";
+import { localMachineLabel, machineStatus } from "./machineStatus";
 
 export function MachineControls({
   compact = false,
@@ -32,10 +32,10 @@ export function MachineControls({
   onManage: () => void;
 }) {
   const { t } = useTranslation();
-  const hostname = localHostname?.trim().replace(/\.local\.?$/i, "");
-  const localLabel = hostname
-    ? `${t("herdr.remote.local")} · ${hostname}`
-    : t("herdr.remote.local");
+  const { label: localLabel } = localMachineLabel(
+    t("herdr.remote.local"),
+    localHostname,
+  );
   const isSelected = (machine: Machine) =>
     machine.id === selected?.id &&
     machine.session === selected.session &&
