@@ -1,7 +1,7 @@
 ---
 name: agent-hub-cli
 metadata:
-  version: "1.46.0"
+  version: "1.47.0"
 description: 通过 agent-hub-cli 创建和管理本机或远程机器上的定时任务，包括脚本、调度、提示词方案、持久状态、执行限制和运行记录。也可透传 hc 命令协调多个 Agent 会话、交接任务，通过 Herdr Core 管理个人远程机器、诊断连接、查询资源和告警，在 macOS、Linux 和 Windows 机器上执行命令、运行跨平台构建和回读终端，截取当前电脑屏幕、设置全局截图键、管理和运行桌面快捷指令，管理共享技能库、技能部署和技能组，在桌面应用中打开本地文件或将目录添加为项目，同步和查询代码贡献，以及操作预览浏览器和 Hosts 方案。适用于维护 AgentHub 自动化、跨 Agent 管理受管技能，追查终端 Tab 和 Pane 创建来源，以及排查重启后 Herdr 终端会话丢失和恢复 Codex、Claude Code 历史对话。
 ---
 
@@ -105,7 +105,7 @@ description: 通过 agent-hub-cli 创建和管理本机或远程机器上的定�
 
 远程编译、测试、部署、进程排查和长任务默认使用 `agent-hub-cli machines`，复用本机 Herdr Core（HC）已配对的连接。不要为已配对机器另开 SSH。用户明确指定 SSH、首次配置或排查底层连接时，才按授权使用原生 SSH。HC 不可用时先说明原因，避免自动切换通道或重复执行。
 
-执行前先读[远程开发](references/remote-development.md)。按「来源、机器 ID、远端目录、目标提交」核验工作位置。短命令用 `exec`，长任务用 `run` 并保存地址供 `read` 回读。
+跨产品查询自动化时，先用 `machines capabilities <机器> --protocol automations --json` 检查已注册的产品、数据身份和操作。执行前先读[远程开发](references/remote-development.md)。按「来源、机器 ID、远端目录、目标提交」核验工作位置。短命令用 `exec`，长任务用 `run` 并保存地址供 `read` 回读。
 
 使用 AgentHub 的 `machines` 入口管理个人机器。桌面、CLI 和自动化共用已配对的连接。先查版本支持和来源，再选择目标。示例中的 `MACHINE_ID` 取自列表的 `id`。普通查询不添加、重连或移除机器。
 

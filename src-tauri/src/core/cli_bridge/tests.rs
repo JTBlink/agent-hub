@@ -253,3 +253,37 @@ fn verifies_a_new_cli_after_a_transient_writer_releases_it() {
     release.join().unwrap();
     verified.expect("verification should wait for the transient writer");
 }
+
+#[cfg(unix)]
+#[test]
+fn publishing_registers_and_repairs_only_its_own_entry() {
+    let _lock = central_repo::test_base_dir_lock();
+    let tmp = tempdir().unwrap();
+    central_repo::set_test_home_dir_override(Some(tmp.path().to_path_buf()));
+    let result = std::panic::catch_unwind(|| {
+        let source = fake_cli(tmp.path(), crate::product::version());
+        let registry = tmp.path().join(".agent-hub/runtime/cli-registry");
+        std::fs::create_dir_all(&registry).unwrap();
+        let other = registry.join("another.json");
+        std::fs::write(&other, "{}").unwrap();
+        let entry = registry.join(format!("{}.json", crate::product::current().product_id));
+        for _ in 0..2 {
+            let path = publish_current_from(crate::product::version(), Some(&source)).unwrap();
+            let record: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(&entry).unwrap()).unwrap();
+            assert_eq!(record["executable"], path.to_str().unwrap());
+            assert_eq!(record["registry_schema"], 1);
+            assert_eq!(record["cli_name"], crate::product::cli_name());
+            assert_eq!(
+                record["remote"]["protocols"]["automations"]["1"][0],
+                "list_summary"
+            );
+            assert_eq!(std::fs::read_to_string(&other).unwrap(), "{}");
+            assert!(!registry::unregister(&tmp.path().join("old-cli")).unwrap());
+            assert!(unregister_current().unwrap());
+            assert!(!entry.exists());
+        }
+    });
+    central_repo::set_test_home_dir_override(None);
+    result.unwrap();
+}

@@ -27,7 +27,7 @@ const DEFAULT: Identity = Identity {
 
 static IDENTITY: OnceLock<Identity> = OnceLock::new();
 
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     id.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
         && id
             .bytes()
@@ -71,6 +71,8 @@ pub fn cli_name() -> &'static str {
 
 #[derive(Debug, serde::Serialize)]
 pub struct BuildInfo {
+    pub cli_name: &'static str,
+    pub remote: serde_json::Value,
     pub product_id: &'static str,
     pub data_id: &'static str,
     pub config_hash: &'static str,
@@ -79,9 +81,17 @@ pub struct BuildInfo {
     pub version: &'static str,
 }
 
-/// Describe compiled features, independently of runtime environment variables.
+pub const AUTOMATION_PROTOCOL: &str = "1";
+pub const AUTOMATION_OPERATIONS: &[&str] = &["list_summary", "logs", "run", "pause", "resume"];
+
+/// Describe compiled features and the shared CLI contract.
 pub fn current() -> BuildInfo {
     BuildInfo {
+        cli_name: cli_name(),
+        remote: serde_json::json!({
+            "schema": 1,
+            "protocols": {"automations": {(AUTOMATION_PROTOCOL): AUTOMATION_OPERATIONS}}
+        }),
         product_id: identity().product_id,
         data_id: identity().data_id,
         config_hash: identity().config_hash,

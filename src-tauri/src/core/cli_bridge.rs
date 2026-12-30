@@ -38,6 +38,8 @@ use std::process::Command;
 
 use super::central_repo;
 
+pub(super) mod registry;
+
 fn bridge_bin_name() -> &'static str {
     static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     NAME.get_or_init(|| {
@@ -291,7 +293,14 @@ fn publish_current_from(app_version: &str, development_cli: Option<&Path>) -> Re
         }
     };
     match ensure_bridge_from(&source, app_version) {
-        Ok(path) => Ok(path),
+        Ok(path) => {
+            if !is_redirected() {
+                if let Err(error) = registry::register(&path) {
+                    log::warn!("cli bridge: registration failed: {error:#}");
+                }
+            }
+            Ok(path)
+        }
         Err(error) => {
             // The stamp is the trust boundary. Keep invalidation under the
             // same cross-process lock so a concurrent publisher cannot remove
@@ -419,3 +428,12 @@ fn rename_retrying_sharing_violation(from: &Path, to: &Path) -> std::io::Result<
 
 #[cfg(test)]
 mod tests;
+
+/// Installer hook for removing only the current product's matching registration.
+pub fn unregister_current() -> Result<bool> {
+    if is_redirected() || !bridge_dir().is_dir() {
+        return Ok(false);
+    }
+    let _lock = bridge_publish_lock()?;
+    registry::unregister(&bridge_path())
+}

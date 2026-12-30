@@ -103,7 +103,7 @@ pub fn product_home_base_dir() -> PathBuf {
     crate::product::product_home_directory(&user_home())
 }
 
-fn user_home() -> PathBuf {
+pub(super) fn user_home() -> PathBuf {
     HOME_DIR_OVERRIDE
         .get_or_init(|| Mutex::new(None))
         .lock()

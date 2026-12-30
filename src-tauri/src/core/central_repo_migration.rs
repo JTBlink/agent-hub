@@ -204,17 +204,43 @@ pub(super) fn migrate_repo_if_needed(
         }
     };
 
+    // The shared registry belongs to this user even when their library moves.
+    let _registry = match super::super::cli_bridge::registry::preserve(&source, current_base) {
+        Ok(guard) => guard,
+        Err(error) => {
+            record_startup_error(format!("Cannot preserve the CLI registry: {error}"));
+            push_startup_warning("migration_incomplete");
+            return MigrationOutcome::UseSource;
+        }
+    };
+
+    // Recreating runtime/ after a successful move must not make the original
+    // home look like a second library when saving the new config was interrupted.
+    let registry_only = _registry.is_some()
+        && source == user_home().join(".agent-hub")
+        && current_base.join("agent-hub.db").is_file()
+        && fs::read_dir(&source).is_ok_and(|mut files| {
+            files.all(|entry| {
+                entry.is_ok_and(|item| {
+                    let name = item.file_name();
+                    (name == "runtime" && is_regenerable(&item.path(), &source))
+                        || name == CONFIG_FILE_NAME
+                        || name == "library.lock"
+                })
+            })
+        });
+
     // Nothing left to move: the source is gone (moved already, or the old
     // location was removed), or source and target are the same directory.
     // Compare canonically, not just lexically — on a case-insensitive volume
     // `D:\Skills` and `d:\skills` are one directory (likewise 8.3 vs long, or a
     // symlink), and a lexical mismatch would otherwise loop forever on
     // `migration_incomplete`, telling the user to empty their own library.
-    if !source.exists() || paths_are_same_dir(&source, current_base) {
+    if !source.exists() || registry_only || paths_are_same_dir(&source, current_base) {
         // A source that is gone while the target exists is a move that
         // finished but was never recorded (crash or failed config save right
         // after the rename): its links and DB paths still need repointing.
-        if !source.exists() && current_base.is_dir() {
+        if (!source.exists() || registry_only) && current_base.is_dir() {
             config.repoint_from = Some(source.to_string_lossy().to_string());
         }
         config.pending_migration_from = None;

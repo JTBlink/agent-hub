@@ -16,6 +16,12 @@ import { getErrorMessage } from "../lib/error";
 import { AutomationStatusBadge } from "./AutomationStatusBadge";
 
 import { AutomationStatusFilter } from "./AutomationFilters";
+import { getSettings, setSettings } from "../lib/settingsApi";
+import {
+  RemoteCliPicker,
+  type RemoteRegistry,
+  type RemoteCli,
+} from "./RemoteCliPicker";
 import { AutomationSearch } from "./AutomationToolbar";
 
 interface Target {
@@ -36,6 +42,7 @@ type Summary = Pick<
   | "can_run"
 > & { enabled: boolean | null; can_toggle: boolean };
 type Report = {
+  ticket?: string;
   tasks: Summary[];
   issues: { source: string; message: string }[];
 };
@@ -43,6 +50,9 @@ type Action = "run" | "pause" | "resume" | "logs";
 
 export function RemoteAutomations({ source, target, name }: Target) {
   const { t, i18n } = useTranslation();
+  const [registry, setRegistry] = useState<RemoteRegistry>();
+  const [provider, setProvider] = useState<RemoteCli>();
+  const [pinned, setPinned] = useState(false);
   const [report, show] = useState<Report>();
   const [status, setStatus] = useState("all");
   const [query, search] = useState("");
@@ -56,35 +66,72 @@ export function RemoteAutomations({ source, target, name }: Target) {
   const sequence = useRef<symbol | undefined>(undefined);
   const pending = useRef(false);
   const request = useCallback(
-    <T,>(request: object) =>
+    <T,>(request: object, binding?: string) =>
       invoke<T>("herdr_remote_automation", {
         source,
         target,
         request,
+        ...(binding ? { binding } : {}),
       }),
     [source, target],
   );
-  const refresh = useCallback(async () => {
-    const token = Symbol();
-    sequence.current = token;
-    setBusy(true);
-    fail("");
-    try {
-      const result = await request<Report>({ kind: "list" });
-      if (sequence.current === token) show(result);
-    } catch (cause) {
-      if (sequence.current === token) {
+  const refresh = useCallback(
+    async (choice?: string) => {
+      const token = Symbol();
+      sequence.current = token;
+      setBusy(true);
+      fail("");
+      try {
         show(undefined);
-        fail(
-          t("automation.remoteReadFailed") +
-            " " +
-            getErrorMessage(cause, t("common.error")),
+        setRegistry(undefined);
+        setProvider(undefined);
+        display(undefined);
+        const inventory = await request<RemoteRegistry>({
+          kind: "capabilities",
+        });
+        if (sequence.current !== token) return;
+        const preference = "remote_automation_cli:" + inventory.scope;
+        const pin = choice ?? (await getSettings(preference));
+        if (sequence.current !== token) return;
+        const selected = inventory.providers.find(
+          (p) =>
+            !p.reason &&
+            (pin ? p.binding === pin : !inventory.invalid && p.automatic),
         );
+        setRegistry(inventory);
+        setPinned(Boolean(pin));
+        if (choice === "") await setSettings(preference, "");
+        if (
+          !selected &&
+          (pin || inventory.providers.length || inventory.invalid)
+        )
+          return;
+        if (sequence.current !== token) return;
+        const result = await request<Report>(
+          { kind: "list" },
+          selected?.binding,
+        );
+        if (sequence.current !== token) return;
+        if (choice && selected) {
+          await setSettings(preference, choice);
+        }
+        if (sequence.current === token) setProvider(selected);
+        if (sequence.current === token) show(result);
+      } catch (cause) {
+        if (sequence.current === token) {
+          show(undefined);
+          fail(
+            t("automation.remoteReadFailed") +
+              " " +
+              getErrorMessage(cause, t("common.error")),
+          );
+        }
+      } finally {
+        if (sequence.current === token) setBusy(false);
       }
-    } finally {
-      if (sequence.current === token) setBusy(false);
-    }
-  }, [request, t]);
+    },
+    [request, t],
+  );
   useEffect(() => {
     void refresh();
     return () => {
@@ -92,7 +139,13 @@ export function RemoteAutomations({ source, target, name }: Target) {
     };
   }, [refresh]);
   async function act(task: Summary, kind: Action) {
-    if (pending.current || busy) return;
+    if (
+      pending.current ||
+      busy ||
+      !report?.ticket ||
+      !provider?.operations.includes(kind)
+    )
+      return;
     pending.current = true;
     const token = Symbol();
     sequence.current = token;
@@ -102,13 +155,19 @@ export function RemoteAutomations({ source, target, name }: Target) {
     display(undefined);
     try {
       if (kind === "logs") {
-        const output = await request<AutomationRunOutput>({
-          kind,
-          id: task.id,
-        });
+        const output = await request<AutomationRunOutput>(
+          {
+            kind,
+            id: task.id,
+          },
+          report.ticket,
+        );
         if (token === sequence.current) display({ name: task.name, output });
       } else {
-        await request({ kind, id: task.id, revision: task.revision });
+        await request(
+          { kind, id: task.id, revision: task.revision },
+          report.ticket,
+        );
         if (token !== sequence.current) return;
         notify(
           task.name +
@@ -124,6 +183,11 @@ export function RemoteAutomations({ source, target, name }: Target) {
     } catch (cause) {
       if (token !== sequence.current) return;
       if (kind !== "logs") show(undefined);
+      const message = getErrorMessage(cause, t("common.error"));
+      if (message.includes("REVISION_CONFLICT") || message.includes("CLI_")) {
+        fail(t("automation.cli.refreshRequired"));
+        return;
+      }
       fail(
         (kind === "logs"
           ? t("automation.execution.outputFailed")
@@ -167,6 +231,19 @@ export function RemoteAutomations({ source, target, name }: Target) {
           {t("automation.refresh")}
         </button>
       </header>
+      {registry && (
+        <RemoteCliPicker
+          registry={registry}
+          selected={provider}
+          pinned={pinned}
+          busy={busy}
+          legacy={Boolean(report && !provider)}
+          choose={(value) => {
+            notify("");
+            void refresh(value);
+          }}
+        />
+      )}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
         <AutomationSearch
           query={query}
@@ -303,35 +380,42 @@ export function RemoteAutomations({ source, target, name }: Target) {
                             ]
                           : []),
                         "logs" as const,
-                      ].map((kind) => {
-                        const Icon = {
-                          run: Play,
-                          pause: Pause,
-                          resume: CalendarCheck,
-                          logs: ScrollText,
-                        }[kind];
-                        const label = t(
-                          "automation." +
-                            {
-                              run: "runNow",
-                              pause: "pause",
-                              resume: "resume",
-                              logs: "execution.output",
-                            }[kind],
-                        );
-                        return (
-                          <button
-                            key={kind}
-                            className="app-button-ghost rounded-md p-1.5 hover:bg-surface-hover disabled:opacity-40"
-                            title={label}
-                            aria-label={label + " · " + task.name}
-                            disabled={busy}
-                            onClick={() => void act(task, kind)}
-                          >
-                            <Icon size={15} />
-                          </button>
-                        );
-                      })}
+                      ]
+                        .filter(
+                          (kind) =>
+                            report?.ticket &&
+                            provider?.operations.includes(kind) &&
+                            (kind === "logs" || task.revision != null),
+                        )
+                        .map((kind) => {
+                          const Icon = {
+                            run: Play,
+                            pause: Pause,
+                            resume: CalendarCheck,
+                            logs: ScrollText,
+                          }[kind];
+                          const label = t(
+                            "automation." +
+                              {
+                                run: "runNow",
+                                pause: "pause",
+                                resume: "resume",
+                                logs: "execution.output",
+                              }[kind],
+                          );
+                          return (
+                            <button
+                              key={kind}
+                              className="app-button-ghost rounded-md p-1.5 hover:bg-surface-hover disabled:opacity-40"
+                              title={label}
+                              aria-label={label + " · " + task.name}
+                              disabled={busy}
+                              onClick={() => void act(task, kind)}
+                            >
+                              <Icon size={15} />
+                            </button>
+                          );
+                        })}
                     </div>
                   </td>
                 </tr>

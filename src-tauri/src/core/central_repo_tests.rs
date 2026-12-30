@@ -102,6 +102,9 @@ fn migration_clears_regenerable_leftovers_and_records_repoint() {
     fs::write(&bridge, b"bin").unwrap();
     fs::write(bridge.with_file_name(".version"), b"1.0").unwrap();
 
+    let registry = dst.join("runtime/cli-registry");
+    fs::create_dir_all(&registry).unwrap();
+    fs::write(registry.join("custom.json"), b"custom").unwrap();
     let mut config = config_migrating(src.path(), &dst);
     let outcome = migrate_repo_if_needed(&mut config, &dst);
     set_test_home_dir_override(None);
@@ -110,6 +113,7 @@ fn migration_clears_regenerable_leftovers_and_records_repoint() {
     assert_eq!(config.pending_migration_from, None);
     assert!(config.repoint_from.is_some());
     assert_eq!(fs::read(dst.join("a.txt")).unwrap(), b"src");
+    assert_eq!(fs::read(registry.join("custom.json")).unwrap(), b"custom");
 }
 
 #[test]
@@ -517,4 +521,28 @@ fn custom_and_explicit_cli_roots_remain_compatible() {
     assert_eq!(skills_dir(), temp.path().join("checkout"));
     set_test_base_dir_override(None);
     set_test_home_dir_override(None);
+}
+
+#[test]
+fn interrupted_move_recovers_the_registry_without_treating_it_as_a_library() {
+    let _guard = test_base_dir_lock();
+    let home = tempfile::tempdir().unwrap();
+    set_test_home_dir_override(Some(home.path().to_path_buf()));
+    let from = home_base_dir();
+    let target = home.path().join("new-library");
+    let saved = home.path().join(".agent-hub-cli-registry.pending");
+    fs::create_dir(&target).unwrap();
+    fs::write(target.join("agent-hub.db"), b"database").unwrap();
+    fs::create_dir(&saved).unwrap();
+    fs::write(saved.join("other.json"), b"record").unwrap();
+    let mut config = config_migrating(&from, &target);
+    let outcome = migrate_repo_if_needed(&mut config, &target);
+    set_test_home_dir_override(None);
+    assert!(matches!(outcome, MigrationOutcome::Proceed));
+    assert!(config.pending_migration_from.is_none());
+    assert!(config.repoint_from.is_some());
+    assert_eq!(
+        fs::read(from.join("runtime/cli-registry/other.json")).unwrap(),
+        b"record"
+    );
 }

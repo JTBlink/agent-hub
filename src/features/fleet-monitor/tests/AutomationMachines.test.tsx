@@ -9,6 +9,10 @@ import { SidebarVisibilityContext } from "../../../hooks/sidebarVisibility";
 import { AutomationMachines } from "../AutomationMachines";
 import { fleetMonitorSnapshot, type FleetSnapshot } from "../api";
 
+vi.mock("../../../lib/settingsApi", () => ({
+  getSettings: vi.fn().mockResolvedValue(null),
+  setSettings: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn().mockResolvedValue(null),
 }));
@@ -70,7 +74,37 @@ it("shares the pinned fleet list, isolates late replies and targets actions at t
           late = resolve;
         }),
     )
-    .mockResolvedValue({ tasks: [task], issues: [] });
+    .mockImplementation(async (_, args) => {
+      if (
+        (args as { request: { kind: string } }).request.kind === "capabilities"
+      )
+        return {
+          scope: "test",
+          invalid: 0,
+          providers: [
+            {
+              product_id: "standard",
+              version: "1",
+              automatic: true,
+              protocol: "1",
+              binding: "bound",
+              reason: null,
+              operations: ["list_summary", "logs", "run", "pause", "resume"],
+            },
+            {
+              product_id: "custom",
+              version: "3",
+              executable: "/tmp/custom-cli",
+              automatic: false,
+              protocol: "1",
+              binding: "other",
+              reason: null,
+              operations: ["list_summary"],
+            },
+          ],
+        };
+      return { ticket: "from-list", tasks: [task], issues: [] };
+    });
   const select = async (name: string) =>
     act(async () =>
       Array.from(sidebar.querySelectorAll("button"))
@@ -135,6 +169,7 @@ it("shares the pinned fleet list, isolates late replies and targets actions at t
     expect(call).toHaveBeenCalledWith("herdr_remote_automation", {
       source: "hc:work",
       target: "remote:b",
+      binding: "from-list",
       request: { kind: "pause", id: task.id, revision: 3 },
     });
     call.mockResolvedValueOnce({ available: true, content: "remote output" });
@@ -149,6 +184,24 @@ it("shares the pinned fleet list, isolates late replies and targets actions at t
           (args as { request: { kind: string } }).request.kind === "run",
       ),
     ).toHaveLength(1);
+    const pick = Array.from(host.querySelectorAll("button")).find(
+      (button) =>
+        button.textContent?.includes("信任并固定") &&
+        button.parentElement?.textContent?.includes("custom"),
+    );
+    expect(pick).toBeDefined();
+    await act(async () => pick!.click());
+    expect(call).toHaveBeenCalledWith("herdr_remote_automation", {
+      source: "hc:work",
+      target: "remote:b",
+      request: { kind: "list" },
+      binding: "other",
+    });
+    expect(host.textContent).toContain("仅可查看");
+    expect(host.querySelector('[aria-label^="立即运行"]')).toBeNull();
+    expect(
+      host.querySelector('[aria-label^="当前 / 最近一次输出"]'),
+    ).toBeNull();
   } finally {
     await act(async () => root.unmount());
     vi.unstubAllGlobals();

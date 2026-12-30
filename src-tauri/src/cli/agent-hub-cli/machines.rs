@@ -27,6 +27,12 @@ enum Operation {
     },
     /// 按名称或 ID 查看连接状态。
     Show { machine: String },
+    /// 只读查询远端已注册的 CLI、支持的操作和协议兼容性。
+    Capabilities {
+        machine: String,
+        #[arg(long,default_value="automations",value_parser=["automations"])]
+        protocol: String,
+    },
     /// 对已连接机器执行一次只读系统和资源探测。
     #[cfg(feature = "fleet-monitor")]
     Inspect { machine: String },
@@ -128,6 +134,7 @@ pub(super) fn run(args: &MachineArgs, as_json: bool) -> Result<()> {
             Operation::Inspect { .. } | Operation::Processes { .. } => {
                 "资源探测失败，请核对连接状态和远端环境"
             }
+            Operation::Capabilities { .. } => "无法读取远程 CLI 注册信息，请核对连接和注册目录",
             Operation::Read { .. } => "无法读取终端，请核对机器、终端地址和连接状态",
             Operation::Exec { .. } | Operation::Run(_) => {
                 "无法确认执行结果，请核对目标连接、超时和已有任务，避免重复执行"
@@ -152,6 +159,15 @@ fn execute(args: &MachineArgs, as_json: bool, pin_cleanup_failed: &mut bool) -> 
         Operation::SshHosts => {
             let aliases: Vec<_> = machines::ssh_hosts().into_iter().map(|h| h.alias).collect();
             super::print_json(&json!({"aliases": aliases}), as_json);
+            return Ok(());
+        }
+        Operation::Capabilities { machine, protocol } => {
+            let target = machines::reference(source, machine)?;
+            let inventory = machines::capabilities::discover(source, &target)?;
+            super::print_json(
+                &json!({"source":source,"machine":target.name,"protocol":protocol,"registry":inventory}),
+                as_json,
+            );
             return Ok(());
         }
         Operation::List { .. } => machines::list(source)?,

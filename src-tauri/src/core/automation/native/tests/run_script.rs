@@ -107,6 +107,7 @@ fn keeps_only_the_latest_hundred_owned_records_without_following_links() {
 
 #[test]
 fn generated_runner_passes_the_product_cli_bridge_to_tasks() {
+    let _guard = crate::core::central_repo::test_base_dir_lock();
     let temp = tempfile::tempdir().unwrap();
     let payload = temp.path().join("command.sh");
     std::fs::write(&payload, "exit 0").unwrap();

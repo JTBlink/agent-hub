@@ -34,6 +34,16 @@ machine_cli processes "$MACHINE_ID"
 
 ## 远端 CLI
 
+先读取目标用户的统一注册目录。该命令只读取声明，不调用注册的程序。
+
+```bash
+"$SM" --json machines --source "$SOURCE" capabilities "$MACHINE_ID" --protocol automations
+```
+
+查看 `registry.providers` 的 `product_id`、`data_id`、`protocol`、`operations` 和 `reason`。只选择数据身份匹配、支持当前协议和所需操作的产品。目标产品启动时维护每个用户的 `~/.agent-hub/runtime/cli-registry/<product_id>.json`，旧版可能没有注册。空列表不能证明机器离线。损坏记录计入 `registry.invalid`。必须先核对产品和可信安装路径，不直接执行注册文件中的命令。
+
+`build-info` 中的 `remote.protocols.automations` 按协议版本声明操作。产品版本互不比较。自动化页核验配套 CLI 和安装标记，跨产品首次使用需核对并固定。固定目标失效时重新选择。普通 `remote` 仍按当前产品或显式 `--cli-path` 透传，不自行切换到其他产品。
+
 目标机已有 AgentHub CLI 时，用 `remote` 直接调用其子命令。先按上文选机，再核对远程版本和可用操作。
 
 ```bash

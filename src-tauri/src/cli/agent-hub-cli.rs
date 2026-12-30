@@ -108,6 +108,8 @@ enum Commands {
     /// 构建入口内部使用：验证并发布当前 CLI。
     #[command(hide = true)]
     PublishCliBridge,
+    #[command(hide = true)]
+    UnregisterCliBridge,
     #[cfg(all(feature = "fleet-monitor", feature = "herdr"))]
     #[command(hide = true)]
     FleetMonitorWorker {
@@ -1008,6 +1010,11 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         print_json(&crate::product::current(), cli.json);
         return Ok(());
     }
+    if matches!(cli.command, Commands::UnregisterCliBridge) {
+        let removed = crate::core::cli_bridge::unregister_current()?;
+        print_json(&serde_json::json!({"removed":removed}), cli.json);
+        return Ok(());
+    }
     if matches!(cli.command, Commands::PublishCliBridge) {
         let path = crate::core::cli_bridge::publish_current(crate::product::version())?;
         // A staged copy must not replace the skill the installed app published.
@@ -1167,7 +1174,9 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Commands::TerminalTrace(_) | Commands::BuildInfo => {
             unreachable!("handled before opening the store")
         }
-        Commands::PublishCliBridge => unreachable!("handled before opening the store"),
+        Commands::UnregisterCliBridge | Commands::PublishCliBridge => {
+            unreachable!("handled before opening the store")
+        }
         #[cfg(all(feature = "fleet-monitor", feature = "herdr"))]
         Commands::FleetMonitorWorker { .. } => unreachable!("handled before opening the store"),
         Commands::Hosts(_) => unreachable!("handled before opening the store"),
