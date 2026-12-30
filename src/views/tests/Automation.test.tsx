@@ -144,7 +144,7 @@ const hermes: api.AutomationTask = {
   id: "hermes:audit",
   name: "仓库审计",
   source: "hermes",
-  status: "paused",
+  status: "active",
   prompt: "检查依赖更新和测试失败，汇总建议。",
   command: null,
   location: "~/.hermes/cron/jobs.json",
@@ -156,8 +156,13 @@ const hermes: api.AutomationTask = {
     content: "检查依赖更新和测试失败，汇总建议。",
     workdir: null,
     schedule: { kind: "interval", minutes: 10 },
-    enabled: false,
+    enabled: true,
   },
+};
+const pausedHermes: api.AutomationTask = {
+  ...hermes,
+  status: "paused",
+  definition: { ...hermes.definition!, enabled: false },
 };
 let visibleProjects: api.Project[] = [];
 let root: Root;
@@ -434,6 +439,8 @@ it("captures the visible automation overview without opening a workspace or read
       </MemoryRouter>,
     ),
   );
+  expect(container.textContent).toContain("显示 0 个任务");
+  await select("任务状态", "paused");
   await click("Agent 侧栏");
   const panel = container.querySelector("aside")!;
   expect(panel.textContent).toContain("自动化目录");
@@ -1529,8 +1536,19 @@ it("distinguishes same-named projects and clears a vanished selection on refresh
 });
 
 it("aggregates system and Hermes tasks and filters by source and status", async () => {
+  vi.mocked(api.getAutomationOverview).mockResolvedValue({
+    tasks: [native, pausedHermes],
+    issues: [],
+    hermes_installed: true,
+  });
   await render();
   await select("任务创建者", "all");
+  expect(button("任务状态").textContent).toBe("隐藏已停用");
+  expect(container.querySelector("tbody")?.textContent).toContain(native.name);
+  expect(container.querySelector("tbody")?.textContent).not.toContain(
+    hermes.name,
+  );
+  await select("任务状态", "all");
   expect(api.getAutomationOverview).toHaveBeenCalledOnce();
   expect(api.getAutomationOverview).toHaveBeenCalledWith("zh");
   expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
@@ -1643,7 +1661,13 @@ it("shows source failures alongside available tasks and refreshes the catalog", 
 });
 
 it("opens Orca-style prompt and schedule details with unknown execution data", async () => {
+  vi.mocked(api.getAutomationOverview).mockResolvedValue({
+    tasks: [native, pausedHermes],
+    issues: [],
+    hermes_installed: true,
+  });
   await render();
+  await select("任务状态", "all");
   await select("任务创建者", "all");
   await click("仓库审计");
   expect(container.querySelector("h1")?.textContent).toBe(hermes.name);
@@ -1873,7 +1897,7 @@ it("keeps the AgentHub default when only external tasks are available", async ()
 
 it("assigns a paused mirror to this device from the task list", async () => {
   const task: api.AutomationTask = {
-    ...hermes,
+    ...pausedHermes,
     origin: "agent_hub",
     is_package: true,
     needs_assignment: true,
@@ -1886,6 +1910,7 @@ it("assigns a paused mirror to this device from the task list", async () => {
     hermes_installed: true,
   });
   await render();
+  await select("任务状态", "paused");
   await select("筛选执行设备", "unassigned");
   const row = container.querySelector("tbody tr")!;
   expect(row.textContent).toContain("选择执行设备");
@@ -4352,6 +4377,7 @@ it.each([true, false])(
       hermes_installed: true,
     });
     await render();
+    if (!enabled) await select("任务状态", "paused");
     await ariaClick(
       (enabled ? "停用定时运行" : "启用定时运行") + " · 仓库审计",
     );

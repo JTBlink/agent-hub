@@ -154,6 +154,15 @@ export function automationProjectOptions(
 
 export type AutomationSourceFilter = "all" | "system" | "hermes";
 
+export const HIDE_PAUSED = "unpaused";
+
+export function matchesAutomationStatus(status: string, filter: string) {
+  return (
+    filter === "all" ||
+    (filter === HIDE_PAUSED ? status !== "paused" : status === filter)
+  );
+}
+
 export function filterAutomationTasks(
   tasks: AutomationTask[],
   query: string,
@@ -167,7 +176,7 @@ export function filterAutomationTasks(
     (task) =>
       (source === "all" ||
         (source === "hermes") === (task.source === "hermes")) &&
-      (status === "all" || task.status === status) &&
+      matchesAutomationStatus(task.status, status) &&
       [
         task.name,
         hosts?.get(

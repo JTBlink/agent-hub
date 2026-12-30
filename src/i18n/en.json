@@ -908,6 +908,7 @@
     "refresh": "Refresh",
     "sourceFilter": "Task source",
     "statusFilter": "Task status",
+    "hidePaused": "Hide paused",
     "allStatuses": "All statuses",
     "search": "Search tasks, schedules or project workspaces…",
     "count": "{{shown}} / {{total}} tasks",

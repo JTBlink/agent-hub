@@ -48,6 +48,7 @@ import {
   automationProjectKey,
   automationProjectOptions,
   filterAutomationTasks,
+  HIDE_PAUSED,
   type AutomationSourceFilter,
 } from "../lib/automation";
 import { cn } from "../utils";
@@ -93,7 +94,7 @@ function LocalAutomation({ fleet }: { fleet: boolean }) {
     useAutomationProjects(visibleProjects, generation);
   const [query, setQuery] = useState("");
   const [source, setSource] = useState<AutomationSourceFilter>("all");
-  const [status, setStatus] = useState("all");
+  const [status, setStatus] = useState<string>(HIDE_PAUSED);
   const [hideBuiltin, setHideBuiltin] = useState(true);
   const [origin, setOrigin] = useState<AutomationOriginFilter>("agent_hub");
   const [editor, setEditor] = useState<
@@ -645,7 +646,8 @@ function LocalAutomation({ fleet }: { fleet: boolean }) {
                   task.definition?.execution_device?.id)
             ) {
               setHost((host) => (host === currentHost ? "all" : host));
-              setStatus((value) => (value === status ? "all" : value));
+              if (status !== HIDE_PAUSED)
+                setStatus((value) => (value === status ? "all" : value));
             }
             return success;
           },

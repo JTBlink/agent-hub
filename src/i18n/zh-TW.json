@@ -899,6 +899,7 @@
     "refresh": "重新整理",
     "sourceFilter": "任務來源",
     "statusFilter": "任務狀態",
+    "hidePaused": "隱藏已停用",
     "allStatuses": "全部狀態",
     "search": "搜尋任務、日程或專案工作區…",
     "count": "{{shown}} / {{total}} 個任務",

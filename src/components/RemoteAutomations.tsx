@@ -10,7 +10,11 @@ import {
   RefreshCw,
 } from "lucide-react";
 import type { AutomationTask, AutomationRunOutput } from "../lib/tauri";
-import { automationTime } from "../lib/automation";
+import {
+  automationTime,
+  HIDE_PAUSED,
+  matchesAutomationStatus,
+} from "../lib/automation";
 import { remoteAutomationSchedule } from "../lib/remoteAutomationSchedule";
 import { getErrorMessage } from "../lib/error";
 import { AutomationStatusBadge } from "./AutomationStatusBadge";
@@ -54,7 +58,7 @@ export function RemoteAutomations({ source, target, name }: Target) {
   const [provider, setProvider] = useState<RemoteCli>();
   const [pinned, setPinned] = useState(false);
   const [report, show] = useState<Report>();
-  const [status, setStatus] = useState("all");
+  const [status, setStatus] = useState<string>(HIDE_PAUSED);
   const [query, search] = useState("");
   const [busy, setBusy] = useState(true);
   const [error, fail] = useState("");
@@ -201,7 +205,7 @@ export function RemoteAutomations({ source, target, name }: Target) {
     }
   }
   const rows = report?.tasks
-    .filter((task) => status === "all" || task.status === status)
+    .filter((task) => matchesAutomationStatus(task.status, status))
     .map((task) => ({
       ...task,
       scheduleLabel: remoteAutomationSchedule(task.schedule, t),
@@ -425,7 +429,7 @@ export function RemoteAutomations({ source, target, name }: Target) {
           {!rows.length && (
             <p className="p-4 text-sm text-muted">
               {t(
-                query.trim() || status !== "all"
+                report?.tasks.length || query.trim()
                   ? "automation.noMatches"
                   : "automation.empty",
               )}

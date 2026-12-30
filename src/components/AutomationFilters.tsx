@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { HIDE_PAUSED } from "../lib/automation";
 import { ThemedSelect } from "./ThemedSelect";
 import { cn } from "../utils";
 
@@ -52,6 +53,7 @@ export function AutomationStatusFilter({
       selected={status}
       onChange={onStatus}
     >
+      <option value={HIDE_PAUSED}>{t("automation.hidePaused")}</option>
       <option value="all">{t("automation.allStatuses")}</option>
       {[
         "active",
