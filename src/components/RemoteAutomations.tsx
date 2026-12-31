@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  CalendarCheck,
+  Power,
   Clock3,
   Pause,
   Play,
@@ -395,7 +395,7 @@ export function RemoteAutomations({ source, target, name }: Target) {
                           const Icon = {
                             run: Play,
                             pause: Pause,
-                            resume: CalendarCheck,
+                            resume: Power,
                             logs: ScrollText,
                           }[kind];
                           const label = t(

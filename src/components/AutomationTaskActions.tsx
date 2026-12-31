@@ -2,7 +2,7 @@ import {
   Pencil,
   Play,
   Pause,
-  CalendarCheck,
+  Power,
   Trash2,
   Loader2,
   Download,
@@ -43,7 +43,7 @@ export function AutomationTaskActions({
     task.is_package &&
     (task.needs_assignment || (task.status === "read_only" && !task.can_edit));
   const paused = task.definition?.enabled === false;
-  const ToggleIcon = paused ? CalendarCheck : Pause;
+  const ToggleIcon = paused ? Power : Pause;
   const toggleLabel = t(paused ? "automation.resume" : "automation.pause");
   const blocked = busy || task.status === "running";
   const mustResume =
