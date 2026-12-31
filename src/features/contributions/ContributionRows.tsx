@@ -51,7 +51,7 @@ export function ContributionRows({
   const exact = new Intl.NumberFormat(i18n.language).format;
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<{ key: SortKey; descending: boolean }>({
-    key: "changed",
+    key: "effective",
     descending: true,
   });
   const people = view === "overview";
@@ -156,6 +156,9 @@ export function ContributionRows({
           </label>
         </div>
       </header>
+      <p className="px-3 pb-2 text-xs text-muted">
+        {t("contributions.rankingHint")}
+      </p>
       {rows.length ? (
         <div
           className="contribution-table-scroll"

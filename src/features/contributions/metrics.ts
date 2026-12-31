@@ -26,6 +26,8 @@ export function contributionRangeLabel(
 }
 
 export const columns = [
+  "effective",
+  "allFiles",
   "changed",
   "additions",
   "deletions",
@@ -35,6 +37,8 @@ export const columns = [
 ] as const;
 export type MetricKey = (typeof columns)[number];
 export const labels: Record<MetricKey, string> = {
+  effective: "effectiveLines",
+  allFiles: "allFileLines",
   count: "codeCommits",
   changed: "changed",
   additions: "additions",
@@ -61,6 +65,10 @@ function uncertainVendor(row: Row) {
 
 /** Keep missing values distinct from measured zeroes in both sorting and display. */
 export function hasMetric(row: Row, key: MetricKey) {
+  if (key === "allFiles")
+    return (
+      row.commitsReadable !== false && (!row.scanned || row.filesMeasured > 0)
+    );
   if (key !== "vendor") return hasCodeMetrics(row);
   return (
     row.commitsReadable !== false &&
@@ -76,6 +84,9 @@ export function metricValue(
   format: (value: number) => string,
 ) {
   if (!hasMetric(row, key)) return null;
+  if (key === "allFiles" && row.filesMeasured < row.scanned)
+    return "≈" + format(row.allFiles);
+  if (key === "effective" && row.incomplete) return "≈" + format(row.effective);
   if (key === "vendor")
     return `${uncertainVendor(row) ? "≈" : ""}${format(row.vendor)}`;
   return `${signs[key] ?? ""}${format(row[key])}`;

@@ -16,6 +16,8 @@ import { RepositoryLink } from "./RepositoryLink";
 import { byRepository, type Entry, type RepositoryShare } from "./report";
 
 const shown: MetricKey[] = [
+  "effective",
+  "allFiles",
   "changed",
   "additions",
   "deletions",
@@ -35,12 +37,18 @@ export function AuthorRepositories({
 }) {
   const { t } = useTranslation();
   const headingId = useId();
-  const [preferred, setPreferred] = useState<DistributionMetric>("changed");
+  const [preferred, setPreferred] = useState<DistributionMetric>("effective");
   const shares = byRepository(entries);
   if (!shares.length) return null;
-  const metrics: DistributionMetric[] = shares.some((row) => row.changed > 0)
-    ? ["changed", "count", "merged"]
-    : ["merged", "tests", "vendor"];
+  const metrics: DistributionMetric[] = [
+    "effective",
+    "allFiles",
+    "changed",
+    "count",
+    "merged",
+    "tests",
+    "vendor",
+  ];
   const options = metrics
     .filter((metric) => shares.some((row) => row[metric] > 0))
     .map((value) => ({

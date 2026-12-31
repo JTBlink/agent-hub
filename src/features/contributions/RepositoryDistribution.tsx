@@ -3,7 +3,13 @@ import { useTranslation } from "react-i18next";
 import type { RepositoryShare } from "./report";
 
 export type DistributionMetric =
-  "changed" | "count" | "merged" | "tests" | "vendor";
+  | "effective"
+  | "allFiles"
+  | "changed"
+  | "count"
+  | "merged"
+  | "tests"
+  | "vendor";
 const colors = [
   "var(--color-chart-activity)",
   "var(--color-chart-codex)",

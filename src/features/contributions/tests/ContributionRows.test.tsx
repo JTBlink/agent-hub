@@ -17,7 +17,7 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
-it("ranks source churn independently of merged requests, tests and raw totals and traces the largest own changes", async () => {
+it("defaults to source plus tests independently of merged requests and raw totals and traces the largest own changes", async () => {
   const commits = ["Burst", "Burst", "Burst", "Steady", "Steady"].map(
     (name, i) => ({
       sha: String(i),
@@ -31,7 +31,10 @@ it("ranks source churn independently of merged requests, tests and raw totals an
         tests: i === 0 ? 9000 : 0,
         partial: false,
       },
-      lines: { additions: i === 4 ? 10_000 : 110 - i, deletions: 0 },
+      lines: {
+        additions: i === 4 ? 10_000 : i === 0 ? 9010 : 110 - i,
+        deletions: 0,
+      },
       vendor: { additions: i === 3 ? 100 : 0, deletions: 0 },
     }),
   );
@@ -105,6 +108,12 @@ it("ranks source churn independently of merged requests, tests and raw totals an
       ),
     );
     expect(host.querySelector("tbody button")?.textContent).toContain("Burst");
+    expect(host.querySelector('th[aria-sort="descending"]')?.textContent).toBe(
+      "contributions.effectiveLines",
+    );
+    expect(
+      host.querySelector<HTMLTableRowElement>("tbody tr")?.cells[2].textContent,
+    ).toBe("9030");
     expect(host.textContent).not.toContain("Change 4");
     const vendorColumn = [...host.querySelectorAll("thead th")].findIndex(
       (heading) => heading.textContent === "contributions.vendor",
@@ -166,7 +175,7 @@ it("ranks source churn independently of merged requests, tests and raw totals an
     await act(() =>
       host
         .querySelector<HTMLButtonElement>(
-          '[aria-label="contributions.vendor"]',
+          '[aria-label="contributions.details"] [aria-label="contributions.vendor"]',
         )!
         .click(),
     );
@@ -378,6 +387,8 @@ it("sorts repository metrics numerically and keeps unavailable values last", asy
       ),
     );
     for (const [label, descending, ascending] of [
+      ["effectiveLines", ["10", "2", "0", "—"], ["0", "2", "10", "—"]],
+      ["allFileLines", ["10", "4", "0", "—"], ["0", "4", "10", "—"]],
       ["changed", ["10", "2", "0", "—"], ["0", "2", "10", "—"]],
       ["vendor", ["2", "0", "—", "—"], ["0", "2", "—", "—"]],
       ["requestReference", ["10", "2", "0", "—"], ["0", "2", "10", "—"]],
@@ -390,7 +401,7 @@ it("sorts repository metrics numerically and keeps unavailable values last", asy
           (row) => row.cells[heading.cellIndex].textContent,
         );
       const toggle = () => act(() => heading.querySelector("button")!.click());
-      if (label !== "changed") await toggle();
+      if (label !== "effectiveLines") await toggle();
       expect(values()).toEqual(descending);
       await toggle();
       expect(values()).toEqual(ascending);

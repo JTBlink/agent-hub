@@ -84,6 +84,9 @@ describe("remote contributions", () => {
       additions: 13,
       deletions: 8,
       changed: 21,
+      effective: 21,
+      allFiles: 52,
+      filesMeasured: 1,
       tests: 0,
       vendor: 31,
       vendorMeasured: 1,
@@ -92,6 +95,8 @@ describe("remote contributions", () => {
       opened: 0,
       merged: 1,
     });
+    expect(metricValue(view.totals, "allFiles", String)).toBe("≈52");
+    expect(metricValue(view.totals, "effective", String)).toBe("≈21");
     expect(view.repos.map(({ status }) => status)).toEqual([
       "partial",
       "unavailable",
@@ -544,4 +549,26 @@ it("distinguishes repository transfers from feature work", () => {
   ]) {
     expect(isRepositoryTransfer(title), title).toBe(false);
   }
+});
+
+it("includes documentation-only authors and counts raw deletions independently of code", () => {
+  const input = report();
+  const repo = input.sources[0].repositories[0];
+  repo.requests = [];
+  repo.commits = [
+    {
+      ...repo.commits![0],
+      lines: { additions: 3, deletions: 5 },
+      code: { additions: 0, deletions: 0, tests: 0, partial: false },
+      vendor: null,
+    },
+  ];
+  const view = filterReport(input, 7);
+  expect(view.authors[0]).toMatchObject({
+    repositories: 1,
+    effective: 0,
+    allFiles: 8,
+    count: 0,
+  });
+  expect(byRepository(view.authors[0].entries)[0].allFiles).toBe(8);
 });

@@ -95,6 +95,9 @@ export interface Totals {
   count: number;
   additions: number;
   deletions: number;
+  effective: number;
+  allFiles: number;
+  filesMeasured: number;
   changed: number;
   tests: number;
   vendor: number;
@@ -176,6 +179,9 @@ const emptyTotals: Totals = {
   count: 0,
   additions: 0,
   deletions: 0,
+  effective: 0,
+  allFiles: 0,
+  filesMeasured: 0,
   changed: 0,
   tests: 0,
   vendor: 0,
@@ -226,6 +232,10 @@ export function summarize(entries: Entry[]) {
     if (entry.kind === "merged") total.merged++;
     if (entry.kind !== "commit") continue;
     total.scanned++;
+    if (entry.lines) {
+      total.allFiles += entry.lines.additions + entry.lines.deletions;
+      total.filesMeasured++;
+    }
     const vendor = vendorChange(entry);
     if (vendor !== null) {
       total.vendor += vendor;
@@ -240,6 +250,7 @@ export function summarize(entries: Entry[]) {
     total.tests += tests;
   }
   total.changed = total.additions + total.deletions;
+  total.effective = total.changed + total.tests;
   return total;
 }
 
@@ -351,7 +362,7 @@ export function isCode(entry: Entry) {
 }
 
 function hasChanges(row: Totals) {
-  return row.changed > 0 || row.tests > 0 || row.vendor > 0;
+  return row.effective > 0 || row.vendor > 0 || row.allFiles > 0;
 }
 
 function repositoryTotals(
@@ -473,6 +484,8 @@ export function byAuthor(
             (entry) =>
               entry.kind === "merged" ||
               isCode(entry) ||
+              (entry.lines &&
+                entry.lines.additions + entry.lines.deletions > 0) ||
               (vendorChange(entry) ?? 0) > 0,
           )
           .map(({ key }) => key),
