@@ -167,7 +167,9 @@ export function ShortcutSettings({
         </div>
       </div>
       <p role="status" className="text-secondary">
-        {error || !status.available ? (
+        {!error && status.standby ? (
+          t("quickShot.standby")
+        ) : error || !status.available ? (
           <span className="text-danger">
             {t("quickShot." + (error || "unavailable"))}
           </span>

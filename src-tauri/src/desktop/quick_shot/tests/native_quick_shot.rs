@@ -68,9 +68,17 @@ fn main() {
     );
     assert!(panel.level() > objc2_app_kit::NSMainMenuWindowLevel);
     assert!(panel.firstResponder().is_some());
-    macos::raise();
+    // Simulate losing focus to another window during selection.
+    panel.orderOut(None);
+    macos::raise_pinned();
+    check();
+    assert!(!panel.isVisible());
     macos::pin(tauri::LogicalSize::new(100, 80)).unwrap();
     check();
+    macos::raise_pinned();
+    check();
+    assert!(panel.isVisible());
+    assert!(panel.isKeyWindow());
     assert_eq!(panel.level(), objc2_app_kit::NSStatusWindowLevel);
     assert_eq!(panel.frame().size.width, 100.);
     window.destroy().unwrap();

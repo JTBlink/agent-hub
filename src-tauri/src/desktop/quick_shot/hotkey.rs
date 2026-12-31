@@ -1,8 +1,14 @@
 use crate::core::skill_store::SkillStore;
+use crate::product::{identity, Identity};
+use std::fs::File;
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
+const OCCUPIED: &str = "occupied";
+const CONFLICT: &str = "conflict";
+const UNAVAILABLE: &str = "unavailable";
+const HANDOFF_RETRIES: u8 = 2;
 const KEY: &str = "desktop_quick_shot_v1";
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct Preferences {
@@ -11,16 +17,8 @@ pub struct Preferences {
 }
 impl Default for Preferences {
     fn default() -> Self {
-        Self::for_product(crate::product::current().product_id)
-    }
-}
-impl Preferences {
-    fn for_product(product_id: &str) -> Self {
         Self {
-            // Only the standard app claims a system-wide shortcut without opt-in.
-            capture: if product_id != "standard" {
-                ""
-            } else if cfg!(target_os = "macos") {
+            capture: if cfg!(target_os = "macos") {
                 "Shift+Meta+A"
             } else {
                 "Alt+A"
@@ -36,11 +34,15 @@ pub struct Status {
     pub default_capture: String,
     pub available: bool,
     pub suspended: bool,
+    pub standby: bool,
 }
 struct Runtime {
     status: Status,
     registered: Option<Shortcut>,
+    lease: Option<File>,
     plugin: bool,
+    retry_pending: bool,
+    handoff_retries: u8,
 }
 type Shared = Mutex<Runtime>;
 
@@ -122,20 +124,44 @@ fn parse(value: &str) -> Result<Option<Shortcut>, String> {
     Ok(Some(key))
 }
 
+// macOS can report successful registration to more than one application.
+// Hold a per-user lock for exactly the lifetime of the system binding.
+fn claim(directory: &std::path::Path, key: Shortcut) -> Result<File, String> {
+    std::fs::create_dir_all(directory).map_err(|_| UNAVAILABLE)?;
+    let file = File::options()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(directory.join(format!("{}.lock", key.id())))
+        .map_err(|_| UNAVAILABLE)?;
+    fs2::FileExt::try_lock_exclusive(&file).map_err(|err| {
+        if err.raw_os_error() == fs2::lock_contended_error().raw_os_error() {
+            OCCUPIED
+        } else {
+            UNAVAILABLE
+        }
+    })?;
+    Ok(file)
+}
+
 trait Registration {
-    fn register(&self, key: Shortcut) -> Result<(), String>;
+    fn register(&self, key: Shortcut) -> Result<File, String>;
     fn release(&self, key: Shortcut) -> Result<(), String>;
 }
 impl Registration for AppHandle {
-    fn register(&self, key: Shortcut) -> Result<(), String> {
-        self.global_shortcut()
-            .register(key)
-            .map_err(|_| "conflict".into())
+    fn register(&self, key: Shortcut) -> Result<File, String> {
+        let directory = dirs::cache_dir()
+            .ok_or(UNAVAILABLE)?
+            .join("agent-hub/quick-shot");
+        let lease = claim(&directory, key)?;
+        self.global_shortcut().register(key).map_err(|_| CONFLICT)?;
+        Ok(lease)
     }
     fn release(&self, key: Shortcut) -> Result<(), String> {
         self.global_shortcut()
             .unregister(key)
-            .map_err(|_| "unavailable".into())
+            .map_err(|_| UNAVAILABLE.into())
     }
 }
 
@@ -146,39 +172,68 @@ impl Runtime {
             return Ok(());
         }
         if !self.plugin {
-            return Err("unavailable".into());
+            return Err(UNAVAILABLE.into());
         }
 
-        if let Some(key) = next {
-            app.register(key)?;
-        }
+        let lease = next.map(|key| app.register(key)).transpose()?;
         if let Some(old) = self.registered {
             if app.release(old).is_err() {
                 if let Some(key) = next {
                     let _ = app.release(key);
                 }
-                return Err("unavailable".into());
+                return Err(UNAVAILABLE.into());
             }
         }
+        self.lease = lease;
         self.registered = next;
         Ok(())
     }
-    fn refresh(&mut self, app: &impl Registration, paused: bool) {
+    fn refresh(&mut self, app: &impl Registration, paused: bool) -> bool {
         self.status.suspended = paused;
         let shortcut = if paused {
             Ok(None)
         } else {
             parse(&self.status.settings.capture)
         };
-        self.status.available = shortcut.and_then(|next| self.bind(app, next)).is_ok();
+        let result = shortcut.and_then(|next| self.bind(app, next));
+        self.status.available = result.is_ok();
+        // The OS may release the shortcut slightly later than the file lock.
+        self.status.standby = match result.err().as_deref() {
+            Some(OCCUPIED) => {
+                self.handoff_retries = HANDOFF_RETRIES;
+                true
+            }
+            Some(CONFLICT) if self.handoff_retries > 0 => {
+                self.handoff_retries -= 1;
+                true
+            }
+            _ => {
+                self.handoff_retries = 0;
+                false
+            }
+        };
+        self.status.standby
+    }
+}
+
+fn settings_key(product: &Identity) -> String {
+    // Keep the original key for the database owner, including standalone editions.
+    if product.product_id == product.data_id {
+        KEY.into()
+    } else {
+        format!("{KEY}:{}", product.product_id)
+    }
+}
+
+fn load_preferences(store: &SkillStore, product: &Identity) -> anyhow::Result<Preferences> {
+    match store.get_setting(&settings_key(product))? {
+        Some(data) => Ok(serde_json::from_str(&data)?),
+        None => Ok(Preferences::default()),
     }
 }
 
 pub fn setup(app: &AppHandle, store: &SkillStore, start: fn(&AppHandle)) {
-    let stored = store.get_setting(KEY).and_then(|value| match value {
-        Some(data) => Ok(serde_json::from_str::<Preferences>(&data)?),
-        None => Ok(Preferences::default()),
-    });
+    let stored = load_preferences(store, identity());
     let invalid = stored.is_err();
     let settings = stored.unwrap_or_else(|_| Preferences {
         capture: String::new(),
@@ -206,16 +261,60 @@ pub fn setup(app: &AppHandle, store: &SkillStore, start: fn(&AppHandle)) {
             default_capture: Preferences::default().capture,
             available: false,
             suspended: false,
+            standby: false,
         },
         registered: None,
+        lease: None,
         plugin,
+        retry_pending: false,
+        handoff_retries: 0,
     };
-    state.refresh(app, controller_active());
+    let occupied = state.refresh(app, controller_active());
     state.status.available &= !invalid;
     app.manage(Mutex::new(state));
+    if occupied {
+        schedule_retry(app);
+    }
     #[cfg(any(target_os = "macos", windows))]
     watch_controller(app);
 }
+// Only a sibling holding the same key needs a retry. Keep the event loop
+// free and re-read the current settings after every wait.
+fn schedule_retry(app: &AppHandle) {
+    let shared = app.state::<Shared>();
+    let mut state = shared.lock().unwrap();
+    if state.retry_pending {
+        return;
+    }
+    state.retry_pending = true;
+    drop(state);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            let shared = handle.state::<Shared>();
+            let mut state = shared.lock().unwrap();
+            state.retry_pending = false;
+            if state.status.available || state.status.suspended {
+                return;
+            }
+            let occupied = state.refresh(&handle, controller_active());
+            drop(state);
+            if occupied {
+                schedule_retry(&handle);
+            } else {
+                notify_changed(&handle);
+            }
+        });
+    });
+}
+
+fn notify_changed(app: &AppHandle) {
+    use tauri::Emitter;
+    let _ = app.emit("quick-shot-settings-changed", ());
+}
+
 pub fn status(app: &AppHandle) -> Status {
     app.state::<Shared>().lock().unwrap().status.clone()
 }
@@ -232,26 +331,38 @@ pub fn save(app: &AppHandle, mut settings: Preferences) -> Result<Status, String
     }
     let next = parse(&settings.capture)?;
     let previous = state.registered;
-    if !state.status.suspended {
-        state.bind(app, next)?;
+    let keep_standby = state.status.standby && settings.capture == state.status.settings.capture;
+    if !state.status.suspended && !keep_standby {
+        state.bind(app, next).map_err(|err| {
+            if err == OCCUPIED {
+                CONFLICT.into()
+            } else {
+                err
+            }
+        })?;
     }
     if app
         .state::<Arc<SkillStore>>()
         .set_setting(
-            KEY,
+            &settings_key(identity()),
             &serde_json::to_string(&settings).map_err(|_| "invalid")?,
         )
         .is_err()
     {
-        state.status.available = state.bind(app, previous).is_ok();
+        if state.bind(app, previous).is_err() {
+            state.status.available = false;
+        }
         return Err("write".into());
     }
     state.status.settings = settings;
-    state.status.available = true;
+    if !keep_standby {
+        state.handoff_retries = 0;
+    }
+    state.status.standby = keep_standby;
+    state.status.available = !keep_standby;
     let saved = state.status.clone();
     drop(state);
-    use tauri::Emitter;
-    let _ = app.emit("quick-shot-settings-changed", ());
+    notify_changed(app);
     Ok(saved)
 }
 
@@ -297,7 +408,12 @@ pub(super) fn refresh_focus(app: &AppHandle) {
         return;
     };
     if paused != state.status.suspended {
-        state.refresh(app, paused)
+        let occupied = state.refresh(app, paused);
+        drop(state);
+        if occupied {
+            schedule_retry(app);
+        }
+        notify_changed(app);
     }
 }
 

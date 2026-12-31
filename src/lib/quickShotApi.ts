@@ -18,6 +18,7 @@ export interface ShotStatus {
   default_capture?: string;
   available: boolean;
   suspended: boolean;
+  standby?: boolean;
 }
 export const quickShot = {
   start: () => invoke<void>("start_quick_shot"),

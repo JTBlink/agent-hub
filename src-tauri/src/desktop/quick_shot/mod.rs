@@ -48,7 +48,7 @@ pub fn setup(app: &AppHandle, store: &SkillStore) {
 pub fn start(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(LABEL) {
         #[cfg(target_os = "macos")]
-        let _ = window.run_on_main_thread(macos::raise);
+        let _ = window.run_on_main_thread(macos::raise_pinned);
         #[cfg(not(target_os = "macos"))]
         if window.is_visible().unwrap_or(false) {
             let _ = window.set_focus();

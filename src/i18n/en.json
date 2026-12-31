@@ -2309,6 +2309,7 @@
     "autoCopy": "Copy to clipboard on completion",
     "destination": "When off, save to Pictures/AgentHub on this computer. Keep off to avoid remote clipboard sync.",
     "remote": "Enable capture on the remote computer. If keys are not forwarded, use its AgentHub menu.",
+    "standby": "Another edition is handling this shortcut. This edition will take over when it becomes available.",
     "paused": "Local capture shortcut paused during remote control.",
     "try": "Try screenshot",
     "unavailable": "Cannot register the shortcut. Try another combination or use the menu.",

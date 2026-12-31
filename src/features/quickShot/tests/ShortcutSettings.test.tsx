@@ -84,3 +84,38 @@ it.each([defaults(true).capture, ""])(
     }
   },
 );
+
+it("shows standby until another edition releases the shortcut", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const i18n = createInstance();
+  await i18n.init({ lng: "zh", resources: { zh: { translation: zh } } });
+  const active = {
+    settings: defaults(true),
+    available: true,
+    suspended: false,
+  };
+  vi.spyOn(quickShot, "read")
+    .mockResolvedValueOnce({ ...active, available: false, standby: true })
+    .mockResolvedValue(active);
+  try {
+    await act(async () =>
+      root.render(
+        <I18nextProvider i18n={i18n}>
+          <ShortcutSettings mac />
+        </I18nextProvider>,
+      ),
+    );
+    expect(container.textContent).toContain(zh.quickShot.standby);
+    expect(container.textContent).not.toContain(zh.quickShot.unavailable);
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(container.textContent).toContain(zh.quickShot.remote);
+  } finally {
+    await act(async () => root.unmount());
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});

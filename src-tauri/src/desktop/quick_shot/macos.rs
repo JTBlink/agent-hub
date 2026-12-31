@@ -75,8 +75,13 @@ fn show(editor: &NSView) -> anyhow::Result<()> {
     Ok(())
 }
 
-pub(super) fn raise() {
+pub(super) fn raise_pinned() {
     if let Ok(panel) = panel() {
+        // Only pin() lowers the panel. Repeated capture requests must not
+        // reclaim keyboard focus while the user is selecting or annotating.
+        if panel.level() != NSStatusWindowLevel || panel.isKeyWindow() {
+            return;
+        }
         panel.orderFrontRegardless();
         panel.makeKeyWindow();
     }
