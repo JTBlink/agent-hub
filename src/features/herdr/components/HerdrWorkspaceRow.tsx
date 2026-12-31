@@ -104,17 +104,22 @@ export function HerdrWorkspaceRow({
           {Array.from(displayName)[0]?.toUpperCase()}
         </span>
       )}
-      <span
-        data-herdr-directory
-        className="min-w-0 flex-1 truncate font-medium text-primary"
-      >
-        {displayName}
-      </span>
-      {showBranch && (
-        <span data-herdr-branch className="max-w-[58%] truncate text-muted">
-          {branchLabel}
+      <span className="flex min-w-0 flex-1 items-center gap-2">
+        <span
+          data-herdr-directory
+          className="max-w-full shrink-0 truncate font-medium text-primary"
+        >
+          {displayName}
         </span>
-      )}
+        {showBranch && (
+          <span
+            data-herdr-branch
+            className="flex-1 truncate text-right text-muted"
+          >
+            {branchLabel}
+          </span>
+        )}
+      </span>
       {(workspace.ahead ?? 0) > 0 && (
         <span
           className="shrink-0 text-success tabular-nums"
