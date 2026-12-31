@@ -10,7 +10,7 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
-use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, State, Window};
 use tauri_plugin_notification::NotificationExt;
 
 const ACTIVE: &str = "fleet-monitor-active";
@@ -31,7 +31,7 @@ async fn request(
 #[tauri::command]
 pub async fn fleet_monitor_snapshot(
     app: AppHandle,
-    window: WebviewWindow,
+    window: Window,
     monitor: State<'_, Arc<Service>>,
     local: State<'_, Arc<Mutex<SystemLoad>>>,
     session: Option<String>,
