@@ -28,7 +28,7 @@ import { agentColors } from "./chartColors";
 import { agentNames, agents, ranges, summarizeTraces } from "./model";
 import { ModelUsage } from "./ModelUsage";
 import { SessionDetail } from "./SessionDetail";
-import { SessionTable } from "./SessionTable";
+import { SessionTable, type TokenSort } from "./SessionTable";
 import { UsageBreakdownTable } from "./UsageBreakdownTable";
 import { summarizeProjectUsage } from "./projectUsage";
 import { UsageDiagnostics } from "./UsageDiagnostics";
@@ -37,6 +37,12 @@ import { analyzeUsage } from "./usageModel";
 import { traceContext } from "./traceContext";
 import { UsageShareButton } from "./UsageShareButton";
 import { snapshotUsagePage, usageShareDays } from "./usageShareCapture";
+
+const nextTokenSort: Record<TokenSort, TokenSort> = {
+  none: "descending",
+  descending: "ascending",
+  ascending: "none",
+};
 
 const views = ["sessions", "providers", "models", "usage"] as const;
 type View = (typeof views)[number];
@@ -51,6 +57,7 @@ export function TracesPage() {
   const [days, setDays] = useState(lastFilters.days);
   const [agent, setAgent] = useState(lastFilters.agent);
   const [search, setSearch] = useState(lastFilters.search);
+  const [tokenSort, setTokenSort] = useState<TokenSort>("none");
   const [page, setPage] = useState(0);
   const [view, setView] = useState<View>("sessions");
   const [projectFolder, setProjectFolder] = useState<string | null>();
@@ -124,6 +131,13 @@ export function TracesPage() {
   const selectedRow =
     selected && summary.rows.find(({ session }) => session.id === selected.id);
   const numbers = new Intl.NumberFormat(i18n.language);
+  const sessionRows = useMemo(() => {
+    if (tokenSort === "none") return summary.rows;
+    const direction = tokenSort === "descending" ? -1 : 1;
+    return [...summary.rows].sort(
+      (a, b) => direction * (a.counts.tokens - b.counts.tokens),
+    );
+  }, [summary.rows, tokenSort]);
   const usage = useMemo(() => analyzeUsage(summary.rows), [summary.rows]);
   const projects = useMemo(
     () => summarizeProjectUsage(summary.rows),
@@ -409,7 +423,12 @@ export function TracesPage() {
                         />
                       ) : (
                         <SessionTable
-                          rows={summary.rows}
+                          rows={sessionRows}
+                          tokenSort={tokenSort}
+                          onSort={() => {
+                            setTokenSort(nextTokenSort[tokenSort]);
+                            setPage(0);
+                          }}
                           page={page}
                           onPage={setPage}
                           selectedId={selected?.id}

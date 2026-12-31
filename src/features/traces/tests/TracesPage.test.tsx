@@ -41,6 +41,69 @@ function TracesWorkbench() {
   );
 }
 
+it("sorts all sessions by in-range tokens before pagination and restores recency", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  await i18nReady;
+  await i18n.changeLanguage("en");
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const now = Date.now();
+  const day = localDay(now);
+  const sessions = Array.from({ length: 22 }, (_, i): Session => ({
+    id: String(i),
+    title: "Session " + i,
+    agent: "codex",
+    folder: null,
+    branch: null,
+    model: null,
+    updated_at: now - i,
+    activity: [
+      [day, { tokens: i === 0 ? 5 : i, messages: 1, tools: 0, errors: 0 }],
+      [
+        day - 45,
+        { tokens: i === 1 ? 100 : 0, messages: 1, tools: 0, errors: 0 },
+      ],
+    ],
+  }));
+  vi.mocked(readTraces).mockReturnValue({
+    result: Promise.resolve({ sessions, skipped: 0, has_history: true }),
+    unsubscribe: vi.fn(),
+  });
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <TracesPage />
+        </MemoryRouter>,
+      ),
+    );
+    const first = () => container.querySelector("tbody button")?.textContent;
+    const sort = container.querySelector<HTMLButtonElement>(
+      "th[aria-sort] button",
+    )!;
+    expect(sort.textContent).toBe("Tokens");
+    expect(first()).toBe("Session 0");
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="Next page"]')!
+        .click(),
+    );
+    expect(first()).toBe("Session 20");
+    for (const [direction, title] of [
+      ["descending", "Session 21"],
+      ["ascending", "Session 1"],
+      ["none", "Session 0"],
+    ]) {
+      await act(async () => sort.click());
+      expect(sort.closest("th")?.getAttribute("aria-sort")).toBe(direction);
+      expect(first()).toBe(title);
+    }
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
 it("shows daily totals for seven days and weekly totals for longer ranges", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const now = vi

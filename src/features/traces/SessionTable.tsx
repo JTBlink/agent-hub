@@ -1,4 +1,10 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import { formatCompactCount } from "../../lib/formatCompactCount";
 import { cn } from "../../utils";
 import { useTranslation } from "react-i18next";
@@ -13,15 +19,26 @@ import {
 } from "./model";
 import { tokenCacheHitRate } from "./usageModel";
 
+const sortIcons = {
+  none: ArrowUpDown,
+  descending: ArrowDown,
+  ascending: ArrowUp,
+};
+export type TokenSort = keyof typeof sortIcons;
+
 const pageSize = 20;
 
 export function SessionTable({
   rows,
+  tokenSort,
+  onSort,
   page,
   onPage,
   open,
   selectedId,
 }: {
+  tokenSort: TokenSort;
+  onSort: () => void;
   rows: readonly TraceRow[];
   page: number;
   onPage: (page: number) => void;
@@ -29,6 +46,7 @@ export function SessionTable({
   selectedId?: string;
 }) {
   const { t, i18n } = useTranslation();
+  const SortIcon = sortIcons[tokenSort];
   const numbers = new Intl.NumberFormat(i18n.language);
   const percent = new Intl.NumberFormat(i18n.language, {
     style: "percent",
@@ -76,8 +94,19 @@ export function SessionTable({
               <th scope="col" className="w-[7%] px-2 text-right font-medium">
                 {t("traces.toolsShort")}
               </th>
-              <th scope="col" className="w-[9%] px-2 text-right font-medium">
-                {t("traces.tokens")}
+              <th
+                scope="col"
+                aria-sort={tokenSort}
+                className="w-[10%] px-1 text-right font-medium"
+              >
+                <button
+                  type="button"
+                  onClick={onSort}
+                  className="inline-flex items-center gap-1 rounded py-2 pr-1 hover:text-primary focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  {t("traces.tokens")}
+                  <SortIcon className="size-3.5" aria-hidden="true" />
+                </button>
               </th>
               <th
                 scope="col"
