@@ -1,3 +1,5 @@
+#[cfg(feature = "agent-team")]
+pub(crate) mod agent_team;
 mod membership;
 mod projects;
 mod recent_projects;

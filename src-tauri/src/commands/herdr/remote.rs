@@ -189,6 +189,21 @@ pub(crate) async fn herdr_remote_agent_preview(
 }
 
 #[tauri::command]
+pub(crate) async fn herdr_remote_read(
+    window: Webview,
+    session: String,
+    machine: MachineRef,
+    pane: PaneRef,
+) -> Result<String, AppError> {
+    crate::commands::terminal::owner(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        remote::read_screen(&session_sources::core(&session)?, &machine, &pane)
+            .map_err(AppError::io)
+    })
+    .await?
+}
+
+#[tauri::command]
 pub(crate) async fn herdr_remote_stop(
     window: Webview,
     session: String,

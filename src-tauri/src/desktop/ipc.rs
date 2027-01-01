@@ -127,6 +127,12 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::herdr::remote::herdr_remote_spawn,
         #[cfg(feature = "herdr")]
         commands::herdr::remote::herdr_remote_agent_preview,
+        #[cfg(feature = "agent-team")]
+        commands::agent_team::agent_team_read,
+        #[cfg(feature = "agent-team")]
+        commands::agent_team::agent_team_save,
+        #[cfg(feature = "herdr")]
+        commands::herdr::remote::herdr_remote_read,
         #[cfg(feature = "herdr")]
         commands::herdr::remote::herdr_remote_stop,
         #[cfg(feature = "herdr")]

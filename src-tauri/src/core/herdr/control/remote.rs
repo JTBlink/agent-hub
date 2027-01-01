@@ -468,6 +468,23 @@ pub(crate) fn attach(core: &Core, target: &MachineRef, pane: &PaneRef) -> Result
     client.attach(&current, &pane.address)
 }
 
+/// Read one visible screen only, never the shell's history or another terminal incarnation.
+pub(crate) fn read_screen(core: &Core, target: &MachineRef, pane: &PaneRef) -> Result<String> {
+    let mut client = core.remote_client()?;
+    let machine = client.connected(target)?;
+    check_membership(&read_layout(&mut client, &machine)?, pane)?;
+    verified_pane(&mut client, &machine, &pane.address, &pane.identity)?;
+    let response = client.call(
+        "terminal.read",
+        json!({"terminal":format!("{}/{}",machine.name,pane.address),"lines":0}),
+    )?;
+    let current = client.connected(target)?;
+    ensure!(current.name == machine.name, "Machine connection changed");
+    verified_pane(&mut client, &current, &pane.address, &pane.identity)?;
+    let output = response["text"].as_str().context("Missing remote output")?;
+    Ok(output.chars().take(TEXT_LIMIT).collect())
+}
+
 pub(crate) fn stop(
     core: &Core,
     target: &MachineRef,
