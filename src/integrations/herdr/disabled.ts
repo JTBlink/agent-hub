@@ -175,6 +175,8 @@ export const remoteSnapshot: typeof import("../../features/herdr/remote/api").re
   unavailable;
 export const sendRemote: typeof import("../../features/herdr/remote/api").sendRemote =
   unavailable;
+export const remoteViewer: typeof import("../../features/herdr/remote/api").remoteViewer =
+  unavailable;
 export const previewRemoteAgent: typeof import("../../features/herdr/remote/api").previewRemoteAgent =
   unavailable;
 export const spawnRemote: typeof import("../../features/herdr/remote/api").spawnRemote =

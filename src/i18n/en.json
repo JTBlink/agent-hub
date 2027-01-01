@@ -1,5 +1,9 @@
 {
   "agentTeam": {
+    "messages": "Messages",
+    "direct": "Direct messages",
+    "searchChats": "Search groups, agents or projects",
+    "membersCount": "{n} members",
     "title": "Agents",
     "defaultRole": "Clarify goals, delegate work, check results and follow through on delivery.",
     "assistant": "Coordinator",
@@ -159,7 +163,22 @@
     "inRoom": "Remove this member from their group chats or delete those groups first.",
     "inTask": "This agent has open tasks. Review them first.",
     "roomMinimum": "Select at least two agents.",
-    "groupCost": "Each recipient processes this request separately and uses tokens."
+    "groupCost": "Each recipient processes this request separately and uses tokens.",
+    "chatMode": "Chat",
+    "terminalMode": "Terminal",
+    "mode": "Conversation view",
+    "general": "General chat",
+    "sendNow": "Send",
+    "startTerminal": "Start terminal",
+    "disconnected": "Terminal disconnected",
+    "terminalMember": "Terminal member",
+    "noTarget": "Choose a project before starting a terminal.",
+    "sending": "Sending",
+    "working": "Working",
+    "waiting": "Waiting for a reply",
+    "reviewContext": "Review context",
+    "chatHint": "Send a message. Shift + Enter for a new line.",
+    "startHint": "Starting a terminal does not send the draft or wake other members."
   },
   "contributions": {
     "title": "Code contributions",

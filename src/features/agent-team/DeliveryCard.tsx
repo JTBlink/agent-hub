@@ -26,10 +26,14 @@ function note(book: Book, row: Delivery, answer: string): Book {
 }
 export function DeliveryCard({
   row,
+  viewTerminal,
+  chat,
   latest = false,
   handoff,
 }: {
   row: Delivery;
+  chat?: boolean;
+  viewTerminal?: () => void;
   latest?: boolean;
   handoff?: (msg: string) => void;
 }) {
@@ -37,7 +41,11 @@ export function DeliveryCard({
     navigate = useNavigate(),
     terminal = useOpenAgentTerminal();
   const [error, report] = useState("");
-  const [result, set] = useState<{ status: string | null; output: string }>();
+  const [result, set] = useState<{
+    status: string | null;
+    output: string;
+    structured?: boolean;
+  }>();
   const [busy, wait] = useState(false);
   const [excerpt, edit] = useState<string>();
   const target = row.target;
@@ -47,7 +55,7 @@ export function DeliveryCard({
       return;
     let stopped = false;
     let attempts = 0;
-    let timer = window.setTimeout(read, 1500);
+    let timer = window.setTimeout(read, 450);
     async function read() {
       if (stopped || ++attempts > 15) return;
       if (document.visibilityState === "hidden") {
@@ -58,7 +66,12 @@ export function DeliveryCard({
         const value = await readOutput(row, t);
         if (stopped) return;
         set(value);
-        if (value.status === "working" || (!value.output && attempts < 4))
+        if (
+          value.status === "working" ||
+          (!value.output && attempts < 4) ||
+          (value.status === "idle" && attempts < 3) ||
+          (row.turn && !value.structured && attempts < 4)
+        )
           timer = window.setTimeout(read, 4000);
       } catch (e) {
         if (stopped) return;
@@ -109,18 +122,29 @@ export function DeliveryCard({
     }
   }
   return (
-    <div className="at-result">
+    <div className={chat ? "at-result at-chat-result" : "at-result"}>
       <div className="at-line">
         <strong>{row.name}</strong>
         <small className="at-fill">
           {row.machine?.name ?? t("local")} · {row.tool}
         </small>
         <span className={row.state === "sent" ? "at-good" : "at-warn"}>
-          {t(row.state === "sending" ? "unknown" : row.state)}
+          {t(
+            result?.status === "working"
+              ? "working"
+              : row.state === "sending"
+                ? "unknown"
+                : row.state,
+          )}
         </span>
       </div>
       {row.warning && <p className="at-warn">{row.warning}</p>}
       {row.answer && <p className="at-text">{row.answer}</p>}
+      {result?.structured && !row.answer && (
+        <p className="at-text" aria-live="polite">
+          {result.output}
+        </p>
+      )}
       {target && (
         <div className="at-line">
           <button
@@ -134,11 +158,11 @@ export function DeliveryCard({
           <button
             className="at-link"
             disabled={busy}
-            onClick={() => void open()}
+            onClick={viewTerminal ?? (() => void open())}
           >
             <TerminalSquare size={14} />
             {t("terminal")}
-            <ArrowUpRight size={13} />
+            {!viewTerminal && <ArrowUpRight size={13} />}
           </button>
           {row.answer && handoff && (
             <button className="at-link" onClick={() => handoff(row.answer!)}>
@@ -150,10 +174,14 @@ export function DeliveryCard({
       {error && <p role="alert">{error}</p>}
       {result && (
         <>
-          <small>
-            {t("screen")} · {result.status ?? "—"}
-          </small>
-          <pre>{result.output || t("noResult")}</pre>
+          {!result.structured && (
+            <>
+              <small>
+                {t("screen")} · {result.status ?? "—"}
+              </small>
+              <pre>{result.output || t("noResult")}</pre>
+            </>
+          )}
           <div className="at-line">
             <button
               className="at-link"
@@ -164,7 +192,15 @@ export function DeliveryCard({
             >
               {t("collapse")}
             </button>
-            <button className="at-link" onClick={() => edit(row.answer ?? "")}>
+            <button
+              className="at-link"
+              onClick={() =>
+                edit(
+                  row.answer ??
+                    (result.structured ? result.output.slice(0, 4000) : ""),
+                )
+              }
+            >
               {t("saveExcerpt")}
             </button>
           </div>

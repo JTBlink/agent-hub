@@ -32,6 +32,12 @@
       "panelWidth": 244,
       "icon": "robot"
     },
+    "messages": {
+      "path": "/messages",
+      "label": "agentTeam.messages",
+      "panelWidth": 244,
+      "icon": "comment-discussion"
+    },
     "automation": {
       "path": "/automation",
       "label": "automation.title",

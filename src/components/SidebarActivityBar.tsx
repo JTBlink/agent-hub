@@ -54,17 +54,19 @@ export function SidebarActivityBar({
   }) => {
     const isAutomation = item.path === workbenchModules.automation.path;
     const ownedPanel =
-      item.path === workbenchModules["agent-team"].path
-        ? "agent-team"
-        : item.path === workbenchModules.toolbox.path
-          ? "toolbox"
-          : isAutomation
-            ? "automation"
-            : item.path === workbenchModules["fleet-monitor"].path
-              ? "fleet-monitor"
-              : item.path === workbenchModules.contributions.path
-                ? "contributions"
-                : undefined;
+      item.path === workbenchModules.messages.path
+        ? "messages"
+        : item.path === workbenchModules["agent-team"].path
+          ? "agent-team"
+          : item.path === workbenchModules.toolbox.path
+            ? "toolbox"
+            : isAutomation
+              ? "automation"
+              : item.path === workbenchModules["fleet-monitor"].path
+                ? "fleet-monitor"
+                : item.path === workbenchModules.contributions.path
+                  ? "contributions"
+                  : undefined;
     const active = ownedPanel
       ? routePanel === ownedPanel && selectedPanel === ownedPanel
       : !panelActive &&

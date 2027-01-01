@@ -1,6 +1,9 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate } from "react-router-dom";
+import { initialMessage } from "./messages";
+import { MessageDirectory } from "./MessageDirectory";
+import { workbenchModules } from "../../app/product/workbench";
+import { useNavigate, useLocation } from "react-router-dom";
 import {
   ChevronRight,
   MessagesSquare,
@@ -58,7 +61,7 @@ function Directory({ book, view, go }: { book: Book; view: View; go: Go }) {
   const match = (text: string) =>
     text.toLowerCase().includes(search.trim().toLowerCase());
   const showTeam = match(book.team + " " + t("team"));
-  const rooms = book.rooms.filter((r) => match(r.name));
+
   const people = book.people.filter((p) =>
     match(
       p.name +
@@ -102,7 +105,7 @@ function Directory({ book, view, go }: { book: Book; view: View; go: Go }) {
           </button>
         </div>
       )}
-      {(book.people.length > 1 || !!book.rooms.length) && (
+      {book.people.length > 1 && (
         <div className="at-line at-search">
           <Search size={14} />
           <input
@@ -133,19 +136,6 @@ function Directory({ book, view, go }: { book: Book; view: View; go: Go }) {
           <small>{book.people.filter((p) => p.team).length}</small>
         </button>
       )}
-      {!!rooms.length && <h3>{t("rooms")}</h3>}
-      {rooms.map((room) => (
-        <button
-          key={room.id}
-          className="at-row"
-          aria-current={view.room === room.id ? "page" : undefined}
-          onClick={() => select({ screen: "chat", room: room.id })}
-        >
-          <Face kind="room" />
-          <span className="at-fill">{room.name}</span>
-          <small>{room.ids.length}</small>
-        </button>
-      ))}
       {!!people.length && book.people.length > 1 && (
         <h3>
           {t("allAgents")} · {people.length}
@@ -161,7 +151,7 @@ function Directory({ book, view, go }: { book: Book; view: View; go: Go }) {
           <MemberLine person={p} />
         </button>
       ))}
-      {!people.length && !rooms.length && !showTeam && <p>{t("empty")}</p>}
+      {!people.length && !showTeam && <p>{t("empty")}</p>}
     </nav>
   );
 }
@@ -320,6 +310,7 @@ function Home({
 }
 
 function Workspace({
+  messages,
   book,
   projects,
   machines,
@@ -327,27 +318,67 @@ function Workspace({
   book: Book;
   projects: ProjectRef[];
   machines: Machine[];
+  messages: boolean;
 }) {
   const t = useText();
   const side = useContext(SidebarVisibilityContext);
-  const [stack, navigate] = useState<View[]>([
-    { screen: "home", member: leaderId },
-  ]);
+  const route = useNavigate();
+  const location = useLocation();
+  const [stack, navigate] = useState<View[]>(() => {
+    const params = new URLSearchParams(location.search);
+    if (messages) return [initialMessage(book, params)];
+    const member =
+      book.people.find((p) => p.id === params.get("member"))?.id ?? leaderId;
+    return [{ screen: "home", member }];
+  });
   const view = stack[stack.length - 1];
   const { member = leaderId, screen, room: roomId } = view;
-  const go: Go = (page, replace = false) =>
+  const home = (id: string) => {
+    if (messages)
+      route(
+        workbenchModules["agent-team"].path +
+          "?member=" +
+          encodeURIComponent(id),
+      );
+    else navigate([{ screen: "home", member: id }]);
+  };
+  const go: Go = (page, replace = false) => {
+    if (page.screen === "chat" || (!messages && page.screen === "newRoom")) {
+      const params = new URLSearchParams();
+      if (page.screen === "newRoom") params.set("newGroup", "1");
+      if (page.member) params.set("member", page.member);
+      if (page.room) params.set("room", page.room);
+      if (page.thread) params.set("thread", page.thread);
+      route(workbenchModules.messages.path + "?" + params, {
+        replace: messages,
+      });
+      return;
+    }
     navigate((rows) => [...(replace ? [] : rows), page]);
-  const back = () =>
-    navigate((rows) =>
-      rows.length > 1
-        ? rows.slice(0, -1)
-        : [{ screen: "home", member: leaderId }],
-    );
-  const home = (member: string) => go({ screen: "home", member }, true);
+  };
+  const back = () => {
+    if (stack.length > 1) navigate((rows) => rows.slice(0, -1));
+    else home(member);
+  };
   const person = book.people.find((p) => p.id === member) ?? book.people[0];
   const room = book.rooms.find((r) => r.id === roomId);
   const run = book.runs.find((r) => r.id === view.run);
-  const directory = <Directory view={view} book={book} go={go} />;
+  const directory = messages ? (
+    <MessageDirectory
+      book={book}
+      projects={projects}
+      active={roomId ?? view.member}
+      open={(id, group) =>
+        go(
+          group ? { screen: "chat", room: id } : { screen: "chat", member: id },
+          true,
+        )
+      }
+      create={() => go({ screen: "newRoom" })}
+    />
+  ) : (
+    <Directory view={view} book={book} go={go} />
+  );
   function content() {
     if (screen === "team")
       return (
@@ -470,7 +501,12 @@ function Workspace({
   );
 }
 
-export default function AgentTeam() {
+export default function AgentTeam({
+  messages = false,
+}: {
+  messages?: boolean;
+}) {
+  const location = useLocation();
   const t = useText();
   const { projects } = useApp();
   const state = useBook();
@@ -516,7 +552,8 @@ export default function AgentTeam() {
       >
         {state.record ? (
           <Workspace
-            key={state.generation}
+            key={location.key + ":" + state.generation}
+            messages={messages}
             projects={projects}
             machines={machines}
             book={state.record.data}

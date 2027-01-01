@@ -77,7 +77,7 @@ export function App() {
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
   }, []);
-  function page(target: Page | "groups") {
+  function page(target: Page) {
     navigate("#" + target);
     location.hash = target;
   }
@@ -288,7 +288,7 @@ export function App() {
           <span className="truncate">
             {agentsPage
               ? groupsPage
-                ? "群聊"
+                ? "消息"
                 : "Agent"
               : tasksPage
                 ? "自动化任务"
@@ -332,10 +332,20 @@ export function App() {
       <div className="workbench">
         <WorkspaceRail
           active={
-            tasksPage ? "automation" : agentsPage ? "agents" : "workflows"
+            tasksPage
+              ? "automation"
+              : groupsPage
+                ? "groups"
+                : agentsPage
+                  ? "agents"
+                  : "workflows"
           }
           go={(target) => {
-            if (target === "agents" && agentsPage) showAgents(!agentsLeft);
+            if (
+              (target === "agents" && agentsPage && !groupsPage) ||
+              (target === "groups" && groupsPage)
+            )
+              showAgents(!agentsLeft);
             else if (target === "workflows" && workflowPage) toggleLeft(!left);
             else page(target);
           }}

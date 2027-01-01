@@ -21,6 +21,7 @@ import {
   type PaneRef,
 } from "@app/herdr";
 import {
+  generalChat,
   matchesMachine,
   type Connection,
   type Delivery,
@@ -64,6 +65,7 @@ async function checkedLocal(
   target: Extract<Connection, { local: unknown }>["local"],
   row: Delivery,
   t: Text,
+  attaching = false,
 ) {
   const result = await lookupHerdrPane(target.target);
   const { pane } = result;
@@ -77,7 +79,8 @@ async function checkedLocal(
     herdrDirectoryKey(pane.cwd) !== herdrDirectoryKey(row.path)
   )
     throw new Error(t("changed"));
-  if (!pane.agent_session || !pane.agent) throw new Error(t("notReady"));
+  if (!attaching && (!pane.agent_session || !pane.agent))
+    throw new Error(t("notReady"));
   return pane;
 }
 export async function deliver(
@@ -91,17 +94,20 @@ export async function deliver(
   let started = false;
   try {
     if (!row.machine) {
+      const general = project.id === generalChat;
+      const projectId = general ? "agent-home:" + row.member : project.id;
       if (previous && !("local" in previous)) throw new Error(t("changed"));
       if (previous) {
-        if (previous.local.project_id !== project.id)
+        if (previous.local.project_id !== projectId)
           throw new Error(t("changed"));
+        if (general) row = { ...row, path: previous.local.path };
         await checkedLocal(previous.local, row, t);
       }
       const result = await sendAgentSidebarRequest({
         title: row.name,
         target: {
           key: row.id,
-          projectId: project.id,
+          projectId,
           path: row.path,
           agent: row.tool,
         },
@@ -122,11 +128,14 @@ export async function deliver(
         !result.warning &&
         // Core can acknowledge the new terminal before the agent reports its first status.
         !!target.terminal_id &&
-        result.attachment.project_id === project.id &&
-        herdrDirectoryKey(result.attachment.path) ===
-          herdrDirectoryKey(row.path);
+        result.attachment.project_id === projectId &&
+        (general && !previous
+          ? !!result.attachment.path
+          : herdrDirectoryKey(result.attachment.path) ===
+            herdrDirectoryKey(row.path));
       return {
         ...row,
+        path: valid ? result.attachment.path : row.path,
         state: result.warning || !valid ? "unknown" : "sent",
         warning: result.warning ?? undefined,
         target: valid ? { local: result.attachment } : undefined,
@@ -153,7 +162,7 @@ export async function deliver(
     }
     if (!spaceId) throw new Error(t("changed"));
     const destination = { placement: "tab" as const, space: spaceId };
-    const selection = { agent: row.tool, prompt };
+    const selection = { agent: row.tool, ...(prompt ? { prompt } : {}) };
     const preview = await previewRemoteAgent(
       session,
       machine,
@@ -194,6 +203,13 @@ export async function readOutput(row: Delivery, t: Text) {
   if (!target) throw new Error(t("unknown"));
   if ("local" in target) {
     const pane = await checkedLocal(target.local, row, t);
+    const answer = row.turn
+      ? await invoke<string | null>("agent_team_reply", {
+          delivery: row.id,
+        }).catch(() => null)
+      : null;
+    if (answer)
+      return { status: pane.agent_status, output: answer, structured: true };
     const result = await runHerdrAction(
       herdrTarget(target.local.target.session, pane),
       "read",
@@ -210,4 +226,25 @@ export async function readOutput(row: Delivery, t: Text) {
     pane: target.pane,
   });
   return { status: pane.status, output };
+}
+
+export async function verifyViewer(row: Delivery, t: Text) {
+  const target = row.target;
+  if (!target || row.state !== "sent") throw new Error(t("unknown"));
+  if ("local" in target) {
+    if (
+      row.machine ||
+      !target.local.target.terminal_id ||
+      !target.local.target.pane_id.startsWith("hc:")
+    )
+      throw new Error(t("changed"));
+    await checkedLocal(target.local, row, t, true);
+  } else {
+    if (!row.machine || !matchesMachine(row.machine, target.machine))
+      throw new Error(t("changed"));
+    const machine = await connected(target.machine, t);
+    const pane = await paneAt(machine, target.pane, row.path, t);
+    if (pane.app && pane.app !== row.tool) throw new Error(t("changed"));
+  }
+  return target;
 }

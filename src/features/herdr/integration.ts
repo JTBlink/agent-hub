@@ -30,6 +30,7 @@ export {
   listMachines,
   remoteSnapshot,
   sendRemote,
+  remoteViewer,
   previewRemoteAgent,
   spawnRemote,
   type Machine,

@@ -28,10 +28,13 @@ export interface Request {
   task?: boolean;
   from?: string;
   revisionOf?: Run;
+  terminalOnly?: boolean;
+  turn?: string;
 }
 export function plan(input: Request, t: Text) {
   const { people, project, body, options, thread, owner } = input;
   if (
+    (input.terminalOnly && (people.length !== 1 || input.task || input.from)) ||
     (!input.room && !people.length) ||
     !body.trim() ||
     (thread && (thread.owner !== owner || thread.projectId !== project.id))
@@ -49,15 +52,22 @@ export function plan(input: Request, t: Text) {
       .find((d) => d.member === p.id);
     if (last?.state === "unknown" || last?.state === "sending")
       throw new Error(t("previousContext"));
-    const prompt = compilePrompt(
-      p,
-      project,
-      body,
-      options,
-      history,
-      !!input.task && i > 0,
-      input.room,
-    );
+    if (input.terminalOnly && last?.target) throw new Error(t("changed"));
+    const content = input.terminalOnly
+      ? ""
+      : compilePrompt(
+          p,
+          project,
+          body,
+          options,
+          history,
+          !!input.task && i > 0,
+          input.room,
+        );
+    const prompt =
+      input.turn && !p.machine && !input.terminalOnly
+        ? "[AgentHub:" + input.turn + "]\n" + content
+        : content;
     if (new TextEncoder().encode(prompt).length > 32768)
       throw new Error(t("tooLong"));
     return { p, link, prompt, previous: previousTarget(history, p, link.path) };
@@ -79,6 +89,7 @@ export async function dispatch(input: Request, t: Text) {
     id: crypto.randomUUID(),
     name: p.name,
     member: p.id,
+    turn: !p.machine && !input.terminalOnly ? input.turn : undefined,
     path: link.path,
     tool: p.tool,
     machine: p.machine,
@@ -90,6 +101,7 @@ export async function dispatch(input: Request, t: Text) {
     at,
     deliveries,
     from: input.from,
+    terminalOnly: input.terminalOnly,
     seats: input.room && Object.values(input.room.seats),
   };
   const next = { ...thread, messages: [...thread.messages, message] };
@@ -124,7 +136,9 @@ export async function dispatch(input: Request, t: Text) {
     if (room) {
       if (owner !== room.id || !b.rooms.includes(room))
         throw new Error(t("changed"));
-      if (from) {
+      if (input.terminalOnly) {
+        if (!room.ids.includes(people[0].id)) throw new Error(t("changed"));
+      } else if (from) {
         if (
           !room.ids.includes(from) ||
           people.length !== 1 ||

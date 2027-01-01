@@ -1,5 +1,9 @@
 {
   "agentTeam": {
+    "messages": "消息",
+    "direct": "单聊",
+    "searchChats": "搜索群聊、成员或项目",
+    "membersCount": "{n} 位成员",
     "title": "Agent",
     "defaultRole": "协调需求，分派任务，核对结果并跟进交付。",
     "assistant": "协调助手",
@@ -159,7 +163,22 @@
     "inRoom": "请先将此成员移出相关群聊，或解散对应的群。",
     "inTask": "此成员还有未归档任务。请先完成核验。",
     "roomMinimum": "至少选择两位 Agent。",
-    "groupCost": "每位收件人会各自处理一次请求，分别消耗 Token。"
+    "groupCost": "每位收件人会各自处理一次请求，分别消耗 Token。",
+    "chatMode": "聊天",
+    "terminalMode": "终端",
+    "mode": "会话视图",
+    "general": "普通聊天",
+    "sendNow": "发送",
+    "startTerminal": "启动终端",
+    "disconnected": "终端会话已断开",
+    "terminalMember": "终端成员",
+    "noTarget": "选择执行项目后再启动终端。",
+    "sending": "正在发送",
+    "working": "正在回复",
+    "waiting": "等待回复",
+    "reviewContext": "查看本轮上下文",
+    "chatHint": "直接发消息，Shift + Enter 换行",
+    "startHint": "启动终端不会发送草稿或唤醒其他成员。"
   },
   "contributions": {
     "title": "代码贡献",

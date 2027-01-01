@@ -653,7 +653,7 @@ Object.assign(window, {
         };
       },
     ) => {
-      if (previewParams.get("view") === "agents") {
+      if (["agents", "messages"].includes(previewParams.get("view") ?? "")) {
         const response = teamFixture(command, args);
         if (response.handled) return response.value;
       }
@@ -1135,27 +1135,29 @@ const { CODING_WORKSPACE_CONFIG, LOBSTER_WORKSPACE_CONFIG } =
 const { fleetMonitorRoutes } = await import("@app/fleet-monitor");
 const { agentTeamRoutes } = await import("@app/agent-team");
 const initialRoute =
-  previewParams.get("view") === "agents"
-    ? "/agents"
-    : previewParams.get("view") === "contributions"
-      ? "/contributions"
-      : previewParams.get("view") === "git"
-        ? "/git"
-        : previewParams.get("view") === "worktree"
-          ? "/project/project-0"
-          : new URLSearchParams(location.search).get("view") === "dashboard"
-            ? "/"
-            : previewParams.get("view") === "discover"
-              ? `/discover?type=${previewParams.get("type") ?? "automations"}&source=${previewParams.get("source") ?? "recommended"}`
-              : previewParams.get("view") === "tasks"
-                ? "/tasks"
-                : previewParams.get("view") === "terminal"
-                  ? "/terminal"
-                  : previewParams.get("view") === "automation"
-                    ? `/automation${previewParams.has("task") ? `?task=${encodeURIComponent(previewParams.get("task") ?? "")}` : ""}`
-                    : previewParams.get("view") === "fleet"
-                      ? "/fleet-monitor"
-                      : "/my-skills";
+  previewParams.get("view") === "messages"
+    ? "/messages"
+    : previewParams.get("view") === "agents"
+      ? "/agents"
+      : previewParams.get("view") === "contributions"
+        ? "/contributions"
+        : previewParams.get("view") === "git"
+          ? "/git"
+          : previewParams.get("view") === "worktree"
+            ? "/project/project-0"
+            : new URLSearchParams(location.search).get("view") === "dashboard"
+              ? "/"
+              : previewParams.get("view") === "discover"
+                ? `/discover?type=${previewParams.get("type") ?? "automations"}&source=${previewParams.get("source") ?? "recommended"}`
+                : previewParams.get("view") === "tasks"
+                  ? "/tasks"
+                  : previewParams.get("view") === "terminal"
+                    ? "/terminal"
+                    : previewParams.get("view") === "automation"
+                      ? `/automation${previewParams.has("task") ? `?task=${encodeURIComponent(previewParams.get("task") ?? "")}` : ""}`
+                      : previewParams.get("view") === "fleet"
+                        ? "/fleet-monitor"
+                        : "/my-skills";
 createRoot(document.getElementById("root")!).render(
   <MemoryRouter initialEntries={[initialRoute]}>
     <ThemeProvider>

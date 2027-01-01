@@ -21,6 +21,8 @@ export function teamFixture(
   const storageKey = "agent-team-fixture";
   const target = args.target as Record<string, unknown> | undefined;
   switch (command) {
+    case "agent_team_reply":
+      return ok("Preview · Terminal output");
     case "agent_team_read":
       return ok(JSON.parse(sessionStorage.getItem(storageKey) ?? "null"));
     case "agent_team_save": {
@@ -62,13 +64,41 @@ export function teamFixture(
       return ok(true);
     case "herdr_remote_read":
       return ok("Preview · build-01");
+    case "herdr_terminal_create":
+    case "herdr_remote_attach": {
+      const request = args.request as
+        | {
+            target: { pane_id: string };
+            project_id: string;
+            worktree_path: string;
+          }
+        | undefined;
+      const pane =
+        request?.target.pane_id ?? (args.pane as { address: string }).address;
+      const events = args.events as { onmessage: (event: unknown) => void };
+      setTimeout(
+        () =>
+          events.onmessage({
+            kind: "output",
+            seq: 1,
+            data: btoa("Attached to " + pane + "\r\n"),
+          }),
+        40,
+      );
+      return ok({
+        id: "client-" + pane,
+        project_id: request?.project_id ?? "",
+        cwd: request?.worktree_path ?? remote.folder,
+        exited: false,
+      });
+    }
     case "herdr_ensure":
       return ok({
         project_id: args.projectId,
-        path: args.worktreePath,
+        path: args.worktreePath || "/agent-homes/coco",
         target: {
           session: "default",
-          workspace_id: args.worktreePath,
+          workspace_id: args.worktreePath || "/agent-homes/coco",
           pane_id: "hc:t0",
           terminal_id: "shell",
           revision: 1,

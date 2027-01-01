@@ -47,6 +47,7 @@ export interface Delivery {
   target?: Connection;
   warning?: string;
   answer?: string;
+  turn?: string;
 }
 export interface Message {
   id: string;
@@ -55,6 +56,7 @@ export interface Message {
   deliveries: Delivery[];
   from?: string;
   seats?: string[];
+  terminalOnly?: boolean;
 }
 export type RunState =
   | "pending"
@@ -86,6 +88,7 @@ export interface Book {
   runs: Run[];
   linkedTasks?: string[];
 }
+export const generalChat = "agent-chat";
 export const leaderId = "coco";
 export function emptyProfile(id: string): Profile {
   return {
@@ -128,6 +131,10 @@ export function matchesMachine(a?: MachineRef, b?: MachineRef) {
   );
 }
 export function validBinding(p: Profile, project: ProjectRef) {
+  if (project.id === generalChat)
+    return p.machine
+      ? undefined
+      : { projectId: generalChat, path: "", memory: "", space: undefined };
   return p.links.find(
     (l) =>
       l.projectId === project.id &&
@@ -166,7 +173,9 @@ export function compilePrompt(
       "Group chat: " +
         room.name +
         ". Answer as yourself. Only address the current request. Other members do not automatically receive replies.",
-    "Project: " + project.name + " · " + link.path,
+    project.id === generalChat
+      ? "General chat in your own directory. No project is selected. Do not inspect other directories."
+      : "Project: " + project.name + " · " + link.path,
     options.role && profile.role && "Role: " + profile.role,
     options.memory && profile.memory && "Long-term notes: " + profile.memory,
     options.project && link.memory && "Project notes: " + link.memory,
@@ -178,6 +187,7 @@ export function compilePrompt(
       thread.messages.length > 0 &&
       "Previous messages (context only):\n" +
         thread.messages
+          .filter((m) => !m.terminalOnly)
           .slice(-4)
           .map((m) =>
             [
@@ -220,7 +230,7 @@ export function previousTarget(
   if (
     !last ||
     last.state !== "sent" ||
-    last.path !== path ||
+    (thread?.projectId !== generalChat && last.path !== path) ||
     last.tool !== profile.tool ||
     !matchesMachine(last.machine, profile.machine)
   )

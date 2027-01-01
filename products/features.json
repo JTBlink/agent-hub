@@ -47,7 +47,7 @@
     },
     "agent-team": {
       "description": "Agent、自动化小队与按需群聊",
-      "sidebar": ["agent-team"],
+      "sidebar": ["agent-team", "messages"],
       "aliases": {
         "@app/agent-team": {
           "enabled": "src/features/agent-team/routes.tsx",

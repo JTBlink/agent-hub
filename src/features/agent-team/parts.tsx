@@ -128,7 +128,7 @@ export function ProjectPick({
         ["", t("chooseProject")],
         ...projects.map((p): [string, string] => [
           p.id,
-          p.name + " · " + p.path,
+          p.path ? p.name + " · " + p.path : p.name,
         ]),
       ]}
     />

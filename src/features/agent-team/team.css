@@ -407,3 +407,57 @@
   right: 6px;
   top: 6px;
 }
+.at-terminal,
+.at-chat {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+.at-terminal {
+  position: relative;
+  overflow: hidden;
+}
+.at-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.at-scope .at-field {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  max-width: 100%;
+}
+.at-scope .at-field > span {
+  flex: none;
+}
+.at-scope .at-field > button {
+  max-width: min(55cqw, 360px);
+  min-width: 0;
+  flex-shrink: 1;
+}
+.at-event {
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+.at-chat-result {
+  border: 0;
+  background: none;
+  padding: 0 0 12px;
+  border-radius: 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.at-chat-result .at-line {
+  flex-wrap: wrap;
+}
+.at-chat-result pre {
+  line-height: 1.65;
+}

@@ -117,3 +117,35 @@ it("returns revisions to the same task with the original evidence and reviewer r
   });
   expect(saved.threads[0].messages).toHaveLength(2);
 });
+
+it("starts one terminal with no message and never replays a draft to other seats", async () => {
+  const terminal = {
+    ...input,
+    body: "Terminal",
+    terminalOnly: true,
+    turn: crypto.randomUUID(),
+  };
+  expect(() => plan({ ...terminal, people: saved.people }, t)).toThrow();
+  await dispatch(terminal, t);
+  expect(deliver).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(deliver).mock.calls[0][3]).toBe("");
+  expect(saved.threads[0].messages[0]).toMatchObject({ terminalOnly: true });
+});
+
+it("can send a tagged direct chat without a project and without project notes", async () => {
+  const turn = crypto.randomUUID();
+  const direct = {
+    ...input,
+    room: undefined,
+    owner: "coco",
+    body: "hello",
+    turn,
+    project: { id: "agent-chat", name: "Chat", path: "" },
+  };
+  await dispatch(direct, t);
+  const prompt = vi.mocked(deliver).mock.calls[0][3];
+  expect(prompt).toContain("[AgentHub:" + turn + "]");
+  expect(prompt).not.toContain("Project notes");
+  expect(saved.threads[0].messages[0].deliveries[0].turn).toBe(turn);
+  expect(saved.runs).toEqual([]);
+});

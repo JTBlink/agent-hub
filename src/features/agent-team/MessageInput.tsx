@@ -9,12 +9,14 @@ export function MessageInput({
   body,
   edit,
   team,
+  task,
   prepare,
 }: {
   input: RefObject<HTMLTextAreaElement | null>;
   body: string;
   edit: (text: string) => void;
   team?: Profile[];
+  task: boolean;
   prepare: () => void;
 }) {
   const t = useText();
@@ -95,7 +97,9 @@ export function MessageInput({
               else prepare();
             }
           }}
-          placeholder={team ? t("roomPlaceholder") : t("placeholder")}
+          placeholder={
+            team ? t("roomPlaceholder") : t(task ? "placeholder" : "chatHint")
+          }
           aria-label={t("message")}
         />
         {team && (

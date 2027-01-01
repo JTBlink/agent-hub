@@ -38,6 +38,33 @@ try {
   await verify(side, "Coco");
   await verify(side, "AutoTeam");
   assert.equal(await side.locator(".at-row").count(), 2);
+  const switchMode = async (name) =>
+    main.getByRole("tab", { name, exact: true }).click();
+  const message = main.getByRole("textbox", { name: "消息", exact: true });
+  await click("对话");
+  await message.fill("Hello Coco");
+  await message.press("Enter");
+  await main.getByText("Hello Coco", { exact: true }).waitFor();
+  await main.getByText("Preview · Terminal output", { exact: true }).waitFor();
+  await message.fill("unsent draft");
+  await switchMode("终端");
+  await main.locator(".at-terminal .xterm").waitFor();
+  await switchMode("聊天");
+  assert.equal(await message.inputValue(), "unsent draft");
+  await message.fill("Follow up");
+  await message.press("Enter");
+  await main.getByText("Follow up", { exact: true }).waitFor();
+  const deliveries = await p.evaluate(() =>
+    JSON.parse(
+      sessionStorage.getItem("agent-team-fixture"),
+    ).data.threads[0].messages.map(
+      (m) => m.deliveries[0].target.local.target.terminal_id,
+    ),
+  );
+  assert.equal(deliveries.length, 2);
+  assert.equal(deliveries[0], deliveries[1]);
+  await click("返回");
+  await side.getByText("AutoTeam").waitFor();
   // Only the selected project notes may enter the prompt.
   await click("Agent 设置");
   await check("demo-web");
@@ -50,9 +77,15 @@ try {
   await p.reload();
   await main.waitFor();
   await verify(main, "demo-api");
+  const activity = async (name) => {
+    await p.getByRole("link", { name, exact: true }).click();
+    await p.getByRole("navigation", { name, exact: true }).waitFor();
+  };
   await click("对话");
+  await side.getByText("单聊", { exact: true }).waitFor();
+  assert(!(await side.innerText()).includes("AutoTeam"));
   await choose("执行项目", /demo-api/);
-  await p.getByLabel("消息", { exact: true }).fill("Check status");
+  await main.getByLabel("消息", { exact: true }).fill("Check status");
   await click("预览发送");
   await verify(main, "API NOTES");
   assert(!(await main.innerText()).includes("WEB NOTES"));
@@ -65,6 +98,7 @@ try {
   await main.locator(".at-result textarea").fill("saved sample");
   await click("保存");
   await click("返回");
+  await side.getByText("AutoTeam").waitFor();
   await verify(main, "Check status");
   await click("新建 Agent 或群聊");
   await nav("新建 Agent");
@@ -82,24 +116,27 @@ try {
   await main.locator(".at-row").filter({ hasText: "Review" }).click();
   await click("保存");
   await choose("执行项目", /demo-api/);
-  await p.getByLabel("消息", { exact: true }).fill("Just a note");
-  await click("预览发送");
+  await main.getByLabel("消息", { exact: true }).fill("Just a note");
   await click("保存");
   await verify(main, "Just a note");
-  await p.getByLabel("消息", { exact: true }).fill("@all status");
+  await main.getByLabel("消息", { exact: true }).fill("@all status");
   await click("预览发送");
   await click("确认发送 · 2");
   await l(".at-result").last().waitFor();
   assert.equal(await l(".at-result").count(), 2);
   await btn("读取最新回复").last().click();
   await verify(main, "Preview · build-01");
-  const msg = p.getByLabel("消息", { exact: true });
+  const msg = main.getByLabel("消息", { exact: true });
+  await switchMode("终端");
+  await choose("终端成员", /Review/);
+  await main.locator(".at-terminal .xterm").waitFor();
+  await switchMode("聊天");
   await msg.fill("@");
   await msg.press("ArrowDown");
   await msg.press("Enter");
   assert.equal(await msg.inputValue(), "@Review ");
   await msg.fill("@Unknown check");
-  assert(await btn("预览发送").isDisabled());
+  assert(await btn("保存").isDisabled());
   await msg.fill("@Coco follow-up");
   await click("预览发送");
   await verify(main, "继续原会话");
@@ -113,12 +150,18 @@ try {
   await verify(main, "Preview · build-01");
   await btn("保存回复摘录").last().click();
   await main.locator(".at-result textarea").last().fill("pass @everyone");
-  await click("保存");
+  await main
+    .locator(".at-result")
+    .last()
+    .getByRole("button", { name: "保存", exact: true })
+    .click();
   await click("引用并接力");
   await click("预览发送");
   await click("确认发送 · 1");
   await verify(main, "pass @everyone");
 
+  await activity("Agent");
+  assert(!(await side.innerText()).includes("Coco · Review"));
   // Review an existing execution, then return and accept a separate assignment.
   await nav("AutoTeam");
   await click("关联任务");
@@ -136,7 +179,7 @@ try {
   await click("分派任务");
   await choose("执行项目", /demo-api/);
   await choose("并行只读核验", /Review/);
-  await p.getByLabel("消息", { exact: true }).fill("Inspect");
+  await main.getByLabel("消息", { exact: true }).fill("Inspect");
   await click("预览发送");
   await click("确认发送 · 2");
   await verify(main, "执行进度");
@@ -154,10 +197,12 @@ try {
   await nav("AutoTeam");
   assert(await main.evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
   assert.equal(await l("dialog[open]").count(), 0);
+  await activity("消息");
   await nav("Coco · Review");
   await main.getByTitle("设置", { exact: true }).click();
   await click("解散群聊");
   await click("确认删除");
+  await side.getByText("AutoTeam").waitFor();
   await nav("Review");
   await click("Agent 设置");
   await click("删除 Agent");

@@ -1,5 +1,26 @@
 {
-  "agentTeam": { "title": "Agent" },
+  "agentTeam": {
+    "messages": "訊息",
+    "direct": "私訊",
+    "searchChats": "搜尋群組、成員或專案",
+    "membersCount": "{n} 位成員",
+    "title": "Agent",
+    "chatMode": "聊天",
+    "terminalMode": "終端機",
+    "mode": "對話檢視",
+    "general": "一般聊天",
+    "sendNow": "傳送",
+    "startTerminal": "啟動終端機",
+    "disconnected": "終端機已中斷連線",
+    "terminalMember": "終端機成員",
+    "noTarget": "請先選擇專案。",
+    "sending": "傳送中",
+    "working": "回覆中",
+    "waiting": "等待回覆",
+    "reviewContext": "檢視本次上下文",
+    "chatHint": "直接傳送訊息，Shift + Enter 換行",
+    "startHint": "啟動終端機不會送出草稿或喚醒其他成員。"
+  },
   "contributions": {
     "title": "程式碼貢獻",
     "overview": "貢獻概覽",

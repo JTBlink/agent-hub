@@ -1,5 +1,6 @@
 import {
   Bot,
+  MessagesSquare,
   Clock3,
   GitBranch,
   Layers,
@@ -7,7 +8,7 @@ import {
   ListChecks,
   FolderOpen,
 } from "lucide-react";
-export type Page = "automation" | "workflows" | "agents";
+export type Page = "automation" | "workflows" | "agents" | "groups";
 export function WorkspaceRail({
   active,
   go,
@@ -23,6 +24,7 @@ export function WorkspaceRail({
       {(
         [
           ["agents", "Agent", Bot],
+          ["groups", "消息", MessagesSquare],
           ["automation", "自动化任务", Clock3],
           ["workflows", "工作流", Workflow],
         ] as const
