@@ -256,7 +256,7 @@ export function AgentWorkspace(props: Props) {
             <main className="gc-empty">
               <MessageSquareText size={32} />
               <h1>需要一起讨论时再建群</h1>
-              <p>选择两位或更多 Agent。默认只有被 @ 的成员会回复。</p>
+              <p>选择两位或更多 Agent。默认由第一位选中的成员回复。</p>
               <button
                 className="app-button-primary"
                 onClick={() => rooms.enter()}

@@ -379,6 +379,7 @@ function Workspace({
                 : { screen: "edit", member },
             )
           }
+          openMember={(member) => go({ screen: "chat", member })}
           openTask={(run) =>
             navigate((rows) => [
               ...rows.slice(0, view.run ? -2 : -1),

@@ -16,6 +16,8 @@ pub(crate) enum Request {
     #[cfg(all(unix, feature = "companion-cli"))]
     #[serde(rename = "native/external")]
     External(native::route::Turn),
+    #[serde(rename = "provider/models")]
+    Models { tool: String },
     #[serde(rename = "provider/check")]
     Probe {
         tool: String,
@@ -59,7 +61,7 @@ fn dispatch(store: &SkillStore, req: Request) -> Result<Value> {
     Ok(match req {
         #[cfg(all(unix, feature = "companion-cli"))]
         Request::External(_) => anyhow::bail!("External mode requires HC"),
-        Request::Probe { .. } | Request::Native { .. } => {
+        Request::Models { .. } | Request::Probe { .. } | Request::Native { .. } => {
             anyhow::bail!("Native mode requires the HC session worker")
         }
         Request::Send { delivery, prompt } => send::send(&record, delivery, &prompt)?,

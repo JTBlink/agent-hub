@@ -182,10 +182,7 @@ export function Demo() {
   const groupPeople = suggested ? [...people, suggested] : people;
   const groupName =
     name.trim() ||
-    groupPeople
-      .filter((m) => ids.includes(m.id))
-      .map((p) => p.name)
-      .join(" · ");
+    ids.map((id) => groupPeople.find((m) => m.id === id)?.name).join(" · ");
   const pageTitle: Record<string, string> = {
     agent: "成员资料",
     group: roomEdit ? "群聊设置" : "新建群聊",
@@ -288,6 +285,7 @@ export function Demo() {
             key={chat.id}
             chats={threads.filter((row) => row.owner === chat.owner)}
             select={pick}
+            openMember={open}
             chat={chat}
             room={room}
             person={person}
@@ -356,7 +354,9 @@ export function Demo() {
                     <h2>
                       {roomEdit ? "管理群成员" : "邀请需要参与讨论的 Agent"}
                     </h2>
-                    <p>默认只有被 @ 的成员回复。加入群聊不会改变小队分工。</p>
+                    <p>
+                      新群默认由第一位选中的成员回复，混合群优先选本机成员。加入群聊不会改变小队分工。
+                    </p>
                     <label>
                       群聊名称
                       <input
@@ -399,7 +399,7 @@ export function Demo() {
                       <button
                         className="app-button-primary"
                         disabled={
-                          ids.length < 2 ||
+                          ids.length < (roomEdit ? 1 : 2) ||
                           rooms.some(
                             (r) =>
                               r.name === groupName &&
@@ -414,6 +414,13 @@ export function Demo() {
                             ids,
                             roomEdit ? room : undefined,
                           );
+                          if (!roomEdit)
+                            r.replyTo =
+                              ids.find((id) =>
+                                groupPeople.some(
+                                  (m) => m.id === id && m.host === "本机",
+                                ),
+                              ) ?? r.replyTo;
                           setRooms(
                             roomEdit
                               ? rooms.map((g) => (g.id === r.id ? r : g))

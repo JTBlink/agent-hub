@@ -40,6 +40,7 @@ export type Connection =
   | { local: HerdrOpenedWorkspace; sessionId?: string }
   | { machine: MachineRef; pane: PaneRef };
 export interface Delivery {
+  choice?: import("../../lib/chatModels").ModelChoice;
   native?: boolean;
   id: string;
   member: string;

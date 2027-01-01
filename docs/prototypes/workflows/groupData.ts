@@ -44,9 +44,7 @@ export function audience(text: string, people: Member[], replyTo = "mentions") {
     invalid: !chosen,
   };
 }
-export function replyMode(ids: string[], previous = "mentions") {
-  return previous === "all" || ids.includes(previous) ? previous : "mentions";
-}
+export { replyMode } from "../../../src/features/agent-team/rooms";
 const advice: Record<string, string> = {
   lead: "我会先确认当前负责人、依赖和交付标准，等结果齐全再推进。",
   triage: "建议补齐受影响的版本、复现条件和日志，登记前先查重。",

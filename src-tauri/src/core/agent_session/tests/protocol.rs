@@ -119,6 +119,7 @@ echo '{"method":"turn/completed","params":{"threadId":"SESSION","turn":{"id":"t"
     let run = Run {
         id,
         args: vec![],
+        choice: None,
         program,
         cwd: dir.path().to_owned(),
         adapter: Native::CodexAppServer,

@@ -19,7 +19,7 @@ beforeEach(async () => {
   saved.people.forEach(
     (p) => (p.links = [{ projectId: "a", path: "/a", memory: "test" }]),
   );
-  const room = roster("chat", ["coco", "peer"]);
+  const room = { ...roster("chat", ["coco", "peer"]), replyTo: "mentions" };
   saved.rooms = [room];
   let revision = 1;
   vi.mocked(invoke).mockImplementation(async (cmd, args) => {

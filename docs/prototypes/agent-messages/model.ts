@@ -91,6 +91,7 @@ export type Line = {
   job?: number;
 };
 export type Chat = {
+  choice?: import("../../../src/lib/chatModels").ModelChoice;
   native?: boolean;
   openedAt?: number;
   id: string;

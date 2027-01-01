@@ -1,7 +1,7 @@
 import { ProviderCheck } from "./ProviderCheck";
 import { agentOptions } from "./providers";
 import { RemoveEntry } from "./RemoveEntry";
-import { roster } from "./rooms";
+import { roster, roomMembers, replyMode, initialResponder } from "./rooms";
 import { SkillPicker } from "./SkillPicker";
 import { useState, useEffect } from "react";
 import { Check as Tick, Plus, Users } from "lucide-react";
@@ -400,14 +400,19 @@ export function RosterForm({
       ? book.people.filter((m) => m.team).map((m) => m.id)
       : (room?.ids ?? []),
   );
-  const suggested = book.people
-    .filter((m) => ids.includes(m.id))
-    .map((m) => m.name)
-    .join(" · ");
+  const picked = roomMembers(ids, book.people);
+  const replyTo = room
+    ? replyMode(ids, room.replyTo)
+    : initialResponder(picked)?.id;
+  const responder = picked.find((p) => p.id === replyTo);
+  const minimum = room ? 1 : 2;
+  const suggested = picked.map((m) => m.name).join(" · ");
   const title = name.trim() || (!team ? suggested.slice(0, 64) : "");
   const valid = team
     ? !!title
-    : ids.length > 1 && uniqueName(title, book.rooms, room?.id ?? "");
+    : ids.length >= minimum &&
+      picked.length === ids.length &&
+      uniqueName(title, book.rooms, room?.id ?? "");
   async function save() {
     if (team) {
       await workspace.change((b) => ({
@@ -418,6 +423,7 @@ export function RosterForm({
       back();
     } else {
       const next = roster(title, ids, room);
+      if (replyTo) next.replyTo = replyTo;
       const { id } = next;
       await workspace.change((b) => ({
         ...b,
@@ -443,7 +449,15 @@ export function RosterForm({
           onChange={(e) => rename(e.target.value)}
         />
       </label>
-      <p>{team ? t("teamHint") : t("roomHint")}</p>
+      <p>
+        {team
+          ? t("teamHint")
+          : room && room.replyTo !== replyMode(ids, room.replyTo)
+            ? t("removedResponder")
+            : responder
+              ? t("defaultResponder").replace("{name}", () => responder.name)
+              : t(room ? "roomHint" : "newRoomHint")}
+      </p>
       <div className="at-list">
         {book.people.map((p) => (
           <button
@@ -473,8 +487,10 @@ export function RosterForm({
           </button>
         ))}
       </div>
-      {!team && ids.length < 2 && <small>{t("roomMinimum")}</small>}
-      {!valid && ids.length >= 2 && <p role="alert">{t("invalid")}</p>}
+      {!team && ids.length < minimum && (
+        <small>{t(room ? "keepMember" : "roomMinimum")}</small>
+      )}
+      {!valid && ids.length >= minimum && <p role="alert">{t("invalid")}</p>}
       <div className="at-actions">
         <button
           className="app-button-primary"

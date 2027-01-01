@@ -4,31 +4,29 @@ import { ChatHeader, ChatDetails } from "./ChatHeader";
 import { HistoryList } from "./HistoryList";
 import { SegmentedTabPanel } from "../../components/SegmentedTabs";
 import { TerminalPanel } from "./TerminalPanel";
-import { rememberedThread } from "./chatWorkspace";
 import { ChatTabs } from "./ChatTabs";
-import { keepDraft, recallDraft } from "./messages";
-import { generalChat } from "./model";
+import { useChatDraft } from "./useChatDraft";
+import { keepDraft } from "./messages";
 import { MessageInput } from "./MessageInput";
-import { useRef, useState, useLayoutEffect } from "react";
+import { useRef, useState } from "react";
 import { ChatStream } from "./ChatStream";
 import { ChatIntro } from "./ChatIntro";
 import { ChatEnvironment } from "./ChatEnvironment";
 import { ChatTools } from "./ChatTools";
 import { getErrorMessage } from "../../lib/error";
 import {
+  generalChat,
   leaderId,
   matchesMachine,
-  defaultOptions,
   validBinding,
   type Book,
   type Run,
-  type Options,
   type Profile,
   type ProjectRef,
   type Room,
   type Thread,
 } from "./model";
-import { audience } from "./rooms";
+import { audience, roomMembers } from "./rooms";
 import { dispatch } from "./dispatch";
 import { transferToTerminal } from "./nativeChat";
 import { workspace } from "./store";
@@ -51,6 +49,7 @@ type Props = {
   selection: React.RefObject<string | undefined>;
   back: () => void;
   settings: () => void;
+  openMember: (id: string) => void;
   openTask: (id: string) => void;
   assign?: (body: string) => void;
 };
@@ -67,12 +66,13 @@ export function Conversation({
   back,
   settings,
   openTask,
+  openMember,
   assign,
 }: Props) {
   const t = useText();
   const owner = room?.id ?? person.id;
   const team = room
-    ? book.people.filter((p) => room.ids.includes(p.id))
+    ? roomMembers(room.ids, book.people)
     : person.id === leaderId
       ? book.people.filter((p) => p.team)
       : [person];
@@ -89,54 +89,47 @@ export function Conversation({
   const general = { id: generalChat, name: t("general"), path: "" };
   if (!task && (room ? team.some((p) => !p.machine) : !person.machine))
     availableProjects.unshift(general);
-  const defaultProject =
-    availableProjects[0]?.id === generalChat
-      ? generalChat
-      : availableProjects.length === 1
-        ? availableProjects[0].id
-        : "";
-  const activeThread = threadId ?? rememberedThread(book, owner);
-  const draft = task ? undefined : recallDraft(owner, book, activeThread);
-  const latest = book.threads.find(
-    (r) =>
-      r.owner === owner &&
-      (activeThread === undefined || r.id === activeThread) &&
-      !book.runs.some((run) => run.thread === r.id),
-  );
-  const [id, select] = useState(
-    revisionOf
-      ? (revisionOf.thread ?? "")
-      : task
-        ? ""
-        : (draft?.thread ?? latest?.id ?? ""),
-  );
-  useLayoutEffect(() => {
-    if (!task) selection.current = id;
-  }, [task, id, selection]);
-  const thread = book.threads.find((r) => r.owner === owner && r.id === id);
-  const [requestedNative, mode] = useState(
-    draft?.native ?? (!room && !task && !person.machine),
-  );
   const [activity, setActivity] = useState<Record<string, boolean>>({});
   function setNativeBusy(id: string, busy: boolean) {
     setActivity((old) => (old[id] === busy ? old : { ...old, [id]: busy }));
   }
-  const canChoose =
-    (room
-      ? team.some((m) => provider(m.tool).native)
-      : provider(primary.tool).native) &&
-    !thread &&
-    !/^Win/.test(navigator.platform);
-  const native = thread
-    ? !!thread.native
-    : canChoose &&
-      (requestedNative || (!room && primary.tool === "custom_acp"));
-  const [scope, choose] = useState(
-    thread?.projectId ?? draft?.scope ?? defaultProject,
-  );
+  const {
+    id,
+    select,
+    thread,
+    threads,
+    canChoose,
+    native,
+    scope,
+    choose,
+    body,
+    setBody,
+    edit,
+    options,
+    toggle,
+    choice,
+    changeModel,
+    changeMode: setMode,
+    restore,
+    resetProject,
+    handoff,
+    transfer,
+  } = useChatDraft({
+    book,
+    owner,
+    person,
+    task,
+    room,
+    initial,
+    availableProjects,
+    team,
+    primary,
+    threadId,
+    revisionOf,
+    selection,
+  });
   const project = availableProjects.find((p) => p.id === scope);
   const [history, browse] = useState(false);
-  const [body, setBody] = useState(initial ?? draft?.body ?? "");
   const [turn, rotate] = useState(() => crypto.randomUUID());
   const [showTerminal, viewTerminal] = useState(false);
   const manual =
@@ -147,24 +140,11 @@ export function Conversation({
   const terminal = showTerminal || manual;
   const [seat, selectSeat] = useState("");
   const [pending, submitting] = useState(false);
-  function edit(value: string, selectedMode = native) {
-    setBody(value);
-    if (!task && !handoff)
-      keepDraft(owner, {
-        native: selectedMode,
-        body: value,
-        scope,
-        thread: id,
-        options,
-      });
-  }
   function changeMode(value: boolean) {
     report("");
     viewTerminal(false);
-    mode(value);
-    edit(body, value);
+    setMode(value);
   }
-  const [options, toggle] = useState<Options>(draft?.options ?? defaultOptions);
   const [preview, show] = useState(false);
   const [error, report] = useState("");
   const [details, panel] = useState(false);
@@ -184,7 +164,6 @@ export function Conversation({
   );
   const rows = timeline(thread, snapshot);
   const [outgoing, echo] = useState("");
-  const [handoff, transfer] = useState<{ from: string; to: string }>();
   const addressed = room && !handoff ? audience(body, room, team) : [];
   const recipients = handoff
     ? team.filter((m) => m.id === handoff.to)
@@ -209,6 +188,7 @@ export function Conversation({
       ? {
           people: recipients,
           native,
+          choice: native ? choice : undefined,
           turn: task ? undefined : turn,
           body: body.trim(),
           owner,
@@ -221,22 +201,12 @@ export function Conversation({
           from: handoff?.from,
         }
       : undefined;
-  const threads = book.threads.filter(
-    (r) => r.owner === owner && !book.runs.some((j) => j.thread === r.id),
-  );
   function switchThread(next?: Thread) {
-    select(next?.id ?? "");
-
-    const saved = recallDraft(owner, book, next?.id ?? "");
-    mode(saved?.native ?? (!room && !task && !person.machine));
-    choose(next?.projectId ?? saved?.scope ?? defaultProject);
+    restore(next);
     viewTerminal(false);
     browse(false);
-    transfer(undefined);
     show(false);
-    setBody(saved?.body ?? "");
     report("");
-    toggle(saved?.options ?? defaultOptions);
   }
   if (history)
     return (
@@ -360,28 +330,15 @@ export function Conversation({
   };
   function changeProject(v: string) {
     if (scope === v) return;
-    transfer(undefined);
-    const text = handoff || (!task && scope && id) ? "" : body;
-    if (!task && !handoff) {
-      keepDraft(owner, {
-        native,
-        body: text,
-        scope: v,
-        thread: "",
-        options: defaultOptions,
-      });
-    }
-    setBody(text);
-    toggle(defaultOptions);
-    choose(v);
-    select("");
-    if (thread) mode(!!thread.native);
-
+    resetProject(v);
     show(false);
     report("");
   }
   return (
-    <section className={task ? "at-page" : "at-page at-conversation"}>
+    <section
+      inert={pending}
+      className={task ? "at-page" : "at-page at-conversation"}
+    >
       <ChatHeader
         switchable={
           !manual &&
@@ -533,7 +490,7 @@ export function Conversation({
               reply(text);
             }}
             quote={(text, name) => {
-              const next = quotedDraft(body, text, name);
+              const next = quotedDraft(body, text, name, team);
               if (next.length > 8000) {
                 report(t("tooLong"));
                 return;
@@ -600,6 +557,13 @@ export function Conversation({
                 task={task}
               />
               <ChatTools
+                modelPicker={{
+                  people: book.people,
+                  openMember,
+                  choice,
+                  change: changeModel,
+                  disabled: pending || invalidProvider,
+                }}
                 native={native}
                 mode={
                   canChoose &&

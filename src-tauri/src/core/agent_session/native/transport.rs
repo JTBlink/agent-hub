@@ -39,26 +39,15 @@ impl Run {
             }
             Native::ClaudeSdk => {
                 let dir = tempfile::tempdir()?;
-                #[cfg(agent_hub_claude_sdk)]
-                let bytes: &[u8] = include_bytes!(concat!(
-                    env!("CARGO_MANIFEST_DIR"),
-                    "/../node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs"
-                ));
-                #[cfg(not(agent_hub_claude_sdk))]
-                let bytes: &[u8] = &[];
-                ensure!(
-                    !bytes.is_empty(),
-                    "Build with the Claude Agent SDK installed"
-                );
-                std::fs::write(dir.path().join("sdk.mjs"), bytes)?;
-                let adapter = dir.path().join("claude.mjs");
-                std::fs::write(&adapter, include_bytes!("claude.mjs"))?;
                 let node = crate::core::tool_detection::resolve_program("node", &self.cwd)
                     .context("Claude Agent SDK requires Node.js")?;
                 let mut cmd = Command::new(node);
-                cmd.arg(adapter).arg(&self.program);
-                if let Some(session) = &self.session {
-                    cmd.arg(session);
+                cmd.arg(claude_adapter(&dir)?)
+                    .arg(&self.program)
+                    .arg(self.session.as_deref().unwrap_or_default());
+                if let Some(choice) = &self.choice {
+                    cmd.arg(&choice.model)
+                        .arg(choice.effort.as_deref().unwrap_or_default());
                 }
                 sdk = Some(dir);
                 cmd
@@ -122,6 +111,7 @@ impl Run {
                 self.session.clone(),
                 std::mem::take(&mut self.prompt),
             );
+            protocol.choice = self.choice.clone();
             protocol.accepted = reused;
             let id = self.id;
             write(input, &protocol.first()).await?;
@@ -183,4 +173,22 @@ impl Run {
         }
         Ok(())
     }
+}
+
+pub(super) fn claude_adapter(dir: &tempfile::TempDir) -> Result<std::path::PathBuf> {
+    #[cfg(agent_hub_claude_sdk)]
+    let bytes: &[u8] = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs"
+    ));
+    #[cfg(not(agent_hub_claude_sdk))]
+    let bytes: &[u8] = &[];
+    ensure!(
+        !bytes.is_empty(),
+        "Build with the Claude Agent SDK installed"
+    );
+    std::fs::write(dir.path().join("sdk.mjs"), bytes)?;
+    let adapter = dir.path().join("claude.mjs");
+    std::fs::write(&adapter, include_bytes!("claude.mjs"))?;
+    Ok(adapter)
 }

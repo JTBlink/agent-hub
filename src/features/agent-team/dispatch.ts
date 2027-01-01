@@ -21,6 +21,7 @@ import {
 } from "./model";
 
 export interface Request {
+  choice?: Delivery["choice"];
   native?: boolean;
   people: Profile[];
   project: ProjectRef;
@@ -38,6 +39,12 @@ export interface Request {
 export function plan(input: Request, t: Text) {
   const { people, project, body, options, thread, owner } = input;
   if (
+    (input.choice &&
+      (!input.native ||
+        input.room ||
+        input.task ||
+        people[0]?.machine ||
+        input.choice.tool !== people[0]?.tool)) ||
     (!!thread && !!thread.native !== !!input.native) ||
     (input.native &&
       (input.terminalOnly ||
@@ -125,6 +132,7 @@ export async function dispatch(
     id: crypto.randomUUID(),
     name: p.name,
     member: p.id,
+    choice: input.choice,
     native: input.native,
     turn:
       provider(p.tool, !!p.machine).history && !input.terminalOnly

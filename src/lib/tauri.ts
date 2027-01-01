@@ -3,6 +3,9 @@ import { listen } from "@tauri-apps/api/event";
 import type { ProviderUsage, ResetResult } from "./agentUsage";
 import type { SystemLoadSnapshot } from "./systemLoad";
 
+export const listChatModels = (tool: import("./chatModels").ModelTool) =>
+  invoke<import("./chatModels").ChatModel[]>("agent_team_models", { tool });
+
 export const getSystemLoad = () =>
   invoke<SystemLoadSnapshot>("get_system_load");
 

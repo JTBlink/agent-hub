@@ -1,12 +1,17 @@
+import { ChatModelPicker, type PickerState } from "./ChatModelPicker";
+import { hasModelCatalog } from "../../lib/chatModels";
+import { listChatModels } from "../../lib/tauri";
 import { provider } from "./providers";
 import { AgentIcon } from "../../components/AgentIcon";
 import { ArrowUp, Plus, SlidersHorizontal, ChevronDown } from "lucide-react";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { useText } from "./text";
+import { initialResponder } from "./rooms";
 import { workspace } from "./store";
 import type { Profile, ProjectRef, Room } from "./model";
 
 export function ChatTools({
+  modelPicker,
   task,
   native,
   mode,
@@ -24,6 +29,7 @@ export function ChatTools({
   preview,
   prepare,
 }: {
+  modelPicker: PickerState;
   task: boolean;
   native: boolean;
   mode?: (native: boolean) => void;
@@ -42,6 +48,29 @@ export function ChatTools({
   prepare: () => void;
 }) {
   const t = useText();
+  async function changeReply(replyTo: string) {
+    if (!room || room.replyTo === replyTo || workspace.get().busy) return;
+    await workspace.change((b) => ({
+      ...b,
+      rooms: b.rooms.map((r) => (r === room ? { ...r, replyTo } : r)),
+    }));
+  }
+  const first = room && !recipients.length ? initialResponder(team) : undefined;
+  const names = recipients.map((p) => p.name).join(" · ");
+  const replyLabel =
+    recipients.length === 1
+      ? t("replyBy").replace("{name}", () => names)
+      : recipients.length && recipients.length === team.length
+        ? t("all")
+        : names;
+  const tool = recipients[0]?.tool;
+  const picker =
+    native &&
+    !task &&
+    settings &&
+    recipients.length === 1 &&
+    !recipients[0].machine &&
+    hasModelCatalog(tool);
   const action = t(
     confirm ? "preview" : recipients.length ? "sendNow" : "save",
   );
@@ -84,18 +113,12 @@ export function ChatTools({
         <ThemedSelect
           className="at-context-select"
           aria-label={t("replyMode")}
+          fitContent
+          title={replyLabel || t("replyMode")}
+          renderValue={(_, label) => replyLabel || label}
+          menuTitle={t("defaultReplyMode")}
           value={room.replyTo}
-          onChange={(e) => {
-            const replyTo = e.target.value;
-            void workspace
-              .change((b) => ({
-                ...b,
-                rooms: b.rooms.map((r) =>
-                  r.id === room.id ? { ...r, replyTo } : r,
-                ),
-              }))
-              .catch(() => {});
-          }}
+          onChange={(e) => void changeReply(e.target.value).catch(() => {})}
         >
           <option value="mentions">{t("mentions")}</option>
           {team.map((p) => (
@@ -107,17 +130,27 @@ export function ChatTools({
         </ThemedSelect>
       )}
       <small className="at-fill">
-        {invalid
-          ? t("badMention")
-          : incompatible.length
-            ? incompatible.map((p) => p.name).join(", ") +
-              " · " +
-              t("notLinked")
-            : !recipients.length
-              ? t("noteOnly")
-              : task || room
-                ? recipients.map((p) => p.name).join(" · ")
-                : ""}
+        {invalid ? (
+          t("badMention")
+        ) : incompatible.length ? (
+          incompatible.map((p) => p.name).join(", ") + " · " + t("notLinked")
+        ) : !recipients.length ? (
+          first ? (
+            <button
+              type="button"
+              className="at-link"
+              onClick={() => void changeReply(first.id).catch(() => {})}
+            >
+              {t("useResponder").replace("{name}", () => first.name)}
+            </button>
+          ) : (
+            t("noteOnly")
+          )
+        ) : task ? (
+          names
+        ) : (
+          ""
+        )}
       </small>
       {mode ? (
         <ThemedSelect
@@ -131,21 +164,33 @@ export function ChatTools({
           <option value="native">{t("native")}</option>
         </ThemedSelect>
       ) : (
-        native && <small>{t("native")}</small>
+        !picker && native && <small>{t("native")}</small>
       )}
-      {!task && settings && recipients.length === 1 && (
-        <button
-          className="at-engine"
-          title={t("tool") + " · " + t("edit")}
-          onClick={settings}
-        >
-          <AgentIcon
-            agentKey={recipients[0].tool}
-            className="size-3.5 border-none bg-transparent rounded-none"
-          />
-          {provider(recipients[0].tool).label}
-          <ChevronDown size={12} />
-        </button>
+      {picker ? (
+        <ChatModelPicker
+          key={tool}
+          tool={tool}
+          settings={settings}
+          load={listChatModels}
+          {...modelPicker}
+        />
+      ) : (
+        !task &&
+        settings &&
+        recipients.length === 1 && (
+          <button
+            className="at-engine"
+            title={t("tool") + " · " + t("edit")}
+            onClick={settings}
+          >
+            <AgentIcon
+              agentKey={recipients[0].tool}
+              className="size-3.5 border-none bg-transparent rounded-none"
+            />
+            {provider(recipients[0].tool).label}
+            <ChevronDown size={12} />
+          </button>
+        )
       )}
       <button
         disabled={!canSend}

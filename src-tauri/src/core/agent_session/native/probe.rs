@@ -103,7 +103,7 @@ pub(crate) fn check(tool: &str) -> Result<Value> {
     }))
 }
 
-fn isolated(program: &Path, cwd: &Path) -> Result<Command> {
+pub(super) fn isolated(program: &Path, cwd: &Path) -> Result<Command> {
     let mut cmd = Command::new(program);
     cmd.current_dir(cwd)
         .kill_on_drop(true)

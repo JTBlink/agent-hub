@@ -35,8 +35,8 @@ fn remote_and_automation_receipts_are_bound_to_their_origin() {
         request: None,
     };
     assert_eq!(
-        super::super::execute_turn(&store, turn("remote")).unwrap()["answer"],
+        super::super::execute_turn(&store, turn("remote"), None).unwrap()["answer"],
         "once"
     );
-    assert!(super::super::execute_turn(&store, turn("automation")).is_err());
+    assert!(super::super::execute_turn(&store, turn("automation"), None).is_err());
 }

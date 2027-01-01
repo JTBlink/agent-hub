@@ -5,6 +5,7 @@ use tokio::sync::oneshot;
 
 struct Offer {
     program: PathBuf,
+    choice: Option<super::catalog::Choice>,
     cwd: PathBuf,
     session: String,
     args: Vec<String>,
@@ -27,6 +28,7 @@ pub(super) fn offer(run: &Run) -> Option<oneshot::Receiver<Run>> {
         run.id,
         Offer {
             args: run.args.clone(),
+            choice: run.choice.clone(),
             program: run.program.clone(),
             cwd: run.cwd.clone(),
             session,
@@ -53,6 +55,7 @@ pub(super) fn reuse(previous: Uuid, run: Run) -> Option<Run> {
             if offer.program == run.program
                 && offer.cwd == run.cwd
                 && offer.args == run.args
+                && offer.choice == run.choice
                 && Some(&offer.session) == run.session.as_ref() =>
         {
             offer.sender.send(run).err()

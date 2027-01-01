@@ -3,7 +3,7 @@ import { createInterface } from "node:readline";
 import { randomUUID } from "node:crypto";
 import { query } from "./sdk.mjs";
 
-const [executable, resume] = process.argv.slice(2);
+const [executable, resume, model, effort] = process.argv.slice(2);
 const send = (event) => process.stdout.write(JSON.stringify(event) + "\n");
 const requests = new Map();
 const tools = new Map();
@@ -20,12 +20,46 @@ async function* prompts() {
   }
 }
 
+if (resume === "--models") {
+  const catalog = query({
+    prompt: prompts(),
+    options: {
+      pathToClaudeCodeExecutable: executable,
+      persistSession: false,
+      tools: [],
+      mcpServers: {},
+    },
+  });
+  try {
+    const models = await catalog.supportedModels();
+    await new Promise((resolve) => {
+      process.stdout.write(
+        JSON.stringify(
+          models.map(({ value, displayName, supportedEffortLevels }) => ({
+            model: value,
+            displayName,
+            supportedEffortLevels,
+          })),
+        ) + "\n",
+        resolve,
+      );
+    });
+  } finally {
+    ended = true;
+    notify?.();
+    catalog.close();
+  }
+  process.exit(0);
+}
+
 const connection = query({
   prompt: prompts(),
   options: {
     cwd: process.cwd(),
     pathToClaudeCodeExecutable: executable,
     ...(resume ? { resume } : {}),
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {}),
     includePartialMessages: true,
     permissionMode: "default",
     canUseTool(tool, input, { signal }) {

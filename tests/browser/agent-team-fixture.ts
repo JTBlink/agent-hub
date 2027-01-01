@@ -21,6 +21,27 @@ export function teamFixture(
   const storageKey = "agent-team-fixture";
   const target = args.target as Record<string, unknown> | undefined;
   switch (command) {
+    case "agent_team_models":
+      if (sessionStorage.getItem("model-failure"))
+        throw new Error("Catalog unavailable");
+      return ok(
+        [
+          "Astra",
+          "Sol",
+          "Terra",
+          "Luna",
+          "Nova",
+          "Orion",
+          "Long model name for testing truncation in a narrow panel",
+        ].map((label, index) => ({
+          label,
+          model: label.toLowerCase().replaceAll(" ", "-"),
+          isDefault: index === 0,
+          efforts: ["low", "medium", "high", "xhigh"],
+          effort: "low",
+          fastTier: index < 2 ? "priority" : null,
+        })),
+      );
     case "agent_team_probe":
       return ok({
         status: sessionStorage.getItem("agent-probe") ?? "ready",

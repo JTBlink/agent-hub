@@ -1,16 +1,32 @@
 import type { Profile, Room, Thread } from "./model";
 
+export function replyMode(ids: string[], previous?: string) {
+  if (previous === undefined) return ids[0] ?? "mentions";
+  return previous === "all" || ids.includes(previous) ? previous : "mentions";
+}
+
+export function roomMembers<T extends { id: string }>(
+  ids: string[],
+  people: T[],
+) {
+  const members = new Map(people.map((p) => [p.id, p]));
+  return ids.flatMap((id) => members.get(id) ?? []);
+}
+
+// A mixed room starts in general chat, which only local members can receive.
+export function initialResponder<T extends Pick<Profile, "id" | "machine">>(
+  members: T[],
+) {
+  return members.find((p) => !p.machine) ?? members[0];
+}
+
 /** A seat survives a rename. Leaving and rejoining creates a fresh session boundary. */
 export function roster(name: string, ids: string[], room?: Room): Room {
-  const previous = room?.replyTo;
   return {
     name,
     ids,
     id: room?.id ?? crypto.randomUUID(),
-    replyTo:
-      previous && (previous === "all" || ids.includes(previous))
-        ? previous
-        : "mentions",
+    replyTo: replyMode(ids, room?.replyTo),
     seats: Object.fromEntries(
       ids.map((id) => [id, room?.seats[id] ?? crypto.randomUUID()]),
     ),
@@ -37,7 +53,7 @@ export function audience<T extends Pick<Profile, "id" | "name">>(
   room: Pick<Room, "ids" | "replyTo">,
   people: T[],
 ): T[] | null {
-  const members = people.filter((m) => room.ids.includes(m.id));
+  const members = roomMembers(room.ids, people);
   const longest = [...members].sort((a, b) => b.name.length - a.name.length);
   const prose = body
     .replace(/```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`/gu, " ")

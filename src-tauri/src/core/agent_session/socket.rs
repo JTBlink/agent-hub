@@ -21,7 +21,7 @@ use std::{
 };
 use uuid::Uuid;
 
-const VERSION: &str = "v4";
+const VERSION: &str = "v5";
 fn terminal_name(identity: &str) -> String {
     let hash = hex::encode(Sha256::digest(identity.as_bytes()));
     format!("asw-{}", &hash[..24])
@@ -172,9 +172,10 @@ fn serve(mut stream: UnixStream, store: &std::sync::Arc<SkillStore>) -> Result<(
             if turn.action == "probe" {
                 super::native::probe::check(&turn.tool)
             } else {
-                super::native::execute_turn(store, turn)
+                super::native::execute_turn(store, turn, None)
             }
         }
+        Request::Models { tool } => super::native::catalog::list(&tool),
         Request::Probe { tool, machine } => match machine {
             Some(machine) => super::native::route::probe(&machine, tool),
             None => super::native::probe::check(&tool),

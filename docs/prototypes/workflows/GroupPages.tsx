@@ -36,7 +36,7 @@ export function GroupEditor({
   const duplicate = rooms.some(
     (r) => r.id !== room?.id && r.name.toLowerCase() === roomName.toLowerCase(),
   );
-  const valid = !!roomName && !duplicate && ids.length >= 2;
+  const valid = !!roomName && !duplicate && ids.length >= (room ? 1 : 2);
   return (
     <AgentPage title={room ? "群聊设置" : "新建群聊"} close={close}>
       <form
@@ -47,7 +47,11 @@ export function GroupEditor({
               id: room?.id ?? crypto.randomUUID(),
               ids,
               name: roomName,
-              replyTo: replyMode(ids, room?.replyTo),
+              replyTo: room
+                ? replyMode(ids, room.replyTo)
+                : (ids.find((id) =>
+                    people.some((m) => m.id === id && m.host === 0),
+                  ) ?? replyMode(ids)),
               posts: room?.posts ?? [],
               draft: room?.draft ?? "",
             });
@@ -66,7 +70,7 @@ export function GroupEditor({
         {duplicate && <p role="alert">群聊名称已存在</p>}
         <div className="line">
           <b className="grow">选择成员 · {ids.length}</b>
-          <small>至少选择 2 位 Agent</small>
+          <small>{room ? "至少保留 1 位 Agent" : "至少选择 2 位 Agent"}</small>
         </div>
         <div className="gc-picker">
           {people.map((m) => (
@@ -96,7 +100,7 @@ export function GroupEditor({
         </div>
         <small>
           {!room
-            ? "建群不会唤醒成员，默认仅被 @ 的成员回复。"
+            ? "建群不会唤醒成员，默认由第一位选中的成员回复，混合群优先选本机成员。"
             : replyMode(ids, room.replyTo) !== room.replyTo
               ? "移除默认回复成员后，将恢复为仅被 @ 时回复。"
               : "调整成员不改变小队归属，历史消息会保留。"}

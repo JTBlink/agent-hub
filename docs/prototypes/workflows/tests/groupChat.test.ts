@@ -24,9 +24,9 @@ const release: Room = {
   ...development,
   ids: ["lead", "win", "review", "linux", "notes"],
 };
-it("defaults to no replies, honours explicit mentions over a group setting and resets removed responders", () => {
+it("defaults to the first picked member, honours explicit mentions over a group setting and resets removed responders", () => {
   const group = roster(development, members);
-  expect(replyMode(development.ids)).toBe("mentions");
+  expect(replyMode(development.ids)).toBe("lead");
   expect(audience("讨论", group).targets).toHaveLength(0);
   expect(audience("讨论", group, "fix").targets.map((m) => m.id)).toEqual([
     "fix",

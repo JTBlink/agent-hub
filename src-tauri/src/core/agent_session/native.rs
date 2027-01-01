@@ -1,5 +1,6 @@
 //! Native conversations live in the HC service, never in a desktop-owned child.
 mod acp;
+pub(super) mod catalog;
 mod deadline;
 mod events;
 mod idle;
@@ -40,6 +41,7 @@ pub(super) struct Run {
     adapter: Native,
     session: Option<String>,
     prompt: String,
+    choice: Option<catalog::Choice>,
     interrupted: bool,
     control: mpsc::Receiver<String>,
 }
@@ -68,6 +70,7 @@ pub(crate) fn handle(
     after: Option<u64>,
 ) -> Result<Value> {
     let (thread, msg, row) = locate(record, id).context("Missing native delivery")?;
+    let mut choice = None;
     let mut turn = route::Turn {
         delivery: id,
         action: action.into(),
@@ -97,6 +100,18 @@ pub(crate) fn handle(
                 "Invalid chat input"
             );
             route::bind(store, record, thread, msg, row, &mut turn)?;
+            if !row["choice"].is_null() {
+                ensure!(
+                    row["machine"].is_null()
+                        && msg["seats"].is_null()
+                        && thread["owner"] == turn.member
+                        && record.data["runs"].as_array().is_some_and(|runs| runs
+                            .iter()
+                            .all(|run| run["thread"] != thread["id"])),
+                    "Model selection requires a local direct chat"
+                );
+                choice = Some(catalog::Choice::read(&row["choice"], &turn.tool)?);
+            }
         } else {
             turn.action = "read".into();
             turn.prompt = None;
@@ -114,10 +129,14 @@ pub(crate) fn handle(
             "Only the latest direct chat can transfer"
         );
     }
-    execute_turn(store, turn)
+    execute_turn(store, turn, choice)
 }
 
-pub(super) fn execute_turn(store: &Arc<SkillStore>, turn: route::Turn) -> Result<Value> {
+pub(super) fn execute_turn(
+    store: &Arc<SkillStore>,
+    turn: route::Turn,
+    choice: Option<catalog::Choice>,
+) -> Result<Value> {
     let route::Turn {
         delivery: id,
         action,
@@ -267,6 +286,7 @@ pub(super) fn execute_turn(store: &Arc<SkillStore>, turn: route::Turn) -> Result
         control: rx,
         adapter: *adapter,
         session: previous,
+        choice,
         prompt,
         interrupted: false,
     };
@@ -292,7 +312,18 @@ pub(super) fn execute_turn(store: &Arc<SkillStore>, turn: route::Turn) -> Result
     };
     if let Err(e) = std::thread::Builder::new()
         .name("agent-turn".into())
-        .spawn(move || run.finish())
+        .spawn(move || {
+            // Changing Claude options requires a fresh SDK process on the same session.
+            if run.adapter == Native::ClaudeSdk {
+                if let Some(old) = previous_delivery {
+                    if let Err(error) = idle::retire(old) {
+                        run.settle(Err(error));
+                        return;
+                    }
+                }
+            }
+            run.finish()
+        })
     {
         jobs.remove(&id);
         bail!("Cannot launch turn: {e}")

@@ -40,6 +40,7 @@ export function initialMessage(book: Book, params: URLSearchParams) {
 
 // Draft content stays in this window and never goes to the task journal until submitted.
 type Draft = {
+  choice?: import("../../lib/chatModels").ModelChoice;
   native?: boolean;
   body: string;
   thread: string;
@@ -72,7 +73,7 @@ export function keepDraft(
   }
   const entries = drafts.get(owner) ?? new Map<string, Draft>();
   entries.delete(thread);
-  if (draft?.body) entries.set(thread, draft);
+  if (draft?.body || draft?.choice) entries.set(thread, draft);
   if (entries.size) drafts.set(owner, entries);
   else drafts.delete(owner);
 }

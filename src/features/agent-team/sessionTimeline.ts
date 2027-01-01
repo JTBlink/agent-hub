@@ -1,4 +1,5 @@
-import type { Delivery, Message, Thread } from "./model";
+import { audience } from "./rooms";
+import type { Delivery, Message, Thread, Profile } from "./model";
 
 export interface SessionTurn {
   id: string;
@@ -81,12 +82,23 @@ export function bindSession(
   );
 }
 
-export function quotedDraft(body: string, text: string, name?: string) {
+export function quotedDraft(
+  body: string,
+  text: string,
+  name?: string,
+  team: Profile[] = [],
+) {
   const excerpt =
     text
       .slice(0, 600)
       .split(/\r?\n/)
       .map((line) => "> " + line)
       .join("\n") + (text.length > 600 ? "…" : "");
-  return excerpt + "\n\n" + (name && !body ? "@" + name + " " : "") + body;
+  const address =
+    name &&
+    audience(body, { ids: team.map((p) => p.id), replyTo: "mentions" }, team)
+      ?.length === 0
+      ? "@" + name + " "
+      : "";
+  return excerpt + "\n\n" + address + body;
 }

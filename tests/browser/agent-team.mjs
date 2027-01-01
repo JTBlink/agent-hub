@@ -160,9 +160,16 @@ try {
   await main.locator(".at-row").filter({ hasText: "Review" }).click();
   await click("保存");
   await choose("执行项目", /demo-api/);
+  await verify(main.locator('button[aria-label="回复方式"]'), "Coco");
+  await choose("回复方式", /仅被 @ 时回复/);
   await main.getByLabel("消息", { exact: true }).fill("Just a note");
   await click("保存");
   await verify(main, "Just a note");
+  await click("改由 Coco 默认回复");
+  await main
+    .locator('button[aria-label="回复方式"]')
+    .getByText("Coco")
+    .waitFor();
   await main.getByLabel("消息", { exact: true }).fill("@all status");
   await click("预览发送");
   await click("确认发送 · 2");
@@ -382,7 +389,19 @@ try {
   );
   await main.getByTitle("新会话", { exact: true }).click();
   await verify(main.locator('button[aria-label="执行模式"]'), "原生聊天");
+  const models = main.getByRole("button", { name: /^选择模型/ });
+  const search = p.getByRole("combobox", { name: /搜索模型/ });
   await message.fill("Native request");
+  await models.click();
+  await search.fill("Sol");
+  await search.press("Enter");
+  await verify(models, "Sol Low");
+  await models.click();
+  await p.getByRole("slider", { name: "推理强度" }).press("ArrowRight");
+  await click("Fast");
+  await p.keyboard.press("Escape");
+  await verify(models, "Sol Medium Fast");
+  assert.equal(await message.inputValue(), "Native request");
   await message.press("Enter");
   await main.getByText("Partial reply", { exact: true }).waitFor();
   assert.equal(
@@ -394,6 +413,21 @@ try {
   await main.getByText("Review sample action").waitFor();
   await click("允许一次");
   await main.getByText("Approved result").waitFor();
+  await verify(models, "Sol Medium Fast");
+  assert.deepEqual(
+    await p.evaluate(
+      () =>
+        JSON.parse(sessionStorage.getItem("agent-team-fixture")).data.threads[0]
+          .messages[0].deliveries[0].choice,
+    ),
+    {
+      tool: "codex",
+      model: "sol",
+      label: "Sol",
+      effort: "medium",
+      serviceTier: "priority",
+    },
+  );
   await message.fill("Second native request");
   await message.press("Enter");
   await click("停止");
@@ -422,6 +456,50 @@ try {
         sessionStorage.getItem("agent-team-fixture"),
       ).data.threads[0].messages.at(-1).deliveries[0].state === "sent",
   );
+  // An ordinary post wakes the first picked member, even when the directory lists Coco first.
+  await p.evaluate(() => sessionStorage.clear());
+  await p.goto(url);
+  await nav("新建 Agent");
+  await p.getByLabel("名称", { exact: true }).fill("Reviewer");
+  await p.getByLabel("职责与工作方式").fill("Review");
+  await click("保存");
+  await click("新建群聊");
+  for (const name of ["Reviewer", "Coco"])
+    await main.locator(".at-row").filter({ hasText: name }).click();
+  await click("保存");
+  await message.fill("都能发言吗");
+  await message.press("Enter");
+  await main.getByText("Partial reply", { exact: true }).waitFor();
+  const roomPosts = () =>
+    p.evaluate(() =>
+      JSON.parse(
+        sessionStorage.getItem("agent-team-fixture"),
+      ).data.threads[0].messages.map((m) => m.deliveries.map((d) => d.name)),
+    );
+  assert.deepEqual(await roomPosts(), [["Reviewer"]]);
+  await click("允许一次");
+  await main.getByText("Approved result").waitFor();
+  await message.fill("@Coco 你好");
+  await verify(main.locator('button[aria-label="回复方式"]'), "Coco 回复");
+  await message.press("Enter");
+  await main.getByText("Partial reply", { exact: true }).waitFor();
+  assert.deepEqual(await roomPosts(), [["Reviewer"], ["Coco"]]);
+  await click("停止");
+  await main.getByText("Stopped result").waitFor();
+  await message.fill("继续");
+  await main.getByTitle("引用回复", { exact: true }).last().click();
+  assert((await message.inputValue()).endsWith("@Coco 继续"));
+  await message.fill("");
+  await choose("回复方式", /全员回复/);
+  await message.fill("现在呢");
+  await click("预览发送");
+  await click("确认发送 · 2");
+  await main.getByText("Partial reply", { exact: true }).last().waitFor();
+  assert.deepEqual(await roomPosts(), [
+    ["Reviewer"],
+    ["Coco"],
+    ["Reviewer", "Coco"],
+  ]);
   // Handshake failures leave the draft intact. Switching to HC never submits it.
   await p.evaluate(() => sessionStorage.clear());
   await p.goto(url);

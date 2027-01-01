@@ -73,6 +73,7 @@ async fn sdk_loads_the_bound_session_only_when_advertised() {
             cwd: "/work".into(),
             program: "agent".into(),
             args: vec![],
+            choice: None,
             control,
             adapter: super::super::Native::Acp,
             session: Some("ses_original".into()),

@@ -1,0 +1,99 @@
+.at-root button.at-model-trigger,
+.at-model-trigger {
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: min(50%, 340px);
+}
+.at-model-popup {
+  position: fixed;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-size: 13px;
+}
+.at-model-popup button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+  gap: 6px;
+  border-radius: 5px;
+}
+.at-model-popup
+  button:is(:hover, [aria-pressed="true"], [data-active="true"]):enabled {
+  background: var(--color-surface-active);
+}
+.at-model-popup button:disabled {
+  opacity: 0.5;
+}
+.at-model-popup :focus-visible:not(input[role="combobox"]) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+.at-model-search,
+.at-model-options {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 4px 10px;
+}
+.at-model-search input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  outline: none;
+  color: var(--color-text-primary);
+}
+.at-model-search button,
+.at-model-rail button {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+}
+.at-model-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  overflow-y: auto;
+}
+.at-model-popup button[role="option"] {
+  width: 100%;
+  height: 36px;
+  text-align: left;
+  padding: 0 12px;
+  border-radius: 0;
+}
+.at-model-options {
+  font-size: 12px;
+}
+.at-model-options input {
+  min-width: 0;
+  flex: 1;
+  max-width: 210px;
+  appearance: none;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--color-success-bg);
+  accent-color: var(--color-success);
+  cursor: pointer;
+}
+.at-model-options input::-webkit-slider-thumb {
+  appearance: none;
+  width: 21px;
+  height: 21px;
+  border: 1px solid var(--color-success);
+  background: var(--color-text-primary);
+  border-radius: 50%;
+}
+.at-model-options button {
+  margin-left: auto;
+  padding: 3px 9px;
+  border: 1px solid var(--color-border);
+}
+.at-model-options button[aria-pressed="true"] {
+  color: var(--color-success);
+}

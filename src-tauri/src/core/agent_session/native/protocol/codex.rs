@@ -30,9 +30,17 @@ impl Protocol {
                         );
                     }
                     self.submitted = true;
-                    return Ok(vec![
-                        json!({"id":3,"method":"turn/start","params":{"threadId":self.session_id(),"input":[{"type":"text","text":self.prompt,"text_elements":[]}]}}),
-                    ]);
+                    let mut params = json!({"threadId":self.session_id(),"input":[{"type":"text","text":self.prompt,"text_elements":[]}]});
+                    if let Some(choice) = &self.choice {
+                        params["model"] = json!(choice.model);
+                        if let Some(effort) = &choice.effort {
+                            params["effort"] = json!(effort);
+                        }
+                        if let Some(tier) = &choice.service_tier {
+                            params["serviceTier"] = json!(tier);
+                        }
+                    }
+                    return Ok(vec![json!({"id":3,"method":"turn/start","params":params})]);
                 }
                 Some(3) if self.submitted => {
                     let id = r["turn"]["id"].as_str().context("Missing Codex turn")?;

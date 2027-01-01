@@ -1,3 +1,5 @@
+import { roomMembers } from "../../../src/features/agent-team/rooms";
+import { ChatComposer } from "./ChatComposer";
 import { WorkspaceTabStrip } from "../../../src/components/WorkspaceTabStrip";
 import {
   sessionProviders,
@@ -7,9 +9,7 @@ import "../../../src/features/agent-team/chat.css";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
-  ArrowUp,
   Copy,
-  AtSign,
   ChevronRight,
   ClipboardList,
   Clock3,
@@ -20,9 +20,7 @@ import {
   Settings2,
   Terminal,
   Users,
-  SlidersHorizontal,
   CornerDownRight,
-  Check,
 } from "lucide-react";
 import {
   SegmentedTabs,
@@ -41,6 +39,7 @@ import { Face, IconButton, Select, Badge } from "./parts";
 type Props = {
   chats: Chat[];
   select: (id: string) => void;
+  openMember: (id: string) => void;
   chat: Chat;
   room?: Room;
   person: Person;
@@ -60,6 +59,7 @@ type Props = {
 export function ChatView({
   chats,
   select,
+  openMember,
   chat,
   room,
   person,
@@ -79,7 +79,13 @@ export function ChatView({
   const [feedback, notify] = useState("");
   const tool = sessionProviders.find((p) => p.label === person.tool);
   const capabilities = tool && terminalProvider(tool.id);
-  const available = !room && person.host === "本机" && !!capabilities?.native;
+  const members = room ? roomMembers(room.ids, people) : [person];
+  const available = room
+    ? members.every((m) => {
+        const entry = sessionProviders.find((p) => p.label === m.tool);
+        return m.host === "本机" && entry && terminalProvider(entry.id).native;
+      })
+    : person.host === "本机" && !!capabilities?.native;
   const native = chat.native ?? (available && !chat.lines.length);
   const manual = !native && !room && !capabilities?.history;
   const [view, mode] = useState(false);
@@ -93,14 +99,8 @@ export function ChatView({
     );
   const [confirm, ask] = useState(false);
   const [mentions, show] = useState(false);
-  const [context, inspect] = useState(false);
   const [termDraft, type] = useState("");
-  const [picker, pick] = useState(false);
-  const input = useRef<HTMLTextAreaElement>(null),
-    feed = useRef<HTMLDivElement>(null);
-  const members = room
-    ? people.filter((p) => room.ids.includes(p.id))
-    : [person];
+  const feed = useRef<HTMLDivElement>(null);
   const seat = members.find((p) => p.id === chat.seat) ?? members[0];
   const name = room?.name ?? person.name;
   const chosen = room ? audience(chat.draft, room, people) : members;
@@ -108,15 +108,10 @@ export function ChatView({
     .map((l) => jobs.find((j) => j.id === l.job))
     .filter((j): j is Job => !!j)
     .at(-1);
-  const projects = [...new Set(members.flatMap((m) => m.projects))];
   const edit = (draft: string) => {
     update({ draft });
     ask(false);
     show(!!room && draft.endsWith("@"));
-  };
-  const mention = (s: string) => {
-    edit(chat.draft.replace(/[@＠]$/, "") + "@" + s + " ");
-    input.current?.focus();
   };
   function submit(inTerm = false) {
     const text = (inTerm ? termDraft : chat.draft).trim(),
@@ -349,174 +344,26 @@ export function ChatView({
               })}
             </div>
           </div>
-          <div className="compose column">
-            {confirm && (
-              <div className="note line wrap">
-                发送给 {chosen?.map((m) => m.name).join("、")}，每位成员分别消耗
-                Token。
-                <button className="accent" onClick={() => ask(false)}>
-                  取消
-                </button>
-              </div>
-            )}
-            {context && (
-              <div className="note">
-                <b>本轮上下文</b>
-                <p>
-                  {chat.project || "普通聊天"} · 当前会话 {chat.lines.length}{" "}
-                  条消息
-                </p>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={chat.context !== false}
-                    onChange={(e) => update({ context: e.target.checked })}
-                  />
-                  使用成员的职责与长期记忆
-                </label>
-              </div>
-            )}
-            {picker && (
-              <div className="choose">
-                {["", ...projects].map((p) => (
-                  <button
-                    key={p}
-                    onClick={() => {
-                      update({ project: p });
-                      pick(false);
-                    }}
-                  >
-                    {p || "普通聊天"}
-                    {p === chat.project && <Check size={14} />}
-                  </button>
-                ))}
-              </div>
-            )}
-            {mentions && room && (
-              <div className="choose">
-                {[...members.map((m) => m.name), "所有人"].map((s) => (
-                  <button key={s} onClick={() => mention(s)}>
-                    @{s}
-                  </button>
-                ))}
-              </div>
-            )}
-            <div className="editor">
-              <textarea
-                ref={input}
-                rows={2}
-                aria-label="消息内容"
-                placeholder={
-                  room ? "输入消息，@ 成员邀请回复…" : "给 " + name + " 发消息…"
-                }
-                value={chat.draft}
-                onChange={(e) => edit(e.target.value)}
-                onKeyDown={(e) => {
-                  if (
-                    e.key === "Enter" &&
-                    !e.shiftKey &&
-                    !e.nativeEvent.isComposing
-                  ) {
-                    e.preventDefault();
-                    submit();
-                  }
-                  if (e.key === "Escape") {
-                    ask(false);
-                    show(false);
-                    inspect(false);
-                    pick(false);
-                  }
-                }}
-              />
-              <div className="line wrap">
-                <button
-                  className="subtle"
-                  onClick={() => {
-                    pick(!picker);
-                    inspect(false);
-                  }}
-                >
-                  <FolderOpen size={15} />
-                  {chat.project || "普通聊天"}
-                </button>
-                {room ? (
-                  <>
-                    <IconButton
-                      title="提及成员"
-                      onClick={() => show(!mentions)}
-                    >
-                      <AtSign />
-                    </IconButton>
-                    <Select
-                      label="回复方式"
-                      value={room.replyTo}
-                      options={[
-                        ["mentions", "仅 @ 回复"],
-                        ...members.map((m) => [m.id, m.name + " 回复"]),
-                        ["all", "全员回复"],
-                      ]}
-                      set={(id) => {
-                        replyMode(id);
-                        ask(false);
-                      }}
-                    />
-                  </>
-                ) : null}
-                <span className="grow" />
-                <IconButton
-                  title="本轮上下文"
-                  active={context}
-                  onClick={() => {
-                    inspect(!context);
-                    pick(false);
-                  }}
-                >
-                  <SlidersHorizontal />
-                </IconButton>
-                {(room || !chosen) && (
-                  <small className="hint">
-                    {!chosen
-                      ? "请检查提及的成员"
-                      : room
-                        ? chosen.length
-                          ? chosen.map((p) => p.name).join(" · ")
-                          : "仅记录消息"
-                        : "Enter 发送"}
-                  </small>
-                )}
-                {available &&
-                !chat.lines.length &&
-                tool?.id !== "custom_acp" ? (
-                  <Select
-                    label="执行模式"
-                    value={native ? "原生聊天" : "终端托管"}
-                    options={[["原生聊天"], ["终端托管"]]}
-                    set={(value) => update({ native: value === "原生聊天" })}
-                  />
-                ) : (
-                  native && <small>原生聊天</small>
-                )}
-                {!room && (
-                  <button className="subtle" onClick={settings}>
-                    {person.tool}
-                  </button>
-                )}
-                <button
-                  className="send"
-                  aria-label={confirm ? "确认发送" : "发送"}
-                  disabled={!chat.draft.trim() || !chosen}
-                  onClick={() => submit()}
-                >
-                  {confirm ? "确认发送" : <ArrowUp size={18} />}
-                </button>
-              </div>
-            </div>
-            {!room && (
-              <small className="line chat-env">
-                {person.host} · {chat.project || "普通聊天"}
-              </small>
-            )}
-          </div>
+          <ChatComposer
+            chat={chat}
+            room={room}
+            person={person}
+            people={people}
+            settings={settings}
+            openMember={openMember}
+            replyMode={replyMode}
+            update={update}
+            members={members}
+            chosen={chosen}
+            confirm={confirm}
+            ask={ask}
+            mentions={mentions}
+            show={show}
+            native={native}
+            available={available}
+            edit={edit}
+            submit={submit}
+          />
         </SegmentedTabPanel>
         <SegmentedTabPanel
           id="talk"

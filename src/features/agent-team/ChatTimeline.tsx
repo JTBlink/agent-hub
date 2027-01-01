@@ -147,7 +147,17 @@ export function ChatTimeline({
                     key={d.id}
                     row={d}
                     at={m.at}
-                    quote={quote}
+                    quote={
+                      !room
+                        ? quote
+                        : seated
+                          ? (text) =>
+                              quote(
+                                text,
+                                team.find((p) => p.id === d.member)?.name,
+                              )
+                          : undefined
+                    }
                     label={room || task ? d.name : undefined}
                     onBusy={latest ? nativeBusy : undefined}
                   />
