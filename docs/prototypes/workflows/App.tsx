@@ -71,7 +71,7 @@ export function App() {
   const agentsPage = section === "#agents" || groupsPage;
   const workflowPage = !tasksPage && !agentsPage;
   const [agentsLeft, showAgents] = useState(window.innerWidth >= 880);
-  const [chatOpen, showChat] = useState(window.innerWidth >= 1120);
+  const [chatOpen, showChat] = useState(!groupsPage);
   useEffect(() => {
     const sync = () => navigate(location.hash);
     window.addEventListener("hashchange", sync);
@@ -320,7 +320,15 @@ export function App() {
         {(agentsPage || (workflowPage && !home)) && (
           <button
             className="app-button-ghost"
-            title={groupsPage ? "切换群成员" : "切换右侧会话"}
+            title={
+              groupsPage
+                ? "切换群成员"
+                : agentsPage
+                  ? chatOpen
+                    ? "查看 Agent 主页"
+                    : "打开聊天"
+                  : "切换右侧会话"
+            }
             onClick={() =>
               agentsPage ? showChat(!chatOpen) : toggleRight(!right)
             }

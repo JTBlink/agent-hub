@@ -1,3 +1,4 @@
+import { sessionProviders } from "../../../src/lib/terminalAgents";
 export type Ticket = {
   id: number;
   title: string;
@@ -108,7 +109,7 @@ export const hosts = [
   "工作站 B · Linux",
   "备用机 · 离线",
 ];
-export const tools = ["Codex", "Claude Code"];
+export const tools = sessionProviders.map((p) => p.label);
 export type Member = {
   id: string;
   name: string;

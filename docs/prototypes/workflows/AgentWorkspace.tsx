@@ -126,6 +126,7 @@ export function AgentWorkspace(props: Props) {
     pick(next);
     if (props.grouped) props.groupPage(false);
     set(null);
+    showChat(true);
   }
   function save(p: Member) {
     setPeople(
@@ -181,6 +182,19 @@ export function AgentWorkspace(props: Props) {
                   : undefined
             }
             enter={rooms.enter}
+            openTeam={() => {
+              if (props.grouped) props.groupPage(false);
+              set("team");
+            }}
+            home={(member) => {
+              select(member);
+              showChat(false);
+            }}
+            showGroups={() => {
+              set(null);
+              props.groupPage(true);
+              showChat(false);
+            }}
             people={people}
             person={person}
             mode={set}
@@ -259,7 +273,7 @@ export function AgentWorkspace(props: Props) {
             </main>
           )
         ) : (
-          <main className="ag-home" aria-label="Agent 主页">
+          <main hidden={chat} className="ag-home" aria-label="Agent 主页">
             <div className="ag-scroll" key={id}>
               <header className="ag-title">
                 <div className="line">
@@ -458,6 +472,8 @@ export function AgentWorkspace(props: Props) {
         className="ag-chat-wrap"
       >
         <AgentChat
+          people={people}
+          select={select}
           example={
             lead &&
             team.some((m) => m.id === "win") &&

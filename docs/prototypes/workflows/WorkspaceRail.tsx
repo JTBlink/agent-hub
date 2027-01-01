@@ -1,12 +1,11 @@
 import {
-  Bot,
-  MessagesSquare,
   Clock3,
   GitBranch,
   Layers,
   Workflow,
   ListChecks,
   FolderOpen,
+  SquareTerminal,
 } from "lucide-react";
 export type Page = "automation" | "workflows" | "agents" | "groups";
 export function WorkspaceRail({
@@ -18,13 +17,19 @@ export function WorkspaceRail({
 }) {
   return (
     <aside className="rail workbench-activity-bar">
+      <button
+        title="工作空间"
+        aria-label="工作空间"
+        aria-pressed={active === "agents" || active === "groups"}
+        onClick={() => go(active === "groups" ? "groups" : "agents")}
+      >
+        <SquareTerminal />
+      </button>
       <FolderOpen />
       <GitBranch />
       <ListChecks />
       {(
         [
-          ["agents", "Agent", Bot],
-          ["groups", "消息", MessagesSquare],
           ["automation", "自动化任务", Clock3],
           ["workflows", "工作流", Workflow],
         ] as const
