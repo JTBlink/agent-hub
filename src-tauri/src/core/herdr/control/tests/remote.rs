@@ -205,6 +205,12 @@ fn real_remote_core_reuses_layout_and_preserves_terminal_on_remove() {
         identity: first.identity.clone(),
     };
     assert!(attach(&core, &target, &pane).is_ok());
+    let stale = PaneRef {
+        identity: format!("stale-{}", pane.identity),
+        ..pane.clone()
+    };
+    assert!(read_screen(&core, &target, &stale).is_err());
+    assert!(read_screen(&core, &target, &pane).is_ok());
     let mut client = core.remote_client().unwrap();
     client
         .call(
