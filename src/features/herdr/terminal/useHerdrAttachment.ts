@@ -16,7 +16,7 @@ import {
   type TerminalTab as Tab,
 } from "../../../lib/terminalLayout";
 import { attachHerdrWorkspaceTabs, findHerdrClient } from "./herdrClientTabs";
-import { terminalLaunchState } from "../api";
+import { terminalLaunchState } from "../../../lib/terminalApi";
 import type { PaneControl } from "../../../components/terminal/TerminalPane";
 
 /** Automatic attachment may replace only a verified, untouched plain shell. */
