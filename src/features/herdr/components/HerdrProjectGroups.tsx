@@ -37,6 +37,7 @@ export function HerdrProjectGroups({
   render: (rows: HerdrWorkspace[]) => ReactNode;
 }) {
   const { t } = useTranslation();
+  const loadError = t("herdr.groups.loadError");
   const key = "herdr_project_groups:" + session;
   const [groups, setGroups] = useState<Group[] | null>(null);
   const [editing, edit] = useState<number | null>(null);
@@ -48,12 +49,12 @@ export function HerdrProjectGroups({
         if (active) setGroups(readGroups(value));
       })
       .catch(() => {
-        if (active) toast.error(t("herdr.groups.loadError"));
+        if (active) toast.error(loadError);
       });
     return () => {
       active = false;
     };
-  }, [key, t]);
+  }, [key, loadError]);
   async function save(next: Group[]) {
     if (saving) return;
     setSaving(true);
