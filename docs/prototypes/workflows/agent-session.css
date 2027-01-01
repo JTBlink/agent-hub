@@ -288,3 +288,211 @@
   width: 19px;
   height: 19px;
 }
+
+/* Chat composer and its anchored controls share the transcript width. */
+.ag-chat .ag-compose {
+  position: relative;
+  flex: none;
+  padding-bottom: 7px;
+  --composer-muted: var(--color-text-muted);
+}
+.dark .ag-chat .ag-compose {
+  --color-chat-input: #20242b;
+  --color-chat-line: #343941;
+  --composer-muted: #89919d;
+  --side: #171c22;
+  --hover: #242a32;
+  --color-surface-active: #32373f;
+  --text: #e0e5eb;
+  --muted: #969fac;
+}
+.ag-chat .ag-compose .input-box {
+  padding: 10px 6px 6px;
+  border: 1px solid var(--color-chat-line);
+  box-shadow: none;
+  transition: border-color 0.15s;
+}
+.ag-chat .ag-compose .input-box:focus-within {
+  border-color: color-mix(
+    in srgb,
+    var(--color-chat-line),
+    var(--composer-muted) 32%
+  );
+  box-shadow: none;
+}
+.ag-writing {
+  position: relative;
+  min-height: 46px;
+  margin: 0 8px;
+}
+.ag-chat .ag-writing textarea,
+.ag-suggest {
+  font: inherit;
+  font-size: 13px;
+  line-height: 21px;
+  padding: 0;
+  margin: 0;
+}
+.ag-chat .ag-writing textarea {
+  height: auto;
+  min-height: 21px;
+  max-height: min(25vh, 168px);
+  overflow-y: auto;
+  display: block;
+  color: var(--text);
+  caret-color: var(--blue);
+}
+.ag-suggest {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: 7px;
+  align-items: baseline;
+  pointer-events: none;
+  color: var(--composer-muted);
+}
+.ag-suggest span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ag-suggest kbd {
+  font-size: 11px;
+  line-height: 16px;
+  font-family: inherit;
+  border: 1px solid var(--color-chat-line);
+  border-radius: 4px;
+  padding: 0 5px;
+  background: var(--hover);
+}
+.agent-host .ag-compose-tools {
+  gap: 5px;
+}
+.ag-compose .ag-compose-tools > button:not(.app-button-primary) {
+  color: var(--composer-muted);
+  width: 28px;
+  flex: none;
+}
+.ag-compose
+  .ag-compose-tools
+  > button:not(.app-button-primary):is(:hover, [aria-expanded="true"]),
+.ag-compose .am-trigger[aria-expanded="true"] {
+  color: var(--text);
+  background: var(--side);
+}
+.ag-chat .ag-compose .ag-compose-tools .app-button-primary {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  margin-left: 7px;
+  color: var(--color-on-accent);
+}
+.ag-chat .ag-compose .ag-compose-tools .app-button-primary:disabled {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--text) 12%, var(--color-chat-input));
+  color: var(--composer-muted);
+  opacity: 1;
+}
+.ag-chat .ag-compose .am-trigger {
+  padding: 0 7px;
+  gap: 4px;
+  font-size: 12px;
+  height: 24px;
+}
+.ag-chat .ag-compose .am-trigger > span:first-child {
+  height: 13px;
+  width: 13px;
+  flex: none;
+}
+.ag-chat .ag-compose .am-panel {
+  bottom: calc(100% + 4px);
+  width: min(416px, calc(94cqw - 124px));
+  border-radius: 8px;
+}
+.ag-chat .am-search,
+.ag-chat .am-effort {
+  height: 38px;
+}
+.ag-chat .am-body {
+  height: min(216px, 34vh);
+}
+.ag-chat .am-rows {
+  padding: 0 4px;
+}
+.ag-chat .am-rows button[role="option"] {
+  height: 36px;
+  border-radius: 0;
+}
+.ag-chat .am-rail {
+  width: 41px;
+  padding: 4px 5px;
+  gap: 0;
+}
+.ag-chat .am-rail button {
+  flex: 0 0 30px;
+}
+.ag-chat .am-effort input {
+  max-width: 208px;
+  background:
+    radial-gradient(circle, #268749 1.6px, transparent 2px) center /
+      calc(100% / 7) 100%,
+    color-mix(in srgb, #258047 16%, var(--side));
+}
+.ag-chat .am-effort input::-webkit-slider-thumb {
+  background: #fff;
+  box-shadow: 0 0 0 1px #237f4652;
+  height: 21px;
+  width: 21px;
+}
+.agent-host .ag-compose .ag-env {
+  color: var(--composer-muted);
+  padding: 6px 10px 0;
+}
+.ag-chat .ag-compose .ag-prompts,
+.ag-tool-detail,
+.ag-compose > small[role="status"] {
+  position: absolute;
+  z-index: 12;
+  bottom: 76px;
+  left: 8px;
+  display: grid;
+  gap: 3px;
+  padding: 5px;
+  margin: 0;
+  border-radius: 9px;
+  background: var(--side);
+  color: var(--text);
+  border: 1px solid var(--color-chat-line);
+  box-shadow: 0 8px 25px #0002;
+  max-width: calc(100% - 16px);
+}
+.ag-chat .ag-compose .ag-prompts button {
+  border: 0;
+  text-align: left;
+}
+.ag-tool-detail,
+.ag-compose > small[role="status"] {
+  left: auto;
+  right: 8px;
+  padding: 9px 12px;
+  font-size: 12px;
+}
+.ag-tool-detail button:hover,
+.ag-prompts button:hover {
+  background: var(--hover);
+}
+@container (max-width:540px) {
+  .ag-chat .ag-compose .am-root {
+    position: static;
+  }
+  .ag-chat .ag-compose .am-panel {
+    width: 100%;
+    bottom: 76px;
+  }
+  .ag-chat .ag-compose .am-trigger {
+    max-width: min(100%, calc(100cqw - 222px));
+  }
+  .agent-host .ag-compose-tools {
+    gap: 2px;
+  }
+}

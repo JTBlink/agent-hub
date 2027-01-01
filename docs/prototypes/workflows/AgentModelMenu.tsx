@@ -110,7 +110,10 @@ export function AgentModelMenu({
         onClick={() => {
           browse(choice.agent);
           search("");
-          highlight(0);
+          const selected = entries
+            .filter((r) => r.agent === choice.agent)
+            .findIndex((r) => r.model === choice.model);
+          highlight(Math.max(0, selected));
           toggle(!open);
         }}
       >

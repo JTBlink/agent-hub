@@ -7,15 +7,16 @@ import {
   Reply,
   GitFork,
   ArrowUpToLine,
-  Monitor,
+  Server,
   FolderOpen,
   Terminal,
-  SlidersHorizontal,
+  ShieldAlert,
+  Mic,
 } from "lucide-react";
 import { WorkspaceTabStrip } from "../../../src/components/WorkspaceTabStrip";
 import "../../../src/features/agent-team/chat.css";
 import "./agent-session.css";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
   ClipboardList,
@@ -40,6 +41,21 @@ type Turn = {
 };
 type Chat = { owner: string; turns: Turn[] };
 function answer(ask: string, person: Member, items: Ticket[]): Turn {
+  if (ask === "看看 agent-hub 目前的项目进展") {
+    const active = items.filter((t) => t.lane < 3);
+    return {
+      ask,
+      reply: active.length
+        ? "agent-hub 有 " +
+          active.length +
+          " 项工作进行中。" +
+          active[0].activity +
+          "。" +
+          active[0].next
+        : "agent-hub 暂无进行中的工单。可以到小队查看自动化计划和历史任务。",
+      ticket: active[0]?.id,
+    };
+  }
   if (/^(你好|hi|hello)[！!。]?$/i.test(ask))
     return {
       ask,
@@ -91,6 +107,14 @@ function answer(ask: string, person: Member, items: Ticket[]): Turn {
     draft: ask,
   };
 }
+function needSuggestion(items: Ticket[], person: Member) {
+  const waiting = items.find((t) => t.blocked);
+  return waiting
+    ? "看看 #" + waiting.id + " 的处理进度"
+    : person.host === 0
+      ? "看看 agent-hub 目前的项目进展"
+      : "在哪台机器运行？";
+}
 export function AgentChat({
   people,
   select,
@@ -127,9 +151,39 @@ export function AgentChat({
   const draftKey = key + (terminal ? "/terminal" : "");
   const text = drafts[draftKey] ?? "";
   const turns = threads[active]?.turns;
+  const input = useRef<HTMLTextAreaElement>(null);
+  const [popover, setPopover] = useState<"usage" | "voice" | null>(null);
+  const [dismissed, dismiss] = useState("");
+  const suggestion = needSuggestion(items, person);
+
+  useLayoutEffect(() => {
+    const field = input.current;
+    if (!field) return;
+    const fit = () => {
+      field.style.height = "auto";
+      field.style.height = field.scrollHeight + "px";
+    };
+    fit();
+    const observer = new ResizeObserver(() => {
+      if (field.clientWidth !== width) {
+        width = field.clientWidth;
+        fit();
+      }
+    });
+    let width = field.clientWidth;
+    observer.observe(field);
+    return () => observer.disconnect();
+  }, [text, history, terminal]);
+  function fill(value: string) {
+    edit({ ...drafts, [draftKey]: value.slice(0, 280) });
+    expand(false);
+    setPopover(null);
+    input.current?.focus();
+  }
   const latest = turns?.at(-1);
   const busy =
     !!latest?.started && !latest.stopped && now - latest.started < 1250;
+  const suggest = !text && !terminal && !busy && dismissed !== draftKey;
   useEffect(() => {
     if (!busy) return;
     const timer = setInterval(() => tick(Date.now()), 200);
@@ -148,6 +202,8 @@ export function AgentChat({
     if (!q.trim() || busy) return;
     const started = Date.now();
     tick(started);
+    setPopover(null);
+    dismiss("");
     expand(false);
     const next = {
       owner: person.id,
@@ -419,10 +475,25 @@ export function AgentChat({
           ))}
         </div>
       </div>
-      <div className="ag-compose">
+      <div
+        className="ag-compose"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            if (!actions && !popover && suggest) dismiss(draftKey);
+            expand(false);
+            setPopover(null);
+          }
+        }}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) {
+            expand(false);
+            setPopover(null);
+          }
+        }}
+      >
         {feedback && <small role="status">{feedback}</small>}
         {actions && (
-          <div className="line wrap">
+          <div className="line wrap ag-prompts">
             {example && (
               <button onClick={() => send(example)}>试试双人协作</button>
             )}
@@ -437,37 +508,62 @@ export function AgentChat({
           </div>
         )}
         <div className="input-box">
-          <textarea
-            value={text}
-            maxLength={280}
-            onChange={(e) => edit({ ...drafts, [draftKey]: e.target.value })}
-            aria-label="消息"
-            placeholder={
-              terminal
-                ? "模拟终端输入，不执行命令"
-                : "有问题尽管问，或交给 " + person.name + " 处理"
-            }
-            onKeyDown={(e) => {
-              if (
-                e.key === "Enter" &&
-                !e.shiftKey &&
-                !e.nativeEvent.isComposing
-              ) {
-                e.preventDefault();
-                send(text);
+          <div className="ag-writing">
+            {suggest && (
+              <div aria-hidden="true" className="ag-suggest">
+                <span>{suggestion}</span>
+                <kbd>Tab</kbd>
+              </div>
+            )}
+            <textarea
+              ref={input}
+              rows={1}
+              value={text}
+              maxLength={280}
+              onChange={(e) => edit({ ...drafts, [draftKey]: e.target.value })}
+              aria-label="消息"
+              placeholder={
+                terminal
+                  ? "模拟终端输入，不执行命令"
+                  : suggest
+                    ? ""
+                    : "给 " + person.name + " 发消息…"
               }
-            }}
-          />
-          <div className="line">
+              onKeyDown={(e) => {
+                if (
+                  e.key === "Tab" &&
+                  !e.shiftKey &&
+                  !e.nativeEvent.isComposing &&
+                  suggest
+                ) {
+                  e.preventDefault();
+                  fill(suggestion);
+                  return;
+                }
+                if (
+                  e.key === "Enter" &&
+                  !e.shiftKey &&
+                  !e.nativeEvent.isComposing
+                ) {
+                  e.preventDefault();
+                  send(text);
+                }
+              }}
+            />
+          </div>
+          <div className="line ag-compose-tools">
             <button
               title="快捷操作"
               aria-expanded={actions}
-              onClick={() => expand(!actions)}
+              onClick={() => {
+                setPopover(null);
+                expand(!actions);
+              }}
             >
               <Plus size={16} />
             </button>
             <button title="技能与记忆" onClick={settings}>
-              <SlidersHorizontal size={15} />
+              <ShieldAlert size={14} />
             </button>
             <span className="grow" />
             {!terminal && (
@@ -477,6 +573,72 @@ export function AgentChat({
                 people={people}
                 select={select}
               />
+            )}
+            {!terminal && (
+              <>
+                <button
+                  className="ag-limit"
+                  title="输入字数"
+                  aria-expanded={popover === "usage"}
+                  onClick={() => {
+                    expand(false);
+                    setPopover(popover === "usage" ? null : "usage");
+                  }}
+                >
+                  <svg
+                    viewBox="0 0 20 20"
+                    width="18"
+                    height="18"
+                    fill="none"
+                    strokeWidth="2.3"
+                    aria-hidden="true"
+                  >
+                    <circle
+                      cx="10"
+                      cy="10"
+                      r="7.5"
+                      stroke="currentColor"
+                      opacity=".32"
+                    />
+                    <circle
+                      cx="10"
+                      cy="10"
+                      r="7.5"
+                      stroke="currentColor"
+                      pathLength="280"
+                      strokeDasharray={Math.min(280, text.length) + " 280"}
+                      transform="rotate(-90 10 10)"
+                    />
+                  </svg>
+                </button>
+                <button
+                  title="语音输入演示"
+                  aria-expanded={popover === "voice"}
+                  onClick={() => {
+                    expand(false);
+                    setPopover(popover === "voice" ? null : "voice");
+                  }}
+                >
+                  <Mic size={15} />
+                </button>
+                {popover && (
+                  <div className="ag-tool-detail">
+                    {popover === "usage" ? (
+                      <span>已输入 {text.length} / 280 字符</span>
+                    ) : (
+                      <>
+                        <span>语音输入演示 · 不录音</span>
+                        <button
+                          disabled={text.length + suggestion.length > 280}
+                          onClick={() => fill(text + suggestion)}
+                        >
+                          插入示例转写
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </>
             )}
             {busy ? (
               <button
@@ -514,10 +676,10 @@ export function AgentChat({
           </div>
         </div>
         <small className="line ag-env">
-          <Monitor size={13} />
+          <Server size={13} />
           {hosts[person.host]}
           <FolderOpen size={13} />
-          普通聊天 · 模拟数据
+          {person.host === 0 ? "agent-hub" : "普通聊天"}
         </small>
       </div>
     </aside>
