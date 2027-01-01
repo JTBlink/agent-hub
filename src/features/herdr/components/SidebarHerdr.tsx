@@ -49,6 +49,7 @@ import {
   herdrSidebarSelectionState,
   useHerdrSidebarSelection,
 } from "../hooks/useHerdrSidebarSelection";
+import { workspaceDirectories } from "../lib/herdrProjectGroups";
 import { openHerdrSpace } from "../lib/openHerdrSpace";
 import { openHerdrWorktree } from "../lib/openHerdrWorktree";
 
@@ -285,6 +286,10 @@ export function SidebarHerdr({
         action,
         ...(session === DEFAULT_HERDR_SESSION ? [] : [session]),
       );
+      if (action.action === "organize") {
+        for (const [, ...removed] of action.groups)
+          for (const id of removed) panes.forget(session, id);
+      }
       if (action.action === "close") {
         panes.forget(session, action.workspace_id);
         void setHerdrSpaceColor(session, action.workspace_id).catch(() => {});
@@ -362,10 +367,11 @@ export function SidebarHerdr({
   };
   const createSpace = () => {
     if (workspace.project)
-      spaceDialog.open({
+      void manageSpace({
         action: "create",
-        project: workspace.project,
+        project_id: workspace.project.id,
         path: selectedPath,
+        name: "",
       });
   };
   const refreshWorktrees = () =>
@@ -606,6 +612,16 @@ export function SidebarHerdr({
                   unavailable ||
                   projectFiles.loading
                 }
+                onOrganize={
+                  coreSession
+                    ? (groups) => manageSpace({ action: "organize", groups })
+                    : undefined
+                }
+                activeSpace={
+                  activeTerminal?.session === session
+                    ? activeTerminal.workspace_id
+                    : current?.target.workspace_id
+                }
                 workspaceGroups={machineSidebar.groups}
                 localGroup={machineSidebar.localGroup}
                 workspaces={{
@@ -630,7 +646,9 @@ export function SidebarHerdr({
                     !workspaceOrder.ready || workspaceOrder.saving,
                   onReorder: reorder,
                   onManageSpace,
-                  onOpen: openSpace,
+                  directories: workspaceDirectories(snapshot?.panes ?? []),
+                  onOpen: (id, pane) =>
+                    pane ? void open(id, pane) : openSpace(id),
                 }}
                 agents={machineSidebar.agents.list}
               />

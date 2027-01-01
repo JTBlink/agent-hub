@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { getSettings, setSettings } from "../../../../lib/settingsApi";
+import { HerdrWorkspaceHeading } from "../HerdrWorkspaceHeading";
 import { HerdrProjectGroups } from "../HerdrProjectGroups";
 vi.mock("../../../../lib/settingsApi", () => ({
   getSettings: vi.fn(),
@@ -42,6 +43,7 @@ it("folds shared projects with linked worktrees while keeping standalone spaces 
         <HerdrProjectGroups
           spaces={spaces}
           session="example"
+          panel={(list) => list}
           render={(rows) => (
             <div data-list>{rows.map((row) => row.workspace_id).join(",")}</div>
           )}
@@ -68,6 +70,93 @@ it("folds shared projects with linked worktrees while keeping standalone spaces 
     );
   } finally {
     await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+it("organizes only on demand, keeping the active space and updating groups only after success", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const groups = [
+    { name: "Team", ids: ["hc:space/a", "hc:space/d"], folded: false },
+  ];
+  vi.mocked(getSettings).mockResolvedValue(JSON.stringify(groups));
+  vi.mocked(setSettings).mockClear();
+  const organize = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+  const spaces = [
+    ["hc:space/a", " Demo "],
+    ["hc:space/b", "Demo"],
+    ["hc:space/c", "demo"],
+    ["hc:space/d", "API"],
+    ["hc:space/e", "API"],
+    ["hc:terminal/t1", "Demo"],
+  ].map(([workspace_id, label], i) => ({
+    workspace_id,
+    label,
+    active_tab_id: "",
+    directory: "/projects/" + i,
+    branch: null,
+  }));
+  try {
+    await act(async () =>
+      root.render(
+        <HerdrProjectGroups
+          session="example"
+          activeSpace="hc:space/b"
+          spaces={spaces}
+          onOrganize={organize}
+          panel={(list, actions) => (
+            <>
+              <HerdrWorkspaceHeading
+                groups={actions}
+                onCreate={() => {}}
+                disableCreate
+              />
+              {list}
+            </>
+          )}
+          render={(rows) =>
+            rows.map(({ workspace_id }) => workspace_id).join(",")
+          }
+        />,
+      ),
+    );
+    expect(organize).not.toHaveBeenCalled();
+    expect(host.textContent).not.toContain("herdr.groups.create");
+    const trigger = host.querySelector<HTMLButtonElement>(
+      '[aria-label="herdr.groups.menu"]',
+    )!;
+    const choose = async () => {
+      await act(async () => trigger.click());
+      const items = [
+        ...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+      ];
+      expect(items.map((item) => item.textContent)).toEqual([
+        "herdr.newSpace",
+        "herdr.groups.create",
+        "herdr.groups.organize",
+      ]);
+      expect(items[0].disabled).toBe(true);
+      expect(items[1].disabled).toBe(false);
+      await act(async () => items[2].click());
+    };
+    await choose();
+    expect(organize).toHaveBeenCalledExactlyOnceWith([
+      ["hc:space/b", "hc:space/a"],
+      ["hc:space/d", "hc:space/e"],
+    ]);
+    expect(setSettings).not.toHaveBeenCalled();
+    await choose();
+    expect(setSettings).toHaveBeenCalledExactlyOnceWith(
+      "herdr_project_groups:example",
+      JSON.stringify([{ ...groups[0], ids: ["hc:space/d", "hc:space/b"] }]),
+    );
+    expect(document.activeElement).toBe(trigger);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
     vi.unstubAllGlobals();
   }
 });

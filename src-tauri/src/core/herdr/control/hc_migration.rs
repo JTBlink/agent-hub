@@ -13,8 +13,9 @@ pub(super) use restore::{open_space, prepare_checkout};
 
 use super::{
     hc::{checkout, desktop_directory},
-    hc_layout::{terminal_addresses, terminal_tab, IMPORT, SPACE_PREFIX, TERMINAL_LABEL},
+    hc_layout::{terminal_tab, IMPORT, SPACE_PREFIX, TERMINAL_LABEL},
     hc_management::{tabs_mut, Document, EDIT},
+    hc_space_merge::{absorb_space, addresses, new_id, relabel, MergeMode, MovedTerminal},
     HerdrControl, Snapshot,
 };
 use crate::core::herdr::hc::{local_address, Core};
@@ -52,14 +53,6 @@ pub(crate) struct SyncResult {
     moved: Vec<MovedTerminal>,
 }
 
-/// A terminal that now lives in another Space and tab of the layout.
-#[derive(Debug, PartialEq)]
-struct MovedTerminal {
-    address: String,
-    space: String,
-    tab: String,
-}
-
 /// Move every TUI workspace into Core: import its layout into one Space per
 /// checkout, stop the TUI from running it, then start its tabs in Core.
 pub(crate) fn sync_legacy(legacy: &HerdrControl, core: &Core) -> Result<SyncResult> {
@@ -91,7 +84,7 @@ pub(crate) fn sync_legacy(legacy: &HerdrControl, core: &Core) -> Result<SyncResu
         Ok((result, changed))
     })?;
     result.unavailable_sessions = unavailable;
-    handover::relabel(core, &std::mem::take(&mut result.moved));
+    relabel(core, &std::mem::take(&mut result.moved));
     for index in running {
         let (session, snapshot) = &sources[index];
         handover::release(legacy, session, snapshot, &mut result);
@@ -212,55 +205,10 @@ fn coalesce_spaces(
         let source = spaces.remove(index);
         let target = &mut spaces[target - usize::from(index < target)];
         target["folder"] = json!(folder);
-        absorb_space(target, source, moved)?;
+        absorb_space(target, source, moved, MergeMode::Import)?;
         merged += 1;
     }
     Ok(merged)
-}
-
-/// Move a duplicate Space's tabs and name into the Space that keeps its checkout.
-fn absorb_space(target: &mut Value, source: Value, moved: &mut Vec<MovedTerminal>) -> Result<()> {
-    let space = target["id"].as_str().unwrap_or_default().to_owned();
-    if target["name"].as_str().map_or(true, str::is_empty) {
-        if let Some(name) = source["name"].as_str().filter(|name| !name.is_empty()) {
-            target["name"] = json!(name);
-        }
-    }
-    let tabs = tabs_mut(target)?;
-    for mut tab in source["tabs"].as_array().into_iter().flatten().cloned() {
-        let terminals = addresses(&tab);
-        // An empty copy of an import the target already holds adds nothing.
-        if terminals.is_empty()
-            && tab[IMPORT]["key"].is_string()
-            && tabs
-                .iter()
-                .any(|existing| existing[IMPORT]["key"] == tab[IMPORT]["key"])
-        {
-            continue;
-        }
-        let existing = tabs.iter_mut().find(|existing| {
-            tab[IMPORT]["key"].is_string()
-                && tab[IMPORT]["key"] == existing[IMPORT]["key"]
-                && addresses(existing).is_empty()
-        });
-        let tab_id = if let Some(existing) = existing {
-            existing["root"] = tab["root"].clone();
-            existing["id"].as_str().unwrap_or_default().to_owned()
-        } else {
-            if tabs.iter().any(|existing| existing["id"] == tab["id"]) {
-                tab["id"] = json!(new_id("tb"));
-            }
-            let tab_id = tab["id"].as_str().unwrap_or_default().to_owned();
-            tabs.push(tab);
-            tab_id
-        };
-        moved.extend(terminals.into_iter().map(|address| MovedTerminal {
-            address,
-            space: space.clone(),
-            tab: tab_id.clone(),
-        }));
-    }
-    Ok(())
 }
 
 fn merge(
@@ -411,16 +359,6 @@ fn merge(
         result.attached_tabs += 1;
     }
     Ok(result)
-}
-
-fn new_id(prefix: &str) -> String {
-    format!("{prefix}{}", uuid::Uuid::new_v4().simple())
-}
-
-fn addresses(tab: &Value) -> Vec<String> {
-    let mut frames = Vec::new();
-    terminal_addresses(&tab["root"], &mut frames);
-    frames
 }
 
 #[cfg(test)]

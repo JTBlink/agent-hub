@@ -6,7 +6,6 @@ import type { HerdrSpaceAction } from "../lib/herdrControlApi";
 import { isHerdrAppSpace } from "../lib/herdrWorkspaces";
 
 export type HerdrSpaceDialogRequest =
-  | { action: "create"; project: { id: string; name: string }; path?: string }
   | {
       action: "close";
       tabs: number;
@@ -31,41 +30,27 @@ export function HerdrSpaceDialog({
   ) => Promise<boolean>;
 }) {
   const { t } = useTranslation();
-  const isCreate = request.action === "create";
   const isClose = request.action === "close";
-  const [name, setName] = useState(isCreate ? "" : request.label);
+  const [name, setName] = useState(request.label);
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement | null>(null);
-  const title = t(
-    isCreate
-      ? "herdr.newSpace"
-      : isClose
-        ? "herdr.closeSpace"
-        : "herdr.renameSpace",
-  );
+  const title = t(isClose ? "herdr.closeSpace" : "herdr.renameSpace");
   const trimmed = name.trim();
   const tooLong = Array.from(trimmed).length > 80;
   const confirm = async () => {
     setError("");
     const action: HerdrSpaceAction =
-      request.action === "create"
+      request.action === "rename"
         ? {
-            action: "create",
-            project_id: request.project.id,
-            path: request.path,
+            action: "rename",
+            workspace_id: request.workspaceId,
             name: trimmed,
           }
-        : request.action === "rename"
-          ? {
-              action: "rename",
-              workspace_id: request.workspaceId,
-              name: trimmed,
-            }
-          : {
-              action: "close",
-              workspace_id: request.workspaceId,
-              confirmed: true,
-            };
+        : {
+            action: "close",
+            workspace_id: request.workspaceId,
+            confirmed: true,
+          };
     if (
       !(await submit(action, (cause) =>
         setError(getErrorMessage(cause, t("common.error"))),
@@ -91,15 +76,11 @@ export function HerdrSpaceDialog({
                 : "herdr.closeStandaloneSpaceHelp",
             )}
           </>
-        ) : isCreate ? (
-          t("herdr.newSpaceHelp", { project: request.project.name })
         ) : (
           t("herdr.spaceNameHelp")
         )
       }
-      confirmLabel={
-        isClose ? title : t(isCreate ? "common.create" : "common.save")
-      }
+      confirmLabel={isClose ? title : t("common.save")}
       confirmDisabled={disabled || (!isClose && tooLong)}
       initialFocusRef={isClose ? undefined : input}
       submitOnEnter={!isClose}

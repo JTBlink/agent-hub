@@ -679,6 +679,12 @@
   },
   "herdr": {
     "groups": {
+      "menu": "Create and organize workspaces",
+      "organize": "Merge same-name workspaces",
+      "directories": "Switch working directory",
+      "noDuplicates": "No local workspaces share a name",
+      "organized": "Merged {{count}} sets of same-name workspaces",
+      "projects": "Local projects (select at least one)",
       "loadError": "Could not load local project groups",
       "create": "New project group",
       "edit": "Edit project group “{{name}}”",
@@ -886,8 +892,7 @@
     "noRunningSessions": "No Herdr session is running. Start one with the terminal Herdr launcher, then refresh.",
     "search": "Find workspace or Agent…",
     "pending": "Needs input",
-    "newSpace": "New space",
-    "newSpaceHelp": "Create a shared Herdr space for {{project}}.",
+    "newSpace": "New workspace",
     "spaceName": "Space name",
     "automaticSpaceName": "Automatic name",
     "spaceNameHelp": "Leave the field blank to use the automatic name.",

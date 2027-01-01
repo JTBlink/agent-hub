@@ -675,6 +675,12 @@
   },
   "herdr": {
     "groups": {
+      "menu": "新建与整理工作空间",
+      "organize": "自动整理（合并同名空间）",
+      "directories": "切换工作目录",
+      "noDuplicates": "没有同名的本机工作空间",
+      "organized": "已合并 {{count}} 组同名工作空间",
+      "projects": "本机项目（至少选择一项）",
       "loadError": "无法读取本机项目分组",
       "create": "新建项目组",
       "edit": "编辑项目组「{{name}}」",
@@ -882,8 +888,7 @@
     "noRunningSessions": "没有运行中的 Herdr 会话。请从终端的 Herdr 入口启动后刷新。",
     "search": "查找工作空间或 Agent…",
     "pending": "待处理",
-    "newSpace": "新建空间",
-    "newSpaceHelp": "为 {{project}} 创建共享 Herdr 空间。",
+    "newSpace": "新建工作空间",
     "spaceName": "空间名称",
     "automaticSpaceName": "自动命名",
     "spaceNameHelp": "留空即可使用自动名称。",

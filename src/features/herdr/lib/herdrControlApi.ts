@@ -102,6 +102,7 @@ export const ensureHerdrWorkspace = (
     parentWorkspaceId,
   });
 export type HerdrSpaceAction =
+  | { action: "organize"; groups: string[][] }
   | { action: "create"; project_id: string; path?: string; name: string }
   | { action: "rename"; workspace_id: string; name: string }
   | { action: "move"; workspace_id: string; over_workspace_id: string }

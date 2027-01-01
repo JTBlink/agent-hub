@@ -516,6 +516,12 @@
   },
   "herdr": {
     "groups": {
+      "menu": "新增與整理工作空間",
+      "organize": "自動整理（合併同名空間）",
+      "directories": "切換工作目錄",
+      "noDuplicates": "沒有同名的本機工作空間",
+      "organized": "已合併 {{count}} 組同名工作空間",
+      "projects": "本機專案（至少選擇一項）",
       "loadError": "無法讀取本機專案群組",
       "create": "新增專案群組",
       "edit": "編輯專案群組「{{name}}」",
@@ -723,8 +729,7 @@
     "noRunningSessions": "沒有執行中的 Herdr 工作階段。請從終端的 Herdr 入口啟動後重新整理。",
     "search": "尋找工作空間或 Agent…",
     "pending": "待處理",
-    "newSpace": "新增空間",
-    "newSpaceHelp": "為 {{project}} 建立共用 Herdr 空間。",
+    "newSpace": "新增工作空間",
     "spaceName": "空間名稱",
     "automaticSpaceName": "自動命名",
     "spaceNameHelp": "留空即可使用自動名稱。",

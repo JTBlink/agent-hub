@@ -31,6 +31,9 @@ pub(crate) enum SpaceAction {
         workspace_id: String,
         name: String,
     },
+    Organize {
+        groups: Vec<Vec<String>>,
+    },
     Move {
         workspace_id: String,
         over_workspace_id: String,
@@ -230,6 +233,9 @@ pub(crate) fn manage(
         } => {
             document.rename(&workspace_id, &label)?;
             document.save(core)?;
+        }
+        SpaceAction::Organize { groups } => {
+            super::hc_space_merge::organize(core, document, &groups)?;
         }
         SpaceAction::Move {
             workspace_id,

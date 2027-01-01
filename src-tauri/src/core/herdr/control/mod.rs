@@ -12,6 +12,7 @@ mod hc_open;
 #[path = "tests/hc_open.rs"]
 mod hc_open_tests;
 pub(crate) mod hc_shared_terminal;
+mod hc_space_merge;
 use super::hc::Core;
 mod models;
 mod operations;

@@ -28,11 +28,11 @@ import {
   ChevronDown,
   ChevronRight,
   GitBranch,
-  Plus,
   GripVertical,
+  FolderOpen,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { HerdrWorkspace } from "../lib/herdrControlApi";
+import type { HerdrPane, HerdrWorkspace } from "../lib/herdrControlApi";
 import { HerdrWorktreeMenu } from "./HerdrWorktreeMenu";
 import { HerdrWorkspaceRow } from "./HerdrWorkspaceRow";
 import { toast } from "sonner";
@@ -52,50 +52,18 @@ import { relativeDirectoryPath } from "../../../lib/directoryPath";
 import { worktreeDirectoryName } from "../../../lib/worktreeApi";
 import { CreateWorktreeDialog } from "../../../components/worktree/CreateWorktreeDialog";
 import {
-  countHerdrWorkspaces,
   groupHerdrWorkspaces,
   herdrDirectoryKey,
   isHerdrAppSpace,
 } from "../lib/herdrWorkspaces";
 
-export function HerdrWorkspaceHeading({
-  spaces,
-  onCreate,
-  disableCreate,
-  showCount = true,
-}: {
-  spaces: HerdrWorkspace[];
-  onCreate?: () => void;
-  disableCreate?: boolean;
-  showCount?: boolean;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex h-8 shrink-0 items-center gap-2 px-3 text-xs">
-      <strong className="grow font-medium">{t("herdr.workspaces")}</strong>
-      {showCount && (
-        <span className="text-muted">{countHerdrWorkspaces(spaces)}</span>
-      )}
-      {onCreate && (
-        <button
-          type="button"
-          className="app-button-ghost shrink-0 rounded p-1 focus-visible:ring-2 focus-visible:ring-accent"
-          aria-label={t("herdr.newSpace")}
-          title={t("herdr.newSpace")}
-          disabled={disableCreate}
-          onClick={onCreate}
-        >
-          <Plus size={14} />
-        </button>
-      )}
-    </div>
-  );
-}
+type WorkspaceDirectories = ReadonlyMap<string, ReadonlyMap<string, HerdrPane>>;
 
 export function HerdrWorkspaceList({
   spaces,
   allSpaces = spaces,
   selected,
+  directories,
   disabled,
   onOpen,
   projects = [],
@@ -110,7 +78,8 @@ export function HerdrWorkspaceList({
   allSpaces?: HerdrWorkspace[];
   selected?: string;
   disabled: boolean;
-  onOpen: (id: string) => void;
+  directories?: WorkspaceDirectories;
+  onOpen: (id: string, pane?: string) => void;
   session?: string;
   onWorktreeDeleted?: (projectId: string, path: string) => void;
   projects?: Project[];
@@ -186,6 +155,7 @@ export function HerdrWorkspaceList({
               linked={children.get(space.workspace_id) ?? []}
               openDirectories={openDirectories}
               selected={selected}
+              directories={directories}
               disabled={disabled}
               onOpen={onOpen}
               project={projects.find(
@@ -293,6 +263,7 @@ function HerdrWorkspaceGroup({
   linked: opened,
   openDirectories,
   selected,
+  directories,
   disabled,
   onOpen,
   project,
@@ -311,7 +282,8 @@ function HerdrWorkspaceGroup({
   openDirectories: ReadonlySet<string | undefined>;
   selected?: string;
   disabled: boolean;
-  onOpen: (id: string) => void;
+  directories?: WorkspaceDirectories;
+  onOpen: (id: string, pane?: string) => void;
   project?: Project;
   onOpenWorktree?: (
     projectId: string,
@@ -362,6 +334,7 @@ function HerdrWorkspaceGroup({
   };
   const projectRoot = project?.path ?? space.directory;
   const row = (checkout: HerdrWorkspace, connector?: "branch" | "last") => {
+    const paths = directories?.get(checkout.workspace_id);
     const tree = worktrees.find((tree) => tree.path === checkout.directory);
     const canCreate =
       project &&
@@ -405,6 +378,21 @@ function HerdrWorkspaceGroup({
         worktreeActions={
           isHerdrAppSpace(checkout.workspace_id)
             ? [
+                ...(paths && paths.size > 1
+                  ? [
+                      {
+                        key: "workspace_directories",
+                        label: t("herdr.groups.directories"),
+                        icon: <FolderOpen size={14} />,
+                        submenu: Array.from(paths, ([key, pane]) => ({
+                          key,
+                          label: pane.cwd ?? key,
+                          onSelect: () =>
+                            onOpen(checkout.workspace_id, pane.pane_id),
+                        })),
+                      },
+                    ]
+                  : []),
                 ...(canCreate
                   ? [
                       {

@@ -279,6 +279,7 @@ function RemoteWorkspace({
     }
   }
 
+  const newSpace = { ...NEW_SPACE, directory: shown?.cwd ?? "" };
   function launchShell(destination: Placement) {
     if (launchDisabled) return;
     void submit({ token: crypto.randomUUID(), destination }).catch((error) =>
@@ -296,7 +297,7 @@ function RemoteWorkspace({
   useEffect(() =>
     subscribeRemoteWorkspaceActions(scope, (action) => {
       if (action === "refresh") refresh();
-      if (action === "newSpace") launchShell(NEW_SPACE);
+      if (action === "newSpace") launchShell(newSpace);
     }),
   );
 
@@ -360,7 +361,7 @@ function RemoteWorkspace({
           const destination = placementAfter(after);
           if (destination) launchShell(destination);
         }}
-        onNewSpace={() => launchShell(NEW_SPACE)}
+        onNewSpace={() => launchShell(newSpace)}
         onAgent={() => setLaunch("agent")}
         onMove={(anchor, before) => void moveTab(anchor, before)}
         onClose={(item) => {
@@ -504,9 +505,7 @@ function RemoteWorkspace({
           }
         }
         tabs={tabs}
-        destination={
-          tabPlacement ?? { ...NEW_SPACE, directory: shown?.cwd ?? "" }
-        }
+        destination={tabPlacement ?? newSpace}
         canLaunch={!launchDisabled}
         canSplit={
           !launchDisabled &&

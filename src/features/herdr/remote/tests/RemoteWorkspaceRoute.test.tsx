@@ -95,6 +95,7 @@ test.each(["sidebar", "toolbar", "machine"])(
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     const initial = structuredClone(snapshot);
     initial.machine.id = `direct-create-${entry}`;
+    initial.spaces[0].tabs[0].panes[0].cwd = "/srv/demo";
     let ready!: (value: RemoteSnapshot) => void;
     backend.snapshot.mockReset().mockReturnValue(
       new Promise<RemoteSnapshot>((resolve) => {
@@ -164,7 +165,11 @@ test.each(["sidebar", "toolbar", "machine"])(
         expect.objectContaining({ id: initial.machine.id }),
         {
           token: expect.any(String),
-          destination: { placement: "space", name: "", directory: "" },
+          destination: {
+            placement: "space",
+            name: "",
+            directory: entry === "machine" ? "" : "/srv/demo",
+          },
         },
         false,
       );

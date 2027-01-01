@@ -1497,20 +1497,11 @@ it("creates a shared space for the current checkout even when Core is stopped", 
         .querySelector<HTMLButtonElement>('[aria-label="herdr.newSpace"]')!
         .click(),
     );
-    const modal = host.querySelector('[role="alertdialog"]')!;
-    const input = modal.querySelector<HTMLInputElement>("input")!;
-    expect(document.activeElement).toBe(input);
-    await act(async () => setSpaceName(input, "  Sprint work  "));
-    expect(api.manageHerdrSpace).not.toHaveBeenCalled();
-    const confirm = [...modal.querySelectorAll("button")].find(
-      (item) => item.textContent === "common.create",
-    )!;
-    await act(async () => confirm.click());
     expect(api.manageHerdrSpace).toHaveBeenCalledExactlyOnceWith({
       action: "create",
       project_id: project.id,
       path: project.path,
-      name: "Sprint work",
+      name: "",
     });
     expect(host.querySelector('[role="alertdialog"]')).toBeNull();
     expect(

@@ -14,14 +14,13 @@ function collectPaneIds(layout: unknown, ids: Set<string>) {
   }
 }
 
-/** One dialog for creating, renaming and closing local spaces. */
+/** One dialog for renaming and closing local spaces. */
 export function useHerdrSpaceDialog(
   snapshot: HerdrSnapshot | null,
   options: Pick<ComponentProps<typeof HerdrSpaceDialog>, "disabled" | "submit">,
 ) {
   const [request, open] = useState<HerdrSpaceDialogRequest | null>(null);
   return {
-    open,
     manage: (
       action: "rename" | "close",
       { workspace_id: workspaceId, label }: HerdrWorkspace,

@@ -3,34 +3,14 @@
 //! tabs at once, so no Space waits for its first open.
 use super::{
     restore::{pending, restore_tabs, RestoreTabs},
-    source, Document, MovedTerminal, SyncResult, SPACE_PREFIX,
+    source, Document, SyncResult, SPACE_PREFIX,
 };
 use crate::core::herdr::{
-    control::{
-        hc_layout::{SPACE_LABEL, TAB_ID_LABEL},
-        HerdrControl, Snapshot, MUTATION,
-    },
+    control::{HerdrControl, Snapshot, MUTATION},
     hc::Core,
 };
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::collections::HashSet;
-
-/// Point moved terminals at their new Space, so another client places them
-/// there too. The document already shows them if a label update fails.
-pub(super) fn relabel(core: &Core, moved: &[MovedTerminal]) {
-    for MovedTerminal {
-        address,
-        space,
-        tab,
-    } in moved
-    {
-        let labels =
-            json!({"terminal": address, "labels": {(SPACE_LABEL): space, (TAB_ID_LABEL): tab}});
-        if let Err(error) = core.call("terminal.label", labels) {
-            log::warn!("Could not relabel merged Herdr terminal {address}: {error:#}");
-        }
-    }
-}
 
 /// Stop the running TUI session unless an Agent runs in a workspace that did
 /// not move; otherwise close only the panes of the workspaces that moved.
