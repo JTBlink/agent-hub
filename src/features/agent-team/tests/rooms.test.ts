@@ -1,3 +1,4 @@
+import { removalBlock, removeEntry } from "../removal";
 import { describe, expect, it } from "vitest";
 import {
   compilePrompt,
@@ -105,4 +106,34 @@ describe("agent teams and chat membership", () => {
     ).toThrow();
     expect(previousTarget(undefined, p, "/a")).toBeUndefined();
   });
+});
+
+it("protects the lead, group members and outstanding work while retaining archived receipts", () => {
+  const book = { ...firstBook("lead"), rooms: [room] };
+  expect(() => removeEntry(book, "coco")).toThrow();
+  expect(removalBlock(book, "0")).toBe("inRoom");
+  const noRoom = removeEntry(book, room.id);
+  noRoom.people.push(people[0]);
+  noRoom.threads.push({
+    id: "t",
+    owner: "0",
+    projectId: "a",
+    title: "work",
+    created: 1,
+    messages: [],
+  });
+  noRoom.runs.push({
+    id: "run",
+    thread: "t",
+    projectId: "a",
+    title: "work",
+    at: 1,
+    state: "sent",
+    notes: [],
+  });
+  expect(removalBlock(noRoom, "0")).toBe("inTask");
+  noRoom.runs[0].state = "archived";
+  const result = removeEntry(noRoom, "0");
+  expect(result.threads).toEqual(noRoom.threads);
+  expect(result.people.map((p) => p.id)).toEqual(["coco"]);
 });

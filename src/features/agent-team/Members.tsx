@@ -1,3 +1,4 @@
+import { RemoveEntry } from "./RemoveEntry";
 import { roster } from "./rooms";
 import { SkillPicker } from "./SkillPicker";
 import { useState, useEffect } from "react";
@@ -366,6 +367,9 @@ export function ProfileForm({
           </button>
         </div>
       </form>
+      {person && person.id !== leaderId && (
+        <RemoveEntry book={book} id={person.id} done={() => show(leaderId)} />
+      )}
     </Page>
   );
 }
@@ -374,8 +378,14 @@ export function RosterForm({
   back,
   room,
   team,
+  removed,
   open,
-}: { room?: Room; team: boolean; open: (id: string) => void } & Props) {
+}: {
+  room?: Room;
+  team: boolean;
+  removed: () => void;
+  open: (id: string) => void;
+} & Props) {
   const t = useText();
   const [name, rename] = useState(team ? book.team : (room?.name ?? ""));
   const [ids, select] = useState(() =>
@@ -456,6 +466,7 @@ export function RosterForm({
           </button>
         ))}
       </div>
+      {!team && ids.length < 2 && <small>{t("roomMinimum")}</small>}
       {!valid && ids.length >= 2 && <p role="alert">{t("invalid")}</p>}
       <div className="at-actions">
         <button
@@ -466,6 +477,7 @@ export function RosterForm({
           {t("save")}
         </button>
       </div>
+      {room && <RemoveEntry book={book} id={room.id} done={removed} />}
     </Page>
   );
 }

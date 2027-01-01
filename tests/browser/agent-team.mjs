@@ -1,0 +1,169 @@
+// Run against the synthetic product preview with playwright-core and a Chromium executable.
+import { createRequire } from "node:module";
+import assert from "node:assert/strict";
+const { chromium } = createRequire(import.meta.url)("playwright-core");
+const origin =
+  process.env.AGENT_HUB_BROWSER_TEST_ORIGIN ?? "http://127.0.0.1:1420";
+const b = await chromium.launch({ executablePath: process.env.CHROME });
+const p = await b.newPage({ viewport: { width: 1440, height: 850 } });
+p.setDefaultTimeout(10000);
+const errors = [];
+p.on("pageerror", (e) => errors.push(e.message));
+p.on("console", (m) => {
+  if (m.type() === "error" && !m.location().url.includes("favicon"))
+    errors.push(m.text().slice(0, 200));
+});
+const url = origin + "/tests/browser/product-preview.html?view=agents";
+const l = (s) => p.locator(s),
+  btn = (name) => p.getByRole("button", { name, exact: true }),
+  click = (name) => btn(name).click(),
+  verify = async (loc, txt) =>
+    assert(
+      (await loc.innerText()).includes(txt),
+      txt + " " + (await loc.innerText()).slice(0, 175),
+    ),
+  main = l(".at-main"),
+  side = l(".at-nav"),
+  nav = (name) =>
+    side.locator("button.at-row").filter({ hasText: name }).first().click(),
+  choose = async (label, value) => {
+    await l('button[aria-label="' + label + '"]').click();
+    await p.getByRole("option", { name: value }).first().click();
+  },
+  check = async (name) =>
+    main.locator("label.at-check").filter({ hasText: name }).first().click();
+try {
+  await p.goto(url);
+  await side.waitFor();
+  await verify(side, "Coco");
+  await verify(side, "AutoTeam");
+  assert.equal(await side.locator(".at-row").count(), 2);
+  // Only the selected project notes may enter the prompt.
+  await click("Agent 设置");
+  await check("demo-web");
+  await check("demo-api");
+  await p.getByLabel("项目记忆 · demo-web").fill("WEB NOTES");
+  await p.getByLabel("项目记忆 · demo-api").fill("API NOTES");
+  await p.getByLabel("长期记忆").fill("SHORT ANSWERS");
+  await click("保存");
+  await verify(main, "demo-web");
+  await p.reload();
+  await main.waitFor();
+  await verify(main, "demo-api");
+  await click("对话");
+  await choose("执行项目", /demo-api/);
+  await p.getByLabel("消息", { exact: true }).fill("Check status");
+  await click("预览发送");
+  await verify(main, "API NOTES");
+  assert(!(await main.innerText()).includes("WEB NOTES"));
+  await check("长期记忆");
+  assert(!(await main.innerText()).includes("SHORT ANSWERS"));
+  await click("确认发送 · 1");
+  await click("读取最新回复");
+  await verify(main, "Terminal output");
+  await click("保存回复摘录");
+  await main.locator(".at-result textarea").fill("saved sample");
+  await click("保存");
+  await click("返回");
+  await verify(main, "Check status");
+  await click("新建 Agent 或群聊");
+  await nav("新建 Agent");
+  await p.getByLabel("名称", { exact: true }).fill("Review");
+  await p.getByLabel("职责与工作方式").fill("Review only");
+  await choose("执行机器", /build-01/);
+  await check("demo-api");
+  await choose("远端工作区", /demo-web/);
+  await check("加入小队");
+  await click("保存");
+  await verify(main, "Review");
+  // No implicit broadcast, and a handoff cannot expand its audience.
+  await click("新建群聊");
+  await main.locator(".at-row").filter({ hasText: "Coco" }).click();
+  await main.locator(".at-row").filter({ hasText: "Review" }).click();
+  await click("保存");
+  await choose("执行项目", /demo-api/);
+  await p.getByLabel("消息", { exact: true }).fill("Just a note");
+  await click("预览发送");
+  await click("保存");
+  await verify(main, "Just a note");
+  await p.getByLabel("消息", { exact: true }).fill("@all status");
+  await click("预览发送");
+  await click("确认发送 · 2");
+  await l(".at-result").last().waitFor();
+  assert.equal(await l(".at-result").count(), 2);
+  await btn("读取最新回复").last().click();
+  await verify(main, "Preview · build-01");
+  const msg = p.getByLabel("消息", { exact: true });
+  await msg.fill("@Unknown check");
+  assert(await btn("预览发送").isDisabled());
+  await msg.fill("@Coco follow-up");
+  await click("预览发送");
+  await verify(main, "继续原会话");
+  await click("确认发送 · 1");
+  await verify(main, "follow-up");
+  await msg.fill("@Review follow-up");
+  await click("预览发送");
+  await verify(main, "继续原会话");
+  await click("确认发送 · 1");
+  await btn("读取最新回复").last().click();
+  await verify(main, "Preview · build-01");
+  await btn("保存回复摘录").last().click();
+  await main.locator(".at-result textarea").last().fill("pass @everyone");
+  await click("保存");
+  await click("引用并接力");
+  await click("预览发送");
+  await click("确认发送 · 1");
+  await verify(main, "pass @everyone");
+
+  // Review an existing execution, then return and accept a separate assignment.
+  await nav("AutoTeam");
+  await click("关联任务");
+  await main.locator("input[type=checkbox]").first().check();
+  await click("保存");
+  await click("运行记录");
+  await btn("查看输出").first().click();
+  await verify(main, "128");
+  await btn("加入验收").first().click();
+  await verify(main, "待验收");
+  await main.locator("textarea").first().fill("verified");
+  await click("确认验收并归档");
+  await verify(main, "已归档");
+  await nav("AutoTeam");
+  await click("分派任务");
+  await choose("执行项目", /demo-api/);
+  await choose("并行只读核验", /Review/);
+  await p.getByLabel("消息", { exact: true }).fill("Inspect");
+  await click("预览发送");
+  await click("确认发送 · 2");
+  await verify(main, "执行进度");
+  await main.locator("textarea").first().fill("Check twice");
+  await click("退回修正");
+  await click("预览发送");
+  await click("确认发送 · 2");
+  await verify(main, "上轮记录");
+  await main.locator("textarea").first().fill("Reports OK");
+  await click("确认验收并归档");
+  await verify(main, "已归档");
+  await p.goto(url + "&theme=light&text-size=large");
+  await p.setViewportSize({ width: 920, height: 760 });
+  await main.waitFor();
+  await nav("AutoTeam");
+  assert(await main.evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
+  assert.equal(await l("dialog[open]").count(), 0);
+  await nav("Coco · Review");
+  await main.getByTitle("设置", { exact: true }).click();
+  await click("解散群聊");
+  await click("确认删除");
+  await nav("Review");
+  await click("Agent 设置");
+  await click("删除 Agent");
+  await click("确认删除");
+  await verify(main, "Coco");
+  assert.equal(await side.locator(".at-row").count(), 2);
+  await p.reload();
+  await side.waitFor();
+  assert.equal(await side.locator(".at-row").count(), 2);
+  assert.deepEqual(errors, []);
+} finally {
+  await b.close();
+}

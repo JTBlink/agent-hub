@@ -150,7 +150,15 @@
     "badMention": "请检查群成员名称，或选择 @everyone。",
     "scheduled": "运行记录",
     "importHint": "选择一次已结束的运行，查看输出并交给小队验收。不会重新执行。",
-    "importRun": "加入验收"
+    "importRun": "加入验收",
+    "deleteRoom": "解散群聊",
+    "deleteAgent": "删除 Agent",
+    "removeRoomHint": "解散后会删除本机的群聊记录。成员、任务和运行中的终端都会保留。",
+    "removeAgentHint": "删除此成员、个人会话和记忆。已归档的任务和运行中的终端会保留。",
+    "confirmRemoval": "确认删除",
+    "inRoom": "请先将此成员移出相关群聊，或解散对应的群。",
+    "inTask": "此成员还有未归档任务。请先完成核验。",
+    "roomMinimum": "至少选择两位 Agent。"
   },
   "contributions": {
     "title": "代码贡献",

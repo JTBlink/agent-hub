@@ -23,7 +23,7 @@ import {
   type Thread,
 } from "./model";
 import { audience } from "./rooms";
-import { dispatch, plan } from "./dispatch";
+import { dispatch } from "./dispatch";
 import { workspace } from "./store";
 import { Page, Pick, ProjectPick, MemberLine } from "./parts";
 import { useText } from "./text";
@@ -143,6 +143,10 @@ export function Conversation({
   useEffect(() => {
     if (stream.current) stream.current.scrollTop = stream.current.scrollHeight;
   }, [thread?.messages.length, id, history]);
+  const lastDelivery = new Map<string, string>();
+  for (const message of thread?.messages ?? [])
+    for (const delivery of message.deliveries)
+      lastDelivery.set(delivery.member, delivery.id);
   const [handoff, transfer] = useState<{ from: string; to: string }>();
   const addressed = room && !handoff ? audience(body, room, team) : [];
   const recipients = handoff
@@ -214,13 +218,8 @@ export function Conversation({
   function prepare() {
     if (!request || !body.trim()) return;
     report("");
-    try {
-      plan(request, t);
-      show(true);
-      mention(false);
-    } catch (e) {
-      report(getErrorMessage(e, t("failed")));
-    }
+    show(true);
+    mention(false);
   }
   async function send() {
     if (!request) return;
@@ -322,6 +321,11 @@ export function Conversation({
               value={project?.id ?? ""}
               projects={availableProjects}
               choose={(v) => {
+                if (handoff) {
+                  transfer(undefined);
+                  edit("");
+                }
+                toggle(defaultOptions);
                 choose(v);
                 select("");
                 show(false);
@@ -362,9 +366,14 @@ export function Conversation({
                 <DeliveryCard
                   key={d.id}
                   row={d}
-                  latest={m === thread.messages.at(-1)}
+                  latest={
+                    lastDelivery.get(d.member) === d.id &&
+                    (!room || !!m.seats?.includes(room.seats[d.member]))
+                  }
                   handoff={
-                    room && team.some((p) => p.id !== d.member)
+                    room &&
+                    m.seats?.includes(room.seats[d.member]) &&
+                    team.some((p) => p.id !== d.member)
                       ? (text) => {
                           transfer({
                             from: d.member,

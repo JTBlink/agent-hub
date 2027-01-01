@@ -150,7 +150,15 @@
     "badMention": "Check the group member name or choose @everyone.",
     "scheduled": "Run history",
     "importHint": "Select a finished run to review its output with the team. This does not start another run.",
-    "importRun": "Track result"
+    "importRun": "Track result",
+    "deleteRoom": "Delete group",
+    "deleteAgent": "Delete agent",
+    "removeRoomHint": "Remove the local group transcript. Keep members, tasks and running terminals.",
+    "removeAgentHint": "Remove this agent, their chats and memory. Keep archived tasks and running terminals.",
+    "confirmRemoval": "Confirm deletion",
+    "inRoom": "Remove this member from their group chats or delete those groups first.",
+    "inTask": "This agent has open tasks. Review them first.",
+    "roomMinimum": "Select at least two agents."
   },
   "contributions": {
     "title": "Code contributions",

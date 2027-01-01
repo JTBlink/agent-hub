@@ -106,6 +106,7 @@ export async function deliver(
           agent: row.tool,
         },
         prompt,
+        requireExistingConversation: !!previous,
         conversation: previous
           ? { attachment: previous.local, warning: null }
           : undefined,
@@ -201,6 +202,7 @@ export async function readOutput(row: Delivery, t: Text) {
   }
   const machine = await connected(target.machine, t);
   const pane = await paneAt(machine, target.pane, row.path, t);
+  if (!pane.app) throw new Error(t("notReady"));
   if (pane.app !== row.tool) throw new Error(t("changed"));
   const output = await invoke<string>("herdr_remote_read", {
     session,

@@ -393,6 +393,7 @@ function Workspace({
           book={book}
           room={room}
           team={screen === "teamSettings"}
+          removed={() => home(leaderId)}
           back={back}
           open={(id) => go({ screen: "chat", room: id }, true)}
         />

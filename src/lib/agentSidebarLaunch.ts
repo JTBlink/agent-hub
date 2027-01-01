@@ -56,6 +56,7 @@ interface SidebarSend {
   prompt: string;
   nativeSessionId?: string;
   conversation?: AgentSidebarLaunchResult;
+  requireExistingConversation?: boolean;
   coreRequired: string;
   conversationUnavailable: string;
   conversationNotReady: (
@@ -125,6 +126,8 @@ export async function sendAgentSidebarRequest(
         };
       }
     }
+    if (input.requireExistingConversation)
+      throw new Error(conversationUnavailable);
   }
   return launchSidebarAgent(input, kind);
 }

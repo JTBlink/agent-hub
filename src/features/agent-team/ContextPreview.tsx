@@ -18,11 +18,11 @@ export function ContextPreview({
 }) {
   const t = useText();
   let rows: ReturnType<typeof plan> = [];
-  let failed = false;
+  let failed = "";
   try {
     rows = plan(input, t);
-  } catch {
-    failed = true;
+  } catch (error) {
+    failed = error instanceof Error ? error.message : t("failed");
   }
   return (
     <div className="at-stack">
@@ -53,13 +53,17 @@ export function ContextPreview({
         </details>
       ))}
       {!input.people.length && <p>{t("noteOnly")}</p>}
-      {failed && <p role="alert">{t("tooLong")}</p>}
+      {failed && <p role="alert">{failed}</p>}
       <small>{t("contextHint")}</small>
       <div className="at-actions">
         <button className="app-button-secondary" onClick={close}>
           {t("back")}
         </button>
-        <button className="app-button-primary" disabled={failed} onClick={send}>
+        <button
+          className="app-button-primary"
+          disabled={!!failed}
+          onClick={send}
+        >
           {input.people.length
             ? t("send") + " · " + input.people.length
             : t("save")}
