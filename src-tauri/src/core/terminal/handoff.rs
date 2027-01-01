@@ -165,3 +165,6 @@ fn claude_path(root: &std::path::Path, pid: u32) -> Option<PathBuf> {
 #[cfg(test)]
 #[path = "tests/handoff.rs"]
 mod tests;
+
+#[cfg(all(feature = "agent-team", feature = "herdr"))]
+mod chat;

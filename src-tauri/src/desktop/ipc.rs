@@ -131,6 +131,8 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::agent_team::agent_team_read,
         #[cfg(feature = "agent-team")]
         commands::agent_team::agent_team_save,
+        #[cfg(all(feature = "agent-team", feature = "herdr"))]
+        commands::agent_team::agent_team_reply,
         #[cfg(feature = "herdr")]
         commands::herdr::remote::herdr_remote_read,
         #[cfg(feature = "herdr")]
