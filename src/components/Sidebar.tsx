@@ -12,7 +12,10 @@ import { useTranslation } from "react-i18next";
 import { cn } from "../utils";
 import { useApp } from "../context/AppContext";
 import { ResizableSidebar } from "./ResizableSidebar";
-import { SidebarVisibilityContext } from "../hooks/sidebarVisibility";
+import {
+  SidebarVisibilityContext,
+  WorkspaceDirectoryContext,
+} from "../hooks/sidebarVisibility";
 import { RemoveProjectDialog } from "./worktree/RemoveProjectDialog";
 import { useSidebarSections } from "../hooks/useSidebarSections";
 import { SidebarAgentWorkspaces } from "./SidebarAgentWorkspaces";
@@ -137,6 +140,10 @@ export function Sidebar() {
   ]);
   if (!openedFeatures.includes(defaultPanel))
     setOpenedFeatures([...openedFeatures, defaultPanel]);
+  const sharedDirectory =
+    selectedPanel === "agent-team" &&
+    !!sidebarVisibility?.workspaceEntry &&
+    featureModules.some((f) => f.sidebar.id === "herdr");
   const selectedFeature = featureModules.find(
     (feature) => feature.sidebar.id === selectedPanel,
   );
@@ -400,7 +407,11 @@ export function Sidebar() {
           }}
           panelOpen={panelVisible}
           panelId={panelId}
-          selectedPanel={selectedPanel}
+          selectedPanel={
+            sharedDirectory && !visiblePrimary.includes("agent-team")
+              ? "herdr"
+              : selectedPanel
+          }
           manualSelection={panelSelection.manual}
           onSelectPanel={selectPanel}
           updateVersion={
@@ -409,7 +420,11 @@ export function Sidebar() {
         />
         <ResizableSidebar
           storageKey="agent-hub:sidebar-width"
-          defaultWidth={routeOwned?.panelWidth ?? layout.sidebarWidth}
+          defaultWidth={
+            sharedDirectory
+              ? layout.sidebarWidth
+              : (routeOwned?.panelWidth ?? layout.sidebarWidth)
+          }
           label={panelTitle}
           reserveWidth={360}
           onWidthChange={setPanelWidth}
@@ -469,14 +484,15 @@ export function Sidebar() {
               />
             )}
           </div>
-          {toolboxPanel ? (
+          {sharedDirectory ? null : toolboxPanel ? (
             <ToolboxSidebar>{routeContent}</ToolboxSidebar>
           ) : (
             routeContent
           )}
           {featureModules.map((feature) => {
             const Panel = feature.sidebar.component;
-            const selected = selectedPanel === feature.sidebar.id;
+            const directory = sharedDirectory && feature.sidebar.id === "herdr";
+            const selected = directory || selectedPanel === feature.sidebar.id;
             return (
               <div
                 key={feature.id}
@@ -486,15 +502,19 @@ export function Sidebar() {
                   selected ? "flex" : "hidden",
                 )}
               >
-                {openedFeatures.includes(feature.sidebar.id) && (
-                  <Panel
-                    active={panelVisible && selected}
-                    request={
-                      panelRequest?.panel === feature.sidebar.id
-                        ? panelRequest
-                        : undefined
-                    }
-                  />
+                {(directory || openedFeatures.includes(feature.sidebar.id)) && (
+                  <WorkspaceDirectoryContext.Provider
+                    value={directory ? routeContent : null}
+                  >
+                    <Panel
+                      active={panelVisible && selected}
+                      request={
+                        panelRequest?.panel === feature.sidebar.id
+                          ? panelRequest
+                          : undefined
+                      }
+                    />
+                  </WorkspaceDirectoryContext.Provider>
                 )}
               </div>
             );

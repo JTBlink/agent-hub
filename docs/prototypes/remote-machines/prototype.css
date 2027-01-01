@@ -33,7 +33,3 @@ body {
 .prototype-sidebar[hidden] {
   display: none;
 }
-
-.prototype-activity-primary {
-  scrollbar-width: none;
-}

@@ -126,7 +126,13 @@ export function useSidebarPreferences() {
   const reordered = new Set(
     orderedPrimary.filter((id, index) => id !== sidebar.primary[index]),
   );
-  const visible = (id: string) => overrides.get(id) !== "hide";
+  const workspaceVisible =
+    sidebar.primary.includes("herdr") && overrides.get("herdr") !== "hide";
+  const visible = (id: string) => {
+    const choice = overrides.get(id);
+    if (choice) return choice === "show";
+    return id !== "agent-team" || !workspaceVisible;
+  };
   return {
     sidebar,
     overrides,

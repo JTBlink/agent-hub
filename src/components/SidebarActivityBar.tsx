@@ -1,4 +1,4 @@
-import { Fragment, useId } from "react";
+import { useId } from "react";
 import {
   useFleetMonitorActivityUrl,
   useFleetMonitorActiveCount,
@@ -12,6 +12,7 @@ import { activityEntry } from "../app/product/activityEntries";
 import { useSidebarPreferences } from "../app/product/sidebarPreferences";
 import { activeSidebarPanel, type SidebarPanel } from "../lib/sidebarSections";
 import { ActivityBarIcon, type ActivityIcon } from "./ActivityBarIcon";
+import { ActivityOverflow } from "./ActivityOverflow";
 import { AutomationActivityBadge } from "./AutomationActivityBadge";
 
 export function SidebarActivityBar({
@@ -126,7 +127,7 @@ export function SidebarActivityBar({
         className={cn(itemClass, active ? activeClass : idleClass)}
       >
         <ActivityBarIcon name={item.icon} />
-        <span className="sr-only">{item.name}</span>
+        <span className="activity-label">{item.name}</span>
         {isAutomation && <AutomationActivityBadge id={automationStatusId} />}
         {item.path === "/git" && gitChanges && gitChanges.count > 0 && (
           <span
@@ -161,23 +162,27 @@ export function SidebarActivityBar({
         )}
       </Link>
     );
-    if (ownedPanel !== "fleet-monitor" || fleetActiveCount === 0) return link;
+    if (ownedPanel !== "fleet-monitor" || fleetActiveCount === 0)
+      return { active, node: link };
     const openAlerts = t("fleetMonitor.openAlerts", {
       count: fleetActiveCount,
     });
-    return (
-      <div className="relative">
-        {link}
-        <Link
-          to={`${item.path}/alerts`}
-          aria-label={openAlerts}
-          title={openAlerts}
-          className="activity-bar-count absolute z-10 flex items-center justify-center rounded-full bg-warning text-background font-semibold tabular-nums focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          {fleetActiveCount > 99 ? "99+" : fleetActiveCount}
-        </Link>
-      </div>
-    );
+    return {
+      active,
+      node: (
+        <div className="relative">
+          {link}
+          <Link
+            to={`${item.path}/alerts`}
+            aria-label={openAlerts}
+            title={openAlerts}
+            className="activity-bar-count absolute z-10 flex items-center justify-center rounded-full bg-warning text-background font-semibold tabular-nums focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            {fleetActiveCount > 99 ? "99+" : fleetActiveCount}
+          </Link>
+        </div>
+      ),
+    };
   };
 
   const renderPanel = (
@@ -186,49 +191,56 @@ export function SidebarActivityBar({
     icon: ActivityIcon,
   ) => {
     const active = panelActive && selectedPanel === panel;
-    return (
-      <button
-        type="button"
-        data-sidebar-panel={panel}
-        title={label}
-        aria-label={label}
-        aria-current={active ? "page" : undefined}
-        aria-expanded={panelOpen && selectedPanel === panel}
-        aria-controls={panelId}
-        onClick={() => onSelectPanel(panel)}
-        className={cn(itemClass, active ? activeClass : idleClass)}
-      >
-        <ActivityBarIcon name={icon} />
-      </button>
-    );
+    return {
+      active,
+      node: (
+        <button
+          type="button"
+          data-sidebar-panel={panel}
+          title={label}
+          aria-label={label}
+          aria-current={active ? "page" : undefined}
+          aria-expanded={panelOpen && selectedPanel === panel}
+          aria-controls={panelId}
+          onClick={() => onSelectPanel(panel)}
+          className={cn(itemClass, active ? activeClass : idleClass)}
+        >
+          <ActivityBarIcon name={icon} />
+          <span className="activity-label">{label}</span>
+        </button>
+      ),
+    };
   };
 
   const renderItem = (id: string) => {
     const entry = activityEntry(id);
-    if (!entry) return null;
+    if (!entry) return [];
     const name = t(entry.label);
-    return (
-      <Fragment key={id}>
-        {entry.path
-          ? renderLink({
-              name,
-              path: id === "agent-team" ? botPath : entry.path,
-              icon: entry.icon,
-              update: id === "settings",
-            })
-          : renderPanel(entry.panel, name, entry.icon)}
-      </Fragment>
-    );
+    const item = entry.path
+      ? renderLink({
+          name,
+          path: id === "agent-team" ? botPath : entry.path,
+          icon: entry.icon,
+          update: id === "settings",
+        })
+      : renderPanel(entry.panel, name, entry.icon);
+    return [{ id, ...item }];
   };
   return (
     <nav
       aria-label={t("sidebar.navigation")}
       className="workbench-activity-bar flex shrink-0 flex-col bg-bg-secondary"
     >
-      <div className="min-h-0 flex-1 overflow-y-auto scrollbar-hide">
-        {visiblePrimary.map(renderItem)}
+      <ActivityOverflow
+        label={t("sidebar.moreViews")}
+        items={visiblePrimary.flatMap(renderItem)}
+        triggerClass={cn(itemClass, idleClass)}
+      />
+      <div className="shrink-0">
+        {visibleBottom.flatMap(renderItem).map(({ id, node }) => (
+          <div key={id}>{node}</div>
+        ))}
       </div>
-      <div className="shrink-0">{visibleBottom.map(renderItem)}</div>
     </nav>
   );
 }

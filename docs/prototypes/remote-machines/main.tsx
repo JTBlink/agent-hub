@@ -1,3 +1,4 @@
+import { PrototypeActivities } from "../PrototypeActivities";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { createInstance } from "i18next";
 import { ChevronRight, History, Moon, Sun, TerminalSquare } from "lucide-react";
@@ -58,8 +59,9 @@ function ActivityBar({
         className="workbench-activity-bar flex shrink-0 select-none flex-col bg-bg-secondary"
         aria-label="工作台导航"
       >
-        <div className="prototype-activity-primary min-h-0 flex-1 overflow-y-auto scrollbar-hide">
-          {standard.sidebar.primary.map((id) =>
+        <PrototypeActivities
+          active="toolbox"
+          render={(id) =>
             id === "toolbox" ? (
               <button
                 type="button"
@@ -74,17 +76,9 @@ function ActivityBar({
               >
                 <ActivityIcon id={id} />
               </button>
-            ) : (
-              <span
-                className={`${item} text-muted`}
-                key={id}
-                aria-hidden="true"
-              >
-                <ActivityIcon id={id} />
-              </span>
-            ),
-          )}
-        </div>
+            ) : null
+          }
+        />
         <div className="shrink-0" aria-hidden="true">
           {standard.sidebar.bottom.map((id) => (
             <span key={id} className={`${item} text-muted`}>

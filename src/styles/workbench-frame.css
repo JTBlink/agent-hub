@@ -49,3 +49,31 @@
   width: calc(2px / var(--app-scale));
   background: var(--color-accent);
 }
+
+.activity-label {
+  display: none;
+}
+.activity-overflow {
+  top: auto;
+  right: auto;
+  width: min(16rem, calc(100vw / var(--app-scale) - 5rem));
+}
+.activity-overflow .activity-bar-item {
+  justify-content: flex-start;
+  gap: 0.625rem;
+  height: 2.25rem;
+  padding: 0 2.5rem 0 0.625rem;
+  border-radius: 4px;
+}
+.activity-overflow .activity-bar-item::before {
+  display: none;
+}
+.activity-overflow .activity-bar-item:hover {
+  background: var(--color-surface-hover);
+}
+.activity-overflow .activity-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

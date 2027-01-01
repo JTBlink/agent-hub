@@ -1633,6 +1633,7 @@
     "confirmAction": "Overwrite"
   },
   "sidebar": {
+    "moreViews": "More views",
     "navigation": "Main navigation",
     "resize": "Resize {{name}}",
     "resizeHint": "Drag to resize; double-click to reset",

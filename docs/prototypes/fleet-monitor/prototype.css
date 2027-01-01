@@ -458,12 +458,6 @@ canvas {
   flex-direction: column;
   background: var(--color-bg-secondary);
 }
-.fleet-nav-primary {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-width: none;
-}
 .fleet-nav-bottom {
   flex: none;
 }
@@ -483,9 +477,6 @@ canvas {
 }
 .fleet-nav-item.activity-bar-item-active {
   color: var(--heading);
-}
-.fleet-nav-placeholder {
-  pointer-events: none;
 }
 .fleet-monitor-entry .activity-bar-count {
   position: absolute;

@@ -34,9 +34,9 @@
     --color-editor-selection-inactive: rgb(var(--palette-neutral) / 20%);
     --app-scale: 1;
     --color-bg: #eff1f5;
-    --color-chat-canvas: #fafbfc;
+    --color-chat-canvas: #f6f8fb;
     --color-chat-input: #ffffff;
-    --color-chat-bubble: #edf1f5;
+    --color-chat-bubble: #e5eff9;
     --color-chat-line: #dce1e7;
     --color-chat-muted: #646e7e;
     --color-chat-text: #303743;
@@ -137,12 +137,16 @@
     --color-editor-selection: rgb(var(--palette-blue) / 24%);
     --color-editor-selection-inactive: rgb(var(--palette-neutral) / 20%);
     --color-bg: #18232d;
-    --color-chat-canvas: #191e24;
-    --color-chat-input: #20252c;
-    --color-chat-bubble: #262c33;
-    --color-chat-line: #343b43;
-    --color-chat-muted: #99a4b1;
-    --color-chat-text: #d6dee6;
+    --color-chat-canvas: var(--color-bg);
+    --color-chat-input: var(--color-surface);
+    --color-chat-bubble: color-mix(
+      in srgb,
+      var(--color-surface) 86%,
+      var(--color-accent)
+    );
+    --color-chat-line: var(--color-border-subtle);
+    --color-chat-muted: var(--color-text-muted);
+    --color-chat-text: var(--color-text-primary);
     --color-bg-secondary: #141e27;
     --color-surface: #202e3a;
     --color-surface-hover: #273846;

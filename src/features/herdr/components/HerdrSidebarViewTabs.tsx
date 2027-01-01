@@ -33,12 +33,14 @@ export function HerdrSidebarViewTabs({
   id,
   value,
   pendingCount,
+  inactive = false,
   completedCount = 0,
   onChange,
 }: {
   id: string;
   value: HerdrSidebarView;
   pendingCount: number;
+  inactive?: boolean;
   completedCount?: number;
   onChange: (view: HerdrSidebarView) => void;
 }) {
@@ -65,12 +67,12 @@ export function HerdrSidebarViewTabs({
             aria-label={label}
             aria-describedby={description ? `${id}-pending` : undefined}
             title={description ? `${label} · ${description}` : label}
-            aria-selected={value === view}
+            aria-selected={!inactive && value === view}
             aria-controls={`${id}-panel-${view}`}
             tabIndex={value === view ? 0 : -1}
             className={cn(
               "app-button-ghost inline-flex items-center gap-0.5 rounded p-1 focus-visible:ring-2 focus-visible:ring-accent",
-              value === view
+              !inactive && value === view
                 ? "text-accent ring-1 ring-inset ring-accent hover:bg-transparent hover:text-accent"
                 : description && pendingCount > 0 && "text-warning",
             )}

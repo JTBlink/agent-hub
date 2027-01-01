@@ -38,13 +38,16 @@ try {
   await verify(side, "Coco");
   await verify(side, "AutoTeam");
   assert.equal(await side.locator(".at-row .at-face").count(), 2);
-  const directoryTab = side.getByRole("tab", { selected: true });
+  const header = l(
+    ".workbench-sidebar-panel .app-sidebar-header:visible",
+  ).first();
+  const directoryTab = header.getByRole("tab", { selected: true });
   await directoryTab.press("ArrowLeft");
   await side.getByText("单聊", { exact: true }).waitFor();
-  await side.locator('[role="tab"][aria-selected="true"]:focus').waitFor();
+  await header.locator('[role="tab"][aria-selected="true"]:focus').waitFor();
   await p.keyboard.press("ArrowRight");
   await side.getByText("AutoTeam").waitFor();
-  await side.locator('[role="tab"][aria-selected="true"]:focus').waitFor();
+  await header.locator('[role="tab"][aria-selected="true"]:focus').waitFor();
   const switchMode = async (name) =>
     main.getByRole("tab", { name, exact: true }).click();
   const message = main.getByRole("textbox", { name: "消息", exact: true });
@@ -65,9 +68,9 @@ try {
   await message.fill("unsent draft");
   await message.press("Shift+Enter");
   assert.equal(await message.inputValue(), "unsent draft\n");
-  await side.getByRole("tab", { name: "小队" }).click();
+  await header.getByRole("tab", { name: "小队" }).click();
   await side.getByText("AutoTeam").waitFor();
-  await side.getByRole("tab", { name: "聊天" }).click();
+  await header.getByRole("tab", { name: "聊天" }).click();
   await message.waitFor();
   assert.equal(await message.inputValue(), "unsent draft\n");
   await side.getByTitle("新会话", { exact: true }).click();
@@ -110,17 +113,12 @@ try {
   await nav("Coco");
   await verify(main, "demo-api");
   const activity = async (name) => {
-    const tab = side.getByRole("tab", { name, exact: true });
+    const tab = header.getByRole("tab", { name, exact: true });
     await tab.click();
-    await side
+    await header
       .getByRole("tab", { name, exact: true, selected: true })
       .waitFor();
-    assert.equal(
-      await l(
-        'a[data-sidebar-panel="agent-team"][aria-current="page"]',
-      ).count(),
-      1,
-    );
+    assert.equal(await l('a[data-sidebar-panel="agent-team"]').count(), 0);
   };
   await click("对话");
   await side.getByText("单聊", { exact: true }).waitFor();
@@ -220,11 +218,11 @@ try {
   await verify(main, "128");
   await btn("加入验收").first().click();
   await verify(main, "待验收");
-  await verify(side.locator(".at-count"), "1");
+  await verify(header.locator(".at-count"), "1");
   await main.locator("textarea").first().fill("verified");
   await click("确认验收并归档");
   await verify(main, "已归档");
-  assert.equal(await side.locator(".at-count").count(), 0);
+  assert.equal(await header.locator(".at-count").count(), 0);
   await nav("AutoTeam");
   await click("分派任务");
   await choose("执行项目", /demo-api/);
@@ -289,6 +287,10 @@ try {
   const entry = p.getByRole("link", { name: "Agent · 聊天" });
   const visibleStrip = l(".terminal-tab-strip:visible");
   await visibleStrip.getByRole("tab", { name: "终端 1" }).waitFor();
+  const squad = p.getByRole("link", { name: "Agent · 小队", exact: true });
+  await squad.click();
+  await side.getByText("AutoTeam").waitFor();
+  await header.getByTitle("工作空间", { exact: true }).click();
   await entry.click();
   await message.waitFor();
   await visibleStrip
@@ -296,7 +298,7 @@ try {
     .waitFor();
   await choose("执行模式", /终端托管/);
   await message.fill("跨工作区草稿");
-  await side.getByTitle("工作空间", { exact: true }).click();
+  await header.getByTitle("工作空间", { exact: true }).click();
   await visibleStrip
     .getByRole("tab", { name: "终端 1", selected: true })
     .waitFor();
@@ -387,7 +389,7 @@ try {
     await main.getByRole("tab", { name: "终端", exact: true }).count(),
     0,
   );
-  await side.getByTitle("工作空间", { exact: true }).click();
+  await header.getByTitle("工作空间", { exact: true }).click();
   await entry.click();
   await main.getByText("Review sample action").waitFor();
   await click("允许一次");

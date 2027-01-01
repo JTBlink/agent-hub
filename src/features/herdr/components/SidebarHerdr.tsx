@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { WorkspaceDirectoryContext } from "../../../hooks/sidebarVisibility";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -65,6 +66,7 @@ export function SidebarHerdr({
   const { projects, refreshProjects } = useApp();
   const { workspace, projectFiles, selectedPath, unavailable } =
     useHerdrSidebarProject(projects, active);
+  const directory = useContext(WorkspaceDirectoryContext);
   const source = useHerdrSnapshot(active, remote?.session);
   const { session, snapshot, inventory, coreSession } = source;
   // Remote machines and unconfirmed sessions have no local project membership.
@@ -508,7 +510,7 @@ export function SidebarHerdr({
     if (first) openSpace(first.workspace_id);
     else machineSidebar.firstRemote?.();
   });
-  if (machineSidebar.content)
+  if (!directory && machineSidebar.content)
     return (
       <>
         {machineSidebar.content}
@@ -517,7 +519,7 @@ export function SidebarHerdr({
     );
   return (
     <>
-      {settingsOpen && (
+      {!directory && settingsOpen && (
         <HerdrSettingsPanel
           key={panelRequest?.id}
           onBack={() => setSettingsOpen(false)}
@@ -526,8 +528,11 @@ export function SidebarHerdr({
         />
       )}
       <div
-        hidden={settingsOpen}
-        className={cn("flex h-full min-h-0 flex-col", settingsOpen && "hidden")}
+        hidden={!directory && settingsOpen}
+        className={cn(
+          "flex h-full min-h-0 flex-col",
+          !directory && settingsOpen && "hidden",
+        )}
         aria-label="Herdr"
       >
         <HerdrSidebarToolbar
@@ -553,75 +558,86 @@ export function SidebarHerdr({
             toggleStandalone,
           })}
         />
-        {source.canSyncLegacy && syncError && (
-          <p role="alert" className="shrink-0 px-3 pb-2 text-xs text-danger">
-            {syncError}
-          </p>
-        )}
-        {inventory && source.coreMissing && (
-          <HerdrInstallPanel
-            core={inventory.core}
-            disabled={busy}
-            transact={transact}
-          />
-        )}
-        <HerdrSidebarStatus
-          source={source}
-          notice={notice}
-          recovery={machineSidebar.recovery}
-          unavailable={
-            unavailable && location.pathname.startsWith("/project/")
-              ? {
-                  path: selectedPath ?? "",
-                  loading: projectFiles.loading,
-                  missing: !projectFiles.error,
-                  onRetry: () => {
-                    void projectFiles.refresh();
+        {directory || (
+          <>
+            {source.canSyncLegacy && syncError && (
+              <p
+                role="alert"
+                className="shrink-0 px-3 pb-2 text-xs text-danger"
+              >
+                {syncError}
+              </p>
+            )}
+            {inventory && source.coreMissing && (
+              <HerdrInstallPanel
+                core={inventory.core}
+                disabled={busy}
+                transact={transact}
+              />
+            )}
+            <HerdrSidebarStatus
+              source={source}
+              notice={notice}
+              recovery={machineSidebar.recovery}
+              unavailable={
+                unavailable && location.pathname.startsWith("/project/")
+                  ? {
+                      path: selectedPath ?? "",
+                      loading: projectFiles.loading,
+                      missing: !projectFiles.error,
+                      onRetry: () => {
+                        void projectFiles.refresh();
+                        source.refresh();
+                      },
+                    }
+                  : undefined
+              }
+            />
+            {inventory?.installed && (
+              <HerdrSidebarLists
+                id={viewTabs.id}
+                view={view}
+                compact={!!compact}
+                ready={!!snapshot}
+                onCreate={compact ? createSpace : undefined}
+                disableCreate={
+                  busy ||
+                  !workspace.project ||
+                  unavailable ||
+                  projectFiles.loading
+                }
+                workspaceGroups={machineSidebar.groups}
+                localGroup={machineSidebar.localGroup}
+                workspaces={{
+                  session,
+                  onWorktreeDeleted: (projectId, path) => {
+                    if (
+                      workspace.project?.id === projectId &&
+                      normalized(workspace.path) === normalized(path)
+                    )
+                      navigate(worktreeUrl(projectId), {
+                        state: { preserveSidebar: true },
+                      });
                     source.refresh();
                   },
-                }
-              : undefined
-          }
-        />
-        {inventory?.installed && (
-          <HerdrSidebarLists
-            id={viewTabs.id}
-            view={view}
-            compact={!!compact}
-            ready={!!snapshot}
-            onCreate={compact ? createSpace : undefined}
-            disableCreate={
-              busy || !workspace.project || unavailable || projectFiles.loading
-            }
-            workspaceGroups={machineSidebar.groups}
-            localGroup={machineSidebar.localGroup}
-            workspaces={{
-              session,
-              onWorktreeDeleted: (projectId, path) => {
-                if (
-                  workspace.project?.id === projectId &&
-                  normalized(workspace.path) === normalized(path)
-                )
-                  navigate(worktreeUrl(projectId), {
-                    state: { preserveSidebar: true },
-                  });
-                source.refresh();
-              },
-              projects: active ? projects : [],
-              onOpenWorktree: openWorktree,
-              spaces,
-              allSpaces: allSpaces,
-              selected: selection.opening ?? current?.target.workspace_id,
-              disabled: busy,
-              reorderDisabled: !workspaceOrder.ready || workspaceOrder.saving,
-              onReorder: reorder,
-              onManageSpace,
-              onOpen: openSpace,
-            }}
-            agents={machineSidebar.agents.list}
-          />
+                  projects: active ? projects : [],
+                  onOpenWorktree: openWorktree,
+                  spaces,
+                  allSpaces: allSpaces,
+                  selected: selection.opening ?? current?.target.workspace_id,
+                  disabled: busy,
+                  reorderDisabled:
+                    !workspaceOrder.ready || workspaceOrder.saving,
+                  onReorder: reorder,
+                  onManageSpace,
+                  onOpen: openSpace,
+                }}
+                agents={machineSidebar.agents.list}
+              />
+            )}
+            {machineSidebar.footer}
+          </>
         )}
-        {machineSidebar.footer}
         {spaceDialog.view}
       </div>
     </>

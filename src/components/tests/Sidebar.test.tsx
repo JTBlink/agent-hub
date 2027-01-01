@@ -1,3 +1,4 @@
+import { setSidebarChoice } from "../../app/product/sidebarPreferences";
 // @vitest-environment jsdom
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -345,7 +346,16 @@ it("provides a permanent automation entry independent of installed agents", asyn
   expect(container.querySelector("output")?.textContent).toBe("/automation");
 });
 
+it("keeps Agent reachable when the workspace shortcut is hidden", async () => {
+  setSidebarChoice("herdr", "hide");
+  await render("/");
+  expect(
+    container.querySelector('a[data-sidebar-panel="agent-team"]'),
+  ).not.toBeNull();
+});
+
 it("keeps one Bot panel active across both routes and reopens the last directory", async () => {
+  setSidebarChoice("agent-team", "show");
   await render("/");
   const bot = () =>
     container.querySelector<HTMLAnchorElement>(
@@ -379,7 +389,6 @@ it("keeps standard navigation in default order with labelled, active links", asy
     "任务",
     zh.contributions.title,
     zh.sidebar.skillPanel,
-    zh.agentTeam.title,
     "自动化",
     "预览与浏览",
     "用量统计",

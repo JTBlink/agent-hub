@@ -2,6 +2,8 @@ import { createContext, type ReactNode } from "react";
 import type { SidebarPanelRequest } from "../lib/sidebarSections";
 export const SidebarVisibilityContext = createContext<{
   workspaceEntry?: ReactNode;
+  workspaceTools?: HTMLDivElement | null;
+  setWorkspaceTools?: (element: HTMLDivElement | null) => void;
   resourcePanelVisible: boolean;
   setGitSidebarVisible?: (visible: boolean) => void;
   sidebarContainer?: HTMLDivElement | null;
@@ -17,3 +19,5 @@ export const SidebarVisibilityContext = createContext<{
     options?: Pick<SidebarPanelRequest, "source" | "onChange" | "mode">,
   ) => void;
 } | null>(null);
+
+export const WorkspaceDirectoryContext = createContext<ReactNode>(null);

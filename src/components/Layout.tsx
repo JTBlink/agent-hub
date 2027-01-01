@@ -152,6 +152,9 @@ export function Layout() {
     () => setManageWorkspaces(true),
   );
   useExternalProjectOpens();
+  const [workspaceTools, setWorkspaceTools] = useState<HTMLDivElement | null>(
+    null,
+  );
   const [sidebarContainer, setSidebarContainer] =
     useState<HTMLDivElement | null>(null);
   const [routeSidebarContainer, setRouteSidebarContainer] =
@@ -220,15 +223,29 @@ export function Layout() {
     <SidebarVisibilityContext.Provider
       value={{
         resourcePanelVisible,
+        workspaceTools,
+        setWorkspaceTools,
         workspaceEntry: hasAgent && (
-          <Link
-            to={workbenchModules.messages.path}
-            className="app-button-ghost ml-0.5 inline-flex shrink-0 items-center rounded p-1 focus-visible:ring-2 focus-visible:ring-accent"
-            title={t("agentTeam.title") + " · " + t("agentTeam.chatMode")}
-            aria-label={t("agentTeam.title") + " · " + t("agentTeam.chatMode")}
-          >
-            <BotIcon name="bot-chat" size={17} />
-          </Link>
+          <>
+            {(["messages", "agent-team"] as const).map((id) => {
+              const chat = id === "messages";
+              const label =
+                t("agentTeam.title") +
+                " · " +
+                t(chat ? "agentTeam.chatMode" : "agentTeam.squad");
+              return (
+                <Link
+                  key={id}
+                  to={workbenchModules[id].path}
+                  className="app-button-ghost ml-0.5 inline-flex shrink-0 items-center rounded p-1 focus-visible:ring-2 focus-visible:ring-accent"
+                  title={label}
+                  aria-label={label}
+                >
+                  <BotIcon name={chat ? "bot-chat" : "bot-team"} size={17} />
+                </Link>
+              );
+            })}
+          </>
         ),
         setGitSidebarVisible,
         setResourcePanelVisible,

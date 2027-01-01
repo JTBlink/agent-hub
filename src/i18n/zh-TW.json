@@ -1465,6 +1465,7 @@
     "confirmAction": "覆蓋"
   },
   "sidebar": {
+    "moreViews": "更多檢視",
     "navigation": "主導覽",
     "resize": "調整{{name}}寬度",
     "resizeHint": "左右拖曳調整寬度，按兩下恢復預設",

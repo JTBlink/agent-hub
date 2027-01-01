@@ -1,3 +1,4 @@
+import { PrototypeActivities } from "../PrototypeActivities";
 import { demo, machines } from "./demo";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -57,7 +58,7 @@ function rail(id: string, toggle: () => void, expanded: boolean) {
   );
   return id === "toolbox" ? (
     <button
-      className="rail active"
+      className="rail active activity-bar-item"
       aria-label="工具箱"
       title="工具箱"
       key={id}
@@ -199,8 +200,11 @@ export function App() {
         </div>
       </header>
       <div className="flex min-h-0 flex-1 gap-1">
-        <nav className="workbench-activity-bar flex flex-col justify-between overflow-y-auto bg-bg-secondary">
-          <div>{standard.sidebar.primary.map(item)}</div>
+        <nav className="workbench-activity-bar flex flex-col shrink-0 bg-bg-secondary">
+          <PrototypeActivities
+            active="toolbox"
+            render={(id) => (id === "toolbox" ? item(id) : null)}
+          />
           <div>{standard.sidebar.bottom.map(item)}</div>
         </nav>
         {expanded && (

@@ -15,7 +15,7 @@
   padding: 0 7px;
   flex-wrap: nowrap;
   background: var(--color-bg-secondary);
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border-subtle);
   gap: 2px;
   color: var(--color-chat-muted);
 }
@@ -52,7 +52,7 @@
   max-width: none;
   width: var(--chat-width);
   padding: 12px 5px 36px;
-  gap: 42px;
+  gap: 32px;
 }
 .at-conversation .at-intro {
   padding-block: clamp(28px, 14vh, 160px);
@@ -69,7 +69,7 @@
   line-height: 1.75;
 }
 .at-conversation article.at-stack {
-  gap: clamp(24px, 4.6vh, 44px);
+  gap: clamp(20px, 3.4vh, 32px);
   font-size: 14px;
 }
 .at-conversation .at-mine {

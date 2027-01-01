@@ -3,28 +3,7 @@ import { Activity, TerminalSquare } from "lucide-react";
 import standard from "../../../products/standard.json";
 import { modules } from "../../../products/workbench.json";
 import { ActivityBarIcon } from "../../../src/components/ActivityBarIcon";
-import zh from "../../../src/i18n/zh.json";
-
-function moduleItem(id: string) {
-  const module = modules[id as keyof typeof modules];
-  if (!module) return null;
-  const icon = "icon" in module ? module.icon : TerminalSquare;
-  const key = "label" in module ? module.label : "herdr.title";
-  const [section, item] = key.split(".");
-  const labels = zh[section as keyof typeof zh] as
-    Record<string, string> | undefined;
-  const title = labels?.[item] ?? key;
-  return (
-    <span
-      key={id}
-      className="activity-bar-item fleet-nav-item fleet-nav-placeholder"
-      title={title}
-      aria-hidden="true"
-    >
-      <ActivityBarIcon name={icon} />
-    </span>
-  );
-}
+import { PrototypeActivities, ModuleItem } from "../PrototypeActivities";
 
 export function FleetActivityBar({
   button,
@@ -52,9 +31,16 @@ export function FleetActivityBar({
       className="workbench-activity-bar fleet-activity-bar"
       aria-label="工作台侧栏"
     >
-      <div className="fleet-nav-primary">
-        {standard.sidebar.primary.map((id) => (
-          <div key={id}>
+      <PrototypeActivities
+        active={
+          managing
+            ? "herdr"
+            : mode === "applications"
+              ? "toolbox"
+              : "fleet-monitor"
+        }
+        render={(id) => (
+          <>
             {id === "herdr" && openManagement ? (
               <button
                 type="button"
@@ -66,6 +52,7 @@ export function FleetActivityBar({
                 onClick={openManagement}
               >
                 <ActivityBarIcon name={TerminalSquare} />
+                <span className="activity-label">管理机器</span>
               </button>
             ) : id === "toolbox" ? (
               <button
@@ -83,9 +70,10 @@ export function FleetActivityBar({
                 onClick={showApplications}
               >
                 <ActivityBarIcon name={modules.toolbox.icon} />
+                <span className="activity-label">工具箱</span>
               </button>
             ) : (
-              id !== "fleet-monitor" && moduleItem(id)
+              id !== "fleet-monitor" && <ModuleItem id={id} />
             )}
             {id === "fleet-monitor" && (
               <div className="fleet-monitor-entry">
@@ -103,6 +91,7 @@ export function FleetActivityBar({
                   onClick={togglePanel}
                 >
                   <ActivityBarIcon name={Activity} />
+                  <span className="activity-label">多机器监控</span>
                 </button>
                 {unread > 0 && (
                   <button
@@ -117,11 +106,13 @@ export function FleetActivityBar({
                 )}
               </div>
             )}
-          </div>
-        ))}
-      </div>
+          </>
+        )}
+      />
       <div className="fleet-nav-bottom">
-        {standard.sidebar.bottom.map(moduleItem)}
+        {standard.sidebar.bottom.map((id) => (
+          <ModuleItem key={id} id={id} />
+        ))}
       </div>
     </nav>
   );

@@ -1624,6 +1624,7 @@
     "confirmAction": "覆盖"
   },
   "sidebar": {
+    "moreViews": "更多视图",
     "navigation": "主导航",
     "resize": "调整{{name}}宽度",
     "resizeHint": "左右拖动调整宽度，双击恢复默认",

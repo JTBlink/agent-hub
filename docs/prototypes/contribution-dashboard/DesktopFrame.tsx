@@ -1,3 +1,4 @@
+import { PrototypeActivities } from "../PrototypeActivities";
 import {
   ChartNoAxesCombined,
   CircleHelp,
@@ -81,8 +82,9 @@ export function DesktopFrame({
             className="workbench-activity-bar flex shrink-0 flex-col bg-bg-secondary"
             aria-label="工作台活动栏"
           >
-            <div className="scrollbar-hide min-h-0 flex-1 overflow-y-auto">
-              {standard.sidebar.primary.map((id) =>
+            <PrototypeActivities
+              active="contributions"
+              render={(id) =>
                 id === "contributions" ? (
                   <button
                     key={id}
@@ -98,17 +100,9 @@ export function DesktopFrame({
                   >
                     <ActivityBarIcon name={ChartNoAxesCombined} />
                   </button>
-                ) : (
-                  <span
-                    key={id}
-                    className={`${navEntry} text-muted`}
-                    aria-hidden="true"
-                  >
-                    <WorkbenchIcon id={id} />
-                  </span>
-                ),
-              )}
-            </div>
+                ) : null
+              }
+            />
             <div className="shrink-0" aria-hidden="true">
               {standard.sidebar.bottom.map((id) => (
                 <span className={`${navEntry} text-muted`} key={id}>
