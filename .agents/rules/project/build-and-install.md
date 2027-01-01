@@ -68,7 +68,21 @@ macOS 本地安装未签名的应用时，安装脚本为每个产品复用本�
 
 #### 在同架构的另一台 Mac 安装
 
-两台机器使用相同产品、架构和提交时，可分发构建机安装后通过 `codesign --verify --deep --strict` 的完整应用包。原始构建目录中的包可能尚未签名。用 `ditto -c -k --keepParent` 打包，在目标机核对归档的 SHA-256，用 `ditto -x -k` 解包并再次验签。使用同一提交的 [installBundle](../../../scripts/app/install-macos.mjs) 安装并更新配套 CLI，再按下节逐机回验。
+两机共用一个桌面构建，记录产品、版本、架构、提交、未提交改动和编译时间。原始构建目录中的包可能尚未签名，用 `ditto -c -k --keepParent` 打包构建机安装后的完整应用。目标机核对归档 SHA-256 后用 `ditto -x -k` 解包，调用同一提交的 [installBundle](../../../scripts/app/install-macos.mjs) 安装并更新配套 CLI。两端安装流程均执行严格验签，无需另行验签。
+
+按[运行实例检查](#核对-macos-实际运行的安装版)逐机回验。标准版在两机分别执行以下命令，将输出保存为 `build.sha256` 和 `target.sha256`。两端命令均成功且 `diff -u build.sha256 target.sha256` 无差异，才确认普通文件内容一致。定制产品替换应用路径和 CLI 入口。
+
+```bash
+(
+  set -e
+  export LC_ALL=C
+  cd /Applications/AgentHub.app
+  cmp Contents/MacOS/agent-hub-cli "$HOME/.agent-hub/bin/agent-hub-cli"
+  find -s Contents -type f -exec shasum -a 256 {} +
+)
+```
+
+按[安装时的 PATH 处理方式](#macos-一键安装或升级)核对实际入口。分发的 CLI 用 `cmp "$HOME/.agent-hub/bin/agent-hub-cli" "$(command -v agent-hub-cli)"` 比对。Cargo 另行编译的 CLI 核对构建信息并单独报告。其他来源的入口保留并说明。仅凭构建信息相同不能认定文件一致。
 
 本地签名报告 `no identity found` 时，保留旧安装和签名材料，核对签名环境，或使用上述已验签的包。不要复制私钥、重建已有身份或跳过验签。切换签名身份后，按实际运行路径复核系统权限。
 
