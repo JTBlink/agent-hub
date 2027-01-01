@@ -13,6 +13,8 @@ pub(super) fn send(record: &TeamRecord, delivery: Uuid, prompt: &str) -> Result<
     static SENT: Mutex<VecDeque<Uuid>> = Mutex::new(VecDeque::new());
     let (target, prior) =
         resolve(record, delivery, prompt).context("Agent delivery no longer current")?;
+    let tool = prior["tool"].as_str().context("Missing provider")?;
+    let provider = super::provider::lookup(tool).context("Unknown provider")?;
     let control = HerdrControl::for_core(session_sources::core(&target.session)?);
     let pane = control
         .lookup_pane(&PaneRef {
@@ -25,7 +27,7 @@ pub(super) fn send(record: &TeamRecord, delivery: Uuid, prompt: &str) -> Result<
         pane.agent_session.is_some()
             && (target.agent_session.is_none() || target.agent_session == pane.agent_session)
             && pane.workspace_id == target.workspace_id
-            && pane.agent.as_deref() == prior["tool"].as_str()
+            && pane.agent.as_deref() == Some(provider.core_kind.as_deref().unwrap_or(tool))
             && pane.attention_kind.is_none()
             && matches!(pane.agent_status.as_str(), "idle" | "done" | "working"),
         "Agent not ready or changed"
@@ -43,7 +45,14 @@ pub(super) fn send(record: &TeamRecord, delivery: Uuid, prompt: &str) -> Result<
             terminal_id: target.terminal_id.clone(),
         };
         ensure!(
-            live.matches_session(prior["tool"].as_str().unwrap_or_default(), &cwd, expected),
+            live.matches_session(
+                provider
+                    .history
+                    .as_deref()
+                    .context("Unknown history format")?,
+                &cwd,
+                expected
+            ),
             "Agent session changed"
         );
     }
@@ -87,12 +96,22 @@ fn resolve<'a>(
             .filter_map(|m| m["deliveries"].as_array())
             .flatten()
             .find(|d| d["member"] == *member)?;
-        let turn = Uuid::parse_str(row["turn"].as_str()?).ok()?;
+        let provider = super::provider::lookup(row["tool"].as_str()?)?;
+        if provider.history.is_some() {
+            let turn = Uuid::parse_str(row["turn"].as_str()?).ok()?;
+            if !prompt.starts_with(&format!("[AgentHub:{turn}]\n")) {
+                return None;
+            }
+        } else if !row["turn"].is_null() {
+            return None;
+        }
         if row["state"] != "sending"
             || prior["state"] != "sent"
             || !row["machine"].is_null()
             || prior["tool"] != row["tool"]
-            || !prompt.starts_with(&format!("[AgentHub:{turn}]\n"))
+            || !prior["machine"].is_null()
+            || thread["native"] == true
+            || prompt.len() > 32768
             || !prompt.ends_with(&format!("Request:\n{}", message["body"].as_str()?))
             || thread["owner"] != *member
             || (thread["projectId"] != "agent-chat" && prior["path"] != row["path"])

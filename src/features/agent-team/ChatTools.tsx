@@ -1,5 +1,5 @@
+import { provider } from "./providers";
 import { AgentIcon } from "../../components/AgentIcon";
-import { herdrAgentLabel } from "../../lib/terminalAgents";
 import { ArrowUp, Plus, SlidersHorizontal, ChevronDown } from "lucide-react";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { useText } from "./text";
@@ -8,6 +8,8 @@ import type { Profile, ProjectRef, Room } from "./model";
 
 export function ChatTools({
   task,
+  native,
+  mode,
   settings,
   project,
   availableProjects,
@@ -23,6 +25,8 @@ export function ChatTools({
   prepare,
 }: {
   task: boolean;
+  native: boolean;
+  mode?: (native: boolean) => void;
   settings?: () => void;
   project?: ProjectRef;
   availableProjects: ProjectRef[];
@@ -115,6 +119,20 @@ export function ChatTools({
                 ? recipients.map((p) => p.name).join(" · ")
                 : ""}
       </small>
+      {mode ? (
+        <ThemedSelect
+          fitContent
+          className="at-context-select"
+          aria-label={t("transport")}
+          value={native ? "native" : "terminal"}
+          onChange={(e) => mode(e.target.value === "native")}
+        >
+          <option value="terminal">{t("managed")}</option>
+          <option value="native">{t("native")}</option>
+        </ThemedSelect>
+      ) : (
+        native && <small>{t("native")}</small>
+      )}
       {!task && settings && recipients.length === 1 && (
         <button
           className="at-engine"
@@ -125,7 +143,7 @@ export function ChatTools({
             agentKey={recipients[0].tool}
             className="size-3.5 border-none bg-transparent rounded-none"
           />
-          {herdrAgentLabel(recipients[0].tool)}
+          {provider(recipients[0].tool).label}
           <ChevronDown size={12} />
         </button>
       )}

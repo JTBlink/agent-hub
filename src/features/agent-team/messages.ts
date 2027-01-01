@@ -40,6 +40,7 @@ export function initialMessage(book: Book, params: URLSearchParams) {
 
 // Draft content stays in this window and never goes to the task journal until submitted.
 type Draft = {
+  native?: boolean;
   body: string;
   thread: string;
   scope: string;

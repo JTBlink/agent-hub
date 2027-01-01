@@ -1,3 +1,4 @@
+import { matchesProvider, provider } from "./providers";
 import { invoke } from "@tauri-apps/api/core";
 import {
   herdrDirectoryKey,
@@ -74,7 +75,7 @@ async function checkedLocal(
   if (
     !result.core ||
     !sameHerdrPane(target.target, pane) ||
-    (pane.agent && pane.agent !== row.tool) ||
+    (pane.agent && !matchesProvider(row.tool, pane.agent)) ||
     (target.target.agent_session &&
       JSON.stringify(pane.agent_session) !==
         JSON.stringify(target.target.agent_session)) ||
@@ -83,9 +84,7 @@ async function checkedLocal(
     throw new Error(t("changed"));
   const pinned =
     expected ??
-    (row.target && "local" in row.target
-      ? row.target.sessionId
-      : undefined);
+    (row.target && "local" in row.target ? row.target.sessionId : undefined);
   if (pinned) {
     const session = pane.agent_session as {
       kind?: string;
@@ -117,15 +116,9 @@ export async function deliver(
         if (previous.local.project_id !== projectId)
           throw new Error(t("changed"));
         if (general) row = { ...row, path: previous.local.path };
-        await checkedLocal(
-          previous.local,
-          row,
-          t,
-          false,
-          previous.sessionId,
-        );
+        await checkedLocal(previous.local, row, t, false, previous.sessionId);
       }
-      if (direct && previous && row.turn) {
+      if (direct && previous && prompt) {
         started = true;
         const target = await invoke<HerdrTarget>("agent_team_continue", {
           delivery: row.id,
@@ -192,7 +185,7 @@ export async function deliver(
         throw new Error(t("changed"));
       const pane = await paneAt(machine, previous.pane, row.path, t);
       if (
-        pane.app !== row.tool ||
+        !matchesProvider(row.tool, pane.app) ||
         pane.attention_kind ||
         !["idle", "done"].includes(pane.status ?? "")
       )
@@ -251,11 +244,12 @@ export async function readOutput(row: Delivery, t: Text, includeScreen = true) {
     const pane = await checkedLocal(target.local, row, t);
     const status =
       pane.attention_kind ?? pane.display_status ?? pane.agent_status;
-    const answer = row.turn
-      ? await invoke<string | null>("agent_team_reply", {
-          delivery: row.id,
-        }).catch(() => null)
-      : null;
+    const answer =
+      row.turn && provider(row.tool).history
+        ? await invoke<string | null>("agent_team_reply", {
+            delivery: row.id,
+          }).catch(() => null)
+        : null;
     if (answer) return { status, output: answer, structured: true };
     if (!includeScreen) return { status, output: "" };
     const result = await runHerdrAction(
@@ -267,7 +261,7 @@ export async function readOutput(row: Delivery, t: Text, includeScreen = true) {
   const machine = await connected(target.machine, t);
   const pane = await paneAt(machine, target.pane, row.path, t);
   if (!pane.app) throw new Error(t("notReady"));
-  if (pane.app !== row.tool) throw new Error(t("changed"));
+  if (!matchesProvider(row.tool, pane.app)) throw new Error(t("changed"));
   const status = pane.attention_kind ?? pane.display_status ?? pane.status;
   if (!includeScreen) return { status, output: "" };
   const output = await invoke<string>("herdr_remote_read", {
@@ -294,7 +288,8 @@ export async function verifyViewer(row: Delivery, t: Text) {
       throw new Error(t("changed"));
     const machine = await connected(target.machine, t);
     const pane = await paneAt(machine, target.pane, row.path, t);
-    if (pane.app && pane.app !== row.tool) throw new Error(t("changed"));
+    if (pane.app && !matchesProvider(row.tool, pane.app))
+      throw new Error(t("changed"));
   }
   return target;
 }

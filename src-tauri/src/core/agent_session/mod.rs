@@ -3,6 +3,9 @@ use crate::core::skill_store::{agent_team::TeamRecord, SkillStore};
 use anyhow::{Context, Result};
 use serde_json::Value;
 
+#[cfg(all(unix, feature = "companion-cli"))]
+mod native;
+mod provider;
 mod send;
 #[cfg(unix)]
 pub(crate) mod socket;
@@ -10,6 +13,14 @@ pub(crate) mod socket;
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(tag = "method", content = "params")]
 pub(crate) enum Request {
+    #[serde(rename = "native/turn")]
+    Native {
+        delivery: uuid::Uuid,
+        action: String,
+        prompt: Option<String>,
+        request: Option<String>,
+        after: Option<u64>,
+    },
     #[serde(rename = "turn/send")]
     Send {
         delivery: uuid::Uuid,
@@ -38,6 +49,7 @@ pub(crate) fn request(_store: &SkillStore, req: Request) -> Result<Value> {
 fn dispatch(store: &SkillStore, req: Request) -> Result<Value> {
     let record = store.read_agent_team()?.context("Missing Agent journal")?;
     Ok(match req {
+        Request::Native { .. } => anyhow::bail!("Native mode requires the HC session worker"),
         Request::Send { delivery, prompt } => send::send(&record, delivery, &prompt)?,
         Request::Reply { delivery } => serde_json::to_value(read_reply(&record, delivery))?,
         Request::Session { delivery, cursor } => {
@@ -63,6 +75,7 @@ fn read_reply(record: &TeamRecord, delivery: uuid::Uuid) -> Option<String> {
         pane_id: target["pane_id"].as_str()?.to_owned(),
         terminal_id: target["terminal_id"].as_str()?.to_owned(),
     };
+    provider::lookup(row["tool"].as_str()?)?.history.as_ref()?;
     let turn = uuid::Uuid::parse_str(row["turn"].as_str()?).ok()?;
     pane.chat_reply(std::path::Path::new(row["path"].as_str()?), turn)
 }
@@ -98,7 +111,6 @@ fn session_snapshot(
     let row = rows.find(|d| {
         d["id"] == key
             && d["state"] == "sent"
-            && matches!(d["tool"].as_str(), Some("codex" | "claude"))
             && d["member"] == thread["owner"]
             && d["machine"].is_null()
     })?;
@@ -116,7 +128,9 @@ fn session_snapshot(
     let expected = expected.map(uuid::Uuid::parse_str).transpose().ok()?;
     let since = thread["created"].as_i64()?;
     pane.session_snapshot(
-        row["tool"].as_str()?,
+        provider::lookup(row["tool"].as_str()?)?
+            .history
+            .as_deref()?,
         std::path::Path::new(row["path"].as_str()?),
         expected,
         since,

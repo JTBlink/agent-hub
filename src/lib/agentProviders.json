@@ -1,0 +1,21 @@
+{
+  "codex": {
+    "label": "Codex",
+    "toolKey": "codex",
+    "history": "codex",
+    "native": "codex-app-server"
+  },
+  "claude": {
+    "label": "Claude Code",
+    "toolKey": "claude_code",
+    "history": "claude",
+    "native": "claude-sdk"
+  },
+  "claude_teams": {
+    "label": "Claude Agent Teams",
+    "toolKey": "claude_code",
+    "coreKind": "claude"
+  },
+  "opencode": { "label": "OpenCode", "toolKey": "opencode" },
+  "hermes": { "label": "Hermes Agent", "toolKey": "hermes" }
+}

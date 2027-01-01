@@ -1,3 +1,4 @@
+import { provider } from "./providers";
 import { plan, type Request } from "./dispatch";
 import { type Options } from "./model";
 import { Check } from "./parts";
@@ -46,8 +47,11 @@ export function ContextPreview({
       {rows.map(({ p, link, prompt, previous }) => (
         <details key={p.id} open={rows.length === 1}>
           <summary>
-            {p.name} · {p.machine?.name ?? t("local")} · {p.tool} ·{" "}
-            {previous ? t("continue") : t("newChat")}
+            {p.name} · {p.machine?.name ?? t("local")} ·{" "}
+            {provider(p.tool).label} ·{" "}
+            {previous || (input.native && input.thread)
+              ? t("continue")
+              : t("newChat")}
           </summary>
           <small>{link.path}</small>
           <pre>{prompt}</pre>

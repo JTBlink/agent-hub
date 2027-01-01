@@ -1,3 +1,4 @@
+import { agentOptions } from "./providers";
 import { RemoveEntry } from "./RemoveEntry";
 import { roster } from "./rooms";
 import { SkillPicker } from "./SkillPicker";
@@ -177,13 +178,11 @@ export function ProfileForm({
           <Pick
             label={t("tool")}
             value={draft.tool}
-            options={[
-              ["codex", "Codex"],
-              ["claude", "Claude Code"],
-            ]}
-            onChange={(key) =>
-              setField({ tool: key === "claude" ? "claude" : "codex" })
-            }
+            options={agentOptions}
+            onChange={(key) => {
+              const chosen = agentOptions.find(([id]) => id === key);
+              if (chosen) setField({ tool: chosen[0] as Profile["tool"] });
+            }}
           />
         </div>
         {invalid && draft.name && <p role="alert">{t("invalid")}</p>}

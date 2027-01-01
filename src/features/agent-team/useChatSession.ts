@@ -1,3 +1,4 @@
+import { provider } from "./providers";
 import { onHerdrChange } from "@app/herdr";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
@@ -17,9 +18,7 @@ export function useChatSession(row: Delivery | undefined, visible: boolean) {
   }>();
   const target = row?.target;
   const local =
-    target &&
-    "local" in target &&
-    (row?.tool === "codex" || row?.tool === "claude")
+    target && "local" in target && row && provider(row.tool).history
       ? target
       : undefined;
   const key =

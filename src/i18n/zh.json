@@ -1,5 +1,12 @@
 {
   "agentTeam": {
+    "transport": "执行模式",
+    "managed": "终端托管",
+    "native": "原生聊天",
+    "allowOnce": "允许一次",
+    "deny": "拒绝",
+    "stop": "停止",
+    "stopping": "正在停止",
     "interrupted": "已中断",
     "replyQuote": "引用回复",
     "copyCode": "复制代码",

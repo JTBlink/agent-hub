@@ -50,6 +50,7 @@ try {
   const message = main.getByRole("textbox", { name: "消息", exact: true });
   await nav("Coco");
   await click("对话");
+  await choose("执行模式", /终端托管/);
   await message.fill("Hello Coco");
   await message.press("Enter");
   await main.getByText("Hello Coco", { exact: true }).waitFor();
@@ -293,6 +294,7 @@ try {
   await visibleStrip
     .getByRole("tab", { name: "Coco", selected: true })
     .waitFor();
+  await choose("执行模式", /终端托管/);
   await message.fill("跨工作区草稿");
   await side.getByTitle("工作空间", { exact: true }).click();
   await visibleStrip
@@ -376,6 +378,86 @@ try {
     ),
     sent,
   );
+  await main.getByTitle("新会话", { exact: true }).click();
+  await verify(main.locator('button[aria-label="执行模式"]'), "原生聊天");
+  await message.fill("Native request");
+  await message.press("Enter");
+  await main.getByText("Partial reply", { exact: true }).waitFor();
+  assert.equal(
+    await main.getByRole("tab", { name: "终端", exact: true }).count(),
+    0,
+  );
+  await side.getByTitle("工作空间", { exact: true }).click();
+  await entry.click();
+  await main.getByText("Review sample action").waitFor();
+  await click("允许一次");
+  await main.getByText("Approved result").waitFor();
+  await message.fill("Second native request");
+  await message.press("Enter");
+  await click("停止");
+  await main.getByText("Stopped result").waitFor();
+  await p.evaluate(() => {
+    const key = "agent-team-fixture";
+    const record = JSON.parse(sessionStorage.getItem(key));
+    record.data.threads[0].messages.at(-1).deliveries[0].state = "sending";
+    sessionStorage.setItem(key, JSON.stringify(record));
+  });
+  await p.reload();
+  await entry.click();
+  await main.getByText("Approved result").waitFor();
+  await main.getByText("Stopped result").waitFor();
+  assert.equal(
+    await p.evaluate(
+      () =>
+        Object.keys(sessionStorage).filter((k) => k.startsWith("native-"))
+          .length,
+    ),
+    2,
+  );
+  await p.waitForFunction(
+    () =>
+      JSON.parse(
+        sessionStorage.getItem("agent-team-fixture"),
+      ).data.threads[0].messages.at(-1).deliveries[0].state === "sent",
+  );
+  // A launcher without transcript support still runs and continues on one HC terminal.
+  await p.evaluate(() => sessionStorage.clear());
+  await p.goto(url);
+  await nav("Coco");
+  await click("Agent 设置");
+  await choose("执行工具", /OpenCode/);
+  await click("保存");
+  await click("对话");
+  await message.waitFor();
+  assert.equal(await main.locator('button[aria-label="执行模式"]').count(), 0);
+  for (const line of ["HC first", "HC second"]) {
+    await message.fill(line);
+    await message.press("Enter");
+    await main.getByText(line, { exact: true }).waitFor();
+    await btn("读取最新回复").last().click();
+    await main
+      .getByText("Preview · Terminal output", { exact: true })
+      .last()
+      .waitFor();
+  }
+  const launched = await p.evaluate(() =>
+    JSON.parse(
+      sessionStorage.getItem("agent-team-fixture"),
+    ).data.threads[0].messages.map((m) => m.deliveries[0]),
+  );
+  assert.equal(launched.length, 2);
+  assert(
+    launched.every(
+      (row) =>
+        row.tool === "opencode" &&
+        !row.native &&
+        !row.turn &&
+        row.target.local.target.terminal_id ===
+          launched[0].target.local.target.terminal_id,
+    ),
+  );
+  await switchMode("终端");
+  await main.locator(".at-terminal .xterm").waitFor();
   assert.deepEqual(errors, []);
 } finally {
   await b.close();

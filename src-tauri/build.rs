@@ -11,6 +11,14 @@ fn main() {
         PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("Cargo manifest directory"));
     println!("cargo:rerun-if-changed=build/product.rs");
     product::prepare(&root);
+    println!("cargo:rustc-check-cfg=cfg(agent_hub_claude_sdk)");
+    if std::env::var_os("CARGO_FEATURE_AGENT_TEAM").is_some() {
+        let sdk = root.join("../node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs");
+        println!("cargo:rerun-if-changed={}", sdk.display());
+        if sdk.is_file() {
+            println!("cargo:rustc-cfg=agent_hub_claude_sdk");
+        }
+    }
     default_content::prepare(&root);
     println!("cargo:rustc-check-cfg=cfg(agent_hub_desktop_plugin)");
     println!("cargo:rerun-if-env-changed=AGENT_HUB_DESKTOP_PLUGIN");

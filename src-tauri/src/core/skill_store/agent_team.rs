@@ -78,6 +78,45 @@ impl SkillStore {
         self.team_record(&self.conn.lock().unwrap())
     }
 
+    #[cfg(all(unix, feature = "companion-cli", feature = "herdr"))]
+    pub(crate) fn native_receipt(&self, id: uuid::Uuid) -> Result<Option<serde_json::Value>> {
+        let raw: Option<String> = self
+            .conn
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT value FROM settings WHERE key=?1",
+                [format!("agent_native_local_{id}")],
+                |r| r.get(0),
+            )
+            .optional()?;
+        raw.map(|cipher| {
+            Ok(serde_json::from_str(&crypto::decrypt(
+                &self.secret_key,
+                &cipher,
+            )?)?)
+        })
+        .transpose()
+    }
+    #[cfg(all(unix, feature = "companion-cli", feature = "herdr"))]
+    pub(crate) fn save_native_receipt(
+        &self,
+        id: uuid::Uuid,
+        view: &serde_json::Value,
+    ) -> Result<()> {
+        let encrypted = crypto::encrypt(&self.secret_key, &serde_json::to_string(view)?)?;
+        let db = self.conn.lock().unwrap();
+        let Some(record) = self.team_record(&db)? else {
+            return Ok(());
+        };
+        if native_ids(&record.data).contains(&id.to_string()) {
+            db.execute(
+                "INSERT OR REPLACE INTO settings(key,value) VALUES (?1,?2)",
+                params![format!("agent_native_local_{id}"), encrypted],
+            )?;
+        }
+        Ok(())
+    }
     /// A stale window must not start a job after another window changed the target.
     pub(crate) fn save_agent_team(&self, expected: u64, data: serde_json::Value) -> Result<u64> {
         ensure!(
@@ -91,13 +130,23 @@ impl SkillStore {
         let revision = expected
             .checked_add(1)
             .ok_or_else(|| anyhow::anyhow!("Invalid revision"))?;
+        let retained = native_ids(&data);
         let raw = serde_json::to_string(&TeamRecord { revision, data })?;
         ensure!(raw.len() <= LIMIT, "Agent workspace exceeds 8 MiB");
         let encrypted = crypto::encrypt(&self.secret_key, &raw)?;
         let mut conn = self.conn.lock().unwrap();
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let current = self.team_record(&tx)?.map_or(0, |s| s.revision);
+        let previous = self.team_record(&tx)?;
+        let current = previous.as_ref().map_or(0, |r| r.revision);
         ensure!(expected == current, "AGENT_TEAM_CONFLICT");
+        if let Some(old) = previous {
+            for id in native_ids(&old.data).difference(&retained) {
+                tx.execute(
+                    "DELETE FROM settings WHERE key=?1",
+                    [format!("agent_native_local_{id}")],
+                )?;
+            }
+        }
         tx.execute(
             "INSERT OR REPLACE INTO settings(key, value) VALUES (?1, ?2)",
             params![KEY, encrypted],
@@ -107,5 +156,15 @@ impl SkillStore {
     }
 }
 
+fn native_ids(data: &serde_json::Value) -> std::collections::HashSet<String> {
+    data["threads"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|th| th["native"] == true)
+        .flat_map(|th| th["messages"].as_array().into_iter().flatten())
+        .filter_map(|m| m["deliveries"][0]["id"].as_str().map(String::from))
+        .collect()
+}
 #[cfg(test)]
 mod tests;

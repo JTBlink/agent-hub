@@ -1,3 +1,5 @@
+import { provider } from "./providers";
+import type { Profile, ProjectRef } from "./model";
 import type { ReactNode } from "react";
 import { SegmentedTabs } from "../../components/SegmentedTabs";
 import {
@@ -11,6 +13,7 @@ import {
 import { useText } from "./text";
 export function ChatHeader({
   title,
+  native,
   task,
   terminal,
   settings,
@@ -22,6 +25,7 @@ export function ChatHeader({
   tabs,
 }: {
   title: string;
+  native: boolean;
   task: boolean;
   terminal: boolean;
   settings: () => void;
@@ -42,7 +46,7 @@ export function ChatHeader({
         {title}
       </h1>
       {tabs}
-      {!task && (
+      {!task && !native && (
         <SegmentedTabs
           id="at-chat"
           className="at-modes"
@@ -102,5 +106,30 @@ export function ChatHeader({
         </>
       )}
     </header>
+  );
+}
+
+export function ChatDetails({
+  members,
+  project,
+}: {
+  members: Profile[];
+  project?: ProjectRef;
+}) {
+  const t = useText();
+  return (
+    <div className="at-details">
+      <strong>{t("chatDetails")}</strong>
+      {members.map((p) => (
+        <div key={p.id}>
+          {p.name} · {p.machine?.name ?? t("local")} · {provider(p.tool).label}
+          <small>{p.role}</small>
+        </div>
+      ))}
+      <div>
+        {project?.name ?? t("chooseProject")}
+        <small>{project?.path}</small>
+      </div>
+    </div>
   );
 }

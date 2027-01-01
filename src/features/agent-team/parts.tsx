@@ -1,3 +1,4 @@
+import { provider } from "./providers";
 import { ArrowLeft, Bot, MessagesSquare, Users } from "lucide-react";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { ThemedSelect } from "../../components/ThemedSelect";
@@ -148,8 +149,7 @@ export function MemberLine({
       <span className="at-fill">
         <strong>{person.name}</strong>
         <small>
-          {person.machine?.name ?? t("local")} ·{" "}
-          {person.tool === "claude" ? "Claude Code" : "Codex"}
+          {person.machine?.name ?? t("local")} · {provider(person.tool).label}
         </small>
       </span>
       {children}

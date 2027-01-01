@@ -78,3 +78,28 @@ pub(crate) async fn agent_team_continue(
 ) -> Result<serde_json::Value, AppError> {
     request(window, store, Request::Send { delivery, prompt }).await
 }
+
+#[cfg(feature = "herdr")]
+#[tauri::command]
+pub(crate) async fn agent_team_native(
+    window: Webview,
+    store: State<'_, Arc<SkillStore>>,
+    delivery: uuid::Uuid,
+    action: String,
+    prompt: Option<String>,
+    approval: Option<String>,
+    after: Option<u64>,
+) -> Result<serde_json::Value, AppError> {
+    request(
+        window,
+        store,
+        Request::Native {
+            delivery,
+            action,
+            prompt,
+            request: approval,
+            after,
+        },
+    )
+    .await
+}

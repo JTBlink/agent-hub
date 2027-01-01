@@ -21,6 +21,33 @@ export function teamFixture(
   const storageKey = "agent-team-fixture";
   const target = args.target as Record<string, unknown> | undefined;
   switch (command) {
+    case "agent_team_native": {
+      const key = "native-" + args.delivery;
+      const previous = JSON.parse(sessionStorage.getItem(key) ?? "null");
+      if (args.action === "read") return ok(previous ?? { status: "unknown" });
+      if (args.action === "start" && previous)
+        throw new Error("Duplicate turn");
+      if (args.action === "allow" && args.approval !== previous?.request)
+        throw new Error("Stale approval");
+      const state =
+        args.action === "start"
+          ? {
+              seq: 2,
+              status: "permission",
+              request: args.delivery,
+              detail: "Review sample action",
+              answer: "Partial reply",
+            }
+          : {
+              seq: 3,
+              status: args.action === "stop" ? "interrupted" : "done",
+              answer:
+                args.action === "allow" ? "Approved result" : "Stopped result",
+            };
+      Object.assign(state, { session: "sample-session" });
+      sessionStorage.setItem(key, JSON.stringify(state));
+      return ok(state);
+    }
     case "agent_team_session":
       return ok(
         JSON.parse(sessionStorage.getItem("agent-session-snapshot") ?? "null"),

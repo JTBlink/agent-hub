@@ -27,6 +27,7 @@ export interface Room {
   seats: Record<string, string>;
 }
 export interface Thread {
+  native?: boolean;
   id: string;
   owner: string;
   projectId: string;
@@ -38,6 +39,7 @@ export type Connection =
   | { local: HerdrOpenedWorkspace; sessionId?: string }
   | { machine: MachineRef; pane: PaneRef };
 export interface Delivery {
+  native?: boolean;
   id: string;
   member: string;
   name: string;

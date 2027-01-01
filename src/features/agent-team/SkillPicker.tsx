@@ -1,3 +1,4 @@
+import { provider } from "./providers";
 import { useState } from "react";
 import { useAgentSidebarSkills } from "../../hooks/useAgentSidebarSkills";
 import { useText } from "./text";
@@ -24,7 +25,7 @@ export function SkillPicker({
   const selected = linked.find((p) => p.id === project);
   const { skills, loading, failed } = useAgentSidebarSkills(
     active ? 1 : undefined,
-    draft.tool === "claude" ? "claude_code" : draft.tool,
+    provider(draft.tool).skillKey,
     selected?.id,
     selected?.path,
   );

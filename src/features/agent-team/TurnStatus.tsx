@@ -1,7 +1,7 @@
+import { provider } from "./providers";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronRight, CircleAlert, LoaderCircle } from "lucide-react";
-import { herdrAgentLabel } from "../../lib/terminalAgents";
 import type { Delivery } from "./model";
 import { attention, type Reading } from "./replyStatus";
 import { useText } from "./text";
@@ -58,31 +58,32 @@ export function TurnStatus({
     sentAt && result?.receivedAt
       ? Math.max(1, Math.ceil((result.receivedAt - sentAt) / 1000))
       : undefined;
-  const label =
-    row.state === "sending"
-      ? t(sending ? "sending" : "unknown")
-      : row.state !== "sent"
-        ? t(row.state)
-        : status === "interrupted"
-          ? t("interrupted")
-          : status === "error"
-            ? translate("herdr.states.error")
-            : row.answer && !result?.structured
-              ? t("savedExcerpt")
-              : paused
-                ? t("autoPaused")
-                : blocked || working
-                  ? translate("herdr.states." + status)
-                  : result?.structured && status !== "working"
-                    ? elapsed
-                      ? t("workedFor").replace("{n}", String(elapsed))
-                      : translate("herdr.states.done")
-                    : waiting
-                      ? t("waiting")
-                      : row.turn
-                        ? t("noReply")
-                        : t("sent");
-  const spinning = sending || (!blocked && !paused && (working || waiting));
+  function describe() {
+    if (sending && row.state === "sending") return t("sending");
+    if (
+      status === "unknown" ||
+      status === "stopping" ||
+      status === "waiting" ||
+      status === "interrupted"
+    )
+      return t(status);
+    if (status === "error") return translate("herdr.states.error");
+    if (!row.native && row.state !== "sent")
+      return t(row.state === "sending" ? "unknown" : row.state);
+    if (row.answer && !result?.structured) return t("savedExcerpt");
+    if (paused) return t("autoPaused");
+    if (blocked || working) return translate("herdr.states." + status);
+    if (result?.structured && status !== "working")
+      return elapsed
+        ? t("workedFor").replace("{n}", String(elapsed))
+        : translate("herdr.states.done");
+    if (waiting) return t("waiting");
+    return t(row.turn ? "noReply" : "sent");
+  }
+  const label = describe();
+  const spinning =
+    (sending && row.state === "sending") ||
+    (!blocked && !paused && (working || waiting));
   return (
     <div className="at-turn-status">
       <div className="at-line">
@@ -113,7 +114,7 @@ export function TurnStatus({
       {details && (
         <div className="at-turn-info">
           <span>
-            {row.name} · {herdrAgentLabel(row.tool)} ·{" "}
+            {row.name} · {provider(row.tool).label} ·{" "}
             {row.machine?.name ?? t("local")}
           </span>
           <span>{row.path}</span>

@@ -21,7 +21,7 @@ import {
   type HerdrTarget,
 } from "../integrations/herdr/contracts";
 import { getErrorMessage } from "./error";
-import type { HerdrAgent } from "./terminalAgents";
+import { terminalProvider, type HerdrAgent } from "./terminalAgents";
 import { submitTerminalAgentPrompt, type TerminalSession } from "./terminalApi";
 
 const LAUNCH_SETTINGS_RECOVERY_BUSY = "AGENT_LAUNCH_SETTINGS_RECOVERY_BUSY";
@@ -73,7 +73,7 @@ export async function sendAgentSidebarRequest(
     input;
   if (nativeSessionId)
     return submitTerminalAgentPrompt(nativeSessionId, input.prompt);
-  const kind = target.agent === "claude_teams" ? "claude" : target.agent;
+  const kind = terminalProvider(target.agent).coreKind;
   if (conversation) {
     const saved = conversation.attachment.target;
     if (!isInstructionTarget(saved)) throw new Error(conversationUnavailable);

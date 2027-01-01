@@ -1,0 +1,116 @@
+// Private stdio adapter. Only user turns, explicit permission answers and interrupts are accepted.
+import { createInterface } from "node:readline";
+import { randomUUID } from "node:crypto";
+import { query } from "./sdk.mjs";
+
+const [executable, resume] = process.argv.slice(2);
+const send = (event) => process.stdout.write(JSON.stringify(event) + "\n");
+const requests = new Map();
+const inbox = [];
+let notify;
+let ended = false;
+async function* prompts() {
+  while (!ended) {
+    if (!inbox.length)
+      await new Promise((resolve) => {
+        notify = resolve;
+      });
+    if (inbox.length) yield inbox.shift();
+  }
+}
+
+const connection = query({
+  prompt: prompts(),
+  options: {
+    cwd: process.cwd(),
+    pathToClaudeCodeExecutable: executable,
+    ...(resume ? { resume } : {}),
+    includePartialMessages: true,
+    permissionMode: "default",
+    canUseTool(tool, input, { signal }) {
+      return new Promise((resolve) => {
+        const id = randomUUID();
+        const deny = { behavior: "deny", message: "Request cancelled" };
+        const cancel = () => {
+          requests.delete(id);
+          resolve(deny);
+        };
+        if (signal.aborted || ended) return cancel();
+        signal.addEventListener("abort", cancel, { once: true });
+        requests.set(id, (choice) => {
+          requests.delete(id);
+          signal.removeEventListener("abort", cancel);
+          resolve(
+            choice === "allow"
+              ? { behavior: "allow", updatedInput: input }
+              : deny,
+          );
+        });
+        send({
+          type: "control_request",
+          request_id: id,
+          request: { subtype: "can_use_tool", tool_name: tool, input },
+        });
+      });
+    },
+  },
+});
+const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
+lines.on("line", (line) => {
+  const packet = JSON.parse(line);
+  if (packet.type === "user") {
+    inbox.push(packet);
+    notify?.();
+  } else if (packet.type === "control_response") {
+    requests.get(packet.response.request_id)?.(
+      packet.response.response?.behavior,
+    );
+  } else if (packet.request?.subtype === "interrupt") {
+    void connection.interrupt().catch(() => connection.close());
+  }
+});
+lines.on("close", () => {
+  ended = true;
+  for (const reply of requests.values()) reply("deny");
+  notify?.();
+  connection.close();
+});
+try {
+  for await (const event of connection) {
+    if (event.parent_tool_use_id) continue;
+    if (event.type === "system" && event.subtype === "init") {
+      send({ type: "system", subtype: "init", session_id: event.session_id });
+    } else if (
+      event.type === "stream_event" &&
+      event.event.delta?.type === "text_delta"
+    ) {
+      send({
+        type: "stream_event",
+        session_id: event.session_id,
+        event: event.event,
+      });
+    } else if (event.type === "assistant") {
+      const content = event.message.content.filter((b) => b.type === "text");
+      for (const block of event.message.content) {
+        if (block.type === "tool_use")
+          send({ type: "activity", name: block.name });
+      }
+      if (content.length)
+        send({
+          type: "assistant",
+          session_id: event.session_id,
+          message: { content },
+        });
+    } else if (event.type === "result") {
+      send({
+        type: "result",
+        session_id: event.session_id,
+        subtype: event.subtype,
+        is_error: event.is_error,
+        result: event.result,
+      });
+    }
+  }
+} finally {
+  lines.close();
+}

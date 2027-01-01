@@ -17,6 +17,7 @@ export function ChatStream({
   const stream = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const following = useRef(true);
+  const current = useRef(thread);
   const [away, setAway] = useState(false);
   function jump() {
     const el = stream.current;
@@ -36,6 +37,8 @@ export function ChatStream({
   }, [active]);
   useLayoutEffect(() => {
     if (!active) return;
+    if (current.current === thread && !following.current) return;
+    current.current = thread;
     const frame = requestAnimationFrame(jump);
     return () => cancelAnimationFrame(frame);
   }, [active, thread, count]);

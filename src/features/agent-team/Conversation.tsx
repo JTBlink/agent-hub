@@ -1,8 +1,9 @@
+import { provider } from "./providers";
 import "./chat.css";
-import { ChatHeader } from "./ChatHeader";
+import { ChatHeader, ChatDetails } from "./ChatHeader";
 import { HistoryList } from "./HistoryList";
 import { SegmentedTabPanel } from "../../components/SegmentedTabs";
-import { SessionTerminal } from "./SessionTerminal";
+import { TerminalPanel } from "./TerminalPanel";
 import { rememberedThread } from "./chatWorkspace";
 import { ChatTabs } from "./ChatTabs";
 import { keepDraft, recallDraft } from "./messages";
@@ -16,6 +17,7 @@ import { ChatTools } from "./ChatTools";
 import { getErrorMessage } from "../../lib/error";
 import {
   leaderId,
+  matchesMachine,
   defaultOptions,
   validBinding,
   type Book,
@@ -111,6 +113,15 @@ export function Conversation({
     if (!task) selection.current = id;
   }, [task, id, selection]);
   const thread = book.threads.find((r) => r.owner === owner && r.id === id);
+  const [requestedNative, mode] = useState(draft?.native ?? true);
+  const [nativeBusy, setNativeBusy] = useState(false);
+  const canChoose =
+    !task &&
+    !room &&
+    provider(person.tool, !!person.machine).native &&
+    !thread &&
+    !/^Win/.test(navigator.platform);
+  const native = thread ? !!thread.native : canChoose && requestedNative;
   const [scope, choose] = useState(
     thread?.projectId ?? draft?.scope ?? defaultProject,
   );
@@ -121,10 +132,20 @@ export function Conversation({
   const [terminal, viewTerminal] = useState(false);
   const [seat, selectSeat] = useState("");
   const [pending, submitting] = useState(false);
-  function edit(value: string) {
+  function edit(value: string, selectedMode = native) {
     setBody(value);
     if (!task && !handoff)
-      keepDraft(owner, { body: value, scope, thread: id, options });
+      keepDraft(owner, {
+        native: selectedMode,
+        body: value,
+        scope,
+        thread: id,
+        options,
+      });
+  }
+  function changeMode(value: boolean) {
+    mode(value);
+    edit(body, value);
   }
   const [options, toggle] = useState<Options>(draft?.options ?? defaultOptions);
   const [preview, show] = useState(false);
@@ -170,6 +191,7 @@ export function Conversation({
     project && addressed && !changed
       ? {
           people: recipients,
+          native,
           turn: task ? undefined : turn,
           body: body.trim(),
           owner,
@@ -187,7 +209,9 @@ export function Conversation({
   );
   function switchThread(next?: Thread) {
     select(next?.id ?? "");
+    setNativeBusy(!!next?.native);
     const saved = recallDraft(owner, book, next?.id ?? "");
+    mode(saved?.native ?? true);
     choose(next?.projectId ?? saved?.scope ?? defaultProject);
     viewTerminal(false);
     browse(false);
@@ -214,11 +238,19 @@ export function Conversation({
         }
       />
     );
+  const invalidProvider =
+    !!delivery &&
+    !room &&
+    !task &&
+    (person.tool !== delivery.tool ||
+      !matchesMachine(person.machine, delivery.machine));
   const canSend =
     !!request &&
     !!body.trim() &&
     !incompatible.length &&
     !pending &&
+    !invalidProvider &&
+    !(native && nativeBusy) &&
     snapshot?.live !== false;
   const confirm = task || !!handoff || recipients.length > 1;
   function prepare() {
@@ -304,6 +336,7 @@ export function Conversation({
     const text = handoff || (!task && scope && id) ? "" : body;
     if (!task && !handoff) {
       keepDraft(owner, {
+        native,
         body: text,
         scope: v,
         thread: "",
@@ -314,12 +347,15 @@ export function Conversation({
     toggle(defaultOptions);
     choose(v);
     select("");
+    if (thread) mode(!!thread.native);
+    setNativeBusy(false);
     show(false);
     report("");
   }
   return (
     <section className={task ? "at-page" : "at-page at-conversation"}>
       <ChatHeader
+        native={native}
         title={title}
         task={task}
         terminal={terminal}
@@ -347,19 +383,7 @@ export function Conversation({
         }
       />
       {!task && details && (
-        <div className="at-details">
-          <strong>{t("chatDetails")}</strong>
-          {(room ? team : [person]).map((p) => (
-            <div key={p.id}>
-              {p.name} · {p.machine?.name ?? t("local")} · {p.tool}
-              <small>{p.role}</small>
-            </div>
-          ))}
-          <div>
-            {project?.name ?? t("chooseProject")}
-            <small>{project?.path}</small>
-          </div>
-        </div>
+        <ChatDetails members={terminalMembers} project={project} />
       )}
       {(task || terminal) && (
         <div className="at-scope">
@@ -388,49 +412,16 @@ export function Conversation({
           )}
         </div>
       )}
-      <SegmentedTabPanel
-        id="at-chat"
-        tab="terminal"
-        active={terminal}
-        className={terminal ? "at-terminal" : "hidden"}
-      >
-        {terminal &&
-          (delivery?.target && delivery.state === "sent" ? (
-            <SessionTerminal key={delivery.id} row={delivery} />
-          ) : (
-            <div className="at-intro">
-              <h2>
-                {selected.name} · {selected.machine?.name ?? t("local")} ·{" "}
-                {selected.tool}
-              </h2>
-              {error && <p role="alert">{error}</p>}
-              {delivery?.warning && <p role="alert">{delivery.warning}</p>}
-              {!project || !validBinding(selected, project) ? (
-                <p>
-                  {t("notLinked")}{" "}
-                  <button className="at-link" onClick={settings}>
-                    {t("settings")}
-                  </button>
-                </p>
-              ) : delivery &&
-                (delivery.state === "unknown" ||
-                  delivery.state === "sending") ? (
-                <p>{t("previousContext")}</p>
-              ) : (
-                <>
-                  <p>{t("startHint")}</p>
-                  <button
-                    className="app-button-primary"
-                    disabled={pending}
-                    onClick={() => void start()}
-                  >
-                    {t("startTerminal")}
-                  </button>
-                </>
-              )}
-            </div>
-          ))}
-      </SegmentedTabPanel>
+      <TerminalPanel
+        terminal={terminal}
+        selected={selected}
+        delivery={delivery}
+        error={error}
+        project={project}
+        settings={settings}
+        pending={pending}
+        start={start}
+      />
       <SegmentedTabPanel
         id="at-chat"
         tab="chat"
@@ -490,6 +481,7 @@ export function Conversation({
             />
           )}
           <ChatTimeline
+            nativeBusy={setNativeBusy}
             rows={rows}
             task={task}
             room={room}
@@ -529,6 +521,7 @@ export function Conversation({
         </ChatStream>
         <div className="at-compose">
           {pending && task && <small role="status">{t("sending")}</small>}
+          {invalidProvider && <small role="alert">{t("changed")}</small>}
           {snapshot?.live === false && (
             <small role="status">{t("disconnected")}</small>
           )}
@@ -574,6 +567,8 @@ export function Conversation({
                 task={task}
               />
               <ChatTools
+                native={native}
+                mode={canChoose ? changeMode : undefined}
                 task={task}
                 project={project}
                 availableProjects={availableProjects}

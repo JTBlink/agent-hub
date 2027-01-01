@@ -1,3 +1,4 @@
+import { NativeTurn } from "./NativeTurn";
 import { useRef } from "react";
 import { TerminalSquare, Reply, ArrowUp } from "lucide-react";
 import { CopyTextButton } from "../../components/CopyTextButton";
@@ -12,6 +13,7 @@ export function ChatTimeline({
   rows,
   task,
   pending,
+  nativeBusy,
   terminal,
   room,
   team,
@@ -25,6 +27,7 @@ export function ChatTimeline({
   rows: TimelineRow[];
   task: boolean;
   pending: boolean;
+  nativeBusy: (value: boolean) => void;
   terminal: boolean;
   room?: Room;
   team: Profile[];
@@ -137,6 +140,17 @@ export function ChatTimeline({
             {m.deliveries.map((d) => {
               const seated = !room || !!m.seats?.includes(room.seats[d.member]);
               const latest = last.get(d.member) === d.id && seated;
+              if (d.native)
+                return (
+                  <NativeTurn
+                    sending={pending && d.state === "sending"}
+                    key={d.id}
+                    row={d}
+                    at={m.at}
+                    quote={quote}
+                    onBusy={latest ? nativeBusy : undefined}
+                  />
+                );
               const recipient =
                 room && seated && team.find((p) => p.id !== d.member);
               if (m.terminalOnly && !task && d.state === "sent" && !d.warning)

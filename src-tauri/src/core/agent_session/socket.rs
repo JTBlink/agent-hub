@@ -21,7 +21,7 @@ use std::{
 };
 use uuid::Uuid;
 
-const VERSION: &str = "v1";
+const VERSION: &str = "v2";
 fn terminal_name(identity: &str) -> String {
     let hash = hex::encode(Sha256::digest(identity.as_bytes()));
     format!("asw-{}", &hash[..24])
@@ -153,14 +153,34 @@ pub(super) fn request(req: Request) -> Result<Value> {
     Ok(result["result"].take())
 }
 #[cfg(feature = "companion-cli")]
-fn serve(mut stream: UnixStream, store: &SkillStore) -> Result<()> {
+fn serve(mut stream: UnixStream, store: &std::sync::Arc<SkillStore>) -> Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(3)))?;
     stream.set_write_timeout(Some(Duration::from_secs(4)))?;
     let data = frame(&mut stream, 256 * 1024)?;
     ensure!(data["jsonrpc"] == "2.0", "Invalid RPC");
     let id = Uuid::parse_str(data["id"].as_str().context("Missing id")?)?.to_string();
     let req: Request = serde_json::from_value(data)?;
-    let result = match dispatch(store, req) {
+    let outcome = match req {
+        Request::Native {
+            delivery,
+            action,
+            prompt,
+            request,
+            after,
+        } => store.read_agent_team().and_then(|record| {
+            super::native::handle(
+                store,
+                &record.context("Missing Agent journal")?,
+                delivery,
+                &action,
+                prompt,
+                request,
+                after,
+            )
+        }),
+        _ => dispatch(store, req),
+    };
+    let result = match outcome {
         Ok(value) => json!({"jsonrpc":"2.0","id":id,"result":value}),
         Err(e) => json!({"jsonrpc":"2.0","id":id,"error":{"code":-32000,"message":e.to_string()}}),
     };
@@ -179,7 +199,7 @@ pub(crate) fn run(database: PathBuf) -> Result<()> {
         .write(true)
         .open(path.with_file_name("worker.lock"))?;
     FileExt::try_lock_exclusive(&guard)?;
-    let store = SkillStore::new(&database)?;
+    let store = std::sync::Arc::new(SkillStore::new(&database)?);
     if let Ok(meta) = path.symlink_metadata() {
         ensure!(
             meta.file_type().is_socket(),
@@ -189,8 +209,20 @@ pub(crate) fn run(database: PathBuf) -> Result<()> {
     }
     let listener = UnixListener::bind(&path)?;
     fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+    // A long-poll subscriber must never block an approval, interrupt or another chat.
+    let readers = std::sync::Arc::new(tokio::sync::Semaphore::new(24));
     for client in listener.incoming() {
-        let _ = serve(client?, &store);
+        let client = client?;
+        let Ok(permit) = readers.clone().try_acquire_owned() else {
+            continue;
+        };
+        let store = store.clone();
+        let _ = std::thread::Builder::new()
+            .name("session-rpc".into())
+            .spawn(move || {
+                let _permit = permit;
+                let _ = serve(client, &store);
+            });
     }
     Ok(())
 }

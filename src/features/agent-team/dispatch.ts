@@ -1,3 +1,5 @@
+import { provider } from "./providers";
+import { startNative } from "./nativeChat";
 import { audience, memberHistory } from "./rooms";
 import type { Text } from "./text";
 import { workspace } from "./store";
@@ -7,6 +9,7 @@ import {
   deliveryState,
   previousTarget,
   validBinding,
+  matchesMachine,
   type Book,
   type Room,
   type Delivery,
@@ -18,6 +21,7 @@ import {
 } from "./model";
 
 export interface Request {
+  native?: boolean;
   people: Profile[];
   project: ProjectRef;
   body: string;
@@ -34,6 +38,13 @@ export interface Request {
 export function plan(input: Request, t: Text) {
   const { people, project, body, options, thread, owner } = input;
   if (
+    (!!thread && !!thread.native !== !!input.native) ||
+    (input.native &&
+      (input.room ||
+        input.task ||
+        input.terminalOnly ||
+        people.length !== 1 ||
+        !provider(people[0].tool, !!people[0].machine).native)) ||
     (input.terminalOnly && (people.length !== 1 || input.task || input.from)) ||
     (!input.room && !people.length) ||
     !body.trim() ||
@@ -52,6 +63,11 @@ export function plan(input: Request, t: Text) {
       .find((d) => d.member === p.id);
     if (last?.state === "unknown" || last?.state === "sending")
       throw new Error(t("previousContext"));
+    if (
+      last &&
+      (last.tool !== p.tool || !matchesMachine(last.machine, p.machine))
+    )
+      throw new Error(t("changed"));
     if (input.terminalOnly && last?.target) throw new Error(t("changed"));
     const content = input.terminalOnly
       ? ""
@@ -65,7 +81,10 @@ export function plan(input: Request, t: Text) {
           input.room,
         );
     const prompt =
-      input.turn && !p.machine && !input.terminalOnly
+      input.turn &&
+      !input.native &&
+      provider(p.tool, !!p.machine).history &&
+      !input.terminalOnly
         ? "[AgentHub:" + input.turn + "]\n" + content
         : content;
     if (new TextEncoder().encode(prompt).length > 32768)
@@ -83,6 +102,7 @@ export async function dispatch(
     messageId = crypto.randomUUID();
   const thread = input.thread ?? {
     id: crypto.randomUUID(),
+    native: input.native,
     projectId: input.project.id,
     created: at,
     owner: input.owner,
@@ -93,7 +113,11 @@ export async function dispatch(
     id: crypto.randomUUID(),
     name: p.name,
     member: p.id,
-    turn: !p.machine && !input.terminalOnly ? input.turn : undefined,
+    native: input.native,
+    turn:
+      provider(p.tool, !!p.machine).history && !input.terminalOnly
+        ? input.turn
+        : undefined,
     path: link.path,
     tool: p.tool,
     machine: p.machine,
@@ -175,15 +199,17 @@ export async function dispatch(
     const rows = await workspace.perform(() =>
       Promise.all(
         targets.map(({ link, prompt, previous }, i) =>
-          deliver(
-            deliveries[i],
-            input.project,
-            link.space,
-            prompt,
-            previous,
-            t,
-            !input.room && !input.task,
-          ),
+          input.native
+            ? startNative(deliveries[i], prompt, t)
+            : deliver(
+                deliveries[i],
+                input.project,
+                link.space,
+                prompt,
+                previous,
+                t,
+                !input.room && !input.task,
+              ),
         ),
       ),
     );

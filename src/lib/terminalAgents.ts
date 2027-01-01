@@ -1,15 +1,23 @@
-/** Native Agent choices shared by terminal launch adapters. */
-export type HerdrAgent =
-  "codex" | "claude" | "claude_teams" | "opencode" | "hermes";
+import registry from "./agentProviders.json";
+export type HerdrAgent = keyof typeof registry;
+const keys = Object.keys(registry) as HerdrAgent[];
+export const herdrAgents = keys.map((id) => ({
+  id,
+  label: registry[id].label,
+  toolKey: registry[id].toolKey,
+}));
 
-export const herdrAgents: { id: HerdrAgent; label: string; toolKey: string }[] =
-  [
-    { id: "codex", label: "Codex", toolKey: "codex" },
-    { id: "claude", label: "Claude Code", toolKey: "claude_code" },
-    { id: "claude_teams", label: "Claude Agent Teams", toolKey: "claude_code" },
-    { id: "opencode", label: "OpenCode", toolKey: "opencode" },
-    { id: "hermes", label: "Hermes Agent", toolKey: "hermes" },
-  ];
+// HC hosting is common to all launchers. Extra protocols must be explicitly declared.
+export function terminalProvider(id: HerdrAgent) {
+  const entry = registry[id];
+  return {
+    coreKind: entry && "coreKind" in entry ? entry.coreKind : id,
+    history: entry && "history" in entry ? entry.history : undefined,
+    native: entry && "native" in entry ? entry.native : undefined,
+    label: entry?.label ?? id,
+    skillKey: entry?.toolKey ?? id,
+  };
+}
 
 export const herdrAgentLabel = (agent: HerdrAgent) =>
   herdrAgents.find((item) => item.id === agent)!.label;

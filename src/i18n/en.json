@@ -1,5 +1,12 @@
 {
   "agentTeam": {
+    "transport": "Execution mode",
+    "managed": "Terminal hosted",
+    "native": "Native chat",
+    "allowOnce": "Allow once",
+    "deny": "Deny",
+    "stop": "Stop",
+    "stopping": "Stopping",
     "interrupted": "Interrupted",
     "replyQuote": "Quote reply",
     "copyCode": "Copy code",

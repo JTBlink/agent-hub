@@ -1,0 +1,200 @@
+use super::{protocol::Protocol, Native};
+use serde_json::json;
+use uuid::Uuid;
+
+#[test]
+fn codex_matches_thread_turn_and_approval_before_finishing() {
+    let id = Uuid::new_v4().to_string();
+    let mut p = Protocol::new(Native::CodexAppServer, None, "hi".into());
+    assert_eq!(p.first()["method"], "initialize");
+    assert_eq!(
+        p.frame(&json!({"id":1,"result":{}}), "/work", &mut |_| {})
+            .unwrap()[1]["method"],
+        "thread/start"
+    );
+    assert_eq!(
+        p.frame(
+            &json!({"id":2,"result":{"thread":{"id":id}}}),
+            "/work",
+            &mut |_| {}
+        )
+        .unwrap()[0]["method"],
+        "turn/start"
+    );
+    p.frame(
+        &json!({"id":3,"result":{"turn":{"id":"turn"}}}),
+        "/work",
+        &mut |_| {},
+    )
+    .unwrap();
+    let mut events = Vec::new();
+    for (turn, text) in [("wrong", "private"), ("turn", "public")] {
+        p.frame(&json!({"method":"item/agentMessage/delta","params":{"threadId":id,"turnId":turn,"delta":text}}),"/work",&mut |e|events.push(e)).unwrap();
+    }
+    assert_eq!(events.len(), 1);
+    assert_eq!(p.text, "public");
+    p.frame(&json!({"id":42,"method":"item/commandExecution/requestApproval","params":{"threadId":id,"turnId":"turn","command":"example"}}),"/work",&mut |_|{}).unwrap();
+    assert_eq!(p.control("deny").unwrap()["result"]["decision"], "decline");
+    assert!(p.control("allow").is_err());
+    p.frame(&json!({"method":"turn/completed","params":{"threadId":id,"turn":{"id":"turn","status":"completed"}}}),"/work",&mut |_|{}).unwrap();
+    assert!(p.done);
+}
+#[test]
+fn claude_stream_keeps_only_public_text_and_rejects_session_changes() {
+    let id = Uuid::new_v4();
+    let mut p = Protocol::new(Native::ClaudeSdk, Some(id), "hello".into());
+    assert_eq!(p.first()["type"], "user");
+    p.frame(
+        &json!({"type":"system","subtype":"init","session_id":id.to_string()}),
+        "/",
+        &mut |_| {},
+    )
+    .unwrap();
+    p.frame(&json!({"type":"assistant","message":{"content":[{"type":"thinking","text":"private"},{"type":"text","text":"reply"}]}}),"/",&mut |_|{}).unwrap();
+    assert_eq!(p.text, "reply");
+    assert!(p
+        .frame(
+            &json!({"type":"system","subtype":"init","session_id":Uuid::new_v4().to_string()}),
+            "/",
+            &mut |_| {}
+        )
+        .is_err());
+    p.frame(
+        &json!({"type":"result","subtype":"success","session_id":id.to_string(),"result":"answer"}),
+        "/",
+        &mut |_| {},
+    )
+    .unwrap();
+    assert!(p.done);
+    assert_eq!(p.text, "answer");
+}
+
+#[test]
+fn reconnect_uses_public_checkpoint_and_never_replays_a_delivery() {
+    use super::{handle, jobs, Job, Run, SkillStore};
+    use std::{fs, os::unix::fs::PermissionsExt, sync::Arc, time::Instant};
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("test.db");
+    let store = Arc::new(SkillStore::new(&db).unwrap());
+    let id = Uuid::new_v4();
+    let session = Uuid::new_v4();
+    let program = dir.path().join("codex");
+    let script = r#"#!/bin/sh
+set -eu
+read -r init
+echo '{"id":1,"result":{}}'
+read -r initialized
+read -r create
+echo '{"id":2,"result":{"thread":{"id":"SESSION"}}}'
+read -r prompt
+echo '{"id":3,"result":{"turn":{"id":"t"}}}'
+echo '{"method":"item/agentMessage/delta","params":{"threadId":"SESSION","turnId":"t","delta":"public"}}'
+echo '{"id":21,"method":"item/commandExecution/requestApproval","params":{"threadId":"SESSION","turnId":"t","command":"private-example"}}'
+read -r decision
+case "$decision" in *decline*) ;; *) exit 1;; esac
+echo '{"method":"turn/completed","params":{"threadId":"SESSION","turn":{"id":"t","status":"completed"}}}'
+"#;
+    fs::write(&program, script.replace("SESSION", &session.to_string())).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+    let data = json!({"version":1,"people":[],"runs":[],"rooms":[],"threads":[{"native":true,"owner":"coco","messages":[{"deliveries":[{"id":id.to_string(),"native":true,"member":"coco","state":"sending"}]}]}]});
+    store.save_agent_team(0, data.clone()).unwrap();
+    let record = store.read_agent_team().unwrap().unwrap();
+    let (tx, rx) = tokio::sync::mpsc::channel(1);
+    jobs().lock().unwrap().insert(
+        id,
+        Job {
+            control: tx,
+            store: store.clone(),
+            checkpoint: Instant::now(),
+            view: json!({"seq":1,"events":[],"status":"waiting","answer":""}),
+        },
+    );
+    let run = Run {
+        id,
+        program,
+        cwd: dir.path().to_owned(),
+        protocol: Protocol::new(Native::CodexAppServer, None, "test".into()),
+        control: rx,
+    };
+    let worker = std::thread::spawn(move || run.finish());
+    let mut view = json!({"seq":1});
+    for _ in 0..5 {
+        view = handle(
+            &store,
+            &record,
+            id,
+            "read",
+            None,
+            None,
+            view["seq"].as_u64(),
+        )
+        .unwrap();
+        if view["status"] == "permission" {
+            break;
+        }
+    }
+    assert_eq!(view["status"], "permission");
+    let saved = store.native_receipt(id).unwrap().unwrap();
+    assert_eq!(saved["answer"], "public");
+    assert_eq!(saved["status"], "unknown");
+    assert!(!saved.to_string().contains("private-example"));
+    assert!(handle(
+        &store,
+        &record,
+        id,
+        "allow",
+        None,
+        Some("expired".into()),
+        None
+    )
+    .is_err());
+    handle(
+        &store,
+        &record,
+        id,
+        "deny",
+        None,
+        Some(view["request"].as_str().unwrap().into()),
+        None,
+    )
+    .unwrap();
+    worker.join().unwrap();
+    let reopened = Arc::new(SkillStore::new(&db).unwrap());
+    let state = handle(
+        &reopened,
+        &record,
+        id,
+        "start",
+        None,
+        None,
+        view["seq"].as_u64(),
+    )
+    .unwrap();
+    assert_eq!(state["status"], "done");
+    assert_eq!(state["session"], session.to_string());
+    assert_eq!(state["events"][0]["kind"], "control");
+    assert!(state["detail"].is_null());
+    let mut empty = data;
+    empty["threads"] = json!([]);
+    reopened.save_agent_team(1, empty).unwrap();
+    assert!(reopened.native_receipt(id).unwrap().is_none());
+}
+
+#[test]
+fn provider_catalog_requires_explicit_structured_capabilities() {
+    use super::super::provider::lookup;
+    for tool in ["opencode", "hermes", "claude_teams"] {
+        let entry = lookup(tool).unwrap();
+        assert!(entry.native.is_none() && entry.history.is_none());
+    }
+    assert_eq!(
+        lookup("claude_teams").unwrap().core_kind.as_deref(),
+        Some("claude")
+    );
+    assert_eq!(lookup("claude").unwrap().native, Some(Native::ClaudeSdk));
+    assert_eq!(
+        lookup("codex").unwrap().native,
+        Some(Native::CodexAppServer)
+    );
+    assert!(lookup("not-installed").is_none());
+}

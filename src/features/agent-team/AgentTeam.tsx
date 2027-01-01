@@ -1,3 +1,4 @@
+import { provider } from "./providers";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { initialMessage } from "./messages";
@@ -113,8 +114,7 @@ function Home({
           <h2>{member === leaderId ? t("assistant") : person.name}</h2>
           <p className="at-text">{person.role}</p>
           <small>
-            {person.machine?.name ?? t("local")} ·{" "}
-            {person.tool === "claude" ? "Claude Code" : "Codex"}
+            {person.machine?.name ?? t("local")} · {provider(person.tool).label}
           </small>
         </div>
       </div>
