@@ -6,6 +6,7 @@
 
 开始任务前，读取 [AgentHub 项目规则](.agents/rules/project/README.md)，按场景查 [跨仓通用规则](.agents/rules/README.md)。模块独有约定从该模块的 `AGENTS.md` 读取。
 
+- 每次设计新功能、改版或更新原型前，先按[现状核实与功能保留](.agents/rules/project/prototypes.md#先核实现状再设计)查看真实实现、布局和已有操作。默认保留已实现的功能。正式实现变化时，主动查找、对齐并回验相关原型，无需等待另行提醒。
 - 实现、重构或审查代码前，查 [代码质量通用规则](.agents/rules/code-quality.md)和 [AgentHub 代码规范](.agents/rules/project/coding-standards.md)。
 - 新增或调整测试时，按[测试目录与命名](.agents/rules/project/coding-standards.md#测试目录与命名)将模块专用测试放在被测文件所在目录的 `tests/` 子目录。页面与原型验证按[浏览器验收](.agents/rules/project/delivery.md#浏览器验收)执行。
 - 修改已知热点或处理性能回归时，查 [性能与资源通用规则](.agents/rules/performance.md)和 [AgentHub 性能入口](.agents/rules/project/coding-standards.md#性能与资源使用)。
