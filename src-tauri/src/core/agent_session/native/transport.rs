@@ -1,3 +1,4 @@
+use super::protocol::{Direct, Protocol};
 use super::{idle, publish, Native, Run};
 use anyhow::{ensure, Context, Result};
 use serde_json::Value;
@@ -24,7 +25,7 @@ impl Run {
             .to_owned();
 
         let mut sdk = None;
-        let mut command = match self.protocol.adapter {
+        let mut command = match self.adapter {
             Native::Acp => {
                 let mut cmd = Command::new(&self.program);
                 cmd.args(&self.args);
@@ -55,7 +56,7 @@ impl Run {
                     .context("Claude Agent SDK requires Node.js")?;
                 let mut cmd = Command::new(node);
                 cmd.arg(adapter).arg(&self.program);
-                if let Some(session) = &self.protocol.session {
+                if let Some(session) = &self.session {
                     cmd.arg(session);
                 }
                 sdk = Some(dir);
@@ -76,6 +77,13 @@ impl Run {
             .stderr(Stdio::null())
             .kill_on_drop(true)
             .spawn()?;
+        if self.adapter == Native::Acp {
+            let result = super::acp::execute(self, &mut child).await;
+            if timeout(Duration::from_secs(3), child.wait()).await.is_err() {
+                let _ = child.kill().await;
+            }
+            return result;
+        }
         let mut input = child.stdin.take().context("No provider input")?;
         let mut lines = BufReader::new(
             child
@@ -101,24 +109,36 @@ impl Run {
         lines: &mut tokio::io::Lines<impl tokio::io::AsyncBufRead + Unpin>,
         child: &mut tokio::process::Child,
     ) -> Result<()> {
+        let adapter = match self.adapter {
+            Native::CodexAppServer => Direct::CodexAppServer,
+            Native::ClaudeSdk => Direct::ClaudeSdk,
+            Native::Acp => unreachable!("ACP uses the SDK transport"),
+        };
+        let mut reused = false;
         loop {
+            let mut protocol = Protocol::new(
+                adapter,
+                self.session.clone(),
+                std::mem::take(&mut self.prompt),
+            );
+            protocol.accepted = reused;
             let id = self.id;
-            write(input, &self.protocol.first()).await?;
+            write(input, &protocol.first()).await?;
             // Reused SDK queries can stream a second response without a second init.
-            if self.protocol.adapter == Native::ClaudeSdk
-                && self.protocol.session.is_some()
-                && self.protocol.accepted
+            if protocol.adapter == Direct::ClaudeSdk
+                && protocol.session.is_some()
+                && protocol.accepted
             {
                 publish(
                     id,
-                    serde_json::json!({"kind":"started","session":self.protocol.session_id()}),
+                    serde_json::json!({"kind":"started","session":protocol.session_id()}),
                 );
             }
             let mut stop_deadline = None;
-            while !self.protocol.done {
-                let deadline = if self.protocol.interrupted || self.protocol.acp.cancelling {
+            while !protocol.done {
+                let deadline = if protocol.interrupted {
                     10
-                } else if self.protocol.accepted {
+                } else if protocol.accepted {
                     3600
                 } else {
                     90
@@ -136,52 +156,29 @@ impl Run {
                     }
                     action = self.control.recv() => {
                         let action = action.context("Agent control disconnected")?;
-                        self.protocol.control(&action)?
+                        protocol.control(&action)?
                     }
                     line = lines.next_line() => {
                         let line = line?.context("Agent exited before confirmation")?;
                         if line.trim().is_empty() { continue; }
                         ensure!(line.len() <= 8 * 1024 * 1024, "Agent frame too large");
                         let frame: Value = serde_json::from_str(&line).context("Invalid agent protocol")?;
-                        self.protocol.frame(&frame, cwd, &mut |event| publish(id, event))?
+                        protocol.frame(&frame, cwd, &mut |event| publish(id, event))?
                     }
                 };
                 for reply in replies {
                     write(input, &reply).await?;
                 }
             }
-            if self.protocol.adapter == Native::CodexAppServer
-                || self.protocol.interrupted
-                || self.protocol.acp.cancelling
+            self.interrupted = protocol.interrupted;
+            self.session = protocol.session;
+            if protocol.adapter == Direct::CodexAppServer
+                || protocol.interrupted
+                || !idle::wait_next(self, child).await
             {
                 break;
             }
-            let Some(mut next) = idle::offer(self) else {
-                break;
-            };
-            self.settle(Ok(()));
-            // Drop the completed payload while waiting. Only the validated caller
-            // can claim this stream, otherwise release the SDK after one idle minute.
-            self.protocol.prompt = String::new();
-            self.protocol.text = String::new();
-            let ready = tokio::select! {
-                result=&mut next=>result.ok(),
-                _=tokio::time::sleep(Duration::from_secs(60))=>None,
-                _=child.wait()=>None,
-            };
-            idle::close(id);
-            next.close();
-            let Some(mut run) = ready.or_else(|| next.try_recv().ok()) else {
-                break;
-            };
-            if run.protocol.adapter == Native::Acp {
-                run.protocol.acp.reused = true;
-                run.protocol.acp.can_load = self.protocol.acp.can_load;
-                run.protocol.accept(&mut |event| publish(run.id, event));
-            } else {
-                run.protocol.accepted = true;
-            }
-            *self = run;
+            reused = true;
         }
         Ok(())
     }

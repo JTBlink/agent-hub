@@ -1,6 +1,7 @@
 //! Probe trusted launchers without creating a chat or passing any user input.
 use super::{
-    protocol::{acp, Protocol},
+    acp,
+    protocol::{Direct, Protocol},
     Native,
 };
 use crate::core::{agent_launch_config, central_repo, tool_detection};
@@ -157,10 +158,13 @@ async fn probe(adapter: Native, program: &Path, args: &[String], cwd: &Path) -> 
         cmd.args(args);
     }
     let mut child = cmd.spawn()?;
+    if adapter == Native::Acp {
+        return acp::probe(&mut child).await;
+    }
     let mut input = child.stdin.take().context("No stdin")?;
     let mut lines =
         BufReader::new(child.stdout.take().context("No stdout")?.take(1024 * 1024)).lines();
-    let first = Protocol::new(adapter, None, String::new()).first();
+    let first = Protocol::new(Direct::CodexAppServer, None, String::new()).first();
     input.write_all(format!("{first}\n").as_bytes()).await?;
     let mut expected = 1;
     while let Some(line) = lines.next_line().await? {
@@ -172,12 +176,6 @@ async fn probe(adapter: Native, program: &Path, args: &[String], cwd: &Path) -> 
             return Ok(json!({"status":"auth"}));
         }
         ensure!(v["error"].is_null(), "Provider handshake failed");
-        if adapter == Native::Acp {
-            let can_load = acp::capabilities(&v)?;
-            return Ok(
-                json!({"status":"ready","canLoad":can_load,"protocolVersion":1,"authAdvertised":v["result"]["authMethods"].as_array().is_some_and(|a|!a.is_empty())}),
-            );
-        }
         if expected == 1 {
             expected = 2;
             input.write_all(b"{\"method\":\"initialized\",\"params\":{}}\n{\"method\":\"account/read\",\"id\":2,\"params\":{\"refreshToken\":false}}\n").await?;

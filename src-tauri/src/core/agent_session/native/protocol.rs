@@ -1,15 +1,17 @@
 //! Translate provider frames. Only public text and explicit requests leave this adapter.
-use super::Native;
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Direct {
+    CodexAppServer,
+    ClaudeSdk,
+}
 use anyhow::{ensure, Context, Result};
-pub(super) mod acp;
 mod claude;
 mod codex;
 use serde_json::{json, Value};
 use uuid::Uuid;
 
 pub(super) struct Protocol {
-    pub adapter: Native,
-    pub acp: acp::State,
+    pub adapter: Direct,
     pub session: Option<String>,
     pub turn: Option<String>,
     pub prompt: String,
@@ -23,9 +25,8 @@ pub(super) struct Protocol {
 }
 
 impl Protocol {
-    pub fn new(adapter: Native, session: Option<String>, prompt: String) -> Self {
+    pub fn new(adapter: Direct, session: Option<String>, prompt: String) -> Self {
         Self {
-            acp: Default::default(),
             adapter,
             session,
             turn: None,
@@ -40,10 +41,7 @@ impl Protocol {
         }
     }
     pub fn first(&mut self) -> Value {
-        if self.adapter == Native::Acp {
-            return self.acp_first();
-        }
-        if self.adapter == Native::CodexAppServer {
+        if self.adapter == Direct::CodexAppServer {
             json!({"id":1,"method":"initialize","params":{"clientInfo":{"name":"agent_hub","title":"AgentHub","version":env!("CARGO_PKG_VERSION")},"capabilities":{"experimentalApi":false}}})
         } else {
             self.submitted = true;
@@ -65,15 +63,12 @@ impl Protocol {
         self.session.clone().unwrap_or_default()
     }
     pub fn control(&mut self, action: &str) -> Result<Vec<Value>> {
-        if self.adapter == Native::Acp {
-            return self.acp_control(action);
-        }
         Ok(vec![self.direct_control(action)?])
     }
     fn direct_control(&mut self, action: &str) -> Result<Value> {
         if action == "stop" {
             self.interrupted = true;
-            return if self.adapter == Native::CodexAppServer {
+            return if self.adapter == Direct::CodexAppServer {
                 Ok(
                     json!({"method":"turn/interrupt","id":4,"params":{"threadId":self.session_id(),"turnId":self.turn.as_ref().context("Not running")?}}),
                 )
@@ -85,7 +80,7 @@ impl Protocol {
         }
         ensure!(matches!(action, "allow" | "deny"), "Unsupported action");
         let (id, input) = self.pending.take().context("No current approval")?;
-        Ok(if self.adapter == Native::CodexAppServer {
+        Ok(if self.adapter == Direct::CodexAppServer {
             json!({"id":id,"result":{"decision":if action=="allow" {"accept"}else{"decline"}}})
         } else {
             let response = if action == "allow" {
@@ -135,9 +130,8 @@ impl Protocol {
         emit: &mut impl FnMut(Value),
     ) -> Result<Vec<Value>> {
         match self.adapter {
-            Native::Acp => self.acp_frame(v, cwd, emit),
-            Native::CodexAppServer => self.codex_frame(v, cwd, emit),
-            Native::ClaudeSdk => {
+            Direct::CodexAppServer => self.codex_frame(v, cwd, emit),
+            Direct::ClaudeSdk => {
                 self.claude_frame(v, emit)?;
                 Ok(vec![])
             }

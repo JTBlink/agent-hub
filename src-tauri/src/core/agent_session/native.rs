@@ -1,4 +1,5 @@
 //! Native conversations live in the HC service, never in a desktop-owned child.
+mod acp;
 mod events;
 mod idle;
 pub(super) mod probe;
@@ -33,7 +34,10 @@ pub(super) struct Run {
     cwd: PathBuf,
     program: PathBuf,
     args: Vec<String>,
-    protocol: protocol::Protocol,
+    adapter: Native,
+    session: Option<String>,
+    prompt: String,
+    interrupted: bool,
     control: mpsc::Receiver<String>,
 }
 fn locate(record: &TeamRecord, id: Uuid) -> Option<(&Value, &Value, &Value)> {
@@ -191,7 +195,7 @@ pub(crate) fn handle(
         if *adapter != Native::Acp {
             Uuid::parse_str(session)?;
         }
-        ensure!(protocol::acp::valid_id(session), "Invalid provider session");
+        ensure!(acp::valid_id(session), "Invalid provider session");
         Some(session.to_owned())
     } else {
         None
@@ -204,7 +208,10 @@ pub(crate) fn handle(
         args,
         program,
         control: rx,
-        protocol: protocol::Protocol::new(*adapter, previous, prompt),
+        adapter: *adapter,
+        session: previous,
+        prompt,
+        interrupted: false,
     };
     store.save_native_receipt(
         id,
@@ -251,7 +258,7 @@ impl Run {
             return;
         };
         let view = &mut job.view;
-        view["status"] = json!(if self.protocol.interrupted && self.protocol.done {
+        view["status"] = json!(if self.interrupted && result.is_ok() {
             "interrupted"
         } else if result.is_ok() {
             "done"

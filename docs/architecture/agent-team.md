@@ -36,11 +36,17 @@
 | Claude Agent Teams                         | 沿用 Claude 的团队模式                                                                                                             | 使用原终端                                                             |
 | 自定义 ACP                                 | 本机配置文件明确注册的独立程序                                                                                                     | 没有注册交互启动方式时只开放原生单聊                                   |
 
+### 官方 Rust ACP SDK
+
+Unix 配套 CLI 使用 [官方 Rust SDK](https://github.com/agentclientprotocol/rust-sdk) 的 `agent-client-protocol` 5.10.0，编译需 Rust 1.88 或更高版本。依赖随 `companion-cli` 启用。运行时只在 HC 托管的 Session Worker 内创建 ACP Client。Worker 将子进程的标准输入输出交给 SDK 的 ByteStreams，初始化、会话创建和加载、提示、取消、通知及权限响应都直接使用 SDK 类型。探测只发起初始化。Codex App Server 和 Claude SDK 单独处理各自的协议。
+
+聊天端接收同一套公开事件和回执。新一轮只接收绑定会话的通知，加载过程的历史和私有推理不再追加。权限只匹配唯一的一次性选项，重复或长期授权选项不会被当作一次性授权。没有 ACP 支持的交互式程序继续通过 HC 的 PTY 使用。
+
 ### 接入一个新工具
 
 1. 先确认目标机器上的交互启动参数。只有支持该程序的 HC 启动器才可注册终端入口。普通终端只开放挂接与手动操作。不能根据提示符或屏幕内容推断任务完成。
 2. 如工具提供稳定公开日志，增加 [历史读取器](../../src-tauri/src/core/terminal/handoff/session.rs)，在能力表声明 history。核对前台进程、实例、目录及会话 ID。按消息标记合并聊天发送和 TUI 手动输入。快照最多读取末尾 4 MiB 和 80 轮。离线记录仅供阅读，群聊和远端不使用本机快照。
-3. 如工具支持 [ACP v1](https://agentclientprotocol.com/protocol/v1/initialization)，声明 native 为 acp 和专用 acpArgs，复用 [协议实现](../../src-tauri/src/core/agent_session/native/protocol/acp.rs)。自定义程序可在标准版当前用户的 `~/.agent-hub/acp-agent.json` 登记，例如 `{"program":"/absolute/path/to/my-agent","args":["acp"]}`。文件最多 8 KiB，当前用户所有，禁止组及其他用户写入，不允许符号链接。仅用独立 argv 执行，不能覆盖内置条目。不要在参数中写入密钥。
+3. 如工具支持 [ACP v1](https://agentclientprotocol.com/protocol/v1/initialization)，声明 native 为 acp 和专用 acpArgs，复用 [Worker 的 ACP 接入](../../src-tauri/src/core/agent_session/native/acp.rs)。自定义程序可在标准版当前用户的 `~/.agent-hub/acp-agent.json` 登记，例如 `{"program":"/absolute/path/to/my-agent","args":["acp"]}`。文件最多 8 KiB，当前用户所有，禁止组及其他用户写入，不允许符号链接。仅用独立 argv 执行，不能覆盖内置条目。不要在参数中写入密钥。
 4. 在成员设置点「检测接入能力」。新建原生聊天发送前也会检查。探测在独立目录进行，限时 10 秒。ACP 只发送 initialize，检查版本和能力，握手成功不等于模型账户可用。缺少程序、依赖、登录或超时分别提示。仅在协议允许时使用 [session/load](https://agentclientprotocol.com/protocol/v1/session-setup)，加载期历史不追加到新答复。工具不能恢复且原进程已退出时，需要新建会话。
 5. 原生工具输出统一的公开文本、活动、审批和终态。ACP 默认不授予客户端文件系统与终端执行能力，只允许本次授权或拒绝。停止时取消待决审批并发送 [session/cancel](https://agentclientprotocol.com/protocol/v1/prompt-turn)，收到终态后再标记中断。新增专用协议只需在 Worker 中增加适配、校验、探测和测试，聊天视图无需按厂商分支。
 

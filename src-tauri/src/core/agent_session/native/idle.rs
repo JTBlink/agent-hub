@@ -1,4 +1,4 @@
-//! A completed delivery offers its still-open SDK input stream to exactly one
+//! A completed delivery offers its still-open Claude or ACP connection to one
 //! verified successor. A closed offer never consumed a prompt, so resume is safe.
 use super::{HashMap, Mutex, OnceLock, PathBuf, Run, Uuid};
 use tokio::sync::oneshot;
@@ -17,7 +17,7 @@ fn offers() -> &'static Mutex<HashMap<Uuid, Offer>> {
 }
 
 pub(super) fn offer(run: &Run) -> Option<oneshot::Receiver<Run>> {
-    let session = run.protocol.session.clone()?;
+    let session = run.session.clone()?;
     let mut idle = offers().lock().unwrap_or_else(|e| e.into_inner());
     if idle.len() >= 4 {
         return None;
@@ -53,10 +53,30 @@ pub(super) fn reuse(previous: Uuid, run: Run) -> Option<Run> {
             if offer.program == run.program
                 && offer.cwd == run.cwd
                 && offer.args == run.args
-                && Some(&offer.session) == run.protocol.session.as_ref() =>
+                && Some(&offer.session) == run.session.as_ref() =>
         {
             offer.sender.send(run).err()
         }
         _ => Some(run),
     }
+}
+
+pub(super) async fn wait_next(run: &mut Run, child: &mut tokio::process::Child) -> bool {
+    let Some(mut next) = offer(run) else {
+        return false;
+    };
+    run.settle(Ok(()));
+    run.prompt = String::new();
+    let ready = tokio::select! {
+        result=&mut next=>result.ok(),
+        _=tokio::time::sleep(std::time::Duration::from_secs(60))=>None,
+        _=child.wait()=>None,
+    };
+    close(run.id);
+    next.close();
+    let Some(successor) = ready.or_else(|| next.try_recv().ok()) else {
+        return false;
+    };
+    *run = successor;
+    true
 }
