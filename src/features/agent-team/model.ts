@@ -35,7 +35,8 @@ export interface Thread {
   messages: Message[];
 }
 export type Connection =
-  { local: HerdrOpenedWorkspace } | { machine: MachineRef; pane: PaneRef };
+  | { local: HerdrOpenedWorkspace; sessionId?: string }
+  | { machine: MachineRef; pane: PaneRef };
 export interface Delivery {
   id: string;
   member: string;

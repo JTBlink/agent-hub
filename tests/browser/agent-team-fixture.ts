@@ -21,6 +21,15 @@ export function teamFixture(
   const storageKey = "agent-team-fixture";
   const target = args.target as Record<string, unknown> | undefined;
   switch (command) {
+    case "agent_team_session":
+      return ok(
+        JSON.parse(sessionStorage.getItem("agent-session-snapshot") ?? "null"),
+      );
+    case "agent_team_continue": {
+      const record = JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
+      const messages = record.data.threads[0].messages;
+      return ok(messages.at(-2).deliveries[0].target.local.target);
+    }
     case "agent_team_reply":
       return ok("Preview · Terminal output");
     case "agent_team_read":
@@ -36,6 +45,12 @@ export function teamFixture(
       );
       return ok(revision);
     }
+    case "herdr_inventory":
+      return ok({
+        installed: true,
+        local_hostname: "studio.local",
+        sessions: [],
+      });
     case "herdr_machines":
       return ok([machine]);
     case "herdr_remote_snapshot":

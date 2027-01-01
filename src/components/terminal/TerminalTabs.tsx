@@ -1,11 +1,6 @@
-import {
-  useLayoutEffect,
-  useRef,
-  useState,
-  type DragEvent,
-  type ReactNode,
-} from "react";
+import { useState, type DragEvent, type ReactNode } from "react";
 import { LoaderCircle, TerminalSquare } from "lucide-react";
+import { WorkspaceTabStrip } from "../WorkspaceTabStrip";
 import { TabCloseButton } from "../TabCloseButton";
 import { AgentIcon } from "../AgentIcon";
 import { useTranslation } from "react-i18next";
@@ -115,38 +110,6 @@ export function TerminalTabs({
   canMove?: (source: TerminalTab, anchor: TerminalTab) => boolean;
 }) {
   const { t } = useTranslation();
-  const stripRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const strip = stripRef.current;
-    if (!strip) return;
-    let previous: HTMLElement | null = null;
-    const revealSelection = () => {
-      const selected = strip.querySelector<HTMLElement>(
-        '[role="tab"][aria-selected="true"]',
-      );
-      if (selected === previous) return;
-      previous = selected;
-      const tab = selected?.parentElement;
-      if (!tab || strip.clientWidth === 0) return;
-      const left = tab.offsetLeft;
-      const right = left + tab.offsetWidth;
-      if (left < strip.scrollLeft) {
-        strip.scrollLeft = left;
-      } else if (right > strip.scrollLeft + strip.clientWidth) {
-        strip.scrollLeft = Math.min(left, right - strip.clientWidth);
-      }
-    };
-
-    // Editor tabs can change selection through a portal without rendering this strip.
-    const observer = new MutationObserver(revealSelection);
-    observer.observe(strip, {
-      subtree: true,
-      childList: true,
-      attributeFilter: ["aria-selected"],
-    });
-    revealSelection();
-    return () => observer.disconnect();
-  }, [selectionRevision]);
   const [dragging, setDragging] = useState<string>();
   const [dropTarget, setDropTarget] = useState<string>();
   const sourceIndex = tabs.findIndex((tab) => tab.id === dragging);
@@ -158,11 +121,9 @@ export function TerminalTabs({
   const movable = (source: TerminalTab, anchor: TerminalTab) =>
     !!onMove && source.id !== anchor.id && (canMove?.(source, anchor) ?? true);
   return (
-    <div
-      ref={stripRef}
-      role="tablist"
-      aria-label={t("terminal.sessions")}
-      className="terminal-tab-strip relative flex h-full min-w-0 flex-1 overflow-x-auto"
+    <WorkspaceTabStrip
+      label={t("terminal.sessions")}
+      selectionRevision={selectionRevision}
     >
       {tabs.map((tab, index) => {
         const dropAllowed = !!source && movable(source, tab);
@@ -266,6 +227,6 @@ export function TerminalTabs({
         );
       })}
       {children}
-    </div>
+    </WorkspaceTabStrip>
   );
 }

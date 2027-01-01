@@ -39,3 +39,5 @@ export {
   type PaneRef,
 } from "./remote/api";
 export { remoteUrl } from "./remote/navigation";
+
+export { onHerdrChange } from "./lib/herdrEvents";

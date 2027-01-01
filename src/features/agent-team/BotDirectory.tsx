@@ -1,7 +1,9 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useContext, useEffect, useRef, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { workbenchModules } from "../../app/product/workbench";
-import { Check } from "lucide-react";
+import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
+import { useTranslation } from "react-i18next";
+import { Check, PanelsTopLeft } from "lucide-react";
 import { BotIcon } from "../../components/BotIcon";
 import {
   SegmentedTabPanel,
@@ -30,6 +32,8 @@ export function BotDirectory({
   const t = useText();
   const navigate = useNavigate();
   const location = useLocation();
+  const side = useContext(SidebarVisibilityContext);
+  const { t: translate } = useTranslation();
   const nav = useRef<HTMLElement>(null);
   const tabs = [
     {
@@ -71,30 +75,45 @@ export function BotDirectory({
   }, [location.key, location.state]);
   return (
     <nav ref={nav} className="at-nav" aria-label={t("title")}>
-      <SegmentedTabs
-        id="bot-directory"
-        className="app-sidebar-header at-directory-tools"
-        buttonClassName="at-directory-tab"
-        labelClassName="sr-only"
-        label={t("title")}
-        tabs={tabs}
-        selected={selected}
-        onSelect={(tab) => {
-          if (tab !== selected)
-            navigate(
-              {
-                pathname: paths[tab],
-                search: tab === "chat" ? location.state?.chatSearch : "",
-              },
-              {
-                state: {
-                  focusBotTab: true,
-                  chatSearch: chatSearch?.(),
+      <div className="app-sidebar-header at-directory-tools">
+        {side?.workspaceEntry && side.openSidebarPanel && (
+          <button
+            className="at-directory-tab"
+            title={translate("herdr.workspaces")}
+            onClick={() =>
+              side.openSidebarPanel?.("herdr", undefined, { mode: "toggle" })
+            }
+          >
+            <span>
+              <PanelsTopLeft size={17} />
+            </span>
+          </button>
+        )}
+        <SegmentedTabs
+          id="bot-directory"
+          className="flex gap-1"
+          buttonClassName="at-directory-tab"
+          labelClassName="sr-only"
+          label={t("title")}
+          tabs={tabs}
+          selected={selected}
+          onSelect={(tab) => {
+            if (tab !== selected)
+              navigate(
+                {
+                  pathname: paths[tab],
+                  search: tab === "chat" ? location.state?.chatSearch : "",
                 },
-              },
-            );
-        }}
-      />
+                {
+                  state: {
+                    focusBotTab: true,
+                    chatSearch: chatSearch?.(),
+                  },
+                },
+              );
+          }}
+        />
+      </div>
       <div className="at-line at-nav-title">
         <h2 className="at-fill">
           {t(selected === "chat" ? "chatMode" : "squad")}

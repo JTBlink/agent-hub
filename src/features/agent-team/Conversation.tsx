@@ -3,12 +3,15 @@ import { ChatHeader } from "./ChatHeader";
 import { HistoryList } from "./HistoryList";
 import { SegmentedTabPanel } from "../../components/SegmentedTabs";
 import { SessionTerminal } from "./SessionTerminal";
+import { rememberedThread } from "./chatWorkspace";
+import { ChatTabs } from "./ChatTabs";
 import { keepDraft, recallDraft } from "./messages";
 import { generalChat } from "./model";
 import { MessageInput } from "./MessageInput";
 import { useRef, useState, useLayoutEffect } from "react";
 import { ChatStream } from "./ChatStream";
-import { UserRound, Users } from "lucide-react";
+import { ChatIntro } from "./ChatIntro";
+import { ChatEnvironment } from "./ChatEnvironment";
 import { ChatTools } from "./ChatTools";
 import { getErrorMessage } from "../../lib/error";
 import {
@@ -28,7 +31,9 @@ import { dispatch } from "./dispatch";
 import { workspace } from "./store";
 import { Pick, ProjectPick } from "./parts";
 import { useText } from "./text";
-import { DeliveryCard } from "./DeliveryCard";
+import { ChatTimeline } from "./ChatTimeline";
+import { useChatSession } from "./useChatSession";
+import { quotedDraft, timeline } from "./sessionTimeline";
 import { ContextPreview } from "./ContextPreview";
 
 type Props = {
@@ -87,11 +92,12 @@ export function Conversation({
       : availableProjects.length === 1
         ? availableProjects[0].id
         : "";
-  const draft = task ? undefined : recallDraft(owner, book, threadId);
+  const activeThread = threadId ?? rememberedThread(book, owner);
+  const draft = task ? undefined : recallDraft(owner, book, activeThread);
   const latest = book.threads.find(
     (r) =>
       r.owner === owner &&
-      (threadId === undefined || r.id === threadId) &&
+      (activeThread === undefined || r.id === activeThread) &&
       !book.runs.some((run) => run.thread === r.id),
   );
   const [id, select] = useState(
@@ -125,10 +131,6 @@ export function Conversation({
   const [error, report] = useState("");
   const [details, panel] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
-  const lastDelivery = new Map<string, string>();
-  for (const message of thread?.messages ?? [])
-    for (const delivery of message.deliveries)
-      lastDelivery.set(delivery.member, delivery.id);
   const terminalMembers = room ? team : [person];
   const selected =
     terminalMembers.find((m) => m.id === seat) ?? terminalMembers[0];
@@ -138,6 +140,12 @@ export function Conversation({
     )
     .reverse()
     .find((d) => d.member === selected.id);
+  const snapshot = useChatSession(
+    !room && !task ? delivery : undefined,
+    !terminal && !history,
+  );
+  const rows = timeline(thread, snapshot);
+  const [outgoing, echo] = useState("");
   const [handoff, transfer] = useState<{ from: string; to: string }>();
   const addressed = room && !handoff ? audience(body, room, team) : [];
   const recipients = handoff
@@ -207,7 +215,11 @@ export function Conversation({
       />
     );
   const canSend =
-    !!request && !!body.trim() && !incompatible.length && !pending;
+    !!request &&
+    !!body.trim() &&
+    !incompatible.length &&
+    !pending &&
+    snapshot?.live !== false;
   const confirm = task || !!handoff || recipients.length > 1;
   function prepare() {
     if (!canSend) return;
@@ -248,7 +260,24 @@ export function Conversation({
     submitting(true);
     report("");
     try {
-      const result = await dispatch(request, t);
+      if (!task) {
+        echo(request.body);
+        show(false);
+        setBody("");
+      }
+      let recorded = false;
+      const result = await dispatch(request, t, (key) => {
+        if (!task) {
+          recorded = true;
+          echo("");
+          select(key);
+          if (!handoff) keepDraft(owner, undefined, id);
+        }
+      }).catch((e) => {
+        if (!task && !recorded) setBody(body);
+        echo("");
+        throw e;
+      });
       rotate(crypto.randomUUID());
       if (!task && !handoff) keepDraft(owner, undefined, id);
       setBody("");
@@ -304,6 +333,18 @@ export function Conversation({
         browse={browse}
         details={details}
         toggleDetails={() => panel(!details)}
+        tabs={
+          !task && (
+            <ChatTabs
+              title={title}
+              owner={owner}
+              threads={threads}
+              current={id}
+              select={switchThread}
+              group={!!room}
+            />
+          )
+        }
       />
       {!task && details && (
         <div className="at-details">
@@ -318,9 +359,6 @@ export function Conversation({
             {project?.name ?? t("chooseProject")}
             <small>{project?.path}</small>
           </div>
-          <button className="at-link" onClick={() => switchThread()}>
-            {t("newChat")}
-          </button>
         </div>
       )}
       {(task || terminal) && (
@@ -401,7 +439,7 @@ export function Conversation({
       >
         <ChatStream
           thread={id}
-          count={thread?.messages.length ?? 0}
+          count={rows.length + (outgoing ? 1 : 0)}
           active={!terminal}
         >
           {task && !revisionOf && (
@@ -442,75 +480,58 @@ export function Conversation({
             </p>
           )}
           {thread && !project && <p role="alert">{t("changed")}</p>}
-          {!thread && (
-            <div className="at-intro">
-              {room ? <Users size={28} /> : <UserRound size={28} />}
-              <h2>{title}</h2>
-              <p>{room ? t("roomHint") : primary.role}</p>
-              <small>
-                {team
-                  .filter((p) => room || p.id === primary.id)
-                  .map((p) => p.name + " · " + (p.machine?.name ?? t("local")))
-                  .join(" / ")}
-              </small>
+          {!thread && !outgoing && (
+            <ChatIntro
+              title={title}
+              primary={primary}
+              room={room}
+              team={team}
+              task={task}
+            />
+          )}
+          <ChatTimeline
+            rows={rows}
+            task={task}
+            room={room}
+            team={team}
+            delivery={delivery}
+            pending={pending}
+            terminal={terminal}
+            snapshot={snapshot}
+            assign={assign}
+            view={(member) => {
+              selectSeat(member);
+              viewTerminal(true);
+            }}
+            handoff={(from, to, text) => {
+              transfer({ from, to });
+              reply(text);
+            }}
+            quote={(text, name) => {
+              const next = quotedDraft(body, text, name);
+              if (next.length > 8000) {
+                report(t("tooLong"));
+                return;
+              }
+              edit(next);
+              show(false);
+              requestAnimationFrame(() => input.current?.focus());
+            }}
+          />
+          {outgoing && (
+            <div className="at-stack">
+              <div className="at-mine">
+                <p className="at-text">{outgoing}</p>
+              </div>
+              <small role="status">{t("sending")}</small>
             </div>
           )}
-          {thread?.messages.map((m) => (
-            <article key={m.id} className="at-stack">
-              <div
-                title={new Date(m.at).toLocaleString()}
-                className={m.terminalOnly ? "at-event" : "at-mine"}
-              >
-                {task && <small>{new Date(m.at).toLocaleString()}</small>}
-                <p className="at-text">{m.body}</p>
-              </div>
-              {!m.deliveries.length && <small>{t("noteOnly")}</small>}
-              {m.deliveries.map((d) => (
-                <DeliveryCard
-                  key={d.id}
-                  row={d}
-                  chat={!task}
-                  group={!!room}
-                  viewTerminal={
-                    !task &&
-                    lastDelivery.get(d.member) === d.id &&
-                    (!room || m.seats?.includes(room.seats[d.member]))
-                      ? () => {
-                          selectSeat(d.member);
-                          viewTerminal(true);
-                        }
-                      : undefined
-                  }
-                  latest={
-                    !terminal &&
-                    lastDelivery.get(d.member) === d.id &&
-                    (!room || !!m.seats?.includes(room.seats[d.member]))
-                  }
-                  handoff={
-                    room &&
-                    m.seats?.includes(room.seats[d.member]) &&
-                    team.some((p) => p.id !== d.member)
-                      ? (text) => {
-                          transfer({
-                            from: d.member,
-                            to: team.find((p) => p.id !== d.member)!.id,
-                          });
-                          reply(text);
-                        }
-                      : undefined
-                  }
-                />
-              ))}
-              {room && assign && (
-                <button className="at-link" onClick={() => assign(m.body)}>
-                  {t("toTask")}
-                </button>
-              )}
-            </article>
-          ))}
         </ChatStream>
         <div className="at-compose">
-          {pending && <small role="status">{t("sending")}</small>}
+          {pending && task && <small role="status">{t("sending")}</small>}
+          {snapshot?.live === false && (
+            <small role="status">{t("disconnected")}</small>
+          )}
           {changed && <p role="alert">{t("changed")}</p>}
           {error && <p role="alert">{error}</p>}
           {preview && request ? (
@@ -566,10 +587,14 @@ export function Conversation({
                 canSend={canSend}
                 preview={() => show(true)}
                 prepare={prepare}
+                settings={room ? undefined : settings}
               />
             </>
           )}
         </div>
+        {!task && !terminal && (
+          <ChatEnvironment project={project} recipients={recipients} />
+        )}
       </SegmentedTabPanel>
     </section>
   );

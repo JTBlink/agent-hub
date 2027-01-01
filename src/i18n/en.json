@@ -1,5 +1,18 @@
 {
   "agentTeam": {
+    "interrupted": "Interrupted",
+    "replyQuote": "Quote reply",
+    "copyCode": "Copy code",
+    "copiedCode": "Code copied",
+    "workedFor": "Took {n} s",
+    "seconds": "{n} s",
+    "turnDetails": "Show turn details",
+    "noReply": "No reply available yet",
+    "autoPaused": "Auto-refresh paused",
+    "promptTop": "Back to prompt",
+    "replyStatus": "Reply status",
+    "sentAt": "Sent at",
+    "savedExcerpt": "Saved excerpt",
     "recents": "Recent chats",
     "squadMembers": "Squad members",
     "jumpLatest": "Jump to latest",

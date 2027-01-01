@@ -1,3 +1,4 @@
+import { lastChatOwner } from "./chatWorkspace";
 import { leaderId, type Book, type Thread } from "./model";
 export function chatThreads(book: Book) {
   const tasks = new Set(book.runs.map((r) => r.thread));
@@ -31,7 +32,7 @@ export function initialMessage(book: Book, params: URLSearchParams) {
       thread,
     };
   }
-  const owner = messageIndex(book).keys().next().value;
+  const owner = lastChatOwner(book) ?? messageIndex(book).keys().next().value;
   return owner && book.rooms.some((r) => r.id === owner)
     ? { ...chat, room: owner }
     : { ...chat, member: owner ?? leaderId };

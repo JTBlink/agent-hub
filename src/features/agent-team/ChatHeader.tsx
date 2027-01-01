@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { SegmentedTabs } from "../../components/SegmentedTabs";
 import {
   History,
@@ -18,6 +19,7 @@ export function ChatHeader({
   browse,
   details,
   toggleDetails,
+  tabs,
 }: {
   title: string;
   task: boolean;
@@ -28,6 +30,7 @@ export function ChatHeader({
   browse: (on: boolean) => void;
   details: boolean;
   toggleDetails: () => void;
+  tabs: ReactNode;
 }) {
   const t = useText();
   return (
@@ -35,7 +38,10 @@ export function ChatHeader({
       <button className="app-button-ghost" title={t("back")} onClick={back}>
         <ArrowLeft size={16} />
       </button>
-      <h1 className="at-fill">{title}</h1>
+      <h1 title={title} className={task ? "at-fill" : "sr-only"}>
+        {title}
+      </h1>
+      {tabs}
       {!task && (
         <SegmentedTabs
           id="at-chat"

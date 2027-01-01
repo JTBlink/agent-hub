@@ -1,6 +1,7 @@
-import { createContext } from "react";
+import { createContext, type ReactNode } from "react";
 import type { SidebarPanelRequest } from "../lib/sidebarSections";
 export const SidebarVisibilityContext = createContext<{
+  workspaceEntry?: ReactNode;
   resourcePanelVisible: boolean;
   setGitSidebarVisible?: (visible: boolean) => void;
   sidebarContainer?: HTMLDivElement | null;

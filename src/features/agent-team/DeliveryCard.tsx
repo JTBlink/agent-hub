@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { CopyTextButton } from "../../components/CopyTextButton";
 import {
   Bookmark,
+  Reply,
   ChevronUp,
   ArrowUpRight,
   RotateCw,
@@ -13,6 +14,10 @@ import { getErrorMessage } from "../../lib/error";
 import { remoteUrl } from "@app/herdr";
 import { DEFAULT_HERDR_SESSION } from "@app/herdr";
 import { type Delivery, type Book } from "./model";
+import { ChatAnswer } from "./ChatAnswer";
+import { TurnStatus } from "./TurnStatus";
+import { useDeliveryOutput } from "./useDeliveryOutput";
+import { type SessionTurn } from "./sessionTimeline";
 import { readOutput } from "./runtime";
 import { workspace } from "./store";
 import { useText } from "./text";
@@ -36,12 +41,22 @@ export function DeliveryCard({
   viewTerminal,
   chat,
   group,
+  sentAt,
+  turn,
+  sending = false,
+  quote,
+  coreStatus,
   latest = false,
   handoff,
 }: {
   row: Delivery;
   chat?: boolean;
   group?: boolean;
+  sentAt?: number;
+  turn?: SessionTurn;
+  sending?: boolean;
+  quote?: (text: string) => void;
+  coreStatus?: string;
   viewTerminal?: () => void;
   latest?: boolean;
   handoff?: (msg: string) => void;
@@ -49,65 +64,29 @@ export function DeliveryCard({
   const t = useText(),
     navigate = useNavigate(),
     terminal = useOpenAgentTerminal();
-  const [error, report] = useState("");
-  const [result, set] = useState<{
-    status: string | null;
-    output: string;
-    structured?: boolean;
-  }>();
-  const [busy, wait] = useState(false);
   const [excerpt, edit] = useState<string>();
   const target = row.target;
-  const [watch, setWatch] = useState(true);
-  useEffect(() => {
-    if (!latest || !target || !watch || row.answer || row.state !== "sent")
-      return;
-    let stopped = false;
-    let attempts = 0;
-    let timer = window.setTimeout(read, 450);
-    async function read() {
-      if (stopped || ++attempts > 15) return;
-      if (document.visibilityState === "hidden") {
-        timer = window.setTimeout(read, 4000);
-        return;
+  const {
+    result: read,
+    error,
+    report,
+    busy,
+    wait,
+    refresh,
+    collapse,
+    watch,
+    paused,
+    live,
+  } = useDeliveryOutput(row, latest && !turn, !!chat, sentAt);
+  const result = turn
+    ? {
+        structured: true,
+        output: turn.answer,
+        status:
+          turn.status === "working" ? (coreStatus ?? turn.status) : turn.status,
+        receivedAt: turn.finishedAt ?? undefined,
       }
-      try {
-        const value = await readOutput(row, t);
-        if (stopped) return;
-        set(value);
-        if (
-          value.status === "working" ||
-          (!value.output && attempts < 4) ||
-          (value.status === "idle" && attempts < 3) ||
-          (row.turn && !value.structured && attempts < 4)
-        )
-          timer = window.setTimeout(read, 4000);
-      } catch (e) {
-        if (stopped) return;
-        const message = getErrorMessage(e, t("changed"));
-        if (message === t("notReady") && attempts < 6)
-          timer = window.setTimeout(read, 2500);
-        else report(message);
-      }
-    }
-    return () => {
-      stopped = true;
-      window.clearTimeout(timer);
-    };
-  }, [latest, target, row, t, watch]);
-  async function refresh() {
-    setWatch(false);
-    wait(true);
-    report("");
-    set(undefined);
-    try {
-      set(await readOutput(row, t));
-    } catch (e) {
-      report(getErrorMessage(e, t("changed")));
-    } finally {
-      wait(false);
-    }
-  }
+    : read;
   async function open() {
     if (!target) return;
     wait(true);
@@ -131,17 +110,15 @@ export function DeliveryCard({
     }
   }
   const answer = row.answer || (result?.structured ? result.output : "");
-  const compact =
-    chat && row.state === "sent" && !!answer && result?.status !== "working";
   return (
     <div className={chat ? "at-result at-chat-result" : "at-result"}>
-      {(!compact || group) && (
+      {(!chat || group) && (
         <div className="at-line">
           <strong>{row.name}</strong>
           <small className="at-fill">
             {row.machine?.name ?? t("local")} · {row.tool}
           </small>
-          {!compact && (
+          {!chat && (
             <span className={row.state === "sent" ? "at-good" : "at-warn"}>
               {t(
                 result?.status === "working"
@@ -154,13 +131,26 @@ export function DeliveryCard({
           )}
         </div>
       )}
-      {row.warning && <p className="at-warn">{row.warning}</p>}
-      {row.answer && <p className="at-text">{row.answer}</p>}
-      {result?.structured && !row.answer && (
-        <p className="at-text" aria-live="polite">
-          {result.output}
-        </p>
+      {chat && (
+        <TurnStatus
+          row={row}
+          result={result}
+          sentAt={turn?.at ?? sentAt}
+          live={live || !!turn}
+          watching={latest && !error && (watch || !!turn)}
+          paused={paused}
+          sending={sending && row.state === "sending"}
+          terminal={viewTerminal}
+          progress={turn?.progress}
+        />
       )}
+      {row.warning && <p className="at-warn">{row.warning}</p>}
+      {answer &&
+        (chat ? (
+          <ChatAnswer text={answer} />
+        ) : (
+          <p className="at-text">{answer}</p>
+        ))}
       {target && (
         <div className={chat ? "at-line at-turn-actions" : "at-line"}>
           {chat && answer && (
@@ -169,6 +159,15 @@ export function DeliveryCard({
               label={t("copyReply")}
               copiedMessage={t("copiedReply")}
             />
+          )}
+          {chat && answer && quote && (
+            <button
+              className="at-link"
+              title={t("replyQuote")}
+              onClick={() => quote(answer)}
+            >
+              <Reply size={14} />
+            </button>
           )}
           <button
             title={t("read")}
@@ -191,16 +190,15 @@ export function DeliveryCard({
           </button>
           {result && (
             <>
-              <button
-                title={t("collapse")}
-                className="at-link"
-                onClick={() => {
-                  setWatch(false);
-                  set(undefined);
-                }}
-              >
-                {chat ? <ChevronUp size={15} /> : t("collapse")}
-              </button>
+              {!turn && (
+                <button
+                  title={t("collapse")}
+                  className="at-link"
+                  onClick={collapse}
+                >
+                  {chat ? <ChevronUp size={15} /> : t("collapse")}
+                </button>
+              )}
               <button
                 className="at-link"
                 title={t("saveExcerpt")}
@@ -220,19 +218,27 @@ export function DeliveryCard({
               {t("handoff")}
             </button>
           )}
+          {chat && sentAt !== undefined && (
+            <time
+              dateTime={new Date(sentAt).toISOString()}
+              title={new Date(sentAt).toLocaleString()}
+            >
+              {new Date(sentAt).toLocaleTimeString(undefined, {
+                hour: "2-digit",
+                minute: "2-digit",
+                hour12: false,
+              })}
+            </time>
+          )}
         </div>
       )}
       {error && <p role="alert">{error}</p>}
-      {result && (
+      {result && !result.structured && (!chat || read?.manual) && (
         <>
-          {!result.structured && (
-            <>
-              <small>
-                {t("screen")} · {result.status ?? "—"}
-              </small>
-              <pre>{result.output || t("noResult")}</pre>
-            </>
-          )}
+          <small>
+            {t("screen")} · {result.status ?? "—"}
+          </small>
+          <pre>{result.output || t("noResult")}</pre>
         </>
       )}
       {excerpt !== undefined && (

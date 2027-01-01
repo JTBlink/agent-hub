@@ -653,7 +653,10 @@ Object.assign(window, {
         };
       },
     ) => {
-      if (["agents", "messages"].includes(previewParams.get("view") ?? "")) {
+      if (
+        ["agents", "messages"].includes(previewParams.get("view") ?? "") ||
+        previewParams.has("workspace-chat")
+      ) {
         const response = teamFixture(command, args);
         if (response.handled) return response.value;
       }

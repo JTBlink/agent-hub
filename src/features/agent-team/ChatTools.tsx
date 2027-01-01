@@ -1,4 +1,6 @@
-import { ArrowUp, FolderOpen, SlidersHorizontal } from "lucide-react";
+import { AgentIcon } from "../../components/AgentIcon";
+import { herdrAgentLabel } from "../../lib/terminalAgents";
+import { ArrowUp, Plus, SlidersHorizontal, ChevronDown } from "lucide-react";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { useText } from "./text";
 import { workspace } from "./store";
@@ -6,6 +8,7 @@ import type { Profile, ProjectRef, Room } from "./model";
 
 export function ChatTools({
   task,
+  settings,
   project,
   availableProjects,
   changeProject,
@@ -20,6 +23,7 @@ export function ChatTools({
   prepare,
 }: {
   task: boolean;
+  settings?: () => void;
   project?: ProjectRef;
   availableProjects: ProjectRef[];
   changeProject: (id: string) => void;
@@ -41,10 +45,14 @@ export function ChatTools({
     <div className="at-line at-tools">
       {!task && (
         <ThemedSelect
-          className="at-context-select"
-          leadingIcon={<FolderOpen size={15} />}
+          fitContent
+          menuTitle={t("project")}
+          className="at-context-select at-project-trigger"
+          leadingIcon={<Plus size={16} />}
           aria-label={t("project")}
-          title={project?.path || project?.name || t("chooseProject")}
+          title={[t("project"), project?.name, project?.path]
+            .filter(Boolean)
+            .join(" · ")}
           value={project?.id ?? ""}
           onChange={(e) => changeProject(e.target.value)}
           renderValue={(_id, label) => project?.name ?? label}
@@ -56,6 +64,17 @@ export function ChatTools({
             </option>
           ))}
         </ThemedSelect>
+      )}
+      {!confirm && recipients.length === 1 && (
+        <button
+          className="at-link"
+          disabled={!canSend}
+          onClick={preview}
+          aria-label={t("preview")}
+          title={t("reviewContext")}
+        >
+          <SlidersHorizontal size={16} />
+        </button>
       )}
       {room && (
         <ThemedSelect
@@ -96,15 +115,18 @@ export function ChatTools({
                 ? recipients.map((p) => p.name).join(" · ")
                 : ""}
       </small>
-      {!confirm && recipients.length === 1 && (
+      {!task && settings && recipients.length === 1 && (
         <button
-          className="at-link"
-          disabled={!canSend}
-          onClick={preview}
-          aria-label={t("preview")}
-          title={t("reviewContext")}
+          className="at-engine"
+          title={t("tool") + " · " + t("edit")}
+          onClick={settings}
         >
-          <SlidersHorizontal size={16} />
+          <AgentIcon
+            agentKey={recipients[0].tool}
+            className="size-3.5 border-none bg-transparent rounded-none"
+          />
+          {herdrAgentLabel(recipients[0].tool)}
+          <ChevronDown size={12} />
         </button>
       )}
       <button

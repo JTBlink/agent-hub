@@ -1,4 +1,5 @@
-import type { ComponentProps, ReactNode } from "react";
+import { useContext, type ComponentProps, type ReactNode } from "react";
+import { SidebarVisibilityContext } from "../../../hooks/sidebarVisibility";
 import { RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { HerdrSidebarViewTabs } from "./HerdrSidebarViewTabs";
@@ -17,10 +18,12 @@ export function HerdrSidebarHeader({
   onRefresh: () => void;
 }) {
   const { t } = useTranslation();
+  const workspaceEntry = useContext(SidebarVisibilityContext)?.workspaceEntry;
   const refresh = t("herdr.refreshWorkspaces");
   return (
     <header className="app-sidebar-header flex min-h-9 min-w-0 items-center px-1 py-1">
       <HerdrSidebarViewTabs {...viewTabs} />
+      {workspaceEntry}
       {picker}
       <button
         type="button"

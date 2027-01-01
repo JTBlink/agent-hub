@@ -125,6 +125,11 @@ try {
   await side.getByText("单聊", { exact: true }).waitFor();
   assert(!(await side.innerText()).includes("AutoTeam"));
   await choose("执行项目", /demo-api/);
+  await main
+    .locator(".at-environment")
+    .getByText("main", { exact: true })
+    .waitFor();
+  await verify(main.locator(".at-environment"), "studio");
   await main.getByLabel("消息", { exact: true }).fill("Check status");
   await click("预览发送");
   await verify(main, "API NOTES");
@@ -183,6 +188,8 @@ try {
   await click("确认发送 · 1");
   await verify(main, "follow-up");
   await msg.fill("@Review follow-up");
+  await verify(main.locator(".at-environment"), "build-01");
+  assert(!(await main.locator(".at-environment").innerText()).includes("main"));
   await click("预览发送");
   await verify(main, "继续原会话");
   await click("确认发送 · 1");
@@ -274,6 +281,101 @@ try {
   await p.reload();
   await side.waitFor();
   assert.equal(await side.locator(".at-row .at-face").count(), 2);
+  await p.evaluate(() => sessionStorage.removeItem("agent-team-fixture"));
+  await p.goto(
+    origin + "/tests/browser/product-preview.html?view=worktree&workspace-chat",
+  );
+  const entry = p.getByRole("link", { name: "Agent · 聊天" });
+  const visibleStrip = l(".terminal-tab-strip:visible");
+  await visibleStrip.getByRole("tab", { name: "终端 1" }).waitFor();
+  await entry.click();
+  await message.waitFor();
+  await visibleStrip
+    .getByRole("tab", { name: "Coco", selected: true })
+    .waitFor();
+  await message.fill("跨工作区草稿");
+  await side.getByTitle("工作空间", { exact: true }).click();
+  await visibleStrip
+    .getByRole("tab", { name: "终端 1", selected: true })
+    .waitFor();
+  await entry.click();
+  await message.waitFor();
+  assert.equal(await message.inputValue(), "跨工作区草稿");
+  await message.fill("同步测试");
+  await message.press("Enter");
+  await main.getByText("同步测试", { exact: true }).waitFor();
+  await main
+    .getByText("Preview · Terminal output", { exact: true })
+    .first()
+    .waitFor();
+  await switchMode("终端");
+  await main.locator(".at-terminal .xterm").waitFor();
+  const sent = await p.evaluate(() => {
+    const th = JSON.parse(sessionStorage.getItem("agent-team-fixture")).data
+      .threads[0];
+    const at = th.messages.at(-1).at;
+    const turn = th.messages.at(-1).deliveries[0].turn;
+    sessionStorage.setItem(
+      "agent-session-snapshot",
+      JSON.stringify({
+        live: true,
+        sessionId: "session-1",
+        cursor: "1",
+        turns: [
+          {
+            id: "one",
+            at,
+            body: "",
+            progress: "",
+            tag: turn,
+            status: "done",
+            finishedAt: at + 2000,
+            answer: "**同步成功**",
+          },
+          {
+            id: "two",
+            at: at + 3000,
+            body: "TUI 直接发送",
+            tag: null,
+            progress: "",
+            status: "done",
+            finishedAt: at + 5000,
+            answer: "结果如下\n\n```ts\nconst value = 42;\n```",
+          },
+        ],
+      }),
+    );
+    return th.messages.length;
+  });
+  await switchMode("聊天");
+  await main.getByText("TUI 直接发送", { exact: true }).waitFor();
+  await main
+    .locator("strong")
+    .filter({ hasText: "同步成功" })
+    .first()
+    .waitFor();
+  await main.locator(".at-code pre").waitFor();
+  assert.equal(await main.getByText("同步测试", { exact: true }).count(), 1);
+  await main.getByTitle("引用回复", { exact: true }).last().click();
+  assert((await message.inputValue()).includes("const value = 42"));
+  await main.getByTitle("新会话", { exact: true }).click();
+  await visibleStrip
+    .getByRole("tab", { name: "新会话", selected: true })
+    .waitFor();
+  await message.fill("临时草稿");
+  await visibleStrip.getByRole("tab", { name: "新会话" }).press("Delete");
+  await visibleStrip
+    .getByRole("tab", { name: "Coco", selected: true })
+    .waitFor();
+  assert((await message.inputValue()).includes("const value = 42"));
+  assert.equal(
+    await p.evaluate(
+      () =>
+        JSON.parse(sessionStorage.getItem("agent-team-fixture")).data.threads[0]
+          .messages.length,
+    ),
+    sent,
+  );
   assert.deepEqual(errors, []);
 } finally {
   await b.close();

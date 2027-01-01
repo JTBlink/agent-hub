@@ -73,7 +73,11 @@ export function plan(input: Request, t: Text) {
     return { p, link, prompt, previous: previousTarget(history, p, link.path) };
   });
 }
-export async function dispatch(input: Request, t: Text) {
+export async function dispatch(
+  input: Request,
+  t: Text,
+  onRecorded?: (id: string) => void,
+) {
   const targets = plan(input, t);
   const at = Date.now(),
     messageId = crypto.randomUUID();
@@ -165,6 +169,7 @@ export async function dispatch(input: Request, t: Text) {
       runs: task ? [task, ...b.runs.filter((r) => r.id !== task.id)] : b.runs,
     };
   });
+  onRecorded?.(thread.id);
   // Persist the intent before any HC request. A lost acknowledgement is never retried automatically.
   if (deliveries.length) {
     const rows = await workspace.perform(() =>
@@ -177,6 +182,7 @@ export async function dispatch(input: Request, t: Text) {
             prompt,
             previous,
             t,
+            !input.room && !input.task,
           ),
         ),
       ),

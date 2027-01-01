@@ -17,6 +17,7 @@ import {
   remoteSnapshot,
   sendRemote,
   spawnRemote,
+  type HerdrTarget,
   type MachineRef,
   type PaneRef,
 } from "@app/herdr";
@@ -66,6 +67,7 @@ async function checkedLocal(
   row: Delivery,
   t: Text,
   attaching = false,
+  expected?: string,
 ) {
   const result = await lookupHerdrPane(target.target);
   const { pane } = result;
@@ -79,6 +81,19 @@ async function checkedLocal(
     herdrDirectoryKey(pane.cwd) !== herdrDirectoryKey(row.path)
   )
     throw new Error(t("changed"));
+  const pinned =
+    expected ??
+    (row.target && "local" in row.target
+      ? row.target.sessionId
+      : undefined);
+  if (pinned) {
+    const session = pane.agent_session as {
+      kind?: string;
+      value?: string;
+    } | null;
+    if (session?.kind === "id" && session.value !== pinned)
+      throw new Error(t("changed"));
+  }
   if (!attaching && (!pane.agent_session || !pane.agent))
     throw new Error(t("notReady"));
   return pane;
@@ -90,6 +105,7 @@ export async function deliver(
   prompt: string,
   previous: Connection | undefined,
   t: Text,
+  direct = false,
 ): Promise<Delivery> {
   let started = false;
   try {
@@ -101,7 +117,27 @@ export async function deliver(
         if (previous.local.project_id !== projectId)
           throw new Error(t("changed"));
         if (general) row = { ...row, path: previous.local.path };
-        await checkedLocal(previous.local, row, t);
+        await checkedLocal(
+          previous.local,
+          row,
+          t,
+          false,
+          previous.sessionId,
+        );
+      }
+      if (direct && previous && row.turn) {
+        started = true;
+        const target = await invoke<HerdrTarget>("agent_team_continue", {
+          delivery: row.id,
+          prompt,
+        });
+        if (!target || !sameHerdrPane(target, previous.local.target))
+          return { ...row, state: "unknown" };
+        return {
+          ...row,
+          state: "sent",
+          target: { ...previous, local: { ...previous.local, target } },
+        };
       }
       const result = await sendAgentSidebarRequest({
         title: row.name,
@@ -138,7 +174,12 @@ export async function deliver(
         path: valid ? result.attachment.path : row.path,
         state: result.warning || !valid ? "unknown" : "sent",
         warning: result.warning ?? undefined,
-        target: valid ? { local: result.attachment } : undefined,
+        target: valid
+          ? {
+              local: result.attachment,
+              sessionId: previous?.sessionId,
+            }
+          : undefined,
       };
     }
     const machine = await connected(row.machine, t);
@@ -198,34 +239,43 @@ export async function deliver(
     };
   }
 }
-export async function readOutput(row: Delivery, t: Text) {
+export async function liveStatus(row: Delivery, t: Text) {
+  if (!row.target || !("local" in row.target)) return null;
+  const pane = await checkedLocal(row.target.local, row, t);
+  return pane.attention_kind ?? pane.display_status ?? pane.agent_status;
+}
+export async function readOutput(row: Delivery, t: Text, includeScreen = true) {
   const target = row.target;
   if (!target) throw new Error(t("unknown"));
   if ("local" in target) {
     const pane = await checkedLocal(target.local, row, t);
+    const status =
+      pane.attention_kind ?? pane.display_status ?? pane.agent_status;
     const answer = row.turn
       ? await invoke<string | null>("agent_team_reply", {
           delivery: row.id,
         }).catch(() => null)
       : null;
-    if (answer)
-      return { status: pane.agent_status, output: answer, structured: true };
+    if (answer) return { status, output: answer, structured: true };
+    if (!includeScreen) return { status, output: "" };
     const result = await runHerdrAction(
       herdrTarget(target.local.target.session, pane),
       "read",
     );
-    return { status: pane.agent_status, output: result.output ?? "" };
+    return { status, output: result.output ?? "" };
   }
   const machine = await connected(target.machine, t);
   const pane = await paneAt(machine, target.pane, row.path, t);
   if (!pane.app) throw new Error(t("notReady"));
   if (pane.app !== row.tool) throw new Error(t("changed"));
+  const status = pane.attention_kind ?? pane.display_status ?? pane.status;
+  if (!includeScreen) return { status, output: "" };
   const output = await invoke<string>("herdr_remote_read", {
     session,
     machine,
     pane: target.pane,
   });
-  return { status: pane.status, output };
+  return { status, output };
 }
 
 export async function verifyViewer(row: Delivery, t: Text) {

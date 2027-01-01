@@ -16,7 +16,9 @@ import {
 } from "react";
 import { Loader2 } from "lucide-react";
 import type { TerminalStartupState } from "./terminal/useTerminalLayout";
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { BotIcon } from "./BotIcon";
+import { productConfig } from "@app/product";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { AddProjectDialog } from "./AddProjectDialog";
 import { useApplicationMenu } from "../hooks/useApplicationMenu";
 import { useExternalProjectOpens } from "../hooks/useExternalProjectOpens";
@@ -135,6 +137,9 @@ export function Layout() {
       void unlisten.then((fn) => fn()).catch(console.error);
     };
   }, [navigate]);
+  const hasAgent = (productConfig.features as readonly string[]).includes(
+    "agent-team",
+  );
   const workspacePage =
     !!projectWorkspaceRoute(pathname, search) || pathname === "/terminal";
   const projectSkillsPage =
@@ -215,6 +220,16 @@ export function Layout() {
     <SidebarVisibilityContext.Provider
       value={{
         resourcePanelVisible,
+        workspaceEntry: hasAgent && (
+          <Link
+            to={workbenchModules.messages.path}
+            className="app-button-ghost ml-0.5 inline-flex shrink-0 items-center rounded p-1 focus-visible:ring-2 focus-visible:ring-accent"
+            title={t("agentTeam.title") + " · " + t("agentTeam.chatMode")}
+            aria-label={t("agentTeam.title") + " · " + t("agentTeam.chatMode")}
+          >
+            <BotIcon name="bot-chat" size={17} />
+          </Link>
+        ),
         setGitSidebarVisible,
         setResourcePanelVisible,
         sidebarContainer,
@@ -274,6 +289,7 @@ export function Layout() {
                   "workbench-page-host min-h-0 flex-1",
                   pathname === "/git" ||
                     remoteHerdrPage ||
+                    pathname === workbenchModules.messages.path ||
                     pathname === "/preview" ||
                     discoveryPage ||
                     projectSkillsPage

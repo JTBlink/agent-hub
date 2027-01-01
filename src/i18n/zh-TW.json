@@ -1,5 +1,18 @@
 {
   "agentTeam": {
+    "interrupted": "已中斷",
+    "replyQuote": "引用回覆",
+    "copyCode": "複製程式碼",
+    "copiedCode": "已複製程式碼",
+    "workedFor": "耗時 {n} 秒",
+    "seconds": "{n} 秒",
+    "turnDetails": "查看本輪詳情",
+    "noReply": "暫未讀到本輪回覆",
+    "autoPaused": "已暫停自動讀取",
+    "promptTop": "回到本輪提問",
+    "replyStatus": "回覆狀態",
+    "sentAt": "傳送時間",
+    "savedExcerpt": "已儲存的摘錄",
     "recents": "最近會話",
     "squadMembers": "小隊成員",
     "jumpLatest": "回到最新訊息",

@@ -185,3 +185,6 @@ export const remoteUrl: typeof import("../../features/herdr/remote/navigation").
   () => {
     throw new Error("Herdr is unavailable");
   };
+
+export const onHerdrChange: typeof import("../../features/herdr/lib/herdrEvents").onHerdrChange =
+  () => () => {};
