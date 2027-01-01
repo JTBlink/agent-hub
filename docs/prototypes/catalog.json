@@ -1,5 +1,14 @@
 [
   {
+    "id": "toolbox",
+    "title": "工具箱",
+    "description": "从工作台打开外接硬盘、端口管理和应用管理，切换两台 Mac 体验共享挂载清单与独立开关。",
+    "status": "已有实现",
+    "path": "/docs/prototypes/toolbox/",
+    "source": "docs/prototypes/toolbox/",
+    "implementation": "复用工具箱侧栏导航、外接硬盘和端口管理页面。正式版的应用管理支持远程机器，原型中的设备切换和操作使用示例数据。"
+  },
+  {
     "id": "automation-devices",
     "title": "多机器自动化",
     "description": "在机器侧栏切换设备，按机器暂停或恢复磁盘清理计划，验证离线跳过和任务交接。",

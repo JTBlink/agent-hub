@@ -8,7 +8,7 @@ import standard from "../../../products/standard.json";
 import workbench from "../../../products/workbench.json";
 import brand from "../../../src-tauri/icons/128x128.png";
 import { SidebarVisibilityContext } from "../../../src/hooks/sidebarVisibility";
-import { ApplicationManagementIcon } from "../../../src/components/ApplicationManagementIcon";
+import { ApplicationTools } from "../toolbox/ApplicationTools";
 import { SkillIcon } from "../../../src/components/SkillIcon";
 import { ApplicationExecutions } from "../../../src/features/applications/ApplicationExecutions";
 import { ApplicationManager } from "../../../src/features/applications/ApplicationManager";
@@ -32,9 +32,6 @@ await i18n.init({
 function ActivityIcon({ id }: { id: string }) {
   if (id === "herdr")
     return <TerminalSquare className="activity-bar-icon" aria-hidden="true" />;
-  if (id === "applications") {
-    return <ApplicationManagementIcon className="activity-bar-icon" />;
-  }
   if (id === "skills") return <SkillIcon className="activity-bar-icon" />;
   if (!Object.hasOwn(workbench.modules, id)) return null;
   const module = workbench.modules[id as keyof typeof workbench.modules];
@@ -63,7 +60,7 @@ function ActivityBar({
       >
         <div className="prototype-activity-primary min-h-0 flex-1 overflow-y-auto scrollbar-hide">
           {standard.sidebar.primary.map((id) =>
-            id === "applications" ? (
+            id === "toolbox" ? (
               <button
                 type="button"
                 key={id}
@@ -71,8 +68,8 @@ function ActivityBar({
                 onClick={onToggle}
                 aria-expanded={panelOpen}
                 aria-controls="applications-sidebar"
-                title={applications.title}
-                aria-label={applications.title}
+                title="工具箱"
+                aria-label="工具箱"
                 aria-current="page"
               >
                 <ActivityIcon id={id} />
@@ -152,9 +149,17 @@ export function Prototype() {
         <div
           className="workbench-sidebar-panel prototype-sidebar mr-1 flex min-h-0 shrink-0 flex-col"
           id="applications-sidebar"
-          ref={setRouteSidebarContainer}
           hidden={!panelOpen || showExecutions}
-        />
+        >
+          <h2 className="app-sidebar-header flex h-9 shrink-0 items-center px-3 text-xs font-semibold text-secondary">
+            工具箱
+          </h2>
+          <ApplicationTools />
+          <div
+            ref={setRouteSidebarContainer}
+            className="flex min-h-0 flex-1 flex-col"
+          />
+        </div>
         <div
           id="applications"
           className="workbench-editor-panel relative mr-1 flex min-w-0 flex-1 flex-col overflow-hidden"

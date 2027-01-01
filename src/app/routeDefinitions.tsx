@@ -20,16 +20,20 @@ import { Help } from "../views/Help";
 import { Tasks } from "../views/Tasks";
 import { Git } from "../views/Git";
 import { Automation } from "../views/Automation";
-import { portsRoutes } from "@app/ports";
 import {
-  ApplicationExecutionsRoute,
   applicationExecutionsPath,
-} from "../features/applications/ApplicationRoutes";
+  volumePath,
+} from "../features/toolbox/routes";
+import { lazy, Suspense } from "react";
+import { portsRoutes } from "@app/ports";
+import { ApplicationExecutionsRoute } from "../features/applications/ApplicationRoutes";
 import { ApplicationManagerRoute } from "./applicationManagerRoute";
 import { fleetMonitorRoutes } from "@app/fleet-monitor";
 import { traceRoutes } from "@app/traces";
 import { contributionRoutes } from "@app/contributions";
 import { workbenchModules } from "./product/workbench";
+
+const Volumes = lazy(() => import("../features/toolbox/Volumes"));
 
 /** Compose shared pages and optional host pages under the same application layout. */
 export function createAppRoutes(
@@ -56,6 +60,17 @@ export function createAppRoutes(
         element={<WorkspaceView config={LOBSTER_WORKSPACE_CONFIG} />}
       />
       <Route path={workbenchModules.discover.path} element={<Discover />} />
+      {[workbenchModules.toolbox.path, volumePath].map((path) => (
+        <Route
+          key={path}
+          path={path}
+          element={
+            <Suspense fallback={null}>
+              <Volumes />
+            </Suspense>
+          }
+        />
+      ))}
       <Route path="/install" element={<Discover />} />
       <Route
         path={workbenchModules.applications.path}

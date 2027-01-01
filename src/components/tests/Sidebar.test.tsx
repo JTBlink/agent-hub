@@ -363,8 +363,7 @@ it("keeps standard navigation in default order with labelled, active links", asy
     "用量统计",
     zh.fleetMonitor.title,
     "发现",
-    "应用管理",
-    "端口管理",
+    zh.toolbox.title,
     "工作台",
     "云端同步",
     "设置",
@@ -1226,8 +1225,8 @@ it.each([
 it.each([
   {
     route: "/applications",
-    label: zh.applications.title,
-    hide: zh.sidebar.hideApplicationsPanel,
+    label: zh.toolbox.title,
+    hide: zh.toolbox.hide,
   },
   {
     route: "/automation",
@@ -1262,7 +1261,7 @@ it.each([
     );
 
     const entry = container.querySelector<HTMLAnchorElement>(
-      `a[href="${route}"]`,
+      `a[href="${route === "/applications" ? "/toolbox" : route}"]`,
     )!;
     expect(entry.getAttribute("aria-current")).toBe("page");
     expect(entry.getAttribute("aria-expanded")).toBe("true");
@@ -1285,8 +1284,8 @@ it.each([
     }
     expect(collapse).toBeTruthy();
     await act(async () => collapse?.click());
-    expect(entry.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(entry);
+    expect(entry.getAttribute("aria-expanded")).toBe("false");
     await act(async () => entry.click());
     expect(entry.getAttribute("aria-expanded")).toBe("true");
   },
@@ -1305,7 +1304,7 @@ it("only shows a clickable fleet badge for active alerts", async () => {
     expect(badge()).toBeNull();
     count.mockReturnValue(2);
     await click(
-      container.querySelector<HTMLAnchorElement>('a[href="/applications"]')!,
+      container.querySelector<HTMLAnchorElement>('a[href="/toolbox"]')!,
     );
     expect(badge()?.textContent).toBe("2");
     expect(badge()?.getAttribute("aria-label")).toContain("2 条未恢复");
@@ -1317,12 +1316,12 @@ it("only shows a clickable fleet badge for active alerts", async () => {
   }
 });
 
-it("restores monitor source, machine and view after visiting application management", async () => {
+it("restores monitor source, machine and view after visiting the toolbox", async () => {
   await render(
     "/fleet-monitor?source=hc%3Alab&machine=remote%3Ademo&view=attention&q=build&sort=cpu_percent&other=ignored",
   );
   await click(
-    container.querySelector<HTMLAnchorElement>('a[href="/applications"]')!,
+    container.querySelector<HTMLAnchorElement>('a[href="/toolbox"]')!,
   );
   const fleet = container.querySelector<HTMLAnchorElement>(
     'a[data-sidebar-panel="fleet-monitor"]',
@@ -1349,4 +1348,46 @@ it("returns to the remote workspace after leaving settings and reopening the sid
   await click(trigger());
   expect(output().textContent).toBe(path);
   expect(output().dataset.search).toBe(query);
+});
+
+it("opens the toolbox from a collapsed rail and keeps the current tool on toggle", async () => {
+  localStorage.setItem("agent-hub:sidebar-panel-open", "false");
+  await render("/");
+  const rail =
+    container.querySelector<HTMLAnchorElement>('a[href="/toolbox"]')!;
+  await click(rail);
+  expect(rail.getAttribute("aria-expanded")).toBe("true");
+  expect(container.querySelector("output")?.textContent).toBe("/toolbox");
+  for (const path of ["/toolbox/volumes", "/ports", "/applications"]) {
+    const tool = container.querySelector<HTMLAnchorElement>(
+      `a[href="${path}"]`,
+    )!;
+    await click(tool);
+    expect(tool.getAttribute("aria-current")).toBe("page");
+    await click(rail);
+    expect(rail.getAttribute("aria-expanded")).toBe("false");
+    await click(rail);
+    expect(rail.getAttribute("aria-expanded")).toBe("true");
+    expect(container.querySelector("output")?.textContent).toBe(path);
+  }
+});
+
+it.each([
+  ["/toolbox", "/toolbox/volumes"],
+  ["/ports", "/ports"],
+  [
+    "/applications?machine=remote:demo&source=hc:lab",
+    "/applications?machine=remote:demo&source=hc:lab",
+  ],
+  ["/application-executions", "/applications"],
+])("selects the parent tool on %s", async (path, selected) => {
+  await render(path);
+  expect(
+    container.querySelector('a[href="/toolbox"]')?.getAttribute("aria-current"),
+  ).toBe("page");
+  expect(
+    container
+      .querySelector(`a[href="${selected}"]`)
+      ?.getAttribute("aria-current"),
+  ).toBe("page");
 });

@@ -79,14 +79,17 @@
 }
 
 @layer components {
+  .workbench-tool-link,
   .applications-sidebar-item {
     @apply flex min-h-9 w-full items-center gap-2 rounded-md border border-transparent px-2 py-1.5 text-left font-medium text-secondary outline-none hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent;
   }
 
+  .workbench-tool-link[aria-current="page"],
   .applications-sidebar-item[aria-current="page"] {
     @apply border-border-subtle bg-surface-active text-accent-light;
   }
 
+  .workbench-tool-link > svg,
   .applications-sidebar-item > svg {
     @apply shrink-0;
   }

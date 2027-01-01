@@ -7,10 +7,10 @@ import {
   useLocation,
 } from "react-router-dom";
 import { expect, it, vi } from "vitest";
-import { AppRoutes } from "./AppRoutes";
-import { createAppRoutes } from "./routeDefinitions";
+import { AppRoutes } from "../AppRoutes";
+import { createAppRoutes } from "../routeDefinitions";
 
-vi.mock("../components/Layout", () => ({
+vi.mock("../../components/Layout", () => ({
   Layout: () => (
     <main>
       <Outlet />
@@ -35,6 +35,9 @@ it("preserves built-in aliases, parameters, and workspace host routes", () => {
     "/preview",
     "/settings",
     "/flags",
+    "/toolbox",
+    "/toolbox/volumes",
+    "/ports",
     "/applications",
     "/traces",
     "/contributions",

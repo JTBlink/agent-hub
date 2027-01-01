@@ -28,7 +28,7 @@ export function SidebarActivityBar({
   panelId: string;
   selectedPanel: SidebarPanel;
   manualSelection: boolean;
-  onSelectPanel: (panel: SidebarPanel) => void;
+  onSelectPanel: (panel: SidebarPanel, mode?: "toggle" | "open") => void;
   updateVersion?: string;
   gitChanges?: { count: number; truncated: boolean };
   gitSidebarOpen: boolean;
@@ -53,20 +53,18 @@ export function SidebarActivityBar({
     update?: boolean;
   }) => {
     const isAutomation = item.path === workbenchModules.automation.path;
-    const ownedPanel = isAutomation
-      ? "automation"
-      : item.path === workbenchModules.applications.path
-        ? "applications"
-        : item.path === workbenchModules["fleet-monitor"].path
-          ? "fleet-monitor"
-          : item.path === workbenchModules.contributions.path
-            ? "contributions"
-            : undefined;
+    const ownedPanel =
+      item.path === workbenchModules.toolbox.path
+        ? "toolbox"
+        : isAutomation
+          ? "automation"
+          : item.path === workbenchModules["fleet-monitor"].path
+            ? "fleet-monitor"
+            : item.path === workbenchModules.contributions.path
+              ? "contributions"
+              : undefined;
     const active = ownedPanel
-      ? (pathname === item.path ||
-          (ownedPanel === "fleet-monitor" &&
-            pathname === `${item.path}/alerts`)) &&
-        selectedPanel === ownedPanel
+      ? routePanel === ownedPanel && selectedPanel === ownedPanel
       : !panelActive &&
         (pathname === item.path ||
           (item.path === "/discover" && pathname === "/install"));
@@ -90,7 +88,6 @@ export function SidebarActivityBar({
           ownedPanel
             ? (event) => {
                 if (
-                  pathname !== item.path ||
                   event.button !== 0 ||
                   event.metaKey ||
                   event.ctrlKey ||
@@ -98,6 +95,11 @@ export function SidebarActivityBar({
                   event.shiftKey
                 )
                   return;
+                if (ownedPanel === "toolbox" && routePanel !== "toolbox") {
+                  onSelectPanel("toolbox", "open");
+                  return;
+                }
+                if (ownedPanel !== "toolbox" && pathname !== item.path) return;
                 event.preventDefault();
                 onSelectPanel(ownedPanel);
               }

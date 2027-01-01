@@ -13,6 +13,9 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::ports::list_local_ports,
         #[cfg(feature = "ports")]
         commands::ports::stop_local_port_process,
+        commands::volume_mounts::volume_mount_status,
+        commands::volume_mounts::set_volume_mount,
+        commands::volume_mounts::set_volume_login,
         commands::get_build_info,
         commands::applications::applications_overview,
         commands::applications::applications_configure,

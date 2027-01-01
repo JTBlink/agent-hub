@@ -23,10 +23,9 @@ const data: Partial<Record<string, string>> = {
   automation: "管理本机定时任务和查看运行结果。",
   traces: "查看 Agent 会话与活动记录。",
   preview: "打开网页、HTML 和 Markdown 预览工作区。",
-  ports: "查看本机监听端口与关联进程。",
+  toolbox: zh.featureSettings.entries.toolbox,
   skills: "浏览技能库及已部署的技能。",
   discover: "查找可安装的技能和自动化任务。",
-  applications: "管理本机与远程机器上的应用和开发工具。",
 };
 
 function moduleLabel(key: string): string {

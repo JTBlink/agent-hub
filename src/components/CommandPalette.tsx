@@ -56,7 +56,7 @@ import {
   type PaletteView,
 } from "./CommandPaletteTabs";
 
-import { applicationExecutionsPath } from "../features/applications/ApplicationRoutes";
+import { applicationExecutionsPath } from "../features/toolbox/routes";
 
 const privateSettingsId = "action:feature-settings";
 

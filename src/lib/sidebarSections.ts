@@ -1,3 +1,5 @@
+import { currentTool } from "../features/toolbox/routes";
+
 export type SidebarSection = "skills" | "agents" | "projects";
 
 /** Every agent detail route belongs to the single global workspace section. */
@@ -24,7 +26,7 @@ export function activeSidebarPanel(
 ): SidebarPanel | null {
   if (pathname === "/contributions") return "contributions";
   if (pathname === "/automation") return "automation";
-  if (pathname === "/applications") return "applications";
+  if (currentTool(pathname)) return "toolbox";
   if (pathname === "/fleet-monitor" || pathname === "/fleet-monitor/alerts")
     return "fleet-monitor";
   if (pathname.startsWith("/herdr/remote/")) return "herdr";

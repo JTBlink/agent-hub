@@ -1,7 +1,10 @@
 import { useRecentRemoteProjects } from "../lib/recentRemoteProjects";
 import { showProjectPathMenu } from "../lib/projectPathMenu";
 import { featureSettingsPath } from "../lib/featureSettingsNavigation";
-import { applicationExecutionsPath } from "../features/applications/ApplicationRoutes";
+import {
+  applicationExecutionsPath,
+  volumePath,
+} from "../features/toolbox/routes";
 import { ApplicationManagementIcon } from "./ApplicationManagementIcon";
 import { OpenProjectInVscode } from "./OpenProjectInVscode";
 import { Link, useLocation, useMatch, useNavigate } from "react-router-dom";
@@ -102,6 +105,8 @@ export function WindowTitleBar({
     [workbenchModules.applications.path]: t("applications.title"),
     [applicationExecutionsPath]: t("applications.history"),
     "/git": "Git",
+    [workbenchModules.toolbox.path]: t("toolbox.volumes"),
+    [volumePath]: t("toolbox.volumes"),
     "/ports": t("ports.title"),
     "/preview": t("preview.title"),
     "/my-skills": t("sidebar.mySkills"),

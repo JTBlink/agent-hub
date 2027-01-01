@@ -37,6 +37,12 @@
       "label": "preview.title",
       "icon": "globe"
     },
+    "toolbox": {
+      "path": "/toolbox",
+      "label": "toolbox.title",
+      "panelWidth": 220,
+      "icon": "tools"
+    },
     "ports": {
       "path": "/ports",
       "label": "ports.title",

@@ -231,8 +231,11 @@ it("loads product features from the central catalog and removes unavailable side
     [...featureCatalog.products.standard].sort(),
   );
   expect(personal.features).toEqual(["fleet-monitor", "ports", "traces"]);
-  expect(standard.sidebar.primary).toContain("ports");
-  expect(personal.sidebar.primary).toContain("ports");
+  for (const product of [standard, personal]) {
+    expect(product.sidebar.primary).toContain("toolbox");
+    expect(product.sidebar.primary).not.toContain("ports");
+    expect(product.sidebar.primary).not.toContain("applications");
+  }
   expect(standard.sidebar.bottom).toContain("backup");
   expect(personal.sidebar.bottom).not.toContain("backup");
   expect(standard.sidebar.defaultPanel).toBe("herdr");

@@ -23,6 +23,7 @@ import { activeSidebarPanel, type SidebarPanel } from "../lib/sidebarSections";
 import { projectWorkspaceRoute, worktreeUrl } from "../lib/worktreeApi";
 import { useAgentPageContext } from "../hooks/useAgentSidebar";
 import { WorkspaceSearch } from "./search/WorkspaceSearch";
+import { ToolboxSidebar } from "../features/toolbox/Toolbox";
 import { SidebarActivityBar } from "./SidebarActivityBar";
 import { cachedProjectWorktrees } from "../hooks/useProjectWorktrees";
 import { useActiveWorkspace } from "../hooks/useActiveWorkspace";
@@ -139,11 +140,11 @@ export function Sidebar() {
   const selectedFeature = featureModules.find(
     (feature) => feature.sidebar.id === selectedPanel,
   );
-  const applicationsPanel = selectedPanel === "applications";
+  const toolboxPanel = selectedPanel === "toolbox";
   const fleetMonitorPanel = selectedPanel === "fleet-monitor";
   const routeOwned =
     selectedPanel === "automation" ||
-    applicationsPanel ||
+    toolboxPanel ||
     fleetMonitorPanel ||
     selectedPanel === "contributions"
       ? workbenchModules[selectedPanel]
@@ -164,8 +165,8 @@ export function Sidebar() {
   const hidePanelLabel = t(
     selectedPanel === "automation"
       ? "automation.hideDevices"
-      : applicationsPanel
-        ? "sidebar.hideApplicationsPanel"
+      : toolboxPanel
+        ? "toolbox.hide"
         : fleetMonitorPanel
           ? "fleetMonitor.hideSidebar"
           : selectedPanel === "contributions"
@@ -301,7 +302,7 @@ export function Sidebar() {
         "search",
         "skills",
         "automation",
-        "applications",
+        "toolbox",
         "fleet-monitor",
         "contributions",
       ].includes(panelRequest.panel) ||
@@ -365,6 +366,12 @@ export function Sidebar() {
     };
   }, [location.key, shortcuts.search]);
 
+  const routeContent = routeOwned && (
+    <div
+      ref={setRouteSidebarContainer}
+      className="flex min-h-0 flex-1 flex-col"
+    />
+  );
   return (
     <>
       <div
@@ -455,11 +462,10 @@ export function Sidebar() {
               />
             )}
           </div>
-          {routeOwned && (
-            <div
-              ref={setRouteSidebarContainer}
-              className="flex min-h-0 flex-1 flex-col"
-            />
+          {toolboxPanel ? (
+            <ToolboxSidebar>{routeContent}</ToolboxSidebar>
+          ) : (
+            routeContent
           )}
           {featureModules.map((feature) => {
             const Panel = feature.sidebar.component;

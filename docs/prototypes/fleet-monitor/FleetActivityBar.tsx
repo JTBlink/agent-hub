@@ -67,12 +67,12 @@ export function FleetActivityBar({
               >
                 <ActivityBarIcon name={TerminalSquare} />
               </button>
-            ) : id === "applications" ? (
+            ) : id === "toolbox" ? (
               <button
                 type="button"
                 className={`activity-bar-item fleet-nav-item ${mode === "applications" && !managing ? "activity-bar-item-active" : ""}`}
-                title="应用管理"
-                aria-label="应用管理"
+                title="工具箱"
+                aria-label="工具箱"
                 aria-current={
                   mode === "applications" && !managing ? "page" : undefined
                 }
@@ -82,12 +82,12 @@ export function FleetActivityBar({
                 aria-controls="fleet-machine-sidebar"
                 onClick={showApplications}
               >
-                <ActivityBarIcon name="applications" />
+                <ActivityBarIcon name={modules.toolbox.icon} />
               </button>
             ) : (
-              moduleItem(id)
+              id !== "fleet-monitor" && moduleItem(id)
             )}
-            {id === "traces" && (
+            {id === "fleet-monitor" && (
               <div className="fleet-monitor-entry">
                 <button
                   ref={button}

@@ -115,6 +115,7 @@ pub mod worktree_search;
 pub mod preview;
 
 pub mod user_config;
+pub(crate) mod volume_mounts;
 
 pub mod system_permissions;
 

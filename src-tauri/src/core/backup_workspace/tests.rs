@@ -581,3 +581,30 @@ fn restores_global_issue_prompt_templates_from_backup() {
         serde_json::json!({"complete": "Verify acceptance"})
     );
 }
+
+#[test]
+fn volume_mount_restore_validates_before_replacing_local_config() {
+    let e = env();
+    let file = "volume-mounts.json";
+    let root = crate::core::user_config::ensure_root().unwrap();
+    let config = r#"{"schema_version":1,"volumes":[{"uuid":"AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA","name":"Sample"}]}"#;
+    fs::write(root.join(file), config).unwrap();
+    initialize(&e.store).unwrap();
+    let tag = commit(&e.store, "save volume mounts").unwrap();
+    assert_eq!(
+        fs::read_to_string(repo_dir().join("user-config").join(file)).unwrap(),
+        config
+    );
+    fs::write(root.join(file), r#"{"schema_version":1,"volumes":[]}"#).unwrap();
+    commit(&e.store, "remove drive").unwrap();
+    restore(&e.store, &tag).unwrap();
+    assert_eq!(fs::read_to_string(root.join(file)).unwrap(), config);
+    prepare_unlocked(&e.store).unwrap();
+    fs::write(
+        repo_dir().join("user-config").join(file),
+        r#"{"schema_version":1,"volumes":[],"script":"invalid"}"#,
+    )
+    .unwrap();
+    assert!(finish_unlocked(&e.store).is_err());
+    assert_eq!(fs::read_to_string(root.join(file)).unwrap(), config);
+}

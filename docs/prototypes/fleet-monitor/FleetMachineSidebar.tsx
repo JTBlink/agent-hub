@@ -1,3 +1,4 @@
+import { ApplicationTools } from "../toolbox/ApplicationTools";
 import { List, SlidersHorizontal, X } from "lucide-react";
 import { I18nextProvider } from "react-i18next";
 import { MachineControls } from "../../../src/features/herdr/remote/MachineControls";
@@ -35,7 +36,7 @@ export function FleetMachineSidebar({
   openConfiguration?: () => void;
   close: () => void;
 }) {
-  const title = mode === "applications" ? "应用管理" : "多机器监控";
+  const title = mode === "applications" ? "工具箱" : "多机器监控";
   const entries = machines.map((machine) => ({
     id: machine.id,
     name: machine.source === "本机" ? "本机" : machine.name,
@@ -86,6 +87,7 @@ export function FleetMachineSidebar({
           <X size={15} />
         </button>
       </header>
+      {mode === "applications" && <ApplicationTools />}
       <nav
         className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-2"
         aria-label="目标机器导航"

@@ -2,8 +2,6 @@ import { useNavigate } from "react-router-dom";
 import { workbenchModules } from "../../app/product/workbench";
 import { ApplicationExecutions } from "./ApplicationExecutions";
 
-export const applicationExecutionsPath = "/application-executions";
-
 export function ApplicationExecutionsRoute() {
   const navigate = useNavigate();
   return (

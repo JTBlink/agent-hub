@@ -21,6 +21,8 @@ import { AddProjectDialog } from "./AddProjectDialog";
 import { useApplicationMenu } from "../hooks/useApplicationMenu";
 import { useExternalProjectOpens } from "../hooks/useExternalProjectOpens";
 import { SidebarVisibilityContext } from "../hooks/sidebarVisibility";
+import { currentTool } from "../features/toolbox/routes";
+import { ToolboxOpener } from "../features/toolbox/Toolbox";
 import { Sidebar } from "./Sidebar";
 import { StatusBanner } from "./StatusBanner";
 import { CommandPalette } from "./CommandPalette";
@@ -296,6 +298,7 @@ export function Layout() {
                       tone="danger"
                     />
                   ) : null}
+                  {started && currentTool(pathname) && <ToolboxOpener />}
                   {started && pathname !== "/git" && <Outlet />}
                   {started && <DroppedFileEditors projects={projects} />}
                   {started && (
