@@ -20,6 +20,8 @@ pub(super) fn start(
     pane: &str,
     mut call: impl FnMut(&[&str], u64) -> Result<Value>,
 ) -> Result<Value> {
+    let mut launch = launch.clone();
+    crate::core::herdr::hc::configure_launch_agent(&mut launch);
     let kind = launch
         .kind
         .as_deref()

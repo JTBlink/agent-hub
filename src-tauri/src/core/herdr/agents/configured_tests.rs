@@ -38,3 +38,12 @@ fn uncertain_startup_is_not_repeated() {
     .is_err());
     assert_eq!(attempts, 1);
 }
+
+#[test]
+fn configured_herdr_start_isolates_native_codex() {
+    start(&launch(), "reviewer", "w1:p1", |args, _| {
+        assert!(args.ends_with(&["--", "--no-daemon"]));
+        Ok(Value::Null)
+    })
+    .unwrap();
+}

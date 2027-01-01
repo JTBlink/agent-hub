@@ -1,5 +1,6 @@
 //! Explicit-session Herdr control; discovery never changes server lifecycle.
 mod bindings;
+pub(crate) mod caller;
 mod focus;
 mod hc;
 mod hc_layout;

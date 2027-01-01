@@ -99,6 +99,9 @@ enum Commands {
     #[cfg(feature = "herdr")]
     #[command(alias = "machine")]
     Machines(machines_cli::MachineArgs),
+    /// 只读核验当前独立 Codex 客户端所属的本机 Core 终端和共享 Tab。
+    #[cfg(feature = "herdr")]
+    TerminalContext,
     /// 追踪终端 Tab 和 Pane 的创建、共享布局和挂接来源。
     TerminalTrace(terminal_trace::TraceArgs),
     /// 在 AgentHub 主窗口中打开本地文件，或将目录添加为项目并打开。
@@ -981,6 +984,18 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         return remote::run(args, cli.json);
     }
     #[cfg(feature = "herdr")]
+    if matches!(cli.command, Commands::TerminalContext) {
+        if cli.skills_root.is_some() {
+            bail!("终端定位不能与 --skills-root 同用");
+        }
+        let target = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?
+            .block_on(crate::core::herdr::control::caller::current())?;
+        println!("{}", serde_json::to_string(&target)?);
+        return Ok(());
+    }
+    #[cfg(feature = "herdr")]
     if let Commands::Hc { args } = &cli.command {
         if cli.skills_root.is_some() {
             bail!("Herdr Core 使用当前会话，不能与 --skills-root 同用");
@@ -1164,6 +1179,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
     let result = match cli.command {
         #[cfg(feature = "herdr")]
         Commands::Remote(_)
+        | Commands::TerminalContext
         | Commands::Hc { .. }
         | Commands::Machines(_)
         | Commands::ApplyApplicationPermit { .. }

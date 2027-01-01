@@ -46,3 +46,26 @@ it("does not launch when the transcript cannot be identified", async () => {
     ),
   ).rejects.toThrow();
 });
+
+it("requires fresh Core placement evidence for a Codex handoff", async () => {
+  const source = createTerminalTab("project");
+  const tab = await terminalHandoff(
+    source,
+    source.activePane,
+    {
+      sessionId: "source",
+      coreTerminal: {
+        session: "default",
+        pane_id: "hc:t7",
+        terminal_id: "hc:old",
+      },
+    },
+    "codex",
+    async () => ({ path: "/sessions/old.jsonl", cwd: "/repo" }),
+  );
+  expect(tab.quickLaunch).toMatchObject({
+    core_session: "default",
+    prompt: expect.stringContaining("terminal-context"),
+  });
+  expect(JSON.stringify(tab.quickLaunch)).not.toContain("hc:t7");
+});

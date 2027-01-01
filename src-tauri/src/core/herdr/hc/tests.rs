@@ -34,3 +34,10 @@ fn managed_launch_passes_configured_wrapper_and_task_arguments() {
         ["/bin/sh", "profile with spaces", "--task", "--", "QA task"]
     );
 }
+
+#[test]
+fn prompt_cannot_disable_codex_isolation() {
+    let mut argv = ["codex", "--", "--no-daemon"].map(str::to_owned).to_vec();
+    configure_interactive_agent(Some("codex"), &mut argv);
+    assert_eq!(argv, ["codex", "--no-daemon", "--", "--no-daemon"]);
+}

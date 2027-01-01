@@ -295,7 +295,12 @@ fn native_codex(kind: Option<&str>, program: &Path) -> bool {
 }
 
 fn keep_codex_in_foreground(args: &mut Vec<String>, initial_argument: usize) {
-    if !args.iter().any(|arg| arg == "--no-daemon") {
+    // Everything after the separator is user input, including literal flags.
+    if !args[initial_argument..]
+        .iter()
+        .take_while(|arg| *arg != "--")
+        .any(|arg| arg == "--no-daemon")
+    {
         args.insert(initial_argument, "--no-daemon".into());
     }
 }
