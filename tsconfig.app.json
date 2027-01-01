@@ -9,6 +9,7 @@
     "paths": {
       "@app/discover": ["./src/views/Discover.tsx"],
       "@app/features": ["./src/app/features/default.ts"],
+      "@app/agent-team": ["./src/features/agent-team/routes.tsx"],
       "@app/herdr": ["./src/features/herdr/integration.ts"],
       "@app/fleet-monitor": ["./src/features/fleet-monitor/integration.tsx"],
       "@app/traces": ["./src/features/traces/integration.tsx"],

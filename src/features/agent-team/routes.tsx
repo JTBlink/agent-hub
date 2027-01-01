@@ -1,0 +1,15 @@
+import { lazy, Suspense } from "react";
+import type { RouteObject } from "react-router-dom";
+import { workbenchModules } from "../../app/product/workbench";
+
+const AgentTeam = lazy(() => import("./AgentTeam"));
+export const agentTeamRoutes: RouteObject[] = [
+  {
+    path: workbenchModules["agent-team"].path,
+    element: (
+      <Suspense fallback={null}>
+        <AgentTeam />
+      </Suspense>
+    ),
+  },
+];

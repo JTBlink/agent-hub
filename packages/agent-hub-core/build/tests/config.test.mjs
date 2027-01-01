@@ -323,7 +323,15 @@ it("builds a separately installable Agent Flow that uses the standard data ident
         path.includes("products/agent-flow/icons/"),
       ),
     ).toBe(true);
-    expect(product.features).toEqual(["contributions", "gitlab", "herdr"]);
+    expect(product.features).toEqual([
+      "agent-team",
+      "contributions",
+      "gitlab",
+      "herdr",
+    ]);
+    expect(product.sidebar.primary).toContain("agent-team");
+    expect(standard.sidebar.primary).toContain("agent-team");
+    expect(loadProduct("personal").features).not.toContain("agent-team");
     expect(product.sidebar.bottom).not.toContain("backup");
     expect(standard.features).toContain("cloud-sync");
     expect(config.app.windows[0].title).toBe("Agent Flow");

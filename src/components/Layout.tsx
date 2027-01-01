@@ -168,6 +168,7 @@ export function Layout() {
     projectSkillsPage ||
     remoteHerdrPage ||
     discoveryPage ||
+    pathname === workbenchModules["agent-team"].path ||
     pathname === workbenchModules.applications.path ||
     pathname === "/preview" ||
     pathname === "/settings" ||

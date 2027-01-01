@@ -1,0 +1,195 @@
+import { audience, memberHistory } from "./rooms";
+import type { Text } from "./text";
+import { workspace } from "./store";
+import { deliver } from "./runtime";
+import {
+  compilePrompt,
+  deliveryState,
+  previousTarget,
+  validBinding,
+  type Book,
+  type Room,
+  type Delivery,
+  type Options,
+  type Profile,
+  type ProjectRef,
+  type Thread,
+  type Run,
+} from "./model";
+
+export interface Request {
+  people: Profile[];
+  project: ProjectRef;
+  body: string;
+  options: Options;
+  thread?: Thread;
+  owner: string;
+  room?: Room;
+  task?: boolean;
+  from?: string;
+  revisionOf?: Run;
+}
+export function plan(input: Request, t: Text) {
+  const { people, project, body, options, thread, owner } = input;
+  if (
+    (!input.room && !people.length) ||
+    !body.trim() ||
+    (thread && (thread.owner !== owner || thread.projectId !== project.id))
+  )
+    throw new Error(t("changed"));
+  if (new Set(people.map((p) => p.id)).size !== people.length)
+    throw new Error(t("changed"));
+  return people.map((p, i) => {
+    const link = validBinding(p, project);
+    if (!link) throw new Error(p.name + " · " + t("notLinked"));
+    const history = memberHistory(thread, input.room, p.id);
+    const last = history?.messages
+      .flatMap((m) => m.deliveries)
+      .reverse()
+      .find((d) => d.member === p.id);
+    if (last?.state === "unknown" || last?.state === "sending")
+      throw new Error(t("previousContext"));
+    const prompt = compilePrompt(
+      p,
+      project,
+      body,
+      options,
+      history,
+      !!input.task && i > 0,
+      input.room,
+    );
+    if (new TextEncoder().encode(prompt).length > 32768)
+      throw new Error(t("tooLong"));
+    return { p, link, prompt, previous: previousTarget(history, p, link.path) };
+  });
+}
+export async function dispatch(input: Request, t: Text) {
+  const targets = plan(input, t);
+  const at = Date.now(),
+    messageId = crypto.randomUUID();
+  const thread = input.thread ?? {
+    id: crypto.randomUUID(),
+    projectId: input.project.id,
+    created: at,
+    owner: input.owner,
+    title: input.body.slice(0, 60),
+    messages: [],
+  };
+  const deliveries: Delivery[] = targets.map(({ p, link }) => ({
+    id: crypto.randomUUID(),
+    name: p.name,
+    member: p.id,
+    path: link.path,
+    tool: p.tool,
+    machine: p.machine,
+    state: "sending",
+  }));
+  const message = {
+    id: messageId,
+    body: input.body,
+    at,
+    deliveries,
+    from: input.from,
+    seats: input.room && Object.values(input.room.seats),
+  };
+  const next = { ...thread, messages: [...thread.messages, message] };
+  const task: Run | undefined = input.revisionOf
+    ? { ...input.revisionOf, message: messageId, state: "pending" }
+    : input.task
+      ? {
+          id: crypto.randomUUID(),
+          thread: thread.id,
+          message: messageId,
+          title: thread.title,
+          projectId: thread.projectId,
+          at,
+          state: "pending",
+          notes: [],
+        }
+      : undefined;
+  await workspace.change((b) => {
+    if (
+      input.thread &&
+      b.threads.find((r) => r.id === thread.id) !== input.thread
+    )
+      throw new Error(t("changed"));
+    if (
+      input.revisionOf &&
+      (!b.runs.includes(input.revisionOf) ||
+        input.revisionOf.thread !== thread.id ||
+        input.revisionOf.state !== "returned")
+    )
+      throw new Error(t("changed"));
+    const { room, people, from, owner } = input;
+    if (room) {
+      if (owner !== room.id || !b.rooms.includes(room))
+        throw new Error(t("changed"));
+      if (from) {
+        if (
+          !room.ids.includes(from) ||
+          people.length !== 1 ||
+          !room.ids.includes(people[0].id) ||
+          people[0].id === from
+        )
+          throw new Error(t("changed"));
+      } else {
+        const expected = audience(input.body, room, b.people);
+        if (
+          !expected ||
+          expected.length !== people.length ||
+          expected.some((p, i) => p !== people[i])
+        )
+          throw new Error(t("badMention"));
+      }
+    } else if (!input.task && (people.length !== 1 || owner !== people[0].id))
+      throw new Error(t("changed"));
+    if (targets.some(({ p }) => !b.people.includes(p)))
+      throw new Error(t("changed"));
+    return {
+      ...b,
+      threads: [next, ...b.threads.filter((r) => r.id !== thread.id)],
+      runs: task ? [task, ...b.runs.filter((r) => r.id !== task.id)] : b.runs,
+    };
+  });
+  // Persist the intent before any HC request. A lost acknowledgement is never retried automatically.
+  if (deliveries.length) {
+    const rows = await workspace.perform(() =>
+      Promise.all(
+        targets.map(({ link, prompt, previous }, i) =>
+          deliver(
+            deliveries[i],
+            input.project,
+            link.space,
+            prompt,
+            previous,
+            t,
+          ),
+        ),
+      ),
+    );
+    await workspace.change((b) => ({
+      ...b,
+      threads: b.threads.map((r) =>
+        r.id !== thread.id
+          ? r
+          : {
+              ...r,
+              messages: r.messages.map((m) =>
+                m.id === messageId ? { ...m, deliveries: rows } : m,
+              ),
+            },
+      ),
+      runs: b.runs.map((r) =>
+        r.id === task?.id ? { ...r, state: deliveryState(rows) } : r,
+      ),
+    }));
+  }
+  return { thread: thread.id, task: task?.id };
+}
+
+export function updateRun(b: Book, id: string, patch: Partial<Run>): Book {
+  return {
+    ...b,
+    runs: b.runs.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+  };
+}

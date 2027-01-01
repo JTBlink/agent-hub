@@ -28,6 +28,7 @@ import { lazy, Suspense } from "react";
 import { portsRoutes } from "@app/ports";
 import { ApplicationExecutionsRoute } from "../features/applications/ApplicationRoutes";
 import { ApplicationManagerRoute } from "./applicationManagerRoute";
+import { agentTeamRoutes } from "@app/agent-team";
 import { fleetMonitorRoutes } from "@app/fleet-monitor";
 import { traceRoutes } from "@app/traces";
 import { contributionRoutes } from "@app/contributions";
@@ -103,6 +104,7 @@ export function createAppRoutes(
         ...portsRoutes,
         ...traceRoutes,
         ...contributionRoutes,
+        ...agentTeamRoutes,
         ...fleetMonitorRoutes,
         ...featureModules.flatMap((feature) => feature.routes ?? []),
         ...extensionRoutes,

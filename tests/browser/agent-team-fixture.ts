@@ -1,0 +1,114 @@
+// Only installed by the in-browser product preview. Never dispatch to an installed Core.
+const panes = new Map<string, Record<string, unknown>>();
+const machine = {
+  id: "fixture-1",
+  name: "build-01",
+  session: "demo",
+  state: "connected",
+};
+const remote = {
+  id: "demo",
+  name: "demo-web",
+  folder: "/demo/web",
+  tabs: [] as unknown[],
+};
+let serial = 0;
+export function teamFixture(
+  command: string,
+  args: Record<string, unknown> = {},
+) {
+  const ok = (value: unknown) => ({ handled: true, value });
+  const storageKey = "agent-team-fixture";
+  const target = args.target as Record<string, unknown> | undefined;
+  switch (command) {
+    case "agent_team_read":
+      return ok(JSON.parse(sessionStorage.getItem(storageKey) ?? "null"));
+    case "agent_team_save": {
+      const record = JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
+      if ((record?.revision ?? 0) !== args.revision)
+        throw new Error("AGENT_TEAM_CONFLICT");
+      const revision = Number(args.revision) + 1;
+      sessionStorage.setItem(
+        storageKey,
+        JSON.stringify({ revision, data: args.data }),
+      );
+      return ok(revision);
+    }
+    case "herdr_machines":
+      return ok([machine]);
+    case "herdr_remote_snapshot":
+      return ok({ machine, spaces: [remote] });
+    case "herdr_remote_agent_preview":
+      return ok({ argv: ["example"], directory: remote.folder });
+    case "herdr_remote_spawn": {
+      const address = "t" + ++serial,
+        tab = "tab-" + serial;
+      remote.tabs.push({
+        id: tab,
+        name: tab,
+        panes: [
+          {
+            address,
+            identity: tab,
+            app: (args.request as { agent: { selection: { agent: string } } })
+              .agent.selection.agent,
+            status: "idle",
+          },
+        ],
+      });
+      return ok({ status: "created", address, space: remote.id, tab });
+    }
+    case "herdr_remote_send":
+      return ok(true);
+    case "herdr_remote_read":
+      return ok("Preview · build-01");
+    case "herdr_ensure":
+      return ok({
+        project_id: args.projectId,
+        path: args.worktreePath,
+        target: {
+          session: "default",
+          workspace_id: args.worktreePath,
+          pane_id: "hc:t0",
+          terminal_id: "shell",
+          revision: 1,
+        },
+      });
+    case "herdr_start_agent": {
+      const n = ++serial,
+        app = (args.input as { kind: string }).kind;
+      const dest = {
+        ...target,
+        pane_id: "hc:t" + n,
+        terminal_id: "terminal-" + n,
+        revision: n,
+        agent_session: { app, identity: String(n) },
+      };
+      panes.set(dest.pane_id, {
+        ...dest,
+        tab_id: "tab-" + n,
+        cwd: target?.workspace_id,
+        agent: app,
+        agent_status: "idle",
+      });
+      return ok({ target: { ...dest, agent_session: null }, warning: null });
+    }
+    case "herdr_lookup_pane":
+      return ok({
+        version: "herdr-core",
+        pane: panes.get(String(target?.pane_id)),
+      });
+    case "herdr_snapshot":
+      return ok({
+        version: "herdr-core",
+        panes: [...panes.values()],
+        agents: [],
+        tabs: [],
+        workspaces: [],
+      });
+    case "herdr_action":
+      return ok({ target, output: "Preview · Terminal output" });
+    default:
+      return { handled: false };
+  }
+}

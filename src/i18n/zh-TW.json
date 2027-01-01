@@ -1,4 +1,5 @@
 {
+  "agentTeam": { "title": "Agent" },
   "contributions": {
     "title": "程式碼貢獻",
     "overview": "貢獻概覽",

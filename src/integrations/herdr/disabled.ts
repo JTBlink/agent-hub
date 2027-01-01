@@ -163,3 +163,23 @@ export function useRemoteMachinePins(
   void _source;
   return {};
 }
+export type {
+  Machine,
+  RemoteSpace,
+  MachineRef,
+  PaneRef,
+} from "../../features/herdr/remote/api";
+export const listMachines: typeof import("../../features/herdr/remote/api").listMachines =
+  async () => [];
+export const remoteSnapshot: typeof import("../../features/herdr/remote/api").remoteSnapshot =
+  unavailable;
+export const sendRemote: typeof import("../../features/herdr/remote/api").sendRemote =
+  unavailable;
+export const previewRemoteAgent: typeof import("../../features/herdr/remote/api").previewRemoteAgent =
+  unavailable;
+export const spawnRemote: typeof import("../../features/herdr/remote/api").spawnRemote =
+  unavailable;
+export const remoteUrl: typeof import("../../features/herdr/remote/navigation").remoteUrl =
+  () => {
+    throw new Error("Herdr is unavailable");
+  };

@@ -45,6 +45,17 @@
       },
       "excluded": ["src/features/ports/"]
     },
+    "agent-team": {
+      "description": "Agent、自动化小队与按需群聊",
+      "sidebar": ["agent-team"],
+      "aliases": {
+        "@app/agent-team": {
+          "enabled": "src/features/agent-team/routes.tsx",
+          "disabled": "src/integrations/agent-team/disabled.ts"
+        }
+      },
+      "excluded": ["src/features/agent-team/"]
+    },
     "herdr": {
       "description": "Herdr 内置集成",
       "sidebar": ["herdr"],
@@ -96,12 +107,13 @@
       "github",
       "gitlab",
       "herdr",
+      "agent-team",
       "ports",
       "traces",
       "fleet-monitor",
       "contributions"
     ],
     "personal": ["ports", "traces", "fleet-monitor"],
-    "agent-flow": ["gitlab", "herdr", "contributions"]
+    "agent-flow": ["gitlab", "herdr", "agent-team", "contributions"]
   }
 }

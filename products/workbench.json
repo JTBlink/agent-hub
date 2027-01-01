@@ -26,6 +26,12 @@
       "icon": "graph-line",
       "panelWidth": 220
     },
+    "agent-team": {
+      "path": "/agents",
+      "label": "agentTeam.title",
+      "panelWidth": 244,
+      "icon": "robot"
+    },
     "automation": {
       "path": "/automation",
       "label": "automation.title",

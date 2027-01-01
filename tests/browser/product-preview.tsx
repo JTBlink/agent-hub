@@ -4,6 +4,7 @@ import { mockWindows } from "@tauri-apps/api/mocks";
 import { fleetSnapshot, scheduledReviews } from "./product-screenshot-fixtures";
 import { worktreeFixture } from "./worktree-fixture";
 import { taskTerminalFixture } from "./task-terminal-fixture";
+import { teamFixture } from "./agent-team-fixture";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, Route, Routes, Outlet } from "react-router-dom";
@@ -652,6 +653,10 @@ Object.assign(window, {
         };
       },
     ) => {
+      if (previewParams.get("view") === "agents") {
+        const response = teamFixture(command, args);
+        if (response.handled) return response.value;
+      }
       const worktreePreview = worktreeFixture(command, args);
       if (worktreePreview.handled) return worktreePreview.value;
       const taskPreview = taskTerminalFixture(command, args);
@@ -1128,26 +1133,29 @@ const { WorkspaceView } = await import("../../src/views/WorkspaceView");
 const { CODING_WORKSPACE_CONFIG, LOBSTER_WORKSPACE_CONFIG } =
   await import("../../src/views/workspaceConfigs");
 const { fleetMonitorRoutes } = await import("@app/fleet-monitor");
+const { agentTeamRoutes } = await import("@app/agent-team");
 const initialRoute =
-  previewParams.get("view") === "contributions"
-    ? "/contributions"
-    : previewParams.get("view") === "git"
-      ? "/git"
-      : previewParams.get("view") === "worktree"
-        ? "/project/project-0"
-        : new URLSearchParams(location.search).get("view") === "dashboard"
-          ? "/"
-          : previewParams.get("view") === "discover"
-            ? `/discover?type=${previewParams.get("type") ?? "automations"}&source=${previewParams.get("source") ?? "recommended"}`
-            : previewParams.get("view") === "tasks"
-              ? "/tasks"
-              : previewParams.get("view") === "terminal"
-                ? "/terminal"
-                : previewParams.get("view") === "automation"
-                  ? `/automation${previewParams.has("task") ? `?task=${encodeURIComponent(previewParams.get("task") ?? "")}` : ""}`
-                  : previewParams.get("view") === "fleet"
-                    ? "/fleet-monitor"
-                    : "/my-skills";
+  previewParams.get("view") === "agents"
+    ? "/agents"
+    : previewParams.get("view") === "contributions"
+      ? "/contributions"
+      : previewParams.get("view") === "git"
+        ? "/git"
+        : previewParams.get("view") === "worktree"
+          ? "/project/project-0"
+          : new URLSearchParams(location.search).get("view") === "dashboard"
+            ? "/"
+            : previewParams.get("view") === "discover"
+              ? `/discover?type=${previewParams.get("type") ?? "automations"}&source=${previewParams.get("source") ?? "recommended"}`
+              : previewParams.get("view") === "tasks"
+                ? "/tasks"
+                : previewParams.get("view") === "terminal"
+                  ? "/terminal"
+                  : previewParams.get("view") === "automation"
+                    ? `/automation${previewParams.has("task") ? `?task=${encodeURIComponent(previewParams.get("task") ?? "")}` : ""}`
+                    : previewParams.get("view") === "fleet"
+                      ? "/fleet-monitor"
+                      : "/my-skills";
 createRoot(document.getElementById("root")!).render(
   <MemoryRouter initialEntries={[initialRoute]}>
     <ThemeProvider>
@@ -1177,6 +1185,9 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/contributions" element={<ContributionPage />} />
             <Route path="/git" element={<Git />} />
             <Route path="/terminal" element={null} />
+            {agentTeamRoutes.map(({ path, element }) => (
+              <Route key={path} path={path} element={element} />
+            ))}
             <Route path="/automation" element={<Automation />} />
             <Route path="/discover" element={<Discover />} />
             <Route path="/my-skills" element={<MySkills />} />

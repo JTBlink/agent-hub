@@ -143,6 +143,7 @@ export function Sidebar() {
   const toolboxPanel = selectedPanel === "toolbox";
   const fleetMonitorPanel = selectedPanel === "fleet-monitor";
   const routeOwned =
+    selectedPanel === "agent-team" ||
     selectedPanel === "automation" ||
     toolboxPanel ||
     fleetMonitorPanel ||
@@ -301,6 +302,7 @@ export function Sidebar() {
         "projects",
         "search",
         "skills",
+        "agent-team",
         "automation",
         "toolbox",
         "fleet-monitor",
@@ -415,7 +417,8 @@ export function Sidebar() {
           hidden={!panelVisible}
           className="workbench-sidebar-panel"
         >
-          {selectedPanel !== "automation" &&
+          {selectedPanel !== "agent-team" &&
+            selectedPanel !== "automation" &&
             (routeOwned || selectedPanel === "skills") && (
               <header className="app-sidebar-header flex h-9 items-center justify-between gap-1 px-3">
                 <h2 className="truncate text-xs font-semibold text-secondary">

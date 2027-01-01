@@ -358,6 +358,7 @@ it("keeps standard navigation in default order with labelled, active links", asy
     "任务",
     zh.contributions.title,
     zh.sidebar.skillPanel,
+    zh.agentTeam.title,
     "自动化",
     "预览与浏览",
     "用量统计",

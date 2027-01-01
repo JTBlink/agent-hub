@@ -1,0 +1,529 @@
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useNavigate } from "react-router-dom";
+import {
+  ChevronRight,
+  MessagesSquare,
+  Plus,
+  Search,
+  Settings2,
+  Users,
+  ArrowUpRight,
+  Send,
+  FolderOpen,
+  UserRoundPlus,
+  CalendarClock,
+  RefreshCw,
+} from "lucide-react";
+import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
+import { useApp } from "../../context/AppContext";
+import { getErrorMessage } from "../../lib/error";
+import { DEFAULT_HERDR_SESSION } from "@app/herdr";
+import { listMachines, type Machine } from "@app/herdr";
+import { leaderId, type Book, type Profile, type ProjectRef } from "./model";
+import { useBook, workspace } from "./store";
+import { useText } from "./text";
+import { MemberLine, Page, Face } from "./parts";
+import { Conversation } from "./Conversation";
+import { ProfileForm, RosterForm } from "./Members";
+import { RunPage } from "./RunPage";
+import { RunRows, Squad } from "./Tasks";
+import "./team.css";
+
+type Screen =
+  | "home"
+  | "add"
+  | "edit"
+  | "team"
+  | "teamSettings"
+  | "newRoom"
+  | "editRoom"
+  | "chat"
+  | "assign"
+  | "run";
+type View = {
+  screen: Screen;
+  member?: string;
+  room?: string;
+  run?: string;
+  initial?: string;
+  thread?: string;
+};
+type Go = (view: View, replace?: boolean) => void;
+
+function Directory({ book, view, go }: { book: Book; view: View; go: Go }) {
+  const t = useText();
+  const [adding, expand] = useState(false);
+  const [search, filter] = useState("");
+  const match = (text: string) =>
+    text.toLowerCase().includes(search.trim().toLowerCase());
+  const showTeam = match(book.team + " " + t("team"));
+  const rooms = book.rooms.filter((r) => match(r.name));
+  const people = book.people.filter((p) =>
+    match(
+      p.name +
+        " " +
+        p.role +
+        " " +
+        p.tool +
+        " " +
+        (p.machine?.name ?? t("local")),
+    ),
+  );
+  function select(next: View) {
+    expand(false);
+    filter("");
+    go(next, true);
+  }
+  const add = (screen: Screen) => select({ screen, member: leaderId });
+  return (
+    <nav className="at-nav" aria-label={t("title")}>
+      <div className="at-line">
+        <h2 className="at-fill">{t("title")}</h2>
+        <button
+          className="app-button-ghost"
+          aria-label={t("create")}
+          title={t("create")}
+          aria-expanded={adding}
+          onClick={() => expand(!adding)}
+        >
+          <Plus size={17} />
+        </button>
+      </div>
+      {adding && (
+        <div className="at-stack">
+          <button className="at-row" onClick={() => add("add")}>
+            <UserRoundPlus size={16} />
+            {t("add")}
+          </button>
+          <button className="at-row" onClick={() => add("newRoom")}>
+            <MessagesSquare size={16} />
+            {t("newRoom")}
+          </button>
+        </div>
+      )}
+      {(book.people.length > 1 || !!book.rooms.length) && (
+        <div className="at-line at-search">
+          <Search size={14} />
+          <input
+            className="at-fill"
+            type="search"
+            aria-label={t("search")}
+            value={search}
+            placeholder={t("search")}
+            onChange={(e) => filter(e.target.value)}
+          />
+        </div>
+      )}
+      {showTeam && (
+        <button
+          className="at-row"
+          aria-current={
+            view.screen === "team" || view.screen === "teamSettings"
+              ? "page"
+              : undefined
+          }
+          onClick={() => select({ screen: "team" })}
+        >
+          <Face kind="team" />
+          <span className="at-fill">
+            <strong>{book.team}</strong>
+            <small>{t("team")}</small>
+          </span>
+          <small>{book.people.filter((p) => p.team).length}</small>
+        </button>
+      )}
+      {!!rooms.length && <h3>{t("rooms")}</h3>}
+      {rooms.map((room) => (
+        <button
+          key={room.id}
+          className="at-row"
+          aria-current={view.room === room.id ? "page" : undefined}
+          onClick={() => select({ screen: "chat", room: room.id })}
+        >
+          <Face kind="room" />
+          <span className="at-fill">{room.name}</span>
+          <small>{room.ids.length}</small>
+        </button>
+      ))}
+      {!!people.length && book.people.length > 1 && (
+        <h3>
+          {t("allAgents")} · {people.length}
+        </h3>
+      )}
+      {people.map((p) => (
+        <button
+          key={p.id}
+          className="at-row"
+          aria-current={view.member === p.id && !view.room ? "page" : undefined}
+          onClick={() => select({ screen: "home", member: p.id })}
+        >
+          <MemberLine person={p} />
+        </button>
+      ))}
+      {!people.length && !rooms.length && !showTeam && <p>{t("empty")}</p>}
+    </nav>
+  );
+}
+
+function Home({
+  book,
+  person,
+  projects,
+  go,
+}: {
+  book: Book;
+  person: Profile;
+  projects: ProjectRef[];
+  go: Go;
+}) {
+  const t = useText(),
+    nav = useNavigate();
+  const [archived, show] = useState(false);
+  const recent = book.threads
+    .filter(
+      (th) =>
+        th.owner === person.id && !book.runs.some((r) => r.thread === th.id),
+    )
+    .slice(0, 4);
+  const runs = book.runs.filter(
+    (r) =>
+      (archived || r.state !== "archived") &&
+      (person.id === leaderId ||
+        book.threads
+          .find((th) => th.id === r.thread)
+          ?.messages.some((m) =>
+            m.deliveries.some((d) => d.member === person.id),
+          )),
+  );
+  const member = person.id;
+  const edit = () => go({ screen: "edit", member });
+  return (
+    <Page
+      title={person.name}
+      action={
+        <>
+          <button
+            className="app-button-ghost"
+            title={t("edit")}
+            aria-label={t("edit")}
+            onClick={edit}
+          >
+            <Settings2 size={17} />
+          </button>
+          <button
+            className="app-button-primary"
+            onClick={() => go({ screen: "chat", member })}
+          >
+            <MessagesSquare size={15} />
+            {t("chat")}
+          </button>
+        </>
+      }
+    >
+      <div className="at-profile">
+        <Face />
+        <div className="at-fill">
+          <h2>{member === leaderId ? t("assistant") : person.name}</h2>
+          <p className="at-text">{person.role}</p>
+          <small>
+            {person.machine?.name ?? t("local")} ·{" "}
+            {person.tool === "claude" ? "Claude Code" : "Codex"}
+          </small>
+        </div>
+      </div>
+      {person.team && (
+        <button
+          className="at-row at-card"
+          onClick={() => go({ screen: "team" })}
+        >
+          <Users size={17} />
+          <span className="at-fill">
+            {book.team} · {member === leaderId ? t("leader") : t("member")}
+          </span>
+          {t("plans")}
+          <ChevronRight size={14} />
+        </button>
+      )}
+      <div className="at-line">
+        <h2 className="at-fill">
+          {t("projects")} · {person.links.length}
+        </h2>
+        <button className="at-link" onClick={edit}>
+          {t("projectSettings")}
+        </button>
+      </div>
+      {!person.links.length ? (
+        <button className="at-row at-card" onClick={edit}>
+          <FolderOpen size={17} />
+          {t("setup")}
+        </button>
+      ) : (
+        <div className="at-line">
+          {person.links.map((l) => (
+            <span className="at-chip" key={l.projectId}>
+              {projects.find((p) => p.id === l.projectId)?.name ?? t("missing")}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="at-line">
+        <button
+          className="app-button-secondary"
+          onClick={() => go({ screen: "assign", member })}
+        >
+          <Send size={15} />
+          {t("assign")}
+        </button>
+        <button
+          className="app-button-secondary"
+          onClick={() => go({ screen: "newRoom" })}
+        >
+          <MessagesSquare size={15} />
+          {t("newRoom")}
+        </button>
+        <button className="at-link" onClick={() => nav("/automation")}>
+          <CalendarClock size={15} />
+          {t("manage")}
+          <ArrowUpRight size={14} />
+        </button>
+      </div>
+      {!!recent.length && (
+        <>
+          <h2>{t("history")}</h2>
+          <div className="at-list">
+            {recent.map((th) => (
+              <button
+                key={th.id}
+                className="at-row"
+                onClick={() => go({ screen: "chat", thread: th.id, member })}
+              >
+                <span className="at-fill">{th.title}</span>
+                <small>
+                  {projects.find((p) => p.id === th.projectId)?.name ??
+                    t("missing")}
+                </small>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="at-line">
+        <h2 className="at-fill">{t("runs")}</h2>
+        <button className="at-link" onClick={() => show(!archived)}>
+          {archived ? t("activeOnly") : t("includeArchived")}
+        </button>
+      </div>
+      <RunRows runs={runs} open={(run) => go({ screen: "run", run })} />
+    </Page>
+  );
+}
+
+function Workspace({
+  book,
+  projects,
+  machines,
+}: {
+  book: Book;
+  projects: ProjectRef[];
+  machines: Machine[];
+}) {
+  const t = useText();
+  const side = useContext(SidebarVisibilityContext);
+  const [stack, navigate] = useState<View[]>([
+    { screen: "home", member: leaderId },
+  ]);
+  const view = stack[stack.length - 1];
+  const { member = leaderId, screen, room: roomId } = view;
+  const go: Go = (page, replace = false) =>
+    navigate((rows) => [...(replace ? [] : rows), page]);
+  const back = () =>
+    navigate((rows) =>
+      rows.length > 1
+        ? rows.slice(0, -1)
+        : [{ screen: "home", member: leaderId }],
+    );
+  const home = (member: string) => go({ screen: "home", member }, true);
+  const person = book.people.find((p) => p.id === member) ?? book.people[0];
+  const room = book.rooms.find((r) => r.id === roomId);
+  const run = book.runs.find((r) => r.id === view.run);
+  const directory = <Directory view={view} book={book} go={go} />;
+  function content() {
+    if (screen === "team")
+      return (
+        <Squad
+          book={book}
+          back={back}
+          settings={() => go({ screen: "teamSettings" })}
+          open={(run) => go({ screen: "run", run })}
+          assign={() => go({ screen: "assign", member: leaderId })}
+          profile={home}
+        />
+      );
+    if (screen === "add" || screen === "edit")
+      return (
+        <ProfileForm
+          book={book}
+          back={back}
+          person={screen === "edit" ? person : undefined}
+          projects={projects}
+          machines={machines}
+          show={home}
+        />
+      );
+    if (screen === "newRoom" && book.people.length < 2)
+      return (
+        <Page title={t("newRoom")} back={back}>
+          <p>{t("needTwo")}</p>
+          <button
+            className="app-button-primary"
+            onClick={() => go({ screen: "add" })}
+          >
+            {t("add")}
+          </button>
+        </Page>
+      );
+    if (
+      screen === "newRoom" ||
+      screen === "editRoom" ||
+      screen === "teamSettings"
+    )
+      return (
+        <RosterForm
+          book={book}
+          room={room}
+          team={screen === "teamSettings"}
+          back={back}
+          open={(id) => go({ screen: "chat", room: id }, true)}
+        />
+      );
+    if (screen === "run" && run)
+      return (
+        <RunPage
+          book={book}
+          run={run}
+          back={back}
+          follow={(id, body) => {
+            const th = book.threads.find((r) => r.id === id);
+            if (th)
+              go({
+                screen: "assign",
+                member: th.owner,
+                initial: body,
+                thread: id,
+                run: run.id,
+              });
+          }}
+        />
+      );
+    if (screen === "chat" || screen === "assign")
+      return (
+        <Conversation
+          key={JSON.stringify([roomId, member, screen, view.thread])}
+          book={book}
+          person={person}
+          projects={projects}
+          task={screen === "assign"}
+          initial={view.initial}
+          room={room}
+          threadId={view.thread}
+          revisionOf={run}
+          back={back}
+          settings={() =>
+            go(
+              room
+                ? { screen: "editRoom", room: room.id }
+                : { screen: "edit", member },
+            )
+          }
+          openTask={(run) =>
+            navigate((rows) => [
+              ...rows.slice(0, view.run ? -2 : -1),
+              { screen: "run", run },
+            ])
+          }
+          assign={(body) =>
+            go({ screen: "assign", initial: body, member: leaderId })
+          }
+        />
+      );
+    return (
+      <Home
+        key={member}
+        book={book}
+        person={person}
+        projects={projects}
+        go={go}
+      />
+    );
+  }
+  return (
+    <>
+      {side?.routeSidebarContainer
+        ? createPortal(directory, side.routeSidebarContainer)
+        : !side && directory}
+      <div className="at-main" key={screen + ":" + member + ":" + roomId}>
+        {content()}
+      </div>
+    </>
+  );
+}
+
+export default function AgentTeam() {
+  const t = useText();
+  const { projects } = useApp();
+  const state = useBook();
+  const [machines, update] = useState<Machine[]>([]);
+  const [warning, report] = useState("");
+  const role = t("defaultRole");
+  const mounted = useRef(true);
+  const refresh = useCallback(() => {
+    void workspace.load(role);
+    void listMachines(DEFAULT_HERDR_SESSION)
+      .then((list) => {
+        if (mounted.current) {
+          update(list);
+          report("");
+        }
+      })
+      .catch((e) => {
+        if (mounted.current) report(getErrorMessage(e, "Herdr Core"));
+      });
+  }, [role]);
+  useEffect(() => {
+    mounted.current = true;
+    refresh();
+    return () => {
+      mounted.current = false;
+    };
+  }, [refresh]);
+  return (
+    <div className="at-root">
+      {(state.error || warning) && (
+        <div className="at-alert" role="alert">
+          <span className="at-fill">{state.error || warning}</span>
+          <button disabled={state.busy} className="at-link" onClick={refresh}>
+            <RefreshCw size={15} />
+            {t("reload")}
+          </button>
+        </div>
+      )}
+      <fieldset
+        className="at-work"
+        disabled={state.busy || !!state.error}
+        aria-busy={state.busy}
+      >
+        {state.record ? (
+          <Workspace
+            key={state.generation}
+            projects={projects}
+            machines={machines}
+            book={state.record.data}
+          />
+        ) : (
+          <p>{state.busy ? t("loading") : t("failed")}</p>
+        )}
+      </fieldset>
+    </div>
+  );
+}

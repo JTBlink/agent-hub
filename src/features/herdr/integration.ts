@@ -26,3 +26,15 @@ export { HerdrMachineSidebarControls } from "./remote/HerdrMachineSidebarControl
 export { resolveRemoteMachineUrl } from "./remote/navigation";
 export { resolveMachineConnection } from "./remote/connection";
 export { useRemoteMachinePins } from "./remote/useRemoteMachinePins";
+export {
+  listMachines,
+  remoteSnapshot,
+  sendRemote,
+  previewRemoteAgent,
+  spawnRemote,
+  type Machine,
+  type RemoteSpace,
+  type MachineRef,
+  type PaneRef,
+} from "./remote/api";
+export { remoteUrl } from "./remote/navigation";
