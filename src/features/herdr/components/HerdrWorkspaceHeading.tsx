@@ -7,6 +7,7 @@ import {
 
 export interface GroupActions {
   create: () => void;
+  hasGroups: boolean;
   organize?: () => void;
   disabled: boolean;
 }

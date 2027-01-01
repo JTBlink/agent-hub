@@ -29,6 +29,7 @@ it("shares the pinned fleet list, isolates late replies and targets actions at t
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   await i18nReady;
   await i18n.changeLanguage("zh");
+  const remoteSidebar = document.createElement("div");
   const sidebar = document.createElement("div"),
     host = document.createElement("div");
   const root = createRoot(host);
@@ -128,7 +129,9 @@ it("shares the pinned fleet list, isolates late replies and targets actions at t
               setResourcePanelVisible: () => {},
             }}
           >
-            <AutomationMachines>LOCAL</AutomationMachines>
+            <AutomationMachines remoteSidebar={remoteSidebar}>
+              LOCAL
+            </AutomationMachines>
           </SidebarVisibilityContext.Provider>
         </MemoryRouter>,
       ),
@@ -138,8 +141,12 @@ it("shares the pinned fleet list, isolates late replies and targets actions at t
       sidebar.textContent!.indexOf("node-a"),
     );
     await select("node-offline");
+    expect(remoteSidebar.textContent).toContain(
+      i18n.t("automation.remoteOffline"),
+    );
     expect(call).not.toHaveBeenCalled();
     await select("node-a");
+    expect(remoteSidebar.textContent).toContain(i18n.t("common.loading"));
     await select("node-b");
     await act(async () =>
       late({ tasks: [{ ...task, name: "Wrong peer" }], issues: [] }),
@@ -165,6 +172,24 @@ it("shares the pinned fleet list, isolates late replies and targets actions at t
     await filter("0 8 * * *");
     expect(host.textContent).toContain("清理磁盘");
     expect(host.textContent).not.toContain("Wrong peer");
+    expect(remoteSidebar.textContent).toContain("清理磁盘");
+    expect(remoteSidebar.textContent).not.toContain("Wrong peer");
+    const lists = () =>
+      call.mock.calls.filter(
+        ([, args]) =>
+          (args as { request: { kind: string } }).request.kind === "list",
+      );
+    expect(lists()).toHaveLength(1);
+    await act(async () =>
+      remoteSidebar
+        .querySelector<HTMLButtonElement>(".group-caption button")!
+        .click(),
+    );
+    expect(lists()).toHaveLength(2);
+    expect(lists()[1][1]).toMatchObject({
+      source: "hc:work",
+      target: "remote:b",
+    });
     await action("停用定时运行");
     expect(call).toHaveBeenCalledWith("herdr_remote_automation", {
       source: "hc:work",
@@ -178,6 +203,7 @@ it("shares the pinned fleet list, isolates late replies and targets actions at t
     call.mockRejectedValueOnce(new Error("lost response"));
     await action("立即运行");
     expect(host.textContent).toContain("lost response");
+    expect(remoteSidebar.querySelector(".member")).toBeNull();
     expect(
       call.mock.calls.filter(
         ([, args]) =>

@@ -1,8 +1,8 @@
 ---
 name: agent-hub-cli
 metadata:
-  version: "1.48.0"
-description: 通过 agent-hub-cli 创建和管理本机或远程机器上的定时任务，包括脚本、调度、提示词方案、持久状态、执行限制和运行记录。也可透传 hc 命令协调多个 Agent 会话、交接任务，通过 Herdr Core 管理个人远程机器、诊断连接、查询资源和告警，在 macOS、Linux 和 Windows 机器上执行命令、运行跨平台构建和回读终端，截取当前电脑屏幕、设置全局截图键、管理和运行桌面快捷指令，管理共享技能库、技能部署和技能组，在桌面应用中打开本地文件或将目录添加为项目，同步和查询代码贡献，以及操作预览浏览器和 Hosts 方案。适用于维护 AgentHub 自动化、跨 Agent 管理受管技能，追查终端 Tab 和 Pane 创建来源，以及排查重启后 Herdr 终端会话丢失和恢复 Codex、Claude Code 历史对话。
+  version: "1.49.1"
+description: 从当前仓库快速查询所属项目组、主项目、关联仓库路径和职责，定位跨仓任务。通过 agent-hub-cli 创建和管理本机或远程机器上的定时任务，包括脚本、调度、提示词方案、持久状态、执行限制和运行记录。也可透传 hc 命令协调多个 Agent 会话、交接任务，通过 Herdr Core 管理个人远程机器、诊断连接、查询资源和告警，在 macOS、Linux 和 Windows 机器上执行命令、运行跨平台构建和回读终端，截取当前电脑屏幕、设置全局截图键、管理和运行桌面快捷指令，管理共享技能库、技能部署和技能组，在桌面应用中打开本地文件或将目录添加为项目，同步和查询代码贡献，以及操作预览浏览器和 Hosts 方案。适用于维护 AgentHub 自动化、跨 Agent 管理受管技能，追查终端 Tab 和 Pane 创建来源，以及排查重启后 Herdr 终端会话丢失和恢复 Codex、Claude Code 历史对话。
 ---
 
 ## 使用前检查
@@ -41,6 +41,18 @@ description: 通过 agent-hub-cli 创建和管理本机或远程机器上的定�
 ```
 
 如果从市场安装时出现 `Skill '<name>' not found in <temporary checkout>`，说明市场条目过期，或技能已在上游仓库中移动。先用 `skills search` 核对条目，再使用返回的 `install_ref`，或使用 Git URL 加正确的 `--subpath`。避免重试同一引用或把整个仓库当作替代技能安装。
+
+### 快速定位关联项目
+
+用户询问“这个仓库和哪些项目有关”、需要跨仓排查或交接时，在当前项目目录执行一次查询。子目录和 Git 工作树也可以直接查。
+
+```bash
+"$SM" --json project-groups context
+```
+
+先读 `group.description` 了解项目关系，再用 `group.projects[]` 的 `name`、`role`、`description` 和 `path` 定位相关代码。只按明确的 `primary` 标记识别主项目。没有标记或路径为空时不要猜测。按需核对目标仓库的 `AGENTS.md` 和实际检出，项目组说明本身不授予写入权限。
+
+从侧栏「复制 AI 上下文」接手时，可用其中的组 ID 在原会话重新查询最新关系。指定目录、按 ID 查询、切换会话和处理空结果见[项目组查询指南](references/project-groups.md)。
 
 ### 部署被拒绝时
 
@@ -536,6 +548,8 @@ Agent 自动化通过 `config/agent.json` 的 `runner.title` 将标签页标题�
 返回 `status: "requested"` 表示桌面应用已接收打开请求，会在界面就绪时处理。文件是否已编辑或保存，需要通过实际状态核对。应用未运行时，先启动再执行命令。请求是否送达不明确时，先检查结果再决定是否重试。此命令与 `--skills-root` 互斥。
 
 ## 添加项目到工作区
+
+只需查找关联仓库时，用[项目组查询](references/project-groups.md)。下方的 `open` 会登记或打开项目。
 
 传入目录时，`open` 与菜单“文件 → 打开项目…”相同：登记项目并在主窗口打开它的工作区。已登记的目录或其关联工作树沿用原项目，不会重复登记，也不会初始化或修改技能目录。
 

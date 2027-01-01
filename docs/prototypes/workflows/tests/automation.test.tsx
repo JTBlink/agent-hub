@@ -47,9 +47,47 @@ it("keeps the desktop automation table, including unassigned paused group member
     ).find((b) => b.textContent?.includes("build-01"))!;
     await act(async () => remote.click());
     expect(name().textContent).toBe("build-01");
+    const tree = () => container.querySelector(".group-tree")!;
+    expect(tree().textContent).not.toContain("AIWorker");
+    expect(tree().querySelector(".group-all small")?.textContent).toBe("2");
+    const members = () => tree().querySelectorAll<HTMLButtonElement>(".member");
+    expect(members()[0].textContent).toContain("检查构建队列");
+    expect(members()[1].textContent).toContain("归档构建日志");
+    await act(async () => members()[1].click());
+    expect(container.querySelector("tbody")?.textContent).toContain(
+      "归档构建日志",
+    );
+    expect(container.querySelector("tbody")?.textContent).not.toContain(
+      "检查构建队列",
+    );
+    expect(name().textContent).toBe("build-01");
+    await act(async () =>
+      tree().querySelector<HTMLButtonElement>(".group-all")!.click(),
+    );
+    expect(container.querySelector("tbody")?.textContent).toContain(
+      "检查构建队列",
+    );
     expect(machines.getAttribute("aria-pressed")).toBe("false");
     await act(async () => name().click());
     expect(machines.getAttribute("aria-pressed")).toBe("false");
+    await act(async () => machines.click());
+    const pickMachine = async (id: string) =>
+      act(async () =>
+        Array.from(
+          container.querySelectorAll<HTMLButtonElement>(
+            ".machine-panel button",
+          ),
+        )
+          .find((b) => b.textContent?.includes(id))!
+          .click(),
+      );
+    await pickMachine("build-02");
+    expect(tree().textContent).toContain("检查构建环境");
+    expect(tree().textContent).not.toContain("检查构建队列");
+    await act(async () => machines.click());
+    await pickMachine("demo-api");
+    expect(tree().textContent).toContain(zh.automation.empty);
+    expect(members()).toHaveLength(0);
     await act(async () => machines.click());
     const local = Array.from(
       container.querySelectorAll<HTMLButtonElement>(".machine-panel button"),

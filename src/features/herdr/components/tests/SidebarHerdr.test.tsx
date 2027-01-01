@@ -45,6 +45,13 @@ const app = vi.hoisted(() => {
   };
 });
 vi.mock("../../../../context/AppContext", () => ({ useApp: () => app }));
+vi.mock("../../lib/projectGroupApi", () => ({
+  loadProjectGroups: async () => ({
+    groups: [],
+    revision: "test",
+    legacy: false,
+  }),
+}));
 vi.mock("../../../../lib/settingsApi", () => ({
   getSettings: vi.fn(),
   setSettings: vi.fn(),
@@ -1494,9 +1501,13 @@ it("creates a shared space for the current checkout even when Core is stopped", 
     );
     await act(async () =>
       host
-        .querySelector<HTMLButtonElement>('[aria-label="herdr.newSpace"]')!
+        .querySelector<HTMLButtonElement>('[aria-label="herdr.groups.menu"]')!
         .click(),
     );
+    const create = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+    ].find((item) => item.textContent === "herdr.newSpace")!;
+    await act(async () => create.click());
     expect(api.manageHerdrSpace).toHaveBeenCalledExactlyOnceWith({
       action: "create",
       project_id: project.id,

@@ -1,4 +1,4 @@
-import { useEffect, useContext, type ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
@@ -7,16 +7,17 @@ import { AutomationFleet } from "../../hooks/automationFleet";
 import { FleetPins } from "./useFleetPins";
 import { FleetSidebar } from "./FleetSidebar";
 import { useFleetDirectory } from "./useFleetDirectory";
+import { RemoteAutomationSidebar } from "../../components/RemoteAutomationSidebar";
 import { RemoteAutomations } from "../../components/RemoteAutomations";
 
 export function AutomationMachines({
   children,
-  reportMachine,
+  remoteSidebar,
   onPick,
 }: {
   children: ReactNode;
   onPick?: () => void;
-  reportMachine?: (name: string) => void;
+  remoteSidebar?: HTMLDivElement | null;
 }) {
   const { t } = useTranslation();
   const sidebar = useContext(SidebarVisibilityContext)?.routeSidebarContainer;
@@ -47,10 +48,10 @@ export function AutomationMachines({
     showEmpty,
   } = useFleetDirectory(params, updateRoute);
   const machine = machinesById.get(selected);
-  useEffect(() => {
-    reportMachine?.(machine?.name ?? selected);
-  }, [reportMachine, machine?.name, selected]);
   const failure = error || snapshot?.error || pins.error;
+  const unavailable = t(
+    snapshot?.loaded || failure ? "automation.remoteOffline" : "common.loading",
+  );
   return (
     <>
       {sidebar &&
@@ -63,7 +64,8 @@ export function AutomationMachines({
               machineId={selected}
               selectMachine={(id) => {
                 updateRoute({ machine: id, q: null });
-                onPick?.();
+                // A changed route closes the directory when the new machine renders.
+                if ((id ?? "local") === selected) onPick?.();
               }}
               loaded={showEmpty}
               query={query}
@@ -108,12 +110,17 @@ export function AutomationMachines({
               source={source}
               target={selected}
               name={machine.name}
+              sidebar={remoteSidebar}
             />
           ) : (
             <div className="flex items-center gap-2 text-sm text-muted">
-              {snapshot?.loaded || failure
-                ? t("automation.remoteOffline")
-                : t("common.loading")}
+              <RemoteAutomationSidebar
+                container={remoteSidebar}
+                name={machine?.name ?? selected}
+                refresh={refresh}
+                message={unavailable}
+              />
+              {unavailable}
               <button className="app-button-secondary" onClick={refresh}>
                 {t("automation.refresh")}
               </button>

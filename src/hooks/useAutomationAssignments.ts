@@ -3,7 +3,7 @@ import { AutomationFleet } from "./automationFleet";
 import { useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { remoteDeviceLabels } from "../lib/automationDeviceLabels";
-import { hasLocalAutomationHost } from "../lib/automation";
+import { automationHostKey, hasLocalAutomationHost } from "../lib/automation";
 import type { AutomationOverview, AutomationTask, Project } from "../lib/tauri";
 
 export function useAutomationAssignments(
@@ -17,16 +17,12 @@ export function useAutomationAssignments(
     t("automation.localHost"),
     data?.local_device_name,
   );
-  const hostKey = (task: AutomationTask) =>
-    !hasLocalAutomationHost(task)
-      ? (task.definition?.execution_device?.id ?? "unassigned")
-      : "local";
   const devices = new Map(
     (data?.execution_devices ?? []).map((d) => [d.id, d]),
   );
   const taskCounts = new Map<string, number>();
   for (const task of sortedTasks) {
-    const key = hostKey(task);
+    const key = automationHostKey(task);
     taskCounts.set(key, (taskCounts.get(key) ?? 0) + 1);
     const device = task.definition?.execution_device;
     if (!hasLocalAutomationHost(task) && device && !devices.has(device.id))
@@ -71,7 +67,7 @@ export function useAutomationAssignments(
   }));
   const currentHost = hosts.has(host) ? host : "all";
   const matchesHost = (task: AutomationTask) =>
-    currentHost === "all" || hostKey(task) === currentHost;
+    currentHost === "all" || automationHostKey(task) === currentHost;
   return {
     localName,
     pending,

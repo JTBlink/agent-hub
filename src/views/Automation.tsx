@@ -1,5 +1,6 @@
 import {
   AutomationGroups,
+  type AutomationHost,
   type GroupScope,
   type TaskLink,
 } from "../components/AutomationGroups";
@@ -10,7 +11,13 @@ import { AutomationDeviceSidebar } from "../components/AutomationDeviceSidebar";
 import { useAutomationAssignments } from "../hooks/useAutomationAssignments";
 import { AutomationCustomActions } from "../components/AutomationCustomActions";
 import { runAutomationAction } from "../lib/tauri";
-import { useContext, useEffect, useRef, useState } from "react";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { RefreshCw, Plus, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -72,10 +79,10 @@ export function Automation({ taskLink }: { taskLink?: TaskLink } = {}) {
   const fleet = Boolean(context && herdrEnabled && AutomationMachines);
   return (
     <AutomationGroups fleet={fleet} taskLink={taskLink}>
-      {(scope, reportMachine) =>
+      {(scope, reportHost) =>
         fleet && AutomationMachines ? (
           <AutomationMachines
-            reportMachine={reportMachine}
+            remoteSidebar={scope.remoteSidebar}
             onPick={scope.closeDirectory}
           >
             <LocalAutomation fleet scope={scope} />
@@ -84,7 +91,7 @@ export function Automation({ taskLink }: { taskLink?: TaskLink } = {}) {
           <LocalAutomation
             fleet={false}
             scope={scope}
-            reportHost={reportMachine}
+            reportHost={reportHost}
           />
         )
       }
@@ -98,7 +105,7 @@ function LocalAutomation({
 }: {
   fleet: boolean;
   scope: GroupScope;
-  reportHost?: (name: string) => void;
+  reportHost?: (host: AutomationHost) => void;
 }) {
   const { tools, projects: visibleProjects } = useApp();
   const agentSidebar = useContext(AgentSidebarContext);
@@ -211,9 +218,9 @@ function LocalAutomation({
     projectOptions,
   } = useAutomationAssignments(data, sortedTasks, projects);
   const hostLabel = hosts.get(currentHost) ?? localName;
-  useEffect(() => {
-    reportHost?.(hostLabel);
-  }, [reportHost, hostLabel]);
+  useLayoutEffect(() => {
+    reportHost?.({ id: currentHost, name: hostLabel });
+  }, [reportHost, currentHost, hostLabel]);
   const matching = filterAutomationTasks(
     scope.ids
       ? sortedTasks.filter((task) => scope.ids?.has(task.id))

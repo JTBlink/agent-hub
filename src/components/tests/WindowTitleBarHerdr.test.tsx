@@ -95,6 +95,8 @@ it("lists only projects open in the side panel's HC session without session badg
   mockIPC((command, args) => {
     if (command === "herdr_inventory") return { installed: true, sessions };
     if (command === "herdr_project_sessions") return membership();
+    if (command === "load_project_groups")
+      return { groups: [], revision: "initial", legacy: false };
     if (args && "session" in args) {
       if (command === "herdr_snapshot") return snapshot(String(args.session));
       if (command === "herdr_ensure") return opened(String(args.session));

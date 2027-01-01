@@ -60,7 +60,7 @@ pub(crate) async fn project_sessions(store: Arc<SkillStore>) -> Result<Vec<Proje
 }
 
 /// The main checkout a linked worktree belongs to; none for a bare repository.
-fn main_checkout(tree: &Value) -> Option<String> {
+pub(crate) fn main_checkout(tree: &Value) -> Option<String> {
     (tree["is_linked_worktree"].as_bool() == Some(true))
         .then(|| tree["repo_key"].as_str())
         .flatten()
@@ -68,6 +68,23 @@ fn main_checkout(tree: &Value) -> Option<String> {
         .filter(|common| common.file_name().is_some_and(|name| name == ".git"))
         .and_then(Path::parent)
         .map(|root| root.to_string_lossy().into_owned())
+}
+
+/// Read live checkout associations without starting Core or opening a terminal.
+#[cfg(feature = "companion-cli")]
+pub(crate) async fn running_spaces(session: &str) -> Result<Vec<Workspace>> {
+    let name = session.strip_prefix(sessions::PREFIX).unwrap_or(session);
+    let endpoint = sessions::endpoints()
+        .into_iter()
+        .find(|e| e.name == name)
+        .ok_or_else(|| anyhow::anyhow!("Core session is not running"))?;
+    let (terminals, doc) = passive::workspace_data(&endpoint, DOCUMENT_NAME).await?;
+    let snapshot = project_snapshot_rows(terminals, DesktopLayout::from_document(doc)?)?;
+    Ok(snapshot
+        .workspaces
+        .into_iter()
+        .filter(|w| is_app_space(&w.workspace_id))
+        .collect())
 }
 
 fn listed_checkouts(workspaces: Vec<Workspace>) -> ListedCheckouts {

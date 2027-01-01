@@ -39,3 +39,13 @@ export function remoteAutomationSchedule(value: string, t: TFunction) {
     ? formatAutomationSchedule(parseSummary(value), t)
     : t("automation.unknown");
 }
+
+export function matchesRemoteTask(
+  task: { name: string; schedule: string; scheduleLabel: string },
+  query: string,
+) {
+  return [task.name, task.schedule, task.scheduleLabel]
+    .join(" ")
+    .toLowerCase()
+    .includes(query.trim().toLowerCase());
+}

@@ -2,23 +2,53 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { getSettings, setSettings } from "../../../../lib/settingsApi";
+import {
+  loadProjectGroups,
+  saveProjectGroups,
+} from "../../lib/projectGroupApi";
+import type { ProjectGroup } from "../../lib/herdrProjectGroups";
 import { HerdrWorkspaceHeading } from "../HerdrWorkspaceHeading";
 import { HerdrProjectGroups } from "../HerdrProjectGroups";
-vi.mock("../../../../lib/settingsApi", () => ({
-  getSettings: vi.fn(),
-  setSettings: vi.fn(),
+vi.mock("../../lib/projectGroupApi", () => ({
+  loadProjectGroups: vi.fn(),
+  saveProjectGroups: vi.fn(),
 }));
+function fixture(ids: string[], folded: boolean): ProjectGroup[] {
+  const groups = [
+    {
+      id: "team",
+      name: "Team",
+      description: "",
+      folded,
+      members: ids.map((id) => ({
+        id,
+        name: id,
+        primary: false,
+        description: "",
+        binding: { path: "/" + id },
+      })),
+    },
+  ];
+  vi.mocked(loadProjectGroups).mockResolvedValue({
+    groups,
+    revision: "first",
+    legacy: false,
+  });
+  vi.mocked(saveProjectGroups)
+    .mockReset()
+    .mockImplementation(async (_, change) => ({
+      ...change,
+      revision: "second",
+    }));
+  return groups;
+}
 const t = (key: string) => key;
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t }) }));
 it("folds shared projects with linked worktrees while keeping standalone spaces separate", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
   const root = createRoot(host);
-  const groups = [
-    { name: "Team", ids: ["hc:space/a", "hc:space/b"], folded: true },
-  ];
-  vi.mocked(getSettings).mockResolvedValue(JSON.stringify(groups));
+  const groups = fixture(["a", "b"], true);
   const spaces = [
     "hc:space/a",
     "hc:space/child",
@@ -30,10 +60,10 @@ it("folds shared projects with linked worktrees while keeping standalone spaces 
     label: workspace_id,
     active_tab_id: "",
     branch: "main",
-    directory: "/test/" + i,
+    directory: "/" + workspace_id.split("/").pop(),
     worktree: {
       repo_key: i < 2 ? "a" : String(i),
-      checkout_path: "/test/" + i,
+      checkout_path: "/" + workspace_id.split("/").pop()!,
       is_linked_worktree: i === 1,
     },
   }));
@@ -64,9 +94,9 @@ it("folds shared projects with linked worktrees while keeping standalone spaces 
       "hc:space/c",
       "hc:terminal/t1",
     ]);
-    expect(setSettings).toHaveBeenCalledWith(
-      "herdr_project_groups:example",
-      JSON.stringify([{ ...groups[0], folded: false }]),
+    expect(saveProjectGroups).toHaveBeenCalledWith(
+      "example",
+      expect.objectContaining({ groups: [{ ...groups[0], folded: false }] }),
     );
   } finally {
     await act(async () => root.unmount());
@@ -79,11 +109,7 @@ it("organizes only on demand, keeping the active space and updating groups only 
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
-  const groups = [
-    { name: "Team", ids: ["hc:space/a", "hc:space/d"], folded: false },
-  ];
-  vi.mocked(getSettings).mockResolvedValue(JSON.stringify(groups));
-  vi.mocked(setSettings).mockClear();
+  fixture(["a", "d"], false);
   const organize = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
   const spaces = [
     ["hc:space/a", " Demo "],
@@ -92,11 +118,11 @@ it("organizes only on demand, keeping the active space and updating groups only 
     ["hc:space/d", "API"],
     ["hc:space/e", "API"],
     ["hc:terminal/t1", "Demo"],
-  ].map(([workspace_id, label], i) => ({
+  ].map(([workspace_id, label]) => ({
     workspace_id,
     label,
     active_tab_id: "",
-    directory: "/projects/" + i,
+    directory: "/" + workspace_id.split("/").pop(),
     branch: null,
   }));
   try {
@@ -147,12 +173,14 @@ it("organizes only on demand, keeping the active space and updating groups only 
       ["hc:space/b", "hc:space/a"],
       ["hc:space/d", "hc:space/e"],
     ]);
-    expect(setSettings).not.toHaveBeenCalled();
+    expect(saveProjectGroups).not.toHaveBeenCalled();
     await choose();
-    expect(setSettings).toHaveBeenCalledExactlyOnceWith(
-      "herdr_project_groups:example",
-      JSON.stringify([{ ...groups[0], ids: ["hc:space/d", "hc:space/b"] }]),
-    );
+    const saved = vi.mocked(saveProjectGroups).mock.calls.at(-1)?.[1].groups[0];
+    expect(saved?.members.map((member) => member.binding?.path)).toEqual([
+      "/a",
+      "/d",
+      "/b",
+    ]);
     expect(document.activeElement).toBe(trigger);
   } finally {
     await act(async () => root.unmount());

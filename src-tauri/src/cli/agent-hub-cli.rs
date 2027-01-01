@@ -36,6 +36,9 @@ mod preview_cli;
 #[path = "agent-hub-cli/project.rs"]
 mod project;
 #[cfg(feature = "herdr")]
+#[path = "agent-hub-cli/project_groups.rs"]
+mod project_groups;
+#[cfg(feature = "herdr")]
 #[path = "agent-hub-cli/remote.rs"]
 mod remote;
 #[path = "agent-hub-cli/screenshot.rs"]
@@ -102,6 +105,9 @@ enum Commands {
     /// 只读核验当前独立 Codex 客户端所属的本机 Core 终端和共享 Tab。
     #[cfg(feature = "herdr")]
     TerminalContext,
+    /// 只读查询项目组、主项目、关联仓库及各项目职责。
+    #[cfg(feature = "herdr")]
+    ProjectGroups(project_groups::Args),
     /// 追踪终端 Tab 和 Pane 的创建、共享布局和挂接来源。
     TerminalTrace(terminal_trace::TraceArgs),
     /// 在 AgentHub 主窗口中打开本地文件，或将目录添加为项目并打开。
@@ -1149,6 +1155,10 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         central_repo::set_runtime_skills_dir_override(Some(skills_root.clone()));
     }
 
+    #[cfg(feature = "herdr")]
+    if let Commands::ProjectGroups(args) = &cli.command {
+        return project_groups::run(args, cli.json, cli.skills_root.is_none());
+    }
     if let Commands::Project(args) = &cli.command {
         if args.updates_registered_path() {
             let db = central_repo::db_path();
@@ -1196,6 +1206,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
     let result = match cli.command {
         #[cfg(feature = "herdr")]
         Commands::Remote(_)
+        | Commands::ProjectGroups(_)
         | Commands::TerminalContext
         | Commands::Hc { .. }
         | Commands::Machines(_)

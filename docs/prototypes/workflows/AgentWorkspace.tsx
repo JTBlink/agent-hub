@@ -281,7 +281,7 @@ export function AgentWorkspace(props: Props) {
                   <div className="grow">
                     <div className="line wrap">
                       <h1>{person.name}</h1>
-                      {lead && <span className="ag-muted">协调助手</span>}
+                      {lead && <span className="ag-muted">任务统筹</span>}
                       <span className="ag-state line">
                         <span
                           className={

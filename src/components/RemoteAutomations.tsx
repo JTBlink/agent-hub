@@ -15,7 +15,10 @@ import {
   HIDE_PAUSED,
   matchesAutomationStatus,
 } from "../lib/automation";
-import { remoteAutomationSchedule } from "../lib/remoteAutomationSchedule";
+import {
+  matchesRemoteTask,
+  remoteAutomationSchedule,
+} from "../lib/remoteAutomationSchedule";
 import { getErrorMessage } from "../lib/error";
 import { AutomationStatusBadge } from "./AutomationStatusBadge";
 
@@ -26,9 +29,11 @@ import {
   type RemoteRegistry,
   type RemoteCli,
 } from "./RemoteCliPicker";
+import { RemoteAutomationSidebar } from "./RemoteAutomationSidebar";
 import { AutomationSearch } from "./AutomationToolbar";
 
 interface Target {
+  sidebar?: HTMLDivElement | null;
   source: string;
   target: string;
   name: string;
@@ -52,13 +57,14 @@ type Report = {
 };
 type Action = "run" | "pause" | "resume" | "logs";
 
-export function RemoteAutomations({ source, target, name }: Target) {
+export function RemoteAutomations({ source, target, name, sidebar }: Target) {
   const { t, i18n } = useTranslation();
   const [registry, setRegistry] = useState<RemoteRegistry>();
   const [provider, setProvider] = useState<RemoteCli>();
   const [pinned, setPinned] = useState(false);
   const [report, show] = useState<Report>();
   const [status, setStatus] = useState<string>(HIDE_PAUSED);
+  const [selectedId, select] = useState<string>();
   const [query, search] = useState("");
   const [busy, setBusy] = useState(true);
   const [error, fail] = useState("");
@@ -119,8 +125,13 @@ export function RemoteAutomations({ source, target, name }: Target) {
         if (choice && selected) {
           await setSettings(preference, choice);
         }
-        if (sequence.current === token) setProvider(selected);
-        if (sequence.current === token) show(result);
+        if (sequence.current === token) {
+          setProvider(selected);
+          select((id) =>
+            id && result.tasks.some((task) => task.id === id) ? id : undefined,
+          );
+          show(result);
+        }
       } catch (cause) {
         if (sequence.current === token) {
           show(undefined);
@@ -204,20 +215,48 @@ export function RemoteAutomations({ source, target, name }: Target) {
       if (token === sequence.current) setBusy(false);
     }
   }
-  const rows = report?.tasks
-    .filter((task) => matchesAutomationStatus(task.status, status))
-    .map((task) => ({
-      ...task,
-      scheduleLabel: remoteAutomationSchedule(task.schedule, t),
-    }))
-    .filter((task) =>
-      [task.name, task.schedule, task.scheduleLabel]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-    );
+  const tasks = report?.tasks.map((task) => ({
+    ...task,
+    scheduleLabel: remoteAutomationSchedule(task.schedule, t),
+  }));
+  const rows = tasks?.filter(
+    (task) =>
+      (!selectedId || selectedId === task.id) &&
+      matchesAutomationStatus(task.status, status) &&
+      matchesRemoteTask(task, query),
+  );
+  const reload = () => {
+    notify("");
+    display(undefined);
+    void refresh();
+  };
   return (
     <div className="app-page gap-4" aria-busy={busy}>
+      <RemoteAutomationSidebar
+        container={sidebar}
+        name={name}
+        busy={busy}
+        refresh={reload}
+        message={
+          tasks
+            ? undefined
+            : t(
+                busy
+                  ? "common.loading"
+                  : error
+                    ? "automation.remoteReadFailed"
+                    : "automation.cli.choose",
+              )
+        }
+        tasks={tasks}
+        selected={selectedId}
+        onSelect={(id) => {
+          select(id);
+          display(undefined);
+          search("");
+          setStatus("all");
+        }}
+      />
       <header className="app-toolbar">
         <h1 className="app-page-title mr-auto">
           {t("automation.title")} · {name}
@@ -225,11 +264,7 @@ export function RemoteAutomations({ source, target, name }: Target) {
         <button
           className="app-button-secondary"
           disabled={busy}
-          onClick={() => {
-            notify("");
-            display(undefined);
-            void refresh();
-          }}
+          onClick={reload}
         >
           <RefreshCw size={14} className={busy ? "animate-spin" : ""} />
           {t("automation.refresh")}
@@ -243,6 +278,7 @@ export function RemoteAutomations({ source, target, name }: Target) {
           busy={busy}
           legacy={Boolean(report && !provider)}
           choose={(value) => {
+            select(undefined);
             notify("");
             void refresh(value);
           }}
@@ -251,7 +287,10 @@ export function RemoteAutomations({ source, target, name }: Target) {
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
         <AutomationSearch
           query={query}
-          onQuery={search}
+          onQuery={(value) => {
+            select(undefined);
+            search(value);
+          }}
           label={t("automation.remoteSearch")}
         />
         {rows && (
@@ -327,7 +366,13 @@ export function RemoteAutomations({ source, target, name }: Target) {
                     {t("automation.columns." + key)}
                   </th>
                 ))}
-                <AutomationStatusFilter status={status} onStatus={setStatus} />
+                <AutomationStatusFilter
+                  status={status}
+                  onStatus={(value) => {
+                    select(undefined);
+                    setStatus(value);
+                  }}
+                />
                 <th scope="col">
                   <span className="sr-only">{t("automation.actions")}</span>
                 </th>

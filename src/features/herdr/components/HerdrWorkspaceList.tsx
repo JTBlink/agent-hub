@@ -7,19 +7,10 @@ import {
   type Ref,
 } from "react";
 import { createPortal } from "react-dom";
-import {
-  closestCenter,
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  pointerWithin,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core";
+import { useWorkspaceGroups } from "./herdrWorkspaceGrouping";
+import { WorkspaceDragArea } from "./HerdrWorkspaceDrag";
 import {
   SortableContext,
-  sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
@@ -106,36 +97,9 @@ export function HerdrWorkspaceList({
   const sharedCount = roots.filter((space) =>
     isHerdrAppSpace(space.workspace_id),
   ).length;
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    }),
-  );
-  const handleDragEnd = ({ active, over }: DragEndEvent) => {
-    if (
-      over &&
-      active.id !== over.id &&
-      isHerdrAppSpace(String(active.id)) === isHerdrAppSpace(String(over.id))
-    )
-      onReorder?.(String(active.id), String(over.id));
-  };
+  const grouping = useWorkspaceGroups();
   return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={(args) => {
-        const shared = isHerdrAppSpace(String(args.active.id));
-        const detect =
-          shared && args.pointerCoordinates ? pointerWithin : closestCenter;
-        return detect({
-          ...args,
-          droppableContainers: args.droppableContainers.filter(
-            ({ id }) => isHerdrAppSpace(String(id)) === shared,
-          ),
-        });
-      }}
-      onDragEnd={handleDragEnd}
-    >
+    <WorkspaceDragArea onDrop={onReorder}>
       <SortableContext
         items={roots.map((space) => space.workspace_id)}
         strategy={verticalListSortingStrategy}
@@ -168,7 +132,7 @@ export function HerdrWorkspaceList({
               sortable={
                 !!onReorder &&
                 (isHerdrAppSpace(space.workspace_id)
-                  ? !!onManageSpace && sharedCount > 1
+                  ? !!onManageSpace && (sharedCount > 1 || !!grouping?.enabled)
                   : roots.length - sharedCount > 1)
               }
               reorderDisabled={
@@ -179,7 +143,7 @@ export function HerdrWorkspaceList({
           </Fragment>
         ))}
       </SortableContext>
-    </DndContext>
+    </WorkspaceDragArea>
   );
 }
 
@@ -297,6 +261,7 @@ function HerdrWorkspaceGroup({
   insertion?: "before" | "after";
 }) {
   const { t } = useTranslation();
+  const grouping = useWorkspaceGroups();
   const [expanded, setExpanded] = useState(true);
   const [showUnopened, setShowUnopened] = useState(false);
   const [createFrom, setCreateFrom] = useState<string>();
@@ -378,6 +343,9 @@ function HerdrWorkspaceGroup({
         worktreeActions={
           isHerdrAppSpace(checkout.workspace_id)
             ? [
+                ...(!connector && grouping
+                  ? grouping.menu(checkout.workspace_id)
+                  : []),
                 ...(paths && paths.size > 1
                   ? [
                       {

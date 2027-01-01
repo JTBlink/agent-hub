@@ -13,6 +13,7 @@ import {
   type GroupPreferences,
   type TaskGroup as Group,
 } from "../lib/automationGroups";
+import { automationHostKey } from "../lib/automation";
 import { localMachineLabel } from "../lib/machineHostname";
 import { SidebarVisibilityContext } from "../hooks/sidebarVisibility";
 import "./AutomationGroups.css";
@@ -35,7 +36,9 @@ import {
 import { CardActionMenu } from "./CardActionMenu";
 import { useAutomationOverview } from "../hooks/useAutomationOverview";
 import { AutomationGroupEditor } from "./AutomationGroupEditor";
+export type AutomationHost = { id: string; name: string };
 export type GroupScope = {
+  remoteSidebar: HTMLDivElement | null;
   ids: Set<string> | null;
   revision: number;
   paused: boolean;
@@ -52,7 +55,7 @@ export function AutomationGroups({
 }: {
   children: (
     scope: GroupScope,
-    reportMachine: (name: string) => void,
+    reportHost: (host: AutomationHost) => void,
   ) => ReactNode;
   taskLink?: TaskLink;
   fleet: boolean;
@@ -72,7 +75,11 @@ export function AutomationGroups({
   const loose = { id: "", name: tr("automation.groups.loose") };
   const [params, setParams] = useSearchParams();
   const machine = fleet ? params.get("machine") || "local" : "local";
-  const [remote, setRemote] = useState("");
+  const local = machine === "local";
+  const [remoteSidebar, setRemoteSidebar] = useState<HTMLDivElement | null>(
+    null,
+  );
+  const [host, setHost] = useState<AutomationHost>({ id: "all", name: "" });
   const [revision, bump] = useState(0);
   const [preferences, setPreferences] = useState<GroupPreferences | null>(null);
   const [ready, setReady] = useState(false);
@@ -95,13 +102,20 @@ export function AutomationGroups({
   }, []);
   const { data, refresh, loading } = useAutomationOverview(
     i18n.resolvedLanguage ?? i18n.language,
+    local,
   );
-  const { groups, rows } = groupedTasks(data?.tasks ?? [], preferences);
+  const { groups, rows: allRows } = groupedTasks(
+    data?.tasks ?? [],
+    preferences,
+  );
+  const filtered = !fleet && host.id !== "all";
+  const rows = filtered
+    ? allRows.filter((task) => automationHostKey(task) === host.id)
+    : allRows;
   const target =
-    machine === "local" && (fleet || !remote)
-      ? localMachineLabel(tr("automation.localHost"), data?.local_device_name)
-          .label
-      : remote || machine;
+    (!fleet && host.name) ||
+    localMachineLabel(tr("automation.localHost"), data?.local_device_name)
+      .label;
   const [sidebar, setSidebar] = useState<HTMLDivElement | null>(null);
 
   const [wide, setWide] = useState(true);
@@ -113,7 +127,12 @@ export function AutomationGroups({
   const [search, query] = useState("");
   const [expanded, expand] = useState<string[]>(["worker"]);
   const [scope, filter] = useState<string | null>(null);
-  const local = machine === "local";
+  const [scopeHost, setScopeHost] = useState(host.id);
+  if (scopeHost !== host.id) {
+    setScopeHost(host.id);
+    filter(null);
+    query("");
+  }
   const picker = useRef<HTMLButtonElement>(null);
   const previousMachine = useRef(machine);
   useEffect(() => {
@@ -146,13 +165,15 @@ export function AutomationGroups({
           );
       return { group, members };
     })
-    .filter(({ members, group }) => members.length || (!term && group.id));
+    .filter(
+      ({ members, group }) =>
+        members.length || (!term && !filtered && group.id),
+    );
   const full = choices.every(({ group }) => expanded.includes(group.id));
   function choose(group: string | null, task?: string) {
     filter(group);
     bump((v) => v + 1);
     const next = new URLSearchParams(params);
-    next.delete("machine");
     next.delete("task");
     if (task) next.set("task", task);
     setParams(next);
@@ -162,14 +183,14 @@ export function AutomationGroups({
     if (!editing || saving || !ready) return;
     const previous = {
       ...preferences?.assignment,
-      ...Object.fromEntries(rows.map((row) => [row.id, row.group])),
+      ...Object.fromEntries(allRows.map((row) => [row.id, row.group])),
     };
     const next = updateGroups(
       groups,
       previous,
       { id: editing.id, name },
       members,
-      rows.map((t) => t.id),
+      name ? rows.map((t) => t.id) : allRows.map((t) => t.id),
     );
     setSaving(true);
     try {
@@ -287,49 +308,55 @@ export function AutomationGroups({
                 <Monitor size={17} aria-hidden="true" />
               </button>
               <span className="grow" aria-hidden="true" />
-              <button
-                className="app-button-ghost"
-                aria-label={tr("automation.groups.refresh")}
-                title={tr("automation.groups.refresh")}
-                disabled={loading}
-                onClick={refresh}
-              >
-                <RefreshCw
-                  size={14}
-                  className={loading ? "animate-spin" : ""}
-                  aria-hidden="true"
-                />
-              </button>
+              {local && (
+                <button
+                  className="app-button-ghost"
+                  aria-label={tr("automation.groups.refresh")}
+                  title={tr("automation.groups.refresh")}
+                  disabled={loading}
+                  onClick={refresh}
+                >
+                  <RefreshCw
+                    size={14}
+                    className={loading ? "animate-spin" : ""}
+                    aria-hidden="true"
+                  />
+                </button>
+              )}
               <CardActionMenu
                 label={tr("automation.groups.more")}
                 triggerClassName="size-6"
                 actions={[
-                  {
-                    key: "new",
-                    disabled: !ready,
-                    label: tr("automation.groups.new"),
-                    icon: <FolderPlus size={15} />,
-                    onSelect: () => {
-                      showDirectory(null);
-                      edit({ id: crypto.randomUUID(), name: "" });
-                    },
-                  },
-                  {
-                    key: "expand",
-                    label: full
-                      ? tr("automation.groups.collapseAll")
-                      : tr("automation.groups.expandAll"),
-                    disabled: !!term,
-                    icon: full ? (
-                      <ChevronsDownUp size={15} />
-                    ) : (
-                      <ChevronsUpDown size={15} />
-                    ),
-                    onSelect: () => {
-                      showDirectory(null);
-                      expand(full ? [] : choices.map((c) => c.group.id));
-                    },
-                  },
+                  ...(local
+                    ? [
+                        {
+                          key: "new",
+                          disabled: !ready,
+                          label: tr("automation.groups.new"),
+                          icon: <FolderPlus size={15} />,
+                          onSelect: () => {
+                            showDirectory(null);
+                            edit({ id: crypto.randomUUID(), name: "" });
+                          },
+                        },
+                        {
+                          key: "expand",
+                          label: full
+                            ? tr("automation.groups.collapseAll")
+                            : tr("automation.groups.expandAll"),
+                          disabled: !!term,
+                          icon: full ? (
+                            <ChevronsDownUp size={15} />
+                          ) : (
+                            <ChevronsUpDown size={15} />
+                          ),
+                          onSelect: () => {
+                            showDirectory(null);
+                            expand(full ? [] : choices.map((c) => c.group.id));
+                          },
+                        },
+                      ]
+                    : []),
                   {
                     key: "hide",
                     label: tr("automation.groups.hide"),
@@ -345,7 +372,14 @@ export function AutomationGroups({
               hidden={byGroup}
               ref={setSidebar}
             />
-            {byGroup && (
+            {!local && (
+              <div
+                className="group-tree"
+                hidden={!byGroup}
+                ref={setRemoteSidebar}
+              />
+            )}
+            {byGroup && local && (
               <div className="group-tree">
                 <div className="group-caption line">
                   <h2
@@ -382,12 +416,9 @@ export function AutomationGroups({
                       choose(null);
                     }}
                     className="grow group-all"
-                    aria-pressed={local && scope === null && !selected}
+                    aria-pressed={scope === null && !selected}
                   >
-                    {local
-                      ? tr("automation.groups.all")
-                      : tr("automation.groups.local")}{" "}
-                    <small>{rows.length}</small>
+                    {tr("automation.groups.all")} <small>{rows.length}</small>
                   </button>
                 </div>
                 {choices.map(({ group: g, members }) => {
@@ -399,7 +430,7 @@ export function AutomationGroups({
                     <section key={g.id} className="group-section">
                       <div
                         className="line group-row"
-                        data-current={local && scope === g.id}
+                        data-current={scope === g.id}
                       >
                         <button
                           className="fold"
@@ -427,7 +458,7 @@ export function AutomationGroups({
                         </button>
                         <button
                           className="group-label line grow"
-                          aria-pressed={local && g.id === scope}
+                          aria-pressed={g.id === scope}
                           onClick={() => {
                             choose(g.id);
                             if (!shown) expand([...expanded, g.id]);
@@ -511,7 +542,7 @@ export function AutomationGroups({
           </aside>,
           context.routeSidebarContainer,
         )}
-      {failure && !editing && (
+      {local && failure && !editing && (
         <p role="alert">{tr("automation.groups.error")}</p>
       )}
       <SidebarVisibilityContext.Provider
@@ -519,6 +550,7 @@ export function AutomationGroups({
       >
         {children(
           {
+            remoteSidebar,
             ids: active ? new Set(activeRows.map((t) => t.id)) : null,
             revision,
             paused: paused > 0,
@@ -526,10 +558,10 @@ export function AutomationGroups({
             wide,
             closeDirectory: () => showDirectory(null),
           },
-          setRemote,
+          setHost,
         )}
       </SidebarVisibilityContext.Provider>
-      {editing && (
+      {local && editing && (
         <AppDialog
           className="automation-groups"
           busy={saving}

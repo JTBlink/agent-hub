@@ -381,6 +381,7 @@ mockIPC(
       key?: string;
       value?: string;
       session?: string;
+      target?: string;
       request?: { kind: string };
     };
     const task = tasks.find((t) => t.id === params?.id);
@@ -417,10 +418,37 @@ mockIPC(
         return { background: false, notifications: false };
       case "fleet_monitor_active_count":
         return 0;
-      case "herdr_remote_automation":
-        return params.request?.kind === "capabilities"
-          ? { providers: [], scope: "demo", invalid: 0, override_root: false }
-          : { tasks: [], issues: [] };
+      case "herdr_remote_automation": {
+        if (params.request?.kind === "capabilities")
+          return {
+            providers: [],
+            scope: params.target,
+            invalid: 0,
+            override_root: false,
+          };
+        const names =
+          params.target === "remote:build-01"
+            ? ["检查构建队列", "归档构建日志"]
+            : params.target === "remote:build-02"
+              ? ["检查构建环境"]
+              : [];
+        return {
+          tasks: names.map((name, i) => ({
+            id: "agent_hub:build-" + i,
+            name,
+            status: i ? "paused" : "active",
+            enabled: !i,
+            revision: 1,
+            schedule: "0 8 * * *",
+            can_run: false,
+            can_toggle: false,
+            next_run: null,
+            last_run: null,
+            last_result: null,
+          })),
+          issues: [],
+        };
+      }
       case "get_automation_history":
         return {
           kind: "executions",

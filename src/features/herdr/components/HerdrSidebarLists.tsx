@@ -23,6 +23,7 @@ export function HerdrSidebarLists({
   disableCreate,
   activeSpace,
   onOrganize,
+  onOpenProject,
   workspaces,
   workspaceGroups,
   localGroup,
@@ -35,6 +36,7 @@ export function HerdrSidebarLists({
   onCreate?: () => void;
   disableCreate: boolean;
   activeSpace?: string;
+  onOpenProject?: (id: string, path: string) => void;
   onOrganize?: (groups: string[][]) => Promise<boolean>;
   workspaces: ComponentProps<typeof HerdrWorkspaceList>;
   workspaceGroups?: ReactNode;
@@ -90,18 +92,21 @@ export function HerdrSidebarLists({
           hidden={localGroup?.folded}
           className={localGroup ? "pl-1" : undefined}
         >
-          {ready && !localGroup?.folded && rows}
-          {ready && !localGroup?.folded && !workspaces.spaces.length && (
-            <p className="px-3 py-2 text-xs text-muted">
-              {t(
-                localGroup
-                  ? "herdr.noWorkspaces"
-                  : compact
-                    ? "herdr.noCoreWorkspaces"
-                    : "herdr.noWorkspaces",
-              )}
-            </p>
-          )}
+          {!localGroup?.folded && (ready || groups) && rows}
+          {ready &&
+            !localGroup?.folded &&
+            !workspaces.spaces.length &&
+            !groups?.hasGroups && (
+              <p className="px-3 py-2 text-xs text-muted">
+                {t(
+                  localGroup
+                    ? "herdr.noWorkspaces"
+                    : compact
+                      ? "herdr.noCoreWorkspaces"
+                      : "herdr.noWorkspaces",
+                )}
+              </p>
+            )}
         </div>
         {workspaceGroups}
       </div>
@@ -119,11 +124,15 @@ export function HerdrSidebarLists({
           view !== "workspaces" && "hidden",
         )}
       >
-        {ready && workspaces.onManageSpace ? (
+        {workspaces.onManageSpace ? (
           <HerdrProjectGroups
             key={workspaces.session}
             session={workspaces.session ?? "default"}
             spaces={workspaces.spaces}
+            allSpaces={workspaces.allSpaces}
+            registered={workspaces.projects}
+            reorder={workspaces.onReorder}
+            openProject={onOpenProject}
             activeSpace={activeSpace}
             onOrganize={onOrganize}
             disabled={workspaces.disabled}

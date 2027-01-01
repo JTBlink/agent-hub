@@ -1,4 +1,6 @@
 //! Portable user configuration. Device state and credentials live elsewhere.
+#[cfg(feature = "herdr")]
+pub(crate) mod project_groups;
 pub mod terminal_toolbar;
 
 use std::{

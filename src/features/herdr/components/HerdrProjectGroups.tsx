@@ -1,111 +1,107 @@
-import { getSettings, setSettings } from "../../../lib/settingsApi";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import {
-  ChevronDown,
-  ChevronRight,
-  Folder,
-  FolderOpen,
-  Pencil,
-} from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { FolderClosed } from "lucide-react";
 import { toast } from "sonner";
+import { ConfirmDialog } from "../../../components/ConfirmDialog";
+import { projectGroupActions } from "./projectGroupActions";
 import type { HerdrWorkspace } from "../lib/herdrControlApi";
-import { groupHerdrWorkspaces, isHerdrAppSpace } from "../lib/herdrWorkspaces";
+import { isHerdrAppSpace } from "../lib/herdrWorkspaces";
 import {
   mergedProjectGroups,
   sameNameSpaces,
+  projectCatalog,
+  type ProjectChoice,
+  type RegisteredProject,
   type ProjectGroup as Group,
 } from "../lib/herdrProjectGroups";
+import { groupCommand } from "../lib/projectGroupContext";
+import { useHerdrProjectGroups } from "../hooks/useHerdrProjectGroups";
+import { groupTarget, looseTarget, isGroup } from "./herdrWorkspaceGrouping";
+import { WorkspaceDragArea } from "./HerdrWorkspaceDrag";
 import type { GroupActions } from "./HerdrWorkspaceHeading";
+import { HerdrGroupHeading, UngroupedHeading } from "./HerdrGroupHeading";
 import { GroupEditor } from "./HerdrGroupEditor";
-
-function readGroups(value: string | null): Group[] {
-  try {
-    const data: unknown = JSON.parse(value ?? "[]");
-    if (Array.isArray(data))
-      return data.filter(
-        (g) =>
-          typeof g?.name === "string" &&
-          g.name.trim() &&
-          Array.isArray(g.ids) &&
-          g.ids.every((id: unknown) => typeof id === "string") &&
-          typeof g.folded === "boolean",
-      );
-  } catch {
-    return [];
-  }
-  return [];
-}
 
 export function HerdrProjectGroups({
   spaces,
+  allSpaces = spaces,
+  registered = [],
   session,
   render,
   panel,
   onOrganize,
   activeSpace,
   disabled,
+  reorder,
+  openProject,
 }: {
   spaces: HerdrWorkspace[];
+  allSpaces?: HerdrWorkspace[];
+  registered?: RegisteredProject[];
   session: string;
   panel: (list: ReactNode, actions?: GroupActions) => ReactNode;
   onOrganize?: (groups: string[][]) => Promise<boolean>;
   activeSpace?: string;
   disabled?: boolean;
   render: (rows: HerdrWorkspace[]) => ReactNode;
+  reorder?: (from: string, to: string) => void;
+  openProject?: (id: string, path: string) => void;
 }) {
   const { t } = useTranslation();
-  const loadError = t("herdr.groups.loadError");
-  const key = "herdr_project_groups:" + session;
-  const [groups, setGroups] = useState<Group[] | null>(null);
-  const [editing, edit] = useState<number | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState(false);
-  useEffect(() => {
-    let active = true;
-    getSettings(key)
-      .then((value) => {
-        if (active) setGroups(readGroups(value));
-      })
-      .catch(() => {
-        if (active) toast.error(loadError);
-      });
-    return () => {
-      active = false;
-    };
-  }, [key, loadError]);
-  async function save(next: Group[]) {
-    if (saving) return;
-    setSaving(true);
-    setSaveError(false);
-    try {
-      await setSettings(key, JSON.stringify(next));
-      setGroups(next);
-      edit(null);
-    } catch {
-      if (editing !== null) setSaveError(true);
-      else toast.error(t("herdr.groups.error"));
-    } finally {
-      setSaving(false);
-    }
-  }
-  if (!groups) return panel(render(spaces));
-  const { roots, children } = groupHerdrWorkspaces(spaces);
-  const projects = roots.filter((s) => isHerdrAppSpace(s.workspace_id));
-  const standalone = spaces.filter((s) => !isHerdrAppSpace(s.workspace_id));
-  if (!projects.length) return panel(render(spaces));
-  const membership = new Map(
-    groups.flatMap((g, i) => g.ids.map((id) => [id, i] as const)),
+  const catalog = projectCatalog(registered, allSpaces);
+  const {
+    groups,
+    save,
+    saving,
+    failed,
+    loadError,
+    retry,
+    clearError,
+    revision,
+    cli,
+  } = useHerdrProjectGroups(session, catalog);
+  const [editing, edit] = useState<{
+    group?: Group;
+    preselect?: ProjectChoice;
+    revision?: string;
+  }>();
+  const [removing, remove] = useState<Group>();
+  const busy = saving || !!disabled;
+  const error = (loadError || failed) && !editing && !removing && (
+    <div
+      role="alert"
+      className="flex items-center justify-between gap-2 px-2 text-xs text-danger"
+    >
+      {t(loadError ? "herdr.groups.loadError" : "herdr.groups.error")}
+      <button
+        type="button"
+        className="app-button-ghost shrink-0 p-1"
+        onClick={retry}
+      >
+        {t("common.retry")}
+      </button>
+    </div>
   );
-  const buckets = Array.from(
-    { length: groups.length + 1 },
-    () => [] as HerdrWorkspace[],
-  );
-  for (const project of projects)
-    buckets[membership.get(project.workspace_id) ?? groups.length].push(
-      project,
+  if (!groups)
+    return panel(
+      <>
+        {error}
+        {render(spaces)}
+      </>,
     );
+  const start = (group?: Group, preselect?: ProjectChoice) => {
+    clearError();
+    edit({ group, preselect, revision });
+  };
+  const owners = new Map(
+    groups.flatMap((g) =>
+      g.members.flatMap((m) => {
+        const item = catalog.resolve(m);
+        return item ? [[item, g] as const] : [];
+      }),
+    ),
+  );
   const organize =
     onOrganize &&
     (async () => {
@@ -116,114 +112,239 @@ export function HerdrProjectGroups({
       }
       if (!(await onOrganize(batches))) return;
       toast.success(t("herdr.groups.organized", { count: batches.length }));
-      const next = mergedProjectGroups(groups, batches);
-      if (JSON.stringify(next) !== JSON.stringify(groups)) await save(next);
+      const next = mergedProjectGroups(groups, catalog, batches);
+      if (next !== groups) await save(next);
     });
-  const list = !groups.length ? (
-    render(spaces)
-  ) : (
-    <>
-      {buckets.map((rows, i) => {
-        const group = groups[i];
-        if (!group && !rows.length) return null;
-        const label = group?.name ?? t("herdr.groups.other");
-        const projectRows = () =>
-          render(
-            rows.flatMap((s) => [s, ...(children.get(s.workspace_id) ?? [])]),
-          );
-        return (
-          <section key={group ? "group:" + label : "other"}>
-            <div className="flex h-8 items-center gap-1 px-1 text-xs text-secondary">
-              {group ? (
-                <>
-                  <button
-                    type="button"
-                    title={label}
-                    className="flex min-w-0 flex-1 items-center gap-1.5 rounded py-1.5 pr-1 hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-accent"
-                    disabled={saving || disabled}
-                    aria-expanded={!group.folded}
-                    onClick={() =>
+  const { copy, move, menu } = projectGroupActions({
+    groups,
+    catalog,
+    owners,
+    session,
+    cli,
+    busy,
+    t,
+    save,
+    start,
+  });
+  const moveGroup = (from: number, to: number) => {
+    if (from < 0 || to < 0 || from === to || to >= groups.length) return;
+    const next = [...groups];
+    next.splice(to, 0, ...next.splice(from, 1));
+    void save(next);
+  };
+  const drop = (from: string, to: string) => {
+    if (busy) return;
+    const index = groups.findIndex((g) => groupTarget(g.id) === to);
+    if (isGroup(from))
+      return moveGroup(
+        groups.findIndex((g) => groupTarget(g.id) === from),
+        index,
+      );
+    const item = catalog.rows.get(from);
+    if (item) {
+      if (index >= 0 || to === looseTarget) return move(item, groups[index]);
+      const over = catalog.rows.get(to);
+      if (!over) return;
+      if (owners.get(item) !== owners.get(over))
+        return move(item, owners.get(over));
+    }
+    if (isHerdrAppSpace(from) === isHerdrAppSpace(to)) reorder?.(from, to);
+  };
+  const buckets = new Map<Group | undefined, HerdrWorkspace[]>();
+  for (const row of spaces) {
+    const item = catalog.rows.get(row.workspace_id);
+    if (!item) continue;
+    const owner = owners.get(item);
+    const rows = buckets.get(owner) ?? [];
+    rows.push(row);
+    buckets.set(owner, rows);
+  }
+  const loose = buckets.get(undefined) ?? [];
+  const looseIds = new Set(loose.map((row) => row.workspace_id));
+  const standalone = spaces.filter((w) => !isHerdrAppSpace(w.workspace_id));
+  const list = (
+    <WorkspaceDragArea
+      grouping={{ enabled: !!groups.length, menu }}
+      onDrop={drop}
+    >
+      {error}
+      {!groups.length ? (
+        render(spaces)
+      ) : (
+        <>
+          {groups.map((g, index) => {
+            const rows = buckets.get(g) ?? [];
+            const offline = g.members.filter(
+              (m) => !catalog.resolve(m)?.spaces.length,
+            );
+            return (
+              <section key={g.id}>
+                <HerdrGroupHeading
+                  group={g}
+                  index={index}
+                  total={groups.length}
+                  disabled={busy}
+                  hasCommand={!!groupCommand(cli, session, g.id)}
+                  hasPaths={g.members.some(
+                    (m) =>
+                      !!(catalog.resolve(m)?.binding.path || m.binding?.path),
+                  )}
+                  copy={(format) => void copy(g, format)}
+                  edit={() => start(g)}
+                  remove={() => {
+                    clearError();
+                    remove(g);
+                  }}
+                  move={(offset) => moveGroup(index, index + offset)}
+                  toggle={() =>
+                    void save(
+                      groups.map((other) =>
+                        other === g ? { ...g, folded: !g.folded } : other,
+                      ),
+                    )
+                  }
+                  rename={async (value) => {
+                    const name = value.trim();
+                    if (
+                      !name ||
+                      name === t("herdr.groups.other") ||
+                      groups.some(
+                        (other) =>
+                          other !== g &&
+                          other.name.toLowerCase() === name.toLowerCase(),
+                      )
+                    ) {
+                      toast.error(t("herdr.groups.duplicate"));
+                      return false;
+                    }
+                    return (
+                      name === g.name ||
                       save(
-                        groups.map((g) =>
-                          g === group ? { ...g, folded: !g.folded } : g,
+                        groups.map((other) =>
+                          other === g ? { ...g, name } : other,
                         ),
                       )
-                    }
-                  >
-                    {group.folded ? (
-                      <ChevronRight size={13} className="shrink-0" />
-                    ) : (
-                      <ChevronDown size={13} className="shrink-0" />
+                    );
+                  }}
+                />
+                {!g.folded && (
+                  <div className="ml-2 border-l border-border pl-1">
+                    {!!rows.length && render(rows)}
+                    {offline.map((m) => {
+                      const entry = catalog.resolve(m);
+                      const binding = entry?.binding;
+                      const canOpen =
+                        binding?.project_id && binding.path && openProject;
+                      return (
+                        <button
+                          type="button"
+                          key={m.id}
+                          title={binding?.path ?? m.binding?.path ?? undefined}
+                          disabled={!canOpen || busy}
+                          onClick={() => {
+                            if (binding?.project_id && binding.path)
+                              openProject?.(binding.project_id, binding.path);
+                          }}
+                          className="flex h-8 w-full items-center gap-2 rounded px-2 text-xs text-secondary enabled:hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-accent"
+                        >
+                          <FolderClosed size={14} className="shrink-0" />
+                          <span className="truncate">
+                            {entry?.name || m.name || m.binding?.workspace_id}
+                          </span>
+                          <span className="ml-auto shrink-0 text-muted">
+                            {t(
+                              canOpen
+                                ? "herdr.groups.closed"
+                                : "herdr.groups.unresolved",
+                            )}
+                          </span>
+                        </button>
+                      );
+                    })}
+                    {!g.members.length && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className="app-button-ghost w-full py-1.5 text-xs text-muted"
+                        onClick={() => start(g)}
+                      >
+                        {t("herdr.groups.empty")}
+                      </button>
                     )}
-                    {group.folded ? (
-                      <Folder size={14} className="shrink-0 text-accent" />
-                    ) : (
-                      <FolderOpen size={14} className="shrink-0 text-accent" />
-                    )}
-                    <span className="truncate font-medium">{label}</span>
-                    <span className="ml-auto text-muted">{rows.length}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="app-button-ghost flex size-6 shrink-0 items-center justify-center rounded focus-visible:ring-2 focus-visible:ring-accent"
-                    aria-label={t("herdr.groups.edit", { name: label })}
-                    title={t("herdr.groups.edit", { name: label })}
-                    disabled={saving || disabled}
-                    onClick={() => edit(i)}
-                  >
-                    <Pencil size={12} />
-                  </button>
-                </>
-              ) : (
-                <h3 className="px-1 py-1 font-medium">
-                  {label} · {rows.length}
-                </h3>
-              )}
-            </div>
-            {!group?.folded && rows.length > 0 && (
-              <div
-                className={
-                  group ? "ml-2 border-l border-border pl-1" : undefined
-                }
-              >
-                {projectRows()}
-              </div>
-            )}
-          </section>
-        );
-      })}
-      {standalone.length > 0 && (
-        <>
-          <h3 className="px-2 pt-2 pb-1 text-xs font-medium text-secondary">
-            {t("herdr.standaloneCoreWorkspaces")}
-          </h3>
-          {render(standalone)}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+          <UngroupedHeading
+            count={
+              catalog.roots.filter((r) => looseIds.has(r.workspace_id)).length
+            }
+          />
+          {!!loose.length && render(loose)}
+          {!!standalone.length && (
+            <>
+              <h3 className="px-2 pt-2 pb-1 text-xs font-medium text-secondary">
+                {t("herdr.standaloneCoreWorkspaces")}
+              </h3>
+              {render(standalone)}
+            </>
+          )}
         </>
       )}
-    </>
+    </WorkspaceDragArea>
   );
   return (
     <>
       {panel(list, {
-        create: () => edit(groups.length),
+        create: () => start(),
         organize,
-        disabled: saving || !!disabled,
+        disabled: busy,
+        hasGroups: !!groups.length,
       })}
-      {editing !== null &&
+      {editing &&
         createPortal(
           <GroupEditor
             groups={groups}
-            index={editing}
-            projects={projects}
-            membership={membership}
+            current={editing.group}
+            catalog={catalog}
+            preselect={editing.preselect}
             saving={saving}
-            saveError={saveError}
-            save={save}
+            saveError={failed}
+            stale={revision !== editing.revision}
+            save={async (next) => {
+              if (await save(next)) edit(undefined);
+            }}
             close={() => {
-              setSaveError(false);
-              edit(null);
+              clearError();
+              edit(undefined);
             }}
           />,
+          document.body,
+        )}
+      {removing &&
+        createPortal(
+          <ConfirmDialog
+            open
+            title={t("herdr.groups.remove")}
+            message={t("herdr.groups.confirmRemove", { name: removing.name })}
+            confirmLabel={t("herdr.groups.remove")}
+            onClose={() => {
+              remove(undefined);
+              clearError();
+            }}
+            onConfirm={async () => {
+              if (!(await save(groups.filter((g) => g.id !== removing.id))))
+                return false;
+              remove(undefined);
+            }}
+          >
+            {failed && (
+              <p role="alert" className="text-xs text-danger">
+                {t("herdr.groups.error")}
+              </p>
+            )}
+          </ConfirmDialog>,
           document.body,
         )}
     </>

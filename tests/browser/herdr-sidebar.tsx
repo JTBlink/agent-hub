@@ -172,6 +172,19 @@ Object.assign(window, {
         menuCalls.push({ command, args });
         return null;
       }
+      if (
+        command === "load_project_groups" ||
+        command === "save_project_groups"
+      ) {
+        const key = "preview:groups:" + args.session;
+        if (command === "save_project_groups") {
+          sessionStorage.setItem(key, JSON.stringify(args.change));
+        }
+        return JSON.parse(
+          sessionStorage.getItem(key) ??
+            '{"groups":[],"cli":"agent-hub-cli","revision":"preview","legacy":false}',
+        );
+      }
       if (command === "get_project_worktrees")
         return [
           {
@@ -193,8 +206,7 @@ Object.assign(window, {
         ];
       if (
         typeof args.key === "string" &&
-        (args.key.startsWith("herdr_machine_pins:") ||
-          args.key.startsWith("herdr_project_groups:"))
+        args.key.startsWith("herdr_machine_pins:")
       ) {
         if (command === "get_settings") return sessionStorage.getItem(args.key);
         if (command === "set_settings" && typeof args.value === "string") {

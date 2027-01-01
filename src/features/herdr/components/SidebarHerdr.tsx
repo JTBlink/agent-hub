@@ -446,6 +446,8 @@ export function SidebarHerdr({
     source,
     {
       spaces,
+      allSpaces,
+      projects: active ? projects : [],
       disabled: busy,
       session,
       onOpen: openSpace,
@@ -611,6 +613,11 @@ export function SidebarHerdr({
                   !workspace.project ||
                   unavailable ||
                   projectFiles.loading
+                }
+                onOpenProject={(id, path) =>
+                  void select(id, () =>
+                    api.ensureHerdrWorkspace(session, id, path),
+                  )
                 }
                 onOrganize={
                   coreSession

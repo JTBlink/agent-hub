@@ -4476,6 +4476,14 @@ it("selects synchronized tasks through the machine sidebar and shows empty peers
   )!;
   await act(async () => directory.click());
   await choose("Studio");
+  const tree = () => sidebar.querySelector(".group-tree")!;
+  const count = () => tree().querySelector(".group-all small")?.textContent;
+  expect(count()).toBe("1");
+  await act(async () =>
+    tree().querySelector<HTMLButtonElement>(".fold")!.click(),
+  );
+  expect(tree().textContent).toContain("远端计划");
+  expect(tree().textContent).not.toContain("仓库审计");
   expect(sidebar.querySelector(".machine-name")?.textContent).toContain(
     "Studio",
   );
@@ -4493,6 +4501,8 @@ it("selects synchronized tasks through the machine sidebar and shows empty peers
   await ariaClick("创建本机副本 远端计划");
   await act(async () => directory.click());
   await choose("Empty");
+  expect(count()).toBe("0");
+  expect(tree().querySelector(".member")).toBeNull();
   await act(async () => resolveDraft(local.definition!));
   expect(container.querySelector('[role="dialog"]')).toBeNull();
   expect(container.querySelector("tbody")?.textContent).not.toContain(
@@ -4500,5 +4510,7 @@ it("selects synchronized tasks through the machine sidebar and shows empty peers
   );
   await act(async () => directory.click());
   await choose("Laptop");
+  expect(count()).toBe("1");
+  expect(tree().textContent).not.toContain("远端计划");
   expect(container.querySelector("tbody")?.textContent).toContain("仓库审计");
 });

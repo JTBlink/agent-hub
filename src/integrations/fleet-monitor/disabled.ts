@@ -50,5 +50,5 @@ export function useMachineSidebar<T extends MachineListItem>(
 export const automationMachines: React.ComponentType<{
   children: React.ReactNode;
   onPick?: () => void;
-  reportMachine?: (name: string) => void;
+  remoteSidebar?: HTMLDivElement | null;
 }> | null = null;
