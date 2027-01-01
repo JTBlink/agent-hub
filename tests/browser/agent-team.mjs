@@ -94,6 +94,10 @@ try {
   await btn("读取最新回复").last().click();
   await verify(main, "Preview · build-01");
   const msg = p.getByLabel("消息", { exact: true });
+  await msg.fill("@");
+  await msg.press("ArrowDown");
+  await msg.press("Enter");
+  assert.equal(await msg.inputValue(), "@Review ");
   await msg.fill("@Unknown check");
   assert(await btn("预览发送").isDisabled());
   await msg.fill("@Coco follow-up");

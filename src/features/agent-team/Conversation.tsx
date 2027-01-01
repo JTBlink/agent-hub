@@ -1,7 +1,7 @@
+import { MessageInput } from "./MessageInput";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
-  AtSign,
   History,
   Plus,
   Settings2,
@@ -25,7 +25,7 @@ import {
 import { audience } from "./rooms";
 import { dispatch } from "./dispatch";
 import { workspace } from "./store";
-import { Page, Pick, ProjectPick, MemberLine } from "./parts";
+import { Page, Pick, ProjectPick } from "./parts";
 import { useText } from "./text";
 import { DeliveryCard } from "./DeliveryCard";
 import { ContextPreview } from "./ContextPreview";
@@ -137,7 +137,6 @@ export function Conversation({
   const [options, toggle] = useState<Options>(defaultOptions);
   const [preview, show] = useState(false);
   const [error, report] = useState("");
-  const [mentions, mention] = useState(false);
   const stream = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -219,7 +218,6 @@ export function Conversation({
     if (!request || !body.trim()) return;
     report("");
     show(true);
-    mention(false);
   }
   async function send() {
     if (!request) return;
@@ -234,12 +232,6 @@ export function Conversation({
     } catch (e) {
       report(getErrorMessage(e, t("unknown")));
     }
-  }
-  function addMention(name: string) {
-    const prefix = body.replace(/[@＠]$/, "").trimEnd();
-    edit((prefix ? prefix + " " : "") + "@" + name + " ");
-    mention(false);
-    input.current?.focus();
   }
   const title = task ? t("assign") : (room?.name ?? person.name);
   const reply = (body: string) => {
@@ -428,58 +420,16 @@ export function Conversation({
                 </button>
               </div>
             )}
-            {room && !handoff && mentions && (
-              <div className="at-options">
-                {team.map((p) => (
-                  <button
-                    className="at-row"
-                    key={p.id}
-                    onClick={() => addMention(p.name)}
-                  >
-                    <MemberLine person={p} />
-                  </button>
-                ))}
-                <button
-                  className="at-row"
-                  onClick={() => addMention("everyone")}
-                >
-                  @everyone
-                </button>
-              </div>
-            )}
-            <textarea
-              ref={input}
-              rows={3}
-              value={body}
-              maxLength={8000}
-              onChange={(e) => {
-                edit(e.target.value);
-                mention(!!room && /[@＠]$/.test(e.target.value));
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") mention(false);
-                if (
-                  e.key === "Enter" &&
-                  !e.shiftKey &&
-                  !e.nativeEvent.isComposing
-                ) {
-                  e.preventDefault();
-                  prepare();
-                }
-              }}
-              placeholder={room ? t("roomPlaceholder") : t("placeholder")}
-              aria-label={t("message")}
+            <MessageInput
+              input={input}
+              body={body}
+              edit={edit}
+              team={room && !handoff ? team : undefined}
+              prepare={prepare}
             />
             <div className="at-line">
               {room && !handoff && (
                 <>
-                  <button
-                    className="app-button-ghost"
-                    title={t("mention")}
-                    onClick={() => mention(!mentions)}
-                  >
-                    <AtSign size={16} />
-                  </button>
                   <ThemedSelect
                     aria-label={t("replyMode")}
                     value={room.replyTo}

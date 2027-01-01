@@ -29,6 +29,7 @@ export function ContextPreview({
       <h2>
         {t("context")} · {input.project.name}
       </h2>
+      {input.room && input.people.length > 1 && <p>{t("groupCost")}</p>}
       {!!input.people.length && (
         <div className="at-line">
           {(Object.keys(options) as (keyof Options)[]).map((key) => (

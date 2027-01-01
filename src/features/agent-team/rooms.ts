@@ -32,11 +32,11 @@ export function memberHistory(
 
 // Parse the same visible addresses for the live audience, preview and final delivery.
 // An invalid leading address must never fall through to an all-members default.
-export function audience(
+export function audience<T extends Pick<Profile, "id" | "name">>(
   body: string,
-  room: Room,
-  people: Profile[],
-): Profile[] | null {
+  room: Pick<Room, "ids" | "replyTo">,
+  people: T[],
+): T[] | null {
   const members = people.filter((m) => room.ids.includes(m.id));
   const longest = [...members].sort((a, b) => b.name.length - a.name.length);
   const prose = body

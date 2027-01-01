@@ -141,6 +141,7 @@
   background: var(--color-surface-hover);
 }
 .at-nav .at-row[aria-current="page"],
+.at-options [aria-selected="true"],
 .at-root .at-row[aria-pressed="true"] {
   color: var(--color-accent);
   background: var(--color-accent-bg);
@@ -393,4 +394,16 @@
   .at-compose .at-fill {
     flex-basis: 45%;
   }
+}
+
+.at-input {
+  position: relative;
+}
+.at-input:has(button) textarea {
+  padding-right: 42px;
+}
+.at-input > button {
+  position: absolute;
+  right: 6px;
+  top: 6px;
 }

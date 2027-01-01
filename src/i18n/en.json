@@ -158,7 +158,8 @@
     "confirmRemoval": "Confirm deletion",
     "inRoom": "Remove this member from their group chats or delete those groups first.",
     "inTask": "This agent has open tasks. Review them first.",
-    "roomMinimum": "Select at least two agents."
+    "roomMinimum": "Select at least two agents.",
+    "groupCost": "Each recipient processes this request separately and uses tokens."
   },
   "contributions": {
     "title": "Code contributions",

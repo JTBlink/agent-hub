@@ -158,7 +158,8 @@
     "confirmRemoval": "确认删除",
     "inRoom": "请先将此成员移出相关群聊，或解散对应的群。",
     "inTask": "此成员还有未归档任务。请先完成核验。",
-    "roomMinimum": "至少选择两位 Agent。"
+    "roomMinimum": "至少选择两位 Agent。",
+    "groupCost": "每位收件人会各自处理一次请求，分别消耗 Token。"
   },
   "contributions": {
     "title": "代码贡献",
