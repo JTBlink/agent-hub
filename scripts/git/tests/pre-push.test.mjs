@@ -54,10 +54,25 @@ it("requires the exact peeled release tag or a completed run", () => {
     ),
   ).not.toThrow();
 });
-it("rejects alternate sources, non-fast-forwards and unavailable release status", () => {
-  expect(() =>
-    checkMainPush(url, update.replace(main, "HEAD"), undefined, running, git),
-  ).toThrow("本地 main");
+it.each(["HEAD", "refs/heads/topic"])(
+  "rejects %s at the accepted SHA and explains how to push main",
+  (source) => {
+    const push = () =>
+      checkMainPush(url, update.replace(main, source), undefined, running, git);
+    expect(push).toThrow(/同一提交.*git push origin main:main/);
+  },
+);
+it.each(["HEAD", main])(
+  "rejects a different SHA from %s before checking release status",
+  (source) => {
+    const query = vi.fn();
+    expect(() =>
+      checkMainPush(url, `${source} other ${main} old`, undefined, query, git),
+    ).toThrow("与本地 main 不一致");
+    expect(query).not.toHaveBeenCalled();
+  },
+);
+it("rejects non-fast-forwards and unavailable release status", () => {
   const diverged = (cmd) => {
     if (cmd === "merge-base") throw Error("diverged");
     return git(cmd);

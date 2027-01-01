@@ -26,12 +26,12 @@ export function checkMainPush(
     .find(([, , ref]) => ref === "refs/heads/main");
   if (!update) return;
   const [source, head, , base] = update;
-  if (
-    source !== "refs/heads/main" ||
-    repositoryGit("rev-parse", "refs/heads/main") !== head
-  ) {
-    throw new Error("请先合入本地 main，再从 main 推送同一提交。");
-  }
+  if (repositoryGit("rev-parse", "refs/heads/main") !== head)
+    throw new Error("待推送提交与本地 main 不一致。请先核对并合入本地 main。");
+  if (source !== "refs/heads/main")
+    throw new Error(
+      `${source} 指向本地 main 的同一提交，但推送来源必须是 refs/heads/main。若目标为 origin，请执行 git push origin main:main。`,
+    );
   repositoryGit("merge-base", "--is-ancestor", base, head);
   const runs = JSON.parse(
     github(
