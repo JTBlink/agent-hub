@@ -394,7 +394,7 @@ impl HerdrControl {
             .core
             .is_none()
             .then(|| MUTATION.lock().unwrap_or_else(|e| e.into_inner()));
-        let directory = crate::core::project_worktrees::directory(store, project_id, Some(path))?;
+        let directory = bindings::terminal_directory(store, project_id, Some(path))?;
         if let Some(core) = &self.core {
             let command = core.attach_target(&directory, target)?;
             return Ok((directory, command));
@@ -561,7 +561,7 @@ fn ensure_core(
     path: Option<&str>,
 ) -> Result<OpenedWorkspace> {
     core.require_session(session)?;
-    let directory = crate::core::project_worktrees::directory(store, project_id, path)?;
+    let directory = bindings::terminal_directory(store, project_id, path)?;
     if let Err(error) = hc_migration::prepare_checkout(core, session, &directory) {
         log::warn!("Could not restore imported Herdr TUI tabs: {error:#}");
     }

@@ -12,7 +12,6 @@ use super::{
 use crate::core::{
     agent_launcher::{codex_goal_command, is_codex_goal},
     herdr::hc::{local_address, Core},
-    project_worktrees,
     skill_store::SkillStore,
     terminal::HC_TAB_PREFIX,
 };
@@ -584,7 +583,7 @@ impl Core {
         path: Option<&str>,
     ) -> Result<OpenedWorkspace> {
         let snapshot = self.snapshot(session)?;
-        let directory = project_worktrees::directory(store, project_id, path)?;
+        let directory = super::bindings::terminal_directory(store, project_id, path)?;
         let belongs_to_checkout = |pane: &&Pane| {
             pane.cwd
                 .as_deref()
