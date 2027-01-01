@@ -1,5 +1,14 @@
 [
   {
+    "id": "agent-messages",
+    "title": "Agent · 对话与小队",
+    "description": "从同一个入口与 Coco 聊天、切换终端或进入 AutoTeam 验收任务。需要多人讨论时再创建群聊。",
+    "status": "已有实现",
+    "path": "/docs/prototypes/agent-messages/",
+    "source": "docs/prototypes/agent-messages/",
+    "implementation": "标准版 e85204c9 已支持会话标签、原生聊天和终端托管。原型内的消息、终端和任务使用模拟数据。"
+  },
+  {
     "id": "toolbox",
     "title": "工具箱",
     "description": "从工作台打开外接硬盘、端口管理和应用管理，切换两台 Mac 体验共享挂载清单与独立开关。",

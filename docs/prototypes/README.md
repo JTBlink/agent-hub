@@ -8,6 +8,7 @@
 ./prototype.sh preview --no-open   # 生成预览原型并显示文件地址
 ./prototype.sh toolbox             # 打开工具箱，体验共享清单和本机登录挂载
 ./prototype.sh quick-shot          # 打开快速截图交互原型
+./prototype.sh agent-messages      # 打开 Agent 单入口与小队协作原型
 ./prototype.sh workflows           # 打开独立工作流编排原型
 ./prototype.sh subagents           # 生成并打开 Subagent 原型
 ```
