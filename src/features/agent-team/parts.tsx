@@ -156,3 +156,42 @@ export function MemberLine({
     </>
   );
 }
+
+export function AssignmentFields({
+  team,
+  executor,
+  review,
+  onChange,
+}: {
+  team: Profile[];
+  executor: string;
+  review: string;
+  onChange: (agent: string, reviewer: string) => void;
+}) {
+  const t = useText();
+  return (
+    <div className="at-pair">
+      <Pick
+        label={t("executor")}
+        value={executor}
+        options={team.map((m) => [m.id, m.name])}
+        onChange={(v) => {
+          onChange(v, "");
+        }}
+      />
+      <Pick
+        label={t("reviewer")}
+        value={review}
+        options={[
+          ["", t("none")],
+          ...team
+            .filter((p) => p.id !== executor)
+            .map((m): [string, string] => [m.id, m.name]),
+        ]}
+        onChange={(v) => {
+          onChange(executor, v);
+        }}
+      />
+    </div>
+  );
+}

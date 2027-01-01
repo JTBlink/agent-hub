@@ -84,7 +84,7 @@ export function NativeTurn({
         if (closed || request !== token.current) return;
         const previous = after;
         after = value.seq;
-        if (!previous || previous !== value.seq)
+        if (!previous || previous !== value.seq || !nativeRunning(value))
           set((old) => ({
             ...value,
             events: previous
@@ -141,12 +141,15 @@ export function NativeTurn({
         }}
       />
       {state.events?.some((e) => e.kind === "activity") && (
-        <details>
+        <details className="at-native-activities">
           <summary>{state.activity ?? t("turnDetails")}</summary>
           {state.events
             .filter((e) => e.kind === "activity")
             .map((e) => (
-              <small key={e.seq}>{e.name}</small>
+              <div key={e.seq}>
+                <small>{e.name}</small>
+                {e.output && <pre>{e.output}</pre>}
+              </div>
             ))}
         </details>
       )}
@@ -162,13 +165,15 @@ export function NativeTurn({
             >
               {t("deny")}
             </button>
-            <button
-              className="app-button-primary"
-              disabled={pending}
-              onClick={() => void respond("allow")}
-            >
-              {t("allowOnce")}
-            </button>
+            {state.canAllow !== false && (
+              <button
+                className="app-button-primary"
+                disabled={pending}
+                onClick={() => void respond("allow")}
+              >
+                {t("allowOnce")}
+              </button>
+            )}
           </div>
         </div>
       )}

@@ -34,7 +34,10 @@ fn codex_matches_thread_turn_and_approval_before_finishing() {
     assert_eq!(events.len(), 1);
     assert_eq!(p.text, "public");
     p.frame(&json!({"id":42,"method":"item/commandExecution/requestApproval","params":{"threadId":id,"turnId":"turn","command":"example"}}),"/work",&mut |_|{}).unwrap();
-    assert_eq!(p.control("deny").unwrap()["result"]["decision"], "decline");
+    assert_eq!(
+        p.control("deny").unwrap()[0]["result"]["decision"],
+        "decline"
+    );
     assert!(p.control("allow").is_err());
     p.frame(&json!({"method":"turn/completed","params":{"threadId":id,"turn":{"id":"turn","status":"completed"}}}),"/work",&mut |_|{}).unwrap();
     assert!(p.done);
@@ -42,7 +45,7 @@ fn codex_matches_thread_turn_and_approval_before_finishing() {
 #[test]
 fn claude_stream_keeps_only_public_text_and_rejects_session_changes() {
     let id = Uuid::new_v4();
-    let mut p = Protocol::new(Native::ClaudeSdk, Some(id), "hello".into());
+    let mut p = Protocol::new(Native::ClaudeSdk, Some(id.to_string()), "hello".into());
     assert_eq!(p.first()["type"], "user");
     p.frame(
         &json!({"type":"system","subtype":"init","session_id":id.to_string()}),
@@ -111,6 +114,7 @@ echo '{"method":"turn/completed","params":{"threadId":"SESSION","turn":{"id":"t"
     );
     let run = Run {
         id,
+        args: vec![],
         program,
         cwd: dir.path().to_owned(),
         protocol: Protocol::new(Native::CodexAppServer, None, "test".into()),
@@ -185,7 +189,8 @@ fn provider_catalog_requires_explicit_structured_capabilities() {
     use super::super::provider::lookup;
     for tool in ["opencode", "hermes", "claude_teams"] {
         let entry = lookup(tool).unwrap();
-        assert!(entry.native.is_none() && entry.history.is_none());
+        assert!(entry.history.is_none());
+        assert_eq!(entry.native.is_some(), tool != "claude_teams");
     }
     assert_eq!(
         lookup("claude_teams").unwrap().core_kind.as_deref(),
@@ -197,4 +202,111 @@ fn provider_catalog_requires_explicit_structured_capabilities() {
         Some(Native::CodexAppServer)
     );
     assert!(lookup("not-installed").is_none());
+}
+
+#[test]
+fn acp_checks_capabilities_filters_history_and_confirms_cancel() {
+    let mut p = Protocol::new(Native::Acp, Some("ses_a".into()), "request".into());
+    assert_eq!(p.first()["method"], "initialize");
+    let init = json!({"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}});
+    let mut events = Vec::new();
+    let mut emit = |e| events.push(e);
+    let update = |id: &str, kind: &str| json!({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":id,"update":{"sessionUpdate":kind,"content":{"type":"text","text":"chunk"}}}});
+    assert_eq!(
+        p.frame(&init, "/work", &mut emit).unwrap()[0]["method"],
+        "session/load"
+    );
+    p.frame(&update("ses_a", "agent_message_chunk"), "/work", &mut emit)
+        .unwrap();
+    let sent = p
+        .frame(
+            &json!({"jsonrpc":"2.0","id":2,"result":{}}),
+            "/work",
+            &mut emit,
+        )
+        .unwrap();
+    assert_eq!(sent[0]["method"], "session/prompt");
+    for (id, kind) in [
+        ("other", "agent_message_chunk"),
+        ("ses_a", "agent_thought_chunk"),
+        ("ses_a", "agent_message_chunk"),
+    ] {
+        p.frame(&update(id, kind), "/work", &mut emit).unwrap();
+    }
+    assert_eq!(p.text, "chunk");
+    let approval = json!({"jsonrpc":"2.0","id":"permission","method":"session/request_permission","params":{"sessionId":"ses_a","options":[{"kind":"allow_always","optionId":"never"},{"kind":"allow_once","optionId":"unique"}],"toolCall":{"title":"test"}}});
+    p.frame(&approval, "/work", &mut emit).unwrap();
+    let response = p.control("allow").unwrap();
+    assert_eq!(response[0]["result"]["outcome"]["optionId"], "unique");
+    assert!(p.control("allow").is_err());
+    p.frame(&approval, "/work", &mut emit).unwrap();
+    let stop = p.control("stop").unwrap();
+    assert_eq!(stop[0]["result"]["outcome"]["outcome"], "cancelled");
+    assert_eq!(stop[1]["method"], "session/cancel");
+    assert!(!p.done && !p.interrupted);
+    p.frame(
+        &json!({"jsonrpc":"2.0","id":3,"result":{"stopReason":"cancelled"}}),
+        "/work",
+        &mut emit,
+    )
+    .unwrap();
+    assert!(p.done && p.interrupted);
+}
+
+#[test]
+fn acp_never_starts_from_an_unverified_session() {
+    for (version, load) in [(2, true), (1, false)] {
+        let mut p = Protocol::new(Native::Acp, Some("original".into()), "body".into());
+        let handshake = json!({"jsonrpc":"2.0","id":1,"result":{"protocolVersion":version,"agentCapabilities":{"loadSession":load}}});
+        assert!(p.frame(&handshake, "/work", &mut |_| {}).is_err());
+        assert!(!p.submitted);
+    }
+}
+
+#[test]
+fn window_retains_final_text_when_events_roll_over() {
+    use super::{events, Job, SkillStore};
+    let d = tempfile::tempdir().unwrap();
+    let (tx, _rx) = tokio::sync::mpsc::channel(1);
+    let mut job = Job {
+        store: std::sync::Arc::new(SkillStore::new(&d.path().join("a.db")).unwrap()),
+        view: json!({"events":[],"seq":1,"answer":"snapshot"}),
+        control: tx,
+        checkpoint: std::time::Instant::now(),
+    };
+    for _ in 0..100 {
+        events::record(&mut job, "activity");
+    }
+    let page = events::snapshot(&job.view, Some(2));
+    assert_eq!(page["events"].as_array().unwrap().len(), 64);
+    assert_eq!(page["answer"], "snapshot");
+    assert_eq!(
+        events::snapshot(&page, Some(100))["events"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn hermes_hc_chat_stays_interactive_while_automation_exits() {
+    use crate::core::{
+        agent_launch_config::Launch,
+        agent_launcher::{initial_task_arguments, interactive_arguments},
+    };
+    let launch = Launch {
+        key: "hermes".into(),
+        kind: Some("hermes".into()),
+        program: "hermes".into(),
+        arguments: vec![],
+    };
+    assert_eq!(
+        interactive_arguments(&launch, Some("a b")).unwrap(),
+        ["chat", "-q", "a b"]
+    );
+    assert_eq!(
+        initial_task_arguments(&launch, Some("a b")).unwrap(),
+        ["-z", "a b"]
+    );
 }

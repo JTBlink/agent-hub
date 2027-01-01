@@ -19,7 +19,18 @@ pub(crate) fn codex_goal_command(prompt: &str) -> Result<String> {
     Ok(format!("/goal {objective}"))
 }
 
+/// HC chats need a prompt that leaves the TTY interactive. Managed jobs retain
+/// the one-shot command and their existing exit-code semantics.
+#[cfg(feature = "herdr")]
+pub(crate) fn interactive_arguments(launch: &Launch, prompt: Option<&str>) -> Result<Vec<String>> {
+    build(launch, prompt, true)
+}
+
 pub(crate) fn arguments(launch: &Launch, prompt: Option<&str>) -> Result<Vec<String>> {
+    build(launch, prompt, false)
+}
+
+fn build(launch: &Launch, prompt: Option<&str>, interactive: bool) -> Result<Vec<String>> {
     let mut args = launch.arguments.clone();
     let Some(prompt) = prompt.filter(|p| !p.is_empty()) else {
         return Ok(args);
@@ -31,6 +42,19 @@ pub(crate) fn arguments(launch: &Launch, prompt: Option<&str>) -> Result<Vec<Str
     let prefix: &[&str] = match launch.kind.as_deref() {
         Some("codex" | "claude" | "cursor" | "pi" | "omp" | "droid" | "grok") => &["--"],
         Some("opencode") => &["--prompt"],
+        Some("hermes") if interactive => {
+            ensure!(
+                !args
+                    .iter()
+                    .any(|arg| matches!(arg.as_str(), "-z" | "--oneshot" | "--query" | "-q")),
+                "Hermes chat requires an interactive launch scheme"
+            );
+            if args.iter().any(|a| a == "chat") {
+                &["-q"]
+            } else {
+                &["chat", "-q"]
+            }
+        }
         Some("hermes") => &["-z"],
         Some("gemini" | "qwen") => &["--prompt-interactive"],
         Some("copilot" | "cline" | "agy") => &["-i"],

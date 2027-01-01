@@ -16,6 +16,37 @@
     "toolKey": "claude_code",
     "coreKind": "claude"
   },
-  "opencode": { "label": "OpenCode", "toolKey": "opencode" },
-  "hermes": { "label": "Hermes Agent", "toolKey": "hermes" }
+  "opencode": {
+    "label": "OpenCode",
+    "toolKey": "opencode",
+    "native": "acp",
+    "acpArgs": ["acp"]
+  },
+  "hermes": {
+    "label": "Hermes Agent",
+    "toolKey": "hermes",
+    "native": "acp",
+    "acpArgs": ["acp"]
+  },
+  "gemini": {
+    "label": "Gemini CLI",
+    "toolKey": "gemini_cli",
+    "native": "acp",
+    "acpArgs": ["--acp", "--approval-mode", "default"],
+    "chatOnly": true
+  },
+  "cursor": {
+    "label": "Cursor Agent",
+    "toolKey": "cursor",
+    "native": "acp",
+    "acpArgs": ["--disable-auto-update", "acp"],
+    "chatOnly": true
+  },
+  "custom_acp": {
+    "label": "Custom ACP",
+    "toolKey": "custom_acp",
+    "native": "acp",
+    "acpArgs": [],
+    "chatOnly": true
+  }
 }

@@ -1,3 +1,4 @@
+import { ProviderCheck } from "./ProviderCheck";
 import { agentOptions } from "./providers";
 import { RemoveEntry } from "./RemoveEntry";
 import { roster } from "./rooms";
@@ -72,9 +73,14 @@ export function ProfileForm({
   const invalid =
     !uniqueName(draft.name, book.people, draft.id) ||
     /[@＠]|^(all\b|everyone\b|所有人)/i.test(draft.name.trim());
-  const unavailable = draft.links.some(
-    (l) => !l.path || !projects.some((p) => p.id === l.projectId),
-  );
+  const localOnly =
+    draft.tool === "custom_acp" &&
+    (!!machine || /^Win/.test(navigator.platform));
+  const unavailable =
+    localOnly ||
+    draft.links.some(
+      (l) => !l.path || !projects.some((p) => p.id === l.projectId),
+    );
   const machineKey = machine
     ? JSON.stringify([machine.id, machine.session])
     : "";
@@ -185,6 +191,7 @@ export function ProfileForm({
             }}
           />
         </div>
+        <ProviderCheck key={draft.tool + machineKey} person={draft} />
         {invalid && draft.name && <p role="alert">{t("invalid")}</p>}
         <label>
           {t("role")}
@@ -320,7 +327,9 @@ export function ProfileForm({
               </Check>
             ))}
         </div>
-        {unavailable && <p role="alert">{t("checkLinks")}</p>}
+        {unavailable && (
+          <p role="alert">{t(localOnly ? "customAcp" : "checkLinks")}</p>
+        )}
         <label>
           {t("skills")}
           <input

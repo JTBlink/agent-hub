@@ -1,5 +1,16 @@
 {
   "agentTeam": {
+    "probe": "檢查連線能力",
+    "probe_resumeReady": "連線正常，支援恢復對話",
+    "probe_ready": "連線正常，僅目前程序可續聊",
+    "probe_dependency": "缺少協定相依套件",
+    "probe_auth": "需要登入執行工具",
+    "probe_missing": "找不到已註冊的程式",
+    "probe_timeout": "協定檢查逾時",
+    "probe_unavailable": "無法連線至對話服務或協定不相容",
+    "probe_terminal": "僅支援終端機",
+    "notSubmitted": "尚未傳送，已保留草稿。",
+    "customAcp": "自訂 ACP 僅用於本機單聊，請在本機 acp-agent.json 註冊可信程式。",
     "transport": "執行模式",
     "managed": "終端託管",
     "native": "原生聊天",

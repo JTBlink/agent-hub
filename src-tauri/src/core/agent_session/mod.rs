@@ -13,6 +13,8 @@ pub(crate) mod socket;
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(tag = "method", content = "params")]
 pub(crate) enum Request {
+    #[serde(rename = "provider/check")]
+    Probe { tool: String },
     #[serde(rename = "native/turn")]
     Native {
         delivery: uuid::Uuid,
@@ -49,7 +51,9 @@ pub(crate) fn request(_store: &SkillStore, req: Request) -> Result<Value> {
 fn dispatch(store: &SkillStore, req: Request) -> Result<Value> {
     let record = store.read_agent_team()?.context("Missing Agent journal")?;
     Ok(match req {
-        Request::Native { .. } => anyhow::bail!("Native mode requires the HC session worker"),
+        Request::Probe { .. } | Request::Native { .. } => {
+            anyhow::bail!("Native mode requires the HC session worker")
+        }
         Request::Send { delivery, prompt } => send::send(&record, delivery, &prompt)?,
         Request::Reply { delivery } => serde_json::to_value(read_reply(&record, delivery))?,
         Request::Session { delivery, cursor } => {

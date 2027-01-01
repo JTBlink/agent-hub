@@ -1,5 +1,16 @@
 {
   "agentTeam": {
+    "probe": "Check capabilities",
+    "probe_resumeReady": "Connected, session recovery supported",
+    "probe_ready": "Connected, continuation requires the same process",
+    "probe_dependency": "Missing protocol dependency",
+    "probe_auth": "Sign in to the agent first",
+    "probe_missing": "Registered executable not found",
+    "probe_timeout": "Protocol check timed out",
+    "probe_unavailable": "Session service unavailable or incompatible protocol",
+    "probe_terminal": "Terminal only",
+    "notSubmitted": "Not sent. Your draft was kept.",
+    "customAcp": "Custom ACP is for local direct chats. Register a trusted program in acp-agent.json.",
     "transport": "Execution mode",
     "managed": "Terminal hosted",
     "native": "Native chat",

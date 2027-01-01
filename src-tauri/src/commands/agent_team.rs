@@ -103,3 +103,13 @@ pub(crate) async fn agent_team_native(
     )
     .await
 }
+
+#[cfg(feature = "herdr")]
+#[tauri::command]
+pub(crate) async fn agent_team_probe(
+    window: Webview,
+    store: State<'_, Arc<SkillStore>>,
+    tool: String,
+) -> Result<serde_json::Value, AppError> {
+    request(window, store, Request::Probe { tool }).await
+}

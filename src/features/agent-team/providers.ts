@@ -1,10 +1,10 @@
 import {
-  herdrAgents,
+  sessionProviders,
   terminalProvider,
   type HerdrAgent,
 } from "../../lib/terminalAgents";
 
-export const agentOptions = herdrAgents.map(
+export const agentOptions = sessionProviders.map(
   ({ id, label }): [string, string] => [id, label],
 );
 // Remote agents must never use a local transcript or local provider credentials.

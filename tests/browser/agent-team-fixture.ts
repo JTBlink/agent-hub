@@ -21,6 +21,11 @@ export function teamFixture(
   const storageKey = "agent-team-fixture";
   const target = args.target as Record<string, unknown> | undefined;
   switch (command) {
+    case "agent_team_probe":
+      return ok({
+        status: sessionStorage.getItem("agent-probe") ?? "ready",
+        canLoad: true,
+      });
     case "agent_team_native": {
       const key = "native-" + args.delivery;
       const previous = JSON.parse(sessionStorage.getItem(key) ?? "null");

@@ -381,3 +381,27 @@
   background: none;
   padding: 0;
 }
+
+.at-native-activities {
+  color: var(--color-chat-muted);
+  font-size: 12px;
+}
+.at-native-activities summary {
+  cursor: pointer;
+}
+.at-native-activities > div {
+  margin: 6px 0 0 14px;
+}
+.at-native-activities pre,
+.at-turn-info pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 15rem;
+  margin: 6px 0;
+  overflow: auto;
+  padding: 8px 10px;
+  background: var(--color-chat-input);
+  color: var(--color-chat-text);
+  border-radius: 8px;
+  font-size: 12px;
+}

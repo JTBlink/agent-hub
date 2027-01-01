@@ -1,11 +1,12 @@
 //! Native conversations live in the HC service, never in a desktop-owned child.
 mod events;
 mod idle;
+pub(super) mod probe;
 use super::provider::Native;
 mod protocol;
 mod transport;
 use super::TeamRecord;
-use crate::core::{agent_launch_config, project_worktrees, skill_store::SkillStore};
+use crate::core::{project_worktrees, skill_store::SkillStore};
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
 use std::{
@@ -31,6 +32,7 @@ pub(super) struct Run {
     id: Uuid,
     cwd: PathBuf,
     program: PathBuf,
+    args: Vec<String>,
     protocol: protocol::Protocol,
     control: mpsc::Receiver<String>,
 }
@@ -84,6 +86,10 @@ pub(crate) fn handle(
                     "Approval expired"
                 );
             }
+            ensure!(
+                action != "allow" || job.view["canAllow"] != false,
+                "One-time permission not available"
+            );
             job.control
                 .try_send(action.to_string())
                 .context("Control request pending")?;
@@ -152,6 +158,9 @@ pub(crate) fn handle(
         dir
     }
     .canonicalize()?;
+    let (program, args) = probe::command(tool, &cwd)?;
+    use sha2::{Digest, Sha256};
+    let identity = hex::encode(Sha256::digest(serde_json::to_vec(&(&program, &args))?));
     let mut previous_delivery = None;
     let previous = if messages.len() > 1 {
         let last = &messages[messages.len() - 2]["deliveries"][0];
@@ -170,30 +179,29 @@ pub(crate) fn handle(
             matches!(receipt["status"].as_str(), Some("done" | "interrupted"))
                 && receipt["cwd"].as_str() == cwd.to_str()
                 && receipt["thread"] == thread["id"]
-                && receipt["tool"] == tool,
+                && receipt["tool"] == tool
+                && (receipt["identity"] == identity
+                    || (receipt["identity"].is_null() && *adapter != Native::Acp)),
             "Agent context changed"
         );
         previous_delivery = Some(old);
-        Some(Uuid::parse_str(
-            receipt["session"]
-                .as_str()
-                .context("Start a new chat after an unconfirmed launch")?,
-        )?)
+        let session = receipt["session"]
+            .as_str()
+            .context("Unconfirmed agent session")?;
+        if *adapter != Native::Acp {
+            Uuid::parse_str(session)?;
+        }
+        ensure!(protocol::acp::valid_id(session), "Invalid provider session");
+        Some(session.to_owned())
     } else {
         None
     };
-    let launch = agent_launch_config::resolve_interactive_scheme(tool, None)?;
-    let program = crate::core::tool_detection::resolve_program(&launch.program, &cwd)
-        .context("Agent executable not found")?;
-    ensure!(
-        program.file_stem().and_then(|n| n.to_str()) == Some(tool),
-        "Native mode requires the provider CLI"
-    );
     let (control, rx) = mpsc::channel(1);
-    let view = json!({"seq":1,"events":[],"status":"waiting","tool":tool,"cwd":cwd,"thread":thread["id"],"answer":"","startedAt":chrono::Utc::now().timestamp_millis()});
+    let view = json!({"identity":identity,"seq":1,"events":[],"status":"waiting","tool":tool,"cwd":cwd,"thread":thread["id"],"answer":"","startedAt":chrono::Utc::now().timestamp_millis()});
     let run = Run {
         id,
         cwd,
+        args,
         program,
         control: rx,
         protocol: protocol::Protocol::new(*adapter, previous, prompt),
@@ -212,7 +220,7 @@ pub(crate) fn handle(
         },
     );
     let run = match previous_delivery {
-        Some(old) if *adapter == Native::ClaudeSdk => match idle::reuse(old, run) {
+        Some(old) if *adapter != Native::CodexAppServer => match idle::reuse(old, run) {
             Some(run) => run,
             None => return Ok(view),
         },
@@ -273,10 +281,23 @@ fn publish(id: Uuid, event: Value) {
             v["turn"] = event["turn"].clone();
             v["status"] = json!("working");
         }
+        Some("capabilities") => v["canLoad"] = event["canLoad"].clone(),
         Some("activity") => {
-            v["activity"] = event["name"].clone();
+            v["activity"] = json!(event["name"]
+                .as_str()
+                .unwrap_or_default()
+                .chars()
+                .take(128)
+                .collect::<String>());
+            v["activityOutput"] = json!(event["output"]
+                .as_str()
+                .unwrap_or_default()
+                .chars()
+                .take(2048)
+                .collect::<String>());
         }
         Some("permission") => {
+            v["canAllow"] = event["canAllow"].clone();
             v["status"] = json!("permission");
             v["detail"] = event["detail"].clone();
             v["request"] = json!(Uuid::new_v4().to_string());

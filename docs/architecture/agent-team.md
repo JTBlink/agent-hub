@@ -22,7 +22,34 @@
 
 [会话视图](../../src/features/agent-team/Conversation.tsx)参考 [Orca 当前窗格的模式切换](https://github.com/stablyai/orca/blob/b9eca653be9701251bca884799c78e8e793a6247/src/renderer/src/components/terminal-pane/chat/use-terminal-pane-chat-state.ts)，按会话和成员挂接原终端。首次本机普通聊天在数据库同级的 `agent-homes/<成员 ID>` 下工作。目录由后端推导，只允许已登记的本机成员，拒绝外部路径和符号链接。此工作目录不构成操作系统沙箱。
 
-本机消息使用唯一轮次标识。仅在实时进程、终端实例与目录匹配时，尝试从 Codex 或 Claude 当前会话日志末尾 2 MiB 读取该轮公开答复。工具结果和思考块不进入答复。远端和无法确认结构化回复的场景回退到标明来源的终端画面。最新投递使用有次数上限的轮询，允许手动刷新和打开原终端。屏幕内容可能包含提示词和工具输出，不等同于模型的最终答复。原始画面不会自动写入本模块的历史，只有用户保存的摘录会持久化。核验者的只读要求通过提示词传达，执行权限由原工具及环境控制。成员之间的接力需要用户选择目标并确认。
+## 通用会话适配
+
+桌面只管理页签、草稿、审批和阅读位置。工作空间和聊天复用 [标签栏](../../src/components/WorkspaceTabStrip.tsx)，分别管理选择、关闭和恢复。切换视图不会启动 Agent。HC 在 `default` 托管交互终端，在 `agent-core` 用 `terminal.run` 和 `no_parent` 托管配套 CLI 的 [Session Worker](../../src-tauri/src/core/agent_session/socket.rs)。Worker 终端名由 `asw-` 和 24 位摘要组成。标签记录完整运行身份、服务和协议版本。Unix Socket 按用户、数据库路径和协议隔离，目录权限 0700，Socket 权限 0600。桌面退出只断开客户端。
+
+[能力表](../../src/lib/agentProviders.json)由前端和 Rust 共用。程序的可启动性、可解析的历史、原生协议及后台恢复能力分别判断。以用户在成员设置中选择的工具、执行机、项目、可执行程序和当前配置为准。任务和群聊沿用各自的 HC 投递路径，远程通过已配对的 HC 连接核对机器、目录和终端身份。原生流只在本机 Unix Worker 上处理，远程不会借用本机的账户或日志。每台机器都能独立运行自己的 Worker。没有跨机转发原生 Socket。
+
+| 工具                                       | 原生聊天                                                                                                                           | HC 终端                                                                |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Codex                                      | App Server stdio 通过 initialize、thread/start 或 thread/resume、turn/start 通信。只接受当前线程与轮次的事件                       | 支持按会话 ID 补读与 Chat / TUI 切换                                   |
+| Claude Code                                | Worker 启动 Node.js 和随 CLI 编译的 Claude Agent SDK。query 输入流、canUseTool、interrupt 和 resume 分别处理输入、审批、停止与恢复 | 支持按会话 ID 补读与 Chat / TUI 切换                                   |
+| OpenCode、Hermes、Gemini CLI、Cursor Agent | 共用 ACP v1，程序和参数分别注册。Hermes 支持指定 profile                                                                           | 使用 CLI 自己的交互界面。Hermes 用 chat -q 保持会话，自动化任务仍用 -z |
+| Claude Agent Teams                         | 沿用 Claude 的团队模式                                                                                                             | 使用原终端                                                             |
+| 自定义 ACP                                 | 本机配置文件明确注册的独立程序                                                                                                     | 没有注册交互启动方式时只开放原生单聊                                   |
+
+### 接入一个新工具
+
+1. 先确认目标机器上的交互启动参数。只有支持该程序的 HC 启动器才可注册终端入口。普通终端只开放挂接与手动操作。不能根据提示符或屏幕内容推断任务完成。
+2. 如工具提供稳定公开日志，增加 [历史读取器](../../src-tauri/src/core/terminal/handoff/session.rs)，在能力表声明 history。核对前台进程、实例、目录及会话 ID。按消息标记合并聊天发送和 TUI 手动输入。快照最多读取末尾 4 MiB 和 80 轮。离线记录仅供阅读，群聊和远端不使用本机快照。
+3. 如工具支持 [ACP v1](https://agentclientprotocol.com/protocol/v1/initialization)，声明 native 为 acp 和专用 acpArgs，复用 [协议实现](../../src-tauri/src/core/agent_session/native/protocol/acp.rs)。自定义程序可在标准版当前用户的 `~/.agent-hub/acp-agent.json` 登记，例如 `{"program":"/absolute/path/to/my-agent","args":["acp"]}`。文件最多 8 KiB，当前用户所有，禁止组及其他用户写入，不允许符号链接。仅用独立 argv 执行，不能覆盖内置条目。不要在参数中写入密钥。
+4. 在成员设置点「检测接入能力」。新建原生聊天发送前也会检查。探测在独立目录进行，限时 10 秒。ACP 只发送 initialize，检查版本和能力，握手成功不等于模型账户可用。缺少程序、依赖、登录或超时分别提示。仅在协议允许时使用 [session/load](https://agentclientprotocol.com/protocol/v1/session-setup)，加载期历史不追加到新答复。工具不能恢复且原进程已退出时，需要新建会话。
+5. 原生工具输出统一的公开文本、活动、审批和终态。ACP 默认不授予客户端文件系统与终端执行能力，只允许本次授权或拒绝。停止时取消待决审批并发送 [session/cancel](https://agentclientprotocol.com/protocol/v1/prompt-turn)，收到终态后再标记中断。新增专用协议只需在 Worker 中增加适配、校验、探测和测试，聊天视图无需按厂商分支。
+
+### 断线和恢复
+
+- 发送前检查可用性。失败时保留草稿，可手动选择已经支持的终端方式。投递开始后绑定 delivery，不自动切换路径，不重放。原生会话没有可挂接的 PTY。终端的启动参数不会直接传给原生适配器。
+- Worker 最多同时运行 8 轮。Claude 和 ACP 最多保留 4 条空闲连接各 60 秒。续聊先核对上一轮、程序、目录、参数和会话身份，连接仍可用时复用。需要重建时使用原 ID。Codex 每轮按线程恢复。Worker 不存储私有推理。
+- 每轮按 seq 更新，读取携带 after 时最长等待 5 秒。正文为最新快照，上限 256 KiB，另保留最近 64 条非正文事件。活动详情最多截取 2048 字符。中间检查点排除待审批输入与工具输出，最终回执按 delivery 加密保存。删除会话时清理对应回执。
+- 关闭桌面后 Worker 可继续执行，等待权限时由用户重新连接处理。Worker、HC 或机器停止后不保证仍在执行。已完成任务读取回执，未确认任务只展示检查点及待核验状态。待核验时不要通过其他入口重发。
 
 ## 自动化接口与验证
 

@@ -171,7 +171,7 @@ pub(super) fn agent_argv(selection: &AgentSelection) -> Result<Vec<String>> {
     );
     crate::core::herdr::hc::configure_launch_agent(&mut launch);
     let mut argv = vec![launch.program.clone()];
-    argv.extend(crate::core::agent_launcher::initial_task_arguments(
+    argv.extend(crate::core::agent_launcher::interactive_arguments(
         &launch,
         selection
             .prompt

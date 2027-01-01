@@ -18,7 +18,7 @@ impl Protocol {
         match v["type"].as_str() {
             Some("activity") => {
                 if let Some(name) = v["name"].as_str() {
-                    emit(json!({"kind":"activity","name":name}));
+                    emit(json!({"kind":"activity","name":name,"output":v["output"]}));
                 }
             }
             Some("control_request") if v["request"]["subtype"] == "can_use_tool" => {

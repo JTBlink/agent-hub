@@ -25,6 +25,11 @@ impl Run {
 
         let mut sdk = None;
         let mut command = match self.protocol.adapter {
+            Native::Acp => {
+                let mut cmd = Command::new(&self.program);
+                cmd.args(&self.args);
+                cmd
+            }
             Native::CodexAppServer => {
                 let mut cmd = Command::new(&self.program);
                 cmd.args(["app-server", "--listen", "stdio://"]);
@@ -50,8 +55,8 @@ impl Run {
                     .context("Claude Agent SDK requires Node.js")?;
                 let mut cmd = Command::new(node);
                 cmd.arg(adapter).arg(&self.program);
-                if let Some(session) = self.protocol.session {
-                    cmd.arg(session.to_string());
+                if let Some(session) = &self.protocol.session {
+                    cmd.arg(session);
                 }
                 sdk = Some(dir);
                 cmd
@@ -109,21 +114,29 @@ impl Run {
                     serde_json::json!({"kind":"started","session":self.protocol.session_id()}),
                 );
             }
+            let mut stop_deadline = None;
             while !self.protocol.done {
-                let deadline = if self.protocol.interrupted {
+                let deadline = if self.protocol.interrupted || self.protocol.acp.cancelling {
                     10
                 } else if self.protocol.accepted {
                     3600
                 } else {
                     90
                 };
+                let until = if deadline == 10 {
+                    *stop_deadline.get_or_insert_with(|| {
+                        tokio::time::Instant::now() + Duration::from_secs(10)
+                    })
+                } else {
+                    tokio::time::Instant::now() + Duration::from_secs(deadline)
+                };
                 let replies = tokio::select! {
-                    _ = tokio::time::sleep(Duration::from_secs(deadline)) => {
+                    _ = tokio::time::sleep_until(until) => {
                         anyhow::bail!("Agent response timed out")
                     }
                     action = self.control.recv() => {
                         let action = action.context("Agent control disconnected")?;
-                        vec![self.protocol.control(&action)?]
+                        self.protocol.control(&action)?
                     }
                     line = lines.next_line() => {
                         let line = line?.context("Agent exited before confirmation")?;
@@ -137,7 +150,10 @@ impl Run {
                     write(input, &reply).await?;
                 }
             }
-            if self.protocol.adapter != Native::ClaudeSdk || self.protocol.interrupted {
+            if self.protocol.adapter == Native::CodexAppServer
+                || self.protocol.interrupted
+                || self.protocol.acp.cancelling
+            {
                 break;
             }
             let Some(mut next) = idle::offer(self) else {
@@ -146,7 +162,8 @@ impl Run {
             self.settle(Ok(()));
             // Drop the completed payload while waiting. Only the validated caller
             // can claim this stream, otherwise release the SDK after one idle minute.
-            self.protocol.prompt.clear();
+            self.protocol.prompt = String::new();
+            self.protocol.text = String::new();
             let ready = tokio::select! {
                 result=&mut next=>result.ok(),
                 _=tokio::time::sleep(Duration::from_secs(60))=>None,
@@ -157,7 +174,13 @@ impl Run {
             let Some(mut run) = ready.or_else(|| next.try_recv().ok()) else {
                 break;
             };
-            run.protocol.accepted = true;
+            if run.protocol.adapter == Native::Acp {
+                run.protocol.acp.reused = true;
+                run.protocol.acp.can_load = self.protocol.acp.can_load;
+                run.protocol.accept(&mut |event| publish(run.id, event));
+            } else {
+                run.protocol.accepted = true;
+            }
             *self = run;
         }
         Ok(())

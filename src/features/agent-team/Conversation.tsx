@@ -31,7 +31,7 @@ import {
 import { audience } from "./rooms";
 import { dispatch } from "./dispatch";
 import { workspace } from "./store";
-import { Pick, ProjectPick } from "./parts";
+import { AssignmentFields, Pick, ProjectPick } from "./parts";
 import { useText } from "./text";
 import { ChatTimeline } from "./ChatTimeline";
 import { useChatSession } from "./useChatSession";
@@ -129,7 +129,13 @@ export function Conversation({
   const [history, browse] = useState(false);
   const [body, setBody] = useState(initial ?? draft?.body ?? "");
   const [turn, rotate] = useState(() => crypto.randomUUID());
-  const [terminal, viewTerminal] = useState(false);
+  const [showTerminal, viewTerminal] = useState(false);
+  const manual =
+    !native &&
+    !task &&
+    !room &&
+    !provider(thread?.messages[0]?.deliveries[0]?.tool ?? person.tool).history;
+  const terminal = showTerminal || manual;
   const [seat, selectSeat] = useState("");
   const [pending, submitting] = useState(false);
   function edit(value: string, selectedMode = native) {
@@ -144,6 +150,8 @@ export function Conversation({
       });
   }
   function changeMode(value: boolean) {
+    report("");
+    viewTerminal(false);
     mode(value);
     edit(body, value);
   }
@@ -249,6 +257,7 @@ export function Conversation({
     !!body.trim() &&
     !incompatible.length &&
     !pending &&
+    !manual &&
     !invalidProvider &&
     !(native && nativeBusy) &&
     snapshot?.live !== false;
@@ -355,7 +364,7 @@ export function Conversation({
   return (
     <section className={task ? "at-page" : "at-page at-conversation"}>
       <ChatHeader
-        native={native}
+        switchable={!native && !manual}
         title={title}
         task={task}
         terminal={terminal}
@@ -413,6 +422,7 @@ export function Conversation({
         </div>
       )}
       <TerminalPanel
+        chat={manual && canChoose ? () => changeMode(true) : undefined}
         terminal={terminal}
         selected={selected}
         delivery={delivery}
@@ -434,33 +444,19 @@ export function Conversation({
           active={!terminal}
         >
           {task && !revisionOf && (
-            <div className="at-pair">
-              <Pick
-                label={t("executor")}
-                value={executor}
-                options={team.map((m) => [m.id, m.name])}
-                onChange={(v) => {
-                  pick(v);
-                  check("");
+            <AssignmentFields
+              team={team}
+              executor={executor}
+              review={review}
+              onChange={(agent, reviewer) => {
+                if (agent !== executor) {
+                  pick(agent);
                   choose("");
-                  show(false);
-                }}
-              />
-              <Pick
-                label={t("reviewer")}
-                value={review}
-                options={[
-                  ["", t("none")],
-                  ...team
-                    .filter((p) => p.id !== executor)
-                    .map((m): [string, string] => [m.id, m.name]),
-                ]}
-                onChange={(v) => {
-                  check(v);
-                  show(false);
-                }}
-              />
-            </div>
+                }
+                check(reviewer);
+                show(false);
+              }}
+            />
           )}
           {!availableProjects.length && (
             <p className="at-warn">
@@ -568,7 +564,11 @@ export function Conversation({
               />
               <ChatTools
                 native={native}
-                mode={canChoose ? changeMode : undefined}
+                mode={
+                  canChoose && person.tool !== "custom_acp" && !pending
+                    ? changeMode
+                    : undefined
+                }
                 task={task}
                 project={project}
                 availableProjects={availableProjects}

@@ -9,6 +9,7 @@ use std::{collections::HashMap, sync::OnceLock};
 pub(super) enum Native {
     CodexAppServer,
     ClaudeSdk,
+    Acp,
 }
 
 #[derive(Deserialize)]
@@ -18,6 +19,9 @@ pub(super) struct Provider {
     pub history: Option<String>,
     #[cfg(all(unix, feature = "companion-cli"))]
     pub native: Option<Native>,
+    #[cfg(all(unix, feature = "companion-cli"))]
+    #[serde(default)]
+    pub acp_args: Vec<String>,
 }
 
 pub(super) fn lookup(tool: &str) -> Option<&'static Provider> {

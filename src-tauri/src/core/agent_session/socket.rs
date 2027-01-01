@@ -21,7 +21,7 @@ use std::{
 };
 use uuid::Uuid;
 
-const VERSION: &str = "v2";
+const VERSION: &str = "v3";
 fn terminal_name(identity: &str) -> String {
     let hash = hex::encode(Sha256::digest(identity.as_bytes()));
     format!("asw-{}", &hash[..24])
@@ -161,6 +161,7 @@ fn serve(mut stream: UnixStream, store: &std::sync::Arc<SkillStore>) -> Result<(
     let id = Uuid::parse_str(data["id"].as_str().context("Missing id")?)?.to_string();
     let req: Request = serde_json::from_value(data)?;
     let outcome = match req {
+        Request::Probe { tool } => super::native::probe::check(&tool),
         Request::Native {
             delivery,
             action,

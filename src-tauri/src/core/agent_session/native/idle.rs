@@ -6,7 +6,8 @@ use tokio::sync::oneshot;
 struct Offer {
     program: PathBuf,
     cwd: PathBuf,
-    session: Uuid,
+    session: String,
+    args: Vec<String>,
     sender: oneshot::Sender<Run>,
 }
 
@@ -16,7 +17,7 @@ fn offers() -> &'static Mutex<HashMap<Uuid, Offer>> {
 }
 
 pub(super) fn offer(run: &Run) -> Option<oneshot::Receiver<Run>> {
-    let session = run.protocol.session?;
+    let session = run.protocol.session.clone()?;
     let mut idle = offers().lock().unwrap_or_else(|e| e.into_inner());
     if idle.len() >= 4 {
         return None;
@@ -25,6 +26,7 @@ pub(super) fn offer(run: &Run) -> Option<oneshot::Receiver<Run>> {
     idle.insert(
         run.id,
         Offer {
+            args: run.args.clone(),
             program: run.program.clone(),
             cwd: run.cwd.clone(),
             session,
@@ -50,7 +52,8 @@ pub(super) fn reuse(previous: Uuid, run: Run) -> Option<Run> {
         Some(offer)
             if offer.program == run.program
                 && offer.cwd == run.cwd
-                && Some(offer.session) == run.protocol.session =>
+                && offer.args == run.args
+                && Some(&offer.session) == run.protocol.session.as_ref() =>
         {
             offer.sender.send(run).err()
         }

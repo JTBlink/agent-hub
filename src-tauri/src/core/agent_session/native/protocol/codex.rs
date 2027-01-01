@@ -84,7 +84,26 @@ impl Protocol {
                 let item = &p["item"];
                 let label = item["type"].as_str().unwrap_or_default();
                 let status = item["status"].as_str().unwrap_or_default();
-                emit(json!({"kind":"activity","name":format!("{label} · {status}")}));
+                let detail = match label {
+                    "commandExecution" => item["aggregatedOutput"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .chars()
+                        .take(2048)
+                        .collect::<String>(),
+                    "fileChange" => item["changes"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|change| change["path"].as_str())
+                        .take(24)
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                    _ => String::new(),
+                };
+                emit(
+                    json!({"kind":"activity","name":format!("{label} · {status}"),"output":detail}),
+                );
             }
             "item/started" if p["item"]["type"] == "agentMessage" => {
                 self.item = p["item"]["id"].as_str().map(str::to_owned);
@@ -103,7 +122,10 @@ impl Protocol {
                 }
             }
             "turn/completed" => match p["turn"]["status"].as_str() {
-                Some("completed") => self.done = true,
+                Some("completed") => {
+                    self.interrupted = false;
+                    self.done = true;
+                }
                 Some("interrupted") => {
                     self.interrupted = true;
                     self.done = true;

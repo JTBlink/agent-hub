@@ -420,44 +420,40 @@ try {
         sessionStorage.getItem("agent-team-fixture"),
       ).data.threads[0].messages.at(-1).deliveries[0].state === "sent",
   );
-  // A launcher without transcript support still runs and continues on one HC terminal.
+  // Handshake failures leave the draft intact. Switching to HC never submits it.
   await p.evaluate(() => sessionStorage.clear());
   await p.goto(url);
   await nav("Coco");
   await click("Agent 设置");
   await choose("执行工具", /OpenCode/);
+  await click("检测接入能力 · ACP");
+  await main.getByText("连接正常，支持恢复会话").waitFor();
   await click("保存");
   await click("对话");
-  await message.waitFor();
-  assert.equal(await main.locator('button[aria-label="执行模式"]').count(), 0);
-  for (const line of ["HC first", "HC second"]) {
-    await message.fill(line);
-    await message.press("Enter");
-    await main.getByText(line, { exact: true }).waitFor();
-    await btn("读取最新回复").last().click();
-    await main
-      .getByText("Preview · Terminal output", { exact: true })
-      .last()
-      .waitFor();
-  }
-  const launched = await p.evaluate(() =>
-    JSON.parse(
-      sessionStorage.getItem("agent-team-fixture"),
-    ).data.threads[0].messages.map((m) => m.deliveries[0]),
-  );
-  assert.equal(launched.length, 2);
-  assert(
-    launched.every(
-      (row) =>
-        row.tool === "opencode" &&
-        !row.native &&
-        !row.turn &&
-        row.target.local.target.terminal_id ===
-          launched[0].target.local.target.terminal_id,
+  await p.evaluate(() => sessionStorage.setItem("agent-probe", "timeout"));
+  await message.fill("Do not resend");
+  await message.press("Enter");
+  await main.getByText(/检测超时/).waitFor();
+  assert.equal(await message.inputValue(), "Do not resend");
+  await choose("执行模式", /终端托管/);
+  await btn("启动终端").waitFor();
+  assert.equal(
+    await p.evaluate(
+      () =>
+        JSON.parse(sessionStorage.getItem("agent-team-fixture")).data.threads
+          .length,
     ),
+    0,
   );
-  await switchMode("终端");
+  await click("启动终端");
   await main.locator(".at-terminal .xterm").waitFor();
+  const record = await p.evaluate(
+    () =>
+      JSON.parse(sessionStorage.getItem("agent-team-fixture")).data.threads[0],
+  );
+  assert.equal(record.messages.length, 1);
+  assert(record.messages[0].terminalOnly && !record.native);
+  assert(!JSON.stringify(record).includes("Do not resend"));
   assert.deepEqual(errors, []);
 } finally {
   await b.close();

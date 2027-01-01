@@ -24,8 +24,11 @@ pub(super) fn record(job: &mut Job, kind: &str) {
     let seq = v["seq"].as_u64().unwrap_or(0) + 1;
     v["seq"] = json!(seq);
     if kind != "delta" && kind != "text" {
-        let item = json!({"seq":seq,"kind":kind,"status":v["status"],"at":chrono::Utc::now().timestamp_millis(),
+        let mut item = json!({"seq":seq,"kind":kind,"status":v["status"],"at":chrono::Utc::now().timestamp_millis(),
       "name":if kind=="activity"{v["activity"].as_str()}else{None}});
+        if kind == "activity" {
+            item["output"] = v["activityOutput"].take();
+        }
         if let Some(events) = v["events"].as_array_mut() {
             if events.len() >= 64 {
                 events.remove(0);
@@ -46,6 +49,11 @@ pub(super) fn snapshot(view: &Value, after: Option<u64>) -> Value {
 }
 pub(super) fn checkpoint(job: &mut Job, id: Uuid) {
     let mut safe = job.view.clone();
+    if let Some(events) = safe["events"].as_array_mut() {
+        for event in events {
+            event["output"] = Value::Null;
+        }
+    }
     safe["detail"] = Value::Null;
     safe["request"] = Value::Null;
     // A newly started worker can show this much history but cannot claim the old process.

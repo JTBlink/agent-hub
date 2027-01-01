@@ -20,7 +20,9 @@ impl Core {
         // through the composer of the newly launched, idle conversation.
         let goal = crate::core::agent_launcher::is_codex_goal(&input.kind, &input.prompt);
         let prompt = (!goal && !input.prompt.is_empty()).then_some(input.prompt.as_str());
-        let argv = Self::agent_argv(&directory, launch, prompt)?;
+        let mut launch = launch;
+        launch.arguments = crate::core::agent_launcher::interactive_arguments(&launch, prompt)?;
+        let argv = Self::agent_argv(&directory, launch, None)?;
         let env = if input.teams {
             ensure!(input.kind == "claude", "Agent Teams requires Claude");
             json!({"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"})

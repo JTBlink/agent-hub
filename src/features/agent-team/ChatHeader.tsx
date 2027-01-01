@@ -13,7 +13,7 @@ import {
 import { useText } from "./text";
 export function ChatHeader({
   title,
-  native,
+  switchable,
   task,
   terminal,
   settings,
@@ -25,7 +25,7 @@ export function ChatHeader({
   tabs,
 }: {
   title: string;
-  native: boolean;
+  switchable: boolean;
   task: boolean;
   terminal: boolean;
   settings: () => void;
@@ -46,7 +46,7 @@ export function ChatHeader({
         {title}
       </h1>
       {tabs}
-      {!task && !native && (
+      {!task && switchable && (
         <SegmentedTabs
           id="at-chat"
           className="at-modes"

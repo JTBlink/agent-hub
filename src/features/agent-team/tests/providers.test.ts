@@ -1,14 +1,14 @@
 import { expect, it } from "vitest";
-import { herdrAgents } from "../../../lib/terminalAgents";
+import { sessionProviders } from "../../../lib/terminalAgents";
 import { provider, matchesProvider, agentOptions } from "../providers";
 import { plan } from "../dispatch";
 import { defaultOptions, emptyProfile, generalChat } from "../model";
 
 it("uses the same HC launcher identities for profiles, local and remote panes", () => {
   expect(agentOptions.map(([key]) => key)).toEqual(
-    herdrAgents.map((a) => a.id),
+    sessionProviders.map((a) => a.id),
   );
-  for (const { id, toolKey } of herdrAgents) {
+  for (const { id, toolKey } of sessionProviders) {
     expect(provider(id, true)).toMatchObject({
       history: false,
       native: false,
@@ -20,7 +20,7 @@ it("uses the same HC launcher identities for profiles, local and remote panes", 
   expect(matchesProvider("claude_teams", "claude-code")).toBe(true);
   expect(matchesProvider("hermes", "opencode")).toBe(false);
 });
-it.each(herdrAgents)(
+it.each(sessionProviders)(
   "only tags supported local transcripts and refuses unsupported native routes for $id",
   ({ id }) => {
     const person = { ...emptyProfile("test"), tool: id };
@@ -34,9 +34,13 @@ it.each(herdrAgents)(
     };
     const t = (key: string) => key;
     const structured = ["codex", "claude"].includes(id);
-    expect(plan(input, t)[0].prompt.startsWith("[AgentHub:")).toBe(structured);
+    if (id !== "custom_acp")
+      expect(plan(input, t)[0].prompt.startsWith("[AgentHub:")).toBe(
+        structured,
+      );
     const native = () => plan({ ...input, native: true }, t);
-    if (structured) expect(native()[0].prompt).not.toContain("[AgentHub:");
+    if (id !== "claude_teams")
+      expect(native()[0].prompt).not.toContain("[AgentHub:");
     else expect(native).toThrow("changed");
     expect(() => plan({ ...input, native: true, task: true }, t)).toThrow(
       "changed",

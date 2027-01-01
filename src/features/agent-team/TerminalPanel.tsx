@@ -9,6 +9,7 @@ import {
 import { useText } from "./text";
 import { provider } from "./providers";
 export function TerminalPanel({
+  chat,
   terminal,
   delivery,
   selected,
@@ -18,6 +19,7 @@ export function TerminalPanel({
   pending,
   start,
 }: {
+  chat?: () => void;
   terminal: boolean;
   delivery?: Delivery;
   selected: Profile;
@@ -44,6 +46,11 @@ export function TerminalPanel({
               {selected.name} · {selected.machine?.name ?? t("local")} ·{" "}
               {provider(selected.tool).label}
             </h2>
+            {chat && (
+              <button type="button" className="at-link" onClick={chat}>
+                {t("native")}
+              </button>
+            )}
             {error && <p role="alert">{error}</p>}
             {delivery?.warning && <p role="alert">{delivery.warning}</p>}
             {!project || !validBinding(selected, project) ? (

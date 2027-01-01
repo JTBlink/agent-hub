@@ -1,5 +1,16 @@
 {
   "agentTeam": {
+    "probe": "检测接入能力",
+    "probe_resumeReady": "连接正常，支持恢复会话",
+    "probe_ready": "连接正常，仅当前进程可续聊",
+    "probe_dependency": "缺少协议依赖",
+    "probe_auth": "需要登录执行工具",
+    "probe_missing": "找不到已注册的程序",
+    "probe_timeout": "协议检测超时",
+    "probe_unavailable": "当前无法连接会话服务或协议不兼容",
+    "probe_terminal": "仅支持终端",
+    "notSubmitted": "未发送，草稿已保留。",
+    "customAcp": "自定义 ACP 仅用于本机单聊，请在本机 acp-agent.json 注册可信程序。",
     "transport": "执行模式",
     "managed": "终端托管",
     "native": "原生聊天",

@@ -6,6 +6,7 @@ import { query } from "./sdk.mjs";
 const [executable, resume] = process.argv.slice(2);
 const send = (event) => process.stdout.write(JSON.stringify(event) + "\n");
 const requests = new Map();
+const tools = new Map();
 const inbox = [];
 let notify;
 let ended = false;
@@ -92,8 +93,10 @@ try {
     } else if (event.type === "assistant") {
       const content = event.message.content.filter((b) => b.type === "text");
       for (const block of event.message.content) {
-        if (block.type === "tool_use")
+        if (block.type === "tool_use") {
+          tools.set(block.id, block.name);
           send({ type: "activity", name: block.name });
+        }
       }
       if (content.length)
         send({
@@ -101,6 +104,22 @@ try {
           session_id: event.session_id,
           message: { content },
         });
+    } else if (event.type === "user" && Array.isArray(event.message?.content)) {
+      for (const block of event.message.content) {
+        if (block.type !== "tool_result" || !tools.has(block.tool_use_id))
+          continue;
+        send({
+          type: "activity",
+          name:
+            tools.get(block.tool_use_id) +
+            (block.is_error ? " · error" : " · done"),
+          output:
+            typeof block.content === "string"
+              ? block.content.slice(0, 2048)
+              : "",
+        });
+        tools.delete(block.tool_use_id);
+      }
     } else if (event.type === "result") {
       send({
         type: "result",

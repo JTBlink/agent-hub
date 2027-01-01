@@ -1,5 +1,5 @@
 import { provider } from "./providers";
-import { startNative } from "./nativeChat";
+import { probeProvider, startNative } from "./nativeChat";
 import { audience, memberHistory } from "./rooms";
 import type { Text } from "./text";
 import { workspace } from "./store";
@@ -54,6 +54,8 @@ export function plan(input: Request, t: Text) {
   if (new Set(people.map((p) => p.id)).size !== people.length)
     throw new Error(t("changed"));
   return people.map((p, i) => {
+    if (p.tool === "custom_acp" && !input.native)
+      throw new Error(t("customAcp"));
     const link = validBinding(p, project);
     if (!link) throw new Error(p.name + " · " + t("notLinked"));
     const history = memberHistory(thread, input.room, p.id);
@@ -98,6 +100,11 @@ export async function dispatch(
   onRecorded?: (id: string) => void,
 ) {
   const targets = plan(input, t);
+  if (input.native && !input.thread) {
+    const check = await probeProvider(input.people[0].tool);
+    if (check.status !== "ready")
+      throw new Error(t("probe_" + check.status) + " " + t("notSubmitted"));
+  }
   const at = Date.now(),
     messageId = crypto.randomUUID();
   const thread = input.thread ?? {

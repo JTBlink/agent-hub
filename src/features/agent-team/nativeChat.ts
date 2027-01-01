@@ -5,8 +5,16 @@ import type { Text } from "./text";
 
 export type NativeState = {
   seq?: number;
+  canAllow?: boolean;
+  canLoad?: boolean;
   activity?: string;
-  events?: { seq: number; kind: string; name?: string; at: number }[];
+  events?: {
+    seq: number;
+    kind: string;
+    name?: string;
+    output?: string;
+    at: number;
+  }[];
   status:
     | "waiting"
     | "working"
@@ -60,4 +68,25 @@ export async function startNative(
       warning: getErrorMessage(e, t("unknown")),
     };
   }
+}
+
+export type Probe = {
+  status:
+    | "ready"
+    | "auth"
+    | "dependency"
+    | "missing"
+    | "timeout"
+    | "terminal"
+    | "unavailable";
+  canLoad?: boolean;
+};
+export async function probeProvider(tool: Delivery["tool"]): Promise<Probe> {
+  try {
+    const value = await invoke<Probe>("agent_team_probe", { tool });
+    if (value?.status) return value;
+  } catch {
+    /* A missing companion or closed transport is not a successful handshake. */
+  }
+  return { status: "unavailable" };
 }
