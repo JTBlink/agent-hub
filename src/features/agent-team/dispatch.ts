@@ -33,6 +33,7 @@ export interface Request {
   task?: boolean;
   from?: string;
   revisionOf?: Run;
+  workflowRequest?: string;
   terminalOnly?: boolean;
   turn?: string;
 }
@@ -155,7 +156,7 @@ export async function dispatch(
     ? { ...input.revisionOf, message: messageId, state: "pending" }
     : input.task
       ? {
-          id: crypto.randomUUID(),
+          id: input.workflowRequest ?? crypto.randomUUID(),
           thread: thread.id,
           message: messageId,
           title: thread.title,
@@ -176,6 +177,11 @@ export async function dispatch(
       (!b.runs.includes(input.revisionOf) ||
         input.revisionOf.thread !== thread.id ||
         input.revisionOf.state !== "returned")
+    )
+      throw new Error(t("changed"));
+    if (
+      input.workflowRequest &&
+      b.runs.some((row) => row.id === input.workflowRequest)
     )
       throw new Error(t("changed"));
     const { room, people, from, owner } = input;

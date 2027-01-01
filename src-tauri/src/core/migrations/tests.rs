@@ -230,3 +230,21 @@ fn test_newer_schema_rejected() {
         "unexpected error: {msg}"
     );
 }
+
+#[test]
+fn workflow_storage_supports_new_and_upgraded_databases() {
+    for version in [0, 11] {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "user_version", version).unwrap();
+        run_migrations(&conn).unwrap();
+        conn.execute("INSERT INTO workflow_journal VALUES(1,'saved')", [])
+            .unwrap();
+        run_migrations(&conn).unwrap();
+        assert_eq!(
+            conn.query_row("SELECT payload FROM workflow_journal", [], |r| r
+                .get::<_, String>(0))
+                .unwrap(),
+            "saved"
+        );
+    }
+}

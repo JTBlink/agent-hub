@@ -7,6 +7,7 @@ import { AppDialog } from "./AppDialog";
 import { getSettings, setSettings } from "../lib/tauri";
 import {
   groupSetting,
+  loopAgentStageName,
   readGroups,
   groupedTasks,
   updateGroups,
@@ -513,10 +514,7 @@ export function AutomationGroups({
                                 >
                                   <span>
                                     {g.id === "worker"
-                                      ? t.name.replace(
-                                          /^aiworker[\s·:：/._-]+/i,
-                                          "",
-                                        ) || t.name
+                                      ? loopAgentStageName(t.name)
                                       : t.name}
                                   </span>
                                   <small>

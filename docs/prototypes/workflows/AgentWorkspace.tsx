@@ -358,7 +358,7 @@ export function AgentWorkspace(props: Props) {
                   {lead && (
                     <button className="line ag-work" onClick={() => board(1)}>
                       <Workflow size={17} />
-                      <span className="grow">查看 AIWorker 工作流</span>
+                      <span className="grow">查看 LoopAgent 工作流</span>
                       <ChevronRight size={15} />
                     </button>
                   )}

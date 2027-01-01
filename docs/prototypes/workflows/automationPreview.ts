@@ -52,7 +52,7 @@ const seeds: Seed[] = [
   [
     "intake",
     "worker",
-    "AiWorker·URM 转 Issue",
+    "LoopAgent·URM 转 Issue",
     "desktop",
     daily(6, 15),
     "assign",
@@ -63,7 +63,7 @@ const seeds: Seed[] = [
   [
     "repair",
     "worker",
-    "AiWorker·自动修复与分诊",
+    "LoopAgent·自动修复与分诊",
     "desktop",
     interval(15),
     "assign",
@@ -74,7 +74,7 @@ const seeds: Seed[] = [
   [
     "dispatch",
     "worker",
-    "AiWorker·多机派单",
+    "LoopAgent·多机派单",
     "",
     interval(10),
     "assign",
@@ -85,7 +85,7 @@ const seeds: Seed[] = [
   [
     "inspect",
     "worker",
-    "AiWorker·运行巡检",
+    "LoopAgent·运行巡检",
     "desktop",
     { kind: "hourly", minute: 50 },
     "assign",
@@ -96,7 +96,7 @@ const seeds: Seed[] = [
   [
     "retro",
     "worker",
-    "AiWorker·研发复盘",
+    "LoopAgent·研发复盘",
     "desktop",
     daily(7, 10),
     "assign",
@@ -334,7 +334,7 @@ const settings = new Map<string, string>([
     "automation_task_groups",
     JSON.stringify({
       groups: [
-        { id: "worker", name: "AIWorker" },
+        { id: "worker", name: "LoopAgent" },
         { id: "delivery", name: "AgentHub 交付" },
         { id: "review", name: "MR 评审" },
         { id: "agents", name: "Agent 运维" },

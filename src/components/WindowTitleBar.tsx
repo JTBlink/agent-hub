@@ -101,6 +101,7 @@ export function WindowTitleBar({
     [workbenchModules.contributions.path]: t("contributions.title"),
     [workbenchModules.messages.path]: t("agentTeam.title"),
     [workbenchModules["agent-team"].path]: t("agentTeam.title"),
+    [workbenchModules.workflows.path]: t("workflows.title"),
     "/automation": t("automation.title"),
     [workbenchModules["fleet-monitor"].path]: t("fleetMonitor.title"),
     [workbenchModules.traces.path]: t("traces.title"),

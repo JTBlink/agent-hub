@@ -1,4 +1,5 @@
-import { invoke } from "@tauri-apps/api/core";
+import { remoteAutomation } from "../lib/tauri";
+import { remoteCliSelection } from "../lib/remoteCliSelection";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -77,12 +78,7 @@ export function RemoteAutomations({ source, target, name, sidebar }: Target) {
   const pending = useRef(false);
   const request = useCallback(
     <T,>(request: object, binding?: string) =>
-      invoke<T>("herdr_remote_automation", {
-        source,
-        target,
-        request,
-        ...(binding ? { binding } : {}),
-      }),
+      remoteAutomation<T>(source, target, request, binding),
     [source, target],
   );
   const refresh = useCallback(
@@ -103,11 +99,7 @@ export function RemoteAutomations({ source, target, name, sidebar }: Target) {
         const preference = "remote_automation_cli:" + inventory.scope;
         const pin = choice ?? (await getSettings(preference));
         if (sequence.current !== token) return;
-        const selected = inventory.providers.find(
-          (p) =>
-            !p.reason &&
-            (pin ? p.binding === pin : !inventory.invalid && p.automatic),
-        );
+        const selected = remoteCliSelection(inventory, pin);
         setRegistry(inventory);
         setPinned(Boolean(pin));
         if (choice === "") await setSettings(preference, "");

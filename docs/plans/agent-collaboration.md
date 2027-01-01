@@ -29,7 +29,7 @@
 
 ## 自动化任务闭环
 
-AutoTeam 默认跟随现有的 AIWorker 分组。通过「关联任务」可以改选其他本机 AgentHub 任务，也可以恢复跟随。任务定义、设备、启停和日程在原自动化页面维护。打开 Bot 模块不会创建计划、补跑任务或通知所有成员。
+AutoTeam 默认跟随现有的 LoopAgent 分组。通过「关联任务」可以改选其他本机 AgentHub 任务，也可以恢复跟随。任务定义、设备、启停和日程在原自动化页面维护。打开 Bot 模块不会创建计划、补跑任务或通知所有成员。
 
 已有运行可以直接交给小队验收。手动「运行一次」会核对任务修订号和执行条件，保存启动前的历史 ID。发起后，通过「核对运行」选择对应的新记录。已派发只表示请求已送出，人工核对日志或终端结果后填写依据并归档。临时任务可以带着退回原因继续修正，同一条记录保留历次交付。
 
@@ -38,4 +38,4 @@ AutoTeam 默认跟随现有的 AIWorker 分组。通过「关联任务」可以�
 - [Multica 小队](https://github.com/multica-ai/multica/blob/394e6357c370366103cc6766943c1355532644f7/apps/docs/content/docs/squads.zh.mdx)提供了队长和成员的分工方式。AgentHub 由用户确认执行者及核验者，默认没有自动派单或全员唤起。
 - [Orca Bot](https://github.com/stablyai/orca/blob/b9eca653be9701251bca884799c78e8e793a6247/src/main/bots/README.md)提供成员身份、记忆、会话和群聊边界的参考。实现细节见[技术方案](../architecture/agent-team.md)和[源码调研](agent-collaboration-research.md)。
 - 启动 Vite 后访问 [Bot 产品预览](../../tests/browser/product-preview.html?view=agents)，使用正式路由、侧栏和页面组件。预览里的命令、成员数据与回执均为合成数据。关闭标签页会丢弃演示数据。
-- [交互原型](../prototypes/workflows/#agents)保留工单与工作流的探索方案。正式产品本次只接入 Bot 功能，没有工作流编排或外部工单写入。
+- [交互原型](../prototypes/workflows/#agents)保留工单与工作流的探索方案。已接入的编排能力见[工作流工作台](../architecture/workflows.md)，工单看板仍使用模拟数据。

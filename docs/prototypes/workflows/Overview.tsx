@@ -1,7 +1,14 @@
 import type { Ticket } from "./agentData";
-import { Bot } from "lucide-react";
+import { examples } from "./templates";
 import { useState } from "react";
 import {
+  Bot,
+  Plus,
+  Play,
+  FileSearch,
+  Send,
+  ClipboardList,
+  Wrench,
   ArrowRight,
   ChevronRight,
   AlarmClock,
@@ -21,7 +28,11 @@ import { Dialog } from "./Dialogs";
 import { isStart, type Flow } from "./model";
 import "./overview.css";
 
-const views = ["工单看板", "协作流程", "触发计划"];
+const views = [
+  { id: 1, name: "协作流程", Icon: Workflow },
+  { id: 0, name: "工单看板", Icon: PanelsTopLeft },
+  { id: 2, name: "触发计划", Icon: AlarmClock },
+];
 const lanes = ["待分诊", "处理中", "待核验", "已交付"];
 const statusIcons = [Inbox, Activity, Clock3, CheckCircle2];
 const roles = [
@@ -173,22 +184,26 @@ function TicketBoard({ tickets, flows, open }: Props) {
                 : id === 2
                   ? "n6"
                   : "n8";
-            const target = flows[id].nodes.find((n) => n.id === step);
+            const target = examples[id].nodes.find((n) => n.id === step);
+            const exists = flows[id].nodes.some((n) => n.id === step);
             return (
               <button
                 key={id}
                 className="trail line"
                 onClick={() => {
                   show(undefined);
-                  open(id, step);
+                  open(id, exists ? step : undefined);
                 }}
               >
                 {last ? <Activity size={17} /> : <CheckCircle2 size={17} />}
                 <div className="grow">
-                  {flows[id].name}
-                  <small>{target?.name || "查看当前定义"}</small>
+                  {examples[id].name}
+                  <small>
+                    {target?.name}
+                    {!exists && " · 草稿中已移除"}
+                  </small>
                 </div>
-                查看流程
+                {flows[id] === examples[id] ? "查看流程" : "查看草稿"}
                 <ChevronRight size={14} />
               </button>
             );
@@ -209,20 +224,71 @@ function TicketBoard({ tickets, flows, open }: Props) {
     </>
   );
 }
-function Relationships({ flows, open }: Omit<Props, "tickets">) {
-  const stage = (i: number) => (
-    <button className="stage" onClick={() => open(i)}>
-      <small>{roles[i][0]}</small>
-      <div className="line">
-        <strong className="grow">{flows[i].name}</strong>
-        <ChevronRight size={16} />
-      </div>
-      <p>{roles[i][1]}</p>
-    </button>
-  );
+type StageActions = {
+  simulate: (index: number) => void;
+  running: boolean[];
+};
+function schedule(flow: Flow) {
+  const node = flow.nodes.find(isStart);
+  return node?.kind === "manual"
+    ? "手动触发"
+    : (node?.value ?? "未设置触发条件");
+}
+
+function Relationships({
+  flows,
+  open,
+  simulate,
+  running,
+}: Omit<Props, "tickets"> & StageActions) {
+  function stage(i: number) {
+    const flow = flows[i];
+    const Icon = [Wrench, Inbox, Send, FileSearch, ClipboardList][i];
+    return (
+      <section className="stage">
+        <button
+          className="stage-open"
+          onClick={() => open(i)}
+          aria-label={`打开画布 · ${flow.name}`}
+        >
+          <span className="line stage-type">
+            <Icon size={15} />
+            {roles[i][0]}
+            {flow !== examples[i] && (
+              <span className="stage-draft">草稿已修改</span>
+            )}
+          </span>
+          <span className="line stage-name">
+            <strong className="grow">{flow.name}</strong>
+            <ChevronRight size={16} />
+          </span>
+          <span className="stage-description">{roles[i][1]}</span>
+        </button>
+        <div className="stage-footer line">
+          <button
+            className="line stage-time"
+            title="查看触发步骤"
+            aria-label={`查看触发步骤 · ${flow.name} · ${schedule(flow)}`}
+            onClick={() => open(i, flow.nodes.find(isStart)?.id)}
+          >
+            <Clock3 size={13} />
+            <span className="truncate">{schedule(flow)}</span>
+          </button>
+          <button
+            className="line stage-play"
+            onClick={() => simulate(i)}
+            aria-label={`${running[i] ? "继续模拟" : "模拟运行"} · ${flow.name}`}
+          >
+            <Play size={12} />
+            {running[i] ? "继续模拟" : "模拟运行"}
+          </button>
+        </div>
+      </section>
+    );
+  }
   return (
     <div className="relations">
-      <p>各工作流独立触发。箭头表示通过工单和合入记录传递的信息。</p>
+      <p>{flows.length} 条工作流独立触发，箭头表示工单与合入记录的流向。</p>
       <div className="map-row">
         {stage(1)}
         <span>
@@ -249,22 +315,42 @@ export function Overview({
   open,
   view,
   setView,
-}: Props & { view: number; setView: (view: number) => void }) {
+  simulate,
+  running,
+  create,
+  showCreate,
+}: Props &
+  StageActions & {
+    view: number;
+    setView: (view: number) => void;
+    create: () => void;
+    showCreate: boolean;
+  }) {
+  const attention = tickets.filter((ticket) => ticket.blocked).length;
   return (
-    <main className="overview" aria-label="AIWorker 总览">
+    <main className="overview" aria-label="LoopAgent 总览">
       <div className="overview-head">
         <div className="line bot-title">
           <span className="avatar">
             <Bot size={23} />
           </span>
-          <div>
-            <h1>AIWorker</h1>
+          <div className="grow">
+            <h1>LoopAgent</h1>
             <p>接收用户反馈，跟踪缺陷修复、交付与复盘。</p>
           </div>
+          <a href="#studio" className="app-button-secondary">
+            <Workflow size={15} />
+            多机编排
+          </a>
+          {showCreate && (
+            <button className="app-button-primary" onClick={create}>
+              <Plus size={15} />
+              新建工作流
+            </button>
+          )}
         </div>
         <div className="view-switch line">
-          {views.map((name, i) => {
-            const Icon = [PanelsTopLeft, Workflow, AlarmClock][i];
+          {views.map(({ name, id: i, Icon }) => {
             return (
               <button
                 key={name}
@@ -277,6 +363,15 @@ export function Overview({
               >
                 <Icon size={15} />
                 {name}
+                {i === 0 && attention > 0 && (
+                  <span
+                    className="board-count"
+                    aria-hidden="true"
+                    title={`${attention} 张工单需要处理`}
+                  >
+                    {attention}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -291,11 +386,16 @@ export function Overview({
             open={open}
           />
         ) : view === 1 ? (
-          <Relationships flows={flows} open={open} />
+          <Relationships
+            flows={flows}
+            open={open}
+            simulate={simulate}
+            running={running}
+          />
         ) : (
           <div className="schedules">
             <p>
-              每条工作流独立安排时间。选择一行查看或修改触发步骤，修改仅保存在草稿里。
+              选择一项查看或修改触发步骤。调整仅保存在草稿里，不会更改自动化任务的日程。
             </p>
             {flows.map((f, i) => {
               const trigger = f.nodes.find(isStart);
@@ -307,11 +407,7 @@ export function Overview({
                 >
                   <Clock3 size={16} />
                   <b className="grow">{f.name}</b>
-                  <span>
-                    {trigger?.kind === "manual"
-                      ? "手动触发"
-                      : (trigger?.value ?? "未设置")}
-                  </span>
+                  <span>{schedule(f)}</span>
                   <ChevronRight size={15} />
                 </button>
               );

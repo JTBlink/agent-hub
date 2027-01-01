@@ -159,3 +159,18 @@ it("routes only addressed members through native sessions, retaining quiet group
   expect(saved.threads[0].messages[0].deliveries).toEqual([]);
   expect(deliver).not.toHaveBeenCalled();
 });
+
+it("correlates a workflow dispatch to a single Agent team task across retries", async () => {
+  const request = {
+    ...input,
+    room: undefined,
+    owner: "coco",
+    task: true,
+    workflowRequest: crypto.randomUUID(),
+  };
+  const result = await dispatch(request, t);
+  expect(result.task).toBe(request.workflowRequest);
+  expect(saved.runs[0].thread).toBe(result.thread);
+  await expect(dispatch(request, t)).rejects.toThrow("changed");
+  expect(deliver).toHaveBeenCalledTimes(1);
+});

@@ -223,6 +223,9 @@ function Workspace({
   const [stack, navigate] = useState<View[]>(() => {
     const params = new URLSearchParams(location.search);
     if (messages) return [initialMessage(book, params)];
+    const run = params.get("run");
+    if (run && book.runs.some((row) => row.id === run))
+      return [{ screen: "team" }, { screen: "run", run }];
     if (!params.has("member")) return [{ screen: "team" }];
     const member =
       book.people.find((p) => p.id === params.get("member"))?.id ?? leaderId;

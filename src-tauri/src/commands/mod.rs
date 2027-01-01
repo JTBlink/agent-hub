@@ -39,6 +39,7 @@ pub mod tools;
 #[cfg(feature = "traces")]
 pub(crate) mod traces;
 pub(crate) mod volume_mounts;
+pub(crate) mod workflows;
 
 pub mod local_cleanup;
 

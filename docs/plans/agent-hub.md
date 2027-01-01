@@ -163,6 +163,6 @@ Hosts 方案库与配置备份已交付。当前路径、恢复和 CLI 入口见
 
 ## 工作流编排
 
-[独立工作流模块](../prototypes/workflows/README.md)目前处于交互原型阶段。设计从已有自动化任务中提取示例，用工作流展示触发、各步操作、条件分支、异常处理和结果。用户可通过右侧会话或画布编辑同一份定义。原型不接管现有自动化任务。架构和迁移步骤见[工作流编排技术方案](workflows.md)。
+[独立工作流工作台](../architecture/workflows.md)已支持版本管理、按机器和成员编排、分步派发和核验。自然语言编辑和工单看板仍见[交互原型](../prototypes/workflows/README.md)。后续计划见[工作流编排技术方案](workflows.md)。
 
 旧 AI Native 需求与验收方案已停止推进。原型源码和设计记录见[退役清单](../prototypes/README.md#已退役的原型)及[历史规划](https://github.com/JTBlink/agent-hub/blob/fc5dd6409182ac113b8388666b7e0be9c1d354bb/docs/plans/agent-hub.md#ai-native-场景流程编排)。

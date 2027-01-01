@@ -38,6 +38,11 @@
       "panelWidth": 244,
       "icon": "bot-chat"
     },
+    "workflows": {
+      "path": "/workflows",
+      "label": "workflows.title",
+      "icon": "type-hierarchy"
+    },
     "automation": {
       "path": "/automation",
       "label": "automation.title",

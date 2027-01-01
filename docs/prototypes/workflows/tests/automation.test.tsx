@@ -48,7 +48,7 @@ it("keeps the desktop automation table, including unassigned paused group member
     await act(async () => remote.click());
     expect(name().textContent).toBe("build-01");
     const tree = () => container.querySelector(".group-tree")!;
-    expect(tree().textContent).not.toContain("AIWorker");
+    expect(tree().textContent).not.toContain("LoopAgent");
     expect(tree().querySelector(".group-all small")?.textContent).toBe("2");
     const members = () => tree().querySelectorAll<HTMLButtonElement>(".member");
     expect(members()[0].textContent).toContain("检查构建队列");
@@ -137,7 +137,7 @@ it("keeps the desktop automation table, including unassigned paused group member
     expect(container.textContent).toContain(zh.automation.create);
     const worker = Array.from(
       container.querySelectorAll<HTMLButtonElement>(".group-label"),
-    ).find((b) => b.textContent?.includes("AIWorker"))!;
+    ).find((b) => b.textContent?.includes("LoopAgent"))!;
     await act(async () => worker.click());
     expect(displayed()).toHaveLength(5);
     expect(container.querySelector(".scope-bar")?.textContent).toContain(

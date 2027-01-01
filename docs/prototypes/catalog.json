@@ -21,10 +21,10 @@
     "id": "workflows",
     "title": "工作流编排",
     "description": "按需创建 Bot 群聊，跨机点名、接力和分派任务，将讨论转为工单或工作流草稿，在画布编辑、模拟和导出。",
-    "status": "仅原型",
+    "status": "已有实现",
     "path": "/docs/prototypes/workflows/",
     "source": "docs/prototypes/workflows/",
-    "implementation": "独立的工作流模块，展示每步操作、输入输出和异常处理。画布与模拟执行使用浏览器内的示例数据，不改动真实任务或调度器。"
+    "implementation": "多机编排复用正式工作台，预演节点绑定、版本、分步执行和审批。数据与派发使用内存替身，工单看板和对话编排仅用于演示。"
   },
   {
     "id": "automation-devices",

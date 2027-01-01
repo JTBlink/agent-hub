@@ -1,2 +1,6 @@
 import type { RouteObject } from "react-router-dom";
 export const agentTeamRoutes: RouteObject[] = [];
+
+export const loadWorkflowMembers = async (): Promise<
+  typeof import("../../features/agent-team/workflowAdapter") | undefined
+> => undefined;

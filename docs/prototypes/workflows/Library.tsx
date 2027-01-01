@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import {
   ArrowUpRight,
+  ChevronRight,
   Upload,
   Plus,
   Search,
@@ -8,6 +9,7 @@ import {
   Bot,
 } from "lucide-react";
 import { type Flow } from "./model.ts";
+import { prompts } from "./language";
 import { examples } from "./templates.ts";
 export function Library({
   all,
@@ -79,10 +81,10 @@ export function Library({
         onClick={home}
       >
         <Bot size={18} />
-        <b className="grow">AIWorker</b>
+        <b className="grow">LoopAgent</b>
         <small>总览</small>
       </button>
-      {["我的工作流", "AIWorker 的流程"].map((section, i) => {
+      {["我的工作流", "LoopAgent 的流程"].map((section, i) => {
         const items = all
           .map((item, key) => ({ ...item, key }))
           .filter(
@@ -115,5 +117,31 @@ export function Library({
         row.flow.name.toLowerCase().includes(query.toLowerCase()),
       ) && <small>没有匹配的工作流</small>}
     </nav>
+  );
+}
+
+export function NewFlow({
+  send,
+  add,
+}: {
+  send: (prompt: string) => void;
+  add: () => void;
+}) {
+  return (
+    <div className="welcome">
+      <Workflow size={38} />
+      <h1>描述你的工作流</h1>
+      <p>选择一句示例开始，或在右侧会话里写下步骤。</p>
+      {prompts.map((p) => (
+        <button key={p} onClick={() => send(p)}>
+          {p}
+          <ChevronRight size={16} />
+        </button>
+      ))}
+      <button onClick={add}>
+        <Plus size={15} />
+        手动添加节点
+      </button>
+    </div>
   );
 }

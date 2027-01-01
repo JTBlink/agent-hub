@@ -28,6 +28,7 @@ pub mod deployment_preferences;
 pub mod error;
 pub mod file_preview;
 pub mod file_watcher;
+pub(crate) mod workflows;
 #[cfg(feature = "github")]
 pub(crate) use platforms::github::credentials as gh_credentials;
 #[cfg(feature = "cloud-sync")]

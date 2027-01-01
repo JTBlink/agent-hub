@@ -34,6 +34,7 @@ import { traceRoutes } from "@app/traces";
 import { contributionRoutes } from "@app/contributions";
 import { workbenchModules } from "./product/workbench";
 
+const WorkflowPage = lazy(() => import("../features/workflows/Page"));
 const Volumes = lazy(() => import("../features/toolbox/Volumes"));
 
 /** Compose shared pages and optional host pages under the same application layout. */
@@ -86,6 +87,14 @@ export function createAppRoutes(
       <Route path={EDITOR_PATH} element={null} />
       <Route path="/terminal" element={null} />
       <Route path={workbenchModules.preview.path} element={null} />
+      <Route
+        path={workbenchModules.workflows.path}
+        element={
+          <Suspense fallback={null}>
+            <WorkflowPage />
+          </Suspense>
+        }
+      />
       <Route path={workbenchModules.automation.path} element={<Automation />} />
       <Route path="/project/:id" element={null} />
       <Route path="/project/:id/skills" element={<ProjectSkills />} />

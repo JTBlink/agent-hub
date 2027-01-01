@@ -1,0 +1,29 @@
+import { finished, type Book } from "./engine";
+
+const bytes = (data: unknown) =>
+  new TextEncoder().encode(JSON.stringify(data)).length;
+
+// Keep space for evidence and the next claim even when a large draft is saved.
+// Evict only completed history, never pending claims or approval checkpoints.
+export function fitBook(data: Book, limit = 8 * 1024 * 1024): Book {
+  const runs = [...data.runs];
+  let size = bytes(data) + 4096;
+  for (const r of runs) {
+    if (finished(r)) continue;
+    const index = r.plan.steps.findIndex((s) => s.id === r.node);
+    for (const s of r.plan.steps.slice(Math.max(0, index))) {
+      size +=
+        12 * 1024 +
+        Math.max(0, ...s.targets.map(bytes)) +
+        (s.kind === "output" ? bytes(s.body) : 0);
+    }
+    size += 16 * 1024;
+  }
+  for (let i = runs.length - 1; i > 0 && size > limit; i--) {
+    if (!finished(runs[i])) continue;
+    size -= bytes(runs[i]) + 1;
+    runs.splice(i, 1);
+  }
+  if (size > limit) throw Error("WORKFLOW_LIMIT");
+  return { ...data, runs };
+}

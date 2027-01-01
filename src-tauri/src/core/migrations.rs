@@ -2,7 +2,7 @@ use anyhow::{bail, Context, Result};
 use rusqlite::Connection;
 
 /// Current schema version. Bump this when adding a new migration.
-const LATEST_VERSION: u32 = 11;
+const LATEST_VERSION: u32 = 12;
 
 /// Run all pending migrations on the database.
 ///
@@ -58,6 +58,7 @@ fn migrate_step(conn: &Connection, from_version: u32) -> Result<()> {
         8 => migrate_v8_to_v9(conn),
         9 => migrate_v9_to_v10(conn),
         10 => migrate_v10_to_v11(conn),
+        11 => migrate_v11_to_v12(conn),
         _ => bail!("unknown migration version: {from_version}"),
     }
 }
@@ -353,6 +354,16 @@ fn migrate_v9_to_v10(conn: &Connection) -> Result<()> {
 /// navigated into a workspace. Dashboard sorts by this column descending.
 fn migrate_v10_to_v11(conn: &Connection) -> Result<()> {
     add_column_if_missing(conn, "projects", "visited_at", "INTEGER")?;
+    Ok(())
+}
+
+// Keep the encrypted coordinator journal outside the public settings API.
+fn migrate_v11_to_v12(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS workflow_journal (
+      id INTEGER PRIMARY KEY CHECK (id = 1), payload TEXT NOT NULL
+    );",
+    )?;
     Ok(())
 }
 

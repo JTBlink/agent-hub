@@ -87,7 +87,7 @@ export function Directory({
   const crew = teamMembers.filter((m) =>
     match(m.name + " " + m.host + " " + m.role),
   );
-  const plansVisible = match("AIWorker 自动化任务");
+  const plansVisible = match("LoopAgent 自动化任务");
   const views = [
     { key: "chat", name: "聊天", icon: "bot-chat" },
     { key: "team", name: "小队", icon: "bot-team" },

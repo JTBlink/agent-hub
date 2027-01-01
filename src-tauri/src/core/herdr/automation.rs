@@ -20,8 +20,8 @@ pub(crate) enum Request {
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Report {
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
-    ticket: Option<String>,
-    tasks: Vec<TaskSummary>,
+    pub(crate) ticket: Option<String>,
+    pub(crate) tasks: Vec<TaskSummary>,
     issues: Vec<SourceIssue>,
 }
 

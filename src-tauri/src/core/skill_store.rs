@@ -5,6 +5,7 @@ mod projects;
 mod recent_projects;
 mod rename;
 mod settings;
+mod workflows;
 
 use anyhow::Result;
 pub(crate) use projects::matches_project_root;

@@ -1,6 +1,13 @@
 import type { AutomationTask } from "./tauri";
 
 export const groupSetting = "automation_task_groups";
+const loopAgentGroup = { id: "worker", name: "LoopAgent" };
+const stagePrefix = /^(?:LoopAgent|AIWorker)(?:$|[\s·:：/._-]+)/i;
+
+export function loopAgentStageName(name: string) {
+  return name.replace(stagePrefix, "") || name;
+}
+
 export type TaskGroup = { id: string; name: string };
 export type GroupPreferences = {
   groups: TaskGroup[];
@@ -25,6 +32,10 @@ export function readGroups(raw: string | null): GroupPreferences | null {
     !Object.values(value.assignment).every((id) => typeof id === "string")
   )
     throw new Error("Invalid automation task groups");
+  for (const group of value.groups) {
+    if (group.id === loopAgentGroup.id && group.name === "AIWorker")
+      group.name = loopAgentGroup.name;
+  }
   return value;
 }
 
@@ -33,17 +44,15 @@ export function groupedTasks(
   saved: GroupPreferences | null,
 ) {
   const local = tasks.filter((task) => task.origin === "agent_hub");
-  const worker = { id: "worker", name: "AIWorker" };
-  const matches = (task: AutomationTask) =>
-    /^aiworker(?:$|[\s·:：/._-])/i.test(task.name);
-  const groups = saved?.groups ?? (local.some(matches) ? [worker] : []);
+  const matches = (task: AutomationTask) => stagePrefix.test(task.name);
+  const groups = saved?.groups ?? (local.some(matches) ? [loopAgentGroup] : []);
   const ids = new Set(groups.map((g) => g.id));
   const rows = local.map((task) => {
     const id =
       saved && Object.hasOwn(saved.assignment, task.id)
         ? saved.assignment[task.id]
         : matches(task)
-          ? worker.id
+          ? loopAgentGroup.id
           : "";
     return { ...task, group: ids.has(id) ? id : "" };
   });

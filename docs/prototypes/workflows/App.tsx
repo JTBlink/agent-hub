@@ -1,7 +1,8 @@
+import { Studio } from "./Studio";
 import { WorkspaceRail, type Page } from "./WorkspaceRail";
 import { AgentWorkspace } from "./AgentWorkspace";
 import { sampleTickets } from "./agentData";
-import { Library } from "./Library";
+import { Library, NewFlow } from "./Library";
 import { useState, useEffect } from "react";
 import {
   Bot,
@@ -13,8 +14,6 @@ import {
   Undo2,
   Redo2,
   Play,
-  Plus,
-  Workflow,
   FileCode2,
   Check,
   Type,
@@ -40,10 +39,10 @@ import {
   parseDefinition,
   simulate,
 } from "./model.ts";
-import { prompts, createFromText, editText } from "./language.ts";
+import { createFromText, editText } from "./language.ts";
 import { Canvas, type Link } from "./Canvas";
 import { Assistant, RunPanel, type Run, type Message } from "./Assistant";
-import { Dialog, Settings, Palette, Export } from "./Dialogs";
+import { Dialog, Settings, Palette, Export, RenameFlow } from "./Dialogs";
 type Draft = {
   flow: Flow;
   selected: string;
@@ -81,7 +80,7 @@ export function App() {
     navigate("#" + target);
     location.hash = target;
   }
-  const [view, setView] = useState(0);
+  const [view, setView] = useState(1);
   const [home, setHome] = useState(true);
   const [index, pick] = useState(0);
 
@@ -90,9 +89,16 @@ export function App() {
   const [dark, theme] = useState(true);
   const [large, scale] = useState(false);
   const [left, toggleLeft] = useState(window.innerWidth > 1030);
+  useEffect(() => {
+    const narrow = window.matchMedia("(max-width: 1030px)");
+    const collapse = () => {
+      if (narrow.matches) toggleLeft(false);
+    };
+    narrow.addEventListener("change", collapse);
+    return () => narrow.removeEventListener("change", collapse);
+  }, []);
   const [right, toggleRight] = useState(true);
   const [notice, notify] = useState("");
-
   const current = all[index];
   const { flow, selected, past, future, run, messages } = current;
   const node = flow.nodes.find((n) => n.id === selected);
@@ -103,9 +109,9 @@ export function App() {
     const timer = setTimeout(() => notify(""), 3600);
     return () => clearTimeout(timer);
   }, [notice]);
-  function update(partial: Partial<Draft>) {
+  function update(partial: Partial<Draft>, target = index) {
     setAll((rows) =>
-      rows.map((row, i) => (i === index ? { ...row, ...partial } : row)),
+      rows.map((row, i) => (i === target ? { ...row, ...partial } : row)),
     );
   }
   function overview() {
@@ -228,17 +234,23 @@ export function App() {
       show("");
     }
   }
-  function begin() {
-    if (error) {
-      notify(error);
+  function begin(i = index) {
+    const target = all[i];
+    const reason = validate(target.flow);
+    if (reason) {
+      notify(reason);
       return;
     }
-    setLink(undefined);
+    switchTo(i);
     toggleRight(true);
-    update({
-      run: { decisions: {}, count: 1 },
-      selected: flow.nodes.find(isStart)!.id,
-    });
+    if (!target.run)
+      update(
+        {
+          run: { decisions: {}, count: 1 },
+          selected: target.flow.nodes.find(isStart)!.id,
+        },
+        i,
+      );
   }
   async function load(file?: File) {
     if (!file) return;
@@ -250,6 +262,7 @@ export function App() {
     }
   }
   const openNew = () => create({ name: "未命名工作流", nodes: [], edges: [] });
+  if (section === "#studio") return <Studio />;
   return (
     <div
       className="shell"
@@ -293,7 +306,7 @@ export function App() {
               : tasksPage
                 ? "自动化任务"
                 : home
-                  ? "AIWorker"
+                  ? "LoopAgent"
                   : flow.name}
           </span>
         </span>
@@ -408,6 +421,10 @@ export function App() {
         <div className="overview-host" hidden={!home || !workflowPage}>
           <Overview
             view={view}
+            showCreate={!left}
+            create={openNew}
+            simulate={begin}
+            running={all.map((d) => !!d.run)}
             setView={setView}
             tickets={tickets}
             flows={all.slice(0, examples.length).map((d) => d.flow)}
@@ -420,8 +437,8 @@ export function App() {
               <button
                 className="app-button-ghost"
                 onClick={overview}
-                title="返回 AIWorker 总览"
-                aria-label="返回 AIWorker 总览"
+                title="返回 LoopAgent 总览"
+                aria-label="返回 LoopAgent 总览"
               >
                 <ChevronRight
                   size={17}
@@ -503,21 +520,7 @@ export function App() {
                 }
               />
             ) : (
-              <div className="welcome">
-                <Workflow size={38} />
-                <h1>描述你的工作流</h1>
-                <p>选择一句示例开始，或在右侧会话里写下步骤。</p>
-                {prompts.map((p) => (
-                  <button key={p} onClick={() => send(p)}>
-                    {p}
-                    <ChevronRight size={16} />
-                  </button>
-                ))}
-                <button onClick={() => show("add")}>
-                  <Plus size={15} />
-                  手动添加节点
-                </button>
-              </div>
+              <NewFlow send={send} add={() => show("add")} />
             )}
           </main>
         )}
@@ -553,7 +556,7 @@ export function App() {
             : tasksPage
               ? "分组仅用于整理任务，计划独立运行"
               : home
-                ? "AIWorker · 5 条独立工作流"
+                ? "LoopAgent · 5 条独立工作流"
                 : error || (
                     <>
                       <Check size={14} /> 结构校验通过
@@ -588,24 +591,7 @@ export function App() {
           ) : dialog === "export" ? (
             <Export flow={flow} />
           ) : (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const name = String(
-                  new FormData(e.currentTarget).get("name"),
-                ).trim();
-                if (name) change({ ...flow, name }, "已修改工作流名称。");
-              }}
-            >
-              <input
-                className="app-input"
-                name="name"
-                aria-label="工作流名称"
-                defaultValue={flow.name}
-                required
-              />
-              <button className="app-button-primary">确定</button>
-            </form>
+            <RenameFlow flow={flow} save={change} />
           )}
         </Dialog>
       )}

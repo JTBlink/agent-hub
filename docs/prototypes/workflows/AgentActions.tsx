@@ -170,7 +170,7 @@ export function TicketPage({
       <h3>交接记录</h3>
       <p className="line">
         <CheckCircle2 size={15} />
-        {t.sourceRoom ?? "AIWorker"} · 已登记工单
+        {t.sourceRoom ?? "LoopAgent"} · 已登记工单
       </p>
       {t.id === 1416 && (
         <>

@@ -360,7 +360,7 @@ export function Plans({
   useSyncExternalStore(subscribe, getVersion);
   const tasks = previewTasks();
   return (
-    <AgentPage title="AIWorker · 关联自动化" close={close}>
+    <AgentPage title="LoopAgent · 关联自动化" close={close}>
       <p>选择工作流查看触发步骤，启停与设备分配在自动化任务中管理。</p>
       {flows.map((f, i) => {
         const task = tasks.find((t) => flowIds.get(t.id) === i);

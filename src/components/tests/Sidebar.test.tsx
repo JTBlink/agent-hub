@@ -390,6 +390,7 @@ it("keeps standard navigation in default order with labelled, active links", asy
     zh.contributions.title,
     zh.sidebar.skillPanel,
     "自动化",
+    zh.workflows.title,
     "预览与浏览",
     "用量统计",
     zh.fleetMonitor.title,

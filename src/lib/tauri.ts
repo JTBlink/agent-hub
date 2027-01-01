@@ -1621,3 +1621,5 @@ export const runAutomationAction = (
 export * from "./repositoryScheduleApi";
 
 export * from "./quickShotApi";
+
+export { workflowApi, remoteAutomation } from "./workflowApi";

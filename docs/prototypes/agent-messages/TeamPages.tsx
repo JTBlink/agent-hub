@@ -88,7 +88,7 @@ export function TeamPages({
           <button className="planlink row" onClick={() => show("plans")}>
             <Clock3 size={18} />
             <span className="grow">
-              <b>AIWorker · 5 项自动化任务</b>
+              <b>LoopAgent · 5 项自动化任务</b>
               <small>5 项暂停，待分配执行设备</small>
             </span>
             <ChevronRight size={16} />
@@ -122,7 +122,7 @@ export function TeamPages({
       )}
       {page === "plans" && (
         <>
-          <h2>AIWorker · 关联计划</h2>
+          <h2>LoopAgent · 关联计划</h2>
           <p>查看原有任务的执行频率与分工。此处仅展示脱敏示例。</p>
           {plans.map(([n, time, desc], i) => (
             <div key={n} className="plan">

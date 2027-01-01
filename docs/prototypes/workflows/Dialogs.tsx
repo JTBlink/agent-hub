@@ -269,3 +269,30 @@ export function Export({ flow }: { flow: Flow }) {
     </>
   );
 }
+
+export function RenameFlow({
+  flow,
+  save,
+}: {
+  flow: Flow;
+  save: (flow: Flow, message: string) => void;
+}) {
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const name = String(new FormData(e.currentTarget).get("name")).trim();
+        if (name) save({ ...flow, name }, "已修改工作流名称。");
+      }}
+    >
+      <input
+        className="app-input"
+        name="name"
+        aria-label="工作流名称"
+        defaultValue={flow.name}
+        required
+      />
+      <button className="app-button-primary">确定</button>
+    </form>
+  );
+}
