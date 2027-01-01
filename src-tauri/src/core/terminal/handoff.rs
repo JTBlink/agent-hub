@@ -168,3 +168,6 @@ mod tests;
 
 #[cfg(all(feature = "agent-team", feature = "herdr"))]
 mod chat;
+
+#[cfg(all(feature = "agent-team", feature = "herdr"))]
+pub(crate) mod session;

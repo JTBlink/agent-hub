@@ -3,6 +3,8 @@ pub(crate) mod agent_homes;
 pub mod agent_launch_config;
 pub mod agent_launcher;
 pub mod agent_runtime;
+#[cfg(all(feature = "agent-team", feature = "herdr"))]
+pub(crate) mod agent_session;
 pub mod agent_usage;
 pub mod app_state;
 pub mod app_updates;

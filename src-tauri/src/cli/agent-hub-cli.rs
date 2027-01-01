@@ -113,6 +113,12 @@ enum Commands {
     PublishCliBridge,
     #[command(hide = true)]
     UnregisterCliBridge,
+    #[cfg(all(unix, feature = "agent-team", feature = "herdr"))]
+    #[command(hide = true)]
+    AgentSessionWorker {
+        #[arg(long)]
+        database: PathBuf,
+    },
     #[cfg(all(feature = "fleet-monitor", feature = "herdr"))]
     #[command(hide = true)]
     FleetMonitorWorker {
@@ -1039,6 +1045,10 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         print_json(&serde_json::json!({"ok":true,"path":path}), cli.json);
         return Ok(());
     }
+    #[cfg(all(unix, feature = "agent-team", feature = "herdr"))]
+    if let Commands::AgentSessionWorker { database } = cli.command {
+        return crate::core::agent_session::socket::run(database);
+    }
     #[cfg(all(feature = "fleet-monitor", feature = "herdr"))]
     if let Commands::FleetMonitorWorker {
         workspace,
@@ -1195,6 +1205,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         }
         #[cfg(all(feature = "fleet-monitor", feature = "herdr"))]
         Commands::FleetMonitorWorker { .. } => unreachable!("handled before opening the store"),
+        #[cfg(all(unix, feature = "agent-team", feature = "herdr"))]
+        Commands::AgentSessionWorker { .. } => unreachable!("handled before opening the store"),
         Commands::Hosts(_) => unreachable!("handled before opening the store"),
         #[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
         Commands::Contributions { .. } => unreachable!("handled before opening the store"),

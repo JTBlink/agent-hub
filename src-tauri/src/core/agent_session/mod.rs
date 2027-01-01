@@ -1,0 +1,125 @@
+//! One session manager for HC-owned agents. Session selection is always by journal delivery.
+use crate::core::skill_store::{agent_team::TeamRecord, SkillStore};
+use anyhow::{Context, Result};
+use serde_json::Value;
+
+mod send;
+#[cfg(unix)]
+pub(crate) mod socket;
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(tag = "method", content = "params")]
+pub(crate) enum Request {
+    #[serde(rename = "turn/send")]
+    Send {
+        delivery: uuid::Uuid,
+        prompt: String,
+    },
+    #[serde(rename = "turn/reply")]
+    Reply { delivery: uuid::Uuid },
+    #[serde(rename = "session/read")]
+    Session {
+        delivery: uuid::Uuid,
+        cursor: Option<String>,
+    },
+}
+
+pub(crate) fn request(_store: &SkillStore, req: Request) -> Result<Value> {
+    #[cfg(unix)]
+    {
+        socket::request(req)
+    }
+    #[cfg(not(unix))]
+    {
+        dispatch(_store, req)
+    }
+}
+
+fn dispatch(store: &SkillStore, req: Request) -> Result<Value> {
+    let record = store.read_agent_team()?.context("Missing Agent journal")?;
+    Ok(match req {
+        Request::Send { delivery, prompt } => send::send(&record, delivery, &prompt)?,
+        Request::Reply { delivery } => serde_json::to_value(read_reply(&record, delivery))?,
+        Request::Session { delivery, cursor } => {
+            serde_json::to_value(session_snapshot(&record, delivery, cursor.as_deref()))?
+        }
+    })
+}
+
+#[cfg(feature = "herdr")]
+fn read_reply(record: &TeamRecord, delivery: uuid::Uuid) -> Option<String> {
+    let key = delivery.to_string();
+    let row = record.data["threads"]
+        .as_array()?
+        .iter()
+        .filter_map(|t| t["messages"].as_array())
+        .flatten()
+        .filter_map(|m| m["deliveries"].as_array())
+        .flatten()
+        .find(|d| d["id"] == key && d["state"] == "sent")?;
+    let target = &row["target"]["local"]["target"];
+    let pane = crate::core::terminal::handoff::CorePane {
+        session: target["session"].as_str()?.to_owned(),
+        pane_id: target["pane_id"].as_str()?.to_owned(),
+        terminal_id: target["terminal_id"].as_str()?.to_owned(),
+    };
+    let turn = uuid::Uuid::parse_str(row["turn"].as_str()?).ok()?;
+    pane.chat_reply(std::path::Path::new(row["path"].as_str()?), turn)
+}
+
+#[cfg(feature = "herdr")]
+fn session_snapshot(
+    record: &TeamRecord,
+    delivery: uuid::Uuid,
+    cursor: Option<&str>,
+) -> Option<crate::core::terminal::handoff::session::Snapshot> {
+    let key = delivery.to_string();
+    let thread = record.data["threads"].as_array()?.iter().find(|thread| {
+        thread["messages"].as_array().is_some_and(|messages| {
+            messages.iter().any(|m| {
+                m["deliveries"]
+                    .as_array()
+                    .is_some_and(|rows| rows.iter().any(|d| d["id"] == key))
+            })
+        })
+    })?;
+    if record.data["runs"]
+        .as_array()?
+        .iter()
+        .any(|run| run["thread"] == thread["id"])
+    {
+        return None;
+    }
+    let mut rows = thread["messages"]
+        .as_array()?
+        .iter()
+        .filter_map(|m| m["deliveries"].as_array())
+        .flatten();
+    let row = rows.find(|d| {
+        d["id"] == key
+            && d["state"] == "sent"
+            && matches!(d["tool"].as_str(), Some("codex" | "claude"))
+            && d["member"] == thread["owner"]
+            && d["machine"].is_null()
+    })?;
+    let target = &row["target"]["local"]["target"];
+    let pane = crate::core::terminal::handoff::CorePane {
+        session: target["session"].as_str()?.into(),
+        pane_id: target["pane_id"].as_str()?.into(),
+        terminal_id: target["terminal_id"].as_str()?.into(),
+    };
+    let expected = row["target"]["sessionId"].as_str().or_else(|| {
+        target["agent_session"]["value"]
+            .as_str()
+            .filter(|_| target["agent_session"]["kind"] == "id")
+    });
+    let expected = expected.map(uuid::Uuid::parse_str).transpose().ok()?;
+    let since = thread["created"].as_i64()?;
+    pane.session_snapshot(
+        row["tool"].as_str()?,
+        std::path::Path::new(row["path"].as_str()?),
+        expected,
+        since,
+        cursor,
+    )
+}
