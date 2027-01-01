@@ -170,11 +170,19 @@ it("opens the current app data directory in VS Code before a pending move", asyn
   );
 });
 
-it("keeps the hidden page scoped to sidebar controls and experimental availability", async () => {
+it("keeps the hidden page scoped to sidebar controls", async () => {
   await render(<FeatureConfiguration />, "/flags#network");
   expect(container.querySelector('[role="tab"]')).toBeNull();
   expect(container.textContent).toContain("agent-hub://flags");
-  expect(container.textContent).toContain("当前版本未提供");
+  expect(
+    Array.from(
+      container.querySelectorAll('[role="group"] [aria-pressed]'),
+      (button) => button.textContent,
+    ),
+  ).toEqual([
+    zh.featureSettings.all,
+    zh.featureSettings.changedCount.replace("{{count}}", "0"),
+  ]);
   expect(container.textContent).not.toContain("应用功能");
   expect(container.querySelector("#network-proxy-url")).toBeNull();
   expect(container.querySelector('a[href^="/flags#"]')).toBeNull();
@@ -192,6 +200,8 @@ it("keeps the hidden page scoped to sidebar controls and experimental availabili
   const search = container.querySelector<HTMLInputElement>(
     'input[type="search"]',
   )!;
-  await input(search, "GitLab");
-  expect(container.textContent).toContain(zh.featureSettings.noResults);
+  for (const query of ["GitLab", "#ai-native"]) {
+    await input(search, query);
+    expect(container.textContent).toContain(zh.featureSettings.noResults);
+  }
 });

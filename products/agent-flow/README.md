@@ -1,6 +1,6 @@
 # Agent Flow 定制版
 
-Agent Flow 是面向企业 AI Native 研发编排的定制产品，产品 ID 为 `agent-flow`。标准版 `standard` 继续提供完整能力；本产品启用 GitLab 和 Herdr。云端备份与 GitHub 集成默认关闭。AI Native 编排仍是独立原型，正式执行能力后续按模块接入。
+Agent Flow 是面向企业 AI Native 研发编排的定制产品，产品 ID 为 `agent-flow`。标准版 `standard` 继续提供完整能力；本产品启用 GitLab 和 Herdr。云端备份与 GitHub 集成默认关闭。
 
 产品身份见 [`../agent-flow.json`](../agent-flow.json)，能力选择见 [`../features.json`](../features.json)。[工作台预设](../layouts/agent-flow.json) 定义侧栏和深蓝灰默认主题，主题偏好独立于标准版。沿用共享构建流程：
 

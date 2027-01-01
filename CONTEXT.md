@@ -2,7 +2,7 @@
 
 当前应用以 Skills Manager 的实现为基础，使用唯一的 React + Tauri 主入口；架构切换见 ADR-0008。旧配置编辑器和双窗口宿主不再属于当前实现。独立工作区窗口复用同一应用入口、组件与数据模型，见 ADR-0021。
 
-桌面宿主通过共享 `builder()` 或 `run(context)` 组装应用，配置与前端资源由可执行入口提供；前端应用外壳与页面路由分离，可追加宿主页。当前通过 Cargo features 和产品配置组装标准版、Personal 个人版与 Agent Flow 企业定制版；默认标准版保留完整能力，个人版默认排除可选集成（Herdr、云端同步、GitHub、GitLab），Agent Flow 启用 GitLab 与 Herdr，关闭云端备份，代码平台只支持 GitLab，不编译或展示 GitHub 集成，AI Native 编排仍为待接入的独立原型；能力及产品选择统一维护在 `products/features.json`，构建与运行目录按产品隔离，尚未发布独立 UI 包，见[应用组装边界](docs/architecture/app-composition.md)。
+桌面宿主通过共享 `builder()` 或 `run(context)` 组装应用，配置与前端资源由可执行入口提供；前端应用外壳与页面路由分离，可追加宿主页。当前通过 Cargo features 和产品配置组装标准版、Personal 个人版与 Agent Flow 企业定制版；默认标准版保留完整能力，个人版默认排除可选集成（Herdr、云端同步、GitHub、GitLab），Agent Flow 启用 GitLab 与 Herdr，关闭云端备份，代码平台只支持 GitLab，不编译或展示 GitHub 集成；能力及产品选择统一维护在 `products/features.json`，构建与运行目录按产品隔离，尚未发布独立 UI 包，见[应用组装边界](docs/architecture/app-composition.md)。
 
 - **Skill**：以 `SKILL.md` 为入口的能力目录，可包含脚本和资料。
 - **技能库**：由应用管理的 Skill 内容、来源和标签；默认内容存放于 `~/.agent-hub/skills`，应用数据库、配置和日志仍在 `~/.agent-hub`。技能按 Agent 原生目录规则部署；技能库不再提供整库共享链接开关。
@@ -62,4 +62,4 @@ SQLite 保存技能、项目、技能组和设置等状态。桌面 commands 和
 
 - **预览与浏览**：独立于项目的 `/preview` 宿主管理网页、HTML、Markdown 标签与批注；桌面端和关键 CLI 共用隔离 Chromium 浏览器。本地文档使用显式授权、原子保存和修订冲突检查；批注、截图与 Agent 交付绑定当前文档修订。重启只恢复网页元数据，不重放输入。模块边界、实际行为与剩余范围见[预览架构](docs/architecture/preview.md)。
 
-- **AI Native（独立需求原型）**：面向需求与开发、缺陷、Issue、MR、发布检查、L3 建设与自定义场景的 Skill/脚本流程编排。默认由 ask-matt 编排，人与 AI 多轮沟通并迭代一个 HTML 需求原型，预览确认后推进开发，最后验收结果；需求、Case 与计划由命令行 Agent 整理生成后自动推进，Case 不单独人工确认。任务优先使用 Herdr，未安装时降级至内嵌终端，不打开系统终端。设计中通过 `agent-hub://flags` 手动开启，默认关闭并隐藏侧栏；命令面板的内部地址已可打开功能配置，AI Native 目前在该页显示为不可用，流程仍由独立 HTML 原型演示。详细边界见[应用组装](docs/architecture/app-composition.md#实验性功能与-ai-native-原型边界)及[统一规划](docs/plans/agent-hub.md#ai-native-场景流程编排)。
+- **工作流编排（仅原型）**：独立的流程列表、节点画布与右侧编排会话，AIWorker 作为示例。见[原型说明](docs/prototypes/workflows/README.md)。未接入桌面路由、正式 CLI 或调度器。

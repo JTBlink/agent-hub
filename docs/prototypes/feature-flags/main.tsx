@@ -5,7 +5,6 @@ import { EntryLabel, FlagRow } from "./FlagRows";
 import {
   bottomEntries,
   flags,
-  groups,
   isEnabled,
   primaryEntries,
   type Overrides,
@@ -20,13 +19,14 @@ document.documentElement.classList.toggle("dark", initialDark);
 
 const filters = {
   all: "全部",
-  ...groups,
   changed: "已修改",
 };
 type Filter = keyof typeof filters;
 
 function SidebarPreview({ overrides }: { overrides: Overrides }) {
-  const visible = primaryEntries.filter((entry) => isEnabled(entry, overrides));
+  const visible = [primaryEntries, bottomEntries].map((entries) =>
+    entries.filter((entry) => isEnabled(entry, overrides)),
+  );
   return (
     <aside
       className="sidebar-preview app-panel-muted"
@@ -41,10 +41,10 @@ function SidebarPreview({ overrides }: { overrides: Overrides }) {
           侧边栏预览
         </h2>
         <span role="status" className="text-xs tabular-nums text-muted">
-          {visible.length + bottomEntries.length} 项显示
+          {visible[0].length + visible[1].length} 项显示
         </span>
       </div>
-      {[visible, bottomEntries].map((entries, index) => (
+      {visible.map((entries, index) => (
         <ul key={index} className="preview-entries">
           {entries.map((entry) => (
             <li key={entry.id} title={entry.name} className="preview-entry">
@@ -67,11 +67,10 @@ export function FeatureFlagsPrototype() {
   const changed = Object.keys(overrides).length;
   const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const results = flags.filter((flag) => {
-    const id = flag.group === "sidebar" ? `#sidebar-${flag.id}` : `#${flag.id}`;
+    const id = `#sidebar-${flag.id}`;
     const haystack = `${flag.name} ${id} ${flag.description}`.toLowerCase();
     const included =
       filter === "all" ||
-      flag.group === filter ||
       (filter === "changed" && overrides[flag.id] !== undefined);
     return included && terms.every((term) => haystack.includes(term));
   });
@@ -118,7 +117,7 @@ export function FeatureFlagsPrototype() {
           <div>
             <h1 className="text-2xl font-semibold leading-tight">功能配置</h1>
             <p className="mt-2 text-sm leading-6 text-secondary">
-              选择在侧边栏显示的入口，或启用实验性功能。
+              选择在侧边栏显示的入口。
             </p>
             <code className="flags-address">agent-hub://flags</code>
           </div>
@@ -185,40 +184,28 @@ export function FeatureFlagsPrototype() {
             <div className="sr-only" role="status">
               {notice}
             </div>
-            {Object.entries(groups).map(([key, label]) => {
-              const rows = results.filter((flag) => flag.group === key);
-              if (!rows.length) return null;
-              return (
-                <section
-                  key={key}
-                  className="flag-group"
-                  aria-labelledby={`group-${key}`}
-                >
-                  <header className="mb-2.5">
-                    <h2 id={`group-${key}`} className="font-semibold">
-                      {label}
-                    </h2>
-                    <p className="mt-1 text-xs leading-5 text-muted">
-                      {key === "sidebar"
-                        ? "只调整导航入口，功能仍可从其他入口访问。"
-                        : "启用后即可使用。AI Native 默认停用。"}
-                    </p>
-                  </header>
-                  <ul className="app-panel">
-                    {rows.map((flag) => (
-                      <FlagRow
-                        key={flag.id}
-                        flag={flag}
-                        overrides={overrides}
-                        onSelect={(choice) =>
-                          select(flag.id, flag.name, choice)
-                        }
-                      />
-                    ))}
-                  </ul>
-                </section>
-              );
-            })}
+            {results.length > 0 && (
+              <section className="flag-group" aria-labelledby="group-sidebar">
+                <header className="mb-2.5">
+                  <h2 id="group-sidebar" className="font-semibold">
+                    侧边栏入口
+                  </h2>
+                  <p className="mt-1 text-xs leading-5 text-muted">
+                    只调整导航入口，功能仍可从其他入口访问。
+                  </p>
+                </header>
+                <ul className="app-panel">
+                  {results.map((flag) => (
+                    <FlagRow
+                      key={flag.id}
+                      flag={flag}
+                      overrides={overrides}
+                      onSelect={(choice) => select(flag.id, flag.name, choice)}
+                    />
+                  ))}
+                </ul>
+              </section>
+            )}
             {results.length === 0 && (
               <div className="app-panel mt-4 p-6 text-center">
                 <p className="text-sm font-medium">

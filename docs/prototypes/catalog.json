@@ -111,23 +111,11 @@
   {
     "id": "feature-flags",
     "title": "功能配置",
-    "description": "搜索、调整和重置侧边栏入口及实验性功能，实时预览活动栏。",
+    "description": "搜索、调整和重置侧边栏入口，实时预览活动栏。",
     "status": "已有实现",
     "path": "/docs/prototypes/feature-flags/",
     "source": "docs/prototypes/feature-flags/",
-    "implementation": "正式功能配置支持侧边栏显隐、排序、实时预览和恢复默认。在命令面板输入 agent-hub:// 可打开此隐藏页面。AI Native 启用流程由原型演示。"
-  },
-  {
-    "id": "ai-native",
-    "title": "AI Native",
-    "description": "需求与开发、缺陷、Issue、MR、发布检查等场景的 Skill / 脚本流程编排独立原型。",
-    "status": "仅原型",
-    "path": "/docs/prototypes/ai-native/",
-    "source": "docs/prototypes/ai-native/",
-    "previewQuery": {
-      "view": "sidebar"
-    },
-    "implementation": "命令面板已提供 agent-hub://flags 入口。AI Native 的实验开关和流程执行器仍在原型中演示。"
+    "implementation": "正式功能配置支持侧边栏显隐、排序、实时预览和恢复默认。在命令面板输入 agent-hub:// 可打开此隐藏页面。"
   },
   {
     "id": "preview",

@@ -40,4 +40,4 @@ Git 备份保存可移植技能、任务定义和受支持的用户配置，凭�
 
 ## 产品边界
 
-当前使用单一 React + Tauri 主入口。旧配置中心与独立 Skills 子窗口已退役。AI Native 场景编排为独立需求原型，未接入生产功能，不能将规划或原型视作现有功能承诺。需求和进度以 GitHub Issues / Milestones 为准，安装包能力以对应 Release 说明为准。
+当前使用单一 React + Tauri 主入口。旧配置中心与独立 Skills 子窗口已退役。需求和进度以 GitHub Issues / Milestones 为准，安装包能力以对应 Release 说明为准。

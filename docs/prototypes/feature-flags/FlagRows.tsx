@@ -33,9 +33,8 @@ export function FlagRow({
   onSelect: (choice: string) => void;
 }) {
   const value = overrides[flag.id] ?? "default";
-  const sidebar = flag.group === "sidebar";
-  const onLabel = sidebar ? "显示" : "启用";
-  const offLabel = sidebar ? "隐藏" : "停用";
+  const onLabel = "显示";
+  const offLabel = "隐藏";
   return (
     <li className="flag-row" data-changed={value !== "default"}>
       <div className="min-w-0">
@@ -45,19 +44,20 @@ export function FlagRow({
           </h3>
           {value !== "default" && <span className="override-tag">已修改</span>}
         </div>
-        <p className="mt-1 text-xs leading-5 text-secondary">
-          {flag.description}
-        </p>
+        {flag.description && (
+          <p className="mt-1 text-xs leading-5 text-secondary">
+            {flag.description}
+          </p>
+        )}
         <code className="mt-1 block break-all text-xs leading-4 text-muted">
-          #{sidebar ? "sidebar-" : ""}
-          {flag.id}
+          #sidebar-{flag.id}
         </code>
       </div>
       <div className="flag-control">
         <ThemedSelect
           className="w-full"
           value={value}
-          aria-label={`${flag.name}${sidebar ? "侧边栏入口" : "功能"}`}
+          aria-label={`${flag.name}侧边栏入口`}
           onChange={(event) => onSelect(event.target.value)}
         >
           <option value="default">

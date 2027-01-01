@@ -1,9 +1,8 @@
 import standard from "../../../products/standard.json";
 import { modules } from "../../../products/workbench.json";
+import { canConfigureSidebarEntry } from "../../../src/app/product/sidebarPreferences";
 import zh from "../../../src/i18n/zh.json";
 
-export const groups = { sidebar: "侧边栏入口", experiment: "实验性功能" };
-type Group = keyof typeof groups;
 export type Overrides = Partial<Record<string, "on" | "off">>;
 
 interface Entry {
@@ -11,22 +10,11 @@ interface Entry {
   name: string;
   icon: string;
   defaultOn: boolean;
-  group?: Group;
-  description?: string;
+  description: string;
 }
 
-const data: Partial<Record<string, string>> = {
-  herdr: "打开 Herdr 工作空间与 Agent 会话。",
-  search: "从工作台搜索当前工作树中的文件和内容。",
-  git: "查看更改、提交记录与分支。",
-  tasks: "浏览已连接代码平台的任务和流水线。",
-  automation: "管理本机定时任务和查看运行结果。",
-  traces: "查看 Agent 会话与活动记录。",
-  preview: "打开网页、HTML 和 Markdown 预览工作区。",
-  toolbox: zh.featureSettings.entries.toolbox,
-  skills: "浏览技能库及已部署的技能。",
-  discover: "查找可安装的技能和自动化任务。",
-};
+const descriptions: Readonly<Record<string, string>> =
+  zh.featureSettings.entries;
 
 function moduleLabel(key: string): string {
   const [section, name] = key.split(".");
@@ -37,34 +25,19 @@ function moduleLabel(key: string): string {
 
 function fromModule(id: string): Entry {
   const module = modules[id as keyof typeof modules];
-  const description = data[id];
   return {
     id,
     name: "label" in module ? moduleLabel(module.label) : "Herdr",
     icon: "icon" in module ? module.icon : "terminal",
     defaultOn: true,
-    group: description ? "sidebar" : undefined,
-    description,
+    description: descriptions[id] ?? "",
   };
 }
 
-const aiNative: Entry = {
-  id: "ai-native",
-  name: "AI Native",
-  icon: "beaker",
-  defaultOn: false,
-  group: "experiment",
-  description:
-    "启用 AI Native 工作台及侧边栏入口，可编排需求、开发与验收流程。",
-};
-
-export const primaryEntries = [
-  ...standard.sidebar.primary.map(fromModule),
-  aiNative,
-];
+export const primaryEntries = standard.sidebar.primary.map(fromModule);
 export const bottomEntries = standard.sidebar.bottom.map(fromModule);
-export const flags = primaryEntries.filter(
-  (entry) => entry.group !== undefined,
+export const flags = [...primaryEntries, ...bottomEntries].filter((entry) =>
+  canConfigureSidebarEntry(entry.id),
 );
 export type Flag = (typeof flags)[number];
 

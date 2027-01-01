@@ -8,6 +8,7 @@
 ./prototype.sh preview --no-open   # 生成预览原型并显示文件地址
 ./prototype.sh toolbox             # 打开工具箱，体验共享清单和本机登录挂载
 ./prototype.sh quick-shot          # 打开快速截图交互原型
+./prototype.sh workflows           # 打开独立工作流编排原型
 ./prototype.sh subagents           # 生成并打开 Subagent 原型
 ```
 
@@ -21,14 +22,15 @@
 
 旧演示的源码与界面保存在 [Git 历史](https://github.com/JTBlink/agent-hub/tree/2ec6f12f16a094a03447ddbfba862a688af5bee8/docs/prototypes)，之后退役的原型附各自的固定版本。核对当前行为时使用对应的正式说明与验收入口。
 
-| 原型         | 当前行为与验收入口                                                                                                |
-| ------------ | ----------------------------------------------------------------------------------------------------------------- |
-| 任务与终端   | [终端架构与基准](../architecture/terminal.md)、[任务面板验收](../../tests/browser/task-panel.mjs)                 |
-| Herdr 侧栏   | [Herdr 架构](../architecture/herdr.md)、[侧栏验收](../../tests/browser/herdr-sidebar.mjs)                         |
-| 发现与安装   | [自动化包](../product/automation-packages.md)、[发现页布局验收](../../tests/browser/discovery-layout.mjs)         |
-| Hosts 方案   | [Hosts 验收](../../tests/browser/settings-hosts.mjs)、[交付记录](https://github.com/JTBlink/agent-hub/issues/271) |
-| Runner 管理  | [领域上下文](../../CONTEXT.md)、[任务面板 Runner 测试](../../src/components/tasks/TaskBrowser.test.tsx)           |
-| 终端首次打开 | [#238 不实施][issue-238]、[欢迎页测试][first-entry-test]、[原型固定版本][first-entry]                             |
+| 原型         | 当前行为与验收入口                                                                                                                                                                        |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AI Native    | [退役前源码与验证记录](https://github.com/JTBlink/agent-hub/tree/fc5dd6409182ac113b8388666b7e0be9c1d354bb/docs/prototypes/ai-native)。独立工作流模块见[工作流编排](workflows/README.md)。 |
+| 任务与终端   | [终端架构与基准](../architecture/terminal.md)、[任务面板验收](../../tests/browser/task-panel.mjs)                                                                                         |
+| Herdr 侧栏   | [Herdr 架构](../architecture/herdr.md)、[侧栏验收](../../tests/browser/herdr-sidebar.mjs)                                                                                                 |
+| 发现与安装   | [自动化包](../product/automation-packages.md)、[发现页布局验收](../../tests/browser/discovery-layout.mjs)                                                                                 |
+| Hosts 方案   | [Hosts 验收](../../tests/browser/settings-hosts.mjs)、[交付记录](https://github.com/JTBlink/agent-hub/issues/271)                                                                         |
+| Runner 管理  | [领域上下文](../../CONTEXT.md)、[任务面板 Runner 测试](../../src/components/tasks/TaskBrowser.test.tsx)                                                                                   |
+| 终端首次打开 | [#238 不实施][issue-238]、[欢迎页测试][first-entry-test]、[原型固定版本][first-entry]                                                                                                     |
 
 [issue-238]: https://github.com/JTBlink/agent-hub/issues/238
 [first-entry-test]: ../../src/components/terminal/tests/TerminalWorkspace.test.tsx

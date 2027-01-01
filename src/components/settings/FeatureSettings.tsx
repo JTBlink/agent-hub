@@ -1,5 +1,5 @@
 import { useRef, useState, type RefObject } from "react";
-import { Lock, PanelLeft, RotateCcw, Search, X } from "lucide-react";
+import { PanelLeft, RotateCcw, Search, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { featureSettingsAddress } from "../../lib/featureSettingsNavigation";
 import { activityEntry } from "../../app/product/activityEntries";
@@ -14,7 +14,7 @@ import { ActivityBarIcon } from "../ActivityBarIcon";
 import { SidebarEntryList, type SidebarEntry } from "./SidebarEntryList";
 import "./feature-settings.css";
 
-const filters = ["all", "sidebar", "experiments", "changed"] as const;
+const filters = ["all", "changed"] as const;
 type Filter = (typeof filters)[number];
 
 function SidebarPreview({
@@ -135,30 +135,6 @@ function FeatureSettingsToolbar({
   );
 }
 
-function Experiments({ description }: { description: string }) {
-  const { t } = useTranslation();
-  return (
-    <section className="mt-4" aria-labelledby="feature-experiments-title">
-      <h3 id="feature-experiments-title" className="mb-2 font-semibold">
-        {t("featureSettings.experiments")}
-      </h3>
-      <div className="app-panel feature-settings-row">
-        <div>
-          <h4 className="font-medium">AI Native</h4>
-          <p className="mt-0.5 text-xs leading-5 text-secondary">
-            {description}
-          </p>
-          <code className="text-xs leading-5 text-muted">#ai-native</code>
-        </div>
-        <span className="flex items-center gap-1.5 py-1 text-xs text-muted">
-          <Lock size={14} className="shrink-0" aria-hidden="true" />
-          {t("featureSettings.unavailable")}
-        </span>
-      </div>
-    </section>
-  );
-}
-
 export function FeatureSettings() {
   const { t } = useTranslation();
   const {
@@ -199,18 +175,11 @@ export function FeatureSettings() {
     },
   );
   const changed = available.filter(({ modified }) => modified).length;
-  const entries =
-    filter === "experiments"
-      ? []
-      : available.filter(
-          ({ id, name, description, modified }) =>
-            (filter !== "changed" || modified) &&
-            matches(name, `#sidebar-${id}`, description),
-        );
-  const experimentDescription = t("featureSettings.aiNativeDescription");
-  const showExperiment =
-    (filter === "all" || filter === "experiments") &&
-    matches("AI Native", "#ai-native", experimentDescription);
+  const entries = available.filter(
+    ({ id, name, description, modified }) =>
+      (filter !== "changed" || modified) &&
+      matches(name, `#sidebar-${id}`, description),
+  );
 
   function save(change: () => void, result: "saved" | "reset") {
     try {
@@ -289,10 +258,7 @@ export function FeatureSettings() {
               }}
             />
           )}
-          {showExperiment && (
-            <Experiments description={experimentDescription} />
-          )}
-          {!entries.length && !showExperiment && (
+          {!entries.length && (
             <div className="app-panel mt-3 p-4 text-center">
               <p className="text-sm text-secondary">
                 {t(

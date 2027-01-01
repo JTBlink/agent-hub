@@ -18,4 +18,4 @@ agent-hub 使用单个 Tauri 2 桌面应用和 React 前端，业务实现来自
 
 ## 模块组装与独立需求原型
 
-可选模块通过产品能力、前端贡献与共享服务组装。AI Native 的当前接入状态见[应用组装边界](app-composition.md#实验性功能与-ai-native-原型边界)，原型入口与维护规则见[原型目录](../prototypes/README.md)。
+可选模块通过产品能力、前端贡献与共享服务组装。侧边栏入口管理见[功能配置](app-composition.md#功能配置)，原型入口与维护规则见[原型目录](../prototypes/README.md)。

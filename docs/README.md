@@ -12,8 +12,8 @@
 - [Skill 推荐与用法指南](product/skill-recommendations.md)
 - [系统架构](architecture/overview.md)
 - [终端架构与桌面基准](architecture/terminal.md)
-- [应用组装边界](architecture/app-composition.md)（含 AI Native 实验性功能的原型边界）
-- [AI Native 场景流程编排](plans/agent-hub.md#ai-native-场景流程编排)（独立需求设计，尚未接入生产）
+- [应用组装边界](architecture/app-composition.md)
+- [独立工作流编排](prototypes/workflows/README.md)（交互原型）
 - [目录与本地数据](architecture/directory-structure.md)
 - [项目开发 Skill](../.agents/skills/agent-hub-dev/SKILL.md)
 - [开发规范目录](../.agents/rules/project/README.md)（代码、UI、测试与交付）
