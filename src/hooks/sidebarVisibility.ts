@@ -13,6 +13,6 @@ export const SidebarVisibilityContext = createContext<{
   openSidebarPanel?: (
     panel: string,
     view?: string,
-    options?: Pick<SidebarPanelRequest, "source" | "onChange">,
+    options?: Pick<SidebarPanelRequest, "source" | "onChange" | "mode">,
   ) => void;
 } | null>(null);

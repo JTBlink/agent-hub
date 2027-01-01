@@ -310,7 +310,10 @@ export function Sidebar() {
           (feature) => feature.sidebar.id === panelRequest.panel,
         ))
     ) {
-      selectRequestedPanel.current(panelRequest.panel, "open");
+      selectRequestedPanel.current(
+        panelRequest.panel,
+        panelRequest.mode ?? "open",
+      );
     }
   }, [panelRequest]);
   const [deleteProjectTarget, setDeleteProjectTarget] = useState<{
@@ -412,31 +415,32 @@ export function Sidebar() {
           hidden={!panelVisible}
           className="workbench-sidebar-panel"
         >
-          {(routeOwned || selectedPanel === "skills") && (
-            <header className="app-sidebar-header flex h-9 items-center justify-between gap-1 px-3">
-              <h2 className="truncate text-xs font-semibold text-secondary">
-                {panelTitle}
-              </h2>
-              <div className="flex shrink-0 items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    togglePanel();
-                    document
-                      .querySelector<HTMLElement>(
-                        `[data-sidebar-panel="${selectedPanel}"]`,
-                      )
-                      ?.focus();
-                  }}
-                  title={hidePanelLabel}
-                  aria-label={hidePanelLabel}
-                  className="app-button-ghost shrink-0 rounded p-1"
-                >
-                  <PanelLeftClose className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </header>
-          )}
+          {selectedPanel !== "automation" &&
+            (routeOwned || selectedPanel === "skills") && (
+              <header className="app-sidebar-header flex h-9 items-center justify-between gap-1 px-3">
+                <h2 className="truncate text-xs font-semibold text-secondary">
+                  {panelTitle}
+                </h2>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      togglePanel();
+                      document
+                        .querySelector<HTMLElement>(
+                          `[data-sidebar-panel="${selectedPanel}"]`,
+                        )
+                        ?.focus();
+                    }}
+                    title={hidePanelLabel}
+                    aria-label={hidePanelLabel}
+                    className="app-button-ghost shrink-0 rounded p-1"
+                  >
+                    <PanelLeftClose className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </header>
+            )}
           <div hidden={selectedPanel !== "projects"} className="shrink-0">
             <ProjectSwitcher onRemove={setDeleteProjectTarget} />
           </div>

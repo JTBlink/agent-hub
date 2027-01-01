@@ -1,3 +1,8 @@
+import {
+  AutomationGroups,
+  type GroupScope,
+  type TaskLink,
+} from "../components/AutomationGroups";
 import { automationMachines as AutomationMachines } from "@app/fleet-monitor";
 import { herdrEnabled } from "@app/herdr";
 import { SidebarVisibilityContext } from "../hooks/sidebarVisibility";
@@ -62,18 +67,39 @@ import { automationOverviewRequest } from "../lib/automationContext";
 
 const EMPTY_TASKS: AutomationTask[] = [];
 
-export function Automation() {
+export function Automation({ taskLink }: { taskLink?: TaskLink } = {}) {
   const context = useContext(SidebarVisibilityContext);
-  if (context && herdrEnabled && AutomationMachines)
-    return (
-      <AutomationMachines>
-        <LocalAutomation fleet />
-      </AutomationMachines>
-    );
-  return <LocalAutomation fleet={false} />;
+  const fleet = Boolean(context && herdrEnabled && AutomationMachines);
+  return (
+    <AutomationGroups fleet={fleet} taskLink={taskLink}>
+      {(scope, reportMachine) =>
+        fleet && AutomationMachines ? (
+          <AutomationMachines
+            reportMachine={reportMachine}
+            onPick={scope.closeDirectory}
+          >
+            <LocalAutomation fleet scope={scope} />
+          </AutomationMachines>
+        ) : (
+          <LocalAutomation
+            fleet={false}
+            scope={scope}
+            reportHost={reportMachine}
+          />
+        )
+      }
+    </AutomationGroups>
+  );
 }
-
-function LocalAutomation({ fleet }: { fleet: boolean }) {
+function LocalAutomation({
+  fleet,
+  scope,
+  reportHost,
+}: {
+  fleet: boolean;
+  scope: GroupScope;
+  reportHost?: (name: string) => void;
+}) {
   const { tools, projects: visibleProjects } = useApp();
   const agentSidebar = useContext(AgentSidebarContext);
   const [importing, setImporting] = useState(false);
@@ -97,6 +123,14 @@ function LocalAutomation({ fleet }: { fleet: boolean }) {
   const [status, setStatus] = useState<string>(HIDE_PAUSED);
   const [hideBuiltin, setHideBuiltin] = useState(true);
   const [origin, setOrigin] = useState<AutomationOriginFilter>("agent_hub");
+  const [groupRevision, setGroupRevision] = useState(-1);
+  if (groupRevision !== scope.revision) {
+    setGroupRevision(scope.revision);
+    if (scope.ids) {
+      if (scope.paused && status === HIDE_PAUSED) setStatus("all");
+      setOrigin("agent_hub");
+    }
+  }
   const [editor, setEditor] = useState<
     AutomationTask | "create" | "restore" | null
   >(
@@ -176,8 +210,14 @@ function LocalAutomation({ fleet }: { fleet: boolean }) {
     setHost,
     projectOptions,
   } = useAutomationAssignments(data, sortedTasks, projects);
+  const hostLabel = hosts.get(currentHost) ?? localName;
+  useEffect(() => {
+    reportHost?.(hostLabel);
+  }, [reportHost, hostLabel]);
   const matching = filterAutomationTasks(
-    sortedTasks,
+    scope.ids
+      ? sortedTasks.filter((task) => scope.ids?.has(task.id))
+      : sortedTasks,
     query,
     currentSource,
     status,
@@ -441,6 +481,7 @@ function LocalAutomation({ fleet }: { fleet: boolean }) {
       selected={currentHost}
       onSelect={(id) => {
         setHost(id);
+        scope.closeDirectory();
         setProject("all");
         if (selectedId) backToList();
       }}
@@ -450,6 +491,7 @@ function LocalAutomation({ fleet }: { fleet: boolean }) {
     return (
       <>
         {sidebar}
+        {scope.header}
         <AutomationTaskDetail
           refreshKey={generation}
           key={selectedId}
@@ -553,14 +595,21 @@ function LocalAutomation({ fleet }: { fleet: boolean }) {
       </>
     );
   return (
-    <div ref={list} className="app-page gap-4">
+    <div
+      ref={list}
+      className={cn(
+        "app-page automation-list",
+        scope.wide && "automation-full-columns",
+      )}
+    >
       {sidebar}
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        {scope.header}
+        <div className="sr-only">
           <h1 className="app-page-title">{t("automation.title")}</h1>
           <p className="app-page-subtitle">{t("automation.subtitle")}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setImporting(true)}
@@ -595,7 +644,6 @@ function LocalAutomation({ fleet }: { fleet: boolean }) {
           />
         </div>
       </header>
-      <AutomationBackupNotice />
       {showConfigInfo && (
         <AutomationConfigInfoDialog
           tasks={data?.tasks ?? []}
@@ -677,6 +725,7 @@ function LocalAutomation({ fleet }: { fleet: boolean }) {
         }}
         actions={(task) => actions(task, true)}
       />
+      <AutomationBackupNotice />
       <p className="text-xs leading-6 text-muted">
         {t("automation.managementNote")}
       </p>

@@ -1,4 +1,4 @@
-import { useContext, type ReactNode } from "react";
+import { useEffect, useContext, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
@@ -9,7 +9,15 @@ import { FleetSidebar } from "./FleetSidebar";
 import { useFleetDirectory } from "./useFleetDirectory";
 import { RemoteAutomations } from "../../components/RemoteAutomations";
 
-export function AutomationMachines({ children }: { children: ReactNode }) {
+export function AutomationMachines({
+  children,
+  reportMachine,
+  onPick,
+}: {
+  children: ReactNode;
+  onPick?: () => void;
+  reportMachine?: (name: string) => void;
+}) {
   const { t } = useTranslation();
   const sidebar = useContext(SidebarVisibilityContext)?.routeSidebarContainer;
   const [params, setParams] = useSearchParams();
@@ -39,6 +47,9 @@ export function AutomationMachines({ children }: { children: ReactNode }) {
     showEmpty,
   } = useFleetDirectory(params, updateRoute);
   const machine = machinesById.get(selected);
+  useEffect(() => {
+    reportMachine?.(machine?.name ?? selected);
+  }, [reportMachine, machine?.name, selected]);
   const failure = error || snapshot?.error || pins.error;
   return (
     <>
@@ -50,7 +61,10 @@ export function AutomationMachines({ children }: { children: ReactNode }) {
               sourceSelect={sourceSelect}
               machines={sidebarMachines}
               machineId={selected}
-              selectMachine={(id) => updateRoute({ machine: id, q: null })}
+              selectMachine={(id) => {
+                updateRoute({ machine: id, q: null });
+                onPick?.();
+              }}
               loaded={showEmpty}
               query={query}
               sort={sort}

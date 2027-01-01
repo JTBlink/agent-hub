@@ -6,12 +6,14 @@ import { cn } from "../utils";
 
 export function FilterHeader({
   title,
+  allLabel = title,
   label,
   selected,
   onChange,
   children,
 }: {
   title: string;
+  allLabel?: string;
   label: string;
   selected: string;
   onChange: (value: string) => void;
@@ -24,7 +26,7 @@ export function FilterHeader({
         onChange={(event) => onChange(event.target.value)}
         aria-label={label}
         renderValue={(value, optionLabel) =>
-          value === "all" ? title : optionLabel
+          value === "all" ? allLabel : optionLabel
         }
         fitContent
         className={cn(

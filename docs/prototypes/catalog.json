@@ -9,6 +9,15 @@
     "implementation": "复用工具箱侧栏导航、外接硬盘和端口管理页面。正式版的应用管理支持远程机器，原型中的设备切换和操作使用示例数据。"
   },
   {
+    "id": "workflows",
+    "title": "工作流编排",
+    "description": "从空白流程或 AIWorker 模板开始，连接触发器、Agent、Skill、脚本、分支与审批，模拟运行并导出。",
+    "status": "仅原型",
+    "path": "/docs/prototypes/workflows/",
+    "source": "docs/prototypes/workflows/",
+    "implementation": "独立的工作流模块，展示每步操作、输入输出和异常处理。画布与模拟执行使用浏览器内的示例数据，不改动真实任务或调度器。"
+  },
+  {
     "id": "automation-devices",
     "title": "多机器自动化",
     "description": "在机器侧栏切换设备，按机器暂停或恢复磁盘清理计划，验证离线跳过和任务交接。",

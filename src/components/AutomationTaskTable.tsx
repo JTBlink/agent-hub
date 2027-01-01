@@ -133,6 +133,7 @@ export function AutomationTaskTable({
                   <FilterHeader
                     key={key}
                     title={t("automation.columns.project")}
+                    allLabel={t("automation.allProjects")}
                     label={t("automation.projectFilter")}
                     selected={project}
                     onChange={onProject}

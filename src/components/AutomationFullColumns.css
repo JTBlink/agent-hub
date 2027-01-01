@@ -1,0 +1,158 @@
+.automation-full-columns table col[data-column] {
+  display: table-column;
+}
+.automation-full-columns table :is(th, td)[data-column] {
+  display: table-cell;
+}
+.automation-full-columns table .automation-inline-schedule {
+  display: none;
+}
+.automation-full-columns table .automation-description {
+  display: block;
+}
+.automation-full-columns table .automation-task-icon {
+  display: inline-flex;
+}
+.automation-full-columns table :is(td, th) {
+  padding-inline: 5px;
+}
+.automation-full-columns table td:last-child > div {
+  gap: 0;
+}
+.automation-full-columns table td:last-child > div > div {
+  gap: 0;
+}
+.automation-full-columns table td[data-column="schedule"] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.automation-full-columns table td[data-column="nextRun"],
+.automation-full-columns table td[data-column="lastRun"] {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.automation-full-columns td:last-child .app-button-ghost {
+  padding: 4px;
+}
+.automation-full-columns
+  table
+  [data-automation-id]
+  :is(span.block, .automation-description) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.automation-full-columns td:first-child [data-automation-drag] {
+  width: 16px;
+}
+.automation-full-columns td[data-column="agent"] span {
+  overflow: visible;
+}
+.automation-full-columns td[data-column="agent"] button {
+  gap: 3px;
+}
+.automation-full-columns td[data-column="agent"] svg {
+  width: 16px;
+}
+.automation-full-columns table th {
+  white-space: nowrap;
+}
+.automation-full-columns table td:nth-child(4) button span {
+  white-space: normal;
+}
+/* Pair related fields in the native header and each row at pane widths. */
+.automation-full-columns table {
+  min-width: 70rem;
+}
+.automation-full-columns table col:first-child {
+  width: 22%;
+}
+.automation-full-columns table col[data-column="project"] {
+  width: 9%;
+}
+.automation-full-columns table col:nth-child(4) {
+  width: 12%;
+}
+.automation-full-columns table col:last-child {
+  width: 7rem;
+}
+@container automation-table (width < 70rem) {
+  .automation-full-columns table {
+    display: block;
+    min-width: 47.75rem;
+  }
+  .automation-full-columns table colgroup {
+    display: none;
+  }
+  .automation-full-columns table :is(thead, tbody) {
+    display: block;
+  }
+  .automation-full-columns table tr {
+    display: grid;
+    grid-template-columns: minmax(14rem, 1fr) 6rem 8rem 7rem 6rem 6.125rem;
+    grid-template-areas:
+      "name project host next last status"
+      "name agent host schedule source actions";
+    align-items: center;
+    padding: 5px;
+  }
+  .automation-full-columns table tr > * {
+    min-width: 0;
+    height: auto;
+    padding-block: 2px;
+    justify-self: stretch;
+  }
+  .automation-full-columns tr > :first-child {
+    grid-area: name;
+  }
+  .automation-full-columns tr > :nth-child(2) {
+    grid-area: schedule;
+  }
+  .automation-full-columns tr > :nth-child(3) {
+    grid-area: project;
+  }
+  .automation-full-columns tr > :nth-child(4) {
+    grid-area: host;
+  }
+  .automation-full-columns tr > :nth-child(5) {
+    grid-area: agent;
+  }
+  .automation-full-columns tr > :nth-child(6) {
+    grid-area: next;
+  }
+  .automation-full-columns tr > :nth-child(7) {
+    grid-area: last;
+  }
+  .automation-full-columns tr > :nth-child(8) {
+    grid-area: status;
+  }
+  .automation-full-columns tr > :nth-child(9) {
+    grid-area: source;
+  }
+  .automation-full-columns tr > :last-child {
+    grid-area: actions;
+  }
+  .automation-full-columns td:last-child > div {
+    justify-content: flex-start;
+  }
+}
+@container automation-table (width < 48rem) {
+  .automation-full-columns table {
+    min-width: 32.5rem;
+  }
+  .automation-full-columns table tr {
+    grid-template-columns: minmax(12rem, 1fr) 7.5rem 6rem 6.25rem;
+    grid-template-areas:
+      "name next last status"
+      "name schedule last actions"
+      "project host agent source";
+  }
+  .automation-full-columns table .automation-task-icon {
+    display: none;
+  }
+  .automation-full-columns table td:nth-child(3) {
+    padding-left: 1.6rem;
+  }
+  .automation-full-columns table td:nth-child(4) {
+    font-size: 0.72rem;
+  }
+}

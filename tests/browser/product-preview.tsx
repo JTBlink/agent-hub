@@ -174,6 +174,7 @@ if (previewParams.has("capture")) {
     "*,*::before,*::after{transition:none!important;animation:none!important}";
   document.head.append(style);
 }
+const automationPreferences = new Map<string, string>();
 const automationTasks: AutomationTask[] = [
   {
     id: "launchd:backup",
@@ -636,6 +637,7 @@ Object.assign(window, {
       command: string,
       args?: {
         key?: string;
+        value?: string;
         id?: string;
         ids?: string[];
         draft?: AutomationDraft;
@@ -1020,7 +1022,21 @@ Object.assign(window, {
             changes: [],
             unmatched_override_ids: [],
           };
+        case "set_settings":
+          if (
+            args?.key &&
+            ["automation_task_groups", "automation_task_order"].includes(
+              args.key,
+            ) &&
+            typeof args.value === "string"
+          ) {
+            automationPreferences.set(args.key, args.value);
+            return null;
+          }
+          throw new Error("Unsupported preview setting");
         case "get_settings":
+          if (args?.key && automationPreferences.has(args.key))
+            return automationPreferences.get(args.key);
           return (
             (
               {

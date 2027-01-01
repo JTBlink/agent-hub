@@ -1402,7 +1402,7 @@ it("shows a friendly name in the list and keeps searchable identifiers in detail
   expect(container.querySelector('[role="dialog"]')).toBeNull();
 });
 
-it("follows the active project and respects an explicit all-projects selection on refresh", async () => {
+it("starts across projects and keeps a manual selection on refresh and checkout changes", async () => {
   const first = { ...makeProject(), path: "/one/app" };
   const second = { ...first, id: "second", path: "/two/app" };
   visibleProjects = [first, second];
@@ -1437,15 +1437,15 @@ it("follows the active project and respects an explicit all-projects selection o
   const filter = container.querySelector<HTMLSelectElement>(
     'select[aria-label="任务项目"]',
   )!;
+  expect(filter.value).toBe("all");
+  expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
+  await select("任务项目", "path:/two/app");
+  await click("刷新");
+  expect(filter.value).toBe("path:/two/app");
+  expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
+  await showProject(first);
   expect(filter.value).toBe("path:/two/app");
   expect(container.querySelector("tbody")?.textContent).toContain(native.name);
-  expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
-  await select("任务项目", "all");
-  await click("刷新");
-  expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
-  await showProject(first);
-  expect(filter.value).toBe("path:/one/app");
-  expect(container.querySelector("[data-automation-id]")).toBeNull();
 });
 
 it("filters by project path alongside source and counts only matching hidden tasks", async () => {
@@ -1468,7 +1468,7 @@ it("filters by project path alongside source and counts only matching hidden tas
     'thead th[aria-label="项目工作区"]',
   )!;
   const trigger = projectHeader.querySelector('button[aria-label="任务项目"]')!;
-  expect(trigger.textContent).toBe("项目工作区");
+  expect(trigger.textContent).toBe("全部项目");
   const labels = () =>
     Array.from(
       projectHeader.querySelectorAll("select option"),
@@ -1487,7 +1487,7 @@ it("filters by project path alongside source and counts only matching hidden tas
   expect(container.querySelector("tbody")?.textContent).toContain("系统备份");
   await chooseSource("hermes");
   expect(labels()).toEqual(["全部项目", "app"]);
-  expect(trigger.textContent).toBe("项目工作区");
+  expect(trigger.textContent).toBe("全部项目");
   await select("任务项目", "path:/two/app");
   expect(container.querySelector("tbody")?.textContent).toContain("仓库审计");
   await chooseSource("all");
@@ -1500,7 +1500,7 @@ it("filters by project path alongside source and counts only matching hidden tas
   expect(container.querySelector("tbody")?.textContent).toContain("本机维护");
   expect(container.textContent).not.toContain("已隐藏");
   await select("任务项目", "all");
-  expect(trigger.textContent).toBe("项目工作区");
+  expect(trigger.textContent).toBe("全部项目");
   expect(container.querySelectorAll("tbody tr")).toHaveLength(3);
 });
 
@@ -4471,7 +4471,14 @@ it("selects synchronized tasks through the machine sidebar and shows empty peers
         .find((b) => b.textContent?.includes(name))!
         .click(),
     );
+  const directory = sidebar.querySelector<HTMLButtonElement>(
+    '[aria-label="目标机器"]',
+  )!;
+  await act(async () => directory.click());
   await choose("Studio");
+  expect(sidebar.querySelector(".machine-name")?.textContent).toContain(
+    "Studio",
+  );
   expect(container.querySelector("tbody")?.textContent).toContain("远端计划");
   expect(container.querySelector("tbody")?.textContent).not.toContain(
     "仓库审计",
@@ -4484,12 +4491,14 @@ it("selects synchronized tasks through the machine sidebar and shows empty peers
       }),
   );
   await ariaClick("创建本机副本 远端计划");
+  await act(async () => directory.click());
   await choose("Empty");
   await act(async () => resolveDraft(local.definition!));
   expect(container.querySelector('[role="dialog"]')).toBeNull();
   expect(container.querySelector("tbody")?.textContent).not.toContain(
     "远端计划",
   );
+  await act(async () => directory.click());
   await choose("Laptop");
   expect(container.querySelector("tbody")?.textContent).toContain("仓库审计");
 });

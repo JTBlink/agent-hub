@@ -14,6 +14,7 @@ export function activeSidebarSection(pathname: string): SidebarSection | null {
 /** Stable built-in or independently registered feature panel ID. */
 export type SidebarPanel = string;
 export interface SidebarPanelRequest {
+  mode?: "toggle" | "open";
   id: number;
   panel: SidebarPanel;
   view?: string;

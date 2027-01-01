@@ -1272,6 +1272,15 @@ it.each([
     const title = [...container.querySelectorAll("header h2")].find(
       (element) => element.textContent === label,
     );
+    if (route === "/automation") {
+      // The task group toolbar owns its collapse action.
+      expect(title).toBeUndefined();
+      await act(async () => entry.click());
+      expect(entry.getAttribute("aria-expanded")).toBe("false");
+      await act(async () => entry.click());
+      expect(entry.getAttribute("aria-expanded")).toBe("true");
+      return;
+    }
     const collapse = title
       ?.closest("header")
       ?.querySelector<HTMLButtonElement>(`button[aria-label="${hide}"]`);
