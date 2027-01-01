@@ -90,3 +90,32 @@ fn claude_tui_and_tagged_turns_are_separate() {
     assert!(!serde_json::to_string(&rows).unwrap().contains("secret"));
     assert!(claude::turns(lines.as_bytes(), 0, tag, Path::new("/")).is_empty());
 }
+
+#[test]
+fn reads_completed_items_once_alongside_legacy_events() {
+    let lines = [
+        event(json!({"type":"task_started","turn_id":"t"})),
+        event(json!({"type":"user_message","message":"hello"})),
+        event(
+            json!({"type":"item_completed","turn_id":"t","item":{"type":"UserMessage","content":[{"type":"text","text":"hello"}]}}),
+        ),
+        event(
+            json!({"type":"item_completed","turn_id":"t","item":{"type":"AgentMessage","content":[{"type":"Text","text":"world"}]}}),
+        ),
+        event(json!({"type":"task_complete","turn_id":"t"})),
+    ];
+    for skip in [false, true] {
+        let log = lines
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !skip || *i != 1)
+            .map(|(_, s)| s.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let rows = turns(log.as_bytes(), 0);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].body, "hello");
+        assert_eq!(rows[0].answer, "world");
+        assert_eq!(rows[0].status, "done");
+    }
+}

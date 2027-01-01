@@ -191,3 +191,18 @@ it("shows optional default model guidance and marks explicit model overrides", a
     '"arguments": []',
   );
 });
+
+it("opts in to native sessions only with compatible launch settings", async () => {
+  await act(async () => root.render(<Fields />));
+  const checkbox = () =>
+    container.querySelector<HTMLInputElement>("input[type=checkbox]")!;
+  expect(checkbox().disabled).toBe(true);
+  await input("额外的智能体参数", "");
+  await act(async () => checkbox().click());
+  const value = JSON.parse(changed.mock.lastCall![0].files[1].content);
+  expect(value.execution).toEqual({
+    backend: "native",
+    wait_timeout_seconds: 1800,
+  });
+  expect(value.runner.kind).toBe("codex");
+});

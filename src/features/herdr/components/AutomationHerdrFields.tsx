@@ -52,7 +52,7 @@ export function AutomationHerdrFields({
           className="app-input w-full resize-y font-mono text-xs"
           aria-label={t("automation.extraAgentArguments")}
           aria-describedby={argumentsHelpId}
-          disabled={disabled}
+          disabled={disabled || execution.backend === "native"}
           rows={3}
           spellCheck={false}
           placeholder={t("automation.extraAgentArgumentsPlaceholder")}
@@ -80,7 +80,7 @@ export function AutomationHerdrFields({
         <input
           className="app-input w-full"
           aria-label={t("automation.herdrSession")}
-          disabled={disabled}
+          disabled={disabled || execution.backend === "native"}
           value={runner.session}
           onChange={(event) =>
             update({ runner: { ...runner, session: event.target.value } })
@@ -112,6 +112,28 @@ export function AutomationHerdrFields({
         <span id={timeoutHelpId} className="block text-xs leading-5 text-muted">
           {t("automation.agentWaitTimeoutHelp")}
         </span>
+      </label>
+      <label className="flex items-center gap-2 text-xs">
+        <input
+          type="checkbox"
+          checked={execution.backend === "native"}
+          disabled={
+            disabled ||
+            (execution.backend !== "native" &&
+              (!!launch.scheme_id ||
+                launch.arguments.length > 0 ||
+                /^Win/.test(navigator.platform)))
+          }
+          onChange={(event) =>
+            update({
+              execution: {
+                ...execution,
+                backend: event.target.checked ? "native" : undefined,
+              },
+            })
+          }
+        />
+        {t("automation.nativeSession")}
       </label>
     </>
   );

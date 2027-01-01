@@ -106,10 +106,12 @@ impl SkillStore {
     ) -> Result<()> {
         let encrypted = crypto::encrypt(&self.secret_key, &serde_json::to_string(view)?)?;
         let db = self.conn.lock().unwrap();
-        let Some(record) = self.team_record(&db)? else {
-            return Ok(());
-        };
-        if native_ids(&record.data).contains(&id.to_string()) {
+        let external = matches!(view["origin"].as_str(), Some("remote" | "automation"));
+        if external
+            || self
+                .team_record(&db)?
+                .is_some_and(|r| native_ids(&r.data).contains(&id.to_string()))
+        {
             db.execute(
                 "INSERT OR REPLACE INTO settings(key,value) VALUES (?1,?2)",
                 params![format!("agent_native_local_{id}"), encrypted],
@@ -161,9 +163,11 @@ fn native_ids(data: &serde_json::Value) -> std::collections::HashSet<String> {
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|th| th["native"] == true)
         .flat_map(|th| th["messages"].as_array().into_iter().flatten())
-        .filter_map(|m| m["deliveries"][0]["id"].as_str().map(String::from))
+        .filter_map(|m| m["deliveries"].as_array())
+        .flatten()
+        .filter(|row| row["native"] == true)
+        .filter_map(|row| row["id"].as_str().map(String::from))
         .collect()
 }
 #[cfg(test)]

@@ -27,7 +27,7 @@ export function ChatTimeline({
   rows: TimelineRow[];
   task: boolean;
   pending: boolean;
-  nativeBusy: (value: boolean) => void;
+  nativeBusy: (id: string, value: boolean) => void;
   terminal: boolean;
   room?: Room;
   team: Profile[];
@@ -148,6 +148,7 @@ export function ChatTimeline({
                     row={d}
                     at={m.at}
                     quote={quote}
+                    label={room || task ? d.name : undefined}
                     onBusy={latest ? nativeBusy : undefined}
                   />
                 );

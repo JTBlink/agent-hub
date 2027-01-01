@@ -809,3 +809,22 @@ mod agent_start;
 #[cfg(test)]
 #[path = "hc_tests.rs"]
 mod tests;
+
+#[cfg(all(unix, feature = "agent-team", feature = "companion-cli"))]
+impl Core {
+    pub(crate) fn resume_chat(
+        &self,
+        directory: &Path,
+        argv: &[String],
+        name: &str,
+    ) -> Result<Target> {
+        self.launch_at(
+            directory,
+            argv,
+            Some(name),
+            None,
+            json!({}),
+            Placement::Checkout,
+        )
+    }
+}

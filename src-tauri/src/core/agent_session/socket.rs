@@ -21,7 +21,7 @@ use std::{
 };
 use uuid::Uuid;
 
-const VERSION: &str = "v3";
+const VERSION: &str = "v4";
 fn terminal_name(identity: &str) -> String {
     let hash = hex::encode(Sha256::digest(identity.as_bytes()));
     format!("asw-{}", &hash[..24])
@@ -161,7 +161,24 @@ fn serve(mut stream: UnixStream, store: &std::sync::Arc<SkillStore>) -> Result<(
     let id = Uuid::parse_str(data["id"].as_str().context("Missing id")?)?.to_string();
     let req: Request = serde_json::from_value(data)?;
     let outcome = match req {
-        Request::Probe { tool } => super::native::probe::check(&tool),
+        Request::External(turn) => {
+            ensure!(
+                matches!(turn.origin.as_str(), "remote" | "automation")
+                    && !turn.member.is_empty()
+                    && turn.member.len() <= 128
+                    && turn.action != "handoff",
+                "Invalid external request"
+            );
+            if turn.action == "probe" {
+                super::native::probe::check(&turn.tool)
+            } else {
+                super::native::execute_turn(store, turn)
+            }
+        }
+        Request::Probe { tool, machine } => match machine {
+            Some(machine) => super::native::route::probe(&machine, tool),
+            None => super::native::probe::check(&tool),
+        },
         Request::Native {
             delivery,
             action,
@@ -231,3 +248,13 @@ pub(crate) fn run(database: PathBuf) -> Result<()> {
 #[cfg(all(test, feature = "companion-cli"))]
 #[path = "tests/socket.rs"]
 mod tests;
+
+#[cfg(feature = "companion-cli")]
+pub(crate) fn relay() -> Result<()> {
+    let turn: super::native::route::Turn =
+        serde_json::from_reader(std::io::stdin().lock().take(256 * 1024))?;
+    let delivery = turn.delivery;
+    let result = request(Request::External(turn))?;
+    println!("{}", json!({"delivery":delivery,"result":result}));
+    Ok(())
+}

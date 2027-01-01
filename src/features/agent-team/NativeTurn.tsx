@@ -13,14 +13,16 @@ export function NativeTurn({
   row,
   at,
   quote,
+  label,
   onBusy,
   sending,
 }: {
   row: Delivery;
   at: number;
-  quote: (text: string) => void;
+  quote?: (text: string) => void;
   sending: boolean;
-  onBusy?: (busy: boolean) => void;
+  label?: string;
+  onBusy?: (id: string, busy: boolean) => void;
 }) {
   const t = useText();
   const [state, set] = useState<NativeState>({ status: "waiting" });
@@ -65,8 +67,8 @@ export function NativeTurn({
       .catch((e) => report(getErrorMessage(e, t("unknown"))));
   }, [onBusy, sending, busy, blocked, row, state.session, unconfirmed, t]);
   useEffect(() => {
-    onBusy?.(running || unconfirmed);
-  }, [running, unconfirmed, onBusy]);
+    onBusy?.(row.id, running || unconfirmed);
+  }, [row.id, running, unconfirmed, onBusy]);
   useEffect(() => {
     if (sending || !running || pending) return;
     let after: number | undefined;
@@ -126,6 +128,7 @@ export function NativeTurn({
   }
   return (
     <div className="at-result at-chat-result">
+      {label && <strong>{label}</strong>}
       <TurnStatus
         row={row}
         live={running}
@@ -185,13 +188,15 @@ export function NativeTurn({
               label={t("copyReply")}
               copiedMessage={t("copiedReply")}
             />
-            <button
-              className="at-link"
-              title={t("replyQuote")}
-              onClick={() => quote(state.answer!)}
-            >
-              <Reply size={14} />
-            </button>
+            {quote && (
+              <button
+                className="at-link"
+                title={t("replyQuote")}
+                onClick={() => quote(state.answer!)}
+              >
+                <Reply size={14} />
+              </button>
+            )}
           </>
         )}
         {running && state.status !== "waiting" && (

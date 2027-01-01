@@ -39,7 +39,12 @@ export function timeline(
   }));
   // Tagged instructions are never echoed into the UI, even if the journal no longer has them.
   for (const turn of snapshot?.turns ?? []) {
-    if (turn.tag || !turn.body.trim()) continue;
+    if (
+      turn.tag ||
+      !turn.body.trim() ||
+      (thread.handoffAt && turn.at < thread.handoffAt)
+    )
+      continue;
     rows.push({
       terminal: true,
       turn,

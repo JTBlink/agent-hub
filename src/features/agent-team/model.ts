@@ -27,6 +27,7 @@ export interface Room {
   seats: Record<string, string>;
 }
 export interface Thread {
+  handoffAt?: number;
   native?: boolean;
   id: string;
   owner: string;

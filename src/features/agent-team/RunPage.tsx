@@ -12,6 +12,7 @@ import { Page } from "./parts";
 import { useText } from "./text";
 import { workspace } from "./store";
 import { updateRun } from "./dispatch";
+import { NativeTurn } from "./NativeTurn";
 import { DeliveryCard } from "./DeliveryCard";
 
 export function ExecutionEvidence({
@@ -226,24 +227,44 @@ export function RunPage({
           <details key={m.id}>
             <summary>{t("prior")}</summary>
             <p>{m.body}</p>
-            {m.deliveries.map((d) => (
-              <p key={d.id}>
-                {d.name} ·{" "}
-                {d.answer || t(d.state === "sending" ? "unknown" : d.state)}
-              </p>
-            ))}
+            {m.deliveries.map((d) =>
+              d.native ? (
+                <NativeTurn
+                  key={d.id}
+                  row={d}
+                  at={m.at}
+                  label={d.name}
+                  sending={false}
+                />
+              ) : (
+                <p key={d.id}>
+                  {d.name} ·{" "}
+                  {d.answer || t(d.state === "sending" ? "unknown" : d.state)}
+                </p>
+              ),
+            )}
           </details>
         ))}
       {msg && (
         <>
           <p className="at-text">{msg.body}</p>
-          {msg.deliveries.map((d) => (
-            <DeliveryCard
-              key={d.id}
-              row={d}
-              latest={run.state !== "archived"}
-            />
-          ))}
+          {msg.deliveries.map((d) =>
+            d.native ? (
+              <NativeTurn
+                key={d.id}
+                row={d}
+                at={msg.at}
+                label={d.name}
+                sending={false}
+              />
+            ) : (
+              <DeliveryCard
+                key={d.id}
+                row={d}
+                latest={run.state !== "archived"}
+              />
+            ),
+          )}
         </>
       )}
       {run.notes.map((n, i) => (

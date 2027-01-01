@@ -42,6 +42,33 @@ pub(super) fn turns(bytes: &[u8], since: i64) -> Vec<Turn> {
         if event["type"] != "event_msg" {
             continue;
         }
+        // Recent Codex emits public messages as completed items. Never read raw
+        // user response items: those also contain injected project context.
+        let normalized;
+        let p = if p["type"] == "item_completed" {
+            let item = &p["item"];
+            let kind = match item["type"].as_str() {
+                Some("UserMessage") => "user_message",
+                Some("AgentMessage") => "agent_message",
+                _ => continue,
+            };
+            let Some(parts) = item["content"].as_array() else {
+                continue;
+            };
+            let message = parts
+                .iter()
+                .filter(|part| matches!(part["type"].as_str(), Some("Text" | "text")))
+                .filter_map(|part| part["text"].as_str())
+                .collect::<Vec<_>>()
+                .join("\n");
+            if message.is_empty() {
+                continue;
+            }
+            normalized = serde_json::json!({"type":kind,"turn_id":p["turn_id"],"message":message,"phase":item["phase"]});
+            &normalized
+        } else {
+            p
+        };
         match p["type"].as_str() {
             Some("task_started") => {
                 if let Some(row) = current.take() {
@@ -50,6 +77,15 @@ pub(super) fn turns(bytes: &[u8], since: i64) -> Vec<Turn> {
                 started = p["turn_id"].as_str().map(str::to_string);
             }
             Some("user_message") => {
+                if let Some(row) = current.as_ref() {
+                    if p["turn_id"] == row.id
+                        || (p["turn_id"].is_null()
+                            && row.finished_at.is_none()
+                            && p["message"] == row.body)
+                    {
+                        continue;
+                    }
+                }
                 if let Some(row) = current.take() {
                     rows.push_back(row);
                 }

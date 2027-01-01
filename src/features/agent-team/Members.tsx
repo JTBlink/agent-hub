@@ -73,11 +73,10 @@ export function ProfileForm({
   const invalid =
     !uniqueName(draft.name, book.people, draft.id) ||
     /[@＠]|^(all\b|everyone\b|所有人)/i.test(draft.name.trim());
-  const localOnly =
-    draft.tool === "custom_acp" &&
-    (!!machine || /^Win/.test(navigator.platform));
+  const unsupportedAcp =
+    draft.tool === "custom_acp" && /^Win/.test(navigator.platform);
   const unavailable =
-    localOnly ||
+    unsupportedAcp ||
     draft.links.some(
       (l) => !l.path || !projects.some((p) => p.id === l.projectId),
     );
@@ -328,7 +327,7 @@ export function ProfileForm({
             ))}
         </div>
         {unavailable && (
-          <p role="alert">{t(localOnly ? "customAcp" : "checkLinks")}</p>
+          <p role="alert">{t(unsupportedAcp ? "customAcp" : "checkLinks")}</p>
         )}
         <label>
           {t("skills")}

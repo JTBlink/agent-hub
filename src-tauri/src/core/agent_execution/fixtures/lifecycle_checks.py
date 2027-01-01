@@ -156,6 +156,31 @@ class HerdrChecks(unittest.TestCase):
                             raise SystemExit(launcher['main'](prompt_context=prompt_context))
         return result.exception.code
 
+    @unittest.skipIf(sys.platform == 'win32', 'Unix session worker')
+    def test_native_task_reconciles_by_delivery_without_resending(self):
+        runtime = runpy.run_path(str(SCRIPT), init_globals={'EXECUTION_REQUEST': dict(REQUEST)})
+        calls = []
+
+        def relay(args, **options):
+            self.assertEqual(args, ['bridge', 'agent-session-request'])
+            packet = json.loads(options['input'])
+            calls.append(packet)
+            reply = dict(delivery=packet['delivery'], result=dict(
+                status='working' if len(calls) == 1 else 'done', session='test', seq=len(calls), answer='ok'))
+            return subprocess.CompletedProcess(args, 0, json.dumps(reply), '')
+
+        config = dict(execution=dict(wait_timeout_seconds=60, session_reuse_seconds=0),
+                      launch=dict(arguments=[]))
+        with patch('subprocess.run', side_effect=relay), redirect_stdout(self.output):
+            run = runtime['native_task']
+            self.assertEqual(run('bridge', config, 'codex', PROJECT, 'test', {}, ''), 0)
+            runtime['REQUEST']['reconcile_only'] = True
+            self.assertEqual(run('bridge', config, 'codex', PROJECT, 'test', json.loads(STATE.read_text()), ''), 0)
+        self.assertEqual([c['action'] for c in calls], ['start', 'read', 'read'])
+        self.assertEqual(len({c['delivery'] for c in calls}), 1)
+        self.assertNotIn('prompt', calls[-1])
+        self.assertEqual(json.loads(STATE.read_text())['phase'], 'completed')
+
     def test_launches_in_explicit_project_without_focus_and_passes_prompt_as_data(self):
         prompt = "Review\n$(touch NEVER) `quoted` 中文"
         PROMPT.write_text(prompt, encoding='utf-8')

@@ -13,8 +13,14 @@ pub(crate) mod socket;
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(tag = "method", content = "params")]
 pub(crate) enum Request {
+    #[cfg(all(unix, feature = "companion-cli"))]
+    #[serde(rename = "native/external")]
+    External(native::route::Turn),
     #[serde(rename = "provider/check")]
-    Probe { tool: String },
+    Probe {
+        tool: String,
+        machine: Option<Value>,
+    },
     #[serde(rename = "native/turn")]
     Native {
         delivery: uuid::Uuid,
@@ -51,6 +57,8 @@ pub(crate) fn request(_store: &SkillStore, req: Request) -> Result<Value> {
 fn dispatch(store: &SkillStore, req: Request) -> Result<Value> {
     let record = store.read_agent_team()?.context("Missing Agent journal")?;
     Ok(match req {
+        #[cfg(all(unix, feature = "companion-cli"))]
+        Request::External(_) => anyhow::bail!("External mode requires HC"),
         Request::Probe { .. } | Request::Native { .. } => {
             anyhow::bail!("Native mode requires the HC session worker")
         }
@@ -130,7 +138,9 @@ fn session_snapshot(
             .filter(|_| target["agent_session"]["kind"] == "id")
     });
     let expected = expected.map(uuid::Uuid::parse_str).transpose().ok()?;
-    let since = thread["created"].as_i64()?;
+    let since = thread["handoffAt"]
+        .as_i64()
+        .or_else(|| thread["created"].as_i64())?;
     pane.session_snapshot(
         provider::lookup(row["tool"].as_str()?)?
             .history

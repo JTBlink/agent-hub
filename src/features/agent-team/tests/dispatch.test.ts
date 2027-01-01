@@ -149,3 +149,13 @@ it("can send a tagged direct chat without a project and without project notes", 
   expect(saved.threads[0].messages[0].deliveries[0].turn).toBe(turn);
   expect(saved.runs).toEqual([]);
 });
+
+it("routes only addressed members through native sessions, retaining quiet group notes", async () => {
+  const native = { ...input, native: true };
+  const targets = plan(native, t);
+  expect(targets.map(({ p }) => p.name)).toEqual(["Coco"]);
+  expect(targets[0].prompt).toContain("Group chat:");
+  await dispatch({ ...native, body: "note", people: [] }, t);
+  expect(saved.threads[0].messages[0].deliveries).toEqual([]);
+  expect(deliver).not.toHaveBeenCalled();
+});

@@ -40,11 +40,9 @@ export function plan(input: Request, t: Text) {
   if (
     (!!thread && !!thread.native !== !!input.native) ||
     (input.native &&
-      (input.room ||
-        input.task ||
-        input.terminalOnly ||
-        people.length !== 1 ||
-        !provider(people[0].tool, !!people[0].machine).native)) ||
+      (input.terminalOnly ||
+        (!input.task && !input.room && people.length !== 1) ||
+        people.some((p) => !provider(p.tool, !!p.machine).native))) ||
     (input.terminalOnly && (people.length !== 1 || input.task || input.from)) ||
     (!input.room && !people.length) ||
     !body.trim() ||
@@ -100,11 +98,18 @@ export async function dispatch(
   onRecorded?: (id: string) => void,
 ) {
   const targets = plan(input, t);
-  if (input.native && !input.thread) {
-    const check = await probeProvider(input.people[0].tool);
-    if (check.status !== "ready")
-      throw new Error(t("probe_" + check.status) + " " + t("notSubmitted"));
-  }
+  if (input.native)
+    for (const { p } of targets) {
+      if (
+        input.thread?.messages.some((m) =>
+          m.deliveries.some((d) => d.member === p.id),
+        )
+      )
+        continue;
+      const check = await probeProvider(p.tool, p.machine);
+      if (check.status !== "ready")
+        throw new Error(t("probe_" + check.status) + " " + t("notSubmitted"));
+    }
   const at = Date.now(),
     messageId = crypto.randomUUID();
   const thread = input.thread ?? {

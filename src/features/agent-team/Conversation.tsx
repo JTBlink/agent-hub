@@ -30,6 +30,7 @@ import {
 } from "./model";
 import { audience } from "./rooms";
 import { dispatch } from "./dispatch";
+import { transferToTerminal } from "./nativeChat";
 import { workspace } from "./store";
 import { AssignmentFields, Pick, ProjectPick } from "./parts";
 import { useText } from "./text";
@@ -113,15 +114,23 @@ export function Conversation({
     if (!task) selection.current = id;
   }, [task, id, selection]);
   const thread = book.threads.find((r) => r.owner === owner && r.id === id);
-  const [requestedNative, mode] = useState(draft?.native ?? true);
-  const [nativeBusy, setNativeBusy] = useState(false);
+  const [requestedNative, mode] = useState(
+    draft?.native ?? (!room && !task && !person.machine),
+  );
+  const [activity, setActivity] = useState<Record<string, boolean>>({});
+  function setNativeBusy(id: string, busy: boolean) {
+    setActivity((old) => (old[id] === busy ? old : { ...old, [id]: busy }));
+  }
   const canChoose =
-    !task &&
-    !room &&
-    provider(person.tool, !!person.machine).native &&
+    (room
+      ? team.some((m) => provider(m.tool).native)
+      : provider(primary.tool).native) &&
     !thread &&
     !/^Win/.test(navigator.platform);
-  const native = thread ? !!thread.native : canChoose && requestedNative;
+  const native = thread
+    ? !!thread.native
+    : canChoose &&
+      (requestedNative || (!room && primary.tool === "custom_acp"));
   const [scope, choose] = useState(
     thread?.projectId ?? draft?.scope ?? defaultProject,
   );
@@ -217,9 +226,9 @@ export function Conversation({
   );
   function switchThread(next?: Thread) {
     select(next?.id ?? "");
-    setNativeBusy(!!next?.native);
+
     const saved = recallDraft(owner, book, next?.id ?? "");
-    mode(saved?.native ?? true);
+    mode(saved?.native ?? (!room && !task && !person.machine));
     choose(next?.projectId ?? saved?.scope ?? defaultProject);
     viewTerminal(false);
     browse(false);
@@ -259,7 +268,17 @@ export function Conversation({
     !pending &&
     !manual &&
     !invalidProvider &&
-    !(native && nativeBusy) &&
+    !(
+      native &&
+      recipients.some((p) => {
+        const last = thread?.messages
+          .filter((m) => !room || m.seats?.includes(room.seats[p.id]))
+          .flatMap((m) => m.deliveries)
+          .reverse()
+          .find((d) => d.member === p.id);
+        return last && (activity[last.id] ?? !task);
+      })
+    ) &&
     snapshot?.live !== false;
   const confirm = task || !!handoff || recipients.length > 1;
   function prepare() {
@@ -357,20 +376,38 @@ export function Conversation({
     choose(v);
     select("");
     if (thread) mode(!!thread.native);
-    setNativeBusy(false);
+
     show(false);
     report("");
   }
   return (
     <section className={task ? "at-page" : "at-page at-conversation"}>
       <ChatHeader
-        switchable={!native && !manual}
+        switchable={
+          !manual &&
+          (!native ||
+            (!!delivery &&
+              !room &&
+              !delivery.machine &&
+              !!provider(delivery.tool).history &&
+              activity[delivery.id] === false))
+        }
         title={title}
         task={task}
         terminal={terminal}
         back={back}
         settings={settings}
         viewTerminal={(on) => {
+          if (on && native && thread && delivery) {
+            if (pending) return;
+            submitting(true);
+            report("");
+            void transferToTerminal(thread, delivery)
+              .then(() => viewTerminal(true))
+              .catch((e) => report(getErrorMessage(e, t("failed"))))
+              .finally(() => submitting(false));
+            return;
+          }
           viewTerminal(on);
           report("");
           if (!on) requestAnimationFrame(() => input.current?.focus());
@@ -565,7 +602,9 @@ export function Conversation({
               <ChatTools
                 native={native}
                 mode={
-                  canChoose && person.tool !== "custom_acp" && !pending
+                  canChoose &&
+                  (room || primary.tool !== "custom_acp") &&
+                  !pending
                     ? changeMode
                     : undefined
                 }

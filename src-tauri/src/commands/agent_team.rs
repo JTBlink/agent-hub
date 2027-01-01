@@ -110,6 +110,7 @@ pub(crate) async fn agent_team_probe(
     window: Webview,
     store: State<'_, Arc<SkillStore>>,
     tool: String,
+    machine: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, AppError> {
-    request(window, store, Request::Probe { tool }).await
+    request(window, store, Request::Probe { tool, machine }).await
 }

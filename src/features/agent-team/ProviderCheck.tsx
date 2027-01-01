@@ -13,7 +13,7 @@ export function ProviderCheck({ person }: { person: Profile }) {
     return <small>{t("managed")}</small>;
   async function verify() {
     set("loading");
-    const value = await probeProvider(person.tool);
+    const value = await probeProvider(person.tool, person.machine);
     set(
       value.status !== "ready"
         ? value.status

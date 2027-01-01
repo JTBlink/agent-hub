@@ -12,7 +12,7 @@ export function provider(tool: HerdrAgent, remote = false) {
   const entry = terminalProvider(tool);
   return {
     ...entry,
-    native: !remote && !!entry.native,
+    native: !!entry.native,
     history: !remote && !!entry.history,
   };
 }

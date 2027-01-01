@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Delivery } from "./model";
+import type { Delivery, Thread } from "./model";
 import { getErrorMessage } from "../../lib/error";
 import type { Text } from "./text";
 
@@ -81,12 +81,68 @@ export type Probe = {
     | "unavailable";
   canLoad?: boolean;
 };
-export async function probeProvider(tool: Delivery["tool"]): Promise<Probe> {
+export async function probeProvider(
+  tool: Delivery["tool"],
+  machine?: Delivery["machine"],
+): Promise<Probe> {
   try {
-    const value = await invoke<Probe>("agent_team_probe", { tool });
+    const value = await invoke<Probe>("agent_team_probe", { tool, machine });
     if (value?.status) return value;
   } catch {
     /* A missing companion or closed transport is not a successful handshake. */
   }
   return { status: "unavailable" };
+}
+
+export async function transferToTerminal(thread: Thread, row: Delivery) {
+  const { workspace } = await import("./store");
+
+  const receipt = await invoke<{
+    handoffAt: number;
+    handoff: import("../../integrations/herdr/contracts").HerdrTarget;
+    session: string;
+    cwd: string;
+  }>("agent_team_native", { action: "handoff", delivery: row.id });
+  if (!receipt.handoff?.terminal_id || !receipt.session || !receipt.cwd)
+    throw new Error("Unconfirmed terminal handoff");
+  const project_id =
+    thread.projectId === "agent-chat"
+      ? "agent-home:" + row.member
+      : thread.projectId;
+  await workspace.change((book) => {
+    if (!book.threads.includes(thread))
+      throw new Error("Chat changed during transfer");
+    return {
+      ...book,
+      threads: book.threads.map((th) =>
+        th !== thread
+          ? th
+          : {
+              ...th,
+              native: false,
+              handoffAt: receipt.handoffAt,
+              messages: th.messages.map((m) => ({
+                ...m,
+                deliveries: m.deliveries.map((d) =>
+                  d !== row
+                    ? d
+                    : {
+                        ...d,
+                        path: receipt.cwd,
+                        target: {
+                          sessionId: receipt.session,
+                          local: {
+                            target: receipt.handoff,
+                            project_id,
+                            path: receipt.cwd,
+                            title: row.name,
+                          },
+                        },
+                      },
+                ),
+              })),
+            },
+      ),
+    };
+  });
 }

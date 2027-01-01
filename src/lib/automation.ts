@@ -19,6 +19,7 @@ export type AutomationAgentConfig = {
   runner: { kind: string; session: string; title: string };
   launch: { arguments: string[]; scheme_id?: string };
   execution: {
+    backend?: "native" | "hc";
     wait_timeout_seconds: number;
     include_task_variables?: boolean;
     session_reuse_seconds?: number;
@@ -79,6 +80,9 @@ export function automationAgentConfig(draft: AutomationDraft) {
           arg.length <= 4096 &&
           !/[\0\r\n]/.test(arg),
       ) ||
+      (executionValue.backend !== undefined &&
+        executionValue.backend !== "native" &&
+        executionValue.backend !== "hc") ||
       typeof executionValue.wait_timeout_seconds !== "number" ||
       !Number.isInteger(executionValue.wait_timeout_seconds) ||
       executionValue.wait_timeout_seconds < 60 ||

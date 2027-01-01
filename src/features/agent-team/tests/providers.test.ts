@@ -11,7 +11,7 @@ it("uses the same HC launcher identities for profiles, local and remote panes", 
   for (const { id, toolKey } of sessionProviders) {
     expect(provider(id, true)).toMatchObject({
       history: false,
-      native: false,
+      native: provider(id).native,
       skillKey: toolKey,
     });
     expect(matchesProvider(id, provider(id).coreKind)).toBe(true);
@@ -42,8 +42,8 @@ it.each(sessionProviders)(
     if (id !== "claude_teams")
       expect(native()[0].prompt).not.toContain("[AgentHub:");
     else expect(native).toThrow("changed");
-    expect(() => plan({ ...input, native: true, task: true }, t)).toThrow(
-      "changed",
-    );
+    const task = () => plan({ ...input, native: true, task: true }, t);
+    if (provider(id).native) expect(task).not.toThrow();
+    else expect(task).toThrow("changed");
   },
 );

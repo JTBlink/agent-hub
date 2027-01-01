@@ -102,7 +102,8 @@ echo '{"method":"turn/completed","params":{"threadId":"SESSION","turn":{"id":"t"
 "#;
     fs::write(&program, script.replace("SESSION", &session.to_string())).unwrap();
     fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
-    let data = json!({"version":1,"people":[],"runs":[],"rooms":[],"threads":[{"native":true,"owner":"coco","messages":[{"deliveries":[{"id":id.to_string(),"native":true,"member":"coco","state":"sending"}]}]}]});
+    let thread = Uuid::new_v4();
+    let data = json!({"version":1,"people":[],"runs":[],"rooms":[],"threads":[{"id":thread,"native":true,"owner":"coco","messages":[{"deliveries":[{"id":id.to_string(),"native":true,"member":"coco","state":"sending"}]}]}]});
     store.save_agent_team(0, data.clone()).unwrap();
     let record = store.read_agent_team().unwrap().unwrap();
     let (tx, rx) = tokio::sync::mpsc::channel(1);
@@ -112,7 +113,7 @@ echo '{"method":"turn/completed","params":{"threadId":"SESSION","turn":{"id":"t"
             control: tx,
             store: store.clone(),
             checkpoint: Instant::now(),
-            view: json!({"seq":1,"events":[],"status":"waiting","answer":""}),
+            view: json!({"thread":thread,"seq":1,"events":[],"status":"waiting","answer":""}),
         },
     );
     let run = Run {

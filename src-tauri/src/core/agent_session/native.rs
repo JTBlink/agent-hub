@@ -4,8 +4,10 @@ mod deadline;
 mod events;
 mod idle;
 pub(super) mod probe;
+pub(super) mod route;
 use super::provider::Native;
 mod protocol;
+mod transfer;
 mod transport;
 use super::TeamRecord;
 use crate::core::{project_worktrees, skill_store::SkillStore};
@@ -44,17 +46,10 @@ pub(super) struct Run {
 fn locate(record: &TeamRecord, id: Uuid) -> Option<(&Value, &Value, &Value)> {
     let key = id.to_string();
     for thread in record.data["threads"].as_array()? {
-        if thread["native"] != true {
-            continue;
-        }
         for msg in thread["messages"].as_array()? {
             let rows = msg["deliveries"].as_array()?;
-            if let [row] = rows.as_slice() {
-                if row["id"] == key
-                    && row["member"] == thread["owner"]
-                    && row["native"] == true
-                    && row["machine"].is_null()
-                {
+            for row in rows {
+                if row["id"] == key && row["native"] == true {
                     return Some((thread, msg, row));
                 }
             }
@@ -73,6 +68,80 @@ pub(crate) fn handle(
     after: Option<u64>,
 ) -> Result<Value> {
     let (thread, msg, row) = locate(record, id).context("Missing native delivery")?;
+    let mut turn = route::Turn {
+        delivery: id,
+        action: action.into(),
+        prompt,
+        request,
+        after,
+        tool: row["tool"].as_str().unwrap_or_default().into(),
+        cwd: row["path"].as_str().unwrap_or_default().into(),
+        thread: serde_json::from_value(thread["id"].clone())?,
+        member: row["member"].as_str().context("Missing member")?.into(),
+        previous: None,
+        origin: if row["machine"].is_null() {
+            "local"
+        } else {
+            "remote"
+        }
+        .into(),
+    };
+    if action == "start" {
+        if row["state"] == "sending" && turn.prompt.is_some() {
+            ensure!(thread["native"] == true, "Thread has switched to terminal");
+            ensure!(
+                turn.prompt.as_ref().is_some_and(|p| p.ends_with(&format!(
+                    "Request:\n{}",
+                    msg["body"].as_str().unwrap_or_default()
+                ))),
+                "Invalid chat input"
+            );
+            route::bind(store, record, thread, msg, row, &mut turn)?;
+        } else {
+            turn.action = "read".into();
+            turn.prompt = None;
+        }
+    }
+    if !row["machine"].is_null() {
+        ensure!(action != "handoff", "Remote handoff unavailable");
+        return route::remote(&row["machine"], turn);
+    }
+    if action == "handoff" {
+        ensure!(
+            thread["owner"] == turn.member
+                && msg["seats"].is_null()
+                && thread["messages"].as_array().and_then(|m| m.last()) == Some(msg),
+            "Only the latest direct chat can transfer"
+        );
+    }
+    execute_turn(store, turn)
+}
+
+pub(super) fn execute_turn(store: &Arc<SkillStore>, turn: route::Turn) -> Result<Value> {
+    let route::Turn {
+        delivery: id,
+        action,
+        prompt,
+        request,
+        after,
+        tool,
+        cwd,
+        thread,
+        member,
+        previous: prior,
+        origin,
+    } = turn;
+    let action = action.as_str();
+    let tool = tool.as_str();
+    let check = |v: &Value| -> Result<()> {
+        ensure!(
+            v["thread"] == thread.to_string()
+                && v["origin"].as_str().unwrap_or("local") == origin
+                && v["member"].as_str().map_or(true, |m| m == member),
+            "Delivery identity changed"
+        );
+        Ok(())
+    };
     let mut jobs = jobs().lock().unwrap_or_else(|e| e.into_inner());
     if action == "read" {
         if let Some(seq) = after {
@@ -80,6 +149,7 @@ pub(crate) fn handle(
         }
     }
     if let Some(job) = jobs.get_mut(&id) {
+        check(&job.view)?;
         if matches!(action, "allow" | "deny" | "stop") {
             ensure!(
                 matches!(job.view["status"].as_str(), Some("working" | "permission")),
@@ -112,6 +182,20 @@ pub(crate) fn handle(
         return Ok(events::snapshot(&job.view, after));
     }
     if let Some(saved) = store.native_receipt(id)? {
+        check(&saved)?;
+        if action == "handoff" && origin == "local" {
+            let current = store.read_agent_team()?.context("Missing journal")?;
+            let (th, msg, row) = locate(&current, id).context("Missing delivery")?;
+            ensure!(
+                th["messages"].as_array().and_then(|m| m.last()) == Some(msg)
+                    && row["state"] == "sent"
+                    && current.data["runs"]
+                        .as_array()
+                        .is_some_and(|rs| rs.iter().all(|r| r["thread"] != th["id"])),
+                "Only a completed direct chat can transfer"
+            );
+            return transfer::handoff(store, id, tool, saved);
+        }
         ensure!(
             matches!(action, "read" | "start"),
             "Turn is no longer active"
@@ -121,73 +205,41 @@ pub(crate) fn handle(
     if action == "read" {
         return Ok(json!({"status":"unknown"}));
     }
-    ensure!(
-        action == "start" && row["state"] == "sending",
-        "Native turn not available"
-    );
+    ensure!(action == "start", "Native turn not available");
     ensure!(jobs.len() < 8, "Too many active chats");
-    let messages = thread["messages"].as_array().context("Missing messages")?;
-    ensure!(messages.last() == Some(msg), "Stale chat request");
     let prompt = prompt.context("No input")?;
     ensure!(
-        prompt.len() <= 32768
-            && prompt.ends_with(&format!(
-                "Request:\n{}",
-                msg["body"].as_str().context("Missing input")?
-            )),
+        !prompt.trim().is_empty() && prompt.len() <= 32768,
         "Invalid chat input"
     );
-    let tool = row["tool"].as_str().context("No provider")?;
+    ensure!(
+        cwd.is_absolute() && cwd.is_dir(),
+        "Invalid project directory"
+    );
+    let cwd = cwd.canonicalize()?;
     let adapter = super::provider::lookup(tool)
         .and_then(|p| p.native.as_ref())
         .context("Unsupported native provider")?;
-    let member = row["member"].as_str().context("Missing agent")?;
-    let profile = record.data["people"]
-        .as_array()
-        .and_then(|people| {
-            people
-                .iter()
-                .find(|p| p["id"] == member && p["machine"].is_null() && p["tool"] == tool)
-        })
-        .context("Agent changed")?;
-    let project = thread["projectId"].as_str().context("Missing project")?;
-    let cwd = if project == "agent-chat" {
-        store.agent_home(member)?
-    } else {
-        let dir = project_worktrees::directory(store, project, None)?;
-        ensure!(
-            profile["links"].as_array().is_some_and(|links| links
-                .iter()
-                .any(|link| link["projectId"] == project && link["path"] == row["path"]))
-                && std::path::Path::new(row["path"].as_str().context("Missing path")?)
-                    .canonicalize()?
-                    == dir.canonicalize()?,
-            "Project changed"
-        );
-        dir
-    }
-    .canonicalize()?;
     let (program, args) = probe::command(tool, &cwd)?;
     use sha2::{Digest, Sha256};
     let identity = hex::encode(Sha256::digest(serde_json::to_vec(&(&program, &args))?));
     let mut previous_delivery = None;
-    let previous = if messages.len() > 1 {
-        let last = &messages[messages.len() - 2]["deliveries"][0];
-        let old = Uuid::parse_str(last["id"].as_str().context("Missing prior delivery")?)?;
+    let previous = if let Some(old) = prior {
         ensure!(
-            last["tool"] == tool
-                && last["member"] == member
-                && last["native"] == true
-                && !jobs.contains_key(&old),
-            "Previous turn still active or provider changed"
+            old != id && !jobs.contains_key(&old),
+            "Previous turn still active"
         );
         let receipt = store
             .native_receipt(old)?
             .context("Previous turn not confirmed")?;
+        check(&receipt)?;
+        ensure!(
+            receipt["handoff"].is_null(),
+            "Session transferred to terminal"
+        );
         ensure!(
             matches!(receipt["status"].as_str(), Some("done" | "interrupted"))
                 && receipt["cwd"].as_str() == cwd.to_str()
-                && receipt["thread"] == thread["id"]
                 && receipt["tool"] == tool
                 && (receipt["identity"] == identity
                     || (receipt["identity"].is_null() && *adapter != Native::Acp)),
@@ -206,7 +258,7 @@ pub(crate) fn handle(
         None
     };
     let (control, rx) = mpsc::channel(1);
-    let view = json!({"identity":identity,"seq":1,"events":[],"status":"waiting","tool":tool,"cwd":cwd,"thread":thread["id"],"answer":"","startedAt":chrono::Utc::now().timestamp_millis()});
+    let view = json!({"identity":identity,"seq":1,"events":[],"status":"waiting","tool":tool,"cwd":cwd,"thread":thread,"origin":origin,"member":member,"answer":"","startedAt":chrono::Utc::now().timestamp_millis()});
     let run = Run {
         id,
         cwd,
@@ -220,7 +272,7 @@ pub(crate) fn handle(
     };
     store.save_native_receipt(
         id,
-        &json!({"status":"unknown","seq":0,"thread":thread["id"]}),
+        &json!({"status":"unknown","seq":0,"thread":thread,"origin":origin,"member":member}),
     )?;
     jobs.insert(
         id,
@@ -254,6 +306,7 @@ impl Run {
             .build()
             .map_err(anyhow::Error::from)
             .and_then(|rt| rt.block_on(self.execute()));
+        idle::released(self.id);
         self.settle(result);
     }
 

@@ -7,6 +7,8 @@ import runpy
 import shutil
 import subprocess
 import sys
+import time
+import uuid
 
 REQUEST = globals().get("EXECUTION_REQUEST")
 if REQUEST is None and __name__ == "__main__":
@@ -97,8 +99,11 @@ def read_agent_config(path):
     if not isinstance(launch, dict) or set(launch) - {"arguments", "scheme_id"}:
         raise HerdrError("Agent launch 配置无效。")
     if not isinstance(execution, dict) or set(execution) - {
-            "wait_timeout_seconds", "include_task_variables", "session_reuse_seconds"}:
+            "wait_timeout_seconds", "include_task_variables", "session_reuse_seconds", "backend"}:
         raise HerdrError("Agent execution 配置无效。")
+    backend = execution.get("backend", "hc")
+    if backend not in ("hc", "native"):
+        raise HerdrError("Agent 执行方式无效。")
     kind = runner.get("kind", "default")
     session = runner.get("session", "default")
     title = runner.get("title", "AgentHub task")
@@ -134,7 +139,7 @@ def read_agent_config(path):
     return {
         "runner": {"kind": kind, "session": session, "title": title},
         "launch": {"arguments": list(arguments), **({"scheme_id": scheme_id} if scheme_id else {})},
-        "execution": {"wait_timeout_seconds": wait_timeout_seconds,
+        "execution": {**({"backend": backend} if backend == "native" else {}), "wait_timeout_seconds": wait_timeout_seconds,
                       "include_task_variables": include_task_variables,
                       "session_reuse_seconds": session_reuse_seconds},
     }
@@ -199,6 +204,76 @@ def task_variables(config_path):
             raise HerdrError('任务自定义变量名称、值或重复项无效。')
         result[name] = value
     return result
+
+
+def native_task(bridge, config, kind, cwd, prompt, previous, continuation):
+    """Persist one dispatch intent before contacting the same HC worker as chat."""
+    execution = config["execution"]
+    if os.name == "nt" or REQUEST.get("recover_closed"):
+        raise HerdrError("此平台或恢复方式不支持原生会话。")
+    if config["launch"].get("scheme_id") or config["launch"]["arguments"]:
+        raise HerdrError("原生会话不支持自定义启动方案或参数，请选择 HC 终端。")
+    observe = REQUEST.get("reconcile_only", False)
+    continuation_id = REQUEST.get("continuation_id")
+    if continuation and not continuation_id:
+        raise HerdrError("缺少续作编号。")
+    if previous and (previous.get("cwd") != str(cwd) or previous.get("tool") != kind):
+        raise HerdrError("任务目录或 Agent 已变更，请先核对原任务。")
+    same = continuation and previous.get("continuation", {}).get("id") == continuation_id
+    if not previous and (observe or continuation):
+        raise HerdrError("未找到原生任务回执。")
+    if previous and (observe or same or previous.get("phase") != "completed"):
+        if continuation and not same:
+            raise HerdrError("上次任务尚未确认，不能续作。")
+        state = previous
+        action = "read"
+    else:
+        reuse = execution["session_reuse_seconds"]
+        resume = previous and (continuation or (reuse and 0 <= time.time() - previous.get("finished", 0) <= reuse))
+        state = {"backend": "native", "cwd": str(cwd), "tool": kind,
+                 "thread": previous["thread"] if resume else str(uuid.uuid4()),
+                 "delivery": str(uuid.uuid4()), "phase": "starting"}
+        if resume:
+            state["previous"] = previous["delivery"]
+        if continuation:
+            state["continuation"] = {"id": continuation_id, "status": "uncertain"}
+        save_state(state)
+        action = "start"
+    deadline = time.monotonic() + execution["wait_timeout_seconds"]
+    after = None
+    while True:
+        packet = {k: state[k] for k in ("cwd", "tool", "thread", "delivery")}
+        packet.update(action=action, origin="automation", member="automation", after=after)
+        if action == "start":
+            packet.update(prompt=continuation or prompt, previous=state.get("previous"))
+            record_agent_activity("agent-attempted")
+        result = subprocess.run([bridge, "agent-session-request"], text=True, capture_output=True,
+                                input=json.dumps(packet), timeout=35)
+        if result.returncode:
+            raise HerdrError("原生会话服务不可用，请核对任务回执。")
+        response = json.loads(result.stdout)
+        if response["delivery"] != state["delivery"]:
+            raise HerdrError("任务回执不匹配。")
+        view = response["result"]
+        status = view["status"]
+        state.update(status=status, phase="submitted")
+        if view.get("session") and not state.get("session_id"):
+            record_agent_activity("agent-triggered")
+            state["session_id"] = view["session"]
+            if state.get("continuation"):
+                state["continuation"]["status"] = "submitted"
+        if status == "done":
+            state.update(phase="completed", finished=view.get("finishedAt", 0) / 1000)
+            save_state(state)
+            print(view.get("answer", ""), flush=True)
+            return 0
+        if status not in ("working", "waiting", "stopping") or time.monotonic() >= deadline:
+            state["phase"] = "attention"
+            save_state(state)
+            raise HerdrError("原生任务需核验，未自动重发或授权。状态 " + status)
+        save_state(state)
+        after = view.get("seq")
+        action = "read"
 
 
 def main(prompt_context=""):
@@ -270,6 +345,12 @@ def main(prompt_context=""):
     unfinished = previous_state.get("phase") != "completed"
     preserve_core = previous_backend == "hc" and (unfinished or REQUEST.get("reconcile_only") or continuation)
     preserve_terminal = previous_backend == "terminal" and unfinished
+    if ((previous_backend == "native" and (unfinished or REQUEST.get("reconcile_only") or continuation))
+            or (config["execution"].get("backend") == "native" and not (preserve_legacy or preserve_core or preserve_terminal))):
+        if REQUEST.get("require_herdr_core"):
+            raise HerdrError("任务指定了 HC 终端，无法切换到原生会话。")
+        return native_task(bridge, config, kind, cwd, prompt,
+                           previous_state if previous_backend == "native" else {}, continuation)
     if REQUEST.get("require_herdr_core") and (not hc_available or preserve_legacy or preserve_terminal):
         raise HerdrError("当前无法使用 Herdr Core 执行此 Agent。")
     if preserve_core or (hc_available and not preserve_legacy and not preserve_terminal):
