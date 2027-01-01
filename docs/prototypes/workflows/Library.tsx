@@ -1,5 +1,12 @@
 import { useRef, useState } from "react";
-import { Upload, Plus, Search, Workflow, Bot } from "lucide-react";
+import {
+  ArrowUpRight,
+  Upload,
+  Plus,
+  Search,
+  Workflow,
+  Bot,
+} from "lucide-react";
 import { type Flow } from "./model.ts";
 import { examples } from "./templates.ts";
 export function Library({
@@ -61,7 +68,11 @@ export function Library({
           onChange={(e) => search(e.target.value)}
         />
       </div>
-      <h4>Bot</h4>
+      <h4>
+        <a className="line" href="#agents">
+          Agent <ArrowUpRight size={13} />
+        </a>
+      </h4>
       <button
         className="entry home-entry"
         aria-current={index === -1 ? "page" : undefined}

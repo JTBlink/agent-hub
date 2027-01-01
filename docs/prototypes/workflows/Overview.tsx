@@ -1,3 +1,4 @@
+import type { Ticket } from "./agentData";
 import { Bot } from "lucide-react";
 import { useState } from "react";
 import {
@@ -30,109 +31,13 @@ const roles = [
   ["巡检", "只读核对执行锁、失败记录与缺失回执。"],
   ["合入后复盘", "只统计已合入且证据版本一致的记录。"],
 ];
-type Ticket = {
-  id: number;
-  title: string;
-  platform: string;
-  lane: number;
-  step: [number, string];
-  activity: string;
-  next: string;
-  blocked?: boolean;
-  mr?: number;
-  merged?: boolean;
+type Props = {
+  tickets: Ticket[];
+  flows: Flow[];
+  open: (i: number, id?: string) => void;
 };
-const tickets: Ticket[] = [
-  {
-    id: 1428,
-    title: "休眠唤醒后无法切换输入法",
-    platform: "Windows",
-    lane: 0,
-    step: [1, "n5"],
-    activity: "缺少复现日志",
-    next: "补齐环境版本和日志，再核对是否为已有问题。",
-    blocked: true,
-  },
-  {
-    id: 1426,
-    title: "切换应用后候选栏位置偏移",
-    platform: "macOS",
-    lane: 0,
-    step: [1, "n3"],
-    activity: "正在核对重复反馈",
-    next: "比对版本和复现步骤，决定补充原单还是新建。",
-  },
-  {
-    id: 1424,
-    title: "快捷键切换后首个字符丢失",
-    platform: "macOS",
-    lane: 1,
-    step: [0, "n4"],
-    activity: "Codex 正在复现",
-    next: "补充失败测试并修复，交给本机验证。",
-  },
-  {
-    id: 1421,
-    title: "多屏缩放下候选词窗口被遮挡",
-    platform: "Windows",
-    lane: 1,
-    step: [2, "n6"],
-    activity: "工作站 A 正在验证",
-    next: "远端结束后读回报告和 MR，再释放执行锁。",
-  },
-  {
-    id: 1419,
-    title: "登录后输入法服务未自动启动",
-    platform: "Linux",
-    lane: 1,
-    step: [2, "n4"],
-    activity: "已分配到工作站 B",
-    next: "检查远端接收状态，同一台设备同时只处理一单。",
-  },
-  {
-    id: 1416,
-    title: "升级后个人词库同步失败",
-    platform: "Windows",
-    lane: 2,
-    step: [2, "n2"],
-    activity: "远端回执缺失",
-    next: "先核对远端执行记录与已提交的 MR，确认结果前不重复派单。",
-    blocked: true,
-  },
-  {
-    id: 1414,
-    title: "切换中英文后状态图标未刷新",
-    platform: "macOS",
-    lane: 2,
-    step: [0, "n6"],
-    activity: "等待外部回归报告",
-    next: "检查报告对应的构建版本，再确认是否满足交付条件。",
-  },
-  {
-    id: 1412,
-    title: "修复高分屏下的工具栏错位",
-    platform: "Linux",
-    lane: 3,
-    step: [2, "n2"],
-    activity: "已提交，等待评审",
-    next: "等待评审与合入。提交 MR 不代表工单已关闭。",
-    mr: 318,
-  },
-  {
-    id: 1409,
-    title: "修复自定义短语导入时的乱码",
-    platform: "macOS",
-    lane: 3,
-    step: [4, "n3"],
-    activity: "已合入，复盘中",
-    next: "关联本次修复与测试证据，整理复盘建议。",
-    mr: 315,
-    merged: true,
-  },
-];
-type Props = { flows: Flow[]; open: (i: number, id?: string) => void };
 
-function TicketBoard({ flows, open }: Props) {
+function TicketBoard({ tickets, flows, open }: Props) {
   const [only, setOnly] = useState(false);
   const [query, setQuery] = useState("");
   const [ticket, show] = useState<Ticket>();
@@ -145,7 +50,7 @@ function TicketBoard({ flows, open }: Props) {
   );
   const origins = [
     ...new Set(
-      ticket
+      ticket?.step
         ? [
             1,
             ...(ticket.lane ? [ticket.platform === "macOS" ? 0 : 2] : []),
@@ -255,11 +160,14 @@ function TicketBoard({ flows, open }: Props) {
             <b>下一步 </b>
             {ticket.next}
           </p>
-          <h3>处理轨迹</h3>
+          {ticket.log?.map((line, i) => (
+            <p key={i}>{line}</p>
+          ))}
+          {origins.length > 0 && <h3>处理轨迹</h3>}
           {origins.map((id, i) => {
             const last = i === origins.length - 1;
             const step = last
-              ? ticket.step[1]
+              ? ticket.step?.[1]
               : id === 1
                 ? "n7"
                 : id === 2
@@ -301,7 +209,7 @@ function TicketBoard({ flows, open }: Props) {
     </>
   );
 }
-function Relationships({ flows, open }: Props) {
+function Relationships({ flows, open }: Omit<Props, "tickets">) {
   const stage = (i: number) => (
     <button className="stage" onClick={() => open(i)}>
       <small>{roles[i][0]}</small>
@@ -335,8 +243,13 @@ function Relationships({ flows, open }: Props) {
     </div>
   );
 }
-export function Overview({ flows, open }: Props) {
-  const [view, setView] = useState(0);
+export function Overview({
+  tickets,
+  flows,
+  open,
+  view,
+  setView,
+}: Props & { view: number; setView: (view: number) => void }) {
   return (
     <main className="overview" aria-label="AIWorker 总览">
       <div className="overview-head">
@@ -371,7 +284,12 @@ export function Overview({ flows, open }: Props) {
       </div>
       <div className="overview-body">
         {view === 0 ? (
-          <TicketBoard flows={flows} open={open} />
+          <TicketBoard
+            key={tickets.length}
+            tickets={tickets}
+            flows={flows}
+            open={open}
+          />
         ) : view === 1 ? (
           <Relationships flows={flows} open={open} />
         ) : (

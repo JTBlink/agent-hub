@@ -2,6 +2,8 @@
 
 AgentHub 保留一套主体源码和产品构建流程。标准版、个人版与 Agent Flow 定制版通过产品配置选择编译能力，保持一套公共实现；不引入动态扩展宿主。
 
+[Agent 工作台](agent-team.md)通过独立的 `agent-team` 能力注册路由、侧栏和数据命令，复用现有的 Herdr 终端和自动化任务接口。
+
 ## Rust 桌面宿主
 
 `src-tauri/src/lib.rs` 导出共享 `builder()` 和 `run(context)`。`main.rs` 处理 CLI smoke 分支，并通过 `tauri::generate_context!()` 提供当前宿主的配置、权限与前端资源。

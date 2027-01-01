@@ -1,0 +1,47 @@
+.sq-members {
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.sq-members .grow {
+  min-width: min(100%, 180px);
+}
+.sq-plan {
+  padding: 10px 14px;
+}
+.sq-plan + .sq-plan {
+  border-top: 1px solid var(--line);
+}
+.sq-plan > .grow {
+  text-align: left;
+  min-width: 0;
+}
+.sq-plan > .grow:hover {
+  color: var(--blue);
+}
+.sq-plan > .app-button-secondary {
+  flex: none;
+}
+.sq-stages {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-block: 10px;
+}
+.sq-stages span {
+  flex: 1;
+  padding: 8px 4px;
+  text-align: center;
+  background: var(--surface);
+  border-top: 2px solid var(--line);
+  color: var(--ag-secondary);
+  min-width: 52px;
+}
+.sq-stages .passed {
+  color: var(--color-success);
+  border-color: currentColor;
+}
+.sq-stages [aria-current="step"] {
+  background: var(--tint);
+  color: var(--blue);
+  border-color: currentColor;
+}

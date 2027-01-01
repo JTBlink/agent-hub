@@ -11,7 +11,7 @@
   {
     "id": "workflows",
     "title": "工作流编排",
-    "description": "从空白流程或 AIWorker 模板开始，连接触发器、Agent、Skill、脚本、分支与审批，模拟运行并导出。",
+    "description": "按需创建 Agent 群聊，跨机点名、接力和分派任务，将讨论转为工单或工作流草稿，在画布编辑、模拟和导出。",
     "status": "仅原型",
     "path": "/docs/prototypes/workflows/",
     "source": "docs/prototypes/workflows/",

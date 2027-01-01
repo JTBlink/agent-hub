@@ -142,9 +142,9 @@ export function Settings({
       {n.kind === "agent" && (
         <div className="line">
           <div className="grow">
-            执行 Agent
+            执行工具
             <ThemedSelect
-              aria-label="执行 Agent"
+              aria-label="执行工具"
               className="app-input w-full"
               value={n.agent || "Codex"}
               onChange={(e) => set({ ...n, agent: e.target.value })}

@@ -1,12 +1,13 @@
+import { WorkspaceRail, type Page } from "./WorkspaceRail";
+import { AgentWorkspace } from "./AgentWorkspace";
+import { sampleTickets } from "./agentData";
 import { Library } from "./Library";
 import { useState, useEffect } from "react";
 import {
+  Bot,
   Moon,
   Sun,
-  Clock3,
   Download,
-  GitBranch,
-  Layers,
   PanelLeft,
   MessageSquareText,
   Undo2,
@@ -15,9 +16,7 @@ import {
   Plus,
   Workflow,
   FileCode2,
-  ListChecks,
   Check,
-  FolderOpen,
   Type,
   ChevronRight,
 } from "lucide-react";
@@ -65,18 +64,24 @@ function draft(flow: Flow): Draft {
 }
 export function App() {
   const [all, setAll] = useState(() => examples.map(draft));
-  const [tasksPage, setTasksPage] = useState(
-    () => location.hash === "#automation",
-  );
+  const [section, navigate] = useState(location.hash);
+  const [tickets, setTickets] = useState(sampleTickets);
+  const tasksPage = section === "#automation";
+  const groupsPage = section === "#groups";
+  const agentsPage = section === "#agents" || groupsPage;
+  const workflowPage = !tasksPage && !agentsPage;
+  const [agentsLeft, showAgents] = useState(window.innerWidth >= 880);
+  const [chatOpen, showChat] = useState(window.innerWidth >= 1120);
   useEffect(() => {
-    const sync = () => setTasksPage(location.hash === "#automation");
+    const sync = () => navigate(location.hash);
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
   }, []);
-  function page(tasks: boolean) {
-    setTasksPage(tasks);
-    location.hash = tasks ? "automation" : "workflows";
+  function page(target: Page | "groups") {
+    navigate("#" + target);
+    location.hash = target;
   }
+  const [view, setView] = useState(0);
   const [home, setHome] = useState(true);
   const [index, pick] = useState(0);
 
@@ -257,18 +262,40 @@ export function App() {
         {!tasksPage && (
           <button
             className="app-button-ghost"
-            title="切换工作流列表"
-            onClick={() => toggleLeft(!left)}
+            title={agentsPage ? "切换 Agent 列表" : "切换工作流列表"}
+            onClick={() =>
+              agentsPage ? showAgents(!agentsLeft) : toggleLeft(!left)
+            }
           >
             <PanelLeft size={16} />
           </button>
         )}
+        <button
+          className="app-button-ghost ag-mobile"
+          title="Agent 主页"
+          onClick={() => page("agents")}
+        >
+          <Bot size={16} />
+        </button>
         <span className="crumb">
-          <button className="module-switch" onClick={() => page(!tasksPage)}>
-            {tasksPage ? "工作流" : "自动化任务"}
+          <button
+            className="module-switch"
+            onClick={() => page(workflowPage ? "automation" : "workflows")}
+          >
+            {workflowPage ? "自动化任务" : "工作流"}
             <ChevronRight size={13} />
           </button>
-          {tasksPage ? "自动化任务" : home ? "AIWorker" : flow.name}
+          <span className="truncate">
+            {agentsPage
+              ? groupsPage
+                ? "群聊"
+                : "Agent"
+              : tasksPage
+                ? "自动化任务"
+                : home
+                  ? "AIWorker"
+                  : flow.name}
+          </span>
         </span>
         <button
           className="app-button-ghost"
@@ -290,47 +317,67 @@ export function App() {
         >
           {dark ? <Sun size={16} /> : <Moon size={16} />}
         </button>
-        {!tasksPage && !home && (
+        {(agentsPage || (workflowPage && !home)) && (
           <button
             className="app-button-ghost"
-            title="切换右侧会话"
-            onClick={() => toggleRight(!right)}
+            title={groupsPage ? "切换群成员" : "切换右侧会话"}
+            onClick={() =>
+              agentsPage ? showChat(!chatOpen) : toggleRight(!right)
+            }
           >
             <MessageSquareText size={16} />
           </button>
         )}
       </header>
       <div className="workbench">
-        <aside className="rail workbench-activity-bar">
-          <FolderOpen />
-          <GitBranch />
-          <ListChecks />
-          <button
-            title="自动化任务"
-            aria-pressed={tasksPage}
-            onClick={() => page(true)}
-          >
-            <Clock3 />
-          </button>
-          <button
-            title="工作流"
-            aria-pressed={!tasksPage}
-            onClick={() => (tasksPage ? page(false) : toggleLeft(!left))}
-          >
-            <Workflow />
-          </button>
-          <Layers />
-        </aside>
+        <WorkspaceRail
+          active={
+            tasksPage ? "automation" : agentsPage ? "agents" : "workflows"
+          }
+          go={(target) => {
+            if (target === "agents" && agentsPage) showAgents(!agentsLeft);
+            else if (target === "workflows" && workflowPage) toggleLeft(!left);
+            else page(target);
+          }}
+        />
+        <div className="agent-host" hidden={!agentsPage}>
+          <AgentWorkspace
+            grouped={groupsPage}
+            groupPage={(active) => page(active ? "groups" : "agents")}
+            createFlow={(f) => {
+              create(f);
+              page("workflows");
+              return all.length;
+            }}
+            tickets={tickets}
+            updateTickets={setTickets}
+            flows={all.slice(0, examples.length).map((d) => d.flow)}
+            left={agentsLeft}
+            chat={chatOpen}
+            showAgents={showAgents}
+            showChat={showChat}
+            openFlow={(i, id) => {
+              openStep(i, id);
+              page("workflows");
+            }}
+            board={(target) => {
+              setView(target);
+              overview();
+              page("workflows");
+            }}
+            automation={() => page("automation")}
+          />
+        </div>
         <div className="task-host" hidden={!tasksPage}>
           <TaskGroups
             flows={all.map((d) => d.flow)}
             open={(i) => {
               openStep(i);
-              page(false);
+              page("workflows");
             }}
           />
         </div>
-        {left && !tasksPage && (
+        {left && workflowPage && (
           <Library
             all={all}
             index={home ? -1 : index}
@@ -340,13 +387,16 @@ export function App() {
             openNew={openNew}
           />
         )}
-        <div className="overview-host" hidden={!home || tasksPage}>
+        <div className="overview-host" hidden={!home || !workflowPage}>
           <Overview
+            view={view}
+            setView={setView}
+            tickets={tickets}
             flows={all.slice(0, examples.length).map((d) => d.flow)}
             open={openStep}
           />
         </div>
-        {!tasksPage && !home && (
+        {workflowPage && !home && (
           <main>
             <div className="line topbar">
               <button
@@ -453,7 +503,7 @@ export function App() {
             )}
           </main>
         )}
-        {!tasksPage &&
+        {workflowPage &&
           !home &&
           right &&
           (run ? (
@@ -480,15 +530,17 @@ export function App() {
       <footer className="line workbench-statusbar">
         <FileCode2 size={14} />
         <span className="grow">
-          {tasksPage
-            ? "分组仅用于整理任务，计划独立运行"
-            : home
-              ? "AIWorker · 5 条独立工作流"
-              : error || (
-                  <>
-                    <Check size={14} /> 结构校验通过
-                  </>
-                )}
+          {agentsPage
+            ? "Agent · 演示工作区"
+            : tasksPage
+              ? "分组仅用于整理任务，计划独立运行"
+              : home
+                ? "AIWorker · 5 条独立工作流"
+                : error || (
+                    <>
+                      <Check size={14} /> 结构校验通过
+                    </>
+                  )}
         </span>
         <span>独立原型 · 刷新清空 · 不执行真实任务</span>
       </footer>
