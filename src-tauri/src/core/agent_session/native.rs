@@ -1,5 +1,6 @@
 //! Native conversations live in the HC service, never in a desktop-owned child.
 mod acp;
+mod deadline;
 mod events;
 mod idle;
 pub(super) mod probe;
@@ -111,6 +112,10 @@ pub(crate) fn handle(
         return Ok(events::snapshot(&job.view, after));
     }
     if let Some(saved) = store.native_receipt(id)? {
+        ensure!(
+            matches!(action, "read" | "start"),
+            "Turn is no longer active"
+        );
         return Ok(events::snapshot(&saved, after));
     }
     if action == "read" {

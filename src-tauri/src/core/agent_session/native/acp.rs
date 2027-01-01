@@ -1,5 +1,6 @@
 //! The HC worker owns the pipes. The official SDK owns framing, request IDs,
 //! protocol dispatch and response routing. Only public events reach the UI.
+use super::deadline::{Deadline, Phase};
 use super::{idle, publish, Run};
 use agent_client_protocol as sdk;
 use anyhow::{bail, ensure, Context, Result};
@@ -13,19 +14,48 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
-use tokio::{io::AsyncReadExt, process::Child, sync::oneshot, time::timeout};
+use tokio::{
+    io::{AsyncRead, AsyncReadExt, ReadBuf},
+    process::Child,
+    sync::oneshot,
+    sync::Notify,
+    time::timeout,
+};
 use tokio_util::compat::{TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
 use uuid::Uuid;
 
 type Connection = ConnectionTo<Agent>;
 type Pending = oneshot::Sender<RequestPermissionOutcome>;
 
-fn streams(child: &mut Child, limit: u64) -> Result<impl sdk::ConnectTo<Client> + 'static> {
+// Observe transport closure even when the SDK is waiting for our permission
+// response. Forward all bytes unchanged, leaving framing entirely to the SDK.
+struct Output<R>(R, Arc<Notify>);
+
+impl<R: AsyncRead + Unpin> AsyncRead for Output<R> {
+    fn poll_read(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        let remaining = buf.remaining();
+        let result = std::pin::Pin::new(&mut self.0).poll_read(cx, buf);
+        if result.is_ready() && remaining > 0 && buf.remaining() == remaining {
+            self.1.notify_one();
+        }
+        result
+    }
+}
+
+fn streams(
+    child: &mut Child,
+    limit: u64,
+    closed: Arc<Notify>,
+) -> Result<impl sdk::ConnectTo<Client> + 'static> {
     let input = child.stdin.take().context("Missing ACP input")?;
     let output = child.stdout.take().context("Missing ACP output")?;
     Ok(ByteStreams::new(
         input.compat_write(),
-        output.take(limit).compat(),
+        Output(output.take(limit), closed).compat(),
     ))
 }
 async fn initialize(cx: &Connection) -> sdk::Result<InitializeResponse> {
@@ -37,9 +67,10 @@ async fn initialize(cx: &Connection) -> sdk::Result<InitializeResponse> {
 pub(super) async fn probe(child: &mut Child) -> Result<Value> {
     let response = Client
         .v1()
-        .connect_with(streams(child, 1024 * 1024)?, async |cx: Connection| {
-            initialize(&cx).await
-        })
+        .connect_with(
+            streams(child, 1024 * 1024, Arc::default())?,
+            async |cx: Connection| initialize(&cx).await,
+        )
         .await;
     match response {
         Ok(info) if info.protocol_version == ProtocolVersion::V1 => Ok(
@@ -60,6 +91,7 @@ struct Turn {
     permission: Option<(Pending, Vec<PermissionOption>)>,
     cancelling: bool,
     bytes: usize,
+    clock: tokio::sync::watch::Sender<Deadline>,
 }
 type Active = Arc<Mutex<Option<Turn>>>;
 
@@ -73,6 +105,10 @@ fn option(options: &[PermissionOption], kind: PermissionOptionKind) -> Option<Pe
 }
 impl Turn {
     fn update(&mut self, update: SessionUpdate) -> sdk::Result<()> {
+        if !self.cancelling && self.permission.is_none() {
+            self.clock
+                .send_modify(|clock| clock.advance(Phase::Running));
+        }
         match update {
             SessionUpdate::AgentMessageChunk(chunk) => {
                 if let ContentBlock::Text(text) = chunk.content {
@@ -139,6 +175,8 @@ impl Turn {
         let allow = option(&r.options, PermissionOptionKind::AllowOnce).is_some();
         let (tx, rx) = oneshot::channel();
         self.permission = Some((tx, r.options));
+        self.clock
+            .send_modify(|clock| clock.advance(Phase::Approval));
         publish(
             self.id,
             json!({"kind":"permission","detail":detail,"canAllow":allow}),
@@ -146,7 +184,13 @@ impl Turn {
         Some(rx)
     }
     fn control(&mut self, action: &str, cx: &Connection) -> Result<()> {
+        ensure!(
+            tokio::time::Instant::now() < self.clock.borrow().at,
+            self.clock.borrow().message()
+        );
         if action == "stop" {
+            self.clock
+                .send_modify(|clock| clock.advance(Phase::Stopping));
             self.cancelling = true;
             self.permission.take();
             cx.send_notification(CancelNotification::new(self.session.clone()))?;
@@ -161,6 +205,8 @@ impl Turn {
         let decision = option(&options, kind)
             .map(|id| RequestPermissionOutcome::Selected(SelectedPermissionOutcome::new(id)))
             .unwrap_or(RequestPermissionOutcome::Cancelled);
+        self.clock
+            .send_modify(|clock| clock.advance(Phase::Running));
         tx.send(decision)
             .map_err(|_| anyhow::anyhow!("Expired approval"))
     }
@@ -178,7 +224,8 @@ async fn session(cx: &Connection, run: &Run) -> Result<(SessionId, bool)> {
         let id = SessionId::new(saved.clone());
         cx.send_request(LoadSessionRequest::new(id.clone(), run.cwd.clone()))
             .block_task()
-            .await?;
+            .await
+            .context("Cannot restore ACP history. Start a new chat")?;
         id
     } else {
         cx.send_request(NewSessionRequest::new(run.cwd.clone()))
@@ -190,20 +237,32 @@ async fn session(cx: &Connection, run: &Run) -> Result<(SessionId, bool)> {
     Ok((id, load))
 }
 
-async fn drive(cx: Connection, run: &mut Run, child: &mut Child, active: Active) -> Result<()> {
+async fn drive(
+    cx: Connection,
+    run: &mut Run,
+    child: &mut Child,
+    active: Active,
+    closed: Arc<Notify>,
+) -> Result<()> {
     // Ignore session/load replay until the SDK acknowledges the restored session.
-    let (session, load) = timeout(Duration::from_secs(90), session(&cx, run)).await??;
+    let (session, load) = tokio::select! {
+        result = timeout(Duration::from_secs(90), session(&cx, run)) => result.context("ACP startup or history restore timed out")??,
+        _ = closed.notified() => bail!("ACP connection closed during startup"),
+        exited = child.wait() => bail!("ACP agent exited during startup ({})", exited?),
+    };
     loop {
         let id = run.id;
         run.session = Some(session.0.to_string());
         publish(id, json!({"kind":"capabilities","canLoad":load}));
         publish(id, json!({"kind":"started","session":session.0.as_ref()}));
+        let (clock, mut deadlines) = tokio::sync::watch::channel(Deadline::new(Phase::Running));
         *active.lock().unwrap() = Some(Turn {
             id,
             session: session.clone(),
             permission: None,
             cancelling: false,
             bytes: 0,
+            clock,
         });
         let request = PromptRequest::new(
             session.clone(),
@@ -213,16 +272,29 @@ async fn drive(cx: Connection, run: &mut Run, child: &mut Child, active: Active)
         );
         let response = cx.send_request(request).block_task();
         tokio::pin!(response);
-        let mut deadline = tokio::time::Instant::now() + Duration::from_secs(3600);
+
         let reason = loop {
+            let deadline = *deadlines.borrow_and_update();
             tokio::select! {
+              biased;
+              _=tokio::time::sleep_until(deadline.at)=>{
+                if deadlines.borrow().at > tokio::time::Instant::now() { continue; }
+                let mut guard = active.lock().unwrap();
+                if let Some(turn) = guard.take() {
+                    if !turn.cancelling {
+                        let _ = cx.send_notification(CancelNotification::new(session.clone()));
+                    }
+                }
+                bail!(deadline.message())
+              }
               result=&mut response=>break result?.stop_reason,
+              _=closed.notified()=>bail!("ACP connection closed before confirmation"),
+              exited=child.wait()=>bail!("ACP agent exited before confirmation ({})", exited?),
               action=run.control.recv()=>{
                 let action=action.context("Agent control disconnected")?;
                 active.lock().unwrap().as_mut().context("Missing active turn")?.control(&action,&cx)?;
-                if action=="stop"{deadline=tokio::time::Instant::now()+Duration::from_secs(10);}
               }
-              _=tokio::time::sleep_until(deadline)=>bail!("ACP response timed out"),
+              changed=deadlines.changed()=>changed.context("Agent timer disconnected")?,
             }
         };
         let turn = active
@@ -237,22 +309,31 @@ async fn drive(cx: Connection, run: &mut Run, child: &mut Child, active: Active)
             _ => bail!("ACP turn did not complete"),
         }
 
-        if run.interrupted || turn.cancelling || !idle::wait_next(run, child).await {
+        if run.interrupted
+            || turn.cancelling
+            || !idle::wait_next(run, child, closed.notified()).await
+        {
             return Ok(());
         }
     }
 }
 
 pub(super) async fn execute(run: &mut Run, child: &mut Child) -> Result<()> {
-    let transport = streams(child, 64 * 1024 * 1024)?;
+    let closed = Arc::<Notify>::default();
+    let transport = streams(child, 64 * 1024 * 1024, closed.clone())?;
     let active: Active = Default::default();
-    let updates = active.clone();
-    let approvals = active.clone();
+    // Only the driver owns the pending permission sender. When the SDK drops
+    // the driver on EOF, the request handler must wake and release its responder.
+    let updates = Arc::downgrade(&active);
+    let approvals = Arc::downgrade(&active);
     Client
         .v1()
         .on_receive_notification(
             async move |notification: SessionNotification, _cx| {
-                if let Some(turn) = updates.lock().unwrap().as_mut() {
+                let Some(active) = updates.upgrade() else {
+                    return Ok(());
+                };
+                if let Some(turn) = active.lock().unwrap().as_mut() {
                     if turn.session == notification.session_id {
                         turn.update(notification.update)?;
                     }
@@ -263,11 +344,13 @@ pub(super) async fn execute(run: &mut Run, child: &mut Child) -> Result<()> {
         )
         .on_receive_request(
             async move |request: RequestPermissionRequest, responder, _cx| {
-                let pending = approvals
-                    .lock()
-                    .unwrap()
-                    .as_mut()
-                    .and_then(|turn| turn.request(request));
+                let pending = approvals.upgrade().and_then(|active| {
+                    active
+                        .lock()
+                        .unwrap()
+                        .as_mut()
+                        .and_then(|turn| turn.request(request))
+                });
                 let outcome = match pending {
                     Some(rx) => rx.await.ok(),
                     None => None,
@@ -278,7 +361,7 @@ pub(super) async fn execute(run: &mut Run, child: &mut Child) -> Result<()> {
             sdk::on_receive_request!(),
         )
         .connect_with(transport, async move |cx: Connection| {
-            Ok(drive(cx, run, child, active).await)
+            Ok(drive(cx, run, child, active, closed).await)
         })
         .await?
 }

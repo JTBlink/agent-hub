@@ -20,6 +20,7 @@ fn public_events_exclude_private_reasoning() {
         permission: None,
         cancelling: false,
         bytes: 0,
+        clock: tokio::sync::watch::channel(Deadline::new(Phase::Running)).0,
     };
     for kind in [
         "agent_thought_chunk",
@@ -92,4 +93,57 @@ async fn sdk_loads_the_bound_session_only_when_advertised() {
             .unwrap();
         assert_eq!(res.is_ok(), allowed);
     }
+}
+
+#[test]
+fn progress_while_waiting_neither_authorizes_nor_extends_approval() {
+    let (clock, rx) = tokio::sync::watch::channel(Deadline::new(Phase::Running));
+    let mut turn = Turn {
+        id: Uuid::new_v4(),
+        session: SessionId::new("session"),
+        permission: None,
+        cancelling: false,
+        bytes: 0,
+        clock,
+    };
+    let request = serde_json::from_value(json!({
+        "sessionId":"session","toolCall":{"toolCallId":"tool","title":"read"},
+        "options":[{"kind":"allow_once","optionId":"yes","name":"allow"}]
+    }))
+    .unwrap();
+    let mut decision = turn.request(request).unwrap();
+    let expires = rx.borrow().at;
+    turn.update(
+        serde_json::from_value(json!({
+            "sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"still here"}
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(rx.borrow().at, expires);
+    assert_eq!(
+        decision.try_recv().unwrap_err(),
+        oneshot::error::TryRecvError::Empty
+    );
+    drop(turn);
+    assert_eq!(
+        decision.try_recv().unwrap_err(),
+        oneshot::error::TryRecvError::Closed
+    );
+}
+
+#[tokio::test]
+async fn stdout_eof_is_observed_even_before_the_driver_starts_waiting() {
+    let closed = Arc::<Notify>::default();
+    let (reader, mut peer) = tokio::io::duplex(128);
+    let mut output = Output(reader, closed.clone());
+    peer.write_all(b"frame").await.unwrap();
+    let mut bytes = [0; 5];
+    output.read_exact(&mut bytes).await.unwrap();
+    assert_eq!(&bytes, b"frame");
+    peer.shutdown().await.unwrap();
+    assert_eq!(output.read(&mut bytes).await.unwrap(), 0);
+    timeout(Duration::from_secs(1), closed.notified())
+        .await
+        .unwrap();
 }

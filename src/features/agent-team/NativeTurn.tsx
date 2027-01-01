@@ -154,7 +154,7 @@ export function NativeTurn({
         </details>
       )}
       {state.answer && <ChatAnswer text={state.answer} />}
-      {state.status === "permission" && state.request && (
+      {state.status === "permission" && state.request && !error && (
         <div className="at-turn-info">
           <pre>{state.detail}</pre>
           <div className="at-line">
@@ -205,7 +205,7 @@ export function NativeTurn({
           </button>
         )}
       </div>
-      {unconfirmed && <small>{t("previousContext")}</small>}
+      {unconfirmed && <small>{t("nativeUnconfirmed")}</small>}
       {(error || state.error || row.warning) && (
         <p role="alert">{error || state.error || row.warning}</p>
       )}

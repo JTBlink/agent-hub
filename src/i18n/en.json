@@ -24,6 +24,7 @@
     "copiedCode": "Code copied",
     "workedFor": "Took {n} s",
     "seconds": "{n} s",
+    "nativeUnconfirmed": "Received content is preserved. Verify the outcome before starting a new chat. This request will not be resent automatically.",
     "turnDetails": "Show turn details",
     "noReply": "No reply available yet",
     "autoPaused": "Auto-refresh paused",

@@ -1,3 +1,4 @@
+use super::deadline::{Deadline, Phase};
 use super::protocol::{Direct, Protocol};
 use super::{idle, publish, Native, Run};
 use anyhow::{ensure, Context, Result};
@@ -134,25 +135,16 @@ impl Run {
                     serde_json::json!({"kind":"started","session":protocol.session_id()}),
                 );
             }
-            let mut stop_deadline = None;
+            let mut deadline = Deadline::new(if protocol.accepted {
+                Phase::Running
+            } else {
+                Phase::Starting
+            });
             while !protocol.done {
-                let deadline = if protocol.interrupted {
-                    10
-                } else if protocol.accepted {
-                    3600
-                } else {
-                    90
-                };
-                let until = if deadline == 10 {
-                    *stop_deadline.get_or_insert_with(|| {
-                        tokio::time::Instant::now() + Duration::from_secs(10)
-                    })
-                } else {
-                    tokio::time::Instant::now() + Duration::from_secs(deadline)
-                };
                 let replies = tokio::select! {
-                    _ = tokio::time::sleep_until(until) => {
-                        anyhow::bail!("Agent response timed out")
+                    biased;
+                    _ = tokio::time::sleep_until(deadline.at) => {
+                        anyhow::bail!(deadline.message())
                     }
                     action = self.control.recv() => {
                         let action = action.context("Agent control disconnected")?;
@@ -166,6 +158,15 @@ impl Run {
                         protocol.frame(&frame, cwd, &mut |event| publish(id, event))?
                     }
                 };
+                deadline.advance(if protocol.interrupted {
+                    Phase::Stopping
+                } else if protocol.pending.is_some() {
+                    Phase::Approval
+                } else if protocol.accepted {
+                    Phase::Running
+                } else {
+                    Phase::Starting
+                });
                 for reply in replies {
                     write(input, &reply).await?;
                 }
@@ -174,7 +175,7 @@ impl Run {
             self.session = protocol.session;
             if protocol.adapter == Direct::CodexAppServer
                 || protocol.interrupted
-                || !idle::wait_next(self, child).await
+                || !idle::wait_next(self, child, std::future::pending()).await
             {
                 break;
             }

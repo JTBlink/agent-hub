@@ -24,6 +24,7 @@
     "copiedCode": "已复制代码",
     "workedFor": "用时 {n} 秒",
     "seconds": "{n} 秒",
+    "nativeUnconfirmed": "已保留收到的内容。请先核实执行结果，需要继续时请新建会话。系统不会自动重发。",
     "turnDetails": "查看本轮详情",
     "noReply": "暂未读到本轮答复",
     "autoPaused": "已暂停自动读取",

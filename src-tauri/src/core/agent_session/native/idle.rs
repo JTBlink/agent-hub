@@ -61,7 +61,11 @@ pub(super) fn reuse(previous: Uuid, run: Run) -> Option<Run> {
     }
 }
 
-pub(super) async fn wait_next(run: &mut Run, child: &mut tokio::process::Child) -> bool {
+pub(super) async fn wait_next(
+    run: &mut Run,
+    child: &mut tokio::process::Child,
+    disconnected: impl std::future::Future<Output = ()>,
+) -> bool {
     let Some(mut next) = offer(run) else {
         return false;
     };
@@ -71,6 +75,7 @@ pub(super) async fn wait_next(run: &mut Run, child: &mut tokio::process::Child) 
         result=&mut next=>result.ok(),
         _=tokio::time::sleep(std::time::Duration::from_secs(60))=>None,
         _=child.wait()=>None,
+        _=disconnected=>None,
     };
     close(run.id);
     next.close();
