@@ -1,20 +1,18 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { initialMessage } from "./messages";
+import { Directory } from "./TeamDirectory";
 import { MessageDirectory } from "./MessageDirectory";
 import { workbenchModules } from "../../app/product/workbench";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
   ChevronRight,
   MessagesSquare,
-  Plus,
-  Search,
   Settings2,
   Users,
   ArrowUpRight,
   Send,
   FolderOpen,
-  UserRoundPlus,
   CalendarClock,
   RefreshCw,
 } from "lucide-react";
@@ -26,7 +24,7 @@ import { listMachines, type Machine } from "@app/herdr";
 import { leaderId, type Book, type Profile, type ProjectRef } from "./model";
 import { useBook, workspace } from "./store";
 import { useText } from "./text";
-import { MemberLine, Page, Face } from "./parts";
+import { Page, Face } from "./parts";
 import { Conversation } from "./Conversation";
 import { ProfileForm, RosterForm } from "./Members";
 import { RunPage } from "./RunPage";
@@ -44,7 +42,7 @@ type Screen =
   | "chat"
   | "assign"
   | "run";
-type View = {
+export type View = {
   screen: Screen;
   member?: string;
   room?: string;
@@ -52,109 +50,7 @@ type View = {
   initial?: string;
   thread?: string;
 };
-type Go = (view: View, replace?: boolean) => void;
-
-function Directory({ book, view, go }: { book: Book; view: View; go: Go }) {
-  const t = useText();
-  const [adding, expand] = useState(false);
-  const [search, filter] = useState("");
-  const match = (text: string) =>
-    text.toLowerCase().includes(search.trim().toLowerCase());
-  const showTeam = match(book.team + " " + t("team"));
-
-  const people = book.people.filter((p) =>
-    match(
-      p.name +
-        " " +
-        p.role +
-        " " +
-        p.tool +
-        " " +
-        (p.machine?.name ?? t("local")),
-    ),
-  );
-  function select(next: View) {
-    expand(false);
-    filter("");
-    go(next, true);
-  }
-  const add = (screen: Screen) => select({ screen, member: leaderId });
-  return (
-    <nav className="at-nav" aria-label={t("title")}>
-      <div className="at-line">
-        <h2 className="at-fill">{t("title")}</h2>
-        <button
-          className="app-button-ghost"
-          aria-label={t("create")}
-          title={t("create")}
-          aria-expanded={adding}
-          onClick={() => expand(!adding)}
-        >
-          <Plus size={17} />
-        </button>
-      </div>
-      {adding && (
-        <div className="at-stack">
-          <button className="at-row" onClick={() => add("add")}>
-            <UserRoundPlus size={16} />
-            {t("add")}
-          </button>
-          <button className="at-row" onClick={() => add("newRoom")}>
-            <MessagesSquare size={16} />
-            {t("newRoom")}
-          </button>
-        </div>
-      )}
-      {book.people.length > 1 && (
-        <div className="at-line at-search">
-          <Search size={14} />
-          <input
-            className="at-fill"
-            type="search"
-            aria-label={t("search")}
-            value={search}
-            placeholder={t("search")}
-            onChange={(e) => filter(e.target.value)}
-          />
-        </div>
-      )}
-      {showTeam && (
-        <button
-          className="at-row"
-          aria-current={
-            view.screen === "team" || view.screen === "teamSettings"
-              ? "page"
-              : undefined
-          }
-          onClick={() => select({ screen: "team" })}
-        >
-          <Face kind="team" />
-          <span className="at-fill">
-            <strong>{book.team}</strong>
-            <small>{t("team")}</small>
-          </span>
-          <small>{book.people.filter((p) => p.team).length}</small>
-        </button>
-      )}
-      {!!people.length && book.people.length > 1 && (
-        <h3>
-          {t("allAgents")} · {people.length}
-        </h3>
-      )}
-      {people.map((p) => (
-        <button
-          key={p.id}
-          className="at-row"
-          aria-current={view.member === p.id && !view.room ? "page" : undefined}
-          onClick={() => select({ screen: "home", member: p.id })}
-        >
-          <MemberLine person={p} />
-        </button>
-      ))}
-      {!people.length && !showTeam && <p>{t("empty")}</p>}
-    </nav>
-  );
-}
+export type Go = (view: View, replace?: boolean) => void;
 
 function Home({
   book,
@@ -327,10 +223,12 @@ function Workspace({
   const [stack, navigate] = useState<View[]>(() => {
     const params = new URLSearchParams(location.search);
     if (messages) return [initialMessage(book, params)];
+    if (!params.has("member")) return [{ screen: "team" }];
     const member =
       book.people.find((p) => p.id === params.get("member"))?.id ?? leaderId;
     return [{ screen: "home", member }];
   });
+  const selection = useRef<string | undefined>(undefined);
   const view = stack[stack.length - 1];
   const { member = leaderId, screen, room: roomId } = view;
   const home = (id: string) => {
@@ -348,7 +246,7 @@ function Workspace({
       if (page.screen === "newRoom") params.set("newGroup", "1");
       if (page.member) params.set("member", page.member);
       if (page.room) params.set("room", page.room);
-      if (page.thread) params.set("thread", page.thread);
+      if (page.thread !== undefined) params.set("thread", page.thread);
       route(workbenchModules.messages.path + "?" + params, {
         replace: messages,
       });
@@ -368,12 +266,24 @@ function Workspace({
       book={book}
       projects={projects}
       active={roomId ?? view.member}
-      open={(id, group) =>
-        go(
-          group ? { screen: "chat", room: id } : { screen: "chat", member: id },
-          true,
-        )
+      chatSearch={() => {
+        if (screen !== "chat") return location.search;
+        const params = new URLSearchParams(
+          roomId ? { room: roomId } : { member },
+        );
+        if (selection.current !== undefined)
+          params.set("thread", selection.current);
+        return "?" + params;
+      }}
+      open={(id, group, thread) =>
+        go({
+          screen: "chat",
+          ...(group ? { room: id } : { member: id }),
+          thread,
+        })
       }
+      add={() => go({ screen: "add" })}
+      profile={home}
       create={() => go({ screen: "newRoom" })}
     />
   ) : (
@@ -456,6 +366,7 @@ function Workspace({
           person={person}
           projects={projects}
           task={screen === "assign"}
+          selection={selection}
           initial={view.initial}
           room={room}
           threadId={view.thread}

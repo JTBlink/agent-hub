@@ -226,6 +226,7 @@ function Navigation() {
         "/",
         "/discover",
         "/install",
+        "/agents",
         "/tasks",
         "/automation",
         "/preview",
@@ -344,6 +345,26 @@ it("provides a permanent automation entry independent of installed agents", asyn
   expect(container.querySelector("output")?.textContent).toBe("/automation");
 });
 
+it("keeps one Bot panel active across both routes and reopens the last directory", async () => {
+  await render("/");
+  const bot = () =>
+    container.querySelector<HTMLAnchorElement>(
+      'a[data-sidebar-panel="agent-team"]',
+    )!;
+  expect(bot().getAttribute("href")).toBe("/messages");
+  await click(bot());
+  expect(bot().getAttribute("aria-current")).toBe("page");
+  await click(button("Go /agents"));
+  expect(bot().getAttribute("aria-current")).toBe("page");
+  await click(bot());
+  expect(bot().getAttribute("aria-expanded")).toBe("false");
+  await click(bot());
+  expect(bot().getAttribute("aria-expanded")).toBe("true");
+  await click(button("Go /tasks"));
+  await click(bot());
+  expect(container.querySelector("output")?.textContent).toBe("/agents");
+});
+
 it("keeps standard navigation in default order with labelled, active links", async () => {
   await render("/");
   const navigation = container.querySelector('nav[aria-label="主导航"]')!;
@@ -359,7 +380,6 @@ it("keeps standard navigation in default order with labelled, active links", asy
     zh.contributions.title,
     zh.sidebar.skillPanel,
     zh.agentTeam.title,
-    zh.agentTeam.messages,
     "自动化",
     "预览与浏览",
     "用量统计",

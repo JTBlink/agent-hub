@@ -1,5 +1,13 @@
 {
   "agentTeam": {
+    "recents": "Recent chats",
+    "squadMembers": "Squad members",
+    "jumpLatest": "Jump to latest",
+    "copyReply": "Copy reply",
+    "copiedReply": "Reply copied",
+    "chatDetails": "Conversation details",
+    "assignTeam": "Assign squad task",
+    "squad": "Team",
     "messages": "Messages",
     "direct": "Direct messages",
     "searchChats": "Search groups, agents or projects",

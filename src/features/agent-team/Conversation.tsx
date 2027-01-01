@@ -1,3 +1,4 @@
+import "./chat.css";
 import { ChatHeader } from "./ChatHeader";
 import { HistoryList } from "./HistoryList";
 import { SegmentedTabPanel } from "../../components/SegmentedTabs";
@@ -5,9 +6,10 @@ import { SessionTerminal } from "./SessionTerminal";
 import { keepDraft, recallDraft } from "./messages";
 import { generalChat } from "./model";
 import { MessageInput } from "./MessageInput";
-import { useEffect, useRef, useState } from "react";
-import { ArrowUp, UserRound, Users } from "lucide-react";
-import { ThemedSelect } from "../../components/ThemedSelect";
+import { useRef, useState, useLayoutEffect } from "react";
+import { ChatStream } from "./ChatStream";
+import { UserRound, Users } from "lucide-react";
+import { ChatTools } from "./ChatTools";
 import { getErrorMessage } from "../../lib/error";
 import {
   leaderId,
@@ -38,6 +40,7 @@ type Props = {
   threadId?: string;
   revisionOf?: Run;
   initial?: string;
+  selection: React.RefObject<string | undefined>;
   back: () => void;
   settings: () => void;
   openTask: (id: string) => void;
@@ -52,6 +55,7 @@ export function Conversation({
   revisionOf,
   threadId,
   initial,
+  selection,
   back,
   settings,
   openTask,
@@ -87,7 +91,7 @@ export function Conversation({
   const latest = book.threads.find(
     (r) =>
       r.owner === owner &&
-      (!threadId || r.id === threadId) &&
+      (threadId === undefined || r.id === threadId) &&
       !book.runs.some((run) => run.thread === r.id),
   );
   const [id, select] = useState(
@@ -97,6 +101,9 @@ export function Conversation({
         ? ""
         : (draft?.thread ?? latest?.id ?? ""),
   );
+  useLayoutEffect(() => {
+    if (!task) selection.current = id;
+  }, [task, id, selection]);
   const thread = book.threads.find((r) => r.owner === owner && r.id === id);
   const [scope, choose] = useState(
     thread?.projectId ?? draft?.scope ?? defaultProject,
@@ -116,11 +123,8 @@ export function Conversation({
   const [options, toggle] = useState<Options>(draft?.options ?? defaultOptions);
   const [preview, show] = useState(false);
   const [error, report] = useState("");
-  const stream = useRef<HTMLDivElement>(null);
+  const [details, panel] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    if (stream.current) stream.current.scrollTop = stream.current.scrollHeight;
-  }, [thread?.messages.length, id, history, terminal]);
   const lastDelivery = new Map<string, string>();
   for (const message of thread?.messages ?? [])
     for (const delivery of message.deliveries)
@@ -175,14 +179,15 @@ export function Conversation({
   );
   function switchThread(next?: Thread) {
     select(next?.id ?? "");
-    choose(next?.projectId ?? defaultProject);
+    const saved = recallDraft(owner, book, next?.id ?? "");
+    choose(next?.projectId ?? saved?.scope ?? defaultProject);
     viewTerminal(false);
     browse(false);
     transfer(undefined);
     show(false);
-    edit("");
+    setBody(saved?.body ?? "");
     report("");
-    toggle(defaultOptions);
+    toggle(saved?.options ?? defaultOptions);
   }
   if (history)
     return (
@@ -228,8 +233,10 @@ export function Conversation({
         t,
       );
       select(result.thread);
-      if (!handoff)
+      if (!handoff) {
+        keepDraft(owner, undefined, id);
         keepDraft(owner, { thread: result.thread, scope, body, options });
+      }
     } catch (e) {
       report(getErrorMessage(e, t("failed")));
     } finally {
@@ -243,7 +250,7 @@ export function Conversation({
     try {
       const result = await dispatch(request, t);
       rotate(crypto.randomUUID());
-      if (!task) keepDraft(owner);
+      if (!task && !handoff) keepDraft(owner, undefined, id);
       setBody("");
       show(false);
       select(result.thread);
@@ -262,8 +269,27 @@ export function Conversation({
     show(false);
     input.current?.focus();
   };
+  function changeProject(v: string) {
+    if (scope === v) return;
+    transfer(undefined);
+    const text = handoff || (!task && scope && id) ? "" : body;
+    if (!task && !handoff) {
+      keepDraft(owner, {
+        body: text,
+        scope: v,
+        thread: "",
+        options: defaultOptions,
+      });
+    }
+    setBody(text);
+    toggle(defaultOptions);
+    choose(v);
+    select("");
+    show(false);
+    report("");
+  }
   return (
-    <section className="at-page">
+    <section className={task ? "at-page" : "at-page at-conversation"}>
       <ChatHeader
         title={title}
         task={task}
@@ -276,55 +302,54 @@ export function Conversation({
           if (!on) requestAnimationFrame(() => input.current?.focus());
         }}
         browse={browse}
-        switchThread={switchThread}
+        details={details}
+        toggleDetails={() => panel(!details)}
       />
-      <div className="at-scope">
-        {revisionOf ? (
-          <p>
-            {t("return")} · {project?.name} ·{" "}
-            {recipients.map((p) => p.name).join(" / ")}
-          </p>
-        ) : (
-          <ProjectPick
-            value={project?.id ?? ""}
-            projects={availableProjects}
-            choose={(v) => {
-              if (handoff) {
-                transfer(undefined);
-                edit("");
-              }
-              if (!task && !handoff) {
-                if (scope) {
-                  keepDraft(owner);
-                  setBody("");
-                } else
-                  keepDraft(owner, {
-                    body,
-                    scope: v,
-                    thread: "",
-                    options: defaultOptions,
-                  });
-              }
-              toggle(defaultOptions);
-              choose(v);
-              select("");
-              show(false);
-              report("");
-            }}
-          />
-        )}
-        {terminal && room && (
-          <Pick
-            label={t("terminalMember")}
-            value={selected.id}
-            options={team.map((m) => [m.id, m.name])}
-            onChange={(id) => {
-              selectSeat(id);
-              report("");
-            }}
-          />
-        )}
-      </div>
+      {!task && details && (
+        <div className="at-details">
+          <strong>{t("chatDetails")}</strong>
+          {(room ? team : [person]).map((p) => (
+            <div key={p.id}>
+              {p.name} · {p.machine?.name ?? t("local")} · {p.tool}
+              <small>{p.role}</small>
+            </div>
+          ))}
+          <div>
+            {project?.name ?? t("chooseProject")}
+            <small>{project?.path}</small>
+          </div>
+          <button className="at-link" onClick={() => switchThread()}>
+            {t("newChat")}
+          </button>
+        </div>
+      )}
+      {(task || terminal) && (
+        <div className="at-scope">
+          {revisionOf ? (
+            <p>
+              {t("return")} · {project?.name} ·{" "}
+              {recipients.map((p) => p.name).join(" / ")}
+            </p>
+          ) : (
+            <ProjectPick
+              value={project?.id ?? ""}
+              projects={availableProjects}
+              choose={changeProject}
+            />
+          )}
+          {terminal && room && (
+            <Pick
+              label={t("terminalMember")}
+              value={selected.id}
+              options={team.map((m) => [m.id, m.name])}
+              onChange={(id) => {
+                selectSeat(id);
+                report("");
+              }}
+            />
+          )}
+        </div>
+      )}
       <SegmentedTabPanel
         id="at-chat"
         tab="terminal"
@@ -374,112 +399,116 @@ export function Conversation({
         active={!terminal}
         className={terminal ? "hidden" : "at-chat"}
       >
-        <div className="at-scroll" ref={stream}>
-          <div className="at-body">
-            {task && !revisionOf && (
-              <div className="at-pair">
-                <Pick
-                  label={t("executor")}
-                  value={executor}
-                  options={team.map((m) => [m.id, m.name])}
-                  onChange={(v) => {
-                    pick(v);
-                    check("");
-                    choose("");
-                    show(false);
-                  }}
-                />
-                <Pick
-                  label={t("reviewer")}
-                  value={review}
-                  options={[
-                    ["", t("none")],
-                    ...team
-                      .filter((p) => p.id !== executor)
-                      .map((m): [string, string] => [m.id, m.name]),
-                  ]}
-                  onChange={(v) => {
-                    check(v);
-                    show(false);
-                  }}
-                />
+        <ChatStream
+          thread={id}
+          count={thread?.messages.length ?? 0}
+          active={!terminal}
+        >
+          {task && !revisionOf && (
+            <div className="at-pair">
+              <Pick
+                label={t("executor")}
+                value={executor}
+                options={team.map((m) => [m.id, m.name])}
+                onChange={(v) => {
+                  pick(v);
+                  check("");
+                  choose("");
+                  show(false);
+                }}
+              />
+              <Pick
+                label={t("reviewer")}
+                value={review}
+                options={[
+                  ["", t("none")],
+                  ...team
+                    .filter((p) => p.id !== executor)
+                    .map((m): [string, string] => [m.id, m.name]),
+                ]}
+                onChange={(v) => {
+                  check(v);
+                  show(false);
+                }}
+              />
+            </div>
+          )}
+          {!availableProjects.length && (
+            <p className="at-warn">
+              {t("notLinked")}{" "}
+              <button className="at-link" onClick={settings}>
+                {t("settings")}
+              </button>
+            </p>
+          )}
+          {thread && !project && <p role="alert">{t("changed")}</p>}
+          {!thread && (
+            <div className="at-intro">
+              {room ? <Users size={28} /> : <UserRound size={28} />}
+              <h2>{title}</h2>
+              <p>{room ? t("roomHint") : primary.role}</p>
+              <small>
+                {team
+                  .filter((p) => room || p.id === primary.id)
+                  .map((p) => p.name + " · " + (p.machine?.name ?? t("local")))
+                  .join(" / ")}
+              </small>
+            </div>
+          )}
+          {thread?.messages.map((m) => (
+            <article key={m.id} className="at-stack">
+              <div
+                title={new Date(m.at).toLocaleString()}
+                className={m.terminalOnly ? "at-event" : "at-mine"}
+              >
+                {task && <small>{new Date(m.at).toLocaleString()}</small>}
+                <p className="at-text">{m.body}</p>
               </div>
-            )}
-            {!availableProjects.length && (
-              <p className="at-warn">
-                {t("notLinked")}{" "}
-                <button className="at-link" onClick={settings}>
-                  {t("settings")}
+              {!m.deliveries.length && <small>{t("noteOnly")}</small>}
+              {m.deliveries.map((d) => (
+                <DeliveryCard
+                  key={d.id}
+                  row={d}
+                  chat={!task}
+                  group={!!room}
+                  viewTerminal={
+                    !task &&
+                    lastDelivery.get(d.member) === d.id &&
+                    (!room || m.seats?.includes(room.seats[d.member]))
+                      ? () => {
+                          selectSeat(d.member);
+                          viewTerminal(true);
+                        }
+                      : undefined
+                  }
+                  latest={
+                    !terminal &&
+                    lastDelivery.get(d.member) === d.id &&
+                    (!room || !!m.seats?.includes(room.seats[d.member]))
+                  }
+                  handoff={
+                    room &&
+                    m.seats?.includes(room.seats[d.member]) &&
+                    team.some((p) => p.id !== d.member)
+                      ? (text) => {
+                          transfer({
+                            from: d.member,
+                            to: team.find((p) => p.id !== d.member)!.id,
+                          });
+                          reply(text);
+                        }
+                      : undefined
+                  }
+                />
+              ))}
+              {room && assign && (
+                <button className="at-link" onClick={() => assign(m.body)}>
+                  {t("toTask")}
                 </button>
-              </p>
-            )}
-            {thread && !project && <p role="alert">{t("changed")}</p>}
-            {!thread && (
-              <div className="at-intro">
-                {room ? <Users size={28} /> : <UserRound size={28} />}
-                <h2>{title}</h2>
-                <p>{room ? t("roomHint") : primary.role}</p>
-                <small>
-                  {team
-                    .filter((p) => room || p.id === primary.id)
-                    .map(
-                      (p) => p.name + " · " + (p.machine?.name ?? t("local")),
-                    )
-                    .join(" / ")}
-                </small>
-              </div>
-            )}
-            {thread?.messages.map((m) => (
-              <article key={m.id} className="at-stack">
-                <div className={m.terminalOnly ? "at-event" : "at-mine"}>
-                  <small>{new Date(m.at).toLocaleString()}</small>
-                  <p className="at-text">{m.body}</p>
-                </div>
-                {!m.deliveries.length && <small>{t("noteOnly")}</small>}
-                {m.deliveries.map((d) => (
-                  <DeliveryCard
-                    key={d.id}
-                    row={d}
-                    chat={!task}
-                    viewTerminal={
-                      !task &&
-                      lastDelivery.get(d.member) === d.id &&
-                      (!room || m.seats?.includes(room.seats[d.member]))
-                        ? () => {
-                            selectSeat(d.member);
-                            viewTerminal(true);
-                          }
-                        : undefined
-                    }
-                    latest={
-                      !terminal &&
-                      lastDelivery.get(d.member) === d.id &&
-                      (!room || !!m.seats?.includes(room.seats[d.member]))
-                    }
-                    handoff={
-                      room &&
-                      m.seats?.includes(room.seats[d.member]) &&
-                      team.some((p) => p.id !== d.member)
-                        ? (text) => {
-                            transfer({
-                              from: d.member,
-                              to: team.find((p) => p.id !== d.member)!.id,
-                            });
-                            reply(text);
-                          }
-                        : undefined
-                    }
-                  />
-                ))}
-                {room && assign && (
-                  <button className="at-link" onClick={() => assign(m.body)}>
-                    {t("toTask")}
-                  </button>
-                )}
-              </article>
-            ))}
-          </div>
-        </div>
+              )}
+            </article>
+          ))}
+        </ChatStream>
         <div className="at-compose">
           {pending && <small role="status">{t("sending")}</small>}
           {changed && <p role="alert">{t("changed")}</p>}
@@ -523,70 +552,21 @@ export function Conversation({
                 prepare={prepare}
                 task={task}
               />
-              <div className="at-line">
-                {room && !handoff && (
-                  <>
-                    <ThemedSelect
-                      aria-label={t("replyMode")}
-                      value={room.replyTo}
-                      onChange={(e) => {
-                        const replyTo = e.target.value;
-                        void workspace
-                          .change((b) => ({
-                            ...b,
-                            rooms: b.rooms.map((r) =>
-                              r.id === room.id ? { ...r, replyTo } : r,
-                            ),
-                          }))
-                          .catch(() => {});
-                      }}
-                    >
-                      <option value="mentions">{t("mentions")}</option>
-                      {team.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                      <option value="all">{t("all")}</option>
-                    </ThemedSelect>
-                  </>
-                )}
-                <small className="at-fill">
-                  {!addressed
-                    ? t("badMention")
-                    : incompatible.length
-                      ? incompatible.map((p) => p.name).join(", ") +
-                        " · " +
-                        t("notLinked")
-                      : !recipients.length
-                        ? t("noteOnly")
-                        : recipients.map((p) => p.name).join(" · ")}
-                </small>
-                {!confirm && recipients.length === 1 && (
-                  <button
-                    className="at-link"
-                    disabled={!canSend}
-                    onClick={() => show(true)}
-                    title={t("reviewContext")}
-                  >
-                    {t("preview")}
-                  </button>
-                )}
-                <button
-                  disabled={!canSend}
-                  className="app-button-primary"
-                  onClick={prepare}
-                >
-                  {t(
-                    confirm
-                      ? "preview"
-                      : recipients.length
-                        ? "sendNow"
-                        : "save",
-                  )}
-                  <ArrowUp size={15} />
-                </button>
-              </div>
+              <ChatTools
+                task={task}
+                project={project}
+                availableProjects={availableProjects}
+                changeProject={changeProject}
+                room={handoff ? undefined : room}
+                team={team}
+                recipients={recipients}
+                invalid={!addressed}
+                incompatible={incompatible}
+                confirm={confirm}
+                canSend={canSend}
+                preview={() => show(true)}
+                prepare={prepare}
+              />
             </>
           )}
         </div>

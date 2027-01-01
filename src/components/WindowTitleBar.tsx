@@ -99,7 +99,7 @@ export function WindowTitleBar({
     "/": t("sidebar.dashboard"),
     "/tasks": t("tasks.title"),
     [workbenchModules.contributions.path]: t("contributions.title"),
-    [workbenchModules.messages.path]: t("agentTeam.messages"),
+    [workbenchModules.messages.path]: t("agentTeam.title"),
     [workbenchModules["agent-team"].path]: t("agentTeam.title"),
     "/automation": t("automation.title"),
     [workbenchModules["fleet-monitor"].path]: t("fleetMonitor.title"),

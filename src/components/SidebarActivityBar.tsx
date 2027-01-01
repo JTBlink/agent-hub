@@ -7,6 +7,7 @@ import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { cn } from "../utils";
 import { workbenchModules } from "../app/product/workbench";
+import { useBotEntryPath } from "../hooks/useBotEntryPath";
 import { activityEntry } from "../app/product/activityEntries";
 import { useSidebarPreferences } from "../app/product/sidebarPreferences";
 import { activeSidebarPanel, type SidebarPanel } from "../lib/sidebarSections";
@@ -38,6 +39,7 @@ export function SidebarActivityBar({
   const { visiblePrimary, visibleBottom } = useSidebarPreferences();
   const { pathname } = useLocation();
   const routePanel = activeSidebarPanel(pathname);
+  const botPath = useBotEntryPath(pathname);
   const fleetActiveCount = useFleetMonitorActiveCount();
   const fleetActivityUrl = useFleetMonitorActivityUrl();
   const automationStatusId = useId();
@@ -54,19 +56,18 @@ export function SidebarActivityBar({
   }) => {
     const isAutomation = item.path === workbenchModules.automation.path;
     const ownedPanel =
-      item.path === workbenchModules.messages.path
-        ? "messages"
-        : item.path === workbenchModules["agent-team"].path
-          ? "agent-team"
-          : item.path === workbenchModules.toolbox.path
-            ? "toolbox"
-            : isAutomation
-              ? "automation"
-              : item.path === workbenchModules["fleet-monitor"].path
-                ? "fleet-monitor"
-                : item.path === workbenchModules.contributions.path
-                  ? "contributions"
-                  : undefined;
+      item.path === workbenchModules.messages.path ||
+      item.path === workbenchModules["agent-team"].path
+        ? "agent-team"
+        : item.path === workbenchModules.toolbox.path
+          ? "toolbox"
+          : isAutomation
+            ? "automation"
+            : item.path === workbenchModules["fleet-monitor"].path
+              ? "fleet-monitor"
+              : item.path === workbenchModules.contributions.path
+                ? "contributions"
+                : undefined;
     const active = ownedPanel
       ? routePanel === ownedPanel && selectedPanel === ownedPanel
       : !panelActive &&
@@ -99,8 +100,11 @@ export function SidebarActivityBar({
                   event.shiftKey
                 )
                   return;
-                if (ownedPanel === "toolbox" && routePanel !== "toolbox") {
-                  onSelectPanel("toolbox", "open");
+                if (
+                  (ownedPanel === "toolbox" || ownedPanel === "agent-team") &&
+                  routePanel !== ownedPanel
+                ) {
+                  onSelectPanel(ownedPanel, "open");
                   return;
                 }
                 if (ownedPanel !== "toolbox" && pathname !== item.path) return;
@@ -208,7 +212,7 @@ export function SidebarActivityBar({
         {entry.path
           ? renderLink({
               name,
-              path: entry.path,
+              path: id === "agent-team" ? botPath : entry.path,
               icon: entry.icon,
               update: id === "settings",
             })

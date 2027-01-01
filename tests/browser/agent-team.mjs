@@ -37,15 +37,45 @@ try {
   await side.waitFor();
   await verify(side, "Coco");
   await verify(side, "AutoTeam");
-  assert.equal(await side.locator(".at-row").count(), 2);
+  assert.equal(await side.locator(".at-row .at-face").count(), 2);
+  const directoryTab = side.getByRole("tab", { selected: true });
+  await directoryTab.press("ArrowLeft");
+  await side.getByText("单聊", { exact: true }).waitFor();
+  await side.locator('[role="tab"][aria-selected="true"]:focus').waitFor();
+  await p.keyboard.press("ArrowRight");
+  await side.getByText("AutoTeam").waitFor();
+  await side.locator('[role="tab"][aria-selected="true"]:focus').waitFor();
   const switchMode = async (name) =>
     main.getByRole("tab", { name, exact: true }).click();
   const message = main.getByRole("textbox", { name: "消息", exact: true });
+  await nav("Coco");
   await click("对话");
   await message.fill("Hello Coco");
   await message.press("Enter");
   await main.getByText("Hello Coco", { exact: true }).waitFor();
   await main.getByText("Preview · Terminal output", { exact: true }).waitFor();
+  await main.getByTitle("复制回复").waitFor();
+  const column = await main.locator(".at-stream .at-body").boundingBox();
+  const inputBox = await main.locator(".at-compose").boundingBox();
+  assert(
+    Math.abs(column.x - inputBox.x) < 2 &&
+      Math.abs(column.width - inputBox.width) < 2,
+  );
+  await message.fill("unsent draft");
+  await message.press("Shift+Enter");
+  assert.equal(await message.inputValue(), "unsent draft\n");
+  await side.getByRole("tab", { name: "小队" }).click();
+  await side.getByText("AutoTeam").waitFor();
+  await side.getByRole("tab", { name: "聊天" }).click();
+  await message.waitFor();
+  assert.equal(await message.inputValue(), "unsent draft\n");
+  await side.getByTitle("新会话", { exact: true }).click();
+  await main.locator(".at-intro").waitFor();
+  assert.equal(await message.inputValue(), "");
+  await message.fill("separate");
+  await side.getByTitle("Hello Coco", { exact: true }).click();
+  await main.locator(".at-mine").waitFor();
+  assert.equal(await message.inputValue(), "unsent draft\n");
   await message.fill("unsent draft");
   await switchMode("终端");
   await main.locator(".at-terminal .xterm").waitFor();
@@ -76,10 +106,20 @@ try {
   await verify(main, "demo-web");
   await p.reload();
   await main.waitFor();
+  await nav("Coco");
   await verify(main, "demo-api");
   const activity = async (name) => {
-    await p.getByRole("link", { name, exact: true }).click();
-    await p.getByRole("navigation", { name, exact: true }).waitFor();
+    const tab = side.getByRole("tab", { name, exact: true });
+    await tab.click();
+    await side
+      .getByRole("tab", { name, exact: true, selected: true })
+      .waitFor();
+    assert.equal(
+      await l(
+        'a[data-sidebar-panel="agent-team"][aria-current="page"]',
+      ).count(),
+      1,
+    );
   };
   await click("对话");
   await side.getByText("单聊", { exact: true }).waitFor();
@@ -100,7 +140,7 @@ try {
   await click("返回");
   await side.getByText("AutoTeam").waitFor();
   await verify(main, "Check status");
-  await click("新建 Agent 或群聊");
+
   await nav("新建 Agent");
   await p.getByLabel("名称", { exact: true }).fill("Review");
   await p.getByLabel("职责与工作方式").fill("Review only");
@@ -160,7 +200,7 @@ try {
   await click("确认发送 · 1");
   await verify(main, "pass @everyone");
 
-  await activity("Agent");
+  await activity("小队");
   assert(!(await side.innerText()).includes("Coco · Review"));
   // Review an existing execution, then return and accept a separate assignment.
   await nav("AutoTeam");
@@ -172,9 +212,11 @@ try {
   await verify(main, "128");
   await btn("加入验收").first().click();
   await verify(main, "待验收");
+  await verify(side.locator(".at-count"), "1");
   await main.locator("textarea").first().fill("verified");
   await click("确认验收并归档");
   await verify(main, "已归档");
+  assert.equal(await side.locator(".at-count").count(), 0);
   await nav("AutoTeam");
   await click("分派任务");
   await choose("执行项目", /demo-api/);
@@ -197,21 +239,41 @@ try {
   await nav("AutoTeam");
   assert(await main.evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
   assert.equal(await l("dialog[open]").count(), 0);
-  await activity("消息");
+  await activity("聊天");
   await nav("Coco · Review");
+  assert(
+    await main
+      .locator(".at-compose")
+      .evaluate((e) => e.scrollWidth <= e.clientWidth + 1),
+  );
+  await main.getByText("Just a note", { exact: true }).waitFor();
+  const stream = main.locator(".at-stream .at-scroll");
+  await p.waitForFunction(
+    () => document.querySelector(".at-stream .at-scroll")?.scrollTop > 40,
+  );
+  await stream.hover();
+  await p.mouse.wheel(0, -800);
+
+  await main.getByTitle("回到最新消息").click();
+  assert(
+    await stream.evaluate(
+      (e) => e.scrollHeight - e.clientHeight - e.scrollTop < 2,
+    ),
+  );
   await main.getByTitle("设置", { exact: true }).click();
   await click("解散群聊");
   await click("确认删除");
   await side.getByText("AutoTeam").waitFor();
-  await nav("Review");
+  await activity("聊天");
+  await side.getByTitle("Review · 设置").click();
   await click("Agent 设置");
   await click("删除 Agent");
   await click("确认删除");
   await verify(main, "Coco");
-  assert.equal(await side.locator(".at-row").count(), 2);
+  assert.equal(await side.locator(".at-row .at-face").count(), 2);
   await p.reload();
   await side.waitFor();
-  assert.equal(await side.locator(".at-row").count(), 2);
+  assert.equal(await side.locator(".at-row .at-face").count(), 2);
   assert.deepEqual(errors, []);
 } finally {
   await b.close();

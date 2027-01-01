@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowUpRight, RotateCw, TerminalSquare } from "lucide-react";
+import { CopyTextButton } from "../../components/CopyTextButton";
+import {
+  Bookmark,
+  ChevronUp,
+  ArrowUpRight,
+  RotateCw,
+  TerminalSquare,
+} from "lucide-react";
 import { useOpenAgentTerminal } from "../../hooks/useNavigateWorkspace";
 import { getErrorMessage } from "../../lib/error";
 import { remoteUrl } from "@app/herdr";
@@ -28,11 +35,13 @@ export function DeliveryCard({
   row,
   viewTerminal,
   chat,
+  group,
   latest = false,
   handoff,
 }: {
   row: Delivery;
   chat?: boolean;
+  group?: boolean;
   viewTerminal?: () => void;
   latest?: boolean;
   handoff?: (msg: string) => void;
@@ -121,23 +130,30 @@ export function DeliveryCard({
       wait(false);
     }
   }
+  const answer = row.answer || (result?.structured ? result.output : "");
+  const compact =
+    chat && row.state === "sent" && !!answer && result?.status !== "working";
   return (
     <div className={chat ? "at-result at-chat-result" : "at-result"}>
-      <div className="at-line">
-        <strong>{row.name}</strong>
-        <small className="at-fill">
-          {row.machine?.name ?? t("local")} · {row.tool}
-        </small>
-        <span className={row.state === "sent" ? "at-good" : "at-warn"}>
-          {t(
-            result?.status === "working"
-              ? "working"
-              : row.state === "sending"
-                ? "unknown"
-                : row.state,
+      {(!compact || group) && (
+        <div className="at-line">
+          <strong>{row.name}</strong>
+          <small className="at-fill">
+            {row.machine?.name ?? t("local")} · {row.tool}
+          </small>
+          {!compact && (
+            <span className={row.state === "sent" ? "at-good" : "at-warn"}>
+              {t(
+                result?.status === "working"
+                  ? "working"
+                  : row.state === "sending"
+                    ? "unknown"
+                    : row.state,
+              )}
+            </span>
           )}
-        </span>
-      </div>
+        </div>
+      )}
       {row.warning && <p className="at-warn">{row.warning}</p>}
       {row.answer && <p className="at-text">{row.answer}</p>}
       {result?.structured && !row.answer && (
@@ -146,24 +162,59 @@ export function DeliveryCard({
         </p>
       )}
       {target && (
-        <div className="at-line">
+        <div className={chat ? "at-line at-turn-actions" : "at-line"}>
+          {chat && answer && (
+            <CopyTextButton
+              text={answer}
+              label={t("copyReply")}
+              copiedMessage={t("copiedReply")}
+            />
+          )}
           <button
+            title={t("read")}
             className="at-link"
             disabled={busy}
             onClick={() => void refresh()}
           >
             <RotateCw size={14} />
-            {t("read")}
+            {!chat && t("read")}
           </button>
           <button
             className="at-link"
             disabled={busy}
+            title={t("terminal")}
             onClick={viewTerminal ?? (() => void open())}
           >
             <TerminalSquare size={14} />
-            {t("terminal")}
+            {!chat && t("terminal")}
             {!viewTerminal && <ArrowUpRight size={13} />}
           </button>
+          {result && (
+            <>
+              <button
+                title={t("collapse")}
+                className="at-link"
+                onClick={() => {
+                  setWatch(false);
+                  set(undefined);
+                }}
+              >
+                {chat ? <ChevronUp size={15} /> : t("collapse")}
+              </button>
+              <button
+                className="at-link"
+                title={t("saveExcerpt")}
+                onClick={() =>
+                  edit(
+                    row.answer ??
+                      (result.structured ? result.output.slice(0, 4000) : ""),
+                  )
+                }
+              >
+                {chat ? <Bookmark size={15} /> : t("saveExcerpt")}
+              </button>
+            </>
+          )}
           {row.answer && handoff && (
             <button className="at-link" onClick={() => handoff(row.answer!)}>
               {t("handoff")}
@@ -182,28 +233,6 @@ export function DeliveryCard({
               <pre>{result.output || t("noResult")}</pre>
             </>
           )}
-          <div className="at-line">
-            <button
-              className="at-link"
-              onClick={() => {
-                setWatch(false);
-                set(undefined);
-              }}
-            >
-              {t("collapse")}
-            </button>
-            <button
-              className="at-link"
-              onClick={() =>
-                edit(
-                  row.answer ??
-                    (result.structured ? result.output.slice(0, 4000) : ""),
-                )
-              }
-            >
-              {t("saveExcerpt")}
-            </button>
-          </div>
         </>
       )}
       {excerpt !== undefined && (

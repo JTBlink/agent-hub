@@ -1,5 +1,13 @@
 {
   "agentTeam": {
+    "recents": "最近會話",
+    "squadMembers": "小隊成員",
+    "jumpLatest": "回到最新訊息",
+    "copyReply": "複製回覆",
+    "copiedReply": "已複製回覆",
+    "chatDetails": "會話詳情",
+    "assignTeam": "分派小隊任務",
+    "squad": "小隊",
     "messages": "訊息",
     "direct": "私訊",
     "searchChats": "搜尋群組、成員或專案",

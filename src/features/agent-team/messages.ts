@@ -1,11 +1,13 @@
 import { leaderId, type Book, type Thread } from "./model";
-export function messageIndex(book: Book) {
+export function chatThreads(book: Book) {
   const tasks = new Set(book.runs.map((r) => r.thread));
+  return book.threads.filter((th) => !tasks.has(th.id));
+}
+export function messageIndex(book: Book) {
   const latest = new Map<string, Thread>();
   // The journal prepends a thread on every send. Task instructions stay in the task record.
-  for (const thread of book.threads) {
-    if (!tasks.has(thread.id) && !latest.has(thread.owner))
-      latest.set(thread.owner, thread);
+  for (const thread of chatThreads(book)) {
+    if (!latest.has(thread.owner)) latest.set(thread.owner, thread);
   }
   return latest;
 }
@@ -14,16 +16,20 @@ export function initialMessage(book: Book, params: URLSearchParams) {
   if (params.has("newGroup")) return { screen: "newRoom" as const };
   const chat = { screen: "chat" as const };
   const room = book.rooms.find((r) => r.id === params.get("room"));
-  if (room) return { ...chat, room: room.id };
   const person = book.people.find((p) => p.id === params.get("member"));
-  if (person) {
-    const thread = book.threads.find(
-      (th) =>
-        th.owner === person.id &&
-        th.id === params.get("thread") &&
-        !book.runs.some((r) => r.thread === th.id),
-    );
-    return { ...chat, member: person.id, thread: thread?.id };
+  if (room || person) {
+    const id = params.get("thread");
+    const thread =
+      id === ""
+        ? ""
+        : chatThreads(book).find(
+            (th) => th.owner === (room?.id ?? person?.id) && th.id === id,
+          )?.id;
+    return {
+      ...chat,
+      ...(room ? { room: room.id } : { member: person?.id }),
+      thread,
+    };
   }
   const owner = messageIndex(book).keys().next().value;
   return owner && book.rooms.some((r) => r.id === owner)
@@ -38,10 +44,14 @@ type Draft = {
   scope: string;
   options: import("./model").Options;
 };
-const drafts = new Map<string, Draft>();
+const drafts = new Map<string, Map<string, Draft>>();
 export function recallDraft(owner: string, book: Book, threadId?: string) {
-  const draft = drafts.get(owner);
-  if (!draft || (threadId && draft.thread !== threadId)) return;
+  const entries = drafts.get(owner);
+  const draft =
+    threadId === undefined
+      ? Array.from(entries?.values() ?? []).at(-1)
+      : entries?.get(threadId);
+  if (!draft) return;
   if (
     draft.thread &&
     !book.threads.some((th) => th.id === draft.thread && th.owner === owner)
@@ -49,7 +59,18 @@ export function recallDraft(owner: string, book: Book, threadId?: string) {
     return;
   return draft;
 }
-export function keepDraft(owner: string, draft?: Draft) {
-  if (!draft?.body) drafts.delete(owner);
-  else drafts.set(owner, draft);
+export function keepDraft(
+  owner: string,
+  draft?: Draft,
+  thread = draft?.thread,
+) {
+  if (thread === undefined) {
+    drafts.delete(owner);
+    return;
+  }
+  const entries = drafts.get(owner) ?? new Map<string, Draft>();
+  entries.delete(thread);
+  if (draft?.body) entries.set(thread, draft);
+  if (entries.size) drafts.set(owner, entries);
+  else drafts.delete(owner);
 }

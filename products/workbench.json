@@ -30,13 +30,13 @@
       "path": "/agents",
       "label": "agentTeam.title",
       "panelWidth": 244,
-      "icon": "robot"
+      "icon": "bot"
     },
     "messages": {
       "path": "/messages",
       "label": "agentTeam.messages",
       "panelWidth": 244,
-      "icon": "comment-discussion"
+      "icon": "bot-chat"
     },
     "automation": {
       "path": "/automation",

@@ -2,6 +2,7 @@ import { ChartColumn } from "lucide-react";
 import type { ComponentType } from "react";
 import "@vscode/codicons/dist/codicon.css";
 import { ApplicationManagementIcon } from "./ApplicationManagementIcon";
+import { BotIcon } from "./BotIcon";
 import { SkillIcon } from "./SkillIcon";
 
 export type ActivityIcon = string | ComponentType<{ className?: string }>;
@@ -17,6 +18,8 @@ export function ActivityBarIcon({
     const Icon = name;
     return <Icon className={className} />;
   }
+  if (name === "bot" || name === "bot-team" || name === "bot-chat")
+    return <BotIcon name={name} className={className} />;
   if (name === "applications")
     return <ApplicationManagementIcon className={className} />;
   if (name === "chart-column")

@@ -1,0 +1,153 @@
+.at-stream {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.at-conversation {
+  --chat-width: min(740px, calc(100% - clamp(24px, 6cqw, 64px)));
+}
+.at-conversation .at-chat-head {
+  min-height: 46px;
+  padding: 6px 12px;
+  background: transparent;
+  border: none;
+  gap: 4px;
+}
+.at-chat-head h1 {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.at-modes {
+  display: inline-flex;
+  gap: 3px;
+}
+.at-modes [aria-selected="true"],
+.at-chat-head [aria-pressed="true"] {
+  background: var(--color-accent-bg);
+  color: var(--color-accent);
+}
+.at-conversation .at-stream .at-body {
+  width: var(--chat-width);
+  padding: 26px 0 38px;
+  gap: 42px;
+}
+.at-conversation article.at-stack {
+  gap: 32px;
+  font-size: 14px;
+}
+.at-conversation .at-mine {
+  background: color-mix(in srgb, var(--color-accent) 13%, var(--color-bg));
+  padding: 10px 16px;
+  max-width: min(84%, 600px);
+  border-radius: 22px;
+  text-align: start;
+}
+.at-conversation .at-mine .at-text {
+  line-height: 1.6;
+}
+.at-conversation .at-chat-result {
+  border: none;
+  padding: 0;
+  gap: 8px;
+}
+.at-chat-result .at-turn-actions {
+  gap: 1px;
+  margin-inline-start: -5px;
+}
+.at-turn-actions :is(button, .at-link),
+.at-tools button.at-link {
+  padding: 6px;
+  border-radius: 7px;
+  color: var(--color-text-secondary);
+}
+.at-turn-actions button:hover,
+.at-tools button.at-link:hover {
+  color: var(--color-text-primary);
+  background: var(--color-surface-hover);
+  text-decoration: none;
+}
+.at-conversation .at-compose {
+  width: var(--chat-width);
+  margin: 4px auto clamp(12px, 2vh, 22px);
+  padding: 11px 10px 9px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 22px;
+  box-shadow: var(--shadow-card);
+  background: var(--color-surface);
+}
+.at-conversation .at-compose:focus-within {
+  border-color: var(--color-accent-border);
+  box-shadow: var(--shadow-card-hover);
+}
+.at-conversation .at-compose .at-input textarea {
+  display: block;
+  border: none;
+  outline: none;
+  background: transparent;
+  padding: 2px 5px;
+  margin: 0 0 6px;
+  font-size: 14px;
+  line-height: 1.55;
+  max-height: min(26vh, 220px);
+  min-height: 46px;
+}
+.at-conversation .at-input:has(button) textarea {
+  padding-right: 38px;
+}
+.at-conversation .at-tools {
+  gap: 6px;
+}
+.at-tools > .relative {
+  max-width: min(42%, 300px);
+}
+.at-tools .at-context-select.app-input {
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  padding: 5px;
+  gap: 5px;
+  height: 30px;
+}
+.at-tools .at-context-select.app-input:hover {
+  background: var(--color-surface-hover);
+}
+.at-tools .at-send.app-button-primary {
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  justify-content: center;
+}
+.at-tools .at-fill:empty {
+  flex-basis: 0;
+}
+.at-details {
+  width: var(--chat-width);
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  margin: 4px auto;
+  background: var(--color-surface);
+  border-radius: 12px;
+  max-height: 30%;
+  overflow: auto;
+}
+.at-jump {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 12px;
+  border-radius: 50%;
+  padding: 8px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  border: 1px solid var(--color-border);
+}
+.at-jump:hover {
+  background: var(--color-surface-hover);
+}

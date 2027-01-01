@@ -1,5 +1,12 @@
 import { SegmentedTabs } from "../../components/SegmentedTabs";
-import { History, Plus, Settings2 } from "lucide-react";
+import {
+  History,
+  ArrowLeft,
+  Settings2,
+  MessageSquareText,
+  Terminal,
+  PanelRight,
+} from "lucide-react";
 import { useText } from "./text";
 export function ChatHeader({
   title,
@@ -9,7 +16,8 @@ export function ChatHeader({
   back,
   viewTerminal,
   browse,
-  switchThread,
+  details,
+  toggleDetails,
 }: {
   title: string;
   task: boolean;
@@ -18,22 +26,42 @@ export function ChatHeader({
   back: () => void;
   viewTerminal: (on: boolean) => void;
   browse: (on: boolean) => void;
-  switchThread: () => void;
+  details: boolean;
+  toggleDetails: () => void;
 }) {
   const t = useText();
   return (
-    <header className="at-bar">
-      <button className="app-button-ghost" onClick={back}>
-        {t("back")}
+    <header className={task ? "at-bar" : "at-bar at-chat-head"}>
+      <button className="app-button-ghost" title={t("back")} onClick={back}>
+        <ArrowLeft size={16} />
       </button>
       <h1 className="at-fill">{title}</h1>
       {!task && (
         <SegmentedTabs
           id="at-chat"
+          className="at-modes"
+          buttonClassName="app-button-ghost"
+          labelClassName="sr-only"
           label={t("mode")}
           tabs={[
-            { id: "chat", label: t("chatMode") },
-            { id: "terminal", label: t("terminalMode") },
+            {
+              id: "chat",
+              label: t("chatMode"),
+              icon: (
+                <span title={t("chatMode")}>
+                  <MessageSquareText size={16} />
+                </span>
+              ),
+            },
+            {
+              id: "terminal",
+              label: t("terminalMode"),
+              icon: (
+                <span title={t("terminalMode")}>
+                  <Terminal size={16} />
+                </span>
+              ),
+            },
           ]}
           selected={terminal ? "terminal" : "chat"}
           onSelect={(mode) => {
@@ -52,10 +80,11 @@ export function ChatHeader({
           </button>
           <button
             className="app-button-ghost"
-            title={t("newChat")}
-            onClick={() => switchThread()}
+            title={t("chatDetails")}
+            aria-pressed={details}
+            onClick={toggleDetails}
           >
-            <Plus size={16} />
+            <PanelRight size={16} />
           </button>
           <button
             className="app-button-ghost"

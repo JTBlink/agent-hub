@@ -1,8 +1,13 @@
-import { useRef, useState, type RefObject } from "react";
+import { useRef, useState, useLayoutEffect, type RefObject } from "react";
 import { AtSign } from "lucide-react";
 import { MemberLine } from "./parts";
 import type { Profile } from "./model";
 import { useText } from "./text";
+
+function resize(field: HTMLTextAreaElement) {
+  field.style.height = "auto";
+  field.style.height = field.scrollHeight + "px";
+}
 
 export function MessageInput({
   input,
@@ -23,6 +28,20 @@ export function MessageInput({
   const [hidden, hide] = useState(false);
   const [current, choose] = useState(0);
   const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const field = input.current;
+    if (!field) return;
+    resize(field);
+    let width = field.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (width !== field.clientWidth) {
+        width = field.clientWidth;
+        if (width) resize(field);
+      }
+    });
+    observer.observe(field);
+    return () => observer.disconnect();
+  }, [body, input]);
   const token =
     team && !hidden && body.match(/(?:^|[^\w./+\-@＠])[@＠]([^@＠\n]*)$/u)?.[1];
   const choices =
@@ -67,7 +86,7 @@ export function MessageInput({
       <div className="at-input">
         <textarea
           ref={input}
-          rows={3}
+          rows={2}
           value={body}
           maxLength={8000}
           onChange={(e) => {
@@ -76,7 +95,8 @@ export function MessageInput({
             choose(0);
           }}
           onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) return;
+            if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229)
+              return;
             if (e.key === "Escape") hide(true);
             if (
               choices.length &&
