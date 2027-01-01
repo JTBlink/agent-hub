@@ -70,7 +70,7 @@ export function GroupEditor({
         {duplicate && <p role="alert">群聊名称已存在</p>}
         <div className="line">
           <b className="grow">选择成员 · {ids.length}</b>
-          <small>{room ? "至少保留 1 位 Agent" : "至少选择 2 位 Agent"}</small>
+          <small>{room ? "至少保留 1 位 Bot" : "至少选择 2 位 Bot"}</small>
         </div>
         <div className="gc-picker">
           {people.map((m) => (

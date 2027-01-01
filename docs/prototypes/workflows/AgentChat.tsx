@@ -276,7 +276,7 @@ export function AgentChat({
       </aside>
     );
   return (
-    <aside className="ag-chat" aria-label="Agent 会话">
+    <aside className="ag-chat" aria-label="Bot 会话">
       <div className="ag-bar line">
         <WorkspaceTabStrip label="会话标签">
           {[...recent].reverse().map(({ i, turns }, n) => (
@@ -309,7 +309,7 @@ export function AgentChat({
         </button>
         <button
           className="app-button-ghost"
-          title="Agent 设置"
+          title="Bot 设置"
           onClick={settings}
         >
           <Settings2 size={16} />
@@ -466,7 +466,7 @@ export function AgentChat({
                   )}
                   {m.settings && (
                     <button className="ag-ref" onClick={settings}>
-                      查看 Agent 设置
+                      查看 Bot 设置
                     </button>
                   )}
                 </>

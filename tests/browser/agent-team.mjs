@@ -35,6 +35,7 @@ const l = (s) => p.locator(s),
 try {
   await p.goto(url);
   await side.waitFor();
+  await verify(side, "Bot · 小队");
   await verify(side, "Coco");
   await verify(side, "AutoTeam");
   assert.equal(await side.locator(".at-row .at-face").count(), 2);
@@ -53,6 +54,7 @@ try {
   const message = main.getByRole("textbox", { name: "消息", exact: true });
   await nav("Coco");
   await click("对话");
+  await side.getByRole("heading", { name: "Bot · 聊天" }).waitFor();
   await choose("执行模式", /终端托管/);
   await message.fill("Hello Coco");
   await message.press("Enter");
@@ -100,7 +102,7 @@ try {
   await click("返回");
   await side.getByText("AutoTeam").waitFor();
   // Only the selected project notes may enter the prompt.
-  await click("Agent 设置");
+  await click("Bot 设置");
   await check("demo-web");
   await check("demo-api");
   await p.getByLabel("项目记忆 · demo-web").fill("WEB NOTES");
@@ -145,7 +147,7 @@ try {
   await side.getByText("AutoTeam").waitFor();
   await verify(main, "Check status");
 
-  await nav("新建 Agent");
+  await nav("新建 Bot");
   await p.getByLabel("名称", { exact: true }).fill("Review");
   await p.getByLabel("职责与工作方式").fill("Review only");
   await choose("执行机器", /build-01/);
@@ -154,12 +156,46 @@ try {
   await check("加入小队");
   await click("保存");
   await verify(main, "Review");
+  // A paired Bot responds directly in chat. The terminal transport reads only tagged replies.
+  await click("对话");
+  const remoteInput = main.getByLabel("消息", { exact: true });
+  await remoteInput.fill("Remote chat");
+  await remoteInput.press("Enter");
+  await main.locator(".at-answer").getByText("Partial reply").waitFor();
+  await click("允许一次");
+  await main.locator(".at-answer").getByText("Approved result").waitFor();
+  await main.getByTitle("新会话", { exact: true }).click();
+  await choose("执行模式", /终端托管/);
+  await remoteInput.fill("Remote terminal");
+  await remoteInput.press("Enter");
+  await main.locator(".at-answer").getByText("Verified remote reply").waitFor();
+  assert(!(await main.innerText()).includes("Preview · build-01"));
+  await remoteInput.fill("Second message");
+  await remoteInput.press("Enter");
+  await main
+    .locator(".at-answer")
+    .getByText("Verified remote reply · Second message")
+    .waitFor();
+  await p.reload();
+  await nav("Review");
+  await click("对话");
+  await main
+    .locator(".at-answer")
+    .getByText("Verified remote reply · Remote terminal")
+    .waitFor();
+  await main
+    .locator(".at-answer")
+    .getByText("Verified remote reply · Second message")
+    .waitFor();
+  await click("返回");
+  await nav("Review");
   // No implicit broadcast, and a handoff cannot expand its audience.
   await click("新建群聊");
   await main.locator(".at-row").filter({ hasText: "Coco" }).click();
   await main.locator(".at-row").filter({ hasText: "Review" }).click();
   await click("保存");
   await choose("执行项目", /demo-api/);
+  await choose("执行模式", /终端托管/);
   await verify(main.locator('button[aria-label="回复方式"]'), "Coco");
   await choose("回复方式", /仅被 @ 时回复/);
   await main.getByLabel("消息", { exact: true }).fill("Just a note");
@@ -279,22 +315,22 @@ try {
   await side.getByText("AutoTeam").waitFor();
   await activity("聊天");
   await side.getByTitle("Review · 设置").click();
-  await click("Agent 设置");
-  await click("删除 Agent");
+  await click("Bot 设置");
+  await click("删除 Bot");
   await click("确认删除");
   await verify(main, "Coco");
   assert.equal(await side.locator(".at-row .at-face").count(), 2);
   await p.reload();
   await side.waitFor();
   assert.equal(await side.locator(".at-row .at-face").count(), 2);
-  await p.evaluate(() => sessionStorage.removeItem("agent-team-fixture"));
+  await p.evaluate(() => sessionStorage.clear());
   await p.goto(
     origin + "/tests/browser/product-preview.html?view=worktree&workspace-chat",
   );
-  const entry = p.getByRole("link", { name: "Agent · 聊天" });
+  const entry = p.getByRole("link", { name: "Bot · 聊天" });
   const visibleStrip = l(".terminal-tab-strip:visible");
   await visibleStrip.getByRole("tab", { name: "终端 1" }).waitFor();
-  const squad = p.getByRole("link", { name: "Agent · 小队", exact: true });
+  const squad = p.getByRole("link", { name: "Bot · 小队", exact: true });
   await squad.click();
   await side.getByText("AutoTeam").waitFor();
   await header.getByTitle("工作空间", { exact: true }).click();
@@ -459,7 +495,7 @@ try {
   // An ordinary post wakes the first picked member, even when the directory lists Coco first.
   await p.evaluate(() => sessionStorage.clear());
   await p.goto(url);
-  await nav("新建 Agent");
+  await nav("新建 Bot");
   await p.getByLabel("名称", { exact: true }).fill("Reviewer");
   await p.getByLabel("职责与工作方式").fill("Review");
   await click("保存");
@@ -504,7 +540,7 @@ try {
   await p.evaluate(() => sessionStorage.clear());
   await p.goto(url);
   await nav("Coco");
-  await click("Agent 设置");
+  await click("Bot 设置");
   await choose("执行工具", /OpenCode/);
   await click("检测接入能力 · ACP");
   await main.getByText("连接正常，支持恢复会话").waitFor();

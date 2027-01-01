@@ -178,7 +178,7 @@ export function AgentForm({
     );
   return (
     <div className="form">
-      <h2>{people.some((a) => a.id === p.id) ? "Agent 设置" : "新建 Agent"}</h2>
+      <h2>{people.some((a) => a.id === p.id) ? "Bot 设置" : "新建 Bot"}</h2>
       <label>
         名称
         <input

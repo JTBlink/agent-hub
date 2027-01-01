@@ -180,6 +180,9 @@ export function ChatTimeline({
                     !task && latest ? () => view(d.member) : undefined
                   }
                   latest={turn ? !!active : !terminal && latest}
+                  restore={
+                    !task && !terminal && seated && !latest && !m.terminalOnly
+                  }
                   quote={
                     !task && seated
                       ? (text) =>

@@ -7,7 +7,7 @@
 - **Skill**：以 `SKILL.md` 为入口的能力目录，可包含脚本和资料。
 - **技能库**：由应用管理的 Skill 内容、来源和标签；默认内容存放于 `~/.agent-hub/skills`，应用数据库、配置和日志仍在 `~/.agent-hub`。技能按 Agent 原生目录规则部署；技能库不再提供整库共享链接开关。
 - **Agent / Tool**：可以使用 Skills 的宿主工具，由 Rust 工具适配器定义目录；安装状态以可执行文件、桌面应用或已安装宿主的扩展为证据，Skills 与配置目录不构成安装证据。
-- **Agent 工作台** 中的 Agent 是持久化的协作身份，使用 Codex 或 Claude Code 执行任务。默认只有 Coco 和自动化小队 AutoTeam。群聊按需创建，成员与小队分别维护，见[模块说明](docs/architecture/agent-team.md)。
+- **Bot 工作台** 中的 Bot 是持久化的协作身份，使用 Codex 或 Claude Code 执行任务。默认只有 Coco 和自动化小队 AutoTeam。群聊按需创建，成员与小队分别维护，见[模块说明](docs/architecture/agent-team.md)。
 - **工具箱**：工作台的工具侧栏，默认打开外接硬盘，可直接切换端口管理和应用管理。外接卷清单可随 Git 备份共享，登录挂载开关由每台 Mac 单独控制。
 - **应用管理**：独立的工作台模块，负责本机及 Herdr 远程目标上的应用检测、版本检查、直接执行、默认 Agent 执行与本地执行记录。应用目录独立配置，机器身份与 Agent 启动由现有模块提供。见[应用管理架构](docs/architecture/applications.md)。
 - **多机器监控**：独立展示本机及已配对的 Herdr 机器的资源、近期采样和提醒。按 Core 来源和机器 ID 识别远端，连接状态与采样状态独立，机器管理共用 Herdr。见[多机器监控架构](docs/architecture/fleet-monitor.md)。

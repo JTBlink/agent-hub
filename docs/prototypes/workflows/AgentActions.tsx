@@ -72,7 +72,7 @@ export function AssignPage({
           />
         </label>
         <div>
-          交给哪位 Agent
+          交给哪位 Bot
           <ThemedSelect
             aria-label="执行成员"
             className="app-input w-full"

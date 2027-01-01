@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronRight, CircleAlert, LoaderCircle } from "lucide-react";
 import type { Delivery } from "./model";
-import { attention, type Reading } from "./replyStatus";
+import { attention, expectsReply, type Reading } from "./replyStatus";
 import { useText } from "./text";
 
 function Elapsed({ start }: { start: number }) {
@@ -53,7 +53,7 @@ export function TurnStatus({
   const waiting =
     watching &&
     !result?.structured &&
-    (!result || (!result.manual && !!row.turn));
+    (!result || (!result.manual && expectsReply(row)));
   const elapsed =
     sentAt && result?.receivedAt
       ? Math.max(1, Math.ceil((result.receivedAt - sentAt) / 1000))
@@ -78,7 +78,7 @@ export function TurnStatus({
         ? t("workedFor").replace("{n}", String(elapsed))
         : translate("herdr.states.done");
     if (waiting) return t("waiting");
-    return t(row.turn ? "noReply" : "sent");
+    return t(expectsReply(row) ? "noReply" : "sent");
   }
   const label = describe();
   const spinning =

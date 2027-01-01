@@ -167,7 +167,7 @@ fn claude_path(root: &std::path::Path, pid: u32) -> Option<PathBuf> {
 mod tests;
 
 #[cfg(all(feature = "agent-team", feature = "herdr"))]
-mod chat;
+pub(crate) mod chat;
 
 #[cfg(all(feature = "agent-team", feature = "herdr"))]
 pub(crate) mod session;

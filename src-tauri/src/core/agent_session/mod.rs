@@ -6,6 +6,8 @@ use serde_json::Value;
 #[cfg(all(unix, feature = "companion-cli"))]
 mod native;
 mod provider;
+#[cfg(all(unix, feature = "companion-cli"))]
+mod remote_reply;
 mod send;
 #[cfg(unix)]
 pub(crate) mod socket;
@@ -57,7 +59,7 @@ pub(crate) fn request(_store: &SkillStore, req: Request) -> Result<Value> {
 }
 
 fn dispatch(store: &SkillStore, req: Request) -> Result<Value> {
-    let record = store.read_agent_team()?.context("Missing Agent journal")?;
+    let record = store.read_agent_team()?.context("Missing Bot journal")?;
     Ok(match req {
         #[cfg(all(unix, feature = "companion-cli"))]
         Request::External(_) => anyhow::bail!("External mode requires HC"),
@@ -65,7 +67,7 @@ fn dispatch(store: &SkillStore, req: Request) -> Result<Value> {
             anyhow::bail!("Native mode requires the HC session worker")
         }
         Request::Send { delivery, prompt } => send::send(&record, delivery, &prompt)?,
-        Request::Reply { delivery } => serde_json::to_value(read_reply(&record, delivery))?,
+        Request::Reply { delivery } => serde_json::to_value(read_reply(&record, delivery)?)?,
         Request::Session { delivery, cursor } => {
             serde_json::to_value(session_snapshot(&record, delivery, cursor.as_deref()))?
         }
@@ -73,16 +75,36 @@ fn dispatch(store: &SkillStore, req: Request) -> Result<Value> {
 }
 
 #[cfg(feature = "herdr")]
-fn read_reply(record: &TeamRecord, delivery: uuid::Uuid) -> Option<String> {
+fn read_reply(record: &TeamRecord, delivery: uuid::Uuid) -> Result<Option<String>> {
     let key = delivery.to_string();
-    let row = record.data["threads"]
-        .as_array()?
+    let (message, row) = record.data["threads"]
+        .as_array()
+        .context("Missing threads")?
         .iter()
         .filter_map(|t| t["messages"].as_array())
         .flatten()
-        .filter_map(|m| m["deliveries"].as_array())
-        .flatten()
-        .find(|d| d["id"] == key && d["state"] == "sent")?;
+        .find_map(|message| {
+            message["deliveries"]
+                .as_array()?
+                .iter()
+                .find(|d| d["id"] == key && d["state"] == "sent")
+                .map(|row| (message, row))
+        })
+        .context("Unknown delivery")?;
+    if !row["machine"].is_null() {
+        #[cfg(all(unix, feature = "companion-cli"))]
+        return remote_reply::read(row, message, delivery);
+        #[cfg(not(all(unix, feature = "companion-cli")))]
+        {
+            let _ = message;
+            anyhow::bail!("Remote reply unavailable");
+        }
+    }
+    Ok(local_reply(row))
+}
+
+#[cfg(feature = "herdr")]
+fn local_reply(row: &Value) -> Option<String> {
     let target = &row["target"]["local"]["target"];
     let pane = crate::core::terminal::handoff::CorePane {
         session: target["session"].as_str()?.to_owned(),

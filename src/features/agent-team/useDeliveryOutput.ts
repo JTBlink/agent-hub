@@ -1,22 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 import { getErrorMessage } from "../../lib/error";
 import type { Delivery } from "./model";
-import { readOutput } from "./runtime";
+import { readOutput, remoteReply } from "./runtime";
 import {
   cachedReply,
+  expectsReply,
   rememberReply,
   nextRead,
   type Reading,
 } from "./replyStatus";
 import { useText } from "./text";
 
+// Historical cards share one queue. Never start a CLI per off-screen message.
+let historyQueue = Promise.resolve();
+
 export function useDeliveryOutput(
   row: Delivery,
   latest: boolean,
   chat: boolean,
   sentAt?: number,
+  restore = false,
 ) {
   const t = useText();
+  const element = useRef<HTMLDivElement>(null);
   const [result, set] = useState<Reading | undefined>(() =>
     chat ? cachedReply(row) : undefined,
   );
@@ -29,6 +35,51 @@ export function useDeliveryOutput(
     () => sentAt !== undefined && Date.now() - sentAt < 5000,
   );
   useEffect(() => {
+    const card = element.current;
+    if (
+      !card ||
+      !restore ||
+      !watch ||
+      !row.machine ||
+      !row.target ||
+      row.state !== "sent" ||
+      !expectsReply(row) ||
+      row.answer ||
+      cachedReply(row)
+    )
+      return;
+    let disposed = false;
+    let visible = false;
+    let queued = false;
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      if (!visible || queued || disposed) return;
+      queued = true;
+      historyQueue = historyQueue.then(async () => {
+        if (disposed || !visible || document.hidden) {
+          queued = false;
+          return;
+        }
+        observer.disconnect();
+        try {
+          const output = await remoteReply(row, t);
+          if (disposed || !output) return;
+          const reply = { status: "done", output, structured: true };
+          rememberReply(row, reply);
+          set(reply);
+        } catch (e) {
+          if (!disposed) report(getErrorMessage(e, t("remoteReplyFailed")));
+        }
+      });
+    });
+    observer.observe(card);
+    return () => {
+      disposed = true;
+      observer.disconnect();
+    };
+  }, [row, restore, watch, t]);
+  useEffect(() => {
+    if (chat && row.machine && cachedReply(row)) return;
     if (!latest || !row.target || !watch || row.answer || row.state !== "sent")
       return;
     const request = ++token.current;
@@ -52,14 +103,15 @@ export function useDeliveryOutput(
       try {
         const value: Reading = await readOutput(row, t, !chat);
         if (disposed || token.current !== request) return;
-        const next = nextRead(value, attempts, !!row.turn);
+        const next = nextRead(value, attempts, expectsReply(row));
         if (value.structured && next === undefined)
           value.receivedAt =
             cachedReply(row)?.receivedAt ?? (live ? Date.now() : undefined);
         if (chat) rememberReply(row, value);
         set((prev) => (prev?.structured && !value.structured ? prev : value));
         if (next !== undefined) schedule(next);
-        else if (!value.structured && row.turn) pause(true);
+        else if (!value.structured && expectsReply(row) && !cachedReply(row))
+          pause(true);
       } catch (e) {
         if (disposed || token.current !== request) return;
         const message = getErrorMessage(e, t("changed"));
@@ -109,6 +161,7 @@ export function useDeliveryOutput(
     set(undefined);
   }
   return {
+    element,
     result,
     error,
     report,

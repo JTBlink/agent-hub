@@ -108,7 +108,7 @@ export function BotDirectory({
       )}
       <div className="at-line at-nav-title">
         <h2 className="at-fill">
-          {t(selected === "chat" ? "chatMode" : "squad")}
+          {t("title")} · {t(selected === "chat" ? "chatMode" : "squad")}
         </h2>
         {action}
       </div>

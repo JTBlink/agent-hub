@@ -237,6 +237,16 @@ export async function liveStatus(row: Delivery, t: Text) {
   const pane = await checkedLocal(row.target.local, row, t);
   return pane.attention_kind ?? pane.display_status ?? pane.agent_status;
 }
+export async function remoteReply(row: Delivery, t: Text) {
+  try {
+    return await invoke<string | null>("agent_team_reply", {
+      delivery: row.id,
+    });
+  } catch {
+    throw new Error(t("remoteReplyFailed"));
+  }
+}
+
 export async function readOutput(row: Delivery, t: Text, includeScreen = true) {
   const target = row.target;
   if (!target) throw new Error(t("unknown"));
@@ -263,6 +273,17 @@ export async function readOutput(row: Delivery, t: Text, includeScreen = true) {
   if (!pane.app) throw new Error(t("notReady"));
   if (!matchesProvider(row.tool, pane.app)) throw new Error(t("changed"));
   const status = pane.attention_kind ?? pane.display_status ?? pane.status;
+  // The paired CLI verifies the journaled terminal and reads only the matching public turn.
+  if (
+    provider(row.tool).history &&
+    (includeScreen || status === "idle" || status === "done" || !status)
+  ) {
+    const answer = await remoteReply(row, t).catch((error) => {
+      if (!includeScreen) throw error;
+      return null;
+    });
+    if (answer) return { status, output: answer, structured: true };
+  }
   if (!includeScreen) return { status, output: "" };
   const output = await invoke<string>("herdr_remote_read", {
     session,

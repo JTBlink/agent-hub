@@ -83,9 +83,9 @@ export function ChatView({
   const available = room
     ? members.every((m) => {
         const entry = sessionProviders.find((p) => p.label === m.tool);
-        return m.host === "本机" && entry && terminalProvider(entry.id).native;
+        return entry && terminalProvider(entry.id).native;
       })
-    : person.host === "本机" && !!capabilities?.native;
+    : !!capabilities?.native;
   const native = chat.native ?? (available && !chat.lines.length);
   const manual = !native && !room && !capabilities?.history;
   const [view, mode] = useState(false);
@@ -219,10 +219,7 @@ export function ChatView({
           <IconButton title="新会话" onClick={newChat}>
             <Plus />
           </IconButton>
-          <IconButton
-            title={room ? "群聊设置" : "Agent 设置"}
-            onClick={settings}
-          >
+          <IconButton title={room ? "群聊设置" : "Bot 设置"} onClick={settings}>
             <Settings2 />
           </IconButton>
           <IconButton title="会话详情" active={details} onClick={toggle}>
@@ -423,7 +420,7 @@ export function ChatView({
             </IconButton>
           </header>
           <section>
-            <h3>{room ? "群成员 · " + members.length : "当前 Agent"}</h3>
+            <h3>{room ? "群成员 · " + members.length : "当前 Bot"}</h3>
             {members.map((m) => (
               <div className="line profile" key={m.id}>
                 <Face />

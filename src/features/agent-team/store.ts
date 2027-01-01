@@ -1,3 +1,4 @@
+import i18n from "i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
 import { getErrorMessage } from "../../lib/error";
@@ -20,7 +21,7 @@ function checked(record: RecordData) {
     !b.people.every((p) => Array.isArray(p.links) && Array.isArray(p.skills)) ||
     ![b.threads, b.rooms, b.runs].every(Array.isArray)
   )
-    throw new Error("Invalid Agent workspace");
+    throw new Error(i18n.t("agentTeam.workspaceInvalid"));
   return record;
 }
 export function journal() {
@@ -34,7 +35,7 @@ export function journal() {
     publish({
       ...state,
       busy: false,
-      error: getErrorMessage(e, "Agent workspace unavailable"),
+      error: getErrorMessage(e, i18n.t("agentTeam.workspaceUnavailable")),
     });
   return {
     subscribe(listener: () => void) {

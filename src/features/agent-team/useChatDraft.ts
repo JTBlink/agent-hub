@@ -75,10 +75,7 @@ export function useChatDraft({
 
   const group = !!room;
   const preferNative =
-    !task &&
-    (room
-      ? team.every((p) => !p.machine && provider(p.tool).native)
-      : !person.machine);
+    !task && (!room || team.every((p) => provider(p.tool).native));
   const [requestedNative, mode] = useState(draft?.native ?? preferNative);
   const native = thread
     ? !!thread.native

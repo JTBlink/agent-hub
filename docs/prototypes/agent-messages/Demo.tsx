@@ -1,4 +1,4 @@
-// Review question: can a single Agent directory serve chats and team operations without mixing membership?
+// Review question: can a single Bot directory serve chats and team operations without mixing membership?
 import { useState, useEffect } from "react";
 import { Directory } from "./Directory";
 import { TeamPages } from "./TeamPages";
@@ -206,7 +206,7 @@ export function Demo() {
           <PanelLeft />
         </IconButton>
         <div className="caption">
-          Agent {" / "}
+          Bot {" / "}
           {page === "chat" ? (room?.name ?? person.name) : pageTitle[page]}
         </div>
         <span className="grow" />
@@ -352,7 +352,7 @@ export function Demo() {
                 {page === "group" && (
                   <div className="form">
                     <h2>
-                      {roomEdit ? "管理群成员" : "邀请需要参与讨论的 Agent"}
+                      {roomEdit ? "管理群成员" : "邀请需要参与讨论的 Bot"}
                     </h2>
                     <p>
                       新群默认由第一位选中的成员回复，混合群优先选本机成员。加入群聊不会改变小队分工。
@@ -450,7 +450,7 @@ export function Demo() {
                     <PeoplePick lead people={people} ids={ids} set={choose} />
                     <p>队长负责接单和验收。调整小队名单不会创建或更改群聊。</p>
                     <div className="actions">
-                      <button onClick={() => member()}>新建 Agent</button>
+                      <button onClick={() => member()}>新建 Bot</button>
                       <button
                         className="app-button-primary"
                         disabled={!name.trim()}

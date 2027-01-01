@@ -5,10 +5,41 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use uuid::Uuid;
 
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ReplyMatch {
+    Tagged(Uuid),
+    Legacy {
+        name: String,
+        request_digest: String,
+    },
+}
+
+impl ReplyMatch {
+    fn matches(&self, text: &str) -> bool {
+        match self {
+            Self::Tagged(id) => text.starts_with(&format!("[AgentHub:{id}]\n")),
+            Self::Legacy {
+                name,
+                request_digest,
+            } => {
+                use sha2::{Digest, Sha256};
+                text.starts_with(&format!("Agent: {name}\n\n"))
+                    && text.split_once("\n\nRequest:\n").is_some_and(|(_, body)| {
+                        hex::encode(Sha256::digest(body)) == *request_digest
+                    })
+            }
+        }
+    }
+}
 const TAIL: u64 = 2 * 1024 * 1024;
 
 impl CorePane {
     pub(crate) fn chat_reply(&self, cwd: &Path, id: Uuid) -> Option<String> {
+        self.matched_reply(cwd, &ReplyMatch::Tagged(id))
+    }
+
+    pub(crate) fn matched_reply(&self, cwd: &Path, expected: &ReplyMatch) -> Option<String> {
         let pid = self.foreground()?;
         let live = transcript(pid)?;
         if live.cwd.canonicalize().ok()? != cwd.canonicalize().ok()? {
@@ -19,7 +50,7 @@ impl CorePane {
         file.seek(SeekFrom::Start(size.saturating_sub(TAIL))).ok()?;
         let mut bytes = Vec::new();
         file.take(TAIL).read_to_end(&mut bytes).ok()?;
-        let answer = reply_for_turn(&bytes, id)?;
+        let answer = reply_for_turn(&bytes, expected)?;
         (self.foreground() == Some(pid)).then_some(answer)
     }
 }
@@ -37,9 +68,10 @@ fn text_blocks(body: &Value, kind: &str) -> Option<String> {
     (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
-fn reply_for_turn(bytes: &[u8], id: Uuid) -> Option<String> {
-    let tag = format!("[AgentHub:{id}]\n");
+fn reply_for_turn(bytes: &[u8], expected: &ReplyMatch) -> Option<String> {
     let mut matched = false;
+    let mut found = false;
+    let mut turn_id = None;
     let mut answer = None;
     for line in bytes.split(|b| *b == b'\n') {
         let Ok(event) = serde_json::from_slice::<Value>(line) else {
@@ -47,8 +79,36 @@ fn reply_for_turn(bytes: &[u8], id: Uuid) -> Option<String> {
         };
         let payload = &event["payload"];
         let message = &event["message"];
+        if event["type"] == "event_msg" {
+            if payload["type"] == "task_started" || payload["type"] == "turn_aborted" {
+                matched = false;
+                turn_id = None;
+                continue;
+            }
+            if let Some(id) = payload["turn_id"].as_str() {
+                if turn_id.as_deref().is_some_and(|prev| prev != id) {
+                    matched = false;
+                }
+                if turn_id.as_deref() != Some(id) {
+                    turn_id = Some(id.to_owned());
+                }
+            }
+        }
         let (user, text) = match event["type"].as_str() {
             Some("event_msg") => match payload["type"].as_str() {
+                Some("item_completed") => {
+                    let item = &payload["item"];
+                    let user = match item["type"].as_str() {
+                        Some("UserMessage") => true,
+                        Some("AgentMessage") if item["phase"] != "commentary" => false,
+                        _ => continue,
+                    };
+                    (
+                        user,
+                        text_blocks(&item["content"], "Text")
+                            .or_else(|| text_blocks(&item["content"], "text")),
+                    )
+                }
                 Some("user_message") => (true, payload["message"].as_str().map(str::to_owned)),
                 Some("agent_message") if payload["phase"] != "commentary" => {
                     (false, payload["message"].as_str().map(str::to_owned))
@@ -77,10 +137,12 @@ fn reply_for_turn(bytes: &[u8], id: Uuid) -> Option<String> {
         };
         let Some(text) = text else { continue };
         if user {
-            if matched && !text.starts_with(&tag) {
-                break;
+            let hit = expected.matches(&text);
+            if hit && found && (!matched || answer.is_some()) {
+                return None;
             }
-            matched = text.starts_with(&tag);
+            matched = hit;
+            found |= hit;
         } else if matched && !text.trim().is_empty() {
             answer = Some(text.chars().take(32768).collect());
         }

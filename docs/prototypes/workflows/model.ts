@@ -1,7 +1,7 @@
 export const kinds = {
   schedule: ["定时触发", "周期或本地时间", "每 15 分钟"],
   manual: ["手动触发", "输入说明", "输入任务目标"],
-  agent: ["Agent", "任务提示词", "结合上游输入执行任务，返回结论和证据。"],
+  agent: ["Bot", "任务提示词", "结合上游输入执行任务，返回结论和证据。"],
   skill: ["Skill", "Skill 标识", "code-review"],
   script: ["脚本", "执行说明", "node scripts/check.mjs"],
   mcp: ["MCP 工具", "工具名称", "issues.list"],

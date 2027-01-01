@@ -47,6 +47,7 @@ export function DeliveryCard({
   quote,
   coreStatus,
   latest = false,
+  restore = false,
   handoff,
 }: {
   row: Delivery;
@@ -59,6 +60,7 @@ export function DeliveryCard({
   coreStatus?: string;
   viewTerminal?: () => void;
   latest?: boolean;
+  restore?: boolean;
   handoff?: (msg: string) => void;
 }) {
   const t = useText(),
@@ -67,6 +69,7 @@ export function DeliveryCard({
   const [excerpt, edit] = useState<string>();
   const target = row.target;
   const {
+    element,
     result: read,
     error,
     report,
@@ -77,11 +80,11 @@ export function DeliveryCard({
     watch,
     paused,
     live,
-  } = useDeliveryOutput(row, latest && !turn, !!chat, sentAt);
+  } = useDeliveryOutput(row, latest && !turn, !!chat, sentAt, restore);
   const result = turn
     ? {
         structured: true,
-        output: turn.answer,
+        output: turn.answer || (read?.structured ? read.output : ""),
         status:
           turn.status === "working" ? (coreStatus ?? turn.status) : turn.status,
         receivedAt: turn.finishedAt ?? undefined,
@@ -111,7 +114,10 @@ export function DeliveryCard({
   }
   const answer = row.answer || (result?.structured ? result.output : "");
   return (
-    <div className={chat ? "at-result at-chat-result" : "at-result"}>
+    <div
+      ref={element}
+      className={chat ? "at-result at-chat-result" : "at-result"}
+    >
       {(!chat || group) && (
         <div className="at-line">
           <strong>{row.name}</strong>
@@ -176,7 +182,7 @@ export function DeliveryCard({
             onClick={() => void refresh()}
           >
             <RotateCw size={14} />
-            {!chat && t("read")}
+            {(!chat || (row.machine && !answer)) && t("read")}
           </button>
           <button
             className="at-link"
@@ -231,6 +237,9 @@ export function DeliveryCard({
             </time>
           )}
         </div>
+      )}
+      {chat && row.machine && !answer && paused && !read?.manual && (
+        <small>{t("remoteReplyHint")}</small>
       )}
       {error && <p role="alert">{error}</p>}
       {result && !result.structured && (!chat || read?.manual) && (

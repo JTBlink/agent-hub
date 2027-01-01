@@ -2,7 +2,7 @@ import type { Book, Thread } from "./model";
 
 type Workspace = { active: string; order: string[] };
 
-// Window-local navigation only. Chat data stays in the Agent journal, never the terminal layout.
+// Window-local navigation only. Chat data stays in the Bot journal, never the terminal layout.
 const workspaces = new Map<string, Workspace>();
 let lastOwner: string | undefined;
 

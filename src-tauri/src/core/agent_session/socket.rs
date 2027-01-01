@@ -21,7 +21,7 @@ use std::{
 };
 use uuid::Uuid;
 
-const VERSION: &str = "v5";
+const VERSION: &str = "v6";
 fn terminal_name(identity: &str) -> String {
     let hash = hex::encode(Sha256::digest(identity.as_bytes()));
     format!("asw-{}", &hash[..24])
@@ -189,7 +189,7 @@ fn serve(mut stream: UnixStream, store: &std::sync::Arc<SkillStore>) -> Result<(
         } => store.read_agent_team().and_then(|record| {
             super::native::handle(
                 store,
-                &record.context("Missing Agent journal")?,
+                &record.context("Missing Bot journal")?,
                 delivery,
                 &action,
                 prompt,
@@ -252,8 +252,13 @@ mod tests;
 
 #[cfg(feature = "companion-cli")]
 pub(crate) fn relay() -> Result<()> {
-    let turn: super::native::route::Turn =
-        serde_json::from_reader(std::io::stdin().lock().take(256 * 1024))?;
+    let packet: Value = serde_json::from_reader(std::io::stdin().lock().take(256 * 1024))?;
+    if packet.get("method").is_some() {
+        let reply = super::remote_reply::serve(packet)?;
+        println!("{reply}");
+        return Ok(());
+    }
+    let turn: super::native::route::Turn = serde_json::from_value(packet)?;
     let delivery = turn.delivery;
     let result = request(Request::External(turn))?;
     println!("{}", json!({"delivery":delivery,"result":result}));

@@ -95,7 +95,7 @@ export function Directory({
       .includes(query.trim().toLowerCase()),
   );
   return (
-    <nav className="ag-nav" aria-label="Agent 列表">
+    <nav className="ag-nav" aria-label="Bot 列表">
       <div className="ag-views line" role="tablist" aria-label="工作空间视图">
         {tabs.map(({ id, label, icon }, i) => (
           <button
@@ -134,10 +134,13 @@ export function Directory({
         ))}
       </div>
       <div className="ag-bar line">
-        <h1 className="grow">{tabs.find((t) => t.id === section)?.label}</h1>
+        <h1 className="grow">
+          {(section === "chat" || section === "team") && "Bot · "}
+          {tabs.find((t) => t.id === section)?.label}
+        </h1>
         <button
-          title="新建 Agent 或群聊"
-          aria-label="新建 Agent 或群聊"
+          title="新建 Bot 或群聊"
+          aria-label="新建 Bot 或群聊"
           aria-expanded={adding}
           className="app-button-ghost"
           onClick={() => toggle(!adding)}
@@ -163,7 +166,7 @@ export function Directory({
             }}
           >
             <Bot size={16} />
-            新建 Agent
+            新建 Bot
           </button>
           <button
             className="line"
@@ -286,7 +289,7 @@ export function Directory({
           )}
           {shown.length > 0 && (people.length > 1 || rooms.length > 0) && (
             <div className="line ag-group">
-              {query.trim() ? "匹配的 Agent" : "全部 Agent"} · {shown.length}
+              {query.trim() ? "匹配的 Bot" : "全部 Bot"} · {shown.length}
             </div>
           )}
           {shown
@@ -328,12 +331,12 @@ export function Directory({
           )}
           {!adding && people.length > 1 && (
             <button
-              title="新建 Agent"
+              title="新建 Bot"
               className="ag-add line"
               onClick={() => mode("add")}
             >
               <Plus size={15} />
-              新建 Agent
+              新建 Bot
             </button>
           )}
           {!squad && (

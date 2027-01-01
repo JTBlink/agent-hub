@@ -120,8 +120,8 @@ struct Pane {
 pub(crate) struct PaneRef {
     space: String,
     tab: String,
-    address: String,
-    identity: String,
+    pub(crate) address: String,
+    pub(crate) identity: String,
 }
 
 #[derive(Deserialize)]
@@ -466,6 +466,25 @@ pub(crate) fn attach(core: &Core, target: &MachineRef, pane: &PaneRef) -> Result
         "Machine connection changed; refresh the workspace"
     );
     client.attach(&current, &pane.address)
+}
+
+#[cfg(all(unix, feature = "agent-team", feature = "companion-cli"))]
+pub(crate) fn verify_chat_pane(
+    client: &mut RemoteClient<'_>,
+    machine: &Machine,
+    pane: &PaneRef,
+    tool: &str,
+) -> Result<()> {
+    check_membership(&read_layout(client, machine)?, pane)?;
+    let row = verified_pane(client, machine, &pane.address, &pane.identity)?;
+    let app = row["status"]["app"]
+        .as_str()
+        .context("Missing remote tool")?;
+    ensure!(
+        app == tool || (app == "claude-code" && tool == "claude"),
+        "Remote tool changed"
+    );
+    Ok(())
 }
 
 /// Read one visible screen only, never the shell's history or another terminal incarnation.

@@ -173,7 +173,7 @@ export function compilePrompt(
   if (!link || (thread && thread.projectId !== project.id))
     throw new Error("Project binding changed");
   const blocks = [
-    "Agent: " + profile.name,
+    "Bot: " + profile.name,
     room &&
       "Group chat: " +
         room.name +

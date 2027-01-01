@@ -99,8 +99,8 @@ export function Directory({
     else teamPage();
   }
   return (
-    <nav aria-label="Agent 目录" className="directory">
-      <div className="viewtools" role="tablist" aria-label="Agent 视图">
+    <nav aria-label="Bot 目录" className="directory">
+      <div className="viewtools" role="tablist" aria-label="Bot 视图">
         <button
           aria-label="工作空间"
           title="工作空间"
@@ -206,7 +206,7 @@ export function Directory({
         className="directory-panel"
       >
         <header className="line">
-          <h2 className="grow">小队</h2>
+          <h2 className="grow">Bot · 小队</h2>
           <IconButton title="管理小队" onClick={manage}>
             <Settings2 />
           </IconButton>
@@ -290,7 +290,7 @@ export function Directory({
         className="directory-panel"
       >
         <header className="line">
-          <h2 className="grow">聊天</h2>
+          <h2 className="grow">Bot · 聊天</h2>
           <IconButton title="新会话" onClick={() => start()}>
             <SquarePen />
           </IconButton>
@@ -302,7 +302,7 @@ export function Directory({
           <div className="add">
             <button onClick={() => member()}>
               <Bot size={16} />
-              新建 Agent
+              新建 Bot
             </button>
             <button onClick={() => group()}>
               <MessagesSquare size={16} />

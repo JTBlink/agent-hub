@@ -214,7 +214,12 @@ export function ChatComposer({
           ) : (
             native && <small>原生聊天</small>
           )}
-          {!room && native && available && tool && hasModelCatalog(tool.id) ? (
+          {!room &&
+          person.host === "本机" &&
+          native &&
+          available &&
+          tool &&
+          hasModelCatalog(tool.id) ? (
             <ChatModelPicker
               key={tool.id}
               tool={tool.id}

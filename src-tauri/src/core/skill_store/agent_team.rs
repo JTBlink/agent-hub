@@ -24,14 +24,14 @@ impl SkillStore {
         ensure!(
             member == "coco"
                 || uuid::Uuid::parse_str(member).is_ok_and(|id| id.to_string() == member),
-            "Invalid agent identifier"
+            "Invalid Bot identifier"
         );
-        let record = self.read_agent_team()?.context("No Agent workspace")?;
+        let record = self.read_agent_team()?.context("No Bot workspace")?;
         ensure!(
             record.data["people"].as_array().is_some_and(|people| people
                 .iter()
                 .any(|p| p["id"] == member && p["machine"].is_null())),
-            "Local agent no longer available"
+            "Local Bot no longer available"
         );
         let database = self
             .conn
@@ -54,7 +54,7 @@ impl SkillStore {
             }
             ensure!(
                 fs::symlink_metadata(&child)?.is_dir() && child.canonicalize()? == child,
-                "Agent home must be a local directory"
+                "Bot home must be a local directory"
             );
             parent = child;
         }
@@ -127,14 +127,14 @@ impl SkillStore {
                 && data["rooms"].is_array()
                 && data["runs"].is_array()
                 && data["threads"].is_array(),
-            "Invalid Agent workspace"
+            "Invalid Bot workspace"
         );
         let revision = expected
             .checked_add(1)
             .ok_or_else(|| anyhow::anyhow!("Invalid revision"))?;
         let retained = native_ids(&data);
         let raw = serde_json::to_string(&TeamRecord { revision, data })?;
-        ensure!(raw.len() <= LIMIT, "Agent workspace exceeds 8 MiB");
+        ensure!(raw.len() <= LIMIT, "Bot workspace exceeds 8 MiB");
         let encrypted = crypto::encrypt(&self.secret_key, &raw)?;
         let mut conn = self.conn.lock().unwrap();
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;

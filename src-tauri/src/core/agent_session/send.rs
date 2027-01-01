@@ -12,7 +12,7 @@ use uuid::Uuid;
 pub(super) fn send(record: &TeamRecord, delivery: Uuid, prompt: &str) -> Result<Value> {
     static SENT: Mutex<VecDeque<Uuid>> = Mutex::new(VecDeque::new());
     let (target, prior) =
-        resolve(record, delivery, prompt).context("Agent delivery no longer current")?;
+        resolve(record, delivery, prompt).context("Bot delivery no longer current")?;
     let tool = prior["tool"].as_str().context("Missing provider")?;
     let provider = super::provider::lookup(tool).context("Unknown provider")?;
     let control = HerdrControl::for_core(session_sources::core(&target.session)?);
@@ -30,12 +30,12 @@ pub(super) fn send(record: &TeamRecord, delivery: Uuid, prompt: &str) -> Result<
             && pane.agent.as_deref() == Some(provider.core_kind.as_deref().unwrap_or(tool))
             && pane.attention_kind.is_none()
             && matches!(pane.agent_status.as_str(), "idle" | "done" | "working"),
-        "Agent not ready or changed"
+        "Bot not ready or changed"
     );
     let cwd = Path::new(prior["path"].as_str().context("Missing directory")?).canonicalize()?;
     ensure!(
         Path::new(pane.cwd.as_deref().context("Missing live directory")?).canonicalize()? == cwd,
-        "Agent directory changed"
+        "Bot directory changed"
     );
     if let Some(session) = prior["target"]["sessionId"].as_str() {
         let expected = Uuid::parse_str(session)?;
@@ -53,16 +53,13 @@ pub(super) fn send(record: &TeamRecord, delivery: Uuid, prompt: &str) -> Result<
                 &cwd,
                 expected
             ),
-            "Agent session changed"
+            "Bot session changed"
         );
     }
     let current = Target::from_pane(&target.session, &pane);
     {
         let mut sent = SENT.lock().unwrap_or_else(|p| p.into_inner());
-        ensure!(
-            !sent.contains(&delivery),
-            "Agent delivery already submitted"
-        );
+        ensure!(!sent.contains(&delivery), "Bot delivery already submitted");
         if sent.len() >= 1024 {
             sent.pop_front();
         }

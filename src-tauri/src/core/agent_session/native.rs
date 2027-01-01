@@ -262,7 +262,7 @@ pub(super) fn execute_turn(
                 && receipt["tool"] == tool
                 && (receipt["identity"] == identity
                     || (receipt["identity"].is_null() && *adapter != Native::Acp)),
-            "Agent context changed"
+            "Bot context changed"
         );
         previous_delivery = Some(old);
         let session = receipt["session"]

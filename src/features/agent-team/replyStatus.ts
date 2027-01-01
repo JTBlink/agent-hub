@@ -1,3 +1,4 @@
+import { provider } from "./providers";
 import type { Delivery } from "./model";
 
 export interface Reading {
@@ -16,24 +17,37 @@ export function cachedReply(row: Delivery) {
   return row.answer ? undefined : recent.get(key(row));
 }
 export function rememberReply(row: Delivery, reading: Reading) {
-  if (!reading.structured || !row.turn || !reading.output || row.answer) return;
+  if (
+    !reading.structured ||
+    !expectsReply(row) ||
+    !reading.output ||
+    row.answer
+  )
+    return;
   const id = key(row);
   recent.delete(id);
   recent.set(id, reading);
   if (recent.size > 64) recent.delete(recent.keys().next().value!);
 }
 
+export function expectsReply(row: Delivery) {
+  return !!row.turn || (!!row.machine && provider(row.tool).history);
+}
 export function attention(status?: string | null) {
   return ["blocked", "question", "permission", "auth", "error"].includes(
     status ?? "",
   );
 }
-export function nextRead(value: Reading, attempt: number, localTurn: boolean) {
+export function nextRead(
+  value: Reading,
+  attempt: number,
+  expectingReply: boolean,
+) {
   if (value.status === "error") return;
   if (attention(value.status)) return 4000;
   if (value.status === "working") return attempt < 5 ? 1000 : 2500;
   if (value.structured) return;
   // The terminal can be idle briefly between dispatch and the first agent event.
   if (attempt < 4) return 850;
-  if (localTurn && attempt < 10) return 3000;
+  if (expectingReply && attempt < 10) return 3000;
 }

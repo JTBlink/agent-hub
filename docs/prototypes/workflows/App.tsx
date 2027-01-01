@@ -262,7 +262,7 @@ export function App() {
         {!tasksPage && (
           <button
             className="app-button-ghost"
-            title={agentsPage ? "切换 Agent 列表" : "切换工作流列表"}
+            title={agentsPage ? "切换 Bot 列表" : "切换工作流列表"}
             onClick={() =>
               agentsPage ? showAgents(!agentsLeft) : toggleLeft(!left)
             }
@@ -272,7 +272,7 @@ export function App() {
         )}
         <button
           className="app-button-ghost ag-mobile"
-          title="Agent 主页"
+          title="Bot 主页"
           onClick={() => page("agents")}
         >
           <Bot size={16} />
@@ -289,7 +289,7 @@ export function App() {
             {agentsPage
               ? groupsPage
                 ? "消息"
-                : "Agent"
+                : "Bot"
               : tasksPage
                 ? "自动化任务"
                 : home
@@ -325,7 +325,7 @@ export function App() {
                 ? "切换群成员"
                 : agentsPage
                   ? chatOpen
-                    ? "查看 Agent 主页"
+                    ? "查看 Bot 主页"
                     : "打开聊天"
                   : "切换右侧会话"
             }
@@ -549,7 +549,7 @@ export function App() {
         <FileCode2 size={14} />
         <span className="grow">
           {agentsPage
-            ? "Agent · 演示工作区"
+            ? "Bot · 演示工作区"
             : tasksPage
               ? "分组仅用于整理任务，计划独立运行"
               : home

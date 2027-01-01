@@ -153,7 +153,7 @@ export function editText(flow: Flow, text: string, selected?: string) {
       if (!value) throw Error("请补充更新内容");
       if (field[2] === "重试次数") {
         if (n.kind !== "agent" || !/^([0-9]|10)次?$/.test(value))
-          throw Error("Agent 节点重试次数为 0 到 10");
+          throw Error("Bot 节点重试次数为 0 到 10");
         n.retries = parseInt(value, 10);
       } else if (field[2] === "异常处理") n.failure = value;
       else if (["结果", "输出"].includes(field[2])) n.result = value;

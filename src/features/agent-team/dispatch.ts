@@ -90,7 +90,7 @@ export function plan(input: Request, t: Text) {
     const prompt =
       input.turn &&
       !input.native &&
-      provider(p.tool, !!p.machine).history &&
+      provider(p.tool).history &&
       !input.terminalOnly
         ? "[AgentHub:" + input.turn + "]\n" + content
         : content;
@@ -135,9 +135,7 @@ export async function dispatch(
     choice: input.choice,
     native: input.native,
     turn:
-      provider(p.tool, !!p.machine).history && !input.terminalOnly
-        ? input.turn
-        : undefined,
+      provider(p.tool).history && !input.terminalOnly ? input.turn : undefined,
     path: link.path,
     tool: p.tool,
     machine: p.machine,

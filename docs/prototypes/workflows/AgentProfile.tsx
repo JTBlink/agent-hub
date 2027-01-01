@@ -78,7 +78,7 @@ export function AgentProfile({
   );
   const fixed = p.id === leader;
   return (
-    <AgentPage title={person ? "Agent 设置" : "新建 Agent"} close={close}>
+    <AgentPage title={person ? "Bot 设置" : "新建 Bot"} close={close}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -102,7 +102,7 @@ export function AgentProfile({
             为避免群聊点名混淆，名称不能包含 @ 或使用全员称呼。
           </p>
         )}
-        {duplicate && <p role="alert">已有同名 Agent，请换一个名称。</p>}
+        {duplicate && <p role="alert">已有同名 Bot，请换一个名称。</p>}
         <label>
           职责
           <textarea
@@ -191,7 +191,7 @@ export function AgentProfile({
             disabled={reserved || duplicate || !p.name.trim() || !p.goal.trim()}
             className="app-button-primary"
           >
-            {person ? "保存设置" : "创建 Agent"}
+            {person ? "保存设置" : "创建 Bot"}
           </button>
         </div>
       </form>

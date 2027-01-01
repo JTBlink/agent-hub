@@ -45,7 +45,7 @@ export function AgentModelMenu({
         ...people.map((p) => ({
           agent: defaultChoice(p).agent,
           model: p.name,
-          label: "Agent",
+          label: "Bot",
           member: p.id,
         })),
         ...entries,
@@ -127,9 +127,9 @@ export function AgentModelMenu({
             <Search size={14} />
             <input
               autoFocus
-              placeholder="搜索所有模型和智能体…"
+              placeholder="搜索所有模型和 Bot…"
               value={query}
-              aria-label="搜索所有模型和智能体"
+              aria-label="搜索所有模型和 Bot"
               onChange={(e) => {
                 search(e.target.value);
                 highlight(0);
@@ -185,7 +185,7 @@ export function AgentModelMenu({
                   </button>
                 ))}
             </div>
-            <div className="am-rows" role="listbox" aria-label="模型与智能体">
+            <div className="am-rows" role="listbox" aria-label="模型与 Bot">
               {rows.map((r, i) => (
                 <button
                   role="option"
@@ -207,7 +207,7 @@ export function AgentModelMenu({
                     choice.model === r.model && <Check size={14} />}
                 </button>
               ))}
-              {!rows.length && <p>没有匹配的模型或智能体</p>}
+              {!rows.length && <p>没有匹配的模型或 Bot</p>}
             </div>
           </div>
           {choice.agent === "codex" && agent === "codex" && !q && (

@@ -207,13 +207,13 @@ export function AgentWorkspace(props: Props) {
       {mode === "group-new" && people.length < 2 && (
         <AgentPage title="新建群聊" close={close}>
           <h2>先添加一位协作成员</h2>
-          <p>当前只有 {person.name}。创建第二位 Agent 后，就可以选人建群。</p>
+          <p>当前只有 {person.name}。创建第二位 Bot 后，就可以选人建群。</p>
           <div className="line wrap">
             <button
               className="app-button-primary"
               onClick={() => set("add-for-group")}
             >
-              新建 Agent
+              新建 Bot
             </button>
             <button
               className="app-button-secondary"
@@ -256,7 +256,7 @@ export function AgentWorkspace(props: Props) {
             <main className="gc-empty">
               <MessageSquareText size={32} />
               <h1>需要一起讨论时再建群</h1>
-              <p>选择两位或更多 Agent。默认由第一位选中的成员回复。</p>
+              <p>选择两位或更多 Bot。默认由第一位选中的成员回复。</p>
               <button
                 className="app-button-primary"
                 onClick={() => rooms.enter()}
@@ -268,12 +268,12 @@ export function AgentWorkspace(props: Props) {
                 className="app-button-ghost"
                 onClick={() => props.groupPage(false)}
               >
-                返回 Agent 主页
+                返回 Bot 主页
               </button>
             </main>
           )
         ) : (
-          <main hidden={chat} className="ag-home" aria-label="Agent 主页">
+          <main hidden={chat} className="ag-home" aria-label="Bot 主页">
             <div className="ag-scroll" key={id}>
               <header className="ag-title">
                 <div className="line">
@@ -295,7 +295,7 @@ export function AgentWorkspace(props: Props) {
                   </div>
                   <button
                     className="app-button-ghost"
-                    title="Agent 设置"
+                    title="Bot 设置"
                     onClick={() => set("edit")}
                   >
                     <Settings2 size={17} />

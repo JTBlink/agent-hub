@@ -10,9 +10,11 @@ const remote = {
   id: "demo",
   name: "demo-web",
   folder: "/demo/web",
-  tabs: [] as unknown[],
+  tabs: JSON.parse(
+    sessionStorage.getItem("bot-remote-tabs") ?? "[]",
+  ) as unknown[],
 };
-let serial = 0;
+let serial = remote.tabs.length;
 export function teamFixture(
   command: string,
   args: Record<string, unknown> = {},
@@ -83,8 +85,23 @@ export function teamFixture(
       const messages = record.data.threads[0].messages;
       return ok(messages.at(-2).deliveries[0].target.local.target);
     }
-    case "agent_team_reply":
+    case "agent_team_reply": {
+      const record = JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
+      for (const thread of record?.data.threads ?? []) {
+        for (const message of thread.messages) {
+          const row = message.deliveries.find(
+            (d: { id: string }) => d.id === args.delivery,
+          );
+          if (!row) continue;
+          if (message.seats) return ok(null);
+          if (row.machine)
+            return ok(
+              row.turn ? "Verified remote reply · " + message.body : null,
+            );
+        }
+      }
       return ok("Preview · Terminal output");
+    }
     case "agent_team_read":
       return ok(JSON.parse(sessionStorage.getItem(storageKey) ?? "null"));
     case "agent_team_save": {
@@ -126,6 +143,7 @@ export function teamFixture(
           },
         ],
       });
+      sessionStorage.setItem("bot-remote-tabs", JSON.stringify(remote.tabs));
       return ok({ status: "created", address, space: remote.id, tab });
     }
     case "herdr_remote_send":

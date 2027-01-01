@@ -70,7 +70,7 @@ export function Library({
       </div>
       <h4>
         <a className="line" href="#agents">
-          Agent <ArrowUpRight size={13} />
+          Bot <ArrowUpRight size={13} />
         </a>
       </h4>
       <button

@@ -1,6 +1,9 @@
 //! Only the selected member's input and binding travel to an execution host.
 use super::*;
-use crate::core::herdr::hc::{remote::MachineRef, sessions, Core};
+use crate::core::herdr::hc::{
+    remote::{Machine, MachineRef, RemoteClient},
+    sessions, Core,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
@@ -69,7 +72,7 @@ pub(super) fn bind(
         .context("Missing profiles")?
         .iter()
         .find(|p| p["id"] == *member && p["tool"] == turn.tool && p["machine"] == row["machine"])
-        .context("Agent changed")?;
+        .context("Bot changed")?;
     let seat = if !msg["seats"].is_null() {
         let room = record.data["rooms"]
             .as_array()
@@ -120,12 +123,26 @@ pub(super) fn remote(machine: &Value, turn: Turn) -> Result<Value> {
         .scoped(sessions::DEFAULT)?;
     let mut client = core.remote_client()?;
     let peer = client.connected(&target)?;
-    let input = serde_json::to_vec(&turn)?;
+    let response = call_peer(&mut client, &peer, &turn)?;
+    ensure!(
+        response["delivery"] == turn.delivery.to_string()
+            && response["result"]["status"].is_string(),
+        "Invalid remote receipt"
+    );
+    Ok(response["result"].clone())
+}
+
+pub(crate) fn call_peer(
+    client: &mut RemoteClient<'_>,
+    peer: &Machine,
+    packet: &impl Serialize,
+) -> Result<Value> {
+    let input = serde_json::to_vec(packet)?;
     let home = crate::product::product_home_directory(std::path::Path::new(""));
     let command = r#"exec "$HOME/$1/bin/$2" agent-session-request"#;
     let output = client
         .execute_in(
-            &peer,
+            peer,
             None,
             &[
                 "sh",
@@ -139,13 +156,7 @@ pub(super) fn remote(machine: &Value, turn: Turn) -> Result<Value> {
             20,
         )?
         .success()?;
-    let response: Value = serde_json::from_slice(&output)?;
-    ensure!(
-        response["delivery"] == turn.delivery.to_string()
-            && response["result"]["status"].is_string(),
-        "Invalid remote receipt"
-    );
-    Ok(response["result"].clone())
+    Ok(serde_json::from_slice(&output)?)
 }
 
 pub(crate) fn probe(machine: &Value, tool: String) -> Result<Value> {

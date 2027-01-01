@@ -20,7 +20,7 @@ pub(super) fn resolve_project(store: &SkillStore, directory: &Path) -> Result<St
     )
 }
 
-/// Only Core chat launches and viewer attachments may use a private Agent home.
+/// Only Core chat launches and viewer attachments may use a private Bot home.
 /// Registered projects and their checkout authorization remain unchanged.
 pub(super) fn terminal_directory(
     store: &SkillStore,
@@ -31,7 +31,7 @@ pub(super) fn terminal_directory(
     if let Some(member) = project_id.strip_prefix("agent-home:") {
         let home = store.agent_home(member)?;
         if requested.is_some_and(|path| !path.is_empty() && Path::new(path) != home) {
-            bail!("Agent home changed");
+            bail!("Bot home changed");
         }
         return Ok(home);
     }
