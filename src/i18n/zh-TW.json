@@ -454,6 +454,17 @@
     "completed": "檔案操作已完成"
   },
   "herdr": {
+    "groups": {
+      "loadError": "無法讀取本機專案群組",
+      "create": "新增專案群組",
+      "edit": "編輯專案群組「{{name}}」",
+      "other": "未分組",
+      "name": "群組名稱",
+      "duplicate": "請選擇其他群組名稱",
+      "hint": "勾選的專案會移入此群組。解散群組會保留所有工作空間。",
+      "remove": "解散群組",
+      "error": "無法儲存本機專案群組"
+    },
     "remote": {
       "closedWithTerminals": "空間已關閉，但這些終端機未能結束。在更多選單中選擇「顯示獨立終端機」後，可在該機器下處理：{{terminals}}",
       "local": "本機",

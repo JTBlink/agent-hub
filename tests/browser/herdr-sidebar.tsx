@@ -193,7 +193,8 @@ Object.assign(window, {
         ];
       if (
         typeof args.key === "string" &&
-        args.key.startsWith("herdr_machine_pins:")
+        (args.key.startsWith("herdr_machine_pins:") ||
+          args.key.startsWith("herdr_project_groups:"))
       ) {
         if (command === "get_settings") return sessionStorage.getItem(args.key);
         if (command === "set_settings" && typeof args.value === "string") {

@@ -454,6 +454,17 @@
     "completed": "文件操作已完成"
   },
   "herdr": {
+    "groups": {
+      "loadError": "无法读取本机项目分组",
+      "create": "新建项目组",
+      "edit": "编辑项目组「{{name}}」",
+      "other": "未分组",
+      "name": "项目组名称",
+      "duplicate": "请选择其他组名",
+      "hint": "勾选的项目会移入此组。解散分组会保留所有工作空间。",
+      "remove": "解散分组",
+      "error": "无法保存本机项目分组"
+    },
     "remote": {
       "closedWithTerminals": "空间已关闭，但这些终端未能结束。在更多菜单中选择「显示独立终端」后，可在该机器下处理：{{terminals}}",
       "local": "本机",

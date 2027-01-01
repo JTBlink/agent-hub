@@ -1,3 +1,4 @@
+import { HerdrProjectGroups } from "./HerdrProjectGroups";
 import { localMachineLabel } from "../remote/machineStatus";
 import type { ComponentProps, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -93,9 +94,24 @@ export function HerdrSidebarLists({
             hidden={localGroup?.folded}
             className={localGroup ? "pl-1" : undefined}
           >
-            {ready && !localGroup?.folded && (
-              <HerdrWorkspaceList {...workspaces} />
-            )}
+            {ready &&
+              !localGroup?.folded &&
+              (workspaces.onManageSpace ? (
+                <HerdrProjectGroups
+                  key={workspaces.session}
+                  session={workspaces.session ?? "default"}
+                  spaces={workspaces.spaces}
+                  render={(rows) => (
+                    <HerdrWorkspaceList
+                      {...workspaces}
+                      spaces={rows}
+                      allSpaces={workspaces.allSpaces ?? workspaces.spaces}
+                    />
+                  )}
+                />
+              ) : (
+                <HerdrWorkspaceList {...workspaces} />
+              ))}
             {ready && !localGroup?.folded && !workspaces.spaces.length && (
               <p className="px-3 py-2 text-xs text-muted">
                 {t(

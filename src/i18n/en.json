@@ -458,6 +458,17 @@
     "completed": "File operation completed"
   },
   "herdr": {
+    "groups": {
+      "loadError": "Could not load local project groups",
+      "create": "New project group",
+      "edit": "Edit project group “{{name}}”",
+      "other": "Ungrouped",
+      "name": "Group name",
+      "duplicate": "Choose a different group name",
+      "hint": "Selected projects move into this group. Removing a group keeps all workspaces.",
+      "remove": "Remove group",
+      "error": "Could not save project groups locally"
+    },
     "remote": {
       "closedWithTerminals": "The space is closed, but these terminals could not be ended. Choose “Show standalone terminals” in the more menu to find them under that machine: {{terminals}}",
       "local": "This computer",
