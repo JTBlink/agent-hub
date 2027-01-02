@@ -21,6 +21,8 @@ import { chatThreads, initialMessage, messageIndex } from "./messages";
 import { leaderId, type Book, type Room, type ProjectRef } from "./model";
 import { useBook, workspace } from "./store";
 import { useText } from "./text";
+import { chatIdentityFor, matchesChat } from "./chatMachines";
+import { ChatIdentity } from "./ChatIdentity";
 import { RoomDialog } from "./RoomDialog";
 import "./team.css";
 import "./directory.css";
@@ -81,21 +83,18 @@ function Chats({
     ...(book.openedBots ?? []),
     ...latest.keys(),
   ]);
-  const names = new Map(book.people.map((p) => [p.id, p.name]));
+  const describe = chatIdentityFor(book.people, t);
   const projectNames = new Map(projects.map((p) => [p.id, p.name]));
   const all = [
     ...book.people.filter((p) => owners.has(p.id) || pinned.includes(p.id)),
     ...book.rooms,
   ];
-  const entries = all.filter((item) =>
-    [item.name, ...("ids" in item ? item.ids.map((id) => names.get(id)) : [])]
-      .join(" ")
-      .toLowerCase()
-      .includes(text),
-  );
+  const entries = all
+    .map((item) => ({ item, identity: describe(item) }))
+    .filter(({ identity }) => matchesChat(identity, text));
   const time = (id: string) => latest.get(id)?.messages.at(-1)?.at ?? 0;
   entries.sort(
-    (a, b) =>
+    ({ item: a }, { item: b }) =>
       Number(pinned.includes(b.id)) - Number(pinned.includes(a.id)) ||
       time(b.id) - time(a.id),
   );
@@ -205,7 +204,7 @@ function Chats({
             />
           )}
           <div className="bot-list">
-            {entries.map((item) => {
+            {entries.map(({ item, identity }) => {
               const room = "ids" in item;
               const fixed = pinned.includes(item.id);
               const label =
@@ -245,12 +244,12 @@ function Chats({
                     <span className="sr-only">
                       {t(room ? "rooms" : "direct")}
                     </span>
-                    <span className="truncate">{item.name}</span>
+                    <ChatIdentity {...identity} />
                     {sending && (
                       <span
                         aria-label={t("sending")}
                         role="status"
-                        className="ml-auto h-3 w-3 animate-spin rounded-full border-2 border-accent border-l-transparent"
+                        className="ml-auto h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-accent border-l-transparent"
                       />
                     )}
                   </button>

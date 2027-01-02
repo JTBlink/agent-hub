@@ -57,6 +57,7 @@ try {
     side.getByRole("link", { name: "聊天", exact: true }).click();
   await chatHome();
   await side.getByText("单聊", { exact: true }).waitFor();
+  await side.getByRole("button", { name: "单聊 Coco", exact: true }).waitFor();
   await verifyWorkspaceTools();
   await tasks.focus();
   await p.keyboard.press("Enter");
@@ -171,6 +172,7 @@ try {
   await verify(main, "Review");
   // A paired Bot responds directly in chat. The terminal transport reads only tagged replies.
   await click("对话");
+  await verify(side.locator('.bot-open[title="Review"]'), "远程 · build-01");
   const remoteInput = main.getByLabel("消息", { exact: true });
   const toolbar = main.locator(".at-chat-head");
   for (const label of ["历史", "详情", "设置"]) await verify(toolbar, label);
@@ -318,6 +320,10 @@ try {
   await main.locator(".at-row").filter({ hasText: "Review" }).click();
   await click("保存");
   await choose("执行项目", /demo-api/);
+  await verify(
+    side.locator('.bot-open[aria-current="page"]'),
+    "含远程 · build-01",
+  );
   await choose("执行模式", /终端托管/);
   await verify(main.locator('button[aria-label="回复方式"]'), "Coco");
   await choose("回复方式", /仅被 @ 时回复/);

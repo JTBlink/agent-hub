@@ -15,6 +15,12 @@ import {
 } from "lucide-react";
 import { CardActionMenu } from "../../../src/components/CardActionMenu";
 import { BotIcon } from "../../../src/components/BotIcon";
+import {
+  chatIdentityFor,
+  matchesChat,
+} from "../../../src/features/agent-team/chatMachines";
+import { ChatIdentity } from "../../../src/features/agent-team/ChatIdentity";
+import { useText } from "../../../src/features/agent-team/text";
 import { IconButton } from "./parts";
 import type { Chat, Person, Room } from "./model";
 
@@ -51,6 +57,15 @@ export function MixedChats({
   const [pinned, pin] = useState(["coco"]);
   const [read, mark] = useState<string[]>(active ? [active] : []);
   const text = query.trim().toLowerCase();
+  const t = useText();
+  const describe = chatIdentityFor(
+    people.map(({ id, name, host }) => ({
+      id,
+      name,
+      machine: host === "本机" ? undefined : { id: host, name: host },
+    })),
+    t,
+  );
   const participants = new Set(threads.map((thread) => thread.owner));
   const entries = [
     ...people.filter((person) => participants.has(person.id)),
@@ -68,21 +83,14 @@ export function MixedChats({
               : 0;
       return {
         ...item,
+        identity: describe(item),
         at: at < 0 ? Infinity : at,
         unread,
         pinned: pinned.includes(item.id),
       };
     })
     .sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.at - b.at);
-  const visible = entries.filter(
-    (entry) =>
-      entry.name.toLowerCase().includes(text) ||
-      ("ids" in entry &&
-        people.some(
-          (p) =>
-            entry.ids.includes(p.id) && p.name.toLowerCase().includes(text),
-        )),
-  );
+  const visible = entries.filter(({ identity }) => matchesChat(identity, text));
   const recent = threads.filter(
     (th) =>
       th.lines.length &&
@@ -159,7 +167,7 @@ export function MixedChats({
                 autoFocus
                 className="grow"
                 type="search"
-                placeholder="搜索 Bot、群聊或会话"
+                placeholder={t("searchChats")}
                 aria-label="搜索会话内容"
                 value={query}
                 onChange={(e) => filter(e.target.value)}
@@ -199,7 +207,7 @@ export function MixedChats({
                       )}
                     </span>
                     <span className="sr-only">{room ? "群聊" : "单聊"}</span>
-                    <span className="ws-name">{item.name}</span>
+                    <ChatIdentity {...item.identity} />
                     {busy && (
                       <span
                         className="ws-pulse"

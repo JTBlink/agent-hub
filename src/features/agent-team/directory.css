@@ -95,7 +95,7 @@
 .bot-chats .bot-open {
   flex: 1;
   gap: 8px;
-  height: 34px;
+  min-height: 34px;
   font-size: 13px;
   text-align: left;
 }

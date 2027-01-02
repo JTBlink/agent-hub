@@ -117,19 +117,13 @@
   background: var(--blue);
 }
 .demo .ws-open {
-  height: 35px;
-  padding: 0 0 0 9px;
+  min-height: 35px;
+  padding: 4px 0 4px 9px;
   flex: 1;
   color: var(--text);
   font-size: 13px;
   text-align: left;
   gap: 9px;
-}
-.demo .ws-name {
-  flex: 1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .demo .ws-avatar {
   display: grid;
