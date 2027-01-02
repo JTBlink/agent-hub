@@ -130,7 +130,9 @@ pub(crate) fn workflow_canvas_reply<R: Runtime>(
 }
 
 #[tauri::command]
-pub(crate) fn workflow_cli_path(window: Webview) -> Result<std::path::PathBuf, AppError> {
+pub(crate) async fn workflow_cli_path(window: Webview) -> Result<std::path::PathBuf, AppError> {
     super::terminal::owner(&window)?;
-    crate::core::cli_bridge::validated_path().map_err(AppError::io)
+    tauri::async_runtime::spawn_blocking(crate::core::cli_bridge::validated_path)
+        .await?
+        .map_err(AppError::io)
 }
