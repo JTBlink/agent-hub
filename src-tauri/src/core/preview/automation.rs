@@ -44,6 +44,10 @@ enum Request {
     Screenshot {
         request: crate::core::quick_shot::request::Request,
     },
+    WorkflowCanvas {
+        window: String,
+        command: Value,
+    },
     RunShortcut {
         request: super::super::user_config::terminal_toolbar::execution::RunRequest,
     },
@@ -280,6 +284,10 @@ fn serve(
             .upgrade()
             .ok_or_else(|| AppError::not_found("Desktop unavailable"))
             .and_then(|p| p.request_screenshot(request)),
+        Ok(Request::WorkflowCanvas { window, command }) => preview
+            .upgrade()
+            .ok_or_else(|| AppError::not_found("Desktop unavailable"))
+            .and_then(|p| p.request_canvas(window, command)),
         Ok(Request::RunShortcut { request }) => preview
             .upgrade()
             .ok_or_else(|| AppError::not_found("Desktop shortcut execution is unavailable"))

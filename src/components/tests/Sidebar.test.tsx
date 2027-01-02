@@ -1261,6 +1261,11 @@ it.each([
     hide: zh.toolbox.hide,
   },
   {
+    route: "/workflows",
+    label: zh.workflows.title,
+    hide: zh.workflows.hideSidebar,
+  },
+  {
     route: "/automation",
     label: zh.automation.title,
     hide: zh.automation.hideDevices,

@@ -161,7 +161,7 @@ export function useAgentSidebarComposer(
   const agents = installedTerminalAgents(enabledInstalledAgents(tools));
   const selected =
     agents.find(({ id }) => id === agent) ??
-    defaultTerminalAgent(agents, defaultAgent);
+    defaultTerminalAgent(agents, defaultAgent ?? "");
   const terminalTarget: AgentSidebarTerminalTarget | undefined =
     project && path && selected
       ? {
@@ -268,6 +268,8 @@ export function useAgentSidebarComposer(
     setNotes([]);
     onContextChange({
       ...request,
+      terminalGuide: undefined,
+      openTerminal: undefined,
       subject: undefined,
       sections: undefined,
       loadContext: undefined,
@@ -414,6 +416,7 @@ export function useAgentSidebarComposer(
     result,
     images,
     terminalTarget,
+    selectionReady: !!agent || defaultAgent !== undefined,
     submit,
   };
 }

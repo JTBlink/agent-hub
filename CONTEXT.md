@@ -62,4 +62,4 @@ SQLite 保存技能、项目、技能组和设置等状态。桌面 commands 和
 
 - **预览与浏览**：独立于项目的 `/preview` 宿主管理网页、HTML、Markdown 标签与批注；桌面端和关键 CLI 共用隔离 Chromium 浏览器。本地文档使用显式授权、原子保存和修订冲突检查；批注、截图与 Agent 交付绑定当前文档修订。重启只恢复网页元数据，不重放输入。模块边界、实际行为与剩余范围见[预览架构](docs/architecture/preview.md)。
 
-- **工作流编排**：独立的[工作流工作台](docs/architecture/workflows.md)管理草稿、版本、人工审批和运行记录。按步骤复用已有自动化任务与成员投递，LoopAgent 是可选模板。自然语言编辑和工单看板保留在[独立原型](docs/prototypes/workflows/README.md)。
+- **工作流编排**：独立的[工作流工作台](docs/architecture/workflows.md)管理草稿、版本、人工审批和运行记录。按步骤复用已有自动化任务与成员投递，LoopAgent 是可选模板。通过右侧 Agent 会话和配套 CLI 用自然语言编排当前画布，确认后应用到草稿。工单看板保留在[独立原型](docs/prototypes/workflows/README.md)。

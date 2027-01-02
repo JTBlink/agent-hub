@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ZoomIn, ZoomOut, Scan } from "lucide-react";
 import { type Plan, type Step, executable, nextStep } from "./engine";
@@ -7,13 +6,16 @@ export function Graph({
   plan,
   selected,
   pick,
+  scale,
+  zoom,
 }: {
   plan: Plan;
   selected: string;
   pick: (id: string) => void;
+  scale: number;
+  zoom: (scale: number) => void;
 }) {
   const { t } = useTranslation(undefined, { keyPrefix: "workflows" });
-  const [scale, zoom] = useState(1);
   const ranks = new Map<string, number>(),
     rows: Step[][] = [];
   const edges: { a: Step; b: Step; label: string }[] = [];

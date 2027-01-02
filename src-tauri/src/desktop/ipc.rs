@@ -252,6 +252,8 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         commands::preview_cookies::preview_cookie_file,
         commands::preview::preview_download_file,
         commands::preview::preview_open_project,
+        commands::workflows::workflow_canvas_reply,
+        commands::workflows::workflow_cli_path,
         commands::workflows::workflow_read,
         commands::workflows::workflow_save,
         commands::workflows::workflow_dispatch,

@@ -165,10 +165,18 @@ export function Editor({
   inventory,
   inspect,
   membersEnabled,
-}: Props) {
+  selected,
+  pick,
+  scale,
+  zoom,
+}: Props & {
+  selected?: string;
+  pick: (id: string) => void;
+  scale: number;
+  zoom: (scale: number) => void;
+}) {
   const { t } = useTranslation(undefined, { keyPrefix: "workflows" });
-  const [chosen, pick] = useState(plan.steps[0]?.id);
-  const s = plan.steps.find((x) => x.id === chosen) ?? plan.steps[0];
+  const s = plan.steps.find((x) => x.id === selected) ?? plan.steps[0];
   const index = plan.steps.indexOf(s);
   const later = plan.steps.slice(index + 1);
   function patch(fields: Partial<Step>) {
@@ -214,7 +222,13 @@ export function Editor({
               );
             })}
         </div>
-        <Graph plan={plan} selected={s?.id} pick={pick} />
+        <Graph
+          scale={scale}
+          zoom={zoom}
+          plan={plan}
+          selected={s?.id}
+          pick={pick}
+        />
       </div>
       <aside className="wf-inspector">
         <label>

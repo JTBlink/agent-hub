@@ -115,3 +115,67 @@ it("cancel returns focus without dispatch, confirmation reads back an uncertain 
   expect(send).toHaveBeenCalledTimes(1);
   expect(host.textContent).toContain("unknown acknowledgement");
 });
+
+it("previews CLI edits on the current unsaved selection and refuses stale or duplicate requests", async () => {
+  const { workflowApi } = await import("../../../lib/tauri");
+  const { mockIPC, mockWindows, clearMocks } =
+    await import("@tauri-apps/api/mocks");
+  const { emit } = await import("@tauri-apps/api/event");
+  mockWindows("main");
+  mockIPC(() => null, { shouldMockEvents: true });
+  const reply = vi.spyOn(workflowApi, "reply").mockResolvedValue();
+  async function command(action: string, fields: object = {}) {
+    reply.mockClear();
+    await act(async () => {
+      await emit("workflow-canvas", {
+        id: "req",
+        command: { action, ...fields },
+      });
+    });
+    expect(reply).toHaveBeenCalledOnce();
+    return reply.mock.calls[0];
+  }
+  try {
+    await render();
+    const before = (await command("context"))[1];
+    await click("人工审批");
+    const [, context] = await command("context");
+    expect(context).toMatchObject({ dirty: true });
+    const canvas = JSON.parse(JSON.stringify(context));
+    expect(canvas.selected).toBe(canvas.plan.steps[1].id);
+    canvas.plan.steps[1].name = "Verify the report";
+    expect(
+      (
+        await command("edit", {
+          base: JSON.parse(JSON.stringify(before)).base,
+          plan: canvas.plan,
+        })
+      )[2],
+    ).toBe("WORKFLOW_CANVAS_CHANGED");
+    const proposal = { base: canvas.base, plan: canvas.plan };
+    expect((await command("edit", proposal))[1]).toMatchObject({
+      status: "pending_confirmation",
+    });
+    expect((await command("edit", proposal))[2]).toBe("WORKFLOW_CANVAS_BUSY");
+    expect(host.querySelector(".wf-graph")?.textContent).not.toContain(
+      "Verify the report",
+    );
+    await click("取消");
+    expect(host.querySelector(".wf-graph")?.textContent).not.toContain(
+      "Verify the report",
+    );
+    await command("edit", proposal);
+    await click("应用到草稿");
+    expect(host.querySelector(".wf-graph")?.textContent).toContain(
+      "Verify the report",
+    );
+    expect((await command("edit", proposal))[2]).toBe(
+      "WORKFLOW_CANVAS_CHANGED",
+    );
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.render(null));
+    reply.mockRestore();
+    clearMocks();
+  }
+});

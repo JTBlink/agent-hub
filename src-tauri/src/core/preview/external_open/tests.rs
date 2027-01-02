@@ -153,3 +153,60 @@ fn shutdown_revokes_pending_grants_and_releases_the_desktop_signal() {
         .is_err());
     assert_eq!(Arc::strong_count(&signal), 1);
 }
+
+#[test]
+fn workflow_canvas_bridge_routes_to_one_trusted_window_and_rejects_replayed_replies() {
+    use crate::commands::workflows::{register_canvas, workflow_canvas_reply};
+    use tauri::{Listener, Manager, WebviewWindowBuilder};
+    let root = tempfile::tempdir().unwrap();
+    let preview = preview(root.path());
+    let path = root.path().join("control.json");
+    let _server = automation::Automation::start_for_preview(&preview, path.clone()).unwrap();
+    let endpoint = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let app = tauri::test::mock_builder()
+        .build(tauri::test::mock_context(tauri::test::noop_assets()))
+        .unwrap();
+    WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    WebviewWindowBuilder::new(&app, "untrusted", Default::default())
+        .build()
+        .unwrap();
+    register_canvas(app.handle(), &preview);
+    let calls = Arc::new(AtomicUsize::new(0));
+    let called = calls.clone();
+    app.get_window("untrusted")
+        .unwrap()
+        .listen("workflow-canvas", move |_| {
+            called.fetch_add(1, Ordering::Relaxed);
+        });
+    let handle = app.handle().clone();
+    app.get_window("main")
+        .unwrap()
+        .listen("workflow-canvas", move |event| {
+            let payload: serde_json::Value = serde_json::from_str(event.payload()).unwrap();
+            let id = payload["id"].as_str().unwrap().to_owned();
+            let reply = |label: &str| {
+                workflow_canvas_reply(
+                    handle.get_webview(label).unwrap(),
+                    handle.state(),
+                    id.clone(),
+                    payload["command"].clone(),
+                    None,
+                )
+            };
+            assert!(reply("untrusted").is_err());
+            reply("main").unwrap();
+            assert!(reply("main").is_err());
+        });
+    let mut request =
+        json!({"kind":"workflow_canvas","window":"main","command":{"action":"context"}});
+    assert_eq!(
+        automation::call(&endpoint, request.clone()).unwrap()["action"],
+        "context"
+    );
+    request["window"] = json!("untrusted");
+    assert!(automation::call(&endpoint, request).is_err());
+    assert_eq!(calls.load(Ordering::Relaxed), 0);
+    preview.clear();
+}

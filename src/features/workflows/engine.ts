@@ -246,6 +246,9 @@ function enter(run: Run, step: Step, inventory: Inventory, active: Run[]): Run {
       binding || (!run.live && !step.targets.length) ? "ready" : "waiting",
   };
 }
+export function hasPendingRun(runs: Run[], flowId: string) {
+  return runs.some((r) => r.live && r.flowId === flowId && !finished(r));
+}
 export function start(
   flow: Flow,
   live: boolean,
@@ -257,11 +260,7 @@ export function start(
   if (!plan) throw Error("publishFirst");
   const error = validate(plan, live);
   if (error) throw Error(error);
-  if (
-    live &&
-    active.some((r) => r.live && r.flowId === flow.id && !finished(r))
-  )
-    throw Error("pendingRun");
+  if (live && hasPendingRun(active, flow.id)) throw Error("pendingRun");
   const run: Run = {
     id: crypto.randomUUID(),
     flowId: flow.id,

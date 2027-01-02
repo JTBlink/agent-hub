@@ -152,6 +152,7 @@ export function Sidebar() {
   const routeOwned =
     selectedPanel === "agent-team" ||
     selectedPanel === "automation" ||
+    selectedPanel === "workflows" ||
     toolboxPanel ||
     fleetMonitorPanel ||
     selectedPanel === "contributions"
@@ -177,8 +178,8 @@ export function Sidebar() {
         ? "toolbox.hide"
         : fleetMonitorPanel
           ? "fleetMonitor.hideSidebar"
-          : selectedPanel === "contributions"
-            ? "contributions.hideSidebar"
+          : selectedPanel === "contributions" || selectedPanel === "workflows"
+            ? `${selectedPanel}.hideSidebar`
             : "sidebar.hideSkillPanel",
   );
   const [searchFocusRequest, setSearchFocusRequest] = useState(0);
@@ -311,6 +312,7 @@ export function Sidebar() {
         "skills",
         "agent-team",
         "automation",
+        "workflows",
         "toolbox",
         "fleet-monitor",
         "contributions",

@@ -15,6 +15,8 @@ type ContributionHandler = dyn Fn(crate::core::task_browser::Provider, bool) -> 
 type ScreenshotHandler = dyn Fn(crate::core::quick_shot::request::Request) -> Result<serde_json::Value, AppError>
     + Send
     + Sync;
+type CanvasHandler =
+    dyn Fn(String, serde_json::Value) -> Result<serde_json::Value, AppError> + Send + Sync;
 type ShortcutHandler = dyn Fn(RunRequest) -> Result<serde_json::Value, AppError> + Send + Sync;
 type ProjectHandler = dyn Fn(PathBuf) -> Result<serde_json::Value, AppError> + Send + Sync;
 
@@ -26,6 +28,7 @@ pub struct ExternalOpens {
     #[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
     contribution_handler: Mutex<Option<Arc<ContributionHandler>>>,
     screenshot_handler: Mutex<Option<Arc<ScreenshotHandler>>>,
+    canvas_handler: Mutex<Option<Arc<CanvasHandler>>>,
     shortcut_handler: Mutex<Option<Arc<ShortcutHandler>>>,
     project_handler: Mutex<Option<Arc<ProjectHandler>>>,
 }
@@ -84,6 +87,28 @@ impl Preview {
             .map_err(|_| AppError::internal("Screenshot handler unavailable"))?
             .clone();
         handler.ok_or_else(|| AppError::not_found("Desktop screenshots unavailable"))?(request)
+    }
+
+    pub(crate) fn set_canvas_handler(&self, handler: Arc<CanvasHandler>) {
+        *self
+            .external_opens
+            .canvas_handler
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(handler);
+    }
+
+    pub(super) fn request_canvas(
+        &self,
+        window: String,
+        command: serde_json::Value,
+    ) -> Result<serde_json::Value, AppError> {
+        let handler = self
+            .external_opens
+            .canvas_handler
+            .lock()
+            .map_err(|_| AppError::internal("Workflow canvas unavailable"))?
+            .clone();
+        handler.ok_or_else(|| AppError::not_found("Workflow canvas unavailable"))?(window, command)
     }
 
     pub fn set_shortcut_handler(
@@ -240,6 +265,11 @@ impl Preview {
     }
 
     pub(super) fn clear_external_documents(&self) {
+        self.external_opens
+            .canvas_handler
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
         #[cfg(all(feature = "contributions", any(feature = "github", feature = "gitlab")))]
         self.external_opens
             .contribution_handler

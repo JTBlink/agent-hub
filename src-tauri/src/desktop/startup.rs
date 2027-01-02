@@ -81,6 +81,7 @@ fn initialize_logging(
     preview.set_screenshot_handler(move |request| {
         super::quick_shot::control::run(&capture_handle, request)
     });
+    commands::workflows::register_canvas(app.handle(), &preview);
     let shortcut_handle = app.handle().clone();
     preview.set_shortcut_handler(move |request| {
         let store = shortcut_handle.state::<Arc<core::skill_store::SkillStore>>();

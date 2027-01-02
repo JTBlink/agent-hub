@@ -1,4 +1,4 @@
-import { ChartColumn } from "lucide-react";
+import { ChartColumn, Workflow } from "lucide-react";
 import type { ComponentType } from "react";
 import "@vscode/codicons/dist/codicon.css";
 import { ApplicationManagementIcon } from "./ApplicationManagementIcon";
@@ -22,6 +22,8 @@ export function ActivityBarIcon({
     return <BotIcon name={name} className={className} />;
   if (name === "applications")
     return <ApplicationManagementIcon className={className} />;
+  if (name === "workflow")
+    return <Workflow className={className} aria-hidden="true" />;
   if (name === "chart-column")
     return <ChartColumn className={className} aria-hidden="true" />;
   if (name === "skill") return <SkillIcon className={className} />;

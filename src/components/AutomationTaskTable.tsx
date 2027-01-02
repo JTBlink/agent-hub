@@ -97,7 +97,7 @@ export function AutomationTaskTable({
   actions: (task: AutomationTask) => ReactNode;
 }) {
   const { t } = useTranslation();
-  const defaultAgent = useDefaultAgentKey();
+  const defaultAgent = useDefaultAgentKey() ?? "";
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, {

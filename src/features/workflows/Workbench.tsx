@@ -1,6 +1,11 @@
+import { CanvasBridge } from "./CanvasBridge";
+import { useWorkflowAgent } from "./useWorkflowAgent";
+import { Versions } from "./Versions";
+import { createPortal } from "react-dom";
+import { SidebarVisibilityContext } from "../../hooks/sidebarVisibility";
 import { fitBook } from "./capacity";
 import { Records } from "./Records";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Boxes,
@@ -23,7 +28,7 @@ import { getErrorMessage } from "../../lib/error";
 import {
   advance,
   emptyBook,
-  finished,
+  hasPendingRun,
   publish,
   record,
   start,
@@ -82,6 +87,25 @@ export function Workbench({
   const approvals = data.runs.filter((r) => r.status === "approval");
   const list = page === "approvals" ? approvals : data.runs;
   const touched = !!editing;
+  const [chosen, choose] = useState("");
+  const [scale, zoom] = useState(1);
+  const selected =
+    current?.draft.steps.find((s) => s.id === chosen) ??
+    current?.draft.steps[0];
+  const designer = useWorkflowAgent(
+    versionTab ? "versions" : page,
+    current,
+    selected,
+    touched,
+    snapshot?.revision,
+    run,
+  );
+  function chooseFlow(id: string) {
+    pick(id);
+    navigate("studio");
+    choose("");
+    zoom(1);
+  }
   const issue = current && validate(current.draft, false);
   function error(cause: unknown) {
     const code = getErrorMessage(cause, t("invalid"));
@@ -161,6 +185,8 @@ export function Workbench({
   }
   function open(plan: Plan) {
     if (touched) return;
+    choose("");
+    zoom(1);
     edit({ id: crypto.randomUUID(), draft: plan, versions: [] });
     navigate("studio");
   }
@@ -201,6 +227,11 @@ export function Workbench({
     a.click();
     URL.revokeObjectURL(url);
   }
+  function inspect(machine?: string) {
+    void perform(async () => {
+      await refresh(machine);
+    });
+  }
   const act = (to: Page) => {
     if (!touched || to === "studio" || page !== "studio") navigate(to);
   };
@@ -222,141 +253,178 @@ export function Workbench({
       {t(key)}
     </button>
   );
-  return (
-    <fieldset className="wf-shell" disabled={busy} aria-busy={busy}>
-      <div className="wf-mobile">
-        <button className="app-button-ghost" onClick={() => toggle(!drawer)}>
-          <PanelLeft size={16} />
-          {t("title")}
-        </button>
-        <span>{current?.draft.name}</span>
-      </div>
-      <div className="wf-body">
-        <nav className="wf-nav" data-open={drawer}>
-          <header>
-            <Workflow size={17} />
-            <strong className="wf-fill">{t("title")}</strong>
-            {exit && (
-              <button className="app-button-ghost" onClick={exit}>
-                {t("exit")}
-              </button>
-            )}
-            <button
-              className="app-button-ghost"
-              title={t("reload")}
-              disabled={touched}
-              onClick={() =>
-                void perform(async () => {
-                  set(await port.load());
-                  await refresh();
-                })
-              }
-            >
-              <RefreshCw size={14} />
-            </button>
-          </header>
-          <div className="wf-actions">
-            {btn(
-              "new",
-              <Plus size={15} />,
-              () => open(newPlan(t)),
-              !snapshot || touched,
-              true,
-            )}
-            <button
-              className="app-button-secondary"
-              title={t("import")}
-              disabled={!snapshot || touched}
-              onClick={() => file.current?.click()}
-            >
-              <Upload size={15} />
-            </button>
-            <input
-              ref={file}
-              hidden
-              type="file"
-              accept=".json"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = "";
-                if (f)
-                  void perform(async () => {
-                    if (f.size > 512 * 1024) throw Error("invalid");
-                    open(parsePlan(await f.text()));
-                  });
-              }}
-            />
-          </div>
-          {(Object.keys(pages) as Page[]).map((key) => {
-            const Icon = pages[key];
-            return (
-              <button
-                key={key}
-                className="wf-item"
-                aria-current={page === key ? "page" : undefined}
-                disabled={touched && key !== "studio" && page === "studio"}
-                onClick={() => act(key)}
-              >
-                <Icon size={16} />
-                {t(key)}
-                {key === "approvals" && !!approvals.length && (
-                  <b>{approvals.length}</b>
-                )}
-              </button>
-            );
-          })}
-          {templates?.length ? (
-            <>
-              <small>{t("templates")}</small>
-              {templates.map((temp) => (
-                <button
-                  key={temp.name}
-                  className="wf-item"
-                  disabled={touched || !snapshot}
-                  onClick={() => open(structuredClone(temp))}
-                >
-                  <Layers3 size={15} />
-                  <span className="wf-fill">{temp.name}</span>
-                </button>
-              ))}
-            </>
-          ) : null}
-          <small>{t("mine")}</small>
-          {data.flows.map((f) => (
-            <button
-              key={f.id}
-              disabled={touched}
-              className="wf-item"
-              aria-current={
-                page === "studio" && current?.id === f.id ? "page" : undefined
-              }
-              onClick={() => {
-                pick(f.id);
-                navigate("studio");
-              }}
-            >
-              <Boxes size={15} />
-              <span className="wf-fill">{f.draft.name}</span>
-              <small>
-                {f.versions.length ? "v" + f.versions.length : t("draft")}
-              </small>
-            </button>
-          ))}
-          <div className="wf-fill" />
-          {visit && (
-            <button
-              className="wf-item"
-              disabled={touched}
-              onClick={() => visit("/automation")}
-            >
-              <Layers3 size={15} />
-              {t("automation")}
-              <ChevronRight size={14} />
+  const reload = () =>
+    void perform(async () => {
+      set(await port.load());
+      await refresh();
+    });
+  const sidebar = useContext(SidebarVisibilityContext);
+  const navigation = (
+    <nav className="wf-nav" data-open={drawer}>
+      {!sidebar && (
+        <header>
+          <Workflow size={17} />
+          <strong className="wf-fill">{t("title")}</strong>
+          {exit && (
+            <button className="app-button-ghost" onClick={exit}>
+              {t("exit")}
             </button>
           )}
-          <small>{t(port.demo ? "demoHint" : "localHint")}</small>
-        </nav>
+        </header>
+      )}
+      <div className="wf-actions">
+        <button
+          className="app-button-ghost"
+          title={t("reload")}
+          disabled={touched}
+          onClick={reload}
+        >
+          <RefreshCw size={14} />
+        </button>
+        {btn(
+          "new",
+          <Plus size={15} />,
+          () => open(newPlan(t)),
+          !snapshot || touched,
+          true,
+        )}
+        <button
+          className="app-button-secondary"
+          title={t("import")}
+          disabled={!snapshot || touched}
+          onClick={() => file.current?.click()}
+        >
+          <Upload size={15} />
+        </button>
+        <input
+          ref={file}
+          hidden
+          type="file"
+          accept=".json"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (f)
+              void perform(async () => {
+                if (f.size > 512 * 1024) throw Error("invalid");
+                open(parsePlan(await f.text()));
+              });
+          }}
+        />
+      </div>
+      {(Object.keys(pages) as Page[]).map((key) => {
+        const Icon = pages[key];
+        return (
+          <button
+            key={key}
+            className="wf-item"
+            aria-current={page === key ? "page" : undefined}
+            disabled={touched && key !== "studio" && page === "studio"}
+            onClick={() => act(key)}
+          >
+            <Icon size={16} />
+            {t(key)}
+            {key === "approvals" && !!approvals.length && (
+              <b>{approvals.length}</b>
+            )}
+          </button>
+        );
+      })}
+      {templates?.length ? (
+        <>
+          <small>{t("templates")}</small>
+          {templates.map((temp) => (
+            <button
+              key={temp.name}
+              className="wf-item"
+              disabled={touched || !snapshot}
+              onClick={() => open(structuredClone(temp))}
+            >
+              <Layers3 size={15} />
+              <span className="wf-fill">{temp.name}</span>
+            </button>
+          ))}
+        </>
+      ) : null}
+      <small>{t("mine")}</small>
+      {data.flows.map((f) => (
+        <button
+          key={f.id}
+          disabled={touched}
+          className="wf-item"
+          aria-current={
+            page === "studio" && current?.id === f.id ? "page" : undefined
+          }
+          onClick={() => chooseFlow(f.id)}
+        >
+          <Boxes size={15} />
+          <span className="wf-fill">{f.draft.name}</span>
+          <small>
+            {f.versions.length ? "v" + f.versions.length : t("draft")}
+          </small>
+        </button>
+      ))}
+      <div className="wf-fill" />
+      {visit && (
+        <button
+          className="wf-item"
+          disabled={touched}
+          onClick={() => visit("/automation")}
+        >
+          <Layers3 size={15} />
+          {t("automation")}
+          <ChevronRight size={14} />
+        </button>
+      )}
+      <small>{t(port.demo ? "demoHint" : "localHint")}</small>
+    </nav>
+  );
+  return (
+    <fieldset className="wf-shell" disabled={busy} aria-busy={busy}>
+      {!sidebar && (
+        <div className="wf-mobile">
+          <button className="app-button-ghost" onClick={() => toggle(!drawer)}>
+            <PanelLeft size={16} />
+            {t("title")}
+          </button>
+          <span>{current?.draft.name}</span>
+        </div>
+      )}
+      <div className="wf-body">
+        {sidebar
+          ? sidebar.routeSidebarContainer &&
+            createPortal(
+              <fieldset className="wf-shell wf-docked" disabled={busy}>
+                {navigation}
+              </fieldset>,
+              sidebar.routeSidebarContainer,
+            )
+          : navigation}
         <div className="wf-work">
+          {snapshot && page === "studio" && !versionTab && !port.demo && (
+            <CanvasBridge
+              snapshot={snapshot}
+              flow={current}
+              templates={templates}
+              inventory={inventory}
+              selected={selected?.id}
+              scale={scale}
+              busy={busy}
+              dirty={touched}
+              members={membersEnabled}
+              select={choose}
+              zoom={zoom}
+              pick={chooseFlow}
+              refresh={inspect}
+              apply={(draft, create) =>
+                create ? open(draft) : edit({ ...current, draft })
+              }
+              save={save}
+              discard={() => edit(undefined)}
+              reload={reload}
+              launch={launch}
+            />
+          )}
           {touched && page !== "studio" && (
             <button
               className="app-button-secondary"
@@ -418,11 +486,7 @@ export function Workbench({
             <Records
               page={page}
               inventory={inventory}
-              refresh={(id) =>
-                void perform(async () => {
-                  await refresh(id);
-                })
-              }
+              refresh={inspect}
               btn={btn}
               list={list}
               focus={focus}
@@ -432,6 +496,7 @@ export function Workbench({
               <Workflow size={36} />
               <h2>{t("intro")}</h2>
               <p>{t("introHint")}</p>
+              {designer}
               {btn(
                 "new",
                 <Plus size={15} />,
@@ -450,6 +515,7 @@ export function Workbench({
                     {t(port.demo ? "previewOnly" : "coordinator")}
                   </small>
                 </div>
+                {!versionTab && designer}
                 <button
                   className="app-button-ghost"
                   disabled={touched}
@@ -495,53 +561,17 @@ export function Workbench({
                 )}
               </header>
               {versionTab ? (
-                <div className="wf-scroller">
-                  <div className="wf-journal">
-                    <p>{t("versionHint")}</p>
-                    {current.versions
-                      .map((v, index) => (
-                        <div key={index} className="wf-event">
-                          <Layers3 size={16} />
-                          <div className="wf-fill">
-                            <strong>
-                              v{index + 1} · {v.plan.name}
-                            </strong>
-                            <small>{new Date(v.at).toLocaleString()}</small>
-                            {v.plan.steps.map((s) => (
-                              <p key={s.id}>
-                                {s.name}{" "}
-                                {s.targets
-                                  .map((b) => b.host + " · " + b.name)
-                                  .join(", ")}
-                              </p>
-                            ))}
-                          </div>
-                          <div className="wf-actions">
-                            {btn("restore", null, () => {
-                              edit({
-                                ...current,
-                                draft: structuredClone(v.plan),
-                              });
-                              versions(false);
-                            })}
-                            {btn(
-                              port.demo ? "tryVersion" : "start",
-                              <Play size={14} />,
-                              () => launch(true, index + 1),
-                              data.runs.some(
-                                (r) =>
-                                  r.flowId === current.id &&
-                                  r.live &&
-                                  !finished(r),
-                              ),
-                              true,
-                            )}
-                          </div>
-                        </div>
-                      ))
-                      .reverse()}
-                  </div>
-                </div>
+                <Versions
+                  current={current}
+                  btn={btn}
+                  restore={(plan) => {
+                    edit({ ...current, draft: structuredClone(plan) });
+                    versions(false);
+                  }}
+                  demo={port.demo}
+                  launch={(version) => launch(true, version)}
+                  pending={hasPendingRun(data.runs, current.id)}
+                />
               ) : (
                 <>
                   {issue && <div className="wf-warning">{t(issue)}</div>}
@@ -551,11 +581,11 @@ export function Workbench({
                     plan={current.draft}
                     change={(draft) => edit({ ...current, draft })}
                     inventory={inventory}
-                    inspect={(m) =>
-                      void perform(async () => {
-                        await refresh(m);
-                      })
-                    }
+                    selected={selected?.id}
+                    pick={choose}
+                    scale={scale}
+                    zoom={zoom}
+                    inspect={inspect}
                   />
                 </>
               )}

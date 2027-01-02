@@ -22,6 +22,9 @@ export interface AgentSidebarRequest {
   id: string;
   subject?: string;
   instruction?: string;
+  /** A short, non-sensitive CLI guide for the interactive Agent tab. */
+  terminalGuide?: { label: string; prompt: string };
+  openTerminal?: boolean;
   workspace?: { projectId?: string; path: string };
   sections?: readonly AgentContextSection[];
   loadContext?: () => Promise<AgentSidebarEvidence>;

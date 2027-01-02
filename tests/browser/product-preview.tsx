@@ -654,7 +654,9 @@ Object.assign(window, {
       },
     ) => {
       if (
-        ["agents", "messages"].includes(previewParams.get("view") ?? "") ||
+        ["agents", "messages", "workflows"].includes(
+          previewParams.get("view") ?? "",
+        ) ||
         previewParams.has("workspace-chat")
       ) {
         const response = teamFixture(command, args);
@@ -1007,6 +1009,10 @@ Object.assign(window, {
             content:
               "[09:00:00] 开始检查项目工作目录\n[09:00:01] 已完成文件检查：128 个文件\n[09:00:02] 备份完成，未发现错误\n",
           };
+        case "workflow_read":
+          return null;
+        case "workflow_cli_path":
+          return "/demo/bin/agent-hub-cli";
         case "get_automation_overview":
           return {
             tasks: previewParams.has("no-hermes")
@@ -1129,6 +1135,8 @@ const { Tasks } = await import("../../src/views/Tasks");
 const { ContributionPage } =
   await import("../../src/features/contributions/ContributionPage");
 const { Git } = await import("../../src/views/Git");
+const { default: WorkflowPage } =
+  await import("../../src/features/workflows/Page");
 const { Automation } = await import("../../src/views/Automation");
 const { default: Discover } = await import("@app/discover");
 const { MySkills } = await import("../../src/views/MySkills");
@@ -1160,7 +1168,9 @@ const initialRoute =
                       ? `/automation${previewParams.has("task") ? `?task=${encodeURIComponent(previewParams.get("task") ?? "")}` : ""}`
                       : previewParams.get("view") === "fleet"
                         ? "/fleet-monitor"
-                        : "/my-skills";
+                        : previewParams.get("view") === "workflows"
+                          ? "/workflows"
+                          : "/my-skills";
 createRoot(document.getElementById("root")!).render(
   <MemoryRouter initialEntries={[initialRoute]}>
     <ThemeProvider>
@@ -1193,6 +1203,7 @@ createRoot(document.getElementById("root")!).render(
             {agentTeamRoutes.map(({ path, element }) => (
               <Route key={path} path={path} element={element} />
             ))}
+            <Route path="/workflows" element={<WorkflowPage />} />
             <Route path="/automation" element={<Automation />} />
             <Route path="/discover" element={<Discover />} />
             <Route path="/my-skills" element={<MySkills />} />

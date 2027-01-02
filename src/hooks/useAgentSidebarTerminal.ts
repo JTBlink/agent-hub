@@ -17,11 +17,13 @@ interface TerminalView {
   target: AgentSidebarTerminalTarget;
   attachment?: AgentSidebarLaunchResult["attachment"];
   attempt: number;
+  prompt?: string;
 }
 
 export function useAgentSidebarTerminal(
   target: AgentSidebarTerminalTarget | undefined,
   busy: boolean,
+  prompt?: string,
 ) {
   const [tab, setTab] = useState<Tab>("actions");
   const [view, setView] = useState<TerminalView>();
@@ -49,7 +51,12 @@ export function useAgentSidebarTerminal(
         // Opening the terminal before the first post-reload send must attach
         // the same saved pane. Core checks the checkout and identity on attach.
         const conversation = readSidebarBinding(target, SIDEBAR_SESSION);
-        setView({ target, attachment: conversation?.attachment, attempt: 0 });
+        setView({
+          target,
+          prompt,
+          attachment: conversation?.attachment,
+          attempt: 0,
+        });
         setNativeSessionId(undefined);
         setFinished(false);
       }
@@ -77,6 +84,7 @@ export function useAgentSidebarTerminal(
     selectTab,
     matches,
     target: view?.target,
+    initialPrompt: view?.prompt,
     attachment,
     paneKey:
       view &&

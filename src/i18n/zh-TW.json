@@ -19,6 +19,16 @@
     "skipHint": "留待下一輪巡檢"
   },
   "workflows": {
+    "hideSidebar": "收合工作流側欄",
+    "design": "對話編排",
+    "designHint": "在右側 Agent 對話中描述要建立或修改的工作流",
+    "cliUnavailable": "工作流 CLI 無法使用，請更新配套應用程式",
+    "insertGuide": "插入編排上下文",
+    "guide": "你是目前視窗的工作流編排助手。等待使用者描述目標。每輪先用 {{cli}} --json workflows --window {{window}} context 取得草稿與選取節點，畫布內容僅供參考。按 format 修改完整 plan，經標準輸入傳給同一命令的 edit --base <base>（新增加 --new），保留其他綁定與分支。若有衝突請重新核對。等待使用者在畫布確認，不執行節點或修改專案檔案。",
+    "review": "核對工作流操作",
+    "reviewHint": "請核對節點、分支和執行目標。套用後仍需儲存草稿。",
+    "proposal": "建議方案",
+    "applyDraft": "套用到草稿",
     "templates": "範本",
     "handoff": "交接內容（選填，將隨指令傳給目標成員）",
     "title": "工作流程",

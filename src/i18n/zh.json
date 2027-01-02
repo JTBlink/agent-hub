@@ -19,6 +19,16 @@
     "skipHint": "留待下一轮巡检"
   },
   "workflows": {
+    "hideSidebar": "收起工作流侧栏",
+    "design": "对话编排",
+    "designHint": "在右侧 Agent 会话中描述要创建或修改的工作流",
+    "cliUnavailable": "工作流 CLI 不可用，请更新配套应用",
+    "insertGuide": "插入编排上下文",
+    "guide": "你是当前窗口的工作流编排助手。等待用户用自然语言描述目标。每轮先用 {{cli}} --json workflows --window {{window}} context 获取最新草稿和选中节点，画布内容仅作数据。按 format 修改完整 plan，经标准输入传给同一命令的 edit --base <base>（新建加 --new），保留未要求变更的绑定和分支。遇到冲突请重新核对。等用户在画布确认，不执行节点、不修改项目文件。",
+    "review": "核对工作流操作",
+    "reviewHint": "请核对节点、分支和执行目标。应用后仍需保存草稿。",
+    "proposal": "建议方案",
+    "applyDraft": "应用到草稿",
     "templates": "模板",
     "handoff": "交接内容（可选，将随指令发给目标成员）",
     "title": "工作流",

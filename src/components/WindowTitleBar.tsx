@@ -5,11 +5,10 @@ import {
   applicationExecutionsPath,
   volumePath,
 } from "../features/toolbox/routes";
-import { ApplicationManagementIcon } from "./ApplicationManagementIcon";
+import { ActivityBarIcon } from "./ActivityBarIcon";
 import { OpenProjectInVscode } from "./OpenProjectInVscode";
 import { Link, useLocation, useMatch, useNavigate } from "react-router-dom";
 import {
-  ChartColumn,
   Folder,
   Monitor,
   CircleHelp,
@@ -297,12 +296,8 @@ export function WindowTitleBar({
     const Icon = feature?.sidebar.icon;
     const icon = Icon ? (
       <Icon className="h-3.5 w-3.5" />
-    ) : builtin && "icon" in builtin && builtin.icon === "applications" ? (
-      <ApplicationManagementIcon className="h-3.5 w-3.5" />
-    ) : builtin && "icon" in builtin && builtin.icon === "chart-column" ? (
-      <ChartColumn className="h-3.5 w-3.5" aria-hidden="true" />
     ) : builtin && "icon" in builtin ? (
-      <span aria-hidden="true" className={`codicon codicon-${builtin.icon}`} />
+      <ActivityBarIcon name={builtin.icon} className="h-3.5 w-3.5" />
     ) : null;
     if (builtin && "path" in builtin)
       return (

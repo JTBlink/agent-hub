@@ -66,9 +66,11 @@ export function SidebarActivityBar({
             ? "automation"
             : item.path === workbenchModules["fleet-monitor"].path
               ? "fleet-monitor"
-              : item.path === workbenchModules.contributions.path
-                ? "contributions"
-                : undefined;
+              : item.path === workbenchModules.workflows.path
+                ? "workflows"
+                : item.path === workbenchModules.contributions.path
+                  ? "contributions"
+                  : undefined;
     const active = ownedPanel
       ? routePanel === ownedPanel && selectedPanel === ownedPanel
       : !panelActive &&
@@ -102,7 +104,9 @@ export function SidebarActivityBar({
                 )
                   return;
                 if (
-                  (ownedPanel === "toolbox" || ownedPanel === "agent-team") &&
+                  (ownedPanel === "toolbox" ||
+                    ownedPanel === "agent-team" ||
+                    ownedPanel === "workflows") &&
                   routePanel !== ownedPanel
                 ) {
                   onSelectPanel(ownedPanel, "open");

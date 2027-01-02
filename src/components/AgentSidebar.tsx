@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   Bot,
   FileText,
@@ -105,6 +105,7 @@ export function AgentSidebar({
     result,
     images,
     terminalTarget,
+    selectionReady,
     submit,
   } = useAgentSidebarComposer(
     request,
@@ -116,8 +117,16 @@ export function AgentSidebar({
     sidebar?.conversations,
   );
   const openAgentTerminal = useOpenAgentTerminal();
-  const terminal = useAgentSidebarTerminal(terminalTarget, busy);
+  const guide = request.sections?.some((s) => sections.includes(s))
+    ? request.terminalGuide
+    : undefined;
+  const terminal = useAgentSidebarTerminal(terminalTarget, busy, guide?.prompt);
   const { tab } = terminal;
+  const hasTerminalTarget = !!terminalTarget && selectionReady;
+  const openTerminal = useEffectEvent(() => terminal.selectTab("terminal"));
+  useEffect(() => {
+    if (request.openTerminal && hasTerminalTarget) openTerminal();
+  }, [request, hasTerminalTarget]);
   const actionsActive = tab === "actions";
   const canSend =
     canCompose && (!!terminal.nativeSessionId || core === "ready");
@@ -562,6 +571,7 @@ export function AgentSidebar({
         id={id}
         visible={visible}
         terminal={terminal}
+        guide={guide}
         emptyMessage={t(
           project ? "herdr.noInstalledAgents" : "agentSidebar.noProject",
         )}

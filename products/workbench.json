@@ -41,7 +41,8 @@
     "workflows": {
       "path": "/workflows",
       "label": "workflows.title",
-      "icon": "type-hierarchy"
+      "icon": "workflow",
+      "panelWidth": 232
     },
     "automation": {
       "path": "/automation",

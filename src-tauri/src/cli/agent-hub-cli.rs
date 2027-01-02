@@ -47,6 +47,8 @@ mod screenshot;
 mod shortcuts;
 #[path = "agent-hub-cli/terminal_trace.rs"]
 mod terminal_trace;
+#[path = "agent-hub-cli/workflows.rs"]
+mod workflows;
 use help::localize_command;
 
 use std::path::{Path, PathBuf};
@@ -163,6 +165,8 @@ enum Commands {
     Screenshot(screenshot::ScreenshotArgs),
     /// 汇总、创建、编辑和手动运行自动化任务。
     Automations(automation::AutomationArgs),
+    /// 读取和操作桌面工作流画布，草稿变更由用户预览确认。
+    Workflows(workflows::Canvas),
     /// 查看或修改中央技能库路径。
     Repo(RepoArgs),
     /// 管理已登记的项目路径和团队共享的项目技能库。
@@ -1024,6 +1028,12 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         }
         return machines_cli::run(args, cli.json);
     }
+    if let Commands::Workflows(args) = &cli.command {
+        if cli.skills_root.is_some() {
+            bail!("工作流画布不能与 --skills-root 同用");
+        }
+        return workflows::run(args, cli.json);
+    }
     if let Commands::Open(args) = &cli.command {
         if cli.skills_root.is_some() {
             bail!("打开文件或项目使用桌面应用的数据，不能与 --skills-root 同用");
@@ -1214,7 +1224,9 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         | Commands::BuildToolsRemote { .. } => {
             unreachable!()
         }
-        Commands::Open(_) => unreachable!("handled before opening the store"),
+        Commands::Workflows(_) | Commands::Open(_) => {
+            unreachable!("handled before opening the store")
+        }
         Commands::TerminalTrace(_) | Commands::BuildInfo => {
             unreachable!("handled before opening the store")
         }

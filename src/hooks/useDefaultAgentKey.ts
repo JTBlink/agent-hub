@@ -5,7 +5,8 @@ import { subscribeAgentLaunchUpdates } from "../lib/agentLaunchUpdates";
 
 /** Default selection only; explicit scene/project preferences remain authoritative. */
 export function useDefaultAgentKey(visible = true) {
-  const [key, setKey] = useState("");
+  // Keep initial loading distinct from a resolved preference with no default.
+  const [key, setKey] = useState<string>();
   const refreshOnShow = useRef<() => void>(null);
   useEffect(() => {
     let active = true;
@@ -22,7 +23,8 @@ export function useDefaultAgentKey(visible = true) {
             setKey(snapshot.document.default_agent);
         })
         .catch(() => {
-          /* Optional initial selection; startup still validates settings. */
+          if (active && request === generation)
+            setKey((current) => current ?? "");
         });
     };
     refreshOnShow.current = () => void refresh();

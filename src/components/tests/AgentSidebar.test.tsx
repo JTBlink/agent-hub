@@ -4,6 +4,9 @@ import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import { MAX_DELIVERY_IMAGES, readImageAsPng } from "../../lib/deliveryImages";
+import { makeProject, makeTool } from "../../../tests/fixtures/workspace";
+import { useDefaultAgentKey } from "../../hooks/useDefaultAgentKey";
+import type { TerminalPaneProps } from "../terminal/terminalPaneTypes";
 import { AgentSidebar } from "../AgentSidebar";
 import {
   AgentSidebarContext,
@@ -17,7 +20,12 @@ vi.mock("@app/herdr", () => ({
   getHerdrInventory: vi.fn().mockResolvedValue({ core_installed: false }),
 }));
 vi.mock("../../hooks/useDefaultAgentKey", () => ({
-  useDefaultAgentKey: () => "",
+  useDefaultAgentKey: vi.fn(() => ""),
+}));
+vi.mock("../terminal/TerminalPane", () => ({
+  TerminalPane: ({ quickLaunch }: TerminalPaneProps) => (
+    <output>{JSON.stringify(quickLaunch)}</output>
+  ),
 }));
 vi.mock("../../hooks/useProjectWorktrees", () => ({
   cachedProjectWorktrees: () => [],
@@ -130,6 +138,53 @@ it("attaches each distinct image once per paste, regardless of file name", async
   } finally {
     await act(async () => root.unmount());
     container.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("waits for the configured agent before opening a guided canvas conversation", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const request = {
+    id: "canvas",
+    openTerminal: true,
+    sections: [{ id: "flow", title: "Review" }],
+    terminalGuide: { label: "Insert", prompt: "Read canvas context" },
+  };
+  const render = () =>
+    act(async () =>
+      root.render(
+        <MemoryRouter>
+          <AgentSidebar
+            id="sidebar"
+            visible
+            request={request}
+            projects={[makeProject()]}
+            tools={[makeTool("codex"), makeTool("claude_code")]}
+            onClose={vi.fn()}
+            onBusyChange={vi.fn()}
+            onContextChange={vi.fn()}
+          />
+        </MemoryRouter>,
+      ),
+    );
+  try {
+    vi.mocked(useDefaultAgentKey).mockReturnValue(undefined);
+    await render();
+    expect(host.querySelector("output")).toBeNull();
+    vi.mocked(useDefaultAgentKey).mockReturnValue("claude_code");
+    await render();
+    expect(
+      JSON.parse(host.querySelector("output")!.textContent!),
+    ).toMatchObject({
+      agent: "claude",
+      sidebar_agent: true,
+      prompt: request.terminalGuide.prompt,
+    });
+  } finally {
+    vi.mocked(useDefaultAgentKey).mockReturnValue("");
+    await act(async () => root.unmount());
     vi.unstubAllGlobals();
   }
 });

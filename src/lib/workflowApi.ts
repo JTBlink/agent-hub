@@ -21,6 +21,9 @@ export function remoteAutomation<T>(
 }
 
 export const workflowApi = {
+  cliPath: () => invoke<string>("workflow_cli_path"),
+  reply: (id: string, value: unknown, error?: string) =>
+    invoke<void>("workflow_canvas_reply", { id, value, error }),
   read: () => invoke<Snapshot | null>("workflow_read"),
   save: (revision: number, data: Book) =>
     invoke<number>("workflow_save", { revision, data }),
