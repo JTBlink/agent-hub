@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 import type {
   ComponentProps,
   CSSProperties,
+  ReactNode,
   Dispatch,
   RefObject,
   SetStateAction,
@@ -22,31 +23,42 @@ import type { TerminalTab } from "../../lib/terminalLayout";
 import { cn } from "../../utils";
 function PaneTitle({
   title,
+  modes,
+  closable,
   active,
   split,
 }: {
   title?: string;
+  modes?: ReactNode;
+  closable: boolean;
   active: boolean;
   split: boolean;
 }) {
-  return title ? (
+  return title || modes ? (
     <div
-      data-terminal-pane-title
-      title={title}
       className={cn(
-        "shrink-0 truncate border-b py-1 pl-2 pr-8 text-xs font-medium",
+        "flex min-w-0 shrink-0 items-center gap-2 border-b pl-2 text-xs font-medium",
+        closable ? "pr-8" : "pr-1",
         split && active
           ? "border-accent-border bg-surface-active"
           : "border-border-subtle bg-bg-secondary",
         split && !active ? "text-muted" : "text-primary",
       )}
     >
-      {title}
+      <span
+        data-terminal-pane-title
+        title={title}
+        className="min-w-0 flex-1 truncate bg-inherit py-1"
+      >
+        {title}
+      </span>
+      {modes}
     </div>
   ) : null;
 }
 
 export function TerminalTabPanes({
+  chat,
   tab,
   bounds,
   zoomedPane,
@@ -64,6 +76,7 @@ export function TerminalTabPanes({
   onHerdrActivity,
   onCoreReady,
 }: {
+  chat?: ReturnType<typeof import("./usePaneChat").usePaneChat>;
   tab: TerminalTab;
   bounds?: Record<string, CSSProperties>;
   zoomedPane: string;
@@ -121,6 +134,7 @@ export function TerminalTabPanes({
       {tab.panes.map((pane) => {
         const paneVisible = visible && (!zoomed || zoomedPane === pane);
         const active = paneVisible && tab.activePane === pane;
+        const mode = active ? chat : undefined;
         const appearance = tab.corePaneAppearance?.[pane];
         const title = appearance
           ? appearance.title
@@ -156,7 +170,13 @@ export function TerminalTabPanes({
                 selectPane(pane);
             }}
           >
-            <PaneTitle title={title} active={active} split={showSplitFocus} />
+            <PaneTitle
+              modes={mode?.modes}
+              closable={tab.panes.length > 1}
+              title={title}
+              active={active}
+              split={showSplitFocus}
+            />
             {tab.panes.length > 1 && (
               <button
                 type="button"
@@ -175,119 +195,146 @@ export function TerminalTabPanes({
                 {t("preview.agentUncertain")}
               </p>
             )}
-            {tab.previewPending ? (
-              <div role="status" className="p-3 text-xs text-muted">
-                {t(
-                  tab.previewUncertain
-                    ? "preview.agentUncertain"
-                    : "common.loading",
-                )}
-              </div>
-            ) : !mounted ? null : (
-              <TerminalPane
-                {...paneProps(tab, pane)}
-                paneLaunch={tab.launches?.[pane]}
-                trace={{
-                  ...(tab.origins?.[pane] ?? { source: "restore" }),
-                  tab: tab.id,
-                  pane,
-                }}
-                scriptPath={pane === tab.panes[0] ? tab.scriptPath : undefined}
-                nativeTask={tab.nativeTask}
-                nativeAgent={tab.nativeAgent}
-                agentCoreSession={tab.agentCoreSession}
-                launchSchemeId={tab.launchSchemeId}
-                quickLaunch={
-                  pane === tab.panes[0] ? tab.quickLaunch : undefined
-                }
-                development={
-                  pane === tab.panes[0] ? tab.development : undefined
-                }
-                appearance={appearance}
-                visible={paneVisible}
-                active={active}
-                onHerdrActivity={(active) => onHerdrActivity(pane, active)}
-                paneActions={[
-                  {
-                    key: "split-right",
-                    label: t("terminal.splitRight"),
-                    icon: <PanelRight size={14} />,
-                    separatorBefore: true,
-                    disabled: !canSplit(pane),
-                    onSelect: () => split("horizontal", tab, pane),
-                  },
-                  {
-                    key: "split-down",
-                    label: t("terminal.splitDown"),
-                    icon: <PanelBottom size={14} />,
-                    disabled: !canSplit(pane),
-                    onSelect: () => split("vertical", tab, pane),
-                  },
-                  ...(onHandoff && handoffAgents.length
-                    ? [
-                        {
-                          key: "handoff",
-                          label: t("terminal.handoff"),
-                          icon: <ArrowRightLeft size={14} />,
-                          submenu: handoffAgents.map(({ id, label }) => ({
-                            key: id,
-                            label,
-                            icon: (
-                              <AgentIcon
-                                agentKey={id}
-                                className="size-full rounded-none border-0 bg-transparent"
-                              />
-                            ),
-                            onSelect: () => onHandoff(tab, pane, id),
-                          })),
-                        },
-                      ]
-                    : []),
-                  {
-                    key: "zoom",
-                    label: t(
-                      zoomedPane === pane
-                        ? "terminal.restore"
-                        : "terminal.maximize",
-                    ),
-                    icon:
-                      zoomedPane === pane ? (
-                        <Minimize size={14} />
-                      ) : (
-                        <Maximize size={14} />
-                      ),
-                    disabled: tab.panes.length < 2,
-                    onSelect: () => {
-                      selectPane(pane);
-                      toggleZoom(pane);
-                    },
-                  },
-                  {
-                    key: "close",
-                    label: t(
-                      tab.development
-                        ? "fileTree.hideDevelopmentTerminal"
-                        : "terminal.closePane",
-                    ),
-                    icon: <X size={14} />,
-                    separatorBefore: true,
-                    onSelect: () => close(tab, pane),
-                  },
-                ]}
-                onReady={(control) => {
-                  onCoreReady?.(pane, control?.coreTerminal);
-                  if (control) {
-                    controls.current.set(pane, control);
-                    if (visible && tab.activePane === pane)
-                      activeTarget.current = control;
-                  } else {
-                    const previous = controls.current.get(pane);
-                    controls.current.delete(pane);
-                    if (activeTarget.current === previous)
-                      activeTarget.current = null;
+            <div
+              id={mode && mode.id + "-terminal-panel"}
+              role={mode && "tabpanel"}
+              aria-labelledby={mode && mode.id + "-terminal-tab"}
+              hidden={!!mode?.content}
+              className={
+                mode?.content
+                  ? "hidden"
+                  : "flex min-h-0 min-w-0 flex-1 flex-col"
+              }
+            >
+              {tab.previewPending ? (
+                <div role="status" className="p-3 text-xs text-muted">
+                  {t(
+                    tab.previewUncertain
+                      ? "preview.agentUncertain"
+                      : "common.loading",
+                  )}
+                </div>
+              ) : !mounted ? null : (
+                <TerminalPane
+                  {...paneProps(tab, pane)}
+                  paneLaunch={tab.launches?.[pane]}
+                  trace={{
+                    ...(tab.origins?.[pane] ?? { source: "restore" }),
+                    tab: tab.id,
+                    pane,
+                  }}
+                  scriptPath={
+                    pane === tab.panes[0] ? tab.scriptPath : undefined
                   }
-                }}
-              />
+                  nativeTask={tab.nativeTask}
+                  nativeAgent={tab.nativeAgent}
+                  agentCoreSession={tab.agentCoreSession}
+                  launchSchemeId={tab.launchSchemeId}
+                  quickLaunch={
+                    pane === tab.panes[0] ? tab.quickLaunch : undefined
+                  }
+                  development={
+                    pane === tab.panes[0] ? tab.development : undefined
+                  }
+                  appearance={appearance}
+                  visible={paneVisible && !mode?.content}
+                  active={active && !mode?.content}
+                  onHerdrActivity={(active) => onHerdrActivity(pane, active)}
+                  paneActions={[
+                    {
+                      key: "split-right",
+                      label: t("terminal.splitRight"),
+                      icon: <PanelRight size={14} />,
+                      separatorBefore: true,
+                      disabled: !canSplit(pane),
+                      onSelect: () => split("horizontal", tab, pane),
+                    },
+                    {
+                      key: "split-down",
+                      label: t("terminal.splitDown"),
+                      icon: <PanelBottom size={14} />,
+                      disabled: !canSplit(pane),
+                      onSelect: () => split("vertical", tab, pane),
+                    },
+                    ...(onHandoff && handoffAgents.length
+                      ? [
+                          {
+                            key: "handoff",
+                            label: t("terminal.handoff"),
+                            icon: <ArrowRightLeft size={14} />,
+                            submenu: handoffAgents.map(({ id, label }) => ({
+                              key: id,
+                              label,
+                              icon: (
+                                <AgentIcon
+                                  agentKey={id}
+                                  className="size-full rounded-none border-0 bg-transparent"
+                                />
+                              ),
+                              onSelect: () => onHandoff(tab, pane, id),
+                            })),
+                          },
+                        ]
+                      : []),
+                    {
+                      key: "zoom",
+                      label: t(
+                        zoomedPane === pane
+                          ? "terminal.restore"
+                          : "terminal.maximize",
+                      ),
+                      icon:
+                        zoomedPane === pane ? (
+                          <Minimize size={14} />
+                        ) : (
+                          <Maximize size={14} />
+                        ),
+                      disabled: tab.panes.length < 2,
+                      onSelect: () => {
+                        selectPane(pane);
+                        toggleZoom(pane);
+                      },
+                    },
+                    {
+                      key: "close",
+                      label: t(
+                        tab.development
+                          ? "fileTree.hideDevelopmentTerminal"
+                          : "terminal.closePane",
+                      ),
+                      icon: <X size={14} />,
+                      separatorBefore: true,
+                      onSelect: () => close(tab, pane),
+                    },
+                  ]}
+                  onReady={(control) => {
+                    onCoreReady?.(pane, control?.coreTerminal);
+                    if (control) {
+                      controls.current.set(pane, control);
+                      if (active && !mode?.content)
+                        activeTarget.current = control;
+                    } else {
+                      const previous = controls.current.get(pane);
+                      controls.current.delete(pane);
+                      if (activeTarget.current === previous)
+                        activeTarget.current = null;
+                    }
+                  }}
+                />
+              )}
+            </div>
+            {mode && (
+              <div
+                id={mode.id + "-chat-panel"}
+                role="tabpanel"
+                aria-labelledby={mode.id + "-chat-tab"}
+                hidden={!mode.content}
+                className={
+                  mode.content ? "flex min-h-0 min-w-0 flex-1" : "hidden"
+                }
+              >
+                {mode.content}
+              </div>
             )}
           </div>
         );

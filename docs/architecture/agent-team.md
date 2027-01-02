@@ -28,6 +28,12 @@
 
 [投递](../../src/features/agent-team/dispatch.ts)先检查实际收件人。未指定收件人或包含远程成员的群聊不发送图片或文字。远程 Codex 和 Claude 原生单聊先确认接收机器，探测执行端图片能力，再作为原生图片内容随本轮传递，编码后合计最多 2 MiB。旧版执行端不支持图片时保留草稿。本机确认发送后复用[本机临时文件](../../src-tauri/src/core/preview/packets.rs)，同一轮的本机收件人共用一份。提示词只授权读取列出的图片路径，并保留末尾的正文校验。消息记录保存图片数量，图片内容和临时路径不进入历史上下文。退出应用后临时文件会清理，后台任务需要在此之前读取。浏览器验收运行 `node tests/browser/agent-team-images.mjs`，剪贴板和 IPC 使用合成数据。
 
+### 工作区窗格切换
+
+[窗格标题栏](../../src/components/terminal/TerminalTabPanes.tsx)与 Bot 聊天页共用[聊天与终端切换控件](../../src/components/ConversationModes.tsx)。本机 HC 中运行 Codex 或 Claude Code 的活动窗格可切换。终端模拟器持续挂载，聊天模式下隐藏终端并暂停其输入焦点和快捷工具。每个窗格独立记住视图，关闭后释放。
+
+[工作区聊天](../../src/features/agent-team/WorkspaceChat.tsx)按项目、工作树、HC 会话、窗格、终端实例和工具核对已有的本机 Bot 单聊。匹配时复用原对话、草稿和续发逻辑。没有关联的终端复用公开消息读取器、时间线和输入控件。桌面端从当前窗口的终端客户端取得实际目录和前台进程，仅允许读取该进程的会话。发送前再核对会话 ID 和窗格身份，沿用 HC 的 `continue_prompt`。切换本身不会创建或恢复 Agent 进程。用 `node tests/browser/workspace-chat.mjs` 在合成工作区验收。
+
 ## 通用会话适配
 
 桌面只管理页签、草稿、审批和阅读位置。工作空间和聊天复用 [标签栏](../../src/components/WorkspaceTabStrip.tsx)，分别管理选择、关闭和恢复。同一个 HC 终端切换视图时不会启动新进程。HC 在 `default` 托管交互终端，在 `agent-core` 用 `terminal.run` 和 `no_parent` 托管配套 CLI 的 [Session Worker](../../src-tauri/src/core/agent_session/socket.rs)。Worker 终端名由 `asw-` 和 24 位摘要组成。标签记录完整运行身份、服务和协议版本。Unix Socket 按用户、数据库路径和协议隔离，目录权限 0700，Socket 权限 0600。桌面退出只断开客户端。

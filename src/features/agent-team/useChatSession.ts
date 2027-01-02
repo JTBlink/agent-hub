@@ -2,6 +2,7 @@ import { provider } from "./providers";
 import { onHerdrChange } from "@app/herdr";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
+import { readPaneSession } from "../../lib/terminalApi";
 import { bindSession, type SessionSnapshot } from "./sessionTimeline";
 import type { Delivery } from "./model";
 import { workspace } from "./store";
@@ -10,7 +11,11 @@ import { useText } from "./text";
 
 // One subscription per visible direct chat, regardless of transcript length.
 // The window owns only the reader. Detaching it has no effect on the HC session.
-export function useChatSession(row: Delivery | undefined, visible: boolean) {
+export function useChatSession(
+  row: Delivery | undefined,
+  visible: boolean,
+  client?: string,
+) {
   const t = useText();
   const [snapshot, update] = useState<{
     key: string;
@@ -24,6 +29,7 @@ export function useChatSession(row: Delivery | undefined, visible: boolean) {
   const key =
     local &&
     JSON.stringify([
+      client,
       local.local.target.session,
       local.local.target.pane_id,
       local.local.target.terminal_id,
@@ -35,19 +41,25 @@ export function useChatSession(row: Delivery | undefined, visible: boolean) {
     let timer: number | undefined;
     let cursor: string | undefined;
     let last: SessionSnapshot | undefined;
+    const resetViewer = () => {
+      if (!client || closed) return;
+      last = undefined;
+      cursor = undefined;
+      update(undefined);
+    };
     const sync = async () => {
       if (closed || document.hidden || reading) return;
       reading = true;
       window.clearTimeout(timer);
       let delay = 6500;
       try {
-        const next = await invoke<SessionSnapshot | null>(
-          "agent_team_session",
-          {
-            delivery: row.id,
-            cursor,
-          },
-        );
+        const next = client
+          ? await readPaneSession(client, row.tool, cursor)
+          : await invoke<SessionSnapshot | null>("agent_team_session", {
+              delivery: row.id,
+              cursor,
+            });
+        if (!next) resetViewer();
         if (
           closed ||
           !next ||
@@ -59,6 +71,7 @@ export function useChatSession(row: Delivery | undefined, visible: boolean) {
           : null;
         if (closed) return;
         if (
+          !client &&
           !local.sessionId &&
           next.live &&
           !workspace.get().busy &&
@@ -95,6 +108,7 @@ export function useChatSession(row: Delivery | undefined, visible: boolean) {
         )
           delay = 1400;
       } catch {
+        resetViewer();
         // The per-delivery reader can still show its verified answer or a manual terminal view.
       } finally {
         reading = false;
@@ -120,6 +134,6 @@ export function useChatSession(row: Delivery | undefined, visible: boolean) {
       document.removeEventListener("visibilitychange", sync);
       window.removeEventListener("focus", sync);
     };
-  }, [row, local, key, visible, t]);
+  }, [row, local, key, visible, t, client]);
   return key && key === snapshot?.key ? snapshot.value : undefined;
 }

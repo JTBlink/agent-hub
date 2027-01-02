@@ -1,15 +1,8 @@
 import { provider } from "./providers";
 import type { Profile, ProjectRef } from "./model";
 import type { ReactNode } from "react";
-import { SegmentedTabs } from "../../components/SegmentedTabs";
-import {
-  History,
-  ArrowLeft,
-  Settings,
-  MessageSquareText,
-  Terminal,
-  Info,
-} from "lucide-react";
+import { ConversationModes } from "../../components/ConversationModes";
+import { History, ArrowLeft, Settings, Info } from "lucide-react";
 import { useText } from "./text";
 export function ChatHeader({
   title,
@@ -49,36 +42,10 @@ export function ChatHeader({
       </h1>
       {tabs}
       {!task && switchable && (
-        <SegmentedTabs
+        <ConversationModes
           id="at-chat"
-          className="at-modes"
-          buttonClassName="app-button-ghost"
-          labelClassName="sr-only"
-          label={t("mode")}
-          tabs={[
-            {
-              id: "chat",
-              label: t("chatMode"),
-              icon: (
-                <span title={t("chatMode")}>
-                  <MessageSquareText size={16} />
-                </span>
-              ),
-            },
-            {
-              id: "terminal",
-              label: t("terminalMode"),
-              icon: (
-                <span title={t("terminalMode")}>
-                  <Terminal size={16} />
-                </span>
-              ),
-            },
-          ]}
-          selected={terminal ? "terminal" : "chat"}
-          onSelect={(mode) => {
-            viewTerminal(mode === "terminal");
-          }}
+          terminal={terminal}
+          viewTerminal={viewTerminal}
         />
       )}
       {!task && (

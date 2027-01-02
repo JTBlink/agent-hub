@@ -41,7 +41,7 @@ export function ChatTools({
   settings?: () => void;
   project?: ProjectRef;
   availableProjects: ProjectRef[];
-  changeProject: (id: string) => void;
+  changeProject?: (id: string) => void;
   room?: Room;
   team: Profile[];
   recipients: Profile[];
@@ -81,7 +81,7 @@ export function ChatTools({
   );
   return (
     <div className="at-line at-tools">
-      {!task && (
+      {!task && changeProject && (
         <ThemedSelect
           fitContent
           menuTitle={t("project")}
@@ -199,19 +199,37 @@ export function ChatTools({
         )
       )}
       {!room && !task && <ContextMeter usage={usage} />}
-      <button
-        disabled={!canSend}
-        aria-label={action}
-        title={action}
-        className={
-          "app-button-primary" +
-          (confirm || !recipients.length ? "" : " at-send")
-        }
-        onClick={prepare}
-      >
-        {(confirm || !recipients.length) && action}
-        <ArrowUp size={17} />
-      </button>
+      <ChatSendButton
+        action={action}
+        showLabel={confirm || !recipients.length}
+        canSend={canSend}
+        prepare={prepare}
+      />
     </div>
+  );
+}
+
+export function ChatSendButton({
+  action,
+  showLabel = false,
+  canSend,
+  prepare,
+}: {
+  action: string;
+  showLabel?: boolean;
+  canSend: boolean;
+  prepare: () => void;
+}) {
+  return (
+    <button
+      disabled={!canSend}
+      aria-label={action}
+      title={action}
+      className={"app-button-primary" + (showLabel ? "" : " at-send")}
+      onClick={prepare}
+    >
+      {showLabel && action}
+      <ArrowUp size={17} />
+    </button>
   );
 }

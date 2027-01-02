@@ -1,4 +1,5 @@
 // Only installed by the in-browser product preview. Never dispatch to an installed Core.
+import { workspaceChatFixture } from "./workspace-chat-fixture";
 const panes = new Map<string, Record<string, unknown>>();
 const machine = {
   id: "fixture-1",
@@ -20,6 +21,10 @@ export function teamFixture(
   args: Record<string, unknown> = {},
 ) {
   const ok = (value: unknown) => ({ handled: true, value });
+  if (new URLSearchParams(location.search).get("workspace-chat") === "panes") {
+    const result = workspaceChatFixture(command, args);
+    if (result) return result;
+  }
   const storageKey = "agent-team-fixture";
   const target = args.target as Record<string, unknown> | undefined;
   switch (command) {

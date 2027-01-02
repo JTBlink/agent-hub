@@ -39,6 +39,7 @@ import { useChatSession } from "./useChatSession";
 import { forkDraft, quotedDraft, timeline } from "./sessionTimeline";
 
 type Props = {
+  embedded?: boolean;
   book: Book;
   projects: ProjectRef[];
   person: Profile;
@@ -55,6 +56,7 @@ type Props = {
   assign?: (body: string) => void;
 };
 export function Conversation({
+  embedded = false,
   book,
   projects,
   person,
@@ -265,9 +267,15 @@ export function Conversation({
     !task &&
     (person.tool !== delivery.tool ||
       !matchesMachine(person.machine, delivery.machine));
+  const canFork =
+    !embedded && !task && !room && !pending && project && !invalidProvider;
   const canSend =
     !!request &&
     !!request.body &&
+    (!embedded ||
+      (delivery?.state === "sent" &&
+        !!delivery.target &&
+        snapshot?.live === true)) &&
     !attachments.loading &&
     !imageWarning &&
     !incompatible.length &&
@@ -287,11 +295,6 @@ export function Conversation({
       })
     );
   const title = task ? t("assign") : (room?.name ?? person.name);
-  const reply = (body: string) => {
-    setBody(body);
-    show(false);
-    input.current?.focus();
-  };
   function changeProject(v: string) {
     if (scope === v) return;
     resetProject(v);
@@ -303,54 +306,56 @@ export function Conversation({
       inert={pending}
       className={task ? "at-page" : "at-page at-conversation"}
     >
-      <ChatHeader
-        group={!!room}
-        switchable={
-          !manual &&
-          !closed &&
-          (!native ||
-            (!!delivery &&
-              !room &&
-              !delivery.machine &&
-              !!provider(delivery.tool).history &&
-              activity[delivery.id] === false))
-        }
-        title={title}
-        task={task}
-        terminal={terminal}
-        back={back}
-        settings={settings}
-        viewTerminal={(on) => {
-          if (on && native && thread && delivery) {
-            if (pending) return;
-            submitting(true);
-            report("");
-            void transferToTerminal(thread, delivery)
-              .then(() => viewTerminal(true))
-              .catch((e) => report(getErrorMessage(e, t("failed"))))
-              .finally(() => submitting(false));
-            return;
+      {!embedded && (
+        <ChatHeader
+          group={!!room}
+          switchable={
+            !manual &&
+            !closed &&
+            (!native ||
+              (!!delivery &&
+                !room &&
+                !delivery.machine &&
+                !!provider(delivery.tool).history &&
+                activity[delivery.id] === false))
           }
-          viewTerminal(on);
-          report("");
-          if (!on) requestAnimationFrame(() => input.current?.focus());
-        }}
-        browse={browse}
-        details={details}
-        toggleDetails={() => panel(!details)}
-        tabs={
-          !task && (
-            <ChatTabs
-              title={title}
-              owner={owner}
-              threads={threads}
-              current={id}
-              select={switchThread}
-              group={!!room}
-            />
-          )
-        }
-      />
+          title={title}
+          task={task}
+          terminal={terminal}
+          back={back}
+          settings={settings}
+          viewTerminal={(on) => {
+            if (on && native && thread && delivery) {
+              if (pending) return;
+              submitting(true);
+              report("");
+              void transferToTerminal(thread, delivery)
+                .then(() => viewTerminal(true))
+                .catch((e) => report(getErrorMessage(e, t("failed"))))
+                .finally(() => submitting(false));
+              return;
+            }
+            viewTerminal(on);
+            report("");
+            if (!on) requestAnimationFrame(() => input.current?.focus());
+          }}
+          browse={browse}
+          details={details}
+          toggleDetails={() => panel(!details)}
+          tabs={
+            !task && (
+              <ChatTabs
+                title={title}
+                owner={owner}
+                threads={threads}
+                current={id}
+                select={switchThread}
+                group={!!room}
+              />
+            )
+          }
+        />
+      )}
       {!task && details && (
         <ChatDetails members={terminalMembers} project={project} />
       )}
@@ -451,7 +456,7 @@ export function Conversation({
           <ChatTimeline
             nativeBusy={setNativeBusy}
             fork={
-              !task && !room && !pending && project && !invalidProvider
+              canFork
                 ? (question, answer) => {
                     if (recallDraft(owner, book, "")) {
                       report(t("forkConflict"));
@@ -490,13 +495,16 @@ export function Conversation({
             snapshot={snapshot}
             assign={assign}
             view={(member) => {
+              if (embedded) return back();
               selectSeat(member);
               viewTerminal(true);
             }}
             handoff={(from, to, text) => {
               setImages([]);
               transfer({ from, to });
-              reply(text);
+              setBody(text);
+              show(false);
+              input.current?.focus();
             }}
             quote={(text, name) => {
               const next = quotedDraft(body, text, name, team);
@@ -525,31 +533,33 @@ export function Conversation({
               <small role="status">
                 {t(directRemote ? "remoteEnded" : "disconnected")}
               </small>
-              <button
-                className="at-link"
-                type="button"
-                onClick={() => {
-                  if (body || images.length) {
-                    if (recallDraft(owner, book, "")) {
-                      report(t("forkConflict"));
-                      return;
+              {!embedded && (
+                <button
+                  className="at-link"
+                  type="button"
+                  onClick={() => {
+                    if (body || images.length) {
+                      if (recallDraft(owner, book, "")) {
+                        report(t("forkConflict"));
+                        return;
+                      }
+                      keepDraft(owner, {
+                        thread: "",
+                        body,
+                        images,
+                        choice,
+                        scope,
+                        options,
+                      });
+                      keepDraft(owner, undefined, id);
                     }
-                    keepDraft(owner, {
-                      thread: "",
-                      body,
-                      images,
-                      choice,
-                      scope,
-                      options,
-                    });
-                    keepDraft(owner, undefined, id);
-                  }
-                  switchThread();
-                  requestAnimationFrame(() => input.current?.focus());
-                }}
-              >
-                {t("newAfterClose")}
-              </button>
+                    switchThread();
+                    requestAnimationFrame(() => input.current?.focus());
+                  }}
+                >
+                  {t("newAfterClose")}
+                </button>
+              )}
             </div>
           )}
           {invalidProvider && <small role="alert">{t("changed")}</small>}
@@ -580,8 +590,8 @@ export function Conversation({
             canSend={canSend}
             project={project}
             availableProjects={availableProjects}
-            changeProject={changeProject}
-            settings={settings}
+            changeProject={embedded ? undefined : changeProject}
+            settings={embedded ? undefined : settings}
             openMember={openMember}
             mode={
               canChoose && (room || primary.tool !== "custom_acp") && !pending

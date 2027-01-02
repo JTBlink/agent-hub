@@ -23,3 +23,5 @@ export const agentTeamRoutes: RouteObject[] = [
 ];
 
 export const loadWorkflowMembers = () => import("./workflowAdapter");
+
+export const loadWorkspaceChat = () => import("./WorkspaceChat");

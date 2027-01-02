@@ -105,6 +105,34 @@ fn read_file(
     })
 }
 
+impl super::TerminalManager {
+    /// A workspace viewer may only read the live foreground of its own PTY.
+    /// Never accept a transcript path, directory or saved session ID from the webview.
+    pub(crate) fn chat_snapshot(
+        &self,
+        owner: &str,
+        id: &str,
+        tool: &str,
+        cursor: Option<&str>,
+    ) -> anyhow::Result<Option<Snapshot>> {
+        let session = self.session(owner, id)?;
+        let state = session.snapshot();
+        if state.exited || !matches!(tool, "codex" | "claude") {
+            return Ok(None);
+        }
+        let owned = state.core_terminal.map(|bound| CorePane {
+            session: bound.session,
+            pane_id: bound.pane_id,
+            terminal_id: bound.terminal_id,
+        });
+        let Some(pane) = owned.as_ref().or(session.viewer.as_ref()) else {
+            return Ok(None);
+        };
+        let snapshot = pane.session_snapshot(tool, Path::new(&state.cwd), None, 0, cursor);
+        Ok(snapshot.filter(|s| s.live && !session.snapshot().exited))
+    }
+}
+
 impl CorePane {
     pub(crate) fn matches_session(&self, tool: &str, cwd: &Path, id: Uuid) -> bool {
         self.session_snapshot(tool, cwd, Some(id), 0, None)

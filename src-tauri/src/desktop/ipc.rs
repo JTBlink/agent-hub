@@ -221,6 +221,8 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         #[cfg(target_os = "macos")]
         commands::terminal_clipboard::open_clipboard_history,
         commands::terminal::terminal_handoff_path,
+        #[cfg(all(feature = "agent-team", feature = "herdr"))]
+        commands::terminal::terminal_chat_session,
         commands::terminal::terminal_agent_prompt,
         commands::terminal::terminal_resize,
         commands::terminal::terminal_ack,

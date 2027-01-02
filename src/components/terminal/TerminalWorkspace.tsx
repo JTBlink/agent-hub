@@ -5,6 +5,7 @@ import {
   isHerdrTuiTarget,
 } from "../../integrations/herdr/contracts";
 import { useCoreTerminalActions } from "./useCoreTerminalActions";
+import { usePaneChat } from "./usePaneChat";
 import { TerminalTabPanes } from "./TerminalTabPanes";
 import {
   selectedTerminalPaneId,
@@ -283,6 +284,13 @@ export function TerminalWorkspace({
   const { visibleTabs, active, hideService, revealService, closing } =
     useDevelopmentTabs(sessionStrip, activeId, setTabs, setActiveId);
   const displayedId = active?.id ?? "";
+  const chat = usePaneChat(
+    tabs,
+    visible ? active : undefined,
+    projects,
+    controls,
+  );
+  const terminalVisible = visible && !chat?.content;
   useAgentContextSource(
     () => {
       const project = projects.find(
@@ -330,23 +338,23 @@ export function TerminalWorkspace({
   const count = tabs.reduce((sum, tab) => sum + tab.panes.length, 0);
   useLayoutEffect(() => {
     activeTarget.current =
-      visible && active
+      terminalVisible && active
         ? (controls.current.get(active.activePane) ?? null)
         : null;
-  }, [active, visible]);
+  }, [active, terminalVisible]);
   useLayoutEffect(() => {
     if (visible && active) rememberActive(active.id);
   }, [visible, active, rememberActive]);
-  useActiveShotPane(activeTarget, visible ? active : undefined);
-  const herdr = useHerdrShortcut(() => activeTarget.current, visible);
+  useActiveShotPane(activeTarget, terminalVisible ? active : undefined);
+  const herdr = useHerdrShortcut(() => activeTarget.current, terminalVisible);
   const activeHerdrTarget = herdrEnabled
     ? (active?.paneAttachments?.[active.activePane]?.target ??
       active?.herdrTarget ??
       active?.herdrTab?.target)
     : undefined;
   useLayoutEffect(() => {
-    setActiveHerdrTerminal(visible ? activeHerdrTarget : undefined);
-  }, [visible, activeHerdrTarget]);
+    setActiveHerdrTerminal(terminalVisible ? activeHerdrTarget : undefined);
+  }, [terminalVisible, activeHerdrTarget]);
   useLayoutEffect(() => () => setActiveHerdrTerminal(undefined), []);
   const coreActive = isHerdrCoreTarget(activeHerdrTarget);
   const [inlineHerdrPanes, setInlineHerdrPanes] = useState<string[]>([]);
@@ -660,6 +668,7 @@ export function TerminalWorkspace({
                 )}
               >
                 <TerminalTabPanes
+                  chat={displayedId === tab.id ? chat : undefined}
                   tab={tab}
                   bounds={bounds.get(tab.id)}
                   zoomedPane={zoomedPane}
@@ -705,7 +714,7 @@ export function TerminalWorkspace({
               : visible && (bridgeError || herdr.notice) && statusBar}
           </div>
         </div>
-        {panelVisible && (
+        {panelVisible && !chat?.content && (
           <TerminalWorkspaceTools
             active={visible ? active : undefined}
             target={visible ? activeHerdrTarget : undefined}

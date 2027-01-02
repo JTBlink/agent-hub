@@ -189,3 +189,9 @@ export const resolveTerminalProject = (
 
 export const terminalHandoffPath = (id: string) =>
   invoke<{ path: string; cwd: string } | null>("terminal_handoff_path", { id });
+
+/** Only the public turns of this window's live HC viewer. */
+export const readPaneSession = (id: string, tool: string, cursor?: string) =>
+  invoke<
+    import("../features/agent-team/sessionTimeline").SessionSnapshot | null
+  >("terminal_chat_session", { id, tool, cursor });

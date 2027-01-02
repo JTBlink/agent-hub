@@ -16,11 +16,11 @@ export function ChatEnvironment({
   recipients,
 }: {
   project?: ProjectRef;
-  recipients: Profile[];
+  recipients?: Profile[];
 }) {
   const t = useText();
   const [hostname, setHostname] = useState("");
-  const local = recipients.some((p) => !p.machine);
+  const local = !recipients || recipients.some((p) => !p.machine);
   useEffect(() => {
     if (!local || hostname) return;
     let current = true;
@@ -40,7 +40,9 @@ export function ChatEnvironment({
   }, [local, hostname]);
   const machines = [
     ...new Set(
-      recipients.map((p) => p.machine?.name ?? (hostname || t("local"))),
+      recipients
+        ? recipients.map((p) => p.machine?.name ?? (hostname || t("local")))
+        : [hostname || t("local")],
     ),
   ].join(" · ");
   // Never show the workbench checkout or a local branch for a remote target.
@@ -48,7 +50,8 @@ export function ChatEnvironment({
     project &&
     project.id !== generalChat &&
     local &&
-    recipients.every((p) => !p.machine && validBinding(p, project))
+    (!recipients ||
+      recipients.every((p) => !p.machine && validBinding(p, project)))
       ? project
       : undefined;
   const { worktrees, error } = useProjectWorktrees(checkout?.id);
@@ -57,13 +60,17 @@ export function ChatEnvironment({
       ? worktrees.find((w) => w.available && w.path === checkout.path)
       : undefined;
   const branch = tree?.branch ?? tree?.head?.slice(0, 8);
-  const paths = project
-    ? [
-        ...new Set(
-          recipients.map((p) => validBinding(p, project)?.path).filter(Boolean),
-        ),
-      ].join("\n")
-    : "";
+  const paths = !recipients
+    ? project?.path
+    : project
+      ? [
+          ...new Set(
+            recipients
+              .map((p) => validBinding(p, project)?.path)
+              .filter(Boolean),
+          ),
+        ].join("\n")
+      : "";
   return (
     <div className="at-environment">
       {machines && (

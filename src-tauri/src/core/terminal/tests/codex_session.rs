@@ -125,3 +125,30 @@ fn reads_completed_items_once_alongside_legacy_events() {
         assert_eq!(rows[0].status, "done");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn workspace_chat_rejects_foreign_closed_and_non_core_terminals() -> anyhow::Result<()> {
+    use crate::core::terminal::{TerminalManager, TerminalSize, TerminalSpec};
+    let manager = TerminalManager::default();
+    let directory = tempfile::tempdir()?;
+    let mut command = portable_pty::CommandBuilder::new("/bin/sleep");
+    command.arg("10");
+    let terminal = manager.create(
+        "workbench",
+        TerminalSpec {
+            project_id: "demo".into(),
+            cwd: directory.path().to_owned(),
+            command,
+            integration: None,
+            size: TerminalSize { rows: 24, cols: 80 },
+        },
+        |_| true,
+    )?;
+    let read = |owner| manager.chat_snapshot(owner, &terminal.id, "codex", None);
+    assert!(read("other").is_err());
+    assert!(read("workbench")?.is_none());
+    manager.close("workbench", &terminal.id)?;
+    assert!(read("workbench").is_err());
+    Ok(())
+}

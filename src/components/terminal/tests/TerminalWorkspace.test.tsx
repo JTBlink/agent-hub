@@ -124,6 +124,9 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+const terminalTabs = (host: HTMLElement) =>
+  host.querySelectorAll('.terminal-tab-strip [role="tab"]');
+
 async function openNew(host: HTMLElement, label = "terminal.new") {
   await act(async () =>
     host
@@ -963,7 +966,7 @@ it("closes old tabs and splits when switching worktrees and preserves the curren
   expect(topicInput.isConnected).toBe(false);
   expect(inputs()).toHaveLength(1);
   expect(inputs()[0].value).toBe("");
-  expect(host.querySelectorAll('[role="tab"]')).toHaveLength(1);
+  expect(terminalTabs(host)).toHaveLength(1);
   expect(creations()).toHaveLength(beforeSwitch + 2);
   await click('[data-nav="topic"]');
   await click('[aria-label="terminal.closeTab"]');
@@ -1433,9 +1436,11 @@ it.each([
     );
     const reuseConversation = !newTab && !freshContext && !goal;
     if (reuseConversation) {
-      const shellTabs = host.querySelectorAll('[role="tab"]').length;
+      const shellTabs = host.querySelectorAll(
+        '.terminal-tab-strip [role="tab"]',
+      ).length;
       await selectHerdrAction(host, "Finish worktree");
-      expect(host.querySelectorAll('[role="tab"]')).toHaveLength(shellTabs);
+      expect(terminalTabs(host)).toHaveLength(shellTabs);
       expect(host.textContent).toContain(
         "terminalToolbar.selectAgentConversation",
       );
@@ -1471,11 +1476,13 @@ it.each([
     expect(launches).toEqual(reuseConversation ? [launch, launch] : [launch]);
     const beforeRepeat = created;
     const firstTab = host.querySelector('[role="tab"][aria-selected="true"]');
-    const tabCount = host.querySelectorAll('[role="tab"]').length;
+    const tabCount = host.querySelectorAll(
+      '.terminal-tab-strip [role="tab"]',
+    ).length;
     await selectHerdrAction(host, "Finish worktree");
     if (newTab || goal) {
       expect(created).toBe(beforeRepeat + 1);
-      expect(host.querySelectorAll('[role="tab"]')).toHaveLength(tabCount + 1);
+      expect(terminalTabs(host)).toHaveLength(tabCount + 1);
       expect(host.contains(firstTab)).toBe(true);
       expect(firstTab?.getAttribute("aria-selected")).toBe("false");
       expect(invoke).not.toHaveBeenCalledWith(
@@ -1511,7 +1518,7 @@ it.each([
       ]);
     } else if (freshContext) {
       expect(created).toBe(beforeRepeat);
-      expect(host.querySelectorAll('[role="tab"]')).toHaveLength(tabCount);
+      expect(terminalTabs(host)).toHaveLength(tabCount);
       expect(invoke).not.toHaveBeenCalledWith(
         "terminal_agent_prompt",
         expect.anything(),
@@ -1521,7 +1528,7 @@ it.each([
       );
     } else {
       expect(created).toBe(beforeRepeat);
-      expect(host.querySelectorAll('[role="tab"]')).toHaveLength(tabCount);
+      expect(terminalTabs(host)).toHaveLength(tabCount);
       expect(firstTab?.getAttribute("aria-selected")).toBe("true");
       expect(
         vi
@@ -1644,7 +1651,7 @@ it("reuses the dedicated tab and ignores repeat clicks during startup and a runn
       button.click();
       button.click();
     });
-    expect(host.querySelectorAll('[role="tab"]')).toHaveLength(2);
+    expect(terminalTabs(host)).toHaveLength(2);
     const tick = () => act(async () => vi.advanceTimersByTimeAsync(1000));
     await tick();
     expect(sentTurns()).toEqual([0]);
@@ -1694,7 +1701,7 @@ it("reuses the dedicated tab and ignores repeat clicks during startup and a runn
         }),
       ],
     ]);
-    expect(host.querySelectorAll('[role="tab"]')).toHaveLength(2);
+    expect(terminalTabs(host)).toHaveLength(2);
   } finally {
     await act(async () => root.unmount());
     vi.useRealTimers();
@@ -1823,7 +1830,7 @@ it.each([
         ),
       );
       await selectHerdrAction(host, shortcut.label);
-      expect(host.querySelectorAll('[role="tab"]')).toHaveLength(1);
+      expect(terminalTabs(host)).toHaveLength(1);
       expect(invoke).not.toHaveBeenCalledWith(
         "terminal_create",
         expect.anything(),
@@ -1974,7 +1981,7 @@ it.each([
         await act(async () => selectedScheme.click());
       }
       expect(originalTab?.isConnected).toBe(true);
-      expect(host.querySelectorAll('[role="tab"]')).toHaveLength(2);
+      expect(terminalTabs(host)).toHaveLength(2);
       expect(creations()).toHaveLength(2);
       expect(creations()[1][1]).toMatchObject({
         projectId: project.id,
@@ -2129,7 +2136,7 @@ it("runs development services in the background and hides logs without restartin
     const initialCreates = nativeCount("terminal_create");
     const initialCloses = nativeCount("terminal_close");
     const panels = [...host.querySelectorAll('[role="tabpanel"]')];
-    expect(host.querySelectorAll('[role="tab"]')).toHaveLength(1);
+    expect(terminalTabs(host)).toHaveLength(1);
     expect(
       host.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
     ).not.toContain("fileTree.developmentTerminal");
@@ -2165,7 +2172,7 @@ it("runs development services in the background and hides logs without restartin
         )!
         .click(),
     );
-    expect(host.querySelectorAll('[role="tab"]')).toHaveLength(1);
+    expect(terminalTabs(host)).toHaveLength(1);
     await showLogs();
     await act(async () =>
       hideDevelopmentLogs(
@@ -2173,14 +2180,14 @@ it("runs development services in the background and hides logs without restartin
         "http://127.0.0.1:54321/other.html",
       ),
     );
-    expect(host.querySelectorAll('[role="tab"]')).toHaveLength(2);
+    expect(terminalTabs(host)).toHaveLength(2);
     await act(async () =>
       hideDevelopmentLogs(
         JSON.stringify([project.id, project.path]),
         "http://127.0.0.1:54321/index.html",
       ),
     );
-    expect(host.querySelectorAll('[role="tab"]')).toHaveLength(1);
+    expect(terminalTabs(host)).toHaveLength(1);
     expect([...host.querySelectorAll('[role="tabpanel"]')]).toEqual(panels);
     expect(nativeCount("terminal_create")).toBe(initialCreates);
     expect(nativeCount("terminal_close")).toBe(initialCloses);

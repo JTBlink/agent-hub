@@ -4,3 +4,5 @@ export const agentTeamRoutes: RouteObject[] = [];
 export const loadWorkflowMembers = async (): Promise<
   typeof import("../../features/agent-team/workflowAdapter") | undefined
 > => undefined;
+
+export const loadWorkspaceChat = undefined;

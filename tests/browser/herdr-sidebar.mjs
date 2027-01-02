@@ -154,7 +154,7 @@ try {
   for (const theme of ["dark", "light"]) {
     const src = `/tests/browser/herdr-sidebar.html?shared-tabs&language=en&theme=${theme}&text-size=xlarge`;
     const space = '[data-herdr-workspace="hc:space/demo"]';
-    const terminalTabs = 'main [role="tab"]';
+    const terminalTabs = 'main .terminal-tab-strip [role="tab"]';
     await until(
       `(()=>{const f=document.querySelector('#preview');if(!f)return false;f.style.width='960px';if(f.getAttribute('src')!==${JSON.stringify(src)}){f.src=${JSON.stringify(src)};return false}return !!f.contentDocument?.querySelector(${JSON.stringify(space)})})()`,
     );

@@ -180,6 +180,25 @@ pub async fn terminal_handoff_path(
     .await?
 }
 
+#[cfg(all(feature = "agent-team", feature = "herdr"))]
+#[tauri::command]
+pub(crate) async fn terminal_chat_session(
+    window: Webview,
+    manager: State<'_, Arc<TerminalManager>>,
+    id: String,
+    tool: String,
+    cursor: Option<String>,
+) -> Result<Option<terminal::handoff::session::Snapshot>, AppError> {
+    let owner = owner(&window)?;
+    let manager = manager.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        manager
+            .chat_snapshot(&owner, &id, &tool, cursor.as_deref())
+            .map_err(AppError::io)
+    })
+    .await?
+}
+
 #[tauri::command]
 pub async fn terminal_agent_prompt(
     window: Webview,
