@@ -3,6 +3,7 @@ import {
   createTerminalGraphicsStream,
   GRAPHICS_OSC,
 } from "./terminalGraphicsStream";
+import { createTerminalPlaceholders } from "./terminalGraphicsPlaceholders";
 
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const MAX_STORAGE_BYTES = 16 * 1024 * 1024;
@@ -11,7 +12,7 @@ const MAX_PIXELS = 4_000_000;
 const MAX_STORAGE_PIXELS = 8_000_000;
 
 type Options = Record<string, string | undefined>;
-type Raster = { data: string; width: number; height: number };
+type Raster = { url: string; bytes: number; width: number; height: number };
 type Placement = {
   image: HTMLImageElement;
   buffer: IBuffer["type"];
@@ -35,10 +36,42 @@ function png(data: string): Raster | undefined {
   const width = dimensions.getUint32(16);
   const height = dimensions.getUint32(20);
   if (width && height && width * height <= MAX_PIXELS)
-    return { data, width, height };
+    return {
+      url: `data:image/png;base64,${data}`,
+      bytes: data.length,
+      width,
+      height,
+    };
 }
 
-/** Render the direct PNG placements used by the terminal application's composer. */
+/** Uncompressed RGB (f=24) or RGBA (f=32) pixels, re-encoded so the webview can draw them. */
+function rawPixels(data: string, options: Options): Raster | undefined {
+  const width = Number(options.s) || 0;
+  const height = Number(options.v) || 0;
+  const channels = options.f === "24" ? 3 : 4;
+  if (!width || !height || width * height > MAX_PIXELS || options.o) return;
+  const source = Uint8Array.from(atob(data), (value) => value.charCodeAt(0));
+  if (source.length !== width * height * channels) return;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) return;
+  const target = context.createImageData(width, height);
+  for (let index = 0; index < width * height; index++) {
+    target.data.set(
+      source.subarray(index * channels, index * channels + 3),
+      index * 4,
+    );
+    target.data[index * 4 + 3] =
+      channels === 4 ? source[index * channels + 3] : 255;
+  }
+  context.putImageData(target, 0, 0);
+  const url = canvas.toDataURL("image/png");
+  return { url, bytes: url.length, width, height };
+}
+
+/** Render Kitty images: direct placements at the cursor and Unicode placeholder cells. */
 export function createTerminalGraphics(
   terminal: Terminal,
   send: (reply: string) => void,
@@ -54,6 +87,12 @@ export function createTerminalGraphics(
 
   const rasters = new Map<number, Raster>();
   const placements = new Map<number, Placement>();
+  const virtual = new Map<number, { columns: number; rows: number }>();
+  const placeholders = createTerminalPlaceholders(terminal, layer, (id) => {
+    const raster = rasters.get(id);
+    const box = virtual.get(id);
+    return raster && box && { ...raster, ...box };
+  });
   let transfer: Transfer | undefined;
   let storage = 0;
   let pixels = 0;
@@ -64,11 +103,15 @@ export function createTerminalGraphics(
     placement?.marker?.dispose();
     placement?.image.remove();
   };
+  const removeVirtual = (id: number) => {
+    if (virtual.delete(id)) placeholders.render();
+  };
   const removeImage = (id: number) => {
     removePlacement(id);
+    removeVirtual(id);
     const previous = rasters.get(id);
     if (previous) {
-      storage -= previous.data.length;
+      storage -= previous.bytes;
       pixels -= previous.width * previous.height;
     }
     rasters.delete(id);
@@ -102,13 +145,22 @@ export function createTerminalGraphics(
   };
   const place = (id: number, options: Options) => {
     const raster = rasters.get(id);
-    if (!raster || options.U === "1" || options.C !== "1") return false;
+    if (!raster) return false;
+    if (options.U === "1") {
+      virtual.set(id, {
+        columns: Number(options.c) || 0,
+        rows: Number(options.r) || 0,
+      });
+      placeholders.render();
+      return true;
+    }
+    if (options.C !== "1") return false;
     removePlacement(id);
     const buffer = terminal.buffer.active;
     const image = document.createElement("img");
     image.alt = "";
     image.draggable = false;
-    image.src = `data:image/png;base64,${raster.data}`;
+    image.src = raster.url;
     const ratio = window.devicePixelRatio || 1;
     image.style.width = `${raster.width / ratio}px`;
     image.style.height = `${raster.height / ratio}px`;
@@ -163,12 +215,14 @@ export function createTerminalGraphics(
       switch (options.d) {
         case "i":
           removePlacement(id);
+          removeVirtual(id);
           break;
         case "I":
           removeImage(id);
           break;
         case "a":
           for (const key of placements.keys()) removePlacement(key);
+          for (const key of [...virtual.keys()]) removeVirtual(key);
           break;
         case "A":
           clear();
@@ -196,16 +250,13 @@ export function createTerminalGraphics(
     transfer = undefined;
     const header = current.options;
     const imageId = Number(header.i) || --anonymousId;
-    if (
-      (header.t ?? "d") !== "d" ||
-      header.f !== "100" ||
-      header.o ||
-      header.U === "1"
-    ) {
+    const raw = header.f === "24" || header.f === "32";
+    if ((header.t ?? "d") !== "d" || (header.f !== "100" && !raw) || header.o) {
       reply(imageId, header, false);
       return;
     }
-    const raster = png(current.chunks.join(""));
+    const content = current.chunks.join("");
+    const raster = raw ? rawPixels(content, header) : png(content);
     if (!raster) {
       reply(imageId, header, false);
       return;
@@ -213,7 +264,7 @@ export function createTerminalGraphics(
     removeImage(imageId);
     while (
       rasters.size >= MAX_IMAGES ||
-      storage + raster.data.length > MAX_STORAGE_BYTES ||
+      storage + raster.bytes > MAX_STORAGE_BYTES ||
       pixels + raster.width * raster.height > MAX_STORAGE_PIXELS
     ) {
       const oldest = rasters.keys().next().value;
@@ -221,7 +272,7 @@ export function createTerminalGraphics(
       removeImage(oldest);
     }
     rasters.set(imageId, raster);
-    storage += raster.data.length;
+    storage += raster.bytes;
     pixels += raster.width * raster.height;
     reply(imageId, header, header.a !== "T" || place(imageId, header));
   };
@@ -252,6 +303,7 @@ export function createTerminalGraphics(
     dispose() {
       for (const listener of listeners) listener.dispose();
       clear();
+      placeholders.dispose();
       layer.remove();
     },
   };

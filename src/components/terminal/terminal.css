@@ -37,3 +37,8 @@
   position: absolute;
   max-width: none;
 }
+
+.terminal-emulator .terminal-graphics-tile {
+  position: absolute;
+  background-repeat: no-repeat;
+}
