@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
-import { SidebarVisibilityContext } from "../../../../hooks/sidebarVisibility";
+import {
+  SidebarVisibilityContext,
+  WorkspaceDirectoryContext,
+} from "../../../../hooks/sidebarVisibility";
 import type { DragEndEvent } from "@dnd-kit/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { act } from "react";
@@ -195,6 +198,40 @@ it("refreshes native worktrees only on manual refresh without opening or focusin
     await act(async () => root.unmount());
     app.projects.length = 0;
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("keeps task navigation visible while reporting and retrying a failed toolbar refresh", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.mocked(api.refreshHerdrWorktrees).mockRejectedValueOnce(
+    new Error("offline"),
+  );
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter initialEntries={["/agents"]}>
+          <WorkspaceDirectoryContext.Provider value={<nav>Tasks</nav>}>
+            <SidebarHerdr active />
+          </WorkspaceDirectoryContext.Provider>
+        </MemoryRouter>,
+      ),
+    );
+    const refresh = host.querySelector<HTMLButtonElement>(
+      '[aria-label="herdr.refreshWorkspaces"]',
+    )!;
+    await act(async () => refresh.click());
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      "herdr.workspaceUnavailable",
+    );
+    expect(host.querySelector("nav")?.textContent).toBe("Tasks");
+    await act(async () => refresh.click());
+    expect(api.refreshHerdrWorktrees).toHaveBeenCalledTimes(2);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
     vi.unstubAllGlobals();
   }
 });

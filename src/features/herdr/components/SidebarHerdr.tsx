@@ -522,6 +522,8 @@ export function SidebarHerdr({
     if (first) openSpace(first.workspace_id);
     else machineSidebar.firstRemote?.();
   });
+  const toolbarError =
+    (directory && notice) || (source.canSyncLegacy && syncError);
   if (!directory && machineSidebar.content)
     return (
       <>
@@ -531,7 +533,7 @@ export function SidebarHerdr({
     );
   return (
     <>
-      {!directory && settingsOpen && (
+      {settingsOpen && (
         <HerdrSettingsPanel
           key={panelRequest?.id}
           onBack={() => setSettingsOpen(false)}
@@ -540,11 +542,8 @@ export function SidebarHerdr({
         />
       )}
       <div
-        hidden={!directory && settingsOpen}
-        className={cn(
-          "flex h-full min-h-0 flex-col",
-          !directory && settingsOpen && "hidden",
-        )}
+        hidden={settingsOpen}
+        className={cn("flex h-full min-h-0 flex-col", settingsOpen && "hidden")}
         aria-label="Herdr"
       >
         <HerdrSidebarToolbar
@@ -570,19 +569,16 @@ export function SidebarHerdr({
             toggleStandalone,
           })}
         />
+        {toolbarError && (
+          <p role="alert" className="shrink-0 px-3 pb-2 text-xs text-danger">
+            {toolbarError}
+          </p>
+        )}
         {directory || (
           <>
             {(sidebar?.workspaceChatActive || view === "workspaces") &&
               active &&
               sidebar?.workspaceChats}
-            {source.canSyncLegacy && syncError && (
-              <p
-                role="alert"
-                className="shrink-0 px-3 pb-2 text-xs text-danger"
-              >
-                {syncError}
-              </p>
-            )}
             {inventory && source.coreMissing && (
               <HerdrInstallPanel
                 core={inventory.core}

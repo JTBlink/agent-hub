@@ -1,6 +1,10 @@
 import { useState } from "react";
 import {
+  ChevronDown,
   ListTodo,
+  MoreHorizontal,
+  RefreshCw,
+  Trash2,
   PanelsTopLeft,
   ClipboardCheck,
   Plus,
@@ -73,56 +77,71 @@ export function Directory(props: Props) {
   const active = page === "chat" && !project ? chat.owner : undefined;
   return (
     <nav aria-label="Bot 目录" className="directory" hidden={!visible}>
-      <SegmentedTabs
-        id="directory"
-        className="viewtools"
-        buttonClassName="view-choice"
-        labelClassName="sr-only"
-        label="侧栏视图"
-        tabs={[
-          {
-            id: "projects",
-            label: "工作空间",
-            icon: (
-              <span title="工作空间">
-                <PanelsTopLeft size={17} />
-              </span>
-            ),
-          },
-          {
-            id: "status",
-            label: "Agent 状态",
-            icon: (
-              <span title="Agent 状态">
-                <ListTodo size={17} />
-              </span>
-            ),
-          },
-          {
-            id: "tasks",
-            label: "任务",
-            icon: (
-              <span className="line" title="任务">
-                <ClipboardCheck size={17} />
-                {!!pending.length && (
-                  <span
-                    className="review-count"
-                    aria-label={pending.length + " 项待验收"}
-                  >
-                    {pending.length}
-                  </span>
-                )}
-              </span>
-            ),
-          },
-        ]}
-        selected={view}
-        onSelect={(v) => {
-          choose(v);
-          search("");
-          if (v === "tasks") teamPage();
-        }}
-      />
+      <div className="viewtools">
+        <SegmentedTabs
+          id="directory"
+          className="flex shrink-0 gap-0.5"
+          buttonClassName="view-choice"
+          labelClassName="sr-only"
+          label="侧栏视图"
+          tabs={[
+            {
+              id: "projects",
+              label: "工作空间",
+              icon: (
+                <span title="工作空间">
+                  <PanelsTopLeft size={17} />
+                </span>
+              ),
+            },
+            {
+              id: "status",
+              label: "Agent 状态",
+              icon: (
+                <span title="Agent 状态">
+                  <ListTodo size={17} />
+                </span>
+              ),
+            },
+            {
+              id: "tasks",
+              label: "任务",
+              icon: (
+                <span className="line" title="任务">
+                  <ClipboardCheck size={17} />
+                  {!!pending.length && (
+                    <span
+                      className="review-count"
+                      aria-label={pending.length + " 项待验收"}
+                    >
+                      {pending.length}
+                    </span>
+                  )}
+                </span>
+              ),
+            },
+          ]}
+          selected={view}
+          onSelect={(v) => {
+            choose(v);
+            search("");
+            if (v === "tasks") teamPage();
+          }}
+        />
+        <button disabled title="Herdr 会话 · HC · default" className="text-xs">
+          <span className="truncate">HC · default</span>
+          <ChevronDown size={12} />
+        </button>
+        <button disabled title="删除会话">
+          <Trash2 size={14} />
+        </button>
+        <button disabled title="刷新工作空间" className="ml-auto">
+          <RefreshCw size={14} />
+        </button>
+        <button disabled title="Herdr 更多操作">
+          <MoreHorizontal size={14} />
+        </button>
+      </div>
       <SegmentedTabPanel
         id="directory"
         tab="projects"

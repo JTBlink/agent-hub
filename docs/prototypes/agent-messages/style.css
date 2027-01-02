@@ -926,7 +926,12 @@
   height: 26px;
   border-radius: 4px;
 }
-.demo .viewtools button:hover {
+.demo .viewtools > button {
+  min-width: 0;
+  padding-inline: 2px;
+  gap: 2px;
+}
+.demo .viewtools button:enabled:hover {
   background: var(--hover);
   color: var(--text);
 }

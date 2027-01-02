@@ -37,23 +37,18 @@ export function HerdrSidebarHeader({
         }}
       />
       {side?.workspaceEntry}
-      {!directory && !side?.workspaceChatActive && (
-        <>
-          {" "}
-          {picker}
-          <button
-            type="button"
-            className="app-button-ghost ml-auto shrink-0 rounded p-1 focus-visible:ring-2 focus-visible:ring-accent"
-            aria-label={refresh}
-            title={refresh}
-            disabled={refreshDisabled}
-            onClick={onRefresh}
-          >
-            <RefreshCw size={14} />
-          </button>
-          {children}
-        </>
-      )}
+      {picker}
+      <button
+        type="button"
+        className="app-button-ghost ml-auto shrink-0 rounded p-1 focus-visible:ring-2 focus-visible:ring-accent"
+        aria-label={refresh}
+        title={refresh}
+        disabled={refreshDisabled}
+        onClick={onRefresh}
+      >
+        <RefreshCw size={14} />
+      </button>
+      {children}
     </header>
   );
 }

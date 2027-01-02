@@ -47,10 +47,17 @@ try {
     ".workbench-sidebar-panel .app-sidebar-header:visible",
   ).first();
   const tasks = header.getByRole("link", { name: /^任务/ });
+  const verifyWorkspaceTools = async () => {
+    await header.getByRole("combobox", { name: "Herdr 会话" }).waitFor();
+    for (const name of ["删除会话", "刷新工作空间", "Herdr 更多操作"]) {
+      await header.getByRole("button", { name, exact: true }).waitFor();
+    }
+  };
   const chatHome = () =>
     side.getByRole("link", { name: "聊天", exact: true }).click();
   await chatHome();
   await side.getByText("单聊", { exact: true }).waitFor();
+  await verifyWorkspaceTools();
   await tasks.focus();
   await p.keyboard.press("Enter");
   await side.getByText("AutoTeam").waitFor();
@@ -449,6 +456,11 @@ try {
   await visibleStrip.getByRole("tab", { name: "终端 1" }).waitFor();
   const squad = tasks;
   await squad.click();
+  await side.getByText("AutoTeam").waitFor();
+  await verifyWorkspaceTools();
+  await header.getByLabel("Herdr 更多操作").click();
+  await p.getByRole("menu").getByText("Herdr 设置", { exact: true }).click();
+  await header.getByRole("button", { name: "返回" }).click();
   await side.getByText("AutoTeam").waitFor();
   await header.getByTitle("工作空间", { exact: true }).click();
   await entry.click();
