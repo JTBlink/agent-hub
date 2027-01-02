@@ -54,3 +54,19 @@ fn codex_keeps_the_main_rollout_when_a_subagent_is_open() {
     std::fs::write(&other, "{broken").unwrap();
     assert!(codex_path(&files).is_none());
 }
+
+#[cfg(unix)]
+#[test]
+fn reclaude_requires_one_direct_claude_child_in_the_same_group_and_directory() {
+    let group = "p42\ng42\nR1\ncreclaude\nfcwd\nn/work tree\n\
+                 p43\ng42\nR42\ncreclaude\nfcwd\nn/work tree\n\
+                 p44\ng42\nR42\ncclaude\nfcwd\nn/work tree\n";
+    let lookup = |rows: &str| reclaude_child(rows, 42, std::path::Path::new("/work tree"));
+    assert_eq!(lookup(group), Some(44));
+    assert_eq!(lookup(&group.replace("R42", "R43")), None);
+    assert_eq!(lookup(&group.replace("g42", "g99")), None);
+    assert_eq!(lookup(&group.replace("cclaude", "ccodex")), None);
+    assert_eq!(lookup(&group.replace("n/work tree", "n/other")), None);
+    let ambiguous = format!("{group}p45\ng42\nR42\ncclaude\nfcwd\nn/work tree\n");
+    assert_eq!(lookup(&ambiguous), None);
+}

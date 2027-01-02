@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- 终端右键菜单改名为「交接给新 Agent」。修复通过 reclaude 启动的 Claude Code 会话无法交接给 Codex 等新 Agent 的问题。
+
 - 工作空间侧栏统一 Bot 与工作空间标题的字号和对齐，视图切换的选中态改为浅色底，与键盘焦点框区分。
 
 - 终端支持 Kitty 图形协议的 Unicode 占位符，Claude Code 等程序的内联图片预览不再显示为方块，并可接收未压缩的 RGB 和 RGBA 图像。

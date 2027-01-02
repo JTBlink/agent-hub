@@ -67,52 +67,113 @@ impl TerminalManager {
         let Some(pid) = foreground() else {
             return Ok(None);
         };
-        Ok(transcript(pid).filter(|_| foreground() == Some(pid) && !session.snapshot().exited))
+        Ok(handoff_transcript(pid)
+            .filter(|_| foreground() == Some(pid) && !session.snapshot().exited))
     }
 }
 
 #[cfg(not(unix))]
-fn transcript(_: u32) -> Option<Transcript> {
+fn handoff_transcript(_: u32) -> Option<Transcript> {
     None
 }
 
 #[cfg(unix)]
-fn transcript(pid: u32) -> Option<Transcript> {
-    use crate::core::agent_homes;
+fn lsof(args: &[&str]) -> Option<String> {
     #[cfg(target_os = "macos")]
     let program = "/usr/sbin/lsof";
     #[cfg(not(target_os = "macos"))]
     let program = "lsof";
-    let files = crate::core::cli_process::run(
-        program,
-        &["-nP", "-a", "-p", &pid.to_string(), "-Ffacn"],
-        &[],
-        4,
-        None,
-        None,
-    )
-    .ok()?;
-    let cwd = files
+    crate::core::cli_process::run(program, args, &[], 4, None, None).ok()
+}
+
+#[cfg(unix)]
+fn process_files(pid: u32) -> Option<String> {
+    lsof(&["-nP", "-a", "-p", &pid.to_string(), "-Ffacn"])
+}
+
+#[cfg(unix)]
+fn process_name(files: &str) -> Option<&str> {
+    files.lines().find_map(|line| line.strip_prefix('c'))
+}
+
+#[cfg(unix)]
+fn process_cwd(files: &str) -> Option<PathBuf> {
+    files
         .split_once("\nfcwd\n")?
         .1
         .lines()
         .take_while(|line| !line.starts_with('f'))
         .find_map(|line| line.strip_prefix('n'))
-        .map(PathBuf::from)?;
-    let path = match files.lines().find_map(|line| line.strip_prefix('c'))? {
-        "codex" => codex_path(&files)?,
-        "claude" => {
-            let homes = agent_homes::config_homes(agent_homes::claude::KEY);
-            let mut matches = homes.iter().filter_map(|root| claude_path(root, pid));
-            let path = matches.next()?;
-            if matches.next().is_some() {
-                return None;
-            }
-            path
+        .map(PathBuf::from)
+}
+
+#[cfg(unix)]
+fn handoff_transcript(pid: u32) -> Option<Transcript> {
+    let files = process_files(pid)?;
+    if process_name(&files)? != "reclaude" {
+        return direct_transcript(pid, &files);
+    }
+    // Only explicit handoff follows a launcher. A wrapper may outlive its Claude child.
+    let cwd = process_cwd(&files)?;
+    let child = || {
+        let group = lsof(&["-nP", "-a", "-g", &pid.to_string(), "-d", "cwd", "-FpcgRfn"])?;
+        reclaude_child(&group, pid, &cwd)
+    };
+    let id = child()?;
+    let path = claude_transcript(id)?;
+    (child() == Some(id) && cwd.is_absolute() && cwd.is_dir()).then_some(Transcript { path, cwd })
+}
+
+#[cfg(unix)]
+fn reclaude_child(group: &str, parent: u32, cwd: &std::path::Path) -> Option<u32> {
+    let mut child = None;
+    for row in group.strip_prefix('p')?.split("\np") {
+        let field = |key| row.lines().find_map(|line| line.strip_prefix(key));
+        if process_name(row)? != "claude" || field('R')?.parse::<u32>().ok()? != parent {
+            continue;
         }
+        let pid = row.lines().next()?.parse::<u32>().ok()?;
+        if pid <= 1
+            || pid == parent
+            || field('g')?.parse::<u32>().ok()? != parent
+            || process_cwd(row)? != cwd
+            || child.is_some()
+        {
+            return None;
+        }
+        child = Some(pid);
+    }
+    child
+}
+
+#[cfg(all(feature = "agent-team", feature = "herdr", not(unix)))]
+fn transcript(_: u32) -> Option<Transcript> {
+    None
+}
+
+#[cfg(all(feature = "agent-team", feature = "herdr", unix))]
+fn transcript(pid: u32) -> Option<Transcript> {
+    direct_transcript(pid, &process_files(pid)?)
+}
+
+#[cfg(unix)]
+fn direct_transcript(pid: u32, files: &str) -> Option<Transcript> {
+    let cwd = process_cwd(files)?;
+    let path = match process_name(files)? {
+        "codex" => codex_path(files)?,
+        "claude" => claude_transcript(pid)?,
         _ => return None,
     };
     (cwd.is_absolute() && cwd.is_dir() && path.is_file()).then_some(Transcript { path, cwd })
+}
+
+#[cfg(unix)]
+fn claude_transcript(pid: u32) -> Option<PathBuf> {
+    use crate::core::agent_homes;
+    let homes = agent_homes::config_homes(agent_homes::claude::KEY);
+    let mut matches = homes.iter().filter_map(|root| claude_path(root, pid));
+    let path = matches.next()?;
+    matches.next().is_none().then_some(path)
 }
 
 #[cfg(unix)]

@@ -57,9 +57,13 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it.each([{ core: true }, { core: false }])(
-  "splits only through Core and hands off the clicked pane (Core: $core)",
-  async ({ core }) => {
+it.each([
+  { core: true, from: "codex", to: "claude", label: "Claude Code" },
+  { core: false, from: "codex", to: "claude", label: "Claude Code" },
+  { core: true, from: "claude", to: "codex", label: "Codex" },
+])(
+  "splits only through Core and hands off the clicked pane from $from to $to (Core: $core)",
+  async ({ core, from, to, label: targetLabel }) => {
     const project = { ...makeProject(), path: "/projects/demo" };
     const pane = (id: number) => ({
       workspace_id: "hc:space",
@@ -134,7 +138,7 @@ it.each([{ core: true }, { core: false }])(
               {
                 id: "agent",
                 action: "agent",
-                agent: "codex",
+                agent: from,
                 label: "Start",
                 icon: "agent",
                 visible: true,
@@ -246,13 +250,13 @@ it.each([{ core: true }, { core: false }])(
           getAgentIconSrc(key),
         );
       }
-      await act(async () => menuItem("Claude Code").click());
+      await act(async () => menuItem(targetLabel).click());
       expect(original.isConnected).toBe(true);
       expect(agentLaunches).toBe(1);
       expect(host.textContent).toContain("Close failed");
       rejectClose = false;
       await openHandoff();
-      await act(async () => menuItem("Claude Code").click());
+      await act(async () => menuItem(targetLabel).click());
       expect(closed).toBe(true);
       expect(original.isConnected).toBe(false);
       for (const sibling of siblings) expect(sibling.isConnected).toBe(true);
@@ -263,7 +267,8 @@ it.each([{ core: true }, { core: false }])(
       expect(launches.at(-1)?.[1]).toMatchObject({
         worktreePath: project.path,
         launch: {
-          agent: "claude",
+          agent: to,
+          handoff_cwd: project.path,
           prompt: expect.stringContaining("/logs/original.jsonl"),
           ...(core && { core_session: "default" }),
         },
