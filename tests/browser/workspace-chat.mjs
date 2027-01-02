@@ -41,6 +41,15 @@ try {
         ].includes(command)
       )
         window.calls.push({ command, args });
+      if (command === "herdr_action" && args.action === "continue_prompt") {
+        await new Promise((resolve, reject) => {
+          window.releaseSend = (failed = false) => {
+            delete window.releaseSend;
+            if (failed) reject(new Error("Receipt unavailable"));
+            else resolve();
+          };
+        });
+      }
       return invoke(command, args);
     };
   });
@@ -78,7 +87,24 @@ try {
   await field.waitFor();
   assert.equal(await field.inputValue(), "CLI draft");
   await field.press("Enter");
+  await p.waitForFunction(() => !!window.releaseSend);
+  await mode("终端").click();
+  await mode("聊天").click();
+  const restored = p.locator(".at-compose textarea");
+  await restored.waitFor();
+  assert.equal(await restored.inputValue(), "CLI draft");
+  assert(await restored.evaluate((input) => !!input.closest("[inert]")));
+  await p.evaluate(() => window.releaseSend());
   await p.getByText("Continued here", { exact: true }).waitFor();
+  assert.equal(await field.inputValue(), "");
+  await field.fill("Unconfirmed draft");
+  await field.press("Enter");
+  await p.waitForFunction(() => !!window.releaseSend);
+  await mode("终端").click();
+  await p.evaluate(() => window.releaseSend(true));
+  await mode("聊天").click();
+  await p.locator(".at-compose [role=alert]").waitFor();
+  assert.equal(await field.inputValue(), "Unconfirmed draft");
   await field.fill("Do not send to another session");
   await p.evaluate(() => {
     const bridge = window.__TAURI_INTERNALS__;
@@ -105,7 +131,7 @@ try {
     calls
       .filter((c) => c.args?.action === "continue_prompt")
       .map((c) => c.args.target.pane_id),
-    ["hc:t1"],
+    ["hc:t1", "hc:t1"],
   );
   assert(
     !calls.some((c) =>

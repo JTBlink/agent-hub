@@ -8,10 +8,15 @@ import type { Book, ProjectRef } from "./model";
 export type PaneDraft = {
   session: string;
   body: string;
+  pending?: boolean;
+  error?: string;
   images: import("../../lib/deliveryImages").DraftImage[];
 };
 export type WorkspacePane = {
-  draft: React.RefObject<PaneDraft | undefined>;
+  draft: {
+    current: PaneDraft | undefined;
+    notify?: (value: PaneDraft) => void;
+  };
   client: string;
   project: ProjectRef;
   target: HerdrTarget;

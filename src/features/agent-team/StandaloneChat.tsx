@@ -18,7 +18,7 @@ import { quotedDraft, timeline } from "./sessionTimeline";
 import { useText } from "./text";
 import { prepareChatImages } from "./chatAttachments";
 import { attachmentInstructions, type Delivery } from "./model";
-import type { WorkspacePane } from "./paneConversation";
+import type { PaneDraft, WorkspacePane } from "./paneConversation";
 
 // This is a viewer for an existing CLI, without a Bot profile or journal writes.
 export function StandaloneChat(pane: WorkspacePane) {
@@ -95,19 +95,19 @@ function PaneInput({
   const { client, tool, target, draft } = pane;
   const input = useRef<HTMLTextAreaElement>(null);
   const mounted = useRef(false);
-  const [value, setValue] = useState<import("./paneConversation").PaneDraft>(
-    () =>
-      draft.current?.session === snapshot.sessionId
-        ? draft.current
-        : { session: snapshot.sessionId, body: "", images: [] },
+  const [value, setValue] = useState<PaneDraft>(() =>
+    draft.current?.session === snapshot.sessionId
+      ? draft.current
+      : { session: snapshot.sessionId, body: "", images: [] },
   );
-  const [pending, lock] = useState(false);
-  const [error, report] = useState("");
-  function edit(body: string, images = value.images) {
-    const next = { session: snapshot.sessionId, body, images };
+  const { pending = false, error } = value;
+  function update(next: PaneDraft) {
     draft.current = next;
-    setValue(next);
-    report("");
+    draft.notify?.(next);
+  }
+  function edit(body: string, images = value.images) {
+    if (!draft.current?.pending)
+      update({ session: snapshot.sessionId, body, images });
   }
   const images = useDraftImages(
     value.images,
@@ -117,16 +117,21 @@ function PaneInput({
   );
   useLayoutEffect(() => {
     mounted.current = true;
+    // An earlier view may still be awaiting the receipt for this session.
+    draft.notify = setValue;
+    if (draft.current?.session === snapshot.sessionId) setValue(draft.current);
+    else draft.current = undefined;
     input.current?.focus();
     return () => {
       mounted.current = false;
+      draft.notify = undefined;
     };
-  }, []);
+  }, [draft, snapshot.sessionId]);
   useLayoutEffect(() => {
     editor.current = (text) => {
       if (pending) return;
       const next = quotedDraft(value.body, text);
-      if (next.length > 8000) return report(t("tooLong"));
+      if (next.length > 8000) return update({ ...value, error: t("tooLong") });
       edit(next);
       input.current?.focus();
     };
@@ -141,13 +146,15 @@ function PaneInput({
   async function send() {
     if (
       !canSend ||
+      draft.current?.pending ||
       images.pending.current ||
       !row.target ||
       !("local" in row.target)
     )
       return;
-    lock(true);
-    report("");
+    const sending = { ...value, pending: true, error: undefined };
+    update(sending);
+    let result: PaneDraft = value;
     let submitted = false;
     try {
       const paths = value.images.length
@@ -180,20 +187,17 @@ function PaneInput({
         "continue_prompt",
         prompt,
       );
-      if (draft.current === value) draft.current = undefined;
-      if (mounted.current) edit("", []);
+      result = { session: snapshot.sessionId, body: "", images: [] };
     } catch (e) {
-      if (mounted.current)
-        report(
-          submitted
-            ? translate("agentSidebar.unconfirmed")
-            : getErrorMessage(e, t("failed")),
-        );
+      result = {
+        ...value,
+        error: submitted
+          ? translate("agentSidebar.unconfirmed")
+          : getErrorMessage(e, t("failed")),
+      };
     } finally {
-      if (mounted.current) {
-        lock(false);
-        requestAnimationFrame(() => input.current?.focus());
-      }
+      if (draft.current === sending) update(result);
+      if (mounted.current) requestAnimationFrame(() => input.current?.focus());
     }
   }
   return (
