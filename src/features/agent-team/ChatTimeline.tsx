@@ -26,6 +26,7 @@ export function ChatTimeline({
   view,
   handoff,
   quote,
+  replies,
   assign,
 }: {
   rows: TimelineRow[];
@@ -44,6 +45,7 @@ export function ChatTimeline({
   view: (id: string) => void;
   handoff: (from: string, to: string, text: string) => void;
   quote: (text: string, member?: string) => void;
+  replies?: Map<string, string>;
   assign?: (body: string) => void;
 }) {
   const t = useText();
@@ -138,6 +140,7 @@ export function ChatTimeline({
               if (d.native)
                 return (
                   <NativeTurn
+                    replies={replies}
                     sending={pending && d.state === "sending"}
                     key={d.id}
                     row={d}
@@ -207,7 +210,7 @@ export function ChatTimeline({
                 />
               );
             })}
-            {room && assign && (
+            {!room && assign && !m.terminalOnly && (
               <button className="at-link" onClick={() => assign(m.body)}>
                 {t("toTask")}
               </button>

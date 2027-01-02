@@ -28,19 +28,16 @@ export function HerdrSidebarHeader({
     <header className="app-sidebar-header flex min-h-9 min-w-0 items-center px-1 py-1">
       <HerdrSidebarViewTabs
         {...viewTabs}
+        value={side?.workspaceChatActive ? "workspaces" : viewTabs.value}
         inactive={!!directory}
         onChange={(view) => {
           viewTabs.onChange(view);
-          if (directory)
+          if (directory || side?.workspaceChatActive)
             side?.openSidebarPanel?.("herdr", undefined, { mode: "toggle" });
         }}
       />
-      {directory ? (
-        <div className="ml-0.5 shrink-0" ref={side?.setWorkspaceTools} />
-      ) : (
-        side?.workspaceEntry
-      )}
-      {!directory && (
+      {side?.workspaceEntry}
+      {!directory && !side?.workspaceChatActive && (
         <>
           {" "}
           {picker}

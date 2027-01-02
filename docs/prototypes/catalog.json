@@ -3,10 +3,10 @@
     "id": "agent-messages",
     "title": "Bot · 群聊与任务",
     "description": "在工作空间上方打开 Bot 单聊或群聊。自动整理群聊结论，生成需求或任务草稿，确认后回到群里跟进。",
-    "status": "仅原型",
+    "status": "已有实现",
     "path": "/docs/prototypes/agent-messages/",
     "source": "docs/prototypes/agent-messages/",
-    "implementation": "标准版已有群聊、终端和任务。群成员统一管理、自动总结与派单回执使用模拟数据，未接入真实模型和执行服务。"
+    "implementation": "正式版将 Bot 会话放在工作空间上方，支持成员管理、群聊转需求与确认派单。原型保留示例讨论和模拟回执，正式版按当前话题在本地提取可编辑草稿。"
   },
   {
     "id": "toolbox",

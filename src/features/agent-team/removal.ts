@@ -28,6 +28,8 @@ export function removeEntry(book: Book, id: string): Book {
   const tasks = new Set(book.runs.map((run) => run.thread));
   return {
     ...book,
+    pinnedChats: book.pinnedChats?.filter((key) => key !== id),
+    openedBots: book.openedBots?.filter((key) => key !== id),
     people: book.people.filter((p) => p.id !== id),
     rooms: book.rooms.filter((room) => room.id !== id),
     threads: book.threads.filter(

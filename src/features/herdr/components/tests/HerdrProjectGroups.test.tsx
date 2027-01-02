@@ -136,6 +136,8 @@ it("organizes only on demand, keeping the active space and updating groups only 
           panel={(list, actions) => (
             <>
               <HerdrWorkspaceHeading
+                folded={false}
+                toggle={() => {}}
                 groups={actions}
                 onCreate={() => {}}
                 disableCreate

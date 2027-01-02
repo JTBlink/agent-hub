@@ -4,7 +4,7 @@ import { hasModelCatalog } from "../../lib/chatModels";
 import { listChatModels } from "../../lib/tauri";
 import { provider } from "./providers";
 import { AgentIcon } from "../../components/AgentIcon";
-import { ArrowUp, Plus, SlidersHorizontal, ChevronDown } from "lucide-react";
+import { ArrowUp, Folder, SlidersHorizontal, ChevronDown } from "lucide-react";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { useText } from "./text";
 import { initialResponder } from "./rooms";
@@ -86,7 +86,7 @@ export function ChatTools({
           fitContent
           menuTitle={t("project")}
           className="at-context-select at-project-trigger"
-          leadingIcon={<Plus size={16} />}
+          leadingIcon={<Folder size={15} />}
           aria-label={t("project")}
           title={[t("project"), project?.name, project?.path]
             .filter(Boolean)

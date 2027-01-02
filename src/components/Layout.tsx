@@ -16,9 +16,9 @@ import {
 } from "react";
 import { Loader2 } from "lucide-react";
 import type { TerminalStartupState } from "./terminal/useTerminalLayout";
-import { BotIcon } from "./BotIcon";
+import { workspaceChats, workspaceTasks } from "@app/agent-team";
 import { productConfig } from "@app/product";
-import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { AddProjectDialog } from "./AddProjectDialog";
 import { useApplicationMenu } from "../hooks/useApplicationMenu";
 import { useExternalProjectOpens } from "../hooks/useExternalProjectOpens";
@@ -152,9 +152,6 @@ export function Layout() {
     () => setManageWorkspaces(true),
   );
   useExternalProjectOpens();
-  const [workspaceTools, setWorkspaceTools] = useState<HTMLDivElement | null>(
-    null,
-  );
   const [sidebarContainer, setSidebarContainer] =
     useState<HTMLDivElement | null>(null);
   const [routeSidebarContainer, setRouteSidebarContainer] =
@@ -224,30 +221,10 @@ export function Layout() {
     <SidebarVisibilityContext.Provider
       value={{
         resourcePanelVisible,
-        workspaceTools,
-        setWorkspaceTools,
-        workspaceEntry: hasAgent && (
-          <>
-            {(["messages", "agent-team"] as const).map((id) => {
-              const chat = id === "messages";
-              const label =
-                t("agentTeam.title") +
-                " · " +
-                t(chat ? "agentTeam.chatMode" : "agentTeam.squad");
-              return (
-                <Link
-                  key={id}
-                  to={workbenchModules[id].path}
-                  className="app-button-ghost ml-0.5 inline-flex shrink-0 items-center rounded p-1 focus-visible:ring-2 focus-visible:ring-accent"
-                  title={label}
-                  aria-label={label}
-                >
-                  <BotIcon name={chat ? "bot-chat" : "bot-team"} size={17} />
-                </Link>
-              );
-            })}
-          </>
-        ),
+        workspaceChatActive:
+          hasAgent && pathname === workbenchModules.messages.path,
+        workspaceChats: hasAgent && workspaceChats,
+        workspaceEntry: hasAgent && workspaceTasks,
         setGitSidebarVisible,
         setResourcePanelVisible,
         sidebarContainer,

@@ -197,6 +197,11 @@ export function RunPage({
   return (
     <Page title={t("progress")} back={back}>
       <h2>{run.title}</h2>
+      {run.source && (
+        <small>
+          {t("targetGroup")} · {run.source.roomName}
+        </small>
+      )}
       <div className="at-line">
         <strong>{t(run.state === "pending" ? "unknown" : run.state)}</strong>
         <small>{new Date(run.at).toLocaleString()}</small>

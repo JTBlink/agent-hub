@@ -1,207 +1,321 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
-  MessageSquarePlus,
-  Search,
-  Clock3,
-  SquarePen,
+  ChevronDown,
+  ChevronRight,
+  History,
+  MessagesSquare,
+  Pin,
+  PinOff,
   Plus,
-  Settings2,
-  UserRoundPlus,
+  Search,
+  SquarePen,
+  UsersRound,
+  X,
 } from "lucide-react";
-import { BotDirectory } from "./BotDirectory";
-import { Face } from "./parts";
+import { useLocation, useNavigate } from "react-router-dom";
+import { workbenchModules } from "../../app/product/workbench";
+import { useApp } from "../../context/AppContext";
+import { BotIcon } from "../../components/BotIcon";
+import { CardActionMenu } from "../../components/CardActionMenu";
+import { chatThreads, initialMessage, messageIndex } from "./messages";
+import { leaderId, type Book, type Room, type ProjectRef } from "./model";
+import { useBook, workspace } from "./store";
 import { useText } from "./text";
-import type { Book, ProjectRef } from "./model";
-import { chatThreads, messageIndex } from "./messages";
-export function MessageDirectory({
+import { RoomDialog } from "./RoomDialog";
+import "./team.css";
+import "./directory.css";
+
+export default function MessageDirectory() {
+  const { projects } = useApp();
+  const { record, busy, error } = useBook();
+  const t = useText();
+  const role = t("defaultRole");
+  useEffect(() => {
+    if (!workspace.get().record && !workspace.get().error)
+      void workspace.load(role);
+  }, [role]);
+  if (error)
+    return (
+      <button
+        className="app-button-ghost"
+        title={error}
+        onClick={() => void workspace.load(role)}
+      >
+        {t("title")} · {t("reload")}
+      </button>
+    );
+  if (!record) return <small className="p-2 text-muted">{t("loading")}</small>;
+  return <Chats book={record.data} busy={!!busy} projects={projects} />;
+}
+
+function Chats({
   book,
+  busy,
   projects,
-  active,
-  chatSearch,
-  open,
-  create,
-  add,
-  profile,
 }: {
   book: Book;
+  busy: boolean;
   projects: ProjectRef[];
-  active?: string;
-  chatSearch: () => string;
-  open: (id: string, group: boolean, thread?: string) => void;
-  create: () => void;
-  add: () => void;
-  profile: (id: string) => void;
 }) {
   const t = useText();
-  const [query, search] = useState("");
-  const [adding, expand] = useState(false);
-  const recent = chatThreads(book)
-    .filter((th) => th.title.toLowerCase().includes(query.trim().toLowerCase()))
-    .slice(0, 8);
+  const nav = useNavigate();
+  const { pathname, search } = useLocation();
+  const path = workbenchModules.messages.path;
+  const params = new URLSearchParams(search);
+  const current = initialMessage(book, params);
+  const active =
+    pathname === path && !params.has("members") && current.screen === "chat"
+      ? "room" in current
+        ? current.room
+        : current.member
+      : undefined;
+  const [folded, fold] = useState(false);
+  const [query, filter] = useState<string>();
+  const [editing, edit] = useState<Room>();
+  const text = query?.trim().toLowerCase() ?? "";
   const latest = messageIndex(book);
+  const pinned = book.pinnedChats ?? [leaderId];
+  const owners = new Set([
+    leaderId,
+    active,
+    ...(book.openedBots ?? []),
+    ...latest.keys(),
+  ]);
+  const names = new Map(book.people.map((p) => [p.id, p.name]));
+  const projectNames = new Map(projects.map((p) => [p.id, p.name]));
+  const all = [
+    ...book.people.filter((p) => owners.has(p.id) || pinned.includes(p.id)),
+    ...book.rooms,
+  ];
+  const entries = all.filter((item) =>
+    [item.name, ...("ids" in item ? item.ids.map((id) => names.get(id)) : [])]
+      .join(" ")
+      .toLowerCase()
+      .includes(text),
+  );
   const time = (id: string) => latest.get(id)?.messages.at(-1)?.at ?? 0;
-  function section(group: boolean) {
-    const entries = (group ? book.rooms : book.people)
-      .map((item) => {
-        const thread = latest.get(item.id);
-        const project = projects.find((p) => p.id === thread?.projectId);
-        const caption =
-          project?.name ??
-          ("ids" in item
-            ? t("membersCount").replace("{n}", String(item.ids.length))
-            : (item.machine?.name ?? t("local")));
-        return { name: item.name, id: item.id, caption, at: time(item.id) };
-      })
-      .filter((item) =>
-        (item.name + " " + item.caption)
-          .toLowerCase()
-          .includes(query.trim().toLowerCase()),
-      )
-      .sort((a, b) => b.at - a.at);
-    if (!entries.length) return null;
-    return (
-      <>
-        <h3>{t(group ? "rooms" : "direct")}</h3>
-        {entries.map(({ id, name, caption, at }) => (
-          <div className="at-line at-member" key={id}>
-            <button
-              className="at-row"
-              aria-current={active === id ? "page" : undefined}
-              onClick={() => {
-                search("");
-                open(id, group);
+  entries.sort(
+    (a, b) =>
+      Number(pinned.includes(b.id)) - Number(pinned.includes(a.id)) ||
+      time(b.id) - time(a.id),
+  );
+  const recent =
+    query === undefined
+      ? []
+      : chatThreads(book)
+          .filter((th) =>
+            [
+              th.title,
+              projectNames.get(th.projectId),
+              all.find((o) => o.id === th.owner)?.name,
+            ]
+              .join(" ")
+              .toLowerCase()
+              .includes(text),
+          )
+          .slice(0, 12);
+  const open = (id: string, thread?: string) => {
+    const to = new URLSearchParams(
+      book.rooms.some((r) => r.id === id) ? { room: id } : { member: id },
+    );
+    if (thread !== undefined) to.set("thread", thread);
+    filter(undefined);
+    nav(path + "?" + to, { replace: pathname === path });
+  };
+  const toggle = (id: string) =>
+    void workspace
+      .change((b) => ({
+        ...b,
+        pinnedChats: pinned.includes(id)
+          ? pinned.filter((i) => i !== id)
+          : [id, ...pinned],
+      }))
+      .catch(() => {});
+  return (
+    <section className="bot-chats" aria-label={t("botChats")}>
+      <header>
+        <button
+          className="bot-heading"
+          aria-expanded={!folded}
+          onClick={() => {
+            fold(!folded);
+            filter(undefined);
+          }}
+        >
+          {folded ? <ChevronRight /> : <ChevronDown />}
+          {t("title")}
+        </button>
+        <button
+          aria-pressed={pathname === path && params.has("members")}
+          onClick={() => nav(path + "?members=1")}
+        >
+          <UsersRound />
+          {t("manageBots")}
+        </button>
+        <button
+          title={t(query === undefined ? "findChats" : "closeSearch")}
+          aria-label={t(query === undefined ? "findChats" : "closeSearch")}
+          onClick={() => {
+            fold(false);
+            filter(query === undefined ? "" : undefined);
+          }}
+        >
+          {query === undefined ? <Search /> : <X />}
+        </button>
+        <CardActionMenu
+          label={t("create")}
+          triggerClassName="h-6 w-6"
+          triggerIcon={<Plus />}
+          actions={[
+            {
+              key: "chat",
+              label: t("newChat"),
+              icon: <SquarePen size={15} />,
+              onSelect: () => open(active ?? leaderId, ""),
+            },
+            {
+              key: "bot",
+              label: t("add"),
+              icon: <BotIcon name="bot" size={15} />,
+              onSelect: () => nav(path + "?members=1&add=1"),
+            },
+            {
+              key: "room",
+              label: t("newRoom"),
+              icon: <MessagesSquare size={15} />,
+              onSelect: () => nav(path + "?newGroup=1"),
+            },
+          ]}
+        />
+      </header>
+      {!folded && (
+        <>
+          {query !== undefined && (
+            <input
+              autoFocus
+              type="search"
+              className="app-input"
+              aria-label={t("findChats")}
+              placeholder={t("searchChats")}
+              value={query}
+              onChange={(e) => filter(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") filter(undefined);
               }}
-            >
-              <Face kind={group ? "room" : "agent"} />
-              <span className="at-fill">
-                <strong>{name}</strong>
-                <small>{caption}</small>
-              </span>
-              {at > 0 && (
-                <small title={new Date(at).toLocaleString()}>
-                  {new Date(at).toLocaleTimeString(undefined, {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                    hour12: false,
-                  })}
-                </small>
-              )}
-            </button>
-            {!group && (
+            />
+          )}
+          <div className="bot-list">
+            {entries.map((item) => {
+              const room = "ids" in item;
+              const fixed = pinned.includes(item.id);
+              const label =
+                t(fixed ? "unpinChat" : "pinChat") + " " + item.name;
+              const sending = latest
+                .get(item.id)
+                ?.messages.at(-1)
+                ?.deliveries.some((d) => d.state === "sending");
+              return (
+                <div
+                  key={item.id}
+                  className="bot-row"
+                  data-selected={active === item.id}
+                >
+                  <button
+                    className="bot-open"
+                    aria-current={active === item.id ? "page" : undefined}
+                    title={item.name}
+                    onClick={() => open(item.id)}
+                  >
+                    <span
+                      className={
+                        "bot-avatar " +
+                        (room
+                          ? "is-room"
+                          : item.id === leaderId
+                            ? "is-leader"
+                            : "")
+                      }
+                    >
+                      {room ? (
+                        <MessagesSquare size={15} />
+                      ) : (
+                        <BotIcon name="bot" size={16} />
+                      )}
+                    </span>
+                    <span className="sr-only">
+                      {t(room ? "rooms" : "direct")}
+                    </span>
+                    <span className="truncate">{item.name}</span>
+                    {sending && (
+                      <span
+                        aria-label={t("sending")}
+                        role="status"
+                        className="ml-auto h-3 w-3 animate-spin rounded-full border-2 border-accent border-l-transparent"
+                      />
+                    )}
+                  </button>
+                  {room && (
+                    <button
+                      title={t("groupMembers") + " · " + item.name}
+                      aria-label={t("groupMembers") + " · " + item.name}
+                      onClick={() => edit(item)}
+                    >
+                      <UsersRound />
+                      {item.ids.length}
+                    </button>
+                  )}
+                  <button
+                    disabled={busy}
+                    className="bot-pin"
+                    aria-pressed={fixed}
+                    aria-label={label}
+                    title={label}
+                    onClick={() => toggle(item.id)}
+                  >
+                    {fixed ? (
+                      <>
+                        <Pin className="pin-on" />
+                        <PinOff className="pin-off" />
+                      </>
+                    ) : (
+                      <Pin />
+                    )}
+                  </button>
+                </div>
+              );
+            })}
+            {!!recent.length && <h3>{t("recents")}</h3>}
+            {recent.map((th) => (
               <button
-                className="app-button-ghost"
-                title={name + " · " + t("settings")}
-                onClick={() => profile(id)}
+                className="bot-recent"
+                key={th.id}
+                title={th.title}
+                onClick={() => open(th.owner, th.id)}
               >
-                <Settings2 size={15} />
+                <History />
+                <span className="truncate">{th.title}</span>
+                <small className="truncate">
+                  {projectNames.get(th.projectId)}
+                </small>
               </button>
+            ))}
+            {!entries.length && !recent.length && (
+              <p className="p-2 text-muted">{t("empty")}</p>
             )}
           </div>
-        ))}
-      </>
-    );
-  }
-  const rooms = section(true),
-    direct = section(false);
-  return (
-    <BotDirectory
-      selected="chat"
-      chatSearch={chatSearch}
-      pending={book.runs.filter((r) => r.state === "review").length}
-      action={
-        <>
-          <button
-            className="app-button-ghost"
-            title={t("newChat")}
-            onClick={() =>
-              open(
-                active ?? book.people[0].id,
-                book.rooms.some((r) => r.id === active),
-                "",
-              )
-            }
-          >
-            <SquarePen size={16} />
-          </button>
-          <button
-            className="app-button-ghost"
-            title={t("create")}
-            aria-expanded={adding}
-            onClick={() => expand(!adding)}
-          >
-            <Plus size={17} />
-          </button>
         </>
-      }
-    >
-      {adding && (
-        <div className="at-stack">
-          <button
-            className="at-row"
-            onClick={() => {
-              expand(false);
-              add();
-            }}
-          >
-            <UserRoundPlus size={16} />
-            {t("add")}
-          </button>
-          <button
-            className="at-row"
-            onClick={() => {
-              expand(false);
-              create();
-            }}
-          >
-            <MessageSquarePlus size={16} />
-            {t("newRoom")}
-          </button>
-        </div>
       )}
-      <div className="at-line at-search">
-        <Search size={14} />
-        <input
-          className="at-fill"
-          type="search"
-          placeholder={t("searchChats")}
-          aria-label={t("searchChats")}
-          value={query}
-          onChange={(e) => search(e.target.value)}
+      {editing && (
+        <RoomDialog
+          book={book}
+          room={editing}
+          close={() => edit(undefined)}
+          removed={() => {
+            edit(undefined);
+            if (active === editing.id) open(leaderId);
+          }}
         />
-      </div>
-      {direct}
-      {rooms}
-      {!direct && !rooms && !recent.length && <p>{t("empty")}</p>}
-      {!!recent.length && (
-        <details open className="at-recents">
-          <summary>{t("recents")}</summary>
-          {recent.map((th) => (
-            <button
-              key={th.id}
-              className="at-row"
-              title={th.title}
-              onClick={() =>
-                open(
-                  th.owner,
-                  book.rooms.some((r) => r.id === th.owner),
-                  th.id,
-                )
-              }
-            >
-              <Clock3 size={14} />
-              <span className="at-fill">{th.title}</span>
-            </button>
-          ))}
-        </details>
       )}
-      {!adding && (
-        <div className="at-nav-footer">
-          <button className="at-row" onClick={create}>
-            <MessageSquarePlus size={16} />
-            {t("newRoom")}
-          </button>
-        </div>
-      )}
-    </BotDirectory>
+    </section>
   );
 }

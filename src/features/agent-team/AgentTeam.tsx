@@ -3,7 +3,8 @@ import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { initialMessage } from "./messages";
 import { Directory } from "./TeamDirectory";
-import { MessageDirectory } from "./MessageDirectory";
+import MessageDirectory from "./MessageDirectory";
+import { MemberManager } from "./MemberManager";
 import { workbenchModules } from "../../app/product/workbench";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
@@ -33,6 +34,7 @@ import { RunRows, Squad } from "./Tasks";
 import "./team.css";
 
 type Screen =
+  | "members"
   | "home"
   | "add"
   | "edit"
@@ -222,6 +224,13 @@ function Workspace({
   const location = useLocation();
   const [stack, navigate] = useState<View[]>(() => {
     const params = new URLSearchParams(location.search);
+    if (messages && params.has("members")) {
+      const stack: View[] = [{ screen: "members" }];
+      const member = book.people.find((p) => p.id === params.get("edit"));
+      if (member) stack.push({ screen: "edit", member: member.id });
+      if (params.has("add")) stack.push({ screen: "add" });
+      return stack;
+    }
     if (messages) return [initialMessage(book, params)];
     const run = params.get("run");
     if (run && book.runs.some((row) => row.id === run))
@@ -265,34 +274,22 @@ function Workspace({
   const room = book.rooms.find((r) => r.id === roomId);
   const run = book.runs.find((r) => r.id === view.run);
   const directory = messages ? (
-    <MessageDirectory
-      book={book}
-      projects={projects}
-      active={roomId ?? view.member}
-      chatSearch={() => {
-        if (screen !== "chat") return location.search;
-        const params = new URLSearchParams(
-          roomId ? { room: roomId } : { member },
-        );
-        if (selection.current !== undefined)
-          params.set("thread", selection.current);
-        return "?" + params;
-      }}
-      open={(id, group, thread) =>
-        go({
-          screen: "chat",
-          ...(group ? { room: id } : { member: id }),
-          thread,
-        })
-      }
-      add={() => go({ screen: "add" })}
-      profile={home}
-      create={() => go({ screen: "newRoom" })}
-    />
+    side?.workspaceChats ? null : (
+      <MessageDirectory />
+    )
   ) : (
     <Directory view={view} book={book} go={go} />
   );
   function content() {
+    if (screen === "members")
+      return (
+        <MemberManager
+          book={book}
+          projects={projects}
+          go={go}
+          back={() => go({ screen: "chat", member: leaderId })}
+        />
+      );
     if (screen === "team")
       return (
         <Squad
@@ -312,7 +309,7 @@ function Workspace({
           person={screen === "edit" ? person : undefined}
           projects={projects}
           machines={machines}
-          show={home}
+          show={messages && stack[0].screen === "members" ? back : home}
         />
       );
     if (screen === "newRoom" && book.people.length < 2)
@@ -385,13 +382,11 @@ function Workspace({
           openMember={(member) => go({ screen: "chat", member })}
           openTask={(run) =>
             navigate((rows) => [
-              ...rows.slice(0, view.run ? -2 : -1),
+              ...(screen === "chat" ? rows : rows.slice(0, view.run ? -2 : -1)),
               { screen: "run", run },
             ])
           }
-          assign={(body) =>
-            go({ screen: "assign", initial: body, member: leaderId })
-          }
+          removed={() => go({ screen: "chat", member: leaderId })}
         />
       );
     return (

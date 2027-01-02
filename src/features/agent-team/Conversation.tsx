@@ -1,5 +1,6 @@
 import { provider } from "./providers";
 import "./chat.css";
+import { useGroupWork } from "./GroupWorkPanel";
 import { ChatHeader, ChatDetails } from "./ChatHeader";
 import { HistoryList } from "./HistoryList";
 import { SegmentedTabPanel } from "../../components/SegmentedTabs";
@@ -8,6 +9,7 @@ import { ChatTabs } from "./ChatTabs";
 import { useChatDraft } from "./useChatDraft";
 import { fitsImageBudget, keepDraft, recallDraft } from "./messages";
 import { useRef, useState } from "react";
+import { DisconnectedDraft } from "./DisconnectedDraft";
 import { ChatStream } from "./ChatStream";
 import { ChatIntro } from "./ChatIntro";
 import { ChatEnvironment } from "./ChatEnvironment";
@@ -31,7 +33,6 @@ import { useChatDispatch } from "./useChatDispatch";
 import { useDraftImages } from "../../hooks/useDraftImages";
 import { ChatComposer } from "./ChatComposer";
 import { transferToTerminal } from "./nativeChat";
-import { workspace } from "./store";
 import { AssignmentFields, Pick, ProjectPick } from "./parts";
 import { useText } from "./text";
 import { ChatTimeline } from "./ChatTimeline";
@@ -53,7 +54,7 @@ type Props = {
   settings: () => void;
   openMember: (id: string) => void;
   openTask: (id: string) => void;
-  assign?: (body: string) => void;
+  removed?: () => void;
 };
 export function Conversation({
   embedded = false,
@@ -70,15 +71,20 @@ export function Conversation({
   settings,
   openTask,
   openMember,
-  assign,
+  removed,
 }: Props) {
   const t = useText();
   const owner = room?.id ?? person.id;
-  const team = room
-    ? roomMembers(room.ids, book.people)
-    : person.id === leaderId
-      ? book.people.filter((p) => p.team)
-      : [person];
+  const sourceRoom =
+    revisionOf?.source &&
+    book.rooms.find((r) => r.id === revisionOf.source?.roomId);
+  const team = sourceRoom
+    ? roomMembers(sourceRoom.ids, book.people)
+    : room
+      ? roomMembers(room.ids, book.people)
+      : person.id === leaderId
+        ? book.people.filter((p) => p.team)
+        : [person];
   const previous = revisionOf
     ? book.threads.find((th) => th.id === revisionOf.thread)
     : undefined;
@@ -133,6 +139,15 @@ export function Conversation({
     transfer,
   } = draft;
   const input = useRef<HTMLTextAreaElement>(null);
+  const group = useGroupWork({
+    book,
+    room,
+    thread,
+    projects,
+    openTask,
+    removed: removed ?? back,
+    settings,
+  });
   const actions = useChatDispatch(draft, input, openTask);
   const { turn, outgoing, pending, submitting, show, error, report, start } =
     actions;
@@ -247,18 +262,7 @@ export function Conversation({
         threads={threads}
         close={() => browse(false)}
         select={(key) => switchThread(threads.find((r) => r.id === key))}
-        remove={(key) =>
-          void workspace
-            .change((b) => ({
-              ...b,
-              threads: b.threads.filter((r) => r.id !== key),
-            }))
-            .then(() => {
-              keepDraft(owner, undefined, key);
-              switchThread();
-            })
-            .catch(() => {})
-        }
+        owner={owner}
       />
     );
   const invalidProvider =
@@ -323,7 +327,8 @@ export function Conversation({
           task={task}
           terminal={terminal}
           back={back}
-          settings={settings}
+          count={room?.ids.length}
+          settings={group.settings}
           viewTerminal={(on) => {
             if (on && native && thread && delivery) {
               if (pending) return;
@@ -356,6 +361,8 @@ export function Conversation({
           }
         />
       )}
+      {!task && !terminal && group.bar}
+      {!embedded && !task && group.dialogs}
       {!task && details && (
         <ChatDetails members={terminalMembers} project={project} />
       )}
@@ -493,7 +500,8 @@ export function Conversation({
             pending={pending}
             terminal={terminal}
             snapshot={snapshot}
-            assign={assign}
+            replies={room ? group.answers : undefined}
+            assign={!embedded && !task && !room ? group.assign : undefined}
             view={(member) => {
               if (embedded) return back();
               selectSeat(member);
@@ -517,6 +525,7 @@ export function Conversation({
               requestAnimationFrame(() => input.current?.focus());
             }}
           />
+          {group.cards}
           {outgoing && (
             <div className="at-stack">
               <div className="at-mine">
@@ -529,38 +538,18 @@ export function Conversation({
         <div className="at-compose">
           {pending && task && <small role="status">{t("sending")}</small>}
           {closed && (
-            <div className="at-line">
-              <small role="status">
-                {t(directRemote ? "remoteEnded" : "disconnected")}
-              </small>
-              {!embedded && (
-                <button
-                  className="at-link"
-                  type="button"
-                  onClick={() => {
-                    if (body || images.length) {
-                      if (recallDraft(owner, book, "")) {
-                        report(t("forkConflict"));
-                        return;
-                      }
-                      keepDraft(owner, {
-                        thread: "",
-                        body,
-                        images,
-                        choice,
-                        scope,
-                        options,
-                      });
-                      keepDraft(owner, undefined, id);
-                    }
-                    switchThread();
-                    requestAnimationFrame(() => input.current?.focus());
-                  }}
-                >
-                  {t("newAfterClose")}
-                </button>
-              )}
-            </div>
+            <DisconnectedDraft
+              embedded={!!embedded}
+              remote={directRemote}
+              draft={draft}
+              book={book}
+              owner={owner}
+              finish={() => {
+                switchThread();
+                requestAnimationFrame(() => input.current?.focus());
+              }}
+              report={report}
+            />
           )}
           {invalidProvider && <small role="alert">{t("changed")}</small>}
           {changed && <p role="alert">{t("changed")}</p>}

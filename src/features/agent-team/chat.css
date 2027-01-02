@@ -187,10 +187,12 @@
   height: 30px;
 }
 .at-tools .at-project-trigger.app-input {
-  width: 28px;
+  max-width: min(170px, 28cqw);
 }
-.at-project-trigger > :not(:first-child) {
-  display: none;
+@container (max-width: 500px) {
+  .at-project-trigger > :not(:first-child) {
+    display: none;
+  }
 }
 .at-tools .at-context-select.app-input:hover {
   background: var(--color-chat-bubble);

@@ -6,7 +6,7 @@
 
 ## Bot 工作台
 
-按标准版 `e85204c9` 同步工作空间、Agent 状态、聊天与小队的共用侧栏。启动 Vite 后打开[正式页面预览](../../../tests/browser/product-preview.html?view=agents)，直接复用正式路由和组件，验证多项目、分项目记忆、群聊、任务分派及已有自动化运行验收。命令与数据使用浏览器测试替身，详见[设计说明](../../plans/agent-collaboration.md)。
+正式工作空间将 Bot 会话放在工作空间列表上方，顶栏的任务入口汇总待验收记录。见 [Bot 群聊与任务](../agent-messages/README.md) 和[正式页面预览](../../../tests/browser/product-preview.html?view=messages)。此原型保留工作流、群聊和小队的早期探索路径。
 
 [进入交互原型](./#agents)。首次打开仅有 Coco 和 AutoTeam，没有预建群。按需添加修复、验证等成员。在 AutoTeam 中查看示例计划，模拟派发、退回修正、验收和归档。设置、成员选择和确认均在页面内完成。
 

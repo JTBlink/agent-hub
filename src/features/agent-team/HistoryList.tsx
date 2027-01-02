@@ -1,3 +1,5 @@
+import { keepDraft } from "./messages";
+import { workspace } from "./store";
 import { useState } from "react";
 import { useText } from "./text";
 import { Page } from "./parts";
@@ -6,15 +8,24 @@ export function HistoryList({
   threads,
   select,
   close,
-  remove,
+  owner,
 }: {
   threads: Thread[];
-  select: (id: string) => void;
+  select: (id?: string) => void;
   close: () => void;
-  remove: (id: string) => void;
+  owner: string;
 }) {
   const t = useText();
   const [deleting, set] = useState("");
+  function remove(key: string) {
+    void workspace
+      .change((b) => ({ ...b, threads: b.threads.filter((r) => r.id !== key) }))
+      .then(() => {
+        keepDraft(owner, undefined, key);
+        select();
+      })
+      .catch(() => {});
+  }
   return (
     <Page title={t("history")} back={close}>
       <div className="at-list">

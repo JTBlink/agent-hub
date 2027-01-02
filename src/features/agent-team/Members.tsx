@@ -381,6 +381,7 @@ export function ProfileForm({
   );
 }
 export function RosterForm({
+  dialog,
   book,
   back,
   room,
@@ -388,6 +389,7 @@ export function RosterForm({
   removed,
   open,
 }: {
+  dialog?: boolean;
   room?: Room;
   team: boolean;
   removed: () => void;
@@ -399,6 +401,13 @@ export function RosterForm({
     team
       ? book.people.filter((m) => m.team).map((m) => m.id)
       : (room?.ids ?? []),
+  );
+  const [query, search] = useState("");
+  const available = book.people.filter((p) =>
+    [p.name, p.role, p.tool, p.machine?.name]
+      .join(" ")
+      .toLowerCase()
+      .includes(query.toLowerCase().trim()),
   );
   const picked = roomMembers(ids, book.people);
   const replyTo = room
@@ -425,20 +434,20 @@ export function RosterForm({
       const next = roster(title, ids, room);
       if (replyTo) next.replyTo = replyTo;
       const { id } = next;
-      await workspace.change((b) => ({
-        ...b,
-        rooms: room
-          ? b.rooms.map((r) => (r.id === id ? next : r))
-          : [...b.rooms, next],
-      }));
+      await workspace.change((b) => {
+        if (room && !b.rooms.includes(room)) throw new Error(t("changed"));
+        return {
+          ...b,
+          rooms: room
+            ? b.rooms.map((r) => (r.id === id ? next : r))
+            : [...b.rooms, next],
+        };
+      });
       open(id);
     }
   }
-  return (
-    <Page
-      title={team ? t("teamSettings") : room ? t("roomSettings") : t("newRoom")}
-      back={back}
-    >
+  const fields = (
+    <>
       <label>
         {t("name")}
         <input
@@ -458,8 +467,17 @@ export function RosterForm({
               ? t("defaultResponder").replace("{name}", () => responder.name)
               : t(room ? "roomHint" : "newRoomHint")}
       </p>
+      <input
+        className="app-input"
+        type="search"
+        aria-label={t("search")}
+        placeholder={t("search")}
+        value={query}
+        onChange={(e) => search(e.target.value)}
+      />
       <div className="at-list">
-        {book.people.map((p) => (
+        {!available.length && <p role="status">{t("empty")}</p>}
+        {available.map((p) => (
           <button
             className="at-row"
             key={p.id}
@@ -501,6 +519,16 @@ export function RosterForm({
         </button>
       </div>
       {room && <RemoveEntry book={book} id={room.id} done={removed} />}
+    </>
+  );
+  return dialog ? (
+    <div className="at-stack">{fields}</div>
+  ) : (
+    <Page
+      title={team ? t("teamSettings") : room ? t("roomSettings") : t("newRoom")}
+      back={back}
+    >
+      {fields}
     </Page>
   );
 }

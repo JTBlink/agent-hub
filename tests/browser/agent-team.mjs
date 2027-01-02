@@ -23,9 +23,13 @@ const l = (s) => p.locator(s),
       txt + " " + (await loc.innerText()).slice(0, 175),
     ),
   main = l(".at-main"),
-  side = l(".at-nav"),
+  side = l(".at-nav:visible, .bot-chats:visible"),
   nav = (name) =>
-    side.locator("button.at-row").filter({ hasText: name }).first().click(),
+    side
+      .locator("button.at-row, button.bot-open")
+      .filter({ hasText: name })
+      .first()
+      .click(),
   choose = async (label, value) => {
     await l('button[aria-label="' + label + '"]').click();
     await p.getByRole("option", { name: value }).first().click();
@@ -35,26 +39,27 @@ const l = (s) => p.locator(s),
 try {
   await p.goto(url);
   await side.waitFor();
-  await verify(side, "Bot · 小队");
+  await verify(side, "任务");
   await verify(side, "Coco");
   await verify(side, "AutoTeam");
   assert.equal(await side.locator(".at-row .at-face").count(), 2);
   const header = l(
     ".workbench-sidebar-panel .app-sidebar-header:visible",
   ).first();
-  const directoryTab = header.getByRole("tab", { selected: true });
-  await directoryTab.press("ArrowLeft");
+  const tasks = header.getByRole("link", { name: /^任务/ });
+  const chatHome = () =>
+    side.getByRole("link", { name: "聊天", exact: true }).click();
+  await chatHome();
   await side.getByText("单聊", { exact: true }).waitFor();
-  await header.locator('[role="tab"][aria-selected="true"]:focus').waitFor();
-  await p.keyboard.press("ArrowRight");
+  await tasks.focus();
+  await p.keyboard.press("Enter");
   await side.getByText("AutoTeam").waitFor();
-  await header.locator('[role="tab"][aria-selected="true"]:focus').waitFor();
   const switchMode = async (name) =>
     main.getByRole("tab", { name, exact: true }).click();
   const message = main.getByRole("textbox", { name: "消息", exact: true });
   await nav("Coco");
   await click("对话");
-  await side.getByRole("heading", { name: "Bot · 聊天" }).waitFor();
+  await side.getByText("成员管理").waitFor();
   await choose("执行模式", /终端托管/);
   await message.fill("Hello Coco");
   await message.press("Enter");
@@ -70,15 +75,16 @@ try {
   await message.fill("unsent draft");
   await message.press("Shift+Enter");
   assert.equal(await message.inputValue(), "unsent draft\n");
-  await header.getByRole("tab", { name: "小队" }).click();
+  await tasks.click();
   await side.getByText("AutoTeam").waitFor();
-  await header.getByRole("tab", { name: "聊天" }).click();
+  await chatHome();
   await message.waitFor();
   assert.equal(await message.inputValue(), "unsent draft\n");
-  await side.getByTitle("新会话", { exact: true }).click();
+  await main.getByTitle("新会话", { exact: true }).click();
   await main.locator(".at-intro").waitFor();
   assert.equal(await message.inputValue(), "");
   await message.fill("separate");
+  await click("搜索会话");
   await side.getByTitle("Hello Coco", { exact: true }).click();
   await main.locator(".at-mine").waitFor();
   assert.equal(await message.inputValue(), "unsent draft\n");
@@ -115,11 +121,11 @@ try {
   await nav("Coco");
   await verify(main, "demo-api");
   const activity = async (name) => {
-    const tab = header.getByRole("tab", { name, exact: true });
-    await tab.click();
-    await header
-      .getByRole("tab", { name, exact: true, selected: true })
-      .waitFor();
+    if (name === "小队") await tasks.click();
+    else await chatHome();
+    await l(
+      name === "小队" ? ".at-nav:visible" : ".bot-chats:visible",
+    ).waitFor();
     assert.equal(await l('a[data-sidebar-panel="agent-team"]').count(), 0);
   };
   await click("对话");
@@ -371,11 +377,11 @@ try {
   await verify(main, "128");
   await btn("加入验收").first().click();
   await verify(main, "待验收");
-  await verify(header.locator(".at-count"), "1");
+  await verify(tasks.locator("span"), "1");
   await main.locator("textarea").first().fill("verified");
   await click("确认验收并归档");
   await verify(main, "已归档");
-  assert.equal(await header.locator(".at-count").count(), 0);
+  assert.equal(await tasks.locator("span").count(), 0);
   await nav("AutoTeam");
   await click("分派任务");
   await choose("执行项目", /demo-api/);
@@ -422,9 +428,10 @@ try {
   await main.getByTitle("群聊设置", { exact: true }).click();
   await click("解散群聊");
   await click("确认删除");
+  await l('.bot-open[title="Coco"][aria-current="page"]').waitFor();
+  await tasks.click();
   await side.getByText("AutoTeam").waitFor();
-  await activity("聊天");
-  await side.getByTitle("Review · 设置").click();
+  await nav("Review");
   await click("Bot 设置");
   await click("删除 Bot");
   await click("确认删除");
@@ -437,10 +444,10 @@ try {
   await p.goto(
     origin + "/tests/browser/product-preview.html?view=worktree&workspace-chat",
   );
-  const entry = p.getByRole("link", { name: "Bot · 聊天" });
+  const entry = l('.bot-open[title="Coco"]');
   const visibleStrip = l(".terminal-tab-strip:visible");
   await visibleStrip.getByRole("tab", { name: "终端 1" }).waitFor();
-  const squad = p.getByRole("link", { name: "Bot · 小队", exact: true });
+  const squad = tasks;
   await squad.click();
   await side.getByText("AutoTeam").waitFor();
   await header.getByTitle("工作空间", { exact: true }).click();

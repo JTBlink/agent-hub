@@ -1,3 +1,4 @@
+import { checkOrigin, sameDiscussion, type GroupSource } from "./groupWork";
 import { prepareChatImages } from "./chatAttachments";
 import type { DraftImage } from "../../lib/deliveryImages";
 import { provider } from "./providers";
@@ -37,6 +38,9 @@ export interface Request {
   from?: string;
   revisionOf?: Run;
   workflowRequest?: string;
+  groupSource?: GroupSource;
+  taskTitle?: string;
+  currentDiscussion?: () => boolean;
   terminalOnly?: boolean;
   turn?: string;
 }
@@ -200,7 +204,8 @@ export async function dispatch(
           id: input.workflowRequest ?? crypto.randomUUID(),
           thread: thread.id,
           message: messageId,
-          title: thread.title,
+          title: input.taskTitle ?? thread.title,
+          source: input.groupSource,
           projectId: thread.projectId,
           at,
           state: "pending",
@@ -226,6 +231,36 @@ export async function dispatch(
     )
       throw new Error(t("changed"));
     const { room, people, from, owner } = input;
+    const source = input.groupSource ?? input.revisionOf?.source;
+    if (source) {
+      if (input.currentDiscussion && !input.currentDiscussion())
+        throw new Error(t("discussionChanged"));
+      const group = b.rooms.find((r) => r.id === source.roomId);
+      if (
+        !group ||
+        !input.task ||
+        room ||
+        owner !== people[0]?.id ||
+        !people.length ||
+        people.length > 2 ||
+        people.length !== source.seats?.length ||
+        people.some(
+          (p, i) =>
+            !group.ids.includes(p.id) ||
+            !group.seats[p.id] ||
+            group.seats[p.id] !== source.seats?.[i],
+        ) ||
+        (!input.revisionOf &&
+          (!checkOrigin(b, source) ||
+            b.runs.some(
+              (r) =>
+                sameDiscussion(r.source, source) ||
+                (source.requirementId &&
+                  r.source?.requirementId === source.requirementId),
+            )))
+      )
+        throw new Error(t("changed"));
+    }
     if (room) {
       if (owner !== room.id || !b.rooms.includes(room))
         throw new Error(t("changed"));

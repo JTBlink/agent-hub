@@ -10,6 +10,7 @@ import { useBook, workspace } from "./store";
 import { useText } from "./text";
 
 export function NativeTurn({
+  replies,
   row,
   at,
   quote,
@@ -19,6 +20,7 @@ export function NativeTurn({
   links,
   sending,
 }: {
+  replies?: Map<string, string>;
   row: Delivery;
   at: number;
   quote?: (text: string) => void;
@@ -34,6 +36,14 @@ export function NativeTurn({
   const [pending, setPending] = useState(false);
   const token = useRef(0);
   const running = nativeRunning(state);
+  useEffect(() => {
+    if (!replies || !state.answer || state.status !== "done") return;
+    const cache = replies;
+    cache.set(row.id, state.answer);
+    return () => {
+      cache.delete(row.id);
+    };
+  }, [replies, row.id, state.answer, state.status]);
   useEffect(() => {
     onUsage?.({ id: row.id, value: state.contextUsage });
   }, [onUsage, row.id, state.contextUsage]);

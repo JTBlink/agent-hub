@@ -46,7 +46,10 @@ export function RunRows({
           <ClipboardCheck size={16} />
           <span className="at-fill">
             {r.title}
-            <small>{new Date(r.at).toLocaleString()}</small>
+            <small>
+              {r.source && r.source.roomName + " · "}
+              {new Date(r.at).toLocaleString()}
+            </small>
           </span>
           <small
             className={
@@ -93,7 +96,7 @@ export function Squad({
   const [error, report] = useState("");
   const [pending, wait] = useState(true);
   const [revision, reload] = useState(0);
-  const [all, show] = useState(false);
+  const [filter, pickState] = useState("activeOnly");
   useEffect(() => {
     let live = true;
     Promise.all([
@@ -261,10 +264,23 @@ export function Squad({
         </div>
       </Page>
     );
-  const active = book.runs.filter((r) => r.state !== "archived");
+  const active = book.runs.filter((run) => run.state !== "archived");
+  const states = [
+    "allRuns",
+    "activeOnly",
+    "review",
+    "returned",
+    "archived",
+  ] as const;
+  const filtered = (key: string) =>
+    book.runs.filter(
+      (run) =>
+        key === "allRuns" ||
+        (key === "activeOnly" ? run.state !== "archived" : run.state === key),
+    );
   return (
     <Page
-      title={book.team}
+      title={t("crossGroups")}
       back={back}
       action={
         <button className="app-button-secondary" onClick={settings}>
@@ -375,13 +391,22 @@ export function Squad({
       </div>
       <div className="at-line">
         <h2 className="at-fill">
-          {t("runs")} · {active.length}
+          {t("runs")} · {filtered(filter).length}
         </h2>
-        <button className="at-link" onClick={() => show(!all)}>
-          {all ? t("activeOnly") : t("includeArchived")}
-        </button>
       </div>
-      <RunRows runs={all ? book.runs : active} open={open} />
+      <div className="at-line" role="group" aria-label={t("runs")}>
+        {states.map((state) => (
+          <button
+            key={state}
+            className="app-button-ghost rounded px-2 py-1 text-xs aria-pressed:bg-accent-bg aria-pressed:text-accent"
+            aria-pressed={filter === state}
+            onClick={() => pickState(state)}
+          >
+            {t(state)} · {filtered(state).length}
+          </button>
+        ))}
+      </div>
+      <RunRows runs={filtered(filter)} open={open} />
     </Page>
   );
 }

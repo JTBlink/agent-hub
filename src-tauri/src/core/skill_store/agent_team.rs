@@ -1,4 +1,5 @@
 //! Device-local assistant state. Never part of the portable agent launch configuration.
+mod group_tasks;
 use super::SkillStore;
 use crate::core::crypto;
 use anyhow::{ensure, Result};
@@ -133,7 +134,8 @@ impl SkillStore {
             .checked_add(1)
             .ok_or_else(|| anyhow::anyhow!("Invalid revision"))?;
         let retained = native_ids(&data);
-        let raw = serde_json::to_string(&TeamRecord { revision, data })?;
+        let record = TeamRecord { revision, data };
+        let raw = serde_json::to_string(&record)?;
         ensure!(raw.len() <= LIMIT, "Bot workspace exceeds 8 MiB");
         let encrypted = crypto::encrypt(&self.secret_key, &raw)?;
         let mut conn = self.conn.lock().unwrap();
@@ -141,6 +143,7 @@ impl SkillStore {
         let previous = self.team_record(&tx)?;
         let current = previous.as_ref().map_or(0, |r| r.revision);
         ensure!(expected == current, "AGENT_TEAM_CONFLICT");
+        group_tasks::validate_new_tasks(previous.as_ref().map(|old| &old.data), &record.data)?;
         if let Some(old) = previous {
             for id in native_ids(&old.data).difference(&retained) {
                 tx.execute(

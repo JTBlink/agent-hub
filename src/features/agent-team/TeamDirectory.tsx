@@ -54,7 +54,6 @@ export function Directory({
   }
   return (
     <BotDirectory
-      selected="team"
       pending={pending.length}
       action={
         <>

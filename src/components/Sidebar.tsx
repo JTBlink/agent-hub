@@ -506,7 +506,12 @@ export function Sidebar() {
               >
                 {(directory || openedFeatures.includes(feature.sidebar.id)) && (
                   <WorkspaceDirectoryContext.Provider
-                    value={directory ? routeContent : null}
+                    value={
+                      directory &&
+                      location.pathname !== workbenchModules.messages.path
+                        ? routeContent
+                        : null
+                    }
                   >
                     <Panel
                       active={panelVisible && selected}

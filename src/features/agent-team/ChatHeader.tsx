@@ -2,12 +2,13 @@ import { provider } from "./providers";
 import type { Profile, ProjectRef } from "./model";
 import type { ReactNode } from "react";
 import { ConversationModes } from "../../components/ConversationModes";
-import { History, ArrowLeft, Settings, Info } from "lucide-react";
+import { History, ArrowLeft, Settings, Info, UsersRound } from "lucide-react";
 import { useText } from "./text";
 export function ChatHeader({
   title,
   switchable,
   group,
+  count,
   task,
   terminal,
   settings,
@@ -21,6 +22,7 @@ export function ChatHeader({
   title: string;
   switchable: boolean;
   group: boolean;
+  count?: number;
   task: boolean;
   terminal: boolean;
   settings: () => void;
@@ -75,8 +77,10 @@ export function ChatHeader({
             title={t(group ? "roomSettings" : "edit")}
             onClick={settings}
           >
-            <Settings size={16} />
-            <span>{t("settings")}</span>
+            {group ? <UsersRound size={16} /> : <Settings size={16} />}
+            <span>
+              {group ? t("groupMembers") + " · " + count : t("settings")}
+            </span>
           </button>
         </>
       )}

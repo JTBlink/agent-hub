@@ -73,6 +73,7 @@ export type RunState =
   | "returned"
   | "archived";
 export interface Run {
+  source?: import("./groupWork").GroupSource;
   id: string;
   title: string;
   projectId: string;
@@ -93,6 +94,9 @@ export interface Book {
   threads: Thread[];
   runs: Run[];
   linkedTasks?: string[];
+  requirements?: import("./groupWork").Requirement[];
+  pinnedChats?: string[];
+  openedBots?: string[];
 }
 export const generalChat = "agent-chat";
 export const leaderId = "coco";

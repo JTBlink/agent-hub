@@ -55,3 +55,25 @@ fn local_chat_home_needs_no_project_and_rejects_foreign_paths() {
         assert!(store.agent_home("coco").is_err());
     }
 }
+
+#[test]
+fn group_task_needs_existing_membership_and_project_binding() {
+    let root = tempfile::tempdir().unwrap();
+    let store = SkillStore::new(&root.path().join("group.sqlite")).unwrap();
+    let mut data = serde_json::json!({"version":1,"people":[{"id":"coco","team":true,"tool":"codex","links":[{"projectId":"p","path":"/demo"}]}],"rooms":[{"id":"group","ids":["coco"],"seats":{"coco":"seat"}}],"threads":[],"runs":[]});
+    store.save_agent_team(0, data.clone()).unwrap();
+    data["threads"] = serde_json::json!([{"id":"exec","owner":"coco","projectId":"p","messages":[{"id":"msg","deliveries":[{"member":"coco","tool":"codex","path":"/demo"}]}]}]);
+    data["runs"] = serde_json::json!([{"id":"r","thread":"exec","message":"msg","projectId":"p","source":{"roomId":"group","seats":["seat"]}}]);
+    let mut invalid = data.clone();
+    invalid["runs"][0]["source"]["seats"][0] = serde_json::json!("expired");
+    assert!(store.save_agent_team(1, invalid).is_err());
+    let mut invalid = data.clone();
+    invalid["threads"][0]["messages"][0]["deliveries"][0]["path"] = serde_json::json!("/other");
+    assert!(store.save_agent_team(1, invalid).is_err());
+    assert_eq!(store.save_agent_team(1, data.clone()).unwrap(), 2);
+    data["runs"][0]["source"] = serde_json::Value::Null;
+    assert!(store.save_agent_team(2, data.clone()).is_err());
+    data["runs"][0].as_object_mut().unwrap().remove("source");
+    assert!(store.save_agent_team(2, data).is_err());
+    assert_eq!(store.read_agent_team().unwrap().unwrap().revision, 2);
+}

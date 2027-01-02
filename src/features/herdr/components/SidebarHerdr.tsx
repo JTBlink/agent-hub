@@ -1,4 +1,7 @@
-import { WorkspaceDirectoryContext } from "../../../hooks/sidebarVisibility";
+import {
+  SidebarVisibilityContext,
+  WorkspaceDirectoryContext,
+} from "../../../hooks/sidebarVisibility";
 import { useContext, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -68,6 +71,7 @@ export function SidebarHerdr({
   const { workspace, projectFiles, selectedPath, unavailable } =
     useHerdrSidebarProject(projects, active);
   const directory = useContext(WorkspaceDirectoryContext);
+  const sidebar = useContext(SidebarVisibilityContext);
   const source = useHerdrSnapshot(active, remote?.session);
   const { session, snapshot, inventory, coreSession } = source;
   // Remote machines and unconfirmed sessions have no local project membership.
@@ -568,6 +572,9 @@ export function SidebarHerdr({
         />
         {directory || (
           <>
+            {(sidebar?.workspaceChatActive || view === "workspaces") &&
+              active &&
+              sidebar?.workspaceChats}
             {source.canSyncLegacy && syncError && (
               <p
                 role="alert"
@@ -604,7 +611,7 @@ export function SidebarHerdr({
             {inventory?.installed && (
               <HerdrSidebarLists
                 id={viewTabs.id}
-                view={view}
+                view={sidebar?.workspaceChatActive ? "workspaces" : view}
                 compact={!!compact}
                 ready={!!snapshot}
                 onCreate={compact ? createSpace : undefined}

@@ -1,4 +1,11 @@
-import { FolderPlus, Layers, Plus, SquareTerminal } from "lucide-react";
+import {
+  ChevronRight,
+  ChevronDown,
+  FolderPlus,
+  Layers,
+  Plus,
+  SquareTerminal,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   CardActionMenu,
@@ -13,11 +20,15 @@ export interface GroupActions {
 }
 
 export function HerdrWorkspaceHeading({
+  folded,
+  toggle,
   count,
   onCreate,
   disableCreate,
   groups,
 }: {
+  folded: boolean;
+  toggle: () => void;
   count?: number;
   onCreate?: () => void;
   disableCreate: boolean;
@@ -53,7 +64,15 @@ export function HerdrWorkspaceHeading({
   }
   return (
     <div className="flex h-8 shrink-0 items-center gap-2 px-3 text-xs">
-      <strong className="grow font-medium">{t("herdr.workspaces")}</strong>
+      <button
+        type="button"
+        aria-expanded={!folded}
+        onClick={toggle}
+        className="flex grow items-center gap-1.5 rounded px-1.5 py-1 font-medium hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-accent"
+      >
+        {folded ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+        {t("herdr.workspaces")}
+      </button>
       {count !== undefined && <span className="text-muted">{count}</span>}
       {actions.length > 1 ? (
         <CardActionMenu

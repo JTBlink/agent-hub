@@ -8,3 +8,6 @@ export const loadWorkflowMembers = async (): Promise<
 export const loadWorkspaceChat:
   | typeof import("../../features/agent-team/routes").loadWorkspaceChat
   | undefined = undefined;
+
+export const workspaceChats = null;
+export const workspaceTasks = null;

@@ -1,6 +1,6 @@
 import { HerdrProjectGroups } from "./HerdrProjectGroups";
 import { localMachineLabel } from "../remote/machineStatus";
-import type { ComponentProps, ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../../../utils";
 import { HerdrAgentList } from "./HerdrAgentList";
@@ -51,6 +51,7 @@ export function HerdrSidebarLists({
   agents: ComponentProps<typeof HerdrAgentList>;
 }) {
   const { t } = useTranslation();
+  const [folded, fold] = useState(false);
   const localMachine = localMachineLabel(
     t("herdr.remote.local"),
     localGroup?.hostname,
@@ -59,6 +60,8 @@ export function HerdrSidebarLists({
   const panel = (rows: ReactNode, groups?: GroupActions) => (
     <>
       <HerdrWorkspaceHeading
+        folded={folded}
+        toggle={() => fold(!folded)}
         count={localGroup ? undefined : countHerdrWorkspaces(workspaces.spaces)}
         onCreate={onCreate}
         groups={groups}
@@ -66,6 +69,7 @@ export function HerdrSidebarLists({
       />
       <div
         className="min-h-0 flex-1 overflow-y-auto px-1 pb-1"
+        hidden={folded}
         onKeyDown={navigateHerdrList}
       >
         {localGroup && (
