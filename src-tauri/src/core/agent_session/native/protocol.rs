@@ -15,6 +15,7 @@ pub(super) struct Protocol {
     pub session: Option<String>,
     pub turn: Option<String>,
     pub prompt: String,
+    pub images: Vec<String>,
     pub choice: Option<super::catalog::Choice>,
     pub text: String,
     pub pending: Option<(Value, Value)>,
@@ -32,6 +33,7 @@ impl Protocol {
             session,
             turn: None,
             prompt,
+            images: vec![],
             choice: None,
             text: String::new(),
             pending: None,
@@ -47,7 +49,14 @@ impl Protocol {
             json!({"id":1,"method":"initialize","params":{"clientInfo":{"name":"agent_hub","title":"AgentHub","version":env!("CARGO_PKG_VERSION")},"capabilities":{"experimentalApi":false}}})
         } else {
             self.submitted = true;
-            json!({"type":"user","message":{"role":"user","content":self.prompt},"parent_tool_use_id":null,"session_id":self.session_id()})
+            let content = if self.images.is_empty() {
+                json!(self.prompt)
+            } else {
+                let mut parts = vec![json!({"type":"text","text":self.prompt})];
+                parts.extend(self.images.drain(..).map(|data|json!({"type":"image","source":{"type":"base64","media_type":"image/png","data":data}})));
+                Value::Array(parts)
+            };
+            json!({"type":"user","message":{"role":"user","content":content},"parent_tool_use_id":null,"session_id":self.session_id()})
         }
     }
     fn bind(&mut self, id: &Value) -> Result<()> {

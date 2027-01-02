@@ -89,7 +89,7 @@ pub(crate) fn check(tool: &str) -> Result<Value> {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    Ok(rt.block_on(async {
+    let mut result = rt.block_on(async {
         match timeout(
             Duration::from_secs(10),
             probe(adapter, &program, &args, &cwd),
@@ -100,7 +100,11 @@ pub(crate) fn check(tool: &str) -> Result<Value> {
             Ok(Err(_)) => json!({"status":"unavailable"}),
             Err(_) => json!({"status":"timeout"}),
         }
-    }))
+    });
+    if result["status"] == "ready" && matches!(tool, "codex" | "claude") {
+        result["inlineImages"] = json!(true);
+    }
+    Ok(result)
 }
 
 pub(super) fn isolated(program: &Path, cwd: &Path) -> Result<Command> {

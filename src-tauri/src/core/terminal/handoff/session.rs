@@ -34,6 +34,8 @@ struct Turn {
     progress: String,
     status: &'static str,
     finished_at: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    context_usage: Option<Value>,
 }
 
 fn bounded(text: &str) -> String {

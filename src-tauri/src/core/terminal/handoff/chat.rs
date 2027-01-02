@@ -37,9 +37,14 @@ const TAIL: u64 = 2 * 1024 * 1024;
 impl CorePane {
     pub(crate) fn chat_reply(&self, cwd: &Path, id: Uuid) -> Option<String> {
         self.matched_reply(cwd, &ReplyMatch::Tagged(id))
+            .map(|(answer, _)| answer)
     }
 
-    pub(crate) fn matched_reply(&self, cwd: &Path, expected: &ReplyMatch) -> Option<String> {
+    pub(crate) fn matched_reply(
+        &self,
+        cwd: &Path,
+        expected: &ReplyMatch,
+    ) -> Option<(String, Option<Value>)> {
         let pid = self.foreground()?;
         let live = transcript(pid)?;
         if live.cwd.canonicalize().ok()? != cwd.canonicalize().ok()? {
@@ -50,7 +55,7 @@ impl CorePane {
         file.seek(SeekFrom::Start(size.saturating_sub(TAIL))).ok()?;
         let mut bytes = Vec::new();
         file.take(TAIL).read_to_end(&mut bytes).ok()?;
-        let answer = reply_for_turn(&bytes, expected)?;
+        let answer = read_turn(&bytes, expected)?;
         (self.foreground() == Some(pid)).then_some(answer)
     }
 }
@@ -68,7 +73,19 @@ fn text_blocks(body: &Value, kind: &str) -> Option<String> {
     (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
+#[cfg(test)]
 fn reply_for_turn(bytes: &[u8], expected: &ReplyMatch) -> Option<String> {
+    read_turn(bytes, expected).map(|(text, _)| text)
+}
+
+pub(super) fn codex_usage(info: &Value) -> Option<Value> {
+    let used = info["last_token_usage"]["total_tokens"].as_u64()?;
+    let limit = info["model_context_window"].as_u64()?;
+    (used > 0 && limit > 0).then(|| serde_json::json!({"used":used,"limit":limit}))
+}
+
+fn read_turn(bytes: &[u8], expected: &ReplyMatch) -> Option<(String, Option<Value>)> {
+    let mut usage = None;
     let mut matched = false;
     let mut found = false;
     let mut turn_id = None;
@@ -96,6 +113,10 @@ fn reply_for_turn(bytes: &[u8], expected: &ReplyMatch) -> Option<String> {
         }
         let (user, text) = match event["type"].as_str() {
             Some("event_msg") => match payload["type"].as_str() {
+                Some("token_count") if matched && payload["info"].is_object() => {
+                    usage = codex_usage(&payload["info"]);
+                    continue;
+                }
                 Some("item_completed") => {
                     let item = &payload["item"];
                     let user = match item["type"].as_str() {
@@ -147,7 +168,7 @@ fn reply_for_turn(bytes: &[u8], expected: &ReplyMatch) -> Option<String> {
             answer = Some(text.chars().take(32768).collect());
         }
     }
-    answer
+    answer.map(|text| (text, usage))
 }
 
 #[cfg(test)]

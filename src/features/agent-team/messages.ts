@@ -40,6 +40,7 @@ export function initialMessage(book: Book, params: URLSearchParams) {
 
 // Draft content stays in this window and never goes to the task journal until submitted.
 type Draft = {
+  images?: import("../../lib/deliveryImages").DraftImage[];
   choice?: import("../../lib/chatModels").ModelChoice;
   native?: boolean;
   body: string;
@@ -48,6 +49,20 @@ type Draft = {
   options: import("./model").Options;
 };
 const drafts = new Map<string, Map<string, Draft>>();
+// Bound the in-memory PNG payload across conversations without evicting unsent drafts.
+export function fitsImageBudget(
+  owner: string,
+  thread: string,
+  images: NonNullable<Draft["images"]>,
+) {
+  let size = images.reduce((sum, image) => sum + image.png.length, 0);
+  for (const [person, entries] of drafts)
+    for (const draft of entries.values()) {
+      if (person === owner && draft.thread === thread) continue;
+      for (const image of draft.images ?? []) size += image.png.length;
+    }
+  return size <= 64 * 1024 * 1024;
+}
 export function recallDraft(owner: string, book: Book, threadId?: string) {
   const entries = drafts.get(owner);
   const draft =
@@ -73,7 +88,8 @@ export function keepDraft(
   }
   const entries = drafts.get(owner) ?? new Map<string, Draft>();
   entries.delete(thread);
-  if (draft?.body || draft?.choice) entries.set(thread, draft);
+  if (draft?.body || draft?.choice || draft?.images?.length)
+    entries.set(thread, draft);
   if (entries.size) drafts.set(owner, entries);
   else drafts.delete(owner);
 }

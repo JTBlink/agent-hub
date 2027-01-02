@@ -21,7 +21,10 @@ use std::{
 };
 use uuid::Uuid;
 
-const VERSION: &str = "v6";
+const VERSION: &str = "v7";
+// Two MiB of encoded images plus room for prompt, identity and framing.
+#[cfg(feature = "companion-cli")]
+const REQUEST_LIMIT: u64 = 2 * 1024 * 1024 + 256 * 1024;
 fn terminal_name(identity: &str) -> String {
     let hash = hex::encode(Sha256::digest(identity.as_bytes()));
     format!("asw-{}", &hash[..24])
@@ -156,7 +159,7 @@ pub(super) fn request(req: Request) -> Result<Value> {
 fn serve(mut stream: UnixStream, store: &std::sync::Arc<SkillStore>) -> Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(3)))?;
     stream.set_write_timeout(Some(Duration::from_secs(4)))?;
-    let data = frame(&mut stream, 256 * 1024)?;
+    let data = frame(&mut stream, REQUEST_LIMIT)?;
     ensure!(data["jsonrpc"] == "2.0", "Invalid RPC");
     let id = Uuid::parse_str(data["id"].as_str().context("Missing id")?)?.to_string();
     let req: Request = serde_json::from_value(data)?;
@@ -252,7 +255,7 @@ mod tests;
 
 #[cfg(feature = "companion-cli")]
 pub(crate) fn relay() -> Result<()> {
-    let packet: Value = serde_json::from_reader(std::io::stdin().lock().take(256 * 1024))?;
+    let packet: Value = serde_json::from_reader(std::io::stdin().lock().take(REQUEST_LIMIT))?;
     if packet.get("method").is_some() {
         let reply = super::remote_reply::serve(packet)?;
         println!("{reply}");

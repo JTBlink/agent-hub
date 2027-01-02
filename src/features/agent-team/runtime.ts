@@ -40,6 +40,7 @@ async function connected(ref: MachineRef, t: Text) {
   const { name, id, session: peer } = found[0];
   return { name, id, session: peer };
 }
+class MissingPane extends Error {}
 async function paneAt(
   machine: MachineRef,
   ref: Omit<PaneRef, "identity"> & { identity?: string },
@@ -55,6 +56,7 @@ async function paneAt(
   const pane = space?.tabs
     .find((tab) => tab.id === ref.tab)
     ?.panes.find((p) => p.address === ref.address);
+  if (!pane) throw new MissingPane(t("remoteEnded"));
   if (
     space?.folder !== path ||
     !pane?.identity ||
@@ -63,7 +65,7 @@ async function paneAt(
     throw new Error(t("changed"));
   return pane;
 }
-async function checkedLocal(
+export async function checkedLocal(
   target: Extract<Connection, { local: unknown }>["local"],
   row: Delivery,
   t: Text,
@@ -239,15 +241,36 @@ export async function liveStatus(row: Delivery, t: Text) {
 }
 export async function remoteReply(row: Delivery, t: Text) {
   try {
-    return await invoke<string | null>("agent_team_reply", {
+    const reply = await invoke<
+      | string
+      | null
+      | {
+          closed: boolean;
+          answer: string | null;
+          contextUsage?: import("./ContextMeter").Usage;
+        }
+    >("agent_team_reply", {
       delivery: row.id,
     });
+    if (!reply) return;
+    const output = typeof reply === "string" ? reply : (reply.answer ?? "");
+    return {
+      status: "done",
+      output,
+      structured: !!output,
+      closed: typeof reply !== "string" && reply.closed,
+      contextUsage: typeof reply === "string" ? undefined : reply.contextUsage,
+    };
   } catch {
     throw new Error(t("remoteReplyFailed"));
   }
 }
 
-export async function readOutput(row: Delivery, t: Text, includeScreen = true) {
+export async function readOutput(
+  row: Delivery,
+  t: Text,
+  includeScreen = true,
+): Promise<import("./replyStatus").Reading> {
   const target = row.target;
   if (!target) throw new Error(t("unknown"));
   if ("local" in target) {
@@ -269,7 +292,17 @@ export async function readOutput(row: Delivery, t: Text, includeScreen = true) {
     return { status, output: result.output ?? "" };
   }
   const machine = await connected(target.machine, t);
-  const pane = await paneAt(machine, target.pane, row.path, t);
+  let pane;
+  try {
+    pane = await paneAt(machine, target.pane, row.path, t);
+  } catch (error) {
+    if (!(error instanceof MissingPane) || !provider(row.tool).history)
+      throw error;
+    // A former tab may be absent from the live layout. Never read its screen or reattach it.
+    const saved = await remoteReply(row, t);
+    if (!saved?.closed) throw error;
+    return saved;
+  }
   if (!pane.app) throw new Error(t("notReady"));
   if (!matchesProvider(row.tool, pane.app)) throw new Error(t("changed"));
   const status = pane.attention_kind ?? pane.display_status ?? pane.status;
@@ -278,11 +311,11 @@ export async function readOutput(row: Delivery, t: Text, includeScreen = true) {
     provider(row.tool).history &&
     (includeScreen || status === "idle" || status === "done" || !status)
   ) {
-    const answer = await remoteReply(row, t).catch((error) => {
+    const reply = await remoteReply(row, t).catch((error) => {
       if (!includeScreen) throw error;
       return null;
     });
-    if (answer) return { status, output: answer, structured: true };
+    if (reply) return { ...reply, status: reply.closed ? "done" : status };
   }
   if (!includeScreen) return { status, output: "" };
   const output = await invoke<string>("herdr_remote_read", {

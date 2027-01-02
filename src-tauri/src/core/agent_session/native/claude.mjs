@@ -10,6 +10,7 @@ const tools = new Map();
 const inbox = [];
 let notify;
 let ended = false;
+let lastUsage;
 async function* prompts() {
   while (!ended) {
     if (!inbox.length)
@@ -125,6 +126,23 @@ try {
         event: event.event,
       });
     } else if (event.type === "assistant") {
+      const { model, usage } = event.message;
+      if (usage?.input_tokens != null) {
+        lastUsage = {
+          model,
+          used:
+            usage.input_tokens +
+            (usage.cache_creation_input_tokens ?? 0) +
+            (usage.cache_read_input_tokens ?? 0) +
+            (usage.output_tokens ?? 0),
+        };
+      }
+      if (event.context_usage) {
+        lastUsage = {
+          used: event.context_usage.total_tokens,
+          limit: event.context_usage.raw_max_tokens,
+        };
+      }
       const content = event.message.content.filter((b) => b.type === "text");
       for (const block of event.message.content) {
         if (block.type === "tool_use") {
@@ -161,7 +179,12 @@ try {
         subtype: event.subtype,
         is_error: event.is_error,
         result: event.result,
+        used: lastUsage?.used,
+        limit:
+          lastUsage?.limit ??
+          event.modelUsage?.[lastUsage?.model]?.contextWindow,
       });
+      lastUsage = undefined;
     }
   }
 } finally {

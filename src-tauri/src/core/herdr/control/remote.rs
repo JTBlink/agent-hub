@@ -399,7 +399,7 @@ fn project_layout(machine: &Machine, document: &Document, terminals: &[Value]) -
     spaces
 }
 
-fn verified_pane(
+fn terminal_record(
     client: &mut RemoteClient<'_>,
     machine: &Machine,
     terminal: &str,
@@ -412,10 +412,22 @@ fn verified_pane(
     let target = format!("{}/{terminal}", machine.name);
     let row = client.call("terminal.get", json!({"terminal": target}))?;
     ensure!(
-        row["state"] == "live"
-            && row["identity"] == identity
-            && address(&row, machine) == Some(terminal),
+        row["identity"] == identity && address(&row, machine) == Some(terminal),
         "The remote terminal changed; refresh its workspace"
+    );
+    Ok(row)
+}
+
+fn verified_pane(
+    client: &mut RemoteClient<'_>,
+    machine: &Machine,
+    terminal: &str,
+    identity: &str,
+) -> Result<Value> {
+    let row = terminal_record(client, machine, terminal, identity)?;
+    ensure!(
+        row["state"] == "live",
+        "The remote terminal is no longer live"
     );
     Ok(row)
 }
@@ -468,15 +480,43 @@ pub(crate) fn attach(core: &Core, target: &MachineRef, pane: &PaneRef) -> Result
     client.attach(&current, &pane.address)
 }
 
-#[cfg(all(unix, feature = "agent-team", feature = "companion-cli"))]
+#[cfg(all(unix, feature = "agent-team"))]
+#[derive(Debug, PartialEq)]
+pub(crate) enum ChatPane {
+    Live,
+    Finished { created: i64, finished: i64 },
+}
+
+#[cfg(all(unix, feature = "agent-team"))]
 pub(crate) fn verify_chat_pane(
     client: &mut RemoteClient<'_>,
     machine: &Machine,
     pane: &PaneRef,
     tool: &str,
-) -> Result<()> {
+    cwd: &str,
+) -> Result<ChatPane> {
+    let row = terminal_record(client, machine, &pane.address, &pane.identity)?;
+    if row["state"] == "finished" {
+        // A closed tab may have left the layout. Check its original spawn labels instead.
+        let operation = row["labels"][OPERATION]
+            .as_str()
+            .context("Missing launch id")?;
+        ensure!(
+            operation.len() == 32
+                && operation.bytes().all(|c| c.is_ascii_hexdigit())
+                && pane.tab == format!("tb{operation}")
+                && row["labels"]["herdr.tab"] == pane.tab
+                && row["labels"]["herdr.space"] == pane.space
+                && row["cwd"] == cwd,
+            "Closed terminal binding changed"
+        );
+        return Ok(ChatPane::Finished {
+            created: row["created_ms"].as_i64().context("Missing launch time")?,
+            finished: row["finished_ms"].as_i64().context("Missing exit time")?,
+        });
+    }
+    ensure!(row["state"] == "live", "Remote terminal unavailable");
     check_membership(&read_layout(client, machine)?, pane)?;
-    let row = verified_pane(client, machine, &pane.address, &pane.identity)?;
     let app = row["status"]["app"]
         .as_str()
         .context("Missing remote tool")?;
@@ -484,7 +524,7 @@ pub(crate) fn verify_chat_pane(
         app == tool || (app == "claude-code" && tool == "claude"),
         "Remote tool changed"
     );
-    Ok(())
+    Ok(ChatPane::Live)
 }
 
 /// Read one visible screen only, never the shell's history or another terminal incarnation.

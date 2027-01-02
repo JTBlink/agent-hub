@@ -12,6 +12,7 @@ fn merges_hub_and_tui_turns_without_private_fields() {
     let lines = [
         event(json!({"type":"task_started","turn_id":"one"})),
         event(json!({"type":"user_message","message":format!("[AgentHub:{id}]\nprivate notes")})),
+        event(json!({"type":"token_count","info":{"last_token_usage":{"total_tokens":32200},"total_token_usage":{"total_tokens":900000},"model_context_window":500000}})),
         event(json!({"type":"agent_reasoning","text":"private"})),
         event(json!({"type":"agent_message","phase":"commentary","message":"checking"})),
         event(json!({"type":"agent_message","phase":"final_answer","message":"yes"})),
@@ -27,6 +28,11 @@ fn merges_hub_and_tui_turns_without_private_fields() {
     assert_eq!(rows[0].tag, Some(id.to_string()));
     assert_eq!(rows[0].answer, "yes");
     assert_eq!(rows[0].status, "done");
+    assert_eq!(
+        rows[0].context_usage,
+        Some(json!({"used":32200,"limit":500000}))
+    );
+    assert!(rows[1].context_usage.is_none());
     assert_eq!(rows[1].body, "TUI follow-up");
     assert_eq!(rows[1].status, "working");
     assert!(!serde_json::to_string(&rows).unwrap().contains("private"));

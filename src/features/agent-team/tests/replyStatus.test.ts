@@ -1,6 +1,11 @@
 import { expect, it } from "vitest";
 import type { Delivery } from "../model";
-import { cachedReply, expectsReply, rememberReply } from "../replyStatus";
+import {
+  withSavedAnswer,
+  cachedReply,
+  expectsReply,
+  rememberReply,
+} from "../replyStatus";
 
 it("keeps a verified legacy remote reply across views without caching a terminal screen", () => {
   const row: Delivery = {
@@ -17,6 +22,13 @@ it("keeps a verified legacy remote reply across views without caching a terminal
   rememberReply(row, reply);
   rememberReply(row, { status: "done", output: "raw screen" });
   expect(cachedReply({ ...row })).toEqual(reply);
+  const ended = withSavedAnswer(row, {
+    status: "done",
+    output: "",
+    closed: true,
+  });
+  rememberReply(row, ended);
+  expect(cachedReply(row)).toEqual({ ...reply, closed: true });
   expect(cachedReply({ ...row, id: crypto.randomUUID() })).toBeUndefined();
   expect(cachedReply({ ...row, member: "other" })).toBeUndefined();
   expect(expectsReply({ ...row, machine: undefined })).toBe(false);

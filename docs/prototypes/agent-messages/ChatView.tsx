@@ -15,7 +15,12 @@ import {
   Clock3,
   FolderOpen,
   MessageSquare,
-  PanelRight,
+  Info,
+  History,
+  Settings,
+  ArrowUp,
+  GitFork,
+  Reply,
   Plus,
   Settings2,
   Terminal,
@@ -47,7 +52,7 @@ type Props = {
   jobs: Job[];
   team: string;
   update: (patch: Partial<Chat>) => void;
-  newChat: () => void;
+  newChat: (draft?: string) => void;
   openJob: (j: Job) => void;
   teamPage: () => void;
   settings: () => void;
@@ -114,10 +119,16 @@ export function ChatView({
     show(!!room && draft.endsWith("@"));
   };
   function submit(inTerm = false) {
-    const text = (inTerm ? termDraft : chat.draft).trim(),
+    const text =
+        (inTerm ? termDraft : chat.draft).trim() ||
+        (!inTerm && chat.images?.length ? "图片 × " + chat.images.length : ""),
       targets = inTerm ? [seat] : chosen;
     if (!text || !targets) return;
-    if (targets.length > 1 && !confirm) {
+    if (
+      (targets.length > 1 ||
+        (!inTerm && chat.images?.length && person.host !== "本机")) &&
+      !confirm
+    ) {
       ask(true);
       return;
     }
@@ -149,6 +160,7 @@ export function ChatView({
       native,
       lines: [...chat.lines, { body: text, at }, ...responses],
       draft: inTerm ? chat.draft : "",
+      images: inTerm ? chat.images : undefined,
       title: chat.lines.length ? chat.title : text.slice(0, 25),
     });
     ask(false);
@@ -216,15 +228,47 @@ export function ChatView({
               }}
             />
           )}
-          <IconButton title="新会话" onClick={newChat}>
+          <IconButton title="新会话" onClick={() => newChat()}>
             <Plus />
           </IconButton>
-          <IconButton title={room ? "群聊设置" : "Bot 设置"} onClick={settings}>
-            <Settings2 />
-          </IconButton>
-          <IconButton title="会话详情" active={details} onClick={toggle}>
-            <PanelRight />
-          </IconButton>
+          <details className="chat-history">
+            <summary className="chat-action" title="历史会话">
+              <History size={14} />
+              历史
+            </summary>
+            <div>
+              {tabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={(event) => {
+                    event.currentTarget
+                      .closest("details")
+                      ?.removeAttribute("open");
+                    select(tab.id);
+                  }}
+                >
+                  {tab.title}
+                </button>
+              ))}
+            </div>
+          </details>
+          <button
+            className="chat-action"
+            title="会话详情"
+            aria-pressed={details}
+            onClick={toggle}
+          >
+            <Info size={14} />
+            详情
+          </button>
+          <button
+            className="chat-action"
+            title={room ? "群聊设置" : "Bot 设置"}
+            onClick={settings}
+          >
+            <Settings size={14} />
+            设置
+          </button>
         </header>
         <SegmentedTabPanel
           id="talk"
@@ -306,6 +350,49 @@ export function ChatView({
                         >
                           <Copy />
                         </IconButton>
+                        <IconButton
+                          title="引用回复"
+                          onClick={() =>
+                            edit(
+                              "> " +
+                                line.body.slice(0, 600) +
+                                "\n\n" +
+                                chat.draft,
+                            )
+                          }
+                        >
+                          <Reply />
+                        </IconButton>
+                        {!room && (
+                          <IconButton
+                            title="从本轮创建新会话"
+                            onClick={() =>
+                              newChat(
+                                "> 提问 · " +
+                                  chat.lines[i - 1]?.body +
+                                  "\n\n> 回复 · " +
+                                  line.body +
+                                  "\n\n",
+                              )
+                            }
+                          >
+                            <GitFork />
+                          </IconButton>
+                        )}
+                        <IconButton
+                          title="回到本轮提问"
+                          onClick={() =>
+                            feed.current
+                              ?.querySelectorAll("article")
+                              .item(Math.max(0, i - 1))
+                              ?.scrollIntoView({
+                                block: "start",
+                              })
+                          }
+                        >
+                          <ArrowUp />
+                        </IconButton>
+                        <small>{line.at}</small>
                         {!native && (
                           <IconButton
                             title="打开终端"

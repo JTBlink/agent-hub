@@ -293,7 +293,7 @@ export function Demo() {
             jobs={jobs}
             team={team}
             update={update}
-            newChat={() => start()}
+            newChat={(text) => start(chat.owner, text)}
             openJob={task}
             teamPage={teamPage}
             settings={() => (room ? group(room) : member(person))}

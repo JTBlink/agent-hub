@@ -111,6 +111,7 @@ impl Run {
                 self.session.clone(),
                 std::mem::take(&mut self.prompt),
             );
+            protocol.images = std::mem::take(&mut self.images);
             protocol.choice = self.choice.clone();
             protocol.accepted = reused;
             let id = self.id;

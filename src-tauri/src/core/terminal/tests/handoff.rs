@@ -32,3 +32,25 @@ fn claude_requires_matching_pid_and_unique_session() {
     }
     assert_eq!(claude_path(root, 124), None);
 }
+
+#[cfg(unix)]
+#[test]
+fn codex_keeps_the_main_rollout_when_a_subagent_is_open() {
+    let root = tempfile::tempdir().unwrap();
+    let day = root.path().join("sessions/2027/01/02");
+    std::fs::create_dir_all(&day).unwrap();
+    let main = day.join("rollout-main.jsonl");
+    let other = day.join("rollout-other.jsonl");
+    let write = |path: &std::path::Path, source: serde_json::Value| {
+        let header = serde_json::json!({"type":"session_meta","payload":{"source":source}});
+        std::fs::write(path, format!("{header}\n")).unwrap();
+    };
+    let files = format!("ccodex\nau\nn{}\nau\nn{}", other.display(), main.display());
+    write(&main, serde_json::json!("vscode"));
+    write(&other, serde_json::json!({"subagent":{"thread_spawn":{}}}));
+    assert_eq!(codex_path(&files), Some(main.clone()));
+    write(&other, serde_json::json!("cli"));
+    assert!(codex_path(&files).is_none());
+    std::fs::write(&other, "{broken").unwrap();
+    assert!(codex_path(&files).is_none());
+}

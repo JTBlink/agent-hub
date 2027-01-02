@@ -1,3 +1,10 @@
+import { ContextMeter } from "../../../src/features/agent-team/ContextMeter";
+import {
+  AttachImages,
+  ChatImages,
+} from "../../../src/features/agent-team/ChatImages";
+import { useDraftImages } from "../../../src/hooks/useDraftImages";
+import { useText } from "../../../src/features/agent-team/text";
 import { ChatModelPicker } from "../../../src/features/agent-team/ChatModelPicker";
 import { hasModelCatalog } from "../../../src/lib/chatModels";
 import { examples } from "../workflows/modelChoices";
@@ -56,6 +63,30 @@ export function ChatComposer({
   const [picker, pick] = useState(false);
   const [context, inspect] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  const t = useText();
+  const images = useDraftImages(
+    chat.images ?? [],
+    (next) => {
+      update({ images: next });
+      ask(false);
+    },
+    false,
+    chat.id,
+  );
+  const warning =
+    images.items.length && chosen
+      ? !chosen.length
+        ? t("imageRecipient")
+        : chosen.some((p) => p.host !== "本机") &&
+            !(native && !room && ["Codex", "Claude Code"].includes(person.tool))
+          ? t("imageLocalOnly")
+          : ""
+      : "";
+  const disabled =
+    (!chat.draft.trim() && !images.items.length) ||
+    !chosen ||
+    images.loading ||
+    !!warning;
   const projects = [...new Set(members.flatMap((m) => m.projects))];
   const name = room?.name ?? person.name;
   const tool = sessionProviders.find((p) => p.label === person.tool);
@@ -116,12 +147,22 @@ export function ChatComposer({
         </div>
       )}
       <div className="editor">
+        {(warning || images.error) && (
+          <small role="alert">{warning || images.error}</small>
+        )}
+        <ChatImages
+          images={images.items}
+          remove={images.loading ? undefined : images.remove}
+        />
         <textarea
+          onPaste={images.onPaste}
           ref={input}
           rows={2}
           aria-label="消息内容"
           placeholder={
-            room ? "输入消息，@ 成员邀请回复…" : "给 " + name + " 发消息…"
+            room
+              ? "输入消息，@ 成员邀请回复…"
+              : "给 " + name + " 发消息或粘贴图片…"
           }
           value={chat.draft}
           onChange={(e) => edit(e.target.value)}
@@ -132,7 +173,7 @@ export function ChatComposer({
               !e.nativeEvent.isComposing
             ) {
               e.preventDefault();
-              submit();
+              if (!disabled && !images.pending.current) submit();
             }
             if (e.key === "Escape") {
               ask(false);
@@ -153,6 +194,7 @@ export function ChatComposer({
             <FolderOpen size={15} />
             {chat.project || "普通聊天"}
           </button>
+          <AttachImages images={images} focus={() => input.current?.focus()} />
           {room ? (
             <>
               <IconButton title="提及成员" onClick={() => show(!mentions)}>
@@ -251,12 +293,19 @@ export function ChatComposer({
               </button>
             )
           )}
+          {!room && (
+            <ContextMeter
+              usage={
+                chat.lines.length ? { used: 32200, limit: 500000 } : undefined
+              }
+            />
+          )}
           <button
             className="send"
             aria-label={
               confirm ? "确认发送" : chosen && !chosen.length ? "保存" : "发送"
             }
-            disabled={!chat.draft.trim() || !chosen}
+            disabled={disabled}
             onClick={() => submit()}
           >
             {confirm ? "确认发送" : <ArrowUp size={18} />}

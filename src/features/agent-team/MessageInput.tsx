@@ -11,12 +11,14 @@ function resize(field: HTMLTextAreaElement) {
 
 export function MessageInput({
   input,
+  onPaste,
   body,
   edit,
   team,
   task,
   prepare,
 }: {
+  onPaste: React.ClipboardEventHandler<HTMLTextAreaElement>;
   input: RefObject<HTMLTextAreaElement | null>;
   body: string;
   edit: (text: string) => void;
@@ -86,6 +88,7 @@ export function MessageInput({
       <div className="at-input">
         <textarea
           ref={input}
+          onPaste={onPaste}
           rows={2}
           value={body}
           maxLength={8000}

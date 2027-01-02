@@ -1,9 +1,6 @@
 //! Only the selected member's input and binding travel to an execution host.
 use super::*;
-use crate::core::herdr::hc::{
-    remote::{Machine, MachineRef, RemoteClient},
-    sessions, Core,
-};
+use crate::core::herdr::hc::{remote::MachineRef, sessions, Core};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
@@ -12,7 +9,7 @@ pub(crate) struct Turn {
     pub delivery: Uuid,
     pub action: String,
     #[serde(default)]
-    pub prompt: Option<String>,
+    pub prompt: Option<super::super::NativePrompt>,
     #[serde(default)]
     pub request: Option<String>,
     #[serde(default)]
@@ -123,40 +120,13 @@ pub(super) fn remote(machine: &Value, turn: Turn) -> Result<Value> {
         .scoped(sessions::DEFAULT)?;
     let mut client = core.remote_client()?;
     let peer = client.connected(&target)?;
-    let response = call_peer(&mut client, &peer, &turn)?;
+    let response = super::super::peer::call(&mut client, &peer, &turn)?;
     ensure!(
         response["delivery"] == turn.delivery.to_string()
             && response["result"]["status"].is_string(),
         "Invalid remote receipt"
     );
     Ok(response["result"].clone())
-}
-
-pub(crate) fn call_peer(
-    client: &mut RemoteClient<'_>,
-    peer: &Machine,
-    packet: &impl Serialize,
-) -> Result<Value> {
-    let input = serde_json::to_vec(packet)?;
-    let home = crate::product::product_home_directory(std::path::Path::new(""));
-    let command = r#"exec "$HOME/$1/bin/$2" agent-session-request"#;
-    let output = client
-        .execute_in(
-            peer,
-            None,
-            &[
-                "sh",
-                "-c",
-                command,
-                "agent-session",
-                home.to_str().context("Invalid product home")?,
-                crate::product::cli_name(),
-            ],
-            Some(&input),
-            20,
-        )?
-        .success()?;
-    Ok(serde_json::from_slice(&output)?)
 }
 
 pub(crate) fn probe(machine: &Value, tool: String) -> Result<Value> {

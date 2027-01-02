@@ -1,11 +1,13 @@
 import { expect, it } from "vitest";
 import { defaultOptions, firstBook, type Thread } from "../model";
 import {
+  fitsImageBudget,
   initialMessage,
   messageIndex,
   recallDraft,
   keepDraft,
 } from "../messages";
+import { forkDraft } from "../sessionTimeline";
 import { roster } from "../rooms";
 
 it("keeps task runs out of chat navigation and restores the latest conversation", () => {
@@ -90,4 +92,49 @@ it("does not reuse drafts across people or deleted threads", () => {
   book.threads = [];
   expect(recallDraft("coco", book)).toBeUndefined();
   keepDraft("coco");
+});
+
+it("keeps an image-only draft in its own window thread until it is cleared", () => {
+  const book = firstBook("lead");
+  const images = [{ id: "1", name: "image.png", png: "image" }];
+  keepDraft("coco", {
+    thread: "",
+    body: "",
+    scope: "site",
+    images,
+    options: defaultOptions,
+  });
+  expect(recallDraft("coco", book, "")?.images).toEqual(images);
+  expect(recallDraft("peer", book)).toBeUndefined();
+  keepDraft("coco", undefined, "");
+  expect(recallDraft("coco", book)).toBeUndefined();
+});
+
+it("retains both sides of a turn when the question exceeds the draft budget", () => {
+  const draft = forkDraft(
+    "a".repeat(8000),
+    "reply body" + "b".repeat(8000),
+    (key) => key,
+  );
+  expect(draft).toContain("forkQuestion · aaa");
+  expect(draft).toContain("forkAnswer · reply body");
+  expect(draft.length).toBeLessThanOrEqual(7402);
+});
+
+it("bounds unsent images across chats without counting the edited draft twice", () => {
+  const images = Array(17).fill({
+    id: "img",
+    name: "large.png",
+    png: "A".repeat(2 * 1024 * 1024),
+  });
+  keepDraft("first", {
+    thread: "",
+    body: "",
+    scope: "site",
+    options: defaultOptions,
+    images,
+  });
+  expect(fitsImageBudget("first", "", images)).toBe(true);
+  expect(fitsImageBudget("other", "", images)).toBe(false);
+  keepDraft("first");
 });

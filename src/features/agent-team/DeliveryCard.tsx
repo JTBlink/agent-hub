@@ -1,9 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CopyTextButton } from "../../components/CopyTextButton";
+import { ReplyActions, ReplyTime, type ReplyLinks } from "./ReplyActions";
 import {
   Bookmark,
-  Reply,
   ChevronUp,
   ArrowUpRight,
   RotateCw,
@@ -48,6 +47,10 @@ export function DeliveryCard({
   coreStatus,
   latest = false,
   restore = false,
+  onClosed,
+  onUsage,
+  recompose,
+  links,
   handoff,
 }: {
   row: Delivery;
@@ -61,6 +64,10 @@ export function DeliveryCard({
   viewTerminal?: () => void;
   latest?: boolean;
   restore?: boolean;
+  onUsage?: (report: import("./ContextMeter").UsageReport) => void;
+  onClosed?: (id: string) => void;
+  links?: ReplyLinks;
+  recompose?: () => void;
   handoff?: (msg: string) => void;
 }) {
   const t = useText(),
@@ -81,6 +88,13 @@ export function DeliveryCard({
     paused,
     live,
   } = useDeliveryOutput(row, latest && !turn, !!chat, sentAt, restore);
+  useEffect(() => {
+    if (read?.closed) onClosed?.(row.id);
+  }, [read?.closed, row.id, onClosed]);
+  useEffect(() => {
+    if (row.machine && read?.contextUsage)
+      onUsage?.({ id: row.id, value: read.contextUsage });
+  }, [row.id, row.machine, read?.contextUsage, onUsage]);
   const result = turn
     ? {
         structured: true,
@@ -150,7 +164,18 @@ export function DeliveryCard({
           progress={turn?.progress}
         />
       )}
-      {row.warning && <p className="at-warn">{row.warning}</p>}
+      {row.warning && (
+        <p className="at-warn" title={row.warning}>
+          {chat && !group && row.machine && row.state === "failed"
+            ? t("notDelivered")
+            : row.warning}
+        </p>
+      )}
+      {recompose && row.state === "failed" && (
+        <button className="at-link" onClick={recompose}>
+          {t("recompose")}
+        </button>
+      )}
       {answer &&
         (chat ? (
           <ChatAnswer text={answer} />
@@ -160,20 +185,12 @@ export function DeliveryCard({
       {target && (
         <div className={chat ? "at-line at-turn-actions" : "at-line"}>
           {chat && answer && (
-            <CopyTextButton
-              text={answer}
-              label={t("copyReply")}
-              copiedMessage={t("copiedReply")}
+            <ReplyActions
+              answer={answer}
+              quote={quote}
+              links={links}
+              at={result?.receivedAt ?? sentAt}
             />
-          )}
-          {chat && answer && quote && (
-            <button
-              className="at-link"
-              title={t("replyQuote")}
-              onClick={() => quote(answer)}
-            >
-              <Reply size={14} />
-            </button>
           )}
           <button
             title={t("read")}
@@ -184,16 +201,18 @@ export function DeliveryCard({
             <RotateCw size={14} />
             {(!chat || (row.machine && !answer)) && t("read")}
           </button>
-          <button
-            className="at-link"
-            disabled={busy}
-            title={t("terminal")}
-            onClick={viewTerminal ?? (() => void open())}
-          >
-            <TerminalSquare size={14} />
-            {!chat && t("terminal")}
-            {!viewTerminal && <ArrowUpRight size={13} />}
-          </button>
+          {!read?.closed && (
+            <button
+              className="at-link"
+              disabled={busy}
+              title={t("terminal")}
+              onClick={viewTerminal ?? (() => void open())}
+            >
+              <TerminalSquare size={14} />
+              {!chat && t("terminal")}
+              {!viewTerminal && <ArrowUpRight size={13} />}
+            </button>
+          )}
           {result && (
             <>
               {!turn && (
@@ -224,32 +243,24 @@ export function DeliveryCard({
               {t("handoff")}
             </button>
           )}
-          {chat && sentAt !== undefined && (
-            <time
-              dateTime={new Date(sentAt).toISOString()}
-              title={new Date(sentAt).toLocaleString()}
-            >
-              {new Date(sentAt).toLocaleTimeString(undefined, {
-                hour: "2-digit",
-                minute: "2-digit",
-                hour12: false,
-              })}
-            </time>
-          )}
+          {chat && !answer && sentAt !== undefined && <ReplyTime at={sentAt} />}
         </div>
       )}
       {chat && row.machine && !answer && paused && !read?.manual && (
         <small>{t("remoteReplyHint")}</small>
       )}
       {error && <p role="alert">{error}</p>}
-      {result && !result.structured && (!chat || read?.manual) && (
-        <>
-          <small>
-            {t("screen")} · {result.status ?? "—"}
-          </small>
-          <pre>{result.output || t("noResult")}</pre>
-        </>
-      )}
+      {result &&
+        !result.closed &&
+        !result.structured &&
+        (!chat || read?.manual) && (
+          <>
+            <small>
+              {t("screen")} · {result.status ?? "—"}
+            </small>
+            <pre>{result.output || t("noResult")}</pre>
+          </>
+        )}
       {excerpt !== undefined && (
         <>
           <label>

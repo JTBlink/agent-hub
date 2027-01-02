@@ -30,7 +30,10 @@ impl Protocol {
                         );
                     }
                     self.submitted = true;
-                    let mut params = json!({"threadId":self.session_id(),"input":[{"type":"text","text":self.prompt,"text_elements":[]}]});
+                    let mut input =
+                        vec![json!({"type":"text","text":self.prompt,"text_elements":[]})];
+                    input.extend(self.images.drain(..).map(|data|json!({"type":"image","url":format!("data:image/png;base64,{data}")})));
+                    let mut params = json!({"threadId":self.session_id(),"input":input});
                     if let Some(choice) = &self.choice {
                         params["model"] = json!(choice.model);
                         if let Some(effort) = &choice.effort {
@@ -76,6 +79,18 @@ impl Protocol {
         if method == "turn/started" && self.turn.is_none() {
             self.turn = Some(p["turn"]["id"].as_str().context("Missing turn id")?.into());
             self.accept(emit);
+        }
+        // The last request measures current context. The thread total is cumulative spend.
+        if method == "thread/tokenUsage/updated"
+            && self.accepted
+            && !self.done
+            && (p["turnId"].is_null() || p["turnId"].as_str() == self.turn.as_deref())
+        {
+            let usage = &p["tokenUsage"];
+            emit(
+                json!({"kind":"context","used":usage["last"]["totalTokens"],"limit":usage["modelContextWindow"]}),
+            );
+            return Ok(vec![]);
         }
         if !self.accepted
             || p["turnId"].as_str().or_else(|| p["turn"]["id"].as_str()) != self.turn.as_deref()

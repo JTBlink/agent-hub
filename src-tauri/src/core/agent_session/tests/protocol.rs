@@ -36,6 +36,16 @@ fn codex_matches_thread_turn_and_approval_before_finishing() {
     }
     assert_eq!(events.len(), 1);
     assert_eq!(p.text, "public");
+    let mut usage = Vec::new();
+    for turn in ["other", "turn"] {
+        p.frame(&json!({"method":"thread/tokenUsage/updated","params":{
+            "threadId":id,"turnId":turn,"tokenUsage":{"modelContextWindow":500000,"last":{"totalTokens":32200},"total":{"totalTokens":800000}}
+        }}),"/work",&mut |e|usage.push(e)).unwrap();
+    }
+    assert_eq!(
+        usage,
+        [json!({"kind":"context","used":32200,"limit":500000})]
+    );
     p.frame(&json!({"id":42,"method":"item/commandExecution/requestApproval","params":{"threadId":id,"turnId":"turn","command":"example"}}),"/work",&mut |_|{}).unwrap();
     assert_eq!(
         p.control("deny").unwrap()[0]["result"]["decision"],
@@ -124,6 +134,7 @@ echo '{"method":"turn/completed","params":{"threadId":"SESSION","turn":{"id":"t"
         cwd: dir.path().to_owned(),
         adapter: Native::CodexAppServer,
         session: None,
+        images: vec![],
         prompt: "test".into(),
         interrupted: false,
         control: rx,
@@ -258,4 +269,34 @@ fn hermes_hc_chat_stays_interactive_while_automation_exits() {
         initial_task_arguments(&launch, Some("a b")).unwrap(),
         ["-z", "a b"]
     );
+}
+
+#[test]
+fn inline_images_are_typed_provider_inputs_and_not_reused() {
+    let id = Uuid::new_v4().to_string();
+    let png="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=".to_owned();
+    super::validate_images("codex", std::slice::from_ref(&png)).unwrap();
+    assert!(super::validate_images("codex", &["bogus".into()]).is_err());
+    assert!(super::validate_images("opencode", std::slice::from_ref(&png)).is_err());
+    let mut codex = Protocol::new(Direct::CodexAppServer, None, "hi".into());
+    codex.images.push(png.clone());
+    let result = codex
+        .frame(
+            &json!({"id":2,"result":{"thread":{"id":id}}}),
+            "/work",
+            &mut |_| {},
+        )
+        .unwrap();
+    assert_eq!(
+        result[0]["params"]["input"][1],
+        json!({"type":"image","url":format!("data:image/png;base64,{png}")})
+    );
+    assert!(codex.images.is_empty());
+    let mut claude = Protocol::new(Direct::ClaudeSdk, Some(id), "hi".into());
+    claude.images.push(png.clone());
+    assert_eq!(
+        claude.first()["message"]["content"][1]["source"]["data"],
+        png
+    );
+    assert!(claude.images.is_empty());
 }

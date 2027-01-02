@@ -41,6 +41,7 @@ pub(super) struct Run {
     adapter: Native,
     session: Option<String>,
     prompt: String,
+    images: Vec<String>,
     choice: Option<catalog::Choice>,
     interrupted: bool,
     control: mpsc::Receiver<String>,
@@ -65,7 +66,7 @@ pub(crate) fn handle(
     record: &TeamRecord,
     id: Uuid,
     action: &str,
-    prompt: Option<String>,
+    prompt: Option<super::NativePrompt>,
     request: Option<String>,
     after: Option<u64>,
 ) -> Result<Value> {
@@ -92,11 +93,25 @@ pub(crate) fn handle(
     if action == "start" {
         if row["state"] == "sending" && turn.prompt.is_some() {
             ensure!(thread["native"] == true, "Thread has switched to terminal");
+            let text = match turn.prompt.as_ref().context("Missing prompt")? {
+                super::NativePrompt::Text(text) => text,
+                super::NativePrompt::Images { text, images } => {
+                    ensure!(
+                        !row["machine"].is_null()
+                            && thread["owner"] == turn.member
+                            && msg["seats"].is_null()
+                            && msg["imageCount"].as_u64() == Some(images.len() as u64),
+                        "Invalid image recipients"
+                    );
+                    validate_images(&turn.tool, images)?;
+                    text
+                }
+            };
             ensure!(
-                turn.prompt.as_ref().is_some_and(|p| p.ends_with(&format!(
+                text.ends_with(&format!(
                     "Request:\n{}",
                     msg["body"].as_str().unwrap_or_default()
-                ))),
+                )),
                 "Invalid chat input"
             );
             route::bind(store, record, thread, msg, row, &mut turn)?;
@@ -130,6 +145,19 @@ pub(crate) fn handle(
         );
     }
     execute_turn(store, turn, choice)
+}
+
+fn validate_images(tool: &str, images: &[String]) -> Result<()> {
+    ensure!(
+        matches!(tool, "codex" | "claude")
+            && (1..=20).contains(&images.len())
+            && images.iter().map(String::len).sum::<usize>() <= 2 * 1024 * 1024,
+        "Unsupported image packet"
+    );
+    for png in images {
+        crate::core::attachment_png::decode(png)?;
+    }
+    Ok(())
 }
 
 pub(super) fn execute_turn(
@@ -226,7 +254,14 @@ pub(super) fn execute_turn(
     }
     ensure!(action == "start", "Native turn not available");
     ensure!(jobs.len() < 8, "Too many active chats");
-    let prompt = prompt.context("No input")?;
+    let (prompt, images) = match prompt.context("No input")? {
+        super::NativePrompt::Text(text) => (text, vec![]),
+        super::NativePrompt::Images { text, images } => {
+            ensure!(origin == "remote", "Invalid image origin");
+            validate_images(tool, &images)?;
+            (text, images)
+        }
+    };
     ensure!(
         !prompt.trim().is_empty() && prompt.len() <= 32768,
         "Invalid chat input"
@@ -288,6 +323,7 @@ pub(super) fn execute_turn(
         session: previous,
         choice,
         prompt,
+        images,
         interrupted: false,
     };
     store.save_native_receipt(
@@ -376,6 +412,14 @@ fn publish(id: Uuid, event: Value) {
             v["session"] = event["session"].clone();
             v["turn"] = event["turn"].clone();
             v["status"] = json!("working");
+        }
+        Some("context") => {
+            v["contextUsage"] = match (event["used"].as_u64(), event["limit"].as_u64()) {
+                (Some(used), Some(limit)) if used > 0 && limit > 0 => {
+                    json!({"used":used,"limit":limit})
+                }
+                _ => Value::Null,
+            };
         }
         Some("capabilities") => v["canLoad"] = event["canLoad"].clone(),
         Some("activity") => {

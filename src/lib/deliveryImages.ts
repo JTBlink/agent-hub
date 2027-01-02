@@ -1,3 +1,9 @@
+export interface DraftImage {
+  id: string;
+  name: string;
+  png: string;
+}
+
 export const DELIVERY_IMAGE_TYPES = "image/png,image/jpeg,image/webp";
 export const MAX_DELIVERY_IMAGES = 20;
 export const INVALID_IMAGE = "DELIVERY_IMAGE_INVALID";

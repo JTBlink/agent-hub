@@ -159,11 +159,76 @@ try {
   // A paired Bot responds directly in chat. The terminal transport reads only tagged replies.
   await click("对话");
   const remoteInput = main.getByLabel("消息", { exact: true });
+  const toolbar = main.locator(".at-chat-head");
+  for (const label of ["历史", "详情", "设置"]) await verify(toolbar, label);
+  await toolbar.getByTitle("会话详情").click();
+  await main.locator(".at-details").waitFor();
+  await toolbar.getByTitle("会话详情").click();
   await remoteInput.fill("Remote chat");
   await remoteInput.press("Enter");
   await main.locator(".at-answer").getByText("Partial reply").waitFor();
+  const meter = main.getByRole("button", { name: "上下文", exact: true });
+  await meter.hover();
+  await main.getByRole("tooltip").getByText("32.2k/500k (6%)").waitFor();
   await click("允许一次");
   await main.locator(".at-answer").getByText("Approved result").waitFor();
+  await meter.focus();
+  await main.getByRole("tooltip").getByText("33.2k/500k (7%)").waitFor();
+  await p.keyboard.press("Escape");
+  const actions = main.locator(".at-turn-actions").last();
+  await actions.locator("time").waitFor();
+  for (const label of ["复制回复", "回到本轮提问", "从本轮创建新会话"])
+    await actions.getByTitle(label, { exact: true }).waitFor();
+  await actions.getByTitle("从本轮创建新会话").click();
+  assert.match(
+    await remoteInput.inputValue(),
+    /Remote chat[\s\S]+Approved result/,
+  );
+  await remoteInput.fill("");
+  await meter.hover();
+  await main.getByRole("tooltip").getByText("模型尚未报告用量").waitFor();
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=",
+    "base64",
+  );
+  await main
+    .locator('.at-compose input[type="file"]')
+    .setInputFiles({ name: "demo.png", mimeType: "image/png", buffer: png });
+  await main.getByRole("button", { name: /移除图片/ }).waitFor();
+  await remoteInput.fill("Remote image");
+  await remoteInput.press("Enter");
+  await verify(main, "即将发送 1 张图片至 build-01");
+  await click("确认发送 · 1");
+  await main.getByText(/执行机尚未支持原生图片/).waitFor();
+  assert.equal(await remoteInput.inputValue(), "Remote image");
+  await p.evaluate(() => {
+    sessionStorage.setItem("bot-images", "enabled");
+    const bridge = window.__TAURI_INTERNALS__,
+      invoke = bridge.invoke;
+    bridge.invoke = async (cmd, args) => {
+      if (
+        cmd === "agent_team_native" &&
+        args.action === "start" &&
+        typeof args.prompt === "object"
+      )
+        window.inlinePng =
+          args.prompt.images?.[0]?.startsWith("iVBOR") &&
+          args.prompt.text.endsWith("Request:\nRemote image");
+      return invoke(cmd, args);
+    };
+  });
+  await remoteInput.press("Enter");
+  await click("确认发送 · 1");
+  await main.getByText("Partial reply", { exact: true }).waitFor();
+  assert(
+    await p.evaluate(
+      () =>
+        window.inlinePng &&
+        !sessionStorage.getItem("agent-team-fixture").includes("iVBOR"),
+    ),
+  );
+  await click("允许一次");
+  await main.getByText("Approved result", { exact: true }).waitFor();
   await main.getByTitle("新会话", { exact: true }).click();
   await choose("执行模式", /终端托管/);
   await remoteInput.fill("Remote terminal");
@@ -187,6 +252,51 @@ try {
     .locator(".at-answer")
     .getByText("Verified remote reply · Second message")
     .waitFor();
+  // Closing the actual terminal must not prevent read-only recovery or silently resend.
+  await p.evaluate(() => {
+    const data = JSON.parse(sessionStorage.getItem("agent-team-fixture"));
+    const messages = data.data.threads[0].messages;
+    sessionStorage.setItem(
+      "bot-finished",
+      messages[0].deliveries[0].target.pane.tab,
+    );
+    delete messages[0].deliveries[0].turn;
+    const failed = structuredClone(messages[1]);
+    failed.id = crypto.randomUUID();
+    failed.body = "Send rejected";
+    failed.at++;
+    const row = failed.deliveries[0];
+    row.id = crypto.randomUUID();
+    row.state = "failed";
+    row.warning = "Target changed";
+    delete row.target;
+    delete row.turn;
+    messages.push(failed);
+    sessionStorage.setItem("agent-team-fixture", JSON.stringify(data));
+    sessionStorage.removeItem("bot-remote-tabs");
+  });
+  await p.reload();
+  await nav("Review");
+  await click("对话");
+  await main.getByText("Saved reply · Remote terminal").waitFor();
+  await main.getByText("Saved reply · Second message").waitFor();
+  assert.equal(await main.getByRole("alert").count(), 0);
+  await click("重新编辑");
+  assert.equal(await remoteInput.inputValue(), "Send rejected");
+  await remoteInput.fill("Keep this draft");
+  await remoteInput.press("Enter");
+  await click("转到新会话");
+  assert.equal(await remoteInput.inputValue(), "Keep this draft");
+  assert.equal(
+    await p.evaluate(
+      () =>
+        JSON.parse(sessionStorage.getItem("agent-team-fixture")).data.threads[0]
+          .messages.length,
+    ),
+    3,
+  );
+  await remoteInput.fill("");
+  await p.evaluate(() => sessionStorage.removeItem("bot-finished"));
   await click("返回");
   await nav("Review");
   // No implicit broadcast, and a handoff cannot expand its audience.
@@ -309,7 +419,7 @@ try {
       (e) => e.scrollHeight - e.clientHeight - e.scrollTop < 2,
     ),
   );
-  await main.getByTitle("设置", { exact: true }).click();
+  await main.getByTitle("群聊设置", { exact: true }).click();
   await click("解散群聊");
   await click("确认删除");
   await side.getByText("AutoTeam").waitFor();
@@ -414,6 +524,21 @@ try {
   await visibleStrip
     .getByRole("tab", { name: "Coco", selected: true })
     .waitFor();
+  assert((await message.inputValue()).includes("const value = 42"));
+  const updateLive = (live) =>
+    p.evaluate((live) => {
+      const key = "agent-session-snapshot";
+      const before = JSON.parse(sessionStorage.getItem(key));
+      sessionStorage.setItem(key, JSON.stringify({ ...before, live }));
+      window.dispatchEvent(new Event("focus"));
+    }, live);
+  const resume = main.getByRole("button", { name: "转到新会话" });
+  await updateLive(false);
+  await resume.waitFor();
+  assert(await main.locator(".at-send").isDisabled());
+  await updateLive(true);
+  await resume.waitFor({ state: "hidden" });
+  assert(await main.locator(".at-send").isEnabled());
   assert((await message.inputValue()).includes("const value = 42"));
   assert.equal(
     await p.evaluate(

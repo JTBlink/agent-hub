@@ -5,15 +5,16 @@ import { SegmentedTabs } from "../../components/SegmentedTabs";
 import {
   History,
   ArrowLeft,
-  Settings2,
+  Settings,
   MessageSquareText,
   Terminal,
-  PanelRight,
+  Info,
 } from "lucide-react";
 import { useText } from "./text";
 export function ChatHeader({
   title,
   switchable,
+  group,
   task,
   terminal,
   settings,
@@ -26,6 +27,7 @@ export function ChatHeader({
 }: {
   title: string;
   switchable: boolean;
+  group: boolean;
   task: boolean;
   terminal: boolean;
   settings: () => void;
@@ -82,26 +84,32 @@ export function ChatHeader({
       {!task && (
         <>
           <button
-            className="app-button-ghost"
+            className="app-button-ghost at-chat-action"
+            aria-label={t("history")}
             title={t("history")}
             onClick={() => browse(true)}
           >
             <History size={16} />
+            <span>{t("historyShort")}</span>
           </button>
           <button
-            className="app-button-ghost"
+            className="app-button-ghost at-chat-action"
+            aria-label={t("chatDetails")}
             title={t("chatDetails")}
             aria-pressed={details}
             onClick={toggleDetails}
           >
-            <PanelRight size={16} />
+            <Info size={16} />
+            <span>{t("detailsShort")}</span>
           </button>
           <button
-            className="app-button-ghost"
-            title={t("settings")}
+            className="app-button-ghost at-chat-action"
+            aria-label={t(group ? "roomSettings" : "edit")}
+            title={t(group ? "roomSettings" : "edit")}
             onClick={settings}
           >
-            <Settings2 size={16} />
+            <Settings size={16} />
+            <span>{t("settings")}</span>
           </button>
         </>
       )}

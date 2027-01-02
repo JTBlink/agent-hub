@@ -4,6 +4,7 @@ import { getErrorMessage } from "../../lib/error";
 import type { Text } from "./text";
 
 export type NativeState = {
+  contextUsage?: import("./ContextMeter").Usage;
   seq?: number;
   canAllow?: boolean;
   canLoad?: boolean;
@@ -52,12 +53,13 @@ export async function startNative(
   row: Delivery,
   prompt: string,
   t: Text,
+  images?: string[],
 ): Promise<Delivery> {
   try {
     const receipt = await invoke<NativeState>("agent_team_native", {
       delivery: row.id,
       action: "start",
-      prompt,
+      prompt: images?.length ? { text: prompt, images } : prompt,
     });
     if (!receipt?.status) return { ...row, state: "unknown" };
     return { ...row, state: "sent" };
@@ -71,6 +73,7 @@ export async function startNative(
 }
 
 export type Probe = {
+  inlineImages?: boolean;
   status:
     | "ready"
     | "auth"

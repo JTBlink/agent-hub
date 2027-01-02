@@ -1,4 +1,5 @@
 import { useState, useLayoutEffect } from "react";
+import type { DraftImage } from "../../lib/deliveryImages";
 import { provider } from "./providers";
 import { rememberedThread } from "./chatWorkspace";
 import { keepDraft, recallDraft } from "./messages";
@@ -85,6 +86,7 @@ export function useChatDraft({
     thread?.projectId ?? draft?.scope ?? defaultProject,
   );
   const [body, setBody] = useState(initial ?? draft?.body ?? "");
+  const [images, setImages] = useState<DraftImage[]>(draft?.images ?? []);
   const [options, toggle] = useState(draft?.options ?? defaultOptions);
   const [picked, pick] = useState(draft?.choice);
   const last = thread?.messages.at(-1)?.deliveries[0]?.choice;
@@ -95,17 +97,27 @@ export function useChatDraft({
       : undefined;
   const [handoff, transfer] = useState<{ from: string; to: string }>();
 
-  function edit(value: string, selectedMode = native, model = choice) {
+  function edit(
+    value: string,
+    selectedMode = native,
+    model = choice,
+    attachments = images,
+  ) {
     setBody(value);
     if (!task && !handoff)
       keepDraft(owner, {
         native: selectedMode,
         body: value,
+        images: attachments,
         scope,
         thread: id,
         options,
         choice: model,
       });
+  }
+  function editImages(next: DraftImage[]) {
+    setImages(next);
+    edit(body, native, choice, next);
   }
   function changeModel(model: ModelChoice) {
     pick(model);
@@ -122,18 +134,23 @@ export function useChatDraft({
     choose(next?.projectId ?? saved?.scope ?? defaultProject);
     transfer(undefined);
     setBody(saved?.body ?? "");
+    setImages(saved?.images ?? []);
     toggle(saved?.options ?? defaultOptions);
     pick(saved?.choice);
   }
   function resetProject(v: string) {
     select("");
     transfer(undefined);
-    const text = handoff || (!task && scope && id) ? "" : body;
+    const reset = handoff || (!task && scope && id);
+    const text = reset ? "" : body;
+    const attachments = reset ? [] : images;
+    setImages(attachments);
     const model = thread ? undefined : choice;
     if (!task && !handoff)
       keepDraft(owner, {
         native,
         body: text,
+        images: attachments,
         scope: v,
         thread: "",
         options: defaultOptions,
@@ -156,6 +173,9 @@ export function useChatDraft({
     choose,
     body,
     setBody,
+    images,
+    setImages,
+    editImages,
     edit,
     options,
     toggle,

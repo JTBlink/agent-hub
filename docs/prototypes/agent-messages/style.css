@@ -1006,3 +1006,53 @@
 .demo .chatpanel .answer p {
   max-width: none;
 }
+
+.demo .chat-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 7px;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  color: var(--color-chat-muted);
+  border-radius: 5px;
+}
+.demo .chat-action:is(:hover, [aria-pressed="true"]) {
+  background: var(--color-chat-bubble);
+  color: var(--color-chat-text);
+}
+.demo .chat-history {
+  position: relative;
+}
+.demo .chat-history > div {
+  position: absolute;
+  right: 0;
+  z-index: 15;
+  background: var(--color-surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  width: 200px;
+  max-height: 50vh;
+  overflow: auto;
+  padding: 6px;
+}
+.demo .chat-history > div button {
+  display: block;
+  padding: 6px;
+  width: 100%;
+  text-align: start;
+}
+.demo .chat-history > div button:hover {
+  background: var(--color-surface-hover);
+}
+.demo .at-meter button {
+  display: flex;
+  padding: 5px;
+  color: var(--color-chat-muted);
+}
+@media (max-width: 800px) {
+  .demo .chat-action svg {
+    display: none;
+  }
+}

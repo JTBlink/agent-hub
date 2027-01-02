@@ -91,6 +91,7 @@ export type Line = {
   job?: number;
 };
 export type Chat = {
+  images?: import("../../../src/lib/deliveryImages").DraftImage[];
   choice?: import("../../../src/lib/chatModels").ModelChoice;
   native?: boolean;
   openedAt?: number;

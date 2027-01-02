@@ -86,7 +86,7 @@ pub(crate) async fn agent_team_native(
     store: State<'_, Arc<SkillStore>>,
     delivery: uuid::Uuid,
     action: String,
-    prompt: Option<String>,
+    prompt: Option<agent_session::NativePrompt>,
     approval: Option<String>,
     after: Option<u64>,
 ) -> Result<serde_json::Value, AppError> {

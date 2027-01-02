@@ -59,6 +59,9 @@ impl Protocol {
                     "Claude turn failed"
                 );
                 self.accept(emit);
+                if v["used"].is_u64() && v["limit"].is_u64() {
+                    emit(json!({"kind":"context","used":v["used"],"limit":v["limit"]}));
+                }
                 if let Some(text) = v["result"].as_str().filter(|s| !s.is_empty()) {
                     self.append(text, true, emit)?;
                 }

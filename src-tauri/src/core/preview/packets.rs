@@ -1,5 +1,6 @@
 //! Session-owned, bounded feedback packets readable by the selected local Agent.
 use super::super::error::AppError;
+#[cfg(test)]
 use base64::Engine;
 use serde::Serialize;
 use std::{io::Write, path::PathBuf, sync::Mutex};
@@ -42,22 +43,7 @@ impl Packets {
                     "Screenshot attachment exceeds limit",
                 ));
             }
-            let bytes = base64::engine::general_purpose::STANDARD
-                .decode(image)
-                .map_err(AppError::io)?;
-            if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-                return Err(AppError::invalid_input("Invalid screenshot attachment"));
-            }
-            let reader = image::ImageReader::with_format(
-                std::io::Cursor::new(&bytes),
-                image::ImageFormat::Png,
-            );
-            let (width, height) = reader.into_dimensions().map_err(AppError::io)?;
-            if u64::from(width) * u64::from(height) > 32_000_000 {
-                return Err(AppError::invalid_input(
-                    "Screenshot dimensions exceed limit",
-                ));
-            }
+            let bytes = crate::core::attachment_png::decode(image)?;
             size += bytes.len();
             decoded.push(bytes);
         }

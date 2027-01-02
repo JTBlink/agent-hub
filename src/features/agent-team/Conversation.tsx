@@ -6,15 +6,14 @@ import { SegmentedTabPanel } from "../../components/SegmentedTabs";
 import { TerminalPanel } from "./TerminalPanel";
 import { ChatTabs } from "./ChatTabs";
 import { useChatDraft } from "./useChatDraft";
-import { keepDraft } from "./messages";
-import { MessageInput } from "./MessageInput";
+import { fitsImageBudget, keepDraft, recallDraft } from "./messages";
 import { useRef, useState } from "react";
 import { ChatStream } from "./ChatStream";
 import { ChatIntro } from "./ChatIntro";
 import { ChatEnvironment } from "./ChatEnvironment";
-import { ChatTools } from "./ChatTools";
 import { getErrorMessage } from "../../lib/error";
 import {
+  rejectedRemote,
   generalChat,
   leaderId,
   matchesMachine,
@@ -27,15 +26,17 @@ import {
   type Thread,
 } from "./model";
 import { audience, roomMembers } from "./rooms";
-import { dispatch } from "./dispatch";
+import { imageRestriction } from "./dispatch";
+import { useChatDispatch } from "./useChatDispatch";
+import { useDraftImages } from "../../hooks/useDraftImages";
+import { ChatComposer } from "./ChatComposer";
 import { transferToTerminal } from "./nativeChat";
 import { workspace } from "./store";
 import { AssignmentFields, Pick, ProjectPick } from "./parts";
 import { useText } from "./text";
 import { ChatTimeline } from "./ChatTimeline";
 import { useChatSession } from "./useChatSession";
-import { quotedDraft, timeline } from "./sessionTimeline";
-import { ContextPreview } from "./ContextPreview";
+import { forkDraft, quotedDraft, timeline } from "./sessionTimeline";
 
 type Props = {
   book: Book;
@@ -93,28 +94,7 @@ export function Conversation({
   function setNativeBusy(id: string, busy: boolean) {
     setActivity((old) => (old[id] === busy ? old : { ...old, [id]: busy }));
   }
-  const {
-    id,
-    select,
-    thread,
-    threads,
-    canChoose,
-    native,
-    scope,
-    choose,
-    body,
-    setBody,
-    edit,
-    options,
-    toggle,
-    choice,
-    changeModel,
-    changeMode: setMode,
-    restore,
-    resetProject,
-    handoff,
-    transfer,
-  } = useChatDraft({
+  const draft = useChatDraft({
     book,
     owner,
     person,
@@ -128,9 +108,49 @@ export function Conversation({
     revisionOf,
     selection,
   });
+  const {
+    id,
+    thread,
+    threads,
+    canChoose,
+    native,
+    scope,
+    choose,
+    body,
+    setBody,
+    images,
+    setImages,
+    editImages,
+    edit,
+    options,
+    choice,
+    changeMode: setMode,
+    restore,
+    resetProject,
+    handoff,
+    transfer,
+  } = draft;
+  const input = useRef<HTMLTextAreaElement>(null);
+  const actions = useChatDispatch(draft, input, openTask);
+  const { turn, outgoing, pending, submitting, show, error, report, start } =
+    actions;
+  const attachments = useDraftImages(
+    images,
+    (next) => {
+      if (
+        !task &&
+        !handoff &&
+        next.length > images.length &&
+        !fitsImageBudget(owner, id, next)
+      )
+        return t("imageDraftLimit");
+      editImages(next);
+    },
+    pending,
+    JSON.stringify([owner, id, scope, handoff?.from]),
+  );
   const project = availableProjects.find((p) => p.id === scope);
   const [history, browse] = useState(false);
-  const [turn, rotate] = useState(() => crypto.randomUUID());
   const [showTerminal, viewTerminal] = useState(false);
   const manual =
     !native &&
@@ -139,31 +159,33 @@ export function Conversation({
     !provider(thread?.messages[0]?.deliveries[0]?.tool ?? person.tool).history;
   const terminal = showTerminal || manual;
   const [seat, selectSeat] = useState("");
-  const [pending, submitting] = useState(false);
   function changeMode(value: boolean) {
     report("");
     viewTerminal(false);
     setMode(value);
   }
-  const [preview, show] = useState(false);
-  const [error, report] = useState("");
   const [details, panel] = useState(false);
-  const input = useRef<HTMLTextAreaElement>(null);
   const terminalMembers = room ? team : [person];
   const selected =
     terminalMembers.find((m) => m.id === seat) ?? terminalMembers[0];
+  const directRemote = !task && !room && !native && !!person.machine;
   const delivery = thread?.messages
     .flatMap((m) =>
       !room || m.seats?.includes(room.seats[selected.id]) ? m.deliveries : [],
     )
     .reverse()
-    .find((d) => d.member === selected.id);
+    .find(
+      (d) => d.member === selected.id && !(directRemote && rejectedRemote(d)),
+    );
+  const [usage, setUsage] = useState<import("./ContextMeter").UsageReport>();
+  const [ended, setEnded] = useState("");
   const snapshot = useChatSession(
     !room && !task ? delivery : undefined,
     !terminal && !history,
   );
+  const closed =
+    (directRemote && delivery?.id === ended) || snapshot?.live === false;
   const rows = timeline(thread, snapshot);
-  const [outgoing, echo] = useState("");
   const addressed = room && !handoff ? audience(body, room, team) : [];
   const recipients = handoff
     ? team.filter((m) => m.id === handoff.to)
@@ -183,6 +205,10 @@ export function Conversation({
     (!original?.length ||
       original.length !== recipients.length ||
       original.some((d, i) => d.member !== recipients[i]?.id));
+  const imageWarning =
+    images.length && addressed
+      ? imageRestriction(recipients, t, native && !room && !task)
+      : "";
   const request =
     project && addressed && !changed
       ? {
@@ -190,7 +216,12 @@ export function Conversation({
           native,
           choice: native ? choice : undefined,
           turn: task ? undefined : turn,
-          body: body.trim(),
+          images,
+          body:
+            body.trim() ||
+            (images.length
+              ? t("imageMessage").replace("{count}", String(images.length))
+              : ""),
           owner,
           room,
           thread,
@@ -220,7 +251,10 @@ export function Conversation({
               ...b,
               threads: b.threads.filter((r) => r.id !== key),
             }))
-            .then(() => switchThread())
+            .then(() => {
+              keepDraft(owner, undefined, key);
+              switchThread();
+            })
             .catch(() => {})
         }
       />
@@ -233,11 +267,14 @@ export function Conversation({
       !matchesMachine(person.machine, delivery.machine));
   const canSend =
     !!request &&
-    !!body.trim() &&
+    !!request.body &&
+    !attachments.loading &&
+    !imageWarning &&
     !incompatible.length &&
     !pending &&
     !manual &&
     !invalidProvider &&
+    !closed &&
     !(
       native &&
       recipients.some((p) => {
@@ -248,80 +285,7 @@ export function Conversation({
           .find((d) => d.member === p.id);
         return last && (activity[last.id] ?? !task);
       })
-    ) &&
-    snapshot?.live !== false;
-  const confirm = task || !!handoff || recipients.length > 1;
-  function prepare() {
-    if (!canSend) return;
-    if (confirm) show(true);
-    else void send();
-  }
-  async function start() {
-    if (!project || pending) return;
-    submitting(true);
-    report("");
-    try {
-      const result = await dispatch(
-        {
-          owner,
-          room,
-          project,
-          thread,
-          people: [selected],
-          body: t("terminalMode") + " · " + selected.name,
-          terminalOnly: true,
-          options,
-        },
-        t,
-      );
-      select(result.thread);
-      if (!handoff) {
-        keepDraft(owner, undefined, id);
-        keepDraft(owner, { thread: result.thread, scope, body, options });
-      }
-    } catch (e) {
-      report(getErrorMessage(e, t("failed")));
-    } finally {
-      submitting(false);
-    }
-  }
-  async function send() {
-    if (!request || pending) return;
-    submitting(true);
-    report("");
-    try {
-      if (!task) {
-        echo(request.body);
-        show(false);
-        setBody("");
-      }
-      let recorded = false;
-      const result = await dispatch(request, t, (key) => {
-        if (!task) {
-          recorded = true;
-          echo("");
-          select(key);
-          if (!handoff) keepDraft(owner, undefined, id);
-        }
-      }).catch((e) => {
-        if (!task && !recorded) setBody(body);
-        echo("");
-        throw e;
-      });
-      rotate(crypto.randomUUID());
-      if (!task && !handoff) keepDraft(owner, undefined, id);
-      setBody("");
-      show(false);
-      select(result.thread);
-      transfer(undefined);
-      if (result.task) openTask(result.task);
-    } catch (e) {
-      report(getErrorMessage(e, t("unknown")));
-    } finally {
-      submitting(false);
-      requestAnimationFrame(() => input.current?.focus());
-    }
-  }
+    );
   const title = task ? t("assign") : (room?.name ?? person.name);
   const reply = (body: string) => {
     setBody(body);
@@ -340,8 +304,10 @@ export function Conversation({
       className={task ? "at-page" : "at-page at-conversation"}
     >
       <ChatHeader
+        group={!!room}
         switchable={
           !manual &&
+          !closed &&
           (!native ||
             (!!delivery &&
               !room &&
@@ -424,7 +390,19 @@ export function Conversation({
         project={project}
         settings={settings}
         pending={pending}
-        start={start}
+        start={async () => {
+          if (project && !attachments.pending.current)
+            await start({
+              owner,
+              room,
+              project,
+              thread,
+              people: [selected],
+              body: t("terminalMode") + " · " + selected.name,
+              terminalOnly: true,
+              options,
+            });
+        }}
       />
       <SegmentedTabPanel
         id="at-chat"
@@ -472,6 +450,36 @@ export function Conversation({
           )}
           <ChatTimeline
             nativeBusy={setNativeBusy}
+            fork={
+              !task && !room && !pending && project && !invalidProvider
+                ? (question, answer) => {
+                    if (recallDraft(owner, book, "")) {
+                      report(t("forkConflict"));
+                      return;
+                    }
+                    const text = forkDraft(question, answer, t);
+                    keepDraft(owner, {
+                      thread: "",
+                      body: text,
+                      scope,
+                      options,
+                      choice,
+                    });
+                    switchThread();
+                    requestAnimationFrame(() => input.current?.focus());
+                  }
+                : undefined
+            }
+            onUsage={!room && !task ? setUsage : undefined}
+            onClosed={directRemote ? setEnded : undefined}
+            recompose={
+              directRemote && !body && !pending
+                ? (text) => {
+                    edit(text);
+                    input.current?.focus();
+                  }
+                : undefined
+            }
             rows={rows}
             task={task}
             room={room}
@@ -486,6 +494,7 @@ export function Conversation({
               viewTerminal(true);
             }}
             handoff={(from, to, text) => {
+              setImages([]);
               transfer({ from, to });
               reply(text);
             }}
@@ -511,84 +520,75 @@ export function Conversation({
         </ChatStream>
         <div className="at-compose">
           {pending && task && <small role="status">{t("sending")}</small>}
-          {invalidProvider && <small role="alert">{t("changed")}</small>}
-          {snapshot?.live === false && (
-            <small role="status">{t("disconnected")}</small>
+          {closed && (
+            <div className="at-line">
+              <small role="status">
+                {t(directRemote ? "remoteEnded" : "disconnected")}
+              </small>
+              <button
+                className="at-link"
+                type="button"
+                onClick={() => {
+                  if (body || images.length) {
+                    if (recallDraft(owner, book, "")) {
+                      report(t("forkConflict"));
+                      return;
+                    }
+                    keepDraft(owner, {
+                      thread: "",
+                      body,
+                      images,
+                      choice,
+                      scope,
+                      options,
+                    });
+                    keepDraft(owner, undefined, id);
+                  }
+                  switchThread();
+                  requestAnimationFrame(() => input.current?.focus());
+                }}
+              >
+                {t("newAfterClose")}
+              </button>
+            </div>
           )}
+          {invalidProvider && <small role="alert">{t("changed")}</small>}
           {changed && <p role="alert">{t("changed")}</p>}
           {error && <p role="alert">{error}</p>}
-          {preview && request ? (
-            <ContextPreview
-              input={request}
-              options={options}
-              toggle={toggle}
-              close={() => show(false)}
-              send={() => void send()}
-            />
-          ) : (
-            <>
-              {handoff && (
-                <div className="at-line">
-                  <Pick
-                    label={t("roomTarget")}
-                    value={handoff.to}
-                    onChange={(to) => transfer({ ...handoff, to })}
-                    options={team
-                      .filter((p) => p.id !== handoff.from)
-                      .map((p) => [p.id, p.name])}
-                  />
-                  <button
-                    className="at-link"
-                    onClick={() => {
-                      transfer(undefined);
-                      edit("");
-                    }}
-                  >
-                    {t("cancel")}
-                  </button>
-                </div>
-              )}
-              <MessageInput
-                input={input}
-                body={body}
-                edit={edit}
-                team={room && !handoff ? team : undefined}
-                prepare={prepare}
-                task={task}
-              />
-              <ChatTools
-                modelPicker={{
-                  people: book.people,
-                  openMember,
-                  choice,
-                  change: changeModel,
-                  disabled: pending || invalidProvider,
-                }}
-                native={native}
-                mode={
-                  canChoose &&
-                  (room || primary.tool !== "custom_acp") &&
-                  !pending
-                    ? changeMode
-                    : undefined
-                }
-                task={task}
-                project={project}
-                availableProjects={availableProjects}
-                changeProject={changeProject}
-                room={handoff ? undefined : room}
-                team={team}
-                recipients={recipients}
-                invalid={!addressed}
-                incompatible={incompatible}
-                confirm={confirm}
-                canSend={canSend}
-                preview={() => show(true)}
-                prepare={prepare}
-                settings={room ? undefined : settings}
-              />
-            </>
-          )}
+          <ChatComposer
+            usage={
+              delivery?.native || delivery?.machine
+                ? usage?.id === delivery.id
+                  ? usage.value
+                  : undefined
+                : snapshot?.turns?.at(-1)?.contextUsage
+            }
+            draft={draft}
+            actions={actions}
+            request={request}
+            attachments={attachments}
+            imageWarning={imageWarning}
+            input={input}
+            task={task}
+            team={team}
+            room={room}
+            people={book.people}
+            recipients={recipients}
+            invalid={!addressed}
+            incompatible={incompatible}
+            invalidProvider={invalidProvider}
+            canSend={canSend}
+            project={project}
+            availableProjects={availableProjects}
+            changeProject={changeProject}
+            settings={settings}
+            openMember={openMember}
+            mode={
+              canChoose && (room || primary.tool !== "custom_acp") && !pending
+                ? changeMode
+                : undefined
+            }
+          />
         </div>
         {!task && !terminal && (
           <ChatEnvironment project={project} recipients={recipients} />

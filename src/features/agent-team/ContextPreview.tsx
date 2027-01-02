@@ -57,6 +57,13 @@ export function ContextPreview({
           <pre>{prompt}</pre>
         </details>
       ))}
+      {!!input.images?.length && input.people.some((p) => p.machine) && (
+        <p className="at-warn">
+          {t("remoteImageConfirm")
+            .replace("{count}", String(input.images.length))
+            .replace("{host}", () => input.people[0].machine?.name ?? "")}
+        </p>
+      )}
       {!input.people.length && <p>{t("noteOnly")}</p>}
       {failed && <p role="alert">{failed}</p>}
       <small>{t("contextHint")}</small>

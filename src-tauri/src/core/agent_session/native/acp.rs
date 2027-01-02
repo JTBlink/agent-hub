@@ -110,6 +110,12 @@ impl Turn {
                 .send_modify(|clock| clock.advance(Phase::Running));
         }
         match update {
+            SessionUpdate::UsageUpdate(usage) => {
+                publish(
+                    self.id,
+                    json!({"kind":"context","used":usage.used,"limit":usage.size}),
+                );
+            }
             SessionUpdate::AgentMessageChunk(chunk) => {
                 if let ContentBlock::Text(text) = chunk.content {
                     self.bytes += text.text.len();

@@ -5,12 +5,23 @@ use serde_json::Value;
 
 #[cfg(all(unix, feature = "companion-cli"))]
 mod native;
+#[cfg(unix)]
+mod peer;
 mod provider;
-#[cfg(all(unix, feature = "companion-cli"))]
+#[cfg(unix)]
 mod remote_reply;
 mod send;
 #[cfg(unix)]
 pub(crate) mod socket;
+
+// Text stays wire-compatible. An old worker must reject an image turn as a whole,
+// rather than accepting its text while silently dropping the images.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+pub(crate) enum NativePrompt {
+    Text(String),
+    Images { text: String, images: Vec<String> },
+}
 
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(tag = "method", content = "params")]
@@ -29,7 +40,7 @@ pub(crate) enum Request {
     Native {
         delivery: uuid::Uuid,
         action: String,
-        prompt: Option<String>,
+        prompt: Option<NativePrompt>,
         request: Option<String>,
         after: Option<u64>,
     },
@@ -50,6 +61,10 @@ pub(crate) enum Request {
 pub(crate) fn request(_store: &SkillStore, req: Request) -> Result<Value> {
     #[cfg(unix)]
     {
+        // Read-only lookups can outlive the original worker and its terminal.
+        if matches!(req, Request::Reply { .. }) {
+            return dispatch(_store, req);
+        }
         socket::request(req)
     }
     #[cfg(not(unix))]
@@ -67,7 +82,7 @@ fn dispatch(store: &SkillStore, req: Request) -> Result<Value> {
             anyhow::bail!("Native mode requires the HC session worker")
         }
         Request::Send { delivery, prompt } => send::send(&record, delivery, &prompt)?,
-        Request::Reply { delivery } => serde_json::to_value(read_reply(&record, delivery)?)?,
+        Request::Reply { delivery } => read_reply(&record, delivery)?,
         Request::Session { delivery, cursor } => {
             serde_json::to_value(session_snapshot(&record, delivery, cursor.as_deref()))?
         }
@@ -75,7 +90,7 @@ fn dispatch(store: &SkillStore, req: Request) -> Result<Value> {
 }
 
 #[cfg(feature = "herdr")]
-fn read_reply(record: &TeamRecord, delivery: uuid::Uuid) -> Result<Option<String>> {
+fn read_reply(record: &TeamRecord, delivery: uuid::Uuid) -> Result<Value> {
     let key = delivery.to_string();
     let (message, row) = record.data["threads"]
         .as_array()
@@ -92,15 +107,15 @@ fn read_reply(record: &TeamRecord, delivery: uuid::Uuid) -> Result<Option<String
         })
         .context("Unknown delivery")?;
     if !row["machine"].is_null() {
-        #[cfg(all(unix, feature = "companion-cli"))]
+        #[cfg(unix)]
         return remote_reply::read(row, message, delivery);
-        #[cfg(not(all(unix, feature = "companion-cli")))]
+        #[cfg(not(unix))]
         {
             let _ = message;
             anyhow::bail!("Remote reply unavailable");
         }
     }
-    Ok(local_reply(row))
+    Ok(serde_json::to_value(local_reply(row))?)
 }
 
 #[cfg(feature = "herdr")]

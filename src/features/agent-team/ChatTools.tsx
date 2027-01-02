@@ -1,3 +1,4 @@
+import { ContextMeter, type Usage } from "./ContextMeter";
 import { ChatModelPicker, type PickerState } from "./ChatModelPicker";
 import { hasModelCatalog } from "../../lib/chatModels";
 import { listChatModels } from "../../lib/tauri";
@@ -12,6 +13,8 @@ import type { Profile, ProjectRef, Room } from "./model";
 
 export function ChatTools({
   modelPicker,
+  attach,
+  usage,
   task,
   native,
   mode,
@@ -30,6 +33,8 @@ export function ChatTools({
   prepare,
 }: {
   modelPicker: PickerState;
+  attach: React.ReactNode;
+  usage?: Usage;
   task: boolean;
   native: boolean;
   mode?: (native: boolean) => void;
@@ -98,6 +103,7 @@ export function ChatTools({
           ))}
         </ThemedSelect>
       )}
+      {attach}
       {!confirm && recipients.length === 1 && (
         <button
           className="at-link"
@@ -192,6 +198,7 @@ export function ChatTools({
           </button>
         )
       )}
+      {!room && !task && <ContextMeter usage={usage} />}
       <button
         disabled={!canSend}
         aria-label={action}

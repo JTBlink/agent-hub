@@ -301,7 +301,7 @@ export function AgentSidebar({
                     key={id}
                     title={name}
                     thumbnail={`data:image/png;base64,${png}`}
-                    disabled={locked}
+                    disabled={locked || images.loading}
                     onRemove={() => {
                       images.remove(id);
                       composer.current?.focus();
@@ -336,22 +336,7 @@ export function AgentSidebar({
             placeholder={t("agentSidebar.placeholder")}
             disabled={locked}
             onChange={setInstruction}
-            onPaste={(event) => {
-              const clipboard = event.clipboardData;
-              const files = Array.from(clipboard.files).filter(({ type }) =>
-                type.startsWith("image/"),
-              );
-              if (!files.length) {
-                for (const item of clipboard.items) {
-                  if (!item.type.startsWith("image/")) continue;
-                  const file = item.getAsFile();
-                  if (file) files.push(file);
-                }
-              }
-              if (!files.length) return;
-              event.preventDefault();
-              void images.add(files, "clipboard");
-            }}
+            onPaste={images.onPaste}
             onKeyDown={(event) => {
               if (
                 event.key !== "Enter" ||

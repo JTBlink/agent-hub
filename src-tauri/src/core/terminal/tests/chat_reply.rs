@@ -15,7 +15,9 @@ fn only_the_requested_codex_turn_is_returned() {
         json!({"type":"event_msg","payload":{"type":"agent_message","message":"previous"}}),
         json!({"type":"event_msg","payload":{"type":"user_message","message":format!("[AgentHub:{id}]\nhello")}}),
         json!({"type":"response_item","payload":{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"hello there"}]}}),
+        json!({"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"total_tokens":10},"model_context_window":90}}}),
         json!({"type":"event_msg","payload":{"type":"user_message","message":"next"}}),
+        json!({"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"total_tokens":20},"model_context_window":91}}}),
         json!({"type":"event_msg","payload":{"type":"agent_message","message":"later"}}),
     ]);
     assert_eq!(
@@ -23,6 +25,10 @@ fn only_the_requested_codex_turn_is_returned() {
         Some("hello there")
     );
     assert!(reply_for_turn(&events, &ReplyMatch::Tagged(Uuid::new_v4())).is_none());
+    assert_eq!(
+        read_turn(&events, &ReplyMatch::Tagged(id)).unwrap().1,
+        Some(json!({"used":10,"limit":90}))
+    );
 }
 #[test]
 fn claude_ignores_tool_results_and_private_thinking() {

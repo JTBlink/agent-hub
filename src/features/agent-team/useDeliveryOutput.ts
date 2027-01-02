@@ -4,6 +4,7 @@ import type { Delivery } from "./model";
 import { readOutput, remoteReply } from "./runtime";
 import {
   cachedReply,
+  withSavedAnswer,
   expectsReply,
   rememberReply,
   nextRead,
@@ -62,9 +63,8 @@ export function useDeliveryOutput(
         }
         observer.disconnect();
         try {
-          const output = await remoteReply(row, t);
-          if (disposed || !output) return;
-          const reply = { status: "done", output, structured: true };
+          const reply = await remoteReply(row, t);
+          if (disposed || !reply) return;
           rememberReply(row, reply);
           set(reply);
         } catch (e) {
@@ -79,7 +79,7 @@ export function useDeliveryOutput(
     };
   }, [row, restore, watch, t]);
   useEffect(() => {
-    if (chat && row.machine && cachedReply(row)) return;
+    if (chat && cachedReply(row)?.closed) return;
     if (!latest || !row.target || !watch || row.answer || row.state !== "sent")
       return;
     const request = ++token.current;
@@ -101,16 +101,28 @@ export function useDeliveryOutput(
       reading = true;
       attempts++;
       try {
-        const value: Reading = await readOutput(row, t, !chat);
+        const reading = await readOutput(row, t, !chat);
+        const value = chat ? withSavedAnswer(row, reading) : reading;
         if (disposed || token.current !== request) return;
         const next = nextRead(value, attempts, expectsReply(row));
         if (value.structured && next === undefined)
           value.receivedAt =
             cachedReply(row)?.receivedAt ?? (live ? Date.now() : undefined);
         if (chat) rememberReply(row, value);
-        set((prev) => (prev?.structured && !value.structured ? prev : value));
+        set((prev) =>
+          prev?.structured && !value.structured
+            ? value.closed
+              ? { ...prev, closed: true, status: value.status }
+              : prev
+            : value,
+        );
         if (next !== undefined) schedule(next);
-        else if (!value.structured && expectsReply(row) && !cachedReply(row))
+        else if (
+          !value.closed &&
+          !value.structured &&
+          expectsReply(row) &&
+          !cachedReply(row)
+        )
           pause(true);
       } catch (e) {
         if (disposed || token.current !== request) return;
@@ -147,8 +159,9 @@ export function useDeliveryOutput(
         manual: true,
         receivedAt: cachedReply(row)?.receivedAt,
       };
-      if (chat) rememberReply(row, value);
-      set(value);
+      const next = chat ? withSavedAnswer(row, value) : value;
+      if (chat) rememberReply(row, next);
+      set(next);
     } catch (e) {
       report(getErrorMessage(e, t("changed")));
     } finally {

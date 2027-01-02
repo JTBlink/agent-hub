@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from "react";
-import { Reply, Square } from "lucide-react";
-import { CopyTextButton } from "../../components/CopyTextButton";
+import { Square } from "lucide-react";
+import { ReplyActions, type ReplyLinks } from "./ReplyActions";
 import { getErrorMessage } from "../../lib/error";
 import { ChatAnswer } from "./ChatAnswer";
 import { TurnStatus } from "./TurnStatus";
@@ -15,6 +15,8 @@ export function NativeTurn({
   quote,
   label,
   onBusy,
+  onUsage,
+  links,
   sending,
 }: {
   row: Delivery;
@@ -23,6 +25,8 @@ export function NativeTurn({
   sending: boolean;
   label?: string;
   onBusy?: (id: string, busy: boolean) => void;
+  links?: ReplyLinks;
+  onUsage?: (report: import("./ContextMeter").UsageReport) => void;
 }) {
   const t = useText();
   const [state, set] = useState<NativeState>({ status: "waiting" });
@@ -30,6 +34,9 @@ export function NativeTurn({
   const [pending, setPending] = useState(false);
   const token = useRef(0);
   const running = nativeRunning(state);
+  useEffect(() => {
+    onUsage?.({ id: row.id, value: state.contextUsage });
+  }, [onUsage, row.id, state.contextUsage]);
   const { busy, error: blocked } = useBook();
   const unconfirmed = state.status === "unknown" || state.status === "error";
   // A desktop can close after the worker accepts a turn but before the journal
@@ -182,22 +189,12 @@ export function NativeTurn({
       )}
       <div className="at-line at-turn-actions">
         {state.answer && (
-          <>
-            <CopyTextButton
-              text={state.answer}
-              label={t("copyReply")}
-              copiedMessage={t("copiedReply")}
-            />
-            {quote && (
-              <button
-                className="at-link"
-                title={t("replyQuote")}
-                onClick={() => quote(state.answer!)}
-              >
-                <Reply size={14} />
-              </button>
-            )}
-          </>
+          <ReplyActions
+            answer={state.answer}
+            quote={quote}
+            links={!running ? links : undefined}
+            at={state.finishedAt ?? at}
+          />
         )}
         {running && state.status !== "waiting" && (
           <button

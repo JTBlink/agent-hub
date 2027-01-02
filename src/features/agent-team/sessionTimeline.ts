@@ -2,6 +2,7 @@ import { audience } from "./rooms";
 import type { Delivery, Message, Thread, Profile } from "./model";
 
 export interface SessionTurn {
+  contextUsage?: import("./ContextMeter").Usage;
   id: string;
   tag: string | null;
   at: number;
@@ -28,13 +29,13 @@ export function timeline(
   thread: Thread | undefined,
   snapshot?: SessionSnapshot,
 ): TimelineRow[] {
-  if (!thread) return [];
+  if (!thread && !snapshot) return [];
   const tags = new Map(
     (snapshot?.turns ?? [])
       .filter((turn) => turn.tag)
       .map((turn) => [turn.tag, turn]),
   );
-  const rows: TimelineRow[] = thread.messages.map((message) => ({
+  const rows: TimelineRow[] = (thread?.messages ?? []).map((message) => ({
     message,
     turn: tags.get(message.deliveries[0]?.turn ?? ""),
   }));
@@ -43,7 +44,7 @@ export function timeline(
     if (
       turn.tag ||
       !turn.body.trim() ||
-      (thread.handoffAt && turn.at < thread.handoffAt)
+      (thread?.handoffAt && turn.at < thread.handoffAt)
     )
       continue;
     rows.push({
@@ -101,4 +102,25 @@ export function quotedDraft(
       ? "@" + name + " "
       : "";
   return excerpt + "\n\n" + address + body;
+}
+
+export function forkDraft(
+  question: string,
+  answer: string,
+  t: import("./text").Text,
+) {
+  const [prompt, reply] = [
+    t("forkQuestion") + " · " + question,
+    t("forkAnswer") + " · " + answer,
+  ].map((block) =>
+    block
+      .slice(0, 7401)
+      .split(/\r?\n/)
+      .map((line) => "> " + line)
+      .join("\n"),
+  );
+  const excerpt = (text: string, size: number) =>
+    text.length > size ? text.slice(0, size - 1) + "…" : text;
+  const first = excerpt(prompt, 7398 - Math.min(3699, reply.length));
+  return first + "\n\n" + excerpt(reply, 7398 - first.length) + "\n\n";
 }

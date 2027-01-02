@@ -23,7 +23,7 @@ pub(super) fn record(job: &mut Job, kind: &str) {
     let v = &mut job.view;
     let seq = v["seq"].as_u64().unwrap_or(0) + 1;
     v["seq"] = json!(seq);
-    if kind != "delta" && kind != "text" {
+    if !matches!(kind, "delta" | "text" | "context") {
         let mut item = json!({"seq":seq,"kind":kind,"status":v["status"],"at":chrono::Utc::now().timestamp_millis(),
       "name":if kind=="activity"{v["activity"].as_str()}else{None}});
         if kind == "activity" {

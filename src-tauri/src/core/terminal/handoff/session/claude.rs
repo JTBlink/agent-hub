@@ -108,6 +108,7 @@ pub(super) fn turns(bytes: &[u8], since: i64, id: Uuid, cwd: &Path) -> Vec<Turn>
                 progress: String::new(),
                 status: "working",
                 finished_at: None,
+                context_usage: None,
             });
             while rows.len() >= LIMIT {
                 rows.pop_front();

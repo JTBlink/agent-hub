@@ -137,9 +137,44 @@ fn codex_path(files: &str) -> Option<PathBuf> {
             }
         }
     }
+    // Codex keeps child rollouts open in the same process as the parent.
+    // With multiple candidates only accept a positively identified, unique parent.
+    if paths.len() > 1 {
+        let mut parent = None;
+        for path in paths {
+            if !codex_subagent(&path)? && parent.replace(path).is_some() {
+                return None;
+            }
+        }
+        return parent;
+    }
     (paths.len() == 1)
         .then(|| paths.into_iter().next())
         .flatten()
+}
+
+#[cfg(unix)]
+fn codex_subagent(path: &std::path::Path) -> Option<bool> {
+    use std::io::{BufRead, BufReader, Read};
+    if !path.symlink_metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut header = Vec::new();
+    BufReader::new(std::fs::File::open(path).ok()?)
+        .take(512 * 1024)
+        .read_until(b'\n', &mut header)
+        .ok()?;
+    let meta: serde_json::Value = serde_json::from_slice(&header).ok()?;
+    if meta["type"] != "session_meta" {
+        return None;
+    }
+    let source = &meta["payload"]["source"];
+    match source.as_str() {
+        Some("cli" | "vscode" | "exec" | "appServer") => Some(false),
+        Some("subagent") => Some(true),
+        _ if !source["subagent"].is_null() => Some(true),
+        _ => None,
+    }
 }
 
 #[cfg(any(unix, test))]

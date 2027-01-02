@@ -174,3 +174,57 @@ it("correlates a workflow dispatch to a single Agent team task across retries", 
   await expect(dispatch(request, t)).rejects.toThrow("changed");
   expect(deliver).toHaveBeenCalledTimes(1);
 });
+
+const images = [{ id: "image", name: "@everyone.png", png: "private-bytes" }];
+it("prepares images once for the addressed bots without journaling files or changing the request suffix", async () => {
+  const turn = crypto.randomUUID();
+  vi.mocked(invoke).mockResolvedValueOnce({
+    attachments: ["/tmp/example image.png"],
+  });
+  await dispatch(
+    { ...input, people: saved.people, body: "@everyone check", images, turn },
+    t,
+  );
+  expect(invoke).toHaveBeenCalledWith("preview_request", {
+    request: { kind: "prepare_delivery", text: "", images: ["private-bytes"] },
+  });
+  expect(deliver).toHaveBeenCalledTimes(2);
+  for (const [, , , prompt] of vi.mocked(deliver).mock.calls) {
+    expect(prompt.startsWith("[AgentHub:" + turn + "]\n")).toBe(true);
+    expect(prompt).toContain('"/tmp/example image.png"');
+    expect(prompt.endsWith("Request:\n@everyone check")).toBe(true);
+    expect(prompt).not.toContain("@everyone.png");
+  }
+  expect(JSON.stringify(saved)).not.toMatch(
+    /private-bytes|example image|@everyone.png/,
+  );
+});
+
+it("blocks image delivery to remote or absent recipients before creating files", async () => {
+  const peer = {
+    ...saved.people[1],
+    machine: { session: "demo", name: "server", id: "remote" },
+  };
+  await expect(
+    dispatch({ ...input, people: [saved.people[0], peer], images }, t),
+  ).rejects.toThrow("imageLocalOnly");
+  await expect(dispatch({ ...input, people: [], images }, t)).rejects.toThrow(
+    "imageRecipient",
+  );
+  await expect(
+    dispatch({ ...input, terminalOnly: true, images }, t),
+  ).rejects.toThrow("changed");
+  expect(invoke).not.toHaveBeenCalledWith("preview_request", expect.anything());
+  expect(saved.threads).toEqual([]);
+});
+
+it("never submits a partial packet or a prompt exceeding the wire limit after adding paths", async () => {
+  vi.mocked(invoke).mockResolvedValueOnce({ attachments: [] });
+  await expect(dispatch({ ...input, images }, t)).rejects.toThrow(
+    "imageFailed",
+  );
+  vi.mocked(invoke).mockResolvedValueOnce({ attachments: ["x".repeat(32768)] });
+  await expect(dispatch({ ...input, images }, t)).rejects.toThrow("tooLong");
+  expect(deliver).not.toHaveBeenCalled();
+  expect(saved.threads).toEqual([]);
+});

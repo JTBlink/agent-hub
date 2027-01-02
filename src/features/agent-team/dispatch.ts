@@ -1,3 +1,5 @@
+import { prepareChatImages } from "./chatAttachments";
+import type { DraftImage } from "../../lib/deliveryImages";
 import { provider } from "./providers";
 import { probeProvider, startNative } from "./nativeChat";
 import { audience, memberHistory } from "./rooms";
@@ -21,6 +23,7 @@ import {
 } from "./model";
 
 export interface Request {
+  images?: DraftImage[];
   choice?: Delivery["choice"];
   native?: boolean;
   people: Profile[];
@@ -37,8 +40,32 @@ export interface Request {
   terminalOnly?: boolean;
   turn?: string;
 }
-export function plan(input: Request, t: Text) {
+export function imageRestriction(
+  people: Profile[],
+  t: Text,
+  directNative = false,
+) {
+  if (
+    directNative &&
+    people.length === 1 &&
+    ["codex", "claude"].includes(people[0].tool)
+  )
+    return "";
+  if (!people.length) return t("imageRecipient");
+  if (people.some((p) => p.machine)) return t("imageLocalOnly");
+  return "";
+}
+
+export function plan(input: Request, t: Text, imagePaths?: string[]) {
   const { people, project, body, options, thread, owner } = input;
+  if (input.images?.length) {
+    const reason = imageRestriction(
+      people,
+      t,
+      !!input.native && !input.room && !input.task,
+    );
+    if (reason || input.terminalOnly) throw new Error(reason || t("changed"));
+  }
   if (
     (input.choice &&
       (!input.native ||
@@ -87,6 +114,7 @@ export function plan(input: Request, t: Text) {
           history,
           !!input.task && i > 0,
           input.room,
+          imagePaths,
         );
     const prompt =
       input.turn &&
@@ -105,10 +133,17 @@ export async function dispatch(
   t: Text,
   onRecorded?: (id: string) => void,
 ) {
-  const targets = plan(input, t);
+  let targets = plan(input, t);
+  const inline =
+    input.images?.length && targets[0]?.p.machine
+      ? input.images.map(({ png }) => png)
+      : undefined;
+  if (inline && inline.reduce((n, png) => n + png.length, 0) > 2 * 1024 * 1024)
+    throw new Error(t("remoteImageLimit"));
   if (input.native)
     for (const { p } of targets) {
       if (
+        !inline &&
         input.thread?.messages.some((m) =>
           m.deliveries.some((d) => d.member === p.id),
         )
@@ -117,7 +152,12 @@ export async function dispatch(
       const check = await probeProvider(p.tool, p.machine);
       if (check.status !== "ready")
         throw new Error(t("probe_" + check.status) + " " + t("notSubmitted"));
+      if (inline && !check.inlineImages) throw new Error(t("imageUpgrade"));
     }
+  if (input.images?.length && !inline) {
+    // One local packet per turn. Never journal image bytes or temporary paths.
+    targets = plan(input, t, await prepareChatImages(input.images, t));
+  }
   const at = Date.now(),
     messageId = crypto.randomUUID();
   const thread = input.thread ?? {
@@ -144,6 +184,7 @@ export async function dispatch(
   }));
   const message = {
     id: messageId,
+    imageCount: input.images?.length || undefined,
     body: input.body,
     at,
     deliveries,
@@ -224,7 +265,7 @@ export async function dispatch(
       Promise.all(
         targets.map(({ link, prompt, previous }, i) =>
           input.native
-            ? startNative(deliveries[i], prompt, t)
+            ? startNative(deliveries[i], prompt, t, inline)
             : deliver(
                 deliveries[i],
                 input.project,

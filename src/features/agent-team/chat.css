@@ -27,6 +27,25 @@
   width: 26px;
   height: 26px;
 }
+.at-chat-head .app-button-ghost.at-chat-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: auto;
+  flex: none;
+  padding: 0 7px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+@container (max-width: 530px) {
+  .at-chat-head .app-button-ghost.at-chat-action {
+    padding: 0 4px;
+  }
+  .at-chat-head .at-chat-action svg {
+    display: none;
+  }
+}
 .at-chat-head svg {
   width: 14px;
   height: 14px;

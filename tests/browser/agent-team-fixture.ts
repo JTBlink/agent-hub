@@ -47,6 +47,7 @@ export function teamFixture(
     case "agent_team_probe":
       return ok({
         status: sessionStorage.getItem("agent-probe") ?? "ready",
+        inlineImages: sessionStorage.getItem("bot-images") === "enabled",
         canLoad: true,
       });
     case "agent_team_native": {
@@ -64,10 +65,12 @@ export function teamFixture(
               status: "permission",
               request: args.delivery,
               detail: "Review sample action",
+              contextUsage: { used: 32200, limit: 500000 },
               answer: "Partial reply",
             }
           : {
               seq: 3,
+              contextUsage: { used: 33200, limit: 500000 },
               status: args.action === "stop" ? "interrupted" : "done",
               answer:
                 args.action === "allow" ? "Approved result" : "Stopped result",
@@ -94,6 +97,14 @@ export function teamFixture(
           );
           if (!row) continue;
           if (message.seats) return ok(null);
+          if (
+            row.machine &&
+            sessionStorage.getItem("bot-finished") === row.target?.pane.tab
+          )
+            return ok({
+              closed: true,
+              answer: "Saved reply · " + message.body,
+            });
           if (row.machine)
             return ok(
               row.turn ? "Verified remote reply · " + message.body : null,

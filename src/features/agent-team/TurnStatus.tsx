@@ -52,6 +52,7 @@ export function TurnStatus({
   const working = watching && status === "working";
   const waiting =
     watching &&
+    !result?.closed &&
     !result?.structured &&
     (!result || (!result.manual && expectsReply(row)));
   const elapsed =
@@ -71,6 +72,7 @@ export function TurnStatus({
     if (!row.native && row.state !== "sent")
       return t(row.state === "sending" ? "unknown" : row.state);
     if (row.answer && !result?.structured) return t("savedExcerpt");
+    if (result?.closed && !result.output) return t("noArchivedReply");
     if (paused) return t("autoPaused");
     if (blocked || working) return translate("herdr.states." + status);
     if (result?.structured && status !== "working")

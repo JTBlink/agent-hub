@@ -116,6 +116,7 @@ pub(super) fn turns(bytes: &[u8], since: i64) -> Vec<Turn> {
                     progress: String::new(),
                     status: "working",
                     finished_at: None,
+                    context_usage: None,
                 });
                 while rows.len() >= LIMIT {
                     rows.pop_front();
@@ -132,6 +133,9 @@ pub(super) fn turns(bytes: &[u8], since: i64) -> Vec<Turn> {
                     continue;
                 }
                 match kind {
+                    "token_count" if p["info"].is_object() => {
+                        row.context_usage = super::super::chat::codex_usage(&p["info"]);
+                    }
                     "agent_message" => {
                         let Some(text) = p["message"].as_str() else {
                             continue;

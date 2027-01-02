@@ -1,7 +1,7 @@
 import { NativeTurn } from "./NativeTurn";
 import { useRef } from "react";
-import { TerminalSquare, Reply, ArrowUp } from "lucide-react";
-import { CopyTextButton } from "../../components/CopyTextButton";
+import { TerminalSquare } from "lucide-react";
+import { ReplyActions, type ReplyLinks } from "./ReplyActions";
 import { ChatAnswer } from "./ChatAnswer";
 import { DeliveryCard } from "./DeliveryCard";
 import { TurnStatus } from "./TurnStatus";
@@ -14,6 +14,10 @@ export function ChatTimeline({
   task,
   pending,
   nativeBusy,
+  onClosed,
+  onUsage,
+  fork,
+  recompose,
   terminal,
   room,
   team,
@@ -28,6 +32,10 @@ export function ChatTimeline({
   task: boolean;
   pending: boolean;
   nativeBusy: (id: string, value: boolean) => void;
+  fork?: (question: string, answer: string) => void;
+  onUsage?: (report: import("./ContextMeter").UsageReport) => void;
+  onClosed?: (id: string) => void;
+  recompose?: (text: string) => void;
   terminal: boolean;
   room?: Room;
   team: Profile[];
@@ -47,6 +55,14 @@ export function ChatTimeline({
   return (
     <>
       {rows.map(({ message: m, turn, terminal: tui }) => {
+        const links: ReplyLinks = {
+          top: () =>
+            prompt.current.get(m.id)?.scrollIntoView({ block: "start" }),
+          fork: fork ? (answer) => fork(m.body, answer) : undefined,
+        };
+        const imageLabel = m.imageCount
+          ? t("imageMessage").replace("{count}", String(m.imageCount))
+          : undefined;
         const active =
           !!turn && turn === latestTurn && snapshot?.live && !terminal;
         const status =
@@ -69,6 +85,9 @@ export function ChatTimeline({
                   <TerminalSquare size={12} />
                   TUI
                 </small>
+              )}
+              {imageLabel && imageLabel !== m.body && (
+                <small>{imageLabel}</small>
               )}
               <p className="at-text">{m.body}</p>
             </div>
@@ -94,20 +113,12 @@ export function ChatTimeline({
                 {turn.answer && <ChatAnswer text={turn.answer} />}
                 <div className="at-line at-turn-actions">
                   {turn.answer && (
-                    <>
-                      <CopyTextButton
-                        text={turn.answer}
-                        label={t("copyReply")}
-                        copiedMessage={t("copiedReply")}
-                      />
-                      <button
-                        className="at-link"
-                        title={t("replyQuote")}
-                        onClick={() => quote(turn.answer)}
-                      >
-                        <Reply size={14} />
-                      </button>
-                    </>
+                    <ReplyActions
+                      answer={turn.answer}
+                      quote={quote}
+                      links={links}
+                      at={turn.finishedAt ?? m.at}
+                    />
                   )}
                   <button
                     className="at-link"
@@ -116,30 +127,14 @@ export function ChatTimeline({
                   >
                     <TerminalSquare size={14} />
                   </button>
-                  <button
-                    className="at-link"
-                    title={t("promptTop")}
-                    onClick={() =>
-                      prompt.current
-                        .get(m.id)
-                        ?.scrollIntoView({ block: "start" })
-                    }
-                  >
-                    <ArrowUp size={14} />
-                  </button>
-                  <time>
-                    {new Date(m.at).toLocaleTimeString(undefined, {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                      hour12: false,
-                    })}
-                  </time>
                 </div>
               </div>
             )}
             {m.deliveries.map((d) => {
               const seated = !room || !!m.seats?.includes(room.seats[d.member]);
-              const latest = last.get(d.member) === d.id && seated;
+              const latest = onClosed
+                ? delivery?.id === d.id
+                : last.get(d.member) === d.id && seated;
               if (d.native)
                 return (
                   <NativeTurn
@@ -159,7 +154,9 @@ export function ChatTimeline({
                           : undefined
                     }
                     label={room || task ? d.name : undefined}
+                    links={task ? undefined : links}
                     onBusy={latest ? nativeBusy : undefined}
+                    onUsage={latest ? onUsage : undefined}
                   />
                 );
               const recipient =
@@ -171,6 +168,14 @@ export function ChatTimeline({
                   key={d.id}
                   row={d}
                   chat={!task}
+                  links={task ? undefined : links}
+                  onUsage={latest ? onUsage : undefined}
+                  onClosed={latest ? onClosed : undefined}
+                  recompose={
+                    !m.terminalOnly && d.machine && recompose
+                      ? () => recompose(m.body)
+                      : undefined
+                  }
                   group={!!room}
                   sentAt={m.at}
                   turn={turn}

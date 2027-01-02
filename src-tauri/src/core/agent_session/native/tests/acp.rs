@@ -77,6 +77,7 @@ async fn sdk_loads_the_bound_session_only_when_advertised() {
             control,
             adapter: super::super::Native::Acp,
             session: Some("ses_original".into()),
+            images: vec![],
             prompt: "must not send".into(),
             interrupted: false,
         };
