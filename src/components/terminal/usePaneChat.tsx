@@ -25,12 +25,44 @@ export function usePaneChat(
   projects: Project[],
   controls: RefObject<Map<string, PaneControl>>,
 ) {
+  const pane = tab?.activePane;
+  const live =
+    tab && !tab.development && !tab.scriptPath && !tab.nativeTask
+      ? tab.corePaneAppearance?.[tab.activePane]
+      : undefined;
+  const project = projects.find((p) => p.id === tab?.projectId);
+  return useConversationView({
+    scope: tab?.id,
+    pane,
+    target: live?.target,
+    tool: live?.agent,
+    project: project && { ...project, path: tab?.worktreePath ?? project.path },
+    getControl: () => (pane ? controls.current.get(pane) : undefined),
+    retained: (id) => tabs.some((item) => item.panes.includes(id)),
+  });
+}
+
+export function useConversationView({
+  scope,
+  pane,
+  target,
+  tool,
+  project,
+  getControl,
+  retained,
+}: {
+  scope?: string;
+  pane?: string;
+  target?: import("../../integrations/herdr/contracts").HerdrTarget;
+  tool?: string | null;
+  project?: Pick<Project, "id" | "name" | "path">;
+  getControl: () => PaneControl | null | undefined;
+  retained: (id: string) => boolean;
+}) {
   const id = useId();
   const { t } = useTranslation();
   const [views, update] = useState<Record<string, View>>({});
-  const stale = Object.keys(views).filter(
-    (pane) => !tabs.some((item) => item.panes.includes(pane)),
-  );
+  const stale = Object.keys(views).filter((pane) => !retained(pane));
   if (stale.length) {
     const next = { ...views };
     for (const pane of stale) delete next[pane];
@@ -38,27 +70,16 @@ export function usePaneChat(
   }
   if (
     !WorkspaceChat ||
-    !tab ||
-    tab.development ||
-    tab.scriptPath ||
-    tab.nativeTask
-  )
-    return;
-  const pane = tab.activePane;
-  const live = tab.corePaneAppearance?.[pane];
-  const target = live?.target;
-  const tool = live?.agent;
-  if (
+    !pane ||
+    !project ||
     !target ||
     !isHerdrCoreTarget(target) ||
     (tool !== "codex" && tool !== "claude")
   )
     return;
-  const project = projects.find((p) => p.id === tab.projectId);
-  if (!project) return;
-  const path = tab.worktreePath ?? project.path;
+  const { path } = project;
   const key = JSON.stringify([
-    tab.id,
+    scope,
     pane,
     project.id,
     path,
@@ -71,12 +92,12 @@ export function usePaneChat(
   const selected = views[pane];
   const client =
     selected?.key === key && selected.open ? selected.client : undefined;
-  function change(terminal: boolean) {
+  const change = (terminal: boolean) => {
     if (terminal) {
       update((old) => ({ ...old, [pane]: { ...old[pane], open: false } }));
       return;
     }
-    const control = controls.current.get(pane);
+    const control = getControl();
     const binding = control?.coreTerminal ?? control?.herdrTarget;
     if (
       control &&
@@ -97,7 +118,7 @@ export function usePaneChat(
               : { current: undefined },
         },
       }));
-  }
+  };
   return {
     id,
     modes: (

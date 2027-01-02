@@ -36,9 +36,9 @@
 
 ### 工作区窗格切换
 
-[窗格标题栏](../../src/components/terminal/TerminalTabPanes.tsx)与 Bot 聊天页共用[聊天与终端切换控件](../../src/components/ConversationModes.tsx)。本机 HC 中运行 Codex 或 Claude Code 的活动窗格可切换。终端模拟器持续挂载，聊天模式下隐藏终端并暂停其输入焦点和快捷工具。每个窗格独立记住视图，关闭后释放。
+[窗格标题栏](../../src/components/terminal/TerminalTabPanes.tsx)、[右侧栏的 Agent 标签页](../../src/components/AgentSidebarTerminal.tsx)与 Bot 聊天页共用[聊天与终端切换控件](../../src/components/ConversationModes.tsx)。本机 HC 中运行 Codex 或 Claude Code 的活动窗格可切换。终端模拟器持续挂载，聊天模式下隐藏终端并暂停其输入焦点和快捷工具。每个窗格独立记住视图，关闭后释放。
 
-[工作区聊天](../../src/features/agent-team/WorkspaceChat.tsx)按项目、工作树、HC 会话、窗格、终端实例和工具核对已有的本机 Bot 单聊。匹配时复用原对话、草稿和续发逻辑。没有关联的终端复用公开消息读取器、时间线和输入控件。桌面端从当前窗口的终端客户端取得实际目录和前台进程，仅允许读取该进程的会话。发送前再核对会话 ID 和窗格身份，沿用 HC 的 `continue_prompt`。切换本身不会创建或恢复 Agent 进程。用 `node tests/browser/workspace-chat.mjs` 在合成工作区验收。
+[工作区聊天](../../src/features/agent-team/WorkspaceChat.tsx)按项目、工作树、HC 会话、窗格、终端实例和工具核对已有的本机 Bot 单聊。匹配时复用原对话、草稿和续发逻辑。没有关联的终端复用公开消息读取器、时间线和输入控件。桌面端从当前窗口的终端客户端取得实际目录和前台进程，仅允许读取该进程的会话。发送前再核对会话 ID 和窗格身份，沿用 HC 的 `continue_prompt`。切换本身不会创建或恢复 Agent 进程。侧栏使用独立的 `hc:sidebar` 会话，切到「指令」再返回时保留聊天草稿。用 `node tests/browser/workspace-chat.mjs` 和 `node tests/browser/agent-sidebar-chat.mjs` 在合成工作区验收。
 
 ## 通用会话适配
 

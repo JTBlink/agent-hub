@@ -571,6 +571,7 @@ export function AgentSidebar({
         id={id}
         visible={visible}
         terminal={terminal}
+        projectName={project?.name}
         guide={guide}
         emptyMessage={t(
           project ? "herdr.noInstalledAgents" : "agentSidebar.noProject",
