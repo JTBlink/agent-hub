@@ -1,3 +1,6 @@
+import { mockIPC } from "@tauri-apps/api/mocks";
+import { MemoryRouter } from "react-router-dom";
+import type { AgentLaunchSnapshot } from "../../src/lib/agentLaunchConfig";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { TerminalNewMenu } from "../../src/components/terminal/TerminalNewMenu";
@@ -9,6 +12,25 @@ import { GitEditorTab } from "../../src/components/git/GitEditorTab";
 import { GitGraph } from "lucide-react";
 import "../../src/i18n";
 import "../../src/index.css";
+
+const launchSettings = {
+  document: { schema_version: 2, default_agent: "codex", schemes: {} },
+  revision: "fixture",
+  defaults: {
+    codex: "codex",
+    claude_code: "claude",
+    opencode: "opencode",
+    hermes: "hermes",
+  },
+} satisfies AgentLaunchSnapshot;
+
+mockIPC(
+  (command) => {
+    if (command === "agent_launch_settings") return launchSettings;
+    throw new Error(`Unexpected terminal fixture command: ${command}`);
+  },
+  { shouldMockEvents: true },
+);
 
 export function Fixture() {
   const [tabs, setTabs] = useState(() => [
@@ -61,7 +83,7 @@ export function Fixture() {
       <div data-new-terminal-fixture>
         <TerminalNewMenu
           disabled={false}
-          tools={["codex", "claude_code", "opencode", "hermes"].map((key) => ({
+          tools={Object.keys(launchSettings.defaults).map((key) => ({
             key,
             installed: true,
           }))}
@@ -89,4 +111,8 @@ export function Fixture() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<Fixture />);
+createRoot(document.getElementById("root")!).render(
+  <MemoryRouter>
+    <Fixture />
+  </MemoryRouter>,
+);
