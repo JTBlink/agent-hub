@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowDown, ArrowUp, Plus, Trash2, Monitor } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  FlaskConical,
+  Plus,
+  Trash2,
+  Monitor,
+} from "lucide-react";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import {
   bindingKey,
@@ -9,11 +16,12 @@ import {
   kinds,
   type Kind,
   type Step,
+  type PlanIssue,
   type Plan,
   type Inventory,
   type Placement,
 } from "./engine";
-import { discardStep, targetLabel } from "./definitions";
+import { discardStep, insertStep, targetLabel } from "./definitions";
 
 import { icons } from "./icons";
 import { Graph } from "./Graph";
@@ -166,11 +174,17 @@ export function Editor({
   inspect,
   membersEnabled,
   selected,
+  problem,
+  locationRequest,
+  rehearse,
   pick,
   scale,
   zoom,
 }: Props & {
   selected?: string;
+  problem?: string;
+  locationRequest: number;
+  rehearse: (id: string) => void;
   pick: (id: string) => void;
   scale: number;
   zoom: (scale: number) => void;
@@ -187,10 +201,7 @@ export function Editor({
   }
   function add(kind: Kind) {
     const node = blankStep(kind, t(kind));
-    const steps = plan.steps.slice();
-    const after = s?.kind === "output" && kind !== "output" ? index : index + 1;
-    steps.splice(after, 0, node);
-    change({ ...plan, steps });
+    change(insertStep(plan, index, node, t("negativeExit")));
     pick(node.id);
   }
   function move(by: number) {
@@ -213,7 +224,9 @@ export function Editor({
                   key={k}
                   className="app-button-ghost"
                   title={t("add") + t(k)}
-                  disabled={plan.steps.length >= 100}
+                  disabled={
+                    plan.steps.length + (k === "condition" ? 2 : 1) > 100
+                  }
                   onClick={() => add(k)}
                 >
                   <Icon size={15} />
@@ -226,6 +239,8 @@ export function Editor({
           scale={scale}
           zoom={zoom}
           plan={plan}
+          problem={problem}
+          locationRequest={locationRequest}
           selected={s?.id}
           pick={pick}
         />
@@ -290,6 +305,15 @@ export function Editor({
                 <Trash2 size={15} />
               </button>
             </div>
+            <button
+              className="app-button-secondary wf-rehearse"
+              disabled={!s.name.trim()}
+              title={t("rehearseHint")}
+              onClick={() => rehearse(s.id)}
+            >
+              <FlaskConical size={14} />
+              {t("rehearse")}
+            </button>
             <label>
               {t("stepName")}
               <input
@@ -355,6 +379,33 @@ export function Editor({
           </>
         )}
       </aside>
+    </div>
+  );
+}
+
+export function PlanWarning({
+  problem,
+  plan,
+  pick,
+}: {
+  problem: PlanIssue;
+  plan: Plan;
+  pick: (id: string) => void;
+}) {
+  const { t } = useTranslation(undefined, { keyPrefix: "workflows" });
+  const invalid = problem.step;
+  return (
+    <div className="wf-warning" role="status">
+      {invalid && (
+        <button
+          className="app-button-ghost wf-locate"
+          onClick={() => pick(invalid.id)}
+        >
+          {t("locateStep", { index: plan.steps.indexOf(invalid) + 1 })} ·{" "}
+          {invalid.name || t(invalid.kind)}
+        </button>
+      )}
+      {t(problem.reason ?? problem.code)}
     </div>
   );
 }

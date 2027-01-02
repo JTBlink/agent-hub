@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ZoomIn, ZoomOut, Scan } from "lucide-react";
 import { type Plan, type Step, executable, nextStep } from "./engine";
@@ -5,17 +6,25 @@ import { icons } from "./icons";
 export function Graph({
   plan,
   selected,
+  problem,
+  locationRequest,
   pick,
   scale,
   zoom,
 }: {
   plan: Plan;
   selected: string;
+  problem?: string;
+  locationRequest: number;
   pick: (id: string) => void;
   scale: number;
   zoom: (scale: number) => void;
 }) {
   const { t } = useTranslation(undefined, { keyPrefix: "workflows" });
+  const active = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    active.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [selected, locationRequest]);
   const ranks = new Map<string, number>(),
     rows: Step[][] = [];
   const edges: { a: Step; b: Step; label: string }[] = [];
@@ -111,10 +120,12 @@ export function Graph({
           const target = s.targets[0];
           return (
             <button
+              ref={s.id === selected ? active : null}
               key={s.id}
               style={{ left: p.x - 116, top: p.y }}
               className="wf-node"
               data-kind={s.kind}
+              data-issue={s.id === problem || undefined}
               aria-pressed={s.id === selected}
               onClick={() => pick(s.id)}
             >

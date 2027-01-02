@@ -24,6 +24,7 @@ beforeEach(async () => {
   let revision = 1;
   vi.mocked(invoke).mockImplementation(async (cmd, args) => {
     if (cmd === "agent_team_read") return { data: saved, revision };
+    if (cmd === "get_projects") return [project];
     const record = args as { data: Book; revision: number };
     if (record.revision !== revision) throw new Error("conflict");
     saved = record.data;
@@ -227,4 +228,42 @@ it("never submits a partial packet or a prompt exceeding the wire limit after ad
   await expect(dispatch({ ...input, images }, t)).rejects.toThrow("tooLong");
   expect(deliver).not.toHaveBeenCalled();
   expect(saved.threads).toEqual([]);
+});
+
+it("resumes a verified workflow attempt only across its own failed continuation", async () => {
+  const { prepare, memberTargets } = await import("../workflowAdapter");
+  const target = memberTargets(saved, [project]).find(
+    (x) => x.member === "coco" && !x.native,
+  )!;
+  vi.mocked(deliver).mockImplementation(async (row) => ({
+    ...row,
+    state: "sent",
+    target: {
+      local: {
+        project_id: project.id,
+        path: project.path,
+        target: {
+          session: "default",
+          workspace_id: "hc:space/1",
+          pane_id: "hc:t7",
+          terminal_id: "hc:identity",
+          revision: 1,
+          agent_session: null,
+        },
+      },
+    },
+  }));
+  const start = await prepare(target, "start", "first");
+  await start.send();
+  const next = await prepare(target, "continue", "second", "first");
+  await next.send();
+  await expect(prepare(target, "retry", "third", "first")).rejects.toThrow();
+  const retry = await prepare(target, "retry", "third", "first", ["second"]);
+  await retry.send();
+  expect(saved.threads).toHaveLength(1);
+  expect(saved.threads[0].messages).toHaveLength(3);
+  await expect(
+    prepare(target, "stale", "fourth", "first", ["second"]),
+  ).rejects.toThrow();
+  expect(deliver).toHaveBeenCalledTimes(3);
 });

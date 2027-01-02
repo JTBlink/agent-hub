@@ -68,8 +68,14 @@ export function Records({
               <History size={16} />
               <div className="wf-fill">
                 <strong>
-                  {r.plan.name} · {r.live ? "v" + r.version : t("simulate")}
+                  {r.plan.name} ·{" "}
+                  {r.live
+                    ? "v" + r.version
+                    : t(r.singleStep ? "rehearse" : "simulate")}
                 </strong>
+                {r.recovery && (
+                  <small>{t("attempt", { count: r.recovery.attempt })}</small>
+                )}
                 <p>
                   {r.plan.steps.find((n) => n.id === r.node)?.name}{" "}
                   {r.binding?.host}

@@ -64,3 +64,77 @@ fn changed_targets_cannot_be_claimed() {
     assert!(store.claim_workflow(1, "request-id", Value::Null).is_err());
     assert_eq!(store.workflows().unwrap().unwrap().revision, 1);
 }
+
+#[test]
+fn failed_step_can_retry_and_finish_with_unique_output_receipt_after_reopen() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("retry.db");
+    let store = SkillStore::new(&path).unwrap();
+    let mut data = book();
+    let mut steps = data["runs"][0]["plan"]["steps"].clone();
+    steps.as_array_mut().unwrap().extend([
+        json!({"id":"review","kind":"approval"}),
+        json!({"id":"end","kind":"output"}),
+    ]);
+    data["runs"][0]["plan"]["steps"] = steps.clone();
+    data["flows"][0]["versions"][0]["plan"]["steps"] = steps;
+    let revision = store.save_workflows(0, data).unwrap();
+    store
+        .claim_workflow(revision, "request-id", Value::Null)
+        .unwrap();
+    let mut snapshot = store.workflows().unwrap().unwrap();
+    let failed = &mut snapshot.data["runs"][0];
+    failed["events"] = json!([{"request":"request-id","result":"failed","note":"build 1"}]);
+    failed["status"] = json!("failed");
+    failed["request"] = json!("");
+    let mut retry = failed.clone();
+    retry["id"] = json!("retry");
+    retry["request"] = json!("second");
+    retry["status"] = json!("ready");
+    retry["events"] = json!([]);
+    retry["recovery"] =
+        json!({"source":"run","attempt":2,"completed":[],"target":retry["binding"]});
+    let revision = store
+        .save_workflows(snapshot.revision, snapshot.data.clone())
+        .unwrap();
+    snapshot.data["runs"]
+        .as_array_mut()
+        .unwrap()
+        .insert(0, retry);
+    let revision = store.save_workflows(revision, snapshot.data).unwrap();
+    store
+        .claim_workflow(revision, "second", Value::Null)
+        .unwrap();
+    let mut snapshot = store.workflows().unwrap().unwrap();
+    let run = &mut snapshot.data["runs"][0];
+    run["events"] = json!([{"request":"second","result":"passed","note":"build 2"}]);
+    run["request"] = json!("third");
+    run["node"] = json!("review");
+    run["status"] = json!("approval");
+    store
+        .save_workflows(snapshot.revision, snapshot.data)
+        .unwrap();
+    drop(store);
+
+    let store = SkillStore::new(&path).unwrap();
+    let mut snapshot = store.workflows().unwrap().unwrap();
+    let run = &mut snapshot.data["runs"][0];
+    assert_eq!(run["status"], "approval");
+    run["node"] = json!("end");
+    run["status"] = json!("done");
+    run["events"].as_array_mut().unwrap().extend([
+        json!({"request":"third","result":"approved"}),
+        json!({"request":"output","result":"passed"}),
+    ]);
+    run["request"] = json!("output");
+    assert!(store
+        .save_workflows(snapshot.revision, snapshot.data.clone())
+        .is_err());
+    snapshot.data["runs"][0]["request"] = json!("");
+    store
+        .save_workflows(snapshot.revision, snapshot.data)
+        .unwrap();
+    let saved = store.workflows().unwrap().unwrap().data;
+    assert_eq!(saved["runs"][0]["status"], "done");
+    assert_eq!(saved["runs"][1]["status"], "failed");
+}

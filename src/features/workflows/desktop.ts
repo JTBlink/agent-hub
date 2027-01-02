@@ -153,6 +153,9 @@ export const desktop: WorkflowPort = {
       [step.body, handoff?.trim()].filter(Boolean).join("\n\n"),
       run.request,
       previous?.request,
+      step.resume && !run.events.length
+        ? run.recovery?.failedRequests
+        : undefined,
     );
     return {
       prompt: prepared.prompt,

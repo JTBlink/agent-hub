@@ -24,7 +24,7 @@
     "status": "已有实现",
     "path": "/docs/prototypes/workflows/",
     "source": "docs/prototypes/workflows/",
-    "implementation": "多机编排复用正式工作台，预演节点绑定、版本、分步执行和审批。正式桌面用右侧 Agent 和 CLI 编排。原型中的数据、派发、本地指令解析和工单看板仅用于演示。"
+    "implementation": "多机编排复用正式工作台，预演节点绑定、单步模拟、版本、失败重试和审批。正式桌面用右侧 Agent 和 CLI 编排。原型中的数据、派发、本地指令解析和工单看板仅用于演示。"
   },
   {
     "id": "automation-devices",

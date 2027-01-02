@@ -60,6 +60,7 @@ export async function prepare(
   body: string,
   id: string,
   previous?: string,
+  failedRequests: readonly string[] = [],
 ) {
   const book = await current();
   const projects = await getProjects();
@@ -78,12 +79,24 @@ export async function prepare(
   const thread = prior
     ? book.threads.find((th) => th.id === prior.thread)
     : undefined;
+  // A failed continuation may already have appended its message. Do not
+  // resume through messages from a different attempt or manual conversation.
+  const priorIndex =
+    thread?.messages.findIndex((m) => m.id === prior?.message) ?? -1;
+  const allowedTail = new Set(
+    book.runs
+      .filter((r) => r.thread === thread?.id && failedRequests.includes(r.id))
+      .map((r) => r.message),
+  );
   if (
     previous &&
     (!thread ||
       thread.native ||
       thread.handoffAt ||
-      thread.messages.at(-1)?.id !== prior?.message ||
+      priorIndex < 0 ||
+      thread.messages
+        .slice(priorIndex + 1)
+        .some((m) => !allowedTail.has(m.id)) ||
       !previousTarget(thread, person, target.path))
   )
     throw Error(t("previousContext"));

@@ -467,3 +467,34 @@ button.wf-event:hover {
     padding: 14px;
   }
 }
+
+.wf-shell .wf-node[data-issue="true"] {
+  border-color: var(--color-warning);
+  border-style: dashed;
+}
+.wf-shell .wf-locate {
+  font-weight: 600;
+  color: inherit;
+  text-decoration: underline;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.wf-shell .wf-rehearse {
+  margin-bottom: 12px;
+  width: 100%;
+}
+.wf-attest {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 10px;
+  cursor: pointer;
+}
+.wf-attest input {
+  flex: none;
+  margin-top: 3px;
+  accent-color: var(--wf-main);
+}
+.wf-insert {
+  margin-top: 8px;
+}

@@ -74,6 +74,15 @@ export interface Receipt {
 export interface Run {
   id: string;
   flowId: string;
+  // Reference prior receipts separately. The journal only accepts each real request once.
+  recovery?: {
+    source: string;
+    attempt: number;
+    completed: Receipt[];
+    failedRequests?: string[];
+    target: Binding;
+  };
+  singleStep?: boolean;
   version: number;
   live: boolean;
   at: number;
@@ -133,44 +142,63 @@ export function nextStep(plan: Plan, step: Step, positive = true) {
   const id = positive ? step.next : step.otherwise;
   return id ? plan.steps.find((s) => s.id === id) : plan.steps[index + 1];
 }
+export interface PlanIssue {
+  code: "invalid" | "pathError" | "bindRequired";
+  step?: Step;
+  reason?: string;
+}
+
 export function validate(plan: Plan, live: boolean): string {
+  return diagnose(plan, live)?.code ?? "";
+}
+
+export function diagnose(plan: Plan, live: boolean): PlanIssue | undefined {
   if (!plan.name.trim() || !plan.steps.length || plan.steps.length > 100)
-    return "invalid";
+    return { code: "invalid" };
   const seen = new Set<string>(),
     reachable = new Set([plan.steps[0].id]);
   for (const s of plan.steps) {
     if (!s.name.trim() || !s.id || seen.has(s.id) || !reachable.has(s.id))
-      return "invalid";
+      return {
+        code: "invalid",
+        step: s,
+        reason: !s.name.trim() ? "missingName" : "disconnected",
+      };
     seen.add(s.id);
     if (s.kind === "output") continue;
     const next = nextStep(plan, s);
-    if (!next || seen.has(next.id)) return "pathError";
+    if (!next || seen.has(next.id)) return { code: "pathError", step: s };
     reachable.add(next.id);
     if (s.kind === "condition") {
       const no = nextStep(plan, s, false);
-      if (!no || no === next || seen.has(no.id)) return "pathError";
+      if (!no || no === next || seen.has(no.id))
+        return { code: "pathError", step: s };
       reachable.add(no.id);
     }
     if (!live || !executable(s)) continue;
+    if (!s.targets.length)
+      return { code: "bindRequired", step: s, reason: "missingTarget" };
+    if (s.kind === "agent" && !s.body.trim())
+      return { code: "bindRequired", step: s, reason: "missingInstruction" };
     if (
-      !s.targets.length ||
       (s.placement === "fixed" && s.targets.length !== 1) ||
       (s.placement === "inherit" &&
         !s.targets.some((t) => t.machine === plan.machine)) ||
       (s.placement === "upstream" &&
         !plan.steps.slice(0, plan.steps.indexOf(s)).some(executable)) ||
-      (s.kind === "agent" && !s.body.trim()) ||
       s.targets.some((b) =>
         s.kind === "agent" ? !("member" in b) : !("task" in b),
       )
     )
-      return "bindRequired";
+      return { code: "bindRequired", step: s };
   }
-  return live && !validatePaths(plan) ? "bindRequired" : "";
+  if (live) return invalidPath(plan);
+}
+export function receipts(run: Run) {
+  return [...(run.recovery?.completed ?? []), ...run.events];
 }
 export function priorMember(run: Run, member: MemberTarget) {
-  return run.events
-    .slice()
+  return receipts(run)
     .reverse()
     .find(
       (e) =>
@@ -185,8 +213,7 @@ export function choose(
   inventory: Inventory,
   active: Run[],
 ) {
-  const previous = run.events
-    .slice()
+  const previous = receipts(run)
     .reverse()
     .find((e) => e.binding)?.binding;
   const host =
@@ -203,7 +230,9 @@ export function choose(
     .map((r) => r.binding);
   const used = (t: Binding) =>
     busy.filter((b) => b?.machine === t.machine).length;
+  const pinned = run.events.length === 0 ? run.recovery?.target : undefined;
   const candidates = step.targets.filter((t) => {
+    if (pinned && bindingKey(t) !== bindingKey(pinned)) return false;
     if (host && t.machine !== host) return false;
     if (step.resume && "member" in t && !priorMember(run, t)) return false;
     if (!inventory.machines.some((m) => m.id === t.machine && m.online))
@@ -236,14 +265,15 @@ function enter(run: Run, step: Step, inventory: Inventory, active: Run[]): Run {
     return {
       ...base,
       status: "done",
+      // Only the receipt owns this ID. Keeping it active too makes the journal reject the final save.
+      request: "",
       events: [...base.events, receipt(base, "passed", step.body)],
     };
   const binding = choose(run, step, inventory, active);
   return {
     ...base,
     binding,
-    status:
-      binding || (!run.live && !step.targets.length) ? "ready" : "waiting",
+    status: binding || !run.live ? "ready" : "waiting",
   };
 }
 export function hasPendingRun(runs: Run[], flowId: string) {
@@ -320,9 +350,79 @@ export function advance(
   };
   if (action === "cancelled" || action === "failed" || action === "rejected")
     return { ...next, status: action };
+  if (r.singleStep && !r.live) return { ...next, status: "done" };
   const target = nextStep(r.plan, step, action !== "no");
   if (!target) throw Error("pathError");
   return enter(next, target, inventory, active);
+}
+// A single-step rehearsal never uses the dispatch port or sends a message.
+export function rehearse(flow: Flow, id: string, inventory: Inventory): Run {
+  const step = flow.draft.steps.find((s) => s.id === id);
+  if (!step || !step.name.trim()) throw Error("invalid");
+  const copy = structuredClone(step);
+  const run: Run = {
+    id: crypto.randomUUID(),
+    flowId: flow.id,
+    version: 0,
+    live: false,
+    singleStep: true,
+    at: Date.now(),
+    plan: { ...flow.draft, steps: [copy] },
+    node: id,
+    request: "",
+    status: "ready",
+    events: [],
+  };
+  return enter(run, copy, inventory, []);
+}
+
+export function retryFailed(
+  previous: Run,
+  inventory: Inventory,
+  active: Run[],
+): Run {
+  const end = previous.events.at(-1);
+  const step = previous.plan.steps.find((s) => s.id === previous.node);
+  if (
+    previous.status !== "failed" ||
+    end?.result !== "failed" ||
+    end.node !== previous.node ||
+    !step ||
+    !executable(step) ||
+    !previous.live ||
+    !end.binding ||
+    active.some((r) => r.recovery?.source === previous.id)
+  )
+    throw Error("notAllowed");
+  if (hasPendingRun(active, previous.flowId)) throw Error("pendingRun");
+  const recovery = {
+    source: previous.id,
+    attempt: (previous.recovery?.attempt ?? 1) + 1,
+    completed: receipts(previous).slice(0, -1),
+    target: end.binding,
+    failedRequests: step.resume
+      ? [
+          ...(previous.events.length === 1
+            ? (previous.recovery?.failedRequests ?? [])
+            : []),
+          end.request,
+        ]
+      : undefined,
+  };
+  return enter(
+    {
+      ...previous,
+      id: crypto.randomUUID(),
+      at: Date.now(),
+      recovery,
+      events: [],
+      sentAt: undefined,
+      baseline: undefined,
+    },
+    step,
+    inventory,
+    active,
+  );
 }
 export function record(data: Book, run: Run): Book {
   const rows = [run, ...data.runs.filter((r) => r.id !== run.id)];
@@ -344,7 +444,7 @@ export function publish(flow: Flow, plan: Plan): Flow {
 
 // A publishable path must have a compatible predecessor on every incoming
 // branch. Routing never falls back to a different machine for a resumed step.
-function validatePaths(plan: Plan): boolean {
+function invalidPath(plan: Plan): PlanIssue | undefined {
   const prior = new Map<string, Set<string>>();
   const sessions = new Map<string, Set<string>>();
   prior.set(plan.steps[0].id, new Set([""]));
@@ -359,7 +459,7 @@ function validatePaths(plan: Plan): boolean {
         if (
           [...hosts].some((host) => !candidates.some((b) => b.machine === host))
         )
-          return false;
+          return { code: "bindRequired", step: s, reason: "missingHost" };
       } else hosts = new Set(candidates.map((b) => b.machine));
       if (
         s.resume &&
@@ -368,7 +468,7 @@ function validatePaths(plan: Plan): boolean {
             (b) => !("member" in b) || b.native || !known.has(bindingKey(b)),
           ))
       )
-        return false;
+        return { code: "bindRequired", step: s, reason: "missingSession" };
       if (s.kind === "agent" && candidates.length === 1)
         known.add(bindingKey(candidates[0]));
     }
@@ -385,5 +485,4 @@ function validatePaths(plan: Plan): boolean {
       prior.set(dst.id, new Set([...(prior.get(dst.id) ?? []), ...hosts]));
     }
   }
-  return true;
 }

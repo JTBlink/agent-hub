@@ -95,3 +95,49 @@ export function targetLabel(b: Binding, t: Text) {
       : ["#" + b.revision]),
   ].join(" · ");
 }
+
+// Inserting on a branch splices its existing edge. A new condition gets a
+// separate negative exit, including when the old destination was explicit.
+export function insertStep(
+  plan: Plan,
+  index: number,
+  node: Step,
+  negativeName: string,
+): Plan {
+  const steps = plan.steps.slice();
+  const source = steps[index];
+  const beforeOutput = source?.kind === "output" && node.kind !== "output";
+  const at = beforeOutput ? index : index + 1;
+  if (beforeOutput) {
+    for (const [i, step] of steps.entries()) {
+      if (step.next === source.id || step.otherwise === source.id)
+        steps[i] = {
+          ...step,
+          next: step.next === source.id ? node.id : step.next,
+          otherwise: step.otherwise === source.id ? node.id : step.otherwise,
+        };
+    }
+  } else if (
+    source?.next &&
+    source.kind !== "output" &&
+    node.kind !== "output"
+  ) {
+    node = { ...node, next: source.next };
+    // An implicit negative exit still points to the original following step.
+    steps[index] = {
+      ...source,
+      next: node.id,
+      otherwise:
+        source.kind === "condition"
+          ? (source.otherwise ?? steps[at]?.id)
+          : source.otherwise,
+    };
+  }
+  if (node.kind === "condition") {
+    const negative = blankStep("output", negativeName);
+    node = { ...node, otherwise: negative.id };
+    steps.push(negative);
+  }
+  steps.splice(at, 0, node);
+  return { ...plan, steps };
+}

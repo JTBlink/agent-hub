@@ -7,6 +7,10 @@ import {
   publish,
   record,
   start,
+  rehearse,
+  retryFailed,
+  receipts,
+  diagnose,
   validate,
   type Inventory,
   type Flow,
@@ -14,7 +18,7 @@ import {
   type MemberTarget,
   type AutomationTarget,
 } from "../engine";
-import { parsePlan, portable } from "../definitions";
+import { insertStep, parsePlan, portable } from "../definitions";
 const member: MemberTarget = {
   name: "A",
   member: "1",
@@ -202,4 +206,181 @@ it("keeps room to resolve a pending run by expiring only old completed history",
   const state = fitBook({ ...emptyBook(), runs: [r, old] }, 120000);
   expect(state.runs).toEqual([r]);
   expect(() => fitBook(state, 1000)).toThrow("WORKFLOW_LIMIT");
+});
+
+it("creates distinct exits and diagnoses the exact step blocking release", () => {
+  const plan = sample().draft;
+  plan.steps[0].next = plan.steps[1].id;
+  const fork = blankStep("condition", "Review?");
+  const draft = insertStep(plan, 0, fork, "Skip");
+  expect(validate(draft, true)).toBe("");
+  expect(draft.steps[0].next).toBe(fork.id);
+  expect(draft.steps[1].next).toBe(plan.steps[1].id);
+  expect(draft.steps[1].otherwise).toBe(draft.steps.at(-1)?.id);
+  expect(plan.steps[0].next).toBe(plan.steps[1].id);
+  draft.steps[2].targets = [];
+  expect(diagnose(draft, true)).toMatchObject({
+    step: { name: "Test" },
+    reason: "missingTarget",
+  });
+  expect(validate(draft, false)).toBe("");
+});
+
+it("rehearses just one offline or upstream step without executing later steps", () => {
+  const f = sample();
+  const inv = { targets: [], machines: [] };
+  const run = rehearse(f, f.draft.steps[1].id, inv);
+  expect(run).toMatchObject({ live: false, singleStep: true, status: "ready" });
+  const done = advance(run, "passed", "", inv, []);
+  expect(done.status).toBe("done");
+  expect(done.events.map((e) => e.node)).toEqual([f.draft.steps[1].id]);
+  expect(start(f, false, inv, []).status).toBe("ready");
+  expect(start(f, true, inv, []).status).toBe("waiting");
+  expect(() => retryFailed(done, inv, [])).toThrow();
+});
+
+it("preserves the published path on retry, without replaying earlier requests or skipping approval", () => {
+  const f = sample();
+  const first = start(f, true, inventory, []);
+  const build = advance(
+    { ...first, status: "verify" },
+    "passed",
+    "commit abc",
+    inventory,
+    [],
+  );
+  const failed = advance(
+    { ...build, status: "verify" },
+    "failed",
+    "build 45",
+    inventory,
+    [],
+  );
+  const saved = structuredClone(failed);
+  const retry = retryFailed(failed, inventory, [failed]);
+  expect(failed).toEqual(saved);
+  expect(retry).toMatchObject({
+    status: "ready",
+    node: build.node,
+    binding: task,
+    version: 1,
+    events: [],
+    recovery: { source: failed.id, attempt: 2 },
+  });
+  expect(retry.id).not.toBe(failed.id);
+  expect(retry.request).not.toBe(build.request);
+  expect(receipts(retry)).toEqual([failed.events[0]]);
+  expect(() => retryFailed(failed, inventory, [retry])).toThrow();
+  expect(() =>
+    retryFailed({ ...failed, status: "verify" }, inventory, []),
+  ).toThrow();
+  const again = advance(
+    { ...retry, status: "verify" },
+    "failed",
+    "build 46",
+    inventory,
+    [],
+  );
+  const third = retryFailed(again, inventory, [failed, again]);
+  expect(third.recovery?.attempt).toBe(3);
+  expect(receipts(third)).toEqual([failed.events[0]]);
+  const approval = advance(
+    { ...third, status: "verify" },
+    "passed",
+    "build 47",
+    inventory,
+    [],
+  );
+  expect(approval.status).toBe("approval");
+  expect(
+    advance(structuredClone(approval), "approved", "", inventory, []).status,
+  ).toBe("done");
+});
+
+it("pins even an auto-selected failed target on retry and rejects concurrent runs", () => {
+  const f = sample();
+  f.draft.steps[1].placement = "auto";
+  f.draft.steps[1].targets = [task, local];
+  const release = publish(f, f.draft);
+  const first = start(release, true, inventory, []);
+  const run = advance(
+    { ...first, status: "verify" },
+    "passed",
+    "ok",
+    inventory,
+    [],
+  );
+  const failed = advance(
+    { ...run, status: "verify" },
+    "failed",
+    "build 48",
+    inventory,
+    [],
+  );
+  expect(() => retryFailed(failed, inventory, [first])).toThrow("pendingRun");
+  const stale = { ...inventory, targets: [local, { ...task, revision: 2 }] };
+  const wait = retryFailed(failed, stale, [failed]);
+  expect(wait.status).toBe("waiting");
+  expect(advance(wait, "refresh", "", inventory, []).binding).toEqual(task);
+});
+
+it("saves a terminal output request only in the receipt, including a workflow with no dispatch", () => {
+  const f = sample();
+  const end = blankStep("output", "Report");
+  const plan = { ...f.draft, steps: [end] };
+  const only = start(publish(f, plan), true, inventory, []);
+  const direct = publish(f, { ...plan, steps: [f.draft.steps[0], end] });
+  const first = start(direct, true, inventory, []);
+  const done = advance(
+    { ...first, status: "verify" },
+    "passed",
+    "verified",
+    inventory,
+    [],
+  );
+  const approval = start(
+    publish(f, { ...plan, steps: [blankStep("approval", "Review"), end] }),
+    true,
+    inventory,
+    [],
+  );
+  const approved = advance(approval, "approved", "", inventory, []);
+  for (const result of [only, done, approved]) {
+    expect(result.status).toBe("done");
+    expect(result.request).toBe("");
+    expect(result.events.at(-1)?.request).toBeTruthy();
+    const ids = result.events.map((r) => r.request);
+    expect(new Set(ids).size).toBe(ids.length);
+  }
+});
+
+it("keeps the original implicit negative exit when inserting into an explicit yes branch", () => {
+  const no = blankStep("output", "No");
+  const yes = blankStep("output", "Yes");
+  const source = { ...blankStep("condition", "Original"), next: yes.id };
+  const nested = blankStep("condition", "Nested");
+  const plan = insertStep(
+    { name: "Review", machine: "local", steps: [source, no, yes] },
+    0,
+    nested,
+    "Skip",
+  );
+  expect(validate(plan, true)).toBe("");
+  expect(plan.steps[0]).toMatchObject({ next: nested.id, otherwise: no.id });
+  expect(plan.steps[1].next).toBe(yes.id);
+});
+
+it("points to a missing host before diagnosing a resumed session", () => {
+  const draft = sample().draft;
+  draft.steps[1] = { ...draft.steps[1], placement: "fixed", targets: [local] };
+  draft.steps[2] = {
+    ...draft.steps[0],
+    id: "continue",
+    placement: "upstream",
+    resume: true,
+  };
+  expect(diagnose(draft, true)).toMatchObject({
+    step: { id: "continue" },
+    reason: "missingHost",
+  });
 });

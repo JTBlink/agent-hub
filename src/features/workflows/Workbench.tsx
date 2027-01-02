@@ -26,13 +26,14 @@ import {
 } from "lucide-react";
 import { getErrorMessage } from "../../lib/error";
 import {
-  advance,
+  diagnose,
+  rehearse,
+  type Run,
   emptyBook,
   hasPendingRun,
   publish,
   record,
   start,
-  validate,
   type Book,
   type Flow,
   type Inventory,
@@ -40,8 +41,8 @@ import {
   type Snapshot,
 } from "./engine";
 import { newPlan, parsePlan, portable } from "./definitions";
-import { Editor } from "./Editor";
-import { RunView } from "./RunView";
+import { Editor, PlanWarning } from "./Editor";
+import { RunPanel } from "./RunPanel";
 import type { WorkflowPort } from "./ports";
 import "./workflows.css";
 
@@ -84,9 +85,10 @@ export function Workbench({
   const saved = data.flows.find((f) => f.id === id) ?? data.flows[0];
   const current = editing ?? saved;
   const run = data.runs.find((r) => r.id === runId);
-  const approvals = data.runs.filter((r) => r.status === "approval");
+  const approvals = data.runs.filter((r) => r.live && r.status === "approval");
   const list = page === "approvals" ? approvals : data.runs;
   const touched = !!editing;
+  const [locationRequest, locate] = useState(0);
   const [chosen, choose] = useState("");
   const [scale, zoom] = useState(1);
   const selected =
@@ -106,7 +108,8 @@ export function Workbench({
     choose("");
     zoom(1);
   }
-  const issue = current && validate(current.draft, false);
+  const issue = current && diagnose(current.draft, false);
+  const problem = issue ?? (current && diagnose(current.draft, true));
   function error(cause: unknown) {
     const code = getErrorMessage(cause, t("invalid"));
     return t(code, { defaultValue: code });
@@ -208,14 +211,15 @@ export function Workbench({
       if (release) versions(true);
     });
   }
+  async function openRun(row: Run) {
+    await commit(record(data, row));
+    navigate("runs");
+    focus(row.id);
+  }
   function launch(live: boolean, version?: number) {
-    void perform(async () => {
-      const next = data;
-      const row = start(current, live, inventory, next.runs, version);
-      await commit(record(next, row));
-      navigate("runs");
-      focus(row.id);
-    });
+    void perform(async () =>
+      openRun(start(current, live, inventory, data.runs, version)),
+    );
   }
   function download() {
     const url = URL.createObjectURL(
@@ -446,41 +450,20 @@ export function Workbench({
           {!snapshot ? (
             <div className="wf-empty">{!message && t("loading")}</div>
           ) : run ? (
-            <RunView
-              key={run.request + run.status + run.events.length}
+            <RunPanel
               run={run}
+              message={message}
+              snapshot={snapshot}
+              inventory={inventory}
               port={port}
               busy={busy}
               visit={visit}
               back={() => navigate(page)}
-              commit={(choice, note) =>
-                void perform(async () => {
-                  const targets =
-                    choice === "refresh"
-                      ? await refresh(
-                          run.plan.steps
-                            .find((s) => s.id === run.node)
-                            ?.targets.filter((b) => "task" in b)
-                            .map((b) => b.machine),
-                        )
-                      : inventory;
-                  await commit(
-                    record(
-                      data,
-                      advance(run, choice, note, targets, data.runs),
-                    ),
-                  );
-                })
-              }
-              send={(prepared) =>
-                void perform(async () => {
-                  try {
-                    await prepared.send(snapshot.revision);
-                  } finally {
-                    set(await port.load());
-                  }
-                })
-              }
+              open={openRun}
+              save={commit}
+              perform={perform}
+              refresh={refresh}
+              reload={set}
             />
           ) : page !== "studio" ? (
             <Records
@@ -554,7 +537,7 @@ export function Workbench({
                       "publish",
                       <Send size={14} />,
                       () => save(true),
-                      !!issue,
+                      !!problem,
                       true,
                     )}
                   </>
@@ -574,10 +557,26 @@ export function Workbench({
                 />
               ) : (
                 <>
-                  {issue && <div className="wf-warning">{t(issue)}</div>}
+                  {problem && (
+                    <PlanWarning
+                      problem={problem}
+                      plan={current.draft}
+                      pick={(id) => {
+                        choose(id);
+                        locate((n) => n + 1);
+                      }}
+                    />
+                  )}
                   <Editor
                     membersEnabled={membersEnabled}
                     key={current.id}
+                    locationRequest={locationRequest}
+                    problem={problem?.step?.id}
+                    rehearse={(id) =>
+                      void perform(async () =>
+                        openRun(rehearse(current, id, inventory)),
+                      )
+                    }
                     plan={current.draft}
                     change={(draft) => edit({ ...current, draft })}
                     inventory={inventory}
