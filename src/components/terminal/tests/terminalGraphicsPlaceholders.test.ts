@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import type { Terminal } from "@xterm/xterm";
 import { expect, it } from "vitest";
+import { joinedDiacritic } from "../terminalGraphicsDiacritics";
 import {
   createTerminalPlaceholders,
   PLACEHOLDER,
@@ -72,28 +73,41 @@ it("covers each row of placeholder cells with the matching slice of the image", 
     clientHeight: { value: 40 },
   });
   let stored = true;
-  const placeholders = createTerminalPlaceholders(terminal, layer, (id) =>
-    stored && id === 9
-      ? {
-          url: "data:image/png;base64,AA",
-          width: 100,
-          height: 100,
-          columns: 2,
-          rows: 2,
-        }
-      : undefined,
+  const sizes: number[] = [];
+  const placeholders = createTerminalPlaceholders(
+    terminal,
+    layer,
+    (id, columns) => {
+      sizes.push(columns);
+      return stored && id === 9
+        ? { url: "data:image/png;base64,AA", width: 100, height: 100, rows: 2 }
+        : undefined;
+    },
   );
   rendered();
   const tiles = [...layer.children] as HTMLElement[];
   expect(tiles.map((tile) => [tile.style.left, tile.style.top])).toEqual([
-    ["10px", "0px"],
-    ["10px", "20px"],
+    ["25%", "0%"],
+    ["25%", "50%"],
   ]);
-  expect(tiles[0].style.width).toBe("20px");
-  expect(tiles[0].style.backgroundSize).toBe("20px 20px");
-  expect(tiles[1].style.backgroundPosition).toBe("0px -10px");
+  expect(sizes).toEqual([2, 2]);
+  expect(tiles[0].style.width).toBe("50%");
+  // A square image in a 2x2 box of 10x20 cells is one row tall, centred half a row down.
+  const pictures = tiles.map((tile) => tile.querySelector("img")!.style);
+  expect([pictures[0].width, pictures[0].height]).toEqual(["100%", "100%"]);
+  expect(pictures.map((style) => style.top)).toEqual(["50%", "-50%"]);
 
   stored = false;
   placeholders.render();
   expect(tiles.every((tile) => tile.hidden)).toBe(true);
+});
+
+it("reads marks the output stream rewrote into joined code points", () => {
+  expect(
+    readPlaceholder(
+      PLACEHOLDER +
+        String.fromCodePoint(joinedDiacritic(3), joinedDiacritic(250)),
+      5,
+    ),
+  ).toEqual({ id: 5, row: 3, column: 250 });
 });

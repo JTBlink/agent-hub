@@ -40,5 +40,9 @@
 
 .terminal-emulator .terminal-graphics-tile {
   position: absolute;
-  background-repeat: no-repeat;
+  overflow: hidden;
+}
+
+.terminal-emulator .terminal-graphics-tile img {
+  display: block;
 }

@@ -25,28 +25,41 @@ try {
   }
   const read = () =>
     evaluate(
-      `JSON.stringify((()=>{const screen=document.querySelector('.xterm-screen');const cell=screen.clientWidth/80;const row=screen.clientHeight/24;return [...document.querySelectorAll('.terminal-graphics-tile')].filter(t=>!t.hidden).map(t=>({x:Math.round(parseFloat(t.style.left)/cell),y:Math.round(parseFloat(t.style.top)/row),columns:Math.round(parseFloat(t.style.width)/cell),shift:Math.round(-parseFloat(t.style.backgroundPosition.split(' ')[1])/row),image:t.style.backgroundImage.length>20}))})())`,
+      `JSON.stringify([...document.querySelectorAll('.terminal-graphics-tile')].filter(t=>!t.hidden).map(t=>{const n=(v,of)=>Math.round(parseFloat(v)*of/100);const img=t.querySelector('img');return [n(t.style.left,80),n(t.style.top,24),n(t.style.width,80),Math.round(-parseFloat(img.style.top)/100),img.naturalWidth>0]}))`,
     ).then(JSON.parse);
-  const tiles = await read();
-  // Six rows of the PNG, four of the raw image; the unknown image draws nothing.
-  assert.deepEqual(
-    tiles.map(({ x, y, columns, shift }) => [x, y, columns, shift]),
-    [
-      ...[0, 1, 2, 3, 4, 5].map((row) => [0, 1 + row, 24, row]),
-      ...[0, 1, 2, 3].map((row) => [0, 8 + row, 8, row]),
-    ],
+  const rows = (top, count, columns, shift = (row) => row) =>
+    Array.from({ length: count }, (_, row) => [
+      0,
+      top + row,
+      columns,
+      shift(row),
+      true,
+    ]);
+  // Column 35 uses a diacritic xterm would otherwise give its own cell, pushing the row past its edge.
+  assert.equal(
+    await evaluate(
+      "[1,6].map(y=>window.terminal.buffer.active.getLine(y).getCell(40).getChars()).join('')",
+    ),
+    "||",
   );
-  assert.ok(tiles.every((tile) => tile.image));
+  // The unknown image draws nothing.
+  const drawn = [...rows(1, 6, 40), ...rows(7, 2, 10), ...rows(10, 4, 8)];
+  assert.deepEqual(await read(), drawn);
   assert.deepEqual(await evaluate("JSON.stringify(window.replies)"), "[]");
   if (process.argv[2])
     await request(
       `/screenshot?target=${targetId}&file=${encodeURIComponent(process.argv[2])}`,
     );
-  // Deleting the image hands the cells back to the terminal text.
-  await evaluate(
-    "new Promise(r=>window.graphics.write(new TextEncoder().encode('\\x1b_Ga=d,d=I,i=9,q=2\\x1b\\\\'),()=>r(true)))",
-  );
-  assert.equal((await read()).length, 6);
+  const send = (command) =>
+    evaluate(
+      `new Promise(r=>window.graphics.write(new TextEncoder().encode('\\x1b_G${command}\\x1b\\\\'),()=>r(true)))`,
+    );
+  // While the image has another placement, cells of a removed one keep drawing at their own width.
+  await send("a=d,d=i,i=70000,p=1,q=2");
+  assert.deepEqual(await read(), drawn);
+  // Deleting an image hands its cells back to the terminal text.
+  await send("a=d,d=I,i=9,q=2");
+  assert.equal((await read()).length, 8);
   console.log("terminal graphics ok");
 } finally {
   await request(`/close?target=${targetId}`);

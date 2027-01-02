@@ -1,6 +1,7 @@
 import type { IBuffer, IMarker, Terminal } from "@xterm/xterm";
 import {
   createTerminalGraphicsStream,
+  createTerminalPlaceholderStream,
   GRAPHICS_OSC,
 } from "./terminalGraphicsStream";
 import { createTerminalPlaceholders } from "./terminalGraphicsPlaceholders";
@@ -80,6 +81,7 @@ export function createTerminalGraphics(
   if (!screen)
     return { write: terminal.write.bind(terminal), clear() {}, dispose() {} };
   const convert = createTerminalGraphicsStream();
+  const join = createTerminalPlaceholderStream();
   const layer = document.createElement("div");
   layer.className = "terminal-graphics";
   layer.setAttribute("aria-hidden", "true");
@@ -87,12 +89,24 @@ export function createTerminalGraphics(
 
   const rasters = new Map<number, Raster>();
   const placements = new Map<number, Placement>();
-  const virtual = new Map<number, { columns: number; rows: number }>();
-  const placeholders = createTerminalPlaceholders(terminal, layer, (id) => {
-    const raster = rasters.get(id);
-    const box = virtual.get(id);
-    return raster && box && { ...raster, ...box };
-  });
+  // One image can be shown at several sizes at once, each a placement of its own.
+  const virtual = new Map<
+    number,
+    Map<number, { columns: number; rows: number }>
+  >();
+  const placeholders = createTerminalPlaceholders(
+    terminal,
+    layer,
+    (id, columns) => {
+      const raster = rasters.get(id);
+      const boxes = virtual.get(id);
+      if (!raster || !boxes) return;
+      let rows: number | undefined;
+      for (const box of boxes.values())
+        if (box.columns === columns) rows = box.rows;
+      return { ...raster, rows };
+    },
+  );
   let transfer: Transfer | undefined;
   let storage = 0;
   let pixels = 0;
@@ -103,8 +117,12 @@ export function createTerminalGraphics(
     placement?.marker?.dispose();
     placement?.image.remove();
   };
-  const removeVirtual = (id: number) => {
-    if (virtual.delete(id)) placeholders.render();
+  const removeVirtual = (id: number, placement?: number) => {
+    const boxes = virtual.get(id);
+    if (!boxes) return;
+    if (placement) boxes.delete(placement);
+    if (!placement || !boxes.size) virtual.delete(id);
+    placeholders.render();
   };
   const removeImage = (id: number) => {
     removePlacement(id);
@@ -147,10 +165,14 @@ export function createTerminalGraphics(
     const raster = rasters.get(id);
     if (!raster) return false;
     if (options.U === "1") {
-      virtual.set(id, {
+      const boxes = virtual.get(id) ?? new Map();
+      const placement = Number(options.p) || 0;
+      boxes.delete(placement);
+      boxes.set(placement, {
         columns: Number(options.c) || 0,
         rows: Number(options.r) || 0,
       });
+      virtual.set(id, boxes);
       placeholders.render();
       return true;
     }
@@ -215,7 +237,7 @@ export function createTerminalGraphics(
       switch (options.d) {
         case "i":
           removePlacement(id);
-          removeVirtual(id);
+          removeVirtual(id, Number(options.p) || 0);
           break;
         case "I":
           removeImage(id);
@@ -261,7 +283,10 @@ export function createTerminalGraphics(
       reply(imageId, header, false);
       return;
     }
+    // Sending an image again under its id replaces the pixels and keeps its placements.
+    const kept = virtual.get(imageId);
     removeImage(imageId);
+    if (kept) virtual.set(imageId, kept);
     while (
       rasters.size >= MAX_IMAGES ||
       storage + raster.bytes > MAX_STORAGE_BYTES ||
@@ -297,7 +322,7 @@ export function createTerminalGraphics(
   ];
   return {
     write(bytes: Uint8Array, done?: () => void) {
-      terminal.write(convert(bytes), done);
+      terminal.write(join(convert(bytes)), done);
     },
     clear,
     dispose() {
