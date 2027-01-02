@@ -1,11 +1,11 @@
 import { firstBook } from "../../../src/features/agent-team/model";
+import { roster } from "../../../src/features/agent-team/rooms";
 export { audience, roster } from "../../../src/features/agent-team/rooms";
 export type { Room } from "../../../src/features/agent-team/model";
 export const defaults = firstBook("协调任务分派，跟进执行与验收。");
 export type Person = {
   id: string;
   name: string;
-  team: boolean;
   role: string;
   tool: string;
   host: string;
@@ -32,6 +32,12 @@ export const plans = [
   ["研发复盘", "每天 07:10", "汇总合入与验证结果"],
 ];
 export type Job = {
+  discussion?: number;
+  body?: string;
+  criteria?: string;
+  roomId?: string;
+  reviewer?: string;
+  thread?: string;
   id: number;
   name: string;
   owner: string;
@@ -44,6 +50,8 @@ export const states = ["待处理", "进行中", "待验收", "已归档"];
 export const examples: Job[] = [
   {
     id: 1416,
+    roomId: "auto-room",
+    thread: "auto",
     name: "升级后个人词库同步失败",
     project: "desktop",
     stage: 2,
@@ -57,6 +65,8 @@ export const examples: Job[] = [
   },
   {
     id: 1428,
+    roomId: "dev-room",
+    thread: "dev",
     name: "排查首次启动时的配置加载延迟",
     project: "agent-hub",
     stage: 1,
@@ -89,6 +99,7 @@ export type Line = {
   body: string;
   at: string;
   job?: number;
+  requirement?: number;
 };
 export type Chat = {
   images?: import("../../../src/lib/deliveryImages").DraftImage[];
@@ -104,6 +115,10 @@ export type Chat = {
   seat?: string;
   context?: boolean;
 };
+export function discussion(chat: Chat) {
+  return chat.lines.filter((message) => !message.job && !message.requirement);
+}
+
 export const chats: Chat[] = [
   {
     id: "report",
@@ -155,7 +170,7 @@ export const chats: Chat[] = [
     lines: [
       { body: "本周反馈有哪些？", at: "昨天" },
       {
-        body: "反馈汇总已加入待处理列表，可以在小队里调整执行成员。",
+        body: "反馈汇总已加入待处理列表，可以在任务页查看进度。",
         job: 1431,
         from: "coco",
         name: "Coco",
@@ -170,3 +185,119 @@ export const clock = () =>
     minute: "2-digit",
     hour12: false,
   });
+
+// Fictional conversations for reviewing the combined workspace. Product defaults stay unchanged.
+export const demoPeople: Person[] = [
+  coco,
+  {
+    ...coco,
+    id: "reviewer",
+    name: "Reviewer",
+    role: "检查代码变更，核对回归结果",
+    tool: "Claude Code",
+    projects: [...projects],
+    memory: "",
+    notes: {},
+    skills: "代码评审",
+  },
+  {
+    ...coco,
+    id: "builder",
+    name: "Builder",
+    role: "构建桌面版本，验证安装包",
+    host: "build-01",
+    projects: ["desktop"],
+    memory: "",
+    notes: {},
+    skills: "构建、打包",
+  },
+];
+export const demoRooms = [
+  {
+    ...roster("AgentHub 开发组", ["coco", "reviewer", "builder"]),
+    id: "dev-room",
+  },
+  { ...roster("AutoTeam", ["coco", "builder"]), id: "auto-room" },
+];
+
+export const demoChats: Chat[] = [
+  {
+    id: "dev",
+    owner: "dev-room",
+    project: "agent-hub",
+    title: "工作区侧栏",
+    draft: "",
+    lines: [
+      { body: "检查工作空间切换后是否保留聊天草稿。", at: "10:42" },
+      {
+        from: "reviewer",
+        name: "Reviewer",
+        body: "我会核对切换项目、切换终端和返回群聊这三条路径。",
+        at: "10:43",
+      },
+      {
+        from: "coco",
+        name: "Coco",
+        body: "还需要覆盖窄窗口。可以把这条检查分给 Reviewer，结果回到这里验收。",
+        at: "10:44",
+      },
+    ],
+  },
+  {
+    id: "review",
+    owner: "reviewer",
+    project: "agent-hub",
+    title: "检查分屏",
+    draft: "",
+    lines: [
+      { body: "检查两个分屏是否会串用草稿。", at: "10:34" },
+      {
+        from: "reviewer",
+        name: "Reviewer",
+        body: "正在对照两个窗格的会话记录。",
+        at: "10:35",
+      },
+    ],
+  },
+  ...chats.slice(0, 1),
+  {
+    id: "auto",
+    owner: "auto-room",
+    project: "desktop",
+    title: "构建验收",
+    draft: "",
+    lines: [
+      { body: "升级后的词库同步修好了吗？", at: "10:19" },
+      {
+        from: "coco",
+        name: "Coco",
+        body: "已提交修复，macOS 升级后首次启动可以同步个人词库，Windows 尚未验证。",
+        at: "10:20",
+      },
+      {
+        from: "system",
+        name: "任务",
+        body: "已关联当前任务。",
+        at: "10:20",
+        job: 1416,
+      },
+    ],
+  },
+  {
+    id: "build",
+    owner: "builder",
+    project: "desktop",
+    title: "安装包验证",
+    draft: "",
+    lines: [
+      { body: "昨天的安装包验证通过了吗？", at: "09:52" },
+      {
+        from: "builder",
+        name: "Builder",
+        body: "macOS 安装包已验证通过。",
+        at: "09:53",
+      },
+    ],
+  },
+  ...chats.slice(1),
+];

@@ -1,0 +1,434 @@
+.demo .directory[hidden] {
+  display: none;
+}
+.demo .directory {
+  width: clamp(268px, 23vw, 336px);
+  padding-bottom: 0;
+}
+.demo .ws-panel {
+  font-size: 13px;
+  overflow: auto;
+}
+.demo .ws-chats,
+.demo .ws-projects {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.demo .ws-chats {
+  flex: 0 1 auto;
+  min-height: 39px;
+  max-height: 48%;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.demo .ws-projects {
+  min-height: 44px;
+  flex: 1;
+  max-height: none;
+  border: 0;
+}
+
+.demo .ws-chat-list,
+.demo .ws-tree {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  padding: 0 1px 3px;
+}
+.demo .ws-tree {
+  padding-bottom: 16px;
+}
+.demo .ws-panel header {
+  padding: 0;
+  gap: 2px;
+}
+.demo .ws-heading,
+.demo .ws-manage,
+.demo .ws-pin,
+.demo .ws-open {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+  color: var(--sub);
+  min-height: 28px;
+  border-radius: 5px;
+  font-size: 12px;
+}
+.demo .ws-heading {
+  text-align: left;
+  padding: 0 5px;
+}
+.demo .ws-heading span:first-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.demo header .ws-heading {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.demo .ws-heading small {
+  margin-left: auto;
+  color: var(--muted);
+}
+.demo .ws-heading:hover,
+.demo .ws-pin:hover,
+.demo .ws-manage:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.demo .ws-manage {
+  padding: 0 6px;
+  gap: 4px;
+}
+.demo .ws-manage[aria-pressed="true"] {
+  color: var(--blue);
+  background: var(--pale);
+}
+.demo .ws-chats .search {
+  margin: 0 1px 6px;
+}
+.demo .ws-conversation {
+  display: flex;
+  gap: 1px;
+  align-items: center;
+  border-radius: 6px;
+  position: relative;
+  margin-bottom: 1px;
+  padding-right: 3px;
+}
+.demo .ws-conversation:hover,
+.demo .ws-conversation:focus-within {
+  background: var(--hover);
+}
+.demo .ws-conversation[data-selected="true"] {
+  background: var(--color-surface-active);
+}
+.demo .ws-conversation[data-selected="true"]::before {
+  content: "";
+  width: 2px;
+  height: 17px;
+  position: absolute;
+  left: 0;
+  border-radius: 3px;
+  background: var(--blue);
+}
+.demo .ws-open {
+  height: 35px;
+  padding: 0 0 0 9px;
+  flex: 1;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  gap: 9px;
+}
+.demo .ws-name {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.demo .ws-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  background: rgb(var(--palette-blue) / 0.13);
+  color: var(--blue);
+  border-radius: 7px;
+}
+.demo .ws-avatar.room {
+  background: rgb(var(--palette-teal) / 0.12);
+  color: var(--teal);
+}
+.demo .ws-avatar.reviewer {
+  background: rgb(var(--palette-violet) / 0.14);
+  color: var(--violet);
+}
+.demo .ws-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  padding: 0 4px;
+  height: 16px;
+  border-radius: 9px;
+  font-size: 11px;
+  background: var(--blue);
+  color: var(--color-on-accent);
+  font-weight: 600;
+}
+.demo .ws-pin {
+  width: 25px;
+  justify-content: center;
+  opacity: 0;
+}
+.demo .ws-pin[aria-pressed="true"],
+.demo .ws-conversation:hover .ws-pin,
+.demo .ws-pin:focus-visible {
+  opacity: 1;
+}
+.demo .ws-unpin,
+.demo .ws-pin:hover .ws-pinned {
+  display: none;
+}
+.demo .ws-pin:hover .ws-unpin {
+  display: inline;
+}
+.demo .ws-pulse,
+.demo .ws-online {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  background: var(--color-success);
+  border-radius: 50%;
+}
+.demo .ws-pulse {
+  background: transparent;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--blue);
+  border-right-color: transparent;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .demo .ws-pulse {
+    animation: ws-spin 1.5s linear infinite;
+  }
+}
+@keyframes ws-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.demo .ws-host {
+  padding-right: 10px;
+}
+.demo .ws-folders {
+  padding-left: 10px;
+}
+.demo .ws-folders .ws-heading {
+  width: 100%;
+  min-height: 32px;
+}
+.demo .ws-children {
+  margin-left: 11px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
+}
+.demo .manager {
+  display: grid;
+  gap: 16px;
+}
+.demo .manager-search {
+  padding: 0 12px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--paper);
+  color: var(--sub);
+}
+.demo .manager-search:focus-within {
+  border-color: var(--blue);
+}
+.demo .manager-search input {
+  background: transparent;
+  outline: none;
+  color: var(--text);
+}
+.demo .member-line {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 2fr) minmax(105px, 1fr) minmax(92px, 0.8fr)
+    116px;
+  gap: 12px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding: 16px 5px;
+}
+.demo .member-line.headings {
+  padding-block: 10px;
+  color: var(--sub);
+  font-size: 12px;
+}
+.demo .member-line .member-name {
+  text-align: left;
+  min-width: 0;
+  gap: 12px;
+}
+.demo .member-name:hover b {
+  color: var(--blue);
+}
+.demo .member-line small,
+.demo .member-name b {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.demo .member-line small {
+  margin-top: 3px;
+}
+.demo .member-line .subtle {
+  min-height: 32px;
+  padding: 0 7px;
+  gap: 5px;
+}
+.demo .member-line > :last-child {
+  justify-content: flex-end;
+  text-align: right;
+}
+.demo .summary-origin {
+  display: grid;
+  gap: 7px;
+  padding: 12px 15px;
+  border-radius: 8px;
+  background: var(--pale);
+  color: var(--sub);
+  font-size: 12px;
+}
+.demo .summary-origin b,
+.demo .summary-origin svg {
+  color: var(--blue);
+}
+.demo .summary-origin p {
+  color: var(--color-warning);
+}
+.demo .conclusion .grow {
+  min-width: 130px;
+}
+.demo .group-bar {
+  gap: 6px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.demo .group-bar button {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  padding: 5px 8px;
+  min-height: 28px;
+  border-radius: 5px;
+  color: var(--sub);
+}
+.demo .group-bar button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.demo .group-bar button.convert {
+  background: var(--pale);
+  color: var(--blue);
+}
+.demo .ws-chat-list .muted {
+  padding: 8px;
+}
+@media (max-width: 769px) {
+  .demo .directory {
+    width: min(318px, calc(100% - var(--app-activitybar-width)));
+  }
+}
+@media (pointer: coarse) {
+  .demo .ws-pin {
+    opacity: 1;
+  }
+  .demo .ws-open {
+    height: 44px;
+  }
+  .demo .ws-pin {
+    width: 36px;
+    min-height: 40px;
+  }
+}
+@container (max-width:680px) {
+  .demo .member-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .demo .member-line.headings,
+  .demo .member-line > :nth-child(2),
+  .demo .member-line > :nth-child(3) {
+    display: none;
+  }
+  .demo .member-line > :last-child {
+    gap: 0;
+  }
+  .demo .member-line .member-name {
+    gap: 7px;
+  }
+  .demo .member-line .subtle svg {
+    display: none;
+  }
+}
+.demo .group-jobs {
+  max-height: 30%;
+  overflow: auto;
+  border-bottom: 1px solid var(--line);
+  padding: 5px 16px;
+  background: var(--side);
+}
+.demo .group-jobs .taskline {
+  padding: 9px;
+}
+.demo .group-jobs .taskline:hover {
+  background: var(--hover);
+}
+.demo .group-bar .convert:enabled:hover {
+  background: var(--color-surface-active);
+}
+.demo .ws-panel header .ws-manage[aria-pressed="true"] {
+  font-weight: 600;
+}
+.demo .directory-panel.ws-panel:not([hidden]) {
+  overflow: hidden;
+}
+.demo .ws-group-members {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  min-width: 36px;
+  color: var(--sub);
+  border-radius: 5px;
+  font-size: 12px;
+}
+.demo .ws-group-members:hover,
+.demo .ws-group-members:focus-visible {
+  background: var(--hover);
+  color: var(--blue);
+}
+.demo .group-members .form {
+  gap: 14px;
+}
+.demo .group-members .line input {
+  width: 150px;
+  max-width: 100%;
+}
+.demo .group-members .blocklist {
+  overflow-y: auto;
+  max-height: 34vh;
+}
+.demo .group-members .row {
+  min-height: 48px;
+  padding: 9px 12px;
+}
+.demo .group-members .row[aria-pressed="true"] {
+  background: var(--pale);
+}
+.demo .group-members .row:hover {
+  background: var(--hover);
+}
+@media (pointer: coarse) {
+  .demo .ws-group-members {
+    min-width: 44px;
+    height: 42px;
+  }
+}

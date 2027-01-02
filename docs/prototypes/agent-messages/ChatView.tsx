@@ -1,3 +1,5 @@
+import { GroupBar } from "./GroupBar";
+import { ConversationModes } from "../../../src/components/ConversationModes";
 import { roomMembers } from "../../../src/features/agent-team/rooms";
 import { ChatComposer } from "./ChatComposer";
 import { WorkspaceTabStrip } from "../../../src/components/WorkspaceTabStrip";
@@ -25,12 +27,9 @@ import {
   Settings2,
   Terminal,
   Users,
-  CornerDownRight,
+  FileText,
 } from "lucide-react";
-import {
-  SegmentedTabs,
-  SegmentedTabPanel,
-} from "../../../src/components/SegmentedTabs";
+import { SegmentedTabPanel } from "../../../src/components/SegmentedTabs";
 import {
   audience,
   clock,
@@ -50,7 +49,11 @@ type Props = {
   person: Person;
   people: Person[];
   jobs: Job[];
-  team: string;
+  rooms: Room[];
+  workspace: boolean;
+  convert: (kind: import("./Conclusion").Kind) => void;
+  requirements: import("./Conclusion").Requirement[];
+  requirement: (value: import("./Conclusion").Requirement) => void;
   update: (patch: Partial<Chat>) => void;
   newChat: (draft?: string) => void;
   openJob: (j: Job) => void;
@@ -70,7 +73,11 @@ export function ChatView({
   person,
   people,
   jobs,
-  team,
+  rooms,
+  workspace,
+  convert,
+  requirements,
+  requirement,
   update,
   newChat,
   openJob,
@@ -93,7 +100,7 @@ export function ChatView({
     : !!capabilities?.native;
   const native = chat.native ?? (available && !chat.lines.length);
   const manual = !native && !room && !capabilities?.history;
-  const [view, mode] = useState(false);
+  const [view, mode] = useState(workspace);
   const terminal = manual || view;
   const tabs = chats
     .slice()
@@ -139,7 +146,15 @@ export function ChatView({
           p.name +
           "。想先看看任务进度，还是直接聊聊手头的工作？"
         : /任务|进展|状态|验收|跟进|核对|验证|检查/.test(text);
-      const job = answer === true ? (active ?? jobs[0]) : undefined;
+      const job =
+        answer === true
+          ? (active ??
+            jobs.find((j) =>
+              room
+                ? j.roomId === room.id
+                : j.owner === person.id && j.project === chat.project,
+            ))
+          : undefined;
       return {
         from: p.id,
         name: p.name,
@@ -151,9 +166,7 @@ export function ChatView({
             : (job.notes.at(-1) ?? "这项任务已登记，等待安排执行。")
           : typeof answer === "string"
             ? answer
-            : "收到。我会在" +
-              (chat.project || "当前会话") +
-              "里继续跟进。需要跟踪交付时，可以把这条消息转为小队任务。",
+            : "收到。我会在" + (chat.project || "当前会话") + "里继续跟进。",
       };
     });
     update({
@@ -193,37 +206,13 @@ export function ChatView({
               </div>
             ))}
           </WorkspaceTabStrip>
-          {room && <small>{members.length} 位成员</small>}
-          {!native && !manual && (
-            <SegmentedTabs
+
+          {(!native || workspace) && !manual && (
+            <ConversationModes
               id="talk"
-              className="line mode-tools"
-              buttonClassName="icon"
-              labelClassName="sr-only"
-              selected={terminal ? "term" : "chat"}
-              label="会话视图"
-              tabs={[
-                {
-                  id: "chat",
-                  icon: (
-                    <span title="聊天">
-                      <MessageSquare size={16} />
-                    </span>
-                  ),
-                  label: "聊天",
-                },
-                {
-                  id: "term",
-                  icon: (
-                    <span title="终端">
-                      <Terminal size={16} />
-                    </span>
-                  ),
-                  label: "终端",
-                },
-              ]}
-              onSelect={(m) => {
-                mode(m === "term");
+              terminal={terminal}
+              viewTerminal={(value) => {
+                mode(value);
                 ask(false);
               }}
             />
@@ -263,13 +252,27 @@ export function ChatView({
           </button>
           <button
             className="chat-action"
-            title={room ? "群聊设置" : "Bot 设置"}
+            title={room ? "管理群成员" : "Bot 设置"}
             onClick={settings}
           >
-            <Settings size={14} />
-            设置
+            {room ? <Users size={14} /> : <Settings size={14} />}
+            {room ? "群成员 · " + room.ids.length : "设置"}
           </button>
         </header>
+        {room && !terminal && (
+          <GroupBar
+            {...{
+              room,
+              chat,
+              jobs,
+              convert,
+              openJob,
+              requirements,
+              requirement,
+            }}
+            assign={() => assign("")}
+          />
+        )}
         <SegmentedTabPanel
           id="talk"
           tab="chat"
@@ -299,6 +302,9 @@ export function ChatView({
               )}
               {chat.lines.map((line, i) => {
                 const job = jobs.find((j) => j.id === line.job);
+                const brief = requirements.find(
+                  (r) => r.id === line.requirement,
+                );
                 return line.from ? (
                   <article key={i} className="answer" title={line.at}>
                     {room && <Face />}
@@ -311,6 +317,22 @@ export function ChatView({
                       )}
                       {!room && <small>工作了 2 秒</small>}
                       <p>{line.body}</p>
+                      {brief && (
+                        <button
+                          className="receipt"
+                          onClick={() => requirement(brief)}
+                        >
+                          <span className="line">
+                            <FileText size={16} className="accent" />
+                            <span className="muted">#{brief.id}</span>
+                            <b className="grow">{brief.title}</b>
+                            <ChevronRight size={15} />
+                          </span>
+                          <span className="line receipt-meta">
+                            {brief.project} · 查看需求
+                          </span>
+                        </button>
+                      )}
                       {job && (
                         <button
                           className="receipt"
@@ -324,7 +346,8 @@ export function ChatView({
                           </span>
                           <span className="line receipt-meta">
                             <Users size={14} />
-                            {team}
+                            {rooms.find((r) => r.id === job.roomId)?.name ??
+                              "任务"}
                             <span>·</span>
                             {job.source}
                             <span className="grow" />
@@ -414,13 +437,15 @@ export function ChatView({
                   <article key={i} className="mine">
                     <p>{line.body}</p>
                     <div className="line">
-                      <button
-                        onClick={() => assign(line.body)}
-                        title="转为任务"
-                      >
-                        <CornerDownRight size={12} />
-                        转为任务
-                      </button>
+                      {!room && (
+                        <button
+                          onClick={() => assign(line.body)}
+                          title="转为任务"
+                        >
+                          <ClipboardList size={12} />
+                          转为任务
+                        </button>
+                      )}
                       <small>{line.at}</small>
                     </div>
                   </article>
@@ -451,7 +476,7 @@ export function ChatView({
         </SegmentedTabPanel>
         <SegmentedTabPanel
           id="talk"
-          tab="term"
+          tab="terminal"
           active={terminal}
           className={terminal ? "term" : "hidden"}
         >
@@ -520,7 +545,7 @@ export function ChatView({
               </div>
             ))}
             {room ? (
-              <small>群成员与小队名单独立维护。</small>
+              <small>派单从本群选择执行人和核验人。</small>
             ) : (
               <p>{person.role}</p>
             )}
@@ -541,21 +566,14 @@ export function ChatView({
                       .join(" ") || "暂无长期记忆"}
             </small>
           </section>
-          {!room && person.team && (
-            <section>
-              <h3>所属小队</h3>
-              <button className="row" onClick={teamPage}>
-                <Face kind="team" />
-                <span className="grow">
-                  <b>{team}</b>
-                  <small>
-                    自动化任务 · {person.id === "coco" ? "队长" : "成员"}
-                  </small>
-                </span>
-                <ChevronRight size={15} />
-              </button>
-            </section>
-          )}
+          <section>
+            <h3>任务</h3>
+            <button className="row" onClick={teamPage}>
+              <ClipboardList size={15} />
+              查看全部任务
+              <ChevronRight size={15} />
+            </button>
+          </section>
           {active && (
             <section>
               <h3>关联任务</h3>

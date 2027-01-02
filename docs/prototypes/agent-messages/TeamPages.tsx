@@ -1,19 +1,17 @@
 import {
   ArrowRight,
-  Bot,
   Check,
   ChevronDown,
   ChevronRight,
   Clock3,
   FolderKanban,
   MessageSquare,
-  Users,
 } from "lucide-react";
 import { type Job, type Person, states, plans } from "./model";
-import { Badge, Face, TaskLine } from "./parts";
+import { Badge, TaskLine } from "./parts";
 type Props = {
   page: string;
-  team: string;
+  rooms: import("./model").Room[];
   people: Person[];
   jobs: Job[];
   job: Job;
@@ -23,8 +21,7 @@ type Props = {
   write: (n: string) => void;
   task: (j: Job) => void;
   change: (j: Job) => void;
-  manage: () => void;
-  open: (id: string) => void;
+  open: (id: string, thread?: string) => void;
   show: (page: string) => void;
   inspect: (i: number) => void;
   start: (owner: string, body: string, job?: Job) => void;
@@ -33,7 +30,7 @@ type Props = {
 };
 export function TeamPages({
   page,
-  team,
+  rooms,
   people,
   jobs,
   job,
@@ -43,7 +40,6 @@ export function TeamPages({
   write,
   task,
   change,
-  manage,
   open,
   show,
   inspect,
@@ -51,39 +47,15 @@ export function TeamPages({
   filter,
   teamPage,
 }: Props) {
-  const teamMembers = people.filter((p) => p.team);
+  const group = rooms.find((r) => r.id === job.roomId);
   const list = jobs.filter((j) => status === -1 || status === j.stage);
   return (
     <>
       {" "}
       {page === "team" && (
         <>
-          <div className="teambanner line wrap">
-            <Face big kind="team" />
-            <div className="grow">
-              <h1>{team}</h1>
-              <small>自动化任务小队 · {people[0].name} 担任队长</small>
-            </div>
-            <button className="outline-action" onClick={() => open("coco")}>
-              <MessageSquare size={15} />
-              联系队长
-            </button>
-          </div>
           <div className="line wrap crew">
-            {teamMembers.map((p) => (
-              <button
-                className="line subtle"
-                onClick={() => open(p.id)}
-                key={p.id}
-              >
-                <Bot size={16} />
-                {p.name}
-              </button>
-            ))}
-            <button className="line accent" onClick={manage}>
-              <Users size={15} />
-              管理成员
-            </button>
+            <h2 className="grow">跨群任务</h2>
           </div>
           <button className="planlink row" onClick={() => show("plans")}>
             <Clock3 size={18} />
@@ -168,8 +140,26 @@ export function TeamPages({
           </div>
           <div className="line wrap muted">
             <FolderKanban size={15} />
-            {job.project} · {job.source} · {team}
+            {job.project} · {job.source}
+            {group && (
+              <button
+                className="link"
+                onClick={() => open(group.id, job.thread)}
+              >
+                {group.name} <ArrowRight size={14} />
+              </button>
+            )}
           </div>
+          <div className="line wrap">
+            执行人 · {people.find((p) => p.id === job.owner)?.name}
+            {job.reviewer && (
+              <span>
+                核验人 · {people.find((p) => p.id === job.reviewer)?.name}
+              </span>
+            )}
+          </div>
+          {job.body && <p>{job.body}</p>}
+          {job.criteria && <p>验收标准 · {job.criteria}</p>}
           <div className="steps">
             {states.map((label, i) => (
               <div key={label} data-past={job.stage >= i}>
@@ -241,7 +231,7 @@ export function TeamPages({
             </>
           )}
           <button className="link" onClick={teamPage}>
-            查看 {team} 的全部任务 <ArrowRight size={14} />
+            查看全部任务 <ArrowRight size={14} />
           </button>
         </div>
       )}

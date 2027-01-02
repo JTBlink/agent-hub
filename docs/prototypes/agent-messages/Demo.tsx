@@ -1,4 +1,12 @@
-// Review question: can a single Bot directory serve chats and team operations without mixing membership?
+// Prototype: one mixed inbox above workspaces. A group owns both the discussion and the assignment roster.
+import { MemberManager } from "./MemberManager";
+import {
+  RequirementDetails,
+  Conclusion,
+  type Requirement,
+  type Kind,
+} from "./Conclusion";
+import { GroupMembers } from "./GroupMembers";
 import { useState, useEffect } from "react";
 import { Directory } from "./Directory";
 import { TeamPages } from "./TeamPages";
@@ -19,12 +27,13 @@ import {
 } from "lucide-react";
 import { applyTextSize } from "../../../src/lib/textScale";
 import { ChatView } from "./ChatView";
-import { IconButton, Select, PeoplePick, AgentForm } from "./parts";
+import { IconButton, AgentForm } from "./parts";
 import {
   coco,
-  chats,
-  defaults,
-  roster,
+  demoPeople,
+  discussion,
+  demoRooms,
+  demoChats,
   examples,
   clock,
   type Job,
@@ -36,13 +45,26 @@ import "../../../src/index.css";
 import "./style.css";
 
 export function Demo() {
-  const [people, setPeople] = useState([coco]);
-  const [rooms, setRooms] = useState<Room[]>([]);
-  const [team, rename] = useState(defaults.team);
-  const [threads, store] = useState(chats);
-  const [current, pick] = useState("report");
+  const [people, setPeople] = useState(demoPeople);
+  const [rooms, setRooms] = useState<Room[]>(demoRooms);
+  const [project, viewWorkspace] = useState<string>();
+  const [requirements, file] = useState<Requirement[]>([]);
+  const [requirement, inspectRequirement] = useState<Requirement>();
+  const [kind, convert] = useState<Kind>("task");
+  const [source, summarize] = useState(false);
+  const [destination, route] = useState("dev-room");
+  const [threads, store] = useState(demoChats);
+  const [current, pick] = useState(
+    location.hash === "#group" ? "dev" : "report",
+  );
   const [jobs, record] = useState(examples);
-  const [page, go] = useState(location.hash === "#team" ? "team" : "chat");
+  const [page, go] = useState(
+    location.hash === "#team"
+      ? "team"
+      : location.hash === "#members"
+        ? "members"
+        : "chat",
+  );
   const [prev, origin] = useState("chat");
   const [jobId, jobPick] = useState(1416);
   const [status, filter] = useState(-1);
@@ -50,31 +72,16 @@ export function Demo() {
   const [details, info] = useState(false);
   const [dark, theme] = useState(true),
     [large, scale] = useState(false);
-  const [menu, toggle] = useState(false),
-    [history, expand] = useState(true);
-  const [query, search] = useState("");
-  const [name, title] = useState(""),
-    [ids, choose] = useState<string[]>([]),
-    [editing, edit] = useState<Person>(coco);
-  const [target, assignTo] = useState("coco");
+  const [editing, edit] = useState<Person>(coco);
+
   const [note, write] = useState("");
   const [plan, inspect] = useState(-1);
-  const [roomEdit, changing] = useState(false);
-  const [suggested, suggest] = useState<Person>();
+  const [roomEdit, changing] = useState<Room | "new">();
+  const [prefill, fill] = useState("");
   const chat = threads.find((c) => c.id === current)!,
     room = rooms.find((r) => r.id === chat.owner);
   const person = people.find((p) => p.id === chat.owner) ?? people[0];
-  const teamMembers = people.filter((p) => p.team);
   const job = jobs.find((j) => j.id === jobId)!;
-  const match = (name: string) =>
-    name.toLowerCase().includes(query.trim().toLowerCase());
-  const showTeam = match(team + " 自动化小队");
-  const shown = people.filter((p) => match(p.name + p.host + p.role)),
-    groups = rooms.filter((r) => match(r.name));
-  const recent = threads.filter(
-    (c) => c.lines.length && match(c.title + c.project),
-  );
-
   useEffect(() => {
     const fit = () => {
       if (window.innerWidth < 1130) info(false);
@@ -84,8 +91,7 @@ export function Demo() {
     return () => window.removeEventListener("resize", fit);
   }, []);
   function show(screen: string) {
-    toggle(false);
-    search("");
+    if (screen === "chat") viewWorkspace(undefined);
     go(screen);
     if (window.innerWidth < 770) side(false);
     if (window.innerWidth < 1130) info(false);
@@ -98,7 +104,7 @@ export function Demo() {
         : rows.map((c) => (c.id === chat.id ? next : c));
     });
   }
-  function start(owner = chat.owner, draft = "", job?: Job) {
+  function start(owner = chat.owner, draft = "", job?: Job, folder = "") {
     const id = crypto.randomUUID();
     store((rows) => [
       {
@@ -107,7 +113,7 @@ export function Demo() {
         draft,
         title: job?.name ?? "新会话",
         openedAt: Date.now(),
-        project: job?.project ?? "",
+        project: job?.project ?? folder,
         lines: job
           ? [
               {
@@ -125,24 +131,60 @@ export function Demo() {
     pick(id);
     show("chat");
   }
-  function open(owner: string) {
-    const last = threads.find((c) => c.owner === owner);
+  function open(owner: string, thread?: string) {
+    const last =
+      threads.find((c) => c.owner === owner && (!thread || c.id === thread)) ??
+      threads.find((c) => c.owner === owner);
     if (last) {
       pick(last.id);
       show("chat");
     } else start(owner);
   }
+  function workspace(name: string) {
+    const related = threads.find(
+      (c) => c.project === name && !rooms.some((r) => r.id === c.owner),
+    );
+    if (related) {
+      pick(related.id);
+      show("chat");
+    } else start("coco", "", undefined, name);
+    viewWorkspace(name);
+  }
   function task(j: Job) {
-    origin(page === "chat" ? "chat" : "team");
+    origin(page === "chat" || page === "requirement" ? "chat" : "team");
     jobPick(j.id);
     write("");
     show("task");
   }
-  function assign(text = "") {
-    title(text);
-    assignTo(person.team ? person.id : "coco");
-    origin(page);
+  function assign(
+    type: Kind = "task",
+    fromChat = false,
+    initial?: Requirement,
+    text = "",
+  ) {
+    fill(text);
+    convert(type);
+    summarize(fromChat);
+    inspectRequirement(initial);
+    route(initial?.roomId ?? room?.id ?? "");
+    origin(page === "team" ? "team" : "chat");
     show("assign");
+  }
+  function post(
+    roomId: string,
+    message: import("./model").Line,
+    originId?: string,
+  ) {
+    const thread =
+      threads.find((th) => th.id === originId) ??
+      threads.find((th) => th.owner === roomId);
+    if (!thread) return;
+    store([
+      { ...thread, lines: [...thread.lines, message] },
+      ...threads.filter((th) => th.id !== thread.id),
+    ]);
+    pick(thread.id);
+    show("chat");
   }
   function change(j: Job) {
     record((rows) => rows.map((r) => (r.id === j.id ? j : r)));
@@ -154,7 +196,6 @@ export function Demo() {
       id: crypto.randomUUID(),
       name: "",
       role: "",
-      team: false,
       projects: [],
       memory: "",
       notes: {},
@@ -167,32 +208,35 @@ export function Demo() {
     show("agent");
   }
   function group(existing?: Room) {
-    changing(!!existing);
-    title(existing?.name ?? "");
-    choose(existing?.ids ?? [person.id]);
-    suggest(undefined);
-    origin(page === "group" ? "chat" : page);
-    show("group");
+    changing(existing ?? "new");
   }
   function manage() {
-    choose(teamMembers.map((p) => p.id));
-    title(team);
-    show("roster");
+    if (page === "members") return;
+    origin(page === "team" ? "team" : "chat");
+    show("members");
   }
-  const groupPeople = suggested ? [...people, suggested] : people;
-  const groupName =
-    name.trim() ||
-    ids.map((id) => groupPeople.find((m) => m.id === id)?.name).join(" · ");
+
   const pageTitle: Record<string, string> = {
     agent: "成员资料",
-    group: roomEdit ? "群聊设置" : "新建群聊",
-    team: "小队工作台",
-    roster: "小队设置",
+    team: "任务",
+    members: "成员管理",
+    requirement: "需求详情",
     task: "任务详情",
-    assign: "分派任务",
+    assign: source
+      ? kind === "task"
+        ? "群聊转任务"
+        : "群聊转需求"
+      : "分派任务",
     plans: "自动化任务",
   };
-  const back = () => show(["plans", "roster"].includes(page) ? "team" : prev);
+  const back = () =>
+    show(
+      page === "plans"
+        ? "team"
+        : page === "members" || page === "requirement"
+          ? "chat"
+          : prev,
+    );
   function teamPage() {
     filter(-1);
     show("team");
@@ -242,47 +286,42 @@ export function Demo() {
           <Settings2 />
         </aside>
         {visible && (
-          <>
-            <button
-              className="shade"
-              aria-label="关闭目录"
-              onClick={() => side(false)}
-            />
-            <Directory
-              {...{
-                menu,
-                query,
-                history,
-                shown,
-                showTeam,
-                groups,
-                recent,
-                teamMembers,
-                jobs,
-                chat,
-                page,
-                team,
-                current,
-                member,
-                group,
-                show,
-                open,
-                start,
-                teamPage,
-                task,
-                manage,
-                assign,
-                search,
-                toggle,
-                pick,
-                expand,
-              }}
-            />
-          </>
+          <button
+            className="shade"
+            aria-label="关闭目录"
+            onClick={() => side(false)}
+          />
         )}
+        <Directory
+          {...{
+            people,
+            rooms,
+            threads,
+            jobs,
+            page,
+            chat,
+            visible,
+            project,
+            member,
+            group,
+            manage,
+            show,
+            open,
+            start,
+            teamPage,
+            task,
+            workspace,
+          }}
+          select={(id) => {
+            pick(id);
+            show("chat");
+          }}
+          assign={() => assign()}
+        />
         {page === "chat" ? (
           <ChatView
-            key={chat.id}
+            key={chat.id + (project ? "-workspace" : "")}
+            workspace={!!project}
             chats={threads.filter((row) => row.owner === chat.owner)}
             select={pick}
             openMember={open}
@@ -291,13 +330,19 @@ export function Demo() {
             person={person}
             people={people}
             jobs={jobs}
-            team={team}
+            rooms={rooms}
+            requirements={requirements}
+            convert={(type) => assign(type, true)}
+            requirement={(r) => {
+              inspectRequirement(r);
+              show("requirement");
+            }}
             update={update}
             newChat={(text) => start(chat.owner, text)}
             openJob={task}
             teamPage={teamPage}
             settings={() => (room ? group(room) : member(person))}
-            assign={assign}
+            assign={(text) => assign("task", false, undefined, text)}
             replyMode={(replyTo) =>
               setRooms((rows) =>
                 rows.map((r) => (r.id === room?.id ? { ...r, replyTo } : r)),
@@ -318,9 +363,6 @@ export function Demo() {
               <h1 className="grow">{pageTitle[page]}</h1>
               {page === "team" && (
                 <>
-                  <IconButton title="小队设置" onClick={manage}>
-                    <Settings2 />
-                  </IconButton>
                   <button
                     className="app-button-primary"
                     onClick={() => assign()}
@@ -333,8 +375,12 @@ export function Demo() {
             </header>
             <div className="scroll">
               <div className="column formbody">
+                {page === "members" && (
+                  <MemberManager {...{ people, member, open }} />
+                )}
                 {page === "agent" && (
                   <AgentForm
+                    key={editing.id}
                     person={editing}
                     people={people}
                     cancel={back}
@@ -344,136 +390,16 @@ export function Demo() {
                         back();
                       } else {
                         setPeople([...people, p]);
-                        start(p.id);
+                        if (prev === "members") back();
+                        else start(p.id);
                       }
                     }}
                   />
                 )}
-                {page === "group" && (
-                  <div className="form">
-                    <h2>
-                      {roomEdit ? "管理群成员" : "邀请需要参与讨论的 Bot"}
-                    </h2>
-                    <p>
-                      新群默认由第一位选中的成员回复，混合群优先选本机成员。加入群聊不会改变小队分工。
-                    </p>
-                    <label>
-                      群聊名称
-                      <input
-                        className="app-input"
-                        placeholder={groupName}
-                        value={name}
-                        onChange={(e) => title(e.target.value)}
-                      />
-                    </label>
-                    <h3>群成员 · 已选 {ids.length}</h3>
-                    <PeoplePick people={groupPeople} ids={ids} set={choose} />
-                    {groupPeople.length === 1 && (
-                      <div className="soft">
-                        <b>再添加一位成员即可建群</b>
-                        <p>
-                          可以先试用验证员，负责检查回归结果。默认不加入 {team}
-                          。
-                        </p>
-                        <button
-                          className="outline-action"
-                          onClick={() => {
-                            const p = {
-                              ...fresh(),
-                              name: "验证员",
-                              role: "负责回归验证",
-                              host: "build-01",
-                              projects: ["desktop"],
-                            };
-                            suggest(p);
-                            choose(["coco", p.id]);
-                          }}
-                        >
-                          <Plus size={15} />
-                          添加验证员
-                        </button>
-                      </div>
-                    )}
-                    <div className="actions">
-                      <button onClick={back}>取消</button>
-                      <button
-                        className="app-button-primary"
-                        disabled={
-                          ids.length < (roomEdit ? 1 : 2) ||
-                          rooms.some(
-                            (r) =>
-                              r.name === groupName &&
-                              (!roomEdit || r.id !== room?.id),
-                          )
-                        }
-                        onClick={() => {
-                          if (suggested && ids.includes(suggested.id))
-                            setPeople(groupPeople);
-                          const r = roster(
-                            groupName,
-                            ids,
-                            roomEdit ? room : undefined,
-                          );
-                          if (!roomEdit)
-                            r.replyTo =
-                              ids.find((id) =>
-                                groupPeople.some(
-                                  (m) => m.id === id && m.host === "本机",
-                                ),
-                              ) ?? r.replyTo;
-                          setRooms(
-                            roomEdit
-                              ? rooms.map((g) => (g.id === r.id ? r : g))
-                              : [...rooms, r],
-                          );
-                          if (roomEdit) show("chat");
-                          else start(r.id);
-                        }}
-                      >
-                        {roomEdit ? "保存" : "创建群聊"}
-                      </button>
-                    </div>
-                  </div>
-                )}
-                {page === "roster" && (
-                  <div className="form">
-                    <h2>小队分工</h2>
-                    <label>
-                      小队名称
-                      <input
-                        className="app-input"
-                        value={name}
-                        onChange={(e) => title(e.target.value)}
-                      />
-                    </label>
-                    <h3>成员 · {ids.length}</h3>
-                    <PeoplePick lead people={people} ids={ids} set={choose} />
-                    <p>队长负责接单和验收。调整小队名单不会创建或更改群聊。</p>
-                    <div className="actions">
-                      <button onClick={() => member()}>新建 Bot</button>
-                      <button
-                        className="app-button-primary"
-                        disabled={!name.trim()}
-                        onClick={() => {
-                          rename(name.trim());
-                          setPeople(
-                            people.map((p) => ({
-                              ...p,
-                              team: ids.includes(p.id),
-                            })),
-                          );
-                          teamPage();
-                        }}
-                      >
-                        保存
-                      </button>
-                    </div>
-                  </div>
-                )}
                 <TeamPages
                   {...{
                     page,
-                    team,
+                    rooms,
                     people,
                     jobs,
                     job,
@@ -483,7 +409,6 @@ export function Demo() {
                     write,
                     task,
                     change,
-                    manage,
                     open,
                     show,
                     inspect,
@@ -493,71 +418,110 @@ export function Demo() {
                   }}
                 />
                 {page === "assign" && (
-                  <div className="form">
-                    <h2>分派给 {team}</h2>
-                    <label>
-                      任务内容
-                      <textarea
-                        rows={4}
-                        value={name}
-                        onChange={(e) => title(e.target.value)}
-                      />
-                    </label>
-                    <label>
-                      执行成员
-                      <Select
-                        label="执行成员"
-                        value={target}
-                        set={assignTo}
-                        options={teamMembers.map((p) => [
-                          p.id,
-                          p.name + " · " + p.host,
-                        ])}
-                      />
-                    </label>
-                    <div className="actions">
-                      <button onClick={back}>取消</button>
-                      <button
-                        disabled={!name.trim()}
-                        className="app-button-primary"
-                        onClick={() => {
-                          const j = {
-                            id: Math.max(...jobs.map((a) => a.id)) + 1,
-                            name: name.trim(),
-                            owner: target,
-                            project: chat.project || "普通聊天",
-                            stage: 0,
-                            notes: [],
-                            source: "手动分派",
-                          };
-                          record([j, ...jobs]);
-                          if (prev === "chat")
-                            update({
-                              lines: [
-                                ...chat.lines,
-                                {
-                                  from: "coco",
-                                  name: people[0].name,
-                                  at: clock(),
-                                  body: "已加入 " + team + " 的待处理列表。",
-                                  job: j.id,
-                                },
-                              ],
-                            });
-                          task(j);
-                          origin(prev);
-                        }}
-                      >
-                        确认分派
-                      </button>
-                    </div>
-                  </div>
+                  <Conclusion
+                    kind={kind}
+                    chat={chat}
+                    room={rooms.find((r) => r.id === destination)}
+                    people={people}
+                    rooms={rooms}
+                    chooseRoom={route}
+                    source={source}
+                    initial={requirement}
+                    prefill={prefill}
+                    cancel={back}
+                    create={(draft, assignment) => {
+                      const thread = source
+                        ? chat.id
+                        : (requirement?.thread ??
+                          threads.find((c) => c.owner === destination)?.id);
+                      const base = {
+                        ...draft,
+                        roomId: destination,
+                        thread,
+                        discussion: source
+                          ? discussion(chat).length
+                          : requirement?.discussion,
+                      };
+                      if (assignment) {
+                        const j: Job = {
+                          ...base,
+                          ...assignment,
+                          id: Math.max(...jobs.map((a) => a.id)) + 1,
+                          name: draft.title,
+                          stage: 0,
+                          notes: [],
+                          source: requirement
+                            ? "需求 #" + requirement.id
+                            : source
+                              ? "群聊总结"
+                              : "手动分派",
+                        };
+                        record([j, ...jobs]);
+                        post(
+                          destination,
+                          {
+                            at: clock(),
+                            name: "任务",
+                            from: "system",
+                            body:
+                              "已分派给 " +
+                              people.find((p) => p.id === j.owner)?.name +
+                              "。",
+                            job: j.id,
+                          },
+                          thread,
+                        );
+                      } else {
+                        const r = {
+                          ...base,
+                          id: 1001 + requirements.length,
+                          thread: chat.id,
+                        };
+                        file([r, ...requirements]);
+                        post(
+                          destination,
+                          {
+                            at: clock(),
+                            name: "需求",
+                            from: "system",
+                            body: "群聊结论已整理为需求。",
+                            requirement: r.id,
+                          },
+                          thread,
+                        );
+                      }
+                    }}
+                  />
+                )}
+                {page === "requirement" && requirement && (
+                  <RequirementDetails
+                    {...{ requirement, jobs, back, task }}
+                    convert={() => assign("task", false, requirement)}
+                  />
                 )}
               </div>
             </div>
           </section>
         )}
       </div>
+      {roomEdit && (
+        <GroupMembers
+          room={roomEdit === "new" ? undefined : roomEdit}
+          rooms={rooms}
+          people={people}
+          initialId={person.id}
+          close={() => changing(undefined)}
+          save={(next) => {
+            setRooms(
+              roomEdit === "new"
+                ? [...rooms, next]
+                : rooms.map((r) => (r.id === next.id ? next : r)),
+            );
+            changing(undefined);
+            if (roomEdit === "new") start(next.id);
+          }}
+        />
+      )}
       <footer className="line">
         <Monitor size={13} />
         本机 <span className="grow" />

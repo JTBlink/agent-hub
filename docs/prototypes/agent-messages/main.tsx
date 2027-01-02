@@ -11,6 +11,8 @@ void i18next.use(initReactI18next).init({
         agentTeam: zh.agentTeam,
         agentSidebar: zh.agentSidebar,
         common: zh.common,
+        git: zh.git,
+        herdr: zh.herdr,
         imagePreview: zh.imagePreview,
       },
     },

@@ -1,12 +1,12 @@
 [
   {
     "id": "agent-messages",
-    "title": "Bot · 对话与小队",
-    "description": "从同一个入口与 Coco 聊天、切换终端或进入 AutoTeam 验收任务。需要多人讨论时再创建群聊。",
-    "status": "已有实现",
+    "title": "Bot · 群聊与任务",
+    "description": "在工作空间上方打开 Bot 单聊或群聊。自动整理群聊结论，生成需求或任务草稿，确认后回到群里跟进。",
+    "status": "仅原型",
     "path": "/docs/prototypes/agent-messages/",
     "source": "docs/prototypes/agent-messages/",
-    "implementation": "标准版 e85204c9 已支持会话标签、原生聊天和终端托管。原型内的消息、终端和任务使用模拟数据。"
+    "implementation": "标准版已有群聊、终端和任务。群成员统一管理、自动总结与派单回执使用模拟数据，未接入真实模型和执行服务。"
   },
   {
     "id": "toolbox",

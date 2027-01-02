@@ -130,6 +130,7 @@ export function PeoplePick({
           type="button"
           key={m.id}
           className="row"
+          aria-pressed={ids.includes(m.id)}
           disabled={lead && m.id === "coco"}
           onClick={() =>
             set(
@@ -268,16 +269,6 @@ export function AgentForm({
           onChange={(e) => patch({ memory: e.target.value })}
         />
       </label>
-      {p.id !== "coco" && (
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={p.team}
-            onChange={(e) => patch({ team: e.target.checked })}
-          />
-          加入自动化小队
-        </label>
-      )}
       <div className="actions">
         <button onClick={cancel}>取消</button>
         <button

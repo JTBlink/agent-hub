@@ -385,7 +385,7 @@
   width: 14px;
   height: 14px;
 }
-.demo .mode-tools .icon[aria-selected="true"] {
+.demo .at-modes button[aria-selected="true"] {
   background: var(--pale);
   color: var(--blue);
 }
