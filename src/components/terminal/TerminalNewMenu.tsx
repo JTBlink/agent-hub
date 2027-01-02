@@ -51,8 +51,8 @@ export function TerminalNewMenuButton(
       {...props}
       label={t("terminal.newMenu")}
       align="start"
-      className="mx-1 self-center"
-      triggerClassName="h-7 w-7"
+      className="mx-1 h-7 max-h-full self-center"
+      triggerClassName="h-full w-7"
       triggerIcon={<Plus size={15} />}
     />
   );

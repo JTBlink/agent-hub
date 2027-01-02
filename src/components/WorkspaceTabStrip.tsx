@@ -47,7 +47,7 @@ export function WorkspaceTabStrip({
       ref={stripRef}
       role="tablist"
       aria-label={label}
-      className="terminal-tab-strip relative flex h-full min-w-0 flex-1 overflow-x-auto"
+      className="terminal-tab-strip relative flex h-full min-w-0 flex-1 overflow-x-auto overflow-y-hidden"
     >
       {children}
     </div>

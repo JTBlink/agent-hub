@@ -23,6 +23,8 @@ final class TerminalTabScrollbarRunner: NSObject, WKNavigationDelegate {
         while (!document.querySelector('[role="tablist"] [title="Git Graph"]'))
           await new Promise(resolve => setTimeout(resolve, 50));
         const strip = document.querySelector('[role="tablist"]');
+        // Match TerminalWorkspace, where the new menu follows the editor tabs.
+        strip.append(document.querySelector('[data-new-terminal-fixture]').firstElementChild);
         const graph = [...strip.querySelectorAll('[role="tab"]')]
           .find(tab => tab.textContent === 'Git Graph');
         if (!graph) throw new Error('Missing Git Graph tab');
@@ -51,6 +53,8 @@ final class TerminalTabScrollbarRunner: NSObject, WKNavigationDelegate {
             strip.scrollLeft = 0;
             if (strip.scrollWidth <= strip.clientWidth)
               throw new Error('Fixture must overflow');
+            if (strip.scrollHeight > strip.clientHeight || getComputedStyle(strip).overflowY !== 'hidden')
+              throw new Error('Terminal tabs and new menu must fit without vertical scrolling');
             const gutter = getComputedStyle(strip, '::-webkit-scrollbar').height;
             const thumb = getComputedStyle(strip, '::-webkit-scrollbar-thumb');
             if (gutter !== '8px' || thumb.borderTopWidth !== '3px' ||
