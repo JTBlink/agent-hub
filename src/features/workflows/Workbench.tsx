@@ -1,4 +1,6 @@
 import { CanvasBridge } from "./CanvasBridge";
+import { DeleteFlow } from "./DeleteFlow";
+import { toolButton } from "./ToolButton";
 import { useWorkflowAgent } from "./useWorkflowAgent";
 import { Versions } from "./Versions";
 import { createPortal } from "react-dom";
@@ -33,6 +35,7 @@ import {
   hasPendingRun,
   publish,
   record,
+  removeFlow,
   start,
   type Book,
   type Flow,
@@ -40,7 +43,7 @@ import {
   type Plan,
   type Snapshot,
 } from "./engine";
-import { newPlan, parsePlan, portable } from "./definitions";
+import { download, newPlan, parsePlan } from "./definitions";
 import { Editor, PlanWarning } from "./Editor";
 import { RunPanel } from "./RunPanel";
 import type { WorkflowPort } from "./ports";
@@ -125,7 +128,9 @@ export function Workbench({
         }
       })
       .catch((e) => {
-        if (active) report(getErrorMessage(e, t("unavailable")));
+        if (!active) return;
+        const code = getErrorMessage(e, t("unavailable"));
+        report(t(code, { defaultValue: code }));
       });
     return () => {
       active = false;
@@ -211,6 +216,15 @@ export function Workbench({
       if (release) versions(true);
     });
   }
+  async function remove() {
+    let removed = false;
+    await perform(async () => {
+      await commit(removeFlow(data, current.id));
+      chooseFlow("");
+      removed = true;
+    });
+    return removed;
+  }
   async function openRun(row: Run) {
     await commit(record(data, row));
     navigate("runs");
@@ -221,16 +235,6 @@ export function Workbench({
       openRun(start(current, live, inventory, data.runs, version)),
     );
   }
-  function download() {
-    const url = URL.createObjectURL(
-      new Blob([portable(current.draft)], { type: "application/json" }),
-    );
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = current.draft.name + ".workflow.json";
-    a.click();
-    URL.revokeObjectURL(url);
-  }
   function inspect(machine?: string) {
     void perform(async () => {
       await refresh(machine);
@@ -239,24 +243,7 @@ export function Workbench({
   const act = (to: Page) => {
     if (!touched || to === "studio" || page !== "studio") navigate(to);
   };
-  const btn = (
-    key: string,
-    icon: React.ReactNode,
-    fn: () => void,
-    disabled = false,
-    primary = false,
-  ) => (
-    <button
-      type="button"
-      className={primary ? "app-button-primary" : "app-button-secondary"}
-      onClick={fn}
-      disabled={disabled}
-      title={t(key)}
-    >
-      {icon}
-      {t(key)}
-    </button>
-  );
+  const btn = toolButton(t);
   const reload = () =>
     void perform(async () => {
       set(await port.load());
@@ -499,6 +486,13 @@ export function Workbench({
                   </small>
                 </div>
                 {!versionTab && designer}
+                <DeleteFlow
+                  flow={current}
+                  runs={data.runs}
+                  disabled={touched}
+                  error={message}
+                  remove={remove}
+                />
                 <button
                   className="app-button-ghost"
                   disabled={touched}
@@ -514,7 +508,7 @@ export function Workbench({
                       className="app-button-ghost"
                       title={t("export")}
                       disabled={!!issue}
-                      onClick={download}
+                      onClick={() => download(current.draft)}
                     >
                       <Download size={15} />
                     </button>

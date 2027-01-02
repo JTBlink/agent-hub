@@ -1,3 +1,4 @@
+import i18n from "i18next";
 import { remoteCliSelection } from "../../lib/remoteCliSelection";
 import { DEFAULT_HERDR_SESSION, listMachines, herdrEnabled } from "@app/herdr";
 import { loadWorkflowMembers } from "@app/agent-team";
@@ -175,6 +176,14 @@ export const desktop: WorkflowPort = {
     }
     const data = await workflowApi.evidence(run.binding);
     return [
+      ...(data.revision == null || data.revision === run.binding.revision
+        ? []
+        : [
+            i18n.t("workflows.taskRevised", {
+              from: run.binding.revision,
+              to: data.revision,
+            }),
+          ]),
       [data.status, data.last_run, data.last_result]
         .filter(Boolean)
         .join(" · "),

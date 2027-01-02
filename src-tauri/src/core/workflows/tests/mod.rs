@@ -138,3 +138,47 @@ fn failed_step_can_retry_and_finish_with_unique_output_receipt_after_reopen() {
     assert_eq!(saved["runs"][0]["status"], "done");
     assert_eq!(saved["runs"][1]["status"], "failed");
 }
+
+#[test]
+fn evidence_stays_readable_after_the_task_is_edited_but_dispatch_does_not() {
+    let binding: Binding = serde_json::from_value(book()["runs"][0]["binding"].clone()).unwrap();
+    let mut task: automation::TaskSummary = serde_json::from_value(json!({
+        "id":"agent_hub:demo","name":"Renamed","status":"running","revision":6,
+        "schedule":"","can_run":false,"can_toggle":false
+    }))
+    .unwrap();
+    assert!(binding.check(&task, Stage::Evidence).is_ok());
+    assert!(binding.check(&task, Stage::Baseline).is_err());
+    assert!(binding.check(&task, Stage::Dispatch).is_err());
+    task.revision = Some(5);
+    task.name = "Example".into();
+    let busy = binding.check(&task, Stage::Baseline).unwrap_err();
+    assert_eq!(busy.to_string(), "WORKFLOW_TASK_BUSY");
+    assert!(binding.check(&task, Stage::Evidence).is_ok());
+    task.status = "idle".into();
+    task.can_run = true;
+    assert!(binding.check(&task, Stage::Baseline).is_ok());
+    assert!(binding.check(&task, Stage::Dispatch).is_ok());
+    task.id = "agent_hub:other".into();
+    assert!(binding.check(&task, Stage::Evidence).is_err());
+}
+
+#[test]
+fn a_workflow_is_deleted_only_with_its_records_and_without_unfinished_runs() {
+    let root = tempfile::tempdir().unwrap();
+    let store = SkillStore::new(&root.path().join("db")).unwrap();
+    let empty = json!({"schema":1,"flows":[],"runs":[]});
+    let mut data = book();
+    let revision = store.save_workflows(0, data.clone()).unwrap();
+    let error = store.save_workflows(revision, empty.clone()).unwrap_err();
+    assert_eq!(error.to_string(), "WORKFLOW_PENDING");
+
+    data["runs"][0]["status"] = json!("cancelled");
+    let revision = store.save_workflows(revision, data.clone()).unwrap();
+    data["flows"] = json!([]);
+    data["runs"][0]["live"] = json!(false);
+    let orphan = store.save_workflows(revision, data).unwrap_err();
+    assert_eq!(orphan.to_string(), "WORKFLOW_PLAN_CHANGED");
+    store.save_workflows(revision, empty.clone()).unwrap();
+    assert_eq!(store.workflows().unwrap().unwrap().data, empty);
+}

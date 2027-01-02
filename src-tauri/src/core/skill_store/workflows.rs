@@ -10,6 +10,20 @@ use serde_json::Value;
 
 const LIMIT: usize = 8 * 1024 * 1024;
 
+/// Published versions are append-only. Deleting a workflow takes its records
+/// along; the caller still rejects dropping any unfinished real run.
+fn kept_or_removed(flow: &Value, flows: &[Value], runs: &[Value]) -> Result<()> {
+    let versions = flow["versions"].as_array().context("INVALID_WORKFLOWS")?;
+    let unchanged = match flows.iter().find(|f| f["id"] == flow["id"]) {
+        Some(next) => next["versions"]
+            .as_array()
+            .is_some_and(|v| v.starts_with(versions)),
+        None => !runs.iter().any(|r| r["flowId"] == flow["id"]),
+    };
+    ensure!(unchanged, "WORKFLOW_PLAN_CHANGED");
+    Ok(())
+}
+
 impl SkillStore {
     fn load_workflows(&self, db: &rusqlite::Connection) -> Result<Option<Snapshot>> {
         let stored: Option<String> = db
@@ -98,17 +112,7 @@ impl SkillStore {
             }
             if let Some(old) = previous {
                 for flow in old.data["flows"].as_array().context("INVALID_WORKFLOWS")? {
-                    let versions = flow["versions"].as_array().context("INVALID_WORKFLOWS")?;
-                    let next = flows
-                        .iter()
-                        .find(|f| f["id"] == flow["id"])
-                        .context("WORKFLOW_PLAN_CHANGED")?;
-                    ensure!(
-                        next["versions"]
-                            .as_array()
-                            .is_some_and(|v| v.starts_with(versions)),
-                        "WORKFLOW_PLAN_CHANGED"
-                    );
+                    kept_or_removed(flow, flows, runs)?;
                 }
                 for run in old.data["runs"].as_array().context("INVALID_WORKFLOWS")? {
                     if run["live"] != true {

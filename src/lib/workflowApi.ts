@@ -31,6 +31,7 @@ export const workflowApi = {
     invoke<unknown>("workflow_dispatch", { revision, request }),
   evidence: (binding: AutomationTarget) =>
     invoke<{
+      revision: number | null;
       last_run: string | null;
       last_result: string | null;
       status: string;

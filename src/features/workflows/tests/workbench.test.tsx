@@ -291,3 +291,33 @@ it("scrolls back to the same invalid step on every explicit locate request", asy
   await act(async () => locate.click());
   expect(scroll).toHaveBeenCalledTimes(2);
 });
+
+it("deletes a workflow with its records only after confirmation and never while a run is pending", async () => {
+  const { adapter } = localJournal();
+  await render(adapter);
+  const trash = () =>
+    host.querySelector<HTMLButtonElement>('button[aria-label="删除工作流"]')!;
+  await click("发布版本");
+  await click("创建运行");
+  await click(draft.name + "v2");
+  expect(trash().disabled).toBe(true);
+  await click("运行记录");
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>("button.wf-event")!.click(),
+  );
+  await click("停止流程");
+  await click(draft.name + "v2");
+  expect(trash().disabled).toBe(false);
+  await act(async () => trash().click());
+  await click("取消");
+  expect((await adapter.load()).data.flows).toHaveLength(1);
+
+  await act(async () => trash().click());
+  vi.spyOn(adapter, "save").mockRejectedValueOnce(Error("save unavailable"));
+  await click("确认删除");
+  const dialog = () => host.querySelector('[role="alertdialog"]');
+  expect(dialog()?.textContent).toContain("save unavailable");
+  await click("确认删除");
+  expect((await adapter.load()).data).toEqual(emptyBook());
+  expect(dialog()).toBeNull();
+});

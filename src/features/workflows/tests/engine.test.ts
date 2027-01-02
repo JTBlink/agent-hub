@@ -324,6 +324,54 @@ it("pins even an auto-selected failed target on retry and rejects concurrent run
   expect(advance(wait, "refresh", "", inventory, []).binding).toEqual(task);
 });
 
+it("can retry again after stopping an unsent retry, but not after it did any work", () => {
+  const first = start(sample(), true, inventory, []);
+  const failed = advance(
+    { ...first, status: "verify" },
+    "failed",
+    "build 1",
+    inventory,
+    [],
+  );
+  const retry = retryFailed(failed, inventory, [failed]);
+  const stopped = advance(retry, "cancelled", "", inventory, []);
+  const again = retryFailed(failed, inventory, [stopped, failed]);
+  expect(again.status).toBe("ready");
+  expect(again.request).not.toBe(retry.request);
+
+  const passed = advance(
+    { ...retry, status: "verify" },
+    "passed",
+    "build 2",
+    inventory,
+    [],
+  );
+  const partial = advance(passed, "cancelled", "", inventory, []);
+  expect(() => retryFailed(failed, inventory, [partial, failed])).toThrow(
+    "notAllowed",
+  );
+});
+
+it("bounds abandoned rehearsals so they neither block saving nor evict real receipts", async () => {
+  const { fitBook } = await import("../capacity");
+  const f = sample();
+  const failed = {
+    ...start(f, true, inventory, []),
+    status: "failed" as const,
+  };
+  let db = record(emptyBook(), failed);
+  for (let i = 0; i < 150; i++)
+    db = fitBook(record(db, start(f, false, inventory, [])));
+  expect(db.runs.filter((r) => !r.live)).toHaveLength(20);
+  expect(db.runs.at(-1)).toEqual(failed);
+  const big = db.runs.map((r) =>
+    r.live ? r : { ...r, plan: { ...r.plan, name: "a".repeat(20000) } },
+  );
+  const fitted = fitBook({ ...db, runs: big }, 200000);
+  expect(fitted.runs.at(-1)).toEqual(failed);
+  expect(fitted.runs.length).toBeLessThan(21);
+});
+
 it("saves a terminal output request only in the receipt, including a workflow with no dispatch", () => {
   const f = sample();
   const end = blankStep("output", "Report");

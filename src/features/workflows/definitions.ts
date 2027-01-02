@@ -36,6 +36,16 @@ export function portable(plan: Plan) {
     2,
   );
 }
+export function download(plan: Plan) {
+  const url = URL.createObjectURL(
+    new Blob([portable(plan)], { type: "application/json" }),
+  );
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = plan.name + ".workflow.json";
+  a.click();
+  URL.revokeObjectURL(url);
+}
 export function parsePlan(raw: string): Plan {
   if (raw.length > 512 * 1024) throw Error("invalid");
   const data = JSON.parse(raw);

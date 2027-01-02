@@ -22,8 +22,18 @@ pub(crate) struct Binding {
     pub host: String,
 }
 
+/// Editing a task after dispatch must not hide the records of that dispatch.
+/// Only reading evidence tolerates a changed revision, and reports it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    Baseline,
+    Dispatch,
+    Evidence,
+}
+
 #[derive(Serialize)]
 pub(crate) struct Evidence {
+    pub revision: Option<u64>,
     pub last_run: Option<String>,
     pub last_result: Option<String>,
     pub status: String,
@@ -49,23 +59,25 @@ impl Binding {
         Ok(())
     }
 
-    fn check(&self, task: &automation::TaskSummary, dispatch: bool) -> Result<()> {
+    fn check(&self, task: &automation::TaskSummary, stage: Stage) -> Result<()> {
         ensure!(
-            task.id == self.task && task.revision == Some(self.revision) && task.name == self.name,
+            task.id == self.task
+                && (stage == Stage::Evidence
+                    || (task.revision == Some(self.revision) && task.name == self.name)),
             "WORKFLOW_TASK_CHANGED"
         );
         ensure!(
-            !dispatch || (task.can_run && task.status != "running"),
+            stage == Stage::Evidence || (task.can_run && task.status != "running"),
             "WORKFLOW_TASK_BUSY"
         );
         Ok(())
     }
 
-    fn execute(&self, dispatch: bool) -> Result<Evidence> {
+    fn execute(&self, stage: Stage) -> Result<Evidence> {
         self.validate()?;
         if self.machine != "local" {
             #[cfg(feature = "herdr")]
-            return self.remote(dispatch);
+            return self.remote(stage);
             #[cfg(not(feature = "herdr"))]
             anyhow::bail!("WORKFLOW_REMOTE_UNAVAILABLE");
         }
@@ -76,24 +88,27 @@ impl Binding {
                 t.id == self.task
                     && t.origin == automation::TaskOrigin::AgentHub
                     && !t.is_builtin
-                    && !t.requires_admin
-                    && !t.needs_assignment
-                    && t.pending_project.is_none()
+                    // A task that can no longer run still holds the records of this dispatch.
+                    && (stage == Stage::Evidence
+                        || (!t.requires_admin
+                            && !t.needs_assignment
+                            && t.pending_project.is_none()))
             })
             .context("WORKFLOW_TASK_UNAVAILABLE")?;
         let summary = automation::TaskSummary::from(&task);
-        self.check(&summary, dispatch)?;
-        let history = if dispatch {
+        self.check(&summary, stage)?;
+        let history = if stage == Stage::Dispatch {
             vec![]
         } else {
             automation::desktop_history(&self.task)
                 .map_err(anyhow::Error::msg)?
                 .runs
         };
-        if dispatch {
+        if stage == Stage::Dispatch {
             automation::run_checked(&self.task, Some(self.revision)).map_err(anyhow::Error::msg)?;
         }
         Ok(Evidence {
+            revision: summary.revision,
             status: summary.status,
             last_run: summary.last_run,
             last_result: summary.last_result,
@@ -102,7 +117,7 @@ impl Binding {
     }
 
     #[cfg(feature = "herdr")]
-    fn remote(&self, dispatch: bool) -> Result<Evidence> {
+    fn remote(&self, stage: Stage) -> Result<Evidence> {
         use super::herdr::automation::{execute, Request, Response};
         // The provider fingerprint covers the Core, peer session, CLI and product.
         // Always acquire a fresh, single-use grant against the pinned provider.
@@ -120,8 +135,8 @@ impl Binding {
             .into_iter()
             .find(|t| t.id == self.task)
             .context("WORKFLOW_TASK_UNAVAILABLE")?;
-        self.check(&task, dispatch)?;
-        if dispatch {
+        self.check(&task, stage)?;
+        if stage == Stage::Dispatch {
             execute(
                 "default",
                 &self.machine,
@@ -133,6 +148,7 @@ impl Binding {
             )?;
         }
         Ok(Evidence {
+            revision: task.revision,
             status: task.status,
             last_run: task.last_run,
             last_result: task.last_result,
@@ -142,7 +158,7 @@ impl Binding {
 }
 
 pub(crate) fn evidence(binding: Binding) -> Result<Evidence> {
-    binding.execute(false)
+    binding.execute(Stage::Evidence)
 }
 
 pub(crate) fn dispatch(
@@ -165,14 +181,16 @@ pub(crate) fn dispatch(
         .context("WORKFLOW_ALREADY_SENT")?;
     let baseline = if row["binding"]["task"].is_string() {
         let target: Binding = serde_json::from_value(row["binding"].clone())?;
-        let before = target.execute(false)?;
+        // Refuse a busy task here, before the request is consumed. Otherwise the
+        // step is left waiting for evidence of a run that never started.
+        let before = target.execute(Stage::Baseline)?;
         let ids: Vec<_> = before.history.iter().map(|r| &r.id).collect();
         serde_json::json!({"ids":ids,"last":before.last_run})
     } else {
         Value::Null
     };
     let binding = store.claim_workflow(revision, request, baseline)?;
-    binding.map(|b| b.execute(true)).transpose()
+    binding.map(|b| b.execute(Stage::Dispatch)).transpose()
 }
 
 #[cfg(test)]

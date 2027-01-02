@@ -1,6 +1,7 @@
 import {
   advance,
   hasPendingRun,
+  hasRetry,
   record,
   retryFailed,
   type Book,
@@ -44,7 +45,7 @@ export function RunPanel({
 }: Props) {
   const { data, revision } = snapshot;
   const runs = data.runs;
-  const previousAttempt = runs.some((r) => r.recovery?.source === run.id);
+  const previousAttempt = hasRetry(runs, run.id);
   const machines =
     run.plan.steps
       .find((s) => s.id === run.node)

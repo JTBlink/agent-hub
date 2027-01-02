@@ -376,6 +376,15 @@ export function rehearse(flow: Flow, id: string, inventory: Inventory): Run {
   return enter(run, copy, inventory, []);
 }
 
+// A claimed step cannot be cancelled, so a lone cancellation means no dispatch.
+const stoppedUnsent = (r: Run) =>
+  r.status === "cancelled" && r.events.length === 1;
+// A retry stopped before its first dispatch did no work, so it must not use up
+// the source.
+export function hasRetry(runs: Run[], source: string) {
+  return runs.some((r) => r.recovery?.source === source && !stoppedUnsent(r));
+}
+
 export function retryFailed(
   previous: Run,
   inventory: Inventory,
@@ -391,7 +400,7 @@ export function retryFailed(
     !executable(step) ||
     !previous.live ||
     !end.binding ||
-    active.some((r) => r.recovery?.source === previous.id)
+    hasRetry(active, previous.id)
   )
     throw Error("notAllowed");
   if (hasPendingRun(active, previous.flowId)) throw Error("pendingRun");
@@ -424,10 +433,31 @@ export function retryFailed(
     active,
   );
 }
+export const keptReceipts = 100;
+export const keptRehearsals = 20;
 export function record(data: Book, run: Run): Book {
   const rows = [run, ...data.runs.filter((r) => r.id !== run.id)];
-  let done = 0;
-  return { ...data, runs: rows.filter((r) => !finished(r) || ++done <= 100) };
+  let done = 0,
+    trials = 0;
+  // Rehearsals are disposable, even unfinished. They must never crowd out the
+  // receipts of real runs or use up the space kept for pending ones.
+  return {
+    ...data,
+    runs: rows.filter((r) =>
+      r.live
+        ? !finished(r) || ++done <= keptReceipts
+        : ++trials <= keptRehearsals,
+    ),
+  };
+}
+// Receipts only make sense next to the plan they ran, so they go together.
+export function removeFlow(data: Book, id: string): Book {
+  if (hasPendingRun(data.runs, id)) throw Error("pendingRun");
+  return {
+    ...data,
+    flows: data.flows.filter((f) => f.id !== id),
+    runs: data.runs.filter((r) => r.flowId !== id),
+  };
 }
 export function publish(flow: Flow, plan: Plan): Flow {
   const error = validate(plan, true);
