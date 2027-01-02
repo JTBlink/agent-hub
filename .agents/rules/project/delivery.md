@@ -55,6 +55,8 @@ git diff --check
 
 Rust 工具参考见 [Cargo 测试](https://doc.rust-lang.org/cargo/commands/cargo-test.html)、[assert_cmd](https://docs.rs/assert_cmd/)和 [cargo-nextest](https://nexte.st/)。
 
+涉及界面或功能变化，交付前核对[原型同步](prototypes.md#随正式实现同步)与[文档清理](domain.md#变更后的文档清理)是否完成。用当前版本验证相关入口，并区分真实执行和合成数据演练。
+
 ### 浏览器验收
 
 - 页面和原型默认在无头浏览器中验证。同一轮复用实例，需隔离的场景使用独立上下文，结束后关闭本轮创建的资源。仅在用户明确要求打开预览时启动可见页面，复验时复用已有页面。
