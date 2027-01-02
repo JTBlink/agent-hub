@@ -19,10 +19,12 @@
     gap: 6px;
   }
   &.scope-bar {
-    flex: 1 1 auto;
     flex-wrap: wrap;
     font-size: 12px;
     min-width: 0;
+  }
+  .automation-list > header > &.scope-bar {
+    flex: 1 1 auto;
   }
   &.scope-bar button {
     font-size: 12px;
@@ -223,5 +225,44 @@
   .scope-name {
     font-size: 15px;
     overflow-wrap: anywhere;
+  }
+}
+
+.automation-detail-header {
+  container: automation-detail / inline-size;
+  white-space: nowrap;
+
+  .automation-groups.scope-bar {
+    flex: 0 1 auto;
+    flex-wrap: nowrap;
+    max-width: 55%;
+  }
+  .scope-bar button {
+    flex: none;
+  }
+  .scope-name,
+  .collapsed-target,
+  .scope-bar small {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@container automation-detail (width < 40rem) {
+  .automation-detail-header .scope-bar small,
+  .automation-editor-label {
+    display: none;
+  }
+}
+
+@container automation-detail (width < 25rem) {
+  .automation-detail-header nav button span,
+  .automation-detail-header nav > svg,
+  .automation-detail-header .collapsed-target span {
+    display: none;
+  }
+  .automation-detail-header nav button svg {
+    display: block;
   }
 }

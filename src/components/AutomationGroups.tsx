@@ -208,6 +208,19 @@ export function AutomationGroups({
       setSaving(false);
     }
   }
+  const summary =
+    local &&
+    (active
+      ? tr("automation.groups.stats", { total: activeRows.length, paused }) +
+        (pending > 0 ? tr("automation.groups.pending", { pending }) : "")
+      : tr("automation.groups.summary", {
+          total: rows.length,
+          active: rows.filter(
+            (r) => r.status === "active" || r.status === "running",
+          ).length,
+          paused: rows.filter((r) => r.status === "paused").length,
+          pending: rows.filter((r) => r.needs_assignment).length,
+        }));
   const header = (
     <div className="automation-groups scope-bar">
       {context && (
@@ -223,9 +236,9 @@ export function AutomationGroups({
       )}
       {context && !visible && (
         <>
-          <span className="line collapsed-target">
+          <span className="line collapsed-target" title={target}>
             {local ? <Monitor size={15} /> : <Server size={15} />}
-            {target}
+            <span className="truncate">{target}</span>
           </span>
           <span className="scope-divider" aria-hidden="true" />
         </>
@@ -235,33 +248,17 @@ export function AutomationGroups({
           {tr("automation.groups.all")}
         </button>
       )}
-      {!active && local && (
-        <small>
-          {tr("automation.groups.summary", {
-            total: rows.length,
-            active: rows.filter(
-              (r) => r.status === "active" || r.status === "running",
-            ).length,
-            paused: rows.filter((r) => r.status === "paused").length,
-            pending: rows.filter((r) => r.needs_assignment).length,
-          })}
-        </small>
-      )}
       {active && local && (
         <>
           <ChevronRight size={13} />
-          <b className="scope-name">{active.name}</b>
-          <small>
-            {tr("automation.groups.stats", {
-              total: activeRows.length,
-              paused,
-            })}
-            {pending > 0 && tr("automation.groups.pending", { pending })}
-          </small>
+          <b className="scope-name" title={active.name}>
+            {active.name}
+          </b>
         </>
       )}
-      <span className="grow" />
-      {selected && taskLink?.(selected, false)}
+      {summary && <small title={summary}>{summary}</small>}
+      {!selected && <span className="grow" />}
+      {selected && taskLink?.(selected, true)}
       {!selected && local && (
         <button
           className="app-button-ghost"

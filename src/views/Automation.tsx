@@ -498,8 +498,8 @@ function LocalAutomation({
     return (
       <>
         {sidebar}
-        {scope.header}
         <AutomationTaskDetail
+          scopeHeader={scope.header}
           refreshKey={generation}
           key={selectedId}
           task={selected}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ChevronRight, RefreshCw } from "lucide-react";
+import { ArrowLeft, ChevronRight, Clock3, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AutomationTask } from "../lib/tauri";
 import {
@@ -49,6 +49,7 @@ export function AutomationTaskDetail({
   onRefresh,
   children,
   actions,
+  scopeHeader,
 }: {
   task: AutomationTask | undefined;
   localName?: string;
@@ -61,6 +62,7 @@ export function AutomationTaskDetail({
   onRefresh: () => void;
   children?: ReactNode;
   actions?: ReactNode;
+  scopeHeader?: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
   const [tab, setTab] = useState<(typeof tabs)[number]>("overview");
@@ -87,17 +89,24 @@ export function AutomationTaskDetail({
     : [];
   return (
     <div className="app-page gap-5">
-      <div className="flex min-w-0 items-center justify-between gap-3">
+      <header className="automation-detail-header flex min-w-0 items-center gap-2">
+        {scopeHeader}
         <nav
           aria-label={t("automation.breadcrumb")}
-          className="flex min-w-0 items-center gap-1.5 text-sm"
+          className={cn(
+            "flex min-w-0 flex-1 items-center gap-1.5 text-sm",
+            scopeHeader && "border-l border-border-subtle pl-2",
+          )}
         >
           <button
             type="button"
             onClick={onBack}
+            aria-label={t("automation.title")}
+            title={t("automation.title")}
             className="shrink-0 rounded py-1 text-muted hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
           >
-            {t("automation.title")}
+            <Clock3 aria-hidden="true" size={15} className="hidden" />
+            <span>{t("automation.title")}</span>
           </button>
           <ChevronRight
             aria-hidden="true"
@@ -105,6 +114,7 @@ export function AutomationTaskDetail({
           />
           <span
             aria-current="page"
+            title={task?.name}
             className="truncate font-medium text-secondary"
           >
             {task?.name || t("automation.details")}
@@ -112,6 +122,7 @@ export function AutomationTaskDetail({
         </nav>
         <VscodeButton
           className="shrink-0"
+          labelClassName="automation-editor-label"
           disabled={!sourceDirectory}
           title={t("automation.openScriptDir")}
           onOpen={
@@ -120,7 +131,7 @@ export function AutomationTaskDetail({
               : undefined
           }
         />
-      </div>
+      </header>
       <div className="flex min-w-0 items-center gap-4 border-b border-border-subtle">
         <button
           type="button"
