@@ -73,7 +73,7 @@ export function HerdrSidebarViewTabs({
             className={cn(
               "app-button-ghost inline-flex items-center gap-0.5 rounded p-1 focus-visible:ring-2 focus-visible:ring-accent",
               !inactive && value === view
-                ? "text-accent ring-1 ring-inset ring-accent hover:bg-transparent hover:text-accent"
+                ? "bg-accent-bg text-accent hover:bg-accent-bg hover:text-accent"
                 : description && pendingCount > 0 && "text-warning",
             )}
             onClick={() => onChange(view)}

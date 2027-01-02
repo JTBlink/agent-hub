@@ -24,7 +24,7 @@ export default function TaskEntry() {
       aria-label={label}
       className={
         "app-button-ghost ml-0.5 inline-flex shrink-0 items-center gap-1 rounded p-1 focus-visible:ring-2 focus-visible:ring-accent " +
-        (active ? "text-accent ring-1 ring-inset ring-accent" : "")
+        (active ? "bg-accent-bg text-accent hover:bg-accent-bg" : "")
       }
     >
       <ClipboardCheck size={17} />

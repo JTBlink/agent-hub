@@ -63,7 +63,7 @@ export function HerdrWorkspaceHeading({
       });
   }
   return (
-    <div className="flex h-8 shrink-0 items-center gap-2 px-3 text-xs">
+    <div className="flex h-8 shrink-0 items-center gap-0.5 px-3 text-xs">
       <button
         type="button"
         aria-expanded={!folded}
@@ -73,12 +73,14 @@ export function HerdrWorkspaceHeading({
         {folded ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
         {t("herdr.workspaces")}
       </button>
-      {count !== undefined && <span className="text-muted">{count}</span>}
+      {count !== undefined && (
+        <span className="px-1 tabular-nums text-muted">{count}</span>
+      )}
       {actions.length > 1 ? (
         <CardActionMenu
           label={t("herdr.groups.menu")}
           triggerClassName="h-6 w-6"
-          triggerIcon={<Plus size={15} />}
+          triggerIcon={<Plus size={14} />}
           disabled={actions.every((item) => item.disabled)}
           actions={actions}
         />
@@ -92,7 +94,7 @@ export function HerdrWorkspaceHeading({
             disabled={actions[0].disabled}
             onClick={actions[0].onSelect}
           >
-            <Plus size={15} />
+            <Plus size={14} />
           </button>
         )
       )}
